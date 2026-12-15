@@ -28,7 +28,7 @@ export function Page({ title, wide, children, bottom }: {
   return (
     <main className={cx("page mx-auto w-full px-gutter pt-6 lg:pt-10", wide ? "max-w-content" : "max-w-reading",
       bottom === "composer" ? "page-composer flex min-h-[calc(100dvh-var(--spacing-top-bar))] flex-col" : "page-tabbar")}>
-      <h1 className="text-xl mb-6 hidden lg:block">{title}</h1>
+      <h1 className="text-xl mb-6">{title}</h1>
       {children}
     </main>
   );

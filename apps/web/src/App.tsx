@@ -49,15 +49,15 @@ function useTyping(): boolean {
   return typing;
 }
 
-/** True once the page has scrolled: the phone top bar shows its bottom edge then (B9). */
-function useScrolled(): boolean {
+/** True once the page has scrolled past `threshold` px: the phone top bar shows its bottom edge then (B9). */
+function useScrolled(threshold = 4): boolean {
   const [s, setS] = useState(false);
   useEffect(() => {
-    const on = () => setS(window.scrollY > 4);
+    const on = () => setS(window.scrollY > threshold);
     on();
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
-  }, []);
+  }, [threshold]);
   return s;
 }
 
@@ -72,6 +72,7 @@ export function App() {
   const desk = useDesk();
   const typing = useTyping() && !desk;
   const scrolled = useScrolled();
+  const scrolledTitle = useScrolled(40);
   const online = useOnline();
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
@@ -144,7 +145,8 @@ export function App() {
           "border-b bg-canvas/85 pl-gutter pr-2 backdrop-blur-lg backdrop-saturate-[1.8] lg:bg-canvas lg:pr-gutter lg:backdrop-blur-none",
           scrolled || desk ? "border-border" : "border-transparent")}>
           <div className="flex h-top-bar min-w-0 flex-1 items-center">
-            <span className="text-lg truncate lg:text-sm lg:font-medium">{title}</span>
+            <span className={cx("text-lg truncate lg:text-sm lg:font-medium transition-opacity duration-fast",
+              !desk && scrolledTitle ? "opacity-100" : "opacity-0")}>{title}</span>
           </div>
           {desk ? (
             <>
