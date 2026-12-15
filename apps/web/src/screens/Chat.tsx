@@ -1,123 +1,148 @@
-// C3 by hand: what you say is saved at once, with Undo. And it can be found again with its source.
+// C3 by hand: what you say shows at once, is kept in the record, and can be taken back (DS1 B4, B12, B20).
 // Answers from a model arrive in order A3.
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
+import { ArrowUp, MessageSquare, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
-import type { Hit, Item, Kind } from "../api.ts";
-import { Page, Button, fieldClass } from "../ui.tsx";
+import type { Item, Kind } from "../api.ts";
+import { Empty, Page, Segmented, Tag, cx, useDesk } from "../ui.tsx";
+import { Toast } from "../overlays.tsx";
+import type { ToastMessage } from "../overlays.tsx";
 
-const KINDS: { id: Kind; label: string }[] = [
-  { id: "note", label: "Note" },
-  { id: "decision", label: "Decision" },
-  { id: "fact", label: "Fact" },
-  { id: "commitment", label: "Promise" },
-];
+export const KIND_LABEL: Record<Kind, string> = { note: "Note", decision: "Decision", fact: "Fact", commitment: "Promise" };
+const KINDS = (Object.keys(KIND_LABEL) as Kind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
 
-interface Said { item: Item; undoUntil: number; undone: boolean }
+interface Said {
+  key: number;
+  text: string;
+  kind: Kind;
+  state: "sending" | "kept" | "failed" | "undone";
+  item?: Item;
+  undoUntil?: number;
+}
+
+let keys = 0;
 
 export function Chat() {
   const [said, setSaid] = useState<Said[]>([]);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind>("note");
-  const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<Hit[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [, tick] = useState(0);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [, redraw] = useState(0);
   const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const desk = useDesk();
 
-  // Re-render every second while an Undo is still open, so the button goes away on time.
-  useEffect(() => {
-    const t = window.setInterval(() => tick((n) => n + 1), 1000);
-    return () => window.clearInterval(t);
-  }, []);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [said.length]);
+  // Re-draw once when the next Undo window closes; no ticking clock.
+  useEffect(() => {
+    const open = said.filter((s) => s.state === "kept" && s.undoUntil && s.undoUntil > Date.now());
+    if (open.length === 0) return;
+    const next = Math.min(...open.map((s) => s.undoUntil!)) - Date.now();
+    const t = setTimeout(() => redraw((n) => n + 1), next + 50);
+    return () => clearTimeout(t);
+  }, [said]);
+  // The text area grows from one line to six (24 to 144 px), then scrolls.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }, [text]);
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const patch = (key: number, p: Partial<Said>) => setSaid((all) => all.map((s) => (s.key === key ? { ...s, ...p } : s)));
+
+  const undo = async (key: number, id: number) => {
+    await api.undo(id);
+    patch(key, { state: "undone" });
+  };
+
+  const send = async (words: string, k: Kind, key: number) => {
+    try {
+      const r = await api.save(words, k);
+      patch(key, { state: "kept", item: r.item, undoUntil: Date.parse(r.undoUntil) });
+      setToast({ id: key, text: `Kept as a ${KIND_LABEL[k].toLowerCase()}`, onUndo: () => undo(key, r.item.id) });
+    } catch (err) {
+      patch(key, { state: "failed" });
+      setToast({ id: key, text: `Not kept: ${(err as Error).message}`, error: true, onRetry: () => { setToast(null); patch(key, { state: "sending" }); void send(words, k, key); } });
+    }
+  };
+
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault();
     const words = text.trim();
     if (!words) return;
-    setError(null);
-    try {
-      const r = await api.save(words, kind);
-      setSaid((s) => [...s, { item: r.item, undoUntil: Date.parse(r.undoUntil), undone: false }]);
-      setText("");
-    } catch (err) { setError((err as Error).message); }
+    const key = ++keys;
+    // Shown at once (rule 10); the server's answer follows.
+    setSaid((s) => [...s, { key, text: words, kind, state: "sending" }]);
+    setText("");
+    void send(words, kind, key);
   };
 
-  const undo = async (id: number) => {
-    try {
-      await api.undo(id);
-      setSaid((s) => s.map((x) => (x.item.id === id ? { ...x, undone: true } : x)));
-    } catch (err) { setError((err as Error).message); }
-  };
-
-  const find = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!query.trim()) return;
-    try { setHits((await api.search(query)).hits); } catch (err) { setError((err as Error).message); }
+  const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (desk && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
   };
 
   return (
-    <Page title="Chat">
-      <p className="text-meta mb-4 text-text-secondary">
-        What you say here is kept in your record at once. You can undo it for five minutes.
-        Answers from a model come next.
-      </p>
+    <Page title="Chat" bottom="composer">
+      {said.length === 0 ? (
+        <Empty icon={MessageSquare} title="Ask, or tell me something to keep">
+          What you say here is kept in your record at once, and can be taken back for five minutes. Answers from a model come next.
+        </Empty>
+      ) : (
+        <ol className="flex flex-col gap-3" aria-label="What you said" aria-live="polite">
+          {said.map((s) => {
+            const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
+            return (
+              <li key={s.key} className="ml-auto flex max-w-[85%] flex-col items-end">
+                <div className={cx("rounded-card bg-surface-selected px-4 py-2 text-md",
+                  s.state === "undone" && "text-text-tertiary line-through", s.state === "sending" && "text-text-secondary")}>
+                  {s.text}
+                </div>
+                <div className="text-sm mt-1 flex min-h-6 items-center gap-2 text-text-tertiary">
+                  {s.state === "sending" && <span>Keeping…</span>}
+                  {s.state === "kept" && <><Tag>{KIND_LABEL[s.kind]}</Tag><span>Kept</span></>}
+                  {s.state === "undone" && <span>Taken back</span>}
+                  {s.state === "failed" && <span className="text-danger">Not kept</span>}
+                  {s.state === "failed" && (
+                    <button type="button" className="-my-2 inline-flex min-h-tap items-center gap-1 px-1 font-medium text-text hover:underline"
+                      onClick={() => { patch(s.key, { state: "sending" }); void send(s.text, s.kind, s.key); }}>
+                      <RotateCw aria-hidden className="size-4" strokeWidth={1.75} />Retry
+                    </button>
+                  )}
+                  {open && s.item && (
+                    <button type="button" className="-my-2 min-h-tap px-1 font-medium text-text hover:underline"
+                      onClick={() => undo(s.key, s.item!.id)}>Undo</button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <div ref={end} className="h-6 shrink-0" />
 
-      <ol className="mb-4 flex flex-col gap-2" aria-label="What you said">
-        {said.map(({ item, undoUntil, undone }) => (
-          <li key={item.id} className={`ml-auto max-w-[85%] rounded-card px-4 py-2 ${undone ? "bg-surface-hover text-text-tertiary line-through" : "bg-action text-action-text"}`}>
-            <div>{item.text}</div>
-            <div className="text-meta mt-1 flex items-center justify-end gap-3 opacity-80">
-              <span>{undone ? "Taken back" : `Kept as a ${item.kind === "commitment" ? "promise" : item.kind}`}</span>
-              {!undone && Date.now() < undoUntil && (
-                <button type="button" className="underline" onClick={() => undo(item.id)}>Undo</button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div ref={end} />
-
-      <form onSubmit={save} className="mb-8 flex flex-col gap-2">
-        <textarea aria-label="Say something to keep" placeholder="Say something to keep" rows={2}
-          className={`${fieldClass} py-2`} value={text} onChange={(e) => setText(e.target.value)} />
-        <div className="flex items-center gap-2">
-          <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as Kind)}
-            className="text-button min-h-tap rounded-control border border-border-control bg-surface px-2 text-text">
-            {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-          </select>
-          <div className="flex-1" />
-          <Button type="submit" disabled={!text.trim()}>Keep</Button>
+      {/* B4: the composer. Sits above the tab bar on a phone, on the keyboard while typing, at the column's foot on desk. */}
+      <form onSubmit={submit} className="composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface p-3 transition-colors duration-fast focus-within:border-accent">
+        <textarea ref={box} rows={1} aria-label="Ask, or tell me something to keep" placeholder="Ask, or tell me something to keep"
+          value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
+          className="block max-h-36 w-full resize-none bg-transparent text-md text-text placeholder:text-text-tertiary focus:outline-none" />
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <Segmented label="Kind" small keepFocus value={kind} onChange={setKind} options={KINDS} />
+          <SendButton disabled={!text.trim()} />
         </div>
       </form>
-
-      <h2 className="text-card-title mb-2">Find in your record</h2>
-      <form onSubmit={find} className="mb-4 flex gap-2">
-        <input aria-label="Find" placeholder="What did I decide about…" className={fieldClass} value={query}
-          onChange={(e) => setQuery(e.target.value)} />
-        <Button type="submit" quiet disabled={!query.trim()}>Find</Button>
-      </form>
-
-      {hits && hits.length === 0 && <p className="text-text-secondary">Nothing found.</p>}
-      {hits && hits.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {hits.map(({ item }) => (
-            <li key={item.id} className="rounded-card border border-border bg-surface px-4 py-3">
-              <div>{item.text}</div>
-              <details className="text-meta mt-1 text-text-secondary">
-                <summary className="cursor-pointer">Source</summary>
-                <div className="mt-1">
-                  {item.source.title}{item.source.locator ? ` (${item.source.locator})` : ""}.{" "}
-                  {item.origin === "said" ? "You said it" : item.origin === "checked" ? "Checked against its source" : "Inferred"},{" "}
-                  {new Date(item.importedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.
-                </div>
-              </details>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && <p role="alert" className="text-meta mt-3 text-danger">{error}</p>}
+      <Toast toast={toast} onGone={() => setToast(null)} above="composer" />
     </Page>
   );
 }
+
+function SendButton({ disabled }: { disabled: boolean }) {
+  return (
+    <button type="submit" aria-label="Keep" title="Keep" disabled={disabled} onMouseDown={(e) => e.preventDefault()}
+      className="btn relative flex size-9 shrink-0 items-center justify-center rounded-control bg-action text-action-text transition-colors duration-fast ease-out enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled disabled:cursor-not-allowed before:absolute before:-inset-1 before:content-['']">
+      <ArrowUp aria-hidden className="size-5" strokeWidth={2} />
+    </button>
+  );
+}
+

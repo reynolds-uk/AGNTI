@@ -40,5 +40,5 @@ export const api = {
   undo: (id: number) => call<{ undone: boolean }>("POST", `/api/records/${id}/undo`),
   search: (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${encodeURIComponent(q)}`),
   projects: () => call<{ projects: Project[] }>("GET", "/api/projects"),
-  addProject: (name: string) => call<{ id: number }>("POST", "/api/projects", { name }),
+  addProject: (name: string, life: Project["life"] = "work") => call<{ id: number }>("POST", "/api/projects", { name, life }),
 };

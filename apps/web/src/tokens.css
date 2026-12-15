@@ -1,9 +1,10 @@
-/*
- * AGNTI design tokens. The only place a colour, size, radius or duration is written down.
- * Components use the Tailwind names in @theme below and nothing else.
- * Two themes, Light and Dark, set on <html> as data-theme. "System" is a choice, not a third theme.
- * Values lifted from the earlier build's design specification (section 3), legacy names left behind.
- */
+/* AGNTI design tokens. Source: the app design system (DS1), section A11.
+ * The only place a colour, size, radius, shadow or duration is written down.
+ * The look: "a quiet instrument". Paper-grey and ink, one blue for what is live,
+ * numbers in mono, edges a single pixel sharp. Light and Dark are each designed. */
+
+@font-face { font-family: Geist; src: url('/fonts/Geist-Variable.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url('/fonts/GeistMono-Variable.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
 
 @theme inline {
   --font-sans: var(--face-sans);
@@ -11,148 +12,128 @@
 
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
   --color-surface-hover: var(--surface-hover);
   --color-surface-selected: var(--surface-selected);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-border-control: var(--border-control);
   --color-text: var(--text);
   --color-text-secondary: var(--text-secondary);
   --color-text-tertiary: var(--text-tertiary);
+  --color-text-disabled: var(--text-disabled);
   --color-action: var(--action);
   --color-action-text: var(--action-text);
   --color-action-hover: var(--action-hover);
-  --color-link: var(--link);
-  --color-focus: var(--focus);
+  --color-action-pressed: var(--action-pressed);
+  --color-accent: var(--accent);
+  --color-accent-bg: var(--accent-bg);
   --color-attention: var(--attention);
   --color-attention-bg: var(--attention-bg);
   --color-danger: var(--danger);
   --color-danger-bg: var(--danger-bg);
+  --color-danger-text-on: var(--danger-text-on);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
   --color-ok-dot: var(--ok-dot);
   --color-overlay: var(--overlay);
+  --color-link: var(--accent);
+  --color-focus: var(--accent);
 
-  --text-page-title: var(--fs-page-title);
-  --text-page-title--line-height: var(--lh-page-title);
-  --text-page-title--letter-spacing: -0.02em;
-  --text-page-title--font-weight: 600;
-  --text-card-title: var(--fs-card-title);
-  --text-card-title--line-height: var(--lh-card-title);
-  --text-card-title--font-weight: 600;
-  --text-body: var(--fs-body);
-  --text-body--line-height: var(--lh-body);
-  --text-meta: var(--fs-meta);
-  --text-meta--line-height: var(--lh-meta);
-  --text-button: var(--fs-button);
-  --text-button--line-height: var(--lh-button);
-  --text-button--font-weight: 500;
+  --text-xs: 12px;  --text-xs--line-height: 16px;  --text-xs--font-weight: 500;
+  --text-sm: 14px;  --text-sm--line-height: 20px;
+  --text-md: 16px;  --text-md--line-height: 24px;
+  --text-lg: 18px;  --text-lg--line-height: 26px;  --text-lg--font-weight: 600; --text-lg--letter-spacing: -0.01em;
+  --text-xl: 24px;  --text-xl--line-height: 32px;  --text-xl--font-weight: 600; --text-xl--letter-spacing: -0.02em;
+  --text-2xl: 32px; --text-2xl--line-height: 40px; --text-2xl--font-weight: 600; --text-2xl--letter-spacing: -0.03em;
 
   --spacing-gutter: var(--gutter);
-  --spacing-tap: var(--tap);
-  --spacing-tab-bar: var(--tab-bar);
-  --container-reading: var(--reading-column);
+  --spacing-tap: 44px;
+  --spacing-top-bar: 52px;
+  --spacing-tab-bar: 56px;
+  --spacing-side-bar: 240px;
+  --spacing-side-bar-rail: 64px;
+  --spacing-detail-pane: 400px;
+  --container-reading: 720px;
+  --container-content: 1200px;
+  --container-form: 400px;
 
-  --radius-control: var(--r-control);
-  --radius-card: var(--r-card);
-  --radius-sheet: var(--r-sheet);
-  --radius-pill: var(--r-pill);
+  --radius-inner: 4px;
+  --radius-control: 6px;
+  --radius-card: 12px;
+  --radius-sheet: 16px;
+  --radius-pill: 9999px;
 
   --shadow-menu: var(--elevation-menu);
   --shadow-sheet: var(--elevation-sheet);
+
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Old names, kept until A6 is finished. */
+  --text-page-title: 24px; --text-page-title--line-height: 32px; --text-page-title--font-weight: 600; --text-page-title--letter-spacing: -0.02em;
+  --text-card-title: 18px; --text-card-title--line-height: 26px; --text-card-title--font-weight: 600;
+  --text-body: 16px; --text-body--line-height: 24px;
+  --text-meta: 14px; --text-meta--line-height: 20px;
+  --text-button: var(--fs-button); --text-button--line-height: 20px; --text-button--font-weight: 500;
 }
 
-@utility duration-hover { transition-duration: var(--motion-hover); }
-@utility duration-popover { transition-duration: var(--motion-popover); }
+@utility duration-fast { transition-duration: var(--motion-fast); }
+@utility duration-base { transition-duration: var(--motion-base); }
+@utility duration-slow { transition-duration: var(--motion-slow); }
+@utility duration-hover { transition-duration: var(--motion-fast); }
+@utility duration-popover { transition-duration: var(--motion-base); }
+@utility tabular { font-variant-numeric: tabular-nums; }
 
-/* Light, and the default before theme.js has run. */
 :root, [data-theme='light'] {
-  --canvas: #FAFAFA;
-  --surface: #FFFFFF;
-  --surface-hover: #F2F2F2;
-  --surface-selected: #EBEBEB;
-  --border: #EBEBEB;
-  --border-control: #8A8A8A;
-  --text: #171717;
-  --text-secondary: #4D4D4D;
-  --text-tertiary: #666666;
-  --action: #171717;
-  --action-text: #FFFFFF;
-  --action-hover: #333333;
-  --link: #005FCC;
-  --focus: #005FCC;
-  --attention: #AA4D00;
-  --attention-bg: #FFF6DE;
-  --danger: #D8001B;
-  --danger-bg: #FFEEEF;
-  --ok-dot: #28A948;
+  --canvas: #FAFAFA; --surface: #FFFFFF; --surface-raised: #FFFFFF;
+  --surface-hover: #F2F2F2; --surface-selected: #EBEBEB;
+  --border: #EBEBEB; --border-strong: #D4D4D4; --border-control: #8A8A8A;
+  --text: #171717; --text-secondary: #4D4D4D; --text-tertiary: #666666; --text-disabled: #A3A3A3;
+  --action: #171717; --action-text: #FFFFFF; --action-hover: #333333; --action-pressed: #4D4D4D;
+  --accent: #005FCC; --accent-bg: #EBF3FF;
+  --attention: #AA4D00; --attention-bg: #FFF6DE;
+  --danger: #D8001B; --danger-bg: #FFEEEF; --danger-text-on: #FFFFFF;
+  --ok: #107D32; --ok-bg: #EBF7EE; --ok-dot: #28A948;
   --overlay: rgb(0 0 0 / 40%);
-  --elevation-menu: 0 4px 16px rgb(0 0 0 / 10%);
-  --elevation-sheet: 0 12px 40px rgb(0 0 0 / 16%);
+  --elevation-menu: 0 4px 16px rgb(0 0 0 / 8%), 0 0 0 1px var(--border);
+  --elevation-sheet: 0 12px 40px rgb(0 0 0 / 14%), 0 0 0 1px var(--border);
   color-scheme: light;
 }
 
-/* Dark. Floating things keep the same shadow. */
 [data-theme='dark'] {
-  --canvas: #0A0A0A;
-  --surface: #171717;
-  --surface-hover: #1F1F1F;
-  --surface-selected: #292929;
-  --border: #2E2E2E;
-  --border-control: #878787;
-  --text: #EDEDED;
-  --text-secondary: #A1A1A1;
-  --text-tertiary: #8F8F8F;
-  --action: #EDEDED;
-  --action-text: #171717;
-  --action-hover: #D4D4D4;
-  --link: #52A8FF;
-  --focus: #52A8FF;
-  --attention: #F2A60D;
-  --attention-bg: #30230D;
-  --danger: #FF6166;
-  --danger-bg: #37161A;
-  --ok-dot: #62C073;
+  --canvas: #0A0A0A; --surface: #171717; --surface-raised: #1F1F1F;
+  --surface-hover: #1F1F1F; --surface-selected: #292929;
+  --border: #2E2E2E; --border-strong: #3D3D3D; --border-control: #878787;
+  --text: #EDEDED; --text-secondary: #A1A1A1; --text-tertiary: #8F8F8F; --text-disabled: #5C5C5C;
+  --action: #EDEDED; --action-text: #171717; --action-hover: #D4D4D4; --action-pressed: #BDBDBD;
+  --accent: #52A8FF; --accent-bg: #0D2136;
+  --attention: #F2A60D; --attention-bg: #30230D;
+  --danger: #FF6166; --danger-bg: #37161A; --danger-text-on: #0A0A0A;
+  --ok: #62C073; --ok-bg: #0F2617; --ok-dot: #62C073;
   --overlay: rgb(0 0 0 / 65%);
-  --elevation-menu: 0 4px 16px rgb(0 0 0 / 10%);
-  --elevation-sheet: 0 12px 40px rgb(0 0 0 / 16%);
+  --elevation-menu: 0 8px 24px rgb(0 0 0 / 50%), 0 0 0 1px var(--border), inset 0 1px 0 rgb(255 255 255 / 4%);
+  --elevation-sheet: 0 16px 48px rgb(0 0 0 / 60%), 0 0 0 1px var(--border), inset 0 1px 0 rgb(255 255 255 / 5%);
   color-scheme: dark;
 }
 
-/* Scales both themes share. Phone first. */
 :root {
   --face-sans: Geist, system-ui, -apple-system, sans-serif;
   --face-mono: 'Geist Mono', ui-monospace, Menlo, monospace;
-
-  --fs-page-title: 26px; --lh-page-title: 34px;
-  --fs-card-title: 19px; --lh-card-title: 26px;
-  --fs-body: 17px; --lh-body: 26px;
-  --fs-meta: 14px; --lh-meta: 21px;
-  --fs-button: 16px; --lh-button: 20px;
-
   --gutter: 16px;
-  --tap: 44px;
-  --tab-bar: 56px;
-  --reading-column: 720px;
-
-  --r-control: 6px;
-  --r-card: 12px;
-  --r-sheet: 16px;
-  --r-pill: 9999px;
-
-  --motion-hover: 100ms;
-  --motion-popover: 150ms;
+  --fs-button: 16px;
+  --motion-fast: 120ms; --motion-base: 160ms; --motion-slow: 200ms;
+  /* Old names, kept until A6 is finished. */
+  --tab-bar: 56px; --tap: 44px; --reading-column: 720px;
+  --r-control: 6px; --r-card: 12px; --r-sheet: 16px; --r-pill: 9999px;
+  --link: var(--accent); --focus: var(--accent);
 }
 
-/* Desk (64rem and wider): smaller type, wider gutter. */
 @media (min-width: 64rem) {
-  :root {
-    --fs-page-title: 24px; --lh-page-title: 32px;
-    --fs-card-title: 17px; --lh-card-title: 24px;
-    --fs-body: 16px; --lh-body: 24px;
-    --fs-meta: 13px; --lh-meta: 20px;
-    --fs-button: 14px; --lh-button: 20px;
-    --gutter: 24px;
-  }
+  :root { --gutter: 24px; --fs-button: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root { --motion-hover: 0ms; --motion-popover: 0ms; }
+  :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; }
+  /* Opacity fades stay at 120 ms: set `transition: opacity 120ms` explicitly where a fade is wanted. */
 }

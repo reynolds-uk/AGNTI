@@ -94,6 +94,7 @@ const VENDOR_ALLOWED = [
   /^NOTICE$/,
   /^tools\/checks\//,
   /^tools\/public-tree-exclusions\.txt$/,
+  /(^|\/)fonts\/OFL\.txt$/, // the font licence, kept word for word
   /^package-lock\.json$/, // generated third-party metadata (funding links); the names and secrets checks still run on it
 ];
 const vendors = readFileSync(join(here, "vendors.txt"), "utf8").split(/\r?\n/)

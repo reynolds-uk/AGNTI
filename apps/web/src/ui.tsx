@@ -1,37 +1,381 @@
-// Small parts every screen uses. Tokens only: no literal colours or sizes.
-import type { ReactNode } from "react";
+// The app's components, to the design system (DS1, part B). Tokens only: no literal colours or sizes.
+// Hover styles apply only on devices that can hover (Tailwind's hover: does this).
+import { useEffect, useLayoutEffect, useRef, useState, useId } from "react";
+import type { KeyboardEvent, ReactNode, InputHTMLAttributes } from "react";
+import { CircleAlert, CloudOff, LoaderCircle } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
-export function Page({ title, children }: { title: string; children: ReactNode }) {
+const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
+
+/** True at 1024 px and wider: the desk layout. */
+export function useDesk(): boolean {
+  const q = "(min-width: 64rem)";
+  const [desk, setDesk] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setDesk(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return desk;
+}
+
+// ---------------------------------------------------------------- B0 / page
+
+export function Page({ title, wide, children, bottom }: {
+  title: string; wide?: boolean; children: ReactNode; bottom?: "composer";
+}) {
   return (
-    <main className="mx-auto w-full max-w-reading px-gutter pt-6 pb-[calc(var(--tab-bar)+env(safe-area-inset-bottom)+24px)]">
-      <h1 className="text-page-title mb-6">{title}</h1>
+    <main className={cx("page mx-auto w-full px-gutter pt-6 lg:pt-10", wide ? "max-w-content" : "max-w-reading",
+      bottom === "composer" ? "page-composer flex min-h-[calc(100dvh-var(--spacing-top-bar))] flex-col" : "page-tabbar")}>
+      <h1 className="text-xl mb-6 hidden lg:block">{title}</h1>
       {children}
     </main>
   );
 }
 
-export function Empty({ title, children }: { title: string; children: ReactNode }) {
+export function SectionHeader({ title, count }: { title: string; count?: number }) {
   return (
-    <section className="rounded-card border border-border bg-surface p-6">
-      <h2 className="text-card-title mb-2">{title}</h2>
-      <div className="text-text-secondary">{children}</div>
-    </section>
+    <h2 className="text-sm mb-3 flex items-center gap-2 font-medium text-text-secondary">
+      {title}
+      {count !== undefined && <span className="font-mono tabular text-text-tertiary">{count}</span>}
+    </h2>
   );
 }
 
-export function Button({ children, onClick, type = "button", disabled, quiet }: {
-  children: ReactNode; onClick?: () => void; type?: "button" | "submit"; disabled?: boolean; quiet?: boolean;
+// ---------------------------------------------------------------- B1 button
+
+export type ButtonLook = "primary" | "secondary" | "quiet" | "danger" | "danger-quiet";
+
+const LOOKS: Record<ButtonLook, string> = {
+  primary: "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected",
+  secondary: "border border-border-control bg-surface text-text enabled:hover:bg-surface-hover enabled:active:bg-surface-selected disabled:border-border",
+  quiet: "text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
+  danger: "btn-danger bg-danger text-danger-text-on disabled:bg-surface-selected",
+  "danger-quiet": "text-danger enabled:hover:bg-danger-bg enabled:active:bg-danger-bg enabled:active:ring-1 enabled:active:ring-inset enabled:active:ring-danger",
+};
+
+export function Button({ children, onClick, type = "button", disabled, waiting, look = "primary", icon: Icon,
+  hint, wide, label, why }: {
+  children: ReactNode; onClick?: () => void; type?: "button" | "submit"; disabled?: boolean; waiting?: boolean;
+  look?: ButtonLook; icon?: LucideIcon; hint?: string; wide?: boolean; label?: string;
+  /** Why it is disabled: shown as a tooltip, and keeps it in the tab order. */
+  why?: string;
 }) {
-  const look = quiet
-    ? "border border-border-control text-text hover:bg-surface-hover"
-    : "bg-action text-action-text hover:bg-action-hover";
+  const ref = useRef<HTMLButtonElement>(null);
+  // Width is locked only when a button starts waiting, so the label never jumps; measured before the ring shows.
+  const [width, setWidth] = useState<number | null>(null);
+  const was = useRef(waiting);
+  if (waiting && !was.current && ref.current && width === null) setWidth(ref.current.offsetWidth);
+  useLayoutEffect(() => {
+    was.current = waiting;
+    if (!waiting) setWidth(null);
+  }, [waiting]);
+  const off = disabled && !waiting;
   return (
-    <button type={type} onClick={onClick} disabled={disabled}
-      className={`text-button min-h-tap rounded-control px-4 transition-colors duration-hover disabled:opacity-50 ${look}`}>
+    <button ref={ref} type={type} aria-label={label} aria-busy={waiting || undefined}
+      disabled={off && !why} aria-disabled={off && why ? true : undefined} title={off ? why : undefined}
+      onClick={waiting || off ? undefined : onClick}
+      style={width ? { width } : undefined}
+      className={cx(
+        "btn relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap",
+        "h-tap rounded-control px-4 text-md font-medium transition-colors duration-fast ease-out",
+        "lg:h-9 lg:px-3 lg:text-sm lg:font-medium",
+        "disabled:cursor-not-allowed disabled:text-text-disabled aria-disabled:cursor-not-allowed aria-disabled:text-text-disabled",
+        waiting && "cursor-progress overflow-hidden",
+        wide && "w-full",
+        LOOKS[look],
+      )}>
+      {waiting ? <Ring /> : Icon && <Icon aria-hidden className="size-5 lg:size-4" strokeWidth={1.75} />}
+      <span className={waiting ? "min-w-0 truncate" : undefined}>{children}</span>
+      {hint && (
+        <kbd className="hidden lg:inline-flex h-5 items-center rounded-inner border border-border px-1 font-mono text-xs text-text-tertiary">
+          {hint}
+        </kbd>
+      )}
+    </button>
+  );
+}
+
+/** The 16 px ring a waiting button shows. */
+export function Ring() {
+  return <LoaderCircle aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" strokeWidth={2} />;
+}
+
+// ---------------------------------------------------------------- B2 icon button
+
+export function IconButton({ icon: Icon, label, onClick, pressed, disabled, look = "quiet", tone }: {
+  icon: LucideIcon; label: string; onClick?: () => void; pressed?: boolean; disabled?: boolean;
+  look?: "quiet" | "primary"; tone?: string;
+}) {
+  return (
+    <button type="button" aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}
+      className={cx(
+        "btn relative inline-flex size-tap shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out lg:size-9",
+        look === "primary"
+          ? "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled"
+          : "text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:text-text-disabled",
+        pressed && "bg-surface-selected text-text",
+        "disabled:cursor-not-allowed",
+        tone,
+      )}>
+      <Icon aria-hidden className="size-5 lg:size-4" strokeWidth={1.75} />
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------- B3 text field
+
+export const fieldBase = cx(
+  "w-full rounded-control border bg-surface px-3 text-md text-text placeholder:text-text-tertiary",
+  "transition-colors duration-fast ease-out hover:border-text-secondary",
+  "focus:border-accent focus:outline-2 focus:outline-offset-2 focus:outline-accent",
+  "disabled:bg-canvas disabled:text-text-disabled disabled:border-border disabled:hover:border-border",
+);
+/** Kept for screens not yet moved over. */
+export const fieldClass = cx(fieldBase, "h-tap border-border-control");
+
+export function Field({ label, hint, error, code, ...input }: {
+  label: string; hint?: ReactNode; error?: string | null; code?: boolean;
+} & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
+  const below = `${id}-below`;
+  return (
+    <div className="flex flex-col">
+      <label htmlFor={id} className="text-sm mb-2 font-medium text-text">{label}</label>
+      <input id={id} {...input} aria-invalid={error ? true : undefined}
+        aria-describedby={hint || error ? below : undefined}
+        className={cx(fieldBase, "h-tap", error ? "border-danger hover:border-danger" : "border-border-control",
+          code && "text-center font-mono text-lg tracking-[0.1em]")} />
+      {error ? (
+        <p id={below} className="text-sm mt-1 flex items-center gap-1 text-danger">
+          <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{error}
+        </p>
+      ) : hint ? <p id={below} className="text-sm mt-1 text-text-secondary">{hint}</p> : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- B5 card
+
+export function Card({ children, onClick, current, className, label }: {
+  children: ReactNode; onClick?: () => void; current?: boolean; className?: string; label?: string;
+}) {
+  const look = "block w-full rounded-card border border-border bg-surface p-4 text-left lg:p-5";
+  if (!onClick) return <section aria-label={label} className={cx(look, className)}>{children}</section>;
+  return (
+    <button type="button" onClick={onClick} aria-current={current || undefined}
+      className={cx(look, "transition-colors duration-fast ease-out hover:border-border-strong active:bg-surface-hover",
+        current && "border-border-strong", className)}>
       {children}
     </button>
   );
 }
 
-export const fieldClass =
-  "text-body min-h-tap w-full rounded-control border border-border-control bg-surface px-3 text-text placeholder:text-text-tertiary";
+// ---------------------------------------------------------------- B6 list row
+
+export function ListGroup({ children, label }: { children: ReactNode; label?: string }) {
+  return <ul aria-label={label} className="list-group overflow-hidden rounded-card border border-border bg-surface">{children}</ul>;
+}
+
+export function ListRow({ title, line, leading, trailing, onClick, selected }: {
+  title: ReactNode; line?: ReactNode; leading?: ReactNode; trailing?: ReactNode; onClick?: () => void; selected?: boolean;
+}) {
+  const body = (
+    <>
+      {leading && <span className="flex shrink-0 items-center text-text-secondary">{leading}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-md text-text">{title}</span>
+        {line && <span className="text-sm line-clamp-2 block text-text-secondary">{line}</span>}
+      </span>
+      {trailing && <span className="flex shrink-0 items-center gap-2">{trailing}</span>}
+    </>
+  );
+  const look = cx("relative flex w-full items-center gap-3 px-4 py-3 text-left", line ? "min-h-14" : "min-h-tap");
+  return (
+    <li className="list-row">
+      {onClick ? (
+        <button type="button" onClick={onClick} aria-current={selected || undefined}
+          className={cx(look, "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
+            selected && "row-selected bg-surface-selected")}>
+          {body}
+        </button>
+      ) : <div className={look}>{body}</div>}
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------- B13 status pill
+
+export type Status = "running" | "needs-you" | "queued" | "passed" | "failed" | "stopped" | "stopping" | "refused";
+
+const PILLS: Record<Status, { word: string; look: string; dot: string }> = {
+  running: { word: "Running", look: "bg-accent-bg text-accent", dot: "size-2 rounded-pill bg-accent pulse" },
+  "needs-you": { word: "Needs you", look: "bg-attention-bg text-attention", dot: "size-2 rounded-pill bg-attention" },
+  queued: { word: "Queued", look: "bg-surface-selected text-text-secondary", dot: "size-2 rounded-pill border border-text-tertiary" },
+  passed: { word: "Passed", look: "bg-ok-bg text-ok", dot: "size-2 rounded-pill bg-ok-dot" },
+  failed: { word: "Failed", look: "bg-danger-bg text-danger", dot: "size-2 rounded-pill bg-danger" },
+  stopped: { word: "Stopped", look: "bg-surface-selected text-text-secondary", dot: "size-2 bg-text-tertiary" },
+  stopping: { word: "Stopping", look: "bg-surface-selected text-text-secondary", dot: "size-2 bg-text-tertiary pulse" },
+  refused: { word: "Refused", look: "bg-danger-bg text-danger", dot: "size-2 rounded-pill bg-danger" },
+};
+
+export function StatusPill({ status }: { status: Status }) {
+  const p = PILLS[status];
+  return (
+    <span className={cx("inline-flex h-5 shrink-0 items-center gap-1 rounded-pill px-2 text-xs", p.look)}>
+      <span aria-hidden className={p.dot} />{p.word}
+    </span>
+  );
+}
+
+/** A pill for a kind of record item: Note, Decision, Fact, Promise. */
+export function Tag({ children }: { children: ReactNode }) {
+  return <span className="inline-flex h-5 items-center rounded-pill bg-surface-selected px-2 text-xs text-text-secondary">{children}</span>;
+}
+
+// ---------------------------------------------------------------- B14 segmented control
+
+export function Segmented<T extends string>({ options, value, onChange, label, small, keepFocus }: {
+  options: { value: T; label: string; icon?: LucideIcon }[]; value: T; onChange: (v: T) => void; label: string; small?: boolean;
+  /** Inside the composer: a press does not take focus from the text box, so a phone keyboard stays open. */
+  keepFocus?: boolean;
+}) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const at = Math.max(0, options.findIndex((o) => o.value === value));
+  const move = (e: KeyboardEvent) => {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = (at + step + options.length) % options.length;
+    onChange(options[next].value);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div role="radiogroup" aria-label={label} onKeyDown={move}
+      className="segmented relative grid rounded-control p-0.5"
+      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      <span aria-hidden className="segmented-thumb absolute inset-y-0.5 left-0.5 rounded-inner transition-transform duration-base ease-out"
+        style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${at * 100}%)` }} />
+      {options.map((o, i) => {
+        const on = i === at;
+        const Icon = o.icon;
+        return (
+          <button key={o.value} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on}
+            aria-label={Icon ? o.label : undefined} title={Icon ? o.label : undefined}
+            tabIndex={on ? 0 : -1} onClick={() => onChange(o.value)}
+            onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
+            className={cx("relative inline-flex items-center justify-center gap-1 rounded-inner px-3 font-medium",
+              "transition-colors duration-fast ease-out hover:text-text focus-visible:-outline-offset-2",
+              "before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']",
+              small ? "h-8 text-xs" : "h-10 text-sm lg:h-8",
+              on ? "text-text" : "text-text-secondary")}>
+            {Icon ? <Icon aria-hidden className="size-4" strokeWidth={on ? 2 : 1.75} /> : o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- B15 skeleton
+
+/** True once loading has lasted 150 ms; then stays true for at least 300 ms, so nothing flashes. */
+export function useShowSkeleton(loading: boolean): boolean {
+  const [show, setShow] = useState(false);
+  const since = useRef(0);
+  useEffect(() => {
+    if (loading) {
+      const t = setTimeout(() => { since.current = Date.now(); setShow(true); }, 150);
+      return () => clearTimeout(t);
+    }
+    if (!show) return;
+    const t = setTimeout(() => setShow(false), Math.max(0, 300 - (Date.now() - since.current)));
+    return () => clearTimeout(t);
+  }, [loading, show]);
+  return show;
+}
+
+export function SkeletonRows({ rows = 3, label = "Loading" }: { rows?: number; label?: string }) {
+  return (
+    <div aria-busy="true" className="list-group overflow-hidden rounded-card border border-border bg-surface">
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="list-row flex min-h-14 flex-col justify-center gap-2 px-4 py-3">
+          <span className="skeleton block h-3 w-1/2 rounded-inner" />
+          <span className="skeleton block h-2.5 w-3/4 rounded-inner" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function SkeletonCard() {
+  return (
+    <div aria-hidden className="rounded-card border border-border bg-surface p-4 lg:p-5">
+      <span className="skeleton mb-3 block h-5 w-24 rounded-pill" />
+      <span className="skeleton mb-2 block h-3 w-3/4 rounded-inner" />
+      <span className="skeleton block h-3 w-1/2 rounded-inner" />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- B16 empty, error, offline
+
+export function Empty({ icon: Icon, title, children, action }: {
+  icon?: LucideIcon; title: string; children?: ReactNode; action?: ReactNode;
+}) {
+  return (
+    <section className="rounded-card border border-border bg-surface px-6 py-12 text-center">
+      <div className="mx-auto max-w-form">
+        {Icon && (
+          <span className="mx-auto mb-4 flex size-10 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
+            <Icon aria-hidden className="size-5" strokeWidth={1.75} />
+          </span>
+        )}
+        <h2 className="text-lg">{title}</h2>
+        {children && <div className="mt-2 text-md text-text-secondary">{children}</div>}
+        {action && <div className="mt-6 flex justify-center">{action}</div>}
+      </div>
+    </section>
+  );
+}
+
+export function ErrorState({ title, reason, onRetry }: { title: string; reason: string; onRetry?: () => void }) {
+  return (
+    <section role="alert" className="rounded-card border border-border bg-surface px-6 py-12 text-center">
+      <div className="mx-auto max-w-form">
+        <span className="mx-auto mb-4 flex size-10 items-center justify-center rounded-pill bg-danger-bg text-danger">
+          <CircleAlert aria-hidden className="size-5" strokeWidth={1.75} />
+        </span>
+        <h2 className="text-lg">{title}</h2>
+        <p className="mt-2 text-md text-text-secondary">{reason}</p>
+        {onRetry && <div className="mt-6 flex justify-center"><Button look="secondary" onClick={onRetry}>Try again</Button></div>}
+      </div>
+    </section>
+  );
+}
+
+/** Online or not, as the browser knows it. */
+export function useOnline(): boolean {
+  const [on, setOn] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const up = () => setOn(true);
+    const down = () => setOn(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  return on;
+}
+
+export function OfflineBanner({ since }: { since: string }) {
+  return (
+    <div role="status" className="text-sm flex items-center gap-2 border-b border-border bg-surface-selected px-gutter py-2 text-text-secondary">
+      <CloudOff aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+      Offline. Showing what was here at <span className="font-mono tabular">{since}</span>. Changes will send when you're back.
+    </div>
+  );
+}
+
+export { cx };

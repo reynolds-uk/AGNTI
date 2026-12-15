@@ -1,15 +1,31 @@
 // Keep in step with public/theme.js.
 export type ThemeChoice = "system" | "light" | "dark";
 
+const SYSTEM = "(prefers-color-scheme: dark)";
+/** The browser bar's colour is the canvas token for each theme (DS1 A2). */
+const BAR = { light: "#FAFAFA", dark: "#0A0A0A" } as const;
+
 export function readChoice(): ThemeChoice {
   const c = document.documentElement.getAttribute("data-theme-choice");
   return c === "light" || c === "dark" ? c : "system";
 }
 
-export function applyChoice(choice: ThemeChoice): void {
-  try { localStorage.setItem("agnti.theme", choice); } catch { /* no storage */ }
-  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const theme = choice === "system" ? (dark ? "dark" : "light") : choice;
+function paint(choice: ThemeChoice): void {
+  const theme = choice === "system" ? (window.matchMedia(SYSTEM).matches ? "dark" : "light") : choice;
   document.documentElement.setAttribute("data-theme", theme);
   document.documentElement.setAttribute("data-theme-choice", choice);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR[theme]);
+}
+
+export function applyChoice(choice: ThemeChoice): void {
+  try { localStorage.setItem("agnti.theme", choice); } catch { /* no storage */ }
+  paint(choice);
+}
+
+/** While the choice is System, follow the system's light or dark setting as it changes. Returns a stop function. */
+export function followSystem(): () => void {
+  const m = window.matchMedia(SYSTEM);
+  const on = () => { if (readChoice() === "system") paint("system"); };
+  m.addEventListener("change", on);
+  return () => m.removeEventListener("change", on);
 }

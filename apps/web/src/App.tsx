@@ -1,5 +1,6 @@
+// The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
 import { useEffect, useState } from "react";
-import { Sun, MessageSquare, FolderOpen, Briefcase } from "lucide-react";
+import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
 import { SignIn } from "./screens/SignIn.tsx";
@@ -7,10 +8,14 @@ import { Today } from "./screens/Today.tsx";
 import { Chat } from "./screens/Chat.tsx";
 import { Projects } from "./screens/Projects.tsx";
 import { Work } from "./screens/Work.tsx";
-import { applyChoice, readChoice } from "./theme.ts";
+import { SearchPanel } from "./screens/Search.tsx";
+import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
+import { Button, IconButton, Segmented, SkeletonRows, useShowSkeleton, OfflineBanner, cx, useDesk, useOnline } from "./ui.tsx";
+import { Sheet } from "./overlays.tsx";
+import { clock } from "./dates.ts";
 
-type Tab = "today" | "chat" | "projects" | "work";
+export type Tab = "today" | "chat" | "projects" | "work";
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "today", label: "Today", icon: Sun },
   { id: "chat", label: "Chat", icon: MessageSquare },
@@ -18,62 +23,205 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "work", label: "Work", icon: Briefcase },
 ];
 
+const THEMES = [
+  { value: "system" as const, label: "System", icon: Monitor },
+  { value: "light" as const, label: "Light", icon: Sun },
+  { value: "dark" as const, label: "Dark", icon: Moon },
+];
+
 const tabFromPath = (): Tab => {
   const p = window.location.pathname.replace(/^\//, "");
   return (TABS.some((t) => t.id === p) ? p : "today") as Tab;
 };
 
+/** True while a phone's keyboard is likely open: a text field has focus. The tab bar hides then (B7). */
+function useTyping(): boolean {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const isField = (t: EventTarget | null) =>
+      t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(t.type));
+    const on = (e: FocusEvent) => setTyping(isField(e.target));
+    const off = () => setTyping(false);
+    document.addEventListener("focusin", on);
+    document.addEventListener("focusout", off);
+    return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", off); };
+  }, []);
+  return typing;
+}
+
+/** True once the page has scrolled: the phone top bar shows its bottom edge then (B9). */
+function useScrolled(): boolean {
+  const [s, setS] = useState(false);
+  useEffect(() => {
+    const on = () => setS(window.scrollY > 4);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  return s;
+}
+
 export function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>(tabFromPath);
   const [theme, setTheme] = useState<ThemeChoice>(readChoice);
+  const [account, setAccount] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [lastSeen, setLastSeen] = useState(() => clock(new Date()));
+  const desk = useDesk();
+  const typing = useTyping() && !desk;
+  const scrolled = useScrolled();
+  const online = useOnline();
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
+  useEffect(() => followSystem(), []);
+  useEffect(() => { if (online) setLastSeen(clock(new Date())); }, [online, tab]);
   useEffect(() => {
     const back = () => setTab(tabFromPath());
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-typing", typing);
+  }, [typing]);
+  // ⌘K or Ctrl+K opens search on desk.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearching(true); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
 
-  const go = (t: Tab) => { setTab(t); window.history.pushState(null, "", `/${t}`); };
+  const go = (t: Tab) => { setTab(t); setSearching(false); setAdding(false); window.history.pushState(null, "", `/${t}`); window.scrollTo(0, 0); };
   const pickTheme = (c: ThemeChoice) => { applyChoice(c); setTheme(c); };
+  const signOut = async () => { await api.signOut().catch(() => undefined); setAccount(false); setSignedIn(false); };
 
-  if (signedIn === null) return null;
+  if (signedIn === null) return <ShellLoading />;
   if (!signedIn) return <SignIn onDone={() => setSignedIn(true)} />;
 
+  const title = TABS.find((t) => t.id === tab)!.label;
+  const pageAction = tab === "chat"
+    ? <IconButton icon={Search} label="Find in your record" onClick={() => setSearching(true)} />
+    : tab === "projects" ? <IconButton icon={Plus} label="Add a project" onClick={() => setAdding(true)} /> : null;
+
   return (
-    <div className="min-h-full">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-canvas/90 px-gutter pt-[env(safe-area-inset-top)] backdrop-blur">
-        <span className="text-card-title">AGNTI</span>
-        <label className="text-meta flex items-center gap-2 text-text-secondary">
-          Theme
-          <select value={theme} onChange={(e) => pickTheme(e.target.value as ThemeChoice)}
-            className="text-meta min-h-tap rounded-control border border-border bg-surface px-2 text-text">
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </label>
-      </header>
-
-      {tab === "today" && <Today />}
-      {tab === "chat" && <Chat />}
-      {tab === "projects" && <Projects />}
-      {tab === "work" && <Work />}
-
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-canvas pb-[env(safe-area-inset-bottom)]">
-        <ul className="mx-auto flex h-tab-bar max-w-reading">
-          {TABS.map(({ id, label, icon: Icon }) => (
-            <li key={id} className="flex-1">
-              <button type="button" onClick={() => go(id)} aria-current={tab === id ? "page" : undefined}
-                className={`text-meta flex h-full w-full flex-col items-center justify-center gap-0.5 ${tab === id ? "text-text" : "text-text-tertiary"}`}>
-                <Icon aria-hidden size={22} strokeWidth={tab === id ? 2.25 : 1.75} />
-                {label}
+    <div className="min-h-full lg:flex">
+      {/* B8: the side bar, desk only. A 64 px rail from 1024 to 1279 px. */}
+      <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col border-r border-border bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
+        <div className="flex h-top-bar items-center px-4">
+          <span className="text-md font-semibold tracking-[0.04em]"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
+        </div>
+        <nav className="flex flex-col gap-1 px-2">
+          {TABS.map(({ id, label, icon: Icon }) => {
+            const on = tab === id;
+            return (
+              <button key={id} type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined} title={label}
+                className={cx("btn relative flex h-9 items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
+                  "justify-center xl:justify-start",
+                  on ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
+                <Icon aria-hidden className="size-4 shrink-0" strokeWidth={on ? 2 : 1.75} />
+                <span className="sr-only xl:not-sr-only">{label}</span>
               </button>
-            </li>
-          ))}
+            );
+          })}
+        </nav>
+        <div className="mt-auto flex flex-col gap-2 p-2 pb-4">
+          <div className="hidden xl:block"><Segmented label="Theme" small value={theme} onChange={pickTheme} options={THEMES} /></div>
+          <div className="xl:hidden flex justify-center">
+            <IconButton icon={THEMES.find((t) => t.value === theme)!.icon} label={`Theme: ${theme}. Change`}
+              onClick={() => pickTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system")} />
+          </div>
+          <div className="hidden xl:block"><Button look="quiet" icon={LogOut} onClick={signOut} wide>Sign out</Button></div>
+          <div className="xl:hidden flex justify-center"><IconButton icon={LogOut} label="Sign out" onClick={signOut} /></div>
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        {/* B9: the top bar. */}
+        <header className={cx("sticky top-0 z-10 flex items-center gap-2 pt-[env(safe-area-inset-top)] transition-[border-color] duration-fast",
+          "border-b bg-canvas/85 pl-gutter pr-2 backdrop-blur-lg backdrop-saturate-[1.8] lg:bg-canvas lg:pr-gutter lg:backdrop-blur-none",
+          scrolled || desk ? "border-border" : "border-transparent")}>
+          <div className="flex h-top-bar min-w-0 flex-1 items-center">
+            <span className="text-lg truncate lg:text-sm lg:font-medium">{title}</span>
+          </div>
+          {desk ? (
+            <>
+              <button type="button" onClick={() => setSearching(true)}
+                className="flex h-9 w-60 items-center gap-2 rounded-control border border-border-control bg-surface px-3 text-sm text-text-tertiary transition-colors duration-fast hover:border-text-secondary">
+                <Search aria-hidden className="size-4" strokeWidth={1.75} />
+                <span className="flex-1 text-left">Find in your record</span>
+                <kbd className="inline-flex h-5 items-center rounded-inner border border-border px-1 font-mono text-xs">⌘K</kbd>
+              </button>
+              {tab === "projects" && <Button look="secondary" icon={Plus} onClick={() => setAdding(true)}>Add project</Button>}
+            </>
+          ) : (
+            <>
+              {pageAction}
+              <button type="button" aria-label="Account and theme" onClick={() => setAccount(true)}
+                className="flex size-tap items-center justify-center rounded-control active:bg-surface-selected">
+                <span className="flex size-7 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
+                  <User aria-hidden className="size-4" strokeWidth={1.75} />
+                </span>
+              </button>
+            </>
+          )}
+        </header>
+        {!online && <OfflineBanner since={lastSeen} />}
+
+        <div className="lg:flex">
+          <div className="min-w-0 flex-1">
+            {tab === "today" && <Today />}
+            {tab === "chat" && <Chat />}
+            {tab === "projects" && <Projects adding={adding} onAdding={setAdding} />}
+            {tab === "work" && <Work />}
+          </div>
+          <SearchPanel open={searching} onClose={() => setSearching(false)} />
+        </div>
+      </div>
+
+      {/* B7: the tab bar, phone only; hides while typing. */}
+      <nav aria-label="Main" className={cx("tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-border bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg backdrop-saturate-[1.8] lg:hidden",
+        "transition-transform duration-base ease-out", typing && "translate-y-full")}>
+        <ul className="mx-auto flex h-tab-bar max-w-reading">
+          {TABS.map(({ id, label, icon: Icon }) => {
+            const on = tab === id;
+            return (
+              <li key={id} className="flex-1">
+                <button type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined}
+                  className={cx("relative flex h-full w-full flex-col items-center justify-center gap-1 text-xs active:text-text-secondary",
+                    on ? "text-text" : "text-text-tertiary")}>
+                  {on && <span aria-hidden className="absolute top-0 h-0.5 w-4 rounded-pill bg-accent" />}
+                  <Icon aria-hidden className="size-[22px]" strokeWidth={on ? 2 : 1.75} />
+                  {label}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </nav>
+
+      {/* B10: the account sheet, phone only. */}
+      {!desk && (
+        <Sheet open={account} title="Account" onClose={() => setAccount(false)}
+          footer={<Button look="secondary" icon={LogOut} onClick={signOut} wide>Sign out</Button>}>
+          <p className="text-sm mb-2 font-medium">Theme</p>
+          <Segmented label="Theme" value={theme} onChange={pickTheme}
+            options={THEMES.map(({ value, label }) => ({ value, label }))} />
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+/** Before the session answers: the shell's shape, not a blank page (B15). */
+function ShellLoading() {
+  const show = useShowSkeleton(true);
+  if (!show) return null;
+  return (
+    <div className="mx-auto max-w-reading px-gutter pt-top-bar">
+      <div className="mt-6"><SkeletonRows /></div>
     </div>
   );
 }

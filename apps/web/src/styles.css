@@ -9,10 +9,118 @@
     background: var(--canvas);
     color: var(--text);
     font-family: var(--face-sans);
-    font-size: var(--fs-body);
-    line-height: var(--lh-body);
+    font-size: 16px;
+    line-height: 24px;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
   }
-  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .font-mono { font-variant-numeric: tabular-nums; }
+  input[type='search']::-webkit-search-cancel-button { appearance: none; }
+}
+
+/* Component rules that Tailwind classes can't say neatly. Tokens only (DS1 part B). */
+@layer components {
+  /* B1: pressed shows at once, eases back out. Desk buttons are drawn 36 px but hit 44 px. */
+  .btn:active { transition-duration: 0ms; }
+  @media (min-width: 64rem) {
+    .btn { overflow: visible; }
+    .btn::before { content: ''; position: absolute; inset: -4px; }
+  }
+  .btn-danger:enabled:hover { background: color-mix(in srgb, var(--danger) 92%, black); }
+  .btn-danger:enabled:active { background: color-mix(in srgb, var(--danger) 84%, black); }
+  [data-theme='dark'] .btn-danger:enabled:hover { background: color-mix(in srgb, var(--danger) 92%, white); }
+  [data-theme='dark'] .btn-danger:enabled:active { background: color-mix(in srgb, var(--danger) 84%, white); }
+
+  /* Page bottom: clear of the tab bar (phone), or of the composer too (Chat). */
+  .page-tabbar { padding-bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 24px); }
+  .page-composer { padding-bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 8px); }
+  html[data-typing] .page-composer { padding-bottom: 8px; }
+  @media (min-width: 64rem) {
+    .page-tabbar { padding-bottom: 40px; }
+    .page-composer { padding-bottom: 24px; }
+  }
+
+  /* B6: dividers inset by the row's left padding; the selected row's accent bar. */
+  .list-group > .list-row { position: relative; }
+  .list-group > .list-row + .list-row::after { content: ''; position: absolute; z-index: 1; top: 0; left: 16px; right: 0; height: 1px; background: var(--border); pointer-events: none; }
+  .row-selected::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+
+  /* B13: the running dot breathes; still when motion is reduced. */
+  .pulse { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.4; } }
+
+  /* B14: the track and thumb differ by theme. */
+  .segmented { background: var(--surface-selected); }
+  .segmented-thumb { background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 0 0 1px var(--border); }
+  [data-theme='dark'] .segmented { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+  [data-theme='dark'] .segmented-thumb { background: var(--surface-selected); box-shadow: none; }
+
+  /* B15: skeleton blocks with a sweep. */
+  .skeleton { background: var(--surface-selected); position: relative; overflow: hidden; }
+  [data-theme='dark'] .skeleton { background: var(--surface-hover); }
+  .skeleton::after {
+    content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 30%), transparent);
+    animation: sweep 1.2s ease-in-out infinite;
+  }
+  [data-theme='dark'] .skeleton::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 6%), transparent); }
+  @keyframes sweep { to { transform: translateX(100%); } }
+
+  /* B4: the composer rides above the tab bar, or on the keyboard while typing (the tab bar hides then). */
+  .composer { bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 8px); }
+  html[data-typing] .composer { bottom: 8px; }
+  @media (min-width: 64rem) { .composer { bottom: 24px; } }
+
+  /* B12: the toast sits above the tab bar (phone) or near the bottom (desk); its Undo window runs down. */
+  .toast-place { bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 8px); }
+  .toast-place.over-composer { bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 120px); }
+  html[data-typing] .toast-place { bottom: 8px; }
+  html[data-typing] .toast-place.over-composer { bottom: 120px; }
+  @media (min-width: 64rem) { .toast-place { bottom: 24px; left: var(--spacing-side-bar-rail); } .toast-place.over-composer { bottom: 136px; } }
+  @media (min-width: 80rem) { .toast-place { left: var(--spacing-side-bar); } }
+  .toast { animation: rise var(--motion-base) var(--ease-out); }
+  .toast-countdown { background: color-mix(in srgb, var(--action-text) 30%, transparent); animation-name: countdown; animation-timing-function: linear; animation-fill-mode: forwards; }
+  @keyframes countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+  /* B10: the phone sheet slides up; B11: the dialog fades and settles. */
+  dialog::backdrop { background: var(--overlay); }
+  .sheet[open] { animation: sheet-in var(--motion-slow) var(--ease-out); }
+  .sheet-foot { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+  .dialog[open] { animation: dialog-in var(--motion-base) var(--ease-out); }
+  @keyframes dialog-in { from { opacity: 0; transform: scale(0.98); } }
+  @media (max-width: 63.99rem) { .dialog { margin: auto 16px calc(env(safe-area-inset-bottom) + 16px); width: calc(100% - 32px); } }
+
+  /* B17: the inline citation number, and the source card (by the chip on desk, a sheet on a phone). */
+  .cite {
+    display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+    border-radius: var(--radius-inner); background: var(--surface-selected);
+    font-family: var(--face-mono); font-size: 12px; line-height: 16px; color: var(--text-secondary);
+  }
+  .source-pop {
+    margin: 0; border: 0; padding: 16px; color: var(--text); background: var(--surface-raised);
+    inset: auto 0 0 0; width: 100%; max-width: none;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; box-shadow: var(--elevation-sheet);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 16px);
+  }
+  .source-pop:popover-open { animation: sheet-in var(--motion-slow) var(--ease-out); }
+  @media (min-width: 64rem) {
+    .source-pop {
+      inset: auto; position-area: bottom span-right; margin-top: 8px; width: 320px;
+      border-radius: var(--radius-card); box-shadow: var(--elevation-menu);
+    }
+    .source-pop:popover-open { animation: rise var(--motion-base) var(--ease-out); }
+  }
+
+  /* B19: the approval card's edge. */
+  .approval { border-color: color-mix(in srgb, var(--attention) 40%, var(--border)); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pulse, .skeleton::after { animation: none; }
+    .toast-countdown { animation: none; }
+    .sheet[open], .source-pop:popover-open, .dialog[open], .toast { animation: fade 120ms linear; }
+    @keyframes fade { from { opacity: 0; } }
+  }
 }

@@ -1,45 +1,75 @@
+// The things the owner works on; the record keeps each one apart (DS1 B6, B10, B20).
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { FolderOpen, Plus } from "lucide-react";
 import { api } from "../api.ts";
 import type { Project } from "../api.ts";
-import { Page, Empty, Button, fieldClass } from "../ui.tsx";
+import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, Segmented, SkeletonRows, useShowSkeleton } from "../ui.tsx";
+import { Sheet } from "../overlays.tsx";
 
-export function Projects() {
+const LIFE = [
+  { value: "work" as const, label: "Work" },
+  { value: "personal" as const, label: "Personal" },
+];
+
+export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (open: boolean) => void }) {
   const [projects, setProjects] = useState<Project[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [life, setLife] = useState<Project["life"]>("work");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const skeleton = useShowSkeleton(projects === null && !loadError);
 
-  const load = () => api.projects().then((r) => setProjects(r.projects)).catch((e) => setError((e as Error).message));
+  const load = () => {
+    setLoadError(null);
+    return api.projects().then((r) => setProjects(r.projects)).catch((e) => setLoadError((e as Error).message));
+  };
   useEffect(() => { void load(); }, []);
 
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    try { await api.addProject(name.trim()); setName(""); await load(); } catch (err) { setError((err as Error).message); }
+  const add = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    setSaveError(null);
+    try { await api.addProject(name.trim(), life); setName(""); onAdding(false); await load(); }
+    catch (err) { setSaveError((err as Error).message); }
+    finally { setSaving(false); }
   };
 
   return (
-    <Page title="Projects">
+    <Page title="Projects" wide>
+      <div className="lg:flex lg:items-start lg:gap-6">
+      <div className="min-w-0 flex-1">
+      {skeleton && <SkeletonRows />}
+      {loadError && <ErrorState title="Couldn't load your projects" reason={loadError} onRetry={() => void load()} />}
       {projects?.length === 0 && (
-        <div className="mb-6">
-          <Empty title="No projects yet">Add the things you are working on. The record keeps each one apart.</Empty>
-        </div>
+        <Empty icon={FolderOpen} title="No projects yet"
+          action={<Button look="secondary" icon={Plus} onClick={() => onAdding(true)}>Add a project</Button>}>
+          Add the things you are working on. The record keeps each one apart.
+        </Empty>
       )}
       {projects && projects.length > 0 && (
-        <ul className="mb-6 divide-y divide-border rounded-card border border-border bg-surface">
+        <ListGroup label="Projects">
           {projects.map((p) => (
-            <li key={p.id} className="flex min-h-tap items-center justify-between px-4 py-3">
-              <span>{p.name}</span>
-              <span className="text-meta text-text-tertiary">{p.life === "personal" ? "Personal" : "Work"}</span>
-            </li>
+            <ListRow key={p.id} title={p.name} line={p.life === "personal" ? "Personal" : "Work"}
+              leading={<FolderOpen aria-hidden className="size-5" strokeWidth={1.75} />} />
           ))}
-        </ul>
+        </ListGroup>
       )}
-      <form onSubmit={add} className="flex gap-2">
-        <input aria-label="New project name" placeholder="New project" className={fieldClass} value={name}
-          onChange={(e) => setName(e.target.value)} />
-        <Button type="submit" disabled={!name.trim()}>Add</Button>
-      </form>
-      {error && <p role="alert" className="text-meta mt-3 text-danger">{error}</p>}
+      </div>
+      <Sheet open={adding} title="Add a project" onClose={() => { onAdding(false); setSaveError(null); }}
+        footer={<Button type="submit" onClick={() => void add()} waiting={saving} disabled={!name.trim()} wide>Add project</Button>}>
+        <form onSubmit={add} className="flex flex-col gap-4 pt-1">
+          <Field label="Name" placeholder="Kitchen" value={name} onChange={(e) => setName(e.target.value)} error={saveError}
+            enterKeyHint="done" autoFocus />
+          <div>
+            <p className="text-sm mb-2 font-medium">Part of your life</p>
+            <Segmented label="Part of your life" value={life} onChange={setLife} options={LIFE} />
+          </div>
+        </form>
+      </Sheet>
+      </div>
     </Page>
   );
 }
