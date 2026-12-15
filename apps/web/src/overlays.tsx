@@ -74,6 +74,10 @@ export function Sheet({ open, title, onClose, children, footer }: {
 }) {
   const desk = useDesk();
   const ref = useRef<HTMLDialogElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; });
   useEffect(() => {
     const d = ref.current;
     if (!d || desk) return;
@@ -83,6 +87,26 @@ export function Sheet({ open, title, onClose, children, footer }: {
       d.querySelector<HTMLElement>("input, textarea, select")?.focus();
     }
     if (!open && d.open) d.close();
+  }, [open, desk]);
+  useEffect(() => {
+    if (!desk || !open) return;
+    const active = document.activeElement;
+    openerRef.current = active instanceof HTMLElement ? active : null;
+    const aside = asideRef.current;
+    if (aside) {
+      const field = aside.querySelector<HTMLElement>("input, textarea, select");
+      (field ?? aside.querySelector<HTMLElement>('button[aria-label="Close"]'))?.focus();
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      const opener = openerRef.current;
+      if (opener && opener.isConnected) opener.focus();
+      openerRef.current = null;
+    };
   }, [open, desk]);
 
   const head = (
@@ -95,7 +119,7 @@ export function Sheet({ open, title, onClose, children, footer }: {
   if (desk) {
     if (!open) return null;
     return (
-      <aside aria-label={title} className="sticky top-top-bar flex max-h-[calc(100dvh-var(--spacing-top-bar))] w-detail-pane shrink-0 flex-col self-start border-l border-border bg-surface">
+      <aside ref={asideRef} aria-label={title} className="sticky top-top-bar flex max-h-[calc(100dvh-var(--spacing-top-bar))] w-detail-pane shrink-0 flex-col self-start border-l border-border bg-surface">
         {head}
         <div className="flex-1 overflow-y-auto px-4 pb-4">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-border p-4">{footer}</div>}
