@@ -1,0 +1,33 @@
+# Paths that must never enter this public repository, whatever .gitignore says.
+# Checked by tools/checks/run.mjs on every commit and in CI.
+# One pattern per line: * is any name, ** is any folders. A line starting ! allows a path back.
+# The last matching line wins.
+
+# Data: the record, its backups, sign-in codes, keys
+**/*.sqlite
+**/*.sqlite3
+**/*.sqlite-*
+**/*.db
+**/*.db-*
+**/sign-in-code.txt
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/*.p12
+**/id_rsa*
+**/id_ed25519*
+
+# Personal knowledge and project documents
+**/knowledge/**
+**/knowledge-packs/**
+claude/**
+**/*.claude.md
+
+# Release notes, builds and archives from an earlier build
+**/RELEASE*.json
+**/release-notes/**
+**/*.tar.gz
+**/*.tgz
+**/*.bundle

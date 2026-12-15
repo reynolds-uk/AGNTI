@@ -6,3 +6,7 @@ export type {
 } from "./record/record.ts";
 export { TABLES } from "./record/schema.ts";
 export const part = "server";
+export { buildContext, CONTEXT_HEADER } from "./record/context.ts";
+export type { ContextPack, ContextSource } from "./record/context.ts";
+export { startServer, assertOutsideRepository } from "./http/server.ts";
+export type { ServerOptions, Running } from "./http/server.ts";

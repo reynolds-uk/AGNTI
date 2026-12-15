@@ -93,10 +93,36 @@ const VENDOR_ALLOWED = [
   /^docs\/THIRD-PARTY\.md$/,
   /^NOTICE$/,
   /^tools\/checks\//,
+  /^tools\/public-tree-exclusions\.txt$/,
+  /^package-lock\.json$/, // generated third-party metadata (funding links); the names and secrets checks still run on it
 ];
 const vendors = readFileSync(join(here, "vendors.txt"), "utf8").split(/\r?\n/)
   .map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
   .map((w) => [w, new RegExp(`(?<![A-Za-z0-9])${w}(?![A-Za-z0-9])`, "i")]);
+
+// ---------- check 4: the exclusion list ----------
+// Paths that must never be in the repository at all (tools/public-tree-exclusions.txt).
+function globToRegex(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*" && glob[i + 1] === "*") { re += glob[i + 2] === "/" ? "(?:.*/)?" : ".*"; i += glob[i + 2] === "/" ? 2 : 1; }
+    else if (c === "*") re += "[^/]*";
+    else if (c === "?") re += "[^/]";
+    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${re}$`);
+}
+const exclusionFile = join(here, "..", "public-tree-exclusions.txt");
+const exclusions = existsSync(exclusionFile)
+  ? readFileSync(exclusionFile, "utf8").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
+      .map((l) => (l.startsWith("!") ? [false, globToRegex(l.slice(1))] : [true, globToRegex(l)]))
+  : [];
+const isExcluded = (path) => {
+  let out = false;
+  for (const [deny, re] of exclusions) if (re.test(path)) out = deny;
+  return out;
+};
 
 // ---------- run ----------
 const denylist = loadDenylist();
@@ -104,6 +130,7 @@ const problems = [];
 const files = listFiles();
 
 for (const path of files) {
+  if (isExcluded(path)) { problems.push(`excluded ${path}  on the exclusion list: it must never be committed`); continue; }
   let buf;
   try { buf = readFile(path); } catch { continue; }
   if (buf.includes(0)) continue; // binary

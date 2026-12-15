@@ -102,3 +102,13 @@ test("--require-denylist fails when no private list is set", () => {
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /no private list found/);
 });
+
+test("a path on the exclusion list fails, whatever its content", () => {
+  for (const path of ["data/record.sqlite", "a/b/sign-in-code.txt", "claude/status.md", "x/knowledge/k.md", "old.tar.gz", [".env", "local"].join(".")]) {
+    const r = run(repo({ [path]: "harmless\n" }), ["--all"]);
+    assert.equal(r.code, 1, `${path} -> ${r.out}`);
+    assert.match(r.out, /exclusion list/);
+  }
+  const ok = run(repo({ ".env.example": "PORT=1\n", "docs/notes.md": "fine\n" }), ["--all"]);
+  assert.equal(ok.code, 0, ok.out);
+});

@@ -150,7 +150,7 @@ test("a file-backed record survives closing and reopening", () => {
   a.save({ kind: "decision", text: "Keep backups for 90 days.", origin: "said", sourceId: src });
   a.close();
   const b = new RecordStore({ path });
-  assert.equal(b.schemaVersion(), 1);
+  assert.equal(b.schemaVersion(), 2);
   assert.equal(b.search("backups")[0].item.source.title, "notes.md");
   b.close();
   rmSync(dir, { recursive: true, force: true });
@@ -164,4 +164,23 @@ test("the record stays inside the table budget", () => {
   assert.deepEqual(tables, [...TABLES].sort());
   assert.ok(tables.length <= 16);
   rec.close();
+});
+
+test("Undo takes an item back within the window: kept, marked, left out of search", () => {
+  const rec = open();
+  const { chat } = seed(rec);
+  const item = rec.save({ kind: "note", text: "Paint the fence green.", origin: "said", sourceId: chat });
+  assert.equal(rec.retract(item.id, 300), true);
+  assert.equal(rec.search("fence").length, 0);
+  assert.ok(rec.get(item.id)!.retractedAt, "kept and marked");
+  assert.throws(() => rec.db.prepare("UPDATE records SET retracted_at = NULL WHERE id = ?").run(item.id), /already taken back/);
+  assert.throws(() => rec.db.prepare("DELETE FROM records WHERE id = ?").run(item.id), /never deleted/);
+});
+
+test("Undo is refused once the window has passed", () => {
+  const rec = open(); // the test clock moves a minute per reading
+  const { chat } = seed(rec);
+  const item = rec.save({ kind: "note", text: "Order more mulch.", origin: "said", sourceId: chat });
+  assert.equal(rec.retract(item.id, 30), false);
+  assert.equal(rec.search("mulch").length, 1);
 });

@@ -76,6 +76,16 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'sources are never deleted');
   END;
   `,
+  // 2: Undo. What the owner says is saved at once; for a short time it can be taken back.
+  // A taken-back item is kept, marked, and left out of search. Nothing is deleted.
+  `
+  ALTER TABLE records ADD COLUMN retracted_at TEXT;
+
+  CREATE TRIGGER records_retract_once BEFORE UPDATE OF retracted_at ON records
+  WHEN old.retracted_at IS NOT NULL BEGIN
+    SELECT RAISE(ABORT, 'this record is already taken back');
+  END;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */

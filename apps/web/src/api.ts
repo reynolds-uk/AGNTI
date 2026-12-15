@@ -1,0 +1,44 @@
+// Talks to apps/server. Every change carries the app's own header, so the server knows it came from here.
+
+export type Kind = "fact" | "decision" | "commitment" | "note";
+
+export interface Item {
+  id: number;
+  kind: Kind;
+  text: string;
+  origin: "said" | "inferred" | "checked";
+  passage: string | null;
+  importedAt: string;
+  retractedAt: string | null;
+  source: { title: string; locator: string | null; kind: string };
+}
+
+export interface Hit { item: Item; match: "exact" | "words" }
+export interface Project { id: number; name: string; life: "work" | "personal" }
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers: body === undefined ? { "X-AGNTI": "1" } : { "X-AGNTI": "1", "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new ApiError(data.error ?? `error ${res.status}`, res.status);
+  return data as T;
+}
+
+export const api = {
+  session: () => call<{ signedIn: boolean }>("GET", "/api/session"),
+  signIn: (code: string) => call<{ signedIn: boolean }>("POST", "/api/session", { code }),
+  signOut: () => call<{ signedIn: boolean }>("DELETE", "/api/session"),
+  save: (text: string, kind: Kind) => call<{ item: Item; undoUntil: string }>("POST", "/api/records", { text, kind }),
+  undo: (id: number) => call<{ undone: boolean }>("POST", `/api/records/${id}/undo`),
+  search: (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${encodeURIComponent(q)}`),
+  projects: () => call<{ projects: Project[] }>("GET", "/api/projects"),
+  addProject: (name: string) => call<{ id: number }>("POST", "/api/projects", { name }),
+};

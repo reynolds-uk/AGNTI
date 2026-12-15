@@ -54,6 +54,8 @@ export interface Item {
   importedAt: string;
   supersededBy: number | null;
   confidential: boolean;
+  /** When the owner took it back with Undo; null if never. */
+  retractedAt: string | null;
   source: Source;
 }
 
@@ -99,6 +101,7 @@ function toItem(r: Row): Item {
     importedAt: String(r.imported_at),
     supersededBy: r.superseded_by == null ? null : Number(r.superseded_by),
     confidential: Number(r.confidential) === 1,
+    retractedAt: (r.retracted_at as string | null) ?? null,
     source: {
       id: Number(r.s_id),
       kind: r.s_kind as SourceKind,
@@ -204,6 +207,25 @@ export class RecordStore {
     });
   }
 
+  /**
+   * Undo: takes back an item the owner saved, within `withinSeconds` of saving it.
+   * The item is kept and marked; search leaves it out. Returns false if too late.
+   */
+  retract(id: number, withinSeconds: number): boolean {
+    const item = this.get(id);
+    if (!item) throw new Error(`no record ${id}`);
+    if (item.retractedAt !== null) return true;
+    const now = this.now();
+    if (Date.parse(now) - Date.parse(item.importedAt) > withinSeconds * 1000) return false;
+    this.db.prepare("UPDATE records SET retracted_at = ? WHERE id = ?").run(now, id);
+    return true;
+  }
+
+  listProjects(): { id: number; name: string; life: Life }[] {
+    return (this.db.prepare("SELECT id, name, life FROM projects ORDER BY name").all() as Row[])
+      .map((r) => ({ id: Number(r.id), name: String(r.name), life: r.life as Life }));
+  }
+
   /** Records that the item was checked against its source again. */
   markChecked(id: number): void {
     this.db.prepare("UPDATE records SET last_checked = ? WHERE id = ?").run(this.now(), id);
@@ -237,6 +259,7 @@ export class RecordStore {
     const limit = Math.min(Math.max(opts.limit ?? 20, 1), 200);
     const where: string[] = [];
     const args: (string | number)[] = [];
+    where.push("r.retracted_at IS NULL");
     if (!opts.includeSuperseded) where.push("r.superseded_by IS NULL");
     if (!opts.includeConfidential) where.push("r.confidential = 0");
     if (opts.projectId != null) { where.push("r.project_id = ?"); args.push(opts.projectId); }

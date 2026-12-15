@@ -16,7 +16,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,7 +28,13 @@ jobs:
         run: node tools/checks/run.mjs --all --require-denylist
         env:
           AGNTI_DENYLIST: ${{ secrets.AGNTI_DENYLIST }}
+      - name: Install the web app's packages (exact, from the lockfile, no install scripts)
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Tests
         run: npm test
       - name: Build
         run: npm run build
+      - name: Type-check the web app
+        run: npm run typecheck:web
+      - name: Build the web app
+        run: npm run build:web

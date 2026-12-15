@@ -4,7 +4,8 @@ AGNTI is in development. This page is for people working on the repository.
 
 ## What you need
 
-- **Node 22.18 or newer.** Node runs the TypeScript directly. There are no packages to install yet.
+- **Node 22.18 or newer.** Node runs the server's TypeScript directly; the server needs no packages.
+- **npm**, for the web app's packages: `npm install` at the repository root. Versions are exact and install scripts are off.
 - **git.**
 
 ## Commands
@@ -14,6 +15,9 @@ AGNTI is in development. This page is for people working on the repository.
 | `npm run check` | The repository checks on every tracked file |
 | `npm test` | The tests |
 | `npm run build` | Loads every workspace and checks the example manifest |
+| `npm run build:web` | Builds the web app into `apps/web/dist` |
+| `npm run typecheck:web` | Type-checks the web app |
+| `AGNTI_DATA_DIR=<folder> npm start` | Runs the server and the built app at `http://127.0.0.1:4317`. The folder must be outside every repository |
 
 ## The checks
 
@@ -24,6 +28,7 @@ They run before every commit and again on every push to `main`. They fail on:
 | **secrets** | Anything that looks like a key, a token or a private key |
 | **names** | Email addresses, private network addresses and host names, home folders, and any name on your private list |
 | **vendors** | A vendor or product name outside an adapter. The names are in `tools/checks/vendors.txt` |
+| **excluded** | A path on `tools/public-tree-exclusions.txt`: data files, keys, project documents, archives |
 
 ## Turn on the checks before your first commit
 

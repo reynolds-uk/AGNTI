@@ -14,7 +14,11 @@
   ],
   "scripts": {
     "check": "node tools/checks/run.mjs --all",
-    "test": "node --test \"tools/checks/test/*.test.mjs\" \"packages/*/test/*.test.ts\" \"apps/*/test/*.test.ts\"",
-    "build": "node tools/build.mjs"
+    "test": "node --test --test-timeout=30000 \"tools/checks/test/*.test.mjs\" \"packages/*/test/*.test.ts\" \"apps/*/test/*.test.ts\"",
+    "build": "node tools/build.mjs",
+    "build:web": "npm run build --workspace @agnti/web",
+    "typecheck:web": "npm run typecheck --workspace @agnti/web",
+    "dev:web": "npm run dev --workspace @agnti/web",
+    "start": "node --no-warnings=ExperimentalWarning apps/server/src/main.ts"
   }
 }

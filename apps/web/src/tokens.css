@@ -1,0 +1,158 @@
+/*
+ * AGNTI design tokens. The only place a colour, size, radius or duration is written down.
+ * Components use the Tailwind names in @theme below and nothing else.
+ * Two themes, Light and Dark, set on <html> as data-theme. "System" is a choice, not a third theme.
+ * Values lifted from the earlier build's design specification (section 3), legacy names left behind.
+ */
+
+@theme inline {
+  --font-sans: var(--face-sans);
+  --font-mono: var(--face-mono);
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-selected: var(--surface-selected);
+  --color-border: var(--border);
+  --color-border-control: var(--border-control);
+  --color-text: var(--text);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-tertiary: var(--text-tertiary);
+  --color-action: var(--action);
+  --color-action-text: var(--action-text);
+  --color-action-hover: var(--action-hover);
+  --color-link: var(--link);
+  --color-focus: var(--focus);
+  --color-attention: var(--attention);
+  --color-attention-bg: var(--attention-bg);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-ok-dot: var(--ok-dot);
+  --color-overlay: var(--overlay);
+
+  --text-page-title: var(--fs-page-title);
+  --text-page-title--line-height: var(--lh-page-title);
+  --text-page-title--letter-spacing: -0.02em;
+  --text-page-title--font-weight: 600;
+  --text-card-title: var(--fs-card-title);
+  --text-card-title--line-height: var(--lh-card-title);
+  --text-card-title--font-weight: 600;
+  --text-body: var(--fs-body);
+  --text-body--line-height: var(--lh-body);
+  --text-meta: var(--fs-meta);
+  --text-meta--line-height: var(--lh-meta);
+  --text-button: var(--fs-button);
+  --text-button--line-height: var(--lh-button);
+  --text-button--font-weight: 500;
+
+  --spacing-gutter: var(--gutter);
+  --spacing-tap: var(--tap);
+  --spacing-tab-bar: var(--tab-bar);
+  --container-reading: var(--reading-column);
+
+  --radius-control: var(--r-control);
+  --radius-card: var(--r-card);
+  --radius-sheet: var(--r-sheet);
+  --radius-pill: var(--r-pill);
+
+  --shadow-menu: var(--elevation-menu);
+  --shadow-sheet: var(--elevation-sheet);
+}
+
+@utility duration-hover { transition-duration: var(--motion-hover); }
+@utility duration-popover { transition-duration: var(--motion-popover); }
+
+/* Light, and the default before theme.js has run. */
+:root, [data-theme='light'] {
+  --canvas: #FAFAFA;
+  --surface: #FFFFFF;
+  --surface-hover: #F2F2F2;
+  --surface-selected: #EBEBEB;
+  --border: #EBEBEB;
+  --border-control: #8A8A8A;
+  --text: #171717;
+  --text-secondary: #4D4D4D;
+  --text-tertiary: #666666;
+  --action: #171717;
+  --action-text: #FFFFFF;
+  --action-hover: #333333;
+  --link: #005FCC;
+  --focus: #005FCC;
+  --attention: #AA4D00;
+  --attention-bg: #FFF6DE;
+  --danger: #D8001B;
+  --danger-bg: #FFEEEF;
+  --ok-dot: #28A948;
+  --overlay: rgb(0 0 0 / 40%);
+  --elevation-menu: 0 4px 16px rgb(0 0 0 / 10%);
+  --elevation-sheet: 0 12px 40px rgb(0 0 0 / 16%);
+  color-scheme: light;
+}
+
+/* Dark. Floating things keep the same shadow. */
+[data-theme='dark'] {
+  --canvas: #0A0A0A;
+  --surface: #171717;
+  --surface-hover: #1F1F1F;
+  --surface-selected: #292929;
+  --border: #2E2E2E;
+  --border-control: #878787;
+  --text: #EDEDED;
+  --text-secondary: #A1A1A1;
+  --text-tertiary: #8F8F8F;
+  --action: #EDEDED;
+  --action-text: #171717;
+  --action-hover: #D4D4D4;
+  --link: #52A8FF;
+  --focus: #52A8FF;
+  --attention: #F2A60D;
+  --attention-bg: #30230D;
+  --danger: #FF6166;
+  --danger-bg: #37161A;
+  --ok-dot: #62C073;
+  --overlay: rgb(0 0 0 / 65%);
+  --elevation-menu: 0 4px 16px rgb(0 0 0 / 10%);
+  --elevation-sheet: 0 12px 40px rgb(0 0 0 / 16%);
+  color-scheme: dark;
+}
+
+/* Scales both themes share. Phone first. */
+:root {
+  --face-sans: Geist, system-ui, -apple-system, sans-serif;
+  --face-mono: 'Geist Mono', ui-monospace, Menlo, monospace;
+
+  --fs-page-title: 26px; --lh-page-title: 34px;
+  --fs-card-title: 19px; --lh-card-title: 26px;
+  --fs-body: 17px; --lh-body: 26px;
+  --fs-meta: 14px; --lh-meta: 21px;
+  --fs-button: 16px; --lh-button: 20px;
+
+  --gutter: 16px;
+  --tap: 44px;
+  --tab-bar: 56px;
+  --reading-column: 720px;
+
+  --r-control: 6px;
+  --r-card: 12px;
+  --r-sheet: 16px;
+  --r-pill: 9999px;
+
+  --motion-hover: 100ms;
+  --motion-popover: 150ms;
+}
+
+/* Desk (64rem and wider): smaller type, wider gutter. */
+@media (min-width: 64rem) {
+  :root {
+    --fs-page-title: 24px; --lh-page-title: 32px;
+    --fs-card-title: 17px; --lh-card-title: 24px;
+    --fs-body: 16px; --lh-body: 24px;
+    --fs-meta: 13px; --lh-meta: 20px;
+    --fs-button: 14px; --lh-button: 20px;
+    --gutter: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-hover: 0ms; --motion-popover: 0ms; }
+}

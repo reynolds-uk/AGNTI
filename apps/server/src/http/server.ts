@@ -1,0 +1,270 @@
+// A2: the server shell. One Node process that serves the built app and the record,
+// behind a session sign-in. No packages: node:http only.
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse, Server } from "node:http";
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, realpathSync } from "node:fs";
+import { join, resolve, extname, sep } from "node:path";
+import { RecordStore } from "../record/record.ts";
+import type { Kind } from "../record/record.ts";
+import { buildContext } from "../record/context.ts";
+
+export interface ServerOptions {
+  /** Where the database and the sign-in code live. Must be outside any repository. */
+  dataDir: string;
+  /** The built web app (apps/web/dist). Optional: the API works without it. */
+  staticDir?: string;
+  host?: string;
+  port?: number;
+  /** Seconds after saving during which Undo works. */
+  undoSeconds?: number;
+  /** True when served over HTTPS (A5): cookies get the Secure flag. */
+  secure?: boolean;
+  now?: () => string;
+}
+
+export interface Running {
+  server: Server;
+  url: string;
+  store: RecordStore;
+  close(): Promise<void>;
+}
+
+const SESSION_COOKIE = "agnti_session";
+const SESSION_HOURS = 12;
+const MAX_BODY = 64 * 1024;
+const KINDS = new Set(["fact", "decision", "commitment", "note"]);
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml",
+  ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "Content-Security-Policy":
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; " +
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "X-Frame-Options": "DENY",
+  "Cross-Origin-Opener-Policy": "same-origin",
+};
+
+/** Refuses a data folder inside a git working copy, so the record never lands in a repository. */
+export function assertOutsideRepository(dir: string): void {
+  let at = resolve(dir);
+  for (;;) {
+    if (existsSync(join(at, ".git"))) throw new Error(`the data folder must be outside any repository: ${dir} is inside ${at}`);
+    const up = resolve(at, "..");
+    if (up === at) return;
+    at = up;
+  }
+}
+
+const sha = (s: string) => createHash("sha256").update(s).digest();
+
+function readSignInCode(dataDir: string): Buffer {
+  const file = join(dataDir, "sign-in-code.txt");
+  if (!existsSync(file)) {
+    // Long enough not to guess; grouped so it is easy to type on a phone.
+    const raw = randomBytes(15).toString("base64url").toUpperCase().replace(/[^A-Z0-9]/g, "X").slice(0, 20);
+    writeFileSync(file, `${raw.match(/.{1,5}/g)!.join("-")}\n`, { mode: 0o600 });
+  }
+  return sha(readFileSync(file, "utf8").trim().replace(/[^A-Z0-9]/gi, "").toUpperCase());
+}
+
+export function startServer(opts: ServerOptions): Promise<Running> {
+  const dataDir = resolve(opts.dataDir);
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  assertOutsideRepository(dataDir);
+  const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now: opts.now });
+  const codeHash = readSignInCode(dataDir);
+  const sessions = new Map<string, number>(); // sha256(token) hex -> expiry ms
+  const attempts: number[] = [];
+  const undoSeconds = opts.undoSeconds ?? 300;
+  const staticRoot = opts.staticDir && existsSync(opts.staticDir) ? realpathSync(opts.staticDir) : null;
+  let conversationSource: number | null = null;
+
+  const send = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
+    const data = typeof body === "string" ? body : JSON.stringify(body);
+    res.writeHead(status, {
+      ...SECURITY_HEADERS,
+      "Content-Type": typeof body === "string" ? "text/plain; charset=utf-8" : "application/json",
+      "Cache-Control": "no-store",
+      ...headers,
+    });
+    res.end(data);
+  };
+
+  const sessionOf = (req: IncomingMessage): boolean => {
+    const cookie = req.headers.cookie ?? "";
+    const m = cookie.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([A-Za-z0-9_-]{20,})`));
+    if (!m) return false;
+    const key = sha(m[1]).toString("hex");
+    const exp = sessions.get(key);
+    if (!exp || exp < Date.now()) { sessions.delete(key); return false; }
+    return true;
+  };
+
+  // A request that changes something must come from this app: same origin, and the app's own header.
+  const sameOrigin = (req: IncomingMessage): boolean => {
+    if (req.headers["x-agnti"] !== "1") return false;
+    const origin = req.headers.origin;
+    if (!origin) return true; // same-origin fetches may omit it; the custom header still forces a preflight elsewhere
+    try { return new URL(origin).host === req.headers.host; } catch { return false; }
+  };
+
+  const readJson = (req: IncomingMessage): Promise<Record<string, unknown>> => new Promise((ok, fail) => {
+    if (!(req.headers["content-type"] ?? "").startsWith("application/json")) return fail(new Error("send JSON"));
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size <= MAX_BODY) chunks.push(c); // past the limit: read and drop the rest, then refuse
+    });
+    req.on("end", () => {
+      if (size > MAX_BODY) return fail(new Error("too large"));
+      try {
+        const v = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+        if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error("send a JSON object");
+        ok(v as Record<string, unknown>);
+      } catch (e) { fail(e as Error); }
+    });
+    req.on("error", fail);
+  });
+
+  const conversation = () => {
+    if (conversationSource === null) {
+      conversationSource = store.addSource({ kind: "conversation", title: "Said in AGNTI", locator: "app" });
+    }
+    return conversationSource;
+  };
+
+  const serveStatic = (req: IncomingMessage, res: ServerResponse, path: string) => {
+    if (!staticRoot) return send(res, 404, "The app is not built. Run: npm run build:web");
+    let file = resolve(staticRoot, "." + decodeURIComponent(path));
+    if (file !== staticRoot && !file.startsWith(staticRoot + sep)) return send(res, 404, "Not found");
+    if (!existsSync(file) || statSync(file).isDirectory()) file = join(staticRoot, "index.html"); // the app's own routes
+    if (!existsSync(file)) return send(res, 404, "Not found");
+    const real = realpathSync(file);
+    if (real !== staticRoot && !real.startsWith(staticRoot + sep)) return send(res, 404, "Not found");
+    const immutable = /\/assets\//.test(real);
+    res.writeHead(200, {
+      ...SECURITY_HEADERS,
+      "Content-Type": MIME[extname(real)] ?? "application/octet-stream",
+      "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
+    });
+    res.end(req.method === "HEAD" ? undefined : readFileSync(real));
+  };
+
+  const api = async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> => {
+    const method = req.method ?? "GET";
+    const path = url.pathname;
+
+    if (path === "/api/health" && method === "GET") {
+      return send(res, 200, { ok: true, schema: store.schemaVersion() });
+    }
+
+    if (path === "/api/session") {
+      if (method === "GET") return send(res, 200, { signedIn: sessionOf(req) });
+      if (!sameOrigin(req)) return send(res, 403, { error: "not from this app" });
+      if (method === "POST") {
+        const now = Date.now();
+        while (attempts.length && attempts[0] < now - 60_000) attempts.shift();
+        if (attempts.length >= 5) return send(res, 429, { error: "too many tries; wait a minute" });
+        attempts.push(now);
+        const body = await readJson(req);
+        const typed = String(body.code ?? "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+        if (!typed || !timingSafeEqual(sha(typed), codeHash)) return send(res, 401, { error: "that code is not right" });
+        const token = randomBytes(32).toString("base64url");
+        sessions.set(sha(token).toString("hex"), now + SESSION_HOURS * 3600_000);
+        const flags = `HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${opts.secure ? "; Secure" : ""}`;
+        return send(res, 200, { signedIn: true }, { "Set-Cookie": `${SESSION_COOKIE}=${token}; ${flags}` });
+      }
+      if (method === "DELETE") {
+        const m = (req.headers.cookie ?? "").match(new RegExp(`${SESSION_COOKIE}=([A-Za-z0-9_-]+)`));
+        if (m) sessions.delete(sha(m[1]).toString("hex"));
+        return send(res, 200, { signedIn: false }, { "Set-Cookie": `${SESSION_COOKIE}=; Max-Age=0; Path=/` });
+      }
+    }
+
+    if (!sessionOf(req)) return send(res, 401, { error: "sign in first" });
+    if (method !== "GET" && !sameOrigin(req)) return send(res, 403, { error: "not from this app" });
+
+    if (path === "/api/projects" && method === "GET") return send(res, 200, { projects: store.listProjects() });
+    if (path === "/api/projects" && method === "POST") {
+      const body = await readJson(req);
+      const id = store.addProject(String(body.name ?? "").trim(), body.life === "personal" ? "personal" : "work");
+      return send(res, 201, { id });
+    }
+
+    if (path === "/api/search" && method === "GET") {
+      const q = url.searchParams.get("q") ?? "";
+      const project = url.searchParams.get("project");
+      return send(res, 200, { hits: store.search(q, { projectId: project ? Number(project) : undefined }) });
+    }
+
+    if (path === "/api/context" && method === "GET") {
+      const words = Number(url.searchParams.get("words") ?? 600);
+      return send(res, 200, buildContext(store, url.searchParams.get("q") ?? "", { words }));
+    }
+
+    // C3: what the owner says is saved at once, with Undo.
+    if (path === "/api/records" && method === "POST") {
+      const body = await readJson(req);
+      const kind = String(body.kind ?? "note");
+      if (!KINDS.has(kind)) return send(res, 400, { error: "kind must be fact, decision, commitment or note" });
+      const item = store.save({
+        kind: kind as Kind, text: String(body.text ?? "").trim(), origin: "said", sourceId: conversation(),
+        projectId: body.projectId == null ? undefined : Number(body.projectId),
+      });
+      const undoUntil = new Date(Date.parse(item.importedAt) + undoSeconds * 1000).toISOString();
+      return send(res, 201, { item, undoUntil });
+    }
+
+    const one = path.match(/^\/api\/records\/(\d+)(\/undo|\/history)?$/);
+    if (one) {
+      const id = Number(one[1]);
+      if (!store.get(id)) return send(res, 404, { error: "no such record" });
+      if (!one[2] && method === "GET") return send(res, 200, { item: store.get(id) });
+      if (one[2] === "/history" && method === "GET") return send(res, 200, { history: store.history(id) });
+      if (one[2] === "/undo" && method === "POST") {
+        return store.retract(id, undoSeconds)
+          ? send(res, 200, { undone: true })
+          : send(res, 409, { undone: false, error: "too late to undo; supersede it instead" });
+      }
+    }
+
+    return send(res, 404, { error: "no such address" });
+  };
+
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? "/", "http://local");
+      if (url.pathname.startsWith("/api/")) return await api(req, res, url);
+      if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed");
+      return serveStatic(req, res, url.pathname);
+    } catch (e) {
+      const msg = (e as Error).message ?? "error";
+      const client = /JSON|too large|CHECK constraint|UNIQUE|send /.test(msg);
+      if (!res.headersSent) send(res, client ? 400 : 500, { error: client ? msg : "something went wrong" });
+      if (!client) console.error(e);
+    }
+  });
+
+  return new Promise((ok) => {
+    server.listen(opts.port ?? 4317, opts.host ?? "127.0.0.1", () => {
+      const a = server.address();
+      const port = typeof a === "object" && a ? a.port : opts.port;
+      ok({
+        server, store, url: `http://${opts.host ?? "127.0.0.1"}:${port}`,
+        close: () => new Promise<void>((done) => {
+          server.close(() => { store.close(); done(); });
+          server.closeAllConnections();
+        }),
+      });
+    });
+  });
+}
