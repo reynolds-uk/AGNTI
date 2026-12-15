@@ -1,0 +1,27 @@
+# Vendor and product names that may appear only inside an adapter.
+# One name per line. Matched as a whole word, ignoring case.
+# Allowed places are listed in run.mjs (VENDOR_ALLOWED): adapters, CI files,
+# the third-party list, NOTICE, and these checks.
+anthropic
+claude
+openai
+chatgpt
+codex
+gemini
+google
+microsoft
+copilot
+github
+vercel
+opencode
+goose
+bifrost
+litellm
+searxng
+ollama
+tailscale
+hermes
+mistral
+deepseek
+groq
+openrouter

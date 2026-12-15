@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs the repository checks on what is about to be committed.
+# Turn it on once per local copy:  git config core.hooksPath .githooks
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: node is not installed, so the checks cannot run. Commit refused." >&2
+  exit 1
+fi
+exec node tools/checks/run.mjs --staged --require-denylist
