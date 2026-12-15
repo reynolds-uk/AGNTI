@@ -1,0 +1,65 @@
+# AGNTI .gitignore
+# This repository is public. Anything committed is public for good.
+# When unsure, ignore it here first.
+
+# --- Secrets: never commit ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+id_rsa*
+id_ed25519*
+secrets/
+*.secret
+
+# --- Local-only settings ---
+*.local
+*.local.*
+
+# --- Local data: the record, job folders, backups ---
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+/data/
+/jobs/
+/backups/
+
+# --- Packs: only the sample pack is public ---
+/packs/*
+!/packs/README.md
+!/packs/sample/
+
+# --- Dependencies ---
+node_modules/
+
+# --- Build and test output ---
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+.cache/
+
+# --- Logs ---
+*.log
+logs/
+
+# --- Operating system and editors ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
