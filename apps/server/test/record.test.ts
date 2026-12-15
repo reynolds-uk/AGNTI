@@ -1,0 +1,167 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { RecordStore, toFtsQuery, TABLES } from "../src/index.ts";
+
+// A clock that moves one minute per call, so dates are distinct and known.
+function clock() {
+  let t = Date.parse("2026-12-15T09:00:00Z");
+  return () => new Date((t += 60_000)).toISOString();
+}
+const open = () => new RecordStore({ path: ":memory:", now: clock() });
+
+function seed(rec: RecordStore) {
+  const project = rec.addProject("Garden Room", "personal");
+  const chat = rec.addSource({
+    kind: "conversation", title: "Chat with Robin, 14th December",
+    locator: "thread/42#m7", content: "Robin: let's use cedar cladding, not larch.",
+  });
+  return { project, chat };
+}
+
+test("PASS MARK: a decision saved is found again, with its source", () => {
+  const rec = open();
+  const { project, chat } = seed(rec);
+  const saved = rec.save({
+    kind: "decision", text: "Use cedar cladding for the garden room, not larch.",
+    origin: "said", sourceId: chat, projectId: project,
+    passage: "let's use cedar cladding, not larch",
+  });
+
+  const hits = rec.search("cedar cladding");
+  assert.equal(hits.length, 1);
+  const found = hits[0].item;
+  assert.equal(found.id, saved.id);
+  assert.equal(found.kind, "decision");
+  assert.equal(found.origin, "said");
+  assert.equal(found.source.title, "Chat with Robin, 14th December");
+  assert.equal(found.source.locator, "thread/42#m7");
+  assert.equal(found.source.contentHash?.length, 64);
+  assert.equal(found.passage, "let's use cedar cladding, not larch");
+  assert.ok(found.importedAt && found.validFrom && found.source.importedAt);
+  rec.close();
+});
+
+test("full-text search finds other word forms, in any order", () => {
+  const rec = open();
+  const { chat } = seed(rec);
+  rec.save({ kind: "decision", text: "The licence is Apache 2.0.", origin: "said", sourceId: chat });
+  assert.equal(rec.search("licences").length, 1);
+  assert.equal(rec.search("apache licence")[0].match, "words");
+  assert.equal(rec.search("cladding").length, 0);
+  rec.close();
+});
+
+test("the exact words rank first, then full-text", () => {
+  const rec = open();
+  const { chat } = seed(rec);
+  const loose = rec.save({ kind: "note", text: "Budget for the room: about the deck and the roof.", origin: "said", sourceId: chat });
+  const exact = rec.save({ kind: "fact", text: "The roof budget is fixed.", origin: "said", sourceId: chat });
+  const hits = rec.search("roof budget");
+  assert.deepEqual(hits.map((h) => [h.item.id, h.match]), [[exact.id, "exact"], [loose.id, "words"]]);
+  rec.close();
+});
+
+test("supersede keeps the old item, hides it from search, and keeps the history", () => {
+  const rec = open();
+  const { chat } = seed(rec);
+  const v1 = rec.save({ kind: "commitment", text: "Send the cladding quote by Friday.", origin: "said", sourceId: chat });
+  const v2 = rec.supersede(v1.id, { kind: "commitment", text: "Send the cladding quote by Monday.", origin: "said", sourceId: chat });
+
+  const old = rec.get(v1.id)!;
+  assert.equal(old.text, "Send the cladding quote by Friday.");
+  assert.equal(old.supersededBy, v2.id);
+  assert.equal(old.validUntil, v2.validFrom);
+
+  assert.deepEqual(rec.search("cladding quote").map((h) => h.item.id), [v2.id]);
+  assert.deepEqual(rec.search("cladding quote", { includeSuperseded: true }).map((h) => h.item.id).sort(), [v1.id, v2.id]);
+
+  const v3 = rec.supersede(v2.id, { kind: "commitment", text: "Quote sent.", origin: "checked", sourceId: chat, passage: "sent" });
+  assert.deepEqual(rec.history(v2.id).map((i) => i.id), [v1.id, v2.id, v3.id]);
+  assert.throws(() => rec.supersede(v1.id, { kind: "note", text: "x", origin: "said", sourceId: chat }), /already superseded/);
+  rec.close();
+});
+
+test("the database refuses deletes and edits, whoever asks", () => {
+  const rec = open();
+  const { chat } = seed(rec);
+  const item = rec.save({ kind: "fact", text: "The shed is 3 metres wide.", origin: "said", sourceId: chat });
+  assert.throws(() => rec.db.prepare("DELETE FROM records WHERE id = ?").run(item.id), /never deleted/);
+  assert.throws(() => rec.db.prepare("UPDATE records SET text = 'changed' WHERE id = ?").run(item.id), /does not change/);
+  assert.throws(() => rec.db.prepare("UPDATE records SET origin = 'checked', passage = 'x' WHERE id = ?").run(item.id), /does not change/);
+  assert.throws(() => rec.db.prepare("DELETE FROM sources WHERE id = ?").run(chat), /never deleted/);
+  assert.equal(rec.get(item.id)!.text, "The shed is 3 metres wide.");
+  rec.markChecked(item.id);
+  assert.ok(rec.get(item.id)!.lastChecked);
+  rec.close();
+});
+
+test("every item needs a known origin and a real source; checked needs a passage", () => {
+  const rec = open();
+  const { chat } = seed(rec);
+  assert.throws(() => rec.save({ kind: "fact", text: "x", origin: "guessed" as never, sourceId: chat }));
+  assert.throws(() => rec.save({ kind: "fact", text: "x", origin: "said", sourceId: 999 }));
+  assert.throws(() => rec.save({ kind: "fact", text: "x", origin: "checked", sourceId: chat }));
+  assert.throws(() => rec.save({ kind: "wish" as never, text: "x", origin: "said", sourceId: chat }));
+  assert.throws(() => rec.save({ kind: "fact", text: "", origin: "said", sourceId: chat }));
+  assert.ok(rec.save({ kind: "fact", text: "x", origin: "checked", sourceId: chat, passage: "x" }));
+  rec.close();
+});
+
+test("confidential items are left out unless asked for", () => {
+  const rec = open();
+  const { chat } = seed(rec);
+  rec.save({ kind: "fact", text: "The gate code changes monthly.", origin: "said", sourceId: chat, confidential: true });
+  assert.equal(rec.search("gate code").length, 0);
+  assert.equal(rec.search("gate code", { includeConfidential: true }).length, 1);
+  rec.close();
+});
+
+test("search is limited to one project when asked", () => {
+  const rec = open();
+  const { project, chat } = seed(rec);
+  const other = rec.addProject("Website");
+  rec.save({ kind: "note", text: "Pick a colour.", origin: "said", sourceId: chat, projectId: project });
+  rec.save({ kind: "note", text: "Pick a colour scheme.", origin: "said", sourceId: chat, projectId: other });
+  assert.equal(rec.search("colour", { projectId: other }).length, 1);
+  rec.close();
+});
+
+test("search text is never treated as query syntax", () => {
+  const rec = open();
+  const { chat } = seed(rec);
+  rec.save({ kind: "note", text: "Rates: 100% (net) of the NEAR total.", origin: "said", sourceId: chat });
+  for (const q of ['"', "AND (", "NEAR(a b)", "*", "%", "_", "100%", "rates OR", "col:umn", "'; DROP TABLE records; --"]) {
+    assert.doesNotThrow(() => rec.search(q), q);
+  }
+  assert.equal(rec.search("100% (net)")[0].match, "exact");
+  assert.equal(toFtsQuery("a AND b", "AND"), '"a" AND "and" AND "b"');
+  assert.equal(toFtsQuery("!!!", "AND"), null);
+  rec.close();
+});
+
+test("a file-backed record survives closing and reopening", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-record-"));
+  const path = join(dir, "record.sqlite");
+  const a = new RecordStore({ path, now: clock() });
+  const src = a.addSource({ kind: "file", title: "notes.md" });
+  a.save({ kind: "decision", text: "Keep backups for 90 days.", origin: "said", sourceId: src });
+  a.close();
+  const b = new RecordStore({ path });
+  assert.equal(b.schemaVersion(), 1);
+  assert.equal(b.search("backups")[0].item.source.title, "notes.md");
+  b.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("the record stays inside the table budget", () => {
+  const rec = open();
+  const tables = rec.db.prepare(
+    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'records_fts_%' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+  ).all().map((r) => (r as { name: string }).name);
+  assert.deepEqual(tables, [...TABLES].sort());
+  assert.ok(tables.length <= 16);
+  rec.close();
+});

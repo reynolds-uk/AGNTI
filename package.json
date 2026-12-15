@@ -14,7 +14,7 @@
   ],
   "scripts": {
     "check": "node tools/checks/run.mjs --all",
-    "test": "node --test \"tools/checks/test/*.test.mjs\" \"packages/*/test/*.test.ts\"",
+    "test": "node --test \"tools/checks/test/*.test.mjs\" \"packages/*/test/*.test.ts\" \"apps/*/test/*.test.ts\"",
     "build": "node tools/build.mjs"
   }
 }

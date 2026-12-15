@@ -1,0 +1,278 @@
+// The record: what the owner knows, decided and promised, each with its source.
+// Plain software. No model is involved in saving or finding.
+import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
+import { MIGRATIONS } from "./schema.ts";
+
+export type Kind = "fact" | "decision" | "commitment" | "note";
+export type Origin = "said" | "inferred" | "checked";
+export type SourceKind = "conversation" | "file" | "web" | "pack" | "job" | "person";
+export type Life = "work" | "personal";
+
+export interface SourceInput {
+  kind: SourceKind;
+  title: string;
+  locator?: string;
+  /** The source's content, to fingerprint. It is not stored. */
+  content?: string;
+  sourceDate?: string;
+}
+
+export interface SaveInput {
+  kind: Kind;
+  text: string;
+  origin: Origin;
+  sourceId: number;
+  passage?: string;
+  projectId?: number;
+  eventDate?: string;
+  validFrom?: string;
+  confidential?: boolean;
+}
+
+export interface Source {
+  id: number;
+  kind: SourceKind;
+  title: string;
+  locator: string | null;
+  contentHash: string | null;
+  sourceDate: string | null;
+  importedAt: string;
+}
+
+export interface Item {
+  id: number;
+  projectId: number | null;
+  kind: Kind;
+  text: string;
+  origin: Origin;
+  passage: string | null;
+  eventDate: string | null;
+  validFrom: string;
+  validUntil: string | null;
+  lastChecked: string | null;
+  importedAt: string;
+  supersededBy: number | null;
+  confidential: boolean;
+  source: Source;
+}
+
+export interface Hit {
+  item: Item;
+  /** How it was found: the exact words first, then full-text. */
+  match: "exact" | "words";
+}
+
+export interface SearchOptions {
+  projectId?: number;
+  includeSuperseded?: boolean;
+  includeConfidential?: boolean;
+  limit?: number;
+}
+
+export interface RecordOptions {
+  /** A file path, or ":memory:" for tests. */
+  path: string;
+  /** The clock, as an ISO 8601 string. Replaced in tests. */
+  now?: () => string;
+}
+
+type Row = Record<string, unknown>;
+
+const SELECT_ITEM = `
+  SELECT r.*, s.id AS s_id, s.kind AS s_kind, s.title AS s_title, s.locator AS s_locator,
+         s.content_hash AS s_hash, s.source_date AS s_date, s.imported_at AS s_imported
+  FROM records r JOIN sources s ON s.id = r.source_id`;
+
+function toItem(r: Row): Item {
+  return {
+    id: Number(r.id),
+    projectId: r.project_id == null ? null : Number(r.project_id),
+    kind: r.kind as Kind,
+    text: String(r.text),
+    origin: r.origin as Origin,
+    passage: (r.passage as string | null) ?? null,
+    eventDate: (r.event_date as string | null) ?? null,
+    validFrom: String(r.valid_from),
+    validUntil: (r.valid_until as string | null) ?? null,
+    lastChecked: (r.last_checked as string | null) ?? null,
+    importedAt: String(r.imported_at),
+    supersededBy: r.superseded_by == null ? null : Number(r.superseded_by),
+    confidential: Number(r.confidential) === 1,
+    source: {
+      id: Number(r.s_id),
+      kind: r.s_kind as SourceKind,
+      title: String(r.s_title),
+      locator: (r.s_locator as string | null) ?? null,
+      contentHash: (r.s_hash as string | null) ?? null,
+      sourceDate: (r.s_date as string | null) ?? null,
+      importedAt: String(r.s_imported),
+    },
+  };
+}
+
+/** Turns what a person typed into a safe full-text query: words only, no operators. */
+export function toFtsQuery(text: string, join: "AND" | "OR"): string | null {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const unique = [...new Set(words)].slice(0, 16);
+  if (unique.length === 0) return null;
+  return unique.map((w) => `"${w}"`).join(` ${join} `);
+}
+
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+export class RecordStore {
+  readonly db: DatabaseSync;
+  private readonly now: () => string;
+
+  constructor(opts: RecordOptions) {
+    this.db = new DatabaseSync(opts.path);
+    this.now = opts.now ?? (() => new Date().toISOString());
+    this.db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+    this.migrate();
+  }
+
+  private migrate(): void {
+    const at = Number((this.db.prepare("PRAGMA user_version").get() as Row).user_version);
+    for (let v = at; v < MIGRATIONS.length; v++) {
+      this.inTransaction(() => {
+        this.db.exec(MIGRATIONS[v]);
+        this.db.exec(`PRAGMA user_version = ${v + 1}`);
+      });
+    }
+  }
+
+  private inTransaction<T>(fn: () => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const out = fn();
+      this.db.exec("COMMIT");
+      return out;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  schemaVersion(): number {
+    return Number((this.db.prepare("PRAGMA user_version").get() as Row).user_version);
+  }
+
+  addProject(name: string, life: Life = "work"): number {
+    const r = this.db.prepare("INSERT INTO projects (name, life, created_at) VALUES (?, ?, ?)")
+      .run(name, life, this.now());
+    return Number(r.lastInsertRowid);
+  }
+
+  addSource(s: SourceInput): number {
+    const hash = s.content == null ? null : createHash("sha256").update(s.content).digest("hex");
+    const r = this.db.prepare(
+      "INSERT INTO sources (kind, title, locator, content_hash, source_date, imported_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run(s.kind, s.title, s.locator ?? null, hash, s.sourceDate ?? null, this.now());
+    return Number(r.lastInsertRowid);
+  }
+
+  private insert(s: SaveInput): number {
+    const now = this.now();
+    const r = this.db.prepare(`
+      INSERT INTO records (project_id, kind, text, origin, source_id, passage, event_date,
+                           valid_from, imported_at, confidential)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      s.projectId ?? null, s.kind, s.text, s.origin, s.sourceId, s.passage ?? null,
+      s.eventDate ?? null, s.validFrom ?? now, now, s.confidential ? 1 : 0,
+    );
+    return Number(r.lastInsertRowid);
+  }
+
+  /** Saves one item. It is kept for good. */
+  save(s: SaveInput): Item {
+    return this.get(this.insert(s))!;
+  }
+
+  /** Replaces an item with a newer one. The old one is kept, marked as superseded. */
+  supersede(oldId: number, s: SaveInput): Item {
+    return this.inTransaction(() => {
+      const old = this.get(oldId);
+      if (!old) throw new Error(`no record ${oldId}`);
+      if (old.supersededBy !== null) throw new Error("this record is already superseded");
+      // One moment: the old item stops being true exactly when the new one starts.
+      const at = s.validFrom ?? this.now();
+      const newId = this.insert({ projectId: old.projectId ?? undefined, ...s, validFrom: at });
+      this.db.prepare("UPDATE records SET superseded_by = ?, valid_until = ? WHERE id = ?").run(newId, at, oldId);
+      return this.get(newId)!;
+    });
+  }
+
+  /** Records that the item was checked against its source again. */
+  markChecked(id: number): void {
+    this.db.prepare("UPDATE records SET last_checked = ? WHERE id = ?").run(this.now(), id);
+  }
+
+  get(id: number): Item | null {
+    const r = this.db.prepare(`${SELECT_ITEM} WHERE r.id = ?`).get(id) as Row | undefined;
+    return r ? toItem(r) : null;
+  }
+
+  /** Every version of an item, oldest first. */
+  history(id: number): Item[] {
+    let first = id;
+    for (;;) {
+      const prev = this.db.prepare("SELECT id FROM records WHERE superseded_by = ?").get(first) as Row | undefined;
+      if (!prev) break;
+      first = Number(prev.id);
+    }
+    const out: Item[] = [];
+    for (let at: number | null = first; at !== null;) {
+      const item = this.get(at);
+      if (!item) break;
+      out.push(item);
+      at = item.supersededBy;
+    }
+    return out;
+  }
+
+  /** Finds items: the exact words first, then full-text, best first. */
+  search(query: string, opts: SearchOptions = {}): Hit[] {
+    const limit = Math.min(Math.max(opts.limit ?? 20, 1), 200);
+    const where: string[] = [];
+    const args: (string | number)[] = [];
+    if (!opts.includeSuperseded) where.push("r.superseded_by IS NULL");
+    if (!opts.includeConfidential) where.push("r.confidential = 0");
+    if (opts.projectId != null) { where.push("r.project_id = ?"); args.push(opts.projectId); }
+    const filter = where.length ? ` AND ${where.join(" AND ")}` : "";
+
+    const hits: Hit[] = [];
+    const seen = new Set<number>();
+    const take = (rows: Row[], match: Hit["match"]) => {
+      for (const r of rows) {
+        const item = toItem(r);
+        if (seen.has(item.id) || hits.length >= limit) continue;
+        seen.add(item.id);
+        hits.push({ item, match });
+      }
+    };
+
+    const phrase = query.trim();
+    if (phrase.length >= 2) {
+      take(this.db.prepare(
+        `${SELECT_ITEM} WHERE r.text LIKE ? ESCAPE '\\' COLLATE NOCASE${filter} ORDER BY r.imported_at DESC LIMIT ?`,
+      ).all(`%${escapeLike(phrase)}%`, ...args, limit) as Row[], "exact");
+    }
+
+    for (const join of ["AND", "OR"] as const) {
+      if (hits.length >= limit) break;
+      const fts = toFtsQuery(query, join);
+      if (!fts) break;
+      take(this.db.prepare(
+        `${SELECT_ITEM} JOIN records_fts f ON f.rowid = r.id
+         WHERE records_fts MATCH ?${filter} ORDER BY bm25(records_fts) LIMIT ?`,
+      ).all(fts, ...args, limit) as Row[], "words");
+    }
+    return hits;
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}

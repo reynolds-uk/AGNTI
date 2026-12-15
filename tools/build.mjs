@@ -36,6 +36,12 @@ const r = shared.checkManifest(example);
 if (r.ok) console.log("build  ok    example manifest is valid");
 else { failed++; console.error("build  FAIL  example manifest:", JSON.stringify(r.problems)); }
 
+const { DatabaseSync } = await import("node:sqlite");
+const sq = new DatabaseSync(":memory:");
+console.log(`build  ok    SQLite ${sq.prepare("select sqlite_version() v").get().v} with full-text search`);
+sq.exec("create virtual table t using fts5(x)");
+sq.close();
+
 if (count !== 7) { failed++; console.error(`build  FAIL  expected 7 workspaces, found ${count}`); }
 if (failed) process.exit(1);
 console.log(`build: ${count} workspaces, passed`);

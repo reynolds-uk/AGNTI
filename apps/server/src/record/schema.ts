@@ -1,0 +1,82 @@
+// The record's tables. Each migration runs once, in order; PRAGMA user_version
+// remembers how far a database has got. Migrations are only ever appended.
+//
+// Rules the database itself enforces, so no caller can get round them:
+//   - a record is never deleted; it is superseded
+//   - a record's words, origin and source never change after it is saved
+//   - a record can be superseded once, by a newer record
+//   - "checked" means there is a passage from the source to show for it
+
+export const MIGRATIONS: readonly string[] = [
+  `
+  CREATE TABLE projects (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 200),
+    life        TEXT NOT NULL DEFAULT 'work' CHECK (life IN ('work', 'personal')),
+    created_at  TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE sources (
+    id            INTEGER PRIMARY KEY,
+    kind          TEXT NOT NULL CHECK (kind IN ('conversation', 'file', 'web', 'pack', 'job', 'person')),
+    title         TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 500),
+    locator       TEXT,
+    content_hash  TEXT CHECK (content_hash IS NULL OR length(content_hash) = 64),
+    source_date   TEXT,
+    imported_at   TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE records (
+    id             INTEGER PRIMARY KEY,
+    project_id     INTEGER REFERENCES projects(id),
+    kind           TEXT NOT NULL CHECK (kind IN ('fact', 'decision', 'commitment', 'note')),
+    text           TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 20000),
+    origin         TEXT NOT NULL CHECK (origin IN ('said', 'inferred', 'checked')),
+    source_id      INTEGER NOT NULL REFERENCES sources(id),
+    passage        TEXT CHECK (passage IS NULL OR length(passage) BETWEEN 1 AND 5000),
+    event_date     TEXT,
+    valid_from     TEXT NOT NULL,
+    valid_until    TEXT,
+    last_checked   TEXT,
+    imported_at    TEXT NOT NULL,
+    superseded_by  INTEGER REFERENCES records(id),
+    confidential   INTEGER NOT NULL DEFAULT 0 CHECK (confidential IN (0, 1)),
+    CHECK (origin <> 'checked' OR passage IS NOT NULL),
+    CHECK (superseded_by IS NULL OR superseded_by <> id)
+  ) STRICT;
+
+  CREATE INDEX records_current ON records (project_id, kind) WHERE superseded_by IS NULL;
+
+  CREATE VIRTUAL TABLE records_fts USING fts5 (
+    text, passage,
+    content = 'records', content_rowid = 'id',
+    tokenize = 'porter unicode61 remove_diacritics 2'
+  );
+
+  CREATE TRIGGER records_fts_insert AFTER INSERT ON records BEGIN
+    INSERT INTO records_fts (rowid, text, passage) VALUES (new.id, new.text, new.passage);
+  END;
+
+  CREATE TRIGGER records_never_deleted BEFORE DELETE ON records BEGIN
+    SELECT RAISE(ABORT, 'records are never deleted: supersede instead');
+  END;
+
+  CREATE TRIGGER records_words_fixed BEFORE UPDATE OF
+    project_id, kind, text, origin, source_id, passage, event_date, valid_from, imported_at, confidential
+  ON records BEGIN
+    SELECT RAISE(ABORT, 'a saved record does not change: supersede instead');
+  END;
+
+  CREATE TRIGGER records_supersede_once BEFORE UPDATE OF superseded_by ON records
+  WHEN old.superseded_by IS NOT NULL BEGIN
+    SELECT RAISE(ABORT, 'this record is already superseded');
+  END;
+
+  CREATE TRIGGER sources_never_deleted BEFORE DELETE ON sources BEGIN
+    SELECT RAISE(ABORT, 'sources are never deleted');
+  END;
+  `,
+];
+
+/** Tables this order adds, counted against the build plan's budget of sixteen. */
+export const TABLES = ["projects", "sources", "records", "records_fts"] as const;
