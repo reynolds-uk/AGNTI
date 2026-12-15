@@ -20,7 +20,22 @@ export interface ServerOptions {
   undoSeconds?: number;
   /** True when served over HTTPS (A5): cookies get the Secure flag. */
   secure?: boolean;
+  /**
+   * Exact origins allowed to make changes, besides the server's own address. Needed behind an HTTPS proxy
+   * that rewrites Host (A5): the phone's page comes from https://<machine address>, the server sees Host 127.0.0.1.
+   */
+  allowedOrigins?: string[];
   now?: () => string;
+}
+
+/** Each allowed origin must be exactly an https origin: scheme, host, optional port; nothing else. */
+export function checkOrigins(origins: string[]): string[] {
+  return origins.map((o) => {
+    let u: URL;
+    try { u = new URL(o); } catch { throw new Error(`allowed origin is not a URL: ${o}`); }
+    if (u.protocol !== "https:" || u.origin !== o) throw new Error(`allowed origin must be exactly https://host[:port], got: ${o}`);
+    return o;
+  });
 }
 
 export interface Running {
@@ -108,11 +123,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     return true;
   };
 
+  const allowed = new Set(checkOrigins(opts.allowedOrigins ?? []));
+
   // A request that changes something must come from this app: same origin, and the app's own header.
   const sameOrigin = (req: IncomingMessage): boolean => {
     if (req.headers["x-agnti"] !== "1") return false;
     const origin = req.headers.origin;
     if (!origin) return true; // same-origin fetches may omit it; the custom header still forces a preflight elsewhere
+    if (allowed.has(origin)) return true;
     try { return new URL(origin).host === req.headers.host; } catch { return false; }
   };
 

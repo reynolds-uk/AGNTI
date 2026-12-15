@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startServer, assertOutsideRepository, buildContext, RecordStore } from "../src/index.ts";
+import { startServer, assertOutsideRepository, buildContext, RecordStore, checkOrigins } from "../src/index.ts";
+import { request as httpRequest } from "node:http";
 
 function tmp() {
   const root = mkdtempSync(join(tmpdir(), "agnti-srv-"));
@@ -145,4 +146,50 @@ test("C2: the context pack keeps to its word budget and numbers its sources", ()
   pack.sources.forEach((s, i) => { assert.equal(s.n, i + 1); assert.equal(s.source.title, "garden.md"); });
   assert.equal(buildContext(rec, "nothing matches this").text, "");
   rec.close();
+});
+
+// A5, Hardware's two notes: behind an HTTPS proxy that rewrites Host, the phone's changes must still work,
+// and the session cookie must carry Secure.
+function post(url: string, path: string, headers: Record<string, string>, body: string): Promise<{ status: number; cookie: string }> {
+  const u = new URL(url);
+  return new Promise((ok, fail) => {
+    const r = httpRequest({ host: u.hostname, port: u.port, path, method: "POST", headers: { ...headers, "Content-Length": Buffer.byteLength(body) } }, (res) => {
+      res.resume();
+      res.on("end", () => ok({ status: res.statusCode ?? 0, cookie: String(res.headers["set-cookie"] ?? "") }));
+    });
+    r.on("error", fail);
+    r.end(body);
+  });
+}
+
+test("A5: behind a proxy, an allowed https origin may make changes; others may not; the cookie is Secure", async () => {
+  const t = tmp();
+  const phone = "https://record.example.test";
+  const s = await startServer({ dataDir: t.data, port: 0, secure: true, allowedOrigins: [phone] });
+  const proxied = { ...H, Host: "127.0.0.1:4900" };
+  const ok = await post(s.url, "/api/session", { ...proxied, Origin: phone }, JSON.stringify({ code: code(t.data) }));
+  assert.equal(ok.status, 200);
+  assert.match(ok.cookie, /; Secure/);
+  const wrongCode = await post(s.url, "/api/session", { ...proxied, Origin: phone }, JSON.stringify({ code: "nope" }));
+  assert.equal(wrongCode.status, 401, "a wrong code is 401, not 403: the origin passed");
+  const other = await post(s.url, "/api/session", { ...proxied, Origin: "https://evil.example" }, JSON.stringify({ code: code(t.data) }));
+  assert.equal(other.status, 403);
+  const httpTwin = await post(s.url, "/api/session", { ...proxied, Origin: "http://record.example.test" }, JSON.stringify({ code: code(t.data) }));
+  assert.equal(httpTwin.status, 403, "the http twin of an allowed origin is refused");
+  await s.close(); t.done();
+});
+
+test("A5: allowed origins must be exact https origins", () => {
+  assert.deepEqual(checkOrigins(["https://a.example", "https://b.example:8443"]), ["https://a.example", "https://b.example:8443"]);
+  for (const bad of ["http://a.example", "https://a.example/", "https://a.example/path", "a.example", "*"]) {
+    assert.throws(() => checkOrigins([bad]), /allowed origin/, bad);
+  }
+});
+
+test("without secure, the cookie has no Secure flag (local test copy over http)", async () => {
+  const t = tmp();
+  const s = await startServer({ dataDir: t.data, port: 0 });
+  const r = await fetch(`${s.url}/api/session`, { method: "POST", headers: H, body: JSON.stringify({ code: code(t.data) }) });
+  assert.doesNotMatch(r.headers.get("set-cookie") ?? "", /Secure/);
+  await s.close(); t.done();
 });

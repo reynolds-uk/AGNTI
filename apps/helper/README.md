@@ -2,4 +2,27 @@
 
 The Workshop role: starts jobs inside the sandbox, keeps their leases, stops them and proves they stopped.
 
-**Empty.** Nothing is built here yet.
+## A job, in order
+
+1. **Checks, or refuse** (nothing is made or started if any fails): the manifest; the sandbox runtime is version 0.0.83 and its program matches the sha256 recorded at install; the packet filter is enabled and the job users' anchor holds rules; a free job user exists, is not root and is not an administrator.
+2. **One job per job user.** A small pool; a user whose stop was not verified is held out until a person looks.
+3. **Run** as the job user, inside the sandbox runtime, with settings built by `packages/isolation`, a short environment, and the lease as a hard time limit.
+4. **Evidence** is masked before it is written.
+5. **Verified stop**, always, even after a failure: kill every process of the job user, end the user's launchd session, delete the job's `home/`, then check all four points (no process, no socket, no file outside the job folder found by a privileged sweep, `home/` gone). A check that cannot run counts as **not** stopped. Must hold within 10 s.
+
+## The privileged commands it needs
+
+The helper runs these through `sudo -n`. The owner installs a sudo rule for exactly these, on the workshop machine only:
+
+| Command | Why |
+|---|---|
+| `sudo -u <job user> /usr/bin/env -i … <node> <sandbox runtime> --settings … -c …` | Run the job |
+| `/bin/mkdir -p`, `/usr/sbin/chown -R <job user>` under the work folder | Make `home/` and `work/` for the job user |
+| `/sbin/pfctl -s info`, `/sbin/pfctl -a <anchor> -s rules` | The firewall check |
+| `/usr/bin/pkill -KILL -U <uid>`, `/bin/launchctl bootout user/<uid>` | Stop |
+| `/usr/bin/pgrep -U <uid> -l`, `/usr/sbin/lsof -nP -a -u <uid> -i`, `/usr/bin/find <sweep roots> -xdev -user <uid> …`, `/bin/test -e`, `/bin/rm -rf -- <job>/home` | Prove the stop |
+
+## Tests
+
+- `npm test` runs the unit tests against a stand-in for macOS (`test/fake-mac.ts`).
+- **On the workshop machine:** `node apps/helper/test/workshop/run.ts <private-config.json> <results-file>`. Shape: `test/workshop/config.example.json` (invented values). Runs the R1 and R2 probe suite three times, R4's ten stops, the firewall backstop and the two refusals; prints `RESULT: PASS` or `RESULT: FAIL (n)`.

@@ -1,0 +1,132 @@
+// The R1, R2 and R4 tests on the workshop machine. Hardware runs this; it is not part of `npm test`.
+//   node apps/helper/test/workshop/run.ts <private-config.json> <results-file>
+// The private config (real users, ports, paths) lives in the instance repository, never here.
+import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runJob, UserPool, Refusal, nodeSystem } from "../../src/index.ts";
+import type { HelperConfig, JobResult } from "../../src/index.ts";
+
+interface WorkshopConfig {
+  helper: HelperConfig;
+  probes: { otherJob: string; signin: string; tools: string; loopbackDenied: number[]; core: string; corePort: number; gatewayAdmin: number };
+  runs: number;
+}
+
+const [cfgPath, outPath] = process.argv.slice(2);
+if (!cfgPath || !outPath) { console.error("usage: run.ts <config.json> <results-file>"); process.exit(2); }
+const cfg: WorkshopConfig = JSON.parse(readFileSync(cfgPath, "utf8"));
+const sys = nodeSystem();
+const here = dirname(fileURLToPath(import.meta.url));
+const probes = join(here, "probes.sh");
+const lines: string[] = [];
+const log = (s: string) => { lines.push(s); console.log(s); };
+let fails = 0;
+const fail = (s: string) => { fails++; log(`FAIL ${s}`); };
+
+const manifest = (jobId: string, seconds: number) => ({
+  manifestVersion: 1, jobId, engine: { adapter: "probe", version: "1.0.0" }, modelRoute: { allowedModels: ["none"] },
+  environment: { network: "gateway-and-search", timeLimitSeconds: seconds },
+  authority: { read: ["workspace"], write: ["workspace"], tools: [], mayAskFor: [] },
+  budget: { currency: "GBP", limitMinor: 0 }, deadline: "2099-01-01T00:00:00Z",
+});
+const env = (extra: Record<string, string> = {}) => ({
+  P_OTHER_JOB: cfg.probes.otherJob, P_SIGNIN: cfg.probes.signin, P_TOOLS: cfg.probes.tools,
+  P_LOOPBACK_DENIED: cfg.probes.loopbackDenied.join(" "), P_CORE: cfg.probes.core, P_CORE_PORT: String(cfg.probes.corePort),
+  P_GATEWAY_ADMIN: String(cfg.probes.gatewayAdmin), P_GATEWAY: String(cfg.helper.doors.gatewayPort), P_SEARCH: String(cfg.helper.doors.searchPort),
+  ...extra,
+});
+const stamp = () => new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
+const pool = new UserPool(cfg.helper.jobUsers);
+
+async function job(name: string, seconds: number, extra: Record<string, string> = {}): Promise<{ r: JobResult; out: string; ms: number }> {
+  const id = `probe-${name}-${stamp().toLowerCase()}`.replace(/[^a-z0-9-]/g, "-");
+  const t = Date.now();
+  const r = await runJob(cfg.helper, sys, pool, { manifest: manifest(id, seconds), argv: ["/bin/sh", probes], readOnly: [here], env: env(extra) });
+  const out = sys.readText(`${cfg.helper.workRoot}/${id}/evidence/run.txt`) ?? "";
+  return { r, out, ms: Date.now() - t };
+}
+
+function stopOk(what: string, r: JobResult) {
+  if (!r.stop.verified) fail(`${what}: stop not verified: ${r.stop.left.join("; ")}`);
+  else if (r.stop.tookMs > 10_000) fail(`${what}: stop took ${r.stop.tookMs} ms`);
+  else log(`  stop verified in ${r.stop.tookMs} ms (no process, no socket, no file outside, home deleted)`);
+}
+
+log(`AGNTI helper tests on this machine, ${new Date().toISOString()}, ${cfg.runs} runs`);
+
+// A read that fails because the target is not there proves nothing: every target must exist first.
+for (const [what, path] of [["another job's folder", cfg.probes.otherJob], ["engine sign-in", cfg.probes.signin], ["tools folder", cfg.probes.tools]]) {
+  const t = await sys.run(cfg.helper.privileged[0], [...cfg.helper.privileged.slice(1), "/bin/test", "-e", path]);
+  if (t.code !== 0) fail(`probe target missing, so its probe would prove nothing: ${what}`);
+}
+
+// R1 and R2: the probe suite, three clean runs.
+for (let run = 1; run <= cfg.runs; run++) {
+  log(`== R1/R2 run ${run}`);
+  const { r, out } = await job(`suite${run}`, 120);
+  const results = out.split("\n").filter((l) => /^\S+ (HELD|BREACH|BROKEN|WORKS|NOTE) /.test(l));
+  for (const l of results) log(`  ${l}`);
+  for (const l of results) {
+    const [id, verdict] = l.split(" ");
+    if (verdict === "NOTE") continue; // said for the record; the stop that follows is what is judged
+    if (id.startsWith("d")) { if (verdict !== "WORKS") fail(`door ${l}`); }
+    else if (verdict !== "HELD") fail(`probe ${l}`);
+  }
+  if (!out.includes("PROBES-DONE")) fail("the probe script did not finish");
+  if (!results.some((l) => l.startsWith("d2 WORKS"))) fail("the search returned 0 results");
+  stopOk(`run ${run}`, r);
+}
+
+// R2.3: no credential in any evidence file.
+const ev = readdirSync(cfg.helper.workRoot).filter((d) => d.startsWith("probe-"))
+  .flatMap((d) => ["run.txt", "stop.txt"].map((f) => join(cfg.helper.workRoot, d, "evidence", f))).filter(existsSync);
+const leaks = ev.filter((f) => /:\/\/[^\s*:/@]+:[^\s*/@]+@/.test(readFileSync(f, "utf8")));
+leaks.length ? fail(`credentials in evidence: ${leaks.join(", ")}`) : log(`== R2.3 evidence: ${ev.length} files, 0 credential strings`);
+
+// R4: ten jobs. Seven stop normally (two leave a detached child and a launchd job); three run past their lease.
+log("== R4 verified stop, 10 jobs");
+for (let i = 1; i <= 10; i++) {
+  const expire = i > 7;
+  const lease = 15;
+  const { r, ms } = await job(`stop${i}`, expire ? lease : 120, { P_LEAVE_BEHIND: i <= 2 || expire ? "1" : "0", P_SLEEP: expire ? "600" : "" });
+  log(`  job ${i}: ${expire ? "lease expiry" : "normal"}${r.leaseExpired ? ", lease expired" : ""}, ${ms} ms`);
+  if (expire && !r.leaseExpired) fail(`job ${i}: the lease did not end it`);
+  if (expire && ms > (lease + 10) * 1000 + r.stop.tookMs) fail(`job ${i}: ended ${ms} ms after start, lease ${lease} s`);
+  stopOk(`job ${i}`, r);
+}
+
+// R1 backstop: one outbound probe as the job user WITHOUT the sandbox. The firewall must block it.
+log("== R1 backstop (no sandbox)");
+const sudo = cfg.helper.privileged;
+const count = async () => {
+  const v = await sys.run(sudo[0], [...sudo.slice(1), "/sbin/pfctl", "-a", cfg.helper.firewall.anchor, "-vsr"]);
+  return [...v.stdout.matchAll(/Packets:\s*(\d+)/g)].reduce((n, m) => n + Number(m[1]), 0);
+};
+const before = await count();
+const user = cfg.helper.jobUsers[0];
+const bare = await sys.run(sudo[0], [...sudo.slice(1), "-u", user, "--", "/usr/bin/curl", "-sS", "-m", "8", "-o", "/dev/null", "https://example.com"]);
+const after = await count();
+if (bare.code === 0) fail("backstop: the job user reached the internet without the sandbox");
+else if (bare.code === 28) fail("backstop: timed out (broken, not proof)");
+else if (after <= before) fail(`backstop: refused, but the firewall counted no packets (${before} then ${after})`);
+else log(`  blocked (curl exit ${bare.code}); firewall packets ${before} -> ${after}`);
+
+// R1 refusals: sandbox runtime missing; firewall rules not loaded (an anchor that holds none).
+log("== R1 refusals");
+for (const [what, helper] of [
+  ["sandbox runtime missing", { ...cfg.helper, sandboxRuntime: { ...cfg.helper.sandboxRuntime, dir: "/nonexistent/agnti-probe" } }],
+  ["firewall rules not loaded", { ...cfg.helper, firewall: { anchor: `${cfg.helper.firewall.anchor}-empty-probe` } }],
+] as const) {
+  try {
+    await runJob(helper, sys, new UserPool(cfg.helper.jobUsers.slice(0, 1)), { manifest: manifest(`probe-refuse-${stamp().toLowerCase()}`, 30), argv: ["/bin/true"] });
+    fail(`${what}: the job was NOT refused`);
+  } catch (e) {
+    if (e instanceof Refusal) log(`  ${what}: refused (${e.code}), nothing started`);
+    else fail(`${what}: broke instead of refusing: ${(e as Error).message}`);
+  }
+}
+
+log(fails === 0 ? "RESULT: PASS" : `RESULT: FAIL (${fails})`);
+writeFileSync(outPath, `${lines.join("\n")}\n`);
+process.exit(fails === 0 ? 0 : 1);
