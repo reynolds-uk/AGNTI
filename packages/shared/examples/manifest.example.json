@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 1,
+  "jobId": "research-2026-0001",
+  "engine": { "adapter": "acp", "version": "1.0.0" },
+  "modelRoute": { "allowedModels": ["local/small-model", "provider/cheap-model"] },
+  "environment": { "network": "gateway-and-search", "timeLimitSeconds": 1800 },
+  "authority": {
+    "read": ["context", "workspace"],
+    "write": ["workspace", "output"],
+    "tools": [{ "name": "web-search", "readOnly": true }],
+    "mayAskFor": ["more-budget"]
+  },
+  "budget": { "currency": "GBP", "limitMinor": 100 },
+  "deadline": "2026-12-16T06:00:00Z"
+}

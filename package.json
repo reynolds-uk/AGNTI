@@ -1,0 +1,20 @@
+{
+  "name": "agnti",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The layer you own, over AI you rent.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "check": "node tools/checks/run.mjs --all",
+    "test": "node --test \"tools/checks/test/*.test.mjs\" \"packages/*/test/*.test.ts\"",
+    "build": "node tools/build.mjs"
+  }
+}
