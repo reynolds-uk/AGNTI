@@ -11,10 +11,13 @@ AGNTI is built on other people's open-source work. This page lists every outside
 
 ## Current list
 
-Nothing yet. The repository holds no code and has no dependencies.
+The code has **no dependencies.** The only outside programs are the two steps the CI workflow uses, and Node itself.
 
 | Name | Pinned version | Licence | Source | Used for | Used in |
 |---|---|---|---|---|---|
+| actions/checkout | v7.0.1, commit `3d3c42e5aac5ba805825da76410c181273ba90b1` | MIT | https://github.com/actions/checkout | Fetches the repository in CI | `.github/workflows/ci.yml` |
+| actions/setup-node | v7.2.0, commit `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | MIT | https://github.com/actions/setup-node | Installs Node in CI | `.github/workflows/ci.yml` |
+| Node.js | Newest 26.x in CI (exact version to be pinned from the first run); 22.18 or newer to develop | MIT | https://nodejs.org | Runs the checks, tests and build | Whole repository |
 
 ## What each column means
 

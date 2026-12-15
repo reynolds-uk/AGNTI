@@ -1,0 +1,34 @@
+name: ci
+
+# Lean by design: runs only on a push to main. Nothing scheduled, no pull requests,
+# a standard runner, a short time limit, and an older run is cancelled by a newer one.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Repository checks (secrets, personal and machine names, vendor names)
+        run: node tools/checks/run.mjs --all --require-denylist
+        env:
+          AGNTI_DENYLIST: ${{ secrets.AGNTI_DENYLIST }}
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
