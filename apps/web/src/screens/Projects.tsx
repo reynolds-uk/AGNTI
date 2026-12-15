@@ -5,7 +5,7 @@ import { FolderOpen, Plus } from "lucide-react";
 import { api } from "../api.ts";
 import type { Project } from "../api.ts";
 import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, Segmented, SkeletonRows, useShowSkeleton } from "../ui.tsx";
-import { Sheet } from "../overlays.tsx";
+import { Sheet, Dialog } from "../overlays.tsx";
 
 const LIFE = [
   { value: "work" as const, label: "Work" },
@@ -19,7 +19,13 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
   const [life, setLife] = useState<Project["life"]>("work");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const skeleton = useShowSkeleton(projects === null && !loadError);
+
+  const closeSheet = () => {
+    if (name.trim()) { setDiscardOpen(true); return; }
+    onAdding(false); setSaveError(null);
+  };
 
   const load = () => {
     setLoadError(null);
@@ -58,7 +64,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
         </ListGroup>
       )}
       </div>
-      <Sheet open={adding} title="Add a project" onClose={() => { onAdding(false); setSaveError(null); }}
+      <Sheet open={adding} title="Add a project" onClose={closeSheet}
         footer={<Button type="submit" onClick={() => void add()} waiting={saving} disabled={!name.trim()} wide>Add project</Button>}>
         <form onSubmit={add} className="flex flex-col gap-4 pt-1">
           <Field label="Name" placeholder="Kitchen" value={name} onChange={(e) => setName(e.target.value)} error={saveError}
@@ -69,6 +75,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
           </div>
         </form>
       </Sheet>
+      <Dialog open={discardOpen} title="Discard this project?" body="The name you typed will not be kept." action="Discard" danger onAction={() => { setDiscardOpen(false); setName(""); onAdding(false); }} onCancel={() => setDiscardOpen(false)} cancel="Keep editing" />
       </div>
     </Page>
   );
