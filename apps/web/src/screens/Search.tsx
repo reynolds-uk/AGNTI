@@ -6,7 +6,7 @@ import { api } from "../api.ts";
 import type { Hit, Item } from "../api.ts";
 import { Sheet, Sources } from "../overlays.tsx";
 import type { SourceInfo } from "../overlays.tsx";
-import { Button, Empty, ErrorState, SkeletonRows, Tag, fieldBase, cx, useShowSkeleton } from "../ui.tsx";
+import { Button, Empty, ErrorState, SkeletonRows, Tag, fieldBase, cx, useShowSkeleton, useOnline } from "../ui.tsx";
 import { KIND_LABEL } from "./Chat.tsx";
 
 export function sourceOf(item: Item): SourceInfo {
@@ -24,6 +24,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const skeleton = useShowSkeleton(loading);
+  const online = useOnline();
 
   const find = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -42,7 +43,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
             onChange={(e) => setQuery(e.target.value)} enterKeyHint="search" autoFocus
             className={cx(fieldBase, "h-tap border-border-control pl-9 lg:h-9")} />
         </div>
-        <Button type="submit" look="secondary" disabled={!query.trim()} waiting={loading}>Find</Button>
+        <Button type="submit" look="secondary" disabled={!online || !query.trim()} why={!online ? "You're offline" : undefined} waiting={loading}>Find</Button>
       </form>
       {skeleton && <SkeletonRows />}
       {!loading && error && <ErrorState title="Couldn't search your record" reason={error} onRetry={() => void find()} />}

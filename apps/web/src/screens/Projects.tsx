@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { FolderOpen, Plus } from "lucide-react";
 import { api } from "../api.ts";
 import type { Project } from "../api.ts";
-import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, Segmented, SkeletonRows, useShowSkeleton } from "../ui.tsx";
+import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, Segmented, SkeletonRows, useShowSkeleton, useOnline } from "../ui.tsx";
 import { Sheet, Dialog } from "../overlays.tsx";
 
 const LIFE = [
@@ -21,6 +21,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
   const [saveError, setSaveError] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const skeleton = useShowSkeleton(projects === null && !loadError);
+  const online = useOnline();
 
   const closeSheet = () => {
     if (name.trim()) { setDiscardOpen(true); return; }
@@ -51,7 +52,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
       {loadError && <ErrorState title="Couldn't load your projects" reason={loadError} onRetry={() => void load()} />}
       {projects?.length === 0 && (
         <Empty icon={FolderOpen} title="No projects yet"
-          action={<Button look="secondary" icon={Plus} onClick={() => onAdding(true)}>Add a project</Button>}>
+          action={<Button look="secondary" icon={Plus} onClick={() => onAdding(true)} disabled={!online} why={!online ? "You're offline" : undefined}>Add a project</Button>}>
           Add the things you are working on. The record keeps each one apart.
         </Empty>
       )}
@@ -65,7 +66,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
       )}
       </div>
       <Sheet open={adding} title="Add a project" onClose={closeSheet}
-        footer={<Button type="submit" onClick={() => void add()} waiting={saving} disabled={!name.trim()} wide>Add project</Button>}>
+        footer={<Button type="submit" onClick={() => void add()} waiting={saving} disabled={!online || !name.trim()} why={!online ? "You're offline" : undefined} wide>Add project</Button>}>
         <form onSubmit={add} className="flex flex-col gap-4 pt-1">
           <Field label="Name" placeholder="Kitchen" value={name} onChange={(e) => setName(e.target.value)} error={saveError}
             enterKeyHint="done" autoFocus />

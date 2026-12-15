@@ -145,7 +145,7 @@ export function App() {
             <IconButton icon={THEMES.find((t) => t.value === theme)!.icon} label={`Theme: ${theme}. Change`}
               onClick={() => pickTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system")} />
           </div>
-          <div className="hidden xl:block"><Button look="quiet" icon={LogOut} onClick={signOut} wide>Sign out</Button></div>
+          <div className="hidden xl:block"><Button look="quiet" icon={LogOut} onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} wide>Sign out</Button></div>
           <div className="xl:hidden flex justify-center"><IconButton icon={LogOut} label="Sign out" onClick={signOut} /></div>
         </div>
       </aside>
@@ -167,7 +167,7 @@ export function App() {
                 <span className="flex-1 text-left">Find in your record</span>
                 <kbd className="inline-flex h-5 items-center rounded-inner border border-border px-1 font-mono text-xs">⌘K</kbd>
               </button>
-              {tab === "projects" && <Button look="secondary" icon={Plus} onClick={() => setAdding(true)}>Add project</Button>}
+              {tab === "projects" && <Button look="secondary" icon={Plus} onClick={() => setAdding(true)} disabled={!online} why={!online ? "You're offline" : undefined}>Add project</Button>}
             </>
           ) : (
             <>
@@ -218,7 +218,7 @@ export function App() {
       {/* B10: the account sheet, phone only. */}
       {!desk && (
         <Sheet open={account} title="Account" onClose={() => setAccount(false)}
-          footer={<Button look="secondary" icon={LogOut} onClick={signOut} wide>Sign out</Button>}>
+          footer={<Button look="secondary" icon={LogOut} onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} wide>Sign out</Button>}>
           <p className="text-sm mb-2 font-medium">Theme</p>
           <Segmented label="Theme" value={theme} onChange={pickTheme}
             options={THEMES.map(({ value, label }) => ({ value, label }))} />
