@@ -108,19 +108,26 @@ export function IconButton({ icon: Icon, label, onClick, pressed, disabled, look
   icon: LucideIcon; label: string; onClick?: () => void; pressed?: boolean; disabled?: boolean;
   look?: "quiet" | "primary"; tone?: string;
 }) {
+  const id = useId();
   return (
-    <button type="button" aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}
-      className={cx(
-        "btn relative inline-flex size-tap shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out lg:size-9",
-        look === "primary"
-          ? "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled"
-          : "text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:text-text-disabled",
-        pressed && "bg-surface-selected text-text",
-        "disabled:cursor-not-allowed",
-        tone,
-      )}>
-      <Icon aria-hidden className="size-5 lg:size-4" strokeWidth={1.75} />
-    </button>
+    <span className="inline-flex relative">
+      <button type="button" aria-label={label} aria-describedby={id} aria-pressed={pressed} disabled={disabled} onClick={onClick}
+        className={cx(
+          "btn relative inline-flex size-tap shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out lg:size-9",
+          look === "primary"
+            ? "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled"
+            : "text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:text-text-disabled",
+          pressed && "bg-surface-selected text-text",
+          "disabled:cursor-not-allowed",
+          tone,
+        )}>
+        <Icon aria-hidden className="size-5 lg:size-4" strokeWidth={1.75} />
+      </button>
+      <span id={id} role="tooltip"
+        className="pointer-events-none tooltip absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap bg-surface-raised shadow-menu text-xs text-text rounded-control px-2 py-1 z-[60] opacity-0">
+        {label}
+      </span>
+    </span>
   );
 }
 

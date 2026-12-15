@@ -117,6 +117,19 @@
   /* B19: the approval card's edge. */
   .approval { border-color: color-mix(in srgb, var(--attention) 40%, var(--border)); }
 
+  /* B2 icon-button tooltip — only on devices that can hover. */
+  @media (hover: hover) {
+    .tooltip {
+      transition-property: opacity, transform;
+      transition-duration: 150ms;
+      transition-timing-function: var(--ease-out);
+      transition-delay: 500ms;
+    }
+    button:hover + .tooltip,
+    button:focus-visible + .tooltip,
+    button[aria-pressed="true"] + .tooltip { opacity: 1; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .pulse, .skeleton::after { animation: none; }
     .toast-countdown { animation: none; }
