@@ -1,0 +1,21 @@
+# apps/gateway
+
+AGNTI's own gateway (order P4). The Workshop role's only door to a model. **No packages:** Node's `http` and `fetch`.
+
+**What it does:** checks a job's key, the model, the request's size and the money; forwards to the model; counts what it cost; refuses everything else. **Any error refuses.**
+
+| Part | File |
+|---|---|
+| The two doors: the jobs' chat route, and the helper's admin door | `src/gateway.ts` |
+| One key per job, stored only as a hash; reserve and settle | `src/keys.ts` |
+| The pinned price table, pence per million tokens | `src/prices.ts` |
+| The upstream adapter (any chat server of the common shape). The only file that names one | `src/adapters/chat-compatible.ts` |
+| Start-up from the environment | `src/main.ts` |
+
+**Money:** before a request is forwarded, the worst case is held: every byte of the prompt counted as a token, plus the request's `max_tokens`, at the model's price. If that would pass the job's budget, it is refused. After the reply, the real cost is charged and the rest released. **No usage on a reply, a cut stream, or a failing model: the whole hold is charged.** So requests in flight together can never pass the cap.
+
+**Doors:** both on loopback. The jobs' door (`4320`) has one route, `POST /v1/chat/completions`. The admin door (`4321`) needs the helper's token and is never among a job's doors.
+
+**Logs:** key id, model, tokens, cost, result. Never the prompt, never a key.
+
+**Not in code, and required before it is switched on** (rule R5): its own user; the provider key in a file only that user can read; outbound traffic limited, outside the gateway, to the model's host; its code read by the Review chat.

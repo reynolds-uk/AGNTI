@@ -42,6 +42,6 @@ console.log(`build  ok    SQLite ${sq.prepare("select sqlite_version() v").get()
 sq.exec("create virtual table t using fts5(x)");
 sq.close();
 
-if (count !== 7) { failed++; console.error(`build  FAIL  expected 7 workspaces, found ${count}`); }
+if (count !== 8) { failed++; console.error(`build  FAIL  expected 8 workspaces, found ${count}`); }
 if (failed) process.exit(1);
 console.log(`build: ${count} workspaces, passed`);
