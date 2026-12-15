@@ -56,6 +56,13 @@
   [data-theme='dark'] .segmented { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
   [data-theme='dark'] .segmented-thumb { background: var(--surface-selected); box-shadow: none; }
 
+  /* B14: below 360 px the four segments become one quiet button that opens a menu. */
+  .kind-compact { display: none; }
+  @media (max-width: 359px) {
+    .kind-segments { display: none; }
+    .kind-compact { display: inline-flex; }
+  }
+
   /* B15: skeleton blocks with a sweep. */
   .skeleton { background: var(--surface-selected); position: relative; overflow: hidden; }
   [data-theme='dark'] .skeleton { background: var(--surface-hover); }

@@ -2,7 +2,7 @@
 // Answers from a model arrive in order A3.
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { ArrowUp, MessageSquare, RotateCw } from "lucide-react";
+import { ArrowUp, ChevronDown, MessageSquare, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
 import type { Item, Kind } from "../api.ts";
 import { Empty, Page, Segmented, Tag, cx, useDesk } from "../ui.tsx";
@@ -28,9 +28,11 @@ export function Chat() {
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind>("note");
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [kindMenuOpen, setKindMenuOpen] = useState(false);
   const [, redraw] = useState(0);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const kindMenu = useRef<HTMLDivElement>(null);
   const desk = useDesk();
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [said.length]);
@@ -49,6 +51,22 @@ export function Chat() {
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
   }, [text]);
+  // The kind menu closes on Esc or a press outside it.
+  useEffect(() => {
+    if (!kindMenuOpen) return;
+    const outside = (e: PointerEvent) => {
+      if (!kindMenu.current?.contains(e.target as Node)) setKindMenuOpen(false);
+    };
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setKindMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [kindMenuOpen]);
 
   const patch = (key: number, p: Partial<Said>) => setSaid((all) => all.map((s) => (s.key === key ? { ...s, ...p } : s)));
 
@@ -128,7 +146,31 @@ export function Chat() {
           value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
           className="block max-h-36 w-full resize-none bg-transparent text-md text-text placeholder:text-text-tertiary focus:outline-none" />
         <div className="mt-2 flex items-center justify-between gap-2">
-          <Segmented label="Kind" small keepFocus value={kind} onChange={setKind} options={KINDS} />
+          <div className="kind-segments">
+            <Segmented label="Kind" small keepFocus value={kind} onChange={setKind} options={KINDS} />
+          </div>
+          <div ref={kindMenu} className="kind-compact relative">
+            <button type="button" aria-label={`Kind: ${KIND_LABEL[kind]}`} aria-haspopup="menu" aria-expanded={kindMenuOpen}
+              onClick={() => setKindMenuOpen((open) => !open)} onMouseDown={(e) => e.preventDefault()}
+              className="btn inline-flex h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-xs font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2">
+              {KIND_LABEL[kind]}
+              <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+            </button>
+            {kindMenuOpen && (
+              <div role="menu" aria-label="Kind"
+                className="absolute bottom-full left-0 z-30 mb-2 flex min-w-full flex-col gap-1 rounded-card bg-surface-raised p-1 shadow-menu">
+                {KINDS.map((o) => (
+                  <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === kind}
+                    onClick={() => { setKind(o.value); setKindMenuOpen(false); }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    className={cx("flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left text-sm transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
+                      o.value === kind ? "bg-surface-selected text-text" : "text-text-secondary")}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <SendButton disabled={!text.trim()} />
         </div>
       </form>
