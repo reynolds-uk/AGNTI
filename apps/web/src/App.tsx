@@ -14,6 +14,7 @@ import type { ThemeChoice } from "./theme.ts";
 import { Button, IconButton, Segmented, SkeletonRows, useShowSkeleton, OfflineBanner, cx, useDesk, useOnline } from "./ui.tsx";
 import { Sheet } from "./overlays.tsx";
 import { clock } from "./dates.ts";
+import { nextTab } from "./keys.ts";
 
 export type Tab = "today" | "chat" | "projects" | "work";
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
@@ -86,16 +87,26 @@ export function App() {
   useEffect(() => {
     document.documentElement.toggleAttribute("data-typing", typing);
   }, [typing]);
-  // ⌘K or Ctrl+K opens search on desk.
+  const go = (t: Tab) => { setTab(t); setSearching(false); setAdding(false); window.history.pushState(null, "", `/${t}`); window.scrollTo(0, 0); };
+
+  // ⌘K or Ctrl+K opens search on desk; G then T, C, P or W moves between screens (B8).
   useEffect(() => {
+    let pending: string | null = null;
+    let prevAt = 0;
     const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearching(true); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearching(true); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      const now = Date.now();
+      const next = nextTab(pending, e.key, now, prevAt);
+      pending = next.pending;
+      if (next.pending) prevAt = now;
+      if (next.tab) go(next.tab);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-
-  const go = (t: Tab) => { setTab(t); setSearching(false); setAdding(false); window.history.pushState(null, "", `/${t}`); window.scrollTo(0, 0); };
   const pickTheme = (c: ThemeChoice) => { applyChoice(c); setTheme(c); };
   const signOut = async () => { await api.signOut().catch(() => undefined); setAccount(false); setSignedIn(false); };
 
@@ -118,7 +129,7 @@ export function App() {
           {TABS.map(({ id, label, icon: Icon }) => {
             const on = tab === id;
             return (
-              <button key={id} type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined} title={label}
+              <button key={id} type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined} aria-keyshortcuts={`g ${id.charAt(0)}`} title={label}
                 className={cx("btn relative flex h-9 items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
                   "justify-center xl:justify-start",
                   on ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
