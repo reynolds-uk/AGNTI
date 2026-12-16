@@ -1,0 +1,124 @@
+import { signedOut } from './signed-out.ts';
+
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+export type StartJobBody = {
+  title: string;
+  lane: string;
+  ask: string;
+  budgetPence: number;
+};
+
+export type ApprovalAnswer = 'approve' | 'decline';
+
+export type Approval = {
+  id: string;
+  jobId: string;
+  jobTitle: string;
+  amountPence: number;
+  reason: string;
+  createdAt: string;
+  expiresAt: string;
+};
+
+export type StartedJob = {
+  job: Record<string, unknown>;
+  approvalId: string;
+};
+
+const UNREADABLE = 'The reply could not be read.';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+async function serverError(res: Response): Promise<string> {
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (isRecord(data) && typeof data.error === 'string' && data.error.length > 0) {
+    return data.error;
+  }
+  return `Something went wrong (${res.status}).`;
+}
+
+async function send(
+  fetchFn: FetchLike,
+  path: string,
+  method: 'GET' | 'POST',
+  body?: unknown,
+): Promise<Response> {
+  const init: RequestInit = { method, credentials: 'same-origin' };
+  if (method === 'POST') {
+    init.headers = { 'X-AGNTI': '1', 'Content-Type': 'application/json' };
+    if (body !== undefined) {
+      init.body = JSON.stringify(body);
+    }
+  }
+  const res = await fetchFn(path, init);
+  if (res.status === 401) {
+    signedOut();
+    throw new Error(await serverError(res));
+  }
+  if (!res.ok) {
+    throw new Error(await serverError(res));
+  }
+  return res;
+}
+
+async function readReply(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    throw new Error(UNREADABLE);
+  }
+}
+
+function isApproval(value: unknown): value is Approval {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.jobId === 'string' &&
+    typeof value.jobTitle === 'string' &&
+    typeof value.amountPence === 'number' &&
+    typeof value.reason === 'string' &&
+    typeof value.createdAt === 'string' &&
+    typeof value.expiresAt === 'string'
+  );
+}
+
+export async function startJob(
+  body: StartJobBody,
+  fetchFn: FetchLike = fetch,
+): Promise<StartedJob> {
+  const res = await send(fetchFn, '/api/jobs', 'POST', body);
+  const data = await readReply(res);
+  if (!isRecord(data) || !isRecord(data.job) || typeof data.approvalId !== 'string') {
+    throw new Error(UNREADABLE);
+  }
+  return { job: data.job, approvalId: data.approvalId };
+}
+
+export async function listApprovals(fetchFn: FetchLike = fetch): Promise<Approval[]> {
+  const res = await send(fetchFn, '/api/approvals', 'GET');
+  const data = await readReply(res);
+  if (!isRecord(data) || !Array.isArray(data.approvals) || !data.approvals.every(isApproval)) {
+    throw new Error(UNREADABLE);
+  }
+  return data.approvals;
+}
+
+export async function answerApproval(
+  id: string,
+  answer: ApprovalAnswer,
+  fetchFn: FetchLike = fetch,
+): Promise<void> {
+  await send(fetchFn, `/api/approvals/${encodeURIComponent(id)}`, 'POST', { answer });
+}
+
+export async function stopJob(id: string, fetchFn: FetchLike = fetch): Promise<void> {
+  await send(fetchFn, `/api/jobs/${encodeURIComponent(id)}/stop`, 'POST');
+}
