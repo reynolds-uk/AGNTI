@@ -1,0 +1,103 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseConfig, checkUser, checkJobId, jobPaths, PrivError } from "../priv/paths.ts";
+import type { PrivConfig } from "../priv/paths.ts";
+
+function good(): Record<string, unknown> {
+  return {
+    workRoot: "/opt/agnti-jobs",
+    jobUsers: ["jobuser1", "jobuser2"],
+    runtimeDir: "/opt/agnti-runtime",
+    runtimeTreeSha256: "a".repeat(64),
+    node: "/opt/agnti-node/bin/node",
+    firewallAnchor: "agnti.jobs",
+    firewallRulesSha256: "b".repeat(64),
+  };
+}
+
+function parses(value: Record<string, unknown>): PrivConfig {
+  return parseConfig(JSON.stringify(value));
+}
+
+function badConfig(value: Record<string, unknown>) {
+  assert.throws(() => parses(value), (e: unknown) => e instanceof PrivError && e.code === "bad-config");
+}
+
+test("a good config parses", () => {
+  const c = parseConfig(JSON.stringify(good()));
+  assert.equal(c.workRoot, "/opt/agnti-jobs");
+  assert.deepEqual(c.jobUsers, ["jobuser1", "jobuser2"]);
+  assert.equal(c.runtimeDir, "/opt/agnti-runtime");
+  assert.equal(c.runtimeTreeSha256, "a".repeat(64));
+  assert.equal(c.node, "/opt/agnti-node/bin/node");
+  assert.equal(c.firewallAnchor, "agnti.jobs");
+  assert.equal(c.firewallRulesSha256, "b".repeat(64));
+});
+
+test("bad config text is refused", () => {
+  for (const text of ["", "{", "[]", "null", "\"x\""]) {
+    assert.throws(() => parseConfig(text), (e: unknown) => e instanceof PrivError && e.code === "bad-config");
+  }
+});
+
+test("relative paths and paths with .. are refused", () => {
+  badConfig({ ...good(), workRoot: "opt/agnti-jobs" });
+  badConfig({ ...good(), runtimeDir: "runtime" });
+  badConfig({ ...good(), node: "bin/node" });
+  badConfig({ ...good(), workRoot: "/opt/../etc" });
+  badConfig({ ...good(), runtimeDir: "/opt/agnti/../runtime" });
+  badConfig({ ...good(), node: "/opt/node/.." });
+});
+
+test("the user list must be non-empty, well-formed, without root or repeats", () => {
+  badConfig({ ...good(), jobUsers: [] });
+  badConfig({ ...good(), jobUsers: ["JobUser"] });
+  badConfig({ ...good(), jobUsers: ["user/name"] });
+  badConfig({ ...good(), jobUsers: ["root"] });
+  badConfig({ ...good(), jobUsers: ["jobuser1", "jobuser1"] });
+  badConfig({ ...good(), jobUsers: "jobuser1" });
+});
+
+test("hashes must be 64 lower-case hex characters", () => {
+  badConfig({ ...good(), runtimeTreeSha256: "a".repeat(63) });
+  badConfig({ ...good(), runtimeTreeSha256: "A".repeat(64) });
+  badConfig({ ...good(), runtimeTreeSha256: "g".repeat(64) });
+  badConfig({ ...good(), firewallRulesSha256: "b".repeat(65) });
+  badConfig({ ...good(), firewallRulesSha256: "B".repeat(64) });
+  badConfig({ ...good(), firewallRulesSha256: "z".repeat(64) });
+});
+
+test("unknown and missing keys are refused", () => {
+  badConfig({ ...good(), extra: "no" });
+  const missing = good();
+  delete missing.node;
+  badConfig(missing);
+});
+
+test("checkUser refuses root, an unknown user and a user with /", () => {
+  const c = parses(good());
+  assert.equal(checkUser(c, "jobuser1"), "jobuser1");
+  for (const user of ["root", "nobody", "jobuser1/x"]) {
+    assert.throws(() => checkUser(c, user), (e: unknown) => e instanceof PrivError && e.code === "not-a-job-user");
+  }
+});
+
+test("checkJobId refuses ../x, A1 and ab", () => {
+  assert.equal(checkJobId("research-0001"), "research-0001");
+  for (const id of ["../x", "A1", "ab", ""]) {
+    assert.throws(() => checkJobId(id), (e: unknown) => e instanceof PrivError && e.code === "bad-job-id");
+  }
+});
+
+test("jobPaths gives the six paths for research-0001", () => {
+  const c = parses(good());
+  assert.deepEqual(jobPaths(c, "research-0001"), {
+    dir: "/opt/agnti-jobs/research-0001",
+    home: "/opt/agnti-jobs/research-0001/home",
+    work: "/opt/agnti-jobs/research-0001/work",
+    evidence: "/opt/agnti-jobs/research-0001/evidence",
+    settings: "/opt/agnti-jobs/research-0001/sandbox.json",
+    env: "/opt/agnti-jobs/research-0001/job.env",
+  });
+  assert.throws(() => jobPaths(c, "../x"), (e: unknown) => e instanceof PrivError && e.code === "bad-job-id");
+});
