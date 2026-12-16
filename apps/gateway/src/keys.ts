@@ -17,6 +17,7 @@ export interface KeyState extends KeySpec {
   reserved: number;         // pence held for requests in flight
   spent: number;            // pence settled
   requests: number;
+  overshoots: number;
   closed: boolean;
 }
 
@@ -26,7 +27,15 @@ export class Keys {
   private byHash = new Map<string, KeyState>();
   private byId = new Map<string, KeyState>();
   private now: () => number;
-  constructor(now: () => number = Date.now) { this.now = now; }
+  private onOvershoot: (line: { result: "overshoot"; key: string; held: number; actual: number }) => void;
+  constructor(
+    now: () => number = Date.now,
+    onOvershoot: (line: { result: "overshoot"; key: string; held: number; actual: number }) => void =
+      (line) => { process.stderr.write(`${JSON.stringify(line)}\n`); },
+  ) {
+    this.now = now;
+    this.onOvershoot = onOvershoot;
+  }
 
   mint(spec: KeySpec): { id: string; token: string } {
     if (!/^[a-z0-9][a-z0-9-]{7,63}$/.test(spec.jobId)) throw new Error("bad job id");
@@ -37,7 +46,7 @@ export class Keys {
     const token = `agk_${randomBytes(32).toString("base64url")}`;
     const id = `k_${randomBytes(6).toString("hex")}`;
     const state: KeyState = {
-      ...spec, models: [...spec.models], id, reserved: 0, spent: 0, requests: 0, closed: false,
+      ...spec, models: [...spec.models], id, reserved: 0, spent: 0, requests: 0, overshoots: 0, closed: false,
     };
     this.byHash.set(hash(token), state);
     this.byId.set(id, state);
@@ -62,11 +71,16 @@ export class Keys {
     return true;
   }
 
-  /** Releases the hold and charges the actual cost, never more than was held. */
+  /** Releases the hold and charges the actual cost in full, never below 0. Closes the key on an overshoot. */
   settle(k: KeyState, held: number, actual: number): number {
-    const charge = Math.min(Math.max(actual, 0), held);
+    const charge = Math.max(actual, 0);
     k.reserved -= held;
     k.spent += charge;
+    if (actual > held) {
+      k.overshoots += 1;
+      k.closed = true;
+      this.onOvershoot({ result: "overshoot", key: k.id, held, actual });
+    }
     return charge;
   }
 
