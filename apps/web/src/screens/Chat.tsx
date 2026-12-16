@@ -18,6 +18,7 @@ import type { ToastMessage } from "../overlays.tsx";
 
 export const KIND_LABEL: Record<Kind, string> = { note: "Note", decision: "Decision", fact: "Fact", commitment: "Promise" };
 const KINDS = (Object.keys(KIND_LABEL) as Kind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
+const isAsked = (s: Said) => (s as Said & { asked?: boolean }).asked === true;
 
 function toAnswerSource(s: ChatSource): AnswerSource {
   const origin = s.origin === "checked" || s.origin === "inferred" ? s.origin : "said";
@@ -37,7 +38,7 @@ function toAnswerSource(s: ChatSource): AnswerSource {
 export function Chat() {
   const { said, conversationId, offWords } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
   const [text, setText] = useState("");
-  const [kind, setKind] = useState<Kind>("note");
+  const [kind, setKind] = useState<Kind | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [kindMenuOpen, setKindMenuOpen] = useState(false);
   const [statusLine, setStatusLine] = useState<string | null>(null);
@@ -156,19 +157,24 @@ export function Chat() {
     const words = text.trim();
     if (!words) return;
     const key = chatStore.nextKey();
-    const isQuestion = kind === "note" && words.endsWith("?") && !offWords;
-    const next: Said = { key, text: words, kind, state: "sending" };
-    if (isQuestion) next.answer = { text: "", sources: [], used: [], writing: true, error: null };
+    const chosen = kind;
+    // Asked words stay in the conversation without being kept; the store keeps a placeholder kind.
+    const next: Said & { asked?: boolean } = chosen
+      ? { key, text: words, kind: chosen, state: "sending" }
+      : { key, text: words, kind: "note", state: "kept", asked: true, answer: { text: "", sources: [], used: [], writing: true, error: null } };
     // Shown at once (rule 10); the server's answer follows.
     chatStore.set((s) => ({ ...s, said: [...s.said, next] }));
     setText("");
-    void send(words, kind, key);
-    if (isQuestion) void ask(key, words);
+    setKind(null);
+    if (chosen) void send(words, chosen, key);
+    else void ask(key, words);
   };
 
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (desk && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
   };
+
+  const kindName = kind === null ? "No kind (ask)" : KIND_LABEL[kind];
 
   return (
     <Page title="Chat" bottom="composer">
@@ -179,6 +185,7 @@ export function Chat() {
       ) : (
         <ol className="flex flex-col gap-3" aria-label="What you said" aria-live="polite">
           {said.map((s) => {
+            const asked = isAsked(s);
             const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
             return (
               <li key={s.key} className="flex flex-col">
@@ -189,11 +196,11 @@ export function Chat() {
                     {s.text}
                   </div>
                   <div className={cx("text-sm mt-1 flex min-h-6 items-center gap-2 text-text-tertiary", s.answer && "ml-auto")}>
-                    {s.state === "sending" && <span>Keeping…</span>}
-                    {s.state === "kept" && <><Tag>{KIND_LABEL[s.kind]}</Tag><span>Kept</span></>}
-                    {s.state === "undone" && <span>Taken back</span>}
-                    {s.state === "failed" && <span className="text-danger">Not kept</span>}
-                    {s.state === "failed" && (
+                    {!asked && s.state === "sending" && <span>Keeping…</span>}
+                    {!asked && s.state === "kept" && <><Tag>{KIND_LABEL[s.kind]}</Tag><span>Kept</span></>}
+                    {!asked && s.state === "undone" && <span>Taken back</span>}
+                    {!asked && s.state === "failed" && <span className="text-danger">Not kept</span>}
+                    {!asked && s.state === "failed" && (
                       <button type="button" className="-my-2 inline-flex min-h-tap items-center gap-1 px-1 font-medium text-text hover:underline"
                         onClick={() => { patch(s.key, { state: "sending" }); void send(s.text, s.kind, s.key); }}>
                         <RotateCw aria-hidden className="size-4" strokeWidth={1.75} />Retry
@@ -232,23 +239,30 @@ export function Chat() {
 
       {/* B4: the composer. Sits above the tab bar on a phone, on the keyboard while typing, at the column's foot on desk. */}
       <form onSubmit={submit} className="composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface p-3 transition-colors duration-fast focus-within:border-accent">
-        <textarea ref={box} rows={1} aria-label="Ask, or tell me something to keep" placeholder="Ask, or tell me something to keep"
+        <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder="Ask, or pick a kind to keep something"
           value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
           className="block max-h-36 w-full resize-none bg-transparent text-md text-text placeholder:text-text-tertiary focus:outline-none" />
         <div className="mt-2 flex items-center justify-between gap-2">
           <div className="kind-segments">
-            <Segmented label="Kind" small keepFocus value={kind} onChange={setKind} options={KINDS} />
+            <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={KINDS} />
           </div>
           <div ref={kindMenu} className="kind-compact relative">
-            <button type="button" aria-label={`Kind: ${KIND_LABEL[kind]}`} aria-haspopup="menu" aria-expanded={kindMenuOpen}
+            <button type="button" aria-label={`Kind: ${kindName}`} aria-haspopup="menu" aria-expanded={kindMenuOpen}
               onClick={() => setKindMenuOpen((open) => !open)} onMouseDown={(e) => e.preventDefault()}
               className="btn inline-flex h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-xs font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2">
-              {KIND_LABEL[kind]}
+              {kindName}
               <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
             </button>
             {kindMenuOpen && (
               <div role="menu" aria-label="Kind"
                 className="absolute bottom-full left-0 z-30 mb-2 flex min-w-full flex-col gap-1 rounded-card bg-surface-raised p-1 shadow-menu">
+                <button type="button" role="menuitemradio" aria-checked={kind === null}
+                  onClick={() => { setKind(null); setKindMenuOpen(false); }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  className={cx("flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left text-sm transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
+                    kind === null ? "bg-surface-selected text-text" : "text-text-secondary")}>
+                  No kind (ask)
+                </button>
                 {KINDS.map((o) => (
                   <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === kind}
                     onClick={() => { setKind(o.value); setKindMenuOpen(false); }}
@@ -261,7 +275,7 @@ export function Chat() {
               </div>
             )}
           </div>
-          <SendButton disabled={!text.trim()} />
+          <SendButton disabled={!text.trim()} label={kind ? "Keep" : "Ask"} />
         </div>
       </form>
       <Toast toast={toast} onGone={() => setToast(null)} above="composer" />
@@ -269,9 +283,9 @@ export function Chat() {
   );
 }
 
-function SendButton({ disabled }: { disabled: boolean }) {
+function SendButton({ disabled, label }: { disabled: boolean; label: "Ask" | "Keep" }) {
   return (
-    <button type="submit" aria-label="Keep" title="Keep" disabled={disabled} onMouseDown={(e) => e.preventDefault()}
+    <button type="submit" aria-label={label} title={label} disabled={disabled} onMouseDown={(e) => e.preventDefault()}
       className="btn relative flex size-9 shrink-0 items-center justify-center rounded-control bg-action text-action-text transition-colors duration-fast ease-out enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled disabled:cursor-not-allowed before:absolute before:-inset-1 before:content-['']">
       <ArrowUp aria-hidden className="size-5" strokeWidth={2} />
     </button>

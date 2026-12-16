@@ -1,7 +1,7 @@
 // The app's components, to the design system (DS1, part B). Tokens only: no literal colours or sizes.
 // Hover styles apply only on devices that can hover (Tailwind's hover: does this).
 import { useEffect, useLayoutEffect, useRef, useState, useId } from "react";
-import type { KeyboardEvent, ReactNode, InputHTMLAttributes } from "react";
+import type { JSX, KeyboardEvent, ReactNode, InputHTMLAttributes } from "react";
 import { CircleAlert, CloudOff, LoaderCircle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -249,34 +249,49 @@ export function Tag({ children }: { children: ReactNode }) {
 
 // ---------------------------------------------------------------- B14 segmented control
 
-export function Segmented<T extends string>({ options, value, onChange, label, small, keepFocus }: {
-  options: { value: T; label: string; icon?: LucideIcon }[]; value: T; onChange: (v: T) => void; label: string; small?: boolean;
+export function Segmented<T extends string>(props: {
+  options: { value: T; label: string; icon?: LucideIcon }[]; value: T | null; onChange: (v: T | null) => void;
+  label: string; small?: boolean; keepFocus?: boolean; allowNone: true;
+}): JSX.Element;
+export function Segmented<T extends string>(props: {
+  options: { value: T; label: string; icon?: LucideIcon }[]; value: T; onChange: (v: T) => void;
+  label: string; small?: boolean; keepFocus?: boolean; allowNone?: false;
+}): JSX.Element;
+export function Segmented<T extends string>({ options, value, onChange, label, small, keepFocus, allowNone }: {
+  options: { value: T; label: string; icon?: LucideIcon }[]; value: T | null;
+  onChange: ((v: T) => void) | ((v: T | null) => void); label: string; small?: boolean;
   /** Inside the composer: a press does not take focus from the text box, so a phone keyboard stays open. */
   keepFocus?: boolean;
-}) {
+  /** With it no option starts selected, and pressing the selected option again unselects it. */
+  allowNone?: boolean;
+}): JSX.Element {
+  const send = onChange as (v: T | null) => void;
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const at = Math.max(0, options.findIndex((o) => o.value === value));
+  const found = options.findIndex((o) => o.value === value);
+  const at = allowNone ? found : Math.max(0, found);
+  const tabAt = at < 0 ? 0 : at;
   const move = (e: KeyboardEvent) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    const next = (at + step + options.length) % options.length;
-    onChange(options[next].value);
+    const from = at < 0 ? (step > 0 ? -1 : 0) : at;
+    const next = (from + step + options.length) % options.length;
+    send(options[next].value);
     refs.current[next]?.focus();
   };
   return (
     <div role="radiogroup" aria-label={label} onKeyDown={move}
       className="segmented relative grid rounded-control p-0.5"
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      <span aria-hidden className="segmented-thumb absolute inset-y-0.5 left-0.5 rounded-inner transition-transform duration-base ease-out"
-        style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${at * 100}%)` }} />
+      <span aria-hidden className={cx("segmented-thumb absolute inset-y-0.5 left-0.5 rounded-inner transition-transform duration-base ease-out", at < 0 && "opacity-0")}
+        style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${Math.max(0, at) * 100}%)` }} />
       {options.map((o, i) => {
         const on = i === at;
         const Icon = o.icon;
         return (
           <button key={o.value} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on}
             aria-label={Icon ? o.label : undefined} title={Icon ? o.label : undefined}
-            tabIndex={on ? 0 : -1} onClick={() => onChange(o.value)}
+            tabIndex={i === tabAt ? 0 : -1} onClick={() => send(allowNone && on ? null : o.value)}
             onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
             className={cx("relative inline-flex items-center justify-center gap-1 rounded-inner px-3 font-medium",
               "transition-colors duration-fast ease-out hover:text-text focus-visible:-outline-offset-2",
