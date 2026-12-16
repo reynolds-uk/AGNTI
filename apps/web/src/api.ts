@@ -1,6 +1,7 @@
 // Talks to apps/server. Every change carries the app's own header, so the server knows it came from here.
 
 import { signedOut } from "./signed-out.ts";
+import type { Filter, JobRow } from "./work-model.ts";
 
 export type Kind = "fact" | "decision" | "commitment" | "note";
 
@@ -48,6 +49,8 @@ export const api = {
   save: (text: string, kind: Kind) => call<{ item: Item; undoUntil: string }>("POST", "/api/records", { text, kind }),
   undo: (id: number) => call<{ undone: boolean }>("POST", `/api/records/${id}/undo`),
   search: (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${encodeURIComponent(q)}`),
+  jobs: (filter: Filter) => call<{ jobs: JobRow[] }>("GET", `/api/jobs?filter=${encodeURIComponent(filter)}`),
+  job: (id: string) => call<{ job: JobRow }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
   projects: () => call<{ projects: Project[] }>("GET", "/api/projects"),
   addProject: (name: string, life: Project["life"] = "work") => call<{ id: number }>("POST", "/api/projects", { name, life }),
 };

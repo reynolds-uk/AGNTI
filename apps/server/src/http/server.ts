@@ -9,6 +9,8 @@ import { RecordStore } from "../record/record.ts";
 import type { Kind } from "../record/record.ts";
 import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState } from "../chat/route.ts";
+import { JobStore } from "../jobs/jobs.ts";
+import type { JobFilter } from "../jobs/jobs.ts";
 import { SessionFile } from "./sessions.ts";
 
 export interface ServerOptions {
@@ -98,6 +100,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   assertOutsideRepository(dataDir);
   const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now: opts.now });
+  const jobs = new JobStore(store.db, opts.now);
   // W7: read chat settings once, when the server starts.
   const chat = createChatState(process.env);
   const codeHash = readSignInCode(dataDir);
@@ -233,6 +236,23 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const body = await readJson(req, CHAT_MAX_BODY);
       await handleChat({ req, store, sessionId: sessionIdOf(req)!, chat }, body, res);
       return;
+    }
+
+    if (path === "/api/jobs" && method === "GET") {
+      const filter = url.searchParams.get("filter") ?? "running";
+      if (filter !== "running" && filter !== "needs-you" && filter !== "finished") {
+        return send(res, 400, { error: "filter must be running, needs-you or finished" });
+      }
+      return send(res, 200, { jobs: jobs.list(filter as JobFilter) });
+    }
+
+    const jobOne = path.match(/^\/api\/jobs\/([^/]+)$/);
+    if (jobOne && method === "GET") {
+      let id: string;
+      try { id = decodeURIComponent(jobOne[1]); } catch { return send(res, 404, { error: "no such job" }); }
+      const job = jobs.get(id);
+      if (!job) return send(res, 404, { error: "no such job" });
+      return send(res, 200, { job });
     }
 
     if (path === "/api/projects" && method === "GET") return send(res, 200, { projects: store.listProjects() });
