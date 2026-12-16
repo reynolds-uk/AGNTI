@@ -98,6 +98,7 @@ export function Sheet({ open, title, onClose, children, footer }: {
       (field ?? aside.querySelector<HTMLElement>('button[aria-label="Close"]'))?.focus();
     }
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
       if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKey);
@@ -127,7 +128,7 @@ export function Sheet({ open, title, onClose, children, footer }: {
     );
   }
   return (
-    <dialog ref={ref} aria-label={title} onClose={onClose} onCancel={onClose}
+    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}
       className="sheet fixed inset-x-0 bottom-0 top-auto m-0 flex max-h-[90dvh] w-full max-w-none flex-col rounded-t-sheet bg-surface-raised p-0 text-text shadow-sheet open:flex not-open:hidden">
       <span aria-hidden className="mx-auto mt-2 block h-1 w-9 shrink-0 rounded-pill bg-border-strong" />
