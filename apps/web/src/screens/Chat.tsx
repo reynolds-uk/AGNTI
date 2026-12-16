@@ -7,6 +7,7 @@ import { api } from "../api.ts";
 import type { Item, Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
 import type { ChatSource } from "../chat-stream.ts";
+import { chatStatusLine, fetchChatStatus } from "../chat-status.ts";
 import { Answer } from "../answer.tsx";
 import type { AnswerSource } from "../answer.tsx";
 import { Empty, Page, Segmented, Tag, cx, useDesk } from "../ui.tsx";
@@ -59,6 +60,7 @@ export function Chat() {
   const [kindMenuOpen, setKindMenuOpen] = useState(false);
   const [conversationId] = useState(() => crypto.randomUUID());
   const [offWords, setOffWords] = useState<string | null>(null);
+  const [statusLine, setStatusLine] = useState<string | null>(null);
   const [, redraw] = useState(0);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -67,6 +69,14 @@ export function Chat() {
   const desk = useDesk();
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [said.length]);
+  // Check once, when the screen opens, whether chat is on; notes are kept either way.
+  useEffect(() => {
+    let live = true;
+    void fetchChatStatus().then((status) => {
+      if (live) setStatusLine(chatStatusLine(status));
+    });
+    return () => { live = false; };
+  }, []);
   // Re-draw once when the next Undo window closes; no ticking clock.
   useEffect(() => {
     const open = said.filter((s) => s.state === "kept" && s.undoUntil && s.undoUntil > Date.now());
@@ -227,9 +237,9 @@ export function Chat() {
           })}
         </ol>
       )}
-      {offWords && (
-        <p role="status" className="mt-3 rounded-card border border-border bg-surface px-4 py-3 text-sm text-text-secondary">
-          {offWords}
+      {(offWords ?? statusLine) && (
+        <p role="status" className="mt-3 text-sm text-text-secondary">
+          {offWords ?? statusLine}
         </p>
       )}
       <div ref={end} className="h-6 shrink-0" />
