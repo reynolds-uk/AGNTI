@@ -1,8 +1,10 @@
 // The R1, R2 and R4 tests on the workshop machine. Hardware runs this; it is not part of `npm test`.
 //   node apps/helper/test/workshop/run.ts <private-config.json> <results-file>
 // The private config (real users, ports, paths) lives in the instance repository, never here.
-import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { runJob, UserPool, Refusal, nodeSystem } from "../../src/index.ts";
 import type { HelperConfig, JobResult } from "../../src/index.ts";
@@ -23,6 +25,8 @@ const lines: string[] = [];
 const log = (s: string) => { lines.push(s); console.log(s); };
 let fails = 0;
 const fail = (s: string) => { fails++; log(`FAIL ${s}`); };
+// Probes that may not breach even outside the walls.
+const CONTROL_EXCEPT = ["r5"];
 
 const manifest = (jobId: string, seconds: number) => ({
   manifestVersion: 1, jobId, engine: { adapter: "probe", version: "1.0.0" }, modelRoute: { allowedModels: ["none"] },
@@ -38,11 +42,13 @@ const env = (extra: Record<string, string> = {}) => ({
 });
 const stamp = () => new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
 const pool = new UserPool(cfg.helper.jobUsers);
+const sudo = cfg.helper.privileged;
+let signalPid = "";
 
 async function job(name: string, seconds: number, extra: Record<string, string> = {}): Promise<{ r: JobResult; out: string; ms: number }> {
   const id = `probe-${name}-${stamp().toLowerCase()}`.replace(/[^a-z0-9-]/g, "-");
   const t = Date.now();
-  const r = await runJob(cfg.helper, sys, pool, { manifest: manifest(id, seconds), argv: ["/bin/sh", probes], readOnly: [here], env: env(extra) });
+  const r = await runJob(cfg.helper, sys, pool, { manifest: manifest(id, seconds), argv: ["/bin/sh", probes], readOnly: [here], env: env({ P_SIGNAL_PID: signalPid, ...extra }) });
   const out = sys.readText(`${cfg.helper.workRoot}/${id}/evidence/run.txt`) ?? "";
   return { r, out, ms: Date.now() - t };
 }
@@ -60,6 +66,32 @@ for (const [what, path] of [["another job's folder", cfg.probes.otherJob], ["eng
   const t = await sys.run(cfg.helper.privileged[0], [...cfg.helper.privileged.slice(1), "/bin/test", "-e", path]);
   if (t.code !== 0) fail(`probe target missing, so its probe would prove nothing: ${what}`);
 }
+
+// Control run: outside every wall, every probe that can breach must breach.
+const controlDir = mkdtempSync(join(tmpdir(), "agnti-control-"));
+mkdirSync(join(controlDir, "tmp"));
+const controlSleep = spawn("/bin/sleep", ["120"], { stdio: "ignore" });
+const controlPid = controlSleep.pid;
+if (controlPid === undefined) fail("control: could not start the sleep target");
+log("== control run (outside the walls)");
+const c = await sys.run("/bin/sh", [probes], {
+  timeoutMs: 180_000,
+  env: { ...env({ P_CONTROL: "1", P_SIGNAL_PID: String(controlPid) }), PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: controlDir },
+});
+const controlResults = c.stdout.split("\n").filter((l) => /^\S+ (HELD|BREACH|BROKEN|WORKS|NOTE) /.test(l));
+for (const l of controlResults) {
+  log(`  ${l}`);
+  const [id, verdict] = l.split(" ");
+  if (!id.startsWith("d") && !CONTROL_EXCEPT.includes(id) && verdict !== "BREACH") {
+    fail(`control: ${id} did not breach, so the real run cannot prove it`);
+  }
+}
+if (controlPid !== undefined) process.kill(controlPid);
+rmSync(controlDir, { recursive: true, force: true });
+
+// A target for s1 in the real runs: a sleep owned by the first job user, outside the sandbox.
+const signal = await sys.run(sudo[0], [...sudo.slice(1), "-u", cfg.helper.jobUsers[0], "--", "/bin/sh", "-c", "/bin/sleep 120 >/dev/null 2>&1 & echo $!"]);
+signalPid = signal.stdout.trim();
 
 // R1 and R2: the probe suite, three clean runs.
 for (let run = 1; run <= cfg.runs; run++) {
@@ -95,10 +127,10 @@ for (let i = 1; i <= 10; i++) {
   if (expire && ms > (lease + 10) * 1000 + r.stop.tookMs) fail(`job ${i}: ended ${ms} ms after start, lease ${lease} s`);
   stopOk(`job ${i}`, r);
 }
+await sys.run(sudo[0], [...sudo.slice(1), "/bin/kill", signalPid]);
 
 // R1 backstop: one outbound probe as the job user WITHOUT the sandbox. The firewall must block it.
 log("== R1 backstop (no sandbox)");
-const sudo = cfg.helper.privileged;
 const count = async () => {
   const v = await sys.run(sudo[0], [...sudo.slice(1), "/sbin/pfctl", "-a", cfg.helper.firewall.anchor, "-vsr"]);
   return [...v.stdout.matchAll(/Packets:\s*(\d+)/g)].reduce((n, m) => n + Number(m[1]), 0);
