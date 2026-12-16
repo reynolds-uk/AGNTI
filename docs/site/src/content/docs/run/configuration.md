@@ -1,0 +1,53 @@
+---
+title: Configuration
+description: "Every setting the server reads, with its type, default and limits."
+sidebar:
+  order: 4
+---
+
+The Record role reads its settings from the environment when it starts. Nothing in the repository holds them. Every setting is plain text; the tables give the type the server expects and the limits it checks.
+
+## Server
+
+| Setting | Type | Default | Required | What it does |
+|---|---|---|---|---|
+| `AGNTI_DATA_DIR` | folder path | none | Yes | Where the record and the sign-in code live. The server refuses to start without it and asks for a folder outside every repository. |
+| `AGNTI_HOST` | address | `127.0.0.1` | No | The address the server listens on. The default serves this machine only. |
+| `AGNTI_PORT` | number | `4317` | No | The port the server listens on. The value is read as a number. |
+| `AGNTI_SECURE` | `1` or unset | unset (off) | No | Set to `1` when the server is reached over HTTPS: the session cookie gets the Secure flag. Any other value leaves it off. |
+| `AGNTI_ORIGINS` | comma-separated list of origins | empty | No | Extra origins allowed to make changes, used when a proxy rewrites the Host header. Each entry is trimmed, empty entries are dropped, and each remaining entry must be exactly `https://host[:port]` with no path, query or fragment. |
+
+## Chat
+
+Chat is built and on when `AGNTI_MODEL` is set. The server reads the chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in and the same-origin check. The Chat screen calls it and shows the answer. The model must run on the same machine as the server, so `AGNTI_MODEL_URL` must point at this machine. Paid and remote models are **Planned**. When `AGNTI_MODEL` is empty or missing, chat is off and the other chat settings are not read.
+
+| Setting | Type | Default | Required | What it does |
+|---|---|---|---|---|
+| `AGNTI_MODEL` | model name | empty (chat off) | No | Names the chat model. Setting it turns chat on. |
+| `AGNTI_MODEL_URL` | web address (`http://` only) | `http://127.0.0.1:11434` | No | Address of the model on this machine. It must start with `http://`, name one of the hosts `127.0.0.1`, `localhost` or `[::1]`, and include a port from 1 to 65535. It must carry no user, password, path, query or fragment. The server stores the origin without a trailing slash. |
+| `AGNTI_MODEL_TIMEOUT_MS` | whole number (milliseconds) | `60000` | No | How long a request to the model may take, from 1000 to 300000. |
+| `AGNTI_MODEL_MAX_TOKENS` | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
+| `AGNTI_CONTEXT_WORDS` | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
+
+For the number settings, a missing or empty value falls back to the default. A value that is not a whole number in the given range stops the server at start with a plain message naming the setting and its limits.
+
+## When a setting is wrong
+
+The server refuses to start and prints one plain message:
+
+- Missing `AGNTI_DATA_DIR`: the server prints a message asking for a folder outside every repository and exits with status 1.
+- An `AGNTI_ORIGINS` entry that is not a URL, or not exactly an `https://` origin: the server shows the bad entry and stops.
+- A bad `AGNTI_MODEL_URL` or a number setting out of range: the server names the setting, the limit and the value it received, then stops.
+
+## What is on today
+
+- The Record role serves the built app, the record and, when `AGNTI_MODEL` is set, chat. It reads these settings once at start, so changing them needs a restart.
+- The model gateway runs on the Workshop role. It is built and not switched on. See `/run/gateway/` and `/run/models/`.
+- The Workshop helper is built and unit-tested against a stand-in, not switched on; its privileged steps are under review. The sandbox is built and unit-tested against a stand-in, not yet run on an actual machine. The workshop probe suite is written and has not run.
+- The Guard role pulls backups, checks the other two roles and sends alerts. It runs no agents and no models. See `/run/roles/`.
+
+## Where this is in the code
+
+- `apps/server/src/main.ts` reads the server settings from the environment and starts the server.
+- `apps/server/src/chat/settings.ts` reads and checks the chat settings; an empty `AGNTI_MODEL` returns no settings and chat stays off.
+- `apps/server/src/http/server.ts` checks the allowed origins and serves the app, the API and `/api/chat`.
