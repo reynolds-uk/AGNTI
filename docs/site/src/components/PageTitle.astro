@@ -1,0 +1,30 @@
+---
+// Starlight's page title, plus a link to the same page as Markdown and a copy button.
+// The .md files are written by scripts/llms.mjs, with the same paths as the pages.
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+
+const raw = String(Astro.locals.starlightRoute?.id ?? '');
+const slug = raw.replace(/\.mdx?$/, '').replace(/(^|\/)index$/, '').replace(/^\/+|\/+$/g, '');
+const md = '/' + (slug === '' ? 'index' : slug) + '.md';
+---
+<Default><slot /></Default>
+<p class="agnti-md">
+  <a href={md}>This page as Markdown</a>
+  <button type="button" class="agnti-copy" data-src={md} hidden>Copy page as Markdown</button>
+</p>
+<script>
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.agnti-copy')) {
+    b.hidden = false;
+    b.addEventListener('click', async () => {
+      const label = 'Copy page as Markdown';
+      try {
+        const text = await (await fetch(b.dataset.src ?? '')).text();
+        await navigator.clipboard.writeText(text);
+        b.textContent = 'Copied';
+      } catch {
+        b.textContent = 'Could not copy';
+      }
+      setTimeout(() => { b.textContent = label; }, 2000);
+    });
+  }
+</script>

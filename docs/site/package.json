@@ -1,0 +1,21 @@
+{
+  "name": "@agnti/docs-site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The AGNTI documents area. Not part of the app's workspaces.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "sync": "node scripts/sync.mjs",
+    "dev": "node scripts/sync.mjs && ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "build": "node scripts/sync.mjs && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/llms.mjs",
+    "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.3",
+    "astro": "7.5.2"
+  }
+}

@@ -1,0 +1,12 @@
+// Cloudflare Workers: serves dist/ as static assets at docs.agnti.ai. No Worker code.
+// Build command: npm ci && npm run build, in this folder. Not live until order W7d.
+{
+  "name": "agnti-docs",
+  "compatibility_date": "2026-12-16",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  },
+  "workers_dev": false,
+  "preview_urls": false
+}

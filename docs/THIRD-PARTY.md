@@ -22,6 +22,8 @@ The server has **no dependencies**: Node and its built-in SQLite. The web app (`
 | sandbox-runtime (`@anthropic-ai/sandbox-runtime`) | **0.0.83 exactly**, npm integrity `sha512-yEusORnVJrNseF/9fvjVYyk6tr79/aFbIB3T/X8p2puLZdaaiGNeYN50v0CE+1DT70v7XuzKOAnTivh1f5cksA==` | Apache-2.0 | https://github.com/anthropics/sandbox-runtime | The isolation adapter on macOS (R1). **Not a dependency of this repository:** installed on the workshop machine by its owner; the helper refuses any other version, and any program whose sha256 differs from the one recorded at install | `packages/isolation`, `apps/helper` |
 | Geist (font) | 1.10.0, variable woff2, SHA-256 `67bf41ef…b6b7c2ef` | SIL OFL 1.1 (`apps/web/public/fonts/OFL.txt`) | https://github.com/vercel/geist-font | The app's typeface, served by the app | `apps/web/public/fonts` |
 | Geist Mono (font) | 1.10.0, variable woff2, SHA-256 `a3046bc7…b6f84c6e` | SIL OFL 1.1 | https://github.com/vercel/geist-font | Numbers, money, times and code | `apps/web/public/fonts` |
+| Astro | 7.5.2 | MIT | https://astro.build | Builds the documents area into static pages | `docs/site` only, its own lockfile, not an app workspace |
+| Starlight (`@astrojs/starlight`) | 0.43.3 | MIT | https://starlight.astro.build | The documents area's layout, search (Pagefind, runs in the browser) and code blocks | `docs/site` only |
 | React | 19.3.1 | MIT | https://react.dev | The app's screens | `apps/web` |
 | React DOM | 19.3.1 | MIT | https://react.dev | Puts the screens in the page | `apps/web` |
 | Lucide icons (`lucide-react`) | 1.80.0 | ISC | https://lucide.dev | Tab bar icons | `apps/web` |

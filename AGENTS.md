@@ -24,6 +24,7 @@ The engines and models underneath are borrowed, and each one can be replaced.
 | `packs` | The sample Project Pack |
 | `deploy` | Service file templates and install scripts |
 | `docs` | This project's documentation: developing, security, third-party |
+| `docs/site` | The documents area (docs.agnti.ai): its own `package.json` and lockfile, not a workspace. Build: `cd docs/site && npm ci && npm run build` |
 | `tools/checks` | The repository checks and their tests |
 
 ## How to check your work
@@ -49,6 +50,7 @@ Every command must exit 0 before you consider your change complete.
 6. Dates on screen go through `apps/web/src/dates.ts` (e.g. "the 5th", "15th December").
 7. Agents do not commit, push or open pull requests. A person reviews and pushes.
 8. Safety code (`apps/helper`, `apps/gateway`, `packages/isolation`) is read by a reviewer before it is switched on. Do not loosen a check to make a test pass.
+9. A change that alters behaviour updates its page in `docs/site/src/content/docs/` in the same commit. Pages describe only what exists in `main`; anything else is marked **Planned**.
 
 ## Where to read more
 
