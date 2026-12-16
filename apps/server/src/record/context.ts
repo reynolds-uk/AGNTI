@@ -37,7 +37,8 @@ export function buildContext(
   let words = countWords(CONTEXT_HEADER);
   for (const { item } of hits) {
     const n = sources.length + 1;
-    const line = `[${n}] (${item.kind}, ${item.origin}) ${item.text}`;
+    const text = item.text.replace(/\s+/g, " ").trim();
+    const line = `[${n}] (${item.kind}, ${item.origin}) ${text}`;
     const w = countWords(line);
     if (words + w > budget) continue; // a shorter item further down may still fit
     words += w;
