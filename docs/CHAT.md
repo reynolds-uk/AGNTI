@@ -56,16 +56,18 @@ The answer comes back as newline-delimited JSON: one object per line, in this or
 | `done` | Last on success. The numbers the answer used |
 | `error` | Instead of `done`. A kind, and words for the screen |
 
+A model address that is not on this machine turns Chat off, and the screen says why.
+
 The kinds of error, and the words the screen shows:
 
 | Kind | Means | Words on screen |
 |---|---|---|
-| `off` | No model is set | Chat needs a model. Set its name to turn it on |
-| `unreachable` | Nothing answered at the address | No model answered at that address |
-| `timeout` | The model took too long | The model took too long. Try again |
-| `refused` | The address is not on this machine | That address is not on this machine, so it was refused |
-| `bad-reply` | The answer could not be read | The model's answer could not be read |
-| `busy` | An answer is still running | One answer at a time. The last one is still running |
+| `off` | No model is set | Chat is not set up on this machine yet. |
+| `unreachable` | Nothing answered at the address | The model is not running. |
+| `timeout` | The model took too long | The model took too long to answer. |
+| `refused` | The model answered with an error, not a wrong address | The model refused the request. |
+| `bad-reply` | The answer could not be read | The model's answer could not be read. |
+| `busy` | An answer is still running | Another answer is still being written. Try again in a moment. |
 
 ## Safety
 
@@ -78,3 +80,4 @@ The kinds of error, and the words the screen shows:
 
 Models on other machines, paid models, and choosing a model for each question are not in this version.
 Those go through the gateway later, after review.
+Before any model that is not on this machine is allowed, notes marked confidential will be left out of what the model sees.
