@@ -1,4 +1,4 @@
-// Before the build: copy the repository's developer docs (../*.md) into the
+// Before the build: copy the named repository reference files (../*.md) into the
 // Reference section, and the app's fonts into public/fonts. Both are made fresh
 // on every build and are not committed (.gitignore).
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, copyFileSync, existsSync } from 'node:fs';
@@ -13,8 +13,20 @@ const ref = join(site, 'src', 'content', 'docs', 'reference');
 rmSync(ref, { recursive: true, force: true });
 mkdirSync(ref, { recursive: true });
 
+// A new reference page needs a line here, and so a review.
+const published = [
+  'CHAT.md',
+  'DEVELOPING.md',
+  'ENGINES.md',
+  'GATEWAY.md',
+  'PACKS.md',
+  'SECURITY.md',
+  'THIRD-PARTY.md',
+];
+
 let order = 0;
-for (const name of readdirSync(docs).filter((n) => n.endsWith('.md')).sort()) {
+for (const name of published) {
+  if (!existsSync(join(docs, name))) throw new Error('reference file not found at docs/' + name);
   const text = readFileSync(join(docs, name), 'utf8');
   const lines = text.split(/\r?\n/);
   const h1 = lines.findIndex((l) => l.startsWith('# '));
