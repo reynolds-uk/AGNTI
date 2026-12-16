@@ -3,6 +3,7 @@ import { CircleAlert, LoaderCircle } from "lucide-react";
 import { Sources } from "./overlays.tsx";
 import type { SourceInfo } from "./overlays.tsx";
 import { Button } from "./ui.tsx";
+import { splitCitations } from "./cite-split.ts";
 
 export interface AnswerSource {
   n: number;
@@ -13,16 +14,6 @@ export interface AnswerSource {
   source: { title: string; locator: string | null; kind: string };
   passage: string | null;
   at: string;
-}
-
-function renderText(text: string) {
-  const parts = text.split(/(\[\d+\])/g);
-  return parts.map((part, i) => {
-    const match = /^\[(\d+)\]$/.exec(part);
-    return match
-      ? <span key={i} className="cite">{match[1]}</span>
-      : part;
-  });
 }
 
 function sourceInfo(s: AnswerSource): SourceInfo {
@@ -57,7 +48,9 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry }:
 
   return (
     <div className="flex w-full flex-col items-stretch text-left">
-      <div className="text-md w-full whitespace-pre-wrap break-words">{renderText(text)}</div>
+      <div className="text-md w-full whitespace-pre-wrap break-words">{splitCitations(text, sources.length).map((part, i) => "text" in part
+        ? part.text
+        : <span key={i} className="cite">{part.cite}</span>)}</div>
       {writing && (
         <div className="mt-2 flex items-center gap-2">
           <LoaderCircle aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" strokeWidth={2} />
