@@ -6,8 +6,7 @@ import { longDay } from "../dates.ts";
 
 export function Today() {
   return (
-    <Page title="Today">
-      <p className="text-sm mt-1 mb-6 text-text-secondary">{longDay(new Date())}</p>
+    <Page title="Today" line={longDay(new Date())}>
       <Empty icon={Sun} title="Nothing needs you">
         When work finishes, waits for your yes, or a promise falls due, it shows here first.
       </Empty>

@@ -22,13 +22,14 @@ export function useDesk(): boolean {
 
 // ---------------------------------------------------------------- B0 / page
 
-export function Page({ title, wide, children, bottom }: {
-  title: string; wide?: boolean; children: ReactNode; bottom?: "composer";
+export function Page({ title, line, wide, children, bottom }: {
+  title: string; line?: ReactNode; wide?: boolean; children: ReactNode; bottom?: "composer";
 }) {
   return (
     <main className={cx("page mx-auto w-full px-gutter pt-6 lg:pt-10", wide ? "max-w-content" : "max-w-reading",
       bottom === "composer" ? "page-composer flex min-h-[calc(100dvh-var(--spacing-top-bar))] flex-col" : "page-tabbar")}>
-      <h1 className="text-xl mb-6">{title}</h1>
+      <h1 className={cx("text-xl", line ? "mb-1" : "mb-6")}>{title}</h1>
+      {line && <p className="text-sm mb-6 text-text-secondary">{line}</p>}
       {children}
     </main>
   );
@@ -104,28 +105,33 @@ export function Ring() {
 
 // ---------------------------------------------------------------- B2 icon button
 
-export function IconButton({ icon: Icon, label, onClick, pressed, disabled, look = "quiet", tone }: {
+export function IconButton({ icon: Icon, label, onClick, pressed, disabled, look = "quiet", tone, side = "below", why }: {
   icon: LucideIcon; label: string; onClick?: () => void; pressed?: boolean; disabled?: boolean;
-  look?: "quiet" | "primary"; tone?: string;
+  look?: "quiet" | "primary"; tone?: string; side?: "below" | "right";
+  /** Why it is disabled: shown as a tooltip, and keeps it in the tab order. */
+  why?: string;
 }) {
-  const id = useId();
+  const off = !!disabled;
   return (
     <span className="inline-flex relative">
-      <button type="button" aria-label={label} aria-describedby={id} aria-pressed={pressed} disabled={disabled} onClick={onClick}
+      <button type="button" aria-label={label} aria-pressed={pressed}
+        disabled={off && !why} aria-disabled={off && why ? true : undefined}
+        onClick={off ? undefined : onClick}
         className={cx(
           "btn relative inline-flex size-tap shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out lg:size-9",
           look === "primary"
-            ? "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled"
-            : "text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:text-text-disabled",
+            ? "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled aria-disabled:bg-surface-selected aria-disabled:text-text-disabled"
+            : "text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:text-text-disabled aria-disabled:text-text-disabled",
           pressed && "bg-surface-selected text-text",
-          "disabled:cursor-not-allowed",
+          "disabled:cursor-not-allowed aria-disabled:cursor-not-allowed",
           tone,
         )}>
         <Icon aria-hidden className="size-5 lg:size-4" strokeWidth={1.75} />
       </button>
-      <span id={id} role="tooltip"
-        className="pointer-events-none tooltip absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap bg-surface-raised shadow-menu text-xs text-text rounded-control px-2 py-1 z-[60] opacity-0">
-        {label}
+      <span aria-hidden
+        className={cx("pointer-events-none tooltip absolute whitespace-nowrap bg-surface-raised shadow-menu text-xs text-text rounded-control px-2 py-1 z-[60] opacity-0",
+          side === "right" ? "left-full top-1/2 ml-2 -translate-y-1/2" : "-bottom-8 left-1/2 -translate-x-1/2")}>
+        {off && why ? why : label}
       </span>
     </span>
   );
