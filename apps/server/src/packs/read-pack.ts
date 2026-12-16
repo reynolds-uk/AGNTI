@@ -1,0 +1,201 @@
+// C4: read a pack folder from disk. A pack is a folder with pack.json and
+// Markdown files listed in it. Every file is read as bytes, fingerprinted,
+// and scanned for list items.
+
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { resolve, sep } from "node:path";
+
+export interface ReadItem { file: string; line: number; kind: string; text: string }
+export interface ReadPack {
+  name: string;
+  project: string | null;
+  life: "work" | "personal";
+  confidential: boolean;
+  files: { path: string; fingerprint: string; items: ReadItem[] }[];
+}
+
+const ONE_MB = 1024 * 1024;
+const TWENTY_MB = 20 * 1024 * 1024;
+
+interface PackFileEntry {
+  path: string;
+  kind: string;
+}
+
+interface PackManifest {
+  name: string;
+  project: string | null;
+  life: "work" | "personal";
+  confidential: boolean;
+  files: PackFileEntry[];
+}
+
+function isInside(dir: string, file: string): boolean {
+  return file === dir || file.startsWith(dir + sep);
+}
+
+function readManifest(dir: string): PackManifest {
+  let raw: string;
+  try {
+    raw = readFileSync(resolve(dir, "pack.json"), "utf8");
+  } catch {
+    throw new Error("the pack has no readable pack.json");
+  }
+
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw new Error("pack.json is not valid JSON");
+  }
+
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("pack.json must be a JSON object");
+  }
+  const obj = data as Record<string, unknown>;
+
+  if (typeof obj.name !== "string" || obj.name.trim() === "") {
+    throw new Error("pack.json is missing a name");
+  }
+  if (obj.life !== "work" && obj.life !== "personal") {
+    throw new Error('pack.json life must be "work" or "personal"');
+  }
+  if (typeof obj.confidential !== "boolean") {
+    throw new Error("pack.json is missing confidential");
+  }
+  let project: string | null = null;
+  if (obj.project !== undefined && obj.project !== null) {
+    if (typeof obj.project !== "string") {
+      throw new Error("pack.json project must be a string");
+    }
+    project = obj.project;
+  }
+  if (!Array.isArray(obj.files)) {
+    throw new Error("pack.json is missing files");
+  }
+
+  const files: PackFileEntry[] = [];
+  for (const entry of obj.files) {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new Error("pack.json has an invalid file entry");
+    }
+    const file = entry as Record<string, unknown>;
+    if (typeof file.path !== "string" || file.path.trim() === "") {
+      throw new Error("pack.json has a file entry without a path");
+    }
+    if (typeof file.kind !== "string" || file.kind.trim() === "") {
+      throw new Error("pack.json has a file entry without a kind");
+    }
+    files.push({ path: file.path, kind: file.kind });
+  }
+
+  return {
+    name: obj.name,
+    project,
+    life: obj.life,
+    confidential: obj.confidential,
+    files,
+  };
+}
+
+function parseItems(file: string, kind: string, text: string): ReadItem[] {
+  const items: ReadItem[] = [];
+  const lines = text.split(/\r?\n/);
+  let current: { line: number; parts: string[] } | null = null;
+
+  const flush = () => {
+    if (current === null) return;
+    const joined = current.parts.join(" ").trim();
+    if (joined !== "") {
+      items.push({ file, line: current.line, kind, text: joined });
+    }
+    current = null;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("- ")) {
+      flush();
+      const first = line.slice(2).trim();
+      current = { line: i + 1, parts: first === "" ? [] : [first] };
+      continue;
+    }
+    if (current !== null && /^ {2,}/.test(line)) {
+      const continuation = line.trim();
+      if (continuation !== "") current.parts.push(continuation);
+      continue;
+    }
+    flush();
+  }
+  flush();
+
+  return items;
+}
+
+export function readPack(dir: string): ReadPack {
+  const manifest = readManifest(dir);
+  let root: string;
+  try {
+    root = realpathSync(resolve(dir));
+  } catch {
+    throw new Error("the pack folder cannot be read");
+  }
+
+  let total = 0;
+  const files: ReadPack["files"] = [];
+
+  for (const entry of manifest.files) {
+    const resolved = resolve(root, entry.path);
+    if (!isInside(root, resolved)) {
+      throw new Error(`pack file resolves outside the pack folder: ${entry.path}`);
+    }
+
+    let info;
+    try {
+      info = lstatSync(resolved);
+    } catch {
+      throw new Error(`pack file is missing: ${entry.path}`);
+    }
+    if (info.isSymbolicLink()) {
+      throw new Error(`pack file is a symbolic link: ${entry.path}`);
+    }
+    if (!info.isFile()) {
+      throw new Error(`pack file is not a regular file: ${entry.path}`);
+    }
+
+    let actual: string;
+    try {
+      actual = realpathSync(resolved);
+    } catch {
+      throw new Error(`pack file cannot be read: ${entry.path}`);
+    }
+    if (!isInside(root, actual)) {
+      throw new Error(`pack file resolves outside the pack folder: ${entry.path}`);
+    }
+
+    if (info.size > ONE_MB) {
+      throw new Error(`pack file is over 1 MB: ${entry.path}`);
+    }
+    total += info.size;
+    if (total > TWENTY_MB) {
+      throw new Error("the pack is over 20 MB in all");
+    }
+
+    const bytes = readFileSync(resolved);
+    if (bytes.length > ONE_MB) {
+      throw new Error(`pack file is over 1 MB: ${entry.path}`);
+    }
+    const fingerprint = createHash("sha256").update(bytes).digest("hex");
+    const items = parseItems(entry.path, entry.kind, bytes.toString("utf8"));
+    files.push({ path: entry.path, fingerprint, items });
+  }
+
+  return {
+    name: manifest.name,
+    project: manifest.project,
+    life: manifest.life,
+    confidential: manifest.confidential,
+    files,
+  };
+}
