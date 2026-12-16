@@ -109,7 +109,31 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'jobs are never deleted');
   END;
   `,
+  // 4: Approvals. A spend that needs the owner's yes is a row; it is answered once and never deleted.
+  `
+  CREATE TABLE approvals (
+    id            TEXT PRIMARY KEY,
+    job_id        TEXT NOT NULL REFERENCES jobs(id),
+    kind          TEXT NOT NULL CHECK (kind = 'spend'),
+    amount_pence  INTEGER NOT NULL CHECK (amount_pence > 0),
+    reason        TEXT NOT NULL,
+    state         TEXT NOT NULL CHECK (state IN ('waiting', 'approved', 'declined', 'expired')),
+    created_at    TEXT NOT NULL,
+    expires_at    TEXT NOT NULL,
+    answered_at   TEXT,
+    answered_how  TEXT
+  ) STRICT;
+
+  CREATE TRIGGER approvals_never_deleted BEFORE DELETE ON approvals BEGIN
+    SELECT RAISE(ABORT, 'approvals are never deleted');
+  END;
+
+  CREATE TRIGGER approvals_answered_fixed BEFORE UPDATE ON approvals
+  WHEN old.state <> 'waiting' BEGIN
+    SELECT RAISE(ABORT, 'an answered approval does not change');
+  END;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals"] as const;
