@@ -5,4 +5,118 @@ sidebar:
   order: 2
 ---
 
-**Being written.** This page will describe the Record, from the code in the repository.
+The Record is what you know, decided and promised, each item kept with its source.
+Plain software saves and finds it: no model is involved.
+
+## What an item holds
+
+Each item has:
+
+| Part | What it means |
+|---|---|
+| Kind | `fact`, `decision`, `commitment` or `note`. |
+| Words | The item's text, from 1 to 20,000 characters. |
+| Origin | `said` (you said it), `inferred` (worked out from something), or `checked` (checked against the source). |
+| Source | Where it came from: a `conversation`, `file`, `web`, `pack`, `job` or `person`, with a title, an optional locator and an optional date. |
+| Passage | The words in the source it came from. Required when the origin is `checked`. |
+| Dates | The source's own date, when it was imported, when the event happened, when it is valid from and until, and when it was last checked. |
+| Project | Optional. One of your projects, or none. |
+| Confidential | A flag that keeps the item out of ordinary search. |
+
+A source also keeps a fingerprint of its content (a 256-bit hash). The content
+itself is not stored. A source is never deleted.
+
+## Save something
+
+In Chat, say what you want to keep, choose a kind, and press **Keep**.
+
+1. Type what you want to keep.
+2. Choose its kind: fact, decision, commitment or note.
+3. Press **Keep**.
+
+The item is saved at once with origin `said`, the current conversation as its
+source, and no passage. If saving fails, the item says so and offers to try again.
+
+After it is kept you get an Undo for five minutes. Undo takes the item back
+within that window. It keeps the item and marks it, and search leaves it out.
+Undoing it is refused once the window has passed. The database never deletes it.
+
+Saving an item with another origin, a passage, a chosen source or a project is
+in the record store but not in the screens yet. **Planned.**
+
+## Find it again
+
+Open **Find in your record** from the top bar.
+
+1. Type the words you remember.
+2. Press **Find**.
+
+Search runs in two passes. First it looks for your exact words in the text,
+newest first. Then it runs a full-text match, which finds other word forms and
+words in any order, ranked best first. Results show each item's kind, its words
+and its source.
+
+What you type is treated as plain words, never as query syntax. Up to sixteen
+different words are used. Superseded and confidential items are left out unless
+the search asks for them. Limiting the search sheet to one project is not in the
+screens yet. **Planned.**
+
+The same search builds the context a model is given from your record, within a
+word budget. Each line carries its source number so an answer can show its
+source. See `/use/chat/` and `/run/gateway/`.
+
+## Replace, never delete
+
+An item is replaced by being superseded, never edited or deleted.
+
+- The record store's `supersede` takes the old item and a newer one. It saves
+  the new item and marks the old one in one transaction.
+- The old item stops being true exactly when the new item starts: its valid-until
+  date is the new item's valid-from date. The new item keeps the old item's
+  project unless one is given.
+- The old item's words stay as they were, and search leaves it out by default.
+- An item can be superseded only once.
+- `history` returns every version of an item, oldest first.
+
+The database refuses, whoever asks:
+
+- deleting an item or a source;
+- changing an item's words, origin or source after it is saved;
+- superseding an item twice;
+- an item marked `checked` without a passage.
+
+Replacing an item from the screens is not switched on yet. **Planned.** Today the
+record store and the server's record history address do it, and the database
+refuses anything else.
+
+## Projects
+
+Projects keep the things you work on apart. Each has a name of 1 to 200
+characters and a part of your life: **Work** or **Personal**. Names are unique.
+
+To add a project:
+
+1. Open **Projects**.
+2. Press **Add a project**.
+3. Type its name.
+4. Choose **Work** or **Personal**.
+5. Press **Add project**.
+
+The list shows each project's name and whether it is Work or Personal. If you
+close the add sheet after typing a name, the app asks before discarding it.
+
+Items in the record store can belong to a project, and the store can limit a
+search to one project. Choosing a project when saving, and viewing a project's
+items from the Projects screen, are not in the screens yet. **Planned.**
+
+## Where this is in the code
+
+- `apps/server/src/record/schema.ts`
+- `apps/server/src/record/record.ts`
+- `apps/server/src/record/context.ts`
+- `apps/server/src/http/server.ts`
+- `apps/server/README.md`
+- `apps/server/test/record.test.ts`
+- `apps/web/src/screens/Chat.tsx`
+- `apps/web/src/screens/Search.tsx`
+- `apps/web/src/screens/Projects.tsx`
