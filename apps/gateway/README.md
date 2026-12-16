@@ -18,4 +18,10 @@ AGNTI's own gateway (order P4). The Workshop role's only door to a model. **No p
 
 **Logs:** key id, model, tokens, cost, result. Never the prompt, never a key.
 
+## Limits to know
+
+- **Keys and spend live in memory.** A restart forgets every key. The Record side treats a key it cannot read back as fully spent, so a job whose key vanished does not keep spending.
+- **Expiry and closing are checked when a request starts.** A stream already running carries on until the helper stops the job.
+- **A model priced at 0 has only the per-request limit.** Its cost does not count against the key's budget; `max_tokens` per request is the only cap.
+
 **Not in code, and required before it is switched on** (rule R5): its own user; the provider key in a file only that user can read; outbound traffic limited, outside the gateway, to the model's host; its code read by the Review chat.

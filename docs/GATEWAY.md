@@ -1,0 +1,52 @@
+# The gateway
+
+The gateway is AGNTI's own door to a model. Every model call a job makes
+passes through it. It checks the job's key, the model, the size of the
+request and the money, forwards the request, counts what it cost, and
+refuses everything else. Any error refuses.
+
+## One route
+
+The jobs' door listens on loopback and has one route: `POST
+/v1/chat/completions`. The helper's admin door is separate and is never
+among a job's doors.
+
+## Keys
+
+There is one key per job. The key itself is shown once, when it is
+minted. Only its hash is kept, so the gateway cannot read the key back.
+Each key carries:
+
+- the job it belongs to;
+- a budget in whole pence;
+- the models it may use;
+- an expiry time;
+- a limit on tokens per request.
+
+## Money
+
+Before a request is forwarded, the gateway holds the worst case for the
+whole request: every byte of the prompt counted as a token, plus the
+request's `max_tokens`, at the model's price. If that hold would pass
+the job's budget, the request is refused. Fields not on the list are
+refused. After the reply, the hold is settled to the actual cost and
+the rest is released. An overshoot closes the key. A reply with no
+usage, a cut stream or a failing model is charged the whole hold.
+
+## What it may reach
+
+Its outbound list is enforced outside it, by the firewall: only the
+named model hosts and the local model's port. The gateway does not
+enforce that list itself. Real hosts are kept in the private instance
+repository, not here.
+
+## Its own user and key file
+
+The gateway runs as its own user. The provider key lives in a file that
+only that user can read. The helper's admin token is never given to a
+job.
+
+## Logs
+
+Each request writes one line: key id, model, tokens, cost, result.
+Never a prompt or a key.
