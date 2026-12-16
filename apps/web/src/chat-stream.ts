@@ -1,6 +1,8 @@
 // The reply to POST /api/chat: newline-delimited JSON, one event per line.
 // No React and no DOM here beyond fetch, so the parser can be tested on its own.
 
+import { signedOut } from "./signed-out.ts";
+
 export interface ChatSource {
   n: number;
   id: number;
@@ -97,6 +99,10 @@ export async function askChat(
   }
 
   if (!res.ok) {
+    if (res.status === 401) {
+      signedOut();
+      return;
+    }
     let message = `error ${res.status}`;
     try {
       const text = await res.text();

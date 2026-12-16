@@ -1,5 +1,7 @@
 // Reads whether chat is on from GET /api/chat, standing alone so it can be tested without the app.
 
+import { signedOut } from "./signed-out.ts";
+
 export type ChatStatus =
   | { on: true; model: string }
   | { on: false; reason: string }
@@ -29,6 +31,7 @@ export async function fetchChatStatus(fetchFn: typeof fetch = fetch): Promise<Ch
       method: "GET",
       credentials: "same-origin",
     });
+    if (res.status === 401) signedOut();
     if (res.status !== 200) return { on: "unknown", reason: UNKNOWN_REASON };
     const body: unknown = await res.json();
     return parseStatus(body) ?? { on: "unknown", reason: UNKNOWN_REASON };

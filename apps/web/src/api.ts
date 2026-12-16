@@ -1,5 +1,7 @@
 // Talks to apps/server. Every change carries the app's own header, so the server knows it came from here.
 
+import { signedOut } from "./signed-out.ts";
+
 export type Kind = "fact" | "decision" | "commitment" | "note";
 
 export interface Item {
@@ -17,7 +19,11 @@ export interface Hit { item: Item; match: "exact" | "words" }
 export interface Project { id: number; name: string; life: "work" | "personal" }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -28,7 +34,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ApiError(data.error ?? `error ${res.status}`, res.status);
+  if (!res.ok) {
+    if (res.status === 401 && !(method === "POST" && path === "/api/session")) signedOut();
+    throw new ApiError(data.error ?? `error ${res.status}`, res.status);
+  }
   return data as T;
 }
 
