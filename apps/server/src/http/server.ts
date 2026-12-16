@@ -9,6 +9,7 @@ import { RecordStore } from "../record/record.ts";
 import type { Kind } from "../record/record.ts";
 import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState } from "../chat/route.ts";
+import { SessionFile } from "./sessions.ts";
 
 export interface ServerOptions {
   /** Where the database and the sign-in code live. Must be outside any repository. */
@@ -100,7 +101,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // W7: read chat settings once, when the server starts.
   const chat = createChatState(process.env);
   const codeHash = readSignInCode(dataDir);
-  const sessions = new Map<string, number>(); // sha256(token) hex -> expiry ms
+  const sessionFile = new SessionFile(join(dataDir, "sessions.json"), Date.now);
+  const sessions = sessionFile.load(); // sha256(token) hex -> expiry ms
   const attempts: number[] = [];
   const undoSeconds = opts.undoSeconds ?? 300;
   const staticRoot = opts.staticDir && existsSync(opts.staticDir) ? realpathSync(opts.staticDir) : null;
@@ -204,12 +206,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         if (!typed || !timingSafeEqual(sha(typed), codeHash)) return send(res, 401, { error: "that code is not right" });
         const token = randomBytes(32).toString("base64url");
         sessions.set(sha(token).toString("hex"), now + SESSION_HOURS * 3600_000);
+        sessionFile.save(sessions);
         const flags = `HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${opts.secure ? "; Secure" : ""}`;
         return send(res, 200, { signedIn: true }, { "Set-Cookie": `${SESSION_COOKIE}=${token}; ${flags}` });
       }
       if (method === "DELETE") {
         const m = (req.headers.cookie ?? "").match(new RegExp(`${SESSION_COOKIE}=([A-Za-z0-9_-]+)`));
-        if (m) sessions.delete(sha(m[1]).toString("hex"));
+        if (m) {
+          sessions.delete(sha(m[1]).toString("hex"));
+          sessionFile.save(sessions);
+        }
         return send(res, 200, { signedIn: false }, { "Set-Cookie": `${SESSION_COOKIE}=; Max-Age=0; Path=/` });
       }
     }
