@@ -11,6 +11,8 @@ import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState } from "../chat/route.ts";
 import { JobStore } from "../jobs/jobs.ts";
 import type { JobFilter } from "../jobs/jobs.ts";
+import { ApprovalStore } from "../jobs/approvals.ts";
+import { checkStart, startJob } from "../jobs/start.ts";
 import { SessionFile } from "./sessions.ts";
 
 export interface ServerOptions {
@@ -99,8 +101,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const dataDir = resolve(opts.dataDir);
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   assertOutsideRepository(dataDir);
-  const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now: opts.now });
-  const jobs = new JobStore(store.db, opts.now);
+  const now = opts.now ?? (() => new Date().toISOString());
+  const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now });
+  const jobs = new JobStore(store.db, now);
+  const approvals = new ApprovalStore(store.db, now);
   // W7: read chat settings once, when the server starts.
   const chat = createChatState(process.env);
   const codeHash = readSignInCode(dataDir);
@@ -244,6 +248,43 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return send(res, 400, { error: "filter must be running, needs-you or finished" });
       }
       return send(res, 200, { jobs: jobs.list(filter as JobFilter) });
+    }
+
+    if (path === "/api/jobs" && method === "POST") {
+      const body = await readJson(req);
+      const checked = checkStart(body);
+      if (!checked.ok) return send(res, 400, { error: checked.error });
+      const result = startJob(jobs, approvals, checked.input, new Date(now()));
+      return send(res, 201, result);
+    }
+
+    if (path === "/api/approvals" && method === "GET") {
+      const waiting = approvals.waiting(now()).map((a) => ({
+        ...a,
+        jobTitle: jobs.get(a.jobId)?.title ?? "",
+      }));
+      return send(res, 200, { approvals: waiting });
+    }
+
+    const approvalOne = path.match(/^\/api\/approvals\/([^/]+)$/);
+    if (approvalOne && method === "POST") {
+      let id: string;
+      try { id = decodeURIComponent(approvalOne[1]); } catch { return send(res, 404, { error: "no such approval" }); }
+      const approval = approvals.get(id);
+      if (!approval) return send(res, 404, { error: "no such approval" });
+      if (approval.state !== "waiting") return send(res, 409, { error: "this was already answered" });
+      const body = await readJson(req);
+      const answer = body.answer;
+      if (answer !== "approve" && answer !== "decline") {
+        return send(res, 400, { error: 'answer must be "approve" or "decline"' });
+      }
+      const answered = approvals.answer(id, answer, "session");
+      if (answered.state === "approved") {
+        jobs.release(answered.jobId);
+      } else {
+        jobs.finish(answered.jobId, "stopped", "Not approved");
+      }
+      return send(res, 200, { approval: answered, job: jobs.get(answered.jobId) });
     }
 
     const jobOne = path.match(/^\/api\/jobs\/([^/]+)$/);
