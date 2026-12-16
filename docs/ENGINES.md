@@ -60,3 +60,70 @@ To add an engine, add one row to the profiles table with its command and
 protocol. Pin its version exactly, and add the tests that cover its start,
 permissions, result and stop. An engine that speaks ACP uses the steps
 above; an engine without ACP uses one-shot mode.
+
+## A build job, step by step
+
+A build job gives an engine a change to make and then checks the result
+with code, not with a model.
+
+**What the engine is told.** The build prompt is assembled from the job's
+title and goal, the list of files the job may change, the list of fixed
+tests (when there are any), the Done-when commands, and the time limit in
+whole minutes. It also tells the engine not to commit, push, install
+anything or reach the internet, and ends with the instruction to write
+`work/RESULT.md`. Any Markdown heading in the goal is indented so it does
+not blend into the prompt's own headings.
+
+**Fixed tests and how that is proved.** Before the engine starts, AGNTI
+computes a SHA-256 fingerprint of each fixed test file. After the engine
+finishes, it computes the fingerprints again and compares them. A fixed
+test that was changed, removed or added is reported as a changed fixed
+test and fails the job.
+
+**Files and permissions.** The patch is read back after the run, and the
+files it touched are compared with the job's May-touch list. Every touched
+file outside that list is reported and fails the job.
+
+**What the judge looks at.** The judge runs only when the engine did not
+time out and did not go over budget. It checks: the engine did not time
+out or go over budget, the engine changed at least one file, no file
+outside May touch was changed, no fixed test changed, at least one
+Done-when command was run, and each Done-when command exited 0 and did
+not time out. The job passes only when there are no reasons to fail; every
+reason is kept in the result. When the engine timed out or went over
+budget, the Done-when commands are not run.
+
+**What the report holds.** The build report is Markdown. It records the
+verdict, the reasons why, the files the patch touched, the fixed tests,
+the checks that ran, the cost and the time taken.
+
+These build-job pieces exist as code with tests. Wiring the helper to run
+a build job through them, including writing the report for a live job, is
+**Planned**.
+
+## A research job, step by step
+
+A research job asks a question and requires an answer backed by sources.
+
+**What the engine is told.** The research prompt states the question, the
+source limit, that each source must be quoted, and that the result must be
+written as JSON in `work/RESULT.md`.
+
+**How the result is checked.** The job first checks the engine verdict:
+a timeout or an over-budget run fails immediately. It then reads the
+result file; a missing file fails the job. The text must parse as JSON;
+text that is not valid JSON fails the job. The parsed value is checked
+against the research result shape; shape problems fail the job, and the
+answer is kept when one can be read. For a well-formed result, plain
+software fetches each source URL and checks the sources against the
+fetched page text. Failures in that check fail the job; warnings do not
+fail it but send the job to the "needs-you" verdict. Otherwise the job
+passes with the answer.
+
+The research-job pieces exist as code with tests. Wiring the helper to run
+a research job through them for a live job is **Planned**.
+
+Files: `packages/engines/src/build-job.ts`, `packages/engines/src/judge.ts`,
+`packages/engines/src/research-job.ts`, `packages/engines/src/build-prompt.ts`,
+`packages/engines/src/build-report.ts`, `packages/engines/src/frozen.ts`,
+`packages/engines/src/touched.ts`, `packages/engines/src/research-prompt.ts`.
