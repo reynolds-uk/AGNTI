@@ -28,6 +28,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
 
   const find = async (e?: FormEvent) => {
     e?.preventDefault();
+    if (!online) return;
     if (!query.trim()) return;
     setLoading(true);
     setError(null);

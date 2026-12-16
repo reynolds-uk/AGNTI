@@ -40,6 +40,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
 
   const add = async (e?: FormEvent) => {
     e?.preventDefault();
+    if (!online) return;
     if (!name.trim() || saving) return;
     setSaving(true);
     setSaveError(null);
