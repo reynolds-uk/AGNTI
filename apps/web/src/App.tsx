@@ -157,7 +157,7 @@ export function App() {
           scrolled || desk ? "border-border" : "border-transparent")}>
           <div className="flex h-top-bar min-w-0 flex-1 items-center">
             <span className={cx("text-lg truncate lg:text-sm lg:font-medium transition-opacity duration-fast",
-              !desk && scrolledTitle ? "opacity-100" : "opacity-0")}>{title}</span>
+              desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{title}</span>
           </div>
           {desk ? (
             <>
