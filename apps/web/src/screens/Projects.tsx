@@ -1,7 +1,7 @@
 // The things the owner works on; the record keeps each one apart (DS1 B6, B10, B20).
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { FolderOpen, Plus } from "lucide-react";
+import { ChevronRight, FolderOpen, Plus } from "lucide-react";
 import { api } from "../api.ts";
 import type { Project } from "../api.ts";
 import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, Segmented, SkeletonRows, useShowSkeleton, useOnline } from "../ui.tsx";
@@ -20,6 +20,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [chosen, setChosen] = useState<number | null>(null);
   const skeleton = useShowSkeleton(projects === null && !loadError);
   const online = useOnline();
 
@@ -60,7 +61,10 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
         <ListGroup label="Projects">
           {projects.map((p) => (
             <ListRow key={p.id} title={p.name} line={p.life === "personal" ? "Personal" : "Work"}
-              leading={<FolderOpen aria-hidden className="size-5" strokeWidth={1.75} />} />
+              onClick={() => setChosen(p.id)}
+              selected={chosen === p.id}
+              leading={<FolderOpen aria-hidden className="size-5" strokeWidth={1.75} />}
+              trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
           ))}
         </ListGroup>
       )}
