@@ -38,21 +38,58 @@ class Refusal extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-const send = (res: ServerResponse, status: number, body: unknown) => {
+const send = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
   if (res.headersSent) { res.end(); return; }
-  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers });
   res.end(JSON.stringify(body));
 };
-const refuse = (res: ServerResponse, status: number, message: string) =>
-  send(res, status, { error: { message, type: "agnti_refused" } });
+const refuse = (req: IncomingMessage, res: ServerResponse, status: number, message: string) => {
+  const answer = () => {
+    if (res.destroyed || res.headersSent) { res.end(); return; }
+    send(res, status, { error: { message, type: "agnti_refused" } }, status === 413 ? { Connection: "close" } : {});
+  };
+  if (status === 413 && !req.complete) {
+    // Let the caller finish sending the body it is already writing, then answer.
+    const onEnd = () => { req.off("close", onClose); answer(); };
+    const onClose = () => { req.off("end", onEnd); };
+    req.once("end", onEnd);
+    req.once("close", onClose);
+    return;
+  }
+  answer();
+};
 
 function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
   return new Promise((ok, fail) => {
     const chunks: Buffer[] = [];
     let size = 0;
-    req.on("data", (c: Buffer) => { size += c.length; if (size <= limit) chunks.push(c); });
-    req.on("end", () => (size > limit ? fail(new Refusal(413, "request too large")) : ok(Buffer.concat(chunks))));
-    req.on("error", fail);
+    let stopped = false;
+    let settled = false;
+    let destroyed = false;
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (!stopped && size > limit) {
+        stopped = true;
+        chunks.length = 0;
+        req.resume();
+        if (!settled) { settled = true; fail(new Refusal(413, "request too large")); }
+      }
+      if (!stopped) chunks.push(c);
+      if (!destroyed && size > limit * 16) {
+        destroyed = true;
+        req.destroy();
+      }
+    });
+    req.on("end", () => {
+      if (stopped || settled) return;
+      settled = true;
+      ok(Buffer.concat(chunks));
+    });
+    req.on("error", (e) => {
+      if (settled) return;
+      settled = true;
+      fail(e);
+    });
   });
 }
 
@@ -106,10 +143,12 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       if ((maxOut as number) > key.maxTokensPerRequest) throw new Refusal(400, "max_tokens above this key's limit");
       if (!Array.isArray(body.messages)) throw new Refusal(400, "messages required");
       // Text only: the money check counts bytes as tokens, which holds for text and not for images.
-      for (const m of body.messages as { content?: unknown }[]) {
+      for (const m of body.messages as { content?: unknown; tool_calls?: unknown }[]) {
         const c = m?.content;
+        const hasToolCalls = Array.isArray(m?.tool_calls) && m.tool_calls.length > 0;
         const textOnly = typeof c === "string"
-          || (Array.isArray(c) && c.every((p) => p && typeof p === "object" && (p as { type?: unknown }).type === "text"));
+          || (Array.isArray(c) && c.every((p) => p && typeof p === "object" && (p as { type?: unknown }).type === "text"))
+          || (c === null && hasToolCalls);
         if (!textOnly) throw new Refusal(400, "text messages only");
       }
 
@@ -165,8 +204,8 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       // Anything after a hold was placed is charged in full: the model may have run.
       if (held) finish(held, "error: charged in full");
       else if (key) log({ key: key.id, model, cost: 0, result: (e as Error).message });
-      if (e instanceof Refusal) refuse(res, e.status, e.message);
-      else refuse(res, 500, "refused: the gateway failed closed");
+      if (e instanceof Refusal) refuse(req, res, e.status, e.message);
+      else refuse(req, res, 500, "refused: the gateway failed closed");
     }
   });
 
@@ -189,8 +228,8 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       if (req.method === "DELETE") { keys.close(k.id); return send(res, 200, { ...view, closed: true }); }
       throw new Refusal(405, "not allowed");
     } catch (e) {
-      if (e instanceof Refusal) refuse(res, e.status, e.message);
-      else refuse(res, 400, (e as Error).message);
+      if (e instanceof Refusal) refuse(req, res, e.status, e.message);
+      else refuse(req, res, 400, (e as Error).message);
     }
   });
 
