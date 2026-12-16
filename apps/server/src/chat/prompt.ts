@@ -1,11 +1,9 @@
 // L3-03: the messages for an answer, built from the record's context pack.
 // Plain software decides what the model reads; the model only writes the answer.
+import type { ChatMessage } from "../model/client.ts";
 import type { ContextPack } from "../record/context.ts";
 
-export interface ChatMessage {
-  role: "system" | "user" | "assistant";
-  content: string;
-}
+export type { ChatMessage };
 
 /** How the assistant is asked to answer: from the notes, with their numbers. */
 export const SYSTEM_PROMPT =
