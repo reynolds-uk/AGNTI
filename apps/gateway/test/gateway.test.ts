@@ -67,6 +67,12 @@ const ask = (gw: Gateway, token: string | null, body: Record<string, unknown>) =
     body: JSON.stringify(body),
   });
 const msg = (text = "hi") => ({ model: "small-model", max_tokens: 50, messages: [{ role: "user", content: text }] });
+// What the gateway holds for a request: the whole request as sent, plus max_tokens (1p a token at these prices).
+const held = (body: Record<string, unknown>) => {
+  const out: Record<string, unknown> = { ...body, max_tokens: body.max_tokens };
+  if (body.stream) out.stream_options = { include_usage: true };
+  return Buffer.byteLength(JSON.stringify(out)) + (body.max_tokens as number);
+};
 const spent = async (gw: Gateway, id: string) =>
   (await (await fetch(`${gw.adminUrl}/keys/${id}`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json()) as { spent: number; reserved: number; budget: number };
 
@@ -136,7 +142,7 @@ test("R6: a reply with no usage is charged the full reservation", async () => {
   const k = await s.mint();
   s.model.mode.m = "no-usage";
   await (await ask(s.gw, k.token, msg())).text();
-  const worst = Buffer.byteLength(JSON.stringify(msg().messages)) + 50;
+  const worst = held(msg());
   assert.equal((await spent(s.gw, k.id)).spent, worst);
   await s.done();
 });
@@ -158,7 +164,7 @@ test("R6: a cut stream is charged the full reservation", async () => {
   s.model.mode.m = "stream-cut";
   await ask(s.gw, k.token, { ...msg(), stream: true }).then((r) => r.text()).catch(() => "");
   await new Promise((r) => setTimeout(r, 50));
-  const worst = Buffer.byteLength(JSON.stringify(msg().messages)) + 50;
+  const worst = held({ ...msg(), stream: true });
   const st = await spent(s.gw, k.id);
   assert.equal(st.spent, worst);
   assert.equal(st.reserved, 0);
@@ -170,14 +176,14 @@ test("R6: a failing model is reported as a failure and charged in full (fail clo
   const k = await s.mint();
   s.model.mode.m = "fail";
   assert.equal((await ask(s.gw, k.token, msg())).status, 502);
-  const worst = Buffer.byteLength(JSON.stringify(msg().messages)) + 50;
+  const worst = held(msg());
   assert.equal((await spent(s.gw, k.id)).spent, worst);
   await s.done();
 });
 
 test("R6 PASS MARK: three jobs at once cannot pass the cap", async () => {
   const s = await setup();
-  const worst = Buffer.byteLength(JSON.stringify(msg().messages)) + 50;
+  const worst = held(msg());
   const k = await s.mint({ budget: worst * 2 + 1 });  // room for two worst cases, not three
   s.model.mode.m = "slow";                            // all three are in flight together
   const codes = (await Promise.all([1, 2, 3].map(() => ask(s.gw, k.token, msg()).then(async (r) => { await r.text(); return r.status; })))).sort();
@@ -191,7 +197,7 @@ test("R6 PASS MARK: three jobs at once cannot pass the cap", async () => {
 test("R6: twenty at once, three runs in a row, total charged never above the cap", async () => {
   for (let run = 0; run < 3; run++) {
     const s = await setup();
-    const worst = Buffer.byteLength(JSON.stringify(msg().messages)) + 50;
+    const worst = held(msg());
     const k = await s.mint({ budget: worst * 5 + 3 });
     s.model.mode.m = run === 1 ? "no-usage" : "slow";
     const codes = await Promise.all(Array.from({ length: 20 }, () => ask(s.gw, k.token, msg()).then(async (r) => { await r.text(); return r.status; })));

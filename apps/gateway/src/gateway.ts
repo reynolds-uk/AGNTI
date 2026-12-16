@@ -92,6 +92,10 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       let body: Record<string, unknown>;
       try { body = JSON.parse(raw.toString("utf8")); } catch { throw new Refusal(400, "send JSON"); }
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Refusal(400, "send a JSON object");
+      const allowed = new Set(["model", "messages", "max_tokens", "max_completion_tokens", "stream", "temperature", "top_p", "stop", "tools", "tool_choice", "seed"]);
+      for (const field of Object.keys(body)) {
+        if (!allowed.has(field)) throw new Refusal(400, `field not allowed: ${field}`);
+      }
 
       model = typeof body.model === "string" ? body.model : "";
       if (!key.models.includes(model)) throw new Refusal(403, "model not allowed for this key");
@@ -109,15 +113,15 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
         if (!textOnly) throw new Refusal(400, "text messages only");
       }
 
-      // Worst case: every byte of the prompt a token, plus the most it may write.
-      const worst = cost(price, Buffer.byteLength(JSON.stringify(body.messages)), maxOut as number);
-      if (!keys.reserve(key, worst)) { key = undefined; throw new Refusal(402, "over budget"); }
-      held = worst;
-
       const stream = body.stream === true;
       const out: Record<string, unknown> = { ...body, max_tokens: maxOut };
       delete out.max_completion_tokens;
       if (stream) out.stream_options = { include_usage: true };
+
+      // Worst case: every byte of the request as sent a token, plus the most it may write.
+      const worst = cost(price, Buffer.byteLength(JSON.stringify(out)), maxOut as number);
+      if (!keys.reserve(key, worst)) { key = undefined; throw new Refusal(402, "over budget"); }
+      held = worst;
 
       const abort = new AbortController();
       res.on("close", () => abort.abort());
