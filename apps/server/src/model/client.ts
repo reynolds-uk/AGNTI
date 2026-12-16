@@ -2,7 +2,7 @@
 // Nothing is logged here, and no copy of the messages is kept.
 
 export interface ChatMessage { role: "system" | "user" | "assistant"; content: string }
-export interface ModelSettings { baseUrl: string; model: string; timeoutMs: number; maxTokens: number }
+export interface ModelSettings { baseUrl: string; model: string; timeoutMs: number; maxTokens: number; gapMs?: number }
 
 export class ModelError extends Error {
   kind: ModelError["kind"];
@@ -19,6 +19,8 @@ type Opened =
       res: Response;
       stop: () => void;
       callerAborted: () => boolean;
+      touch: () => void;
+      timedOut: () => string | null;
     };
 
 interface StreamLine {
@@ -41,16 +43,36 @@ async function open(
   signal?: AbortSignal,
 ): Promise<Opened> {
   const ctrl = new AbortController();
-  let timedOut = false;
+  const gapMs = s.gapMs ?? 30000;
+  let timeoutMessage: string | null = null;
+  let totalTimer: ReturnType<typeof setTimeout> | undefined;
+  let gapTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearGap = () => {
+    if (gapTimer !== undefined) {
+      clearTimeout(gapTimer);
+      gapTimer = undefined;
+    }
+  };
+  const touch = () => {
+    clearGap();
+    gapTimer = setTimeout(() => {
+      timeoutMessage ??= `model stopped sending for ${gapMs} ms`;
+      ctrl.abort();
+    }, gapMs);
+  };
   const onAbort = () => ctrl.abort();
   if (signal?.aborted) ctrl.abort();
   else signal?.addEventListener("abort", onAbort, { once: true });
-  const timer = setTimeout(() => {
-    timedOut = true;
+  totalTimer = setTimeout(() => {
+    timeoutMessage ??= `model did not answer within ${s.timeoutMs} ms`;
     ctrl.abort();
   }, s.timeoutMs);
   const stop = () => {
-    clearTimeout(timer);
+    if (totalTimer !== undefined) {
+      clearTimeout(totalTimer);
+      totalTimer = undefined;
+    }
+    clearGap();
     signal?.removeEventListener("abort", onAbort);
   };
   try {
@@ -61,17 +83,24 @@ async function open(
       redirect: "manual",
       signal: ctrl.signal,
     });
-    clearTimeout(timer);
     if (!res.ok) {
       res.body?.cancel().catch(() => {});
       stop();
       throw new ModelError("refused", `model refused the request: HTTP ${res.status}`);
     }
-    return { ok: true, res, stop, callerAborted: () => signal?.aborted ?? false };
+    touch();
+    return {
+      ok: true,
+      res,
+      stop,
+      callerAborted: () => signal?.aborted ?? false,
+      touch,
+      timedOut: () => timeoutMessage,
+    };
   } catch (e) {
     stop();
     if (e instanceof ModelError) throw e;
-    if (timedOut) throw new ModelError("timeout", `model did not answer within ${s.timeoutMs} ms`);
+    if (timeoutMessage !== null) throw new ModelError("timeout", timeoutMessage);
     if (signal?.aborted) return { ok: false };
     throw new ModelError("unreachable", "model is unreachable");
   }
@@ -111,7 +140,7 @@ export async function* streamChat(
 ): AsyncGenerator<string> {
   const opened = await open(s, messages, true, signal);
   if (!opened.ok) return;
-  const { res, stop, callerAborted } = opened;
+  const { res, stop, callerAborted, touch, timedOut } = opened;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
     if (!res.body) throw new ModelError("bad-reply", "model reply has no body");
@@ -121,6 +150,9 @@ export async function* streamChat(
     let finished = false;
     while (!finished) {
       const chunk = await reader.read();
+      const timeout = timedOut();
+      if (timeout !== null) throw new ModelError("timeout", timeout);
+      touch();
       if (chunk.done) {
         buffer += decoder.decode();
         if (buffer.length > 0) {
@@ -149,9 +181,12 @@ export async function* streamChat(
     }
   } catch (e) {
     if (e instanceof ModelError) throw e;
+    const timeout = timedOut();
+    if (timeout !== null) throw new ModelError("timeout", timeout);
     if (callerAborted()) return;
     throw new ModelError("unreachable", "model connection was lost");
   } finally {
+    stop();
     if (reader) {
       try {
         await reader.cancel();
@@ -159,7 +194,6 @@ export async function* streamChat(
         // The stream is already closed or aborted.
       }
     }
-    stop();
   }
 }
 
@@ -171,16 +205,48 @@ export async function chatOnce(
 ): Promise<string> {
   const opened = await open(s, messages, false, signal);
   if (!opened.ok) return "";
-  const { res, stop, callerAborted } = opened;
+  const { res, stop, callerAborted, touch, timedOut } = opened;
   try {
     let text: string;
     try {
-      text = await res.text();
-    } catch {
+      if (!res.body) {
+        text = "";
+      } else {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        try {
+          let out = "";
+          while (true) {
+            const chunk = await reader.read();
+            const timeout = timedOut();
+            if (timeout !== null) throw new ModelError("timeout", timeout);
+            touch();
+            if (chunk.done) {
+              out += decoder.decode();
+              break;
+            }
+            out += decoder.decode(chunk.value, { stream: true });
+          }
+          text = out;
+        } finally {
+          stop();
+          try {
+            await reader.cancel();
+          } catch {
+            // The stream is already closed or aborted.
+          }
+        }
+      }
+    } catch (e) {
+      if (e instanceof ModelError) throw e;
+      const timeout = timedOut();
+      if (timeout !== null) throw new ModelError("timeout", timeout);
       if (callerAborted()) return "";
       throw new ModelError("unreachable", "model connection was lost");
     }
     if (callerAborted()) return "";
+    const timeout = timedOut();
+    if (timeout !== null) throw new ModelError("timeout", timeout);
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
