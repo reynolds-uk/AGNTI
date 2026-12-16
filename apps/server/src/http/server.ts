@@ -8,6 +8,7 @@ import { join, resolve, extname, sep } from "node:path";
 import { RecordStore } from "../record/record.ts";
 import type { Kind } from "../record/record.ts";
 import { buildContext } from "../record/context.ts";
+import { handleChat, createChatState } from "../chat/route.ts";
 
 export interface ServerOptions {
   /** Where the database and the sign-in code live. Must be outside any repository. */
@@ -48,6 +49,7 @@ export interface Running {
 const SESSION_COOKIE = "agnti_session";
 const SESSION_HOURS = 12;
 const MAX_BODY = 64 * 1024;
+const CHAT_MAX_BODY = 16 * 1024;
 const KINDS = new Set(["fact", "decision", "commitment", "note"]);
 
 const MIME: Record<string, string> = {
@@ -95,6 +97,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   assertOutsideRepository(dataDir);
   const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now: opts.now });
+  // W7: read chat settings once, when the server starts.
+  const chat = createChatState(process.env);
   const codeHash = readSignInCode(dataDir);
   const sessions = new Map<string, number>(); // sha256(token) hex -> expiry ms
   const attempts: number[] = [];
@@ -113,15 +117,17 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     res.end(data);
   };
 
-  const sessionOf = (req: IncomingMessage): boolean => {
+  const sessionIdOf = (req: IncomingMessage): string | null => {
     const cookie = req.headers.cookie ?? "";
     const m = cookie.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([A-Za-z0-9_-]{20,})`));
-    if (!m) return false;
+    if (!m) return null;
     const key = sha(m[1]).toString("hex");
     const exp = sessions.get(key);
-    if (!exp || exp < Date.now()) { sessions.delete(key); return false; }
-    return true;
+    if (!exp || exp < Date.now()) { sessions.delete(key); return null; }
+    return key;
   };
+
+  const sessionOf = (req: IncomingMessage): boolean => sessionIdOf(req) !== null;
 
   const allowed = new Set(checkOrigins(opts.allowedOrigins ?? []));
 
@@ -134,16 +140,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     try { return new URL(origin).host === req.headers.host; } catch { return false; }
   };
 
-  const readJson = (req: IncomingMessage): Promise<Record<string, unknown>> => new Promise((ok, fail) => {
+  const readJson = (req: IncomingMessage, maxBytes = MAX_BODY): Promise<Record<string, unknown>> => new Promise((ok, fail) => {
     if (!(req.headers["content-type"] ?? "").startsWith("application/json")) return fail(new Error("send JSON"));
     let size = 0;
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size <= MAX_BODY) chunks.push(c); // past the limit: read and drop the rest, then refuse
+      if (size <= maxBytes) chunks.push(c); // past the limit: read and drop the rest, then refuse
     });
     req.on("end", () => {
-      if (size > MAX_BODY) return fail(new Error("too large"));
+      if (size > maxBytes) return fail(new Error("too large"));
       try {
         const v = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
         if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error("send a JSON object");
@@ -210,6 +216,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (!sessionOf(req)) return send(res, 401, { error: "sign in first" });
     if (method !== "GET" && !sameOrigin(req)) return send(res, 403, { error: "not from this app" });
+
+    if (path === "/api/chat" && method === "POST") {
+      const body = await readJson(req, CHAT_MAX_BODY);
+      await handleChat({ req, store, sessionId: sessionIdOf(req)!, chat }, body, res);
+      return;
+    }
 
     if (path === "/api/projects" && method === "GET") return send(res, 200, { projects: store.listProjects() });
     if (path === "/api/projects" && method === "POST") {

@@ -1,0 +1,196 @@
+// L3-15: the chat route, wired together. Settings are read once when the server starts;
+// one answer runs at a time, and nothing about a chat is logged.
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { createHash } from "node:crypto";
+import type { RecordStore } from "../record/record.ts";
+import { buildContext } from "../record/context.ts";
+import { buildMessages, MAX_QUESTION } from "./prompt.ts";
+import { chatSettings } from "./settings.ts";
+import type { ChatSettings } from "./settings.ts";
+import { Turns } from "./turns.ts";
+import { encodeEvent, ERROR_WORDS } from "./events.ts";
+import { validCitations, stripInvalid } from "./citations.ts";
+import { streamChat, ModelError } from "../model/client.ts";
+
+const CONVERSATION_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+export interface ChatState {
+  /** null when chat is off: no model named, or settings refused. */
+  settings: ChatSettings | null;
+  /** Why chat is off, for the `off` event. */
+  offReason: string;
+  turns: Turns;
+  busy: boolean;
+}
+
+/** Reads the settings once, when the server starts. A bad setting turns chat off instead of stopping the server. */
+export function createChatState(env: Record<string, string | undefined> = process.env): ChatState {
+  let settings: ChatSettings | null = null;
+  let offReason = ERROR_WORDS.off;
+  try {
+    settings = chatSettings(env);
+    if (settings) offReason = "";
+  } catch (e) {
+    settings = null;
+    offReason = e instanceof Error ? e.message : String(e);
+  }
+  return {
+    settings,
+    offReason,
+    turns: new Turns({ maxTurns: 6, idleMs: 20 * 60_000, maxConversations: 20 }),
+    busy: false,
+  };
+}
+
+export interface ChatDeps {
+  req: IncomingMessage;
+  store: RecordStore;
+  /** Which sign-in session asked. Conversations never mix across sessions. */
+  sessionId: string;
+  chat: ChatState;
+}
+
+const NDJSON = "application/x-ndjson";
+
+function jsonError(res: ServerResponse, status: number, error: string): void {
+  if (res.headersSent) return;
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  res.end(JSON.stringify({ error }));
+}
+
+function startNdjson(res: ServerResponse): void {
+  if (res.headersSent) return;
+  res.writeHead(200, {
+    "Content-Type": NDJSON,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+}
+
+function writeEvent(res: ServerResponse, event: Parameters<typeof encodeEvent>[0]): void {
+  if (!res.destroyed && !res.writableEnded) res.write(encodeEvent(event));
+}
+
+/**
+ * Answers one chat request. Validation failures are HTTP 400 JSON; once a chat starts,
+ * events are newline-delimited JSON: sources, delta..., then done or error.
+ */
+export async function handleChat(
+  deps: ChatDeps,
+  body: Record<string, unknown>,
+  res: ServerResponse,
+): Promise<void> {
+  const trimmed = typeof body.question === "string" ? body.question.trim() : "";
+  if (trimmed.length < 1 || trimmed.length > MAX_QUESTION) {
+    jsonError(res, 400, `question must be 1 to ${MAX_QUESTION} characters`);
+    return;
+  }
+  const conversationId = typeof body.conversationId === "string" ? body.conversationId : "";
+  if (!CONVERSATION_ID.test(conversationId)) {
+    jsonError(res, 400, "conversationId must be 1 to 64 letters, digits or dashes");
+    return;
+  }
+  // Cut before anything else sees the question, including the context search.
+  const question = trimmed.slice(0, MAX_QUESTION);
+
+  const chat = deps.chat;
+  const settings = chat.settings;
+  if (!settings) {
+    startNdjson(res);
+    writeEvent(res, { type: "error", kind: "off", message: chat.offReason });
+    res.end();
+    return;
+  }
+
+  if (chat.busy) {
+    startNdjson(res);
+    writeEvent(res, { type: "error", kind: "busy", message: ERROR_WORDS.busy });
+    res.end();
+    return;
+  }
+
+  chat.busy = true;
+  const { req, store } = deps;
+  let onClose: (() => void) | undefined;
+
+  try {
+    const pack = buildContext(store, question, { words: settings.contextWords });
+    const earlier = chat.turns.get(keyOf(deps.sessionId, conversationId));
+    const messages = buildMessages(question, pack, earlier);
+    const sources = pack.sources.map((source) => ({
+      ...source,
+      at: store.get(source.id)?.importedAt ?? null,
+    }));
+
+    startNdjson(res);
+    writeEvent(res, { type: "sources", sources });
+
+    const control = new AbortController();
+    const abortIfGone = () => {
+      // A normal request also closes `req` right after its body is read; only a broken
+      // response or socket means the client has gone.
+      if (!res.writableEnded && (res.destroyed || req.socket?.destroyed)) control.abort();
+    };
+    onClose = abortIfGone;
+    req.on("close", onClose);
+    res.on("close", onClose);
+
+    let fullAnswer = "";
+    try {
+      for await (const piece of streamChat(settings, messages, control.signal)) {
+        if (control.signal.aborted || res.destroyed) break;
+        fullAnswer += piece;
+        writeEvent(res, { type: "delta", text: piece });
+      }
+
+      if (control.signal.aborted || res.destroyed) return;
+
+      const turnKey = keyOf(deps.sessionId, conversationId);
+      chat.turns.add(turnKey, { role: "user", content: question });
+      chat.turns.add(turnKey, { role: "assistant", content: stripInvalid(fullAnswer, 0) });
+
+      writeEvent(res, { type: "done", used: validCitations(fullAnswer, sources.length) });
+      res.end();
+    } catch (e) {
+      if (e instanceof ModelError) {
+        console.error(e.kind);
+        if (!control.signal.aborted && !res.destroyed && !res.writableEnded) {
+          writeEvent(res, { type: "error", kind: e.kind, message: ERROR_WORDS[e.kind] });
+          res.end();
+        }
+      } else {
+        if (control.signal.aborted || res.destroyed || res.writableEnded) return;
+        console.error("chat error");
+        writeEvent(res, { type: "error", kind: "bad-reply", message: ERROR_WORDS["bad-reply"] });
+        res.end();
+      }
+    }
+  } catch {
+    // Never log the question, notes or answer.
+    console.error("chat");
+    if (!res.headersSent) jsonError(res, 500, "something went wrong");
+    else {
+      writeEvent(res, { type: "error", kind: "bad-reply", message: ERROR_WORDS["bad-reply"] });
+      if (!res.writableEnded) res.end();
+    }
+  } finally {
+    if (onClose) {
+      req.off("close", onClose);
+      res.off("close", onClose);
+    }
+    chat.busy = false;
+  }
+}
+
+/**
+ * The conversation key is the session id plus a colon plus the conversation id.
+ * Turns only accepts letters, digits and dashes (up to 64), so the key is kept as a
+ * fixed-length hex digest of that exact pair: different sessions never share turns.
+ */
+function keyOf(sessionId: string, conversationId: string): string {
+  return createHash("sha256").update(`${sessionId}:${conversationId}`).digest("hex");
+}
