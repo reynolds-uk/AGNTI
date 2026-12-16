@@ -1,10 +1,12 @@
+import { useRef } from "react";
 import type { JSX } from "react";
 import { CircleAlert, LoaderCircle } from "lucide-react";
 import { Sources } from "./overlays.tsx";
 import type { SourceInfo } from "./overlays.tsx";
-import { Button } from "./ui.tsx";
+import { Button, Tag } from "./ui.tsx";
 import { splitCitations } from "./cite-split.ts";
 import { answerView } from "./answer-state.ts";
+import { shortDay } from "./dates.ts";
 
 export interface AnswerSource {
   n: number;
@@ -16,6 +18,13 @@ export interface AnswerSource {
   passage: string | null;
   at: string;
 }
+
+const KIND_WORD: Record<string, string> = {
+  note: "Note",
+  decision: "Decision",
+  fact: "Fact",
+  commitment: "Promise",
+};
 
 function sourceInfo(s: AnswerSource): SourceInfo {
   const kind: SourceInfo["kind"] = s.origin === "checked" ? "checked"
@@ -41,18 +50,37 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry }:
   onStop?: () => void;
   onRetry?: () => void;
 }): JSX.Element {
+  const sourcesList = useRef<HTMLDivElement>(null);
   const usedSet = new Set(used);
-  const shown = sources
+  const shownSources = sources
     .filter((s) => usedSet.has(s.n))
-    .sort((a, b) => a.n - b.n)
-    .map(sourceInfo);
+    .sort((a, b) => a.n - b.n);
+  const shown = shownSources.map(sourceInfo);
+  const byNumber = new Map(sources.map((s) => [s.n, s]));
   const view = answerView({ text, writing, error });
+
+  const openSource = (n: number) => {
+    const index = shownSources.findIndex((s) => s.n === n);
+    if (index < 0) return;
+    sourcesList.current?.querySelectorAll<HTMLButtonElement>("button[popovertarget]")[index]?.click();
+  };
 
   return (
     <div className="flex w-full flex-col items-stretch text-left">
-      <div className="text-md w-full whitespace-pre-wrap break-words">{splitCitations(text, sources.length).map((part, i) => "text" in part
-        ? part.text
-        : <span key={i} className="cite">{part.cite}</span>)}</div>
+      <div className="text-md w-full whitespace-pre-wrap break-words">{splitCitations(text, sources.length).map((part, i) => {
+        if ("text" in part) return part.text;
+        const source = byNumber.get(part.cite);
+        if (!source) return null;
+        const kind = KIND_WORD[source.kind] ?? "Source";
+        const date = shortDay(new Date(source.at));
+        return (
+          <button key={i} type="button" onClick={() => openSource(part.cite)}
+            aria-label={`Source: ${kind}, ${date}`}
+            className="relative inline-flex items-center rounded-pill align-baseline transition-colors duration-fast ease-out hover:[&>span]:bg-surface-hover active:[&>span]:bg-surface-selected focus-visible:-outline-offset-2 before:absolute before:inset-x-0 before:-inset-y-3 before:content-['']">
+            <Tag>{kind}{"\u2009"}{date}</Tag>
+          </button>
+        );
+      })}</div>
       {(view.kind === "thinking" || view.kind === "writing") && (
         <div className="mt-2 flex items-center gap-2">
           <LoaderCircle aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" strokeWidth={2} />
@@ -62,7 +90,9 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry }:
           {onStop && <Button look="quiet" onClick={onStop}>Stop</Button>}
         </div>
       )}
-      {view.kind === "done" && <Sources items={shown} />}
+      {view.kind === "done" && shown.length > 0 && (
+        <div ref={sourcesList}><Sources items={shown} /></div>
+      )}
       {(view.kind === "error" || view.kind === "empty") && (
         <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-danger">
           <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
