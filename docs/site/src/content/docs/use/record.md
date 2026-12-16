@@ -63,7 +63,7 @@ screens yet. **Planned.**
 
 The same search builds the context a model is given from your record, within a
 word budget. Each line carries its source number so an answer can show its
-source. See `/use/chat/` and `/run/gateway/`.
+source. See [Using Chat](/use/chat/) and [Gateway and spending caps](/run/gateway/).
 
 ## Replace, never delete
 
