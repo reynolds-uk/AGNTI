@@ -22,6 +22,17 @@ The helper runs these through `sudo -n`. The owner installs a sudo rule for exac
 | `/usr/bin/pkill -KILL -U <uid>`, `/bin/launchctl bootout user/<uid>` | Stop |
 | `/usr/bin/pgrep -U <uid> -l`, `/usr/sbin/lsof -nP -a -u <uid> -i`, `/usr/bin/find <sweep roots> -xdev -user <uid> …`, `/bin/test -e`, `/bin/rm -rf -- <job>/home` | Prove the stop |
 
+## The door for the Record machine
+
+The helper listens on a small HTTP endpoint that only the Record machine calls. Every request needs `Authorization: Bearer <token>`; the helper compares the sha256 of the token with its stored hash. The token lives in a file only the helper's user can read, and is never typed on a command line.
+
+| Route | Does |
+|---|---|
+| `POST /v1/jobs` | Starts a job from `{ manifest, prompt }`; 400 on a bad manifest or prompt, 409 if the job id is known, 202 `{ jobId }` |
+| `GET /v1/jobs/:id` | Returns `{ jobId, state, lastStep, startedAt, endedAt }` |
+| `POST /v1/jobs/:id/stop` | Stops the job; the job ends as `stopped`, 202 |
+| `GET /v1/jobs/:id/result` | Returns `{ verdict, reasons, output, pence }`; 409 while running |
+
 ## Tests
 
 - `npm test` runs the unit tests against a stand-in for macOS (`test/fake-mac.ts`).

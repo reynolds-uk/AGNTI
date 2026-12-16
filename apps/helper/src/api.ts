@@ -1,0 +1,255 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { checkManifest } from "../../../packages/shared/src/manifest.ts";
+import type { Manifest } from "../../../packages/shared/src/manifest.ts";
+
+export interface JobRunner {
+  start(
+    manifest: Manifest,
+    prompt: string,
+    onStep: (line: string) => void,
+  ): Promise<{ verdict: "passed" | "failed"; reasons: string[]; output: string; pence: number }>;
+  stop(jobId: string): Promise<void>;
+}
+
+type JobState = "running" | "passed" | "failed" | "stopped";
+
+interface JobResult {
+  verdict: "passed" | "failed";
+  reasons: string[];
+  output: string;
+  pence: number;
+}
+
+interface Job {
+  jobId: string;
+  state: JobState;
+  lastStep: string;
+  startedAt: string;
+  endedAt: string | null;
+  result: JobResult | null;
+}
+
+const MAX_BODY = 256 * 1024;
+const MAX_OUTPUT = 200_000;
+const MAX_PROMPT = 50_000;
+
+function send(res: ServerResponse, status: number, body: unknown, log: (status: number) => void): void {
+  const text = JSON.stringify(body);
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(text);
+  log(status);
+}
+
+function readBody(req: IncomingMessage): Promise<string | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let tooBig = false;
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        tooBig = true;
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(tooBig ? null : Buffer.concat(chunks).toString("utf8")));
+    req.on("error", () => resolve(null));
+  });
+}
+
+export function startHelperApi(o: {
+  host: string;
+  port: number;
+  tokenHash: Buffer;
+  runner: JobRunner;
+  now?: () => string;
+}): Promise<{ url: string; close(): Promise<void> }> {
+  const now = o.now ?? (() => new Date().toISOString());
+  const jobs = new Map<string, Job>();
+
+  const authorized = (req: IncomingMessage): boolean => {
+    const header = req.headers.authorization;
+    if (typeof header !== "string" || !header.startsWith("Bearer ")) return false;
+    const token = header.slice("Bearer ".length);
+    if (token.length === 0) return false;
+    const digest = createHash("sha256").update(token).digest();
+    if (digest.length !== o.tokenHash.length) return false;
+    return timingSafeEqual(digest, o.tokenHash);
+  };
+
+  const server = createServer(async (req, res) => {
+    const method = req.method ?? "GET";
+    const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+    const log = (status: number) => console.log(`${method} ${pathname} ${status}`);
+
+    if (!authorized(req)) {
+      send(res, 401, { error: "unauthorized" }, log);
+      return;
+    }
+
+    if (method === "POST" && pathname === "/v1/jobs") {
+      const type = req.headers["content-type"] ?? "";
+      if (!type.toLowerCase().includes("application/json")) {
+        send(res, 415, { error: "json only" }, log);
+        return;
+      }
+      const raw = await readBody(req);
+      if (raw === null) {
+        send(res, 413, { error: "body too large" }, log);
+        return;
+      }
+      let body: unknown;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        send(res, 400, { error: "invalid json" }, log);
+        return;
+      }
+      const input = (body ?? {}) as { manifest?: unknown; prompt?: unknown };
+      const checked = checkManifest(input.manifest);
+      if (!checked.ok) {
+        send(res, 400, { error: "bad manifest", problems: checked.problems }, log);
+        return;
+      }
+      if (typeof input.prompt !== "string" || input.prompt.length < 1 || input.prompt.length > MAX_PROMPT) {
+        send(res, 400, { error: "prompt must be 1 to 50000 characters" }, log);
+        return;
+      }
+      const manifest = checked.manifest;
+      if (jobs.has(manifest.jobId)) {
+        send(res, 409, { error: "job already exists" }, log);
+        return;
+      }
+      const job: Job = {
+        jobId: manifest.jobId,
+        state: "running",
+        lastStep: "",
+        startedAt: now(),
+        endedAt: null,
+        result: null,
+      };
+      jobs.set(job.jobId, job);
+      send(res, 202, { jobId: job.jobId }, log);
+
+      void o.runner
+        .start(manifest, input.prompt, (line) => {
+          job.lastStep = line;
+        })
+        .then((result) => {
+          if (job.state !== "running") return;
+          job.result = { ...result, output: result.output.slice(0, MAX_OUTPUT) };
+          job.state = result.verdict === "passed" ? "passed" : "failed";
+          job.endedAt = now();
+        })
+        .catch((err: unknown) => {
+          if (job.state !== "running") return;
+          const message = err instanceof Error ? err.message : String(err);
+          job.result = {
+            verdict: "failed",
+            reasons: [`the helper failed: ${message}`],
+            output: "",
+            pence: 0,
+          };
+          job.state = "failed";
+          job.endedAt = now();
+        });
+      return;
+    }
+
+    const resultMatch = /^\/v1\/jobs\/([^/]+)\/result$/.exec(pathname);
+    if (method === "GET" && resultMatch) {
+      const job = jobs.get(decodeURIComponent(resultMatch[1]));
+      if (!job) {
+        send(res, 404, { error: "unknown job" }, log);
+        return;
+      }
+      if (job.state === "running" || !job.result) {
+        send(res, 409, { error: "job still running" }, log);
+        return;
+      }
+      send(
+        res,
+        200,
+        {
+          verdict: job.result.verdict,
+          reasons: job.result.reasons,
+          output: job.result.output.slice(0, MAX_OUTPUT),
+          pence: job.result.pence,
+        },
+        log,
+      );
+      return;
+    }
+
+    const stopMatch = /^\/v1\/jobs\/([^/]+)\/stop$/.exec(pathname);
+    if (method === "POST" && stopMatch) {
+      const job = jobs.get(decodeURIComponent(stopMatch[1]));
+      if (!job) {
+        send(res, 404, { error: "unknown job" }, log);
+        return;
+      }
+      if (job.state === "running") {
+        try {
+          await o.runner.stop(job.jobId);
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          send(res, 500, { error: `stop failed: ${message}` }, log);
+          return;
+        }
+        job.state = "stopped";
+        job.endedAt = now();
+        job.result = {
+          verdict: "failed",
+          reasons: ["stopped"],
+          output: job.result?.output ?? "",
+          pence: job.result?.pence ?? 0,
+        };
+      }
+      send(res, 202, { jobId: job.jobId, state: job.state }, log);
+      return;
+    }
+
+    const jobMatch = /^\/v1\/jobs\/([^/]+)$/.exec(pathname);
+    if (method === "GET" && jobMatch) {
+      const job = jobs.get(decodeURIComponent(jobMatch[1]));
+      if (!job) {
+        send(res, 404, { error: "unknown job" }, log);
+        return;
+      }
+      send(
+        res,
+        200,
+        {
+          jobId: job.jobId,
+          state: job.state,
+          lastStep: job.lastStep,
+          startedAt: job.startedAt,
+          endedAt: job.endedAt,
+        },
+        log,
+      );
+      return;
+    }
+
+    send(res, 404, { error: "not found" }, log);
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(o.port, o.host, () => {
+      const address = server.address();
+      const port = typeof address === "object" && address ? address.port : o.port;
+      const host = o.host.includes(":") ? `[${o.host}]` : o.host;
+      resolve({
+        url: `http://${host}:${port}`,
+        close: () =>
+          new Promise<void>((done, fail) => {
+            server.close((err) => (err ? fail(err) : done()));
+          }),
+      });
+    });
+  });
+}
