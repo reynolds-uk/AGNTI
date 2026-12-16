@@ -128,16 +128,16 @@
   @media (hover: hover) {
     .tooltip {
       transition-property: opacity, transform;
-      transition-duration: 150ms;
+      transition-duration: var(--motion-fast);
       transition-timing-function: var(--ease-out);
-      transition-delay: 500ms;
+      transition-delay: 0ms;
     }
-    button:hover + .tooltip,
-    button:focus-visible + .tooltip,
-    button[aria-pressed="true"] + .tooltip { opacity: 1; }
+    button:hover + .tooltip { opacity: 1; transition-delay: 500ms; }
+    button:focus-visible + .tooltip { opacity: 1; transition-delay: 500ms; }
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .tooltip { transition-property: opacity; }
     .pulse, .skeleton::after { animation: none; }
     .toast-countdown { animation: none; }
     .sheet[open], .source-pop:popover-open, .dialog[open], .toast { animation: fade 120ms linear; }
