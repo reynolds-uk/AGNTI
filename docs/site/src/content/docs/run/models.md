@@ -1,11 +1,11 @@
 ---
 title: Models and providers
-description: Which models AGNTI can use, local and hosted, and how a model is reached.
+description: Which models AGNTI can use, how Chat reaches a local model, and how a job will reach a model.
 sidebar:
   order: 2
 ---
 
-AGNTI uses a model in two places: in Chat and inside a job. This page explains what each path expects, what leaves the machine, and how to add an engine.
+AGNTI uses a model in two places: in Chat and inside a job. This page explains what each path expects, what leaves the machine and what is switched on today.
 
 ## Two ways a model is used
 
@@ -13,31 +13,38 @@ Chat answers a question from your record. A job runs an engine, and that engine 
 
 | Use | Part of the code that reaches the model | Switched on today |
 |---|---|---|
-| Chat | The local model client in `apps/server/src/model/client.ts` | Yes, when a local model is set. Chat is off while no model is named. |
-| Jobs | The gateway in `apps/gateway/` | Not yet. The gateway is built but still needs its own user, a protected provider key, limited outbound traffic and a security review before it is switched on. |
+| Chat | The server's chat route and settings in `apps/server/src/chat/settings.ts` | Yes, when the setting `AGNTI_MODEL` is set. Chat is off while no model is named. |
+| Jobs | The gateway in `apps/gateway/` | Not yet. The gateway is built and runs on the Workshop role, but it is not switched on. |
+
+For Chat, the server reads its settings once at start. It serves `GET` and `POST /api/chat` behind sign-in and the same-origin check. The Chat screen calls that route and shows the answer.
 
 Chat is described on `/use/chat/` and in `docs/CHAT.md`. Jobs and engines are described on `/build/architecture/` and in `docs/ENGINES.md`.
 
 ## Local models
 
-Chat talks to a local chat server of the common shape, at a base address on the same machine. It sends requests to the chat completions path and expects a reply in the usual streamed or whole form.
+Chat reaches a model only on the same machine. The address must point at this machine, so it is `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused at start, and the error says why. The server sends requests to the chat completions path and expects a reply in the usual streamed or whole form.
 
-The client takes four settings:
+Nothing leaves the machine on this path: the address must be local, no key is needed, and the model runs here, so no money is spent.
 
-| Setting | What it is |
-|---|---|
-| Base address | Where the local server listens. It must be on this machine: `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused and Chat says why. |
-| Model name | The model's name, as the local server knows it. Chat does not guess one. |
-| Time limit | How long a reply may take in total, and how long the server may pause between pieces. |
-| Token limit | The most tokens the model may write in one answer. |
+### Chat settings
 
-Nothing leaves the machine on this path: the address must be local, no key is needed, and the model runs here, so no money is spent. No message and no copy of the messages is logged by the client.
+Settings come from the environment, never from the repository. The full list of settings is on `/run/configuration/`.
 
-Chat is off while the model name is not set. Settings come from the environment, never from the repository. The full list of settings and limits is in `docs/CHAT.md`.
+| Setting | What it is | Limit | Default |
+|---|---|---|---|
+| `AGNTI_MODEL` | The model's name, as the local server knows it. Chat is off when this is empty or unset. | Any name | None |
+| `AGNTI_MODEL_URL` | Where the local server listens. It must be `http` on this machine, with a port and nothing else. | `127.0.0.1`, `localhost` or `[::1]`; port 1 to 65535; no path, query, fragment, user or password | `http://127.0.0.1:11434` |
+| `AGNTI_MODEL_TIMEOUT_MS` | How long a reply may take, in milliseconds. | Whole number from 1000 to 300000 | `60000` |
+| `AGNTI_MODEL_MAX_TOKENS` | The most tokens the model may write in one answer. | Whole number from 16 to 4000 | `800` |
+| `AGNTI_CONTEXT_WORDS` | How many words of context are sent with a question. | Whole number from 100 to 3000 | `600` |
 
-## Hosted models
+An empty setting falls back to its default. Any other value outside its limit stops the server from starting and names the setting.
 
-A hosted model is reached only through the gateway, never directly from Chat or a job. Each job gets its own key with a budget. Before a request is forwarded, the gateway holds the worst case against that key's budget; after the reply it charges the real cost and releases the rest. A request that would pass the budget is refused. The gateway also checks the model, the request's size and the money, and refuses on any error.
+## Hosted models and paid models
+
+Paid and remote models are **Planned**. They are not available today: Chat reaches only a model on the same machine, and a hosted model is never reached directly from Chat or a job.
+
+When it is built, a hosted model will be reached only through the gateway. Each job will get its own key with a budget. Before a request is forwarded, the gateway holds the worst case against that key's budget; after the reply it charges the real cost and releases the rest. A request that would pass the budget is refused. The gateway also checks the model, the request's size and the money, and refuses on any error.
 
 Anything sent to a hosted model leaves the machine. Do not send records or text you would not share with that provider.
 
@@ -45,18 +52,28 @@ Subscription plans: their use can be shown, not capped. A model priced at zero h
 
 The gateway is not switched on yet and is **Planned** for release after review. Read more on `/run/gateway/`.
 
-## Engines
+## Engines, jobs and isolation
 
-An engine is a program that does a job's work, such as one that speaks the Agent Client Protocol (ACP). AGNTI starts the engine for one job inside the sandbox, as the job user, with a capped key that can only do what the job allows. AGNTI stops it when the job ends. The engine does not run as the service user and does not have its own key.
+The parts that run a job are built and tested, but not switched on yet:
+
+- The helper is built and unit-tested against a stand-in for a Mac. Its privileged steps are under review. The workshop probe suite is written and has not run.
+- The sandbox is built and unit-tested against a stand-in. It has not yet run on a Mac.
+- The gateway is built and runs on the Workshop role. It is not switched on.
+
+An engine is a program that does a job's work, such as one that speaks the Agent Client Protocol (ACP). When switched on, AGNTI starts the engine for one job inside the sandbox, as the job user, with a capped key that can only do what the job allows. AGNTI stops it when the job ends. The engine does not run as the service user and does not have its own key.
 
 To add an engine, add one row to the profiles table in `packages/engines/src/profiles.ts`, with its command and protocol. Pin its version exactly, and add the tests that cover its start, permissions, result and stop. An engine that speaks ACP uses the protocol messages; an engine without ACP uses one-shot mode, which sends one prompt and waits for exit. The full steps are on `/build/architecture/` and in `docs/ENGINES.md`.
+
+## Roles and models
+
+The Guard role pulls backups, checks the other two roles and sends alerts. It runs no agents and no models. The gateway runs on the Workshop role. Roles are described on `/run/roles/`.
 
 ## Choosing a model
 
 | What to weigh | What to ask |
 |---|---|
 | Where the data goes | Will the work stay on this machine with a local model, or leave it for a hosted model through the gateway? |
-| Cost | A local model costs nothing to run here. A hosted model is charged per token against the job's budget. |
+| Cost | A local model costs nothing to run here. A hosted model will be charged per token against the job's budget. |
 | Speed | How fast the local server answers, or how long a hosted provider takes, against the job's time limit. |
 
 The programs AGNTI borrows, and their licences, are listed on `/reference/third-party/`.
@@ -65,6 +82,7 @@ The programs AGNTI borrows, and their licences, are listed on `/reference/third-
 
 - `docs/CHAT.md`
 - `docs/ENGINES.md`
+- `apps/server/src/chat/settings.ts`
 - `apps/server/src/model/client.ts`
 - `packages/engines/src/profiles.ts`
 - `apps/gateway/README.md`
