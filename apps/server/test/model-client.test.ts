@@ -86,6 +86,7 @@ test("streams three pieces split across chunk boundaries, then [DONE]", async ()
       messages,
       stream: true,
       max_tokens: 32,
+      reasoning_effort: "none",
     });
   } finally {
     await fake.close();
@@ -169,6 +170,36 @@ test("a reply of the wrong shape is a bad reply", async () => {
       collect(streamChat(settings(fake.url), messages)),
       modelError("bad-reply"),
     );
+  } finally {
+    await fake.close();
+  }
+});
+
+test("both streamed and whole-reply calls ask the model to skip reasoning", async () => {
+  const bodies: string[] = [];
+  const fake = await listen(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const body = Buffer.concat(chunks).toString("utf8");
+    bodies.push(body);
+    if (JSON.parse(body).stream) {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.end(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "hi" } }] })}\n\n` +
+          "data: [DONE]\n\n",
+      );
+    } else {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ choices: [{ message: { content: "hi" } }] }));
+    }
+  });
+  try {
+    await collect(streamChat(settings(fake.url), messages));
+    await chatOnce(settings(fake.url), messages);
+    assert.equal(bodies.length, 2);
+    for (const body of bodies) {
+      assert.equal(JSON.parse(body).reasoning_effort, "none");
+    }
   } finally {
     await fake.close();
   }

@@ -79,7 +79,13 @@ async function open(
     const res = await fetch(endpoint(s.baseUrl), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: s.model, messages, stream, max_tokens: s.maxTokens }),
+      body: JSON.stringify({
+        model: s.model,
+        messages,
+        stream,
+        max_tokens: s.maxTokens,
+        reasoning_effort: "none",
+      }),
       redirect: "manual",
       signal: ctrl.signal,
     });
