@@ -16,7 +16,7 @@ The engines and models underneath are borrowed, and each one can be replaced.
 | `apps/web` | The wrapper: screens, components and the design system |
 | `apps/server` | The Record role; reads/writes data using Node's built-in SQLite |
 | `apps/helper` | The Workshop role; starts and stops jobs |
-| `apps/gateway` | The model gateway; proxies requests to engines under isolation |
+| `apps/gateway` | The model gateway: the only way a job reaches a model. One key per job with a budget; runs as its own user, outside the sandbox. |
 | `packages/shared` | The job manifest, its schema and the job stages |
 | `packages/engines` | Engine adapters; vendor-specific code lives here |
 | `packages/isolation` | Isolation adapters; vendor-specific code lives here |
