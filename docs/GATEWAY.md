@@ -1,5 +1,7 @@
 # The gateway
 
+Built and tested. Not switched on.
+
 The gateway is AGNTI's own door to a model. Every model call a job makes
 passes through it. It checks the job's key, the model, the size of the
 request and the money, forwards the request, counts what it cost, and
@@ -33,18 +35,17 @@ refused. After the reply, the hold is settled to the actual cost and
 the rest is released. An overshoot closes the key. A reply with no
 usage, a cut stream or a failing model is charged the whole hold.
 
-## What it may reach
+## Required before it is switched on
 
-Its outbound list is enforced outside it, by the firewall: only the
-named model hosts and the local model's port. The gateway does not
-enforce that list itself. Real hosts are kept in the private instance
-repository, not here.
+These are required before it is switched on, and are not done:
 
-## Its own user and key file
-
-The gateway runs as its own user. The provider key lives in a file that
-only that user can read. The helper's admin token is never given to a
-job.
+- **Its own user.** The gateway must run as its own user. The provider
+  key must live in a file that only that user can read. The helper's
+  admin token is never given to a job.
+- **Its outbound list.** The list must be enforced outside the gateway,
+  by the firewall: only the named model hosts and the local model's port. The
+  gateway does not enforce that list itself. Real hosts are kept in the
+  private instance repository, not here.
 
 ## Logs
 
