@@ -48,7 +48,8 @@ export class Turns {
       this.conversations.set(conversationId, entry);
     }
     entry.lastUsed = this.now();
-    entry.turns.push({ role: turn.role, content: turn.content });
+    const content = turn.role === "assistant" ? stripCitations(turn.content) : turn.content;
+    entry.turns.push({ role: turn.role, content });
     if (entry.turns.length > this.maxTurns) {
       entry.turns.splice(0, entry.turns.length - this.maxTurns);
     }
@@ -99,4 +100,29 @@ function checkId(conversationId: string): void {
   if (typeof conversationId !== "string" || !VALID_ID.test(conversationId)) {
     throw new Error("conversation id must be 1 to 64 letters, digits or dashes");
   }
+}
+
+// Each question gets a fresh pack, so an old answer's numbers would point at
+// the wrong notes. Remove them, leaving anything inside backticks alone.
+const CITATION = / ?\[\d+(?:, ?\d+)*\]/g;
+
+function stripCitations(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const tick = text.indexOf("`", i);
+    if (tick === -1) {
+      out += text.slice(i).replace(CITATION, "");
+      break;
+    }
+    out += text.slice(i, tick).replace(CITATION, "");
+    const end = text.indexOf("`", tick + 1);
+    if (end === -1) {
+      out += text.slice(tick);
+      break;
+    }
+    out += text.slice(tick, end + 1);
+    i = end + 1;
+  }
+  return out;
 }
