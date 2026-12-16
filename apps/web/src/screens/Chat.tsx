@@ -5,12 +5,24 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { ArrowUp, ChevronDown, MessageSquare, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
 import type { Item, Kind } from "../api.ts";
+import { askChat } from "../chat-stream.ts";
+import type { ChatSource } from "../chat-stream.ts";
+import { Answer } from "../answer.tsx";
+import type { AnswerSource } from "../answer.tsx";
 import { Empty, Page, Segmented, Tag, cx, useDesk } from "../ui.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 
 export const KIND_LABEL: Record<Kind, string> = { note: "Note", decision: "Decision", fact: "Fact", commitment: "Promise" };
 const KINDS = (Object.keys(KIND_LABEL) as Kind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
+
+interface Reply {
+  text: string;
+  sources: AnswerSource[];
+  used: number[];
+  writing: boolean;
+  error: string | null;
+}
 
 interface Said {
   key: number;
@@ -19,9 +31,25 @@ interface Said {
   state: "sending" | "kept" | "failed" | "undone";
   item?: Item;
   undoUntil?: number;
+  answer?: Reply;
 }
 
 let keys = 0;
+
+function toAnswerSource(s: ChatSource): AnswerSource {
+  const origin = s.origin === "checked" || s.origin === "inferred" ? s.origin : "said";
+  const at = (s as ChatSource & { at?: string | null }).at;
+  return {
+    n: s.n,
+    id: s.id,
+    kind: s.kind,
+    text: s.text,
+    origin,
+    source: s.source,
+    passage: s.passage,
+    at: at ?? new Date().toISOString(),
+  };
+}
 
 export function Chat() {
   const [said, setSaid] = useState<Said[]>([]);
@@ -29,10 +57,13 @@ export function Chat() {
   const [kind, setKind] = useState<Kind>("note");
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [kindMenuOpen, setKindMenuOpen] = useState(false);
+  const [conversationId] = useState(() => crypto.randomUUID());
+  const [offWords, setOffWords] = useState<string | null>(null);
   const [, redraw] = useState(0);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const kindMenu = useRef<HTMLDivElement>(null);
+  const controls = useRef(new Map<number, AbortController>());
   const desk = useDesk();
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [said.length]);
@@ -69,6 +100,10 @@ export function Chat() {
   }, [kindMenuOpen]);
 
   const patch = (key: number, p: Partial<Said>) => setSaid((all) => all.map((s) => (s.key === key ? { ...s, ...p } : s)));
+  const patchAnswer = (key: number, p: Partial<Reply>) =>
+    setSaid((all) => all.map((s) => (s.key === key && s.answer ? { ...s, answer: { ...s.answer, ...p } } : s)));
+  const updateAnswer = (key: number, fn: (a: Reply) => Reply) =>
+    setSaid((all) => all.map((s) => (s.key === key && s.answer ? { ...s, answer: fn(s.answer) } : s)));
 
   const undo = async (key: number, id: number) => {
     await api.undo(id);
@@ -86,15 +121,53 @@ export function Chat() {
     }
   };
 
+  const ask = async (key: number, question: string) => {
+    controls.current.get(key)?.abort();
+    const control = new AbortController();
+    controls.current.set(key, control);
+    updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null }));
+    await askChat(question, conversationId, (e) => {
+      if (controls.current.get(key) !== control) return;
+      if (e.type === "sources") {
+        patchAnswer(key, { sources: e.sources.map(toAnswerSource) });
+      } else if (e.type === "delta") {
+        updateAnswer(key, (a) => ({ ...a, text: a.text + e.text }));
+      } else if (e.type === "done") {
+        patchAnswer(key, { used: e.used, writing: false });
+      } else if (e.type === "error") {
+        if (e.kind === "off") {
+          setOffWords((w) => w ?? e.message);
+          patch(key, { answer: undefined });
+        } else {
+          patchAnswer(key, { writing: false, error: e.message });
+        }
+      }
+    }, control.signal);
+    if (controls.current.get(key) === control) {
+      controls.current.delete(key);
+      patchAnswer(key, { writing: false });
+    }
+  };
+
+  const stop = (key: number) => {
+    controls.current.get(key)?.abort();
+    controls.current.delete(key);
+    patchAnswer(key, { writing: false });
+  };
+
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     const words = text.trim();
     if (!words) return;
     const key = ++keys;
+    const isQuestion = kind === "note" && words.endsWith("?") && !offWords;
+    const next: Said = { key, text: words, kind, state: "sending" };
+    if (isQuestion) next.answer = { text: "", sources: [], used: [], writing: true, error: null };
     // Shown at once (rule 10); the server's answer follows.
-    setSaid((s) => [...s, { key, text: words, kind, state: "sending" }]);
+    setSaid((s) => [...s, next]);
     setText("");
     void send(words, kind, key);
+    if (isQuestion) void ask(key, words);
   };
 
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -112,31 +185,52 @@ export function Chat() {
           {said.map((s) => {
             const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
             return (
-              <li key={s.key} className="ml-auto flex max-w-[85%] flex-col items-end">
-                <div className={cx("rounded-card bg-surface-selected px-4 py-2 text-md",
-                  s.state === "undone" && "text-text-tertiary line-through", s.state === "sending" && "text-text-secondary")}>
-                  {s.text}
+              <li key={s.key} className="flex flex-col">
+                <div className={cx("flex flex-col", !s.answer && "ml-auto max-w-[85%] items-end")}>
+                  <div className={cx("rounded-card bg-surface-selected px-4 py-2 text-md",
+                    s.answer && "ml-auto max-w-[85%]",
+                    s.state === "undone" && "text-text-tertiary line-through", s.state === "sending" && "text-text-secondary")}>
+                    {s.text}
+                  </div>
+                  <div className={cx("text-sm mt-1 flex min-h-6 items-center gap-2 text-text-tertiary", s.answer && "ml-auto")}>
+                    {s.state === "sending" && <span>Keeping…</span>}
+                    {s.state === "kept" && <><Tag>{KIND_LABEL[s.kind]}</Tag><span>Kept</span></>}
+                    {s.state === "undone" && <span>Taken back</span>}
+                    {s.state === "failed" && <span className="text-danger">Not kept</span>}
+                    {s.state === "failed" && (
+                      <button type="button" className="-my-2 inline-flex min-h-tap items-center gap-1 px-1 font-medium text-text hover:underline"
+                        onClick={() => { patch(s.key, { state: "sending" }); void send(s.text, s.kind, s.key); }}>
+                        <RotateCw aria-hidden className="size-4" strokeWidth={1.75} />Retry
+                      </button>
+                    )}
+                    {open && s.item && (
+                      <button type="button" className="-my-2 min-h-tap px-1 font-medium text-text hover:underline"
+                        onClick={() => undo(s.key, s.item!.id)}>Undo</button>
+                    )}
+                  </div>
                 </div>
-                <div className="text-sm mt-1 flex min-h-6 items-center gap-2 text-text-tertiary">
-                  {s.state === "sending" && <span>Keeping…</span>}
-                  {s.state === "kept" && <><Tag>{KIND_LABEL[s.kind]}</Tag><span>Kept</span></>}
-                  {s.state === "undone" && <span>Taken back</span>}
-                  {s.state === "failed" && <span className="text-danger">Not kept</span>}
-                  {s.state === "failed" && (
-                    <button type="button" className="-my-2 inline-flex min-h-tap items-center gap-1 px-1 font-medium text-text hover:underline"
-                      onClick={() => { patch(s.key, { state: "sending" }); void send(s.text, s.kind, s.key); }}>
-                      <RotateCw aria-hidden className="size-4" strokeWidth={1.75} />Retry
-                    </button>
-                  )}
-                  {open && s.item && (
-                    <button type="button" className="-my-2 min-h-tap px-1 font-medium text-text hover:underline"
-                      onClick={() => undo(s.key, s.item!.id)}>Undo</button>
-                  )}
-                </div>
+                {s.answer && (
+                  <div className="mt-2 w-full">
+                    <Answer
+                      text={s.answer.text}
+                      sources={s.answer.sources}
+                      used={s.answer.used}
+                      writing={s.answer.writing}
+                      error={s.answer.error}
+                      onStop={() => stop(s.key)}
+                      onRetry={() => void ask(s.key, s.text)}
+                    />
+                  </div>
+                )}
               </li>
             );
           })}
         </ol>
+      )}
+      {offWords && (
+        <p role="status" className="mt-3 rounded-card border border-border bg-surface px-4 py-3 text-sm text-text-secondary">
+          {offWords}
+        </p>
       )}
       <div ref={end} className="h-6 shrink-0" />
 
@@ -187,4 +281,3 @@ function SendButton({ disabled }: { disabled: boolean }) {
     </button>
   );
 }
-

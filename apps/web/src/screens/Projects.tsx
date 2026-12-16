@@ -6,6 +6,9 @@ import { api } from "../api.ts";
 import type { Project } from "../api.ts";
 import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, Segmented, SkeletonRows, useShowSkeleton, useOnline } from "../ui.tsx";
 import { Sheet, Dialog } from "../overlays.tsx";
+import { skeletonCount } from "../skeleton-count.ts";
+
+let last: number | null = null;
 
 const LIFE = [
   { value: "work" as const, label: "Work" },
@@ -31,7 +34,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
 
   const load = () => {
     setLoadError(null);
-    return api.projects().then((r) => setProjects(r.projects)).catch((e) => setLoadError((e as Error).message));
+    return api.projects().then((r) => { last = r.projects.length; setProjects(r.projects); }).catch((e) => setLoadError((e as Error).message));
   };
   useEffect(() => { void load(); }, []);
 
@@ -49,7 +52,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
     <Page title="Projects" wide>
       <div className="lg:flex lg:items-start lg:gap-6">
       <div className="min-w-0 flex-1">
-      {skeleton && <SkeletonRows />}
+      {skeleton && <SkeletonRows rows={skeletonCount(last)} />}
       {loadError && <ErrorState title="Couldn't load your projects" reason={loadError} onRetry={() => void load()} />}
       {projects?.length === 0 && (
         <Empty icon={FolderOpen} title="No projects yet"
