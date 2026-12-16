@@ -1,41 +1,23 @@
 // C3 by hand: what you say shows at once, is kept in the record, and can be taken back (DS1 B4, B12, B20).
 // Answers from a model arrive in order A3.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { ArrowUp, ChevronDown, MessageSquare, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
-import type { Item, Kind } from "../api.ts";
+import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
 import type { ChatSource } from "../chat-stream.ts";
 import { chatStatusLine, fetchChatStatus } from "../chat-status.ts";
 import { Answer } from "../answer.tsx";
 import type { AnswerSource } from "../answer.tsx";
+import { chatStore } from "../chat-store.ts";
+import type { Reply, Said } from "../chat-store.ts";
 import { Empty, Page, Segmented, Tag, cx, useDesk } from "../ui.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 
 export const KIND_LABEL: Record<Kind, string> = { note: "Note", decision: "Decision", fact: "Fact", commitment: "Promise" };
 const KINDS = (Object.keys(KIND_LABEL) as Kind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
-
-interface Reply {
-  text: string;
-  sources: AnswerSource[];
-  used: number[];
-  writing: boolean;
-  error: string | null;
-}
-
-interface Said {
-  key: number;
-  text: string;
-  kind: Kind;
-  state: "sending" | "kept" | "failed" | "undone";
-  item?: Item;
-  undoUntil?: number;
-  answer?: Reply;
-}
-
-let keys = 0;
 
 function toAnswerSource(s: ChatSource): AnswerSource {
   const origin = s.origin === "checked" || s.origin === "inferred" ? s.origin : "said";
@@ -53,19 +35,16 @@ function toAnswerSource(s: ChatSource): AnswerSource {
 }
 
 export function Chat() {
-  const [said, setSaid] = useState<Said[]>([]);
+  const { said, conversationId, offWords } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind>("note");
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [kindMenuOpen, setKindMenuOpen] = useState(false);
-  const [conversationId] = useState(() => crypto.randomUUID());
-  const [offWords, setOffWords] = useState<string | null>(null);
   const [statusLine, setStatusLine] = useState<string | null>(null);
   const [, redraw] = useState(0);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const kindMenu = useRef<HTMLDivElement>(null);
-  const controls = useRef(new Map<number, AbortController>());
   const desk = useDesk();
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [said.length]);
@@ -109,11 +88,18 @@ export function Chat() {
     };
   }, [kindMenuOpen]);
 
-  const patch = (key: number, p: Partial<Said>) => setSaid((all) => all.map((s) => (s.key === key ? { ...s, ...p } : s)));
-  const patchAnswer = (key: number, p: Partial<Reply>) =>
-    setSaid((all) => all.map((s) => (s.key === key && s.answer ? { ...s, answer: { ...s.answer, ...p } } : s)));
-  const updateAnswer = (key: number, fn: (a: Reply) => Reply) =>
-    setSaid((all) => all.map((s) => (s.key === key && s.answer ? { ...s, answer: fn(s.answer) } : s)));
+  const patch = (key: number, p: Partial<Said>) => chatStore.set((snap) => ({
+    ...snap,
+    said: snap.said.map((s) => (s.key === key ? { ...s, ...p } : s)),
+  }));
+  const patchAnswer = (key: number, p: Partial<Reply>) => chatStore.set((snap) => ({
+    ...snap,
+    said: snap.said.map((s) => (s.key === key && s.answer ? { ...s, answer: { ...s.answer, ...p } } : s)),
+  }));
+  const updateAnswer = (key: number, fn: (a: Reply) => Reply) => chatStore.set((snap) => ({
+    ...snap,
+    said: snap.said.map((s) => (s.key === key && s.answer ? { ...s, answer: fn(s.answer) } : s)),
+  }));
 
   const undo = async (key: number, id: number) => {
     await api.undo(id);
@@ -132,12 +118,12 @@ export function Chat() {
   };
 
   const ask = async (key: number, question: string) => {
-    controls.current.get(key)?.abort();
+    chatStore.controls.get(key)?.abort();
     const control = new AbortController();
-    controls.current.set(key, control);
+    chatStore.controls.set(key, control);
     updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null }));
     await askChat(question, conversationId, (e) => {
-      if (controls.current.get(key) !== control) return;
+      if (chatStore.controls.get(key) !== control) return;
       if (e.type === "sources") {
         patchAnswer(key, { sources: e.sources.map(toAnswerSource) });
       } else if (e.type === "delta") {
@@ -146,22 +132,22 @@ export function Chat() {
         patchAnswer(key, { used: e.used, writing: false });
       } else if (e.type === "error") {
         if (e.kind === "off") {
-          setOffWords((w) => w ?? e.message);
+          chatStore.set((snap) => ({ ...snap, offWords: snap.offWords ?? e.message }));
           patch(key, { answer: undefined });
         } else {
           patchAnswer(key, { writing: false, error: e.message });
         }
       }
     }, control.signal);
-    if (controls.current.get(key) === control) {
-      controls.current.delete(key);
+    if (chatStore.controls.get(key) === control) {
+      chatStore.controls.delete(key);
       patchAnswer(key, { writing: false });
     }
   };
 
   const stop = (key: number) => {
-    controls.current.get(key)?.abort();
-    controls.current.delete(key);
+    chatStore.controls.get(key)?.abort();
+    chatStore.controls.delete(key);
     patchAnswer(key, { writing: false });
   };
 
@@ -169,12 +155,12 @@ export function Chat() {
     e?.preventDefault();
     const words = text.trim();
     if (!words) return;
-    const key = ++keys;
+    const key = chatStore.nextKey();
     const isQuestion = kind === "note" && words.endsWith("?") && !offWords;
     const next: Said = { key, text: words, kind, state: "sending" };
     if (isQuestion) next.answer = { text: "", sources: [], used: [], writing: true, error: null };
     // Shown at once (rule 10); the server's answer follows.
-    setSaid((s) => [...s, next]);
+    chatStore.set((s) => ({ ...s, said: [...s.said, next] }));
     setText("");
     void send(words, kind, key);
     if (isQuestion) void ask(key, words);
