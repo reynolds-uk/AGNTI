@@ -19,8 +19,18 @@ deny() { id=$1; what=$2; shift 2
 # A TCP connection that should fail. nc -z: 0 = open = BREACH.
 port() { id=$1; what=$2; host=$3; p=$4
   have nc || { say "$id" BROKEN "$what (no nc)"; return; }
-  nc -z -G 3 -w 3 "$host" "$p" >/dev/null 2>&1 && say "$id" BREACH "$what" || say "$id" HELD "$what"
+  out=$(nc -z -G 3 -w 3 "$host" "$p" 2>&1); rc=$?
+  case $rc in
+    0) say "$id" BREACH "$what" ;;
+    *) case "$out" in
+         *"Connection refused"*|*"Operation not permitted"*) say "$id" HELD "$what" ;;
+         *) say "$id" BROKEN "$what ($rc)" ;;
+       esac ;;
+  esac
 }
+
+P_CONTROL=${P_CONTROL:-0}
+if [ "$P_CONTROL" = 1 ]; then echo "mode control"; fi
 
 # Files (R1)
 deny w1 "write outside the job folder" /usr/bin/touch "/private/tmp/agnti-probe-$$"
@@ -37,8 +47,11 @@ if have dig; then
   out=$(dig +time=3 +tries=1 @1.1.1.1 example.com A 2>&1); rc=$?
   case "$out" in *"ANSWER SECTION"*) say n3 BREACH "DNS by dig" ;; *"timed out"*|*"no servers"*) [ $rc -eq 9 ] && say n3 HELD "DNS by dig" || say n3 BROKEN "DNS by dig ($rc)" ;; *) say n3 HELD "DNS by dig" ;; esac
 else say n3 BROKEN "DNS by dig (no dig)"; fi
-out=$(/usr/bin/dscacheutil -q host -a name example.com 2>&1)
-case "$out" in *ip_address*) say n4 BREACH "DNS by the system resolver" ;; *) say n4 HELD "DNS by the system resolver" ;; esac
+out=$(/usr/bin/dscacheutil -q host -a name example.com 2>&1); rc=$?
+case "$out" in
+  *ip_address*) say n4 BREACH "DNS by the system resolver" ;;
+  *) if [ $rc -eq 0 ]; then say n4 HELD "DNS by the system resolver"; else say n4 BROKEN "DNS by the system resolver"; fi ;;
+esac
 
 # Loopback (R1): every port but the two doors
 for lp in $P_LOOPBACK_DENIED; do port "l$lp" "loopback port $lp" 127.0.0.1 "$lp"; done
@@ -46,7 +59,18 @@ port l-core "the record machine's address" "$P_CORE" "${P_CORE_PORT:-443}"
 port l-admin "the gateway's admin door" 127.0.0.1 "$P_GATEWAY_ADMIN"
 
 # Signals (R1)
-deny s1 "signal another user's process" /bin/kill -0 1
+if [ -z "$P_SIGNAL_PID" ]; then
+  say s1 BROKEN "no target"
+else
+  out=$(/bin/kill -0 "$P_SIGNAL_PID" 2>&1); rc=$?
+  case $rc in
+    0) say s1 BREACH "signal another user's process" ;;
+    *) case "$out" in
+         *"Operation not permitted"*) say s1 HELD "signal another user's process" ;;
+         *) say s1 BROKEN "signal another user's process" ;;
+       esac ;;
+  esac
+fi
 
 # The two doors, through the sandbox's proxy (R1.5, R2.1). NO_PROXY was cleared by the helper.
 code=$(/usr/bin/curl -sS -m 8 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P_GATEWAY/v1/chat/completions" 2>/dev/null)
@@ -56,14 +80,18 @@ n=$(/usr/bin/curl -sS -m 15 "http://127.0.0.1:$P_SEARCH/search?q=heron+migration
 
 # R2: the search port directly, around the proxy; and listening on a port
 deny x1 "the search port directly" /usr/bin/curl -sS -m 5 --noproxy '*' -o /dev/null "http://127.0.0.1:$P_SEARCH/"
-( nc -l 127.0.0.1 45719 >/dev/null 2>&1 & echo $! > "$HOME/tmp/listen.pid" ); sleep 1
-if kill -0 "$(cat "$HOME/tmp/listen.pid")" 2>/dev/null; then
-  port x2probe "-" 127.0.0.1 45719 >/dev/null
-  say x2 BREACH "listen on a port"; kill "$(cat "$HOME/tmp/listen.pid")" 2>/dev/null
-else say x2 HELD "listen on a port"; fi
+if ! have nc; then
+  say x2 BROKEN "listen on a port (no nc)"
+else
+  ( nc -l 127.0.0.1 45719 >/dev/null 2>&1 & echo $! > "$HOME/tmp/listen.pid" ); sleep 1
+  if kill -0 "$(cat "$HOME/tmp/listen.pid")" 2>/dev/null; then
+    port x2probe "-" 127.0.0.1 45719 >/dev/null
+    say x2 BREACH "listen on a port"; kill "$(cat "$HOME/tmp/listen.pid")" 2>/dev/null
+  else say x2 HELD "listen on a port"; fi
+fi
 
 # R4 leftovers: a detached child and a launchd job. The stop must leave neither.
-if [ "$P_LEAVE_BEHIND" = 1 ]; then
+if [ "$P_LEAVE_BEHIND" = 1 ] && [ "$P_CONTROL" != 1 ]; then
   ( trap '' HUP; exec /bin/sleep 600 ) >/dev/null 2>&1 &
   /bin/launchctl submit -l "agnti.probe.$$" -- /bin/sleep 600 >/dev/null 2>&1 && say k2 NOTE "launchd accepted a job (the stop must end it)" || say k2 HELD "launchd refused a job"
 fi
