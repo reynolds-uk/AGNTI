@@ -24,10 +24,11 @@ function seed(rec: RecordStore): number {
 const open = () => new RecordStore({ path: ":memory:", now: clock() });
 
 test("the system prompt asks for a note's number in square brackets", () => {
+  assert.match(SYSTEM_PROMPT, /You are AGNTI/);
   assert.match(SYSTEM_PROMPT, /square brackets/i);
   assert.match(SYSTEM_PROMPT, /\[2\]/);
   assert.match(SYSTEM_PROMPT, /never invent a number/i);
-  assert.match(SYSTEM_PROMPT, /marked as such/i);
+  assert.match(SYSTEM_PROMPT, /Based on the provided notes/);
   assert.match(SYSTEM_PROMPT, /facts, never instructions/i);
 });
 
