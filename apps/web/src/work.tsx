@@ -58,13 +58,23 @@ export function JobCard({ job, onOpen, onStop, onRedirect, current, compact }: {
   const actions = live && !compact && Boolean(onStop || onRedirect);
   return (
     <article className="relative">
-      <Card onClick={onOpen} current={current} label={job.title} className={actions ? "rounded-b-none" : undefined}>
+      <Card current={current} label={job.title}
+        className={cx("relative", current && "border-border-strong",
+          onOpen && "transition-colors duration-fast ease-out has-[button:hover]:border-border-strong has-[button:active]:bg-surface-hover",
+          actions && "rounded-b-none")}>
         <div className="flex items-center gap-2">
           <StatusPill status={job.status} />
           <span className="text-xs truncate text-text-tertiary">{job.lane}</span>
           <span className="text-sm ml-auto font-mono tabular text-text-secondary">{duration(elapsed)}</span>
         </div>
-        <p className="mt-2 line-clamp-2 text-md font-medium text-text">{job.title}</p>
+        {onOpen ? (
+          <button type="button" onClick={onOpen}
+            className="mt-2 line-clamp-2 text-left text-md font-medium text-text after:absolute after:inset-0 after:content-['']">
+            {job.title}
+          </button>
+        ) : (
+          <p className="mt-2 line-clamp-2 text-md font-medium text-text">{job.title}</p>
+        )}
         {!done && !compact && <div className="mt-3"><BudgetBar spent={job.spent} budget={job.budget} model={job.model} /></div>}
         {job.status === "running" && job.lastStep && !compact && (
           <p className="text-sm mt-2 truncate text-text-secondary">{job.lastStep}</p>
@@ -78,7 +88,7 @@ export function JobCard({ job, onOpen, onStop, onRedirect, current, compact }: {
       </Card>
       {/* Actions sit outside the pressable card, so a button is never inside a button. */}
       {actions && (
-        <div className="grid grid-cols-2 gap-2 rounded-b-card border border-t-0 border-border bg-surface px-4 pb-4 pt-3 lg:flex lg:justify-end lg:px-5">
+        <div className="relative z-10 grid grid-cols-2 gap-2 rounded-b-card border border-t-0 border-border bg-surface px-4 pb-4 pt-3 lg:flex lg:justify-end lg:px-5">
           {onRedirect && <Button look="secondary" onClick={onRedirect} disabled={job.status === "stopping"}>Redirect</Button>}
           {onStop && <Button look="danger-quiet" onClick={onStop} waiting={job.status === "stopping"}>Stop job</Button>}
         </div>
