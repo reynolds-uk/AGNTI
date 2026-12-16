@@ -1,0 +1,59 @@
+---
+title: Security and permissions
+description: "How AGNTI keeps an agent inside a job: the boundaries, how permissions are answered, and what is built today."
+sidebar:
+  order: 3
+---
+
+AGNTI does not trust the agent. The operating system is the boundary. Power over files, network and spending sits outside the agent, in a separate user, a sandbox, a gateway and the helper.
+
+## The boundaries
+
+The table lists the boundaries from the security policy. The state column says what exists in the repository today, as described by each part's README. A boundary marked **Planned** is a design only and is not in the code.
+
+| Boundary | What it is meant to stop | State today |
+|---|---|---|
+| A separate user for jobs, which owns nothing | An agent reading the owner's files | in the code, tested |
+| A sandbox on files and network | Writing outside the job's folder; reaching anything except the local model gateway and the local search service | in the code, tested |
+| A firewall, on a Mac | Traffic the sandbox missed | in the code, tested |
+| A spending key per job, held outside the sandbox | Spending past the job's budget; using a model that was not allowed | in the code, not switched on |
+| A lease | A job running on after the program that started it has stopped | in the code, tested |
+| A verified stop | Processes that escape when a job is stopped | in the code, tested |
+| Checks run outside the agent | An agent passing its own work | **Planned** |
+| Test files the agent cannot change | An agent editing the tests | **Planned** |
+| No route from the machine that runs jobs to the machine that holds the record | A job reaching the owner's data, even if everything else fails | **Planned** |
+
+The gateway code exists, but its README lists what is still missing before it is switched on: its own user, a provider key that only that user can read, and outbound traffic limited to the model's host. See [Gateway](/run/gateway/) and [Models](/run/models/).
+
+The helper README describes the checks made before a job starts, the job user, the lease as a hard time limit, the verified stop, and the workshop test suite. The isolation README describes the pinned sandbox runtime and the settings built by code. See [Architecture](/build/architecture/) for how the parts fit together.
+
+## Permissions
+
+The job's authority decides what an engine may do. When an engine asks for permission, AGNTI checks the request against that authority and answers either "allow once" or "reject". AGNTI never answers "always". Each request is decided on its own, so one approval never widens what comes next.
+
+For an engine that speaks the Agent Client Protocol (ACP), the request arrives as `session/request_permission` over standard input and output. An engine that does not speak ACP can run in one-shot mode. One-shot mode has no session and no live permission requests, so the sandbox and the job user still limit what the engine can reach. See [How AGNTI runs an engine](/reference/developing/) for the protocol messages.
+
+When work is stopped, AGNTI first sends `session/cancel` to the engine, then the helper performs its verified stop. The verified stop checks that the process has really ended and that no child process is left running.
+
+## What is not a boundary
+
+- **The agent.** Its instructions and promises are not a security control. Assume it will try anything its permissions allow.
+- **Anything an agent reads,** including web pages and files. It is untrusted input.
+- **Dependencies.** Every borrowed program is pinned. None is trusted.
+- **Hosted models.** Anything sent to a hosted model leaves your machine. Vendor names are listed on the [third-party](/reference/third-party/) page.
+- **Subscription plans.** The spending key cannot cap them. Their use is shown, not limited.
+- **The web reader.** It runs outside the sandbox, so research jobs are limited to public material.
+
+## Reporting a problem
+
+Do not open a public issue for a security problem. Report it privately through the public repository's **Security** tab and choose **Report a vulnerability**. Say what you found, how to reproduce it, and what it could let someone do.
+
+AGNTI is run by one person and comes with no support. You will get a reply, but there is no fixed response time. Problems in a program AGNTI borrows belong to that program's own project; if you are not sure, report it here. See [Security policy](/reference/security/) for the full policy.
+
+## Where this is in the code
+
+- `docs/SECURITY.md`
+- `docs/ENGINES.md`
+- `apps/helper/README.md`
+- `packages/isolation/README.md`
+- `apps/gateway/README.md`
