@@ -19,13 +19,13 @@ An item has a kind (fact, decision, commitment or note), an origin (said, inferr
 
 ## Chat
 
-Chat is the place where the owner asks a question and gets an answer that cites the Record. What the owner says is saved to the Record at once, with Undo for five minutes; answers from a model are not yet connected to a server route.
+Chat is the place where the owner asks a question and gets an answer that cites the Record. What the owner says is saved to the Record at once, with Undo for five minutes. When the setting `AGNTI_MODEL` is set, the server serves answers from a model: it reads its chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in and the same-origin check. The Chat screen calls it and shows the answer.
 
-The parts of an answer are in the code: recent turns are held in memory only, the messages are built from the Record's context pack, bracketed citation numbers are checked against the sources in the pack, and the model client can stream a reply from a model on this machine.
+The parts of an answer are in the code: recent turns are held in memory only, the messages are built from the Record's context pack, bracketed citation numbers are checked against the sources in the pack, and the model client streams a reply from a model on this machine. The model must be on the same machine: `AGNTI_MODEL_URL` must point at this machine. Paid and remote models are **Planned**.
 
-**Where it lives:** `apps/server/src/chat/turns.ts`, `apps/server/src/chat/prompt.ts`, `apps/server/src/chat/citations.ts`, `apps/server/src/chat/settings.ts`, `apps/server/src/model/client.ts` and the screen in `apps/web/src/screens/Chat.tsx`.
+**Where it lives:** `apps/server/src/chat/turns.ts`, `apps/server/src/chat/prompt.ts`, `apps/server/src/chat/citations.ts`, `apps/server/src/chat/settings.ts`, `apps/server/src/model/client.ts`, the routes in `apps/server/src/http/server.ts` and the screen in `apps/web/src/screens/Chat.tsx`.
 
-**State today:** built but not switched on. The pieces are in the code and tested, but the running server has no chat route yet, so a model answer cannot be asked for from the app.
+**State today:** built and on when `AGNTI_MODEL` is set, with a model on the same machine.
 
 ## Job
 
@@ -35,7 +35,7 @@ Every job starts at `requested` and moves through fixed stages. The Workshop rol
 
 **Where it lives:** the manifest and its rules are in `packages/shared/src/manifest.ts` and `packages/shared/src/manifest.schema.json`; the stages are in `packages/shared/src/stages.ts`; running and stopping a job are in `apps/helper/src/job.ts` and `apps/helper/src/stop.ts`.
 
-**State today:** in the code and tested. Unit tests run against a stand-in for macOS; the probe suite runs on the Workshop machine.
+**State today:** built, with unit tests against a stand-in for macOS. **Not switched on**; its privileged steps are under review. A probe suite is written for the Workshop machine and has not run yet.
 
 ## Agent
 
@@ -51,15 +51,15 @@ Engine adapters are meant to live in `packages/engines`, the only place an engin
 
 The Sandbox is the restricted environment a job runs in. A job gets its own folder, cannot write elsewhere, cannot bind a local port, and reaches only the local gateway and search ports its manifest allows, or nothing at all.
 
-Settings are built by code and checked before every write. On macOS the sandbox runtime is pinned at version 0.0.83 and its program is checked against a recorded hash before a job starts; the helper then runs the job as a job user inside it. On Linux the sandbox is Planned.
+Settings are built by code and checked before every write. On macOS the sandbox runtime is pinned at version 0.0.83 and its program is checked against a recorded hash before a job starts; the helper is built to run the job as a job user inside it. On Linux the sandbox is Planned.
 
 **Where it lives:** `packages/isolation/src/settings.ts`, `packages/isolation/src/environment.ts` and `packages/isolation/src/mask.ts`; the helper uses it in `apps/helper/src/job.ts` and checks it in `apps/helper/src/preflight.ts`.
 
-**State today:** in the code and tested on macOS (`packages/isolation/test/isolation.test.ts`). Linux is Planned.
+**State today:** built and unit-tested against a stand-in for macOS; not yet run on a Mac. Linux is Planned.
 
 ## Gateway
 
-The Gateway is the Workshop role's only door to a model. It checks the job's key, the allowed model, the request size and the money, holds the worst-case cost before forwarding, settles the real cost afterwards, and refuses everything else.
+The Gateway is the Workshop role's only door to a model. It checks the job's key, the allowed model, the request size and the money, holds the worst-case cost before forwarding, settles the real cost afterwards, and refuses everything else. The Guard role pulls backups, checks the other two roles and sends alerts; it runs no agents and no models.
 
 Its jobs door has one route and sits on loopback; its admin door needs the helper's token and is never open to a job. Logs carry the key id, model, tokens, cost and result, never the prompt or the key.
 
@@ -71,11 +71,11 @@ Its jobs door has one route and sits on loopback; its admin door needs the helpe
 
 A Model is the text service that writes a chat answer or a job reply. AGNTI treats a model as a name on an allowed route and a price in pence per million tokens; a model with no price is refused.
 
-The chat settings accept only a model address on this machine, and the price table is pinned in configuration. A model priced at zero has only the per-request limit, and calls from a job are capped by the job's budget.
+The chat settings accept only a model address on this machine, and the price table is pinned in configuration. A model priced at zero has only the per-request limit, and calls from a job are capped by the job's budget. Paid and remote models are **Planned**.
 
 **Where it lives:** `apps/gateway/src/prices.ts`, `apps/server/src/model/client.ts`, `apps/server/src/chat/settings.ts` and the model route in `packages/shared/src/manifest.ts`.
 
-**State today:** built but not switched on. The price table and the server's model client are in code and tested, but no server route calls a model yet and the gateway is not switched on.
+**State today:** built and on for chat when `AGNTI_MODEL` is set, with the model on the same machine. The price table and the server's model client are in code and tested. Paid and remote models are Planned, and the gateway is built but not switched on.
 
 ## Provider
 
@@ -90,12 +90,12 @@ For names, see the [third-party list](/reference/third-party/). The safety bound
 | Word | One-line meaning | State |
 |---|---|---|
 | Record | What the owner knows, decided and promised, each with its source. | In the code and tested |
-| Chat | Asking a question and getting an answer with citations from the Record. | Built but not switched on |
-| Job | One piece of work with a manifest, stages and a verified stop. | In the code and tested |
+| Chat | Asking a question and getting an answer with citations from the Record. | Built and on when `AGNTI_MODEL` is set, with a model on the same machine |
+| Job | One piece of work with a manifest, stages and a verified stop. | Built with unit tests against a stand-in for macOS; not switched on |
 | Agent | The borrowed engine that does a job's work, under limits. | Planned |
-| Sandbox | The restricted folder and network a job runs in. | In the code and tested on macOS; Linux Planned |
+| Sandbox | The restricted folder and network a job runs in. | Built and unit-tested against a stand-in; not yet run on a Mac; Linux Planned |
 | Gateway | The single checked door between jobs and models, with money caps. | Built but not switched on |
-| Model | A priced text service reached by name on an allowed route. | Built but not switched on |
+| Model | A priced text service reached by name on an allowed route. | Built and on for chat with a model on the same machine; paid and remote models Planned |
 | Provider | An outside service that serves a model, reached through the gateway adapter. | Built but not switched on |
 
 ## Where this is in the code
