@@ -86,7 +86,30 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'this record is already taken back');
   END;
   `,
+  // 3: Jobs. One row per job; the record keeps its progress and outcome.
+  // A job is never deleted.
+  `
+  CREATE TABLE jobs (
+    id            TEXT PRIMARY KEY,
+    title         TEXT NOT NULL,
+    lane          TEXT NOT NULL CHECK (lane IN ('research', 'build')),
+    status        TEXT NOT NULL CHECK (status IN ('queued', 'running', 'needs-you', 'passed', 'failed', 'stopping', 'stopped')),
+    project_id    INTEGER REFERENCES projects(id),
+    model         TEXT,
+    budget_pence  INTEGER NOT NULL CHECK (budget_pence >= 0),
+    spent_pence   INTEGER NOT NULL DEFAULT 0 CHECK (spent_pence >= 0),
+    last_step     TEXT,
+    verdict       TEXT,
+    created_at    TEXT NOT NULL,
+    started_at    TEXT,
+    ended_at      TEXT
+  ) STRICT;
+
+  CREATE TRIGGER jobs_never_deleted BEFORE DELETE ON jobs BEGIN
+    SELECT RAISE(ABORT, 'jobs are never deleted');
+  END;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs"] as const;

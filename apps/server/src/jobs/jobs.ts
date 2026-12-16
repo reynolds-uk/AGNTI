@@ -1,0 +1,147 @@
+// Jobs in the record: one row per job, kept for good.
+import type { DatabaseSync } from "node:sqlite";
+
+export type Lane = "research" | "build";
+export type JobStatus =
+  | "queued"
+  | "running"
+  | "needs-you"
+  | "passed"
+  | "failed"
+  | "stopping"
+  | "stopped";
+export type FinishedStatus = "passed" | "failed" | "stopped";
+export type JobFilter = "running" | "needs-you" | "finished";
+
+export interface JobInput {
+  id: string;
+  title: string;
+  lane: Lane;
+  budgetPence: number;
+  projectId?: number;
+  model?: string;
+}
+
+export interface Job {
+  id: string;
+  title: string;
+  lane: Lane;
+  status: JobStatus;
+  projectId: number | null;
+  model: string | null;
+  budgetPence: number;
+  spentPence: number;
+  lastStep: string | null;
+  verdict: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+}
+
+type Row = Record<string, unknown>;
+
+function toJob(r: Row): Job {
+  return {
+    id: String(r.id),
+    title: String(r.title),
+    lane: r.lane as Lane,
+    status: r.status as JobStatus,
+    projectId: r.project_id == null ? null : Number(r.project_id),
+    model: (r.model as string | null) ?? null,
+    budgetPence: Number(r.budget_pence),
+    spentPence: Number(r.spent_pence),
+    lastStep: (r.last_step as string | null) ?? null,
+    verdict: (r.verdict as string | null) ?? null,
+    createdAt: String(r.created_at),
+    startedAt: (r.started_at as string | null) ?? null,
+    endedAt: (r.ended_at as string | null) ?? null,
+  };
+}
+
+export class JobStore {
+  private readonly db: DatabaseSync;
+  private readonly now: () => string;
+
+  constructor(db: DatabaseSync, now?: () => string) {
+    this.db = db;
+    this.now = now ?? (() => new Date().toISOString());
+  }
+
+  create(input: JobInput): Job {
+    this.db.prepare(`
+      INSERT INTO jobs (id, title, lane, status, project_id, model, budget_pence, created_at)
+      VALUES (?, ?, ?, 'queued', ?, ?, ?, ?)
+    `).run(
+      input.id,
+      input.title,
+      input.lane,
+      input.projectId ?? null,
+      input.model ?? null,
+      input.budgetPence,
+      this.now(),
+    );
+    return this.get(input.id)!;
+  }
+
+  start(id: string): Job {
+    const job = this.require(id);
+    if (job.status === "passed" || job.status === "failed" || job.status === "stopped") {
+      throw new Error(`job ${id} has finished and cannot restart`);
+    }
+    if (job.status !== "queued") throw new Error(`job ${id} is ${job.status}, not queued`);
+    this.db.prepare("UPDATE jobs SET status = 'running', started_at = ? WHERE id = ?").run(this.now(), id);
+    return this.get(id)!;
+  }
+
+  step(id: string, line: string): Job {
+    this.require(id);
+    this.db.prepare("UPDATE jobs SET last_step = ? WHERE id = ?").run(line, id);
+    return this.get(id)!;
+  }
+
+  spend(id: string, pence: number): Job {
+    if (!Number.isInteger(pence) || pence < 0) throw new Error("spend cannot be negative");
+    this.require(id);
+    this.db.prepare("UPDATE jobs SET spent_pence = spent_pence + ? WHERE id = ?").run(pence, id);
+    return this.get(id)!;
+  }
+
+  finish(id: string, status: FinishedStatus, verdict: string | null): Job {
+    if (status !== "passed" && status !== "failed" && status !== "stopped") {
+      throw new Error(`invalid finished status: ${status}`);
+    }
+    const job = this.require(id);
+    if (job.status === "passed" || job.status === "failed" || job.status === "stopped") {
+      throw new Error(`job ${id} has already finished`);
+    }
+    this.db.prepare("UPDATE jobs SET status = ?, verdict = ?, ended_at = ? WHERE id = ?").run(
+      status,
+      verdict,
+      this.now(),
+      id,
+    );
+    return this.get(id)!;
+  }
+
+  get(id: string): Job | null {
+    const r = this.db.prepare("SELECT * FROM jobs WHERE id = ?").get(id) as Row | undefined;
+    return r ? toJob(r) : null;
+  }
+
+  list(filter: JobFilter): Job[] {
+    const where =
+      filter === "running"
+        ? "status IN ('queued', 'running', 'stopping')"
+        : filter === "needs-you"
+          ? "status = 'needs-you'"
+          : "status IN ('passed', 'failed', 'stopped')";
+    return (this.db.prepare(`SELECT * FROM jobs WHERE ${where} ORDER BY created_at DESC, rowid DESC`).all() as Row[])
+      .map(toJob);
+  }
+
+  private require(id: string): Job {
+    const job = this.get(id);
+    if (!job) throw new Error(`no job ${id}`);
+    return job;
+  }
+}
