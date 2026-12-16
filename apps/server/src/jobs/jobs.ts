@@ -106,6 +106,36 @@ export class JobStore {
     return this.get(id)!;
   }
 
+  waitFor(id: string, why: string): Job {
+    const job = this.require(id);
+    if (job.status !== "queued" && job.status !== "running") {
+      throw new Error(`job ${id} is ${job.status}, not queued or running`);
+    }
+    this.db.prepare("UPDATE jobs SET status = 'needs-you', last_step = ? WHERE id = ?").run(
+      why.slice(0, 200),
+      id,
+    );
+    return this.get(id)!;
+  }
+
+  release(id: string): Job {
+    const job = this.require(id);
+    if (job.status !== "needs-you") {
+      throw new Error(`job ${id} is ${job.status}, not needs-you`);
+    }
+    this.db.prepare("UPDATE jobs SET status = 'queued' WHERE id = ?").run(id);
+    return this.get(id)!;
+  }
+
+  stopping(id: string): Job {
+    const job = this.require(id);
+    if (job.status !== "queued" && job.status !== "running" && job.status !== "needs-you") {
+      throw new Error(`job ${id} is ${job.status} and cannot stop`);
+    }
+    this.db.prepare("UPDATE jobs SET status = 'stopping' WHERE id = ?").run(id);
+    return this.get(id)!;
+  }
+
   finish(id: string, status: FinishedStatus, verdict: string | null): Job {
     if (status !== "passed" && status !== "failed" && status !== "stopped") {
       throw new Error(`invalid finished status: ${status}`);
