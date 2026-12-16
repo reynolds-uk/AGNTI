@@ -217,6 +217,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (!sessionOf(req)) return send(res, 401, { error: "sign in first" });
     if (method !== "GET" && !sameOrigin(req)) return send(res, 403, { error: "not from this app" });
 
+    if (path === "/api/chat" && method === "GET") {
+      return chat.settings
+        ? send(res, 200, { on: true, model: chat.settings.model })
+        : send(res, 200, { on: false, reason: chat.offReason });
+    }
+
     if (path === "/api/chat" && method === "POST") {
       const body = await readJson(req, CHAT_MAX_BODY);
       await handleChat({ req, store, sessionId: sessionIdOf(req)!, chat }, body, res);
