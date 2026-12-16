@@ -1,8 +1,3 @@
 # packs
 
-Project Packs: a project's context, exported and imported as files.
-
-Only the sample pack, with an invented persona, belongs in this repository.
-Real packs hold real knowledge and are never committed. The `.gitignore` keeps them out.
-
-**Empty.** The sample pack comes later.
+Project Packs hold a project's context as plain files. See [docs/PACKS.md](../docs/PACKS.md) for the pack format, where a pack lives, and how to load one onto the Record machine. Only the invented sample pack belongs in this repository; real packs hold real knowledge and are never committed, and the `.gitignore` keeps them out.
