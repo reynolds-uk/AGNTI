@@ -20,6 +20,7 @@ export interface JobInput {
   budgetPence: number;
   projectId?: number;
   model?: string;
+  ask?: string;
 }
 
 export interface Job {
@@ -29,6 +30,7 @@ export interface Job {
   status: JobStatus;
   projectId: number | null;
   model: string | null;
+  ask: string | null;
   budgetPence: number;
   spentPence: number;
   lastStep: string | null;
@@ -48,6 +50,7 @@ function toJob(r: Row): Job {
     status: r.status as JobStatus,
     projectId: r.project_id == null ? null : Number(r.project_id),
     model: (r.model as string | null) ?? null,
+    ask: (r.ask as string | null) ?? null,
     budgetPence: Number(r.budget_pence),
     spentPence: Number(r.spent_pence),
     lastStep: (r.last_step as string | null) ?? null,
@@ -69,14 +72,15 @@ export class JobStore {
 
   create(input: JobInput): Job {
     this.db.prepare(`
-      INSERT INTO jobs (id, title, lane, status, project_id, model, budget_pence, created_at)
-      VALUES (?, ?, ?, 'queued', ?, ?, ?, ?)
+      INSERT INTO jobs (id, title, lane, status, project_id, model, ask, budget_pence, created_at)
+      VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?)
     `).run(
       input.id,
       input.title,
       input.lane,
       input.projectId ?? null,
       input.model ?? null,
+      input.ask ?? null,
       input.budgetPence,
       this.now(),
     );

@@ -57,6 +57,7 @@ export function startJob(
     id,
     title: input.title,
     lane: input.lane,
+    ask: input.ask,
     budgetPence: input.budgetPence,
   });
 

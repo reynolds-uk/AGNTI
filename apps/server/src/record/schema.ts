@@ -133,6 +133,10 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'an answered approval does not change');
   END;
   `,
+  // 5: A job keeps what it was asked to do.
+  `
+  ALTER TABLE jobs ADD COLUMN ask TEXT;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
