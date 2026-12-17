@@ -44,7 +44,7 @@ AGNTI does not trust the agent. The operating system is the boundary.
 - **Dependencies.** Every borrowed program is pinned. None is trusted.
 - **Hosted models.** Anything sent to a hosted model leaves your machine.
 - **The web reader.** It runs outside the sandbox, so research jobs are limited to public material.
-- **Subscription plans.** The spending key cannot cap them. Their use is shown, not limited.
+- **Subscription plans.** The spending key cannot cap them. **Planned:** their use is shown beside the money.
 
 ## Known weak points
 
