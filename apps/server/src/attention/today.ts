@@ -1,5 +1,6 @@
 // What needs attention today, read from the record with plain SELECTs.
 import type { DatabaseSync } from "node:sqlite";
+import { dueDate } from "../../../../packages/shared/src/due.ts";
 
 type Row = Record<string, unknown>;
 
@@ -11,7 +12,7 @@ export function attention(
   needsYou: { id: string; title: string }[];
   failed: { id: string; title: string; endedAt: string }[];
   running: { id: string; title: string }[];
-  commitments: { id: number; text: string }[];
+  commitments: { id: number; text: string; due: string | null }[];
 } {
   const approvalRows = db
     .prepare(`
@@ -60,6 +61,23 @@ export function attention(
     `)
     .all() as Row[];
 
+  const now = new Date(nowIso);
+  const commitments = commitmentRows
+    .map((r) => {
+      const text = String(r.text);
+      return {
+        id: Number(r.id),
+        text,
+        due: dueDate(text, now),
+      };
+    })
+    .sort((a, b) => {
+      if (a.due === null && b.due === null) return 0;
+      if (a.due === null) return 1;
+      if (b.due === null) return -1;
+      return a.due < b.due ? -1 : a.due > b.due ? 1 : 0;
+    });
+
   return {
     approvals: approvalRows.map((r) => ({
       id: String(r.id),
@@ -80,9 +98,6 @@ export function attention(
       id: String(r.id),
       title: String(r.title),
     })),
-    commitments: commitmentRows.map((r) => ({
-      id: Number(r.id),
-      text: String(r.text),
-    })),
+    commitments,
   };
 }

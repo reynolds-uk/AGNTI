@@ -140,8 +140,8 @@ test("attention lists approvals, needs-you, running, failed and commitments", ()
     assert.deepEqual(result.running.map((j) => j.id).sort(), [queued.job.id, running.job.id].sort());
 
     assert.deepEqual(result.commitments, [
-      { id: newer.id, text: "Book the room" },
-      { id: older.id, text: "Send the draft on Friday" },
+      { id: older.id, text: "Send the draft on Friday", due: "2026-12-18" },
+      { id: newer.id, text: "Book the room", due: null },
     ]);
     assert.ok(!result.commitments.some((c) => c.id === confidential.id));
     assert.ok(!result.commitments.some((c) => c.id === takenBack.id));
@@ -173,6 +173,44 @@ test("attention keeps at most ten current commitments, newest first", () => {
       result.commitments.map((c) => c.id),
       ids.slice(2).reverse(),
     );
+  } finally {
+    done();
+  }
+});
+
+test("attention puts commitments with a date first, soonest first", () => {
+  const { store, setNow, done } = open();
+  try {
+    const sourceId = store.addSource({ kind: "conversation", title: "Planning chat" });
+    setNow("2026-12-16T09:02:00.000Z");
+    const undated = store.save({
+      kind: "commitment",
+      text: "send the plans",
+      origin: "said",
+      sourceId,
+    });
+    setNow("2026-12-16T09:01:00.000Z");
+    const friday = store.save({
+      kind: "commitment",
+      text: "call the builder by Friday",
+      origin: "said",
+      sourceId,
+    });
+    setNow("2026-12-16T09:00:00.000Z");
+    const twentieth = store.save({
+      kind: "commitment",
+      text: "pay the deposit on the 20th",
+      origin: "said",
+      sourceId,
+    });
+
+    const result = attention(store.db, NOW);
+
+    assert.deepEqual(result.commitments, [
+      { id: friday.id, text: "call the builder by Friday", due: "2026-12-18" },
+      { id: twentieth.id, text: "pay the deposit on the 20th", due: "2026-12-20" },
+      { id: undated.id, text: "send the plans", due: null },
+    ]);
   } finally {
     done();
   }
