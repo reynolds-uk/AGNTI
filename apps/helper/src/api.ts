@@ -11,6 +11,7 @@ export interface JobRunner {
     onStep: (line: string) => void,
   ): Promise<{ verdict: "passed" | "failed"; reasons: string[]; output: string; pence: number }>;
   stop(jobId: string): Promise<void>;
+  redirect?(jobId: string, text: string): Promise<void>;
 }
 
 type JobState = "running" | "passed" | "failed" | "stopped";
@@ -34,6 +35,7 @@ interface Job {
 const MAX_BODY = 256 * 1024;
 const MAX_OUTPUT = 200_000;
 const MAX_PROMPT = 50_000;
+const MAX_REDIRECT = 2_000;
 
 function send(res: ServerResponse, status: number, body: unknown, log: (status: number) => void): void {
   const text = JSON.stringify(body);
@@ -207,6 +209,64 @@ export function startHelperApi(o: {
           output: job.result?.output ?? "",
           pence: job.result?.pence ?? 0,
         };
+      }
+      send(res, 202, { jobId: job.jobId, state: job.state }, log);
+      return;
+    }
+
+    const redirectMatch = /^\/v1\/jobs\/([^/]+)\/redirect$/.exec(pathname);
+    if (method === "POST" && redirectMatch) {
+      const type = req.headers["content-type"] ?? "";
+      if (!type.toLowerCase().includes("application/json")) {
+        send(res, 415, { error: "json only" }, log);
+        return;
+      }
+      const raw = await readBody(req);
+      if (raw === null) {
+        send(res, 413, { error: "body too large" }, log);
+        return;
+      }
+      let body: unknown;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        send(res, 400, { error: "invalid json" }, log);
+        return;
+      }
+      const input = (body ?? {}) as { text?: unknown };
+      if (
+        typeof input.text !== "string" ||
+        input.text.length < 1 ||
+        input.text.length > MAX_REDIRECT ||
+        /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(input.text)
+      ) {
+        send(
+          res,
+          400,
+          { error: "text must be 1 to 2000 characters with no control characters other than newline and tab" },
+          log,
+        );
+        return;
+      }
+      const job = jobs.get(decodeURIComponent(redirectMatch[1]));
+      if (!job) {
+        send(res, 404, { error: "unknown job" }, log);
+        return;
+      }
+      if (job.state !== "running") {
+        send(res, 409, { error: "job is not running" }, log);
+        return;
+      }
+      if (!o.runner.redirect) {
+        send(res, 501, { error: "this runner cannot take a new instruction" }, log);
+        return;
+      }
+      try {
+        await o.runner.redirect(job.jobId, input.text);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        send(res, 500, { error: `redirect failed: ${message}` }, log);
+        return;
       }
       send(res, 202, { jobId: job.jobId, state: job.state }, log);
       return;

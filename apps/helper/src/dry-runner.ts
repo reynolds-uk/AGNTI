@@ -12,10 +12,11 @@ export function dryRunner(o: { stepMs?: number; steps?: string[]; fail?: boolean
     onStep: (line: string) => void,
   ): Promise<DryResult>;
   stop(jobId: string): Promise<void>;
+  redirect(jobId: string, text: string): Promise<void>;
 } {
   const stepMs = o.stepMs ?? 200;
   const steps = o.steps ?? ["read the brief", "worked", "checked"];
-  const running = new Map<string, () => void>();
+  const running = new Map<string, { stop: () => void; onStep: (line: string) => void; notes: string[] }>();
 
   return {
     start(manifest, prompt, onStep) {
@@ -25,15 +26,21 @@ export function dryRunner(o: { stepMs?: number; steps?: string[]; fail?: boolean
         let settled = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
 
+        const active = {
+          onStep,
+          notes: [] as string[],
+          stop: () => {},
+        };
+
         const finish = (result: DryResult) => {
           if (settled) return;
           settled = true;
           if (timer !== undefined) clearTimeout(timer);
-          if (running.get(manifest.jobId) === stop) running.delete(manifest.jobId);
+          if (running.get(manifest.jobId) === active) running.delete(manifest.jobId);
           resolve(result);
         };
 
-        const stop = () => {
+        active.stop = () => {
           finish({
             verdict: "failed",
             reasons: ["stopped"],
@@ -42,7 +49,7 @@ export function dryRunner(o: { stepMs?: number; steps?: string[]; fail?: boolean
           });
         };
 
-        running.set(manifest.jobId, stop);
+        running.set(manifest.jobId, active);
 
         let index = 0;
 
@@ -71,8 +78,15 @@ export function dryRunner(o: { stepMs?: number; steps?: string[]; fail?: boolean
     },
 
     async stop(jobId) {
-      const stop = running.get(jobId);
-      if (stop) stop();
+      const active = running.get(jobId);
+      if (active) active.stop();
+    },
+
+    async redirect(jobId, text) {
+      const active = running.get(jobId);
+      if (!active) return;
+      active.notes.push(text);
+      active.onStep("took a new instruction");
     },
   };
 }
