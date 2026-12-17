@@ -31,6 +31,18 @@ Chat is built and on when `AGNTI_MODEL` is set. The server reads the chat settin
 
 For the number settings, a missing or empty value falls back to the default. `AGNTI_PORT` is not checked by AGNTI: a value that is not a usable port stops the server at start with Node's own error, not a plain message. For the chat settings, a wrong value does not stop the server: Chat stays off and the Chat screen shows why.
 
+## Push
+
+Push is on when `AGNTI_PUSH_URL` is set. The server reads the push setting once at start. It sends a push when starting a job creates a spend approval, when the helper link's tick finishes a job, and when that tick fails a job. A push is sent without holding up the request that caused it.
+
+A push carries only a fixed title (`A spend needs your yes`, `A job finished` or `A job failed`) and a fixed line, `Open AGNTI to see it.` It never carries a job's title, ask, verdict or spend, or anything from the record.
+
+When `AGNTI_PUSH_URL` is wrong, the server prints one line `push off: <reason>` and keeps running with push off.
+
+| Setting | Type | Default | Required | What it does |
+|---|---|---|---|---|
+| `AGNTI_PUSH_URL` | web address (`https://` only) | empty (push off) | No | Address of the push service: one `https://` address with a single topic path of 8 to 64 letters, digits, `_` or `-`. No user or password, no other path, no query or fragment, and no spaces. |
+
 ## When a setting is wrong
 
 For these, the server refuses to start and prints one plain message:
@@ -40,9 +52,11 @@ For these, the server refuses to start and prints one plain message:
 
 A bad `AGNTI_MODEL_URL`, or a chat number out of range, does not stop the server. The server keeps running, Chat stays off, and the Chat screen names the setting, its limit and the value it received. See [Using Chat](/use/chat/).
 
+A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <reason>` and keeps running with push off.
+
 ## What is on today
 
-- The Record role serves the built app, the record and, when `AGNTI_MODEL` is set, chat. It reads these settings once at start, so changing them needs a restart.
+- The Record role serves the built app, the record and, when `AGNTI_MODEL` is set, chat. It sends push notices when `AGNTI_PUSH_URL` is set. It reads these settings once at start, so changing them needs a restart.
 - The model gateway runs on the Workshop role. It is built and not switched on. See `/run/gateway/` and `/run/models/`.
 - The Workshop helper is built and unit-tested against a stand-in, not switched on; its privileged steps are under review. The sandbox is built and unit-tested against a stand-in, not yet run on an actual machine. The workshop probe suite is written and has not run.
 - The Guard role pulls backups, checks the other two roles and sends alerts. It runs no agents and no models. See `/run/roles/`.
@@ -51,4 +65,5 @@ A bad `AGNTI_MODEL_URL`, or a chat number out of range, does not stop the server
 
 - `apps/server/src/main.ts` reads the server settings from the environment and starts the server.
 - `apps/server/src/chat/settings.ts` reads and checks the chat settings; an empty `AGNTI_MODEL` returns no settings and chat stays off.
-- `apps/server/src/http/server.ts` checks the allowed origins and serves the app, the API and `/api/chat`.
+- `apps/server/src/notify/push.ts` reads and checks the push setting and sends a fixed-title push notice.
+- `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, and sends push notices.

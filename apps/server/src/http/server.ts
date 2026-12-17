@@ -25,6 +25,9 @@ import { expireDue } from "../jobs/expire.ts";
 import { makeDispatchInput, runnerJobs } from "../jobs/runner-adapter.ts";
 import { SessionFile } from "./sessions.ts";
 import { listPacks } from "../packs/list.ts";
+import { pushNotice, pushSettings } from "../notify/push.ts";
+
+type PushNotice = "approval" | "job-finished" | "job-failed";
 
 export interface ServerOptions {
   /** Where the database and the sign-in code live. Must be outside any repository. */
@@ -47,6 +50,8 @@ export interface ServerOptions {
   now?: () => string;
   /** When given, the runner ticks against the Workshop helper at this link. */
   link?: LinkSettings | null;
+  /** When given, notices go to this sender instead of AGNTI_PUSH_URL (used by tests). */
+  push?: { send: (what: PushNotice) => void | Promise<unknown> };
 }
 
 /** Each allowed origin must be exactly an https origin: scheme, host, optional port; nothing else. */
@@ -126,6 +131,26 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const passkeys = new PasskeyStore(store.db, now);
   // W7: read chat settings once, when the server starts.
   const chat = createChatState(process.env);
+  // T14-24: read push settings once, when the server starts. A bad setting keeps push off.
+  let pushSend: ((what: PushNotice) => unknown) | null = opts.push?.send ?? null;
+  try {
+    const settings = pushSettings(process.env);
+    if (!pushSend && settings) pushSend = (what) => pushNotice(settings, what);
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    console.error(`push off: ${reason}`);
+  }
+  const notify = (what: PushNotice): void => {
+    if (!pushSend) return;
+    try {
+      const pending = pushSend(what);
+      if (pending && typeof (pending as Promise<unknown>).then === "function") {
+        void Promise.resolve(pending).catch(() => {});
+      }
+    } catch {
+      // A failed notice never holds up or fails the action that sent it.
+    }
+  };
   const codeHash = readSignInCode(dataDir);
   const sessionFile = new SessionFile(join(dataDir, "sessions.json"), Date.now);
   const sessions = sessionFile.load(); // sha256(token) hex -> expiry ms
@@ -158,8 +183,17 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (linkStopping || linkInFlight) return;
       linkInFlight = (async () => {
         try {
+          const jobsForLink = runnerJobs(jobs);
+          const linkJobs = {
+            ...jobsForLink,
+            finish(id: string, status: "passed" | "failed" | "stopped", verdict: string | null) {
+              jobsForLink.finish(id, status, verdict);
+              if (status === "passed") notify("job-finished");
+              else if (status === "failed") notify("job-failed");
+            },
+          };
           const lines = await tick(
-            runnerJobs(jobs),
+            linkJobs,
             dispatch,
             (job) => {
               const full = jobs.get(job.id);
@@ -334,6 +368,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const checked = checkStart(body);
       if (!checked.ok) return send(res, 400, { error: checked.error });
       const result = startJob(jobs, approvals, checked.input, new Date(now()));
+      if (result.approvalId) notify("approval");
       return send(res, 201, result);
     }
 
