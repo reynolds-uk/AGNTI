@@ -90,6 +90,18 @@ job's open approval is left as it is and will expire. A stopped job may take a
 few seconds to end, and what was spent stays spent. A finished job gets `409`
 with `already finished`, and an unknown job gets `404`.
 
+On the Work screen, pressing a job card opens its detail sheet. The sheet shows
+the job's state, how long it has been running, what it has spent of its budget
+and a progress bar for its share of the budget. While the job is queued, running
+or waiting for you, the sheet has a **Stop** button. **Stop** asks you to confirm,
+then sends `POST /api/jobs/:id/stop`, closes the sheet, reloads the list and shows
+a toast saying `Stopping`. If stopping fails, the sheet stays open and shows the
+error.
+
+While any job on the Work screen is running or stopping, the list reloads every
+10 seconds, but only while the page is visible. Otherwise it does not refresh
+on a timer.
+
 ## Where this is in the code
 
 - `apps/server/src/http/server.ts`

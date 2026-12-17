@@ -7,8 +7,9 @@ import { ApprovalCard, JobCard } from "../work.tsx";
 import type { Approval, Job } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
 import type { NewJobBody } from "../new-job-model.ts";
-import { answerApproval, listApprovals, startJob } from "../work-api.ts";
+import { answerApproval, listApprovals, startJob, stopJob } from "../work-api.ts";
 import type { Approval as ServerApproval, ApprovalAnswer } from "../work-api.ts";
+import { JobDetailSheet } from "../job-detail.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import { counts, spentToday, visible } from "../work-model.ts";
@@ -66,6 +67,7 @@ export function Work() {
   const [newJobOpen, setNewJobOpen] = useState(false);
   const [answering, setAnswering] = useState<{ id: string; answer: ApprovalAnswer } | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const loading = jobs === null && !loadError;
   const skeleton = useShowSkeleton(loading);
   const desk = useDesk();
@@ -80,6 +82,25 @@ export function Work() {
       .catch((e) => setLoadError((e as Error).message));
   };
   useEffect(() => { void load(); }, []);
+
+  const hasLive = jobs?.some((j) => j.status === "running" || j.status === "stopping") ?? false;
+  useEffect(() => {
+    if (!hasLive) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 10000);
+    return () => clearInterval(t);
+  }, [hasLive]);
+
+  const selected = selectedId === null ? null : jobs?.find((j) => j.id === selectedId) ?? null;
+
+  const stop = async () => {
+    if (selectedId === null) return;
+    await stopJob(selectedId);
+    setSelectedId(null);
+    await load();
+    setToast({ id: Date.now(), text: "Stopping" });
+  };
 
   const start = async (body: NewJobBody) => {
     const started = await startJob(body);
@@ -154,11 +175,12 @@ export function Work() {
         )}
         {!loadError && rows && rows.length > 0 && (
           <ul className="flex flex-col gap-3" aria-label="Jobs">
-            {rows.map((j) => <li key={j.id}><JobCard job={toJob(j)} /></li>)}
+            {rows.map((j) => <li key={j.id}><JobCard job={toJob(j)} onOpen={() => setSelectedId(j.id)} /></li>)}
           </ul>
         )}
       </Page>
       <NewJobSheet open={newJobOpen} onClose={() => setNewJobOpen(false)} onStart={start} />
+      <JobDetailSheet job={selected} open={selected !== null} onClose={() => setSelectedId(null)} onStop={stop} now={new Date()} />
       <Toast toast={toast} onGone={() => setToast(null)} />
     </>
   );
