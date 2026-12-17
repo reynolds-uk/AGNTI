@@ -1,0 +1,158 @@
+---
+title: The record's tables
+description: What each table holds, and what can never be deleted
+sidebar:
+  order: 3
+---
+
+The record is a SQLite database. Its tables are made by migrations that are only ever appended: each runs once, in order, and `PRAGMA user_version` remembers how far a database has got. This page lists every table in `TABLES`, then the migrations in order, then the rules the database itself enforces so no caller can get round them.
+
+## Tables
+
+### `projects`
+
+A project is a place records and jobs can belong to.
+
+| Column | Meaning |
+|---|---|
+| `id` | The project's number, given by the database. |
+| `name` | The project's name, 1 to 200 characters, unique across projects. |
+| `life` | Whether the project is `work` or `personal`. Defaults to `work`. |
+| `created_at` | When the project was made. |
+
+### `sources`
+
+A source is where a record's words came from.
+
+| Column | Meaning |
+|---|---|
+| `id` | The source's number, given by the database. |
+| `kind` | One of `conversation`, `file`, `web`, `pack`, `job` or `person`. |
+| `title` | The source's title, 1 to 500 characters. |
+| `locator` | Where to find the source, if known. |
+| `content_hash` | A hash of the source's content, either empty or exactly 64 characters. |
+| `source_date` | The source's own date, if known. |
+| `imported_at` | When the source was imported. |
+
+### `records`
+
+A record is one fact, decision, commitment or note, with its origin and source. A record is never deleted; it is superseded.
+
+| Column | Meaning |
+|---|---|
+| `id` | The record's number, given by the database. |
+| `project_id` | The project the record belongs to, if any. |
+| `kind` | One of `fact`, `decision`, `commitment` or `note`. |
+| `text` | The record's words, 1 to 20000 characters. |
+| `origin` | How the record came to be: `said`, `inferred` or `checked`. |
+| `source_id` | The source the record came from. Required. |
+| `passage` | The passage from the source, empty or 1 to 5000 characters. Required when `origin` is `checked`. |
+| `event_date` | When the thing happened, if known. |
+| `valid_from` | When the record starts to be true. |
+| `valid_until` | When the record stops being true, if it does. |
+| `last_checked` | When the record was last checked, if it ever was. |
+| `imported_at` | When the record was imported. |
+| `superseded_by` | The newer record that replaces this one, if any. |
+| `confidential` | 0 or 1. Defaults to 0. |
+| `retracted_at` | When the owner took the record back, if they did. Added by migration 2; a taken-back record is kept, marked, and left out of search. |
+
+The search table `records_fts` keeps the words of `records` searchable.
+
+### `records_fts`
+
+A full-text search table over `records`, using the `porter unicode61 remove_diacritics 2` tokenizer. Its content is taken from `records` and it is kept in step by a trigger on insert.
+
+| Column | Meaning |
+|---|---|
+| `text` | The record's words, copied from `records`. |
+| `passage` | The record's passage, copied from `records`. |
+
+### `jobs`
+
+A job is one piece of work, kept for good. A job is never deleted.
+
+| Column | Meaning |
+|---|---|
+| `id` | The job's identifier, given when it is created. |
+| `title` | The job's title. |
+| `lane` | `research` or `build`. |
+| `status` | One of `queued`, `running`, `needs-you`, `passed`, `failed`, `stopping` or `stopped`. |
+| `project_id` | The project the job belongs to, if any. |
+| `model` | The model the job uses, if known. |
+| `budget_pence` | The job's budget in whole pence, 0 or more. |
+| `spent_pence` | What the job has spent in whole pence, 0 or more. Defaults to 0. |
+| `last_step` | The job's latest step, if any. |
+| `verdict` | The job's outcome, if it has one. |
+| `created_at` | When the job was made. |
+| `started_at` | When the job started, if it did. |
+| `ended_at` | When the job ended, if it did. |
+| `ask` | What the job was asked to do. Added by migration 5. |
+
+### `approvals`
+
+An approval is a spend that needs the owner's yes. It is answered once and never deleted.
+
+| Column | Meaning |
+|---|---|
+| `id` | The approval's identifier, given when it is created. |
+| `job_id` | The job the approval is for. Required. |
+| `kind` | The approval's kind. The only allowed value is `spend`. |
+| `amount_pence` | The amount in whole pence, above 0. |
+| `reason` | Why the approval is asked for. |
+| `state` | One of `waiting`, `approved`, `declined` or `expired`. |
+| `created_at` | When the approval was made. |
+| `expires_at` | When the approval expires. |
+| `answered_at` | When the approval was answered, if it was. |
+| `answered_how` | How the approval was answered, if it was. |
+
+## Migrations in order
+
+1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record being edited, let a record be superseded only once and require a passage for a `checked` record.
+2. Adds `retracted_at` to `records` and a trigger that lets a record be retracted only once.
+3. Creates `jobs` and a trigger that stops jobs being deleted.
+4. Creates `approvals`, a trigger that stops approvals being deleted and a trigger that stops an answered approval changing.
+5. Adds `ask` to `jobs`.
+
+## Rules the database itself enforces
+
+### Refused deletes
+
+- Deleting a record is refused: "records are never deleted: supersede instead".
+- Deleting a source is refused: "sources are never deleted".
+- Deleting a job is refused: "jobs are never deleted".
+- Deleting an approval is refused: "approvals are never deleted".
+
+### Refused edits
+
+- Changing any of a record's `project_id`, `kind`, `text`, `origin`, `source_id`, `passage`, `event_date`, `valid_from`, `imported_at` or `confidential` is refused: "a saved record does not change: supersede instead".
+- Changing `superseded_by` on a record that is already superseded is refused: "this record is already superseded".
+- Changing `retracted_at` on a record that is already retracted is refused: "this record is already taken back".
+- Changing any column of an approval whose state is not `waiting` is refused: "an answered approval does not change".
+
+### Checks
+
+- `projects.name` must be 1 to 200 characters and unique.
+- `projects.life` must be `work` or `personal`.
+- `sources.kind` must be `conversation`, `file`, `web`, `pack`, `job` or `person`.
+- `sources.title` must be 1 to 500 characters.
+- `sources.content_hash` must be empty or exactly 64 characters.
+- `records.kind` must be `fact`, `decision`, `commitment` or `note`.
+- `records.text` must be 1 to 20000 characters.
+- `records.origin` must be `said`, `inferred` or `checked`.
+- `records.passage` must be empty or 1 to 5000 characters.
+- A record with `origin` `checked` must have a passage.
+- A record cannot be superseded by itself.
+- `records.confidential` must be 0 or 1.
+- `jobs.lane` must be `research` or `build`.
+- `jobs.status` must be one of `queued`, `running`, `needs-you`, `passed`, `failed`, `stopping` or `stopped`.
+- `jobs.budget_pence` must be 0 or more.
+- `jobs.spent_pence` must be 0 or more.
+- `approvals.kind` must be `spend`.
+- `approvals.amount_pence` must be above 0.
+- `approvals.state` must be one of `waiting`, `approved`, `declined` or `expired`.
+
+All six tables are `STRICT`.
+
+## Where this is in the code
+
+- `apps/server/src/record/schema.ts`
