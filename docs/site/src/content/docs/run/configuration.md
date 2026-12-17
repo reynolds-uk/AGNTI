@@ -13,7 +13,7 @@ The Record role reads its settings from the environment when it starts. Nothing 
 |---|---|---|---|---|
 | `AGNTI_DATA_DIR` | folder path | none | Yes | Where the record and the sign-in code live. The server refuses to start without it and asks for a folder outside every repository. |
 | `AGNTI_HOST` | address | `127.0.0.1` | No | The address the server listens on. The default serves this machine only. |
-| `AGNTI_PORT` | number | `4317` | No | The port the server listens on. The value is read as a number. |
+| `AGNTI_PORT` | number | `4317` | No | The port the server listens on. AGNTI does not check it; a bad value stops the server with Node's own error. |
 | `AGNTI_SECURE` | `1` or unset | unset (off) | No | Set to `1` when the server is reached over HTTPS: the session cookie gets the Secure flag. Any other value leaves it off. |
 | `AGNTI_ORIGINS` | comma-separated list of origins | empty | No | Extra origins allowed to make changes, used when a proxy rewrites the Host header. Each entry is trimmed, empty entries are dropped, and each remaining entry must be exactly `https://host[:port]` with no path, query or fragment. |
 
@@ -29,7 +29,7 @@ Chat is built and on when `AGNTI_MODEL` is set. The server reads the chat settin
 | `AGNTI_MODEL_MAX_TOKENS` | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
 | `AGNTI_CONTEXT_WORDS` | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
 
-For the number settings, a missing or empty value falls back to the default. For the server's own number settings, a value out of range stops the server at start with a plain message. For the chat settings, a wrong value does not stop the server: Chat stays off and the Chat screen shows why.
+For the number settings, a missing or empty value falls back to the default. `AGNTI_PORT` is not checked by AGNTI: a value that is not a usable port stops the server at start with Node's own error, not a plain message. For the chat settings, a wrong value does not stop the server: Chat stays off and the Chat screen shows why.
 
 ## When a setting is wrong
 
