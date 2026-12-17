@@ -24,8 +24,8 @@ with the job and, when the job has a budget, its approval id. A bad request gets
 The Work screen has a **New job** button. It opens the New job sheet, where
 you give the job's title, what to do, its kind of work and the most it may
 spend. **Start job** sends `POST /api/jobs`, closes the sheet and reloads the
-screen. When the job has no budget, the screen switches to **Running** and a
-toast says `Started`. When the job has a budget above 0, it switches to
+screen. The job is saved and waits as **queued**. **Planned:** running it on
+the Workshop machine. When the job has a budget above 0, it switches to
 **Needs you** and a toast says `Waiting for your yes`.
 
 ## A job with a budget waits for your yes
