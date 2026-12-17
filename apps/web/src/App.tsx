@@ -1,6 +1,6 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
 import { useEffect, useState } from "react";
-import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon } from "lucide-react";
+import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
 import { SignIn } from "./screens/SignIn.tsx";
@@ -11,8 +11,10 @@ import { Work } from "./screens/Work.tsx";
 import { SearchPanel } from "./screens/Search.tsx";
 import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
-import { Button, IconButton, Segmented, SkeletonRows, useShowSkeleton, OfflineBanner, cx, useDesk, useOnline } from "./ui.tsx";
+import { Button, IconButton, ListGroup, ListRow, Segmented, SkeletonRows, useShowSkeleton, OfflineBanner, cx, useDesk, useOnline } from "./ui.tsx";
 import { Sheet } from "./overlays.tsx";
+import { PasskeySetupSheet } from "./passkey-setup.tsx";
+import { addPasskey } from "./passkey-api.ts";
 import { clock } from "./dates.ts";
 import { nextTab } from "./keys.ts";
 
@@ -67,6 +69,7 @@ export function App() {
   const [tab, setTab] = useState<Tab>(tabFromPath);
   const [theme, setTheme] = useState<ThemeChoice>(readChoice);
   const [account, setAccount] = useState(false);
+  const [passkeySetup, setPasskeySetup] = useState(false);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
   const [lastSeen, setLastSeen] = useState(() => clock(new Date()));
@@ -217,12 +220,23 @@ export function App() {
 
       {/* B10: the account sheet, phone only. */}
       {!desk && (
-        <Sheet open={account} title="Account" onClose={() => setAccount(false)}
-          footer={<Button look="secondary" icon={LogOut} onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} wide>Sign out</Button>}>
-          <p className="text-sm mb-2 font-medium">Theme</p>
-          <Segmented label="Theme" value={theme} onChange={pickTheme}
-            options={THEMES.map(({ value, label }) => ({ value, label }))} />
-        </Sheet>
+        <>
+          <Sheet open={account} title="Account" onClose={() => setAccount(false)}
+            footer={<Button look="secondary" icon={LogOut} onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} wide>Sign out</Button>}>
+            <p className="text-sm mb-2 font-medium">Theme</p>
+            <Segmented label="Theme" value={theme} onChange={pickTheme}
+              options={THEMES.map(({ value, label }) => ({ value, label }))} />
+            <div className="mt-4">
+              <ListGroup>
+                <ListRow title="Face ID for approvals"
+                  onClick={() => { setAccount(false); setPasskeySetup(true); }}
+                  trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+              </ListGroup>
+            </div>
+          </Sheet>
+          <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
+            onAdd={async (name) => { await addPasskey(name); }} />
+        </>
       )}
     </div>
   );

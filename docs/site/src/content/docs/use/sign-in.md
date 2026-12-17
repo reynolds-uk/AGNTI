@@ -29,9 +29,9 @@ The server allows 5 sign-in tries a minute. After that it refuses further tries 
 
 When the server asks you to sign in again, the app goes to the sign-in screen. Type the code from `sign-in-code.txt` there. The screen has one field for the code; after a correct code the app returns to what you were doing.
 
-## Planned
+## Setting up Face ID
 
-- **Face ID for approvals** — **Planned**. Approving a sensitive action with Face ID is not built yet.
+To set up Face ID for approvals, open the account sheet on your phone with the account button in the top bar, then choose **Face ID for approvals**. Give this phone a name from 1 to 40 characters and choose **Set up Face ID**. If the browser cannot use Face ID, the button is disabled and says why.
 
 ## Where this is in the code
 
@@ -39,3 +39,6 @@ When the server asks you to sign in again, the app goes to the sign-in screen. T
 - `apps/server/src/http/sessions.ts`
 - `apps/web/src/signed-out.ts`
 - `apps/web/src/screens/SignIn.tsx`
+- `apps/web/src/App.tsx`
+- `apps/web/src/passkey-setup.tsx`
+- `apps/web/src/passkey-api.ts`
