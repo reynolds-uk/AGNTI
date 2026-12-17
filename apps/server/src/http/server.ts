@@ -12,6 +12,10 @@ import { handleChat, createChatState } from "../chat/route.ts";
 import { JobStore } from "../jobs/jobs.ts";
 import type { JobFilter } from "../jobs/jobs.ts";
 import { ApprovalStore } from "../jobs/approvals.ts";
+import { Challenges } from "../auth/challenges.ts";
+import { PasskeyStore } from "../auth/passkeys.ts";
+import { answerWithPasskey, approvalOptions, register, registrationOptions } from "./passkey-routes.ts";
+import type { PasskeyDeps } from "./passkey-routes.ts";
 import { checkStart, startJob } from "../jobs/start.ts";
 import { readToken } from "../jobs/link.ts";
 import type { LinkSettings } from "../jobs/link.ts";
@@ -37,6 +41,8 @@ export interface ServerOptions {
    * that rewrites Host (A5): the phone's page comes from https://<machine address>, the server sees Host 127.0.0.1.
    */
   allowedOrigins?: string[];
+  /** Relying party id for Face ID approvals. Defaults to the first allowed origin's host name, else localhost. */
+  rpId?: string;
   now?: () => string;
   /** When given, the runner ticks against the Workshop helper at this link. */
   link?: LinkSettings | null;
@@ -113,6 +119,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now });
   const jobs = new JobStore(store.db, now);
   const approvals = new ApprovalStore(store.db, now);
+  const challenges = new Challenges();
+  const passkeys = new PasskeyStore(store.db, now);
   // W7: read chat settings once, when the server starts.
   const chat = createChatState(process.env);
   const codeHash = readSignInCode(dataDir);
@@ -191,7 +199,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
   const sessionOf = (req: IncomingMessage): boolean => sessionIdOf(req) !== null;
 
-  const allowed = new Set(checkOrigins(opts.allowedOrigins ?? []));
+  const origins = checkOrigins(opts.allowedOrigins ?? []);
+  const allowed = new Set(origins);
+  const firstOrigin = origins[0];
+  const rpId = opts.rpId ?? (firstOrigin ? new URL(firstOrigin).hostname : "localhost");
+  const passkeyDeps: PasskeyDeps = { challenges, passkeys, approvals, jobs, rpId, origins };
 
   // A request that changes something must come from this app: same origin, and the app's own header.
   const sameOrigin = (req: IncomingMessage): boolean => {
@@ -321,6 +333,36 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         jobTitle: jobs.get(a.jobId)?.title ?? "",
       }));
       return send(res, 200, { approvals: waiting });
+    }
+
+    if (path === "/api/passkeys/options" && method === "POST") {
+      req.resume();
+      const result = registrationOptions(passkeyDeps);
+      return send(res, result.status, result.body);
+    }
+
+    if (path === "/api/passkeys" && method === "POST") {
+      const body = await readJson(req);
+      const result = register(passkeyDeps, body);
+      return send(res, result.status, result.body);
+    }
+
+    const approvalPasskeyOptions = path.match(/^\/api\/approvals\/([^/]+)\/passkey-options$/);
+    if (approvalPasskeyOptions && method === "POST") {
+      req.resume();
+      let id: string;
+      try { id = decodeURIComponent(approvalPasskeyOptions[1]); } catch { return send(res, 404, { error: "Approval not found" }); }
+      const result = approvalOptions(passkeyDeps, id);
+      return send(res, result.status, result.body);
+    }
+
+    const approvalPasskey = path.match(/^\/api\/approvals\/([^/]+)\/passkey$/);
+    if (approvalPasskey && method === "POST") {
+      let id: string;
+      try { id = decodeURIComponent(approvalPasskey[1]); } catch { return send(res, 404, { error: "Approval not found" }); }
+      const body = await readJson(req);
+      const result = answerWithPasskey(passkeyDeps, id, body);
+      return send(res, result.status, result.body);
     }
 
     const approvalOne = path.match(/^\/api\/approvals\/([^/]+)$/);

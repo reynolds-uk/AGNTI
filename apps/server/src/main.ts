@@ -4,6 +4,7 @@
 //   AGNTI_PORT       default 4317
 //   AGNTI_SECURE     1 when served over HTTPS (A5): the session cookie gets the Secure flag
 //   AGNTI_ORIGINS    comma-separated https origins allowed to make changes, when a proxy rewrites Host (A5)
+//   AGNTI_RP_ID      relying party id for Face ID approvals (default: first allowed origin's host name, else localhost)
 //   AGNTI_HELPER_URL the helper link is off when this is unset or empty; otherwise the helper's address
 //   AGNTI_HELPER_TOKEN_PATH     absolute path to the helper token file (read once at start)
 //   AGNTI_HELPER_EVERY_MS       milliseconds between runner ticks, 1000 to 60000 (default 5000)
@@ -39,6 +40,7 @@ const running = await startServer({
   port: Number(process.env.AGNTI_PORT ?? 4317),
   secure: process.env.AGNTI_SECURE === "1",
   allowedOrigins: (process.env.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
+  rpId: process.env.AGNTI_RP_ID?.trim() || undefined,
   link,
 });
 console.log(`AGNTI is running at ${running.url}`);

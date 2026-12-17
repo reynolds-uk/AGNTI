@@ -46,11 +46,24 @@ A month is keyed by year and month in UTC. The amount available is the ceiling m
 
 ## Face ID for approvals
 
-Approving with Face ID is **Planned**. Identity checks for approvals are not switched on yet.
+The server answers the Face ID routes behind sign-in and the same header and origin check as every other change:
+
+- `POST /api/passkeys/options` gives the options for adding a Face ID;
+- `POST /api/passkeys` saves a new Face ID, given its name and the browser's registration data;
+- `POST /api/approvals/:id/passkey-options` gives the options for answering a waiting approval with a saved Face ID;
+- `POST /api/approvals/:id/passkey` records the answer, marked as answered by passkey. It approves or declines the approval and releases or stops its job the same way as a session answer.
+
+The server setting `AGNTI_RP_ID` names the relying party id for Face ID, usually the record's host name. When it is unset, the server uses the host name of the first origin in `AGNTI_ORIGINS`, or `localhost` when no origin is set. The origins allowed to use Face ID are the same as `AGNTI_ORIGINS`.
+
+The phone's side, the Face ID prompt in the app, is **Planned**.
 
 ## Where this is in the code
 
 - `apps/server/src/jobs/start.ts`
 - `apps/server/src/jobs/approvals.ts`
 - `apps/server/src/jobs/money.ts`
+- `apps/server/src/http/passkey-routes.ts`
+- `apps/server/src/auth/passkey.ts`
+- `apps/server/src/auth/passkeys.ts`
+- `apps/server/src/auth/challenges.ts`
 - `packages/shared/src/approval.ts`
