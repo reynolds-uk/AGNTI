@@ -1,0 +1,98 @@
+// Schedules as request handlers: plain functions that return a status and a body.
+import { ScheduleStore } from "../jobs/schedules.ts";
+
+type Response = { status: number; body: object };
+
+const ALLOWED_KEYS = new Set(["title", "lane", "ask", "budgetPence", "rule"]);
+const DIGITS = /^\d+$/;
+
+function fail(status: number, error: string): Response {
+  return { status, body: { error } };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+function findActive(s: ScheduleStore, id: string) {
+  if (!DIGITS.test(id)) return null;
+  const schedule = s.get(Number(id));
+  if (!schedule || schedule.endedAt !== null) return null;
+  return schedule;
+}
+
+export function listSchedules(s: ScheduleStore): Response {
+  return { status: 200, body: { schedules: s.list() } };
+}
+
+export function addSchedule(s: ScheduleStore, body: unknown): Response {
+  const input = asRecord(body);
+  if (!input) return fail(400, "the request must be an object");
+  for (const key of Object.keys(input)) {
+    if (!ALLOWED_KEYS.has(key)) return fail(400, `unexpected field: ${key}`);
+  }
+
+  const { title, lane, ask, budgetPence, rule } = input;
+  if (typeof title !== "string") return fail(400, "title must be text");
+  if (title.length < 1 || title.length > 120) {
+    return fail(400, "title must be between 1 and 120 characters");
+  }
+  if (/[\r\n]/.test(title)) return fail(400, "title must be one line");
+  if (lane !== "research" && lane !== "build") {
+    return fail(400, "lane must be research or build");
+  }
+  if (typeof ask !== "string") return fail(400, "ask must be text");
+  if (ask.length < 1 || ask.length > 4000) {
+    return fail(400, "ask must be between 1 and 4000 characters");
+  }
+  if (typeof budgetPence !== "number" || !Number.isInteger(budgetPence)) {
+    return fail(400, "budget must be a whole number of pence");
+  }
+  if (budgetPence < 0) return fail(400, "budget must be 0 or more pence");
+  if (typeof rule !== "string") return fail(400, "rule must be text");
+
+  let schedule;
+  try {
+    schedule = s.add({ title, lane, ask, budgetPence, rule });
+  } catch (error) {
+    return fail(400, error instanceof Error ? error.message : String(error));
+  }
+  return { status: 201, body: { schedule } };
+}
+
+export function pauseSchedule(s: ScheduleStore, id: string, body: unknown): Response {
+  const input = asRecord(body);
+  if (!input) return fail(400, "the request must be an object");
+  const keys = Object.keys(input);
+  if (keys.length !== 1 || keys[0] !== "paused") {
+    return fail(400, "the request must have only paused");
+  }
+  if (typeof input.paused !== "boolean") {
+    return fail(400, "paused must be true or false");
+  }
+
+  const schedule = findActive(s, id);
+  if (!schedule) return fail(404, "no such schedule");
+
+  let updated;
+  try {
+    updated = s.pause(schedule.id, input.paused);
+  } catch {
+    return fail(404, "no such schedule");
+  }
+  return { status: 200, body: { schedule: updated } };
+}
+
+export function endSchedule(s: ScheduleStore, id: string): Response {
+  const schedule = findActive(s, id);
+  if (!schedule) return fail(404, "no such schedule");
+
+  let ended;
+  try {
+    ended = s.end(schedule.id);
+  } catch {
+    return fail(404, "no such schedule");
+  }
+  return { status: 200, body: { schedule: ended } };
+}
