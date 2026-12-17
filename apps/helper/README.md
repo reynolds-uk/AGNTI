@@ -26,6 +26,30 @@ The helper runs these through `sudo -n`. The owner installs a sudo rule for exac
 
 The helper listens on a small HTTP endpoint that only the Record machine calls. Every request needs `Authorization: Bearer <token>`; the helper compares the sha256 of the token with its stored hash. The token lives in a file only the helper's user can read, and is never typed on a command line.
 
+On the workshop machine, open the door with:
+
+```
+node apps/helper/src/serve.ts <config.json>
+```
+
+The config is JSON with these fields (invented example):
+
+```json
+{
+  "host": "127.0.0.1",
+  "port": 4318,
+  "helperTokenPath": "/srv/agnti/helper-token",
+  "runner": "dry"
+}
+```
+
+- `host`: the address to listen on. `0.0.0.0` and `::` are refused.
+- `port`: the port to listen on (0 picks a free port).
+- `helperTokenPath`: the token file. It must be a regular file, owned by this user, with no group or other permission bits, holding 20 to 200 characters. Only its sha256 is kept in memory.
+- `runner`: only `"dry"` is accepted for now. The runner is dry until Review passes the engine runner; any other value exits 1 with a message saying real engines come after Review.
+
+The command prints `helper door open at <url>` once, then per request only the method, path and status. It closes cleanly on SIGINT and SIGTERM.
+
 | Route | Does |
 |---|---|
 | `POST /v1/jobs` | Starts a job from `{ manifest, prompt }`; 400 on a bad manifest or prompt, 409 if the job id is known, 202 `{ jobId }` |
