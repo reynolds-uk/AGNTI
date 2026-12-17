@@ -42,3 +42,21 @@ pack <name>: <files> files, <items> items, <skipped> unchanged
 It exits with 0 on success and 1 with a plain message on any error, including when the pack folder or the data folder is inside a git working copy.
 
 It is safe to run twice: files whose contents have not changed since the last load are skipped, and the count line shows how many were `unchanged`.
+
+On the Record machine, `deploy/record/import-pack.sh <pack folder>` runs the same command with the service's data folder.
+
+## Writing a project out
+
+Run the command on the Record machine:
+
+```
+node apps/server/src/packs/cli.ts export <project> <out folder> <data folder> [--confidential]
+```
+
+It writes the project as a pack into the out folder, which must be empty and outside every git working copy, and prints only counts, never an item's text:
+
+```
+project <name>: <files> files, <items> items written
+```
+
+It leaves out items that have been taken back, items that have been superseded, and confidential items unless `--confidential` is given.
