@@ -13,6 +13,11 @@ import { JobStore } from "../jobs/jobs.ts";
 import type { JobFilter } from "../jobs/jobs.ts";
 import { ApprovalStore } from "../jobs/approvals.ts";
 import { checkStart, startJob } from "../jobs/start.ts";
+import { readToken } from "../jobs/link.ts";
+import type { LinkSettings } from "../jobs/link.ts";
+import { tick } from "../jobs/runner.ts";
+import { Dispatch } from "../jobs/dispatch.ts";
+import { makeDispatchInput, runnerJobs } from "../jobs/runner-adapter.ts";
 import { SessionFile } from "./sessions.ts";
 
 export interface ServerOptions {
@@ -32,6 +37,8 @@ export interface ServerOptions {
    */
   allowedOrigins?: string[];
   now?: () => string;
+  /** When given, the runner ticks against the Workshop helper at this link. */
+  link?: LinkSettings | null;
 }
 
 /** Each allowed origin must be exactly an https origin: scheme, host, optional port; nothing else. */
@@ -114,6 +121,51 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const undoSeconds = opts.undoSeconds ?? 300;
   const staticRoot = opts.staticDir && existsSync(opts.staticDir) ? realpathSync(opts.staticDir) : null;
   let conversationSource: number | null = null;
+  let linkTimer: ReturnType<typeof setInterval> | undefined;
+  let linkInFlight: Promise<void> | null = null;
+  let linkStopping = false;
+
+  const startLink = (link: LinkSettings): void => {
+    let dispatch: Dispatch;
+    try {
+      const token = readToken(link.helperTokenPath);
+      dispatch = new Dispatch({ baseUrl: link.baseUrl, token });
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      console.error(`helper link off: ${reason}`);
+      return;
+    }
+    const runTick = (): void => {
+      if (linkStopping || linkInFlight) return;
+      linkInFlight = (async () => {
+        try {
+          const lines = await tick(
+            runnerJobs(jobs),
+            dispatch,
+            (job) => {
+              const full = jobs.get(job.id);
+              if (!full) throw new Error(`no job ${job.id}`);
+              return makeDispatchInput(full, {
+                adapter: link.adapter,
+                adapterVersion: link.adapterVersion,
+                models: link.models,
+                timeLimitSeconds: link.timeLimitSeconds,
+                now: new Date(now()),
+              });
+            },
+            link.maxRunning,
+          );
+          for (const line of lines) console.log(`link: ${line}`);
+        } catch (e) {
+          const reason = e instanceof Error ? e.message : String(e);
+          console.error(`link: tick failed: ${reason}`);
+        } finally {
+          linkInFlight = null;
+        }
+      })();
+    };
+    linkTimer = setInterval(runTick, link.everyMs);
+  };
 
   const send = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
     const data = typeof body === "string" ? body : JSON.stringify(body);
@@ -372,13 +424,23 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
   return new Promise((ok) => {
     server.listen(opts.port ?? 4317, opts.host ?? "127.0.0.1", () => {
+      if (opts.link) startLink(opts.link);
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
       ok({
         server, store, url: `http://${opts.host ?? "127.0.0.1"}:${port}`,
         close: () => new Promise<void>((done) => {
-          server.close(() => { store.close(); done(); });
-          server.closeAllConnections();
+          linkStopping = true;
+          if (linkTimer !== undefined) {
+            clearInterval(linkTimer);
+            linkTimer = undefined;
+          }
+          const finish = () => {
+            server.close(() => { store.close(); done(); });
+            server.closeAllConnections();
+          };
+          if (linkInFlight) void linkInFlight.then(finish, finish);
+          else finish();
         }),
       });
     });
