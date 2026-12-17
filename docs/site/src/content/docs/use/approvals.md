@@ -30,7 +30,7 @@ A job's budget is a whole number of pence from 0 to 5,000, so the most a job may
 
 ## Expiry
 
-A request waits for 24 hours from the moment the job starts. If it reaches that time without an answer, it has expired: it no longer appears as waiting, and answering it records it as expired instead of approved or declined. **Nothing is spent** from an expired request.
+A request waits for 24 hours from the moment the job starts. If it reaches that time without an answer, it has expired: it no longer appears as waiting, its job stops, and answering it records it as expired instead of approved or declined. The server checks for expired requests every minute, and once when it starts. **Nothing is spent** from an expired request.
 
 ## Your answer cannot be changed
 

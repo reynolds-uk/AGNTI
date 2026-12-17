@@ -21,6 +21,7 @@ import { readToken } from "../jobs/link.ts";
 import type { LinkSettings } from "../jobs/link.ts";
 import { tick } from "../jobs/runner.ts";
 import { Dispatch } from "../jobs/dispatch.ts";
+import { expireDue } from "../jobs/expire.ts";
 import { makeDispatchInput, runnerJobs } from "../jobs/runner-adapter.ts";
 import { SessionFile } from "./sessions.ts";
 import { listPacks } from "../packs/list.ts";
@@ -62,6 +63,8 @@ export interface Running {
   server: Server;
   url: string;
   store: RecordStore;
+  /** Expires any due spend approvals now and returns the ids that expired. */
+  expireNow(): string[];
   close(): Promise<void>;
 }
 
@@ -131,8 +134,15 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const staticRoot = opts.staticDir && existsSync(opts.staticDir) ? realpathSync(opts.staticDir) : null;
   let conversationSource: number | null = null;
   let linkTimer: ReturnType<typeof setInterval> | undefined;
+  let approvalTimer: ReturnType<typeof setInterval> | undefined;
   let linkInFlight: Promise<void> | null = null;
   let linkStopping = false;
+
+  const expireNow = (): string[] => {
+    const expired = expireDue(store.db, jobs, now());
+    if (expired.length > 0) console.log(`approvals expired: ${expired.length}`);
+    return expired;
+  };
 
   const startLink = (link: LinkSettings): void => {
     let dispatch: Dispatch;
@@ -471,16 +481,23 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
   return new Promise((ok) => {
     server.listen(opts.port ?? 4317, opts.host ?? "127.0.0.1", () => {
+      expireNow();
+      approvalTimer = setInterval(expireNow, 60_000);
       if (opts.link) startLink(opts.link);
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
       ok({
         server, store, url: `http://${opts.host ?? "127.0.0.1"}:${port}`,
+        expireNow,
         close: () => new Promise<void>((done) => {
           linkStopping = true;
           if (linkTimer !== undefined) {
             clearInterval(linkTimer);
             linkTimer = undefined;
+          }
+          if (approvalTimer !== undefined) {
+            clearInterval(approvalTimer);
+            approvalTimer = undefined;
           }
           const finish = () => {
             server.close(() => { store.close(); done(); });
