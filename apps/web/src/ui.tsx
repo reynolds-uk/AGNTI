@@ -129,7 +129,7 @@ export function IconButton({ icon: Icon, label, onClick, pressed, disabled, look
         <Icon aria-hidden className="size-5 lg:size-4" strokeWidth={1.75} />
       </button>
       <span aria-hidden
-        className={cx("pointer-events-none tooltip absolute whitespace-nowrap bg-surface-raised shadow-menu text-xs text-text rounded-control px-2 py-1 z-[60] opacity-0",
+        className={cx("pointer-events-none tooltip absolute whitespace-nowrap bg-surface-raised shadow-menu text-xs text-text rounded-control px-2 py-1 z-(--z-toast) opacity-0",
           side === "right" ? "left-full top-1/2 ml-2 -translate-y-1/2" : "-bottom-8 left-1/2 -translate-x-1/2")}>
         {off && why ? why : label}
       </span>

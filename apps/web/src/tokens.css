@@ -123,6 +123,7 @@
   --gutter: 16px;
   --fs-button: 16px;
   --motion-fast: 120ms; --motion-base: 160ms; --motion-slow: 200ms;
+  --z-bar: 10; --z-composer: 20; --z-overlay: 40; --z-sheet: 50; --z-toast: 60;
   /* Old names, kept until A6 is finished. */
   --tab-bar: 56px; --tap: 44px; --reading-column: 720px;
   --r-control: 6px; --r-card: 12px; --r-sheet: 16px; --r-pill: 9999px;
