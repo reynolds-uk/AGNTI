@@ -105,6 +105,33 @@ An approval is a spend that needs the owner's yes. It is answered once and never
 | `answered_at` | When the approval was answered, if it was. |
 | `answered_how` | How the approval was answered, if it was. |
 
+### `passkeys`
+
+A passkey is a way for the owner to approve something without a password. A passkey is retired, never deleted. No server route uses this table yet (**Planned:** Face ID approvals).
+
+| Column | Meaning |
+|---|---|
+| `credential_id` | The passkey's identifier, given when it is created. |
+| `public_key_jwk` | The passkey's public key, in JSON Web Key form. |
+| `sign_count` | How many times the passkey has signed in, 0 or more. |
+| `name` | The passkey's name. |
+| `created_at` | When the passkey was made. |
+| `last_used_at` | When the passkey was last used, if it ever was. |
+| `retired_at` | When the passkey was retired, if it was. |
+
+### `feedback`
+
+Feedback is a "this was wrong" note from the owner, kept in the record. A note is closed, never deleted.
+
+| Column | Meaning |
+|---|---|
+| `id` | The feedback's number, given by the database. |
+| `kind` | One of `answer`, `job` or `screen`. |
+| `about` | What the feedback is about, if given, empty or up to 120 characters. |
+| `note` | What the owner wrote, if given, empty or up to 500 characters. |
+| `created_at` | When the feedback was made. |
+| `closed_at` | When the feedback was closed, if it was. |
+
 ## Migrations in order
 
 1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record being edited, let a record be superseded only once and require a passage for a `checked` record.
@@ -112,6 +139,8 @@ An approval is a spend that needs the owner's yes. It is answered once and never
 3. Creates `jobs` and a trigger that stops jobs being deleted.
 4. Creates `approvals`, a trigger that stops approvals being deleted and a trigger that stops an answered approval changing.
 5. Adds `ask` to `jobs`.
+6. Creates `passkeys` and a trigger that stops passkeys being deleted.
+7. Creates `feedback` and a trigger that stops feedback being deleted.
 
 ## Rules the database itself enforces
 
@@ -121,6 +150,8 @@ An approval is a spend that needs the owner's yes. It is answered once and never
 - Deleting a source is refused: "sources are never deleted".
 - Deleting a job is refused: "jobs are never deleted".
 - Deleting an approval is refused: "approvals are never deleted".
+- Deleting a passkey is refused: "passkeys are never deleted: retire instead".
+- Deleting feedback is refused: "feedback is never deleted: close it instead".
 
 ### Refused edits
 
@@ -150,8 +181,12 @@ An approval is a spend that needs the owner's yes. It is answered once and never
 - `approvals.kind` must be `spend`.
 - `approvals.amount_pence` must be above 0.
 - `approvals.state` must be one of `waiting`, `approved`, `declined` or `expired`.
+- `passkeys.sign_count` must be 0 or more.
+- `feedback.kind` must be `answer`, `job` or `screen`.
+- `feedback.about` must be absent or up to 120 characters.
+- `feedback.note` must be absent or up to 500 characters.
 
-All six tables are `STRICT`.
+Every table except `records_fts`, which is virtual, is `STRICT`.
 
 ## Where this is in the code
 

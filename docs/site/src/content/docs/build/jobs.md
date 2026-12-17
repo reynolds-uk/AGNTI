@@ -95,8 +95,8 @@ The money functions work in whole pence and refuse negative or non-whole amounts
 ## What is wired and what is planned
 
 - **Job store, approvals, start, manifest building, runner tick and money functions.** These are in the code with tests. The job store and approvals keep their rows in the record database.
-- **The helper link.** The dispatch client from the Record machine to the helper's door is code with tests, but it is switched on only by its settings. Until those settings are supplied, jobs do not cross to the Workshop.
-- **Real engines behind the helper (Planned).** The engines package exports no adapter yet, so a job sent through the helper has no real engine to run. Real engines come after Review.
+- **The helper link.** The runner and the dispatch client are code with tests. **The running server does not call them yet,** so no job leaves the record. **Planned.**
+- **Real engines behind the helper (Planned).** The engines package exports no adapter yet, so a job run through the runner would have no real engine to run. Real engines come after Review.
 - **Built-in checks (Planned).** The checks package is empty.
 
 ## Where this is in the code
