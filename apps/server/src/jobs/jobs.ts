@@ -1,5 +1,6 @@
 // Jobs in the record: one row per job, kept for good.
 import type { DatabaseSync } from "node:sqlite";
+import { StepStore } from "./steps.ts";
 
 export type Lane = "research" | "build";
 export type JobStatus =
@@ -99,7 +100,15 @@ export class JobStore {
 
   step(id: string, line: string): Job {
     this.require(id);
-    this.db.prepare("UPDATE jobs SET last_step = ? WHERE id = ?").run(line, id);
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.prepare("UPDATE jobs SET last_step = ? WHERE id = ?").run(line, id);
+      new StepStore(this.db, this.now).add(id, line);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
     return this.get(id)!;
   }
 

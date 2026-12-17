@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RecordStore } from "../src/index.ts";
 import { JobStore } from "../src/jobs/jobs.ts";
+import { StepStore } from "../src/jobs/steps.ts";
 
 function clock() {
   let t = Date.parse("2026-12-16T09:00:00Z");
@@ -15,11 +16,12 @@ function open() {
   const dir = mkdtempSync(join(tmpdir(), "agnti-jobs-"));
   const store = new RecordStore({ path: join(dir, "record.sqlite"), now: clock() });
   const jobs = new JobStore(store.db, clock());
+  const steps = new StepStore(store.db, clock());
   const done = () => {
     store.close();
     rmSync(dir, { recursive: true, force: true });
   };
-  return { store, jobs, done };
+  return { store, jobs, steps, done };
 }
 
 test("a job is created, started, stepped, spent on and finished", () => {
@@ -58,6 +60,25 @@ test("a job is created, started, stepped, spent on and finished", () => {
     assert.equal(finished.verdict, "Three suppliers found.");
     assert.ok(finished.endedAt);
     assert.deepEqual(jobs.get("j1"), finished);
+  } finally {
+    done();
+  }
+});
+
+test("three steps are all kept, in order", () => {
+  const { jobs, steps, done } = open();
+  try {
+    jobs.create({ id: "j1", title: "Kept steps", lane: "research", budgetPence: 100 });
+    jobs.start("j1");
+    jobs.step("j1", "Reading the first page");
+    jobs.step("j1", "Checking the second page");
+    jobs.step("j1", "Writing the shortlist");
+    const kept = steps.forJob("j1");
+    assert.deepEqual(
+      kept.map((s) => s.line),
+      ["Reading the first page", "Checking the second page", "Writing the shortlist"],
+    );
+    for (const s of kept) assert.equal(typeof s.at, "string");
   } finally {
     done();
   }
