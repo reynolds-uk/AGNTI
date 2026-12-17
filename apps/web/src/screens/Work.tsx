@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { Briefcase, CircleCheck, Hand, Plus } from "lucide-react";
 import { api } from "../api.ts";
-import { Button, Page, Empty, ErrorState, Segmented, SkeletonCard, useDesk, useShowSkeleton } from "../ui.tsx";
+import { Button, Card, Page, Empty, ErrorState, Segmented, SkeletonCard, StatusPill, useDesk, useShowSkeleton } from "../ui.tsx";
+import type { Status } from "../ui.tsx";
 import { ApprovalCard, JobCard } from "../work.tsx";
 import type { Approval, Job } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
@@ -14,7 +15,10 @@ import type { FlowState } from "../approve-flow.ts";
 import { approveWithPasskey } from "../passkey-api.ts";
 import { passkeysAvailable } from "../passkey.ts";
 import { JobDetailSheet } from "../job-detail.tsx";
-import { Toast } from "../overlays.tsx";
+import { jobDetail } from "../job-detail-model.ts";
+import { resultCard } from "../result-model.ts";
+import type { ResultJob } from "../result-model.ts";
+import { Sheet, Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import { counts, spentToday, visible } from "../work-model.ts";
 import type { Filter, JobRow } from "../work-model.ts";
@@ -47,6 +51,88 @@ function toJob(j: JobRow): Job {
     lastStep: j.lastStep ?? undefined,
     verdict: j.verdict ?? undefined,
   };
+}
+
+const BADGE_STATUS: Record<"Passed" | "Failed" | "Stopped" | "Needs you", Status> = {
+  Passed: "passed",
+  Failed: "failed",
+  Stopped: "stopped",
+  "Needs you": "needs-you",
+};
+
+function isFinished(status: JobRow["status"]): status is ResultJob["status"] {
+  return status === "passed" || status === "failed" || status === "stopped";
+}
+
+function toResult(j: JobRow, now: Date) {
+  if (!isFinished(j.status)) return null;
+  const reasons = j.verdict ? j.verdict.split("; ").filter((reason) => reason.length > 0) : [];
+  const card = resultCard({
+    title: j.title,
+    lane: j.lane,
+    status: j.status,
+    spentPence: j.spentPence,
+    budgetPence: j.budgetPence,
+    startedAt: j.startedAt,
+    endedAt: j.endedAt,
+    reasons,
+  }, now);
+  return { card, reasons };
+}
+
+function FinishedJobCard({ row, now, onOpen }: { row: JobRow; now: Date; onOpen: () => void }) {
+  const result = toResult(row, now);
+  if (!result) return null;
+  const { card } = result;
+  return (
+    <Card label={card.title}
+      className="relative transition-colors duration-fast ease-out has-[button:hover]:border-border-strong has-[button:active]:bg-surface-hover">
+      <StatusPill status={BADGE_STATUS[card.badge]} />
+      <button type="button" onClick={onOpen}
+        className="mt-2 block w-full line-clamp-2 text-left text-md font-medium text-text after:absolute after:inset-0 after:content-['']">
+        {card.title}
+      </button>
+      <ul className="mt-2 flex flex-col gap-1 text-sm text-text-secondary">
+        {card.lines.map((line, i) => <li key={i}>{line}</li>)}
+      </ul>
+    </Card>
+  );
+}
+
+function FinishedDetailSheet({ row, open, onClose, now }: {
+  row: JobRow | null;
+  open: boolean;
+  onClose: () => void;
+  now: Date;
+}) {
+  if (!row) return null;
+  const result = toResult(row, now);
+  if (!result) return null;
+  const detail = jobDetail(row, now);
+  const percent = Math.round(detail.spentShare * 100);
+  const { card, reasons } = result;
+  return (
+    <Sheet open={open} title={detail.title} onClose={onClose}>
+      <div className="flex flex-col gap-3 pt-2">
+        <span className="w-fit"><StatusPill status={BADGE_STATUS[card.badge]} /></span>
+        <ul className="flex flex-col gap-1 text-sm text-text-secondary">
+          {detail.lines.map((line, i) => <li key={i}>{line}</li>)}
+        </ul>
+        <div role="progressbar" aria-label="Share of budget spent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
+          className="h-1 w-full overflow-hidden rounded-pill bg-surface-selected">
+          <div className="h-full rounded-pill bg-accent" style={{ width: `${percent}%` }} />
+        </div>
+        {reasons.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <h3 className="text-sm font-medium text-text">Reasons</h3>
+            <ul className="flex flex-col gap-1 text-sm text-text-secondary">
+              {reasons.map((reason, i) => <li key={i}>{reason}</li>)}
+            </ul>
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
 }
 
 function toApproval(a: ServerApproval): Approval {
@@ -97,6 +183,9 @@ export function Work() {
   }, [hasLive]);
 
   const selected = selectedId === null ? null : jobs?.find((j) => j.id === selectedId) ?? null;
+  const selectedDone = selected !== null && isFinished(selected.status) ? selected : null;
+  const selectedOther = selectedDone === null ? selected : null;
+  const now = new Date();
 
   const stop = async () => {
     if (selectedId === null) return;
@@ -204,12 +293,19 @@ export function Work() {
         )}
         {!loadError && rows && rows.length > 0 && (
           <ul className="flex flex-col gap-3" aria-label="Jobs">
-            {rows.map((j) => <li key={j.id}><JobCard job={toJob(j)} onOpen={() => setSelectedId(j.id)} /></li>)}
+            {rows.map((j) => (
+              <li key={j.id}>
+                {filter === "finished"
+                  ? <FinishedJobCard row={j} now={now} onOpen={() => setSelectedId(j.id)} />
+                  : <JobCard job={toJob(j)} onOpen={() => setSelectedId(j.id)} />}
+              </li>
+            ))}
           </ul>
         )}
       </Page>
       <NewJobSheet open={newJobOpen} onClose={() => setNewJobOpen(false)} onStart={start} />
-      <JobDetailSheet job={selected} open={selected !== null} onClose={() => setSelectedId(null)} onStop={stop} now={new Date()} />
+      <JobDetailSheet job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} now={now} />
+      <FinishedDetailSheet row={selectedDone} open={selectedDone !== null} onClose={() => setSelectedId(null)} now={now} />
       <Toast toast={toast} onGone={() => setToast(null)} />
     </>
   );

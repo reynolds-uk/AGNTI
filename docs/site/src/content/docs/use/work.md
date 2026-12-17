@@ -102,6 +102,21 @@ While any job on the Work screen is running or stopping, the list reloads every
 10 seconds, but only while the page is visible. Otherwise it does not refresh
 on a timer.
 
+## Finished jobs
+
+The **Finished** filter lists jobs that passed, failed or stopped, newest ended
+first. Each job's card shows its badge (**Passed**, **Failed** or **Stopped**),
+its title and these lines: its lane, how long it took, what it cost of its
+budget, and the day it finished. When a job has no start or end time, the
+matching line is left out.
+
+Pressing a finished job's card opens its detail sheet. The sheet shows the job's
+state, its time and spend, a progress bar for its share of the budget, and its
+reasons. The reasons are the job's verdict split on `; `: a verdict of
+`Not approved` gives one reason, `Not approved`, and a verdict with several
+reasons joined by `; ` gives one reason for each part. A job with no verdict
+shows no reasons.
+
 ## Where this is in the code
 
 - `apps/server/src/http/server.ts`
@@ -112,6 +127,7 @@ on a timer.
 - `packages/shared/src/approval.ts`
 - `apps/web/src/screens/Work.tsx`
 - `apps/web/src/work.tsx`
+- `apps/web/src/result-model.ts`
 - `apps/web/src/approval-model.ts`
 - `apps/server/test/jobs-start-api.test.ts`
 - `apps/server/test/start-job.test.ts`
