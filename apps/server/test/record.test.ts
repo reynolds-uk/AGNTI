@@ -150,7 +150,7 @@ test("a file-backed record survives closing and reopening", () => {
   a.save({ kind: "decision", text: "Keep backups for 90 days.", origin: "said", sourceId: src });
   a.close();
   const b = new RecordStore({ path });
-  assert.equal(b.schemaVersion(), 6);
+  assert.equal(b.schemaVersion(), 7);
   assert.equal(b.search("backups")[0].item.source.title, "notes.md");
   b.close();
   rmSync(dir, { recursive: true, force: true });

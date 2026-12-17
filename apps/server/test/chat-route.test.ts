@@ -185,7 +185,7 @@ test("off when no model is named or the address is outside this machine, and oth
       assert.match(badEvents[0].message, /this machine/);
       const health = await fetch(`${s.url}/api/health`);
       assert.equal(health.status, 200);
-      assert.deepEqual(await health.json(), { ok: true, schema: 6 });
+      assert.deepEqual(await health.json(), { ok: true, schema: 7 });
       await s.close();
       s = undefined;
     } finally {

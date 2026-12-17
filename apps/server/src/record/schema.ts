@@ -153,7 +153,22 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'passkeys are never deleted: retire instead');
   END;
   `,
+  // 7: Feedback. "This was wrong" from the owner, kept in the record; a note is closed, never deleted.
+  `
+  CREATE TABLE feedback (
+    id          INTEGER PRIMARY KEY,
+    kind        TEXT NOT NULL CHECK (kind IN ('answer', 'job', 'screen')),
+    about       TEXT CHECK (about IS NULL OR length(about) BETWEEN 0 AND 120),
+    note        TEXT CHECK (note IS NULL OR length(note) BETWEEN 0 AND 500),
+    created_at  TEXT NOT NULL,
+    closed_at   TEXT
+  ) STRICT;
+
+  CREATE TRIGGER feedback_never_deleted BEFORE DELETE ON feedback BEGIN
+    SELECT RAISE(ABORT, 'feedback is never deleted: close it instead');
+  END;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback"] as const;
