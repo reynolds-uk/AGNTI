@@ -2,7 +2,7 @@
 // Answers from a model arrive in order A3.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { ArrowUp, ChevronDown, MessageSquare, RotateCw } from "lucide-react";
+import { ArrowUp, ChevronDown, CloudOff, MessageSquare, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
@@ -12,7 +12,7 @@ import { Answer } from "../answer.tsx";
 import type { AnswerSource } from "../answer.tsx";
 import { chatStore } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
-import { Empty, Page, Segmented, Tag, cx, useDesk } from "../ui.tsx";
+import { Empty, Page, Segmented, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 
@@ -152,10 +152,11 @@ export function Chat() {
     patchAnswer(key, { writing: false });
   };
 
+  const online = useOnline();
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     const words = text.trim();
-    if (!words) return;
+    if (!words || !online) return;
     const key = chatStore.nextKey();
     const chosen = kind;
     // Asked words stay in the conversation without being kept; the store keeps a placeholder kind.
@@ -238,6 +239,7 @@ export function Chat() {
       <div ref={end} className="h-6 shrink-0" />
 
       {/* B4: the composer. Sits above the tab bar on a phone, on the keyboard while typing, at the column's foot on desk. */}
+      {!online && <p className="mb-2 text-xs text-text-secondary">Offline. What you type stays here until you're back.</p>}
       <form onSubmit={submit} className="composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface p-3 transition-colors duration-fast focus-within:border-accent">
         <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder="Ask, or pick a kind to keep something"
           value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
@@ -275,7 +277,7 @@ export function Chat() {
               </div>
             )}
           </div>
-          <SendButton disabled={!text.trim()} label={kind ? "Keep" : "Ask"} />
+          <SendButton disabled={!text.trim()} offline={!online} label={kind ? "Keep" : "Ask"} />
         </div>
       </form>
       <Toast toast={toast} onGone={() => setToast(null)} above="composer" />
@@ -283,11 +285,15 @@ export function Chat() {
   );
 }
 
-function SendButton({ disabled, label }: { disabled: boolean; label: "Ask" | "Keep" }) {
+function SendButton({ disabled, offline, label }: { disabled: boolean; offline: boolean; label: "Ask" | "Keep" }) {
+  const name = offline ? "You're offline. Your words stay in the box" : label;
   return (
-    <button type="submit" aria-label={label} title={label} disabled={disabled} onMouseDown={(e) => e.preventDefault()}
-      className="btn relative flex size-9 shrink-0 items-center justify-center rounded-control bg-action text-action-text transition-colors duration-fast ease-out enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled disabled:cursor-not-allowed before:absolute before:-inset-1 before:content-['']">
-      <ArrowUp aria-hidden className="size-5" strokeWidth={2} />
+    <button type="submit" aria-label={name} title={name} disabled={disabled && !offline} aria-disabled={offline ? true : undefined}
+      onClick={offline ? (e) => e.preventDefault() : undefined} onMouseDown={(e) => e.preventDefault()}
+      className={cx("btn relative flex size-9 shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out before:absolute before:-inset-1 before:content-['']",
+        offline ? "cursor-not-allowed bg-surface-selected text-text-disabled"
+          : "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled disabled:cursor-not-allowed")}>
+      {offline ? <CloudOff aria-hidden className="size-5" strokeWidth={2} /> : <ArrowUp aria-hidden className="size-5" strokeWidth={2} />}
     </button>
   );
 }
