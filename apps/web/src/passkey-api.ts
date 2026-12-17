@@ -1,0 +1,130 @@
+// T14-06: the app's calls for Face ID (passkeys).
+// Each call asks the server for options, runs the browser's passkey prompt, then posts the result.
+
+import {
+  assertionJson,
+  createOptions,
+  getOptions,
+  registrationJson,
+} from "./passkey.ts";
+import { signedOut } from "./signed-out.ts";
+
+export type PasskeyDeps = {
+  fetchFn: typeof fetch;
+  credentials: {
+    create(options?: CredentialCreationOptions): Promise<Credential | null>;
+    get(options?: CredentialRequestOptions): Promise<Credential | null>;
+  };
+};
+
+async function post<T>(
+  fetchFn: typeof fetch,
+  url: string,
+  body: Record<string, unknown>,
+): Promise<T> {
+  const response = await fetchFn(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-AGNTI": "1" },
+    body: JSON.stringify(body),
+  });
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  if (!response.ok) {
+    if (response.status === 401) signedOut();
+    const words =
+      data !== null &&
+      typeof data === "object" &&
+      "error" in data &&
+      typeof (data as { error: unknown }).error === "string"
+        ? (data as { error: string }).error
+        : `request failed (${response.status})`;
+    throw new Error(words);
+  }
+  return data as T;
+}
+
+async function prompt<T>(run: () => Promise<T | null>): Promise<T> {
+  try {
+    const result = await run();
+    if (result === null) throw new Error("cancelled");
+    return result;
+  } catch (err) {
+    if (
+      err !== null &&
+      typeof err === "object" &&
+      (err as { name?: unknown }).name === "NotAllowedError"
+    ) {
+      throw new Error("cancelled");
+    }
+    if (err instanceof Error) throw err;
+    throw new Error(String(err));
+  }
+}
+
+export async function addPasskey(
+  name: string,
+  deps: PasskeyDeps = { fetchFn: fetch, credentials: navigator.credentials },
+): Promise<string> {
+  const options = await post<{
+    challenge: string;
+    rpId: string;
+    userId: string;
+    userName: string;
+  }>(deps.fetchFn, "/api/passkeys/options", {});
+  const credential = await prompt(() =>
+    deps.credentials.create(
+      createOptions({
+        challenge: options.challenge,
+        rpId: options.rpId,
+        userId: options.userId,
+        userName: options.userName,
+        rpName: "AGNTI",
+      }),
+    ),
+  );
+  const registration = registrationJson(credential as PublicKeyCredential);
+  const created = await post<{ credentialId: string }>(
+    deps.fetchFn,
+    "/api/passkeys",
+    {
+      name,
+      clientDataJSON: registration.clientDataJSON,
+      attestationObject: registration.attestationObject,
+    },
+  );
+  return created.credentialId;
+}
+
+export async function approveWithPasskey(
+  approvalId: string,
+  answer: "approve" | "decline",
+  deps: PasskeyDeps = { fetchFn: fetch, credentials: navigator.credentials },
+): Promise<void> {
+  const id = encodeURIComponent(approvalId);
+  const options = await post<{
+    challenge: string;
+    rpId: string;
+    credentialIds: string[];
+  }>(deps.fetchFn, `/api/approvals/${id}/passkey-options`, {});
+  const credential = await prompt(() =>
+    deps.credentials.get(
+      getOptions({
+        challenge: options.challenge,
+        rpId: options.rpId,
+        credentialIds: options.credentialIds,
+      }),
+    ),
+  );
+  const assertion = assertionJson(credential as PublicKeyCredential);
+  await post<unknown>(deps.fetchFn, `/api/approvals/${id}/passkey`, {
+    answer,
+    credentialId: assertion.id,
+    clientDataJSON: assertion.clientDataJSON,
+    authenticatorData: assertion.authenticatorData,
+    signature: assertion.signature,
+  });
+}
