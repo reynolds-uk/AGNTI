@@ -39,7 +39,7 @@ export function Toast({ toast, onGone, above }: { toast: ToastMessage | null; on
   const undo = async () => { await toast.onUndo?.(); setUndone(true); };
 
   return (
-    <div className={cx("toast-place pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-2 lg:px-0", above === "composer" && "over-composer")}>
+    <div className={cx("pointer-events-none z-[60] flex justify-center px-2 lg:px-0", above === "composer" ? "absolute inset-x-0 bottom-full mb-2" : "toast-place fixed inset-x-0")}>
       <div role={toast.error ? "alert" : "status"}
         onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
         onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}

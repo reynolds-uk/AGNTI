@@ -81,10 +81,8 @@
 
   /* B12: the toast sits above the tab bar (phone) or near the bottom (desk); its Undo window runs down. */
   .toast-place { bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 8px); }
-  .toast-place.over-composer { bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 120px); }
   html[data-typing] .toast-place { bottom: 8px; }
-  html[data-typing] .toast-place.over-composer { bottom: 120px; }
-  @media (min-width: 64rem) { .toast-place { bottom: 24px; left: var(--spacing-side-bar-rail); } .toast-place.over-composer { bottom: 136px; } }
+  @media (min-width: 64rem) { .toast-place { bottom: 24px; left: var(--spacing-side-bar-rail); } }
   @media (min-width: 80rem) { .toast-place { left: var(--spacing-side-bar); } }
   .toast { animation: rise var(--motion-base) var(--ease-out); }
   .toast-countdown { background: color-mix(in srgb, var(--action-text) 30%, transparent); animation-name: countdown; animation-timing-function: linear; animation-fill-mode: forwards; }

@@ -267,8 +267,8 @@ export function Chat() {
       <div ref={end} className="h-6 shrink-0" />
 
       {/* B4: the composer. Sits above the tab bar on a phone, on the keyboard while typing, at the column's foot on desk. */}
-      {!online && <p className="mb-2 text-xs text-text-secondary">Offline. What you type stays here until you're back.</p>}
       <form onSubmit={submit} className="composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface p-3 transition-colors duration-fast focus-within:border-accent">
+        {!online && <p className="mb-2 text-xs text-text-secondary">Offline. What you type stays here until you're back.</p>}
         <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder="Ask, or pick a kind to keep something"
           value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
           className="block max-h-36 w-full resize-none bg-transparent text-md text-text placeholder:text-text-tertiary focus:outline-none" />
@@ -309,8 +309,8 @@ export function Chat() {
           </div>
           <SendButton disabled={!text.trim()} offline={!online} label={kind ? "Keep" : "Ask"} />
         </div>
+        <Toast toast={toast} onGone={() => setToast(null)} above="composer" />
       </form>
-      <Toast toast={toast} onGone={() => setToast(null)} above="composer" />
     </Page>
   );
 }
