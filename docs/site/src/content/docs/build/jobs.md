@@ -92,6 +92,24 @@ The money functions work in whole pence and refuse negative or non-whole amounts
 - `canReserve(ceiling, reserved, spent, ask)` says `{ ok: true }` when the ask fits in what is left, or `{ ok: false, short }` with how many pence the ask is short. What is left is never below 0.
 - `settle(reserved, held, actual)` releases the held amount from reserved, adds the actual spend, and reports whether the actual was more than was held. The returned reserved and spend figures never go below 0.
 
+## Worker profiles
+
+A worker profile is one JSON file per worker. Each profile has these fields:
+
+- `profileVersion`: must be `1`.
+- `id`: 3 to 40 lower-case letters, digits and dashes. It must be unique in the folder.
+- `role`: 1 to 40 characters on one line.
+- `lane`: `research` or `build`.
+- `adapter`: 1 to 40 lower-case letters, digits and dashes.
+- `model`: a model name, or `null` to use the model chosen by rule.
+- `budgetPence`: a whole number from 0 to 5000.
+- `timeLimitSeconds`: a whole number from 60 to 7200.
+- `mayAskFor`: a list of distinct requests from `more-time`, `more-budget` and `a-decision`.
+
+`loadProfiles` reads only `*.json` files directly in a folder, never sub-folders. Symbolic links and anything that is not a regular file are skipped with an error, as is any file over 64 KB. A file that is not valid JSON or fails the profile checks is skipped with an error line of the form `<file name>: <reason>`. If two profiles share an `id`, the second is left out with an error. Profiles are returned sorted by `id`. A missing folder returns no profiles and the error `the profiles folder cannot be read`.
+
+The loader is code with tests. **The running server does not load profiles yet; loading them into the server is Planned.**
+
 ## What is wired and what is planned
 
 - **Job store, approvals, start, manifest building, runner tick and money functions.** These are in the code with tests. The job store and approvals keep their rows in the record database.
@@ -108,5 +126,7 @@ The money functions work in whole pence and refuse negative or non-whole amounts
 - `apps/server/src/jobs/manifest-for.ts`
 - `apps/server/src/jobs/money.ts`
 - `apps/server/src/jobs/dispatch.ts`
+- `apps/server/src/jobs/profiles.ts`
 - `packages/shared/src/approval.ts`
 - `packages/shared/src/manifest.ts`
+- `packages/shared/src/worker-profile.ts`
