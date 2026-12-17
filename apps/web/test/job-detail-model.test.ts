@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { jobDetail } from "../src/job-detail-model.ts";
-import type { JobDetailInput } from "../src/job-detail-model.ts";
+import type { JobApproval, JobDetailInput } from "../src/job-detail-model.ts";
 
 const now = new Date(2026, 11, 16, 12, 0, 0);
 const startedAt = new Date(now.getTime() - 4 * 60_000 - 12_000).toISOString();
@@ -15,6 +15,22 @@ function job(overrides: Partial<JobDetailInput> = {}): JobDetailInput {
     budgetPence: 1000,
     startedAt: null,
     endedAt: null,
+    ...overrides,
+  };
+}
+
+function approval(overrides: Partial<JobApproval> = {}): JobApproval {
+  return {
+    id: "a1",
+    jobId: "j1",
+    kind: "spend",
+    amountPence: 200,
+    reason: "Buy samples",
+    state: "waiting",
+    createdAt: new Date(2026, 11, 16, 6, 31, 0).toISOString(),
+    expiresAt: new Date(2026, 11, 16, 7, 31, 0).toISOString(),
+    answeredAt: null,
+    answeredHow: null,
     ...overrides,
   };
 }
@@ -93,4 +109,81 @@ test("spent share is 0 at nothing spent and half at halfway", () => {
 test("spent share stays 1 over budget and is 0 with no budget", () => {
   assert.equal(jobDetail(job({ spentPence: 1500, budgetPence: 1000 }), now).spentShare, 1);
   assert.equal(jobDetail(job({ spentPence: 500, budgetPence: 0 }), now).spentShare, 0);
+});
+
+test("no approvals gives no approval lines", () => {
+  assert.deepEqual(jobDetail(job(), now).approvalLines, []);
+  assert.deepEqual(jobDetail(job({ approvals: [] }), now).approvalLines, []);
+});
+
+test("a waiting approval names the amount, the ask and the deadline", () => {
+  const d = jobDetail(job({ approvals: [approval()] }), now);
+  assert.deepEqual(d.approvalLines, ["£2.00 asked at 06:31 · waiting until 07:31"]);
+});
+
+test("an approved approval with Face ID names it", () => {
+  const d = jobDetail(
+    job({
+      approvals: [
+        approval({
+          state: "approved",
+          answeredAt: new Date(2026, 11, 16, 6, 33, 0).toISOString(),
+          answeredHow: "passkey",
+        }),
+      ],
+    }),
+    now,
+  );
+  assert.deepEqual(d.approvalLines, ["£2.00 approved with Face ID at 06:33"]);
+});
+
+test("an approved approval without a passkey has nothing extra", () => {
+  const d = jobDetail(
+    job({
+      approvals: [
+        approval({
+          state: "approved",
+          answeredAt: new Date(2026, 11, 16, 6, 33, 0).toISOString(),
+          answeredHow: "session",
+        }),
+      ],
+    }),
+    now,
+  );
+  assert.deepEqual(d.approvalLines, ["£2.00 approved at 06:33"]);
+});
+
+test("a declined approval names its time", () => {
+  const d = jobDetail(
+    job({
+      approvals: [
+        approval({
+          state: "declined",
+          answeredAt: new Date(2026, 11, 16, 6, 34, 0).toISOString(),
+          answeredHow: "passkey",
+        }),
+      ],
+    }),
+    now,
+  );
+  assert.deepEqual(d.approvalLines, ["£2.00 declined at 06:34"]);
+});
+
+test("an expired approval names its deadline", () => {
+  const d = jobDetail(job({ approvals: [approval({ state: "expired" })] }), now);
+  assert.deepEqual(d.approvalLines, ["£2.00 ran out of time at 07:31"]);
+});
+
+test("approval lines run oldest first", () => {
+  const later = approval({
+    id: "a2",
+    createdAt: new Date(2026, 11, 16, 8, 0, 0).toISOString(),
+    expiresAt: new Date(2026, 11, 16, 9, 0, 0).toISOString(),
+  });
+  const earlier = approval();
+  const d = jobDetail(job({ approvals: [later, earlier] }), now);
+  assert.deepEqual(d.approvalLines, [
+    "£2.00 asked at 06:31 · waiting until 07:31",
+    "£2.00 asked at 08:00 · waiting until 09:00",
+  ]);
 });
