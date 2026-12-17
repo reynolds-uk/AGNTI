@@ -252,6 +252,18 @@ export class Dispatch {
     if (status < 200 || status >= 300) throw this.statusError(status, text);
   }
 
+  async redirect(jobId: string, text: string): Promise<void> {
+    const { status, text: reply } = await this.request(
+      "POST",
+      `/v1/jobs/${encodeURIComponent(jobId)}/redirect`,
+      { text },
+    );
+    if (status === 501) {
+      throw this.fail("rejected", this.rejectedMessage(501, reply));
+    }
+    if (status < 200 || status >= 300) throw this.statusError(status, reply);
+  }
+
   async result(jobId: string): Promise<DispatchResult | null> {
     const { status, text } = await this.request(
       "GET",
