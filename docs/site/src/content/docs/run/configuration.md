@@ -29,15 +29,16 @@ Chat is built and on when `AGNTI_MODEL` is set. The server reads the chat settin
 | `AGNTI_MODEL_MAX_TOKENS` | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
 | `AGNTI_CONTEXT_WORDS` | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
 
-For the number settings, a missing or empty value falls back to the default. A value that is not a whole number in the given range stops the server at start with a plain message naming the setting and its limits.
+For the number settings, a missing or empty value falls back to the default. For the server's own number settings, a value out of range stops the server at start with a plain message. For the chat settings, a wrong value does not stop the server: Chat stays off and the Chat screen shows why.
 
 ## When a setting is wrong
 
-The server refuses to start and prints one plain message:
+For these, the server refuses to start and prints one plain message:
 
 - Missing `AGNTI_DATA_DIR`: the server prints a message asking for a folder outside every repository and exits with status 1.
 - An `AGNTI_ORIGINS` entry that is not a URL, or not exactly an `https://` origin: the server shows the bad entry and stops.
-- A bad `AGNTI_MODEL_URL` or a number setting out of range: the server names the setting, the limit and the value it received, then stops.
+
+A bad `AGNTI_MODEL_URL`, or a chat number out of range, does not stop the server. The server keeps running, Chat stays off, and the Chat screen names the setting, its limit and the value it received. See [Using Chat](/use/chat/).
 
 ## What is on today
 
