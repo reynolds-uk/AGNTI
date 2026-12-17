@@ -21,8 +21,12 @@ The server starts a job with `POST /api/jobs`. A good request gets back `201`
 with the job and, when the job has a budget, its approval id. A bad request gets
 `400` with the reason it was refused.
 
-Today the route starts jobs, and the Work screen lists the jobs in the record.
-Starting a job from the Work screen is **Planned**.
+The Work screen has a **New job** button. It opens the New job sheet, where
+you give the job's title, what to do, its kind of work and the most it may
+spend. **Start job** sends `POST /api/jobs`, closes the sheet and reloads the
+screen. When the job has no budget, the screen switches to **Running** and a
+toast says `Started`. When the job has a budget above 0, it switches to
+**Needs you** and a toast says `Waiting for your yes`.
 
 ## A job with a budget waits for your yes
 
@@ -55,8 +59,13 @@ Answer an approval once with `POST /api/approvals/:id` and a JSON body of
 If the approval id is unknown the answer gets `404`. If it was already answered
 the answer gets `409` with `this was already answered`.
 
-Answering approvals from the Work screen is **Planned**. Today the server route
-answers them and the job's new status shows on the screen.
+On the Work screen, the **Needs you** tab lists the waiting approvals above
+the jobs. Each approval card asks whether to spend up to the amount on the job,
+shows the reason, and has **Approve** and **Refuse** buttons. **Approve** sends
+the answer `approve` and **Refuse** sends `decline`. While an answer is being
+sent the buttons show it is busy; once it is accepted the screen reloads the
+jobs and the approvals. If the answer fails, a toast shows the error's words.
+The **Needs you** count in the filter's label includes the waiting approvals.
 
 ## Where this is in the code
 

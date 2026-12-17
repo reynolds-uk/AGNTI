@@ -1,10 +1,16 @@
 // Jobs handed to agents (DS1 B18, B20): the record's real jobs, split by what they need.
 import { useEffect, useState } from "react";
-import { Briefcase, CircleCheck, Hand } from "lucide-react";
+import { Briefcase, CircleCheck, Hand, Plus } from "lucide-react";
 import { api } from "../api.ts";
-import { Page, Empty, ErrorState, Segmented, SkeletonCard, useDesk, useShowSkeleton } from "../ui.tsx";
-import { JobCard } from "../work.tsx";
-import type { Job } from "../work.tsx";
+import { Button, Page, Empty, ErrorState, Segmented, SkeletonCard, useDesk, useShowSkeleton } from "../ui.tsx";
+import { ApprovalCard, JobCard } from "../work.tsx";
+import type { Approval, Job } from "../work.tsx";
+import { NewJobSheet } from "../new-job.tsx";
+import type { NewJobBody } from "../new-job-model.ts";
+import { answerApproval, listApprovals, startJob } from "../work-api.ts";
+import type { Approval as ServerApproval, ApprovalAnswer } from "../work-api.ts";
+import { Toast } from "../overlays.tsx";
+import type { ToastMessage } from "../overlays.tsx";
 import { counts, spentToday, visible } from "../work-model.ts";
 import type { Filter, JobRow } from "../work-model.ts";
 import { money } from "../dates.ts";
@@ -38,24 +44,70 @@ function toJob(j: JobRow): Job {
   };
 }
 
+function toApproval(a: ServerApproval): Approval {
+  const asked = new Date(a.createdAt);
+  return {
+    id: a.id,
+    job: a.jobTitle,
+    askedAt: Number.isNaN(asked.getTime()) ? new Date(0) : asked,
+    question: `Spend up to ${money(a.amountPence)} on ${a.jobTitle}?`,
+    why: a.reason,
+    spent: 0,
+    asks: a.amountPence,
+    limit: a.amountPence,
+  };
+}
+
 export function Work() {
   const [filter, setFilter] = useState<Filter>("running");
   const [jobs, setJobs] = useState<JobRow[] | null>(null);
+  const [approvals, setApprovals] = useState<ServerApproval[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [newJobOpen, setNewJobOpen] = useState(false);
+  const [answering, setAnswering] = useState<{ id: string; answer: ApprovalAnswer } | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const loading = jobs === null && !loadError;
   const skeleton = useShowSkeleton(loading);
   const desk = useDesk();
 
   const load = () => {
     setLoadError(null);
-    return Promise.all([api.jobs("running"), api.jobs("needs-you"), api.jobs("finished")])
-      .then(([running, needsYou, finished]) => setJobs([...running.jobs, ...needsYou.jobs, ...finished.jobs]))
+    return Promise.all([api.jobs("running"), api.jobs("needs-you"), api.jobs("finished"), listApprovals()])
+      .then(([running, needsYou, finished, waiting]) => {
+        setJobs([...running.jobs, ...needsYou.jobs, ...finished.jobs]);
+        setApprovals(waiting);
+      })
       .catch((e) => setLoadError((e as Error).message));
   };
   useEffect(() => { void load(); }, []);
 
+  const start = async (body: NewJobBody) => {
+    const started = await startJob(body);
+    const waitingForYes = Boolean(started.approvalId);
+    setNewJobOpen(false);
+    setFilter(waitingForYes ? "needs-you" : "running");
+    await load();
+    setToast({ id: Date.now(), text: waitingForYes ? "Waiting for your yes" : "Started" });
+  };
+
+  const answer = async (id: string, value: ApprovalAnswer) => {
+    setAnswering({ id, answer: value });
+    try {
+      await answerApproval(id, value);
+      await load();
+    } catch (err) {
+      const text = err instanceof Error && err.message ? err.message : "Couldn't answer the approval.";
+      setToast({ id: Date.now(), text, error: true });
+    } finally {
+      setAnswering(null);
+    }
+  };
+
   const rows = jobs === null ? null : visible(jobs, filter);
-  const total = jobs === null ? null : counts(jobs);
+  const waiting = approvals ?? [];
+  const needsYou = filter === "needs-you" ? waiting : [];
+  const base = jobs === null ? null : counts(jobs);
+  const total = base === null ? null : { ...base, "needs-you": base["needs-you"] + waiting.length };
   const options = FILTERS.map((f) => ({
     value: f.value,
     label: total === null ? f.label : `${f.label} ${total[f.value]}`,
@@ -63,28 +115,51 @@ export function Work() {
   const e = EMPTY[filter];
 
   return (
-    <Page title="Work">
-      <div className="mb-4 lg:max-w-form">
-        <Segmented label="Show" value={filter} onChange={setFilter} options={options} />
-        {desk && total !== null && (
-          <p className="text-sm mt-2 text-text-secondary">
-            Spent today <span className="font-mono tabular text-text">{money(spentToday(jobs ?? [], new Date()))}</span>
-          </p>
-        )}
-      </div>
-      {skeleton && (
-        <div aria-busy="true" className="flex flex-col gap-3">
-          <span className="sr-only">Loading jobs</span>
-          {Array.from({ length: 3 }, (_, i) => <SkeletonCard key={i} />)}
+    <>
+      <Page title="Work">
+        <div className="mb-4 flex flex-col gap-3 lg:max-w-form">
+          <div>
+            <Button icon={Plus} onClick={() => setNewJobOpen(true)}>New job</Button>
+          </div>
+          <Segmented label="Show" value={filter} onChange={setFilter} options={options} />
+          {desk && total !== null && (
+            <p className="text-sm mt-2 text-text-secondary">
+              Spent today <span className="font-mono tabular text-text">{money(spentToday(jobs ?? [], new Date()))}</span>
+            </p>
+          )}
         </div>
-      )}
-      {loadError && <ErrorState title="Couldn't load jobs" reason={loadError} onRetry={() => void load()} />}
-      {!loadError && rows?.length === 0 && <Empty icon={e.icon} title={e.title}>{e.body}</Empty>}
-      {!loadError && rows && rows.length > 0 && (
-        <ul className="flex flex-col gap-3" aria-label="Jobs">
-          {rows.map((j) => <li key={j.id}><JobCard job={toJob(j)} /></li>)}
-        </ul>
-      )}
-    </Page>
+        {skeleton && (
+          <div aria-busy="true" className="flex flex-col gap-3">
+            <span className="sr-only">Loading jobs</span>
+            {Array.from({ length: 3 }, (_, i) => <SkeletonCard key={i} />)}
+          </div>
+        )}
+        {loadError && <ErrorState title="Couldn't load jobs" reason={loadError} onRetry={() => void load()} />}
+        {!loadError && rows?.length === 0 && needsYou.length === 0 && <Empty icon={e.icon} title={e.title}>{e.body}</Empty>}
+        {!loadError && needsYou.length > 0 && (
+          <ul className="mb-6 flex flex-col gap-3" aria-label="Waiting for your yes">
+            {needsYou.map((a) => {
+              const busy = answering?.id === a.id
+                ? (answering.answer === "approve" ? "approve" : "refuse")
+                : undefined;
+              return (
+                <li key={a.id}>
+                  <ApprovalCard a={toApproval(a)} busy={busy}
+                    onApprove={() => void answer(a.id, "approve")}
+                    onRefuse={() => void answer(a.id, "decline")} />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {!loadError && rows && rows.length > 0 && (
+          <ul className="flex flex-col gap-3" aria-label="Jobs">
+            {rows.map((j) => <li key={j.id}><JobCard job={toJob(j)} /></li>)}
+          </ul>
+        )}
+      </Page>
+      <NewJobSheet open={newJobOpen} onClose={() => setNewJobOpen(false)} onStart={start} />
+      <Toast toast={toast} onGone={() => setToast(null)} />
+    </>
   );
 }
