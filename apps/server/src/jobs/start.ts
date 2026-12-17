@@ -1,8 +1,10 @@
 // Starting a job from a request: make the row, and ask for a yes when it may spend money.
+import type { DatabaseSync } from "node:sqlite";
 import { ApprovalStore } from "./approvals.ts";
 import { newJobId } from "./ids.ts";
 import { JobStore } from "./jobs.ts";
 import type { Job } from "./jobs.ts";
+import { available, canReserve, monthKey } from "./money.ts";
 
 export interface StartInput {
   title: string;
@@ -46,12 +48,69 @@ export function checkStart(x: unknown): { ok: true; input: StartInput } | { ok: 
   return { ok: true, input: { title, lane, ask, budgetPence } };
 }
 
+function reservedThisMonth(db: DatabaseSync, month: string): number {
+  const rows = db
+    .prepare("SELECT created_at, budget_pence, status, verdict FROM jobs")
+    .all() as Record<string, unknown>[];
+  let reserved = 0;
+  for (const row of rows) {
+    const created = new Date(String(row.created_at));
+    if (Number.isNaN(created.getTime())) continue;
+    if (monthKey(created) !== month) continue;
+    const status = String(row.status);
+    const verdict = row.verdict == null ? null : String(row.verdict);
+    if (status === "stopped" && (verdict === "Not approved" || verdict === "Not approved in time")) {
+      continue;
+    }
+    reserved += Number(row.budget_pence);
+  }
+  return reserved;
+}
+
 export function startJob(
   jobs: JobStore,
   approvals: ApprovalStore,
   input: StartInput,
   now: Date,
+  ceilingPence?: number,
+  db?: DatabaseSync,
+): { job: Job; approvalId: string | null };
+export function startJob(
+  jobs: JobStore,
+  approvals: ApprovalStore,
+  input: StartInput,
+  now: Date,
+  db?: DatabaseSync,
+  ceilingPence?: number,
+): { job: Job; approvalId: string | null };
+export function startJob(
+  jobs: JobStore,
+  approvals: ApprovalStore,
+  input: StartInput,
+  now: Date,
+  first?: number | DatabaseSync,
+  second?: number | DatabaseSync,
 ): { job: Job; approvalId: string | null } {
+  const ceilingPence = typeof first === "number" ? first : typeof second === "number" ? second : undefined;
+  const db =
+    typeof first === "object" && first !== null
+      ? (first as DatabaseSync)
+      : typeof second === "object" && second !== null
+        ? (second as DatabaseSync)
+        : undefined;
+
+  if (ceilingPence !== undefined) {
+    if (!db) throw new Error("the database is needed to check the monthly limit");
+    const reserved = reservedThisMonth(db, monthKey(now));
+    const check = canReserve(ceilingPence, reserved, 0, input.budgetPence);
+    if (!check.ok) {
+      const left = available(ceilingPence, reserved, 0);
+      throw new Error(
+        `This would pass the monthly limit of £${(ceilingPence / 100).toFixed(2)}; £${(left / 100).toFixed(2)} is left.`,
+      );
+    }
+  }
+
   const id = newJobId(now);
   let job = jobs.create({
     id,

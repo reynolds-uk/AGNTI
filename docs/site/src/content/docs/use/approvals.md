@@ -38,9 +38,11 @@ Once you approve or decline a request, the answer is final. Answering it again i
 
 ## Monthly ceiling
 
-The code for a monthly spending ceiling exists and is tested, but it is not connected to the running server yet. **Planned.**
+The monthly limit is checked when a job starts. Starting a job adds up the budgets of this month's jobs, not counting jobs stopped with **Not approved** or **Not approved in time** and not counting jobs from earlier months. If the new job's budget would take the month past the limit, the job is refused and not created; the message says how much is left, for example `This would pass the monthly limit of £50.00; £1.00 is left.`
 
-In that code a month is keyed by year and month in UTC. The amount available is the ceiling minus what is reserved and what is spent, never below zero. A request can reserve only if it fits in what is left; otherwise the code reports how much short it is. When a hold is settled, the reserved amount is released and the actual spend is added, with a flag when the actual spend was more than the hold. Amounts are whole pence and cannot be negative.
+The server setting for the monthly limit is **Planned**; until the server wiring adds it, the check is off.
+
+A month is keyed by year and month in UTC. The amount available is the ceiling minus what is reserved and what is spent, never below zero. A request can reserve only if it fits in what is left; otherwise the code reports how much short it is. When a hold is settled, the reserved amount is released and the actual spend is added, with a flag when the actual spend was more than the hold. Amounts are whole pence and cannot be negative.
 
 ## Face ID for approvals
 
