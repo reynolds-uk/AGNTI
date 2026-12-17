@@ -1,0 +1,88 @@
+// What needs attention today, read from the record with plain SELECTs.
+import type { DatabaseSync } from "node:sqlite";
+
+type Row = Record<string, unknown>;
+
+export function attention(
+  db: DatabaseSync,
+  nowIso: string,
+): {
+  approvals: { id: string; jobTitle: string; amountPence: number; expiresAt: string }[];
+  needsYou: { id: string; title: string }[];
+  failed: { id: string; title: string; endedAt: string }[];
+  running: { id: string; title: string }[];
+  commitments: { id: number; text: string }[];
+} {
+  const approvalRows = db
+    .prepare(`
+      SELECT a.id AS id, j.title AS job_title, a.amount_pence AS amount_pence, a.expires_at AS expires_at
+      FROM approvals a
+      JOIN jobs j ON j.id = a.job_id
+      WHERE a.state = 'waiting' AND a.expires_at > ?
+      ORDER BY a.expires_at ASC, a.rowid ASC
+    `)
+    .all(nowIso) as Row[];
+
+  const needsYouRows = db
+    .prepare(`
+      SELECT id, title FROM jobs
+      WHERE status = 'needs-you'
+      ORDER BY created_at DESC, rowid DESC
+    `)
+    .all() as Row[];
+
+  const cutoff = new Date(Date.parse(nowIso) - 24 * 60 * 60 * 1000).toISOString();
+  const failedRows = db
+    .prepare(`
+      SELECT id, title, ended_at FROM jobs
+      WHERE status = 'failed' AND ended_at IS NOT NULL AND ended_at >= ?
+      ORDER BY ended_at DESC, rowid DESC
+    `)
+    .all(cutoff) as Row[];
+
+  const runningRows = db
+    .prepare(`
+      SELECT id, title FROM jobs
+      WHERE status IN ('queued', 'running')
+      ORDER BY created_at DESC, rowid DESC
+    `)
+    .all() as Row[];
+
+  const commitmentRows = db
+    .prepare(`
+      SELECT id, text FROM records
+      WHERE kind = 'commitment'
+        AND superseded_by IS NULL
+        AND retracted_at IS NULL
+        AND confidential = 0
+      ORDER BY imported_at DESC, id DESC
+      LIMIT 10
+    `)
+    .all() as Row[];
+
+  return {
+    approvals: approvalRows.map((r) => ({
+      id: String(r.id),
+      jobTitle: String(r.job_title),
+      amountPence: Number(r.amount_pence),
+      expiresAt: String(r.expires_at),
+    })),
+    needsYou: needsYouRows.map((r) => ({
+      id: String(r.id),
+      title: String(r.title),
+    })),
+    failed: failedRows.map((r) => ({
+      id: String(r.id),
+      title: String(r.title),
+      endedAt: String(r.ended_at),
+    })),
+    running: runningRows.map((r) => ({
+      id: String(r.id),
+      title: String(r.title),
+    })),
+    commitments: commitmentRows.map((r) => ({
+      id: Number(r.id),
+      text: String(r.text),
+    })),
+  };
+}
