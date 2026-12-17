@@ -82,6 +82,50 @@ test('finished jobs in the last 24 hours appear and older jobs are left out', ()
   ]);
 });
 
+test('scheduled runs form Ran by schedule after finished jobs and leave the headline alone', () => {
+  const brief = morningBrief({
+    now: '2026-01-15T09:00:00Z',
+    approvals: [],
+    jobs: [
+      {
+        title: 'Build',
+        status: 'passed',
+        endedAt: '2026-01-14T12:00:00Z',
+        verdict: null,
+      },
+    ],
+    commitments: [],
+    scheduled: [
+      { title: 'Morning research', status: 'succeeded' },
+      { title: 'Invoice sweep', status: 'failed' },
+      { title: 'Night check', status: 'running' },
+    ],
+  });
+  assert.equal(brief.headline, 'Nothing needs you this morning.');
+  assert.deepEqual(brief.sections, [
+    { title: 'Finished since yesterday', lines: ['Build: passed'] },
+    {
+      title: 'Ran by schedule',
+      lines: [
+        'Morning research: passed',
+        'Invoice sweep: failed',
+        'Night check: running',
+      ],
+    },
+  ]);
+});
+
+test('no Ran by schedule section when there are no scheduled runs', () => {
+  const brief = morningBrief({
+    now: '2026-01-15T09:00:00Z',
+    approvals: [],
+    jobs: [],
+    commitments: [],
+    scheduled: [],
+  });
+  assert.deepEqual(brief.sections, []);
+});
+
 test('commitments are split between Due today and Overdue in Europe/London', () => {
   const brief = morningBrief({
     now: '2026-01-15T09:00:00Z',

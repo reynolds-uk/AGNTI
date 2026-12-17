@@ -18,6 +18,15 @@ export function briefFromRecord(db: DatabaseSync, now: Date): Brief {
       ORDER BY ended_at DESC, rowid DESC
     `)
     .all(cutoff, nowIso) as Row[];
+  const scheduledRows = db
+    .prepare(`
+      SELECT schedules.title AS title, jobs.status AS status
+      FROM schedules
+      JOIN jobs ON jobs.id = schedules.last_job_id
+      WHERE jobs.created_at >= ? AND jobs.created_at <= ?
+      ORDER BY jobs.created_at ASC, schedules.id ASC
+    `)
+    .all(cutoff, nowIso) as Row[];
 
   return morningBrief({
     now: nowIso,
@@ -31,6 +40,10 @@ export function briefFromRecord(db: DatabaseSync, now: Date): Brief {
     commitments: current.commitments.map((commitment) => ({
       text: commitment.text,
       due: dueDate(commitment.text, now),
+    })),
+    scheduled: scheduledRows.map((row) => ({
+      title: String(row.title),
+      status: String(row.status),
     })),
   });
 }

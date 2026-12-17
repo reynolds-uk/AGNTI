@@ -3,6 +3,7 @@ export interface BriefInput {
   approvals: { jobTitle: string; amountPence: number; expiresAt: string }[];
   jobs: { title: string; status: string; endedAt: string | null; verdict: string | null }[];
   commitments: { text: string; due: string | null }[];
+  scheduled?: { title: string; status: string }[];
 }
 
 export interface Brief {
@@ -66,6 +67,18 @@ function formatPence(pence: number): string {
   return `${sign}£${pounds}.${String(remainder).padStart(2, '0')}`;
 }
 
+function statusWords(status: string): string {
+  const value = (status ?? '').trim();
+  const lower = value.toLowerCase();
+  if (lower === 'passed' || lower === 'pass' || lower === 'succeeded' || lower === 'success') {
+    return 'passed';
+  }
+  if (lower === 'failed' || lower === 'fail' || lower === 'failure') {
+    return 'failed';
+  }
+  return value;
+}
+
 function jobLine(job: BriefInput['jobs'][number]): string {
   const status = (job.status ?? '').trim().toLowerCase();
   const verdict = (job.verdict ?? '').trim();
@@ -123,6 +136,14 @@ export function morningBrief(i: BriefInput): Brief {
   }
   if (finishedLines.length > 0) {
     sections.push({ title: 'Finished since yesterday', lines: finishedLines });
+  }
+
+  const scheduled = i.scheduled ?? [];
+  if (scheduled.length > 0) {
+    sections.push({
+      title: 'Ran by schedule',
+      lines: scheduled.map((run) => `${run.title}: ${statusWords(run.status)}`),
+    });
   }
 
   const today = londonDate(nowMs);
