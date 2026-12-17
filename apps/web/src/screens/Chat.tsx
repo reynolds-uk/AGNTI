@@ -46,6 +46,8 @@ export function Chat() {
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const kindMenu = useRef<HTMLDivElement>(null);
+  const kindTrigger = useRef<HTMLButtonElement>(null);
+  const kindItems = useRef<(HTMLButtonElement | null)[]>([]);
   const desk = useDesk();
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [said.length]);
@@ -88,6 +90,32 @@ export function Chat() {
       document.removeEventListener("keydown", esc);
     };
   }, [kindMenuOpen]);
+  // When the kind menu opens, focus the checked item.
+  useEffect(() => {
+    if (!kindMenuOpen) return;
+    const checked = kind === null ? 0 : KINDS.findIndex((o) => o.value === kind) + 1;
+    kindItems.current[checked]?.focus();
+  }, [kindMenuOpen]);
+
+  const kindMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const items = kindItems.current;
+    const count = KINDS.length + 1;
+    const current = items.findIndex((el) => el === document.activeElement);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setKindMenuOpen(false);
+      kindTrigger.current?.focus();
+      return;
+    }
+    let next: number;
+    if (e.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % count;
+    else if (e.key === "ArrowUp") next = current < 0 ? count - 1 : (current - 1 + count) % count;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = count - 1;
+    else return;
+    e.preventDefault();
+    items[next]?.focus();
+  };
 
   const patch = (key: number, p: Partial<Said>) => chatStore.set((snap) => ({
     ...snap,
@@ -249,25 +277,27 @@ export function Chat() {
             <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={KINDS} />
           </div>
           <div ref={kindMenu} className="kind-compact relative">
-            <button type="button" aria-label={`Kind: ${kindName}`} aria-haspopup="menu" aria-expanded={kindMenuOpen}
+            <button ref={kindTrigger} type="button" aria-label={`Kind: ${kindName}`} aria-haspopup="menu" aria-expanded={kindMenuOpen}
               onClick={() => setKindMenuOpen((open) => !open)} onMouseDown={(e) => e.preventDefault()}
               className="btn inline-flex h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-xs font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2">
               {kindName}
               <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
             </button>
             {kindMenuOpen && (
-              <div role="menu" aria-label="Kind"
+              <div role="menu" aria-label="Kind" onKeyDown={kindMenuKeyDown}
                 className="absolute bottom-full left-0 z-30 mb-2 flex min-w-full flex-col gap-1 rounded-card bg-surface-raised p-1 shadow-menu">
-                <button type="button" role="menuitemradio" aria-checked={kind === null}
-                  onClick={() => { setKind(null); setKindMenuOpen(false); }}
+                <button type="button" role="menuitemradio" aria-checked={kind === null} tabIndex={-1}
+                  ref={(el) => { kindItems.current[0] = el; }}
+                  onClick={() => { setKind(null); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
                   onMouseDown={(e) => e.preventDefault()}
                   className={cx("flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left text-sm transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
                     kind === null ? "bg-surface-selected text-text" : "text-text-secondary")}>
                   No kind (ask)
                 </button>
-                {KINDS.map((o) => (
-                  <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === kind}
-                    onClick={() => { setKind(o.value); setKindMenuOpen(false); }}
+                {KINDS.map((o, i) => (
+                  <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === kind} tabIndex={-1}
+                    ref={(el) => { kindItems.current[i + 1] = el; }}
+                    onClick={() => { setKind(o.value); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
                     onMouseDown={(e) => e.preventDefault()}
                     className={cx("flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left text-sm transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
                       o.value === kind ? "bg-surface-selected text-text" : "text-text-secondary")}>
