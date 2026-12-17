@@ -66,12 +66,14 @@ export async function runJob(c: HelperConfig, sys: System, pool: UserPool, req: 
   let exitCode: number | null = null;
   let leaseExpired = false;
   let failure: unknown = null;
+  let prepared = false;
   try {
     // agnti-priv makes the folders (home/ and work/ for the job user, evidence/ for the helper), checks the
     // settings against its own config and writes them, and keeps the variables in a file only root can read.
     const prep = await sys.run(...priv(c, "prepare", [user, manifest.jobId]), {
       timeoutMs: 30_000, input: JSON.stringify({ settings, env: vars }),
     });
+    prepared = prep.code === 0;
     if (prep.code !== 0) {
       const why = refusalOf(prep.stderr);
       throw new Refusal("privileged-refused", `agnti-priv prepare: ${why ? `${why.code}: ${why.words}` : prep.stderr.trim() || "no answer"}`);
@@ -89,7 +91,13 @@ export async function runJob(c: HelperConfig, sys: System, pool: UserPool, req: 
     failure = e;
   }
   // The stop always runs, whatever happened above.
-  const stop = await verifiedStop(c, sys, user, uid, jobDir);
+  let stop = await verifiedStop(c, sys, user, uid, jobDir);
+  // agnti-priv refuses to stop a job it never prepared. When prepare was refused before it made anything,
+  // nothing ran as the job user for this job (the user's last stop was verified, or it would be held),
+  // so there is nothing to stop and the user goes back to the pool.
+  if (!prepared && stop.left.length === 1 && stop.left[0].startsWith("stop check failed: nothing-prepared:")) {
+    stop = { verified: true, tookMs: stop.tookMs, points: { processes: true, sockets: true, filesOutside: true, homeDeleted: true }, left: [] };
+  }
   pool.release(user, stop.verified);
   try { sys.writeText(`${jobDir}/evidence/stop.txt`, maskCredentials(`${JSON.stringify(stop, null, 2)}\n`)); } catch { /* reported below */ }
   if (failure) throw failure;

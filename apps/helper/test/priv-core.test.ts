@@ -197,3 +197,22 @@ test("S2: agnti-priv refuses a job user who is an administrator, whatever the he
   await refusedWith(m.priv(["prepare", "jobuser1", "job-1"], input(goodSettings())), "job-user-is-admin");
   await refusedWith(m.priv(["stop", "jobuser1", "job-1"], undefined), "job-user-is-admin");
 });
+
+test("stop acts only on a job agnti-priv prepared: no folder means nothing to stop, a folder without its owner note is refused", async () => {
+  const m = fakeMac();
+  m.state.procs[601] = ["412 another job"];
+  await refusedWith(m.priv(["stop", "jobuser1", "made-up-id"], undefined), "nothing-prepared");
+  assert.ok(!m.calls.some((c) => c[0] === "/usr/bin/pkill"), "a made-up id kills nothing");
+  await m.priv(["prepare", "jobuser1", "job-1"], input(goodSettings()));
+  m.made.delete(`${DIR}/owner`);
+  m.rootFiles.delete(`${DIR}/owner`);
+  await refusedWith(m.priv(["stop", "jobuser1", "job-1"], undefined), "no-owner-note");
+  assert.ok(!m.calls.some((c) => c[0] === "/usr/bin/pkill"), "nothing was killed");
+});
+
+test("the owner note is written right after the job folder, before anything else", async () => {
+  const m = fakeMac();
+  await m.priv(["prepare", "jobuser1", "job-1"], input(goodSettings()));
+  const order = [...m.made.keys()];
+  assert.equal(order.indexOf(`${DIR}/owner`), order.indexOf(DIR) + 1);
+});

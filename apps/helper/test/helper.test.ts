@@ -118,7 +118,8 @@ test("M2 and R2.3: the gateway key never appears on a command line or in a file,
 });
 
 test("R4: stop kills every process of the user, ends its launchd session, sweeps as root, deletes home", async () => {
-  const { sys, state, calls } = fakeMac();
+  const { sys, state, calls, seedJob } = fakeMac();
+  seedJob(jobDir, "jobuser1");
   state.procs[601] = ["412 engine", "413 nohup child"];
   state.launchd[601] = ["98 distnoted", "99 contactsd"];
   state.sockets[601] = ["engine 412 jobuser1 TCP 127.0.0.1:50000 (LISTEN)"];
@@ -134,6 +135,7 @@ test("R4: stop kills every process of the user, ends its launchd session, sweeps
 
 test("R4: a file left outside the job folder, or a process that will not die, fails the stop within 10 s", async () => {
   const one = fakeMac();
+  one.seedJob("/srv/work/job-1", "jobuser1");
   one.state.filesOutside[601] = ["/private/tmp/left-behind.txt"];
   const a = await verifiedStop(config(), one.sys, "jobuser1", 601, "/srv/work/job-1");
   assert.equal(a.verified, false);
@@ -142,6 +144,7 @@ test("R4: a file left outside the job folder, or a process that will not die, fa
   assert.ok(a.tookMs >= 10_000 && a.tookMs < 11_000);
 
   const two = fakeMac();
+  two.seedJob("/srv/work/job-1", "jobuser1");
   two.state.procs[601] = ["500 stubborn"];
   two.state.stubborn[601] = 1000;
   const b = await verifiedStop(config(), two.sys, "jobuser1", 601, "/srv/work/job-1");
@@ -150,7 +153,8 @@ test("R4: a file left outside the job folder, or a process that will not die, fa
 });
 
 test("R4: a process that dies on the second kill still stops in time", async () => {
-  const { sys, state } = fakeMac();
+  const { sys, state, seedJob } = fakeMac();
+  seedJob("/srv/work/job-1", "jobuser1");
   state.procs[601] = ["500 slow"];
   state.stubborn[601] = 1;
   const r = await verifiedStop(config(), sys, "jobuser1", 601, "/srv/work/job-1");
@@ -158,7 +162,8 @@ test("R4: a process that dies on the second kill still stops in time", async () 
 });
 
 test("R4: a broken check is not a clean one, and neither is a stop agnti-priv refused", async () => {
-  const { sys } = fakeMac({ broken: "/usr/sbin/lsof" });
+  const { sys, seedJob } = fakeMac({ broken: "/usr/sbin/lsof" });
+  seedJob("/srv/work/job-1", "jobuser1");
   const r = await verifiedStop(config({ stopWithinMs: 500 }), sys, "jobuser1", 601, "/srv/work/job-1");
   assert.equal(r.verified, false);
   assert.equal(r.points.sockets, false);
@@ -197,11 +202,14 @@ test("a failure while setting up still runs the stop, then reports the failure",
   assert.ok(calls.some((c) => c.includes("/bin/launchctl")), "stop ran");
 });
 
-test("a refused prepare refuses the job and still runs the stop", async () => {
+test("a refused prepare made nothing, so the stop finds nothing to stop and the user goes back to the pool", async () => {
   const { sys, calls } = fakeMac({}, { deny: ["/Users", "/srv/work", "/Volumes", "/private"] });
-  await assert.rejects(runJob(config(), sys, new UserPool(["jobuser1"]), job), (e: unknown) => e instanceof Refusal && e.code === "privileged-refused");
+  const pool = new UserPool(["jobuser1"]);
+  await assert.rejects(runJob(config(), sys, pool, job), (e: unknown) => e instanceof Refusal && e.code === "privileged-refused");
   assert.ok(!calls.some((c) => c[0] === "as"), "nothing ran");
-  assert.ok(calls.some((c) => c.includes("/bin/launchctl")), "stop ran");
+  assert.ok(calls.some((c) => c[0] === "/usr/bin/sudo" && c[3] === "stop"), "the stop was asked");
+  assert.ok(!calls.some((c) => c[0] === "/usr/bin/pkill"), "nothing was killed");
+  assert.deepEqual(pool.state.free, ["jobuser1"]);
 });
 
 test("N1: extra job variables must start AGNTI_ and cannot replace the key", async () => {

@@ -230,7 +230,16 @@ export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivCon
     now: () => clock,
     sleep: async (ms) => { clock += ms; },
   };
-  return { sys, state: s, calls, files, made, rootFiles, envFiles, inputs, priv: agntiPriv };
+  /** A job folder as agnti-priv's prepare leaves it, for tests that start at the stop. */
+  function seedJob(jobDir: string, user: string): void {
+    const uid = s.users[user]?.uid ?? 0;
+    made.set(jobDir, { uid: 0, mode: 0o755, kind: "dir" });
+    made.set(`${jobDir}/owner`, { uid: 0, mode: 0o644, kind: "file" });
+    rootFiles.set(`${jobDir}/owner`, `${user}\n`);
+    made.set(`${jobDir}/home`, { uid, mode: 0o700, kind: "dir" });
+    s.homes.add(`${jobDir}/home`);
+  }
+  return { sys, state: s, calls, files, made, rootFiles, envFiles, inputs, priv: agntiPriv, seedJob };
 }
 
 export const manifest = (over: Record<string, unknown> = {}) => ({

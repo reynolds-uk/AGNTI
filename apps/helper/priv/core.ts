@@ -123,12 +123,13 @@ async function prepare(c: PrivConfig, d: PrivDeps, user: string, jobId: string):
   const gid = await idOf(d, "-g", user);
 
   d.mkdir(p.dir, 0o755, 0, 0);
+  // Whose job this is, written first, so a job folder never exists without it (Review S1 and its follow-up).
+  d.writeFile(`${p.dir}/owner`, `${user}\n`, 0o644);
   d.mkdir(p.evidence, 0o755, caller, 0);          // the helper writes the job's evidence here
   d.mkdir(p.home, 0o700, uid, gid);
   d.mkdir(`${p.home}/tmp`, 0o700, uid, gid);
   d.mkdir(p.work, 0o700, uid, gid);
   d.writeFile(p.settings, `${JSON.stringify(settings, null, 2)}\n`, 0o644);
-  d.writeFile(`${p.dir}/owner`, `${user}\n`, 0o644);   // whose job this is, for run and stop (Review S1)
   d.writeEnvFile(p.env, input.env);                // mode 600, root's; never on a command line (M2)
   d.out(`prepared ${jobId} for ${user}\n`);
 }
@@ -175,8 +176,13 @@ async function stop(c: PrivConfig, d: PrivDeps, user: string, jobId: string): Pr
   const uid = await idOf(d, "-u", user);
   const home = d.stat(p.home);
   if (home !== null && home.uid !== uid) refuse("not-this-users-job", `job ${jobId} belongs to another job user`);
+  // stop acts only on a job agnti-priv prepared, for that user: never on a made-up id (Review, 10:10).
   const owner = d.readOwner(`${p.dir}/owner`);
-  if (owner !== null && owner !== user) refuse("not-this-users-job", `job ${jobId} belongs to another job user`);
+  if (owner === null) {
+    if (d.stat(p.dir) === null) refuse("nothing-prepared", `job ${jobId} has no folder: nothing was made, so there is nothing to stop`);
+    refuse("no-owner-note", `job ${jobId} has a folder but no owner note`);
+  }
+  if (owner !== user) refuse("not-this-users-job", `job ${jobId} belongs to another job user`);
   const r = (cmd: string, args: string[]) => d.run(cmd, args, 5000);
   const started = d.now();
 
