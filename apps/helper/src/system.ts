@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 export interface RunResult { code: number | null; stdout: string; stderr: string; timedOut: boolean }
 
 export interface System {
-  run(cmd: string, args: string[], opts?: { timeoutMs?: number; env?: Record<string, string> }): Promise<RunResult>;
+  run(cmd: string, args: string[], opts?: { timeoutMs?: number; env?: Record<string, string>; input?: string }): Promise<RunResult>;
   readText(path: string): string | null;
   sha256(path: string): string | null;
   writeText(path: string, text: string): void;
@@ -21,7 +21,8 @@ export function nodeSystem(): System {
     run(cmd, args, opts = {}) {
       return new Promise((resolve) => {
         // No shell: arguments are passed as they are, never parsed.
-        const child = spawn(cmd, args, { env: opts.env ?? { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, stdio: ["ignore", "pipe", "pipe"] });
+        const child = spawn(cmd, args, { env: opts.env ?? { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+        if (opts.input !== undefined) { child.stdin!.on("error", () => { /* the program closed its input early */ }); child.stdin!.end(opts.input); }
         let stdout = "";
         let stderr = "";
         let timedOut = false;

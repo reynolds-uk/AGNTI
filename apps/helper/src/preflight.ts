@@ -6,7 +6,7 @@ import type { System } from "./system.ts";
 export type RefusalCode =
   | "sandbox-runtime-missing" | "sandbox-runtime-wrong-version" | "sandbox-runtime-changed"
   | "job-user-missing" | "job-user-is-admin" | "job-user-is-root"
-  | "firewall-off" | "firewall-rules-missing"
+  | "firewall-off" | "firewall-rules-changed" | "privileged-refused"
   | "no-free-job-user" | "bad-manifest" | "bad-config";
 
 export class Refusal extends Error {
@@ -17,7 +17,14 @@ export class Refusal extends Error {
   }
 }
 
-const sudo = (c: HelperConfig, cmd: string, args: string[]) => [c.privileged[0], [...c.privileged.slice(1), cmd, ...args]] as const;
+/** One call to agnti-priv: the helper's only way to act as root. */
+export const priv = (c: HelperConfig, verb: string, args: string[]) => [c.privileged[0], [...c.privileged.slice(1), verb, ...args]] as const;
+
+/** agnti-priv answers "refused <code>: <words>" on its error output. */
+export function refusalOf(stderr: string): { code: string; words: string } | null {
+  const m = /^refused (\S+): (.*)$/m.exec(stderr);
+  return m ? { code: m[1], words: m[2] } : null;
+}
 
 export function checkSandboxRuntime(c: HelperConfig, sys: System): void {
   const pkg = sys.readText(`${c.sandboxRuntime.dir}/${SANDBOX_RUNTIME_PACKAGE}/package.json`);
@@ -46,11 +53,13 @@ export async function checkJobUser(c: HelperConfig, sys: System, user: string): 
   return uid;
 }
 
-/** The packet filter is on, and the job users' anchor holds rules (R1.4). */
+/** The packet filter is on, and the job users' anchor holds exactly the rules recorded at install (M5).
+ * agnti-priv does the check as root, against its own root-owned config. */
 export async function checkFirewall(c: HelperConfig, sys: System): Promise<void> {
-  const info = await sys.run(...sudo(c, "/sbin/pfctl", ["-s", "info"]));
-  if (info.code !== 0 || !/^Status:\s+Enabled\b/m.test(info.stdout)) throw new Refusal("firewall-off", "the firewall is not enabled");
-  const rules = await sys.run(...sudo(c, "/sbin/pfctl", ["-a", c.firewall.anchor, "-s", "rules"]));
-  const count = rules.stdout.split("\n").filter((l) => /^(block|pass)\b/.test(l.trim())).length;
-  if (rules.code !== 0 || count === 0) throw new Refusal("firewall-rules-missing", `the firewall anchor ${c.firewall.anchor} holds no rules`);
+  const r = await sys.run(...priv(c, "firewall-check", []), { timeoutMs: 15_000 });
+  if (r.code === 0) return;
+  const why = refusalOf(r.stderr);
+  if (why?.code === "firewall-off") throw new Refusal("firewall-off", "the firewall is not enabled");
+  if (why?.code === "firewall-rules-changed") throw new Refusal("firewall-rules-changed", why.words);
+  throw new Refusal("privileged-refused", `agnti-priv firewall-check: ${why ? `${why.code}: ${why.words}` : r.stderr.trim() || "no answer"}`);
 }

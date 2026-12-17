@@ -4,23 +4,45 @@ The Workshop role: starts jobs inside the sandbox, keeps their leases, stops the
 
 ## A job, in order
 
-1. **Checks, or refuse** (nothing is made or started if any fails): the manifest; the sandbox runtime is version 0.0.83 and its program matches the sha256 recorded at install; the packet filter is enabled and the job users' anchor holds rules; a free job user exists, is not root and is not an administrator.
+1. **Checks, or refuse** (nothing is made or started if any fails): the manifest; the sandbox runtime is version 0.0.83 and its program matches the sha256 recorded at install; `agnti-priv firewall-check` (the packet filter is enabled and the job users' anchor holds exactly the recorded rules); a free job user exists, is not root and is not an administrator. `agnti-priv` checks the runtime's whole tree again before it prepares or runs anything.
 2. **One job per job user.** A small pool; a user whose stop was not verified is held out until a person looks.
-3. **Run** as the job user, inside the sandbox runtime, with settings built by `packages/isolation`, a short environment, and the lease as a hard time limit.
+3. **Run**, through `agnti-priv prepare` then `run`: as the job user, inside the sandbox runtime, with settings built by `packages/isolation` and checked again by `agnti-priv`, a short environment (the gateway key goes in on `prepare`'s input, never on a command line), and the lease as a hard time limit.
 4. **Evidence** is masked before it is written.
-5. **Verified stop**, always, even after a failure: kill every process of the job user, end the user's launchd session, delete the job's `home/`, then check all four points (no process, no socket, no file outside the job folder found by a privileged sweep, `home/` gone). A check that cannot run counts as **not** stopped. Must hold within 10 s.
+5. **Verified stop**, always, even after a failure, done by `agnti-priv stop`: kill every process of the job user, end the user's launchd session, delete the job's `home/`, then check all four points (no process, no socket, no file outside the job folder found by a privileged sweep, `home/` gone). A check that cannot run counts as **not** stopped, and so does a report the helper cannot read. Must hold within 10 s.
 
-## The privileged commands it needs
+## agnti-priv: the only thing the helper may run as root
 
-The helper runs these through `sudo -n`. The owner installs a sudo rule for exactly these, on the workshop machine only:
+The helper never runs a command through `sudo` itself. It calls **one** program, `agnti-priv` (`priv/`). The sudo rule lets the helper's user run `/usr/local/sbin/agnti-priv` as root, with no password, and **nothing else**; `sudo -l` for that user shows one line.
 
-| Command | Why |
-|---|---|
-| `sudo -u <job user> /usr/bin/env -i … <node> <sandbox runtime> --settings … -c …` | Run the job |
-| `/bin/mkdir -p`, `/usr/sbin/chown -R <job user>` under the work folder | Make `home/` and `work/` for the job user |
-| `/sbin/pfctl -s info`, `/sbin/pfctl -a <anchor> -s rules` | The firewall check |
-| `/usr/bin/pkill -KILL -U <uid>`, `/bin/launchctl bootout user/<uid>` | Stop |
-| `/usr/bin/pgrep -U <uid> -l`, `/usr/sbin/lsof -nP -a -u <uid> -i`, `/usr/bin/find <sweep roots> -xdev -user <uid> …`, `/bin/test -e`, `/bin/rm -rf -- <job>/home` | Prove the stop |
+| Verb | Does | Refuses |
+|---|---|---|
+| `check` | The sandbox runtime matches the tree hash recorded at install and is root-owned throughout; the Node that runs jobs is a root-owned file; the firewall is on and the job users' anchor holds exactly the recorded rules | Any difference |
+| `firewall-check` | The firewall part of `check` | As above |
+| `prepare <user> <job id>` | Reads `{ settings, env }` on its input. Checks the settings against its own config (only the two doors on loopback, no local binding, the job's own folder the only writable one, reads only the job and the tools named in its config, every denied folder kept). Makes the job's folder (root's), `evidence/` (the helper's), `home/` and `work/` (the job user's, mode 700); writes the settings and a note of whose job it is (both root's), and the variables to a root-only file (mode 600). **Only `AGNTI_` variables are accepted:** a job's variables reach the sandbox runtime's own Node, which is not sandboxed, so `NODE_OPTIONS` and the like must never get through | A user not on its list, root or an administrator, a bad job id, a job that already has a folder, bad settings, any variable whose name does not start `AGNTI_` |
+| `run <user> <job id> <lease s> -- <program> [args]` | Checks again, reads the variables **once and removes the file**, then runs the program as the job user inside the pinned sandbox runtime, for at most the lease. Exit 124 when the lease runs out | A job it did not prepare for that user, a bad lease, a program that is not an absolute path |
+| `stop <user> <job id>` | Kills every process of the user, ends the user's launchd session, deletes the job's `home/`, then checks the four points (R4) within 10 s and prints a JSON report; exit 0 when verified, 3 when not | A user not on its list, another user's job (checked against the job's owner note, even after `home/` is gone) |
+
+**Its config** is fixed at `/etc/agnti-priv/config.json`; it and its folder must be owned by root and writable by no one else. Nothing on its command line or in its environment can point it elsewhere. Shape (invented values):
+
+```json
+{
+  "workRoot": "/srv/agnti/work",
+  "jobUsers": ["jobuser1", "jobuser2"],
+  "runtimeDir": "/srv/agnti/sandbox-runtime",
+  "runtimeCli": "/srv/agnti/sandbox-runtime/<the runtime's program, as packages/isolation names it>",
+  "runtimeTreeSha256": "<treeHash of runtimeDir, recorded at install>",
+  "node": "/opt/agnti-node/bin/node",
+  "firewallAnchor": "agnti/jobs",
+  "firewallRulesSha256": "<rulesHash of the anchor's rules, recorded at install>",
+  "doors": { "gatewayPort": 4320, "searchPort": 8888 },
+  "deny": ["/Users", "/srv/agnti", "/Volumes", "/private/tmp"],
+  "readOnly": ["/srv/agnti/engines"],
+  "sweepRoots": ["/Users", "/private/tmp", "/private/var/folders", "/srv/agnti"],
+  "stopWithinMs": 10000
+}
+```
+
+**Installed** root-owned, with its files beside it (`priv/*.ts`), run by a root-owned Node, through a root-owned two-line wrapper at `/usr/local/sbin/agnti-priv` (`exec <root-owned node> <folder>/agnti-priv.ts "$@"`). The helper's config names it: `"privileged": ["/usr/bin/sudo", "-n", "/usr/local/sbin/agnti-priv"]`. **Not switched on** until Review has read it and Hardware's batch has proved it on the workshop machine.
 
 ## The door for the Record machine
 
@@ -60,4 +82,4 @@ The command prints `helper door open at <url>` once, then per request only the m
 ## Tests
 
 - `npm test` runs the unit tests against a stand-in for macOS (`test/fake-mac.ts`).
-- **On the workshop machine:** `node apps/helper/test/workshop/run.ts <private-config.json> <results-file>`. Shape: `test/workshop/config.example.json` (invented values). Runs the R1 and R2 probe suite three times, R4's ten stops, the firewall backstop and the two refusals; prints `RESULT: PASS` or `RESULT: FAIL (n)`.
+- **On the workshop machine:** `node apps/helper/test/workshop/run.ts <private-config.json> <results-file>`. Its config also holds `testSudo`, the tester's own sudo for the checks around the jobs; the probe folder must be in `agnti-priv`'s `readOnly` list for the probe runs. Shape: `test/workshop/config.example.json` (invented values). Runs the R1 and R2 probe suite three times, R4's ten stops, the firewall backstop and the two refusals; prints `RESULT: PASS` or `RESULT: FAIL (n)`.

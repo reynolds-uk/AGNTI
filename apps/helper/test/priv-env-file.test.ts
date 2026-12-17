@@ -17,9 +17,9 @@ test("RESERVED covers HOME, PATH, TMPDIR and proxy names", () => {
 });
 
 test("round trip sorts by name and keeps values with = and spaces", () => {
-  const vars = { ZED: "last", ALPHA: "a=b c", GATEWAY_KEY: "k=1 2" };
+  const vars = { AGNTI_ZED: "last", AGNTI_ALPHA: "a=b c", AGNTI_GATEWAY_KEY: "k=1 2" };
   const text = formatEnv(vars);
-  assert.equal(text, "ALPHA=a=b c\nGATEWAY_KEY=k=1 2\nZED=last\n");
+  assert.equal(text, "AGNTI_ALPHA=a=b c\nAGNTI_GATEWAY_KEY=k=1 2\nAGNTI_ZED=last\n");
   assert.deepEqual(parseEnv(text), vars);
 });
 
@@ -45,11 +45,11 @@ test("writeEnvFile gives mode 600 and refuses an existing file", () => {
   const dir = tempDir();
   try {
     const path = join(dir, "env");
-    writeEnvFile(path, { A: "1", B: "two words" });
+    writeEnvFile(path, { AGNTI_A: "1", AGNTI_B: "two words" });
     assert.equal(statSync(path).mode & 0o777, 0o600);
-    assert.deepEqual(readEnvFile(path), { A: "1", B: "two words" });
-    assert.throws(() => writeEnvFile(path, { A: "other" }));
-    assert.deepEqual(readEnvFile(path), { A: "1", B: "two words" });
+    assert.deepEqual(readEnvFile(path), { AGNTI_A: "1", AGNTI_B: "two words" });
+    assert.throws(() => writeEnvFile(path, { AGNTI_A: "other" }));
+    assert.deepEqual(readEnvFile(path), { AGNTI_A: "1", AGNTI_B: "two words" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

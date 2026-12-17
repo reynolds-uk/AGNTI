@@ -2,7 +2,8 @@
 // this file only says their shape and checks them.
 
 export interface HelperConfig {
-  /** Prefix for privileged commands, e.g. ["/usr/bin/sudo", "-n"]. The owner installs the sudo rule. */
+  /** How the helper reaches agnti-priv, the only program it may run as root, e.g. ["/usr/bin/sudo", "-n", "/usr/local/sbin/agnti-priv"].
+   * The owner installs one sudo rule naming that program and nothing else (Review M1). */
   privileged: string[];
   /** The pool of job users: one job per user at a time (R4). */
   jobUsers: string[];
@@ -31,6 +32,9 @@ export interface HelperConfig {
 export function checkConfig(c: HelperConfig): string[] {
   const problems: string[] = [];
   const abs = (p: string) => p.startsWith("/") && !p.split("/").includes("..");
+  if (c.privileged.length === 0 || !/(^|\/)agnti-priv$/.test(c.privileged[c.privileged.length - 1])) {
+    problems.push("privileged: must end with the agnti-priv program");
+  }
   if (c.jobUsers.length === 0) problems.push("jobUsers: none");
   for (const u of c.jobUsers) if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(u)) problems.push(`jobUsers: bad name ${JSON.stringify(u)}`);
   if (new Set(c.jobUsers).size !== c.jobUsers.length) problems.push("jobUsers: repeated");

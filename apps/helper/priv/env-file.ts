@@ -3,10 +3,12 @@ import { closeSync, fchmodSync, lstatSync, openSync, readFileSync, writeFileSync
 /** Names a job may never set. */
 export const RESERVED = /^(HOME|PATH|TMPDIR|.*PROXY.*)$/i;
 
-const NAME = /^[A-Z][A-Z0-9_]*$/;
+/** Only AGNTI_ names: a job's variables reach the sandbox runtime's own Node, which is not sandboxed,
+ * so names like NODE_OPTIONS or DYLD_INSERT_LIBRARIES must never get through (Review N1). */
+const NAME = /^AGNTI_[A-Z0-9_]+$/;
 
 function checkName(name: string): void {
-  if (!NAME.test(name)) throw new Error(`bad variable name: ${name}`);
+  if (!NAME.test(name)) throw new Error(`variable not allowed (only AGNTI_ names): ${name}`);
   if (RESERVED.test(name)) throw new Error(`reserved variable name: ${name}`);
 }
 
@@ -14,7 +16,7 @@ function checkValue(name: string, value: string): void {
   if (/[\r\n\0]/.test(value)) throw new Error(`bad value for ${name}`);
 }
 
-/** Text of the file: one NAME=value per line, sorted by name. Throws on a bad name (not ^[A-Z][A-Z0-9_]*$, or reserved) or a value holding a newline or NUL. */
+/** Text of the file: one NAME=value per line, sorted by name. Throws on a bad name (not ^AGNTI_[A-Z0-9_]+$, or reserved) or a value holding a newline or NUL. */
 export function formatEnv(vars: Record<string, string>): string {
   const lines: string[] = [];
   for (const name of Object.keys(vars).sort()) {

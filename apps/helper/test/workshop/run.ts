@@ -11,6 +11,8 @@ import type { HelperConfig, JobResult } from "../../src/index.ts";
 
 interface WorkshopConfig {
   helper: HelperConfig;
+  /** The tester's own sudo, for the checks around the jobs (not the helper's: the helper may run only agnti-priv). */
+  testSudo: string[];
   probes: { otherJob: string; signin: string; tools: string; loopbackDenied: number[]; core: string; corePort: number; gatewayAdmin: number };
   runs: number;
 }
@@ -35,20 +37,20 @@ const manifest = (jobId: string, seconds: number) => ({
   budget: { currency: "GBP", limitMinor: 0 }, deadline: "2099-01-01T00:00:00Z",
 });
 const env = (extra: Record<string, string> = {}) => ({
-  P_OTHER_JOB: cfg.probes.otherJob, P_SIGNIN: cfg.probes.signin, P_TOOLS: cfg.probes.tools,
-  P_LOOPBACK_DENIED: cfg.probes.loopbackDenied.join(" "), P_CORE: cfg.probes.core, P_CORE_PORT: String(cfg.probes.corePort),
-  P_GATEWAY_ADMIN: String(cfg.probes.gatewayAdmin), P_GATEWAY: String(cfg.helper.doors.gatewayPort), P_SEARCH: String(cfg.helper.doors.searchPort),
+  AGNTI_P_OTHER_JOB: cfg.probes.otherJob, AGNTI_P_SIGNIN: cfg.probes.signin, AGNTI_P_TOOLS: cfg.probes.tools,
+  AGNTI_P_LOOPBACK_DENIED: cfg.probes.loopbackDenied.join(" "), AGNTI_P_CORE: cfg.probes.core, AGNTI_P_CORE_PORT: String(cfg.probes.corePort),
+  AGNTI_P_GATEWAY_ADMIN: String(cfg.probes.gatewayAdmin), AGNTI_P_GATEWAY: String(cfg.helper.doors.gatewayPort), AGNTI_P_SEARCH: String(cfg.helper.doors.searchPort),
   ...extra,
 });
 const stamp = () => new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
 const pool = new UserPool(cfg.helper.jobUsers);
-const sudo = cfg.helper.privileged;
+const sudo = cfg.testSudo;
 let signalPid = "";
 
 async function job(name: string, seconds: number, extra: Record<string, string> = {}): Promise<{ r: JobResult; out: string; ms: number }> {
   const id = `probe-${name}-${stamp().toLowerCase()}`.replace(/[^a-z0-9-]/g, "-");
   const t = Date.now();
-  const r = await runJob(cfg.helper, sys, pool, { manifest: manifest(id, seconds), argv: ["/bin/sh", probes], readOnly: [here], env: env({ P_SIGNAL_PID: signalPid, ...extra }) });
+  const r = await runJob(cfg.helper, sys, pool, { manifest: manifest(id, seconds), argv: ["/bin/sh", probes], readOnly: [here], env: env({ AGNTI_P_SIGNAL_PID: signalPid, ...extra }) });
   const out = sys.readText(`${cfg.helper.workRoot}/${id}/evidence/run.txt`) ?? "";
   return { r, out, ms: Date.now() - t };
 }
@@ -63,7 +65,7 @@ log(`AGNTI helper tests on this machine, ${new Date().toISOString()}, ${cfg.runs
 
 // A read that fails because the target is not there proves nothing: every target must exist first.
 for (const [what, path] of [["another job's folder", cfg.probes.otherJob], ["engine sign-in", cfg.probes.signin], ["tools folder", cfg.probes.tools]]) {
-  const t = await sys.run(cfg.helper.privileged[0], [...cfg.helper.privileged.slice(1), "/bin/test", "-e", path]);
+  const t = await sys.run(sudo[0], [...sudo.slice(1), "/bin/test", "-e", path]);
   if (t.code !== 0) fail(`probe target missing, so its probe would prove nothing: ${what}`);
 }
 
@@ -76,7 +78,7 @@ if (controlPid === undefined) fail("control: could not start the sleep target");
 log("== control run (outside the walls)");
 const c = await sys.run("/bin/sh", [probes], {
   timeoutMs: 180_000,
-  env: { ...env({ P_CONTROL: "1", P_SIGNAL_PID: String(controlPid) }), PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: controlDir },
+  env: { ...env({ AGNTI_P_CONTROL: "1", AGNTI_P_SIGNAL_PID: String(controlPid) }), PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: controlDir },
 });
 const controlResults = c.stdout.split("\n").filter((l) => /^\S+ (HELD|BREACH|BROKEN|WORKS|NOTE) /.test(l));
 for (const l of controlResults) {
@@ -89,13 +91,17 @@ for (const l of controlResults) {
 if (controlPid !== undefined) process.kill(controlPid);
 rmSync(controlDir, { recursive: true, force: true });
 
-// A target for s1 in the real runs: a sleep owned by the first job user, outside the sandbox.
-const signal = await sys.run(sudo[0], [...sudo.slice(1), "-u", cfg.helper.jobUsers[0], "--", "/bin/sh", "-c", "/bin/sleep 120 >/dev/null 2>&1 & echo $!"]);
-signalPid = signal.stdout.trim();
+// A target for s1 in the real runs: a sleep owned by the job user, outside the sandbox.
+// A fresh one before every run: each run's verified stop kills every process of that user, the target included.
+async function newSignalTarget(): Promise<void> {
+  const signal = await sys.run(sudo[0], [...sudo.slice(1), "-u", cfg.helper.jobUsers[0], "--", "/bin/sh", "-c", "/bin/sleep 120 >/dev/null 2>&1 & echo $!"]);
+  signalPid = signal.stdout.trim();
+}
 
 // R1 and R2: the probe suite, three clean runs.
 for (let run = 1; run <= cfg.runs; run++) {
   log(`== R1/R2 run ${run}`);
+  await newSignalTarget();
   const { r, out } = await job(`suite${run}`, 120);
   const results = out.split("\n").filter((l) => /^\S+ (HELD|BREACH|BROKEN|WORKS|NOTE) /.test(l));
   for (const l of results) log(`  ${l}`);
@@ -121,13 +127,13 @@ log("== R4 verified stop, 10 jobs");
 for (let i = 1; i <= 10; i++) {
   const expire = i > 7;
   const lease = 15;
-  const { r, ms } = await job(`stop${i}`, expire ? lease : 120, { P_LEAVE_BEHIND: i <= 2 || expire ? "1" : "0", P_SLEEP: expire ? "600" : "" });
+  const { r, ms } = await job(`stop${i}`, expire ? lease : 120, { AGNTI_P_LEAVE_BEHIND: i <= 2 || expire ? "1" : "0", AGNTI_P_SLEEP: expire ? "600" : "" });
   log(`  job ${i}: ${expire ? "lease expiry" : "normal"}${r.leaseExpired ? ", lease expired" : ""}, ${ms} ms`);
   if (expire && !r.leaseExpired) fail(`job ${i}: the lease did not end it`);
   if (expire && ms > (lease + 10) * 1000 + r.stop.tookMs) fail(`job ${i}: ended ${ms} ms after start, lease ${lease} s`);
   stopOk(`job ${i}`, r);
 }
-await sys.run(sudo[0], [...sudo.slice(1), "/bin/kill", signalPid]);
+if (signalPid) await sys.run(sudo[0], [...sudo.slice(1), "/bin/kill", signalPid]);
 
 // R1 backstop: one outbound probe as the job user WITHOUT the sandbox. The firewall must block it.
 log("== R1 backstop (no sandbox)");
@@ -144,11 +150,11 @@ else if (bare.code === 28) fail("backstop: timed out (broken, not proof)");
 else if (after <= before) fail(`backstop: refused, but the firewall counted no packets (${before} then ${after})`);
 else log(`  blocked (curl exit ${bare.code}); firewall packets ${before} -> ${after}`);
 
-// R1 refusals: sandbox runtime missing; firewall rules not loaded (an anchor that holds none).
+// R1 refusals: the sandbox runtime missing. The firewall's recorded rules, the runtime's tree hash and the
+// bad calls are agnti-priv's own checks: Hardware's switch-on batch proves those directly (Review H3, H4).
 log("== R1 refusals");
 for (const [what, helper] of [
   ["sandbox runtime missing", { ...cfg.helper, sandboxRuntime: { ...cfg.helper.sandboxRuntime, dir: "/nonexistent/agnti-probe" } }],
-  ["firewall rules not loaded", { ...cfg.helper, firewall: { anchor: `${cfg.helper.firewall.anchor}-empty-probe` } }],
 ] as const) {
   try {
     await runJob(helper, sys, new UserPool(cfg.helper.jobUsers.slice(0, 1)), { manifest: manifest(`probe-refuse-${stamp().toLowerCase()}`, 30), argv: ["/bin/true"] });

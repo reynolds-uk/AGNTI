@@ -1,14 +1,23 @@
 // A stand-in for macOS, for unit tests only. Invented users and paths. The real tests run on the workshop machine (see workshop/).
+// sudo reaches only agnti-priv: the fake runs agnti-priv's own code (priv/core.ts) against the same fake machine,
+// so the helper's tests go through the real privileged checks.
 import type { System, RunResult } from "../src/system.ts";
 import type { HelperConfig } from "../src/config.ts";
-
-const HOME_TMP = ["", "home", "tmp"].join("/");
+import { privMain } from "../priv/core.ts";
+import type { PrivDeps } from "../priv/core.ts";
+import type { PrivConfig } from "../priv/paths.ts";
+import { rulesHash } from "../priv/firewall.ts";
+import { formatEnv, parseEnv } from "../priv/env-file.ts";
 
 export const SRT_HASH = "a".repeat(64);
+export const TREE_HASH = "c".repeat(64);
+export const PRIV = "/usr/local/sbin/agnti-priv";
+/** The uid the helper itself runs as (what sudo passes on as SUDO_UID). */
+export const HELPER_UID = 501;
 
 export function config(over: Partial<HelperConfig> = {}): HelperConfig {
   return {
-    privileged: ["/usr/bin/sudo", "-n"],
+    privileged: ["/usr/bin/sudo", "-n", PRIV],
     jobUsers: ["jobuser1", "jobuser2"],
     workRoot: "/srv/work",
     deny: ["/Users", "/srv/work", "/Volumes"],
@@ -22,12 +31,40 @@ export function config(over: Partial<HelperConfig> = {}): HelperConfig {
   };
 }
 
+const rulesText = (n: number) => Array.from({ length: n }, (_, i) => (i % 2 ? "pass out quick on lo0" : "block drop out quick")).join("\n");
+
+/** agnti-priv's own config for the same invented machine. */
+export function privConfig(c: HelperConfig, over: Partial<PrivConfig> = {}): PrivConfig {
+  return {
+    workRoot: c.workRoot,
+    jobUsers: c.jobUsers,
+    runtimeDir: c.sandboxRuntime.dir,
+    runtimeCli: `${c.sandboxRuntime.dir}/dist/cli.js`,
+    runtimeTreeSha256: TREE_HASH,
+    node: c.node,
+    firewallAnchor: c.firewall.anchor,
+    firewallRulesSha256: rulesHash(rulesText(4)),
+    doors: c.doors,
+    deny: c.deny,
+    readOnly: ["/opt/engine"],
+    sweepRoots: c.sweepRoots,
+    stopWithinMs: c.stopWithinMs,
+    ...over,
+  };
+}
+
+export interface JobCall { uid: number; gid: number; cmd: string; args: string[]; env: Record<string, string> }
+
 export interface FakeState {
   srtVersion: string | null;
   srtHash: string | null;
+  /** What agnti-priv's tree hash and owner check see in the runtime folder. */
+  runtimeHash: string;
+  runtimeProblems: string[];
+  nodeOwnedByRoot: boolean;
   firewallOn: boolean;
   anchorRules: number;
-  users: Record<string, { uid: number; groups: string[] }>;
+  users: Record<string, { uid: number; gid: number; groups: string[] }>;
   /** Processes per uid; killed by pkill unless "stubborn" (survives this many kills). */
   procs: Record<number, string[]>;
   stubborn: Record<number, number>;
@@ -36,75 +73,152 @@ export interface FakeState {
   sockets: Record<number, string[]>;
   filesOutside: Record<number, string[]>;
   homes: Set<string>;
-  jobRun: (argv: string[]) => RunResult;
+  /** A command whose check is broken (exits 2) inside agnti-priv. */
+  broken?: string;
+  jobRun: (call: JobCall) => RunResult;
 }
 
-export function fakeMac(over: Partial<FakeState> = {}) {
+export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivConfig> = {}, helper: HelperConfig = config()) {
   const s: FakeState = {
-    srtVersion: "0.0.83", srtHash: SRT_HASH, firewallOn: true, anchorRules: 4,
-    users: { jobuser1: { uid: 601, groups: ["staff"] }, jobuser2: { uid: 602, groups: ["staff"] } },
+    srtVersion: "0.0.83", srtHash: SRT_HASH, runtimeHash: TREE_HASH, runtimeProblems: [], nodeOwnedByRoot: true,
+    firewallOn: true, anchorRules: 4,
+    users: { jobuser1: { uid: 601, gid: 20, groups: ["staff"] }, jobuser2: { uid: 602, gid: 20, groups: ["staff"] } },
     procs: {}, stubborn: {}, launchd: {}, sockets: {}, filesOutside: {}, homes: new Set(),
     jobRun: () => ({ code: 0, stdout: "done\n", stderr: "", timedOut: false }),
     ...over,
   };
   const calls: string[][] = [];
+  /** Files the helper wrote (its evidence). */
   const files = new Map<string, string>();
+  /** Folders and files agnti-priv made, with their owner and mode. */
+  const made = new Map<string, { uid: number; mode: number; kind: "file" | "dir" }>();
+  const rootFiles = new Map<string, string>();
+  const envFiles = new Map<string, string>();
+  /** Every value agnti-priv was handed on its input. */
+  const inputs: string[] = [];
   let clock = 0;
   const ok = (stdout = ""): RunResult => ({ code: 0, stdout, stderr: "", timedOut: false });
   const none = (): RunResult => ({ code: 1, stdout: "", stderr: "", timedOut: false });
   const uidOf = (u: string) => (/^\d+$/.test(u) ? Number(u) : s.users[u]?.uid);
+  made.set(helper.workRoot, { uid: 0, mode: 0o755, kind: "dir" });
+
+  // What a root process sees: the machine's commands.
+  async function machine(cmd: string, a: string[]): Promise<RunResult> {
+    calls.push([cmd, ...a]);
+    clock += 5;
+    if (s.broken === cmd) return { code: 2, stdout: "", stderr: `${cmd}: failed`, timedOut: false };
+    switch (cmd) {
+      case "/usr/bin/id": {
+        const u = s.users[a[a.length - 1]];
+        if (!u) return { code: 1, stdout: "", stderr: "no such user", timedOut: false };
+        return ok(a[0] === "-Gn" ? `${u.groups.join(" ")}\n` : a[0] === "-g" ? `${u.gid}\n` : `${u.uid}\n`);
+      }
+      case "/sbin/pfctl":
+        if (a[0] === "-s") return ok(`Status: ${s.firewallOn ? "Enabled" : "Disabled"} for 2 days\n`);
+        return ok(rulesText(s.anchorRules));
+      case "/usr/bin/pkill": {
+        const uid = Number(a[a.length - 1]);
+        if ((s.stubborn[uid] ?? 0) > 0) { s.stubborn[uid]--; return ok(); }
+        delete s.procs[uid];
+        return ok();
+      }
+      case "/bin/launchctl": {
+        const uid = Number(a[1].split("/")[1]);
+        delete s.launchd[uid];
+        delete s.sockets[uid];
+        return ok();
+      }
+      case "/usr/bin/pgrep": {
+        const uid = Number(a[1]);
+        const left = [...(s.procs[uid] ?? []), ...(s.launchd[uid] ?? [])];
+        return left.length ? ok(left.join("\n")) : none();
+      }
+      case "/usr/sbin/lsof": {
+        const uid = uidOf(a[3])!;
+        const left = s.sockets[uid] ?? [];
+        return left.length ? ok(`COMMAND PID USER\n${left.join("\n")}`) : none();
+      }
+      case "/usr/bin/find": {
+        const uid = Number(a[a.indexOf("-user") + 1]);
+        return ok((s.filesOutside[uid] ?? []).join("\n"));
+      }
+      case "/bin/rm": s.homes.delete(a[a.length - 1]); return ok();
+      case "/bin/test": return s.homes.has(a[1]) ? ok() : none();
+      default: return { code: 127, stdout: "", stderr: `fake: unknown ${cmd}`, timedOut: false };
+    }
+  }
+
+  async function agntiPriv(args: string[], input: string | undefined): Promise<RunResult> {
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    if (input !== undefined) inputs.push(input);
+    const d: PrivDeps = {
+      run: (cmd, a) => machine(cmd, a),
+      async spawnAs(uid, gid, cmd, a, env) {
+        calls.push(["as", String(uid), cmd, ...a]);
+        const r = s.jobRun({ uid, gid, cmd, args: a, env });
+        stdout += r.stdout;
+        stderr += r.stderr;
+        timedOut = r.timedOut;
+        return { code: r.code, timedOut: r.timedOut };
+      },
+      treeHash: () => s.runtimeHash,
+      treeProblems: () => s.runtimeProblems,
+      stat(path) {
+        if (path === helper.node) return { uid: s.nodeOwnedByRoot ? 0 : HELPER_UID, mode: 0o755, kind: "file" };
+        if (path === `${helper.sandboxRuntime.dir}/dist/cli.js`) return { uid: 0, mode: 0o644, kind: "file" };
+        const m = made.get(path);
+        return m ? { uid: m.uid, mode: m.mode, kind: m.kind } : null;
+      },
+      mkdir(path, mode, uid) {
+        if (made.has(path)) throw new Error(`exists: ${path}`);
+        made.set(path, { uid, mode, kind: "dir" });
+        if (path.endsWith("/home")) s.homes.add(path);
+      },
+      writeFile(path, text, mode) {
+        if (made.has(path)) throw new Error(`exists: ${path}`);
+        made.set(path, { uid: 0, mode, kind: "file" });
+        rootFiles.set(path, text);
+      },
+      writeEnvFile(path, vars) {
+        if (made.has(path)) throw new Error(`exists: ${path}`);
+        made.set(path, { uid: 0, mode: 0o600, kind: "file" });
+        envFiles.set(path, formatEnv(vars));
+      },
+      readEnvFile(path) {
+        const text = envFiles.get(path);
+        if (text === undefined) throw new Error(`missing: ${path}`);
+        return parseEnv(text);
+      },
+      readOwner(path) {
+        const m = made.get(path);
+        if (!m) return null;
+        if (m.uid !== 0) return "\0not-root-owned";
+        return (rootFiles.get(path) ?? "").trim();
+      },
+      removeFile(path) { envFiles.delete(path); rootFiles.delete(path); made.delete(path); },
+      readStdin: async () => input ?? "",
+      callerUid: () => HELPER_UID,
+      now: () => clock,
+      sleep: async (ms) => { clock += ms; },
+      out: (t) => { stdout += t; },
+      err: (t) => { stderr += t; },
+    };
+    const code = await privMain(args, privConfig(helper, privOver), d);
+    return { code, stdout, stderr, timedOut };
+  }
 
   const sys: System = {
-    async run(cmd, args) {
-      calls.push([cmd, ...args]);
-      clock += 5;
-      let a = args;
+    async run(cmd, args, opts = {}) {
       if (cmd === "/usr/bin/sudo") {
-        a = a[0] === "-n" ? a.slice(1) : a;
-        if (a[0] === "-u") return s.jobRun(a);
-        cmd = a[0]; a = a.slice(1);
+        calls.push([cmd, ...args]);
+        const a = args[0] === "-n" ? args.slice(1) : args;
+        // The sudo rule names agnti-priv and nothing else.
+        if (a[0] !== PRIV) return { code: 1, stdout: "", stderr: "sudo: a password is required", timedOut: false };
+        return agntiPriv(a.slice(1), opts.input);
       }
-      switch (cmd) {
-        case "/usr/bin/id": {
-          const u = s.users[a[a.length - 1]];
-          if (!u) return { code: 1, stdout: "", stderr: "no such user", timedOut: false };
-          return ok(a[0] === "-Gn" ? `${u.groups.join(" ")}\n` : `${u.uid}\n`);
-        }
-        case "/sbin/pfctl":
-          if (a[0] === "-s") return ok(`Status: ${s.firewallOn ? "Enabled" : "Disabled"} for 2 days\n`);
-          return ok(Array.from({ length: s.anchorRules }, (_, i) => (i % 2 ? "pass out quick on lo0" : "block drop out quick")).join("\n"));
-        case "/usr/bin/pkill": {
-          const uid = Number(a[a.length - 1]);
-          if ((s.stubborn[uid] ?? 0) > 0) { s.stubborn[uid]--; return ok(); }
-          delete s.procs[uid];
-          return ok();
-        }
-        case "/bin/launchctl": {
-          const uid = Number(a[1].split("/")[1]);
-          delete s.launchd[uid];
-          delete s.sockets[uid];
-          return ok();
-        }
-        case "/usr/bin/pgrep": {
-          const uid = Number(a[1]);
-          const left = [...(s.procs[uid] ?? []), ...(s.launchd[uid] ?? [])];
-          return left.length ? ok(left.join("\n")) : none();
-        }
-        case "/usr/sbin/lsof": {
-          const uid = uidOf(a[3])!;
-          const left = s.sockets[uid] ?? [];
-          return left.length ? ok(`COMMAND PID USER\n${left.join("\n")}`) : none();
-        }
-        case "/usr/bin/find": {
-          const uid = Number(a[a.indexOf("-user") + 1]);
-          return ok((s.filesOutside[uid] ?? []).join("\n"));
-        }
-        case "/bin/rm": s.homes.delete(a[a.length - 1]); return ok();
-        case "/bin/test": return s.homes.has(a[1]) ? ok() : none();
-        case "/bin/mkdir": for (const p of a.slice(1)) if (p.endsWith(HOME_TMP)) s.homes.add(p.slice(0, -"/tmp".length)); return ok();
-        case "/usr/sbin/chown": return ok();
-        default: return { code: 127, stdout: "", stderr: `fake: unknown ${cmd}`, timedOut: false };
-      }
+      return machine(cmd, args);
     },
     readText(path) {
       if (path.endsWith("/package.json") && path.includes("/opt/sandbox/")) return s.srtVersion === null ? null : JSON.stringify({ version: s.srtVersion });
@@ -116,7 +230,7 @@ export function fakeMac(over: Partial<FakeState> = {}) {
     now: () => clock,
     sleep: async (ms) => { clock += ms; },
   };
-  return { sys, state: s, calls, files };
+  return { sys, state: s, calls, files, made, rootFiles, envFiles, inputs, priv: agntiPriv };
 }
 
 export const manifest = (over: Record<string, unknown> = {}) => ({

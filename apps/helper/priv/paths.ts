@@ -5,10 +5,16 @@ export interface PrivConfig {
   workRoot: string;            // absolute, e.g. /opt/agnti-jobs
   jobUsers: string[];          // the only users agnti-priv will act for
   runtimeDir: string;          // root-owned install of the sandbox runtime
+  runtimeCli: string;          // its program, inside runtimeDir
   runtimeTreeSha256: string;   // recorded at install (see L4-04)
   node: string;                // root-owned Node binary
   firewallAnchor: string;
   firewallRulesSha256: string; // recorded at install (see L4-05)
+  doors: { gatewayPort: number; searchPort: number }; // the only two loopback ports a job may reach
+  deny: string[];              // folders every job is denied; each must be in a job's denyRead
+  readOnly: string[];          // root-owned folders a job may also read (engine installs)
+  sweepRoots: string[];        // folders swept for files a job user left behind (R4.3)
+  stopWithinMs: number;        // how long a stop may take before it fails (R4: at most 10 s)
 }
 
 export class PrivError extends Error {
@@ -24,10 +30,16 @@ const KEY_NAMES = [
   "workRoot",
   "jobUsers",
   "runtimeDir",
+  "runtimeCli",
   "runtimeTreeSha256",
   "node",
   "firewallAnchor",
   "firewallRulesSha256",
+  "doors",
+  "deny",
+  "readOnly",
+  "sweepRoots",
+  "stopWithinMs",
 ] as const;
 
 const USER_NAME = /^[a-z_][a-z0-9_-]{0,31}$/;
@@ -43,6 +55,23 @@ function checkPath(name: string, value: unknown): string {
   if (typeof value !== "string") bad(`${name}: must be a string`);
   if (!value.startsWith("/")) bad(`${name}: not an absolute path`);
   if (value.split("/").includes("..")) bad(`${name}: must not contain ..`);
+  return value;
+}
+
+function checkPathList(name: string, value: unknown, min: number): string[] {
+  if (!Array.isArray(value)) bad(`${name}: must be a list`);
+  if (value.length < min) bad(`${name}: needs at least ${min}`);
+  const out: string[] = [];
+  for (const v of value) {
+    const p = checkPath(name, v);
+    if (p === "/") bad(`${name}: / is too wide`);
+    out.push(p.replace(/\/+$/, ""));
+  }
+  return out;
+}
+
+function checkPort(name: string, value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 65535) bad(`${name}: not a port`);
   return value;
 }
 
@@ -73,6 +102,8 @@ export function parseConfig(text: string): PrivConfig {
 
   const workRoot = checkPath("workRoot", obj.workRoot);
   const runtimeDir = checkPath("runtimeDir", obj.runtimeDir);
+  const runtimeCli = checkPath("runtimeCli", obj.runtimeCli);
+  if (!runtimeCli.startsWith(`${runtimeDir}/`)) bad("runtimeCli: must be inside runtimeDir");
   const node = checkPath("node", obj.node);
 
   if (!Array.isArray(obj.jobUsers)) bad("jobUsers: must be a list");
@@ -90,14 +121,31 @@ export function parseConfig(text: string): PrivConfig {
 
   if (typeof obj.firewallAnchor !== "string" || !ANCHOR.test(obj.firewallAnchor)) bad("firewallAnchor: bad name");
 
+  const d = obj.doors as Record<string, unknown> | null;
+  if (typeof d !== "object" || d === null || Array.isArray(d)) bad("doors: must be an object");
+  for (const k of Object.keys(d)) if (k !== "gatewayPort" && k !== "searchPort") bad(`doors: unknown key: ${k}`);
+  const doors = { gatewayPort: checkPort("doors.gatewayPort", d.gatewayPort), searchPort: checkPort("doors.searchPort", d.searchPort) };
+  if (doors.gatewayPort === doors.searchPort) bad("doors: the two ports must differ");
+  const deny = checkPathList("deny", obj.deny, 1);
+  const readOnly = checkPathList("readOnly", obj.readOnly, 0);
+  const sweepRoots = checkPathList("sweepRoots", obj.sweepRoots, 1);
+  const stop = obj.stopWithinMs;
+  if (typeof stop !== "number" || !Number.isInteger(stop) || stop < 1 || stop > 10_000) bad("stopWithinMs: must be 1 to 10000");
+
   return {
     workRoot,
     jobUsers,
     runtimeDir,
+    runtimeCli,
     runtimeTreeSha256,
     node,
     firewallAnchor: obj.firewallAnchor,
     firewallRulesSha256,
+    doors,
+    deny,
+    readOnly,
+    sweepRoots,
+    stopWithinMs: stop,
   };
 }
 

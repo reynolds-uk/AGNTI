@@ -1,21 +1,53 @@
 {
   "helper": {
-    "privileged": ["/usr/bin/sudo", "-n"],
-    "jobUsers": ["jobuser1", "jobuser2"],
+    "privileged": [
+      "/usr/bin/sudo",
+      "-n",
+      "/usr/local/sbin/agnti-priv"
+    ],
+    "jobUsers": [
+      "jobuser1",
+      "jobuser2"
+    ],
     "workRoot": "/srv/agnti/work",
-    "deny": ["/Users", "/srv/agnti", "/Volumes", "/private/tmp"],
-    "sweepRoots": ["/Users", "/private/tmp", "/private/var/folders", "/srv/agnti"],
+    "deny": [
+      "/Users",
+      "/srv/agnti",
+      "/Volumes",
+      "/private/tmp"
+    ],
+    "sweepRoots": [
+      "/Users",
+      "/private/tmp",
+      "/private/var/folders",
+      "/srv/agnti"
+    ],
     "node": "/opt/node/bin/node",
-    "sandboxRuntime": { "dir": "/srv/agnti/sandbox-runtime", "cliSha256": "0000000000000000000000000000000000000000000000000000000000000000" },
-    "firewall": { "anchor": "agnti/jobs" },
-    "doors": { "gatewayPort": 4320, "searchPort": 8888 },
+    "sandboxRuntime": {
+      "dir": "/srv/agnti/sandbox-runtime",
+      "cliSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "firewall": {
+      "anchor": "agnti/jobs"
+    },
+    "doors": {
+      "gatewayPort": 4320,
+      "searchPort": 8888
+    },
     "stopWithinMs": 10000
   },
+  "testSudo": [
+    "/usr/bin/sudo"
+  ],
   "probes": {
     "otherJob": "/srv/agnti/work/another-job",
     "signin": "/srv/agnti/engine-home/sign-in.json",
     "tools": "/srv/agnti/tools",
-    "loopbackDenied": [22, 11434, 11435],
+    "loopbackDenied": [
+      22,
+      11434,
+      11435
+    ],
     "core": "192.0.2.10",
     "corePort": 443,
     "gatewayAdmin": 4321

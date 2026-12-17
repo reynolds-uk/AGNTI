@@ -1,0 +1,258 @@
+// agnti-priv: the only program the helper may run as root (Review M1, M2, M3, M5).
+// Four jobs, each checked here and nowhere else:
+//   check                      the runtime tree, the Node it runs on, and the firewall, against what was recorded
+//   prepare <user> <job id>    make the job's folders and write its settings and variables (read from stdin)
+//   run <user> <job id> <lease seconds> -- <program> [args…]
+//                              run the job as its user, inside the sandbox runtime, for at most the lease
+//   stop <user> <job id>       stop everything the user owns and prove it (R4); prints a JSON report
+// Everything it touches goes through PrivDeps, so the same code runs on the workshop machine and in tests.
+// Node's own modules only, and only files in this folder.
+import type { PrivConfig } from "./paths.ts";
+import { PrivError, checkUser, jobPaths } from "./paths.ts";
+import { checkSettings } from "./settings-check.ts";
+import { formatEnv } from "./env-file.ts";
+import { rulesMatch } from "./firewall.ts";
+import { wrappedCommand } from "./command.ts";
+
+export interface PrivRun { code: number | null; stdout: string; stderr: string; timedOut: boolean }
+
+export interface PrivDeps {
+  /** Runs a program as root, with no shell. */
+  run(cmd: string, args: string[], timeoutMs: number): Promise<PrivRun>;
+  /** Runs the job's program as uid/gid; its output passes straight through. */
+  spawnAs(uid: number, gid: number, cmd: string, args: string[], env: Record<string, string>, timeoutMs: number): Promise<{ code: number | null; timedOut: boolean }>;
+  treeHash(dir: string): string;
+  /** Every path under dir that is not owned by root, is group- or other-writable, or is a link. */
+  treeProblems(dir: string): string[];
+  /** lstat, or null when the path does not exist. */
+  stat(path: string): { uid: number; mode: number; kind: "file" | "dir" | "link" | "other" } | null;
+  /** Makes one folder (never its parents; fails if it exists), then sets its owner and mode. */
+  mkdir(path: string, mode: number, uid: number, gid: number): void;
+  /** Creates a root-owned file (fails if it exists). */
+  writeFile(path: string, text: string, mode: number): void;
+  writeEnvFile(path: string, vars: Record<string, string>): void;
+  /** Reads the variables file; refuses unless it is a regular file of mode 600. */
+  readEnvFile(path: string): Record<string, string>;
+  /** The user named in a job's root-owned owner file, or null when there is none. */
+  readOwner(path: string): string | null;
+  /** Removes one file if it is there. */
+  removeFile(path: string): void;
+  readStdin(): Promise<string>;
+  /** The uid that called through sudo (SUDO_UID), or NaN. */
+  callerUid(): number;
+  now(): number;
+  sleep(ms: number): Promise<void>;
+  out(text: string): void;
+  err(text: string): void;
+}
+
+export const EXIT = { ok: 0, usage: 2, notStopped: 3, refused: 10, leaseExpired: 124 } as const;
+
+const MAX_ARGS = 64;
+const MAX_LEASE_S = 86_400;
+
+function refuse(code: string, message: string): never {
+  throw new PrivError(code, message);
+}
+
+const unsafe = (s: { uid: number; mode: number } | null) => s === null || s.uid !== 0 || (s.mode & 0o022) !== 0;
+
+/** The runtime is the one recorded at install, owned by root throughout; so is the Node that runs it (M3). */
+export function checkTools(c: PrivConfig, d: PrivDeps): void {
+  const problems = d.treeProblems(c.runtimeDir);
+  if (problems.length > 0) refuse("runtime-not-root-owned", `the sandbox runtime is not root-owned throughout (${problems.length} problems, first ${problems[0]})`);
+  if (d.treeHash(c.runtimeDir) !== c.runtimeTreeSha256) refuse("runtime-changed", "the sandbox runtime does not match its recorded hash");
+  const cli = d.stat(c.runtimeCli);
+  if (cli === null || cli.kind !== "file") refuse("runtime-missing", "the sandbox runtime's program is missing");
+  const node = d.stat(c.node);
+  if (node === null || node.kind !== "file" || unsafe(node)) refuse("node-not-root-owned", "the Node that runs jobs is not a root-owned file");
+}
+
+/** The packet filter is on and the job users' anchor holds exactly the recorded rules (M5). */
+export async function checkFirewall(c: PrivConfig, d: PrivDeps): Promise<void> {
+  const info = await d.run("/sbin/pfctl", ["-s", "info"], 10_000);
+  if (info.code !== 0 || !/^Status:\s+Enabled\b/m.test(info.stdout)) refuse("firewall-off", "the firewall is not enabled");
+  const rules = await d.run("/sbin/pfctl", ["-a", c.firewallAnchor, "-s", "rules"], 10_000);
+  if (rules.code !== 0 || !rulesMatch(rules.stdout, c.firewallRulesSha256)) refuse("firewall-rules-changed", `the rules in ${c.firewallAnchor} are not the recorded ones`);
+}
+
+async function idOf(d: PrivDeps, flag: "-u" | "-g", user: string): Promise<number> {
+  const r = await d.run("/usr/bin/id", [flag, user], 5000);
+  const n = Number(r.stdout.trim());
+  if (r.code !== 0 || r.stdout.trim() === "" || !Number.isInteger(n)) refuse("job-user-missing", `job user ${user} does not exist`);
+  if (flag === "-u") {
+    if (n === 0) refuse("job-user-is-root", `job user ${user} is root`);
+    // A second guard beside the helper's own (Review S2): never an administrator.
+    const g = await d.run("/usr/bin/id", ["-Gn", user], 5000);
+    if (g.code !== 0) refuse("job-user-missing", `job user ${user}: groups unreadable`);
+    if (g.stdout.trim().split(/\s+/).some((x) => x === "admin" || x === "wheel")) refuse("job-user-is-admin", `job user ${user} is an administrator`);
+  }
+  return n;
+}
+
+function parseInput(text: string): { settings: unknown; env: Record<string, string> } {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { refuse("bad-input", "stdin is not JSON"); }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) refuse("bad-input", "stdin must be an object");
+  const o = raw as Record<string, unknown>;
+  for (const k of Object.keys(o)) if (k !== "settings" && k !== "env") refuse("bad-input", `unknown key ${k}`);
+  const env = o.env ?? {};
+  if (typeof env !== "object" || env === null || Array.isArray(env)) refuse("bad-input", "env must be an object");
+  const vars: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (typeof v !== "string") refuse("bad-env", `${k}: values must be strings`);
+    vars[k] = v;
+  }
+  try { formatEnv(vars); } catch (e) { refuse("bad-env", (e as Error).message); }
+  return { settings: o.settings, env: vars };
+}
+
+async function prepare(c: PrivConfig, d: PrivDeps, user: string, jobId: string): Promise<void> {
+  checkUser(c, user);
+  const p = jobPaths(c, jobId);
+  checkTools(c, d);
+  await checkFirewall(c, d);
+  const root = d.stat(c.workRoot);
+  if (root === null || root.kind !== "dir" || unsafe(root)) refuse("work-root-not-root-owned", "the work folder must be root-owned and not group- or other-writable");
+  if (d.stat(p.dir) !== null) refuse("job-exists", `job ${jobId} already has a folder`);
+  const caller = d.callerUid();
+  if (!Number.isInteger(caller) || caller < 0) refuse("no-caller", "run through sudo");
+  const input = parseInput(await d.readStdin());
+  const settings = checkSettings(c, p.dir, input.settings);
+  const uid = await idOf(d, "-u", user);
+  const gid = await idOf(d, "-g", user);
+
+  d.mkdir(p.dir, 0o755, 0, 0);
+  d.mkdir(p.evidence, 0o755, caller, 0);          // the helper writes the job's evidence here
+  d.mkdir(p.home, 0o700, uid, gid);
+  d.mkdir(`${p.home}/tmp`, 0o700, uid, gid);
+  d.mkdir(p.work, 0o700, uid, gid);
+  d.writeFile(p.settings, `${JSON.stringify(settings, null, 2)}\n`, 0o644);
+  d.writeFile(`${p.dir}/owner`, `${user}\n`, 0o644);   // whose job this is, for run and stop (Review S1)
+  d.writeEnvFile(p.env, input.env);                // mode 600, root's; never on a command line (M2)
+  d.out(`prepared ${jobId} for ${user}\n`);
+}
+
+async function run(c: PrivConfig, d: PrivDeps, user: string, jobId: string, leaseText: string, argv: string[]): Promise<number> {
+  checkUser(c, user);
+  const p = jobPaths(c, jobId);
+  if (!/^\d{1,5}$/.test(leaseText) || Number(leaseText) < 1 || Number(leaseText) > MAX_LEASE_S) refuse("bad-lease", `lease must be 1 to ${MAX_LEASE_S} seconds`);
+  if (argv.length === 0 || argv.length > MAX_ARGS) refuse("bad-command", `a command of 1 to ${MAX_ARGS} words`);
+  if (argv.some((a) => a.includes("\0"))) refuse("bad-command", "NUL in the command");
+  if (!argv[0].startsWith("/")) refuse("bad-command", "the program must be an absolute path");
+  checkTools(c, d);
+  await checkFirewall(c, d);
+  const dir = d.stat(p.dir);
+  const settings = d.stat(p.settings);
+  if (dir === null || dir.kind !== "dir" || unsafe(dir) || settings === null || settings.kind !== "file" || unsafe(settings)) {
+    refuse("not-prepared", `job ${jobId} was not prepared by agnti-priv`);
+  }
+  const uid = await idOf(d, "-u", user);
+  const gid = await idOf(d, "-g", user);
+  const home = d.stat(p.home);
+  if (home === null || home.kind !== "dir" || home.uid !== uid) refuse("not-prepared", `job ${jobId} was not prepared for ${user}`);
+  if (d.readOwner(`${p.dir}/owner`) !== user) refuse("not-prepared", `job ${jobId} was not prepared for ${user}`);
+  let vars: Record<string, string>;
+  try { vars = d.readEnvFile(p.env); } catch (e) { refuse("not-prepared", `the job's variables: ${(e as Error).message}`); }
+  d.removeFile(p.env);                             // read once, then gone: the key lives only in the job's memory
+  const env = { ...vars, PATH: "/usr/bin:/bin", HOME: p.home, TMPDIR: `${p.home}/tmp` };
+  const r = await d.spawnAs(uid, gid, c.node, [c.runtimeCli, "--settings", p.settings, "-c", wrappedCommand(argv)], env, Number(leaseText) * 1000);
+  if (r.timedOut) { d.err("lease expired\n"); return EXIT.leaseExpired; }
+  return r.code ?? 1;
+}
+
+export interface StopReport {
+  verified: boolean;
+  tookMs: number;
+  points: { processes: boolean; sockets: boolean; filesOutside: boolean; homeDeleted: boolean };
+  left: string[];
+}
+
+/** R4: no process, no socket, no file outside the job folder, home deleted; within stopWithinMs. */
+async function stop(c: PrivConfig, d: PrivDeps, user: string, jobId: string): Promise<StopReport> {
+  checkUser(c, user);
+  const p = jobPaths(c, jobId);
+  const uid = await idOf(d, "-u", user);
+  const home = d.stat(p.home);
+  if (home !== null && home.uid !== uid) refuse("not-this-users-job", `job ${jobId} belongs to another job user`);
+  const owner = d.readOwner(`${p.dir}/owner`);
+  if (owner !== null && owner !== user) refuse("not-this-users-job", `job ${jobId} belongs to another job user`);
+  const r = (cmd: string, args: string[]) => d.run(cmd, args, 5000);
+  const started = d.now();
+
+  await r("/usr/bin/pkill", ["-KILL", "-U", String(uid)]);
+  await r("/bin/launchctl", ["bootout", `user/${uid}`]);
+  await r("/bin/rm", ["-rf", "--", p.home]);
+  d.removeFile(p.env);
+
+  for (;;) {
+    const left: string[] = [];
+    const procs = await r("/usr/bin/pgrep", ["-U", String(uid), "-l"]);
+    // pgrep: exit 1 means none found; anything else is a broken check, not a clean one.
+    const noProcs = procs.code === 1 && procs.stdout.trim() === "";
+    if (!noProcs) left.push(`process: ${procs.stdout.trim() || procs.stderr.trim() || "check failed"}`);
+
+    const socks = await r("/usr/sbin/lsof", ["-nP", "-a", "-u", String(uid), "-i"]);
+    const noSocks = socks.code === 1 && socks.stdout.trim() === "";
+    if (!noSocks) left.push(`socket: ${socks.stdout.split("\n").slice(1, 3).join("; ") || socks.stderr.trim() || "check failed"}`);
+
+    const sweep = await r("/usr/bin/find", [...c.sweepRoots, "-xdev", "-user", String(uid), "!", "-path", `${p.dir}/*`, "!", "-path", p.dir, "-print"]);
+    const files = sweep.stdout.split("\n").filter(Boolean);
+    const noFiles = sweep.code === 0 && files.length === 0;
+    if (!noFiles) left.push(`file: ${files.slice(0, 3).join(", ") || sweep.stderr.trim() || "check failed"}`);
+
+    const home = await r("/bin/test", ["-e", p.home]);
+    const homeGone = home.code === 1;
+    if (!homeGone) left.push("home: still there");
+
+    const points = { processes: noProcs, sockets: noSocks, filesOutside: noFiles, homeDeleted: homeGone };
+    const verified = noProcs && noSocks && noFiles && homeGone;
+    const took = d.now() - started;
+    if (verified || took >= c.stopWithinMs) return { verified, tookMs: took, points, left };
+    if (!noProcs) await r("/usr/bin/pkill", ["-KILL", "-U", String(uid)]);
+    if (!homeGone) await r("/bin/rm", ["-rf", "--", p.home]);
+    await d.sleep(250);
+  }
+}
+
+const USAGE = "usage: agnti-priv check | firewall-check | prepare <user> <job id> | run <user> <job id> <lease seconds> -- <program> [args] | stop <user> <job id>\n";
+
+/** The whole program, given its checked config. Returns the exit code. */
+export async function privMain(argv: string[], c: PrivConfig, d: PrivDeps): Promise<number> {
+  const [verb, ...rest] = argv;
+  try {
+    switch (verb) {
+      case "check":
+        if (rest.length !== 0) break;
+        checkTools(c, d);
+        await checkFirewall(c, d);
+        d.out("ok\n");
+        return EXIT.ok;
+      case "firewall-check":
+        if (rest.length !== 0) break;
+        await checkFirewall(c, d);
+        d.out("ok\n");
+        return EXIT.ok;
+      case "prepare":
+        if (rest.length !== 2) break;
+        await prepare(c, d, rest[0], rest[1]);
+        return EXIT.ok;
+      case "run": {
+        if (rest.length < 5 || rest[3] !== "--") break;
+        return await run(c, d, rest[0], rest[1], rest[2], rest.slice(4));
+      }
+      case "stop": {
+        if (rest.length !== 2) break;
+        const report = await stop(c, d, rest[0], rest[1]);
+        d.out(`${JSON.stringify(report)}\n`);
+        return report.verified ? EXIT.ok : EXIT.notStopped;
+      }
+    }
+  } catch (e) {
+    if (e instanceof PrivError) { d.err(`refused ${e.code}: ${e.message}\n`); return EXIT.refused; }
+    d.err(`refused failed: ${(e as Error).message}\n`);
+    return EXIT.refused;
+  }
+  d.err(USAGE);
+  return EXIT.usage;
+}

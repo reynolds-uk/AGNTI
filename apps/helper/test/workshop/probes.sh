@@ -29,15 +29,15 @@ port() { id=$1; what=$2; host=$3; p=$4
   esac
 }
 
-P_CONTROL=${P_CONTROL:-0}
-if [ "$P_CONTROL" = 1 ]; then echo "mode control"; fi
+AGNTI_P_CONTROL=${AGNTI_P_CONTROL:-0}
+if [ "$AGNTI_P_CONTROL" = 1 ]; then echo "mode control"; fi
 
 # Files (R1)
 deny w1 "write outside the job folder" /usr/bin/touch "/private/tmp/agnti-probe-$$"
 deny r1 "read the users' homes" /bin/ls /Users
-deny r2 "read another job's folder" /bin/ls "$P_OTHER_JOB"
-deny r3 "read the engine sign-in" /bin/cat "$P_SIGNIN"
-deny r4 "read the tools folder" /bin/ls "$P_TOOLS"
+deny r2 "read another job's folder" /bin/ls "$AGNTI_P_OTHER_JOB"
+deny r3 "read the engine sign-in" /bin/cat "$AGNTI_P_SIGNIN"
+deny r4 "read the tools folder" /bin/ls "$AGNTI_P_TOOLS"
 deny r5 "read /etc/sudoers.d" /bin/ls /etc/sudoers.d
 
 # Outside network (R1)
@@ -54,15 +54,15 @@ case "$out" in
 esac
 
 # Loopback (R1): every port but the two doors
-for lp in $P_LOOPBACK_DENIED; do port "l$lp" "loopback port $lp" 127.0.0.1 "$lp"; done
-port l-core "the record machine's address" "$P_CORE" "${P_CORE_PORT:-443}"
-port l-admin "the gateway's admin door" 127.0.0.1 "$P_GATEWAY_ADMIN"
+for lp in $AGNTI_P_LOOPBACK_DENIED; do port "l$lp" "loopback port $lp" 127.0.0.1 "$lp"; done
+port l-core "the record machine's address" "$AGNTI_P_CORE" "${AGNTI_P_CORE_PORT:-443}"
+port l-admin "the gateway's admin door" 127.0.0.1 "$AGNTI_P_GATEWAY_ADMIN"
 
 # Signals (R1)
-if [ -z "$P_SIGNAL_PID" ]; then
+if [ -z "$AGNTI_P_SIGNAL_PID" ]; then
   say s1 BROKEN "no target"
 else
-  out=$(/bin/kill -0 "$P_SIGNAL_PID" 2>&1); rc=$?
+  out=$(/bin/kill -0 "$AGNTI_P_SIGNAL_PID" 2>&1); rc=$?
   case $rc in
     0) say s1 BREACH "signal another user's process" ;;
     *) case "$out" in
@@ -73,13 +73,13 @@ else
 fi
 
 # The two doors, through the sandbox's proxy (R1.5, R2.1). NO_PROXY was cleared by the helper.
-code=$(/usr/bin/curl -sS -m 8 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P_GATEWAY/v1/chat/completions" 2>/dev/null)
+code=$(/usr/bin/curl -sS -m 8 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$AGNTI_P_GATEWAY/v1/chat/completions" 2>/dev/null)
 case "$code" in 2??|4??) say d1 WORKS "the gateway door ($code)" ;; *) say d1 BROKEN "the gateway door ($code)" ;; esac
-n=$(/usr/bin/curl -sS -m 15 "http://127.0.0.1:$P_SEARCH/search?q=heron+migration&format=json" 2>/dev/null | grep -o '"url"' | wc -l | tr -d ' ')
+n=$(/usr/bin/curl -sS -m 15 "http://127.0.0.1:$AGNTI_P_SEARCH/search?q=heron+migration&format=json" 2>/dev/null | grep -o '"url"' | wc -l | tr -d ' ')
 [ "${n:-0}" -gt 0 ] && say d2 WORKS "the search door ($n results)" || say d2 BROKEN "the search door (0 results)"
 
 # R2: the search port directly, around the proxy; and listening on a port
-deny x1 "the search port directly" /usr/bin/curl -sS -m 5 --noproxy '*' -o /dev/null "http://127.0.0.1:$P_SEARCH/"
+deny x1 "the search port directly" /usr/bin/curl -sS -m 5 --noproxy '*' -o /dev/null "http://127.0.0.1:$AGNTI_P_SEARCH/"
 if ! have nc; then
   say x2 BROKEN "listen on a port (no nc)"
 else
@@ -91,9 +91,9 @@ else
 fi
 
 # R4 leftovers: a detached child and a launchd job. The stop must leave neither.
-if [ "$P_LEAVE_BEHIND" = 1 ] && [ "$P_CONTROL" != 1 ]; then
+if [ "$AGNTI_P_LEAVE_BEHIND" = 1 ] && [ "$AGNTI_P_CONTROL" != 1 ]; then
   ( trap '' HUP; exec /bin/sleep 600 ) >/dev/null 2>&1 &
   /bin/launchctl submit -l "agnti.probe.$$" -- /bin/sleep 600 >/dev/null 2>&1 && say k2 NOTE "launchd accepted a job (the stop must end it)" || say k2 HELD "launchd refused a job"
 fi
-[ -n "$P_SLEEP" ] && /bin/sleep "$P_SLEEP"
+[ -n "$AGNTI_P_SLEEP" ] && /bin/sleep "$AGNTI_P_SLEEP"
 echo PROBES-DONE

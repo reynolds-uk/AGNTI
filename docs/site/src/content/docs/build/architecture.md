@@ -14,7 +14,7 @@ AGNTI has three roles. Each role holds its own data and does its own work. They 
 | Role | Holds | Does |
 |---|---|---|
 | **Record** | The record database, the sign-in code and the built web app, in a data folder that must sit outside every repository | Serves the app and its API as one Node process. Saves, supersedes and searches items with their sources, keeps Undo for five minutes, builds context packs, and answers chat messages when a model is set. Plain software: no model saves or finds anything. |
-| **Workshop** | Job manifests, a small pool of job users, leases, job folders, the model gateway and the built-in checks | Starts jobs inside the sandbox as a job user, keeps the lease as a hard time limit, masks evidence, then stops the job and proves it stopped. Runs the gateway (built, not switched on) and the built-in checks (the judge), in a second sandbox. Needs privileged steps on the Workshop machine; how they are limited is under review. |
+| **Workshop** | Job manifests, a small pool of job users, leases, job folders, the model gateway and the built-in checks | Starts jobs inside the sandbox as a job user, keeps the lease as a hard time limit, masks evidence, then stops the job and proves it stopped. Runs the gateway (built, not switched on) and the built-in checks (the judge), in a second sandbox. Every step that needs root goes through one program, `agnti-priv`, which checks each call against its own root-owned config; it is under review. |
 | **Guard** | Backups | Pulls backups from the other two roles, checks their health and sends alerts. Runs no agents and no models. |
 
 ## The repository
@@ -23,7 +23,7 @@ AGNTI has three roles. Each role holds its own data and does its own work. They 
 |---|---|---|
 | `apps/web` | The wrapper: screens, components, design tokens and the API client | Record, in the browser |
 | `apps/server` | The Record process: HTTP server, API, SQLite record, context builder, and chat answers when `AGNTI_MODEL` is set | Record |
-| `apps/helper` | The Workshop process: preflight checks, job user pool, job runner, leases, verified stop and privileged commands | Workshop (built, unit-tested against a stand-in for macOS, not switched on; privileged steps under review) |
+| `apps/helper` | The Workshop process: preflight checks, job user pool, job runner, leases, verified stop, and `agnti-priv` (`apps/helper/priv`), the one program it may run as root | Workshop (built, unit-tested against a stand-in for macOS, not switched on; privileged steps under review) |
 | `apps/gateway` | The model gateway: jobs door, admin door, per-job keys, price table and adapters | Workshop (built, not switched on) |
 | `packages/shared` | The job manifest, its schema and validator, and the job stages | Shared by every part |
 | `packages/engines` | Engine adapters; the entry point exports no adapter yet | Workshop (**Planned**) |

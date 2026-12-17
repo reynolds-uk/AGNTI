@@ -8,10 +8,16 @@ function good(): Record<string, unknown> {
     workRoot: "/opt/agnti-jobs",
     jobUsers: ["jobuser1", "jobuser2"],
     runtimeDir: "/opt/agnti-runtime",
+    runtimeCli: "/opt/agnti-runtime/dist/cli.js",
     runtimeTreeSha256: "a".repeat(64),
     node: "/opt/agnti-node/bin/node",
     firewallAnchor: "agnti.jobs",
     firewallRulesSha256: "b".repeat(64),
+    doors: { gatewayPort: 4320, searchPort: 8888 },
+    deny: ["/Users", "/opt/agnti-jobs"],
+    readOnly: ["/opt/agnti-engines"],
+    sweepRoots: ["/Users", "/private/tmp"],
+    stopWithinMs: 10000,
   };
 }
 
