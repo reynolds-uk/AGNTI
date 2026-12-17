@@ -1,6 +1,7 @@
 // The schedule form and the plain-language summary of a saved schedule.
 
-import { ordinal } from "./dates.ts";
+import { money, ordinal } from "./dates.ts";
+import { monthlyCostPence } from "../../../packages/shared/src/schedule-cost.ts";
 
 export interface ScheduleForm {
   title: string;
@@ -137,4 +138,26 @@ export function scheduleLine(
   if (s.endedAt !== null) return `${words} · ended`;
   if (s.paused) return `${words} · paused`;
   return `${words} · next ${nextRunWords(s.nextRunAt)}`;
+}
+
+export function costLine(rule: string, budgetPence: number, now: Date): string | null {
+  if (!Number.isFinite(budgetPence) || budgetPence <= 0) return null;
+  const parsed = parseSchedule(rule);
+  if (!parsed.ok) return null;
+
+  const year = Number(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    year: "numeric",
+  }).format(now));
+  const month = Number(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    month: "numeric",
+  }).format(now));
+  const monthName = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    month: "long",
+  }).format(now);
+
+  const cost = monthlyCostPence(parsed.schedule, budgetPence, year, month);
+  return `Up to ${money(cost)} in ${monthName}, if every run spends its budget`;
 }

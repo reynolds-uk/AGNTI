@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { checkScheduleForm, ruleWords, scheduleLine } from "../src/schedule-model.ts";
+import { checkScheduleForm, costLine, ruleWords, scheduleLine } from "../src/schedule-model.ts";
 
 const validForm = {
   title: "Read the record",
@@ -109,4 +109,18 @@ test("scheduleLine describes an ended schedule", () => {
     paused: false,
     endedAt: "2026-12-17T10:00:00.000Z",
   }, now), "Every 2 hours · ended");
+});
+
+test("costLine shows the monthly cost for a daily schedule", () => {
+  const now = new Date("2026-12-17T12:00:00.000Z");
+  assert.equal(
+    costLine("daily 06:30", 250, now),
+    "Up to £77.50 in December, if every run spends its budget",
+  );
+});
+
+test("costLine returns null for a zero budget or a bad rule", () => {
+  const now = new Date("2026-12-17T12:00:00.000Z");
+  assert.equal(costLine("daily 06:30", 0, now), null);
+  assert.equal(costLine("sometimes", 250, now), null);
 });

@@ -93,7 +93,7 @@ export function nextRun(
         weekday !== 6 &&
         hour === s.hour &&
         minute === s.minute;
-    } else {
+    } else if (s.kind === "every") {
       matches = minute === 0 && hour % s.hours === 0;
     }
 
