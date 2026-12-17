@@ -1,0 +1,11 @@
+{
+  "packVersion": 1,
+  "name": "Sample garden project",
+  "project": "Garden room",
+  "life": "personal",
+  "confidential": false,
+  "files": [
+    { "path": "decisions.md", "kind": "decision" },
+    { "path": "facts.md", "kind": "fact" }
+  ]
+}
