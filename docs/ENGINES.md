@@ -1,9 +1,14 @@
 # How AGNTI runs an engine
 
+## Status
+
+The protocol client and permission rules are built and tested. No engine is run by AGNTI yet. Nothing here is switched on.
+The sections below describe the design; each says what is built.
+
 An engine does the work of a job. This page explains how AGNTI starts it,
 talks to it, keeps it within the job's authority, and stops it.
 
-## What an engine is
+## What an engine is (**Planned**)
 
 An engine is a program that does a job's work, such as an engine that speaks
 the Agent Client Protocol (ACP). AGNTI starts it inside the sandbox, as the
@@ -41,13 +46,13 @@ one prompt to the command and waits for it to exit. One-shot mode has no
 session and no live permission requests, so the sandbox and the job user
 still limit what the engine can reach.
 
-## The result
+## The result (**Planned**)
 
 When the work is done, the engine writes `work/RESULT.md`. AGNTI reads at
 most 200 KB of this file and uses that text as the job's result. Anything
 beyond that limit is not read.
 
-## Stop
+## Stop (**Planned**)
 
 Redirect sends the engine a new prompt for the same job. Stop ends the work
 in two steps: first AGNTI sends `session/cancel`, then the helper performs
