@@ -61,6 +61,10 @@ export class ScheduleStore {
     this.now = now ?? (() => new Date().toISOString());
   }
 
+  get database(): DatabaseSync {
+    return this.db;
+  }
+
   add({ title, lane, ask, budgetPence, rule }: {
     title: string;
     lane: Schedule["lane"];
@@ -100,7 +104,7 @@ export class ScheduleStore {
     return rows.map(fromRow);
   }
 
-  ran(id: number, jobId: string, now: Date): Schedule {
+  ran(id: number, jobId: string | null, now: Date): Schedule {
     const current = this.require(id);
     if (current.endedAt) throw new Error("An ended schedule cannot run");
     const nextRunAt = following(current.rule, now);
