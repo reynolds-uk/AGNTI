@@ -8,6 +8,21 @@ sidebar:
 Work is where jobs live. A job is one piece of work with a title, a lane, an ask
 and a budget. The record keeps every job and never deletes it.
 
+## Today
+
+The Today screen shows up to seven lines, in this order:
+
+1. Waiting approvals, soonest to expire first. Approvals whose expiry has passed are left out.
+2. Jobs that need you.
+3. Jobs that failed in the last 24 hours.
+4. Jobs that are running.
+5. Jobs that passed in the last 24 hours.
+
+While the lines load the screen shows a skeleton. If loading fails it shows an
+error with **Try again**. When there are no lines it shows the empty state.
+Pressing an approval line goes to Work on its **Needs you** filter; pressing a
+job line goes to Work.
+
 ## Start a job
 
 A job takes:
