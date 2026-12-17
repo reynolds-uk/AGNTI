@@ -70,7 +70,7 @@ Each request writes one line: key id, model, tokens, cost and result. **Never a 
 
 ## Limits to know
 
-- **Keys and spend live in memory.** A restart forgets every key. The Record side treats a key it cannot read back as fully spent.
+- **Keys and spend live in memory.** A restart forgets every key. **Planned:** the Record side will treat a key it cannot read back as fully spent.
 - **Expiry and closing are checked when a request starts.** A stream already running carries on until the helper stops the job.
 - **Which hosts the gateway may reach is enforced outside it,** by the machine's firewall, not by the gateway itself.
 
@@ -80,8 +80,9 @@ The gateway is **not switched on**. Before it is, these must be in place (**Plan
 
 - it runs as its own user;
 - the provider key is in a file only that user can read;
-- outbound traffic is limited, outside the gateway, to the model's host;
-- its code has been read and passed by review.
+- outbound traffic is limited, outside the gateway, to the model's host.
+
+Its code was read and passed by review on the 16th December. What remains are the switch-on proofs on the Workshop machine.
 
 For how the parts fit together, see [Architecture](/build/architecture/). For the wider safety rules, see [Security](/reference/security/).
 
