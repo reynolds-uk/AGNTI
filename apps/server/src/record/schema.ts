@@ -188,7 +188,23 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'schedules are never deleted: end them instead');
   END;
   `,
+  // 9: Job steps. Every line a job reports is kept; steps never change and are never deleted.
+  `
+  CREATE TABLE job_steps (
+    id       INTEGER PRIMARY KEY,
+    job_id   TEXT NOT NULL REFERENCES jobs(id),
+    at       TEXT NOT NULL,
+    line     TEXT NOT NULL CHECK (length(line) BETWEEN 1 AND 300)
+  ) STRICT;
+  CREATE INDEX job_steps_by_job ON job_steps (job_id, id);
+  CREATE TRIGGER job_steps_never_deleted BEFORE DELETE ON job_steps BEGIN
+    SELECT RAISE(ABORT, 'job steps are never deleted');
+  END;
+  CREATE TRIGGER job_steps_never_changed BEFORE UPDATE ON job_steps BEGIN
+    SELECT RAISE(ABORT, 'job steps never change');
+  END;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps"] as const;

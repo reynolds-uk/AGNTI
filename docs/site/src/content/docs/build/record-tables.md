@@ -150,6 +150,17 @@ A schedule is a job that starts by itself. Its rule is written in plain words, s
 | `created_at` | When the schedule was made. |
 | `ended_at` | When the schedule was ended, if it was. |
 
+### `job_steps`
+
+A job's steps are the lines it reports as it works, kept oldest first. A step never changes and is never deleted.
+
+| Column | Meaning |
+|---|---|
+| `id` | The step's number, given by the database. |
+| `job_id` | The job the step belongs to. Required. |
+| `at` | When the step was reported. |
+| `line` | The step's line, 1 to 300 characters. |
+
 ## Migrations in order
 
 1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record being edited, let a record be superseded only once and require a passage for a `checked` record.
@@ -160,6 +171,7 @@ A schedule is a job that starts by itself. Its rule is written in plain words, s
 6. Creates `passkeys` and a trigger that stops passkeys being deleted.
 7. Creates `feedback` and a trigger that stops feedback being deleted.
 8. Creates `schedules` and a trigger that stops schedules being deleted.
+9. Creates `job_steps`, the `job_steps_by_job` index, and triggers that stop steps being deleted and stop steps changing.
 
 ## Rules the database itself enforces
 
@@ -172,6 +184,7 @@ A schedule is a job that starts by itself. Its rule is written in plain words, s
 - Deleting a passkey is refused: "passkeys are never deleted: retire instead".
 - Deleting feedback is refused: "feedback is never deleted: close it instead".
 - Deleting a schedule is refused: "schedules are never deleted: end them instead".
+- Deleting a job step is refused: "job steps are never deleted".
 
 ### Refused edits
 
@@ -179,6 +192,7 @@ A schedule is a job that starts by itself. Its rule is written in plain words, s
 - Changing `superseded_by` on a record that is already superseded is refused: "this record is already superseded".
 - Changing `retracted_at` on a record that is already retracted is refused: "this record is already taken back".
 - Changing any column of an approval whose state is not `waiting` is refused: "an answered approval does not change".
+- Changing any column of a job step is refused: "job steps never change".
 
 ### Checks
 
@@ -211,6 +225,7 @@ A schedule is a job that starts by itself. Its rule is written in plain words, s
 - `schedules.budget_pence` must be 0 or more.
 - `schedules.rule` must be 1 to 40 characters.
 - `schedules.paused` must be 0 or 1.
+- `job_steps.line` must be 1 to 300 characters.
 
 Every table except `records_fts`, which is virtual, is `STRICT`.
 
@@ -218,3 +233,4 @@ Every table except `records_fts`, which is virtual, is `STRICT`.
 
 - `apps/server/src/record/schema.ts`
 - `apps/server/src/jobs/schedules.ts`
+- `apps/server/src/jobs/steps.ts`
