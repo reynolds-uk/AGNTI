@@ -4,11 +4,14 @@ import type { FormEvent } from "react";
 import { ChevronRight, FolderOpen, Plus } from "lucide-react";
 import { api } from "../api.ts";
 import type { Project } from "../api.ts";
-import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, Segmented, SkeletonRows, useShowSkeleton, useOnline } from "../ui.tsx";
+import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, SectionHeader, Segmented, SkeletonRows, useShowSkeleton, useOnline } from "../ui.tsx";
 import { Sheet, Dialog } from "../overlays.tsx";
 import { skeletonCount } from "../skeleton-count.ts";
+import { PACKS_EMPTY, packLines } from "../packs-model.ts";
 
 let last: number | null = null;
+
+type PackSummary = { name: string; files: number; items: number; lastImported: string };
 
 const LIFE = [
   { value: "work" as const, label: "Work" },
@@ -17,6 +20,7 @@ const LIFE = [
 
 export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (open: boolean) => void }) {
   const [projects, setProjects] = useState<Project[] | null>(null);
+  const [packs, setPacks] = useState<PackSummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [life, setLife] = useState<Project["life"]>("work");
@@ -37,6 +41,17 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
     return api.projects().then((r) => { last = r.projects.length; setProjects(r.projects); }).catch((e) => setLoadError((e as Error).message));
   };
   useEffect(() => { void load(); }, []);
+
+  useEffect(() => {
+    let live = true;
+    fetch("/api/packs", { credentials: "same-origin", headers: { "X-AGNTI": "1" } })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("failed"))))
+      .then((data: { packs?: PackSummary[] }) => {
+        if (live && Array.isArray(data.packs)) setPacks(data.packs);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
 
   const add = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -71,6 +86,20 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
               trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
           ))}
         </ListGroup>
+      )}
+      {packs !== null && (
+        <section className="mt-8" aria-label="Packs">
+          <SectionHeader title="Packs" />
+          {packs.length === 0 ? (
+            <p className="rounded-card border border-border bg-surface px-4 py-3 text-md text-text-secondary">{PACKS_EMPTY}</p>
+          ) : (
+            <ListGroup label="Packs">
+              {packLines(packs, new Date()).map((line) => (
+                <ListRow key={line.key} title={line.title} line={line.line} />
+              ))}
+            </ListGroup>
+          )}
+        </section>
       )}
       </div>
       <Sheet open={adding} title="Add a project" onClose={closeSheet}

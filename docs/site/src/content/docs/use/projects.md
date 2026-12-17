@@ -50,6 +50,12 @@ Choose **Discard** to close the form and clear the name. Choose **Keep editing**
 
 If the name field is empty or holds only spaces, closing the form does not ask.
 
+## Loaded packs
+
+Below the projects, the Projects screen has a **Packs** section. It lists the packs that are loaded in the record, with each pack's name and its counts: how many items came from how many files, and when the pack was last loaded. It shows names and counts only, never the text of an item.
+
+When no pack is loaded, the section says that packs are loaded on the Record machine with a command. If the list of packs cannot be loaded, the section is not shown.
+
 ## What a project does not do yet
 
 These parts are **Planned**:
