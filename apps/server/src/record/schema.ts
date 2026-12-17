@@ -168,7 +168,27 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'feedback is never deleted: close it instead');
   END;
   `,
+  // 8: Schedules. Jobs that start by themselves; a schedule is ended, never deleted.
+  `
+  CREATE TABLE schedules (
+    id            INTEGER PRIMARY KEY,
+    title         TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 120),
+    lane          TEXT NOT NULL CHECK (lane IN ('research', 'build')),
+    ask           TEXT NOT NULL CHECK (length(ask) BETWEEN 1 AND 4000),
+    budget_pence  INTEGER NOT NULL CHECK (budget_pence >= 0),
+    rule          TEXT NOT NULL CHECK (length(rule) BETWEEN 1 AND 40),
+    next_run_at   TEXT NOT NULL,
+    last_job_id   TEXT,
+    paused        INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
+    created_at    TEXT NOT NULL,
+    ended_at      TEXT
+  ) STRICT;
+
+  CREATE TRIGGER schedules_never_deleted BEFORE DELETE ON schedules BEGIN
+    SELECT RAISE(ABORT, 'schedules are never deleted: end them instead');
+  END;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules"] as const;

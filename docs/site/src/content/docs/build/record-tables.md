@@ -132,6 +132,24 @@ Feedback is a "this was wrong" note from the owner, kept in the record. A note i
 | `created_at` | When the feedback was made. |
 | `closed_at` | When the feedback was closed, if it was. |
 
+### `schedules`
+
+A schedule is a job that starts by itself. Its rule is written in plain words, such as `daily 06:30`, `weekdays 07:00` or `every 2h`. A schedule is ended, never deleted.
+
+| Column | Meaning |
+|---|---|
+| `id` | The schedule's number, given by the database. |
+| `title` | The schedule's title, 1 to 120 characters. |
+| `lane` | `research` or `build`. |
+| `ask` | What the job is asked to do, 1 to 4000 characters. |
+| `budget_pence` | The job's budget in whole pence, 0 or more. |
+| `rule` | The plain-words schedule, 1 to 40 characters. |
+| `next_run_at` | When the job is next due to run. |
+| `last_job_id` | The identifier of the last job started by the schedule, if any. |
+| `paused` | Whether the schedule is paused: 0 or 1. Defaults to 0. |
+| `created_at` | When the schedule was made. |
+| `ended_at` | When the schedule was ended, if it was. |
+
 ## Migrations in order
 
 1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record being edited, let a record be superseded only once and require a passage for a `checked` record.
@@ -141,6 +159,7 @@ Feedback is a "this was wrong" note from the owner, kept in the record. A note i
 5. Adds `ask` to `jobs`.
 6. Creates `passkeys` and a trigger that stops passkeys being deleted.
 7. Creates `feedback` and a trigger that stops feedback being deleted.
+8. Creates `schedules` and a trigger that stops schedules being deleted.
 
 ## Rules the database itself enforces
 
@@ -152,6 +171,7 @@ Feedback is a "this was wrong" note from the owner, kept in the record. A note i
 - Deleting an approval is refused: "approvals are never deleted".
 - Deleting a passkey is refused: "passkeys are never deleted: retire instead".
 - Deleting feedback is refused: "feedback is never deleted: close it instead".
+- Deleting a schedule is refused: "schedules are never deleted: end them instead".
 
 ### Refused edits
 
@@ -185,9 +205,16 @@ Feedback is a "this was wrong" note from the owner, kept in the record. A note i
 - `feedback.kind` must be `answer`, `job` or `screen`.
 - `feedback.about` must be absent or up to 120 characters.
 - `feedback.note` must be absent or up to 500 characters.
+- `schedules.title` must be 1 to 120 characters.
+- `schedules.lane` must be `research` or `build`.
+- `schedules.ask` must be 1 to 4000 characters.
+- `schedules.budget_pence` must be 0 or more.
+- `schedules.rule` must be 1 to 40 characters.
+- `schedules.paused` must be 0 or 1.
 
 Every table except `records_fts`, which is virtual, is `STRICT`.
 
 ## Where this is in the code
 
 - `apps/server/src/record/schema.ts`
+- `apps/server/src/jobs/schedules.ts`
