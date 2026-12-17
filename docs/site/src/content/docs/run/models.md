@@ -22,7 +22,7 @@ Chat is described on `/use/chat/` and in `docs/CHAT.md`. Jobs and engines are de
 
 ## Local models
 
-Chat reaches a model only on the same machine. The address must point at this machine, so it is `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused at start, and the error says why. The server sends requests to the chat completions path and expects a reply in the usual streamed or whole form.
+Chat reaches a model only on the same machine. The address must point at this machine, so it is `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path and expects a reply in the usual streamed or whole form.
 
 Nothing leaves the machine on this path: the address must be local, no key is needed, and the model runs here, so no money is spent.
 
@@ -38,7 +38,7 @@ Settings come from the environment, never from the repository. The full list of 
 | `AGNTI_MODEL_MAX_TOKENS` | The most tokens the model may write in one answer. | Whole number from 16 to 4000 | `800` |
 | `AGNTI_CONTEXT_WORDS` | How many words of context are sent with a question. | Whole number from 100 to 3000 | `600` |
 
-An empty setting falls back to its default. Any other value outside its limit stops the server from starting and names the setting.
+An empty setting falls back to its default. A value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and its limit.
 
 ## Hosted models and paid models
 
@@ -48,7 +48,7 @@ When it is built, a hosted model will be reached only through the gateway. Each 
 
 Anything sent to a hosted model leaves the machine. Do not send records or text you would not share with that provider.
 
-Subscription plans: their use can be shown, not capped. A model priced at zero has only the per-request token limit; its cost does not count against the key's budget.
+Subscription plans cannot be capped. **Planned:** their use is shown beside the money. A model priced at zero has only the per-request token limit; its cost does not count against the key's budget.
 
 The gateway is not switched on yet and is **Planned** for release after review. Read more on `/run/gateway/`.
 
