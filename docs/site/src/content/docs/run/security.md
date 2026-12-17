@@ -9,18 +9,18 @@ AGNTI does not trust the agent. The operating system is the boundary. Power over
 
 ## The boundaries
 
-The table lists the boundaries from the security policy. The state column says what exists in the repository today, as described by each part's README. A boundary marked **Planned** is a design only and is not in the code.
+The table lists the boundaries from the security policy. The state column says what exists in the repository today, as described by each part's README. Nothing in this table is switched on yet. A boundary marked **Planned** is a design only and is not in the code.
 
 | Boundary | What it is meant to stop | State today |
 |---|---|---|
-| A separate user for jobs, which owns nothing | An agent reading the owner's files | in the code, tested |
-| A sandbox on files and network | Writing outside the job's folder; reaching anything except the local model gateway and the local search service | in the code, tested |
-| A firewall, on a Mac | Traffic the sandbox missed | in the code, tested |
+| A separate user for jobs, which owns nothing | An agent reading the owner's files | built, unit-tested against a stand-in, not switched on |
+| A sandbox on files and network | Writing outside the job's folder; reaching anything except the local model gateway and the local search service | built, unit-tested against a stand-in, not switched on |
+| A firewall, on a Mac | Traffic the sandbox missed | checked by the helper before a job; the rules are the machine's |
 | A spending key per job, held outside the sandbox | Spending past the job's budget; using a model that was not allowed | in the code, not switched on |
-| A lease | A job running on after the program that started it has stopped | in the code, tested |
-| A verified stop | Processes that escape when a job is stopped | in the code, tested |
-| Checks run outside the agent | An agent passing its own work | **Planned** |
-| Test files the agent cannot change | An agent editing the tests | **Planned** |
+| A lease | A job running on after the program that started it has stopped | built, unit-tested against a stand-in, not switched on |
+| A verified stop | Processes that escape when a job is stopped | built, unit-tested against a stand-in, not switched on |
+| Checks run outside the agent | An agent passing its own work | built, not switched on |
+| Test files the agent cannot change | An agent editing the tests | built, not switched on |
 | No route from the machine that runs jobs to the machine that holds the record | A job reaching the owner's data, even if everything else fails | **Planned** |
 
 The gateway code exists, but its README lists what is still missing before it is switched on: its own user, a provider key that only that user can read, and outbound traffic limited to the model's host. See [Gateway](/run/gateway/) and [Models](/run/models/).
@@ -31,7 +31,7 @@ The helper README describes the checks made before a job starts, the job user, t
 
 The job's authority decides what an engine may do. When an engine asks for permission, AGNTI checks the request against that authority and answers either "allow once" or "reject". AGNTI never answers "always". Each request is decided on its own, so one approval never widens what comes next.
 
-For an engine that speaks the Agent Client Protocol (ACP), the request arrives as `session/request_permission` over standard input and output. An engine that does not speak ACP can run in one-shot mode. One-shot mode has no session and no live permission requests, so the sandbox and the job user still limit what the engine can reach. See [How AGNTI runs an engine](/reference/developing/) for the protocol messages.
+For an engine that speaks the Agent Client Protocol (ACP), the request arrives as `session/request_permission` over standard input and output. An engine that does not speak ACP can run in one-shot mode. One-shot mode has no session and no live permission requests, so the sandbox and the job user still limit what the engine can reach. See [How AGNTI runs an engine](/reference/engines/) for the protocol messages.
 
 When work is stopped, AGNTI first sends `session/cancel` to the engine, then the helper performs its verified stop. The verified stop checks that the process has really ended and that no child process is left running.
 
@@ -41,7 +41,7 @@ When work is stopped, AGNTI first sends `session/cancel` to the engine, then the
 - **Anything an agent reads,** including web pages and files. It is untrusted input.
 - **Dependencies.** Every borrowed program is pinned. None is trusted.
 - **Hosted models.** Anything sent to a hosted model leaves your machine. Vendor names are listed on the [third-party](/reference/third-party/) page.
-- **Subscription plans.** The spending key cannot cap them. Their use is shown, not limited.
+- **Subscription plans.** The spending key cannot cap them. **Planned:** their use is shown beside the money.
 - **The web reader.** It runs outside the sandbox, so research jobs are limited to public material.
 
 ## Reporting a problem
