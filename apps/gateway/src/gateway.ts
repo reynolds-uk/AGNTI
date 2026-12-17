@@ -223,7 +223,7 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       const m = url.match(/^\/keys\/(k_[0-9a-f]{12})$/);
       const k = m ? keys.get(m[1]) : undefined;
       if (!k) throw new Refusal(404, "no such key");
-      const view = { id: k.id, jobId: k.jobId, budget: k.budget, spent: k.spent, reserved: k.reserved, requests: k.requests, closed: k.closed };
+      const view = { id: k.id, jobId: k.jobId, budget: k.budget, spent: k.spent, reserved: k.reserved, requests: k.requests, overshoots: k.overshoots, closed: k.closed };
       if (req.method === "GET") return send(res, 200, view);
       if (req.method === "DELETE") { keys.close(k.id); return send(res, 200, { ...view, closed: true }); }
       throw new Refusal(405, "not allowed");

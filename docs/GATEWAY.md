@@ -25,6 +25,8 @@ Each key carries:
 - an expiry time;
 - a limit on tokens per request.
 
+The key view on the helper's admin door shows how many times the key overshot, and so was closed.
+
 ## Money
 
 Before a request is forwarded, the gateway holds the worst case for the
