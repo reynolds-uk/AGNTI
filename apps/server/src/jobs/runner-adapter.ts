@@ -2,6 +2,8 @@
 import type { JobStore, Job } from "./jobs.ts";
 import type { RunnerJobs } from "./runner.ts";
 import { manifestFor } from "./manifest-for.ts";
+import { modelFor } from "../../../../packages/shared/src/model-rules.ts";
+import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
 import { researchPrompt } from "../../../../packages/engines/src/research-prompt.ts";
 import { RESULT_INSTRUCTION } from "../../../../packages/engines/src/result.ts";
 
@@ -46,15 +48,18 @@ export function makeDispatchInput(
     adapter: { research: string; build: string };
     adapterVersion: string;
     models: string[];
+    rules?: Rule[];
     timeLimitSeconds: number;
     now: Date;
   },
 ): { manifest: object; prompt: string } {
   const adapter = job.lane === "research" ? s.adapter.research : s.adapter.build;
+  const chosen = s.rules ? modelFor(s.rules, job) : null;
+  const models = chosen !== null && s.models.includes(chosen) ? [chosen] : s.models;
   const manifest = manifestFor(job, {
     adapter,
     adapterVersion: s.adapterVersion,
-    models: s.models,
+    models,
     timeLimitSeconds: s.timeLimitSeconds,
     now: s.now,
   });

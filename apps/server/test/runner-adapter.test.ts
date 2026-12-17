@@ -7,6 +7,8 @@ import { RecordStore } from "../src/record/record.ts";
 import { JobStore } from "../src/jobs/jobs.ts";
 import { makeDispatchInput, runnerJobs } from "../src/jobs/runner-adapter.ts";
 import { RESULT_INSTRUCTION } from "../../../packages/engines/src/result.ts";
+import { parseRules } from "../../../packages/shared/src/model-rules.ts";
+import type { Rule } from "../../../packages/shared/src/model-rules.ts";
 
 function withStore(fn: (store: JobStore) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "agnti-runner-adapter-"));
@@ -106,5 +108,86 @@ test("a build job's prompt starts with its title and ends with the result instru
     assert.ok(prompt.includes("Make it from oak."));
     assert.ok(prompt.endsWith(RESULT_INSTRUCTION));
     assert.equal((manifest as { engine: { adapter: string } }).engine.adapter, "build-adapter");
+  });
+});
+
+function allowedModels(manifest: object): string[] {
+  return (manifest as { modelRoute: { allowedModels: string[] } }).modelRoute.allowedModels;
+}
+
+function rulesFrom(text: string): Rule[] {
+  const parsed = parseRules(text);
+  assert.equal(parsed.ok, true);
+  return parsed.ok ? parsed.rules : [];
+}
+
+test("a matching rule narrows the allowed models to one", () => {
+  withStore((store) => {
+    const job = store.create({
+      id: "rule-match-1",
+      title: "Research title",
+      lane: "research",
+      budgetPence: 150,
+    });
+    const { manifest } = makeDispatchInput(job, {
+      ...dispatchOptions,
+      models: ["model-a", "model-b"],
+      rules: rulesFrom("research jobs under £2 use model-b"),
+    });
+
+    assert.deepEqual(allowedModels(manifest), ["model-b"]);
+  });
+});
+
+test("a rule naming a model that is not allowed changes nothing", () => {
+  withStore((store) => {
+    const job = store.create({
+      id: "rule-unknown-1",
+      title: "Research title",
+      lane: "research",
+      budgetPence: 150,
+    });
+    const { manifest } = makeDispatchInput(job, {
+      ...dispatchOptions,
+      models: ["model-a"],
+      rules: rulesFrom("research jobs use model-b"),
+    });
+
+    assert.deepEqual(allowedModels(manifest), ["model-a"]);
+  });
+});
+
+test("no rules leaves the allowed models unchanged", () => {
+  withStore((store) => {
+    const job = store.create({
+      id: "rule-none-1",
+      title: "Research title",
+      lane: "research",
+      budgetPence: 150,
+    });
+    const { manifest } = makeDispatchInput(job, {
+      ...dispatchOptions,
+      models: ["model-a", "model-b"],
+    });
+
+    assert.deepEqual(allowedModels(manifest), ["model-a", "model-b"]);
+  });
+});
+
+test("a budget limit that the job meets does not match", () => {
+  withStore((store) => {
+    const job = store.create({
+      id: "rule-budget-1",
+      title: "Research title",
+      lane: "research",
+      budgetPence: 200,
+    });
+    const { manifest } = makeDispatchInput(job, {
+      ...dispatchOptions,
+      models: ["model-a", "model-b"],
+      rules: rulesFrom("research jobs under £2 use model-b"),
+    });
+
+    assert.deepEqual(allowedModels(manifest), ["model-a", "model-b"]);
   });
 });

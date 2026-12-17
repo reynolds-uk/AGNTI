@@ -68,6 +68,14 @@ To add an engine, add one row to the profiles table in `packages/engines/src/pro
 
 The Guard role pulls backups, checks the other two roles and sends alerts. It runs no agents and no models. The gateway runs on the Workshop role. Roles are described on `/run/roles/`.
 
+## Model rules
+
+A rule names a model for some jobs, one sentence per line, such as `research jobs under £2 use <model>` or `any jobs use <model>`.
+The first match wins.
+A rule only picks among the allowed models; it can narrow the list, never add to it.
+If the model a rule names is not allowed, the rule changes nothing.
+The rules file is read by a later change and is **Planned**.
+
 ## Choosing a model
 
 | What to weigh | What to ask |
