@@ -137,7 +137,23 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE jobs ADD COLUMN ask TEXT;
   `,
+  // 6: Passkeys. One row per passkey; a passkey is retired, never deleted.
+  `
+  CREATE TABLE passkeys (
+    credential_id  TEXT PRIMARY KEY,
+    public_key_jwk TEXT NOT NULL,
+    sign_count     INTEGER NOT NULL CHECK (sign_count >= 0),
+    name           TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    last_used_at   TEXT,
+    retired_at     TEXT
+  ) STRICT;
+
+  CREATE TRIGGER passkeys_never_deleted BEFORE DELETE ON passkeys BEGIN
+    SELECT RAISE(ABORT, 'passkeys are never deleted: retire instead');
+  END;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys"] as const;
