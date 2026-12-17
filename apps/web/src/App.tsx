@@ -116,7 +116,7 @@ export function App() {
   const title = TABS.find((t) => t.id === tab)!.label;
   const pageAction = tab === "chat"
     ? <IconButton icon={Search} label="Find in your record" onClick={() => setSearching(true)} />
-    : tab === "projects" ? <IconButton icon={Plus} label="Add a project" onClick={() => setAdding(true)} /> : null;
+    : tab === "projects" ? <IconButton icon={Plus} label="Add a project" onClick={() => setAdding(true)} disabled={!online} why={!online ? "You're offline" : undefined} /> : null;
 
   return (
     <div className="min-h-full lg:flex">
@@ -129,7 +129,7 @@ export function App() {
           {TABS.map(({ id, label, icon: Icon }) => {
             const on = tab === id;
             return (
-              <button key={id} type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined} aria-keyshortcuts={`g ${id.charAt(0)}`} title={label}
+              <button key={id} type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined} title={`${label} (G then ${id.charAt(0).toUpperCase()})`}
                 className={cx("btn relative flex h-9 items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
                   "justify-center xl:justify-start",
                   on ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
@@ -142,11 +142,11 @@ export function App() {
         <div className="mt-auto flex flex-col gap-2 p-2 pb-4">
           <div className="hidden xl:block"><Segmented label="Theme" small value={theme} onChange={pickTheme} options={THEMES} /></div>
           <div className="xl:hidden flex justify-center">
-            <IconButton icon={THEMES.find((t) => t.value === theme)!.icon} label={`Theme: ${theme}. Change`}
+            <IconButton side="right" icon={THEMES.find((t) => t.value === theme)!.icon} label={`Theme: ${theme}. Change`}
               onClick={() => pickTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system")} />
           </div>
           <div className="hidden xl:block"><Button look="quiet" icon={LogOut} onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} wide>Sign out</Button></div>
-          <div className="xl:hidden flex justify-center"><IconButton icon={LogOut} label="Sign out" onClick={signOut} /></div>
+          <div className="xl:hidden flex justify-center"><IconButton side="right" icon={LogOut} label="Sign out" onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} /></div>
         </div>
       </aside>
 
@@ -162,7 +162,7 @@ export function App() {
           {desk ? (
             <>
               <button type="button" onClick={() => setSearching(true)}
-                className="flex h-9 w-60 items-center gap-2 rounded-control border border-border-control bg-surface px-3 text-sm text-text-tertiary transition-colors duration-fast hover:border-text-secondary">
+                className="btn relative flex h-9 w-60 items-center gap-2 rounded-control border border-border-control bg-surface px-3 text-sm text-text-tertiary transition-colors duration-fast hover:border-text-secondary">
                 <Search aria-hidden className="size-4" strokeWidth={1.75} />
                 <span className="flex-1 text-left">Find in your record</span>
                 <kbd className="inline-flex h-5 items-center rounded-inner border border-border px-1 font-mono text-xs">⌘K</kbd>
