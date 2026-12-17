@@ -5,6 +5,7 @@ import {
   listApprovals,
   answerApproval,
   stopJob,
+  getJob,
 } from '../src/work-api.ts';
 import type { FetchLike } from '../src/work-api.ts';
 import { onSignedOut } from '../src/signed-out.ts';
@@ -102,6 +103,44 @@ test('stopJob posts to the stop path with no body and encodes the id', async () 
   assert.equal(calls[0].init.credentials, 'same-origin');
   assert.deepEqual(calls[0].init.headers, postHeaders);
   assert.equal(calls[0].init.body, undefined);
+});
+
+test('getJob gets /api/jobs/<id> and encodes the id', async () => {
+  const detail = {
+    job: {
+      id: 'job one',
+      title: 'Draft',
+      lane: 'writing',
+      status: 'running',
+      model: 'a-model',
+      budgetPence: 250,
+      spentPence: 10,
+      lastStep: 'Drafting',
+      verdict: null,
+      createdAt: '2026-12-16T10:00:00.000Z',
+      startedAt: '2026-12-16T10:01:00.000Z',
+      endedAt: null,
+    },
+    approvals: [],
+  };
+  const { fetchFn, calls } = fakeFetch(200, detail);
+
+  const result = await getJob('job one', fetchFn);
+
+  assert.deepEqual(result, detail);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/jobs/job%20one');
+  assert.equal(calls[0].init.method, 'GET');
+  assert.equal(calls[0].init.credentials, 'same-origin');
+  assert.equal(calls[0].init.body, undefined);
+});
+
+test('getJob throws the error words from a 404', async () => {
+  const { fetchFn } = fakeFetch(404, { error: 'This job was not found.' });
+
+  await assert.rejects(getJob('job-1', fetchFn), {
+    message: 'This job was not found.',
+  });
 });
 
 test('a 400 throws the error words from the server', async () => {

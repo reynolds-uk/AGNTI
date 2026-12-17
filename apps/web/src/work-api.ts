@@ -26,6 +26,24 @@ export type StartedJob = {
   approvalId: string;
 };
 
+export type JobDetail = {
+  job: {
+    id: string;
+    title: string;
+    lane: string;
+    status: string;
+    model: string | null;
+    budgetPence: number;
+    spentPence: number;
+    lastStep: string | null;
+    verdict: string | null;
+    createdAt: string;
+    startedAt: string | null;
+    endedAt: string | null;
+  };
+  approvals: Approval[];
+};
+
 const UNREADABLE = 'The reply could not be read.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -121,4 +139,10 @@ export async function answerApproval(
 
 export async function stopJob(id: string, fetchFn: FetchLike = fetch): Promise<void> {
   await send(fetchFn, `/api/jobs/${encodeURIComponent(id)}/stop`, 'POST');
+}
+
+export async function getJob(id: string, fetchFn: FetchLike = fetch): Promise<JobDetail> {
+  const res = await send(fetchFn, `/api/jobs/${encodeURIComponent(id)}`, 'GET');
+  const data = await readReply(res);
+  return data as JobDetail;
 }
