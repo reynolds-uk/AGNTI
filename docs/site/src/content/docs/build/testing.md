@@ -1,0 +1,55 @@
+---
+title: Testing
+description: How tests and checks run
+sidebar:
+  order: 5
+---
+
+# Testing
+
+Tests and checks run from the repository root with Node's built-in test runner. There are no test packages to install.
+
+## Run the tests
+
+Run every test file:
+
+```
+npm test
+```
+
+Run one test file:
+
+```
+node --test path/to/file.test.ts
+```
+
+The full run covers the check tests in `tools/checks/test`, the package tests in `packages/*/test` and the app tests in `apps/*/test`. Each file has a time limit of 30 seconds.
+
+## Run the repository checks
+
+Check every tracked file:
+
+```
+node tools/checks/run.mjs --all
+```
+
+`npm run check` runs the same command. The checks refuse:
+
+- **Secrets**: anything that looks like a key, a token, a password or a private key.
+- **Personal and machine details**: email addresses, private network addresses, host names, home folders, and any name on the private list. The private list is kept outside the repository: in the `AGNTI_DENYLIST` variable or in the file named by `git config agnti.denylist`. A match is reported by its number in the list, never by the name.
+- **Vendor names**: a company or product name of an AI vendor outside the allowed folders (`packages/engines/`, `packages/isolation/`, folders named `adapters/`, `docs/THIRD-PARTY.md` and `NOTICE`).
+- **Excluded paths**: data files, keys, project documents and archives on the public-tree exclusions list.
+
+`node tools/checks/run.mjs --staged` checks only the files about to be committed.
+
+## Write tests with care
+
+A test database is a temporary folder, never a real record. Create it under `os.tmpdir()` and remove it at the end of the test. Never use a fixed path.
+
+A secret-looking test value is built at run time, never written out whole in a file. Join the parts in the test, for example `"agk_" + "x".repeat(32)`, so no whole key appears in the source. After a name that contains `token`, `secret`, `password` or `api_key`, write only a short variable name or value under 20 characters, so the secret scan does not mistake the test for a leaked key.
+
+Do not loosen a check to make a test pass.
+
+## A `FAULT:` comment
+
+When a test finds a fault, mark it with a `FAULT:` comment. The comment records what is broken and why the test is written to show it. A fault is found and written down, not hidden or skipped. Leave the comment in place until the fault is fixed, so the next reader knows the test is deliberate.
