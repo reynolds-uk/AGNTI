@@ -55,7 +55,7 @@ The server answers the Face ID routes behind sign-in and the same header and ori
 
 The server setting `AGNTI_RP_ID` names the relying party id for Face ID, usually the record's host name. When it is unset, the server uses the host name of the first origin in `AGNTI_ORIGINS`, or `localhost` when no origin is set. The origins allowed to use Face ID are the same as `AGNTI_ORIGINS`.
 
-The phone's side, the Face ID prompt in the app, is **Planned**.
+On the Work screen, **Approve** asks for Face ID when a Face ID is set up on the phone. When no Face ID is set up, and when you choose **Refuse**, the answer uses your signed-in session. While Face ID is being asked, the approval card shows it is busy. Cancelling the Face ID prompt leaves the approval waiting. If Face ID or the answer fails, the error's words show in a toast.
 
 ## Where this is in the code
 

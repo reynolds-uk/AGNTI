@@ -9,6 +9,10 @@ import { NewJobSheet } from "../new-job.tsx";
 import type { NewJobBody } from "../new-job-model.ts";
 import { answerApproval, listApprovals, startJob, stopJob } from "../work-api.ts";
 import type { Approval as ServerApproval, ApprovalAnswer } from "../work-api.ts";
+import { nextStep } from "../approve-flow.ts";
+import type { FlowState } from "../approve-flow.ts";
+import { approveWithPasskey } from "../passkey-api.ts";
+import { passkeysAvailable } from "../passkey.ts";
 import { JobDetailSheet } from "../job-detail.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
@@ -113,12 +117,37 @@ export function Work() {
 
   const answer = async (id: string, value: ApprovalAnswer) => {
     setAnswering({ id, answer: value });
+    let state: FlowState = { step: "ready" };
     try {
-      await answerApproval(id, value);
-      await load();
-    } catch (err) {
-      const text = err instanceof Error && err.message ? err.message : "Couldn't answer the approval.";
-      setToast({ id: Date.now(), text, error: true });
+      const passkeys = value === "approve" ? await passkeysAvailable() : false;
+      state = nextStep(state, { type: value, passkeys });
+      if (state.step === "asking-passkey") {
+        try {
+          await approveWithPasskey(id, value);
+          state = nextStep(state, { type: "passkey-ok" });
+          state = nextStep(state, { type: "sent" });
+        } catch (err) {
+          const text = err instanceof Error && err.message ? err.message : "Face ID did not work.";
+          if (text === "cancelled") {
+            state = nextStep(state, { type: "passkey-cancelled" });
+            return;
+          }
+          state = nextStep(state, { type: "passkey-failed", words: text });
+          if (state.step === "error") setToast({ id: Date.now(), text: state.words, error: true });
+          return;
+        }
+      } else if (state.step === "sending") {
+        try {
+          await answerApproval(id, value);
+          state = nextStep(state, { type: "sent" });
+        } catch (err) {
+          const text = err instanceof Error && err.message ? err.message : "Couldn't answer the approval.";
+          state = nextStep(state, { type: "send-failed", words: text });
+          if (state.step === "error") setToast({ id: Date.now(), text: state.words, error: true });
+          return;
+        }
+      }
+      if (state.step === "done") await load();
     } finally {
       setAnswering(null);
     }
