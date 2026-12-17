@@ -82,7 +82,7 @@ The gateway is **not switched on**. Before it is, these must be in place (**Plan
 - the provider key is in a file only that user can read;
 - outbound traffic is limited, outside the gateway, to the model's host.
 
-Its code was read and passed by review on the 16th December. What remains are the switch-on proofs on the Workshop machine.
+Its code was read and passed by review on 16th December. What remains are the switch-on proofs on the Workshop machine.
 
 For how the parts fit together, see [Architecture](/build/architecture/). For the wider safety rules, see [Security](/reference/security/).
 
