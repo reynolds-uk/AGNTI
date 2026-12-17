@@ -67,6 +67,14 @@ sent the buttons show it is busy; once it is accepted the screen reloads the
 jobs and the approvals. If the answer fails, a toast shows the error's words.
 The **Needs you** count in the filter's label includes the waiting approvals.
 
+## Stop a job
+
+Stop a queued, running or waiting job with `POST /api/jobs/:id/stop`. A good
+request gets back `202` with the job, whose status is now `stopping`; a waiting
+job's open approval is left as it is and will expire. A stopped job may take a
+few seconds to end, and what was spent stays spent. A finished job gets `409`
+with `already finished`, and an unknown job gets `404`.
+
 ## Where this is in the code
 
 - `apps/server/src/http/server.ts`

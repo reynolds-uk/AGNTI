@@ -287,6 +287,19 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, 200, { approval: answered, job: jobs.get(answered.jobId) });
     }
 
+    const jobStop = path.match(/^\/api\/jobs\/([^/]+)\/stop$/);
+    if (jobStop && method === "POST") {
+      let id: string;
+      try { id = decodeURIComponent(jobStop[1]); } catch { return send(res, 404, { error: "no such job" }); }
+      const job = jobs.get(id);
+      if (!job) return send(res, 404, { error: "no such job" });
+      if (job.status === "passed" || job.status === "failed" || job.status === "stopped") {
+        return send(res, 409, { error: "already finished" });
+      }
+      if (job.status === "stopping") return send(res, 202, { job });
+      return send(res, 202, { job: jobs.stopping(id) });
+    }
+
     const jobOne = path.match(/^\/api\/jobs\/([^/]+)$/);
     if (jobOne && method === "GET") {
       let id: string;
