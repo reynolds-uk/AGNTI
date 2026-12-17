@@ -1,0 +1,80 @@
+const PUSH_BODY = "Open AGNTI to see it.";
+const PUSH_TIMEOUT_MS = 5000;
+
+type NoticeKind = "approval" | "job-finished" | "job-failed";
+
+const TITLES: Record<NoticeKind, string> = {
+  approval: "A spend needs your yes",
+  "job-finished": "A job finished",
+  "job-failed": "A job failed",
+};
+
+function invalid(): Error {
+  return new Error("AGNTI_PUSH_URL must be an https address with one topic path");
+}
+
+export function pushSettings(
+  env: Record<string, string | undefined>,
+): { url: string } | null {
+  const raw = env.AGNTI_PUSH_URL;
+  if (raw === undefined || raw === "") return null;
+  if (typeof raw !== "string" || /\s/.test(raw)) throw invalid();
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw invalid();
+  }
+
+  if (parsed.protocol !== "https:") throw invalid();
+  if (parsed.username !== "" || parsed.password !== "" || raw.includes("@")) {
+    throw invalid();
+  }
+  if (
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    raw.includes("?") ||
+    raw.includes("#")
+  ) {
+    throw invalid();
+  }
+  if (!/^\/[A-Za-z0-9_-]{8,64}$/.test(parsed.pathname)) throw invalid();
+
+  return { url: raw };
+}
+
+export async function pushNotice(
+  s: { url: string },
+  what: NoticeKind,
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  const title = TITLES[what];
+  if (!title) return false;
+
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("push timed out"));
+    }, PUSH_TIMEOUT_MS);
+  });
+
+  try {
+    const response = await Promise.race([
+      fetchFn(s.url, {
+        method: "POST",
+        headers: { Title: title },
+        body: PUSH_BODY,
+        signal: controller.signal,
+      }),
+      timeout,
+    ]);
+    return Boolean(response && response.ok === true);
+  } catch {
+    return false;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
