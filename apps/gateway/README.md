@@ -26,4 +26,4 @@ AGNTI's own gateway (order P4). The Workshop role's only door to a model. **No p
 
 **Not in code, and required before it is switched on** (rule R5): its own user; the provider key in a file only that user can read; outbound traffic limited, outside the gateway, to the model's host.
 
-Its code was read and passed by review on the 16th December.
+Its code was read and passed by review on 16th December.
