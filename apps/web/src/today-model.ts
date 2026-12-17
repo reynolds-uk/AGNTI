@@ -1,4 +1,4 @@
-import { clock, money } from "./dates.ts";
+import { clock, longDay, money, ordinal } from "./dates.ts";
 
 export interface TodayInput {
   approvals: { id: string; jobTitle: string; amountPence: number; expiresAt: string }[];
@@ -8,6 +8,7 @@ export interface TodayInput {
     status: "queued" | "running" | "needs-you" | "passed" | "failed" | "stopping" | "stopped";
     endedAt: string | null;
   }[];
+  commitments?: { id: number; text: string; due: string | null }[];
 }
 
 export interface TodayLine {
@@ -22,6 +23,28 @@ function endedWithinDay(endedAt: string | null, nowMs: number): boolean {
   const ended = Date.parse(endedAt);
   if (Number.isNaN(ended)) return false;
   return ended >= nowMs - 24 * 60 * 60 * 1000 && ended <= nowMs;
+}
+
+function parseDue(due: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return date;
+}
+
+function dateKey(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
@@ -41,6 +64,42 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
       key: `approval:${approval.id}`,
       words: `Approve ${money(approval.amountPence)} for ${approval.jobTitle} by ${clock(new Date(approval.expiresAt))}`,
       go: "approval",
+    });
+  }
+
+  const today = dateKey(now);
+  const commitments = i.commitments ?? [];
+  const dated: { commitment: { id: number; text: string; due: string }; due: Date }[] = [];
+  const undated: { id: number; text: string; due: string | null }[] = [];
+
+  for (const commitment of commitments) {
+    if (commitment.due === null) {
+      undated.push(commitment);
+      continue;
+    }
+    const due = parseDue(commitment.due);
+    if (due === null) {
+      undated.push(commitment);
+      continue;
+    }
+    dated.push({ commitment: { ...commitment, due: commitment.due }, due });
+  }
+
+  dated.sort((a, b) => a.commitment.due.localeCompare(b.commitment.due));
+
+  for (const { commitment, due } of dated) {
+    let when: string;
+    if (commitment.due < today) {
+      when = "overdue";
+    } else if (commitment.due === today) {
+      when = "due today";
+    } else {
+      when = `due ${longDay(due).slice(0, 3)} ${ordinal(due.getDate())}`;
+    }
+    lines.push({
+      key: `commitment-${commitment.id}`,
+      words: `${commitment.text} · ${when}`,
+      go: "work",
     });
   }
 
@@ -82,6 +141,14 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
         go: "work",
       });
     }
+  }
+
+  for (const commitment of undated) {
+    lines.push({
+      key: `commitment-${commitment.id}`,
+      words: commitment.text,
+      go: "work",
+    });
   }
 
   return lines.slice(0, limit).map((line, index) => ({

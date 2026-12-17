@@ -129,3 +129,48 @@ test("returns at most max lines and ranks them from one", () => {
   );
   assert.deepEqual(todayLines(input, now, 0), []);
 });
+
+test("lists promises with due dates in order", () => {
+  const fixedNow = new Date(2026, 11, 16, 12, 0, 0);
+  const expiresAt = new Date(fixedNow.getTime() + 2 * 60 * 60 * 1000).toISOString();
+  const input: TodayInput = {
+    approvals: [
+      { id: "a1", jobTitle: "Rent run", amountPence: 120, expiresAt },
+    ],
+    jobs: [
+      { id: "j1", title: "Waiting job", status: "needs-you", endedAt: null },
+      { id: "j2", title: "Running job", status: "running", endedAt: null },
+    ],
+    commitments: [
+      { id: 1, text: "Send invoice", due: "2026-12-14" },
+      { id: 2, text: "Call plumber", due: "2026-12-16" },
+      { id: 3, text: "Book MOT", due: "2026-12-19" },
+      { id: 4, text: "Think about goals", due: null },
+    ],
+  };
+
+  const lines = todayLines(input, fixedNow);
+
+  assert.deepEqual(
+    lines.map((line) => ({
+      rank: line.rank,
+      key: line.key,
+      words: line.words,
+      go: line.go,
+    })),
+    [
+      {
+        rank: 1,
+        key: "approval:a1",
+        words: `Approve ${money(120)} for Rent run by ${clock(new Date(expiresAt))}`,
+        go: "approval",
+      },
+      { rank: 2, key: "commitment-1", words: "Send invoice · overdue", go: "work" },
+      { rank: 3, key: "commitment-2", words: "Call plumber · due today", go: "work" },
+      { rank: 4, key: "commitment-3", words: "Book MOT · due Sat 19th", go: "work" },
+      { rank: 5, key: "job:j1", words: "Waiting job needs you", go: "work" },
+      { rank: 6, key: "job:j2", words: "Running job is running", go: "work" },
+      { rank: 7, key: "commitment-4", words: "Think about goals", go: "work" },
+    ],
+  );
+});
