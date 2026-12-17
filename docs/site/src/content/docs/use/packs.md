@@ -9,6 +9,8 @@ A knowledge pack is a folder that holds a project's knowledge as plain files: a 
 
 For the record it writes into, see [The record](/use/record/). For projects, see [Projects](/use/projects/).
 
+After signing in, the app can list loaded packs by name, with file and item counts, without showing any item text.
+
 ## The shape of a pack
 
 A pack folder holds `pack.json` and the Markdown files named in it. The manifest has these fields:

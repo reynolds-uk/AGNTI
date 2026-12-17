@@ -19,6 +19,7 @@ import { tick } from "../jobs/runner.ts";
 import { Dispatch } from "../jobs/dispatch.ts";
 import { makeDispatchInput, runnerJobs } from "../jobs/runner-adapter.ts";
 import { SessionFile } from "./sessions.ts";
+import { listPacks } from "../packs/list.ts";
 
 export interface ServerOptions {
   /** Where the database and the sign-in code live. Must be outside any repository. */
@@ -281,6 +282,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (!sessionOf(req)) return send(res, 401, { error: "sign in first" });
     if (method !== "GET" && !sameOrigin(req)) return send(res, 403, { error: "not from this app" });
+
+    if (path === "/api/packs" && method === "GET") {
+      return send(res, 200, { packs: listPacks(store) });
+    }
 
     if (path === "/api/chat" && method === "GET") {
       return chat.settings
