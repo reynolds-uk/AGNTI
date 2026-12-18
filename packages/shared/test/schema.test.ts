@@ -1,8 +1,3 @@
-// FAULT: format "date-time" accepts impossible calendar dates such as 2026-02-30T00:00:00Z,
-// because Date.parse normalises them instead of returning NaN. No case for that is included here.
-// FAULT: an unknown keyword inside a nested schema is not refused when that part of the value is absent,
-// for example { type: "object", properties: { a: { oneOf: [] } } } validates {} without throwing.
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validate } from "../src/schema.ts";
@@ -199,4 +194,16 @@ test("every problem carries its own path", () => {
     problems.map((p) => p.path).sort(),
     ["$", "$.extra"],
   );
+});
+
+test("format date-time refuses impossible calendar dates and times", () => {
+  for (const v of ["2026-02-30T00:00:00Z", "2026-04-31T00:00:00Z", "2027-02-29T00:00:00Z", "2026-13-01T00:00:00Z", "2026-01-01T24:00:00Z"]) {
+    fails({ type: "string", format: "date-time" }, v, "$", /date and time/);
+  }
+  passes({ type: "string", format: "date-time" }, "2028-02-29T23:59:59+01:00");
+});
+
+test("an unknown keyword anywhere in the schema is refused, even where the value has nothing there", () => {
+  assert.throws(() => validate({ type: "object", properties: { a: { oneOf: [] } } }, {}), /schema keyword not supported: oneOf at \$\.a/);
+  assert.throws(() => validate({ type: "array", items: { anyOf: [] } }, []), /schema keyword not supported: anyOf/);
 });

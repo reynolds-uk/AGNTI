@@ -14,6 +14,26 @@ const KNOWN = new Set([
 
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
+// Date.parse turns 2026-02-30 into 2nd March, so the calendar date is checked on its own.
+function realDate(value: string): boolean {
+  const [y, m, d] = value.slice(0, 10).split("-").map(Number);
+  const [hh, mm, ss] = value.slice(11, 19).split(":").map(Number);
+  if (hh > 23 || mm > 59 || ss > 59) return false;
+  const day = new Date(Date.UTC(y, m - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d;
+}
+
+// Every keyword anywhere in the schema is checked up front, even where the value has nothing to test.
+function checkKeywords(schema: Schema, path: string): void {
+  for (const k of Object.keys(schema)) {
+    if (!KNOWN.has(k)) throw new Error(`schema keyword not supported: ${k} at ${path}`);
+  }
+  if (schema.items && typeof schema.items === "object") checkKeywords(schema.items as Schema, `${path}[]`);
+  for (const [k, sub] of Object.entries((schema.properties ?? {}) as Record<string, Schema>)) {
+    if (sub && typeof sub === "object") checkKeywords(sub, `${path}.${k}`);
+  }
+}
+
 function typeOf(v: unknown): string {
   if (v === null) return "null";
   if (Array.isArray(v)) return "array";
@@ -25,9 +45,7 @@ export function validate(schema: Schema, value: unknown, path = "$"): Problem[] 
   const out: Problem[] = [];
   const add = (message: string, at = path) => out.push({ path: at, message });
 
-  for (const k of Object.keys(schema)) {
-    if (!KNOWN.has(k)) throw new Error(`schema keyword not supported: ${k} at ${path}`);
-  }
+  if (path === "$") checkKeywords(schema, path);
 
   if ("const" in schema && value !== schema.const) add(`must be ${JSON.stringify(schema.const)}`);
   if (Array.isArray(schema.enum) && !schema.enum.includes(value)) add(`must be one of ${schema.enum.join(", ")}`);
@@ -42,7 +60,7 @@ export function validate(schema: Schema, value: unknown, path = "$"): Problem[] 
     if (typeof schema.minLength === "number" && value.length < schema.minLength) add(`must be at least ${schema.minLength} characters`);
     if (typeof schema.maxLength === "number" && value.length > schema.maxLength) add(`must be at most ${schema.maxLength} characters`);
     if (typeof schema.pattern === "string" && !new RegExp(schema.pattern, "u").test(value)) add(`does not match ${schema.pattern}`);
-    if (schema.format === "date-time" && (!DATE_TIME.test(value) || Number.isNaN(Date.parse(value)))) add("must be a date and time with a time zone");
+    if (schema.format === "date-time" && (!DATE_TIME.test(value) || Number.isNaN(Date.parse(value)) || !realDate(value))) add("must be a date and time with a time zone");
   }
 
   if (typeof value === "number") {
