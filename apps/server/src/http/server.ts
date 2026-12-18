@@ -12,6 +12,7 @@ import { handleChat, createChatState } from "../chat/route.ts";
 import { JobStore } from "../jobs/jobs.ts";
 import type { JobFilter } from "../jobs/jobs.ts";
 import { ApprovalStore } from "../jobs/approvals.ts";
+import { FeedbackStore } from "../record/feedback.ts";
 import { Challenges } from "../auth/challenges.ts";
 import { PasskeyStore } from "../auth/passkeys.ts";
 import { answerWithPasskey, approvalOptions, register, registrationOptions } from "./passkey-routes.ts";
@@ -128,6 +129,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now });
   const jobs = new JobStore(store.db, now);
   const approvals = new ApprovalStore(store.db, now);
+  const feedback = new FeedbackStore(store.db, now);
   const challenges = new Challenges();
   const passkeys = new PasskeyStore(store.db, now);
   // W7: read chat settings once, when the server starts.
@@ -356,6 +358,32 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const body = await readJson(req, CHAT_MAX_BODY);
       await handleChat({ req, store, sessionId: sessionIdOf(req)!, chat }, body, res);
       return;
+    }
+
+    if (path === "/api/feedback" && method === "POST") {
+      const body = await readJson(req);
+      const kind = body.kind;
+      if (kind !== "answer" && kind !== "job" && kind !== "screen") {
+        return send(res, 400, { error: "kind must be answer, job or screen" });
+      }
+      if (body.about !== undefined && typeof body.about !== "string") {
+        return send(res, 400, { error: "about must be words" });
+      }
+      if (body.note !== undefined && typeof body.note !== "string") {
+        return send(res, 400, { error: "note must be words" });
+      }
+      try {
+        const saved = feedback.add({ kind, about: body.about, note: body.note });
+        console.log(`feedback: ${feedback.countOpen()} open`);
+        return send(res, 201, { id: saved.id });
+      } catch (e) {
+        const words = e instanceof Error ? e.message : "check the feedback";
+        return send(res, 400, { error: words });
+      }
+    }
+
+    if (path === "/api/feedback" && method === "GET") {
+      return send(res, 200, { open: feedback.open() });
     }
 
     if (path === "/api/jobs" && method === "GET") {

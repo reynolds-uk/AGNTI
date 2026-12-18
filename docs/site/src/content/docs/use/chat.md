@@ -46,6 +46,8 @@ What the screen shows:
 
 An answer is not kept. Only what you choose to keep with a kind is saved in your record.
 
+**This was wrong** keeps a note for the owner's own list of misses, on the Record machine only.
+
 When the screen cannot get an answer, it uses these words:
 
 | When | Words on screen |
