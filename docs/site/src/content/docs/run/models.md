@@ -22,7 +22,7 @@ Chat is described on `/use/chat/` and in `docs/CHAT.md`. Jobs and engines are de
 
 ## Local models
 
-Chat reaches a model only on the same machine. The address must point at this machine, so it is `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path and expects a reply in the usual streamed or whole form.
+Chat reaches a model only on the same machine. The address must point at this machine, so it is `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path (`/v1/chat/completions`) and expects a reply in the usual streamed or whole form. A reply also stops if the model sends nothing for 30 seconds.
 
 Nothing leaves the machine on this path: the address must be local, no key is needed, and the model runs here, so no money is spent.
 
@@ -38,7 +38,7 @@ Settings come from the environment, never from the repository. The full list of 
 | `AGNTI_MODEL_MAX_TOKENS` | The most tokens the model may write in one answer. | Whole number from 16 to 4000 | `800` |
 | `AGNTI_CONTEXT_WORDS` | How many words of context are sent with a question. | Whole number from 100 to 3000 | `600` |
 
-An empty setting falls back to its default. A value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and its limit.
+An empty number or address falls back to its default; an empty `AGNTI_MODEL` leaves Chat off. A value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and its limit.
 
 ## Hosted models and paid models
 
@@ -62,7 +62,7 @@ The parts that run a job are built and tested, but not switched on yet:
 
 An engine is a program that does a job's work, such as one that speaks the Agent Client Protocol (ACP). When switched on, AGNTI starts the engine for one job inside the sandbox, as the job user, with a capped key that can only do what the job allows. AGNTI stops it when the job ends. The engine does not run as the service user and does not have its own key.
 
-To add an engine, add one row to the profiles table in `packages/engines/src/profiles.ts`, with its command and protocol. Pin its version exactly, and add the tests that cover its start, permissions, result and stop. An engine that speaks ACP uses the protocol messages; an engine without ACP uses one-shot mode, which sends one prompt and waits for exit. The full steps are on `/build/architecture/` and in `docs/ENGINES.md`.
+To add an engine, add one row to the profiles table in `packages/engines/src/profiles.ts`. A profile holds the adapter name, the ACP arguments (or `null` when the engine has no ACP), the one-shot arguments and the version command. The engine binary is given as an absolute path. Pin its version exactly, and add the tests that cover its start, permissions, result and stop. An engine that speaks ACP uses the protocol messages; an engine without ACP uses one-shot mode, which sends one prompt and waits for exit. The full steps are on `/build/architecture/` and in `docs/ENGINES.md`.
 
 ## Roles and models
 
@@ -70,11 +70,11 @@ The Guard role pulls backups, checks the other two roles and sends alerts. It ru
 
 ## Model rules
 
-A rule names a model for some jobs, one sentence per line, such as `research jobs under £2 use <model>` or `any jobs use <model>`.
+A rule names a model for some jobs, one sentence per line (a full stop at the end is allowed), such as `research jobs under £2 use <model>` or `any jobs use <model>`. Blank lines and lines starting with `#` are ignored. The model name may use letters, digits and `. _ : / -`, up to 80 characters.
 The first match wins.
 A rule only picks among the allowed models; it can narrow the list, never add to it.
 If the model a rule names is not allowed, the rule changes nothing.
-Set `AGNTI_MODEL_RULES` to the path of the rules file. At start the server reads the file once and parses its rules for the helper link's job dispatch. If the file is missing or has a line that is not a rule, the server prints `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reports the rules and any errors. See [Configuration](/run/configuration/).
+Set `AGNTI_MODEL_RULES` to the path of the rules file. At start the server reads the file and parses its rules for the helper link's job dispatch. If the file is missing or has a line that is not a rule, the server prints `model rules off: <reason>` and keeps running without rules. The file must be at most 16 KB. `GET /api/rules` reads the file when called and reports whether it is set, the rules and any errors (the file cannot be read, is over 16 KB, or a line is not a rule). See [Configuration](/run/configuration/).
 
 ## Choosing a model
 
@@ -94,3 +94,5 @@ The programs AGNTI borrows, and their licences, are listed on `/reference/third-
 - `apps/server/src/model/client.ts`
 - `packages/engines/src/profiles.ts`
 - `apps/gateway/README.md`
+
+<!-- checked against the code: 17th December -->
