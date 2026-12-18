@@ -16,7 +16,7 @@ import {
   fieldBase,
   useShowSkeleton,
 } from "./ui.tsx";
-import { checkScheduleForm, scheduleLine } from "./schedule-model.ts";
+import { checkScheduleForm, costLine, scheduleLine } from "./schedule-model.ts";
 import type { ScheduleErrors, ScheduleForm } from "./schedule-model.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedules-api.ts";
 import type { AddScheduleBody, ScheduleRow } from "./schedules-api.ts";
@@ -88,6 +88,12 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
     }
   };
 
+  const budgetText = form.budget.trim();
+  const pence = /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(budgetText)
+    ? Math.round(Number(budgetText) * 100)
+    : 0;
+  const cost = costLine(form.rule, pence, new Date());
+
   return (
     <Sheet open={open} title="Add a schedule" onClose={close}
       footer={
@@ -128,6 +134,7 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
           inputMode="decimal" value={form.budget} onChange={(e) => set("budget", e.target.value)} error={errors.budget} />
         <Field label="Rule" hint="daily 06:30, weekdays 07:00 or every 2h"
           value={form.rule} onChange={(e) => set("rule", e.target.value)} error={errors.rule} />
+        {open && cost && <p className="text-sm text-muted">{cost}</p>}
       </div>
     </Sheet>
   );
