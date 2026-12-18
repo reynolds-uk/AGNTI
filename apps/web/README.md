@@ -13,3 +13,5 @@ The wrapper: Today, Chat, Projects and Work, on phone and desk, in Light and Dar
 **Chat today:** what you say is kept in the record at once, with Undo for five minutes, and can be found again with its source. Answers from a model come with order A3.
 
 Build: `npm run build:web` from the repository root. The server serves `dist/`.
+
+<!-- checked against the code: 17th December -->
