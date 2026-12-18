@@ -13,16 +13,19 @@ The brief is written by the record, not by a model. It lists:
 
 - approvals waiting for your answer
 - jobs that finished in the last day
-- promises that have dates
+- jobs run by a schedule in the last day
+- promises due today or overdue
 
-The brief shows when it was written, and marks it when it is over 12 hours old. If it cannot load, you can try again without affecting the rest of the screen.
+The brief marks itself when it is over 12 hours old. If it cannot load, you can try again without affecting the rest of the screen.
 
 ## What needs you
 
-Below the brief are approvals waiting for you and jobs that finished, are running or need your attention. Select a line to open it in Work.
+Below the brief are approvals waiting for you and jobs that finished in the last day, are running or need your attention. Up to seven lines show. Select a line to open it in Work.
 
 ## Schedules and model rules
 
 Schedules show below what needs you: what runs by itself, when it runs next, and the controls to add, pause, resume or end a schedule. See [Schedules](schedules.md) for the details of setting one up.
 
 Model rules show last, below schedules.
+
+<!-- checked against the code: 17th December -->
