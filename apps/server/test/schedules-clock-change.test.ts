@@ -1,8 +1,3 @@
-// FAULT: `daily 01:30` across 31st October runs twice that day, not once: it fires at
-// 01:30 BST (00:30 UTC) and again at 01:30 GMT (01:30 UTC), because 01:30 happens
-// twice when the clocks go back.
-// FAULT: `every 2h` across 28th March does not keep 2 real hours between runs: the run
-// at 00:00 GMT (00:00 UTC) is followed by 02:00 BST (01:00 UTC), only one real hour later.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -93,7 +88,7 @@ test("daily 01:30 skips 28th March when 01:30 does not exist", () => {
   }
 });
 
-test("daily 01:30 runs at both 01:30 times on 31st October", () => {
+test("daily 01:30 runs once on 31st October, at the first 01:30", () => {
   const { jobs, approvals, schedules, setNow, done } = open();
   try {
     setNow("2027-10-30T00:00:00.000Z");
@@ -107,24 +102,21 @@ test("daily 01:30 runs at both 01:30 times on 31st October", () => {
     assert.equal(afterFirst.nextRunAt, "2027-10-31T00:30:00.000Z");
 
     // 31st October has 01:30 twice: first 01:30 BST (00:30 UTC), then 01:30 GMT
-    // (01:30 UTC). The code runs on both, so it runs twice that day.
+    // (01:30 UTC). It runs at the first only.
     const bst = runDue({ schedules, jobs, approvals }, new Date("2027-10-31T00:30:00.000Z"));
     assert.equal(bst.started.length, 1);
     const afterBst = schedules.get(schedule.id);
     assert.ok(afterBst);
-    assert.equal(afterBst.nextRunAt, "2027-10-31T01:30:00.000Z");
+    assert.equal(afterBst.nextRunAt, "2027-11-01T01:30:00.000Z");
 
     const gmt = runDue({ schedules, jobs, approvals }, new Date("2027-10-31T01:30:00.000Z"));
-    assert.equal(gmt.started.length, 1);
-    const afterGmt = schedules.get(schedule.id);
-    assert.ok(afterGmt);
-    assert.equal(afterGmt.nextRunAt, "2027-11-01T01:30:00.000Z");
+    assert.equal(gmt.started.length, 0);
   } finally {
     done();
   }
 });
 
-test("every 2h across 28th March has a one-hour gap at the clock change", () => {
+test("every 2h across 28th March keeps 2 real hours between runs", () => {
   const { jobs, approvals, schedules, setNow, done } = open();
   try {
     setNow("2027-03-27T20:00:00.000Z");
@@ -146,14 +138,14 @@ test("every 2h across 28th March has a one-hour gap at the clock change", () => 
       [
         "2027-03-27T22:00:00.000Z",
         "2027-03-28T00:00:00.000Z",
-        "2027-03-28T01:00:00.000Z",
-        "2027-03-28T03:00:00.000Z",
-        "2027-03-28T05:00:00.000Z",
-        "2027-03-28T07:00:00.000Z",
+        "2027-03-28T02:00:00.000Z",
+        "2027-03-28T04:00:00.000Z",
+        "2027-03-28T06:00:00.000Z",
+        "2027-03-28T08:00:00.000Z",
       ],
     );
     const gapsHours = runs.slice(1).map((at, i) => (at - runs[i]) / 3_600_000);
-    assert.deepEqual(gapsHours, [2, 1, 2, 2, 2]);
+    assert.deepEqual(gapsHours, [2, 2, 2, 2, 2]);
   } finally {
     done();
   }

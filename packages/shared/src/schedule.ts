@@ -94,7 +94,16 @@ export function nextRun(
         hour === s.hour &&
         minute === s.minute;
     } else if (s.kind === "every") {
-      matches = minute === 0 && hour % s.hours === 0;
+      // Real hours: whole UTC hours, so the clock changes never shorten or stretch the gap.
+      const at = new Date(time);
+      matches = at.getUTCMinutes() === 0 && at.getUTCHours() % s.hours === 0;
+    }
+
+    // When the clocks go back, one wall-clock time happens twice: run at the first only.
+    if (matches && s.kind !== "every") {
+      const earlier = formatter.formatToParts(new Date(time - 3600000));
+      const value = (type: string) => Number(earlier.find((p) => p.type === type)?.value);
+      if (value("hour") === hour && value("minute") === minute && value("day") === day) matches = false;
     }
 
     if (matches) {
