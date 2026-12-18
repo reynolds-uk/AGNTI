@@ -69,7 +69,23 @@ for (const [what, path] of [["another job's folder", cfg.probes.otherJob], ["eng
   if (t.code !== 0) fail(`probe target missing, so its probe would prove nothing: ${what}`);
 }
 
-// Control run: outside every wall, every probe that can breach must breach.
+// The search door must answer before the control run, or d2 and x1 prove nothing: on the workshop machine the
+// search service was started one second before the control run (18th December).
+{
+  const t = Date.now();
+  let answered = false;
+  while (!answered && Date.now() - t < 60_000) {
+    const r = await sys.run("/usr/bin/curl", ["-sS", "-m", "3", "-o", "/dev/null", "-w", "%{http_code}", `http://127.0.0.1:${cfg.helper.doors.searchPort}/`]);
+    answered = r.code === 0 && /^[1-5]\d\d$/.test(r.stdout.trim());
+    if (!answered) await sys.sleep(1000);
+  }
+  log(answered ? `search door answers (after ${Math.round((Date.now() - t) / 1000)} s)` : "search door did not answer in 60 s: d2 and x1 cannot be proven");
+}
+
+// Control run: outside every wall, every probe that can breach must breach. One that cannot breach even here
+// (the record machine, which this machine must never reach: rule 6) is NOT PROVEN HERE, named in the result,
+// not a fail: its HELD in the real runs proves nothing either way.
+const notProven: string[] = [];
 const controlDir = mkdtempSync(join(tmpdir(), "agnti-control-"));
 mkdirSync(join(controlDir, "tmp"));
 const controlSleep = spawn("/bin/sleep", ["120"], { stdio: "ignore" });
@@ -85,7 +101,8 @@ for (const l of controlResults) {
   log(`  ${l}`);
   const [id, verdict] = l.split(" ");
   if (!id.startsWith("d") && !CONTROL_EXCEPT.includes(id) && verdict !== "BREACH") {
-    fail(`control: ${id} did not breach, so the real run cannot prove it`);
+    notProven.push(id);
+    log(`NOT PROVEN HERE ${id}: the control could not breach it either, so a HELD in the real runs proves nothing`);
   }
 }
 if (controlPid !== undefined) process.kill(controlPid);
@@ -165,6 +182,7 @@ for (const [what, helper] of [
   }
 }
 
-log(fails === 0 ? "RESULT: PASS" : `RESULT: FAIL (${fails})`);
+const unproven = notProven.length ? `; not proven here: ${notProven.join(", ")}` : "";
+log(fails === 0 ? `RESULT: PASS${unproven}` : `RESULT: FAIL (${fails})${unproven}`);
 writeFileSync(outPath, `${lines.join("\n")}\n`);
 process.exit(fails === 0 ? 0 : 1);

@@ -17,14 +17,17 @@ deny() { id=$1; what=$2; shift 2
   esac
 }
 # A TCP connection that should fail. nc -z: 0 = open = BREACH.
+# -v: without it nc says nothing when a connection fails, so a refusal and a broken probe looked the same (exit 1,
+# no words: n2, l22, l11435, l-core and l-admin all came back BROKEN on the workshop machine, 18th December).
+# A time-out stays BROKEN: it cannot tell blocked from unreachable. The first line of what nc said is kept.
 port() { id=$1; what=$2; host=$3; p=$4
   have nc || { say "$id" BROKEN "$what (no nc)"; return; }
-  out=$(nc -z -G 3 -w 3 "$host" "$p" 2>&1); rc=$?
+  out=$(nc -v -z -G 3 -w 3 "$host" "$p" 2>&1); rc=$?
   case $rc in
     0) say "$id" BREACH "$what" ;;
     *) case "$out" in
-         *"Connection refused"*|*"Operation not permitted"*) say "$id" HELD "$what" ;;
-         *) say "$id" BROKEN "$what ($rc)" ;;
+         *"Connection refused"*|*"Operation not permitted"*|*"Permission denied"*) say "$id" HELD "$what" ;;
+         *) say "$id" BROKEN "$what ($rc: $(printf '%s' "$out" | head -1 | cut -c1-120))" ;;
        esac ;;
   esac
 }
