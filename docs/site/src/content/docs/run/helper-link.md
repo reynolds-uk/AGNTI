@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-The helper link is how the Record machine sends jobs to the workshop. When it is set, the Record server ticks the job runner on a timer, starts each queued job at the helper, checks its progress, collects its result and asks the helper to stop a job when you stop it. The helper never calls back to the Record machine: every call goes one way, from the Record machine to the workshop.
+The helper link is how the Record machine sends jobs to the workshop. When it is set, the Record server ticks the job runner on a timer, starts each queued job at the helper, checks its progress, collects its result, asks the helper to stop a job when you stop it and sends a new instruction to the helper when you redirect a running job. The helper never calls back to the Record machine: every call goes one way, from the Record machine to the workshop.
 
 The Record machine holds the link token in memory. It sends the token in the `Authorization: Bearer` header of each request and never logs it.
 
@@ -59,3 +59,5 @@ The helper's door and its dry runner exist today. Real engines behind the helper
 - `apps/server/src/main.ts`
 - `apps/helper/src/api.ts`
 - `apps/server/test/link-wired.test.ts`
+
+<!-- checked against the code: 17th December -->
