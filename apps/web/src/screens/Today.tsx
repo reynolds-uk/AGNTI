@@ -56,9 +56,13 @@ export function Today() {
     : [];
 
   return (
-    <Page title="Today" line={longDay(new Date())}>
-      <BriefCard brief={brief} now={new Date()} loading={briefLoading} error={briefError}
-        onRetry={() => void loadBrief()} />
+    <Page title="Today" line={longDay(new Date())} wide>
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_var(--container-form)] lg:items-start lg:gap-8">
+      <div className="empty:hidden lg:order-2">
+        <BriefCard brief={brief} now={new Date()} loading={briefLoading} error={briefError}
+          onRetry={() => void loadBrief()} />
+      </div>
+      <div className="min-w-0 lg:order-1">
       {skeleton && <SkeletonRows label="Loading Today" />}
       {loadError && <ErrorState title="Couldn't load Today" reason={loadError} onRetry={() => void load()} />}
       {!loadError && approvals !== null && jobs !== null && lines.length === 0 && (
@@ -75,6 +79,8 @@ export function Today() {
           ))}
         </ListGroup>
       )}
+      </div>
+      </div>
     </Page>
   );
 }
