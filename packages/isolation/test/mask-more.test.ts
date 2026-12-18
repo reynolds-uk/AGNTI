@@ -65,3 +65,11 @@ test("text with no secrets comes back unchanged", () => {
   const text = "The results are 26 rows in https://example.org/page.";
   assert.equal(maskCredentials(text), text);
 });
+
+test("a quoted JSON value with spaces or punctuation is masked whole (Review S-m1)", () => {
+  const key = ["pass", "word"].join("");
+  const value = ["ab cd", "ef;gh&ij", "kl'mn"].join(",");
+  const out = maskCredentials(`{"${key}": "${value}", "other": "kept"}`);
+  assert.equal(out, `{"${key}": "***", "other": "kept"}`);
+  assert.ok(!out.includes("ab cd"));
+});
