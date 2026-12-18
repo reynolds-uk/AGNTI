@@ -3,7 +3,7 @@
 // so the helper's tests go through the real privileged checks.
 import type { System, RunResult } from "../src/system.ts";
 import type { HelperConfig } from "../src/config.ts";
-import { privMain } from "../priv/core.ts";
+import { privMain, ownPaths } from "../priv/core.ts";
 import type { PrivDeps } from "../priv/core.ts";
 import type { PrivConfig } from "../priv/paths.ts";
 import { rulesHash } from "../priv/firewall.ts";
@@ -48,12 +48,13 @@ export function privConfig(c: HelperConfig, over: Partial<PrivConfig> = {}): Pri
     deny: c.deny,
     readOnly: ["/opt/engine"],
     sweepRoots: c.sweepRoots,
+    sweepPrune: [],
     stopWithinMs: c.stopWithinMs,
     ...over,
   };
 }
 
-export interface JobCall { uid: number; gid: number; cmd: string; args: string[]; env: Record<string, string> }
+export interface JobCall { uid: number; gid: number; cwd: string; cmd: string; args: string[]; env: Record<string, string> }
 
 export interface FakeState {
   srtVersion: string | null;
@@ -73,6 +74,14 @@ export interface FakeState {
   sockets: Record<number, string[]>;
   filesOutside: Record<number, string[]>;
   homes: Set<string>;
+  /** What `getconf DARWIN_USER_DIR` says for each job user (as that user), or a failure. */
+  userDirs: Record<string, string | null>;
+  /** Other folders on the machine, by what root sees: "listable", "protected" (root's listing is refused) or "link". */
+  folders: Record<string, "listable" | "protected" | "link">;
+  /** Overrides for what lstat says of a job user's own folders (null: missing). */
+  ownOver?: Record<string, { uid: number; mode: number; kind: "file" | "dir" | "link" | "other" } | null>;
+  /** Folders the fake's rm cannot remove. */
+  stuck?: string[];
   /** A command whose check is broken (exits 2) inside agnti-priv. */
   broken?: string;
   jobRun: (call: JobCall) => RunResult;
@@ -83,7 +92,8 @@ export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivCon
     srtVersion: "0.0.83", srtHash: SRT_HASH, runtimeHash: TREE_HASH, runtimeProblems: [], nodeOwnedByRoot: true,
     firewallOn: true, anchorRules: 4,
     users: { jobuser1: { uid: 601, gid: 20, groups: ["staff"] }, jobuser2: { uid: 602, gid: 20, groups: ["staff"] } },
-    procs: {}, stubborn: {}, launchd: {}, sockets: {}, filesOutside: {}, homes: new Set(),
+    procs: {}, stubborn: {}, launchd: {}, sockets: {}, filesOutside: {}, homes: new Set(), folders: {},
+    userDirs: { jobuser1: "/var/folders/zz/abc123def456/0/", jobuser2: "/var/folders/zz/ghi789jkl012/0/" },
     jobRun: () => ({ code: 0, stdout: "done\n", stderr: "", timedOut: false }),
     ...over,
   };
@@ -142,7 +152,14 @@ export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivCon
         const uid = Number(a[a.indexOf("-user") + 1]);
         return ok((s.filesOutside[uid] ?? []).join("\n"));
       }
-      case "/bin/rm": s.homes.delete(a[a.length - 1]); return ok();
+      case "/bin/ls": {
+        const p = a[a.length - 1];
+        const f = s.folders[p];
+        if (f === "listable" || f === "link") return ok("x\n");
+        if (f === "protected") return { code: 1, stdout: "", stderr: `ls: ${p}: Operation not permitted\n`, timedOut: false };
+        return { code: 1, stdout: "", stderr: `ls: ${p}: No such file or directory\n`, timedOut: false };
+      }
+      case "/bin/rm": if (!s.stuck?.includes(a[a.length - 1])) s.homes.delete(a[a.length - 1]); return ok();
       case "/bin/test": return s.homes.has(a[1]) ? ok() : none();
       default: return { code: 127, stdout: "", stderr: `fake: unknown ${cmd}`, timedOut: false };
     }
@@ -155,9 +172,16 @@ export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivCon
     if (input !== undefined) inputs.push(input);
     const d: PrivDeps = {
       run: (cmd, a) => machine(cmd, a),
-      async spawnAs(uid, gid, cmd, a, env) {
-        calls.push(["as", String(uid), cmd, ...a]);
-        const r = s.jobRun({ uid, gid, cmd, args: a, env });
+      async runAs(uid, gid, cwd, cmd, a) {
+        calls.push(["runAs", String(uid), `cwd=${cwd}`, cmd, ...a]);
+        const user = Object.keys(s.users).find((u) => s.users[u].uid === uid);
+        const dir = user ? s.userDirs[user] : null;
+        if (cmd !== "/usr/bin/getconf" || a[0] !== "DARWIN_USER_DIR" || !dir) return { code: 1, stdout: "", stderr: "getconf: failed", timedOut: false };
+        return ok(`${dir}\n`);
+      },
+      async spawnAs(uid, gid, cwd, cmd, a, env) {
+        calls.push(["as", String(uid), `cwd=${cwd}`, cmd, ...a]);
+        const r = s.jobRun({ uid, gid, cwd, cmd, args: a, env });
         stdout += r.stdout;
         stderr += r.stderr;
         timedOut = r.timedOut;
@@ -168,13 +192,23 @@ export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivCon
       stat(path) {
         if (path === helper.node) return { uid: s.nodeOwnedByRoot ? 0 : HELPER_UID, mode: 0o755, kind: "file" };
         if (path === `${helper.sandboxRuntime.dir}/dist/cli.js`) return { uid: 0, mode: 0o644, kind: "file" };
+        if (s.ownOver && Object.hasOwn(s.ownOver, path)) return s.ownOver[path];
+        for (const [user, dir] of Object.entries(s.userDirs)) {
+          if (!dir || !s.users[user]) continue;
+          const base = `/private${dir.replace(/\/0\/?$/, "")}`;
+          if (path === base.slice(0, base.lastIndexOf("/"))) return { uid: 0, mode: 0o755, kind: "dir" };
+          if (ownPaths(base).includes(path)) return { uid: s.users[user].uid, mode: 0o700, kind: "dir" };
+        }
         const m = made.get(path);
-        return m ? { uid: m.uid, mode: m.mode, kind: m.kind } : null;
+        if (m) return { uid: m.uid, mode: m.mode, kind: m.kind };
+        const f = s.folders[path];
+        if (f) return { uid: 0, mode: 0o755, kind: f === "link" ? "link" : "dir" };
+        return null;
       },
       mkdir(path, mode, uid) {
         if (made.has(path)) throw new Error(`exists: ${path}`);
         made.set(path, { uid, mode, kind: "dir" });
-        if (path.endsWith("/home")) s.homes.add(path);
+        if (path.endsWith("/home") || path.endsWith("/work")) s.homes.add(path);
       },
       writeFile(path, text, mode) {
         if (made.has(path)) throw new Error(`exists: ${path}`);

@@ -17,6 +17,7 @@ function good(): Record<string, unknown> {
     deny: ["/Users", "/opt/agnti-jobs"],
     readOnly: ["/opt/agnti-engines"],
     sweepRoots: ["/Users", "/private/tmp"],
+    sweepPrune: [],
     stopWithinMs: 10000,
   };
 }
@@ -106,4 +107,30 @@ test("jobPaths gives the six paths for research-0001", () => {
     env: "/opt/agnti-jobs/research-0001/job.env",
   });
   assert.throws(() => jobPaths(c, "../x"), (e: unknown) => e instanceof PrivError && e.code === "bad-job-id");
+});
+
+test("sweepPrune: required, and each entry one named folder strictly inside a sweep root, away from the jobs folder", () => {
+  const missing = good();
+  delete missing.sweepPrune;
+  badConfig(missing);
+  const deep = "/Users/example/jobuser1/Library/Protected";
+  assert.deepEqual(parses({ ...good(), sweepPrune: [deep, "/private/tmp/held/inner/"] }).sweepPrune, [deep, "/private/tmp/held/inner"]);
+  for (const prune of [
+    ["/private/tmp"],                     // a sweep root itself
+    ["/private"],                         // holds a sweep root
+    ["/opt/elsewhere/x"],                 // not inside any sweep root
+    ["/Users/example/x", "/Users/example/x"],             // repeated
+    ["/Users/example/*/Library"],                 // a pattern, not a folder
+    ["/Users/example/a[b]"],
+    ["/Users/example/a?"],
+    ["/Users/example/a\\b"],
+    ["/Users/example/a\nb"],
+    ["/Users/example/../private/x"],
+    ["Users/x"],
+    "/Users/example/x",
+  ]) badConfig({ ...good(), sweepPrune: prune });
+  // nowhere near the jobs folder: with /opt as a sweep root, the jobs folder and anything in or around it is refused
+  const wide = { ...good(), sweepRoots: ["/Users", "/opt"] };
+  for (const prune of [["/opt/agnti-jobs"], ["/opt/agnti-jobs/job-1"]]) badConfig({ ...wide, sweepPrune: prune });
+  assert.deepEqual(parses({ ...wide, sweepPrune: ["/opt/agnti-runtime/x"] }).sweepPrune, ["/opt/agnti-runtime/x"]);
 });

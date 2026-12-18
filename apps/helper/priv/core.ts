@@ -19,8 +19,10 @@ export interface PrivRun { code: number | null; stdout: string; stderr: string; 
 export interface PrivDeps {
   /** Runs a program as root, with no shell. */
   run(cmd: string, args: string[], timeoutMs: number): Promise<PrivRun>;
+  /** Runs a short program as uid/gid in a folder that user may enter, with no shell, and returns its output. */
+  runAs(uid: number, gid: number, cwd: string, cmd: string, args: string[], timeoutMs: number): Promise<PrivRun>;
   /** Runs the job's program as uid/gid; its output passes straight through. */
-  spawnAs(uid: number, gid: number, cmd: string, args: string[], env: Record<string, string>, timeoutMs: number): Promise<{ code: number | null; timedOut: boolean }>;
+  spawnAs(uid: number, gid: number, cwd: string, cmd: string, args: string[], env: Record<string, string>, timeoutMs: number): Promise<{ code: number | null; timedOut: boolean }>;
   treeHash(dir: string): string;
   /** Every path under dir that is not owned by root, is group- or other-writable, or is a link. */
   treeProblems(dir: string): string[];
@@ -66,6 +68,86 @@ export function checkTools(c: PrivConfig, d: PrivDeps): void {
   if (cli === null || cli.kind !== "file") refuse("runtime-missing", "the sandbox runtime's program is missing");
   const node = d.stat(c.node);
   if (node === null || node.kind !== "file" || unsafe(node)) refuse("node-not-root-owned", "the Node that runs jobs is not a root-owned file");
+}
+
+/**
+ * sweepPrune lets the sweep skip folders macOS keeps even root out of, so one such folder no longer fails every stop.
+ * It can never hide a file the sweep could otherwise see: a folder is accepted only while root's own listing of it
+ * is refused by the system, so find could not have looked inside it anyway. A folder root can list (such as
+ * /private/tmp), a missing folder or a link is a problem; at stop, any problem means the stop is not verified.
+ */
+export async function pruneProblems(c: PrivConfig, d: PrivDeps): Promise<string[]> {
+  const problems: string[] = [];
+  for (const p of c.sweepPrune) {
+    const st = d.stat(p);
+    if (st === null) { problems.push(`sweepPrune: ${p}: missing`); continue; }
+    if (st.kind !== "dir") { problems.push(`sweepPrune: ${p}: not a folder (${st.kind})`); continue; }
+    const ls = await d.run("/bin/ls", ["-1A", "--", p], 5000);
+    if (ls.code === 0) { problems.push(`sweepPrune: ${p}: root can list it, so it must be swept, not pruned`); continue; }
+    if (!/Operation not permitted|Permission denied/.test(ls.stderr)) problems.push(`sweepPrune: ${p}: could not tell whether it is protected (${ls.stderr.trim() || `exit ${ls.code}`})`);
+  }
+  return problems;
+}
+
+
+/**
+ * find's words for the sweep: skip each pruned folder; then print what the job user owns outside its own job,
+ * except the job user's own macOS folders themselves (Review, fault 3, F3.1): each passed over only as that exact
+ * entry, and only while it is a folder (`! ( -type d ( -path … ) )`, never -prune), so everything inside is still swept.
+ */
+export function sweepArgs(c: PrivConfig, uid: number, jobDir: string, ownFolders: string[] = []): string[] {
+  const prune = c.sweepPrune.length === 0 ? [] : [...anyPath(c.sweepPrune), "-prune", "-o"];
+  const own = ownFolders.length === 0 ? [] : ["!", "(", "-type", "d", ...anyPath(ownFolders), ")"];
+  return [...c.sweepRoots, "-xdev", ...prune, "-user", String(uid), ...own, "!", "-path", `${jobDir}/*`, "!", "-path", jobDir, "-print"];
+}
+
+const anyPath = (paths: string[]) => ["(", ...paths.flatMap((p, i) => [...(i ? ["-o"] : []), "-path", p]), ")"];
+
+// macOS's per-user folder, as getconf gives it (under /var/folders, a link to /private/var/folders). No wildcards (F3.3).
+const USER_BASE = /^\/private\/var\/folders\/[A-Za-z0-9_+-]{2}\/[A-Za-z0-9_+-]{8,64}$/;
+
+/** The four folders macOS makes for a user (F3.1): the base and its 0, T and C. */
+export const ownPaths = (base: string) => [base, `${base}/0`, `${base}/T`, `${base}/C`];
+
+/**
+ * F3.2: before any is passed over, each of the four must be a real folder (not a link), owned by that uid, with no
+ * group or other write bit and no setuid or setgid bit (Review M-d1: macOS makes `0` 755), and the base's parent must
+ * be root's. Returns the problems; any problem means the stop is not verified.
+ */
+export function checkOwnFolders(d: PrivDeps, uid: number, base: string, parentUid = 0): string[] {
+  const problems: string[] = [];
+  const parent = d.stat(base.slice(0, base.lastIndexOf("/")));
+  if (parent === null || parent.kind !== "dir" || parent.uid !== parentUid) problems.push(`own folders: ${base}'s parent is not root's folder`);
+  for (const p of ownPaths(base)) {
+    const st = d.stat(p);
+    if (st === null) problems.push(`own folders: ${p}: missing`);
+    else if (st.kind !== "dir") problems.push(`own folders: ${p}: not a folder (${st.kind})`);
+    else if (st.uid !== uid) problems.push(`own folders: ${p}: not owned by the job user`);
+    else if ((st.mode & 0o6022) !== 0) problems.push(`own folders: ${p}: mode ${(st.mode & 0o7777).toString(8)} lets others write, or has setuid or setgid`);
+  }
+  return problems;
+}
+
+/**
+ * The job user's own macOS base folder, worked out from the uid (F3.2): agnti-priv starts getconf as that user itself
+ * (no sudo, from /, no shell). Unless the answer is one folder of the exact expected shape, there is none, and the
+ * stop is not verified. The four folders are checked (checkOwnFolders) after the kill, on every pass of stop's loop,
+ * so a live job cannot swap one for a link between the check and the sweep.
+ */
+export async function ownBase(d: PrivDeps, uid: number, gid: number): Promise<{ base: string | null; problem: string | null }> {
+  const r = await d.runAs(uid, gid, "/", "/usr/bin/getconf", ["DARWIN_USER_DIR"], 5000);
+  const out = r.stdout.trim().replace(/\/+$/, "");
+  let base = out.endsWith("/0") ? out.slice(0, -2) : "";
+  if (base.startsWith("/var/")) base = `/private${base}`;
+  if (r.code !== 0 || !USER_BASE.test(base)) return { base: null, problem: `own folders: not known (${r.stderr.trim() || out || `exit ${r.code}`})` };
+  return { base, problem: null };
+}
+
+/** The own folders the sweep may pass over now, or the problems that make the stop not verified. */
+export function ownFoldersNow(d: PrivDeps, uid: number, b: { base: string | null; problem: string | null }): { folders: string[]; problems: string[] } {
+  if (b.base === null) return { folders: [], problems: [b.problem ?? "own folders: not known"] };
+  const problems = checkOwnFolders(d, uid, b.base);
+  return problems.length > 0 ? { folders: [], problems } : { folders: ownPaths(b.base), problems: [] };
 }
 
 /** The packet filter is on and the job users' anchor holds exactly the recorded rules (M5). */
@@ -157,7 +239,10 @@ async function run(c: PrivConfig, d: PrivDeps, user: string, jobId: string, leas
   try { vars = d.readEnvFile(p.env); } catch (e) { refuse("not-prepared", `the job's variables: ${(e as Error).message}`); }
   d.removeFile(p.env);                             // read once, then gone: the key lives only in the job's memory
   const env = { ...vars, PATH: "/usr/bin:/bin", HOME: p.home, TMPDIR: `${p.home}/tmp` };
-  const r = await d.spawnAs(uid, gid, c.node, [c.runtimeCli, "--settings", p.settings, "-c", wrappedCommand(argv)], env, Number(leaseText) * 1000);
+  const work = d.stat(p.work);
+  if (work === null || work.kind !== "dir" || work.uid !== uid) refuse("not-prepared", `job ${jobId} has no work folder for ${user}`);
+  // The job starts in its own work/, never in the caller's folder, which the job user cannot enter (P3 prove, 16:21).
+  const r = await d.spawnAs(uid, gid, p.work, c.node, [c.runtimeCli, "--settings", p.settings, "-c", wrappedCommand(argv)], env, Number(leaseText) * 1000);
   if (r.timedOut) { d.err("lease expired\n"); return EXIT.leaseExpired; }
   return r.code ?? 1;
 }
@@ -186,9 +271,13 @@ async function stop(c: PrivConfig, d: PrivDeps, user: string, jobId: string): Pr
   const r = (cmd: string, args: string[]) => d.run(cmd, args, 5000);
   const started = d.now();
 
+  const base = await ownBase(d, uid, await idOf(d, "-g", user)); // before the kill: one short process as the job user
   await r("/usr/bin/pkill", ["-KILL", "-U", String(uid)]);
   await r("/bin/launchctl", ["bootout", `user/${uid}`]);
+  // home/ and work/ are both the job user's; both go, or the next job of this user finds them (P3 prove, 16:18).
+  // rm -rf does not follow links. Nothing reads a job's work/ after it; a result to keep is a separate step.
   await r("/bin/rm", ["-rf", "--", p.home]);
+  await r("/bin/rm", ["-rf", "--", p.work]);
   d.removeFile(p.env);
 
   for (;;) {
@@ -202,21 +291,29 @@ async function stop(c: PrivConfig, d: PrivDeps, user: string, jobId: string): Pr
     const noSocks = socks.code === 1 && socks.stdout.trim() === "";
     if (!noSocks) left.push(`socket: ${socks.stdout.split("\n").slice(1, 3).join("; ") || socks.stderr.trim() || "check failed"}`);
 
-    const sweep = await r("/usr/bin/find", [...c.sweepRoots, "-xdev", "-user", String(uid), "!", "-path", `${p.dir}/*`, "!", "-path", p.dir, "-print"]);
-    const files = sweep.stdout.split("\n").filter(Boolean);
-    const noFiles = sweep.code === 0 && files.length === 0;
-    if (!noFiles) left.push(`file: ${files.slice(0, 3).join(", ") || sweep.stderr.trim() || "check failed"}`);
+    const own = ownFoldersNow(d, uid, base);      // checked after the kill, every pass (F3.2)
+    const pruneLeft = await pruneProblems(c, d);  // likewise (Review M-d2)
+    const sweep = await r("/usr/bin/find", sweepArgs(c, uid, p.dir, own.folders));
+    // A folder can sit in two sweep roots, so find may print it twice: count each once (Review S-d2).
+    const files = [...new Set(sweep.stdout.split("\n").filter(Boolean))];
+    const noFiles = sweep.code === 0 && files.length === 0 && pruneLeft.length === 0 && own.problems.length === 0;
+    // F3.6: how many were left, not only the first few.
+    if (files.length > 0) left.push(`file: ${files.length} (first ${Math.min(3, files.length)}: ${files.slice(0, 3).join(", ")})`);
+    for (const problem of [...pruneLeft, ...own.problems]) left.push(`file: ${problem}`);
+    if (!noFiles && files.length === 0 && pruneLeft.length === 0 && own.problems.length === 0) left.push(`file: ${sweep.stderr.trim() || "check failed"}`);
 
     const home = await r("/bin/test", ["-e", p.home]);
-    const homeGone = home.code === 1;
-    if (!homeGone) left.push("home: still there");
+    const work = await r("/bin/test", ["-e", p.work]);
+    const homeGone = home.code === 1 && work.code === 1;
+    if (home.code !== 1) left.push("home: still there");
+    if (work.code !== 1) left.push("work: still there");
 
     const points = { processes: noProcs, sockets: noSocks, filesOutside: noFiles, homeDeleted: homeGone };
     const verified = noProcs && noSocks && noFiles && homeGone;
     const took = d.now() - started;
     if (verified || took >= c.stopWithinMs) return { verified, tookMs: took, points, left };
     if (!noProcs) await r("/usr/bin/pkill", ["-KILL", "-U", String(uid)]);
-    if (!homeGone) await r("/bin/rm", ["-rf", "--", p.home]);
+    if (!homeGone) { await r("/bin/rm", ["-rf", "--", p.home]); await r("/bin/rm", ["-rf", "--", p.work]); }
     await d.sleep(250);
   }
 }
@@ -232,6 +329,10 @@ export async function privMain(argv: string[], c: PrivConfig, d: PrivDeps): Prom
         if (rest.length !== 0) break;
         checkTools(c, d);
         await checkFirewall(c, d);
+        {
+          const problems = await pruneProblems(c, d);
+          if (problems.length > 0) refuse("bad-prune", problems.join("; "));
+        }
         d.out("ok\n");
         return EXIT.ok;
       case "firewall-check":

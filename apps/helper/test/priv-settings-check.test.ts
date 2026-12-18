@@ -16,6 +16,7 @@ const c: PrivConfig = {
   deny: ["/Users", "/srv/work", "/Volumes"],
   readOnly: ["/opt/engines"],
   sweepRoots: ["/tmp"],
+  sweepPrune: [],
   stopWithinMs: 10000,
 };
 const JOB = "/srv/work/job-1";

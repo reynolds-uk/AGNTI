@@ -6,9 +6,9 @@ The Workshop role: starts jobs inside the sandbox, keeps their leases, stops the
 
 1. **Checks, or refuse** (nothing is made or started if any fails): the manifest; the sandbox runtime is version 0.0.83 and its program matches the sha256 recorded at install; `agnti-priv firewall-check` (the packet filter is enabled and the job users' anchor holds exactly the recorded rules); a free job user exists, is not root and is not an administrator. `agnti-priv` checks the runtime's whole tree again before it prepares or runs anything.
 2. **One job per job user.** A small pool; a user whose stop was not verified is held out until a person looks.
-3. **Run**, through `agnti-priv prepare` then `run`: as the job user, inside the sandbox runtime, with settings built by `packages/isolation` and checked again by `agnti-priv`, a short environment (the gateway key goes in on `prepare`'s input, never on a command line), and the lease as a hard time limit.
+3. **Run**, through `agnti-priv prepare` then `run`: as the job user, inside the sandbox runtime, with settings built by `packages/isolation` and checked again by `agnti-priv`, a short environment (the gateway key goes in on `prepare`'s input, never on a command line), started in the job's own `work/`, and the lease as a hard time limit.
 4. **Evidence** is masked before it is written.
-5. **Verified stop**, always, even after a failure, done by `agnti-priv stop`: kill every process of the job user, end the user's launchd session, delete the job's `home/`, then check all four points (no process, no socket, no file outside the job folder found by a privileged sweep, `home/` gone). A check that cannot run counts as **not** stopped, and so does a report the helper cannot read. Must hold within 10 s.
+5. **Verified stop**, always, even after a failure, done by `agnti-priv stop`: kill every process of the job user, end the user's launchd session, delete the job's `home/` and `work/`, then check all four points (no process, no socket, no file outside the job folder found by a privileged sweep, `home/` and `work/` gone). The sweep passes over exactly four folders of the job user's own, as entries only: its macOS per-user folder (worked out by running `getconf DARWIN_USER_DIR` as that user) and that folder's `0`, `T` and `C`. Each must be a real folder, not a link, owned by that user, with no group or other write and no setuid or setgid bit, with the per-user folder's parent owned by root, checked after the kill on every pass; otherwise the stop is not verified. Anything inside them still counts. A stop that finds files reports how many, and the first three. Nothing reads a job's `work/` after the job; keeping a result is a separate step. A check that cannot run counts as **not** stopped, and so does a report the helper cannot read. Must hold within 10 s.
 
 ## agnti-priv: the only thing the helper may run as root
 
@@ -38,9 +38,14 @@ The helper never runs a command through `sudo` itself. It calls **one** program,
   "deny": ["/Users", "/srv/agnti", "/Volumes", "/private/tmp"],
   "readOnly": ["/srv/agnti/engines"],
   "sweepRoots": ["/Users", "/private/tmp", "/private/var/folders", "/srv/agnti"],
+  "sweepPrune": ["/private/var/folders/<..>/<..>/0/<a folder macOS protects>"],
   "stopWithinMs": 10000
 }
 ```
+
+**`sweepPrune`** lists folders, inside `sweepRoots`, that macOS keeps even root out of. Without it, one such folder makes `find` exit 1, so every stop fails and every job user is held. `find` is told to skip each one (`-path <folder> -prune`). The list is narrow by design:
+- each entry is one named folder, strictly inside a sweep root; never a sweep root, never one that holds a sweep root or the jobs folder; no pattern characters;
+- **`check` and every pass of `stop` (after the kill) list each folder as root and accept it only if the system refuses that listing.** A folder root can list (such as `/private/tmp`), a missing folder or a link is refused by `check`, and makes a `stop` not verified. So a pruned folder is always one the sweep could not have looked inside anyway: pruning never hides a file the sweep would otherwise find.
 
 **Installed** root-owned, with its files beside it (`priv/*.ts`), run by a root-owned Node, through a root-owned two-line wrapper at `/usr/local/sbin/agnti-priv` (`exec <root-owned node> <folder>/agnti-priv.ts "$@"`). The helper's config names it: `"privileged": ["/usr/bin/sudo", "-n", "/usr/local/sbin/agnti-priv"]`. **Not switched on** until Review has read it and Hardware's batch has proved it on the workshop machine.
 

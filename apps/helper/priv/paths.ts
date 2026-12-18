@@ -14,6 +14,7 @@ export interface PrivConfig {
   deny: string[];              // folders every job is denied; each must be in a job's denyRead
   readOnly: string[];          // root-owned folders a job may also read (engine installs)
   sweepRoots: string[];        // folders swept for files a job user left behind (R4.3)
+  sweepPrune: string[];        // folders inside sweepRoots that macOS keeps even root out of; find skips them (see core.ts, pruneProblems)
   stopWithinMs: number;        // how long a stop may take before it fails (R4: at most 10 s)
 }
 
@@ -39,6 +40,7 @@ const KEY_NAMES = [
   "deny",
   "readOnly",
   "sweepRoots",
+  "sweepPrune",
   "stopWithinMs",
 ] as const;
 
@@ -68,6 +70,30 @@ function checkPathList(name: string, value: unknown, min: number): string[] {
     out.push(p.replace(/\/+$/, ""));
   }
   return out;
+}
+
+// Characters find's -path would read as a pattern, and any control character, are refused rather than escaped.
+const PRUNE_UNSAFE = /[*?[\]\\]|[\u0000-\u001f\u007f]/;
+
+const inside = (p: string, root: string) => p.startsWith(`${root}/`);
+
+/**
+ * sweepPrune is narrow by design (Review, 17th December, section 4): each entry names one folder,
+ * strictly inside a sweep root, never a sweep root itself, never holding one, and nowhere near the jobs folder.
+ * Whether root really cannot list it is checked on the machine, at check and at every stop (core.ts).
+ */
+function checkPrune(value: unknown, sweepRoots: string[], workRoot: string): string[] {
+  const list = checkPathList("sweepPrune", value, 0);
+  const seen = new Set<string>();
+  for (const p of list) {
+    if (PRUNE_UNSAFE.test(p)) bad(`sweepPrune: ${p}: pattern or control characters are not allowed`);
+    if (seen.has(p)) bad(`sweepPrune: ${p}: repeated`);
+    seen.add(p);
+    if (!sweepRoots.some((root) => inside(p, root))) bad(`sweepPrune: ${p}: must be inside one of sweepRoots`);
+    if (sweepRoots.some((root) => root === p || inside(root, p))) bad(`sweepPrune: ${p}: must not be or hold a sweep root`);
+    if (p === workRoot || inside(p, workRoot) || inside(workRoot, p)) bad(`sweepPrune: ${p}: must not be, hold or sit in the jobs folder`);
+  }
+  return list;
 }
 
 function checkPort(name: string, value: unknown): number {
@@ -129,6 +155,7 @@ export function parseConfig(text: string): PrivConfig {
   const deny = checkPathList("deny", obj.deny, 1);
   const readOnly = checkPathList("readOnly", obj.readOnly, 0);
   const sweepRoots = checkPathList("sweepRoots", obj.sweepRoots, 1);
+  const sweepPrune = checkPrune(obj.sweepPrune, sweepRoots, workRoot);
   const stop = obj.stopWithinMs;
   if (typeof stop !== "number" || !Number.isInteger(stop) || stop < 1 || stop > 10_000) bad("stopWithinMs: must be 1 to 10000");
 
@@ -145,6 +172,7 @@ export function parseConfig(text: string): PrivConfig {
     deny,
     readOnly,
     sweepRoots,
+    sweepPrune,
     stopWithinMs: stop,
   };
 }

@@ -46,9 +46,22 @@ export function realDeps(): PrivDeps {
         child.on("close", (code) => { clearTimeout(t); resolve({ code, stdout, stderr, timedOut }); });
       });
     },
-    spawnAs(uid, gid, cmd, args, env, timeoutMs) {
+    runAs(uid, gid, cwd, cmd, args, timeoutMs) {
+      return new Promise<PrivRun>((resolve) => {
+        const child = spawn(cmd, args, { uid, gid, cwd, env: { PATH: ROOT_PATH }, stdio: ["ignore", "pipe", "pipe"] });
+        let stdout = "";
+        let stderr = "";
+        let timedOut = false;
+        child.stdout.on("data", (b) => { if (stdout.length < 100_000) stdout += b; });
+        child.stderr.on("data", (b) => { if (stderr.length < 100_000) stderr += b; });
+        const t = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
+        child.on("error", (e) => { clearTimeout(t); resolve({ code: null, stdout, stderr: stderr + String(e), timedOut }); });
+        child.on("close", (code) => { clearTimeout(t); resolve({ code, stdout, stderr, timedOut }); });
+      });
+    },
+    spawnAs(uid, gid, cwd, cmd, args, env, timeoutMs) {
       return new Promise((resolve) => {
-        const child = spawn(cmd, args, { uid, gid, env, stdio: ["ignore", "inherit", "inherit"] });
+        const child = spawn(cmd, args, { uid, gid, cwd, env, stdio: ["ignore", "inherit", "inherit"] });
         let timedOut = false;
         const t = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
         child.on("error", () => { clearTimeout(t); resolve({ code: null, timedOut }); });
