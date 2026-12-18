@@ -46,7 +46,7 @@ npm run build:web
 | **secrets** | Anything that looks like a key, a token or a private key |
 | **names** | Email addresses, private network addresses, host names, home folders and names on your private list |
 | **vendors** | A vendor or product name outside an adapter. The names are in `tools/checks/vendors.txt` |
-| **excluded** | A path on the public-tree exclusions list: data files, keys, project documents and archives |
+| **excluded** | A path on `tools/public-tree-exclusions.txt`: data files, keys, project documents and archives |
 
 ## Rules every change follows
 
@@ -97,3 +97,5 @@ Report a security problem privately, not in a public issue or change. Read [Secu
 | `.githooks` | Hook that runs the checks before a commit |
 
 The rules for agents and people are in `AGENTS.md` at the repository root. Read it first, then the files it points to.
+
+<!-- checked against the code: 17th December -->
