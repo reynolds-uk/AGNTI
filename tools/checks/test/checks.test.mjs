@@ -91,6 +91,15 @@ test("a vendor name outside an adapter fails, inside an adapter passes", () => {
   assert.equal(ok.code, 0, ok.out);
 });
 
+test("agnti-priv's runtime-env.ts may hold a vendor name; its neighbours and a look-alike path may not", () => {
+  const ok = run(repo({ "apps/helper/priv/runtime-env.ts": `// uses ${VENDOR}\n` }), ["--all"]);
+  assert.equal(ok.code, 0, ok.out);
+  for (const path of ["apps/helper/priv/core.ts", "apps/helper/priv/runtime-env.ts.bak", "x/apps/helper/priv/runtime-env.ts"]) {
+    const bad = run(repo({ [path]: `// uses ${VENDOR}\n` }), ["--all"]);
+    assert.equal(bad.code, 1, `${path}: ${bad.out}`);
+  }
+});
+
 test("--staged checks the staged version of a file", () => {
   const dir = repo({ "a.md": `hello ${INVENTED_NAME}\n` });
   const r = run(dir, ["--staged"]);

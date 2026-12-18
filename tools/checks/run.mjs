@@ -93,6 +93,7 @@ const VENDOR_ALLOWED = [
   /^docs\/THIRD-PARTY\.md$/,
   /^NOTICE$/,
   /^tools\/checks\//,
+  /^apps\/helper\/priv\/runtime-env\.ts$/, // the sandbox runtime's own variable names; agnti-priv is installed flat, so no adapters folder
   /^tools\/public-tree-exclusions\.txt$/,
   /(^|\/)fonts\/OFL\.txt$/, // the font licence, kept word for word
   /(^|\/)package-lock\.json$/, // generated third-party metadata (funding links), at the root and in docs/site; the names and secrets checks still run on it

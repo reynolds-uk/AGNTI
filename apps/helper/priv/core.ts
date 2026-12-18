@@ -14,6 +14,7 @@ import { checkSettings } from "./settings-check.ts";
 import { formatEnv } from "./env-file.ts";
 import { rulesMatch } from "./firewall.ts";
 import { wrappedCommand } from "./command.ts";
+import { runtimeTempVars } from "./runtime-env.ts";
 import { checkGateway, closeKey, mintKey, parseMintInput } from "./mint.ts";
 import type { KeyUse, MintDeps } from "./mint.ts";
 
@@ -285,7 +286,10 @@ async function run(c: PrivConfig, d: PrivDeps, user: string, jobId: string, leas
   let vars: Record<string, string>;
   try { vars = d.readEnvFile(p.env); } catch (e) { refuse("not-prepared", `the job's variables: ${(e as Error).message}`); }
   d.removeFile(p.env);                             // read once, then gone: the key lives only in the job's memory
-  const env = { ...vars, PATH: "/usr/bin:/bin", HOME: p.home, TMPDIR: `${p.home}/tmp` };
+  // The job's temp folder is its own home/tmp, made by prepare. The sandbox runtime ignores TMPDIR and sets its
+  // own from runtimeTempVars' names, so those are set too, last, where a job's variables cannot replace them.
+  const tmp = `${p.home}/tmp`;
+  const env = { ...vars, PATH: "/usr/bin:/bin", HOME: p.home, TMPDIR: tmp, ...runtimeTempVars(tmp) };
   const work = d.stat(p.work);
   if (work === null || work.kind !== "dir" || work.uid !== uid) refuse("not-prepared", `job ${jobId} has no work folder for ${user}`);
   // The job starts in its own work/, never in the caller's folder, which the job user cannot enter (P3 prove, 16:21).

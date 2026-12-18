@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { config, fakeMac } from "./fake-mac.ts";
 import { loadConfig } from "../priv/agnti-priv.ts";
+import { runtimeTempVars } from "../priv/runtime-env.ts";
 
 const DIR = "/srv/work/job-1";
 
@@ -130,6 +131,30 @@ test("M2: run reads the variables once, then removes them; a second run finds no
   assert.equal(m.envFiles.size, 0);
   await refusedWith(m.priv(["run", "jobuser1", "job-1", "60", "--", "/opt/engine/bin/run"], undefined), "not-prepared");
   for (const c of m.calls) assert.ok(!c.join(" ").includes(key));
+});
+
+test("run gives the job its own home/tmp as its temp folder, in TMPDIR and in the sandbox runtime's own names", async () => {
+  const names = Object.keys(runtimeTempVars("/x"));
+  const jobHome = `${DIR}/home`;
+  const tmp = `${jobHome}/tmp`;
+  assert.ok(names.length >= 1, "the runtime's names are listed");
+  let seen: Record<string, string> = {};
+  const m = fakeMac({ jobRun: (c) => { seen = c.env; return { code: 0, stdout: "", stderr: "", timedOut: false }; } });
+  await m.priv(["prepare", "jobuser1", "job-1"], input(goodSettings(), { AGNTI_A: "1" }));
+  const r = await m.priv(["run", "jobuser1", "job-1", "60", "--", "/opt/engine/bin/run"], undefined);
+  assert.equal(r.code, 0);
+  assert.equal(seen.HOME, jobHome);
+  assert.equal(seen.TMPDIR, tmp);
+  for (const n of names) assert.equal(seen[n], tmp, n);
+  assert.equal(seen.AGNTI_A, "1");
+  assert.deepEqual(m.made.get(tmp), { uid: 601, mode: 0o700, kind: "dir" }, "prepare made the folder, the job user's own");
+});
+
+test("a job's variables cannot set the sandbox runtime's temp names", async () => {
+  for (const n of Object.keys(runtimeTempVars("/x"))) {
+    const m = fakeMac();
+    await refusedWith(m.priv(["prepare", "jobuser1", "job-1"], input(goodSettings(), { [n]: "/tmp" })), "bad-env");
+  }
 });
 
 test("a lease that runs out gives exit 124", async () => {
