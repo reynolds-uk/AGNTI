@@ -148,6 +148,9 @@ reasons. The reasons are the job's verdict split on `; `: a verdict of
 reasons joined by `; ` gives one reason for each part. A job with no verdict
 shows no reasons.
 
+A job's detail lists its approvals: asked, approved with Face ID, declined or
+ran out of time. A finished job has **This was wrong** at the end of its detail.
+
 ## Where this is in the code
 
 - `apps/server/src/http/server.ts`
