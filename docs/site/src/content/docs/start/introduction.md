@@ -37,8 +37,8 @@ What exists in the code today, from the repository's own notes:
 
 | Part | Role | What is in the code |
 |---|---|---|
-| `apps/server` | The Record machine | A server shell with sign-in and a strict content security policy; a record with sources, history, undo and full-text search on the database built into Node; projects; an address that builds the context a model reads; and chat answers: the server reads the chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in and the same-origin check. Chat is on when `AGNTI_MODEL` is set |
-| `apps/web` | The wrapper | Today, Chat, Projects and Work screens on phone and desk, in Light and Dark; what you say in Chat is kept in the record at once, and the Chat screen calls chat and shows the answer when chat is on |
+| `apps/server` | The Record machine | A server shell with sign-in and a strict content security policy; a record with sources, history, undo and full-text search on the database built into Node; projects; an address that builds the context a model reads (`/api/context`); and routes behind sign-in for chat (`GET` and `POST /api/chat`, with the chat settings read once at start; chat is on when `AGNTI_MODEL` is set), records (`/api/records`), search (`/api/search`), projects (`/api/projects`), today and brief (`/api/today`, `/api/brief`), jobs (`/api/jobs`), schedules (`/api/schedules`), approvals (`/api/approvals`), passkeys (`/api/passkeys`), feedback (`/api/feedback`), model rules (`/api/rules`), workers (`/api/workers`) and packs (`/api/packs`); changes also pass the same-origin check |
+| `apps/web` | The wrapper | Today, Chat, Projects and Work screens on phone and desk, in Light and Dark or following the system; search over the record; an account sheet on phone with passkey setup, model rules and workers; what you say in Chat is kept in the record at once, and the Chat screen calls chat and shows the answer when chat is on |
 | `apps/helper` | The Workshop machine | Starting a job in the sandbox, keeping its lease, stopping it and proving it stopped; built and unit-tested against a stand-in for macOS, not switched on, with its privileged steps under review. The workshop probe suite is written and has not run |
 | `apps/gateway` | The Workshop role's door to a model | Checking a job's key, model, request size and budget; holding the worst-case cost before forwarding and charging after; logs without prompts or keys; built, not switched on |
 | `packages/shared` | Shared types | The job manifest schema, its validator and the job stages |
@@ -85,3 +85,5 @@ For the repository's own documents, see [Developing](/reference/developing/), [S
 - `packs/README.md`
 - `deploy/README.md`
 - `docs/site/README.md`
+
+<!-- checked against the code: 17th December -->
