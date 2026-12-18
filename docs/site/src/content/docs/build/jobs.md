@@ -26,7 +26,9 @@ A job starts at `queued` when it is created. The seven states are `queued`, `run
 | `stopping` | `passed`, `failed`, `stopped` | `finish` |
 | `passed`, `failed`, `stopped` | Nothing; the job has ended | — |
 
-Any move not listed is refused with an error. `waitFor` also records why the job needs you in `lastStep`, cut to 200 characters. `step` records a progress line. `spend` adds whole, non-negative pence to `spentPence`. `finish` stores the verdict and the end time.
+Any move not listed is refused with an error. `waitFor` also records why the job needs you in `lastStep`, cut to 200 characters. `spend` adds whole, non-negative pence to `spentPence`. `finish` stores the verdict and the end time.
+
+`step` sets `lastStep` to a progress line and also adds that line to the job's steps in the record. A step line that is empty or only spaces is refused. A line longer than 300 characters is cut to 299 characters and `…` in the step list. Steps are kept forever, oldest first, and are never changed or deleted. `forJob` returns up to a limit (200 by default) of the most recent steps, oldest first; a limit of 0 or less returns nothing.
 
 The lists in the record group the states like this:
 
@@ -38,7 +40,11 @@ The lists in the record group the states like this:
 
 ## Starting a job with a budget
 
+`checkStart` checks a start request before it is used: it allows only `title`, `lane`, `ask` and `budgetPence`. A title is 1 to 120 characters on one line, an ask is 1 to 4000 characters, a lane is `research` or `build`, and a budget is a whole number of pence from 0 to 5000.
+
 `startJob` makes the job row first. It takes a title, a lane (`research` or `build`), an ask and a whole number of pence from 0 to 5000. The new job starts at `queued` with the given budget.
+
+`startJob` also refuses when 20 jobs are already waiting: the count is queued jobs plus jobs in `needs-you`, and the error says `20 jobs are already waiting. Let some finish or stop them first.` When a monthly ceiling is given, it also needs the database and checks the new budget against the ceiling. It counts the budgets of jobs created in the current UTC month as reserved, except `stopped` jobs whose verdict is `Not approved` or `Not approved in time`; if the budget does not fit, it throws a message giving the ceiling and what is left.
 
 - **Budget of 0.** No approval is made. The job stays `queued` and `startJob` returns `approvalId: null`.
 - **Budget above 0.** An approval is made with id `<jobId>-spend`, kind `spend`, the full budget as its amount, and a reason of the form `Spend up to £<amount> on: <title>`. It expires 24 hours after the start time. The job then moves to `needs-you` with the line `Waiting for your yes to spend`, and its approval id is returned.
@@ -92,6 +98,10 @@ The money functions work in whole pence and refuse negative or non-whole amounts
 - `canReserve(ceiling, reserved, spent, ask)` says `{ ok: true }` when the ask fits in what is left, or `{ ok: false, short }` with how many pence the ask is short. What is left is never below 0.
 - `settle(reserved, held, actual)` releases the held amount from reserved, adds the actual spend, and reports whether the actual was more than was held. The returned reserved and spend figures never go below 0.
 
+## Scheduled jobs
+
+`runDue` takes the schedule store, the job store and the approvals store, plus the current time and an optional monthly ceiling. For each schedule whose time has come, it starts a job with the schedule's title, lane, ask and budget by calling `startJob`, passing the ceiling and the schedule database when a ceiling is given. It records that the schedule ran, with the new job id or `null` when the start failed, and collects a line of the form `<schedule title>: <message>` for each error. It returns the started job ids and the errors.
+
 ## Worker profiles
 
 A worker profile is one JSON file per worker. Each profile has these fields:
@@ -110,6 +120,8 @@ A worker profile is one JSON file per worker. Each profile has these fields:
 
 The loader is code with tests. **The running server does not load profiles yet; loading them into the server is Planned.**
 
+`startForWorker` takes the job store, the approvals store, a worker profile, a start request, the current time and an optional monthly ceiling. It applies the profile's limits to the request, starts the job with `startJob` and any model the profile chooses, and returns `{ ok: true, job, approvalId, timeLimitSeconds }`. If applying the profile or starting the job fails, it returns `{ ok: false, error }`.
+
 ## What is wired and what is planned
 
 - **Job store, approvals, start, manifest building, runner tick and money functions.** These are in the code with tests. The job store and approvals keep their rows in the record database.
@@ -121,12 +133,17 @@ The loader is code with tests. **The running server does not load profiles yet; 
 
 - `apps/server/src/jobs/jobs.ts`
 - `apps/server/src/jobs/start.ts`
+- `apps/server/src/jobs/start-for-worker.ts`
 - `apps/server/src/jobs/approvals.ts`
 - `apps/server/src/jobs/runner.ts`
 - `apps/server/src/jobs/manifest-for.ts`
 - `apps/server/src/jobs/money.ts`
 - `apps/server/src/jobs/dispatch.ts`
 - `apps/server/src/jobs/profiles.ts`
+- `apps/server/src/jobs/steps.ts`
+- `apps/server/src/jobs/scheduler.ts`
 - `packages/shared/src/approval.ts`
 - `packages/shared/src/manifest.ts`
 - `packages/shared/src/worker-profile.ts`
+
+<!-- checked against the code: 17th December -->
