@@ -106,11 +106,14 @@ const anyPath = (paths: string[]) => ["(", ...paths.flatMap((p, i) => [...(i ? [
 // macOS's per-user folder, as getconf gives it (under /var/folders, a link to /private/var/folders). No wildcards (F3.3).
 const USER_BASE = /^\/private\/var\/folders\/[A-Za-z0-9_+-]{2}\/[A-Za-z0-9_+-]{8,64}$/;
 
-/** The four folders macOS makes for a user (F3.1): the base and its 0, T and C. */
-export const ownPaths = (base: string) => [base, `${base}/0`, `${base}/T`, `${base}/C`];
+/** The folders macOS makes for a user (F3.1): the base and its 0, T and C, and X where macOS has made it. */
+export const ownPaths = (base: string) => [base, `${base}/0`, `${base}/T`, `${base}/C`, `${base}/X`];
+
+/** X is made by macOS only on some systems: a missing X is not a problem. Present, it is checked like the rest. */
+const MAY_BE_MISSING = new Set(["X"]);
 
 /**
- * F3.2: before any is passed over, each of the four must be a real folder (not a link), owned by that uid, with no
+ * F3.2: before any is passed over, each of them must be a real folder (not a link), owned by that uid, with no
  * group or other write bit and no setuid or setgid bit (Review M-d1: macOS makes `0` 755), and the base's parent must
  * be root's. Returns the problems; any problem means the stop is not verified.
  */
@@ -120,6 +123,7 @@ export function checkOwnFolders(d: PrivDeps, uid: number, base: string, parentUi
   if (parent === null || parent.kind !== "dir" || parent.uid !== parentUid) problems.push(`own folders: ${base}'s parent is not root's folder`);
   for (const p of ownPaths(base)) {
     const st = d.stat(p);
+    if (st === null && MAY_BE_MISSING.has(p.slice(p.lastIndexOf("/") + 1))) continue;
     if (st === null) problems.push(`own folders: ${p}: missing`);
     else if (st.kind !== "dir") problems.push(`own folders: ${p}: not a folder (${st.kind})`);
     else if (st.uid !== uid) problems.push(`own folders: ${p}: not owned by the job user`);
@@ -131,7 +135,7 @@ export function checkOwnFolders(d: PrivDeps, uid: number, base: string, parentUi
 /**
  * The job user's own macOS base folder, worked out from the uid (F3.2): agnti-priv starts getconf as that user itself
  * (no sudo, from /, no shell). Unless the answer is one folder of the exact expected shape, there is none, and the
- * stop is not verified. The four folders are checked (checkOwnFolders) after the kill, on every pass of stop's loop,
+ * stop is not verified. The own folders are checked (checkOwnFolders) after the kill, on every pass of stop's loop,
  * so a live job cannot swap one for a link between the check and the sweep.
  */
 export async function ownBase(d: PrivDeps, uid: number, gid: number): Promise<{ base: string | null; problem: string | null }> {

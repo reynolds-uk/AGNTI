@@ -52,14 +52,14 @@ test("fault 2: stop deletes work/ as well as home/, and is not verified while wo
   assert.ok(stuck.report.left.includes("work: still there"));
 });
 
-test("F3.1, F3.2: the base is asked of the system as that user, before the kill; exactly its four folders are passed over, as entries", async () => {
+test("F3.1, F3.2: the base is asked of the system as that user, before the kill; exactly its own folders (base, 0, T, C, X) are passed over, as entries", async () => {
   const { m, r } = await stopped();
   assert.equal(r.code, 0, r.stderr);
   const asked = m.calls.find((c) => c[0] === "runAs")!;
   assert.deepEqual(asked, ["runAs", "601", "cwd=/", "/usr/bin/getconf", "DARWIN_USER_DIR"]);
   assert.ok(m.calls.indexOf(asked) < m.calls.findIndex((c) => c[0] === "/usr/bin/pkill"), "asked before the kill");
   const words = findWords(m);
-  assert.ok(words.includes(`! ( -type d ( -path ${BASE1} -o -path ${BASE1}/0 -o -path ${BASE1}/T -o -path ${BASE1}/C ) )`), words);
+  assert.ok(words.includes(`! ( -type d ( -path ${BASE1} -o -path ${BASE1}/0 -o -path ${BASE1}/T -o -path ${BASE1}/C -o -path ${BASE1}/X ) )`), words);
   assert.ok(!words.includes("-prune"), "never -prune: find still goes inside");
   assert.ok(!m.calls.some((c) => c[0] === "/usr/bin/sudo"), "agnti-priv itself uses no sudo");
 });

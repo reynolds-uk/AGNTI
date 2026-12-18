@@ -148,3 +148,33 @@ test("real process: runAs returns the program's output, from the folder it is gi
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stdout.trim(), "/");
 });
+
+test("X, the fifth own folder, real find and real lstat: passed over as an entry, a file inside it still listed; missing is fine; a link is not", () => {
+  const t = tree();
+  try {
+    const x = join(t.base, "X");
+    mkdirSync(x);
+    chmodSync(x, 0o700);
+    const inX = join(x, "left.bin");
+    writeFileSync(inX, "x");
+    chmodSync(join(t.base, "0/protected"), 0o000);
+    const r = sweep(sweepArgs(t.config, uid, t.jobDir, ownPaths(t.base)));
+    assert.equal(r.code, 0, r.err);
+    assert.ok(!r.found.includes(x), "X itself is not listed");
+    assert.ok(r.found.includes(inX), "a file the user owns inside X still counts");
+    const d = realDeps();
+    const parent = statSync(t.base.slice(0, t.base.lastIndexOf("/"))).uid;
+    assert.deepEqual(checkOwnFolders(d, uid, t.base, parent), [], "X present and right");
+    rmSync(x, { recursive: true, force: true });
+    assert.deepEqual(checkOwnFolders(d, uid, t.base, parent), [], "X missing: not a problem");
+    symlinkSync(tmpdir(), x);
+    assert.ok(checkOwnFolders(d, uid, t.base, parent).some((p) => p.includes(`${x}: not a folder (link)`)), "X as a link: refused");
+    rmSync(x);
+    mkdirSync(x);
+    chmodSync(x, 0o777);
+    assert.ok(checkOwnFolders(d, uid, t.base, parent).some((p) => p.includes(`${x}: mode 777`)), "X writable by others: refused");
+  } finally {
+    chmodSync(join(t.base, "0/protected"), 0o700);
+    rmSync(t.top, { recursive: true, force: true });
+  }
+});
