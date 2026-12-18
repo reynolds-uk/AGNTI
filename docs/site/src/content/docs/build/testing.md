@@ -37,7 +37,7 @@ node tools/checks/run.mjs --all
 
 - **Secrets**: anything that looks like a key, a token, a password or a private key.
 - **Personal and machine details**: email addresses, private network addresses, host names, home folders, and any name on the private list. The private list is kept outside the repository: in the `AGNTI_DENYLIST` variable or in the file named by `git config agnti.denylist`. A match is reported by its number in the list, never by the name.
-- **Vendor names**: a company or product name of an AI vendor outside the allowed folders (`packages/engines/`, `packages/isolation/`, folders named `adapters/`, `docs/THIRD-PARTY.md` and `NOTICE`).
+- **Vendor names**: a company or product name of an AI vendor outside the places allowed to hold one: `packages/engines/`, `packages/isolation/`, folders named `adapters/`, `docs/THIRD-PARTY.md`, `NOTICE`, the CI workflow folder, `tools/checks/`, `tools/public-tree-exclusions.txt`, the font licence (`fonts/OFL.txt`) and `package-lock.json` files.
 - **Excluded paths**: data files, keys, project documents and archives on the public-tree exclusions list.
 
 `node tools/checks/run.mjs --staged` checks only the files about to be committed.
@@ -53,3 +53,5 @@ Do not loosen a check to make a test pass.
 ## A `FAULT:` comment
 
 When a test finds a fault, mark it with a `FAULT:` comment. The comment records what is broken and why the test is written to show it. A fault is found and written down, not hidden or skipped. Leave the comment in place until the fault is fixed, so the next reader knows the test is deliberate.
+
+<!-- checked against the code: 18th December -->
