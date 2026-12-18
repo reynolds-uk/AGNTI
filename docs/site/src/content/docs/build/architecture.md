@@ -113,3 +113,16 @@ Today, Chat keeps a message in the record and, when the setting `AGNTI_MODEL` is
 - `packs/README.md`
 - `deploy/README.md`
 - `docs/CHAT.md`
+
+### The server, folder by folder
+
+- `attention/`: what needs attention today, read from the record with plain SELECTs.
+- `auth/`: passkeys in the record (retired, never deleted), with challenges and CBOR verification.
+- `brief/`: the morning brief, built from the record. **Planned: not yet wired.**
+- `chat/`: chat answers: settings read at start, the prompt, route, citations, streamed events and recent turns.
+- `http/`: the server shell, sign-ins kept on disk and the route handlers. The stage 4 handlers are **Planned: not yet wired.**
+- `jobs/`: jobs in the record, approvals, budgets, profiles, schedules, steps, and the runner that moves jobs to the workshop. The scheduler is **Planned: not yet wired.**
+- `model/`: a small client for a local chat model, using Node's own fetch and AbortController.
+- `notify/`: push notices for the brief and the app.
+- `packs/`: Project Packs: reading a pack folder, importing into the record, exporting a project and listing packs.
+- `record/`: the record's tables, items, context pack, feedback and integrity. `backup.ts` and `health.ts` are **Planned: not yet wired.**
