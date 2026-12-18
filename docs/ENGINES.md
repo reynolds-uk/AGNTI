@@ -61,8 +61,9 @@ ended and that no child process is left running.
 
 ## Adding an engine
 
-To add an engine, add one row to the profiles table with its command and
-protocol. Pin its version exactly, and add the tests that cover its start,
+To add an engine, add one row to the profiles table with its adapter name,
+its ACP command (or `null`), its one-shot command and its version command.
+Pin its version exactly, and add the tests that cover its start,
 permissions, result and stop. An engine that speaks ACP uses the steps
 above; an engine without ACP uses one-shot mode.
 
@@ -128,7 +129,12 @@ passes with the answer.
 The research-job pieces exist as code with tests. Wiring the helper to run
 a research job through them for a live job is **Planned**.
 
-Files: `packages/engines/src/build-job.ts`, `packages/engines/src/judge.ts`,
-`packages/engines/src/research-job.ts`, `packages/engines/src/build-prompt.ts`,
-`packages/engines/src/build-report.ts`, `packages/engines/src/frozen.ts`,
-`packages/engines/src/touched.ts`, `packages/engines/src/research-prompt.ts`.
+Files: `packages/engines/src/acp/`, `packages/engines/src/build-job.ts`,
+`packages/engines/src/build-prompt.ts`, `packages/engines/src/build-report.ts`,
+`packages/engines/src/frozen.ts`, `packages/engines/src/index.ts`,
+`packages/engines/src/judge.ts`, `packages/engines/src/profiles.ts`,
+`packages/engines/src/redirect.ts`, `packages/engines/src/research-job.ts`,
+`packages/engines/src/research-prompt.ts`, `packages/engines/src/result.ts`,
+`packages/engines/src/touched.ts`.
+
+<!-- checked against the code: 17th December -->
