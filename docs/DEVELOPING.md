@@ -14,7 +14,7 @@ AGNTI is in development. This page is for people working on the repository.
 |---|---|
 | `npm run check` | The repository checks on every tracked file |
 | `npm test` | The tests |
-| `npm run build` | Loads every workspace and checks the example manifest |
+| `npm run build` | Loads every workspace, checks the example manifest, and checks SQLite with full-text search |
 | `npm run build:web` | Builds the web app into `apps/web/dist` |
 | `npm run typecheck:web` | Type-checks the web app |
 | `AGNTI_DATA_DIR=<folder> npm start` | Runs the server and the built app at `http://127.0.0.1:4317`. The folder must be outside every repository |
@@ -58,3 +58,5 @@ In CI the same list comes from the repository secret `AGNTI_DENYLIST`.
 | `deploy` | Service file templates |
 | `docs` | This page, the security policy, the third-party list |
 | `tools/checks` | The repository checks and their tests |
+
+<!-- checked against the code: 17th December -->
