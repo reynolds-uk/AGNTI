@@ -1,9 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { gooseAcpArgv } from "../src/goose-launch.ts";
 
 const base = { bin: "/opt/engines/goose-1.63.0/bin/goose", gatewayPort: 4320, model: "qwen3.6:35b-a3b", maxTokens: 4096 };
@@ -21,15 +18,16 @@ test("goose: /bin/sh -c with the gateway, the model, a token limit, approve mode
 });
 
 test("goose: the key comes from the job's own variable at run time, never from the command line", () => {
-  // A stand-in for goose that prints the variables it was started with.
-  const dir = mkdtempSync(join(tmpdir(), "goose-launch-"));
-  const bin = join(dir, "goose");
-  writeFileSync(bin, "#!/bin/sh\nexec /usr/bin/env\n");
-  chmodSync(bin, 0o755);
-  const argv = gooseAcpArgv({ ...base, bin });
+  // The launch line is run for real by /bin/sh, with only its last words, `exec '<goose>' 'acp'`, swapped for this
+  // test's own Node printing the two variables Goose would get. No file is written or run: the loop's job sandbox
+  // refuses to run a script from its temp folder ("bad interpreter: Operation not permitted", 18th December).
+  const argv = gooseAcpArgv(base);
+  const tail = ` exec '${base.bin}' 'acp'`;
+  assert.ok(argv[2].endsWith(tail), "the line ends by starting goose");
+  const show = 'for (const k of ["OPENAI_API_KEY", "OPENAI_HOST"]) console.log(k + "=" + (process.env[k] ?? ""))';
+  const line = `${argv[2].slice(0, -tail.length)} exec '${process.execPath}' -e '${show}'`;
   const secret = `agk_${"x".repeat(43)}`;
-  const r = spawnSync(argv[0], argv.slice(1), { env: { PATH: "/usr/bin:/bin", AGNTI_GATEWAY_KEY: secret }, encoding: "utf8" });
-  rmSync(dir, { recursive: true, force: true });
+  const r = spawnSync(argv[0], [argv[1], line], { env: { PATH: "/usr/bin:/bin", AGNTI_GATEWAY_KEY: secret }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, new RegExp(`^OPENAI_API_KEY=${secret}$`, "m"));
   assert.match(r.stdout, /^OPENAI_HOST=http:\/\/127\.0\.0\.1:4320$/m);

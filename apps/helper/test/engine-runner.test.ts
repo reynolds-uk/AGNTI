@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -32,8 +32,9 @@ const tmp = mkdtempSync(join(tmpdir(), "r1-runner-"));
 const engineDir = join(tmp, "engine");
 mkdirSync(engineDir);
 const fakeEngine = fileURLToPath(new URL("../../../packages/engines/test/fake-launched-engine.mjs", import.meta.url));
-writeFileSync(join(engineDir, "engine"), `#!/bin/sh\nexec '${process.execPath}' '${fakeEngine}'\n`);
-chmodSync(join(engineDir, "engine"), 0o755);
+// The engine program is only hashed and checked, never run: the loop's job sandbox refuses to run a file
+// written into its temp folder (18th December). The launch line's last words are swapped instead (see startEngine).
+writeFileSync(join(engineDir, "engine"), "stand-in engine: hashed, never run\n", { mode: 0o644 });
 const engineSha = createHash("sha256").update(readFileSync(join(engineDir, "engine"))).digest("hex");
 
 const files = [
@@ -132,6 +133,11 @@ function setup(over: Partial<FakeState> = {}, o: Opts = {}) {
     if (vars.AGNTI_GATEWAY_KEY) keysSeen.push(vars.AGNTI_GATEWAY_KEY);
     void fake.priv(args.slice(2), undefined);
     const argv = args.slice(args.indexOf("--") + 1);
+    // The launch line runs for real under /bin/sh with only its last words, `exec '<engine>' 'acp'`, swapped for
+    // this test's own Node running the stand-in engine. Nothing written by the test is run.
+    const tail = ` exec '${engine.engine.bin}' 'acp'`;
+    assert.ok(argv[2]?.endsWith(tail), `the launch line ends by starting the engine: ${argv[2]}`);
+    argv[2] = `${argv[2].slice(0, -tail.length)} exec '${process.execPath}' '${fakeEngine}'`;
     const child = spawn(argv[0], argv.slice(1), { env: { ...vars, PATH: "/usr/bin:/bin" }, stdio: ["pipe", "pipe", "pipe"] });
     started.push({ cmd, args, child });
     return child;
@@ -149,6 +155,14 @@ function setup(over: Partial<FakeState> = {}, o: Opts = {}) {
     watchdogMs: 50,
   });
   return { fake, pool, started, runner, minted, keysSeen };
+}
+
+/** Resolves when `want` is reported as a step: no fixed wait, however slow the machine. */
+function stepsUntil(want: string): { steps: string[]; onStep: (l: string) => void; reached: Promise<void> } {
+  const steps: string[] = [];
+  let hit = () => {};
+  const reached = new Promise<void>((r) => { hit = r; });
+  return { steps, onStep: (l) => { steps.push(l); if (l === want) hit(); }, reached };
 }
 
 test("R1: a research job from three files runs end to end and passes, with its steps, spend and a verified stop", async () => {
@@ -241,10 +255,10 @@ test("R1: past the time limit the engine is cancelled, the stop runs, the job fa
 
 test("R1: the owner's stop cancels the engine and returns only after the verified stop", async () => {
   const { fake, runner } = setup();
-  const steps: string[] = [];
-  const running = runner.start(job({ jobId: "research-0006" }), "HANG here", (l) => steps.push(l), files);
-  for (let i = 0; i < 200 && !steps.includes("the engine started"); i++) await new Promise((r) => setTimeout(r, 20));
-  assert.ok(steps.includes("the engine started"));
+  const w = stepsUntil("the engine started");
+  const running = runner.start(job({ jobId: "research-0006" }), "HANG here", w.onStep, files);
+  await Promise.race([w.reached, running]);
+  assert.ok(w.steps.includes("the engine started"), w.steps.join(" | "));
   await runner.stop("research-0006");
   assert.ok(fake.calls.some((c) => c[0] === "/usr/bin/sudo" && c[3] === "stop"), "the verified stop ran before stop returned");
   const r = await running;
@@ -338,14 +352,20 @@ test("J4: an engine that floods messages or sends one too long is cut off, stopp
 });
 
 test("J7: when the Record side stops renewing the lease, the job ends and is stopped", async () => {
+  // The watchdog reads the clock each time it looks; the test counts those looks instead of waiting a fixed time.
   let offset = 0;
-  const { fake, runner } = setup({}, { clock: () => Date.now() + offset, renewWithinSeconds: 10 });
-  const steps: string[] = [];
-  const running = runner.start(job({ jobId: "research-0014" }), "HANG here", (l) => steps.push(l), files);
-  for (let i = 0; i < 200 && !steps.includes("the engine started"); i++) await new Promise((r) => setTimeout(r, 20));
+  let looks = 0;
+  let onLook = () => {};
+  const clock = () => { looks++; onLook(); return Date.now() + offset; };
+  const looked = (n: number) => new Promise<void>((r) => { const at = looks + n; onLook = () => { if (looks >= at) r(); }; });
+  const { fake, runner } = setup({}, { clock, renewWithinSeconds: 10 });
+  const w = stepsUntil("the engine started");
+  const running = runner.start(job({ jobId: "research-0014" }), "HANG here", w.onStep, files);
+  await Promise.race([w.reached, running]);
+  assert.ok(w.steps.includes("the engine started"), w.steps.join(" | "));
   runner.renew("research-0014");
   offset = 5_000;
-  await new Promise((r) => setTimeout(r, 200));
+  await looked(5);
   assert.equal(fake.calls.filter((c) => c[3] === "stop").length, 0, "renewed 5 s ago: still running");
   offset = 11_000;
   const r = await running;
