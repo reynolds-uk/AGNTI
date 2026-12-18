@@ -129,9 +129,15 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       let body: Record<string, unknown>;
       try { body = JSON.parse(raw.toString("utf8")); } catch { throw new Refusal(400, "send JSON"); }
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Refusal(400, "send a JSON object");
-      const allowed = new Set(["model", "messages", "max_tokens", "max_completion_tokens", "stream", "temperature", "top_p", "stop", "tools", "tool_choice", "seed"]);
+      const allowed = new Set(["model", "messages", "max_tokens", "max_completion_tokens", "stream", "stream_options", "temperature", "top_p", "stop", "tools", "tool_choice", "seed"]);
       for (const field of Object.keys(body)) {
         if (!allowed.has(field)) throw new Refusal(400, `field not allowed: ${field}`);
+      }
+      // Engines send stream_options with their requests. Only {include_usage: true or false} is accepted, and the
+      // caller's value is always thrown away: with stream on the gateway sends its own {include_usage: true}
+      // (it needs the usage to count spend), and without stream nothing is sent.
+      if ("stream_options" in body && !streamOptionsOk(body.stream_options)) {
+        throw new Refusal(400, "stream_options: only {\"include_usage\": true or false}");
       }
 
       model = typeof body.model === "string" ? body.model : "";
@@ -155,6 +161,7 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       const stream = body.stream === true;
       const out: Record<string, unknown> = { ...body, max_tokens: maxOut };
       delete out.max_completion_tokens;
+      delete out.stream_options;
       if (stream) out.stream_options = { include_usage: true };
 
       // Worst case: every byte of the request as sent a token, plus the most it may write.
@@ -246,4 +253,11 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       jobs.closeAllConnections(); admin.closeAllConnections();
     }),
   };
+}
+
+/** True only for an object whose one key is include_usage, with a true or false value. */
+export function streamOptionsOk(opts: unknown): boolean {
+  if (!opts || typeof opts !== "object" || Array.isArray(opts)) return false;
+  const keys = Object.keys(opts);
+  return keys.length === 1 && keys[0] === "include_usage" && typeof (opts as { include_usage: unknown }).include_usage === "boolean";
 }

@@ -33,7 +33,10 @@ Before a request is forwarded, the gateway holds the worst case for the
 whole request: every byte of the request counted as a token, plus the
 request's `max_tokens`, at the model's price. If that hold would pass
 the job's budget, the request is refused. Fields not on the list are
-refused. After the reply, the hold is settled to the actual cost and
+refused. `stream_options` is accepted only as `{"include_usage": true}` or
+`false`, and the caller's value is never forwarded: with `stream` on
+the gateway sends its own `{"include_usage": true}`, so it can always
+read the stream's usage; without `stream` it sends none. After the reply, the hold is settled to the actual cost and
 the rest is released. An overshoot closes the key. A reply with no
 usage, a cut stream or a failing model is charged the whole hold.
 
