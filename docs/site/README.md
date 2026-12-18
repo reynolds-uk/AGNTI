@@ -7,9 +7,9 @@ Astro with Starlight: static pages, built-in search that runs in the browser wit
 | Path | What it is |
 |---|---|
 | `src/content/docs/` | The pages, in Markdown. One folder per sidebar group: `start`, `use`, `run`, `build` |
-| `src/content/docs/reference/` | Made at build time from `../*.md` (the repository's developer docs). Not committed |
+| `src/content/docs/reference/` | Made at build time from the published list of `../*.md` (the repository's developer docs). Not committed |
 | `public/fonts/` | Made at build time from `apps/web/public/fonts`. Not committed |
-| `scripts/sync.mjs` | Runs before the build: the two copies above |
+| `scripts/sync.mjs` | Runs before the build and before `dev`: the two copies above |
 | `scripts/llms.mjs` | Runs after the build: every page as `.md`, `/llms.txt` and `/llms-full.txt` |
 | `src/styles/agnti.css` | The app's design tokens, mapped onto Starlight |
 | `src/components/PageTitle.astro` | The title, plus "This page as Markdown" and a copy button |
@@ -22,7 +22,7 @@ npm ci
 npm run build
 ```
 
-`npm run preview` serves `dist/` locally.
+`npm run dev` runs the copies, then starts the local dev server. `npm run sync` runs only the copies. `npm run preview` serves `dist/` locally.
 
 ## Writing rules
 
@@ -32,3 +32,5 @@ npm run build
 - No vendor or product names of AI companies: the repository's checks refuse them here. Say what a part does, and link to the third-party list in Reference.
 - Dates as "the 5th" or "15th December".
 - A change that alters behaviour updates its page in the same commit.
+
+<!-- checked against the code: 17th December -->
