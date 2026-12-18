@@ -30,7 +30,7 @@ The key view on the helper's admin door shows how many times the key overshot, a
 ## Money
 
 Before a request is forwarded, the gateway holds the worst case for the
-whole request: every byte of the prompt counted as a token, plus the
+whole request: every byte of the request counted as a token, plus the
 request's `max_tokens`, at the model's price. If that hold would pass
 the job's budget, the request is refused. Fields not on the list are
 refused. After the reply, the hold is settled to the actual cost and
@@ -53,3 +53,5 @@ These are required before it is switched on, and are not done:
 
 Each request writes one line: key id, model, tokens, cost, result.
 Never a prompt or a key.
+
+<!-- checked against the code: 17th December -->
