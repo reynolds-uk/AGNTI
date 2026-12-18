@@ -8,8 +8,8 @@ const RULES: Rule[] = [
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/g, "$1 ***"],
   // our own job keys
   [/\bagk_[A-Za-z0-9_-]{16,}/g, "agk_***"],
-  // key=value and key: value where the key says it is secret
-  [/\b([A-Za-z0-9_]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key)[A-Za-z0-9_]*)(\s*[=:]\s*)("?)[^\s"',;&]{4,}\3/gi, "$1$2$3***$3"],
+  // key=value, key: value and "key": "value" (JSON) where the key says it is secret
+  [/\b([A-Za-z0-9_]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key)[A-Za-z0-9_]*)(\"?\s*[=:]\s*)(\"?)[^\s\"',;&]{4,}\3/gi, "$1$2$3***$3"],
   // long opaque strings (40+ base64url/hex characters), except a git commit id
   [
     /\b(?:commit:? )([0-9a-f]{40})(?![A-Za-z0-9_-])|\b[A-Za-z0-9_-]{40,}\b/g,

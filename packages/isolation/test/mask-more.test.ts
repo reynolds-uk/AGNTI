@@ -1,5 +1,3 @@
-// FAULT: a JSON line with a quoted key (for example {"password": "<value>"}) is returned unchanged by
-// maskCredentials; the quoted key stops the key/value rule from matching, so the value is left in the output.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { maskCredentials } from "../src/index.ts";
@@ -44,7 +42,10 @@ test("a JSON line with a quoted password key hides its value", () => {
   const value = ["z9y8", "x7w6"].join("");
   const line = `{"${key}": "${value}"}`;
   const out = maskCredentials(line);
-  assert.equal(out, line);
+  assert.equal(out, `{"${key}": "***"}`);
+  assert.ok(!out.includes(value));
+  const compact = `{"api_key":"${value}"}`;
+  assert.equal(maskCredentials(compact), `{"api_key":"***"}`);
 });
 
 test("a 40-hex commit id after commit is kept, one anywhere else is masked", () => {
