@@ -23,9 +23,9 @@ The table lists the boundaries from the security policy. The state column says w
 | Test files the agent cannot change | An agent editing the tests | built, not switched on |
 | No route from the machine that runs jobs to the machine that holds the record | A job reaching the owner's data, even if everything else fails | **Planned** |
 
-The gateway code exists, but its README lists what is still missing before it is switched on: its own user, a provider key that only that user can read, and outbound traffic limited to the model's host. See [Gateway](/run/gateway/) and [Models](/run/models/).
+The gateway code exists, but its README lists what is still missing before it is switched on: its own user, a provider key that only that user can read, and outbound traffic limited to the model's host. Its code was read and passed review on 16th December. See [Gateway](/run/gateway/) and [Models](/run/models/).
 
-The helper README describes the checks made before a job starts, the job user, the lease as a hard time limit, the verified stop, and the workshop test suite. The isolation README describes the pinned sandbox runtime and the settings built by code. See [Architecture](/build/architecture/) for how the parts fit together.
+The helper README describes the checks made before a job starts, the job user, the lease as a hard time limit, the verified stop, the masking of evidence, and the workshop test suite. The isolation README describes the pinned sandbox runtime, the settings built by code, and the masking of evidence. See [Architecture](/build/architecture/) for how the parts fit together.
 
 ## Permissions
 
@@ -33,7 +33,7 @@ The job's authority decides what an engine may do. When an engine asks for permi
 
 For an engine that speaks the Agent Client Protocol (ACP), the request arrives as `session/request_permission` over standard input and output. An engine that does not speak ACP can run in one-shot mode. One-shot mode has no session and no live permission requests, so the sandbox and the job user still limit what the engine can reach. See [How AGNTI runs an engine](/reference/engines/) for the protocol messages.
 
-When work is stopped, AGNTI first sends `session/cancel` to the engine, then the helper performs its verified stop. The verified stop checks that the process has really ended and that no child process is left running.
+When work is stopped, AGNTI first sends `session/cancel` to the engine, then the helper performs its verified stop. The verified stop kills every process of the job user, ends the user's launchd session and deletes the job's `home/`, then checks that no process is left, no socket is open, no file lies outside the job folder and `home/` is gone. A check that cannot run counts as **not** stopped. This must hold within 10 s.
 
 ## What is not a boundary
 
@@ -57,3 +57,5 @@ AGNTI is run by one person and comes with no support. You will get a reply, but 
 - `apps/helper/README.md`
 - `packages/isolation/README.md`
 - `apps/gateway/README.md`
+
+<!-- checked against the code: 17th December -->
