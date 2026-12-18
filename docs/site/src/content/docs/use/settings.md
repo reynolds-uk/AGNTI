@@ -9,12 +9,14 @@ On a phone, the account sheet shows the model rules in force and the workers, bo
 
 ## Model rules
 
-The model rules are set in the file named by `AGNTI_MODEL_RULES` on the Record machine.
+The model rules are read from the file whose path is in `AGNTI_MODEL_RULES` on the Record machine. The file must be at most 16 KB. When it is not set, the account sheet says there are no model rules and each job uses the first allowed model.
 
 If the file has a problem, the account sheet shows the problem. In that case no rule from the file is used.
 
 ## Workers
 
-The workers are set in the file named by `AGNTI_WORKERS` on the Record machine.
+The workers are read from the folder whose path is in `AGNTI_WORKERS` on the Record machine. The folder holds worker profiles, one JSON file each. When it is not set, the account sheet says no workers are set up.
 
 If a worker profile has a problem, the account sheet shows the problem. In that case nothing from that profile is used.
+
+<!-- checked against the code: 17th December -->
