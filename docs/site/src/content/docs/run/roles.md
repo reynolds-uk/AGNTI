@@ -84,3 +84,5 @@ each boundary is meant to stop.
 
 See also [the gateway](/run/gateway/), [models](/run/models/),
 [security](/run/security/) and [architecture](/build/architecture/).
+
+<!-- checked against the code: 17th December -->
