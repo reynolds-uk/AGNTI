@@ -13,3 +13,5 @@ Isolation adapters: run a process tree under limits, stop it, and prove it stopp
 - **Evidence is masked** (`maskCredentials`): URL user and password, bearer tokens, job keys, secret-named values, long opaque strings.
 
 `linux`: planned.
+
+<!-- checked against the code: 17th December -->
