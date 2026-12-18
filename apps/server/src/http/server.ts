@@ -16,6 +16,7 @@ import { StepStore } from "../jobs/steps.ts";
 import { ScheduleStore } from "../jobs/schedules.ts";
 import { runDue } from "../jobs/scheduler.ts";
 import { FeedbackStore } from "../record/feedback.ts";
+import { checkRecord } from "../record/integrity.ts";
 import { Challenges } from "../auth/challenges.ts";
 import { PasskeyStore } from "../auth/passkeys.ts";
 import { answerWithPasskey, approvalOptions, register, registrationOptions } from "./passkey-routes.ts";
@@ -357,7 +358,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     const path = url.pathname;
 
     if (path === "/api/health" && method === "GET") {
-      return send(res, 200, { ok: true, schema: store.schemaVersion() });
+      return send(res, 200, {
+        ok: true,
+        schema: store.schemaVersion(),
+        record: checkRecord(store.db).ok ? "ok" : "problem",
+      });
     }
 
     if (path === "/api/session") {
@@ -423,6 +428,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         console.log(`feedback: ${feedback.countOpen()} open`);
         return send(res, 201, { id: saved.id });
       } catch (e) {
+        if (e instanceof Error && e.name === "FeedbackLimit") {
+          return send(res, 429, { error: e.message });
+        }
         const words = e instanceof Error ? e.message : "check the feedback";
         return send(res, 400, { error: words });
       }

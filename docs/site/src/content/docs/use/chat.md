@@ -27,7 +27,7 @@ The other chat settings come from the environment:
 
 See [Configuration](/run/configuration/) for how settings are given to the server.
 
-The server serves `GET /api/chat` and `POST /api/chat` behind sign-in and the same-origin check. `GET` tells the Chat screen whether answers are on. The screen checks once when it opens and shows a status line when answers are off. `POST` takes a question and a conversation name, and sends the reply as newline-delimited JSON: the notes found, then pieces of the answer, then the numbers used, or an error.
+The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. The screen checks once when it opens and shows a status line when answers are off. `POST` takes a question and a conversation name, and sends the reply as newline-delimited JSON: the notes found, then pieces of the answer, then the numbers used, or an error.
 
 To ask a question:
 
@@ -46,7 +46,7 @@ What the screen shows:
 
 An answer is not kept. Only what you choose to keep with a kind is saved in your record.
 
-Under a finished answer, **This was wrong** keeps a note in your record (up to 500 characters), with the first 120 characters of your question; it changes nothing else. The note is kept on the Record machine only, for the owner's own list of misses.
+Under a finished answer, **This was wrong** keeps a note in your record (up to 500 characters), with the first 120 characters of your question; it changes nothing else. At most 100 such notes are kept a day; after that, a new note is refused. The note is kept on the Record machine only, for the owner's own list of misses.
 
 When the screen cannot get an answer, it uses these words:
 
@@ -125,3 +125,5 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/server/src/chat/events.ts`
 - `apps/server/src/chat/turns.ts`
 - `apps/server/src/model/client.ts`
+
+<!-- checked against the code: 18th December -->

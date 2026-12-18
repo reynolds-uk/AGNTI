@@ -53,10 +53,20 @@ export class FeedbackStore {
     if (!KINDS.includes(input.kind)) throw new Error(`unknown feedback kind: ${String(input.kind)}`);
     const about = text(input.about, 120, "about");
     const note = text(input.note, 500, "note");
+    const now = this.now();
+    const since = new Date(Date.parse(now) - 24 * 3600_000).toISOString();
+    const recent = this.db
+      .prepare("SELECT COUNT(*) AS n FROM feedback WHERE created_at > ?")
+      .get(since) as Row;
+    if (Number(recent.n) >= 100) {
+      const error = new Error("100 notes today is the limit");
+      error.name = "FeedbackLimit";
+      throw error;
+    }
     const result = this.db.prepare(`
       INSERT INTO feedback (kind, about, note, created_at)
       VALUES (?, ?, ?, ?)
-    `).run(input.kind, about, note, this.now());
+    `).run(input.kind, about, note, now);
     return this.get(Number(result.lastInsertRowid))!;
   }
 
