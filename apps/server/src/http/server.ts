@@ -38,6 +38,7 @@ import { briefBody, todayBody } from "./today-routes.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedule-routes.ts";
 import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
+import { projectName, recordText, searchQuery, contextWords, projectFilter } from "./input-limits.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed";
 
@@ -603,19 +604,24 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (path === "/api/projects" && method === "GET") return send(res, 200, { projects: store.listProjects() });
     if (path === "/api/projects" && method === "POST") {
       const body = await readJson(req);
-      const id = store.addProject(String(body.name ?? "").trim(), body.life === "personal" ? "personal" : "work");
+      const name = projectName(body.name);
+      if (!name.ok) return send(res, 400, { error: name.error });
+      const id = store.addProject(name.value, body.life === "personal" ? "personal" : "work");
       return send(res, 201, { id });
     }
 
     if (path === "/api/search" && method === "GET") {
-      const q = url.searchParams.get("q") ?? "";
-      const project = url.searchParams.get("project");
-      return send(res, 200, { hits: store.search(q, { projectId: project ? Number(project) : undefined }) });
+      const q = searchQuery(url.searchParams.get("q"));
+      if (!q.ok) return send(res, 400, { error: q.error });
+      const project = projectFilter(url.searchParams.get("project"));
+      if (!project.ok) return send(res, 400, { error: project.error });
+      return send(res, 200, { hits: store.search(q.value, { projectId: project.value }) });
     }
 
     if (path === "/api/context" && method === "GET") {
-      const words = Number(url.searchParams.get("words") ?? 600);
-      return send(res, 200, buildContext(store, url.searchParams.get("q") ?? "", { words }));
+      const words = contextWords(url.searchParams.get("words"));
+      if (!words.ok) return send(res, 400, { error: words.error });
+      return send(res, 200, buildContext(store, url.searchParams.get("q") ?? "", { words: words.value }));
     }
 
     // C3: what the owner says is saved at once, with Undo.
@@ -623,9 +629,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const body = await readJson(req);
       const kind = String(body.kind ?? "note");
       if (!KINDS.has(kind)) return send(res, 400, { error: "kind must be fact, decision, commitment or note" });
+      const text = recordText(body.text);
+      if (!text.ok) return send(res, 400, { error: text.error });
+      let projectId: number | undefined;
+      if (body.projectId != null) {
+        const project = projectFilter(String(body.projectId));
+        if (!project.ok) return send(res, 400, { error: project.error });
+        projectId = project.value;
+      }
       const item = store.save({
-        kind: kind as Kind, text: String(body.text ?? "").trim(), origin: "said", sourceId: conversation(),
-        projectId: body.projectId == null ? undefined : Number(body.projectId),
+        kind: kind as Kind, text: text.value, origin: "said", sourceId: conversation(), projectId,
       });
       const undoUntil = new Date(Date.parse(item.importedAt) + undoSeconds * 1000).toISOString();
       return send(res, 201, { item, undoUntil });

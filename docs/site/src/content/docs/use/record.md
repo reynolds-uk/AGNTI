@@ -35,7 +35,7 @@ In Chat, say what you want to keep, choose a kind, and press **Keep**.
 3. Press **Keep**.
 
 The item is saved at once with origin `said`, the current conversation as its
-source, and no passage. If saving fails, the item says so and offers to try again.
+source, and no passage. Its text can be up to 20,000 characters long. If saving fails, the item says so and offers to try again.
 
 After it is kept you get an Undo for five minutes. Undo takes the item back
 within that window. It keeps the item and marks it, and search leaves it out.
@@ -56,13 +56,12 @@ newest first. Then it runs a full-text match, which finds other word forms and
 words in any order, ranked best first. Results show each item's kind, its words
 and its source.
 
-What you type is treated as plain words, never as query syntax. Up to sixteen
-different words are used. Superseded and confidential items are left out unless
+What you type is treated as plain words, never as query syntax. A search can be up to 200 characters long, and up to sixteen different words are used. Superseded and confidential items are left out unless
 the search asks for them. Taken-back items are always left out. Limiting the
 search sheet to one project is not in the screens yet. **Planned.**
 
 The same search builds the context a model is given from your record, within a
-word budget. Each line carries its source number so an answer can show its
+word budget from 50 to 2,000 words (600 when not given). Each line carries its source number so an answer can show its
 source. See [Using Chat](/use/chat/) and [Gateway and spending caps](/run/gateway/).
 
 ## Replace, never delete
@@ -91,7 +90,7 @@ refuses anything else.
 
 ## Projects
 
-Projects keep the things you work on apart. Each has a name of 1 to 200
+Projects keep the things you work on apart. Each has a name of 1 to 80
 characters and a part of your life: **Work** or **Personal**. Names are unique.
 
 To add a project:
@@ -121,4 +120,4 @@ items from the Projects screen, are not in the screens yet. **Planned.**
 - `apps/web/src/screens/Search.tsx`
 - `apps/web/src/screens/Projects.tsx`
 
-<!-- checked against the code: 17th December -->
+<!-- checked against the code: 18th December -->

@@ -29,14 +29,14 @@ The form follows these rules:
 
 | Rule | What happens |
 |---|---|
-| Name length | The name must be 1 to 200 characters. Spaces at the start and end are removed before the name is saved. |
+| Name length | The name must be 1 to 80 characters. Spaces at the start and end are removed before the name is saved. |
 | Name required | The **Add project** button stays disabled while the name is empty. |
 | Unique name | Two projects cannot have the same name. The database enforces this. |
 | Part of life | The value is either Work or Personal. Anything else is refused. |
 | Offline | The button is disabled, and the screen says you are offline. |
 | Saving | The button shows that it is waiting. If saving fails, the error appears under the name field. |
 
-When the project is saved, the form closes and the list reloads. The name field is cleared.
+When the project is saved, the form closes and the list reloads. The name field is cleared. A project name can be up to 80 characters long.
 
 ## Before a typed name is discarded
 
@@ -76,4 +76,4 @@ Today, choosing a project row only marks it as selected on the list. It does not
 
 See also [Concepts](/start/concepts/), [Using the record](/use/record/) and [Using Work](/use/work/).
 
-<!-- checked against the code: 17th December -->
+<!-- checked against the code: 18th December -->
