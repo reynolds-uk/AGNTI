@@ -63,7 +63,13 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
   return (
     <Sheet open={open} title="Face ID for approvals" onClose={onClose}>
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-text-secondary">Approving a spend will ask for Face ID on this phone.</p>
+        <p role="status" className="text-sm text-text-secondary">
+          {!available
+            ? "This browser can't use Face ID, so approvals here go through without it."
+            : done
+              ? "Face ID is set up. Approving a spend on this phone will ask for it."
+              : "Approving a spend will ask for Face ID on this phone."}
+        </p>
         <Field
           label="Name for this phone"
           value={name}
@@ -80,7 +86,7 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
           why={!available ? "This browser cannot use Face ID." : undefined}
           wide
         >
-          {done ? "Set up" : "Set up Face ID"}
+          {done ? "Done" : "Set up Face ID"}
         </Button>
       </div>
     </Sheet>
