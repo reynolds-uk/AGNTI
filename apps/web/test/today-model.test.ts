@@ -209,7 +209,7 @@ test("ranks a stuck job after an approval and before a failed job", () => {
       {
         rank: 2,
         key: "stuck-s1",
-        words: "Slow job has run for 45m 00s, longer than expected",
+        words: "Slow job has run for 45 minutes, longer than expected",
         go: "work",
       },
       { rank: 3, key: "job:j1", words: "Failed job failed", go: "work" },

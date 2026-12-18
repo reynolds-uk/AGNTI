@@ -1,4 +1,11 @@
-import { clock, duration, longDay, money, ordinal } from "./dates.ts";
+import { clock, longDay, money, ordinal } from "./dates.ts";
+
+/** A stuck job's time in words: "1 minute", "45 minutes", "3 hours". */
+export function runFor(minutes: number): string {
+  const m = Math.max(0, Math.floor(minutes));
+  if (m < 120) return m === 1 ? "1 minute" : `${m} minutes`;
+  return `${Math.floor(m / 60)} hours`;
+}
 
 export interface TodayInput {
   approvals: { id: string; jobTitle: string; amountPence: number; expiresAt: string }[];
@@ -71,7 +78,7 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
   for (const job of i.stuck ?? []) {
     lines.push({
       key: `stuck-${job.id}`,
-      words: `${job.title} has run for ${duration(job.minutes * 60_000)}, longer than expected`,
+      words: `${job.title} has run for ${runFor(job.minutes)}, longer than expected`,
       go: "work",
     });
   }
