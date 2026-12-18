@@ -13,9 +13,9 @@ There are three ways to write a schedule rule:
 
 - `daily HH:MM`, such as `daily 06:30`, runs every day at that time.
 - `weekdays HH:MM`, such as `weekdays 07:00`, runs Monday to Friday at that time.
-- `every Nh`, such as `every 2h`, runs every N hours, where N is a whole number from 1 to 24.
+- `every Nh`, such as `every 2h`, runs every N hours, where N is a whole number from 1 to 24. These are real hours, so the gap stays the same when the clocks change.
 
-Times are UK time. The clock changes are kept, so a daily or weekday schedule keeps its local time when the clocks go forward or back.
+Times are UK time. The clock changes are kept, so a daily or weekday schedule keeps its local time when the clocks go forward or back. When the clocks go back, a daily or weekday time that happens twice runs at the first one only.
 
 Add a schedule with `POST /api/schedules` and a JSON body:
 
@@ -29,7 +29,7 @@ Add a schedule with `POST /api/schedules` and a JSON body:
 }
 ```
 
-A good request gets `201` with the saved schedule. `GET /api/schedules` lists the active schedules.
+A good request gets `201` with the saved schedule. `GET /api/schedules` lists the active schedules. You can have up to 50 active schedules. Another request while you have 50 gets `409` with the error `You have 50 schedules. End one before adding another.`
 
 ## A priced job still waits for your yes
 
@@ -50,3 +50,5 @@ Every schedule route needs your signed-in session, and a request that changes a 
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/scheduler.ts`
 - `packages/shared/src/schedule.ts`
+
+<!-- checked against the code: 17th December -->

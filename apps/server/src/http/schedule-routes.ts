@@ -5,6 +5,7 @@ type Response = { status: number; body: object };
 
 const ALLOWED_KEYS = new Set(["title", "lane", "ask", "budgetPence", "rule"]);
 const DIGITS = /^\d+$/;
+export const MAX_SCHEDULES = 50;
 
 function fail(status: number, error: string): Response {
   return { status, body: { error } };
@@ -51,6 +52,10 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
   }
   if (budgetPence < 0) return fail(400, "budget must be 0 or more pence");
   if (typeof rule !== "string") return fail(400, "rule must be text");
+
+  if (s.list().length >= MAX_SCHEDULES) {
+    return fail(409, "You have 50 schedules. End one before adding another.");
+  }
 
   let schedule;
   try {

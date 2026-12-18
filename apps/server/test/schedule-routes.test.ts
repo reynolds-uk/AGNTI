@@ -119,6 +119,35 @@ test("addSchedule refuses a bad rule with the store's message", () => {
   }
 });
 
+test("addSchedule refuses a 51st active schedule until one is ended", () => {
+  const { schedules, done } = open();
+  try {
+    let firstId = 0;
+    for (let i = 0; i < 50; i += 1) {
+      const added = addSchedule(schedules, input);
+      assert.equal(added.status, 201);
+      if (i === 0) firstId = (added.body as { schedule: { id: number } }).schedule.id;
+    }
+    assert.equal(schedules.list().length, 50);
+
+    const refused = addSchedule(schedules, input);
+    assert.equal(refused.status, 409);
+    assert.deepEqual(refused.body, {
+      error: "You have 50 schedules. End one before adding another.",
+    });
+    assert.equal(schedules.list().length, 50);
+
+    const ended = endSchedule(schedules, String(firstId));
+    assert.equal(ended.status, 200);
+
+    const addedAgain = addSchedule(schedules, input);
+    assert.equal(addedAgain.status, 201);
+    assert.equal(schedules.list().length, 50);
+  } finally {
+    done();
+  }
+});
+
 test("pauseSchedule pauses and resumes a schedule", () => {
   const { schedules, done } = open();
   try {
