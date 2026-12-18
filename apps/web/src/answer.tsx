@@ -7,6 +7,7 @@ import { Button, Tag } from "./ui.tsx";
 import { splitCitations } from "./cite-split.ts";
 import { answerView } from "./answer-state.ts";
 import { shortDay } from "./dates.ts";
+import { WrongButton } from "./feedback-button.tsx";
 
 export interface AnswerSource {
   n: number;
@@ -41,7 +42,7 @@ function sourceInfo(s: AnswerSource): SourceInfo {
   };
 }
 
-export function Answer({ text, sources, used, writing, error, onStop, onRetry }: {
+export function Answer({ text, sources, used, writing, error, onStop, onRetry, about }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
@@ -49,6 +50,7 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry }:
   error?: string | null;
   onStop?: () => void;
   onRetry?: () => void;
+  about?: string;
 }): JSX.Element {
   const sourcesList = useRef<HTMLDivElement>(null);
   const usedSet = new Set(used);
@@ -92,6 +94,11 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry }:
       )}
       {view.kind === "done" && shown.length > 0 && (
         <div ref={sourcesList}><Sources items={shown} /></div>
+      )}
+      {view.kind === "done" && about && (
+        <div className="mt-2">
+          <WrongButton kind="answer" about={about.slice(0, 120)} />
+        </div>
       )}
       {(view.kind === "error" || view.kind === "empty") && (
         <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-danger">

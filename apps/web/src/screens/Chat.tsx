@@ -251,6 +251,7 @@ export function Chat() {
                       error={s.answer.error}
                       onStop={() => stop(s.key)}
                       onRetry={() => void ask(s.key, s.text)}
+                      about={s.text}
                     />
                   </div>
                 )}

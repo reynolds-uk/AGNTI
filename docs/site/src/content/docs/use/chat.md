@@ -46,7 +46,7 @@ What the screen shows:
 
 An answer is not kept. Only what you choose to keep with a kind is saved in your record.
 
-**This was wrong** keeps a note for the owner's own list of misses, on the Record machine only.
+Under a finished answer, **This was wrong** keeps a note in your record (up to 500 characters), with the first 120 characters of your question; it changes nothing else. The note is kept on the Record machine only, for the owner's own list of misses.
 
 When the screen cannot get an answer, it uses these words:
 
