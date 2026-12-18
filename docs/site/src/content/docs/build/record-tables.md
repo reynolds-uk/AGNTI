@@ -30,7 +30,7 @@ A source is where a record's words came from.
 | `kind` | One of `conversation`, `file`, `web`, `pack`, `job` or `person`. |
 | `title` | The source's title, 1 to 500 characters. |
 | `locator` | Where to find the source, if known. |
-| `content_hash` | A hash of the source's content, either empty or exactly 64 characters. |
+| `content_hash` | A hash of the source's content, absent or exactly 64 characters. |
 | `source_date` | The source's own date, if known. |
 | `imported_at` | When the source was imported. |
 
@@ -46,7 +46,7 @@ A record is one fact, decision, commitment or note, with its origin and source. 
 | `text` | The record's words, 1 to 20000 characters. |
 | `origin` | How the record came to be: `said`, `inferred` or `checked`. |
 | `source_id` | The source the record came from. Required. |
-| `passage` | The passage from the source, empty or 1 to 5000 characters. Required when `origin` is `checked`. |
+| `passage` | The passage from the source, absent or 1 to 5000 characters. Required when `origin` is `checked`. |
 | `event_date` | When the thing happened, if known. |
 | `valid_from` | When the record starts to be true. |
 | `valid_until` | When the record stops being true, if it does. |
@@ -163,7 +163,7 @@ A job's steps are the lines it reports as it works, kept oldest first. A step ne
 
 ## Migrations in order
 
-1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record being edited, let a record be superseded only once and require a passage for a `checked` record.
+1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record being edited and let a record be superseded only once. The `records` table itself requires a passage for a `checked` record.
 2. Adds `retracted_at` to `records` and a trigger that lets a record be retracted only once.
 3. Creates `jobs` and a trigger that stops jobs being deleted.
 4. Creates `approvals`, a trigger that stops approvals being deleted and a trigger that stops an answered approval changing.
@@ -200,11 +200,11 @@ A job's steps are the lines it reports as it works, kept oldest first. A step ne
 - `projects.life` must be `work` or `personal`.
 - `sources.kind` must be `conversation`, `file`, `web`, `pack`, `job` or `person`.
 - `sources.title` must be 1 to 500 characters.
-- `sources.content_hash` must be empty or exactly 64 characters.
+- `sources.content_hash` must be absent or exactly 64 characters.
 - `records.kind` must be `fact`, `decision`, `commitment` or `note`.
 - `records.text` must be 1 to 20000 characters.
 - `records.origin` must be `said`, `inferred` or `checked`.
-- `records.passage` must be empty or 1 to 5000 characters.
+- `records.passage` must be absent or 1 to 5000 characters.
 - A record with `origin` `checked` must have a passage.
 - A record cannot be superseded by itself.
 - `records.confidential` must be 0 or 1.
@@ -234,3 +234,5 @@ Every table except `records_fts`, which is virtual, is `STRICT`.
 - `apps/server/src/record/schema.ts`
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/steps.ts`
+
+<!-- checked against the code: 17th December -->
