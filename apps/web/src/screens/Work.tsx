@@ -136,7 +136,7 @@ function FinishedDetailSheet({ row, open, onClose, now }: {
   );
 }
 
-function toApproval(a: ServerApproval): Approval {
+function toApproval(a: ServerApproval, job: JobRow | undefined): Approval {
   const asked = new Date(a.createdAt);
   return {
     id: a.id,
@@ -144,9 +144,10 @@ function toApproval(a: ServerApproval): Approval {
     askedAt: Number.isNaN(asked.getTime()) ? new Date(0) : asked,
     question: `Spend up to ${money(a.amountPence)} on ${a.jobTitle}?`,
     why: a.reason,
-    spent: 0,
+    spent: job?.spentPence ?? 0,
     asks: a.amountPence,
-    limit: a.amountPence,
+    // Nothing is approved yet: one approval covers the whole budget, so the new limit is the amount asked.
+    limit: 0,
   };
 }
 
@@ -299,7 +300,7 @@ export function Work() {
                 : undefined;
               return (
                 <li key={a.id}>
-                  <ApprovalCard a={toApproval(a)} busy={busy}
+                  <ApprovalCard a={toApproval(a, jobs?.find((j) => j.id === a.jobId))} busy={busy}
                     onApprove={() => void answer(a.id, "approve")}
                     onRefuse={() => void answer(a.id, "decline")} />
                 </li>
