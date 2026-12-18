@@ -39,6 +39,14 @@ For the number settings, a missing or empty value falls back to the default. `AG
 |---|---|---|---|---|
 | `AGNTI_MODEL_RULES` | file path | none (rules off) | No | Path of the model rules file, read once at start. |
 
+## Workers
+
+`AGNTI_WORKERS` is the folder that holds worker profiles, one JSON file each. It is optional. When set, `GET /api/workers` reads the folder and reports the profiles and any errors; the response never includes the folder's path. When it is unset, the route reports `set: false` and no profiles.
+
+| Setting | Type | Default | Required | What it does |
+|---|---|---|---|---|
+| `AGNTI_WORKERS` | folder path | none | No | Folder of worker profiles, one JSON file each. |
+
 ## Push
 
 Push is on when `AGNTI_PUSH_URL` is set. The server reads the push setting once at start. It sends a push when starting a job creates a spend approval, when the helper link's tick finishes a job, and when that tick fails a job. A push is sent without holding up the request that caused it.

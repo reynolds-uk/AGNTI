@@ -37,6 +37,7 @@ import { jobDetail } from "./job-routes.ts";
 import { briefBody, todayBody } from "./today-routes.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedule-routes.ts";
 import { rulesBody } from "./rules-routes.ts";
+import { workersBody } from "./profiles-routes.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed";
 
@@ -65,6 +66,8 @@ export interface ServerOptions {
   push?: { send: (what: PushNotice) => void | Promise<unknown> };
   /** Path to a model rules file. Optional: a missing or bad file leaves rules off. */
   rulesFile?: string | null;
+  /** Folder of worker profiles, one JSON file each. Optional: unset leaves workers off. */
+  workersDir?: string | null;
   /** Milliseconds between checks for due schedules. Default 60000. */
   scheduleEveryMs?: number;
 }
@@ -482,6 +485,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/rules" && method === "GET") {
       const result = rulesBody(rulesFile);
+      return send(res, result.status, result.body);
+    }
+
+    if (path === "/api/workers" && method === "GET") {
+      const result = workersBody(opts.workersDir ?? null);
       return send(res, result.status, result.body);
     }
 
