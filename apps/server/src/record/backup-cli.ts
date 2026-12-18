@@ -1,5 +1,6 @@
 // A command that backs up the record and checks the copy.
 // Reads and writes local files only. Opens no network connection.
+import { statfsSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
@@ -21,13 +22,25 @@ function backupName(now: Date): string {
   return `record-${get("year")}${get("month")}${get("day")}-${get("hour")}${get("minute")}.sqlite`;
 }
 
+export function enoughSpace(recordBytes: number, freeBytes: number): boolean {
+  return freeBytes >= recordBytes * 2;
+}
+
 export function backupRecord(
   dataDir: string,
   destDir: string,
   now: Date,
 ): { file: string; bytes: number; ok: boolean; problems: string[] } {
   const dataFile = join(resolve(dataDir), "record.sqlite");
-  const file = join(resolve(destDir), backupName(now));
+  const folder = resolve(destDir);
+  const file = join(folder, backupName(now));
+
+  const recordBytes = statSync(dataFile).size;
+  const space = statfsSync(folder);
+  const freeBytes = space.bavail * space.bsize;
+  if (!enoughSpace(recordBytes, freeBytes)) {
+    throw new Error("not enough free space for a backup");
+  }
 
   const store = new RecordStore({ path: dataFile });
   let bytes = 0;

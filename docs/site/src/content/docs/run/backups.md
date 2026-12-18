@@ -27,6 +27,8 @@ It throws a plain-words error and writes nothing when:
 
 `backupRecord(dataDir, destDir, now)` in `apps/server/src/record/backup-cli.ts` opens the record in `dataDir`, backs it up to `<destDir>/record-YYYYMMDD-HHMM.sqlite` using UK time, closes it, then opens the copy read-only and runs `checkRecord` on it. It returns the backup file, its size in bytes, and the check result.
 
+Before it backs up, it checks the free space in `destDir`. If the free space is less than twice the size of the record file, it throws `not enough free space for a backup` and writes nothing.
+
 The command is:
 
 ```
@@ -38,3 +40,5 @@ It prints one line: `backed up: <file name>, <n> KB, check ok` or `backed up: <f
 ## Running it nightly
 
 **Planned.** There is no scheduled job yet to run the backup command nightly. The backup command and its tests are in the repository; the schedule is not built.
+
+<!-- checked against the code: 17th December -->
