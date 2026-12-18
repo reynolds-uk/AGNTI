@@ -16,6 +16,21 @@ Every metered model call a job makes goes through the gateway. It is AGNTI's own
 - **One route for jobs.** The jobs' door listens on the machine itself (loopback) and has one route: `POST /v1/chat/completions`.
 - **A separate admin door.** The helper uses it to make and close keys. It needs the helper's admin token and is never one of a job's doors.
 
+## Settings
+
+The gateway reads its settings from the environment. Both the admin token and the model provider key are **paths to files**, never values written into a page or the environment: the gateway reads the file and keeps the value in memory. The admin token file is required; the provider key file is optional and is left out for a local model.
+
+| Variable | What it is | Default |
+|---|---|---|
+| `AGNTI_GW_PRICES` | Path to the pinned price table (JSON) | Required |
+| `AGNTI_GW_UPSTREAM` | Base address of the model server | Required |
+| `AGNTI_GW_UPSTREAM_KEY` | Path to a file holding the model provider key | Optional; none for a local model |
+| `AGNTI_GW_ADMIN_TOKEN` | Path to a file holding the admin token the helper uses | Required |
+| `AGNTI_GW_PORT` | Port for the jobs' door | `4320` |
+| `AGNTI_GW_ADMIN_PORT` | Port for the helper's admin door | `4321` |
+
+Both doors listen on loopback only. The price table maps each model name to whole pence per million input tokens and per million output tokens.
+
 ## Keys and budgets
 
 There is **one key per job**. The key is shown once, when it is made. The gateway keeps only its hash, so it cannot read the key back.
@@ -95,3 +110,5 @@ For how the parts fit together, see [Architecture](/build/architecture/). For th
 - `apps/gateway/src/main.ts`
 - `apps/gateway/test/gateway.test.ts`
 - `docs/GATEWAY.md`
+
+<!-- checked against the code: 17th December -->
