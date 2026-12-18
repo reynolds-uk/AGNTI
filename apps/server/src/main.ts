@@ -14,6 +14,7 @@
 //   AGNTI_ENGINE_VERSION        adapter version in the form d.d.d
 //   AGNTI_JOB_MODELS            comma-separated model names allowed for jobs, 1 to 10
 //   AGNTI_JOB_TIME_LIMIT_S      a job's time limit in seconds, 60 to 7200 (default 1800)
+//   AGNTI_MODEL_RULES           path of a model rules file, read once at start (optional)
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startServer } from "./http/server.ts";
@@ -42,6 +43,7 @@ const running = await startServer({
   allowedOrigins: (process.env.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
   rpId: process.env.AGNTI_RP_ID?.trim() || undefined,
   link,
+  rulesFile: process.env.AGNTI_MODEL_RULES ?? null,
 });
 console.log(`AGNTI is running at ${running.url}`);
 console.log(`Sign-in code: in ${resolve(dataDir, "sign-in-code.txt")}`);

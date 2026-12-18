@@ -74,7 +74,7 @@ A rule names a model for some jobs, one sentence per line, such as `research job
 The first match wins.
 A rule only picks among the allowed models; it can narrow the list, never add to it.
 If the model a rule names is not allowed, the rule changes nothing.
-The rules file is read by a later change and is **Planned**.
+Set `AGNTI_MODEL_RULES` to the path of the rules file. At start the server reads the file once and parses its rules for the helper link's job dispatch. If the file is missing or has a line that is not a rule, the server prints `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reports the rules and any errors. See [Configuration](/run/configuration/).
 
 ## Choosing a model
 

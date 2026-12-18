@@ -12,6 +12,9 @@ import { handleChat, createChatState } from "../chat/route.ts";
 import { JobStore } from "../jobs/jobs.ts";
 import type { JobFilter } from "../jobs/jobs.ts";
 import { ApprovalStore } from "../jobs/approvals.ts";
+import { StepStore } from "../jobs/steps.ts";
+import { ScheduleStore } from "../jobs/schedules.ts";
+import { runDue } from "../jobs/scheduler.ts";
 import { FeedbackStore } from "../record/feedback.ts";
 import { Challenges } from "../auth/challenges.ts";
 import { PasskeyStore } from "../auth/passkeys.ts";
@@ -25,9 +28,15 @@ import { Dispatch } from "../jobs/dispatch.ts";
 import { redirectPrompt } from "../../../../packages/engines/src/redirect.ts";
 import { expireDue } from "../jobs/expire.ts";
 import { makeDispatchInput, runnerJobs } from "../jobs/runner-adapter.ts";
+import { parseRules } from "../../../../packages/shared/src/model-rules.ts";
+import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
 import { SessionFile } from "./sessions.ts";
 import { listPacks } from "../packs/list.ts";
 import { pushNotice, pushSettings } from "../notify/push.ts";
+import { jobDetail } from "./job-routes.ts";
+import { briefBody, todayBody } from "./today-routes.ts";
+import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedule-routes.ts";
+import { rulesBody } from "./rules-routes.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed";
 
@@ -54,6 +63,10 @@ export interface ServerOptions {
   link?: LinkSettings | null;
   /** When given, notices go to this sender instead of AGNTI_PUSH_URL (used by tests). */
   push?: { send: (what: PushNotice) => void | Promise<unknown> };
+  /** Path to a model rules file. Optional: a missing or bad file leaves rules off. */
+  rulesFile?: string | null;
+  /** Milliseconds between checks for due schedules. Default 60000. */
+  scheduleEveryMs?: number;
 }
 
 /** Each allowed origin must be exactly an https origin: scheme, host, optional port; nothing else. */
@@ -129,11 +142,26 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now });
   const jobs = new JobStore(store.db, now);
   const approvals = new ApprovalStore(store.db, now);
+  const steps = new StepStore(store.db, now);
+  const schedules = new ScheduleStore(store.db, now);
   const feedback = new FeedbackStore(store.db, now);
   const challenges = new Challenges();
   const passkeys = new PasskeyStore(store.db, now);
   // W7: read chat settings once, when the server starts.
   const chat = createChatState(process.env);
+  // Read the model rules once at start. A missing or bad file leaves rules off.
+  const rulesFile = opts.rulesFile ?? null;
+  let rules: Rule[] | undefined;
+  if (rulesFile !== null) {
+    try {
+      const parsed = parseRules(readFileSync(rulesFile, "utf8"));
+      if (parsed.ok) rules = parsed.rules;
+      else console.error(`model rules off: ${parsed.errors.join("; ")}`);
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      console.error(`model rules off: ${reason}`);
+    }
+  }
   // T14-24: read push settings once, when the server starts. A bad setting keeps push off.
   let pushSend: ((what: PushNotice) => unknown) | null = opts.push?.send ?? null;
   try {
@@ -163,14 +191,27 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let conversationSource: number | null = null;
   let linkTimer: ReturnType<typeof setInterval> | undefined;
   let approvalTimer: ReturnType<typeof setInterval> | undefined;
+  let scheduleTimer: ReturnType<typeof setInterval> | undefined;
   let linkInFlight: Promise<void> | null = null;
   let linkStopping = false;
+  let scheduleStopping = false;
   let linkDispatch: Dispatch | null = null;
 
   const expireNow = (): string[] => {
     const expired = expireDue(store.db, jobs, now());
     if (expired.length > 0) console.log(`approvals expired: ${expired.length}`);
     return expired;
+  };
+
+  const runSchedules = (): void => {
+    if (scheduleStopping) return;
+    try {
+      const result = runDue({ schedules, jobs, approvals }, new Date(now()));
+      for (const line of result.errors) console.error(`schedule: ${line}`);
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      console.error(`schedule: ${reason}`);
+    }
   };
 
   const startLink = (link: LinkSettings): void => {
@@ -207,6 +248,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
                 adapter: link.adapter,
                 adapterVersion: link.adapterVersion,
                 models: link.models,
+                rules,
                 timeLimitSeconds: link.timeLimitSeconds,
                 now: new Date(now()),
               });
@@ -403,6 +445,46 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, 201, result);
     }
 
+    if (path === "/api/today" && method === "GET") {
+      const result = todayBody(store.db, new Date(now()));
+      return send(res, result.status, result.body);
+    }
+
+    if (path === "/api/brief" && method === "GET") {
+      const result = briefBody(store.db, new Date(now()));
+      return send(res, result.status, result.body);
+    }
+
+    if (path === "/api/schedules" && method === "GET") {
+      const result = listSchedules(schedules);
+      return send(res, result.status, result.body);
+    }
+
+    if (path === "/api/schedules" && method === "POST") {
+      const body = await readJson(req);
+      const result = addSchedule(schedules, body);
+      return send(res, result.status, result.body);
+    }
+
+    const scheduleAction = path.match(/^\/api\/schedules\/([^/]+)\/(pause|end)$/);
+    if (scheduleAction && method === "POST") {
+      let id: string;
+      try { id = decodeURIComponent(scheduleAction[1]); } catch { return send(res, 404, { error: "no such schedule" }); }
+      if (scheduleAction[2] === "pause") {
+        const body = await readJson(req);
+        const result = pauseSchedule(schedules, id, body);
+        return send(res, result.status, result.body);
+      }
+      req.resume();
+      const result = endSchedule(schedules, id);
+      return send(res, result.status, result.body);
+    }
+
+    if (path === "/api/rules" && method === "GET") {
+      const result = rulesBody(rulesFile);
+      return send(res, result.status, result.body);
+    }
+
     if (path === "/api/approvals" && method === "GET") {
       const waiting = approvals.waiting(now()).map((a) => ({
         ...a,
@@ -502,9 +584,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (jobOne && method === "GET") {
       let id: string;
       try { id = decodeURIComponent(jobOne[1]); } catch { return send(res, 404, { error: "no such job" }); }
-      const job = jobs.get(id);
-      if (!job) return send(res, 404, { error: "no such job" });
-      return send(res, 200, { job });
+      const result = jobDetail({ jobs, approvals, steps }, id);
+      if (result.status === 404) {
+        const legacy = jobs.get(id);
+        if (legacy) return send(res, 200, { job: legacy });
+      }
+      return send(res, result.status, result.body);
     }
 
     if (path === "/api/projects" && method === "GET") return send(res, 200, { projects: store.listProjects() });
@@ -572,6 +657,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     server.listen(opts.port ?? 4317, opts.host ?? "127.0.0.1", () => {
       expireNow();
       approvalTimer = setInterval(expireNow, 60_000);
+      scheduleTimer = setInterval(runSchedules, opts.scheduleEveryMs ?? 60_000);
       if (opts.link) startLink(opts.link);
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
@@ -580,6 +666,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         expireNow,
         close: () => new Promise<void>((done) => {
           linkStopping = true;
+          scheduleStopping = true;
           if (linkTimer !== undefined) {
             clearInterval(linkTimer);
             linkTimer = undefined;
@@ -587,6 +674,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           if (approvalTimer !== undefined) {
             clearInterval(approvalTimer);
             approvalTimer = undefined;
+          }
+          if (scheduleTimer !== undefined) {
+            clearInterval(scheduleTimer);
+            scheduleTimer = undefined;
           }
           const finish = () => {
             server.close(() => { store.close(); done(); });

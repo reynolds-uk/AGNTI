@@ -31,6 +31,14 @@ Chat is built and on when `AGNTI_MODEL` is set. The server reads the chat settin
 
 For the number settings, a missing or empty value falls back to the default. `AGNTI_PORT` is not checked by AGNTI: a value that is not a usable port stops the server at start with Node's own error, not a plain message. For the chat settings, a wrong value does not stop the server: Chat stays off and the Chat screen shows why.
 
+## Model rules
+
+`AGNTI_MODEL_RULES` is the path of a model rules file. It is optional. At start the server reads the file once and parses its rules for the helper link's job dispatch. If the file is missing or a line is not a rule, the server prints one line `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reports whether a rules file is set, its rules and any errors. See [Models and providers](/run/models/).
+
+| Setting | Type | Default | Required | What it does |
+|---|---|---|---|---|
+| `AGNTI_MODEL_RULES` | file path | none (rules off) | No | Path of the model rules file, read once at start. |
+
 ## Push
 
 Push is on when `AGNTI_PUSH_URL` is set. The server reads the push setting once at start. It sends a push when starting a job creates a spend approval, when the helper link's tick finishes a job, and when that tick fails a job. A push is sent without holding up the request that caused it.
