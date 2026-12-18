@@ -16,6 +16,7 @@ The Record role reads its settings from the environment when it starts. Nothing 
 | `AGNTI_PORT` | number | `4317` | No | The port the server listens on. AGNTI does not check it; a bad value stops the server with Node's own error. |
 | `AGNTI_SECURE` | `1` or unset | unset (off) | No | Set to `1` when the server is reached over HTTPS: the session cookie gets the Secure flag. Any other value leaves it off. |
 | `AGNTI_ORIGINS` | comma-separated list of origins | empty | No | Extra origins allowed to make changes, used when a proxy rewrites the Host header. Each entry is trimmed, empty entries are dropped, and each remaining entry must be exactly `https://host[:port]` with no path, query or fragment. |
+| `AGNTI_RP_ID` | host name | first allowed origin's host name, else `localhost` | No | Relying party id for Face ID approvals. When empty it is treated as unset, so the default applies. See [Approvals](/use/approvals/). |
 
 ## Chat
 
@@ -47,17 +48,21 @@ For the number settings, a missing or empty value falls back to the default. `AG
 |---|---|---|---|---|
 | `AGNTI_WORKERS` | folder path | none | No | Folder of worker profiles, one JSON file each. |
 
+## Helper link
+
+The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_PATH`, `AGNTI_HELPER_EVERY_MS`, `AGNTI_HELPER_MAX_RUNNING`, `AGNTI_ENGINE_RESEARCH`, `AGNTI_ENGINE_BUILD`, `AGNTI_ENGINE_VERSION`, `AGNTI_JOB_MODELS` and `AGNTI_JOB_TIME_LIMIT_S`. The link is off when `AGNTI_HELPER_URL` is unset or empty. Otherwise all of them are checked at start; a wrong value keeps the link off and prints one line `helper link off: <message>`, and the server keeps running. See [The helper link](/run/helper-link/) for each setting, its type, default and limits.
+
 ## Push
 
 Push is on when `AGNTI_PUSH_URL` is set. The server reads the push setting once at start. It sends a push when starting a job creates a spend approval, when the helper link's tick finishes a job, and when that tick fails a job. A push is sent without holding up the request that caused it.
 
-A push carries only a fixed title (`A spend needs your yes`, `A job finished` or `A job failed`) and a fixed line, `Open AGNTI to see it.` It never carries a job's title, ask, verdict or spend, or anything from the record.
+A push carries only a fixed title and a fixed line, `Open AGNTI to see it.` The titles sent today are `A spend needs your yes`, `A job finished` and `A job failed`. It never carries a job's title, ask, verdict or spend, or anything from the record. A title for the morning brief, `Your morning brief is ready`, exists in the code but nothing sends it yet (**Planned**).
 
 When `AGNTI_PUSH_URL` is wrong, the server prints one line `push off: <reason>` and keeps running with push off.
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
-| `AGNTI_PUSH_URL` | web address (`https://` only) | empty (push off) | No | Address of the push service: one `https://` address with a single topic path of 8 to 64 letters, digits, `_` or `-`. No user or password, no other path, no query or fragment, and no spaces. |
+| `AGNTI_PUSH_URL` | web address (`https://` only) | empty (push off) | No | Address of the push service: one `https://` address with a single topic path of 8 to 64 letters, digits, `_` or `-`. No user or password, no other path, no query or fragment, and no spaces or other whitespace. |
 
 ## When a setting is wrong
 
@@ -82,4 +87,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 - `apps/server/src/main.ts` reads the server settings from the environment and starts the server.
 - `apps/server/src/chat/settings.ts` reads and checks the chat settings; an empty `AGNTI_MODEL` returns no settings and chat stays off.
 - `apps/server/src/notify/push.ts` reads and checks the push setting and sends a fixed-title push notice.
+- `apps/server/src/jobs/link.ts` reads and checks the helper link settings.
 - `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, and sends push notices.
+
+<!-- checked against the code: 17th December -->
