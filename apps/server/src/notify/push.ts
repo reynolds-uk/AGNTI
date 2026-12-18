@@ -1,12 +1,13 @@
 const PUSH_BODY = "Open AGNTI to see it.";
 const PUSH_TIMEOUT_MS = 5000;
 
-type NoticeKind = "approval" | "job-finished" | "job-failed";
+type NoticeKind = "approval" | "job-finished" | "job-failed" | "brief";
 
 const TITLES: Record<NoticeKind, string> = {
   approval: "A spend needs your yes",
   "job-finished": "A job finished",
   "job-failed": "A job failed",
+  brief: "Your morning brief is ready",
 };
 
 function invalid(): Error {

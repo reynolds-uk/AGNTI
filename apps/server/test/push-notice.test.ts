@@ -49,6 +49,7 @@ const kinds = [
   ["approval", "A spend needs your yes"],
   ["job-finished", "A job finished"],
   ["job-failed", "A job failed"],
+  ["brief", "Your morning brief is ready"],
 ] as const;
 
 for (const [what, title] of kinds) {
