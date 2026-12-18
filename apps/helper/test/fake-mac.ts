@@ -76,10 +76,15 @@ export interface FakeState {
   homes: Set<string>;
   /** What `getconf DARWIN_USER_DIR` says for each job user (as that user), or a failure. */
   userDirs: Record<string, string | null>;
-  /** Other folders on the machine, by what root sees: "listable", "protected" (root's listing is refused) or "link". */
-  folders: Record<string, "listable" | "protected" | "link">;
+  /**
+   * Other folders on the machine, by what root sees: "listable", "protected" (root's listing is refused), "link",
+   * or "lstat-refused" (macOS refuses even root's lstat; find then reports it as an error, -prune or not).
+   */
+  folders: Record<string, "listable" | "protected" | "link" | "lstat-refused" | "lstat-eacces" | "lstat-eloop">;
+  /** Extra error lines find prints (it then exits 1). */
+  findErrors?: string[];
   /** Overrides for what lstat says of a job user's own folders (null: missing). */
-  ownOver?: Record<string, { uid: number; mode: number; kind: "file" | "dir" | "link" | "other" } | null>;
+  ownOver?: Record<string, { uid: number; mode: number; kind: "file" | "dir" | "link" | "other" | "refused"; error?: string } | null>;
   /** Folders the fake's rm cannot remove. */
   stuck?: string[];
   /** A command whose check is broken (exits 2) inside agnti-priv. */
@@ -156,13 +161,20 @@ export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivCon
       }
       case "/usr/bin/find": {
         const uid = Number(a[a.indexOf("-user") + 1]);
-        return ok((s.filesOutside[uid] ?? []).join("\n"));
+        const errors = [
+          ...Object.entries(s.folders).filter(([, f]) => f === "lstat-refused").map(([p]) => `find: ${p}: Operation not permitted`),
+          ...Object.entries(s.folders).filter(([, f]) => f === "lstat-eacces").map(([p]) => `find: ${p}: Permission denied`),
+          ...(s.findErrors ?? []),
+        ];
+        const stdout = (s.filesOutside[uid] ?? []).join("\n");
+        return errors.length === 0 ? ok(stdout) : { code: 1, stdout, stderr: errors.map((e) => `${e}\n`).join(""), timedOut: false };
       }
       case "/bin/ls": {
         const p = a[a.length - 1];
         const f = s.folders[p];
         if (f === "listable" || f === "link") return ok("x\n");
-        if (f === "protected") return { code: 1, stdout: "", stderr: `ls: ${p}: Operation not permitted\n`, timedOut: false };
+        if (f === "lstat-eacces") return { code: 1, stdout: "", stderr: `ls: ${p}: Permission denied\n`, timedOut: false };
+        if (f === "protected" || f === "lstat-refused") return { code: 1, stdout: "", stderr: `ls: ${p}: Operation not permitted\n`, timedOut: false };
         return { code: 1, stdout: "", stderr: `ls: ${p}: No such file or directory\n`, timedOut: false };
       }
       case "/bin/rm": if (!s.stuck?.includes(a[a.length - 1])) s.homes.delete(a[a.length - 1]); return ok();
@@ -208,6 +220,9 @@ export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivCon
         const m = made.get(path);
         if (m) return { uid: m.uid, mode: m.mode, kind: m.kind };
         const f = s.folders[path];
+        if (f === "lstat-refused") return { uid: -1, mode: 0, kind: "refused", error: "EPERM" };
+        if (f === "lstat-eacces") return { uid: -1, mode: 0, kind: "refused", error: "EACCES" };
+        if (f === "lstat-eloop") return { uid: -1, mode: 0, kind: "other", error: "ELOOP" };
         if (f) return { uid: 0, mode: 0o755, kind: f === "link" ? "link" : "dir" };
         return null;
       },

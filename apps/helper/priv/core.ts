@@ -29,8 +29,13 @@ export interface PrivDeps extends MintDeps {
   treeHash(dir: string): string;
   /** Every path under dir that is not owned by root, is group- or other-writable, or is a link. */
   treeProblems(dir: string): string[];
-  /** lstat, or null when the path does not exist. */
-  stat(path: string): { uid: number; mode: number; kind: "file" | "dir" | "link" | "other" } | null;
+  /**
+   * lstat. null only when the path does not exist (ENOENT). When the system refuses the lstat itself with EPERM or
+   * EACCES (macOS does, even for root, on some of its own folders) the kind is "refused"; any other failure is
+   * "other". Both carry uid -1 and the error code, so no owner or kind check passes on them: only pruneReport
+   * accepts "refused" (Review, 18th December 13:20), and only for exact sweepPrune entries.
+   */
+  stat(path: string): { uid: number; mode: number; kind: "file" | "dir" | "link" | "other" | "refused"; error?: string } | null;
   /** Makes one folder (never its parents; fails if it exists), then sets its owner and mode. */
   mkdir(path: string, mode: number, uid: number, gid: number): void;
   /** Creates a root-owned file (fails if it exists). */
@@ -75,21 +80,54 @@ export function checkTools(c: PrivConfig, d: PrivDeps): void {
 
 /**
  * sweepPrune lets the sweep skip folders macOS keeps even root out of, so one such folder no longer fails every stop.
- * It can never hide a file the sweep could otherwise see: a folder is accepted only while root's own listing of it
- * is refused by the system, so find could not have looked inside it anyway. A folder root can list (such as
- * /private/tmp), a missing folder or a link is a problem; at stop, any problem means the stop is not verified.
+ * It can never hide a file the sweep could otherwise see: an entry is pruned only while root's own listing of it is
+ * refused by the system, so find could not have looked inside it anyway. Each entry is one of:
+ * - present (protected): a folder; root's listing refused. Pruned.
+ * - refused: root's lstat itself is refused with EPERM or EACCES (macOS, 18th December), and so is root's listing.
+ *   Counted as present and protected, and pruned (Review, 13:20: safe for exact sweepPrune entries only).
+ * - missing: nothing there, so nothing to hide (Review's patch i ruling, 18th December). Not a problem.
+ * Anything else is a problem: a folder root can list (such as /private/tmp), a link or a file, a listing that fails
+ * for another reason, any other lstat failure. At stop, checked after the kill on every pass, a problem means the
+ * stop is not verified; a folder made at a missing entry's path is caught at the next pass.
  */
-export async function pruneProblems(c: PrivConfig, d: PrivDeps): Promise<string[]> {
+export async function pruneReport(c: PrivConfig, d: PrivDeps): Promise<{ lines: string[]; problems: string[]; refused: { path: string; error: string }[] }> {
+  const lines: string[] = [];
   const problems: string[] = [];
+  const refused: { path: string; error: string }[] = [];
   for (const p of c.sweepPrune) {
     const st = d.stat(p);
-    if (st === null) { problems.push(`sweepPrune: ${p}: missing`); continue; }
-    if (st.kind !== "dir") { problems.push(`sweepPrune: ${p}: not a folder (${st.kind})`); continue; }
+    if (st === null) { lines.push(`sweepPrune: ${p}: missing`); continue; }
+    if (st.kind !== "dir" && st.kind !== "refused") { problems.push(`sweepPrune: ${p}: not a folder (${st.kind}${st.error ? `: ${st.error}` : ""})`); continue; }
     const ls = await d.run("/bin/ls", ["-1A", "--", p], 5000);
     if (ls.code === 0) { problems.push(`sweepPrune: ${p}: root can list it, so it must be swept, not pruned`); continue; }
-    if (!/Operation not permitted|Permission denied/.test(ls.stderr)) problems.push(`sweepPrune: ${p}: could not tell whether it is protected (${ls.stderr.trim() || `exit ${ls.code}`})`);
+    if (!/Operation not permitted|Permission denied/.test(ls.stderr)) { problems.push(`sweepPrune: ${p}: could not tell whether it is protected (${ls.stderr.trim() || `exit ${ls.code}`})`); continue; }
+    const error = st.error ?? "EPERM";
+    if (st.kind === "refused") refused.push({ path: p, error });
+    lines.push(st.kind === "dir" ? `sweepPrune: ${p}: present (protected)` : `sweepPrune: ${p}: refused (${error}; counted as present and protected)`);
   }
-  return problems;
+  return { lines, problems, refused };
+}
+
+/**
+ * Did the sweep's find finish cleanly? Exit 0; or exit 1 when every one of its error lines is exactly
+ * `find: <entry>: <that refusal>` for a sweepPrune entry this same pass found refused (EPERM: "Operation not
+ * permitted"; EACCES: "Permission denied"). BSD find reports an entry it cannot even lstat before -prune is looked
+ * at, so -prune cannot quiet it; that entry is one root cannot see into either way. Any other error line, or no
+ * error line, means the sweep failed.
+ */
+const REFUSAL_WORDS: Record<string, string> = { EPERM: "Operation not permitted", EACCES: "Permission denied" };
+
+export function sweepFinished(run: PrivRun, refused: { path: string; error: string }[]): boolean {
+  if (run.timedOut) return false;
+  if (run.code === 0) return true;
+  if (run.code !== 1) return false;
+  const allowed = new Set(refused.filter((r) => REFUSAL_WORDS[r.error]).map((r) => `find: ${r.path}: ${REFUSAL_WORDS[r.error]}`));
+  const errors = run.stderr.split("\n").filter((l) => l !== "");
+  return errors.length > 0 && errors.every((l) => allowed.has(l));
+}
+
+export async function pruneProblems(c: PrivConfig, d: PrivDeps): Promise<string[]> {
+  return (await pruneReport(c, d)).problems;
 }
 
 
@@ -351,11 +389,12 @@ async function stop(c: PrivConfig, d: PrivDeps, user: string, jobId: string): Pr
     if (!noSocks) left.push(`socket: ${socks.stdout.split("\n").slice(1, 3).join("; ") || socks.stderr.trim() || "check failed"}`);
 
     const own = ownFoldersNow(d, uid, base);      // checked after the kill, every pass (F3.2)
-    const pruneLeft = await pruneProblems(c, d);  // likewise (Review M-d2)
+    const prune = await pruneReport(c, d);        // likewise (Review M-d2)
+    const pruneLeft = prune.problems;
     const sweep = await r("/usr/bin/find", sweepArgs(c, uid, p.dir, own.folders));
     // A folder can sit in two sweep roots, so find may print it twice: count each once (Review S-d2).
     const files = [...new Set(sweep.stdout.split("\n").filter(Boolean))];
-    const noFiles = sweep.code === 0 && files.length === 0 && pruneLeft.length === 0 && own.problems.length === 0;
+    const noFiles = sweepFinished(sweep, prune.refused) && files.length === 0 && pruneLeft.length === 0 && own.problems.length === 0;
     // F3.6: how many were left, not only the first few.
     if (files.length > 0) left.push(`file: ${files.length} (first ${Math.min(3, files.length)}: ${files.slice(0, 3).join(", ")})`);
     for (const problem of [...pruneLeft, ...own.problems]) left.push(`file: ${problem}`);
@@ -393,10 +432,12 @@ export async function privMain(argv: string[], c: PrivConfig, d: PrivDeps): Prom
         checkTools(c, d);
         await checkFirewall(c, d);
         {
-          const problems = await pruneProblems(c, d);
-          if (problems.length > 0) refuse("bad-prune", problems.join("; "));
+          const prune = await pruneReport(c, d);
+          if (prune.problems.length > 0) refuse("bad-prune", prune.problems.join("; "));
+          if (c.gateway) await checkGateway(c.gateway, d);
+          // Each pruned entry and what it is now, so a list full of missing entries can be seen; "ok" stays last.
+          for (const line of prune.lines) d.out(`${line}\n`);
         }
-        if (c.gateway) await checkGateway(c.gateway, d);
         d.out("ok\n");
         return EXIT.ok;
       case "firewall-check":

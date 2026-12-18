@@ -76,8 +76,13 @@ export function realDeps(): PrivDeps {
       try {
         const s = lstatSync(path);
         return { uid: s.uid, mode: s.mode, kind: kindOf(s) };
-      } catch {
-        return null;
+      } catch (e) {
+        // Only "no such file" is missing. macOS refuses even root's lstat of some of its own folders (EPERM or
+        // EACCES): that is "refused", never missing (patch i). Anything else is "other". Both fail every check
+        // except a sweepPrune entry's (Review, 18th December 13:20).
+        const code = (e as NodeJS.ErrnoException).code ?? "unknown";
+        if (code === "ENOENT") return null;
+        return { uid: -1, mode: 0, kind: code === "EPERM" || code === "EACCES" ? "refused" : "other", error: code };
       }
     },
     mkdir(path, mode, uid, gid) {

@@ -56,7 +56,12 @@ The helper never runs a command through `sudo` itself. It calls **one** program,
 
 **`sweepPrune`** lists folders, inside `sweepRoots`, that macOS keeps even root out of. Without it, one such folder makes `find` exit 1, so every stop fails and every job user is held. `find` is told to skip each one (`-path <folder> -prune`). The list is narrow by design:
 - each entry is one named folder, strictly inside a sweep root; never a sweep root, never one that holds a sweep root or the jobs folder; no pattern characters;
-- **`check` and every pass of `stop` (after the kill) list each folder as root and accept it only if the system refuses that listing.** A folder root can list (such as `/private/tmp`), a missing folder or a link is refused by `check`, and makes a `stop` not verified. So a pruned folder is always one the sweep could not have looked inside anyway: pruning never hides a file the sweep would otherwise find.
+- **`check` and every pass of `stop` (after the kill) look at each entry as root.** It is accepted only as one of three things, and `check` prints which, one line each before `ok`:
+  - **present (protected):** a folder whose listing the system refuses to root;
+  - **refused (EPERM or EACCES):** the system refuses root's `lstat` of it (macOS does this for some of its own folders) and its listing too; counted as present and protected. This holds for `sweepPrune` entries only: anywhere else (own folders, sweep roots, the jobs folder, `readOnly`) a refused `lstat` is a problem;
+  - **missing:** nothing is there, so there is nothing to hide.
+- Anything else is refused by `check` and makes a `stop` not verified: a folder root can list (such as `/private/tmp`), a link or a file, or a listing or `lstat` that fails for another reason (its error code is printed). A folder made at a missing entry's path is caught at the next pass.
+- macOS's `find` reports an entry it cannot even `lstat` as an error, `-prune` or not. So `stop` accepts `find` exiting 1 only when every one of its error lines is exactly `find: <entry>: Operation not permitted` (or `Permission denied` for `EACCES`) for an entry found **refused** in that same pass; any other error line fails the stop. So a pruned folder is always one the sweep could not have looked inside anyway: pruning never hides a file the sweep would otherwise find.
 
 **Installed** root-owned, with its files beside it (`priv/*.ts`), run by a root-owned Node, through a root-owned two-line wrapper at `/usr/local/sbin/agnti-priv` (`exec <root-owned node> <folder>/agnti-priv.ts "$@"`). The helper's config names it: `"privileged": ["/usr/bin/sudo", "-n", "/usr/local/sbin/agnti-priv"]`. **Not switched on** until Review has read it and Hardware's batch has proved it on the workshop machine.
 

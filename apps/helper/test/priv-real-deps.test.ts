@@ -124,3 +124,23 @@ test("loadConfig refuses a config that is not root-owned", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("stat: only 'no such file' is missing; a refused lstat is 'refused', other errors 'other', each with its code (patch i)", { skip: process.getuid?.() === 0 ? "root is never refused here" : false }, () => {
+  // EPERM, as macOS gives root for some of its own folders, cannot be made here without root. EACCES can: a path
+  // inside a folder with no search permission. ENOTDIR: a path under a file.
+  const dir = tempDir();
+  const shut = join(dir, "shut");
+  mkdirSync(shut);
+  mkdirSync(join(shut, "inside"));
+  writeFileSync(join(dir, "file"), "x");
+  chmodSync(shut, 0o000);
+  try {
+    const deps = realDeps();
+    assert.deepEqual(deps.stat(join(shut, "inside")), { uid: -1, mode: 0, kind: "refused", error: "EACCES" });
+    assert.deepEqual(deps.stat(join(dir, "file", "below")), { uid: -1, mode: 0, kind: "other", error: "ENOTDIR" });
+    assert.equal(deps.stat(join(dir, "missing")), null);
+  } finally {
+    chmodSync(shut, 0o755);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
