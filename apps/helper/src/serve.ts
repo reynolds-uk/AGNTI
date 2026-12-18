@@ -10,7 +10,6 @@ import type { JobRunner } from "./api.ts";
 import type { HelperConfig } from "./config.ts";
 import type { EngineConfig } from "./engine-config.ts";
 import { engineRunner } from "./engine-runner.ts";
-import { GatewayKeys } from "./gateway-keys.ts";
 import { UserPool } from "./pool.ts";
 import { stopLeftJobs } from "./recover.ts";
 import { nodeSystem } from "./system.ts";
@@ -55,12 +54,6 @@ async function realEngineRunner(config: ServeConfig): Promise<JobRunner> {
   if (config.heldUsersPath !== undefined && (typeof config.heldUsersPath !== "string" || !config.heldUsersPath.startsWith("/"))) {
     fail("config heldUsersPath must be an absolute path");
   }
-  let adminToken: string;
-  try {
-    adminToken = readOwnSecret(config.engine.gateway.adminTokenPath, "gateway admin token");
-  } catch (err: unknown) {
-    fail(err instanceof Error ? err.message : String(err));
-  }
   const sys = nodeSystem();
   const pool = new UserPool(config.helper.jobUsers, config.heldUsersPath);
   let runner: JobRunner;
@@ -70,7 +63,6 @@ async function realEngineRunner(config: ServeConfig): Promise<JobRunner> {
       engine: config.engine,
       sys,
       pool,
-      keys: new GatewayKeys(config.engine.gateway.adminUrl, adminToken),
       startEngine: (cmd, args) =>
         spawn(cmd, args, { env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, stdio: ["pipe", "pipe", "pipe"] }),
     });

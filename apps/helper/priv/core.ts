@@ -4,7 +4,8 @@
 //   prepare <user> <job id>    make the job's folders and write its settings and variables (read from stdin)
 //   run <user> <job id> <lease seconds> -- <program> [args…]
 //                              run the job as its user, inside the sandbox runtime, for at most the lease
-//   stop <user> <job id>       stop everything the user owns and prove it (R4); prints a JSON report
+//   mint <user> <job id>       mint the job's gateway key under root's caps, into its variables file only (J5)
+//   stop <user> <job id>       close the job's key, stop everything the user owns and prove it (R4); prints a JSON report
 // Everything it touches goes through PrivDeps, so the same code runs on the workshop machine and in tests.
 // Node's own modules only, and only files in this folder.
 import type { PrivConfig } from "./paths.ts";
@@ -13,10 +14,12 @@ import { checkSettings } from "./settings-check.ts";
 import { formatEnv } from "./env-file.ts";
 import { rulesMatch } from "./firewall.ts";
 import { wrappedCommand } from "./command.ts";
+import { checkGateway, closeKey, mintKey, parseMintInput } from "./mint.ts";
+import type { KeyUse, MintDeps } from "./mint.ts";
 
 export interface PrivRun { code: number | null; stdout: string; stderr: string; timedOut: boolean }
 
-export interface PrivDeps {
+export interface PrivDeps extends MintDeps {
   /** Runs a program as root, with no shell. */
   run(cmd: string, args: string[], timeoutMs: number): Promise<PrivRun>;
   /** Runs a short program as uid/gid in a folder that user may enter, with no shell, and returns its output. */
@@ -204,6 +207,8 @@ async function prepare(c: PrivConfig, d: PrivDeps, user: string, jobId: string):
   const caller = d.callerUid();
   if (!Number.isInteger(caller) || caller < 0) refuse("no-caller", "run through sudo");
   const input = parseInput(await d.readStdin());
+  // With mint set up, a job's key comes from mint alone, never from the helper (J5).
+  if (c.gateway && Object.hasOwn(input.env, "AGNTI_GATEWAY_KEY")) refuse("bad-env", "the gateway key comes from mint, not from prepare");
   const settings = checkSettings(c, p.dir, input.settings);
   const uid = await idOf(d, "-u", user);
   const gid = await idOf(d, "-g", user);
@@ -251,11 +256,59 @@ async function run(c: PrivConfig, d: PrivDeps, user: string, jobId: string, leas
   return r.code ?? 1;
 }
 
+/** J5: the job's key, minted as root under root's caps, written only into the job's variables file. Prints "minted". */
+async function mint(c: PrivConfig, d: PrivDeps, user: string, jobId: string): Promise<void> {
+  checkUser(c, user);
+  const p = jobPaths(c, jobId);
+  const g = c.gateway;
+  if (!g) refuse("no-gateway", "mint is not set up: this machine's config has no gateway");
+  const dir = d.stat(p.dir);
+  const settings = d.stat(p.settings);
+  if (dir === null || dir.kind !== "dir" || unsafe(dir) || settings === null || settings.kind !== "file" || unsafe(settings)) {
+    refuse("not-prepared", `job ${jobId} was not prepared by agnti-priv`);
+  }
+  if (d.readOwner(`${p.dir}/owner`) !== user) refuse("not-prepared", `job ${jobId} was not prepared for ${user}`);
+  if (d.stat(p.keyId) !== null) refuse("already-minted", `job ${jobId} already has a key`);
+  if (d.stat(p.env) === null) refuse("not-prepared", `job ${jobId} has already run: mint comes before run`);
+  let vars: Record<string, string>;
+  try { vars = d.readEnvFile(p.env); } catch (e) { refuse("not-prepared", `the job's variables: ${(e as Error).message}`); }
+  if (Object.hasOwn(vars, "AGNTI_GATEWAY_KEY")) refuse("already-minted", `job ${jobId} already has a key`);
+  const input = parseMintInput(await d.readStdin(), g);
+  const key = await mintKey(g, d, jobId, input);
+  try {
+    // The id first, so a stop always finds the key to close, whatever happens next.
+    d.writeFile(p.keyId, `${key.id}\n`, 0o600);
+    d.removeFile(p.env);
+    d.writeEnvFile(p.env, { ...vars, AGNTI_GATEWAY_KEY: key.token });
+  } catch (e) {
+    try { await closeKey(g, d, key.id); } catch { /* the stop tries again: the id file is written first */ }
+    refuse("mint-failed", `the key could not be put in the job's variables: ${(e as Error).message}`);
+  }
+  d.out("minted\n");
+}
+
 export interface StopReport {
   verified: boolean;
   tookMs: number;
   points: { processes: boolean; sockets: boolean; filesOutside: boolean; homeDeleted: boolean };
   left: string[];
+  /** The job's gateway key, when mint made one: closed before the four checks, and what it spent (J5). */
+  key?: { closed: true } & KeyUse | { closed: false; why: string };
+}
+
+/** Closes the job's key, if it has one. A key that cannot be closed makes the stop not verified. */
+async function closeJobKey(c: PrivConfig, d: PrivDeps, keyIdPath: string): Promise<StopReport["key"]> {
+  if (d.stat(keyIdPath) === null) return undefined;
+  // The id is not secret, but it is root's own file: read it as root's (readOwner refuses anything else).
+  const id = (d.readOwner(keyIdPath) ?? "").trim();
+  if (!c.gateway) return { closed: false, why: "the job has a key but this machine's config has no gateway" };
+  try {
+    const use = await closeKey(c.gateway, d, id);
+    d.removeFile(keyIdPath);
+    return { closed: true, ...use };
+  } catch (e) {
+    return { closed: false, why: (e as Error).message };
+  }
 }
 
 /** R4: no process, no socket, no file outside the job folder, home deleted; within stopWithinMs. */
@@ -274,6 +327,8 @@ async function stop(c: PrivConfig, d: PrivDeps, user: string, jobId: string): Pr
   if (owner !== user) refuse("not-this-users-job", `job ${jobId} belongs to another job user`);
   const r = (cmd: string, args: string[]) => d.run(cmd, args, 5000);
   const started = d.now();
+  // J5: the job's key is closed first, so nothing more can be spent while the rest is stopped.
+  const key = await closeJobKey(c, d, p.keyId);
 
   const base = await ownBase(d, uid, await idOf(d, "-g", user)); // before the kill: one short process as the job user
   await r("/usr/bin/pkill", ["-KILL", "-U", String(uid)]);
@@ -313,16 +368,20 @@ async function stop(c: PrivConfig, d: PrivDeps, user: string, jobId: string): Pr
     if (work.code !== 1) left.push("work: still there");
 
     const points = { processes: noProcs, sockets: noSocks, filesOutside: noFiles, homeDeleted: homeGone };
-    const verified = noProcs && noSocks && noFiles && homeGone;
+    const keyOk = key === undefined || key.closed;
+    if (!keyOk) left.push(`gateway key: not closed: ${key.why}`);
+    const verified = noProcs && noSocks && noFiles && homeGone && keyOk;
     const took = d.now() - started;
-    if (verified || took >= c.stopWithinMs) return { verified, tookMs: took, points, left };
+    if (verified || took >= c.stopWithinMs || (!keyOk && noProcs && noSocks && noFiles && homeGone)) {
+      return { verified, tookMs: took, points, left, ...(key ? { key } : {}) };
+    }
     if (!noProcs) await r("/usr/bin/pkill", ["-KILL", "-U", String(uid)]);
     if (!homeGone) { await r("/bin/rm", ["-rf", "--", p.home]); await r("/bin/rm", ["-rf", "--", p.work]); }
     await d.sleep(250);
   }
 }
 
-const USAGE = "usage: agnti-priv check | firewall-check | prepare <user> <job id> | run <user> <job id> <lease seconds> -- <program> [args] | stop <user> <job id>\n";
+const USAGE = "usage: agnti-priv check | firewall-check | prepare <user> <job id> | mint <user> <job id> | run <user> <job id> <lease seconds> -- <program> [args] | stop <user> <job id>\n";
 
 /** The whole program, given its checked config. Returns the exit code. */
 export async function privMain(argv: string[], c: PrivConfig, d: PrivDeps): Promise<number> {
@@ -337,6 +396,7 @@ export async function privMain(argv: string[], c: PrivConfig, d: PrivDeps): Prom
           const problems = await pruneProblems(c, d);
           if (problems.length > 0) refuse("bad-prune", problems.join("; "));
         }
+        if (c.gateway) await checkGateway(c.gateway, d);
         d.out("ok\n");
         return EXIT.ok;
       case "firewall-check":
@@ -347,6 +407,10 @@ export async function privMain(argv: string[], c: PrivConfig, d: PrivDeps): Prom
       case "prepare":
         if (rest.length !== 2) break;
         await prepare(c, d, rest[0], rest[1]);
+        return EXIT.ok;
+      case "mint":
+        if (rest.length !== 2) break;
+        await mint(c, d, rest[0], rest[1]);
         return EXIT.ok;
       case "run": {
         if (rest.length < 5 || rest[3] !== "--") break;

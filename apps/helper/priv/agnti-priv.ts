@@ -103,6 +103,21 @@ export function realDeps(): PrivDeps {
     removeFile(path) {
       try { if (lstatSync(path).isFile()) rmSync(path); } catch { /* not there */ }
     },
+    async http(method, url, headers, body, timeoutMs) {
+      // Only ever the config's own loopback admin door (paths.ts refuses any other address).
+      const res = await fetch(url, { method, headers, body, redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
+      const text = await res.text();
+      return { status: res.status, text: text.slice(0, 100_000) };
+    },
+    readRootSecret(path) {
+      try {
+        const s = lstatSync(path);
+        if (!s.isFile() || s.uid !== 0 || (s.mode & 0o077) !== 0 || s.size > 1024) return null;
+        return readFileSync(path, "utf8").trim();
+      } catch {
+        return null;
+      }
+    },
     readStdin() {
       return new Promise((resolve, reject) => {
         let text = "";

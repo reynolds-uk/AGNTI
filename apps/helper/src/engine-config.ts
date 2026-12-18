@@ -16,13 +16,7 @@ export interface EngineConfig {
     /** Root-owned folders the engine needs to read. agnti-priv lets a job read only those named in its own config too. */
     readOnly: string[];
   };
-  gateway: {
-    /** The gateway's admin door: http://127.0.0.1:<port>. Never one of a job's doors. */
-    adminUrl: string;
-    /** File holding the admin token: owned by the helper's user, no group or other bits. */
-    adminTokenPath: string;
-  };
-  /** Models a job may use, 1 to 10. Each needs a price at the gateway, or the gateway refuses it. */
+  /** Models a job may use, 1 to 10. Each must also be in agnti-priv's gateway.mintModels and priced at the gateway. */
   models: string[];
   /** The most tokens one reply may ask for, 1 to 32768. Set on every job's key. */
   maxTokensPerRequest: number;
@@ -50,15 +44,6 @@ export function checkEngineConfig(e: EngineConfig, c: HelperConfig): string[] {
       problems.push("engine.bin: must be inside one of engine.readOnly");
     }
   }
-  const g = e.gateway ?? ({} as EngineConfig["gateway"]);
-  const m = typeof g.adminUrl === "string" ? /^http:\/\/127\.0\.0\.1:(\d{1,5})$/.exec(g.adminUrl) : null;
-  if (!m) problems.push("gateway.adminUrl: must be http://127.0.0.1:<port>");
-  else {
-    const port = Number(m[1]);
-    if (port < 1 || port > 65535) problems.push("gateway.adminUrl: bad port");
-    if (port === c.doors.gatewayPort || port === c.doors.searchPort) problems.push("gateway.adminUrl: must not be one of a job's doors");
-  }
-  if (!abs(g.adminTokenPath)) problems.push("gateway.adminTokenPath: not a plain absolute path");
   if (!Array.isArray(e.models) || e.models.length < 1 || e.models.length > 10) problems.push("models: 1 to 10");
   else for (const name of e.models) if (typeof name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/.test(name)) problems.push(`models: bad name ${JSON.stringify(name)}`);
   if (!Number.isInteger(e.maxTokensPerRequest) || e.maxTokensPerRequest < 1 || e.maxTokensPerRequest > 32768) {

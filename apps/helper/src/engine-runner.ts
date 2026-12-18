@@ -2,12 +2,13 @@
 //   1. Refuse anything this runner does not do, before anything is made, minted or started; the engine program
 //      must be root-owned and match its recorded sha256 (Review's J2).
 //   2. The checks every job gets (sandbox runtime, firewall, a free job user that is not an administrator).
-//   3. A gateway key for this job alone: its budget, its one model, its expiry, a token limit per reply.
-//   4. agnti-priv prepares the job (folders, the sandbox settings it checks itself, the key in a root-only file).
+//   3. agnti-priv prepares the job (folders, the sandbox settings it checks itself).
+//   4. agnti-priv mints a gateway key for this job alone, under root's caps, into the job's root-only variables
+//      file (Review's J5, option A): the helper never holds the gateway's admin token, nor the job's key.
 //   5. agnti-priv runs the engine over ACP inside the sandbox as the job user; ACP flows over its input and output.
 //   6. Steps are streamed back; the engine's messages are untrusted and limited, and every permission it asks for
 //      is denied unless the manifest grants it (J4); the Record side must keep renewing the lease (J7); the owner can stop it.
-//   7. Always, whatever happened: the key is closed, then agnti-priv's verified stop.
+//   7. Always, whatever happened: agnti-priv's verified stop, which closes the key first.
 //   8. Plain software judges the answer; the result and what the key spent go back.
 // Everything done as root still goes through agnti-priv (Review M1).
 import type { ChildProcess } from "node:child_process";
@@ -23,7 +24,6 @@ import type { HelperConfig } from "./config.ts";
 import { checkConfig } from "./config.ts";
 import type { EngineConfig } from "./engine-config.ts";
 import { checkEngineConfig } from "./engine-config.ts";
-import type { GatewayKeysLike, KeyView } from "./gateway-keys.ts";
 import { Refusal, checkFirewall, checkJobUser, checkSandboxRuntime, priv, refusalOf } from "./preflight.ts";
 import type { UserPool } from "./pool.ts";
 import type { System } from "./system.ts";
@@ -44,7 +44,6 @@ export interface EngineRunnerDeps {
   engine: EngineConfig;
   sys: System;
   pool: UserPool;
-  keys: GatewayKeysLike;
   /** Starts agnti-priv's run (through sudo) with its input and output piped: they carry ACP. */
   startEngine(cmd: string, args: string[]): ChildProcess;
   /** How long to wait for the engine to end on its own after its input is closed. Default 10 s. */
@@ -134,8 +133,7 @@ export function engineRunner(d: EngineRunnerDeps) {
     const step = (line: string) => { steps.push(line); try { onStep(line); } catch { /* the caller's problem */ } };
     const reasons: string[] = [];
     let answer = "";
-    let key: { id: string; token: string } | null = null;
-    let view: KeyView | null = null;
+    let minted = false;
     let prepared = false;
     let child: ChildProcess | null = null;
     let childClosed = false;
@@ -168,17 +166,7 @@ export function engineRunner(d: EngineRunnerDeps) {
 
     let stop: StopReport;
     try {
-      // 3. A key for this job alone.
-      key = await d.keys.mint({
-        jobId,
-        budget: manifest.budget.limitMinor,
-        models: [model],
-        expiresAt: new Date(Date.now() + (leaseS + 120) * 1000).toISOString(),
-        maxTokensPerRequest: perReply,
-      });
-      step("a gateway key with this job's budget");
-
-      // 4. agnti-priv prepares the job; the key goes on its input, never on a command line (M2).
+      // 3. agnti-priv prepares the job. No key goes on its input: only mint makes one.
       const settings = buildSettings("gateway", c.doors, {
         jobDir,
         readOnly: [...d.engine.engine.readOnly, c.sandboxRuntime.dir, c.node.replace(/\/bin\/node$/, "")],
@@ -186,7 +174,7 @@ export function engineRunner(d: EngineRunnerDeps) {
       });
       const prep = await sys.run(...priv(c, "prepare", [user, jobId]), {
         timeoutMs: 30_000,
-        input: JSON.stringify({ settings, env: { AGNTI_GATEWAY_KEY: key.token } }),
+        input: JSON.stringify({ settings, env: {} }),
       });
       prepared = prep.code === 0;
       if (!prepared) {
@@ -194,6 +182,20 @@ export function engineRunner(d: EngineRunnerDeps) {
         throw new Refusal("privileged-refused", `agnti-priv prepare: ${why ? `${why.code}: ${why.words}` : prep.stderr.trim() || "no answer"}`);
       }
       step("the sandbox is ready");
+      if (stopRequested) throw new Error(stoppedWhy());
+
+      // 4. agnti-priv mints the job's key under root's caps: the job's budget, its one model, the lease plus 2 minutes.
+      // The key goes only into the job's root-only variables file; agnti-priv prints "minted" and nothing else.
+      const mint = await sys.run(...priv(c, "mint", [user, jobId]), {
+        timeoutMs: 15_000,
+        input: JSON.stringify({ budgetPence: manifest.budget.limitMinor, model, seconds: leaseS + 120 }),
+      });
+      minted = mint.code === 0;
+      if (!minted) {
+        const why = refusalOf(mint.stderr);
+        throw new Refusal("privileged-refused", `agnti-priv mint: ${why ? `${why.code}: ${why.words}` : mint.stderr.trim() || "no answer"}`);
+      }
+      step("a gateway key with this job's budget");
       if (stopRequested) throw new Error(stoppedWhy());
 
       // 5. The engine over ACP, inside the sandbox, as the job user.
@@ -244,11 +246,8 @@ export function engineRunner(d: EngineRunnerDeps) {
       reasons.push(stopRequested ? stoppedWhy() : message(e));
     } finally {
       clearInterval(watchdog);
-      // 7. Always: the engine's input closed, the key closed (no more spending), a short wait, then the verified stop.
+      // 7. Always: the engine's input closed, a short wait, then the verified stop, which closes the key first.
       session?.close();
-      if (key) {
-        try { view = await d.keys.close(key.id); } catch (e) { reasons.push(message(e)); }
-      }
       if (child) await closedWithin(child, () => childClosed, grace);
       stop = await verifiedStop(c, sys, user, uid, jobDir);
       // As in runJob: agnti-priv refuses to stop a job it never prepared, and nothing ran for it.
@@ -260,7 +259,8 @@ export function engineRunner(d: EngineRunnerDeps) {
         try { child.kill("SIGKILL"); } catch { /* not ours to signal once it runs as root */ }
         await closedWithin(child, () => childClosed, 2000);
       }
-      const known = key ? [key.token] : [];
+      // The helper never knows the key; the masking's own patterns still cover anything key-like.
+      const known: string[] = [];
       if (prepared) {
         try {
           sys.writeText(`${jobDir}/evidence/steps.txt`, maskCredentials(`${steps.join("\n")}\n`, known));
@@ -276,9 +276,12 @@ export function engineRunner(d: EngineRunnerDeps) {
 
     // 8. The verdict: plain software only.
     if (!stop.verified) reasons.push(`the stop was not verified: ${stop.left.slice(0, 5).join("; ") || "no report"}`);
-    if (view === null && key !== null) reasons.push("what the job spent could not be read back");
-    if (view !== null && view.overshoots > 0) reasons.push("the job went over its budget");
-    const known = key ? [key.token] : [];
+    // What the key spent comes from agnti-priv's stop, which read it back from the gateway as it closed the key.
+    const use = stop.key && stop.key.closed ? stop.key : null;
+    const hadKey = minted || stop.key !== undefined;
+    if (hadKey && use === null) reasons.push("what the job spent could not be read back");
+    if (use !== null && use.overshoots > 0) reasons.push("the job went over its budget");
+    const known: string[] = [];
     let output = "";
     if (answer.trim().length > 0) {
       const j = judgeFilesAnswer(answer, f.files);
@@ -294,8 +297,8 @@ export function engineRunner(d: EngineRunnerDeps) {
       verdict,
       reasons: reasons.map((r) => maskCredentials(r, known)),
       output: maskCredentials(output, known).slice(0, MAX_OUTPUT),
-      pence: view ? view.spent : manifest.budget.limitMinor,
-      usage: { requests: view?.requests ?? 0, overshoots: view?.overshoots ?? 0, known: view !== null },
+      pence: use ? use.spent : hadKey ? manifest.budget.limitMinor : 0,
+      usage: { requests: use?.requests ?? 0, overshoots: use?.overshoots ?? 0, known: use !== null || !hadKey },
     };
   }
 

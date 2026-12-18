@@ -39,6 +39,9 @@ export function gooseAcpArgv(o: GooseLaunch): string[] {
     // Ask before every tool; the helper answers from the job's authority, and this job has none.
     "GOOSE_MODE=approve",
     "GOOSE_DISABLE_KEYRING=1",
+    // Review 09:20 (J3-a): telemetry off, by Goose 1.63's own name (found in the program by Hardware's R2 check).
+    // The sandbox holds every host but the gateway door anyway; this keeps Goose from trying.
+    "GOOSE_TELEMETRY_OFF=1",
     'OPENAI_API_KEY="$AGNTI_GATEWAY_KEY"',
   ];
   return ["/bin/sh", "-c", `${settings.join(" ")} exec ${acp.map(quote).join(" ")}`];

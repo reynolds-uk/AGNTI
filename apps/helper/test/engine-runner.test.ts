@@ -17,7 +17,6 @@ import { fileURLToPath } from "node:url";
 import { startGateway, checkPrices } from "../../gateway/src/index.ts";
 import { engineRunner } from "../src/engine-runner.ts";
 import type { EngineConfig } from "../src/engine-config.ts";
-import { GatewayKeys } from "../src/gateway-keys.ts";
 import { UserPool } from "../src/pool.ts";
 import { Refusal } from "../src/preflight.ts";
 import { parseEnv } from "../priv/env-file.ts";
@@ -27,7 +26,8 @@ import type { FakeState } from "./fake-mac.ts";
 
 const MODEL = "local/small-model";
 const ADAPTER = LAUNCHABLE[0];
-const tokPath = "/srv/helper/gateway-admin";
+/** Root's own copy of the gateway's admin token, which agnti-priv reads; the helper never does (J5). */
+const tokPath = "/etc/agnti-priv/gateway-admin";
 const tmp = mkdtempSync(join(tmpdir(), "r1-runner-"));
 const engineDir = join(tmp, "engine");
 mkdirSync(engineDir);
@@ -88,7 +88,6 @@ after(async () => {
 
 const engine: EngineConfig = {
   engine: { adapter: ADAPTER, bin: join(engineDir, "engine"), version: "1.63.0", sha256: engineSha, readOnly: [engineDir] },
-  gateway: { adminUrl: gw.adminUrl, adminTokenPath: tokPath },
   models: [MODEL],
   maxTokensPerRequest: 1000,
   renewWithinSeconds: 600,
@@ -105,11 +104,23 @@ const job = (over: Record<string, unknown> = {}) =>
   }) as any;
 
 /** The engine program as the runner sees it: root-owned, its hash read through the fake machine. */
-interface Opts { binOwner?: number; binSha?: string; clock?: () => number; renewWithinSeconds?: number }
+interface Opts { binOwner?: number; binSha?: string; clock?: () => number; renewWithinSeconds?: number; caps?: Partial<{ maxKeyPence: number; maxKeySeconds: number; mintModels: string[] }> }
 
 function setup(over: Partial<FakeState> = {}, o: Opts = {}) {
   const helper = config({ doors: { gatewayPort: gwPort, searchPort: 8888 } });
-  const fake = fakeMac(over, { readOnly: [engineDir] }, helper);
+  // agnti-priv's own config holds the gateway's admin door and root's caps on every key (J5).
+  const gateway = { adminUrl: gw.adminUrl, adminTokenPath: tokPath, mintModels: [MODEL], maxKeyPence: 1000, maxKeySeconds: 7200, maxTokensPerRequest: 1000, ...o.caps };
+  // Each key the gateway mints for agnti-priv, by id, so the test can ask the gateway about it afterwards.
+  const minted: string[] = [];
+  const http = async (method: string, url: string, headers: Record<string, string>, body: string | undefined, timeoutMs: number) => {
+    const res = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeoutMs) });
+    const text = await res.text();
+    if (method === "POST" && res.status === 201) minted.push((JSON.parse(text) as { id: string }).id);
+    return { status: res.status, text };
+  };
+  const fake = fakeMac({ rootSecrets: { [tokPath]: adminTok }, http, ...over }, { readOnly: [engineDir], gateway }, helper);
+  /** The key as agnti-priv handed it to the job: read from the job's variables, never from the helper. */
+  const keysSeen: string[] = [];
   const pool = new UserPool(helper.jobUsers);
   const started: { cmd: string; args: string[]; child: ChildProcess }[] = [];
   // Stands in for sudo and agnti-priv's run: agnti-priv's own code checks the run, then the command it was
@@ -118,17 +129,12 @@ function setup(over: Partial<FakeState> = {}, o: Opts = {}) {
     const jobId = args[4];
     const envPath = [...fake.envFiles.keys()].find((p) => p.includes(`/${jobId}/`));
     const vars = envPath ? parseEnv(fake.envFiles.get(envPath)!) : {};
+    if (vars.AGNTI_GATEWAY_KEY) keysSeen.push(vars.AGNTI_GATEWAY_KEY);
     void fake.priv(args.slice(2), undefined);
     const argv = args.slice(args.indexOf("--") + 1);
     const child = spawn(argv[0], argv.slice(1), { env: { ...vars, PATH: "/usr/bin:/bin" }, stdio: ["pipe", "pipe", "pipe"] });
     started.push({ cmd, args, child });
     return child;
-  };
-  const real = new GatewayKeys(gw.adminUrl, adminTok);
-  const minted: string[] = [];
-  const keys = {
-    mint: async (spec: Parameters<GatewayKeys["mint"]>[0]) => { const k = await real.mint(spec); minted.push(k.id); return k; },
-    close: (id: string) => real.close(id),
   };
   const sys = { ...fake.sys, sha256: (p: string) => (p === engine.engine.bin ? (o.binSha ?? engineSha) : fake.sys.sha256(p)) };
   const runner = engineRunner({
@@ -136,24 +142,18 @@ function setup(over: Partial<FakeState> = {}, o: Opts = {}) {
     engine: { ...engine, renewWithinSeconds: o.renewWithinSeconds ?? engine.renewWithinSeconds },
     sys,
     pool,
-    keys,
     startEngine,
     graceMs: 3000,
     fileInfo: (p) => (p === engine.engine.bin ? { uid: o.binOwner ?? 0, mode: 0o100755, isFile: true } : null),
     clock: o.clock,
     watchdogMs: 50,
   });
-  return { fake, pool, started, runner, minted };
-}
-
-function keyOf(fake: ReturnType<typeof fakeMac>): string {
-  const input = fake.inputs.find((i) => i.includes("AGNTI_GATEWAY_KEY"));
-  return (JSON.parse(input!) as { env: { AGNTI_GATEWAY_KEY: string } }).env.AGNTI_GATEWAY_KEY;
+  return { fake, pool, started, runner, minted, keysSeen };
 }
 
 test("R1: a research job from three files runs end to end and passes, with its steps, spend and a verified stop", async () => {
   model.answer = goodAnswer;
-  const { fake, pool, started, runner, minted } = setup();
+  const { fake, pool, started, runner, minted, keysSeen } = setup();
   const steps: string[] = [];
   const r = await runner.start(job(), "What is left to do on the house?", (l) => steps.push(l), files);
   assert.equal(r.verdict, "passed", r.reasons.join("; "));
@@ -163,8 +163,8 @@ test("R1: a research job from three files runs end to end and passes, with its s
   assert.equal(r.pence, 2, "100 in and 50 out at the pinned price, rounded up");
   assert.deepEqual(r.usage, { requests: 1, overshoots: 0, known: true });
   assert.deepEqual(steps, [
-    "a gateway key with this job's budget",
     "the sandbox is ready",
+    "a gateway key with this job's budget",
     "the engine started",
     "Reading the files",
     "writing the answer",
@@ -172,21 +172,28 @@ test("R1: a research job from three files runs end to end and passes, with its s
   ]);
   // Every root action went through agnti-priv, in order, and the engine ran as the job user.
   const verbs = fake.calls.filter((c) => c[0] === "/usr/bin/sudo").map((c) => c[3]);
-  assert.deepEqual(verbs, ["firewall-check", "prepare", "stop"]);
+  assert.deepEqual(verbs, ["firewall-check", "prepare", "mint", "stop"]);
   assert.equal(started.length, 1);
   assert.equal(started[0].cmd, "/usr/bin/sudo");
   assert.deepEqual(started[0].args.slice(0, 7), ["-n", PRIV, "run", "jobuser1", "research-0001", "30", "--"]);
   assert.ok(fake.calls.some((c) => c[0] === "as" && c[1] === "601"), "agnti-priv's own run checks accepted it");
-  // The key: on agnti-priv's input only; never on a command line, in the evidence or in the result; closed after.
-  const key = keyOf(fake);
+  // J5: the helper sends no key and holds no admin token. agnti-priv mints the key under root's caps and puts it
+  // only in the job's variables; it is never on a command line, in agnti-priv's output, the evidence or the result.
+  const prepIn = JSON.parse(fake.inputs.find((i) => i.includes('"settings"'))!) as { env: Record<string, string> };
+  assert.deepEqual(prepIn.env, {}, "no key on prepare's input");
+  assert.deepEqual(JSON.parse(fake.inputs.find((i) => i.includes("budgetPence"))!), { budgetPence: 100, model: MODEL, seconds: 150 });
+  assert.equal(keysSeen.length, 1);
+  const key = keysSeen[0];
   assert.match(key, /^agk_/);
+  assert.ok(!fake.inputs.some((i) => i.includes(key)), "never on agnti-priv's input");
   assert.ok(!started[0].args.join(" ").includes(key), "not on the run's command line");
   assert.ok(!fake.calls.some((c) => c.join(" ").includes(key)), "not on any command line");
   for (const [path, text] of fake.files) assert.ok(!text.includes(key), `not in ${path}`);
   assert.ok(!JSON.stringify(r).includes(key));
   assert.equal(minted.length, 1);
   const view = gw.keys.get(minted[0]);
-  assert.ok(view?.closed, "the key is closed when the job ends");
+  assert.ok(view?.closed, "the key is closed by agnti-priv's stop");
+  assert.deepEqual(fake.httpCalls, ["POST /keys", `DELETE /keys/${minted[0]}`]);
   assert.equal(view?.jobId, "research-0001");
   assert.deepEqual(view?.models, [MODEL]);
   assert.equal(view?.budget, 100);
@@ -297,8 +304,7 @@ test("R1: refused before anything is minted, made or started", async () => {
 test("R1: a bad engine config is refused when the runner is made", () => {
   const helper = config({ doors: { gatewayPort: gwPort, searchPort: 8888 } });
   const fake = fakeMac({}, {}, helper);
-  const make = (e: EngineConfig) => engineRunner({ config: helper, engine: e, sys: fake.sys, pool: new UserPool(helper.jobUsers), keys: new GatewayKeys(gw.adminUrl, adminTok), startEngine: () => { throw new Error("no"); } });
-  assert.throws(() => make({ ...engine, gateway: { ...engine.gateway, adminUrl: `http://127.0.0.1:${gwPort}` } }), /must not be one of a job's doors/);
+  const make = (e: EngineConfig) => engineRunner({ config: helper, engine: e, sys: fake.sys, pool: new UserPool(helper.jobUsers), startEngine: () => { throw new Error("no"); } });
   assert.throws(() => make({ ...engine, engine: { ...engine.engine, bin: "/usr/bin/engine" } }), /inside one of engine.readOnly/);
 });
 

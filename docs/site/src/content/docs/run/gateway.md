@@ -14,7 +14,7 @@ Every metered model call a job makes goes through the gateway. It is AGNTI's own
 - **The agent never holds a provider key.** It holds a job key, which only the gateway accepts.
 - **Any error refuses.** If the gateway cannot check something, the request does not go out.
 - **One route for jobs.** The jobs' door listens on the machine itself (loopback) and has one route: `POST /v1/chat/completions`.
-- **A separate admin door.** The helper uses it to make and close keys. It needs the helper's admin token and is never one of a job's doors.
+- **A separate admin door.** `agnti-priv`, the helper's one root program, uses it to make and close each job's key, under caps set in root's own config. It needs the admin token, which only root and the gateway's own user can read; the helper never holds it. It is never one of a job's doors.
 
 ## Settings
 
@@ -25,7 +25,7 @@ The gateway reads its settings from the environment. Both the admin token and th
 | `AGNTI_GW_PRICES` | Path to the pinned price table (JSON) | Required |
 | `AGNTI_GW_UPSTREAM` | Base address of the model server | Required |
 | `AGNTI_GW_UPSTREAM_KEY` | Path to a file holding the model provider key | Optional; none for a local model |
-| `AGNTI_GW_ADMIN_TOKEN` | Path to a file holding the admin token the helper uses | Required |
+| `AGNTI_GW_ADMIN_TOKEN` | Path to a file holding the admin token (`agnti-priv` keeps its own root-only copy to mint keys) | Required |
 | `AGNTI_GW_PORT` | Port for the jobs' door | `4320` |
 | `AGNTI_GW_ADMIN_PORT` | Port for the helper's admin door | `4321` |
 

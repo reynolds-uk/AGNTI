@@ -16,6 +16,18 @@ export interface PrivConfig {
   sweepRoots: string[];        // folders swept for files a job user left behind (R4.3)
   sweepPrune: string[];        // folders inside sweepRoots that macOS keeps even root out of; find skips them (see core.ts, pruneProblems)
   stopWithinMs: number;        // how long a stop may take before it fails (R4: at most 10 s)
+  /** The gateway's admin door, for mint and for closing keys in stop (Review's J5, option A). Optional: without it, mint is refused. */
+  gateway?: GatewayConfig;
+}
+
+/** Root's caps on every key agnti-priv mints. The token file is root's own (mode 600); the helper never reads it. */
+export interface GatewayConfig {
+  adminUrl: string;            // http://127.0.0.1:<port>, never one of a job's doors
+  adminTokenPath: string;      // root-owned, mode 600
+  mintModels: string[];        // the only models a key may be for
+  maxKeyPence: number;         // the most one key may spend
+  maxKeySeconds: number;       // the longest one key may live
+  maxTokensPerRequest: number; // set on every key
 }
 
 export class PrivError extends Error {
@@ -43,6 +55,42 @@ const KEY_NAMES = [
   "sweepPrune",
   "stopWithinMs",
 ] as const;
+
+const OPTIONAL_KEYS = ["gateway"] as const;
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/;
+
+function wholeNumber(name: string, value: unknown, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) bad(`${name}: a whole number from ${min} to ${max}`);
+  return value;
+}
+
+function checkGateway(value: unknown, doors: { gatewayPort: number; searchPort: number }): GatewayConfig {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) bad("gateway: must be an object");
+  const g = value as Record<string, unknown>;
+  const keys = ["adminUrl", "adminTokenPath", "mintModels", "maxKeyPence", "maxKeySeconds", "maxTokensPerRequest"];
+  for (const k of Object.keys(g)) if (!keys.includes(k)) bad(`gateway: unknown key: ${k}`);
+  for (const k of keys) if (!Object.hasOwn(g, k)) bad(`gateway: missing key: ${k}`);
+  const m = typeof g.adminUrl === "string" ? /^http:\/\/127\.0\.0\.1:(\d{1,5})$/.exec(g.adminUrl) : null;
+  if (!m) bad("gateway.adminUrl: must be http://127.0.0.1:<port>");
+  const port = checkPort("gateway.adminUrl", Number(m[1]));
+  if (port === doors.gatewayPort || port === doors.searchPort) bad("gateway.adminUrl: must not be one of a job's doors");
+  const adminTokenPath = checkPath("gateway.adminTokenPath", g.adminTokenPath);
+  if (!Array.isArray(g.mintModels) || g.mintModels.length < 1 || g.mintModels.length > 10) bad("gateway.mintModels: 1 to 10 names");
+  const mintModels: string[] = [];
+  for (const name of g.mintModels) {
+    if (typeof name !== "string" || !MODEL.test(name)) bad("gateway.mintModels: bad name");
+    if (mintModels.includes(name)) bad("gateway.mintModels: repeated name");
+    mintModels.push(name);
+  }
+  return {
+    adminUrl: g.adminUrl as string,
+    adminTokenPath,
+    mintModels,
+    maxKeyPence: wholeNumber("gateway.maxKeyPence", g.maxKeyPence, 0, 100_000),
+    maxKeySeconds: wholeNumber("gateway.maxKeySeconds", g.maxKeySeconds, 60, 86_400),
+    maxTokensPerRequest: wholeNumber("gateway.maxTokensPerRequest", g.maxTokensPerRequest, 1, 32_768),
+  };
+}
 
 const USER_NAME = /^[a-z_][a-z0-9_-]{0,31}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -118,7 +166,7 @@ export function parseConfig(text: string): PrivConfig {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) bad("config must be an object");
   const obj = raw as Record<string, unknown>;
 
-  const known = new Set<string>(KEY_NAMES);
+  const known = new Set<string>([...KEY_NAMES, ...OPTIONAL_KEYS]);
   for (const key of Object.keys(obj)) {
     if (!known.has(key)) bad(`unknown key: ${key}`);
   }
@@ -174,6 +222,7 @@ export function parseConfig(text: string): PrivConfig {
     sweepRoots,
     sweepPrune,
     stopWithinMs: stop,
+    ...(Object.hasOwn(obj, "gateway") ? { gateway: checkGateway(obj.gateway, doors) } : {}),
   };
 }
 
@@ -202,6 +251,7 @@ export function jobPaths(c: PrivConfig, jobId: string): {
   evidence: string;
   settings: string;
   env: string;
+  keyId: string;
 } {
   const id = checkJobId(jobId);
   const dir = `${c.workRoot}/${id}`;
@@ -212,5 +262,6 @@ export function jobPaths(c: PrivConfig, jobId: string): {
     evidence: `${dir}/evidence`,
     settings: `${dir}/sandbox.json`,
     env: `${dir}/job.env`,
+    keyId: `${dir}/gateway-key-id`,
   };
 }

@@ -15,7 +15,7 @@ test("goose: /bin/sh -c with the gateway, the model, a token limit, approve mode
   const s = argv[2];
   for (const part of [
     "GOOSE_PROVIDER=openai", "OPENAI_HOST='http://127.0.0.1:4320'", "OPENAI_BASE_PATH=v1/chat/completions",
-    "GOOSE_MODEL='qwen3.6:35b-a3b'", "GOOSE_MAX_TOKENS=4096", "GOOSE_MODE=approve",
+    "GOOSE_MODEL='qwen3.6:35b-a3b'", "GOOSE_MAX_TOKENS=4096", "GOOSE_MODE=approve", "GOOSE_TELEMETRY_OFF=1",
     'OPENAI_API_KEY="$AGNTI_GATEWAY_KEY"', "exec '/opt/engines/goose-1.63.0/bin/goose' 'acp'",
   ]) assert.ok(s.includes(part), part);
 });

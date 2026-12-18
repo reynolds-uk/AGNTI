@@ -96,7 +96,7 @@ test("checkJobId refuses ../x, A1 and ab", () => {
   }
 });
 
-test("jobPaths gives the six paths for research-0001", () => {
+test("jobPaths gives the seven paths for research-0001", () => {
   const c = parses(good());
   assert.deepEqual(jobPaths(c, "research-0001"), {
     dir: "/opt/agnti-jobs/research-0001",
@@ -105,6 +105,7 @@ test("jobPaths gives the six paths for research-0001", () => {
     evidence: "/opt/agnti-jobs/research-0001/evidence",
     settings: "/opt/agnti-jobs/research-0001/sandbox.json",
     env: "/opt/agnti-jobs/research-0001/job.env",
+    keyId: "/opt/agnti-jobs/research-0001/gateway-key-id",
   });
   assert.throws(() => jobPaths(c, "../x"), (e: unknown) => e instanceof PrivError && e.code === "bad-job-id");
 });

@@ -10,6 +10,8 @@ export interface StopReport {
   tookMs: number;
   points: { processes: boolean; sockets: boolean; filesOutside: boolean; homeDeleted: boolean };
   left: string[];
+  /** The job's gateway key, closed by agnti-priv's stop before its checks, and what it spent (Review's J5). */
+  key?: { closed: true; spent: number; requests: number; overshoots: number } | { closed: false; why: string };
 }
 
 const NOT_STOPPED = { processes: false, sockets: false, filesOutside: false, homeDeleted: false };

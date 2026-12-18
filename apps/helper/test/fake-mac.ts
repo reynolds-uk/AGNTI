@@ -85,6 +85,10 @@ export interface FakeState {
   /** A command whose check is broken (exits 2) inside agnti-priv. */
   broken?: string;
   jobRun: (call: JobCall) => RunResult;
+  /** Root-only files agnti-priv may read as secrets (the gateway's admin token), by path. */
+  rootSecrets?: Record<string, string>;
+  /** agnti-priv's HTTP calls to the gateway's admin door. Default: real fetch (tests start a real gateway on loopback). */
+  http?: PrivDeps["http"];
 }
 
 export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivConfig> = {}, helper: HelperConfig = config()) {
@@ -106,6 +110,8 @@ export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivCon
   const envFiles = new Map<string, string>();
   /** Every value agnti-priv was handed on its input. */
   const inputs: string[] = [];
+  /** Every HTTP call agnti-priv made: method and path only (never a header). */
+  const httpCalls: string[] = [];
   let clock = 0;
   const ok = (stdout = ""): RunResult => ({ code: 0, stdout, stderr: "", timedOut: false });
   const none = (): RunResult => ({ code: 1, stdout: "", stderr: "", timedOut: false });
@@ -232,6 +238,13 @@ export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivCon
         return (rootFiles.get(path) ?? "").trim();
       },
       removeFile(path) { envFiles.delete(path); rootFiles.delete(path); made.delete(path); },
+      async http(method, url, headers, body, timeoutMs) {
+        httpCalls.push(`${method} ${new URL(url).pathname}`);
+        if (s.http) return s.http(method, url, headers, body, timeoutMs);
+        const res = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeoutMs) });
+        return { status: res.status, text: await res.text() };
+      },
+      readRootSecret: (path) => s.rootSecrets?.[path] ?? null,
       readStdin: async () => input ?? "",
       callerUid: () => HELPER_UID,
       now: () => clock,
@@ -273,7 +286,7 @@ export function fakeMac(over: Partial<FakeState> = {}, privOver: Partial<PrivCon
     made.set(`${jobDir}/home`, { uid, mode: 0o700, kind: "dir" });
     s.homes.add(`${jobDir}/home`);
   }
-  return { sys, state: s, calls, files, made, rootFiles, envFiles, inputs, priv: agntiPriv, seedJob };
+  return { sys, state: s, calls, files, made, rootFiles, envFiles, inputs, httpCalls, priv: agntiPriv, seedJob };
 }
 
 export const manifest = (over: Record<string, unknown> = {}) => ({
