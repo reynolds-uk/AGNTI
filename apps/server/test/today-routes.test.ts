@@ -31,6 +31,7 @@ test("today and the brief return 200 on an empty record", () => {
       needsYou: [],
       failed: [],
       running: [],
+      stuck: [],
       commitments: [],
     });
 

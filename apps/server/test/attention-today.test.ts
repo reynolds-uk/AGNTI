@@ -150,6 +150,31 @@ test("attention lists approvals, needs-you, running, failed and commitments", ()
   }
 });
 
+test("attention names a job stuck when it started over an hour and a half ago", () => {
+  const { store, jobs, approvals, setNow, done } = open();
+  try {
+    setNow("2026-12-16T07:00:00.000Z");
+    const slow = startJob(
+      jobs,
+      approvals,
+      { title: "Slow job", lane: "research", ask: "Take a while", budgetPence: 0 },
+      new Date("2026-12-16T07:00:00.000Z"),
+      store.db,
+    );
+    jobs.start(slow.job.id);
+    setNow(NOW);
+
+    const result = attention(store.db, NOW);
+
+    assert.deepEqual(result.stuck, [
+      { id: slow.job.id, title: "Slow job", minutes: 120 },
+    ]);
+    assert.ok(!result.running.some((j) => j.id === slow.job.id));
+  } finally {
+    done();
+  }
+});
+
 test("attention keeps at most ten current commitments, newest first", () => {
   const { store, setNow, done } = open();
   try {

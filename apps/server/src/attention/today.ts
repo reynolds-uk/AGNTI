@@ -1,6 +1,7 @@
 // What needs attention today, read from the record with plain SELECTs.
 import type { DatabaseSync } from "node:sqlite";
 import { dueDate } from "../../../../packages/shared/src/due.ts";
+import { stuckJobs } from "../jobs/stuck.ts";
 
 type Row = Record<string, unknown>;
 
@@ -12,6 +13,7 @@ export function attention(
   needsYou: { id: string; title: string }[];
   failed: { id: string; title: string; endedAt: string }[];
   running: { id: string; title: string }[];
+  stuck: { id: string; title: string; minutes: number }[];
   commitments: { id: number; text: string; due: string | null }[];
 } {
   const approvalRows = db
@@ -41,13 +43,20 @@ export function attention(
     `)
     .all(cutoff) as Row[];
 
-  const runningRows = db
+  const stuck = stuckJobs(db, new Date(nowIso)).map((j) => ({
+    id: j.id,
+    title: j.title,
+    minutes: j.minutes,
+  }));
+  const stuckIds = new Set(stuck.map((j) => j.id));
+
+  const runningRows = (db
     .prepare(`
       SELECT id, title FROM jobs
       WHERE status IN ('queued', 'running')
       ORDER BY created_at DESC, rowid DESC
     `)
-    .all() as Row[];
+    .all() as Row[]).filter((r) => !stuckIds.has(String(r.id)));
 
   const commitmentRows = db
     .prepare(`
@@ -98,6 +107,7 @@ export function attention(
       id: String(r.id),
       title: String(r.title),
     })),
+    stuck,
     commitments,
   };
 }
