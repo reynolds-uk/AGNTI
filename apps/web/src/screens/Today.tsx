@@ -1,10 +1,15 @@
-// What needs you, what finished, what moved (DS1 B20): waiting approvals and real jobs from the record.
+// What needs you, what finished, what moved (DS1 B20): the brief, waiting approvals, real jobs, schedules and model rules.
 import { useEffect, useState } from "react";
 import { ChevronRight, Sun } from "lucide-react";
 import { api } from "../api.ts";
 import type { JobRow } from "../work-model.ts";
 import { listApprovals } from "../work-api.ts";
 import type { Approval as ServerApproval } from "../work-api.ts";
+import { getBrief } from "../today-api.ts";
+import type { Brief } from "../brief-model.ts";
+import { BriefCard } from "../brief.tsx";
+import { SchedulesSection } from "../schedules.tsx";
+import { ModelRules } from "../rules.tsx";
 import { todayLines } from "../today-model.ts";
 import type { TodayLine } from "../today-model.ts";
 import { Page, Empty, ErrorState, ListGroup, ListRow, SkeletonRows, useShowSkeleton } from "../ui.tsx";
@@ -18,11 +23,23 @@ function openWork(go: TodayLine["go"]) {
 }
 
 export function Today() {
+  const [brief, setBrief] = useState<Brief | null>(null);
+  const [briefLoading, setBriefLoading] = useState(true);
+  const [briefError, setBriefError] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<ServerApproval[] | null>(null);
   const [jobs, setJobs] = useState<JobRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const loading = (approvals === null || jobs === null) && !loadError;
   const skeleton = useShowSkeleton(loading);
+
+  const loadBrief = () => {
+    setBriefError(null);
+    setBriefLoading(true);
+    return getBrief()
+      .then((data) => setBrief(data))
+      .catch((e) => setBriefError((e as Error).message))
+      .finally(() => setBriefLoading(false));
+  };
 
   const load = () => {
     setLoadError(null);
@@ -33,6 +50,7 @@ export function Today() {
       })
       .catch((e) => setLoadError((e as Error).message));
   };
+  useEffect(() => { void loadBrief(); }, []);
   useEffect(() => { void load(); }, []);
 
   const lines = approvals !== null && jobs !== null
@@ -41,6 +59,8 @@ export function Today() {
 
   return (
     <Page title="Today" line={longDay(new Date())}>
+      <BriefCard brief={brief} now={new Date()} loading={briefLoading} error={briefError}
+        onRetry={() => void loadBrief()} />
       {skeleton && <SkeletonRows label="Loading Today" />}
       {loadError && <ErrorState title="Couldn't load Today" reason={loadError} onRetry={() => void load()} />}
       {!loadError && approvals !== null && jobs !== null && lines.length === 0 && (
@@ -57,6 +77,8 @@ export function Today() {
           ))}
         </ListGroup>
       )}
+      <SchedulesSection />
+      <ModelRules />
     </Page>
   );
 }
