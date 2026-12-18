@@ -58,3 +58,5 @@ Every command must exit 0 before you consider your change complete.
 - Developing: [docs/DEVELOPING.md](docs/DEVELOPING.md)
 - Security policy: [docs/SECURITY.md](docs/SECURITY.md)
 - Third-party list: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md)
+
+<!-- checked against the code: 17th December -->
