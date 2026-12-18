@@ -7,6 +7,7 @@ import type { Status } from "../ui.tsx";
 import { ApprovalCard, BudgetBar, JobCard } from "../work.tsx";
 import type { Approval, Job } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
+import { SchedulesSection } from "../schedules.tsx";
 import type { NewJobBody } from "../new-job-model.ts";
 import { answerApproval, listApprovals, startJob, stopJob } from "../work-api.ts";
 import type { Approval as ServerApproval, ApprovalAnswer } from "../work-api.ts";
@@ -315,6 +316,7 @@ export function Work() {
             ))}
           </ul>
         )}
+        <div className="mt-8"><SchedulesSection /></div>
       </Page>
       <NewJobSheet open={newJobOpen} onClose={() => setNewJobOpen(false)} onStart={start} />
       <JobDetailSheet job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} now={now} />

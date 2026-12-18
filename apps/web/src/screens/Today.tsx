@@ -1,4 +1,4 @@
-// What needs you, what finished, what moved (DS1 B20): the brief, waiting approvals, real jobs, schedules and model rules.
+// What needs you, what finished, what moved (DS1 B20): the brief, then waiting approvals and real jobs.
 import { useEffect, useState } from "react";
 import { ChevronRight, Sun } from "lucide-react";
 import { api } from "../api.ts";
@@ -8,8 +8,6 @@ import type { Approval as ServerApproval } from "../work-api.ts";
 import { getBrief } from "../today-api.ts";
 import type { Brief } from "../brief-model.ts";
 import { BriefCard } from "../brief.tsx";
-import { SchedulesSection } from "../schedules.tsx";
-import { ModelRules } from "../rules.tsx";
 import { todayLines } from "../today-model.ts";
 import type { TodayLine } from "../today-model.ts";
 import { Page, Empty, ErrorState, ListGroup, ListRow, SkeletonRows, useShowSkeleton } from "../ui.tsx";
@@ -77,8 +75,6 @@ export function Today() {
           ))}
         </ListGroup>
       )}
-      <SchedulesSection />
-      <ModelRules />
     </Page>
   );
 }

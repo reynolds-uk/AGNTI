@@ -161,6 +161,10 @@ The detail sheet for a job that is not finished lists its approvals: asked,
 approved (with Face ID when answered that way), declined or ran out of time. It
 also lists its steps, newest first, up to 50 with a line for any earlier steps.
 
+## Schedules
+
+At the bottom of the Work screen, under the jobs, are your schedules: what runs by itself and when it runs next, with **Pause**, **Resume** and **End** on each, and **Add a schedule**. Ending one asks first; an ended schedule stays in the record and is listed under **Ended**.
+
 ## Where this is in the code
 
 - `apps/server/src/http/server.ts`

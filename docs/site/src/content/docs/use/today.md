@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Today is the first screen when you open the app. At the top is the morning brief, then what needs you, then your schedules, and last your model rules. If one part cannot load, the others still show.
+Today is the first screen when you open the app. At the top is the morning brief, then what needs you. If one part cannot load, the other still shows.
 
 ## The morning brief
 
@@ -24,8 +24,6 @@ Below the brief are approvals waiting for you and jobs that finished in the last
 
 ## Schedules and model rules
 
-Schedules show below what needs you: what runs by itself, when it runs next, and the controls to add, pause, resume or end a schedule. See [Schedules](schedules.md) for the details of setting one up.
-
-Model rules show last, below schedules.
+Schedules are at the bottom of the Work screen, under the jobs. Model rules are in the account sheet (see [Rules and workers](/use/settings/)).
 
 <!-- checked against the code: 17th December -->
