@@ -215,7 +215,7 @@ export function SchedulesSection() {
 
   return (
     <div>
-      <SectionHeader title="Schedules" count={rows ? rows.length : undefined} />
+      <SectionHeader title="Schedules" count={rows ? rows.filter((r) => r.endedAt === null).length : undefined} />
       {loadError ? (
         <ErrorState title="Could not load schedules" reason={loadError} onRetry={() => { void load(); }} />
       ) : rows === null ? (
@@ -236,7 +236,7 @@ export function SchedulesSection() {
             </p>
           )}
           <ListGroup label="Schedules">
-            {rows.map((schedule) => (
+            {rows.filter((r) => r.endedAt === null).map((schedule) => (
               <ListRow key={schedule.id} title={schedule.title} line={scheduleLine(schedule, now)}
                 trailing={schedule.endedAt === null ? (
                   <>
@@ -252,6 +252,16 @@ export function SchedulesSection() {
                 ) : undefined} />
             ))}
           </ListGroup>
+          {rows.some((r) => r.endedAt !== null) && (
+            <div className="mt-6">
+              <h3 className="text-sm mb-3 font-medium text-text-secondary">Ended</h3>
+              <ListGroup label="Ended schedules">
+                {rows.filter((r) => r.endedAt !== null).map((schedule) => (
+                  <ListRow key={schedule.id} title={schedule.title} line={scheduleLine(schedule, now)} />
+                ))}
+              </ListGroup>
+            </div>
+          )}
         </>
       )}
       <AddScheduleSheet open={adding} onClose={() => setAdding(false)} onAdd={add} />
