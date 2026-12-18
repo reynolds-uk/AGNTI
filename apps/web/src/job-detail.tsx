@@ -6,6 +6,7 @@ import { WrongButton } from "./feedback-button.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { Button, SectionHeader, StatusPill, cx, fieldBase } from "./ui.tsx";
 import { getJob } from "./work-api.ts";
+import { BudgetBar } from "./work.tsx";
 
 export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: {
   job: JobDetailInput | null;
@@ -71,7 +72,6 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
   if (!job) return null;
 
   const detail = jobDetail({ ...job, approvals }, now);
-  const percent = Math.round(detail.spentShare * 100);
   const ended = job.status === "passed" || job.status === "failed" || job.status === "stopped";
 
   const stop = async () => {
@@ -122,10 +122,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
           <ul className="flex flex-col gap-1 text-sm text-text-secondary">
             {detail.lines.map((line, i) => <li key={i}>{line}</li>)}
           </ul>
-          <div role="progressbar" aria-label="Share of budget spent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-            className="h-1 w-full overflow-hidden rounded-pill bg-surface-selected">
-            <div className="h-full rounded-pill bg-accent" style={{ width: `${percent}%` }} />
-          </div>
+          <BudgetBar spent={job.spentPence} budget={job.budgetPence} />
           {detail.approvalLines.length > 0 && (
             <div className="flex flex-col gap-2">
               <SectionHeader title="Approvals" count={detail.approvalLines.length} />
