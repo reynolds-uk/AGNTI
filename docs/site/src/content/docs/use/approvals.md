@@ -30,7 +30,7 @@ A job's budget is a whole number of pence from 0 to 5,000, so the most a job may
 
 ## Expiry
 
-A request waits for 24 hours from the moment the job starts. If it reaches that time without an answer, it has expired: it no longer appears as waiting, its job stops, and answering it records it as expired instead of approved or declined. The server checks for expired requests every minute, and once when it starts. **Nothing is spent** from an expired request.
+A request waits for 24 hours from the moment the job starts. If it reaches that time without an answer, it has expired: it no longer appears as waiting, its job stops with **Not approved in time**, and answering it records it as expired instead of approved or declined. The server checks for expired requests every minute, and once when it starts. **Nothing is spent** from an expired request.
 
 ## Your answer cannot be changed
 
@@ -42,7 +42,7 @@ The monthly limit is checked when a job starts. Starting a job adds up the budge
 
 The server setting for the monthly limit is **Planned**; until the server wiring adds it, the check is off.
 
-A month is keyed by year and month in UTC. The amount available is the ceiling minus what is reserved and what is spent, never below zero. A request can reserve only if it fits in what is left; otherwise the code reports how much short it is. When a hold is settled, the reserved amount is released and the actual spend is added, with a flag when the actual spend was more than the hold. Amounts are whole pence and cannot be negative.
+A month is keyed by year and month in UTC. The amount available is the ceiling minus what is reserved and what is spent, never below zero. A request can reserve only if it fits in what is left; otherwise the code reports how much short it is. When a hold is settled, the held amount is released from reserved and the actual spend is added, with a flag when the actual spend was more than the hold. The returned reserved and spend figures never go below zero. Amounts are whole pence and cannot be negative.
 
 ## Face ID for approvals
 
@@ -55,15 +55,19 @@ The server answers the Face ID routes behind sign-in and the same header and ori
 
 The server setting `AGNTI_RP_ID` names the relying party id for Face ID, usually the record's host name. When it is unset, the server uses the host name of the first origin in `AGNTI_ORIGINS`, or `localhost` when no origin is set. The origins allowed to use Face ID are the same as `AGNTI_ORIGINS`.
 
-On the Work screen, **Approve** asks for Face ID when a Face ID is set up on the phone. When no Face ID is set up, and when you choose **Refuse**, the answer uses your signed-in session. While Face ID is being asked, the approval card shows it is busy. Cancelling the Face ID prompt leaves the approval waiting. If Face ID or the answer fails, the error's words show in a toast.
+On the Work screen, **Approve** asks for Face ID when a Face ID is set up on the phone. When no Face ID is set up, and when you choose **Refuse**, the answer uses your signed-in session. While the answer is being asked or sent, the approval card's buttons show it is busy. Cancelling the Face ID prompt leaves the approval waiting. If Face ID or the answer fails, the error's words show in a toast.
 
 ## Where this is in the code
 
 - `apps/server/src/jobs/start.ts`
 - `apps/server/src/jobs/approvals.ts`
+- `apps/server/src/jobs/expire.ts`
 - `apps/server/src/jobs/money.ts`
 - `apps/server/src/http/passkey-routes.ts`
 - `apps/server/src/auth/passkey.ts`
 - `apps/server/src/auth/passkeys.ts`
 - `apps/server/src/auth/challenges.ts`
 - `packages/shared/src/approval.ts`
+- `apps/web/src/approve-flow.ts`
+
+<!-- checked against the code: 17th December -->
