@@ -57,3 +57,5 @@ What did we decide to do about the broken fence?
 ```
 
 Use your own questions and your own record. Keep the questions file, the data folder and the answers outside the repository, and delete them when you are done if they contain anything private.
+
+<!-- checked against the code: 17th December -->
