@@ -19,7 +19,7 @@ A session lasts 12 hours from sign-in. After that the server treats the device a
 
 ## Staying signed in after a restart
 
-Each sign-in is kept on disk in `sessions.json` in the data folder, so restarting the server does not sign every device out. Only a hash of each session token is stored, never the token itself, and the file is readable only by the service's user. The server loads the file when it starts and drops entries that have expired.
+Each sign-in is kept on disk in `sessions.json` in the data folder, so restarting the server does not sign every device out. Only a hash of each session token is stored, never the token itself, and the file is readable only by the service's user. The server loads the file when it starts and drops entries that have expired. The 20 most recent sign-ins are kept; older ones must sign in again.
 
 ## Tries per minute
 
@@ -42,3 +42,5 @@ To set up Face ID for approvals, open the account sheet on your phone with the a
 - `apps/web/src/App.tsx`
 - `apps/web/src/passkey-setup.tsx`
 - `apps/web/src/passkey-api.ts`
+
+<!-- checked against the code: 17th December -->

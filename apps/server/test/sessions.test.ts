@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { startServer } from "../src/index.ts";
-import { SessionFile } from "../src/http/sessions.ts";
+import { SessionFile, MAX_SESSIONS } from "../src/http/sessions.ts";
 
 function tmp() {
   const root = mkdtempSync(join(tmpdir(), "agnti-sessions-"));
@@ -99,5 +99,24 @@ test("a missing file loads as empty and save never throws", () => {
   assert.equal(new SessionFile(file, Date.now).load().size, 0);
   const bad = new SessionFile(join(t.root, "no-such-dir", "sessions.json"), Date.now);
   assert.doesNotThrow(() => bad.save(new Map([["a".repeat(64), Date.now() + 60_000]])));
+  t.done();
+});
+
+test("saving 25 good sessions keeps the 20 that expire last", () => {
+  const t = tmp();
+  const file = join(t.data, "sessions.json");
+  const now = 1_000_000;
+  const all = new Map<string, number>();
+  for (let i = 0; i < 25; i++) {
+    all.set(i.toString(16).padStart(64, "0"), now + (i + 1) * 60_000);
+  }
+  new SessionFile(file, () => now).save(all);
+  const loaded = new SessionFile(file, () => now).load();
+  assert.equal(MAX_SESSIONS, 20);
+  assert.equal(loaded.size, 20);
+  const expected = [...all.entries()]
+    .filter(([, expiry]) => expiry > now + 5 * 60_000)
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  assert.deepEqual([...loaded.entries()].sort((a, b) => a[0].localeCompare(b[0])), expected);
   t.done();
 });

@@ -6,6 +6,8 @@ import { dirname, join, basename } from "node:path";
 
 const HEX_KEY = /^[0-9a-f]{64}$/;
 
+export const MAX_SESSIONS = 20;
+
 export class SessionFile {
   path: string;
   now: () => number;
@@ -42,12 +44,15 @@ export class SessionFile {
 
   save(sessions: Map<string, number>): void {
     const now = this.now();
-    const entries: Record<string, number> = {};
+    const valid: Array<[string, number]> = [];
     for (const [key, expiry] of sessions) {
       if (!HEX_KEY.test(key)) continue;
       if (typeof expiry !== "number" || !Number.isFinite(expiry) || expiry <= now) continue;
-      entries[key] = expiry;
+      valid.push([key, expiry]);
     }
+    valid.sort((a, b) => b[1] - a[1]);
+    const entries: Record<string, number> = {};
+    for (const [key, expiry] of valid.slice(0, MAX_SESSIONS)) entries[key] = expiry;
     const temp = join(dirname(this.path), `.${basename(this.path)}.${randomBytes(8).toString("hex")}.tmp`);
     try {
       writeFileSync(temp, JSON.stringify(entries) + "\n", { mode: 0o600 });
