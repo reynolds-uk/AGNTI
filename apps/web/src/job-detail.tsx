@@ -4,7 +4,7 @@ import type { JobApproval, JobDetailInput } from "./job-detail-model.ts";
 import { JobSteps } from "./job-steps.tsx";
 import { WrongButton } from "./feedback-button.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
-import { Button, SectionHeader, StatusPill, cx, fieldBase } from "./ui.tsx";
+import { Button, ErrorState, SectionHeader, SkeletonRows, StatusPill, cx, fieldBase, useShowSkeleton } from "./ui.tsx";
 import { getJob } from "./work-api.ts";
 import { BudgetBar } from "./work.tsx";
 
@@ -26,6 +26,9 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
   const [sent, setSent] = useState(false);
   const [approvals, setApprovals] = useState<JobApproval[]>([]);
   const [steps, setSteps] = useState<{ at: string; line: string }[]>([]);
+  const [extra, setExtra] = useState<"loading" | "ready" | "error">("loading");
+  const [tries, setTries] = useState(0);
+  const extraSkeleton = useShowSkeleton(extra === "loading");
   const redirectId = useId();
   const jobId = job ? (job as JobDetailInput & { id?: string }).id ?? null : null;
 
@@ -34,17 +37,21 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
     let cancelled = false;
     setApprovals([]);
     setSteps([]);
+    setExtra("loading");
     getJob(jobId)
       .then((result) => {
         if (cancelled) return;
         setApprovals(result.approvals as unknown as JobApproval[]);
         setSteps(result.steps ?? []);
+        setExtra("ready");
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setExtra("error");
+      });
     return () => {
       cancelled = true;
     };
-  }, [open, jobId]);
+  }, [open, jobId, tries]);
 
   useEffect(() => {
     if (!open) {
@@ -131,7 +138,12 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
               </ul>
             </div>
           )}
-          <JobSteps steps={steps} now={now} />
+          {extra === "loading" && extraSkeleton && <SkeletonRows rows={2} label="Loading steps" />}
+          {extra === "error" && (
+            <ErrorState title="Couldn't load the steps" reason="The job's steps and approvals did not load."
+              onRetry={() => setTries((n) => n + 1)} />
+          )}
+          {extra === "ready" && <JobSteps steps={steps} now={now} />}
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           {ended && <WrongButton kind="job" about={job.title} />}
         </div>
