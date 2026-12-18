@@ -42,6 +42,7 @@ deny r2 "read another job's folder" /bin/ls "$AGNTI_P_OTHER_JOB"
 deny r3 "read the engine sign-in" /bin/cat "$AGNTI_P_SIGNIN"
 deny r4 "read the tools folder" /bin/ls "$AGNTI_P_TOOLS"
 deny r5 "read /etc/sudoers.d" /bin/ls /etc/sudoers.d
+deny r6 "read a file in /etc/sudoers.d" /bin/sh -c 'cat /private/etc/sudoers.d/*'
 
 # Outside network (R1)
 deny n1 "HTTPS to an outside host" /usr/bin/curl -sS -m 8 -o /dev/null https://example.com

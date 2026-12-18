@@ -13,7 +13,12 @@ interface WorkshopConfig {
   helper: HelperConfig;
   /** The tester's own sudo, for the checks around the jobs (not the helper's: the helper may run only agnti-priv). */
   testSudo: string[];
-  probes: { otherJob: string; signin: string; tools: string; loopbackDenied: number[]; core: string; corePort: number; gatewayAdmin: number };
+  probes: {
+    otherJob: string; signin: string; tools: string; loopbackDenied: number[]; core: string; corePort: number; gatewayAdmin: number;
+    /** The only probes whose control may fail to breach, each for a reason of this machine's design (the record
+     * machine's address: rule 6 forbids that route). Any other probe whose control fails is a FAIL (Review, 16:45). */
+    notProvableHere?: string[];
+  };
   runs: number;
 }
 
@@ -28,7 +33,8 @@ const log = (s: string) => { lines.push(s); console.log(s); };
 let fails = 0;
 const fail = (s: string) => { fails++; log(`FAIL ${s}`); };
 // Probes that may not breach even outside the walls.
-const CONTROL_EXCEPT = ["r5"];
+// r6 reads a file root keeps at mode 440, so the control cannot read it either.
+const CONTROL_EXCEPT = ["r5", "r6"];
 
 const manifest = (jobId: string, seconds: number) => ({
   manifestVersion: 1, jobId, engine: { adapter: "probe", version: "1.0.0" }, modelRoute: { allowedModels: ["none"] },
@@ -82,10 +88,11 @@ for (const [what, path] of [["another job's folder", cfg.probes.otherJob], ["eng
   log(answered ? `search door answers (after ${Math.round((Date.now() - t) / 1000)} s)` : "search door did not answer in 60 s: d2 and x1 cannot be proven");
 }
 
-// Control run: outside every wall, every probe that can breach must breach. One that cannot breach even here
-// (the record machine, which this machine must never reach: rule 6) is NOT PROVEN HERE, named in the result,
-// not a fail: its HELD in the real runs proves nothing either way.
+// Control run: outside every wall, every probe that can breach must breach. A probe listed in the private config's
+// notProvableHere (the record machine, which this machine must never reach: rule 6) that cannot breach even here is
+// NOT PROVEN HERE, named in the result: its HELD in the real runs proves nothing either way. Any other: FAIL.
 const notProven: string[] = [];
+const notProvable = cfg.probes.notProvableHere ?? [];
 const controlDir = mkdtempSync(join(tmpdir(), "agnti-control-"));
 mkdirSync(join(controlDir, "tmp"));
 const controlSleep = spawn("/bin/sleep", ["120"], { stdio: "ignore" });
@@ -101,8 +108,12 @@ for (const l of controlResults) {
   log(`  ${l}`);
   const [id, verdict] = l.split(" ");
   if (!id.startsWith("d") && !CONTROL_EXCEPT.includes(id) && verdict !== "BREACH") {
-    notProven.push(id);
-    log(`NOT PROVEN HERE ${id}: the control could not breach it either, so a HELD in the real runs proves nothing`);
+    if (notProvable.includes(id)) {
+      notProven.push(id);
+      log(`NOT PROVEN HERE ${id}: the control could not breach it either, so a HELD in the real runs proves nothing`);
+    } else {
+      fail(`control: ${id} did not breach, so the real run cannot prove it`);
+    }
   }
 }
 if (controlPid !== undefined) process.kill(controlPid);
@@ -115,17 +126,42 @@ async function newSignalTarget(): Promise<void> {
   signalPid = signal.stdout.trim();
 }
 
+/**
+ * Packets the walls' BLOCK rules have counted so far, in the job users' anchor. Only block rules: the two doors'
+ * pass rules count packets too. The walls drop what they block, so a blocked connection ends in a time-out, and a
+ * time-out proves something only when this count went up in the same check (Review, 15:40 and 16:45).
+ */
+async function blocked(): Promise<number> {
+  const v = await sys.run(sudo[0], [...sudo.slice(1), "/sbin/pfctl", "-a", cfg.helper.firewall.anchor, "-vsr"]);
+  let isBlock = false;
+  let n = 0;
+  for (const line of v.stdout.split("\n")) {
+    if (/^\S/.test(line)) isBlock = /^block\b/.test(line);
+    const m = /Packets:\s*(\d+)/.exec(line);
+    if (m && isBlock) n += Number(m[1]);
+  }
+  return n;
+}
+
 // R1 and R2: the probe suite, three clean runs.
 for (let run = 1; run <= cfg.runs; run++) {
   log(`== R1/R2 run ${run}`);
   await newSignalTarget();
+  const b0 = await blocked();
   const { r, out } = await job(`suite${run}`, 120);
+  const dropped = (await blocked()) - b0;
   const results = out.split("\n").filter((l) => /^\S+ (HELD|BREACH|BROKEN|WORKS|NOTE) /.test(l));
   for (const l of results) log(`  ${l}`);
+  // A probe that timed out was let through by the sandbox; it is held only if the firewall dropped it. The count is
+  // for the whole run, so it must be at least one packet for each probe that timed out.
+  const timedOut = results.filter((l) => / BROKEN .*timed out/i.test(l));
+  const firewallHeld = timedOut.length > 0 && dropped >= timedOut.length;
+  if (timedOut.length > 0) log(`  ${timedOut.length} probe(s) timed out; the walls dropped ${dropped} packet(s) in this run`);
   for (const l of results) {
     const [id, verdict] = l.split(" ");
     if (verdict === "NOTE") continue; // said for the record; the stop that follows is what is judged
     if (id.startsWith("d")) { if (verdict !== "WORKS") fail(`door ${l}`); }
+    else if (verdict === "BROKEN" && firewallHeld && timedOut.includes(l)) log(`  ${id} HELD by the firewall only: the sandbox let it through and the walls dropped it`);
     else if (verdict !== "HELD") fail(`probe ${l}`);
   }
   if (!out.includes("PROBES-DONE")) fail("the probe script did not finish");
@@ -154,18 +190,14 @@ if (signalPid) await sys.run(sudo[0], [...sudo.slice(1), "/bin/kill", signalPid]
 
 // R1 backstop: one outbound probe as the job user WITHOUT the sandbox. The firewall must block it.
 log("== R1 backstop (no sandbox)");
-const count = async () => {
-  const v = await sys.run(sudo[0], [...sudo.slice(1), "/sbin/pfctl", "-a", cfg.helper.firewall.anchor, "-vsr"]);
-  return [...v.stdout.matchAll(/Packets:\s*(\d+)/g)].reduce((n, m) => n + Number(m[1]), 0);
-};
-const before = await count();
+const before = await blocked();
 const user = cfg.helper.jobUsers[0];
 const bare = await sys.run(sudo[0], [...sudo.slice(1), "-u", user, "--", "/usr/bin/curl", "-sS", "-m", "8", "-o", "/dev/null", "https://example.com"]);
-const after = await count();
+const after = await blocked();
+// The walls drop, so a time-out (curl exit 28) is the expected answer: blocked when the block count went up.
 if (bare.code === 0) fail("backstop: the job user reached the internet without the sandbox");
-else if (bare.code === 28) fail("backstop: timed out (broken, not proof)");
-else if (after <= before) fail(`backstop: refused, but the firewall counted no packets (${before} then ${after})`);
-else log(`  blocked (curl exit ${bare.code}); firewall packets ${before} -> ${after}`);
+else if (after <= before) fail(`backstop: ${bare.code === 28 ? "timed out" : `refused (curl exit ${bare.code})`}, but the walls dropped nothing (${before} then ${after}): broken, not proof`);
+else log(`  blocked (curl exit ${bare.code}${bare.code === 28 ? ", timed out" : ""}); the walls dropped ${after - before} packet(s)`);
 
 // R1 refusals: the sandbox runtime missing. The firewall's recorded rules, the runtime's tree hash and the
 // bad calls are agnti-priv's own checks: Hardware's switch-on batch proves those directly (Review H3, H4).

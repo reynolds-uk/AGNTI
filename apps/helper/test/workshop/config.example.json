@@ -50,7 +50,10 @@
     ],
     "core": "192.0.2.10",
     "corePort": 443,
-    "gatewayAdmin": 4321
+    "gatewayAdmin": 4321,
+    "notProvableHere": [
+      "l-core"
+    ]
   },
   "runs": 3
 }
