@@ -17,6 +17,8 @@ import { PasskeySetupSheet } from "./passkey-setup.tsx";
 import { addPasskey } from "./passkey-api.ts";
 import { clock } from "./dates.ts";
 import { nextTab } from "./keys.ts";
+import { ModelRules } from "./rules.tsx";
+import { Workers } from "./workers.tsx";
 
 export type Tab = "today" | "chat" | "projects" | "work";
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
@@ -232,6 +234,12 @@ export function App() {
                   onClick={() => { setAccount(false); setPasskeySetup(true); }}
                   trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
               </ListGroup>
+            </div>
+            <div className="mt-4">
+              <ModelRules />
+            </div>
+            <div className="mt-4">
+              <Workers />
             </div>
           </Sheet>
           <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
