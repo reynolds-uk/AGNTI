@@ -1,0 +1,140 @@
+// Research from files the owner supplied: stage 0's check 2, run through AGNTI (order R1).
+// The files go into the prompt, so the engine needs no tool, no web and nothing outside its sandbox.
+// Plain software then checks the answer: the shape, and that every quote is really in the file it names.
+import { validate } from "../../shared/src/schema.ts";
+import type { Schema } from "../../shared/src/schema.ts";
+import { resultSchema } from "../../shared/src/research.ts";
+import type { ResearchResult } from "../../shared/src/research.ts";
+import { checkSources } from "../../shared/src/research-check.ts";
+
+export interface InputFile {
+  name: string;
+  text: string;
+}
+
+export const MAX_FILES = 10;
+export const MAX_FILE_CHARS = 20_000;
+export const MAX_TOTAL_CHARS = 40_000;
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+
+export type FilesCheck = { ok: true; files: InputFile[] } | { ok: false; problem: string };
+
+/** 1 to 10 files, each { name, text }: a plain name, text with no control characters but newline and tab, size limits. */
+export function checkInputFiles(value: unknown): FilesCheck {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_FILES) {
+    return { ok: false, problem: `send 1 to ${MAX_FILES} files` };
+  }
+  const files: InputFile[] = [];
+  const names = new Set<string>();
+  let total = 0;
+  for (const item of value) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return { ok: false, problem: "each file must be an object" };
+    const keys = Object.keys(item);
+    if (keys.length !== 2 || !keys.includes("name") || !keys.includes("text")) {
+      return { ok: false, problem: "each file has exactly a name and a text" };
+    }
+    const { name, text } = item as { name: unknown; text: unknown };
+    if (typeof name !== "string" || !NAME.test(name)) {
+      return { ok: false, problem: "a file name must be 1 to 64 letters, digits, dots, dashes or underscores" };
+    }
+    if (names.has(name)) return { ok: false, problem: `a file name is used twice: ${name}` };
+    names.add(name);
+    if (typeof text !== "string" || text.length === 0 || text.length > MAX_FILE_CHARS) {
+      return { ok: false, problem: `${name}: text must be 1 to ${MAX_FILE_CHARS} characters` };
+    }
+    if (CONTROL.test(text)) return { ok: false, problem: `${name}: control characters other than newline and tab` };
+    total += text.length;
+    files.push({ name, text });
+  }
+  if (total > MAX_TOTAL_CHARS) return { ok: false, problem: `the files together must be at most ${MAX_TOTAL_CHARS} characters` };
+  return { ok: true, files };
+}
+
+function firstLine(text: string): string {
+  return (text.split(/\r?\n/)[0] ?? "").trim().slice(0, 500);
+}
+
+/** The prompt: the question, the rules, the answer's exact shape, then each file in full. */
+export function filesResearchPrompt(question: string, files: InputFile[], retrievedAt: string): string {
+  const parts = [
+    "# Research from the files below",
+    `Question: ${firstLine(question)}`,
+    "Use only the files below. Do not use any tool, the web or anything you remember from elsewhere.",
+    "Every claim must name the files it rests on, by number. For each file you use, copy one short exact quote from it (under 300 characters, word for word).",
+    "Answer with JSON only, and nothing before or after it, in exactly this shape:",
+    JSON.stringify({
+      resultVersion: 1,
+      answer: "a short answer in plain words",
+      claims: [{ text: "one claim", sources: [1] }],
+      sources: [{ n: 1, url: `file:${files[0]?.name ?? "a.md"}`, title: files[0]?.name ?? "a.md", retrievedAt, quote: "an exact quote" }],
+    }),
+    `Each source's url is "file:" followed by the file's name exactly; its title is the file's name; its retrievedAt is ${retrievedAt}.`,
+  ];
+  for (const f of files) parts.push(`## File: ${f.name}\n<<<\n${f.text}\n>>>`);
+  return parts.join("\n\n");
+}
+
+/** The research result's own schema, with each source a supplied file instead of a web page, and at least one source. */
+const filesResultSchema: Schema = (() => {
+  const s = structuredClone(resultSchema) as Record<string, any>;
+  s.properties.sources.minItems = 1;
+  s.properties.sources.items.properties.url = { type: "string", pattern: "^file:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" };
+  return s;
+})();
+
+/** Pulls the JSON out of the engine's answer: drops a model's thinking and a code fence, then takes the outermost braces. */
+export function answerJson(text: string): string | null {
+  let t = text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  const fence = /^```(?:json)?\s*\n([\s\S]*?)\n```\s*$/.exec(t);
+  if (fence) t = fence[1].trim();
+  const start = t.indexOf("{");
+  const end = t.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  return t.slice(start, end + 1);
+}
+
+export interface FilesVerdict {
+  verdict: "passed" | "failed" | "needs-you";
+  reasons: string[];
+  result: ResearchResult | null;
+}
+
+/** The judge for a files research job. Plain software only. */
+export function judgeFilesAnswer(text: string, files: InputFile[]): FilesVerdict {
+  const json = answerJson(text);
+  if (json === null) return { verdict: "failed", reasons: ["the answer holds no JSON"], result: null };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch (e) {
+    return { verdict: "failed", reasons: [`the answer is not valid JSON: ${(e as Error).message}`], result: null };
+  }
+  const problems = validate(filesResultSchema, parsed);
+  if (problems.length > 0) {
+    return { verdict: "failed", reasons: problems.slice(0, 10).map((p) => `${p.path}: ${p.message}`), result: null };
+  }
+  const result = parsed as ResearchResult;
+  const reasons: string[] = [];
+  if (result.answer.trim().length === 0) reasons.push("the answer is empty");
+  const pages: Record<string, string> = {};
+  for (const f of files) pages[`file:${f.name}`] = f.text;
+  for (const s of result.sources) {
+    if (!Object.hasOwn(pages, s.url)) reasons.push(`source ${s.n} names a file that was not supplied: ${s.url.slice(5)}`);
+  }
+  const findings = checkSources(result, pages).filter((f) => !f.what.includes("has no fetched page"));
+  for (const f of findings) if (f.level === "fail") reasons.push(f.what);
+  if (reasons.length > 0) return { verdict: "failed", reasons, result };
+  const warns = findings.filter((f) => f.level === "warn").map((f) => f.what);
+  if (warns.length > 0) return { verdict: "needs-you", reasons: warns, result };
+  return { verdict: "passed", reasons: [], result };
+}
+
+/** The result as the owner reads it: the answer, each claim with its numbers, each source with its quote. */
+export function filesAnswerText(result: ResearchResult): string {
+  const lines = [result.answer.trim(), ""];
+  for (const c of result.claims) lines.push(`- ${c.text.trim()} [${c.sources.join(", ")}]`);
+  lines.push("", "Sources:");
+  for (const s of result.sources) lines.push(`${s.n}. ${s.url.slice(5)}: "${s.quote.trim()}"`);
+  return lines.join("\n");
+}

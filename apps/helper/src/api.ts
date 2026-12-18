@@ -3,24 +3,38 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { checkManifest } from "../../../packages/shared/src/manifest.ts";
 import type { Manifest } from "../../../packages/shared/src/manifest.ts";
+import { checkInputFiles } from "../../../packages/engines/src/files-research.ts";
+import type { InputFile } from "../../../packages/engines/src/files-research.ts";
 
 export interface JobRunner {
   start(
     manifest: Manifest,
     prompt: string,
     onStep: (line: string) => void,
-  ): Promise<{ verdict: "passed" | "failed"; reasons: string[]; output: string; pence: number }>;
+    /** Files the owner supplied for the job (order R1); checked here, again by the runner. */
+    files?: InputFile[],
+  ): Promise<{ verdict: "passed" | "failed"; reasons: string[]; output: string; pence: number; usage?: Usage }>;
   stop(jobId: string): Promise<void>;
   redirect?(jobId: string, text: string): Promise<void>;
+  /** The Record side asked after a running job: its lease is renewed (order R1, Review's J7). */
+  renew?(jobId: string): void;
 }
 
 type JobState = "running" | "passed" | "failed" | "stopped";
+
+/** What the job's gateway key was used for, read back when the job ended. */
+interface Usage {
+  requests: number;
+  overshoots: number;
+  known: boolean;
+}
 
 interface JobResult {
   verdict: "passed" | "failed";
   reasons: string[];
   output: string;
   pence: number;
+  usage?: Usage;
 }
 
 interface Job {
@@ -110,7 +124,7 @@ export function startHelperApi(o: {
         send(res, 400, { error: "invalid json" }, log);
         return;
       }
-      const input = (body ?? {}) as { manifest?: unknown; prompt?: unknown };
+      const input = (body ?? {}) as { manifest?: unknown; prompt?: unknown; files?: unknown };
       const checked = checkManifest(input.manifest);
       if (!checked.ok) {
         send(res, 400, { error: "bad manifest", problems: checked.problems }, log);
@@ -119,6 +133,15 @@ export function startHelperApi(o: {
       if (typeof input.prompt !== "string" || input.prompt.length < 1 || input.prompt.length > MAX_PROMPT) {
         send(res, 400, { error: "prompt must be 1 to 50000 characters" }, log);
         return;
+      }
+      let files: InputFile[] | undefined;
+      if (input.files !== undefined) {
+        const f = checkInputFiles(input.files);
+        if (!f.ok) {
+          send(res, 400, { error: `files: ${f.problem}` }, log);
+          return;
+        }
+        files = f.files;
       }
       const manifest = checked.manifest;
       if (jobs.has(manifest.jobId)) {
@@ -137,10 +160,21 @@ export function startHelperApi(o: {
       send(res, 202, { jobId: job.jobId }, log);
 
       void o.runner
-        .start(manifest, input.prompt, (line) => {
-          job.lastStep = line;
-        })
+        .start(
+          manifest,
+          input.prompt,
+          (line) => {
+            job.lastStep = line;
+          },
+          files,
+        )
         .then((result) => {
+          // Stopped by the owner: the stop's result stands, but what the job's key spent is the runner's to say.
+          if (job.state === "stopped" && job.result) {
+            job.result.pence = result.pence;
+            if (result.usage) job.result.usage = result.usage;
+            return;
+          }
           if (job.state !== "running") return;
           job.result = { ...result, output: result.output.slice(0, MAX_OUTPUT) };
           job.state = result.verdict === "passed" ? "passed" : "failed";
@@ -180,6 +214,7 @@ export function startHelperApi(o: {
           reasons: job.result.reasons,
           output: job.result.output.slice(0, MAX_OUTPUT),
           pence: job.result.pence,
+          ...(job.result.usage ? { usage: job.result.usage } : {}),
         },
         log,
       );
@@ -208,6 +243,7 @@ export function startHelperApi(o: {
           reasons: ["stopped"],
           output: job.result?.output ?? "",
           pence: job.result?.pence ?? 0,
+          ...(job.result?.usage ? { usage: job.result.usage } : {}),
         };
       }
       send(res, 202, { jobId: job.jobId, state: job.state }, log);
@@ -279,6 +315,7 @@ export function startHelperApi(o: {
         send(res, 404, { error: "unknown job" }, log);
         return;
       }
+      if (job.state === "running") o.runner.renew?.(job.jobId);
       send(
         res,
         200,

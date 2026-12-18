@@ -1,0 +1,316 @@
+// The real runner (order R1): a research job from supplied files, end to end on the workshop machine.
+//   1. Refuse anything this runner does not do, before anything is made, minted or started; the engine program
+//      must be root-owned and match its recorded sha256 (Review's J2).
+//   2. The checks every job gets (sandbox runtime, firewall, a free job user that is not an administrator).
+//   3. A gateway key for this job alone: its budget, its one model, its expiry, a token limit per reply.
+//   4. agnti-priv prepares the job (folders, the sandbox settings it checks itself, the key in a root-only file).
+//   5. agnti-priv runs the engine over ACP inside the sandbox as the job user; ACP flows over its input and output.
+//   6. Steps are streamed back; the engine's messages are untrusted and limited, and every permission it asks for
+//      is denied unless the manifest grants it (J4); the Record side must keep renewing the lease (J7); the owner can stop it.
+//   7. Always, whatever happened: the key is closed, then agnti-priv's verified stop.
+//   8. Plain software judges the answer; the result and what the key spent go back.
+// Everything done as root still goes through agnti-priv (Review M1).
+import type { ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
+import { lstatSync } from "node:fs";
+import { buildSettings, maskCredentials } from "../../../packages/isolation/src/index.ts";
+import type { Manifest } from "../../../packages/shared/src/manifest.ts";
+import { AcpSession } from "../../../packages/engines/src/acp/client.ts";
+import type { RunOutcome } from "../../../packages/engines/src/acp/client.ts";
+import { acpLaunchArgv } from "../../../packages/engines/src/launch.ts";
+import { checkInputFiles, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../../../packages/engines/src/files-research.ts";
+import type { HelperConfig } from "./config.ts";
+import { checkConfig } from "./config.ts";
+import type { EngineConfig } from "./engine-config.ts";
+import { checkEngineConfig } from "./engine-config.ts";
+import type { GatewayKeysLike, KeyView } from "./gateway-keys.ts";
+import { Refusal, checkFirewall, checkJobUser, checkSandboxRuntime, priv, refusalOf } from "./preflight.ts";
+import type { UserPool } from "./pool.ts";
+import type { System } from "./system.ts";
+import { verifiedStop } from "./stop.ts";
+import type { StopReport } from "./stop.ts";
+
+export interface RunnerResult {
+  verdict: "passed" | "failed";
+  reasons: string[];
+  output: string;
+  /** What the job's key spent, read back from the gateway. Unknown counts as the whole budget. */
+  pence: number;
+  usage: { requests: number; overshoots: number; known: boolean };
+}
+
+export interface EngineRunnerDeps {
+  config: HelperConfig;
+  engine: EngineConfig;
+  sys: System;
+  pool: UserPool;
+  keys: GatewayKeysLike;
+  /** Starts agnti-priv's run (through sudo) with its input and output piped: they carry ACP. */
+  startEngine(cmd: string, args: string[]): ChildProcess;
+  /** How long to wait for the engine to end on its own after its input is closed. Default 10 s. */
+  graceMs?: number;
+  /** For tests: the clock the lease renewal is measured on, and how often it is checked. Defaults: Date.now, 1 s. */
+  clock?: () => number;
+  watchdogMs?: number;
+  /** Owner and mode of a file, without following a link; null if missing. Default: lstat. */
+  fileInfo?: (path: string) => { uid: number; mode: number; isFile: boolean } | null;
+}
+
+function realFileInfo(path: string): { uid: number; mode: number; isFile: boolean } | null {
+  try {
+    const s = lstatSync(path);
+    return { uid: s.uid, mode: s.mode, isFile: s.isFile() };
+  } catch {
+    return null;
+  }
+}
+
+/** The engine's messages are untrusted input (J4): these are their limits. */
+const SESSION_LIMITS = { maxLineBytes: 256 * 1024, maxPerSecond: 200, maxMessages: 20_000, maxAnswerChars: 200_000, strict: true };
+
+/** The gateway's own rule for a job id: 8 to 64 characters. */
+const JOB_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;
+const MAX_ERR = 100_000;
+const MAX_OUTPUT = 200_000;
+const NO_AUTHORITY = { read: [] as string[], write: [] as string[], tools: [] as { name: string; readOnly: boolean }[] };
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function closedWithin(child: ChildProcess, closed: () => boolean, ms: number): Promise<void> {
+  if (closed()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    child.once("close", () => { clearTimeout(t); resolve(); });
+  });
+}
+
+export function engineRunner(d: EngineRunnerDeps) {
+  const bad = [...checkConfig(d.config), ...checkEngineConfig(d.engine, d.config)];
+  if (bad.length > 0) throw new Refusal("bad-config", bad.join("; "));
+  const c = d.config;
+  const sys = d.sys;
+  const grace = d.graceMs ?? 10_000;
+  const fileInfo = d.fileInfo ?? realFileInfo;
+  const clock = d.clock ?? Date.now;
+  const running = new Map<string, { cancel(): void; renew(): void; done: Promise<void> }>();
+
+  async function start(manifest: Manifest, question: string, onStep: (line: string) => void, files?: unknown): Promise<RunnerResult> {
+    // 1. Refusals before anything is made, minted or started.
+    const f = checkInputFiles(files);
+    if (!f.ok) throw new Refusal("bad-manifest", `this runner does research from supplied files only: ${f.problem}`);
+    const jobId = manifest.jobId;
+    if (!JOB_ID.test(jobId)) throw new Refusal("bad-manifest", "jobId: 8 to 64 lower-case letters, digits and dashes");
+    if (running.has(jobId)) throw new Refusal("bad-manifest", "this job is already running");
+    if (manifest.engine.adapter !== d.engine.engine.adapter || manifest.engine.version !== d.engine.engine.version) {
+      throw new Refusal("bad-manifest", `this workshop runs ${d.engine.engine.adapter} ${d.engine.engine.version} only`);
+    }
+    if (manifest.environment.network !== "gateway") throw new Refusal("bad-manifest", "this runner opens the gateway door and nothing else");
+    if (manifest.budget.currency !== "GBP") throw new Refusal("bad-manifest", "budgets are in pence (GBP)");
+    const model = manifest.modelRoute.allowedModels.find((m) => d.engine.models.includes(m));
+    if (model === undefined) throw new Refusal("bad-manifest", "none of the job's models is offered on this workshop");
+    const leaseS = manifest.environment.timeLimitSeconds;
+    const perReply = d.engine.maxTokensPerRequest;
+    // J2: the pinned engine, root-owned and unchanged, checked before every job.
+    const bin = fileInfo(d.engine.engine.bin);
+    if (!bin || !bin.isFile || bin.uid !== 0 || (bin.mode & 0o022) !== 0) {
+      throw new Refusal("bad-config", "the engine program must be a root-owned file that no one else can write");
+    }
+    if (sys.sha256(d.engine.engine.bin) !== d.engine.engine.sha256) {
+      throw new Refusal("bad-config", "the engine program does not match its recorded sha256");
+    }
+
+    // 2. The checks every job gets (R1.2, R1.4). Any failure refuses the job.
+    checkSandboxRuntime(c, sys);
+    await checkFirewall(c, sys);
+    const user = d.pool.lease(jobId);
+    if (!user) throw new Refusal("no-free-job-user", "every job user is busy or held");
+    let uid: number;
+    try { uid = await checkJobUser(c, sys, user); } catch (e) { d.pool.release(user, true); throw e; }
+
+    const jobDir = `${c.workRoot}/${jobId}`;
+    const steps: string[] = [];
+    const step = (line: string) => { steps.push(line); try { onStep(line); } catch { /* the caller's problem */ } };
+    const reasons: string[] = [];
+    let answer = "";
+    let key: { id: string; token: string } | null = null;
+    let view: KeyView | null = null;
+    let prepared = false;
+    let child: ChildProcess | null = null;
+    let childClosed = false;
+    let session: AcpSession | null = null;
+    let stderr = "";
+    let stopRequested = false;
+    let wake: (why: "stopped" | "lapsed") => void = () => {};
+    const ownerStop = new Promise<"stopped" | "lapsed">((r) => { wake = r; });
+    // J7: the Record side renews the lease each time it asks after the job; with none for renewWithinSeconds, it ends.
+    let renewedAt = clock();
+    let lapsed = false;
+    const watchdog = setInterval(() => {
+      if (clock() - renewedAt > d.engine.renewWithinSeconds * 1000) {
+        lapsed = true;
+        stopRequested = true;
+        session?.cancel();
+        wake("lapsed");
+      }
+    }, d.watchdogMs ?? 1000);
+    let finished: () => void = () => {};
+    const done = new Promise<void>((r) => { finished = r; });
+    running.set(jobId, {
+      cancel: () => { stopRequested = true; session?.cancel(); wake("stopped"); },
+      renew: () => { renewedAt = clock(); },
+      done,
+    });
+    const stoppedWhy = () => (lapsed ? "the Record side stopped renewing the lease" : "stopped");
+    // J10: the checks' inputs, frozen before the job starts; the judge uses this copy, never anything the job made.
+    const frozen = f.files.map((x) => `${x.name} sha256 ${createHash("sha256").update(x.text).digest("hex")}`);
+
+    let stop: StopReport;
+    try {
+      // 3. A key for this job alone.
+      key = await d.keys.mint({
+        jobId,
+        budget: manifest.budget.limitMinor,
+        models: [model],
+        expiresAt: new Date(Date.now() + (leaseS + 120) * 1000).toISOString(),
+        maxTokensPerRequest: perReply,
+      });
+      step("a gateway key with this job's budget");
+
+      // 4. agnti-priv prepares the job; the key goes on its input, never on a command line (M2).
+      const settings = buildSettings("gateway", c.doors, {
+        jobDir,
+        readOnly: [...d.engine.engine.readOnly, c.sandboxRuntime.dir, c.node.replace(/\/bin\/node$/, "")],
+        deny: c.deny,
+      });
+      const prep = await sys.run(...priv(c, "prepare", [user, jobId]), {
+        timeoutMs: 30_000,
+        input: JSON.stringify({ settings, env: { AGNTI_GATEWAY_KEY: key.token } }),
+      });
+      prepared = prep.code === 0;
+      if (!prepared) {
+        const why = refusalOf(prep.stderr);
+        throw new Refusal("privileged-refused", `agnti-priv prepare: ${why ? `${why.code}: ${why.words}` : prep.stderr.trim() || "no answer"}`);
+      }
+      step("the sandbox is ready");
+      if (stopRequested) throw new Error(stoppedWhy());
+
+      // 5. The engine over ACP, inside the sandbox, as the job user.
+      const argv = acpLaunchArgv(d.engine.engine.adapter, { bin: d.engine.engine.bin, gatewayPort: c.doors.gatewayPort, model, maxTokens: perReply });
+      const [cmd, args] = priv(c, "run", [user, jobId, String(leaseS), "--", ...argv]);
+      const started = d.startEngine(cmd, [...args]);
+      child = started;
+      started.on("error", () => { /* reported when the session fails */ });
+      started.once("close", () => { childClosed = true; });
+      started.stderr?.on("data", (b: Buffer) => { if (stderr.length < MAX_ERR) stderr += b.toString("utf8"); });
+      const s = new AcpSession(started, NO_AUTHORITY, {
+        ...SESSION_LIMITS,
+        timeoutMs: leaseS * 1000 + 30_000,
+        onDenied: (title, kind) => step(`refused a tool (${kind ?? "unknown"}): ${title}`),
+      });
+      session = s;
+
+      // 6. Steps back as they come; the lease; the owner's stop.
+      const work = (async (): Promise<RunOutcome> => {
+        await s.start(`${jobDir}/work`);
+        step("the engine started");
+        let writing = false;
+        return s.prompt(filesResearchPrompt(question, f.files, new Date().toISOString()), {
+          onStep: (line) => step(line),
+          onText: () => { if (!writing) { writing = true; step("writing the answer"); } },
+        });
+      })();
+      let leaseTimer: ReturnType<typeof setTimeout> | undefined;
+      const lease = new Promise<"lease">((r) => { leaseTimer = setTimeout(() => r("lease"), leaseS * 1000); });
+      const first = await Promise.race([
+        work.then((o) => ({ kind: "done" as const, o }), (e: unknown) => ({ kind: "error" as const, e })),
+        lease,
+        ownerStop,
+      ]);
+      clearTimeout(leaseTimer);
+      if (first === "lease") {
+        s.cancel();
+        reasons.push("the job ran past its time limit");
+      } else if (first === "stopped" || first === "lapsed") {
+        reasons.push(stoppedWhy());
+      } else if (first.kind === "error") {
+        reasons.push(stopRequested ? stoppedWhy() : `the engine failed: ${message(first.e)}`);
+      } else {
+        answer = first.o.text;
+        if (first.o.stopReason !== "end_turn") reasons.push(`the engine ended early: ${first.o.stopReason}`);
+      }
+    } catch (e) {
+      reasons.push(stopRequested ? stoppedWhy() : message(e));
+    } finally {
+      clearInterval(watchdog);
+      // 7. Always: the engine's input closed, the key closed (no more spending), a short wait, then the verified stop.
+      session?.close();
+      if (key) {
+        try { view = await d.keys.close(key.id); } catch (e) { reasons.push(message(e)); }
+      }
+      if (child) await closedWithin(child, () => childClosed, grace);
+      stop = await verifiedStop(c, sys, user, uid, jobDir);
+      // As in runJob: agnti-priv refuses to stop a job it never prepared, and nothing ran for it.
+      if (!prepared && stop.left.length === 1 && stop.left[0].startsWith("stop check failed: nothing-prepared:")) {
+        stop = { verified: true, tookMs: stop.tookMs, points: { processes: true, sockets: true, filesOutside: true, homeDeleted: true }, left: [] };
+      }
+      d.pool.release(user, stop.verified);
+      if (child && !childClosed) {
+        try { child.kill("SIGKILL"); } catch { /* not ours to signal once it runs as root */ }
+        await closedWithin(child, () => childClosed, 2000);
+      }
+      const known = key ? [key.token] : [];
+      if (prepared) {
+        try {
+          sys.writeText(`${jobDir}/evidence/steps.txt`, maskCredentials(`${steps.join("\n")}\n`, known));
+          // Our own hashes of the supplied files (plain names, checked); not masked, so they can be compared.
+          sys.writeText(`${jobDir}/evidence/frozen.txt`, `${frozen.join("\n")}\n`);
+          sys.writeText(`${jobDir}/evidence/run.txt`, maskCredentials(`--- engine's error output\n${stderr}\n`, known));
+          sys.writeText(`${jobDir}/evidence/stop.txt`, maskCredentials(`${JSON.stringify(stop, null, 2)}\n`, known));
+        } catch { /* evidence is best effort; the stop report is in the result */ }
+      }
+      running.delete(jobId);
+      finished();
+    }
+
+    // 8. The verdict: plain software only.
+    if (!stop.verified) reasons.push(`the stop was not verified: ${stop.left.slice(0, 5).join("; ") || "no report"}`);
+    if (view === null && key !== null) reasons.push("what the job spent could not be read back");
+    if (view !== null && view.overshoots > 0) reasons.push("the job went over its budget");
+    const known = key ? [key.token] : [];
+    let output = "";
+    if (answer.trim().length > 0) {
+      const j = judgeFilesAnswer(answer, f.files);
+      output = j.result ? filesAnswerText(j.result) : answer;
+      if (j.verdict === "failed") reasons.push(...j.reasons);
+      if (j.verdict === "needs-you") reasons.push(...j.reasons.map((r) => `needs you: ${r}`));
+    } else if (reasons.length === 0) {
+      reasons.push("the engine gave no answer");
+    }
+    const verdict = reasons.length === 0 ? "passed" : "failed";
+    step(verdict === "passed" ? "checked: passed" : "checked: failed");
+    return {
+      verdict,
+      reasons: reasons.map((r) => maskCredentials(r, known)),
+      output: maskCredentials(output, known).slice(0, MAX_OUTPUT),
+      pence: view ? view.spent : manifest.budget.limitMinor,
+      usage: { requests: view?.requests ?? 0, overshoots: view?.overshoots ?? 0, known: view !== null },
+    };
+  }
+
+  return {
+    start,
+    /** The Record side asked after the job: the lease is renewed (J7). */
+    renew(jobId: string): void {
+      running.get(jobId)?.renew();
+    },
+    /** The owner's stop: cancels the engine and waits until the verified stop has run. */
+    async stop(jobId: string): Promise<void> {
+      const r = running.get(jobId);
+      if (!r) return;
+      r.cancel();
+      await r.done;
+    },
+  };
+}

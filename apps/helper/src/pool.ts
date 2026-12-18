@@ -21,6 +21,14 @@ export class UserPool {
     return user;
   }
 
+  /** Holds a user that is not leased (a job left from before a restart whose stop was not verified). */
+  hold(user: string): void {
+    if (this.held.has(user)) return;
+    this.free = this.free.filter((u) => u !== user);
+    this.held.add(user);
+    if (this.heldFile) appendFileSync(this.heldFile, `${user}\n`, { mode: 0o600 });
+  }
+
   /** After a verified stop the user goes back; after a failed one it is held until a person looks. */
   release(user: string, stopVerified: boolean): void {
     if (!this.busy.delete(user)) return;

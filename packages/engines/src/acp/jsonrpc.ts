@@ -34,6 +34,8 @@ export class Connection {
   private notificationHandler: NotificationHandler | undefined;
   private buffer: Buffer;
   private closed: boolean;
+  /** Set when the connection closed itself because a message was longer than maxLineBytes. */
+  closedBecause: string | undefined;
 
   constructor(input: Readable, output: Writable, opts?: { timeoutMs?: number; maxLineBytes?: number }) {
     this.input = input;
@@ -125,6 +127,7 @@ export class Connection {
         const rest = data.subarray(start);
         this.buffer = this.buffer.length === 0 ? Buffer.from(rest) : Buffer.concat([this.buffer, rest]);
         if (this.buffer.length > this.maxLineBytes) {
+          this.closedBecause = `a message longer than ${this.maxLineBytes} bytes`;
           this.close();
         }
         return;
@@ -133,6 +136,7 @@ export class Connection {
       const lineBuffer = this.buffer.length === 0 ? piece : Buffer.concat([this.buffer, piece]);
       this.buffer = Buffer.alloc(0);
       if (lineBuffer.length > this.maxLineBytes) {
+        this.closedBecause = `a message longer than ${this.maxLineBytes} bytes`;
         this.close();
         return;
       }

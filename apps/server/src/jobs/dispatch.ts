@@ -27,6 +27,8 @@ export interface DispatchResult {
   reasons: string[];
   output: string;
   pence: number;
+  /** What the job's gateway key was used for, when the helper's runner reports it (order R1). */
+  usage?: { requests: number; overshoots: number; known: boolean };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -225,11 +227,22 @@ export class Dispatch {
     if (typeof pence !== "number" || !Number.isFinite(pence)) {
       throw this.fail("bad-reply", "helper result has no spend");
     }
+    const usage = parsed.usage;
+    if (
+      isRecord(usage) &&
+      typeof usage.requests === "number" &&
+      typeof usage.overshoots === "number" &&
+      typeof usage.known === "boolean"
+    ) {
+      return { verdict, reasons, output, pence, usage: { requests: usage.requests, overshoots: usage.overshoots, known: usage.known } };
+    }
     return { verdict, reasons, output, pence };
   }
 
-  async start(manifest: object, prompt: string): Promise<void> {
-    const { status, text } = await this.request("POST", "/v1/jobs", { manifest, prompt });
+  /** files: what the owner supplied for a research job from files (order R1); sent only when given. */
+  async start(manifest: object, prompt: string, files?: { name: string; text: string }[]): Promise<void> {
+    const body = files === undefined ? { manifest, prompt } : { manifest, prompt, files };
+    const { status, text } = await this.request("POST", "/v1/jobs", body);
     if (status < 200 || status >= 300) throw this.statusError(status, text);
     if (text.trim().length === 0) return;
     const parsed = this.parseJson(text, "a start reply");

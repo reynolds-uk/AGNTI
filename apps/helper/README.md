@@ -73,17 +73,42 @@ The config is JSON with these fields (invented example):
 - `host`: the address to listen on. `0.0.0.0` and `::` are refused.
 - `port`: the port to listen on (0 picks a free port).
 - `helperTokenPath`: the token file. It must be a regular file, owned by this user, with no group or other permission bits, holding 20 to 200 characters. Only its sha256 is kept in memory.
-- `runner`: only `"dry"` is accepted for now. The runner is dry until Review passes the engine runner; any other value exits 1 with a message saying real engines come after Review.
+- `runner`: `"dry"` (steps and a verdict, nothing runs) or `"engine"`, the real runner below. Anything else exits 1.
+- With `"engine"` only: `helper` (the helper's settings, `src/config.ts`), `engine` (`src/engine-config.ts`) and, optionally, `heldUsersPath` (job users whose stop was not verified are written there, so a restart keeps them out). The command reads the gateway's admin token from `engine.gateway.adminTokenPath` under the same rules as the helper token, and exits 1 on any bad setting.
 
 The command prints `helper door open at <url>` once, then per request only the method, path and status. It closes cleanly on SIGINT and SIGTERM.
 
 | Route | Does |
 |---|---|
-| `POST /v1/jobs` | Starts a job from `{ manifest, prompt }`; 400 on a bad manifest or prompt, 409 if the job id is known, 202 `{ jobId }` |
+| `POST /v1/jobs` | Starts a job from `{ manifest, prompt }`, and for research from files `files`: 1 to 10 of `{ name, text }` (plain names, 20,000 characters each, 40,000 in all); 400 on a bad manifest, prompt or files, 409 if the job id is known, 202 `{ jobId }` |
 | `GET /v1/jobs/:id` | Returns `{ jobId, state, lastStep, startedAt, endedAt }` |
 | `POST /v1/jobs/:id/stop` | Stops the job; the job ends as `stopped`, 202 |
 | `POST /v1/jobs/:id/redirect` | Takes a new instruction `{ text }` (1 to 2000 characters, no control characters other than newline and tab) for a running job; 400 on bad text, 404 unknown job, 409 when the job is not running, 501 when the runner cannot take a new instruction, 202 |
-| `GET /v1/jobs/:id/result` | Returns `{ verdict, reasons, output, pence }`; 409 while running |
+| `GET /v1/jobs/:id/result` | Returns `{ verdict, reasons, output, pence }`, and `usage` `{ requests, overshoots, known }` from the engine runner; 409 while running |
+
+## The engine runner (order R1)
+
+`src/engine-runner.ts`. **Today it runs one kind of job: research from files the owner supplied** (stage 0's check 2, now through AGNTI). In order:
+
+1. **Refuses before anything is made, minted or started:** no files or bad files; a job id the gateway would not take (8 to 64 characters); an engine or version this workshop does not run (`engine.adapter`, `engine.version`); **an engine program that is not a root-owned file no one else can write, or whose sha256 is not `engine.sha256`** (checked before every job); any network but the gateway door (no web, no search); a budget not in pence; none of the job's models offered here (`models`).
+2. **The checks every job gets**, as above, and a free job user.
+3. **A key for this job alone**, minted on the gateway's admin door: the job's budget, the first of its models offered here and no other, expiry at the lease plus 2 minutes, `maxTokensPerRequest` per reply. The helper holds the admin token; a job never sees it, and the admin door is never one of a job's doors.
+4. **`agnti-priv prepare`**, with the key in the job's variables on its input (`AGNTI_GATEWAY_KEY`).
+5. **`agnti-priv run`** starts the engine over ACP inside the sandbox (`packages/engines/src/launch.ts` builds the command). The engine reads the key from its own variable at run time; the key is never on a command line. The files go into the prompt (`packages/engines/src/files-research.ts`), so the engine needs no tool and is given none: every permission it asks for is answered from an empty authority.
+6. **Steps come back** as the engine reports them, plus the runner's own (key, sandbox ready, engine started, writing the answer, checked). **The engine's messages are untrusted:** at most 256 KB a message, 200 a second, 20,000 in all, an answer of 200,000 characters; past any limit the session is closed and the job fails. **Every permission it asks for is denied unless the manifest grants it** (strict: reading needs `authority.read`, and so on), and each denial is a step. **The lease:** the Record side renews it each time it asks after the job (`GET /v1/jobs/:id`); with no renewal for `renewWithinSeconds`, the job ends and is stopped. The time limit and `agnti-priv run`'s own limit still hold. The owner's stop cancels the engine and returns only once the verified stop has run.
+7. **Always:** the engine's input is closed, **the key is closed** (no more spending), then **`agnti-priv stop`**, the verified stop. A user whose stop was not verified is held.
+8. **The verdict, by plain software:** the answer must be JSON in the research result's shape, every source one of the supplied files, every quote found in the file it names. A source no claim cites needs the owner (failed, `needs you: …`). The run fails on a stop not verified, the time limit, an engine error, or a spend that could not be read back (then it counts as the whole budget).
+9. **Returns** the answer as plain text, the reasons, `pence` (what the key spent) and `usage`.
+
+Evidence (`steps.txt`, the engine's error output, the stop report) is masked, including the job's key, before it is written to the job's `evidence/`. `frozen.txt` holds the sha256 of each supplied file, taken before the job started: the check uses that copy, never anything the job made.
+
+**On start,** before its door opens, `serve.ts` stops every job a previous run left prepared (a job folder that still has `home/` or `work/`), through `agnti-priv stop`. A user whose stop is not verified is held. A left job whose owner note names no job user stops the start: a person must look.
+
+**Not met yet, waiting on Hardware's order R2:** the helper holds the gateway's admin token to mint keys (`src/gateway-keys.ts`); Review's J5 wants a narrower door. The runner only uses the two calls in `GatewayKeysLike` (mint, close), so a narrower door is a change to that file alone.
+
+**Not switched on** until Review has read it and Hardware's check on the workshop machine has shown: the engine runs inside the sandbox runtime as a job user, ACP passes through `sudo` and the sandbox runtime unchanged, the engine reaches the gateway through the sandbox's proxy, and its requests carry `max_tokens` (the gateway refuses them otherwise).
+
+**The first job, from the Record machine:** `node apps/server/src/jobs/first-job.ts <folder of files> "<question>"`, with the server's helper link settings. Budget 0 pence, the gateway door only. It prints each step, the verdict, the spend and the answer, and exits 0 only when the job passed.
 
 ## Tests
 

@@ -50,3 +50,34 @@ export function decide(a: Authority, toolKind: string | undefined, options: Perm
   }
   return reject(options);
 }
+
+/**
+ * Strict: denied unless the job's authority grants it (Review's J4 for the real runner). Reading and searching need
+ * something to read; editing needs somewhere to write; fetching and running commands need the tool by name.
+ * Anything else, "think" and unknown kinds included, is denied.
+ */
+function grantedStrictly(a: Authority, toolKind: string | undefined): boolean {
+  switch (toolKind) {
+    case "read":
+    case "search":
+      return a.read.length > 0;
+    case "edit":
+    case "delete":
+    case "move":
+      return a.write.length > 0;
+    case "fetch":
+      return a.tools.some((t) => t.name === "web-search" || t.name === "fetch");
+    case "execute":
+      return a.tools.some((t) => t.name === "shell");
+    default:
+      return false;
+  }
+}
+
+export function decideStrict(a: Authority, toolKind: string | undefined, options: PermissionOption[]): Decision {
+  if (grantedStrictly(a, toolKind)) {
+    const once = options.find((o) => o.kind === "allow_once");
+    if (once) return { outcome: { outcome: "selected", optionId: once.optionId } };
+  }
+  return reject(options);
+}

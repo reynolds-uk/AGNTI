@@ -199,15 +199,23 @@ test("the door closes cleanly on SIGINT", async () => {
   }
 });
 
-test("a non-dry runner exits 1", async () => {
+test("an unknown runner exits 1", async () => {
+  const { configPath, cleanup } = makeConfig({ runner: "wet" });
+  try {
+    const result = await waitForExit(configPath);
+    assert.equal(result.code, 1);
+    assert.ok(result.output.includes('config runner must be "dry" or "engine"'), result.output);
+  } finally {
+    cleanup();
+  }
+});
+
+test("the engine runner without its settings exits 1", async () => {
   const { configPath, cleanup } = makeConfig({ runner: "engine" });
   try {
     const result = await waitForExit(configPath);
     assert.equal(result.code, 1);
-    assert.ok(
-      result.output.includes("only the dry runner exists yet; real engines come after Review"),
-      result.output,
-    );
+    assert.ok(result.output.includes("runner engine needs helper and engine settings"), result.output);
   } finally {
     cleanup();
   }
