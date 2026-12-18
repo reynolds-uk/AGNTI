@@ -16,6 +16,8 @@ export interface StartInput {
 
 const ALLOWED_KEYS = new Set(["title", "lane", "ask", "budgetPence"]);
 
+export const MAX_WAITING = 20;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -99,6 +101,13 @@ export function startJob(
       : typeof second === "object" && second !== null
         ? (second as DatabaseSync)
         : undefined;
+
+  const waiting =
+    jobs.list("running").filter((job) => job.status === "queued").length +
+    jobs.list("needs-you").length;
+  if (waiting >= MAX_WAITING) {
+    throw new Error("20 jobs are already waiting. Let some finish or stop them first.");
+  }
 
   if (ceilingPence !== undefined) {
     if (!db) throw new Error("the database is needed to check the monthly limit");

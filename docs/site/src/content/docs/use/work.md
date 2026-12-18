@@ -36,6 +36,10 @@ The server starts a job with `POST /api/jobs`. A good request gets back `201`
 with the job and, when the job has a budget, its approval id. A bad request gets
 `400` with the reason it was refused.
 
+At most 20 jobs may be waiting at once: jobs that are `queued` or `needs-you`.
+Starting another is refused with `20 jobs are already waiting. Let some finish
+or stop them first.`
+
 The Work screen has a **New job** button. It opens the New job sheet, where
 you give the job's title, what to do, its kind of work and the most it may
 spend. **Start job** sends `POST /api/jobs`, closes the sheet and reloads the
@@ -60,9 +64,10 @@ left out.
 ## Approve or decline
 
 Answer an approval once with `POST /api/approvals/:id` and a JSON body of
-`{"answer":"approve"}` or `{"answer":"decline"}`. The answer is recorded as
-`session`: it comes from your signed-in session. Answering with Face ID is
-**Planned**.
+`{"answer":"approve"}` or `{"answer":"decline"}`. A session answer is recorded as
+`session`: it comes from your signed-in session. On the Work screen, **Approve**
+uses Face ID when a Face ID is set up on the phone, recorded as `passkey`;
+otherwise, and for **Refuse**, the answer uses your signed-in session.
 
 - **Approve:** the approval is marked approved and the job is released back to
   the queue as `queued`.
@@ -70,6 +75,9 @@ Answer an approval once with `POST /api/approvals/:id` and a JSON body of
   `stopped` with the verdict `Not approved`.
 - **Expired:** answering after the approval's expiry time marks it expired and
   finishes the job the same way: `stopped` with the verdict `Not approved`.
+  When the expiry time passes without an answer, the record also marks the
+  approval expired and finishes a waiting job as `stopped` with the verdict
+  `Not approved in time`.
 
 If the approval id is unknown the answer gets `404`. If it was already answered
 the answer gets `409` with `this was already answered`.
@@ -91,12 +99,12 @@ few seconds to end, and what was spent stays spent. A finished job gets `409`
 with `already finished`, and an unknown job gets `404`.
 
 On the Work screen, pressing a job card opens its detail sheet. The sheet shows
-the job's state, how long it has been running, what it has spent of its budget
-and a progress bar for its share of the budget. While the job is queued, running
-or waiting for you, the sheet has a **Stop** button. **Stop** asks you to confirm,
-then sends `POST /api/jobs/:id/stop`, closes the sheet, reloads the list and shows
-a toast saying `Stopping`. If stopping fails, the sheet stays open and shows the
-error.
+the job's state, how long it has been running when it has started, what it has
+spent of its budget and a progress bar for its share of the budget. While the
+job is queued, running or waiting for you, the sheet has a **Stop** button.
+**Stop** asks you to confirm, then sends `POST /api/jobs/:id/stop`, closes the
+sheet, reloads the list and shows a toast saying `Stopping`. If stopping fails,
+the sheet stays open and shows the error.
 
 While any job on the Work screen is running or stopping, the list reloads every
 10 seconds, but only while the page is visible. Otherwise it does not refresh
@@ -143,14 +151,15 @@ matching line is left out.
 
 Pressing a finished job's card opens its detail sheet. The sheet shows the job's
 state, its time and spend, a progress bar for its share of the budget, and its
-reasons. The reasons are the job's verdict split on `; `: a verdict of
-`Not approved` gives one reason, `Not approved`, and a verdict with several
-reasons joined by `; ` gives one reason for each part. A job with no verdict
-shows no reasons.
+reasons. The reasons are the job's verdict split on `; `, with empty parts left
+out: a verdict of `Not approved` gives one reason, `Not approved`, and a verdict
+with several reasons joined by `; ` gives one reason for each part. Up to five
+reasons are shown; when there are more, the last line says `and N more`. A job
+with no verdict shows no reasons.
 
-A job's detail lists its approvals: asked, approved with Face ID, declined or
-ran out of time. A finished job has **This was wrong** at the end of its detail.
-A job's detail lists its steps, newest first (the last 50 shown).
+The detail sheet for a job that is not finished lists its approvals: asked,
+approved (with Face ID when answered that way), declined or ran out of time. It
+also lists its steps, newest first, up to 50 with a line for any earlier steps.
 
 ## Where this is in the code
 
@@ -161,6 +170,7 @@ A job's detail lists its steps, newest first (the last 50 shown).
 - `apps/server/src/record/schema.ts`
 - `packages/shared/src/approval.ts`
 - `apps/web/src/screens/Work.tsx`
+- `apps/web/src/job-detail.tsx`
 - `apps/web/src/work.tsx`
 - `apps/web/src/result-model.ts`
 - `apps/web/src/approval-model.ts`
@@ -168,4 +178,7 @@ A job's detail lists its steps, newest first (the last 50 shown).
 - `apps/server/test/jobs-start-api.test.ts`
 - `apps/server/test/jobs-redirect-api.test.ts`
 - `apps/server/test/start-job.test.ts`
+- `apps/server/test/start-waiting-limit.test.ts`
 - `apps/server/test/approvals.test.ts`
+
+<!-- checked against the code: 17th December -->
