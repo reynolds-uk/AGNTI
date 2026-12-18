@@ -4,20 +4,8 @@ import type { JobApproval, JobDetailInput } from "./job-detail-model.ts";
 import { JobSteps } from "./job-steps.tsx";
 import { WrongButton } from "./feedback-button.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
-import { Button, SectionHeader, cx, fieldBase } from "./ui.tsx";
+import { Button, SectionHeader, StatusPill, cx, fieldBase } from "./ui.tsx";
 import { getJob } from "./work-api.ts";
-
-const STATE_LOOKS: Record<string, { look: string; dot: string }> = {
-  "Waiting to start": { look: "bg-surface-selected text-text-secondary", dot: "size-2 rounded-pill border border-text-tertiary" },
-  Working: { look: "bg-accent-bg text-accent", dot: "size-2 rounded-pill bg-accent pulse" },
-  "Needs you": { look: "bg-attention-bg text-attention", dot: "size-2 rounded-pill bg-attention" },
-  Stopping: { look: "bg-surface-selected text-text-secondary", dot: "size-2 bg-text-tertiary pulse" },
-  Passed: { look: "bg-ok-bg text-ok", dot: "size-2 rounded-pill bg-ok-dot" },
-  Failed: { look: "bg-danger-bg text-danger", dot: "size-2 rounded-pill bg-danger" },
-  Stopped: { look: "bg-surface-selected text-text-secondary", dot: "size-2 bg-text-tertiary" },
-};
-
-const DEFAULT_LOOK = { look: "bg-surface-selected text-text-secondary", dot: "size-2 rounded-pill bg-text-tertiary" };
 
 export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: {
   job: JobDetailInput | null;
@@ -83,7 +71,6 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
   if (!job) return null;
 
   const detail = jobDetail({ ...job, approvals }, now);
-  const pill = STATE_LOOKS[detail.state] ?? DEFAULT_LOOK;
   const percent = Math.round(detail.spentShare * 100);
   const ended = job.status === "passed" || job.status === "failed" || job.status === "stopped";
 
@@ -131,9 +118,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
           </>
         )}>
         <div className="flex flex-col gap-3 pt-2">
-          <span className={`inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-pill px-2 text-xs ${pill.look}`}>
-            <span aria-hidden className={pill.dot} />{detail.state}
-          </span>
+          <span className="w-fit"><StatusPill status={job.status} /></span>
           <ul className="flex flex-col gap-1 text-sm text-text-secondary">
             {detail.lines.map((line, i) => <li key={i}>{line}</li>)}
           </ul>
