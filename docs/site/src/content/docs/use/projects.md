@@ -72,5 +72,8 @@ Today, choosing a project row only marks it as selected on the list. It does not
 
 - The Projects screen, its add form and the discard dialog: `apps/web/src/screens/Projects.tsx`
 - The projects table and its rules for name length, unique names and Work or Personal: `apps/server/src/record/schema.ts`
+- The Packs section wording and the summary line for each pack: `apps/web/src/packs-model.ts`
 
 See also [Concepts](/start/concepts/), [Using the record](/use/record/) and [Using Work](/use/work/).
+
+<!-- checked against the code: 17th December -->
