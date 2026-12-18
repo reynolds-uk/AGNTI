@@ -1,0 +1,45 @@
+export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
+
+export function projectName(v: unknown): Checked<string> {
+  const error = 'Name must be 1 to 80 characters';
+  if (typeof v !== 'string') return { ok: false, error };
+  const trimmed = v.trim();
+  const length = [...trimmed].length;
+  if (length < 1 || length > 80) return { ok: false, error };
+  return { ok: true, value: trimmed };
+}
+
+export function recordText(v: unknown): Checked<string> {
+  const error = 'Text must be 1 to 20,000 characters';
+  if (typeof v !== 'string') return { ok: false, error };
+  const trimmed = v.trim();
+  const length = [...trimmed].length;
+  if (length < 1 || length > 20000) return { ok: false, error };
+  return { ok: true, value: trimmed };
+}
+
+export function searchQuery(v: string | null): Checked<string> {
+  const error = 'Search must be 200 characters or fewer';
+  if (v === null) return { ok: true, value: '' };
+  if (typeof v !== 'string') return { ok: false, error };
+  if ([...v].length > 200) return { ok: false, error };
+  return { ok: true, value: v };
+}
+
+export function contextWords(v: string | null): Checked<number> {
+  const error = 'words must be a whole number from 50 to 2000';
+  if (v === null) return { ok: true, value: 600 };
+  if (typeof v !== 'string' || !/^\d+$/.test(v)) return { ok: false, error };
+  const n = Number(v);
+  if (n < 50 || n > 2000) return { ok: false, error };
+  return { ok: true, value: n };
+}
+
+export function projectFilter(v: string | null): Checked<number | undefined> {
+  const error = 'project must be a project number';
+  if (v === null || v === '') return { ok: true, value: undefined };
+  if (typeof v !== 'string' || !/^\d+$/.test(v)) return { ok: false, error };
+  const n = Number(v);
+  if (!Number.isSafeInteger(n) || n < 1) return { ok: false, error };
+  return { ok: true, value: n };
+}
