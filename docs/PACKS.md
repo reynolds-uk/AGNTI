@@ -1,6 +1,10 @@
 # Project Packs
 
-A Project Pack is a folder holding a project's knowledge as plain files: a `pack.json` manifest and the Markdown files it lists. The manifest gives the pack's name, whether it belongs to work or personal life, whether its contents are confidential, and each file's path and kind (`note`, `decision`, `fact` or `commitment`). Each list item in a Markdown file starts with `- `; indented lines continue the item above.
+A Project Pack is a folder holding a project's knowledge as plain files: a `pack.json` manifest and the Markdown files it lists. The manifest must have `packVersion` set to `1`, a non-blank `name` of 1 to 80 characters, a `life` of `work` or `personal`, `confidential` as true or false, and a `files` list of 1 to 500 entries. An optional `project` gives a project name of 1 to 80 characters. Each file entry has a `path` and a `kind` (`note`, `decision`, `fact` or `commitment`). A path is at most 200 characters, does not start with `/`, contains no backslash or `..`, ends with `.md`, and appears only once. Unknown keys are problems.
+
+A pack file must be a regular file inside the pack folder: symbolic links and paths that resolve outside the folder are refused. Each file is at most 1 MB and the pack is at most 20 MB in all.
+
+Each list item in a Markdown file starts with `- `; lines indented by two or more spaces continue the item above. Any other line ends the current item.
 
 Here is a made-up example. `pack.json`:
 
@@ -23,7 +27,7 @@ And `notes.md`, with two items:
 
 ## Where a pack lives
 
-A pack lives on the Record machine, outside every repository. The record's data folder must also be outside every repository. The loader reads the pack folder and writes the record folder there; it opens no network connection, so the owner's data never leaves the Record machine.
+A pack lives on the Record machine, outside every repository. The record's data folder must also be outside every repository. The loader reads the pack folder and writes the record into the data folder; it opens no network connection, so the owner's data never leaves the Record machine.
 
 ## Checking a pack first
 
@@ -76,4 +80,8 @@ It writes the project as a pack into the out folder, which must be empty and out
 project <name>: <files> files, <items> items written
 ```
 
+The data folder must also be outside every git working copy. It exits with 0 on success and 1 with a plain message on any error.
+
 It leaves out items that have been taken back, items that have been superseded, and confidential items unless `--confidential` is given.
+
+<!-- checked against the code: 17th December -->
