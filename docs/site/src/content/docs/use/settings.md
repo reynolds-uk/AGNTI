@@ -7,6 +7,10 @@ sidebar:
 
 On a phone, the account sheet shows the model rules in force and the workers, both read-only. To change either, set it on the Record machine.
 
+## Face ID
+
+You can keep up to 10 Face ID set-ups.
+
 ## Model rules
 
 The model rules are read from the file whose path is in `AGNTI_MODEL_RULES` on the Record machine. The file must be at most 16 KB. When it is not set, the account sheet says there are no model rules and each job uses the first allowed model.

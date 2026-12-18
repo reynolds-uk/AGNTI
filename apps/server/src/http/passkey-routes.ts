@@ -71,6 +71,7 @@ export function register(d: PasskeyDeps, body: unknown): Response {
   if (typeof name !== "string" || name.length < 1 || name.length > 40 || name.trim().length === 0) {
     return fail(400, "Name must be 1 to 40 characters");
   }
+  if (d.passkeys.active().length >= 10) return fail(409, "You have 10 Face ID set-ups already");
 
   const clientDataJSON = decodeBase64url(input.clientDataJSON);
   const attestationObject = decodeBase64url(input.attestationObject);
