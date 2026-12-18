@@ -11,6 +11,7 @@ export interface StartInput {
   lane: "research" | "build";
   ask: string;
   budgetPence: number;
+  model?: string;
 }
 
 const ALLOWED_KEYS = new Set(["title", "lane", "ask", "budgetPence"]);
@@ -116,6 +117,7 @@ export function startJob(
     id,
     title: input.title,
     lane: input.lane,
+    model: input.model,
     ask: input.ask,
     budgetPence: input.budgetPence,
   });
