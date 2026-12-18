@@ -64,6 +64,10 @@ function realFileInfo(path: string): { uid: number; mode: number; isFile: boolea
   }
 }
 
+/** agnti-priv's lease is this many seconds longer than the runner's own time limit: a backstop, not the limit. */
+const LEASE_BACKSTOP_S = 15;
+/** agnti-priv's own longest lease. */
+const MAX_PRIV_LEASE_S = 86_400;
 /** The engine's messages are untrusted input (J4): these are their limits. */
 const SESSION_LIMITS = { maxLineBytes: 256 * 1024, maxPerSecond: 200, maxMessages: 20_000, maxAnswerChars: 200_000, strict: true };
 
@@ -200,7 +204,9 @@ export function engineRunner(d: EngineRunnerDeps) {
 
       // 5. The engine over ACP, inside the sandbox, as the job user.
       const argv = acpLaunchArgv(d.engine.engine.adapter, { bin: d.engine.engine.bin, gatewayPort: c.doors.gatewayPort, model, maxTokens: perReply });
-      const [cmd, args] = priv(c, "run", [user, jobId, String(leaseS), "--", ...argv]);
+      // agnti-priv's lease is the hard backstop, a little after the runner's own (below), so a job past its time
+      // limit is cancelled and reported as such by the runner first; agnti-priv then ends anything still running.
+      const [cmd, args] = priv(c, "run", [user, jobId, String(Math.min(leaseS + LEASE_BACKSTOP_S, MAX_PRIV_LEASE_S)), "--", ...argv]);
       const started = d.startEngine(cmd, [...args]);
       child = started;
       started.on("error", () => { /* reported when the session fails */ });

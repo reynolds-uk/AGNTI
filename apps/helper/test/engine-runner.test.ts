@@ -189,7 +189,7 @@ test("R1: a research job from three files runs end to end and passes, with its s
   assert.deepEqual(verbs, ["firewall-check", "prepare", "mint", "stop"]);
   assert.equal(started.length, 1);
   assert.equal(started[0].cmd, "/usr/bin/sudo");
-  assert.deepEqual(started[0].args.slice(0, 7), ["-n", PRIV, "run", "jobuser1", "research-0001", "30", "--"]);
+  assert.deepEqual(started[0].args.slice(0, 7), ["-n", PRIV, "run", "jobuser1", "research-0001", "45", "--"], "agnti-priv's lease: the job's 30 s plus a 15 s backstop");
   assert.ok(fake.calls.some((c) => c[0] === "as" && c[1] === "601"), "agnti-priv's own run checks accepted it");
   // J5: the helper sends no key and holds no admin token. agnti-priv mints the key under root's caps and puts it
   // only in the job's variables; it is never on a command line, in agnti-priv's output, the evidence or the result.

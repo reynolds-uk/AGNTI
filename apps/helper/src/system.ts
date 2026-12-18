@@ -16,6 +16,9 @@ export interface System {
   sleep(ms: number): Promise<void>;
 }
 
+/** How long run() waits for a program's output after the program itself has exited. */
+export const EXIT_GRACE_MS = 2000;
+
 export function nodeSystem(): System {
   return {
     run(cmd, args, opts = {}) {
@@ -29,8 +32,16 @@ export function nodeSystem(): System {
         child.stdout.on("data", (b) => { if (stdout.length < 1_000_000) stdout += b; });
         child.stderr.on("data", (b) => { if (stderr.length < 1_000_000) stderr += b; });
         const t = opts.timeoutMs ? setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, opts.timeoutMs) : null;
-        child.on("error", (e) => { if (t) clearTimeout(t); resolve({ code: null, stdout, stderr: stderr + String(e), timedOut }); });
-        child.on("close", (code) => { if (t) clearTimeout(t); resolve({ code, stdout, stderr, timedOut }); });
+        // A process the program left behind can hold its output open long after the program itself has ended (a
+        // job's child, through sudo and agnti-priv: P3 tests, 18th December). The result is the program's own: once
+        // it has exited, wait at most EXIT_GRACE_MS for the rest of its output, then stop listening.
+        let grace: ReturnType<typeof setTimeout> | null = null;
+        child.on("exit", () => {
+          if (t) clearTimeout(t);
+          grace = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, EXIT_GRACE_MS);
+        });
+        child.on("error", (e) => { if (t) clearTimeout(t); if (grace) clearTimeout(grace); resolve({ code: null, stdout, stderr: stderr + String(e), timedOut }); });
+        child.on("close", (code) => { if (t) clearTimeout(t); if (grace) clearTimeout(grace); resolve({ code, stdout, stderr, timedOut }); });
       });
     },
     readText(path) { try { return readFileSync(path, "utf8"); } catch { return null; } },

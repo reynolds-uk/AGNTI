@@ -290,8 +290,28 @@ async function run(c: PrivConfig, d: PrivDeps, user: string, jobId: string, leas
   if (work === null || work.kind !== "dir" || work.uid !== uid) refuse("not-prepared", `job ${jobId} has no work folder for ${user}`);
   // The job starts in its own work/, never in the caller's folder, which the job user cannot enter (P3 prove, 16:21).
   const r = await d.spawnAs(uid, gid, p.work, c.node, [c.runtimeCli, "--settings", p.settings, "-c", wrappedCommand(argv)], env, Number(leaseText) * 1000);
-  if (r.timedOut) { d.err("lease expired\n"); return EXIT.leaseExpired; }
+  if (r.timedOut) {
+    // The lease ends the whole job, not only its first process (P3 tests on the workshop machine, 18th December):
+    // the timer kills the sandbox runtime's Node, but the job's own processes outlive it, keep running past the
+    // lease and hold the caller's output open. One job per job user, so every process of that user is this job's.
+    const left = await endJobUser(d, uid);
+    d.err(left ? `lease expired; the job user still has processes: ${left}\n` : "lease expired\n");
+    return EXIT.leaseExpired;
+  }
   return r.code ?? 1;
+}
+
+/** Kills every process of the job user and ends its launchd jobs, as stop does first. Returns what is left, if any. */
+export async function endJobUser(d: PrivDeps, uid: number): Promise<string> {
+  for (let i = 0; i < 20; i++) {
+    await d.run("/usr/bin/pkill", ["-KILL", "-U", String(uid)], 5000);
+    await d.run("/bin/launchctl", ["bootout", `user/${uid}`], 5000);
+    const procs = await d.run("/usr/bin/pgrep", ["-U", String(uid), "-l"], 5000);
+    if (procs.code === 1 && procs.stdout.trim() === "") return "";
+    if (i === 19) return procs.stdout.trim().split("\n").slice(0, 3).join("; ") || procs.stderr.trim() || "check failed";
+    await d.sleep(100);
+  }
+  return "check failed";
 }
 
 /** J5: the job's key, minted as root under root's caps, written only into the job's variables file. Prints "minted". */

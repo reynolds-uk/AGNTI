@@ -139,6 +139,35 @@ test("a lease that runs out gives exit 124", async () => {
   assert.equal(r.code, 124);
 });
 
+test("the lease ends the whole job: every process of the job user is killed and its launchd jobs ended, not only the first", async () => {
+  // P3 tests on the workshop machine (18th December): the job's own processes outlived the lease by 10 minutes.
+  const m = fakeMac({ procs: { 601: ["sh", "sleep 600"] }, launchd: { 601: ["agnti.probe.1"] }, jobRun: () => ({ code: null, stdout: "", stderr: "", timedOut: true }) });
+  await m.priv(["prepare", "jobuser1", "job-1"], input(goodSettings()));
+  const r = await m.priv(["run", "jobuser1", "job-1", "5", "--", "/bin/true"], undefined);
+  assert.equal(r.code, 124);
+  assert.equal(r.stderr, "lease expired\n");
+  const after = m.calls.slice(m.calls.findIndex((c) => c[0] === "as"));
+  assert.ok(after.some((c) => c[0] === "/usr/bin/pkill" && c.join(" ") === "/usr/bin/pkill -KILL -U 601"), "every process of uid 601");
+  assert.ok(after.some((c) => c[0] === "/bin/launchctl" && c[2] === "user/601"));
+  assert.deepEqual(m.state.procs[601], undefined);
+});
+
+test("a job that ends before its lease is not killed by run (the stop does that)", async () => {
+  const m = fakeMac({ procs: { 601: ["left behind"] } });
+  await m.priv(["prepare", "jobuser1", "job-1"], input(goodSettings()));
+  const r = await m.priv(["run", "jobuser1", "job-1", "5", "--", "/bin/true"], undefined);
+  assert.equal(r.code, 0);
+  assert.ok(!m.calls.some((c) => c[0] === "/usr/bin/pkill"));
+});
+
+test("a lease that runs out and leaves a process that will not die says so (the stop will hold the user)", async () => {
+  const m = fakeMac({ procs: { 601: ["stuck"] }, stubborn: { 601: 99 }, jobRun: () => ({ code: null, stdout: "", stderr: "", timedOut: true }) });
+  await m.priv(["prepare", "jobuser1", "job-1"], input(goodSettings()));
+  const r = await m.priv(["run", "jobuser1", "job-1", "5", "--", "/bin/true"], undefined);
+  assert.equal(r.code, 124);
+  assert.match(r.stderr, /^lease expired; the job user still has processes: stuck\n$/);
+});
+
 test("unknown verbs and wrong argument counts print the usage and exit 2", async () => {
   for (const args of [[], ["sudo"], ["stop", "jobuser1"], ["run", "jobuser1", "job-1", "60", "/bin/true"], ["check", "extra"]]) {
     const r = await fakeMac().priv(args, undefined);
