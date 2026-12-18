@@ -31,7 +31,7 @@ itself is not stored. A source is never deleted.
 In Chat, say what you want to keep, choose a kind, and press **Keep**.
 
 1. Type what you want to keep.
-2. Choose its kind: fact, decision, commitment or note.
+2. Choose its kind: fact, decision, promise or note.
 3. Press **Keep**.
 
 The item is saved at once with origin `said`, the current conversation as its
@@ -58,8 +58,8 @@ and its source.
 
 What you type is treated as plain words, never as query syntax. Up to sixteen
 different words are used. Superseded and confidential items are left out unless
-the search asks for them. Limiting the search sheet to one project is not in the
-screens yet. **Planned.**
+the search asks for them. Taken-back items are always left out. Limiting the
+search sheet to one project is not in the screens yet. **Planned.**
 
 The same search builds the context a model is given from your record, within a
 word budget. Each line carries its source number so an answer can show its
@@ -120,3 +120,5 @@ items from the Projects screen, are not in the screens yet. **Planned.**
 - `apps/web/src/screens/Chat.tsx`
 - `apps/web/src/screens/Search.tsx`
 - `apps/web/src/screens/Projects.tsx`
+
+<!-- checked against the code: 17th December -->
