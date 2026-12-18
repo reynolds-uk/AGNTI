@@ -9,7 +9,7 @@ A knowledge pack is a folder that holds a project's knowledge as plain files: a 
 
 For the record it writes into, see [The record](/use/record/). For projects, see [Projects](/use/projects/).
 
-After signing in, the app can list loaded packs by name, with file and item counts, without showing any item text.
+After signing in, the app can list loaded packs by name, with file and item counts and when each was last loaded, without showing any item text.
 
 ## The shape of a pack
 
@@ -78,6 +78,40 @@ Each loaded item keeps its place: the pack file and line it came from. The load 
 
 The command uses only local files and opens no network connection. See [Security](/reference/security/) for the repository's security model.
 
+The repository's invented sample pack is `packs/sample/`. You can try the command with it:
+
+```
+node apps/server/src/packs/cli.ts packs/sample <data folder>
+```
+
+## Checking a pack
+
+To check a pack folder without loading it, run:
+
+```
+node apps/server/src/packs/cli.ts check <pack folder>
+```
+
+The command checks `pack.json` and reads the pack files. It prints the same count line and then either `ready to load` or a `problem:` line. It exits with 0 when the pack is ready and 1 otherwise. It does not open the record.
+
+## Exporting a project as a pack
+
+To write a project back out as a pack folder, run:
+
+```
+node apps/server/src/packs/cli.ts export <project> <out folder> <data folder> [--confidential]
+```
+
+The command writes `notes.md`, `decisions.md`, `facts.md`, `promises.md` and `pack.json` into the output folder. It leaves out retracted and superseded records, and it leaves out confidential records unless you pass `--confidential`. The manifest's `confidential` flag is `true` when at least one exported item is confidential.
+
+The output folder and the data folder must sit outside a git working copy. If the output folder already exists it must be empty. The command prints only counts, never an item's text:
+
+```
+project <project>: <files> files, <items> items written
+```
+
+The file count includes `pack.json`. It exits with 0 on success and 1 with a plain message on any error.
+
 ## What is planned
 
 - Loading a pack from a screen or web route is **Planned**.
@@ -91,6 +125,8 @@ Until then, the command above is the only way to load a pack.
 - `packages/shared/src/pack.ts` checks the manifest against these rules.
 - `apps/server/src/packs/read-pack.ts` reads the folder, fingerprints each file and collects its list items.
 - `apps/server/src/packs/import.ts` writes the items into the record and skips unchanged files.
-- `apps/server/src/packs/cli.ts` is the command that ties the steps together.
+- `apps/server/src/packs/cli.ts` is the command that ties the steps together, including checking and exporting a pack.
 - `apps/server/src/packs/export.ts` writes a project back out as a pack folder.
 - `docs/PACKS.md` is the shorter developer note about packs.
+
+<!-- checked against the code: 17th December -->
