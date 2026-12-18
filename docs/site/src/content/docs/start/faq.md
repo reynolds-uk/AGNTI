@@ -15,23 +15,23 @@ The software is free and open source under the Apache License 2.0. You pay only 
 
 ## Does it send my data anywhere?
 
-Not by itself. AGNTI runs on machines you control and does not call an outside service unless you choose a hosted model. A hosted model you choose receives what you send it, and anything sent to it leaves your machine. The [security policy](/reference/security/) sets out what is and is not a boundary.
+Not by itself. AGNTI runs on machines you control and does not call an outside service unless you choose a hosted model. A hosted model you choose receives what you send it, and anything sent to it leaves your machine. For chat, the local model client logs nothing and keeps no copy of the messages. The [security policy](/reference/security/) sets out what is and is not a boundary.
 
 ## Which models can it use?
 
 A model is a name on an allowed route with a price in pence per million tokens, and a model with no price is refused. The model table names no provider in one place: provider names appear only in the gateway's adapter, and the [third-party list](/reference/third-party/) lists them.
 
-Chat answers are built and on when the setting `AGNTI_MODEL` is set. The server reads the chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in and the same-origin check. The Chat screen calls it and shows the answer. The model must be on the same machine: `AGNTI_MODEL_URL` must point at this machine.
+Chat answers are built and on when the setting `AGNTI_MODEL` is set. The server reads the chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in and the same-origin check. The Chat screen calls it and shows the answer. The model must be on the same machine: `AGNTI_MODEL_URL` defaults to `http://127.0.0.1:11434`, and when set must be `http://` on `127.0.0.1`, `localhost` or `[::1]` with a port and no path.
 
-Hosted models go through the gateway, which runs on the Workshop role. It is built but not switched on. Paid and remote models are **Planned**. See [Models](/run/models/) for details.
+Hosted models go through the gateway, which runs as its own user, outside the sandbox. It is built but not switched on. Paid and remote models are **Planned**. See [Models](/run/models/) for details.
 
 ## Can an agent spend more than I allow?
 
-The gateway's budget per job is meant to stop that. It checks the job's key, the allowed model, the request size and the money, holds the worst-case cost before forwarding and settles the real cost afterwards. Each job's manifest and spending key carry its budget. The gateway runs on the Workshop role and is built but not switched on yet. See [Gateway and spending caps](/run/gateway/) for what is still required.
+The gateway's budget per job is meant to stop that. It checks the job's key, the allowed model, the request size and the money, holds the worst-case cost before forwarding and settles the real cost afterwards. Each job's manifest and spending key carry its budget. A spending key cannot cap subscription plans; showing their use beside the money is **Planned**. The gateway runs as its own user, outside the sandbox and is built but not switched on yet. See [Gateway and spending caps](/run/gateway/) for what is still required.
 
 ## Is it safe to point it at my real files?
 
-Not yet. The helper is built and unit-tested against a stand-in for macOS, but it is not switched on and its privileged steps are under review. The sandbox is built and unit-tested against a stand-in, but it has not been run on a Mac. The workshop probe suite is written and has not run. A job is meant to run under a separate user and a sandbox that limits its files and network. Until each boundary is built and tested, do not point AGNTI at real files. See [Security](/run/security/) for what exists today.
+Not yet. The boundaries are design and are not built or tested yet. A job is meant to run under a separate user and a sandbox that limits its files and network. Until each boundary is built and tested, do not point AGNTI at real files. See [Security](/run/security/) for what exists today.
 
 ## Who makes it, and is there support?
 
@@ -58,3 +58,5 @@ Yes. Read [Developing](/reference/developing/) for what you need, the commands t
 - `apps/server/src/chat/settings.ts`
 - `packages/shared/src/manifest.ts`
 - `packages/isolation/src/settings.ts`
+
+<!-- checked against the code: 17th December -->
