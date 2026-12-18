@@ -150,6 +150,8 @@ export function App() {
             <IconButton side="right" icon={THEMES.find((t) => t.value === theme)!.icon} label={`Theme: ${theme}. Change`}
               onClick={() => pickTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system")} />
           </div>
+          <div className="hidden xl:block"><Button look="quiet" icon={User} onClick={() => setAccount(true)} wide>Account</Button></div>
+          <div className="xl:hidden flex justify-center"><IconButton side="right" icon={User} label="Account" onClick={() => setAccount(true)} /></div>
           <div className="hidden xl:block"><Button look="quiet" icon={LogOut} onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} wide>Sign out</Button></div>
           <div className="xl:hidden flex justify-center"><IconButton side="right" icon={LogOut} label="Sign out" onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} /></div>
         </div>
@@ -220,8 +222,8 @@ export function App() {
         </ul>
       </nav>
 
-      {/* B10: the account sheet, phone only. */}
-      {!desk && (
+      {/* B10: the account sheet: the person button on a phone, Account in the side bar on a desk. */}
+      {(
         <>
           <Sheet open={account} title="Account" onClose={() => setAccount(false)}
             footer={<Button look="secondary" icon={LogOut} onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} wide>Sign out</Button>}>

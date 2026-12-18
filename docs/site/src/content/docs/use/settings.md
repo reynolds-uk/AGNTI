@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-On a phone, the account sheet shows the model rules in force and the workers, both read-only. To change either, set it on the Record machine.
+The account sheet shows the model rules in force and the workers, both read-only. On a phone it opens from the person button at the top; on a desk, from **Account** in the side bar. To change either, set it on the Record machine.
 
 ## Face ID
 
