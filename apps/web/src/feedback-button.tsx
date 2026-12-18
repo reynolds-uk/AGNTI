@@ -53,6 +53,7 @@ export function WrongButton({ kind, about }: { kind: "answer" | "job" | "screen"
             ) : (
               <Button look="secondary" waiting={waiting} onClick={send}>Send</Button>
             )}
+            <Button look="quiet" disabled={waiting} onClick={() => { setOpen(false); setNote(""); setError(null); }}>Cancel</Button>
           </div>
         </div>
       )}
