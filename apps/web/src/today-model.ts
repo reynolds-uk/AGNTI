@@ -1,7 +1,8 @@
-import { clock, longDay, money, ordinal } from "./dates.ts";
+import { clock, duration, longDay, money, ordinal } from "./dates.ts";
 
 export interface TodayInput {
   approvals: { id: string; jobTitle: string; amountPence: number; expiresAt: string }[];
+  stuck?: { id: string; title: string; minutes: number }[];
   jobs: {
     id: string;
     title: string;
@@ -64,6 +65,14 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
       key: `approval:${approval.id}`,
       words: `Approve ${money(approval.amountPence)} for ${approval.jobTitle} by ${clock(new Date(approval.expiresAt))}`,
       go: "approval",
+    });
+  }
+
+  for (const job of i.stuck ?? []) {
+    lines.push({
+      key: `stuck-${job.id}`,
+      words: `${job.title} has run for ${duration(job.minutes * 60_000)}, longer than expected`,
+      go: "work",
     });
   }
 

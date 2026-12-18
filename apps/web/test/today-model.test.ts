@@ -174,3 +174,60 @@ test("lists promises with due dates in order", () => {
     ],
   );
 });
+
+test("ranks a stuck job after an approval and before a failed job", () => {
+  const expiresAt = hoursFromNow(2);
+  const recent = hoursFromNow(-1);
+  const input: TodayInput = {
+    approvals: [
+      { id: "a1", jobTitle: "Rent run", amountPence: 120, expiresAt },
+    ],
+    stuck: [
+      { id: "s1", title: "Slow job", minutes: 45 },
+    ],
+    jobs: [
+      { id: "j1", title: "Failed job", status: "failed", endedAt: recent },
+    ],
+  };
+
+  const lines = todayLines(input, now);
+
+  assert.deepEqual(
+    lines.map((line) => ({
+      rank: line.rank,
+      key: line.key,
+      words: line.words,
+      go: line.go,
+    })),
+    [
+      {
+        rank: 1,
+        key: "approval:a1",
+        words: `Approve ${money(120)} for Rent run by ${clock(new Date(expiresAt))}`,
+        go: "approval",
+      },
+      {
+        rank: 2,
+        key: "stuck-s1",
+        words: "Slow job has run for 45m 00s, longer than expected",
+        go: "work",
+      },
+      { rank: 3, key: "job:j1", words: "Failed job failed", go: "work" },
+    ],
+  );
+});
+
+test("without a stuck key gives the same lines as before", () => {
+  const input: TodayInput = {
+    approvals: [],
+    jobs: [
+      { id: "j1", title: "Waiting job", status: "needs-you", endedAt: null },
+      { id: "j2", title: "Running job", status: "running", endedAt: null },
+    ],
+  };
+
+  assert.deepEqual(
+    todayLines(input, now).map((line) => line.key),
+    ["job:j1", "job:j2"],
+  );
+});
