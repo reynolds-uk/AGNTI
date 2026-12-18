@@ -47,3 +47,5 @@ The server has **no dependencies**: Node and its built-in SQLite. The web app (`
 | **Used in** | The folder that depends on it |
 
 AGNTI's own licence is in [`LICENSE`](../LICENSE). Its copyright notice is in [`NOTICE`](../NOTICE).
+
+<!-- checked against the code: 17th December -->
