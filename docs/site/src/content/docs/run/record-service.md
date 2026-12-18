@@ -1,0 +1,86 @@
+---
+title: Keeping it running
+description: Starting the Record after a restart
+sidebar:
+  order: 9
+---
+
+On a Mac you can keep the Record running with a launchd user agent. It starts
+`npm start` when you sign in and starts it again if it stops. It runs as you,
+the user who owns the data folder, and never as root.
+
+## The example file
+
+`deploy/record/agnti-record.plist.example` is the template. Copy it to a
+private file, then change the two paths to match your machine: the folder that
+holds the repository (`/Users/example/agnti`) and the data folder
+(`/Users/example/agnti-data`). The example keeps the logs in the data folder.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>example.agnti.record</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/env</string>
+		<string>npm</string>
+		<string>start</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/example/agnti</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>AGNTI_DATA_DIR</key>
+		<string>/Users/example/agnti-data</string>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>/Users/example/agnti-data/record.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/example/agnti-data/record.err.log</string>
+</dict>
+</plist>
+```
+
+`AGNTI_DATA_DIR` must be a folder outside every repository. Create it before
+you load the file, because the server and launchd do not create it for you.
+
+## Load it
+
+Run this as the user who owns the data folder, not with `sudo` and not as
+root:
+
+```
+launchctl bootstrap gui/$(id -u) <file>
+```
+
+For example, after copying the template to
+`~/Library/LaunchAgents/example.agnti.record.plist`.
+
+## Check it
+
+```
+launchctl print gui/$(id -u)/example.agnti.record
+```
+
+This shows whether the job is running. If it is not, read
+`record.err.log` in the data folder.
+
+## Stop it
+
+```
+launchctl bootout gui/$(id -u)/example.agnti.record
+```
+
+Replace the label in both commands if you changed the `Label` in your copy.
+This stops the Record until you load the file again or sign in.
+
+<!-- checked against the code: 17th December -->
