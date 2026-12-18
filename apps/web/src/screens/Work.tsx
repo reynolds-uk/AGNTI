@@ -4,7 +4,7 @@ import { Briefcase, CircleCheck, Hand, Plus } from "lucide-react";
 import { api } from "../api.ts";
 import { Button, Card, Page, Empty, ErrorState, Segmented, SkeletonCard, StatusPill, useDesk, useShowSkeleton } from "../ui.tsx";
 import type { Status } from "../ui.tsx";
-import { ApprovalCard, JobCard } from "../work.tsx";
+import { ApprovalCard, BudgetBar, JobCard } from "../work.tsx";
 import type { Approval, Job } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
 import type { NewJobBody } from "../new-job-model.ts";
@@ -110,7 +110,6 @@ function FinishedDetailSheet({ row, open, onClose, now }: {
   const result = toResult(row, now);
   if (!result) return null;
   const detail = jobDetail(row, now);
-  const percent = Math.round(detail.spentShare * 100);
   const { card, reasons } = result;
   return (
     <Sheet open={open} title={detail.title} onClose={onClose}>
@@ -119,10 +118,7 @@ function FinishedDetailSheet({ row, open, onClose, now }: {
         <ul className="flex flex-col gap-1 text-sm text-text-secondary">
           {detail.lines.map((line, i) => <li key={i}>{line}</li>)}
         </ul>
-        <div role="progressbar" aria-label="Share of budget spent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-          className="h-1 w-full overflow-hidden rounded-pill bg-surface-selected">
-          <div className="h-full rounded-pill bg-accent" style={{ width: `${percent}%` }} />
-        </div>
+        <BudgetBar spent={row.spentPence} budget={row.budgetPence} />
         {reasons.length > 0 && (
           <div className="flex flex-col gap-1">
             <h3 className="text-sm font-medium text-text">Reasons</h3>
