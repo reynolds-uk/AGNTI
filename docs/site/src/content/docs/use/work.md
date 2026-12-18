@@ -102,6 +102,31 @@ While any job on the Work screen is running or stopping, the list reloads every
 10 seconds, but only while the page is visible. Otherwise it does not refresh
 on a timer.
 
+## Redirect
+
+Redirect a running job to a new instruction with `POST /api/jobs/:id/redirect` and
+a JSON body of `{"instruction":"Check the tests instead."}`. The request needs
+your signed-in session, the app's own header and a same-origin request. An
+unknown job gets `404`.
+
+The job must be `running`. Any other status gets `409` with
+`only a running job can take a new instruction`.
+
+The instruction is checked before it is sent:
+
+- an empty instruction gets `400` with `Write what the job should do instead.`;
+- an instruction over 2000 characters gets `400` with
+  `Keep it under 2000 characters.`;
+- an instruction with hidden control characters gets `400` with
+  `Remove the hidden characters.`
+
+The server wraps the instruction in a redirect prompt, adding the job's last
+step when it has one, and sends it through the helper link. If the link is not
+set, the request gets `503` with `the workshop link is off`. A good request gets
+`202` with the job. The instruction is never logged.
+
+Redirecting a job from the Work screen is **Planned**.
+
 ## Finished jobs
 
 The **Finished** filter lists jobs that passed, failed or stopped, newest ended
@@ -129,6 +154,8 @@ shows no reasons.
 - `apps/web/src/work.tsx`
 - `apps/web/src/result-model.ts`
 - `apps/web/src/approval-model.ts`
+- `packages/engines/src/redirect.ts`
 - `apps/server/test/jobs-start-api.test.ts`
+- `apps/server/test/jobs-redirect-api.test.ts`
 - `apps/server/test/start-job.test.ts`
 - `apps/server/test/approvals.test.ts`

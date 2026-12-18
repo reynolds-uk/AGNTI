@@ -21,6 +21,7 @@ import { readToken } from "../jobs/link.ts";
 import type { LinkSettings } from "../jobs/link.ts";
 import { tick } from "../jobs/runner.ts";
 import { Dispatch } from "../jobs/dispatch.ts";
+import { redirectPrompt } from "../../../../packages/engines/src/redirect.ts";
 import { expireDue } from "../jobs/expire.ts";
 import { makeDispatchInput, runnerJobs } from "../jobs/runner-adapter.ts";
 import { SessionFile } from "./sessions.ts";
@@ -162,6 +163,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let approvalTimer: ReturnType<typeof setInterval> | undefined;
   let linkInFlight: Promise<void> | null = null;
   let linkStopping = false;
+  let linkDispatch: Dispatch | null = null;
 
   const expireNow = (): string[] => {
     const expired = expireDue(store.db, jobs, now());
@@ -179,6 +181,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       console.error(`helper link off: ${reason}`);
       return;
     }
+    linkDispatch = dispatch;
     const runTick = (): void => {
       if (linkStopping || linkInFlight) return;
       linkInFlight = (async () => {
@@ -429,6 +432,29 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         jobs.finish(answered.jobId, "stopped", "Not approved");
       }
       return send(res, 200, { approval: answered, job: jobs.get(answered.jobId) });
+    }
+
+    const jobRedirect = path.match(/^\/api\/jobs\/([^/]+)\/redirect$/);
+    if (jobRedirect && method === "POST") {
+      let id: string;
+      try { id = decodeURIComponent(jobRedirect[1]); } catch { return send(res, 404, { error: "no such job" }); }
+      const job = jobs.get(id);
+      if (!job) return send(res, 404, { error: "no such job" });
+      if (job.status !== "running") {
+        return send(res, 409, { error: "only a running job can take a new instruction" });
+      }
+      const body = await readJson(req);
+      const instruction = typeof body.instruction === "string" ? body.instruction : "";
+      const prompt = redirectPrompt(instruction, job.lastStep ?? undefined);
+      if (!prompt.ok) return send(res, 400, { error: prompt.error });
+      if (!linkDispatch) return send(res, 503, { error: "the workshop link is off" });
+      try {
+        await linkDispatch.redirect(id, prompt.text);
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : String(e);
+        return send(res, 502, { error: reason });
+      }
+      return send(res, 202, { job });
     }
 
     const jobStop = path.match(/^\/api\/jobs\/([^/]+)\/stop$/);
