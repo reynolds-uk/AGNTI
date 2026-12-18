@@ -23,6 +23,18 @@ It throws a plain-words error and writes nothing when:
 - the file already exists (a backup is never overwritten);
 - the folder is inside a git repository (the folder or any parent holds `.git`).
 
+## Making and checking a backup
+
+`backupRecord(dataDir, destDir, now)` in `apps/server/src/record/backup-cli.ts` opens the record in `dataDir`, backs it up to `<destDir>/record-YYYYMMDD-HHMM.sqlite` using UK time, closes it, then opens the copy read-only and runs `checkRecord` on it. It returns the backup file, its size in bytes, and the check result.
+
+The command is:
+
+```
+node apps/server/src/record/backup-cli.ts <data folder> <backup folder>
+```
+
+It prints one line: `backed up: <file name>, <n> KB, check ok` or `backed up: <file name>, <n> KB, check FAILED: <problem count> problem(s)`. It exits with code 1 on any error or a failed check. It never prints a full path or any record content.
+
 ## Running it nightly
 
-**Planned.** There is no command or scheduled job yet to run `backupTo` nightly. The function and its tests are in the repository; the nightly command is not built.
+**Planned.** There is no scheduled job yet to run the backup command nightly. The backup command and its tests are in the repository; the schedule is not built.
