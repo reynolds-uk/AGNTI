@@ -125,7 +125,13 @@ step when it has one, and sends it through the helper link. If the link is not
 set, the request gets `503` with `the workshop link is off`. A good request gets
 `202` with the job. The instruction is never logged.
 
-Redirecting a job from the Work screen is **Planned**.
+On the Work screen, a running job's detail sheet has a **Redirect** button. On a
+phone the detail sheet opens from the bottom of the screen. **Redirect** opens a
+small sheet with a text area labelled **What should it do instead?**, which
+takes at most 2000 characters, and a **Send** button. **Send** sends
+`POST /api/jobs/:id/redirect` with the instruction. While it is being sent the
+button shows it is waiting, then it says **Sent** and the sheet closes. If the
+redirect fails, the sheet stays open and shows the error's words.
 
 ## Finished jobs
 

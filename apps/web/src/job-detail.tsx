@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { jobDetail } from "./job-detail-model.ts";
 import type { JobDetailInput } from "./job-detail-model.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
-import { Button } from "./ui.tsx";
+import { Button, cx, fieldBase } from "./ui.tsx";
 
 const STATE_LOOKS: Record<string, { look: string; dot: string }> = {
   "Waiting to start": { look: "bg-surface-selected text-text-secondary", dot: "size-2 rounded-pill border border-text-tertiary" },
@@ -16,23 +16,46 @@ const STATE_LOOKS: Record<string, { look: string; dot: string }> = {
 
 const DEFAULT_LOOK = { look: "bg-surface-selected text-text-secondary", dot: "size-2 rounded-pill bg-text-tertiary" };
 
-export function JobDetailSheet({ job, open, onClose, onStop, now }: {
+export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: {
   job: JobDetailInput | null;
   open: boolean;
   onClose: () => void;
   onStop: () => Promise<void>;
+  onRedirect: (text: string) => Promise<void>;
   now: Date;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [redirectOpen, setRedirectOpen] = useState(false);
+  const [instruction, setInstruction] = useState("");
+  const [redirecting, setRedirecting] = useState(false);
+  const [redirectError, setRedirectError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const redirectId = useId();
 
   useEffect(() => {
     if (!open) {
       setConfirming(false);
       setError(null);
+      setRedirectOpen(false);
+      setInstruction("");
+      setRedirectError(null);
+      setRedirecting(false);
+      setSent(false);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!sent) return;
+    const t = setTimeout(() => {
+      setRedirectOpen(false);
+      setInstruction("");
+      setRedirectError(null);
+      setSent(false);
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [sent]);
 
   if (!job) return null;
 
@@ -53,11 +76,35 @@ export function JobDetailSheet({ job, open, onClose, onStop, now }: {
     }
   };
 
+  const redirect = async () => {
+    setRedirectError(null);
+    setRedirecting(true);
+    try {
+      await onRedirect(instruction);
+      setRedirecting(false);
+      setSent(true);
+    } catch (e) {
+      setRedirecting(false);
+      setRedirectError(e instanceof Error && e.message ? e.message : String(e));
+    }
+  };
+
+  const closeRedirect = () => {
+    if (redirecting) return;
+    setRedirectOpen(false);
+    setInstruction("");
+    setRedirectError(null);
+    setSent(false);
+  };
+
   return (
     <>
       <Sheet open={open} title={detail.title} onClose={onClose}
-        footer={(detail.canStop || busy) && (
-          <Button look="danger" waiting={busy} onClick={() => setConfirming(true)}>Stop</Button>
+        footer={(detail.canStop || detail.canRedirect || busy) && (
+          <>
+            {detail.canRedirect && <Button look="secondary" onClick={() => setRedirectOpen(true)} disabled={busy}>Redirect</Button>}
+            {(detail.canStop || busy) && <Button look="danger" waiting={busy} onClick={() => setConfirming(true)}>Stop</Button>}
+          </>
         )}>
         <div className="flex flex-col gap-3 pt-2">
           <span className={`inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-pill px-2 text-xs ${pill.look}`}>
@@ -75,6 +122,16 @@ export function JobDetailSheet({ job, open, onClose, onStop, now }: {
       </Sheet>
       <Dialog open={confirming} danger title="Stop this job?" body="What it has spent stays spent."
         action="Stop job" onAction={() => { void stop(); }} onCancel={() => setConfirming(false)} />
+      <Sheet open={redirectOpen} title="Redirect" onClose={closeRedirect}
+        footer={<Button wide waiting={redirecting} disabled={sent} onClick={() => { void redirect(); }}>{sent ? "Sent" : "Send"}</Button>}>
+        <div className="flex flex-col gap-2 pt-2">
+          <label htmlFor={redirectId} className="text-sm font-medium text-text">What should it do instead?</label>
+          <textarea id={redirectId} value={instruction} onChange={(e) => setInstruction(e.target.value)}
+            maxLength={2000} disabled={redirecting || sent}
+            className={cx(fieldBase, "min-h-28 py-2 border-border-control")} />
+          {redirectError && <p role="alert" className="text-sm text-danger">{redirectError}</p>}
+        </div>
+      </Sheet>
     </>
   );
 }

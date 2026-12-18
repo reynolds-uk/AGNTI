@@ -23,6 +23,7 @@ import type { ToastMessage } from "../overlays.tsx";
 import { counts, spentToday, visible } from "../work-model.ts";
 import type { Filter, JobRow } from "../work-model.ts";
 import { money } from "../dates.ts";
+import { signedOut } from "../signed-out.ts";
 
 const FILTERS = [
   { value: "running" as const, label: "Running" },
@@ -195,6 +196,21 @@ export function Work() {
     setToast({ id: Date.now(), text: "Stopping" });
   };
 
+  const redirect = async (instruction: string) => {
+    if (selectedId === null) return;
+    const res = await fetch(`/api/jobs/${encodeURIComponent(selectedId)}/redirect`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ instruction }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      if (res.status === 401) signedOut();
+      throw new Error(data.error ?? `Something went wrong (${res.status}).`);
+    }
+  };
+
   const start = async (body: NewJobBody) => {
     const started = await startJob(body);
     const waitingForYes = Boolean(started.approvalId);
@@ -304,7 +320,7 @@ export function Work() {
         )}
       </Page>
       <NewJobSheet open={newJobOpen} onClose={() => setNewJobOpen(false)} onStart={start} />
-      <JobDetailSheet job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} now={now} />
+      <JobDetailSheet job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} now={now} />
       <FinishedDetailSheet row={selectedDone} open={selectedDone !== null} onClose={() => setSelectedId(null)} now={now} />
       <Toast toast={toast} onGone={() => setToast(null)} />
     </>
