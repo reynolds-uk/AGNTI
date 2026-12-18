@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { jobDetail } from "./job-detail-model.ts";
 import type { JobApproval, JobDetailInput } from "./job-detail-model.ts";
+import { JobSteps } from "./job-steps.tsx";
 import { WrongButton } from "./feedback-button.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { Button, SectionHeader, cx, fieldBase } from "./ui.tsx";
@@ -35,6 +36,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
   const [redirectError, setRedirectError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [approvals, setApprovals] = useState<JobApproval[]>([]);
+  const [steps, setSteps] = useState<{ at: string; line: string }[]>([]);
   const redirectId = useId();
   const jobId = job ? (job as JobDetailInput & { id?: string }).id ?? null : null;
 
@@ -42,9 +44,12 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
     if (!open || !jobId) return;
     let cancelled = false;
     setApprovals([]);
+    setSteps([]);
     getJob(jobId)
       .then((result) => {
-        if (!cancelled) setApprovals(result.approvals as unknown as JobApproval[]);
+        if (cancelled) return;
+        setApprovals(result.approvals as unknown as JobApproval[]);
+        setSteps(result.steps ?? []);
       })
       .catch(() => {});
     return () => {
@@ -144,6 +149,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
               </ul>
             </div>
           )}
+          <JobSteps steps={steps} now={now} />
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           {ended && <WrongButton kind="job" about={job.title} />}
         </div>

@@ -150,6 +150,7 @@ shows no reasons.
 
 A job's detail lists its approvals: asked, approved with Face ID, declined or
 ran out of time. A finished job has **This was wrong** at the end of its detail.
+A job's detail lists its steps, newest first (the last 50 shown).
 
 ## Where this is in the code
 

@@ -42,6 +42,7 @@ export type JobDetail = {
     endedAt: string | null;
   };
   approvals: Approval[];
+  steps?: { at: string; line: string }[];
 };
 
 const UNREADABLE = 'The reply could not be read.';
