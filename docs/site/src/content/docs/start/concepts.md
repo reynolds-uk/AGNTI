@@ -128,3 +128,5 @@ For names, see the [third-party list](/reference/third-party/). The safety bound
 - `apps/gateway/src/main.ts`
 - `apps/gateway/src/adapters/chat-compatible.ts`
 - `docs/THIRD-PARTY.md`
+
+<!-- checked against the code: 17th December -->
