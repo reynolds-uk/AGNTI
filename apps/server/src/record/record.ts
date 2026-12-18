@@ -137,6 +137,10 @@ export class RecordStore {
 
   private migrate(): void {
     const at = Number((this.db.prepare("PRAGMA user_version").get() as Row).user_version);
+    if (at > MIGRATIONS.length) {
+      this.db.close();
+      throw new Error(`This record was made by a newer AGNTI (schema ${at}; this one knows ${MIGRATIONS.length}). Use that version or a newer one.`);
+    }
     for (let v = at; v < MIGRATIONS.length; v++) {
       this.inTransaction(() => {
         this.db.exec(MIGRATIONS[v]);
