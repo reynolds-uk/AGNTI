@@ -5,8 +5,7 @@
 AGNTI is in development. There is no release and nothing to install.
 No version is supported yet.
 
-The boundaries below describe the design. **They are not built or tested yet.**
-This page will say when each one is.
+The boundaries below describe the design. Some of them are built: the sandbox settings, credential masking and the spending key store are in the code. This page will say when each one is tested.
 
 ## Reporting a problem
 
@@ -37,6 +36,10 @@ AGNTI does not trust the agent. The operating system is the boundary.
 | Test files the agent cannot change | An agent editing the tests |
 | No route from the machine that runs jobs to the machine that holds the record | A job reaching the owner's data, even if everything else fails |
 
+<!-- FAULT: apps/gateway/src/keys.ts charges the actual cost on settle even above the hold, so a job can spend past its budget before the key closes. -->
+
+Credential-shaped text is masked before it is written to the job's evidence.
+
 ## What is not a boundary
 
 - **The agent.** Its instructions and promises are not a security control. Assume it will try anything its permissions allow.
@@ -50,3 +53,5 @@ AGNTI does not trust the agent. The operating system is the boundary.
 
 - **On one machine,** user separation and the firewall do the work a second machine would. That is weaker.
 - **Desktop control** could do anything the signed-in user can. It is not in the first version.
+
+<!-- checked against the code: 17th December -->
