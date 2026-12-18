@@ -61,7 +61,9 @@ export function realDeps(): PrivDeps {
     },
     spawnAs(uid, gid, cwd, cmd, args, env, timeoutMs) {
       return new Promise((resolve) => {
-        const child = spawn(cmd, args, { uid, gid, cwd, env, stdio: ["ignore", "inherit", "inherit"] });
+        // The job's input and output are agnti-priv's own: for an engine that speaks ACP they carry it to and
+        // from the helper (order R1). The helper sends nothing on them otherwise (its input is /dev/null).
+        const child = spawn(cmd, args, { uid, gid, cwd, env, stdio: ["inherit", "inherit", "inherit"] });
         let timedOut = false;
         const t = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
         child.on("error", () => { clearTimeout(t); resolve({ code: null, timedOut }); });
