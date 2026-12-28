@@ -248,7 +248,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
   const lineView = (line: ProjectPageLine) => (
     <ListRow key={line.key}
       title={<span className="line-clamp-2 whitespace-normal break-words">{line.title}</span>}
-      line={line.line}
+      line={<span className="break-words">{line.line}</span>}
       trailing={line.overdue ? <Tag>Overdue</Tag>
         : line.status ? <StatusPill status={line.status} /> : undefined} />
   );
@@ -287,7 +287,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
                 </div>
               )}
               {group.key === "recent" && recentError !== null && (
-                <p role="alert" className="mt-2 text-md text-danger">{recentError}</p>
+                <p role="alert" className="mt-2 break-words text-md text-danger">{recentError}</p>
               )}
             </section>
           ))}

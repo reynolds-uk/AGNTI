@@ -37,7 +37,6 @@ import type { ProjectItem, ProjectSummary } from "../projects-model.ts";
 let last: number | null = null;
 
 const PACKS_PAGE = "https://docs.agnti.ai/use/packs/";
-const PACKS_LINK = "inline-flex min-h-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm";
 
 const LIFE = [
   { value: "work" as const, label: "Work" },
@@ -365,7 +364,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
           {packsState.kind === "empty" && (
             <ListGroup label="Packs">
               <ListRow title={packsState.title} line={packsState.body}
-                trailing={<a href={PACKS_PAGE} className={PACKS_LINK}>How to load a pack</a>} />
+                trailing={<a href={PACKS_PAGE} className="inline-flex min-h-tap min-w-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">How to load a pack</a>} />
             </ListGroup>
           )}
           {(packsState.kind === "one" || packsState.kind === "many") && (
@@ -428,14 +427,14 @@ export function Projects({ adding, onAdding, onOpenProject }: {
                   <ul className="flex flex-col gap-3" aria-label="Items">
                     {detailState.items.map((item) => (
                       <li key={item.id} aria-label={item.label}
-                        className="rounded-card border border-border bg-surface p-4 lg:p-5">
+                        className="min-w-0 rounded-card border border-border bg-surface p-4 lg:p-5">
                         <div className="mb-1 flex flex-wrap items-center gap-2">
                           <Tag>{item.kindWords}</Tag>
                           {item.dateLine !== "" && (
                             <span className="text-xs text-text-tertiary">{item.dateLine}</span>
                           )}
                         </div>
-                        <p className="text-md">{item.text}</p>
+                        <p className="break-words text-md">{item.text}</p>
                         <p className="mt-2 break-words text-md text-text-secondary">{item.sourceTitle}</p>
                       </li>
                     ))}
