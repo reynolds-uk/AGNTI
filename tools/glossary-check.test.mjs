@@ -24,6 +24,21 @@ function runTool(files, args = []) {
   }
 }
 
+function runDocsTool(files, args = []) {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-glossary-docs-"));
+  try {
+    for (const [name, text] of Object.entries(files)) {
+      const full = join(dir, name);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, text);
+    }
+    const run = spawnSync(process.execPath, [TOOL, "--docs", dir, ...args], { encoding: "utf8" });
+    return { status: run.status, stdout: run.stdout, stderr: run.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const component = (body) => `export function Sample({ onAct }: { onAct: () => void }) {\n  return (\n${body}\n  );\n}\n`;
 
 test("a clean file with chosen words has no findings and exits 0", () => {
@@ -257,4 +272,79 @@ test("words and model files are read, but code names and other files are not", (
   assert.match(run.stdout, /sample-model\.ts:1: "workspace" -> use "project"/);
   assert.doesNotMatch(run.stdout, /helper\.ts/);
   assert.doesNotMatch(run.stdout, /sample-words\.ts:2/);
+});
+
+test("--docs finds a glossary slip in page prose", () => {
+  const run = runDocsTool({
+    "use/page.md": [
+      "---",
+      "title: The task",
+      "---",
+      "",
+      "# The record",
+      "",
+      "A task for an agent in prose.",
+      "",
+    ].join("\n"),
+  });
+  assert.equal(run.status, 0, run.stderr + run.stdout);
+  assert.doesNotMatch(run.stdout, /page\.md:2:/);
+  assert.match(run.stdout, /use\/page\.md:7: "task" -> use "job"/);
+  assert.match(run.stdout, /use\/page\.md:7: "agent" -> use "worker"/);
+  assert.match(run.stdout, /2 findings in 1 file/);
+});
+
+test("--docs skips front matter, fences, backticks, link addresses and heading anchors", () => {
+  const run = runDocsTool({
+    "quiet.md": [
+      "---",
+      "title: A task in front matter",
+      "---",
+      "",
+      "## A heading {#task}",
+      "",
+      "The `task` word, a [guide](/use/task/) and [anchor](#task).",
+      "",
+      "```text",
+      "A task and an agent in a fence.",
+      "```",
+      "",
+      "Read <https://example.com/task>.",
+      "",
+    ].join("\n"),
+  });
+  assert.equal(run.status, 0, run.stderr + run.stdout);
+  assert.match(run.stdout, /0 findings in 0 files/);
+  assert.doesNotMatch(run.stdout, /"task"/);
+});
+
+test("--docs reports no findings for a page with none and ignores other files", () => {
+  const run = runDocsTool({
+    "nested/clean.md": "A job for a worker in the project pack.\n",
+    "notes.txt": "A task in a text file.\n",
+  });
+  assert.equal(run.status, 0, run.stderr + run.stdout);
+  assert.match(run.stdout, /0 findings in 0 files/);
+});
+
+test("--docs exits 0 with findings unless --strict is given", () => {
+  const files = { "bad.md": "A task.\n" };
+  const loose = runDocsTool(files);
+  assert.equal(loose.status, 0, loose.stderr + loose.stdout);
+  assert.match(loose.stdout, /bad\.md:1: "task" -> use "job"/);
+  const strict = runDocsTool(files, ["--strict"]);
+  assert.equal(strict.status, 1, strict.stderr + strict.stdout);
+  assert.match(strict.stdout, /bad\.md:1: "task" -> use "job"/);
+});
+
+test("--docs on a folder that does not exist says so plainly and exits 2", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-glossary-docs-"));
+  try {
+    const missing = join(dir, "missing");
+    const run = spawnSync(process.execPath, [TOOL, "--docs", missing], { encoding: "utf8" });
+    assert.equal(run.status, 2);
+    assert.match(run.stderr, /docs folder does not exist/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -60,4 +60,6 @@ When a test finds a fault, mark it with one comment line starting `// Fault:` ab
 
 `node tools/checks/run.mjs --all` checks every tracked file for secrets, personal and machine details, vendor names and excluded paths; `npm run check` runs the same command. `node tools/checks/run.mjs --staged` checks only the files about to be committed. See [Checks](/build/checks/) for the tools that check the design, words, accessibility, docs, settings and size.
 
+`node tools/glossary-check.mjs --docs docs/site/src/content/docs` reports glossary slips in the prose of every `.md` file under the folder and exits 0 whatever it finds, unless `--strict` is also given so it exits 1 when there is a finding. It skips front matter, fenced code, inline code, link addresses and heading anchors.
+
 *Checked against the code on the 26th of December 2026.*

@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// Reports where the web app uses a word other than the glossary's chosen word.
+// Reports where the web app or the docs use a word other than the glossary's
+// chosen word.
 // Plain Node, no packages.
 //
-//   node tools/glossary-check.mjs [--src <folder>] [--strict] [--json]
+//   node tools/glossary-check.mjs [--src <folder>] [--docs <folder>] [--strict] [--json]
 //
-// Reads the same visible strings as words-check. Reports only; it changes no
-// screen. Prints one line per finding, then a count line. Exits 0 unless
-// --strict is given and there is a finding.
+// Without --docs it reads the same visible strings as words-check. With --docs
+// it reads the prose of every .md file under the folder. Reports only; it
+// changes no screen. Prints one line per finding, then a count line. Exits 0
+// unless --strict is given and there is a finding.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -617,6 +619,23 @@ function termMatches(text, term) {
   return found;
 }
 
+function findTerms(text, name) {
+  const found = [];
+  for (const entry of GLOSSARY) {
+    for (const term of entry.notThese) {
+      if (term.factoryException && name.startsWith("factory")) continue;
+      for (const match of termMatches(text, term)) {
+        found.push({ index: match.index, found: match.found, use: entry.word });
+      }
+    }
+  }
+  return found;
+}
+
+function sortFindings(items) {
+  items.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.index - b.index || a.use.localeCompare(b.use));
+}
+
 function checkFolder(src) {
   const root = resolve(src);
   const files = [];
@@ -653,21 +672,132 @@ function checkFolder(src) {
   const seen = new Set();
   for (const seg of segments) {
     const name = basename(seg.path).toLowerCase();
-    for (const entry of GLOSSARY) {
-      for (const term of entry.notThese) {
-        if (term.factoryException && name.startsWith("factory")) continue;
-        for (const match of termMatches(seg.text, term)) {
-          const at = seg.index + match.index;
-          const line = lineAt(startsByPath.get(seg.path), at);
-          const key = `${seg.path}:${line}:${at}:${match.found.toLowerCase()}:${entry.word}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          findings.push({ file: seg.path, line, index: at, found: match.found, use: entry.word });
+    for (const match of findTerms(seg.text, name)) {
+      const at = seg.index + match.index;
+      const line = lineAt(startsByPath.get(seg.path), at);
+      const key = `${seg.path}:${line}:${at}:${match.found.toLowerCase()}:${match.use}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      findings.push({ file: seg.path, line, index: at, found: match.found, use: match.use });
+    }
+  }
+  sortFindings(findings);
+  return {
+    files: files.length,
+    findings: findings.map(({ index, ...rest }) => rest),
+  };
+}
+
+// Masks anything on a markdown line that is not prose, keeping column positions.
+function maskInline(line) {
+  const chars = line.split("");
+  const mask = (start, end) => {
+    for (let k = start; k < end && k < chars.length; k++) chars[k] = " ";
+  };
+  let i = 0;
+  while (i < line.length) {
+    if (line[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (line[i] === "`") {
+      let n = 0;
+      while (line[i + n] === "`") n++;
+      let j = i + n;
+      let close = -1;
+      while (j < line.length) {
+        if (line[j] === "`") {
+          let m = 0;
+          while (line[j + m] === "`") m++;
+          if (m === n) {
+            close = j + m;
+            break;
+          }
+          j += m;
+        } else {
+          j++;
         }
+      }
+      if (close !== -1) {
+        mask(i, close);
+        i = close;
+      } else {
+        i += n;
+      }
+      continue;
+    }
+    i++;
+  }
+  let out = chars.join("");
+  out = out.replace(/\{#[-A-Za-z0-9_:.]+\}|\{[.#][^}\n]*\}/g, (m) => " ".repeat(m.length));
+  if (/^ {0,3}\[[^\]]+\]:\s*\S+/.test(out)) return " ".repeat(out.length);
+  out = out.replace(/(!?\[[^\]]*\])(\([^)\n]*\))/g, (m, label, address) => label + " ".repeat(address.length));
+  out = out.replace(/<[^>\n]+>/g, (m) => " ".repeat(m.length));
+  out = out.replace(/\bhttps?:\/\/[^\s<>()]+/gi, (m) => " ".repeat(m.length));
+  return out;
+}
+
+function proseLines(text) {
+  const lines = text.split(/\r?\n/);
+  let start = 0;
+  if (lines.length > 0 && /^---[ \t]*$/.test(lines[0].replace(/^\uFEFF/, ""))) {
+    for (let i = 1; i < lines.length; i++) {
+      if (/^(?:---|\.\.\.)[ \t]*$/.test(lines[i])) {
+        start = i + 1;
+        break;
       }
     }
   }
-  findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.index - b.index || a.use.localeCompare(b.use));
+  const prose = [];
+  let fence = null;
+  for (let i = start; i < lines.length; i++) {
+    const raw = lines[i];
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(raw);
+    if (fence) {
+      if (marker && marker[1][0] === fence.char && marker[1].length >= fence.length && /^[ \t]*$/.test(marker[2])) {
+        fence = null;
+      }
+      continue;
+    }
+    if (marker) {
+      fence = { char: marker[1][0], length: marker[1].length };
+      continue;
+    }
+    const masked = maskInline(raw);
+    if (/[A-Za-z]/.test(masked)) prose.push({ line: i + 1, text: masked });
+  }
+  return prose;
+}
+
+function checkDocsFolder(docs) {
+  const root = resolve(docs);
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && entry.name.endsWith(".md")) files.push(full);
+    }
+  };
+  walk(root);
+  files.sort();
+
+  const findings = [];
+  const seen = new Set();
+  for (const file of files) {
+    const path = relative(root, file).split(sep).join("/");
+    const name = basename(path).toLowerCase();
+    const text = readFileSync(file, "utf8");
+    for (const row of proseLines(text)) {
+      for (const match of findTerms(row.text, name)) {
+        const key = `${path}:${row.line}:${match.index}:${match.found.toLowerCase()}:${match.use}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        findings.push({ file: path, line: row.line, index: match.index, found: match.found, use: match.use });
+      }
+    }
+  }
+  sortFindings(findings);
   return {
     files: files.length,
     findings: findings.map(({ index, ...rest }) => rest),
@@ -675,7 +805,7 @@ function checkFolder(src) {
 }
 
 function parseArgs(argv) {
-  const args = { src: DEFAULT_SRC, strict: false, json: false };
+  const args = { src: DEFAULT_SRC, docs: null, strict: false, json: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--strict") args.strict = true;
@@ -686,6 +816,12 @@ function parseArgs(argv) {
       args.src = value;
     } else if (arg.startsWith("--src=")) {
       args.src = arg.slice("--src=".length);
+    } else if (arg === "--docs") {
+      const value = argv[++i];
+      if (value === undefined) return null;
+      args.docs = value;
+    } else if (arg.startsWith("--docs=")) {
+      args.docs = arg.slice("--docs=".length);
     } else {
       return null;
     }
@@ -696,16 +832,34 @@ function parseArgs(argv) {
 function main(argv) {
   const args = parseArgs(argv);
   if (!args) {
-    process.stderr.write("glossary-check: usage: node tools/glossary-check.mjs [--src <folder>] [--strict] [--json]\n");
+    process.stderr.write("glossary-check: usage: node tools/glossary-check.mjs [--src <folder>] [--docs <folder>] [--strict] [--json]\n");
     return 1;
   }
+  const docsMode = args.docs !== null;
   let result;
-  try {
-    if (!statSync(args.src).isDirectory()) throw new Error("not a folder");
-    result = checkFolder(args.src);
-  } catch {
-    process.stderr.write("glossary-check: the source folder could not be read\n");
-    return 1;
+  if (docsMode) {
+    try {
+      if (!statSync(args.docs).isDirectory()) {
+        process.stderr.write(`glossary-check: the docs folder is not a folder: ${args.docs}\n`);
+        return 2;
+      }
+      result = checkDocsFolder(args.docs);
+    } catch (error) {
+      if (error && error.code === "ENOENT") {
+        process.stderr.write(`glossary-check: the docs folder does not exist: ${args.docs}\n`);
+      } else {
+        process.stderr.write(`glossary-check: the docs folder could not be read: ${args.docs}\n`);
+      }
+      return 2;
+    }
+  } else {
+    try {
+      if (!statSync(args.src).isDirectory()) throw new Error("not a folder");
+      result = checkFolder(args.src);
+    } catch {
+      process.stderr.write("glossary-check: the source folder could not be read\n");
+      return 1;
+    }
   }
   const findings = result.findings;
   if (args.json) {
@@ -726,4 +880,4 @@ if (isMain) {
   process.exitCode = main(process.argv.slice(2));
 }
 
-export { checkFolder };
+export { checkFolder, checkDocsFolder };
