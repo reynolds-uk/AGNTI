@@ -30,7 +30,7 @@ What you should see: you land on **Today**, the first tab. On a phone the mornin
 
 To add AGNTI to your home screen, open the account sheet with the person button and choose **Put AGNTI on your home screen** when the row shows; it gives the steps for your phone, or an **Install AGNTI** button when the browser offers one. You can also use your browser's own menu: on an iPhone, open AGNTI in Safari, tap the Share button, then choose **Add to Home Screen**; on Android, open AGNTI in Chrome, tap the three-dot menu, then choose **Add to Home screen** (it may say **Install app**). Adding to the home screen is your phone browser's own feature.
 
-Once it is on your home screen, on Android you can share a page or selected text to AGNTI from another app's share sheet; sharing to AGNTI is not yet on iPhone. What you share opens a note with the words filled in and the address it came from, and nothing is kept until you press **Keep**.
+Once it is on your home screen, on Android you can share a page or selected text to AGNTI from another app's share sheet; sharing to AGNTI is not yet on iPhone. What you share opens the share screen with the words filled in and the address it came from. Choose **Note**, **Decision**, **Fact** or **Promise**, choose a project, then press **Keep**; a promise needs a **Due day**. **Don't keep** leaves without saving and says **Nothing was kept**. After **Keep**, the screen says what was kept, with **Undo** and **Open item**.
 
 If it goes wrong: the page does not load in the phone's browser. Check the HTTPS proxy, that `AGNTI_ORIGINS` names the exact `https://` address you opened, that the server listens on an address the proxy can reach, and that the Record machine's firewall allows the connection.
 

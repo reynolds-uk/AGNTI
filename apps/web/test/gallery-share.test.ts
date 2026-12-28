@@ -148,12 +148,12 @@ test("the made-up replies carry saving, saved, refused and offline as the screen
   assert.equal(savedBody.item.text, savedState.text);
   assert.ok(Number.isFinite(Date.parse(savedBody.item.importedAt)));
   assert.ok(Number.isFinite(Date.parse(savedBody.undoUntil)));
-  const chatReply = saved.replies["GET /api/chat"];
-  assert.ok(chatReply && "status" in chatReply);
-  assert.equal(chatReply.status, 200);
-  const chatBody = chatReply.body as { on: boolean; model: string };
-  assert.equal(chatBody.on, true);
-  assert.ok(chatBody.model.trim().length > 0);
+
+  for (const name of ["Saving", "Saved", "The server refused it", "Offline"]) {
+    const reply = stateNamed(name).replies["GET /api/projects"];
+    assert.ok(reply && "status" in reply, name);
+    assert.equal(reply.status, 200, name);
+  }
 
   const savedRes = await fetchFromGallery(saved.replies, "/api/records", {
     method: "POST",
@@ -188,7 +188,7 @@ test("the made-up replies carry saving, saved, refused and offline as the screen
   assert.deepEqual(sessionReply.body, { signedIn: false });
 });
 
-test("the entries draw the real share screen, sign-in, Chat and toast from the data", () => {
+test("the entries draw the real share screen and sign-in from the data", () => {
   const entries = readFileSync(
     fileURLToPath(new URL("../src/gallery/share-entries.tsx", import.meta.url)),
     "utf8",
@@ -196,21 +196,17 @@ test("the entries draw the real share screen, sign-in, Chat and toast from the d
   assert.match(entries, /export const entries = states\.map/);
   assert.match(entries, /from "\.\.\/share-note\.tsx"/);
   assert.match(entries, /from "\.\.\/screens\/SignIn\.tsx"/);
-  assert.match(entries, /from "\.\.\/screens\/Chat\.tsx"/);
-  assert.match(entries, /from "\.\.\/overlays\.tsx"/);
   assert.match(entries, /from "\.\/share-data\.ts"/);
   assert.match(entries, /<ShareNote\b/);
   assert.match(entries, /state=\{shareState\(state\.words\)\}/);
   assert.match(entries, /online=\{online\}/);
   assert.match(entries, /offlineWhy=\{online \? null : FRAME_OFFLINE_WHY\}/);
-  assert.match(entries, /onKept=\{/);
+  assert.match(entries, /onDontKeep=\{/);
+  assert.match(entries, /onOpenItem=\{/);
   assert.match(entries, /<SignIn\b/);
-  assert.match(entries, /<Chat\b/);
-  assert.match(entries, /<Toast\b/);
-  assert.match(entries, /Kept as a note/);
   assert.match(entries, /function AutoKeep\b/);
   assert.match(entries, /button\.click\(\)/);
-  assert.match(entries, /chatStore\.set\(/);
+  assert.doesNotMatch(entries, /from "\.\.\/screens\/Chat\.tsx"/);
   assert.doesNotMatch(entries, /from "\.\/(?!share-data\.ts)[a-z-]+-data\.ts"/);
   assert.doesNotMatch(entries, /function ShareNote\b/);
 });
@@ -221,12 +217,18 @@ test("the share screen draws every branch it has with made-up text", () => {
     "utf8",
   );
   assert.match(component, /from "\.\/share-model\.ts"/);
-  assert.match(component, /<Page title="Share to AGNTI">/);
+  assert.match(component, /from "\.\/capture\.tsx"/);
+  assert.match(component, /<Page title=\{SHARE_TITLE\}>/);
   assert.match(component, /<Empty\b/);
   assert.match(component, /<ErrorState\b/);
-  assert.match(component, /shareCheck\(draft\)/);
+  assert.match(component, /shareCheck\(draft\.text\)/);
   assert.match(component, /const off = reason !== null/);
-  assert.match(component, /<Button type="submit" waiting=\{busy\} disabled=\{off\} why=\{reason \?\? undefined\}>Keep<\/Button>/);
+  assert.match(component, /<Button type="submit" look="primary" wide waiting=\{busy\} disabled=\{off\} why=\{reason \?\? undefined\}>/);
+  assert.match(component, /SHARE_KEEP_LABEL/);
+  assert.match(component, /SHARE_DONT_KEEP_LABEL/);
+  assert.match(component, /look="quiet"\s+wide/);
+  assert.match(component, /SHARE_UNDO_LABEL/);
+  assert.match(component, /SHARE_OPEN_ITEM_LABEL/);
   assert.match(component, /Couldn't keep the note:/);
   assert.match(component, /Keeping the note/);
   assert.doesNotMatch(component, /from "[^"]*gallery/);

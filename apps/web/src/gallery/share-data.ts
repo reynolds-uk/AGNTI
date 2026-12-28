@@ -24,6 +24,15 @@ export interface ShareGalleryState {
 
 const SURFACE = "Share to AGNTI";
 const LOADED_AT = "2026-12-20T10:00:00.000Z";
+const PROJECTS_REPLY: Reply = {
+  status: 200,
+  body: {
+    projects: [
+      { id: 3, name: "Kitchen refit", life: "work" },
+      { id: 7, name: "Half-term week", life: "personal" },
+    ],
+  },
+};
 // The undo window stays open for five minutes from when the gallery loads.
 const UNDO_UNTIL = new Date(Date.now() + 5 * 60_000).toISOString();
 
@@ -74,14 +83,18 @@ export const states: ShareGalleryState[] = [
     state: "A short note",
     note: "A short note shared from another app, with only its words and no address.",
     words: words({ text: SHORT_NOTE }),
-    replies: {},
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+    },
   },
   {
     surface: SURFACE,
     state: "A long note",
     note: "A long note shared from another app, filling the field but still under the limit.",
     words: words({ text: LONG_NOTE }),
-    replies: {},
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+    },
   },
   {
     surface: SURFACE,
@@ -99,7 +112,9 @@ export const states: ShareGalleryState[] = [
       title: "Larch cladding for the garden room",
       url: "https://example.test/cladding",
     }),
-    replies: {},
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+    },
   },
   {
     surface: SURFACE,
@@ -125,17 +140,18 @@ export const states: ShareGalleryState[] = [
     words: words({ text: "The tile shop has two boxes of the grey tiles in stock for £48." }),
     keep: true,
     replies: {
+      "GET /api/projects": PROJECTS_REPLY,
       "POST /api/records": { wait: true },
     },
   },
   {
     surface: SURFACE,
     state: "Saved",
-    note: "The note is saved and the app shows it in Chat with the kept as a note toast.",
+    note: "The note is kept and the screen says so, with Undo and a way to open the item.",
     words: words({ text: SAVED_NOTE }),
     keep: true,
     replies: {
-      "GET /api/chat": { status: 200, body: { on: true, model: "local model" } },
+      "GET /api/projects": PROJECTS_REPLY,
       "POST /api/records": savedReply(SAVED_NOTE, 61),
     },
   },
@@ -146,6 +162,7 @@ export const states: ShareGalleryState[] = [
     words: words({ text: "The customer would like the work finished before Easter." }),
     keep: true,
     replies: {
+      "GET /api/projects": PROJECTS_REPLY,
       "POST /api/records": {
         status: 400,
         body: { error: "The note could not be saved. Try again." },
@@ -158,6 +175,7 @@ export const states: ShareGalleryState[] = [
     note: "The phone has no connection, so Keep is off and says you're offline.",
     words: words({ text: "Order the worktop from the timber yard." }),
     replies: {
+      "GET /api/projects": PROJECTS_REPLY,
       "POST /api/records": { fail: true },
     },
   },

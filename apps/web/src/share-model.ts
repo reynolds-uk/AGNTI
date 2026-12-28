@@ -1,7 +1,22 @@
 // T39-03: turns the words the phone's share sheet puts on /share into a plain state for keeping a note.
+// T66-35: sharing keeps the same kind and project as Add a note and can be left without keeping anything.
+import { KIND_LABEL } from "./kinds.ts";
+import type { Kind } from "./api.ts";
+import { checkCapture, captureRequestBody, emptyCaptureDraft } from "./capture-model.ts";
+import type { CaptureBody, CaptureDraft, CaptureDraftErrors, CaptureProject } from "./capture-model.ts";
 
 /** The most characters a note may hold, matching the record server and Chat. */
 export const SHARE_LIMIT = 20000;
+
+export const SHARE_TITLE = "Share to AGNTI";
+export const SHARE_TEXT_LABEL = "Note";
+export const SHARE_KEEP_LABEL = "Keep";
+export const SHARE_DONT_KEEP_LABEL = "Don't keep";
+export const SHARE_NOTHING_KEPT_LINE = "Nothing was kept";
+export const SHARE_OPEN_ITEM_LABEL = "Open item";
+export const SHARE_UNDO_LABEL = "Undo";
+export const SHARE_KEPT_ERROR_FALLBACK = "The note could not be taken back.";
+export const SHARE_LEAVE_PATH = "/today";
 
 export const SHARE_EMPTY_TITLE = "Nothing to keep";
 export const SHARE_EMPTY_BODY = "Share a page or some text to AGNTI from another app.";
@@ -218,4 +233,52 @@ export function shareState(input: unknown): ShareState {
     return { ...checked, source };
   }
   return checked;
+}
+
+export interface ShareKeepReady {
+  ok: true;
+  body: CaptureBody;
+  request: ReturnType<typeof captureRequestBody>;
+}
+
+export interface ShareKeepRefused {
+  ok: false;
+  errors: CaptureDraftErrors;
+}
+
+/** The draft the share screen starts on: the shared words, a note first, and the last project used on this device. */
+export function shareStartDraft(
+  state: ShareState,
+  lastProject: CaptureProject | null = null,
+): CaptureDraft {
+  const draft = emptyCaptureDraft(lastProject);
+  return state.kind === "ready" ? { ...draft, text: state.text } : draft;
+}
+
+/** Checks the shared draft the same way Add a note does and builds its request: the same text, kind and project. */
+export function shareRequestBody(
+  draft: CaptureDraft,
+  now: Date = new Date(),
+): ShareKeepReady | ShareKeepRefused {
+  const checked = checkCapture(draft, now);
+  if (!checked.ok) return checked;
+  return { ok: true, body: checked.body, request: captureRequestBody(checked.body) };
+}
+
+/** The quiet words after Keep: "Kept as a note in your record", or "Kept as a promise in Kitchen refit". */
+export function shareKeptLine(kind: Kind, projectName: unknown = ""): string {
+  const label = (KIND_LABEL[kind] ?? "Note").toLowerCase();
+  const name = typeof projectName === "string" ? projectName.trim() : "";
+  return name === "" ? `Kept as a ${label} in your record` : `Kept as a ${label} in ${name}`;
+}
+
+export interface ShareDontKeep {
+  kept: false;
+  line: string;
+  path: string;
+}
+
+/** Don't keep leaves the share screen without saving and says plainly that nothing was kept. */
+export function shareDontKeep(): ShareDontKeep {
+  return { kept: false, line: SHARE_NOTHING_KEPT_LINE, path: SHARE_LEAVE_PATH };
 }

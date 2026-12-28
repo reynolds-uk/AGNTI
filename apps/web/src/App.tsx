@@ -11,15 +11,13 @@ import { ProjectPage } from "./project-page.tsx";
 import { projectPageAddress, readProjectPageId, readProjectPageLink } from "./project-page-model.ts";
 import { Work } from "./screens/Work.tsx";
 import { SearchPanel } from "./screens/Search.tsx";
-import { readItemId } from "./item-reader-model.ts";
+import { itemAddress, readItemId } from "./item-reader-model.ts";
 import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
 import { Button, IconButton, useShowSkeleton, cx, useDesk } from "./ui.tsx";
 import { Toast } from "./overlays.tsx";
 import type { ToastMessage } from "./overlays.tsx";
-import { chatStore } from "./chat-store.ts";
-import type { Said } from "./chat-store.ts";
-import { shareState, shareWordsFromSearch } from "./share-model.ts";
+import { shareDontKeep, shareState, shareWordsFromSearch } from "./share-model.ts";
 import type { ShareState } from "./share-model.ts";
 import { InstallHintSheet, useInstallHint } from "./install-hint.tsx";
 import type { InstallHintControl } from "./install-hint.tsx";
@@ -515,39 +513,18 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   }, [desk]);
   const pickTheme = (c: ThemeChoice) => { applyChoice(c); setTheme(c); };
   const signOut = async () => { await api.signOut().catch(() => undefined); setAccount(false); setSignedIn(false); };
-  const keepShared = (saved: SavedNote, text: string) => {
-    const key = chatStore.nextKey();
-    const undoUntil = Date.parse(saved.undoUntil);
-    const entry: Said = {
-      key,
-      text,
-      kind: "note",
-      state: "kept",
-      item: saved.item,
-      undoUntil: Number.isFinite(undoUntil) ? undoUntil : undefined,
-    };
-    chatStore.set((s) => ({ ...s, said: [...s.said, entry] }));
-    replaceAddress("/chat");
-    moveToTab("chat", false);
-    setToast({
-      id: key,
-      text: "Kept as a note",
-      onUndo: async () => {
-        try {
-          await api.undo(saved.item.id);
-          chatStore.set((s) => ({
-            ...s,
-            said: s.said.map((one) => (one.key === key ? { ...one, state: "undone" as const } : one)),
-          }));
-        } catch (err) {
-          setToast({
-            id: Date.now(),
-            text: `Not taken back: ${(err as Error).message}`,
-            error: true,
-          });
-        }
-      },
-    });
+  const openSharedItem = (saved: SavedNote) => {
+    const id = saved.item.id;
+    const current = `${window.location.pathname}${window.location.search}`;
+    const next = itemAddress(window.location.pathname, window.location.search, id);
+    if (next !== current) pushAddress(`${next}${window.location.hash}`);
+    setItemId(id);
+  };
+  const dontKeepShared = () => {
+    const leave = shareDontKeep();
+    replaceAddress(leave.path);
+    moveToTab("today", false);
+    setToast({ id: Date.now(), text: leave.line });
   };
 
   const frame = frameModel({
@@ -685,7 +662,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
               <ScreenGuard onToday={goToday}><System /></ScreenGuard>
             ) : frame.content.kind === "share" ? (
               <ScreenGuard onToday={goToday}>
-                <ShareNote state={frame.content.state} online={frame.online} offlineWhy={frame.offlineWhy} onKept={keepShared} />
+                <ShareNote state={frame.content.state} online={frame.online} offlineWhy={frame.offlineWhy} onDontKeep={dontKeepShared} onOpenItem={openSharedItem} />
               </ScreenGuard>
             ) : (
               <>

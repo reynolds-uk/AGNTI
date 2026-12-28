@@ -53,9 +53,8 @@ project when it has one. After saving it says **Kept in the record in
 **Taken back. It is no longer a current note.** The record store's five-minute
 Undo window applies.
 
-The record store accepts another origin, a passage, a chosen source or a
-project; apart from a kept job result carrying its project, the screens do not
-send these. **Planned.**
+The record store accepts another origin, a passage or a chosen source; the
+screens do not send these. **Planned.**
 
 ## Add a note from anywhere
 
@@ -85,11 +84,44 @@ While you are offline the sheet says **You're offline** and **A note can't be
 saved until you're back online. What you type stays here.** What you type is
 also kept as a draft on the device, so closing the sheet by mistake and opening
 it again brings the draft back. The last project used is kept on the device
-too. The sheet does not send the chosen project when it saves, so the saved
-item has no project. **Planned.**
+too. The sheet sends the chosen project when it saves, so the saved item
+belongs to it.
 
 The **Add a note** surface in the gallery shows every state with made-up data:
 empty, a promise with a due day, saving, saved with Undo, refused and offline.
+
+## Share to AGNTI from another app
+
+On Android, share a page or selected text to AGNTI from another app's share
+sheet; sharing to AGNTI is not yet on iPhone. The screen is titled **Share to
+AGNTI**. It shows the words in a **Note** box, with **From** and the address
+when one was shared.
+
+1. Edit the words if you need to.
+2. Choose **Note**, **Decision**, **Fact** or **Promise**. A promise shows a
+   **Due day** field and writes that day into its words, the same as Add a
+   note.
+3. Choose the project, or **No project**. It starts on the last project used
+   on this device.
+4. Press **Keep** to keep it, or **Don't keep** to leave without saving.
+
+**Keep** is the full-width main button and **Don't keep** is the quiet button
+under it. What is kept goes through the same request as Add a note, so the
+chosen kind and project are saved with it, and its source is **Said in AGNTI**.
+After **Keep**, the screen says **Kept as a note in your record** or **Kept as
+a promise in <project>**, with **Undo** for ten seconds and **Open item** to
+open the item reader. Taking it back says **Taken back**; if taking it back
+fails, it says **Not taken back** with the reason. **Don't keep** leaves for
+Today and says **Nothing was kept**.
+
+If nothing usable was shared, the screen says **Nothing to keep**. Text past
+20,000 characters says **Too much to keep** and shows the limit. While saving,
+**Keep** waits and the screen says **Keeping the note**. If the server refuses
+it, the screen says **Couldn't keep the note** with the reason and keeps the
+words in the field. Offline, **Keep** is off and says **You're offline**.
+
+The **Share** surface in the gallery shows every state with made-up data,
+including saving, kept, refused and offline.
 
 ## Find it again
 
@@ -278,11 +310,10 @@ answers and item references, and jobs open from Work. See [Using
 Projects](/use/projects/).
 
 Items in the record store can belong to a project, and the store can limit a
-search to one project. The **Add a note** sheet remembers the last project
-chosen on this device, but does not send it when saving, and Chat has no
-project picker; only keeping a job's result carries its project. **New job for
-this project** opens the New job sheet for that project, but the job is saved
-with no project. **Planned.**
+search to one project. The **Add a note** sheet and the share screen remember
+the last project chosen on this device and send the chosen project when
+saving; Chat has no project picker. **New job for this project** opens the New
+job sheet for that project, but the job is saved with no project. **Planned.**
 
 ## Where this is in the code
 
@@ -298,6 +329,8 @@ with no project. **Planned.**
 - `apps/web/src/screens/Chat.tsx`
 - `apps/web/src/capture.tsx`
 - `apps/web/src/capture-model.ts`
+- `apps/web/src/share-note.tsx`
+- `apps/web/src/share-model.ts`
 - `apps/web/src/screens/Search.tsx`
 - `apps/web/src/search-model.ts`
 - `apps/web/src/search-filters-model.ts`

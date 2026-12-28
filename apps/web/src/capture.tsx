@@ -105,7 +105,7 @@ async function saveWithProject(body: CaptureBody): Promise<{ item: { id: number 
   return { item: { id: (record.item as { id: number }).id }, undoUntil: record.undoUntil };
 }
 
-async function saveCaptureBody(current: { body: CaptureBody }): Promise<{ item: { id: number }; undoUntil: string }> {
+export async function saveCaptureBody(current: { body: CaptureBody }): Promise<{ item: { id: number }; undoUntil: string }> {
   if (current.body.projectId === null) {
     const reply = await api.save(current.body.text, current.body.kind);
     return reply;
