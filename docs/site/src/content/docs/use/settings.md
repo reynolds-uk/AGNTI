@@ -29,4 +29,8 @@ The workers are read from the folder whose path is in `AGNTI_WORKERS` on the Rec
 
 If a worker profile has a problem, the account sheet shows the problem. In that case nothing from that profile is used.
 
-*Checked against the code on the 20th of December 2026.*
+## Phone notices
+
+When push is set up on the Record machine with `AGNTI_PUSH_URL`, the server sends one phone notice for each event — starting a job that needs your yes (`A spend needs your yes`), a job that passed (`A job finished`) and a job that failed (`A job failed`) — each with only the fixed line `Open AGNTI to see it.`; the morning brief's notice is built in the code but not sent yet. A phone notice never includes a job's title, ask, result or verdict, note text, a sum of money or anything else from the record, and there is no per-phone registration, quiet hours or notices-off setting.
+
+*Checked against the code on the 24th of December 2026.*

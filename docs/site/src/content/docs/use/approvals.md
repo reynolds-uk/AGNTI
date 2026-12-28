@@ -90,4 +90,8 @@ Each waiting approval card shows when it must be answered by as `Answer by HH:MM
 - `apps/web/src/approve-flow.ts`
 - `apps/web/src/job-detail-model.ts`
 
-*Checked against the code on the 19th of December 2026.*
+## Phone notices
+
+When push is set up on the Record machine with `AGNTI_PUSH_URL`, a job that asks for your yes sends one phone notice titled `A spend needs your yes` with the fixed line `Open AGNTI to see it.`; it sends nothing when push is off. A phone notice never includes the job's title, ask, reason or amount, note text, result text or any other content from the record, and today there is no per-phone registration, quiet hours or notices-off setting.
+
+*Checked against the code on the 24th of December 2026.*
