@@ -43,6 +43,7 @@ import { factoryEntryLine } from "./factory-model.ts";
 import { getAbout } from "./about-api.ts";
 import { aboutLine } from "./about-model.ts";
 import type { AboutReply } from "./about-model.ts";
+import { Gallery } from "./gallery/index.tsx";
 
 export type Tab = "today" | "chat" | "projects" | "work";
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
@@ -64,6 +65,8 @@ const tabFromPath = (): Tab => {
 };
 
 const isSharePath = (): boolean => window.location.pathname === "/share" || window.location.pathname === "/share/";
+
+const isGalleryPath = (): boolean => window.location.pathname === "/gallery" || window.location.pathname === "/gallery/";
 
 const readShareRoute = (): ShareState | null =>
   isSharePath() ? shareState(shareWordsFromSearch(window.location.search)) : null;
@@ -210,6 +213,17 @@ function ConnectionLine({ phase }: { phase: OnlinePhase }) {
 }
 
 export function App() {
+  const [gallery, setGallery] = useState(isGalleryPath);
+  useEffect(() => {
+    const on = () => setGallery(isGalleryPath());
+    window.addEventListener("popstate", on);
+    return () => window.removeEventListener("popstate", on);
+  }, []);
+  if (gallery) return <Gallery />;
+  return <MainApp />;
+}
+
+function MainApp() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>(tabFromPath);
   const [share, setShare] = useState<ShareState | null>(() => readShareRoute());
