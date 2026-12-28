@@ -14,6 +14,7 @@ The workshop machine never connects to the Record machine and never sends this f
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
 | `AGNTI_FACTORY_FILE` | absolute file path | empty (off) | No | Absolute path of the factory status file, read on each request. |
+| `AGNTI_FACTORY_INBOX` | absolute folder path | empty (queuing off) | No | Folder where tasks queued for the factory wait to be collected. |
 
 The full list of server settings is on [Configuration](/run/configuration/).
 
@@ -99,6 +100,56 @@ The ledger has a header line, then one `time|task|model|result|model seconds|tok
 `recent` keeps the last 30 tried results (`PASS`, `FAIL`, `ERROR`, `STOPPED`) in ledger order. A failure's reason comes from the ledger's reason column, is made plain on one line, cut to 160 characters, and any path under a home folder in it is cut to its last two parts. Model names, token counts and run folders never reach the output. `queue` lists waiting tasks in id order, at most 50, with the rest counted. `held` lists the task files named `HOLD-...`. `running` lists at most 16 running lanes in ledger order, with the task id and how long it has been running. `passesAllTime` counts the different tasks with a `PASS` line. The tool only reads the ledger, tasks and optional usage file, opens no network connection, and writes just the fields in the shape above.
 
 The output is written through a temporary file in the same folder and renamed into place, so a reader never sees half a file. If a required option is missing, `--loop` is not `running`, `paused` or `stopped`, the ledger, tasks folder or the usage file given with `--usage` cannot be read, or the output cannot be written, it prints a plain message on stderr, exits 1 and writes nothing.
+
+## Queuing a task for the factory
+
+The Record machine can also write one task file into the factory inbox folder named by `AGNTI_FACTORY_INBOX`. The factory and the Record exchange plain files only: the server reads the status file and writes task files into this folder; it never runs factory code. When `AGNTI_FACTORY_INBOX` is unset or empty, queuing is off and every task route below answers 409 with `The factory inbox is not set up.` The folder must exist, be a real folder rather than a link, and be owned by the server's user; otherwise the same refusal is answered and the reason is written to the server's log. The setting lives in the service's environment file and is not editable in the app.
+
+### Routes
+
+All task routes need sign-in, and the routes that change a task also need the app's same-origin header.
+
+- `POST /api/factory/tasks` takes `{ title, goal, doneLooksLike, mayTouch, doneWhen }` and writes one file named `TA-<yyyymmdd>-<3 digits>-<slug>.md`, exclusively so an existing file is never overwritten, with mode 644. The date is the server's UTC date. The number is the next three digits after the task files already in the inbox for that date. The slug comes from the title. It answers 201 with `{ "task": { name, title, writtenAt, held } }`. The done-list is the request's `doneLooksLike` items as a numbered list, and the goal is one paragraph.
+- `GET /api/factory/tasks` lists the inbox's `TA-` task files, including ones held under a `HOLD-` name, in name order. Each entry has `name` (the `TA-...md` name), `title`, `writtenAt` and `held`. It answers `{ "tasks": [ … ] }`.
+- `POST /api/factory/tasks/<name>/hold` renames `TA-...md` to `HOLD-TA-...md` and answers 200 with `{ "task": { name, title, writtenAt, held: true } }`.
+- `POST /api/factory/tasks/<name>/release` renames `HOLD-TA-...md` back to `TA-...md` and answers 200 with `{ "task": { name, title, writtenAt, held: false } }`.
+
+A name is accepted by hold and release only when it matches `TA-<yyyymmdd>-<3 digits>-<slug>.md` exactly, with a real calendar date and a lower-case slug of letters, digits and single dashes. Holding a held task asks again with 409, releasing a task that is not held answers 409, and a missing task answers 404. Nothing is ever deleted.
+
+### The task file
+
+The written file has exactly this shape, with the request's `title`, `goal`, `doneLooksLike`, `mayTouch` and `doneWhen`:
+
+````markdown
+# TA-20261225-001: Add a task
+
+Write one task file into the inbox.
+
+1. The task list shows the task.
+2. Holding the task moves it aside.
+
+**May touch:** `apps/server/src/factory/inbox.ts`, `docs/site/src/content/docs/run/factory-file.md`
+
+**Done when:**
+```
+node --test apps/server/test/factory-inbox.test.ts
+node tools/docs-links.mjs --strict
+```
+````
+
+The first line names the task id (`TA-<yyyymmdd>-<3 digits>`) and its title. Each path in `**May touch:**` is in backticks, separated by commas, and a path that does not exist yet on the Record machine is followed by ` (new)`. The lines under `**Done when:**` are inside a fenced block, one shell line each.
+
+### What is refused
+
+A request writes nothing and answers 400 with a plain reason when:
+
+- a `mayTouch` path is absolute, contains `..`, contains a backtick, a newline or anything outside letters, digits, `.`, `_`, `-`, `/` and `*`;
+- a `mayTouch` path is under a closed place: `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth`, `apps/server/src/http/sessions.ts`, `tools/checks`, `package.json`, `packs` outside `packs/sample`, `apps/web/src/ui.tsx`, or a file named `overlays.tsx` or `tokens.css`;
+- a `doneWhen` line is not one of `node --test <paths>`, `node tools/<name>.mjs [flags]`, `test -f <path>` or `grep -q <quoted words> <path>`, or contains `;`, `|`, `&`, `>`, `<`, `$`, a backtick or a newline;
+- there are more than 30 paths in `mayTouch`, more than 8 lines in `doneWhen`, or more than 6,000 characters in all;
+- `title`, `goal`, `doneLooksLike`, `mayTouch` or `doneWhen` is missing, empty or not of the expected shape.
+
+When 20 `TA-` files are already waiting in the inbox (held files do not count), a new task is refused with 409 and nothing is written. The inbox keeps at most 999 task numbers per day; when they are used up a new task is refused with 409.
 
 The app screen that shows this status is [Being built](/use/factory/).
 

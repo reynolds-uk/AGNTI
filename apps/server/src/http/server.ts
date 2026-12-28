@@ -46,6 +46,13 @@ import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedu
 import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
+import {
+  holdTask,
+  inboxSetting,
+  listTasks,
+  queueTask,
+  releaseTask,
+} from "../factory/inbox.ts";
 import { settingByName } from "../settings/registry.ts";
 import {
   SettingsStore,
@@ -95,6 +102,8 @@ export interface ServerOptions {
   workersDir?: string | null;
   /** Path to the factory status file, read on each request. Optional: unset leaves it off. */
   factoryFile?: string | null;
+  /** Folder for task files queued for the factory. Optional: unset comes from AGNTI_FACTORY_INBOX. */
+  factoryInbox?: string | null;
   /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
   release?: string | null;
   /** Milliseconds between checks for due schedules. Default 60000. */
@@ -762,6 +771,29 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/factory" && method === "GET") {
       return send(res, 200, readFactoryStatus(opts.factoryFile ?? null));
+    }
+
+    if (path === "/api/factory/tasks") {
+      if (method === "GET") {
+        const result = listTasks(inboxSetting(opts));
+        return send(res, result.status, result.body);
+      }
+      if (method === "POST") {
+        const body = await readJson(req);
+        const result = queueTask(inboxSetting(opts), body, now());
+        return send(res, result.status, result.body);
+      }
+    }
+
+    const factoryTaskAction = path.match(/^\/api\/factory\/tasks\/([^/]+)\/(hold|release)$/);
+    if (factoryTaskAction && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
+      const result = factoryTaskAction[2] === "hold"
+        ? holdTask(inboxSetting(opts), factoryTaskAction[1])
+        : releaseTask(inboxSetting(opts), factoryTaskAction[1]);
+      return send(res, result.status, result.body);
     }
 
     if (path === "/api/approvals" && method === "GET") {

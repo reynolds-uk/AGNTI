@@ -88,6 +88,16 @@ The key file holds only the key, is owned by the service user and has mode 600. 
 |---|---|---|---|---|
 | `AGNTI_FACTORY_FILE` | absolute file path | empty (off) | No | Absolute path of the JSON file the desk copies onto the Record machine, read on each request. When unset or empty, `GET /api/factory` answers `{ "on": false }`. |
 
+## Factory inbox
+
+`AGNTI_FACTORY_INBOX` is the absolute path of a folder on the Record machine where tasks queued for the factory wait. It is optional and lives in the service's environment file; it cannot be changed in the app. When it is unset or empty, queuing is off and `GET /api/factory/tasks`, `POST /api/factory/tasks`, `POST /api/factory/tasks/<name>/hold` and `POST /api/factory/tasks/<name>/release` all answer 409 with `The factory inbox is not set up.` The folder must exist, must be a real folder rather than a link, and must be owned by the server's user; otherwise the same 409 answer is given and the reason is written to the server's log.
+
+`POST /api/factory/tasks`, behind sign-in, writes one `TA-<yyyymmdd>-<3 digits>-<slug>.md` file exclusively (never over an existing file, mode 644). `GET /api/factory/tasks` lists the `TA-` files with their name, title, when written and whether they are held. Holding renames one to `HOLD-<name>` and releasing renames it back; nothing is ever deleted. See [The factory status file](/run/factory-file/#queuing-a-task-for-the-factory) for the task file shape and what is refused.
+
+| Setting | Type | Default | Required | What it does |
+|---|---|---|---|---|
+| `AGNTI_FACTORY_INBOX` | absolute folder path | empty (queuing off) | No | Folder where tasks queued through `POST /api/factory/tasks` wait for the factory to collect them. |
+
 ## Helper link
 
 The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_PATH`, `AGNTI_HELPER_EVERY_MS`, `AGNTI_HELPER_MAX_RUNNING`, `AGNTI_ENGINE_RESEARCH`, `AGNTI_ENGINE_BUILD`, `AGNTI_ENGINE_VERSION`, `AGNTI_JOB_MODELS` and `AGNTI_JOB_TIME_LIMIT_S`. The link is off when `AGNTI_HELPER_URL` is unset or empty. Otherwise all of them and the token file are checked at start; a wrong value keeps the link off and prints one line `helper link off: <message>`, and the server keeps running. See [The helper link](/run/helper-link/) for each setting, its type, default and limits.
@@ -138,7 +148,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 
 ## What is on today
 
-- The Record role serves the built app, the record and, when `AGNTI_MODEL` names a model and the chat settings are valid, chat. It sends push notices when `AGNTI_PUSH_URL` is set to a valid address. It reads its settings from the environment at start; the editable ones can also be changed in the app and kept in the record. The model rules file is read again on each `GET /api/rules`, the worker profiles folder on each `GET /api/workers`, and the factory status file on each `GET /api/factory`.
+- The Record role serves the built app, the record and, when `AGNTI_MODEL` names a model and the chat settings are valid, chat. It sends push notices when `AGNTI_PUSH_URL` is set to a valid address. It reads its settings from the environment at start; the editable ones can also be changed in the app and kept in the record. The model rules file is read again on each `GET /api/rules`, the worker profiles folder on each `GET /api/workers`, the factory status file on each `GET /api/factory`, and the factory inbox on each task route.
 - The model gateway, the Workshop helper, its engine runner and the sandbox are built and tested, but not switched on yet. See [Not yet](#not-yet), `/run/gateway/` and `/run/models/`.
 
 ## Where this is in the code
@@ -151,6 +161,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 - `apps/server/src/notify/push.ts` reads and checks the push setting and sends a fixed-title push notice.
 - `apps/server/src/notify/notice-rules.ts` asks the editable notice settings first and holds an approval notice through quiet hours until they end if it is still waiting.
 - `apps/server/src/factory/status.ts` reads and checks the factory status file without writing it or revealing its path.
+- `apps/server/src/factory/inbox.ts` validates the factory inbox, writes one task file or lists, holds and releases tasks in it.
 - `apps/server/src/jobs/link.ts` reads and checks the helper link settings.
 - `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, reports `/api/system` and changes editable settings, and sends push notices.
 
@@ -162,4 +173,4 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 - Linux isolation and built-in checks: **Planned**.
 - The Guard role: **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*

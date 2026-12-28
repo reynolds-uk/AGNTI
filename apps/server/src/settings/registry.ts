@@ -217,6 +217,12 @@ export const SETTINGS: readonly SettingDefinition[] = [
     type: "path",
   }),
   entry({
+    name: "AGNTI_FACTORY_INBOX",
+    group: "other",
+    what: "The folder where task files queued for the factory wait to be collected.",
+    type: "path",
+  }),
+  entry({
     name: "AGNTI_HELPER_URL",
     group: "workshop",
     what: "The web address of the Workshop helper; the link is off when this is empty.",

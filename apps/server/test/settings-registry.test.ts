@@ -264,3 +264,15 @@ test("the chat model key path is a secret path and the headers setting is listed
   assert.equal(headers.secret, false);
   assert.equal(headers.editable, false);
 });
+
+test("the factory inbox setting is a path that lives in the file and is not editable", () => {
+  const inbox = settingByName("AGNTI_FACTORY_INBOX");
+  assert.ok(inbox);
+  assert.equal(inbox.group, "other");
+  assert.equal(inbox.type, "path");
+  assert.equal(inbox.livesIn, "file");
+  assert.equal(inbox.editable, false);
+  assert.equal(inbox.needsRestart, true);
+  assert.equal(inbox.secret, false);
+  assert.equal(inbox.default, null);
+});
