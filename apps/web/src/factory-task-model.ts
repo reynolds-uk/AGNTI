@@ -39,6 +39,7 @@ export const EMPTY_FACTORY_TASK_FORM: FactoryTaskForm = {
 
 const PATH_CHARS = /^[A-Za-z0-9._*/-]+$/;
 const SINGLE_LINE_CONTROL = /[\u0000-\u001f\u007f]/;
+const TEXT_MARKUP = /\*\*|`/;
 const DONE_WHEN_FORBIDDEN = /[;|&><$`\r\n]/;
 const DONE_WHEN_PATH = /^[A-Za-z0-9._*/-]+$/;
 
@@ -162,6 +163,9 @@ function singleLine(value: string, label: string): string | null {
   const clean = value.trim();
   if (clean === "") return `${label} must not be empty.`;
   if (SINGLE_LINE_CONTROL.test(clean)) return `${label} must be one line of plain text.`;
+  if (TEXT_MARKUP.test(clean)) {
+    return `${label} must be plain words, without two stars together or a backtick.`;
+  }
   return null;
 }
 
@@ -190,6 +194,10 @@ function collectErrors(form: FactoryTaskForm): { errors: FactoryTaskErrors; body
       }
       if (SINGLE_LINE_CONTROL.test(item)) {
         errors.doneLooksLike = "Done looks like must be one line of plain text.";
+        break;
+      }
+      if (TEXT_MARKUP.test(item)) {
+        errors.doneLooksLike = "Done looks like must be plain words, without two stars together or a backtick.";
         break;
       }
     }

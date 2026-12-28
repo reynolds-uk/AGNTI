@@ -122,6 +122,20 @@ test("missing or empty fields are refused beside each field", () => {
   assert.equal(checked.errors.doneWhen, "Done when must have at least 1 line.");
 });
 
+test("two stars together or a backtick are refused in title, goal and done looks like", () => {
+  const cases: Array<[Partial<FactoryTaskForm>, "title" | "goal" | "doneLooksLike", string]> = [
+    [{ title: "Tidy **this** page" }, "title", "Title must be plain words, without two stars together or a backtick."],
+    [{ goal: "Use a `marker` here." }, "goal", "Goal must be plain words, without two stars together or a backtick."],
+    [{ doneLooksLike: "A **bold** claim." }, "doneLooksLike", "Done looks like must be plain words, without two stars together or a backtick."],
+  ];
+  for (const [overrides, field, message] of cases) {
+    const result = checkFactoryTask(form(overrides));
+    assert.equal(result.ok, false);
+    if (result.ok) throw new Error("expected the form to be refused");
+    assert.equal(result.errors[field], message);
+  }
+});
+
 test("a path in a closed place or outside the allowed shape is refused", () => {
   const closed = checkFactoryTask(form({ mayTouch: "apps/helper/run.ts" }));
   assert.equal(closed.ok, false);

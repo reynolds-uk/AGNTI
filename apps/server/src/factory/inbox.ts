@@ -29,6 +29,9 @@ const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const TASK_KEYS = ["title", "goal", "doneLooksLike", "mayTouch", "doneWhen"] as const;
 const PATH_CHARS = /^[A-Za-z0-9._*/-]+$/;
 const SINGLE_LINE_CONTROL = /[\u0000-\u001f\u007f]/;
+// A task file is read by its marker lines (the May-touch line, the Done-when line, a fenced block).
+// Words a person types must never stand in for a marker, so free text carries no bold mark and no backtick.
+const TEXT_MARKUP = /\*\*|`/;
 const DONE_WHEN_FORBIDDEN = /[;|&><$`\r\n]/;
 const DONE_WHEN_PATH = /^[A-Za-z0-9._*/-]+$/;
 
@@ -232,6 +235,9 @@ function checkText(value: unknown, label: string): Checked<string> {
   if (clean === "") return { ok: false, error: `${label} must not be empty.` };
   if (SINGLE_LINE_CONTROL.test(clean)) {
     return { ok: false, error: `${label} must be one line of plain text.` };
+  }
+  if (TEXT_MARKUP.test(clean)) {
+    return { ok: false, error: `${label} must be plain words, without two stars together or a backtick.` };
   }
   return { ok: true, value: clean };
 }

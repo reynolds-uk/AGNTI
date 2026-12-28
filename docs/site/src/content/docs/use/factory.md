@@ -35,6 +35,8 @@ One primary button, **New task**, opens a sheet for writing one task file for th
 - **How it is checked**: one shell check per line;
 - a live **Preview** of the task file exactly as it will be written, with its next task id and ` (new)` after each ticked path.
 
+The title, the goal and each "done looks like" line are plain words, without two stars together or a backtick.
+
 The form checks the same rules as the server before sending. When the server refuses a task, its plain reason sits beside the field it is about, or in one alert when it is about the whole task. When it is sent, the sheet closes and says **Sent to the factory inbox**. The task appears under **Waiting** as **sent, not yet collected** until the factory status file reports it. A task sent from this screen can be held or released from its row: **Hold** moves it aside and **Release** puts it back in the queue. Nothing is ever deleted.
 
 When `AGNTI_FACTORY_INBOX` is unset or empty, the sheet says **The factory inbox is not set up.** and sending is disabled with that reason. The task routes and the file shape are described in [The factory status file](/run/factory-file/).
