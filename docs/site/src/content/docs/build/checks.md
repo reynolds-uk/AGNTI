@@ -27,6 +27,14 @@ It runs each tool as a child process with its strict option where it has one, co
 
 A tool that needs something that is not there is reported as `skipped: <what is missing>`, not as a failure. For example, `web-size` is skipped until `npm run build:web` has made the built web app. A missing tool script is also skipped. A tool that runs past the time limit of 120 seconds is failed.
 
+Colour contrast is checked on its own by `contrast-check`:
+
+```
+node tools/contrast-check.mjs
+```
+
+It reads `apps/web/src/tokens.css` and prints the WCAG contrast ratio for each colour pair the design system uses, in both the light and dark themes, with the mark it needs. Add `--strict` to exit 1 when any pair is under its mark.
+
 To run one tool only:
 
 ```
@@ -41,4 +49,4 @@ node tools/check-all.mjs --json
 
 The tool tests in `tools/*.test.mjs` are not part of `npm test`; the `tools-tests` row runs them. See [Testing](/build/testing/) for the rest of the test and check commands.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*
