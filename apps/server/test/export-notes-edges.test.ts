@@ -547,6 +547,7 @@ test("text with a tab, a null character or a lone surrogate is written safely", 
     const source = store.addSource({ kind: "conversation", title: "A talk" });
     const tabText = `tab${String.fromCharCode(9)}here`;
     const nullText = `null${String.fromCharCode(0)}char`;
+    const expectedNullText = "nullchar";
     const surrogateInput = `lone${String.fromCharCode(0xd800)}surrogate`;
     const savedTexts = [tabText, nullText, surrogateInput];
     const ids = savedTexts.map((text) => store.save({
@@ -557,7 +558,7 @@ test("text with a tab, a null character or a lone surrogate is written safely", 
     }).id);
     const stored = ids.map((id) => store.get(id)!.text);
     assert.equal(stored[0], tabText);
-    assert.equal(stored[1], nullText);
+    assert.equal(stored[1], expectedNullText);
     assert.ok(stored[2].includes(String.fromCharCode(0xfffd)), JSON.stringify(stored[2]));
 
     const out = join(root, "out");
@@ -712,6 +713,7 @@ test("front matter quotes dates and titles that could break YAML", (t) => {
     const nul = String.fromCharCode(0);
     const projectName = `Pro:ject${newline}#tag "quoted"`;
     const sourceTitle = `Line one${newline}---${newline}source: fake #'"${lineSeparator}${nul}`;
+    const expectedSourceTitle = sourceTitle.replace(nul, "");
     const eventDate = `not a date${newline}status: fake #${lineSeparator}`;
     const project = store.addProject(projectName);
     const source = store.addSource({ kind: "file", title: sourceTitle });
@@ -728,7 +730,7 @@ test("front matter quotes dates and titles that could break YAML", (t) => {
     exportAll(store, out, { as: "notes" });
     const note = findNote(out, saved.id);
     assert.equal(note.props.project, projectName);
-    assert.equal(note.props.source, sourceTitle);
+    assert.equal(note.props.source, expectedSourceTitle);
     assert.equal(note.props.said, eventDate);
     assert.equal(note.props.kind, "note");
     assert.equal(note.props.status, "current");

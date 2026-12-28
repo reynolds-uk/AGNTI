@@ -116,10 +116,18 @@ function isId(v: unknown): v is number {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= 1;
 }
 
+/**
+ * SQLite text can stop at a null character on some Node versions, so no kept
+ * text may carry one; removing it keeps the same words on every version.
+ */
+export function withoutNull(text: string): string {
+  return text.replace(/\u0000/g, "");
+}
+
 /** Plain text from a caller; anything else is a plain error, never a binding crash. */
 function requireText(v: unknown, what: string): string {
   if (typeof v !== "string") throw new Error(`${what} must be text`);
-  return v;
+  return withoutNull(v);
 }
 
 function optionalText(v: unknown, what: string): string | undefined {
