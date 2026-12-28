@@ -469,10 +469,7 @@ test("folders with spaces and non-English letters round-trip backup, marker and 
   assert.deepEqual(readdirSync(backups), [basename(made.file)]);
 });
 
-const GIT_LINK =
-  "Flagged: insideGitFolder in backup.ts and restore-cli.ts checks the path as written instead of its resolved location, so a symbolic link outside a repository that points into one still allows a backup or restore there.";
-// Flagged: insideGitFolder in backup.ts and restore-cli.ts checks the path as written instead of its resolved location, so a symbolic link outside a repository that points into one still allows a backup or restore there.
-test("a backup or restore through a link that points into a repository is refused", { skip: GIT_LINK }, (t) => {
+test("a backup or restore through a link that points into a repository is refused", (t) => {
   const root = tempRoot(t);
   const repo = join(root, "repo");
   const realBackups = join(repo, "backups");

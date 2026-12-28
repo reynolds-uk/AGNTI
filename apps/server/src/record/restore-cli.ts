@@ -6,6 +6,7 @@ import {
   constants,
   copyFileSync,
   existsSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -52,13 +53,25 @@ function keptName(now: Date): string {
 }
 
 function insideGitFolder(folder: string): boolean {
-  let current = folder;
-  for (;;) {
-    if (existsSync(join(current, ".git"))) return true;
-    const parent = dirname(current);
-    if (parent === current) return false;
-    current = parent;
+  // T90-04: the folder is judged as written and as it really is, so a link that sits outside
+  // every repository and points into one is refused too.
+  const starts = [folder];
+  try {
+    const real = realpathSync(folder);
+    if (real !== folder) starts.push(real);
+  } catch {
+    // A folder that cannot be resolved is judged as written; the caller's own checks say why.
   }
+  for (const start of starts) {
+    let current = start;
+    for (;;) {
+      if (existsSync(join(current, ".git"))) return true;
+      const parent = dirname(current);
+      if (parent === current) break;
+      current = parent;
+    }
+  }
+  return false;
 }
 
 function checkFile(file: string): { ok: boolean; problems: string[] } {
