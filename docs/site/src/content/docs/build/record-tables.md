@@ -56,7 +56,7 @@ A record is one fact, decision, commitment or note, with its origin and source. 
 | `confidential` | 0 or 1. Defaults to 0. |
 | `retracted_at` | When the owner took the record back, if they did. Added by migration 2; a taken-back record is kept, marked, and left out of search. |
 
-Correcting an item saves a new record and a new `sources` row: kind `conversation`, title `Corrected in AGNTI`, locator `record:<id>:corrected`, where `<id>` is the replaced item. The new record keeps the old `event_date` and `confidential`, may change `kind` between fact, decision and note, and may move to another existing project; the old record keeps its project. Superseding sets the old record's `superseded_by` and its `valid_until` to the new record's `valid_from`. A promise (`commitment`) is not corrected. Taking an item back sets `retracted_at` within the server's undo window.
+Correcting an item saves a new record and a new `sources` row: kind `conversation`, title `Corrected in AGNTI`, locator `record:<id>:corrected`, where `<id>` is the replaced item. The new record keeps the old `event_date` and `confidential`, may change `kind` between fact, decision and note, and may move to another existing project; the old record keeps its project. A move may not cross between a Work project and a Personal project; an item in no project may go to either. Superseding sets the old record's `superseded_by` and its `valid_until` to the new record's `valid_from`. A promise (`commitment`) is not corrected. Taking an item back sets `retracted_at` within the server's undo window.
 
 The search table `records_fts` keeps the words of `records` searchable.
 
@@ -254,4 +254,4 @@ Every table except `records_fts`, which is virtual, is `STRICT`.
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/steps.ts`
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
