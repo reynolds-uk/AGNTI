@@ -50,7 +50,7 @@ import { markPromiseDone, movePromiseDue, promiseBriefBody, promiseTodayBody } f
 import { briefFromRecord } from "../brief/from-record.ts";
 import { briefNoticeDue, briefNoticeStart, briefNoticeStep } from "../brief/brief-notice.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedule-routes.ts";
-import { rulesBody } from "./rules-routes.ts";
+import { readRules, rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
 import { createFactoriesWatch } from "../factory/watch-all.ts";
@@ -185,14 +185,33 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Cross-Origin-Opener-Policy": "same-origin",
 };
 
-/** Refuses a data folder inside a git working copy, so the record never lands in a repository. */
-export function assertOutsideRepository(dir: string): void {
+/** The folder as it really is, with every link followed; the end of a path that is not there yet is left out. */
+function realFolder(dir: string): string {
   let at = resolve(dir);
   for (;;) {
-    if (existsSync(join(at, ".git"))) throw new Error(`the data folder must be outside any repository: ${dir} is inside ${at}`);
-    const up = resolve(at, "..");
-    if (up === at) return;
-    at = up;
+    try {
+      return realpathSync(at);
+    } catch {
+      const up = resolve(at, "..");
+      if (up === at) return at;
+      at = up;
+    }
+  }
+}
+
+/**
+ * Refuses a data folder inside a git working copy, so the record never lands in a repository.
+ * The folder is judged as written and as it really is, so a link that leads into one is refused too.
+ */
+export function assertOutsideRepository(dir: string): void {
+  for (const start of new Set([resolve(dir), realFolder(dir)])) {
+    let at = start;
+    for (;;) {
+      if (existsSync(join(at, ".git"))) throw new Error(`the data folder must be outside any repository: ${dir} is inside ${at}`);
+      const up = resolve(at, "..");
+      if (up === at) break;
+      at = up;
+    }
   }
 }
 
@@ -251,7 +270,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let rules: Rule[] | undefined;
   if (rulesFile !== null) {
     try {
-      const parsed = parseRules(readFileSync(rulesFile, "utf8"));
+      // Read by the same rule as the account sheet, so the two never disagree about this file.
+      const text = readRules(rulesFile);
+      if (text === null) throw new Error("the rules file is over 16 KB");
+      const parsed = parseRules(text);
       if (parsed.ok) rules = parsed.rules;
       else console.error(`model rules off: ${parsed.errors.join("; ")}`);
     } catch (e) {

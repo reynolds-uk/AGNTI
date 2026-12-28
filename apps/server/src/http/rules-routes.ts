@@ -6,7 +6,7 @@ type Response = { status: number; body: object };
 const MAX_BYTES = 16 * 1024;
 
 /** The rules file's text, or null when it is over 16 KB. Throws when it is a link or not a plain file. */
-function readRules(file: string): string | null {
+export function readRules(file: string): string | null {
   // T99-05: a link is refused before anything is opened, the way the key files are.
   if (!lstatSync(file).isFile()) throw new Error("the rules file must be a plain file");
   const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));

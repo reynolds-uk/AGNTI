@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer, assertOutsideRepository, buildContext, RecordStore, checkOrigins } from "../src/index.ts";
@@ -132,6 +132,45 @@ test("the data folder must be outside every repository", () => {
   assert.throws(() => assertOutsideRepository(join(t.root, "repo", "data")), /outside any repository/);
   assert.doesNotThrow(() => assertOutsideRepository(join(t.root, "data")));
   t.done();
+});
+
+test("a data folder that is a link into a repository is refused, and the server does not start on one", async () => {
+  const t = tmp();
+  try {
+    mkdirSync(join(t.root, "repo", ".git"), { recursive: true });
+    mkdirSync(join(t.root, "repo", "inside"));
+    const link = join(t.root, "linked");
+    symlinkSync(join(t.root, "repo", "inside"), link);
+    assert.throws(() => assertOutsideRepository(link), /outside any repository/);
+    assert.throws(() => assertOutsideRepository(join(link, "not", "there", "yet")), /outside any repository/);
+    await assert.rejects(async () => startServer({ dataDir: link, port: 0 }), /outside any repository/);
+    assert.deepEqual(readdirSync(join(t.root, "repo", "inside")), []);
+
+    // A link that leads to an ordinary folder is as good as the folder.
+    mkdirSync(join(t.root, "plain"));
+    symlinkSync(join(t.root, "plain"), join(t.root, "to-plain"));
+    assert.doesNotThrow(() => assertOutsideRepository(join(t.root, "to-plain")));
+  } finally {
+    t.done();
+  }
+});
+
+test("a model rules file that is a link is off at start, as the account sheet says", async () => {
+  const t = tmp();
+  const said: string[] = [];
+  const old = console.error;
+  console.error = (...words: unknown[]) => { said.push(words.join(" ")); };
+  try {
+    writeFileSync(join(t.root, "real-rules.txt"), "research jobs use linked-only-model\n");
+    symlinkSync(join(t.root, "real-rules.txt"), join(t.root, "rules.txt"));
+    const s = await startServer({ dataDir: join(t.root, "data"), port: 0, rulesFile: join(t.root, "rules.txt") });
+    await s.close();
+    assert.ok(said.some((line) => line === "model rules off: the rules file must be a plain file"), said.join("\n"));
+    assert.equal(said.join("\n").includes("linked-only-model"), false);
+  } finally {
+    console.error = old;
+    t.done();
+  }
 });
 
 test("C2: the context pack keeps to its word budget and numbers its sources", () => {
