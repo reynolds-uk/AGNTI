@@ -1,4 +1,4 @@
-// T66-60: Today's first steps and System's set-up checklist read as two lists, and the sample step says it is a command.
+// T66-60: Today's first steps and System's set-up checklist read as two lists.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -8,11 +8,10 @@ import {
   FIRST_DAY_LINE,
   FIRST_DAY_SETUP_LABEL,
   FIRST_DAY_SETUP_LINE,
-  SAMPLE_PROJECT_COMMAND,
-  SAMPLE_PROJECT_LINE,
   firstDayProgress,
   firstDayRows,
 } from "../src/first-day-model.ts";
+import { SAMPLE_LINE, SAMPLE_TITLE } from "../src/sample-model.ts";
 import { SYSTEM_SECTION_TITLES, systemSectionHref } from "../src/system-hub-model.ts";
 
 const NONE = { hasNotes: false, hasPacks: false, hasQuestions: false, hasPasskey: false };
@@ -44,7 +43,7 @@ test("the group says it is a list of its own and its count names what it counts"
 test("the done line speaks for the first steps and claims nothing about the machine", () => {
   assert.doesNotMatch(FIRST_DAY_DONE_LINE, /set[ -]?up/i);
   assert.match(FIRST_DAY_DONE_LINE, /^The first steps are done\./);
-  for (const line of [FIRST_DAY_LINE, FIRST_DAY_DONE_LINE, FIRST_DAY_SETUP_LINE, FIRST_DAY_SETUP_LABEL, SAMPLE_PROJECT_LINE]) {
+  for (const line of [FIRST_DAY_LINE, FIRST_DAY_DONE_LINE, FIRST_DAY_SETUP_LINE, FIRST_DAY_SETUP_LABEL, SAMPLE_LINE]) {
     assert.doesNotMatch(line, /!/);
   }
 });
@@ -64,24 +63,22 @@ test("one ordinary button opens System's set-up checklist, part done and all don
   assert.match(between(today, 'firstDayState === "done" && (', "<CaptureSheet"), /<SetUpChecklistLink \/>/);
 });
 
-// Fault: the sample step looked like the rows around it, and nothing said that a tap loads nothing.
-test("the sample step says it is a command on the Record machine and that its row opens the instructions", () => {
+// Fault: the sample step was a command to type on another machine.
+test("the sample step loads the sample from the screen, and shows that it is working", () => {
   const row = firstDayRows(NONE).find((entry) => entry.key === "sample-pack");
-  assert.equal(row?.title, "Load the sample project");
-  assert.equal(row?.line, SAMPLE_PROJECT_LINE);
-  assert.equal(SAMPLE_PROJECT_COMMAND, "node apps/server/src/packs/cli.ts");
-  assert.ok(SAMPLE_PROJECT_LINE.includes(SAMPLE_PROJECT_COMMAND));
-  assert.match(SAMPLE_PROJECT_LINE, /Record machine/);
-  assert.match(SAMPLE_PROJECT_LINE, /not from this screen/);
-  assert.match(SAMPLE_PROJECT_LINE, /this row opens the instructions/);
+  assert.equal(row?.title, SAMPLE_TITLE);
+  assert.equal(row?.line, SAMPLE_LINE);
+  assert.equal(row?.go, "sample");
   assert.equal(firstDayRows({ ...NONE, hasPacks: true })[1]?.done, true);
+  const today = source("screens/Today.tsx");
+  assert.match(today, /go === "sample"\) void sample\.open\(\)/);
+  assert.match(today, /waiting=\{row\.go === "sample" && sample\.loading\}/);
 });
 
-test("a row draws its line under its title, says it to a screen reader, and wraps the command at its slashes", () => {
+test("a row draws its line under its title and says it to a screen reader", () => {
   const view = between(source("screens/today-rows.tsx"), "export function FirstDayRowView", "export function ActivityRowView");
-  assert.match(view, /row\.line !== undefined && \(\s*<span className="[^"]*\bbreak-words\b[^"]*"><PathWords text=\{row\.line\} \/><\/span>/);
-  assert.ok(view.indexOf("{row.title}</span>") < view.indexOf("<PathWords"));
+  assert.match(view, /row\.line !== undefined && \(\s*<span className="[^"]*\bbreak-words\b[^"]*">\{row\.line\}<\/span>/);
   assert.match(between(view, "const label =", "return ("), /`\. \$\{row\.line\}`/);
   assert.match(view, /aria-label=\{label\}/);
-  assert.match(source("screens/today-rows.tsx"), /text\.split\("\/"\)[\s\S]*?<wbr \/>/);
+  assert.match(view, /aria-busy=\{waiting \|\| undefined\}/);
 });

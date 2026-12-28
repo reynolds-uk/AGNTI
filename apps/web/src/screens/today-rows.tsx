@@ -1,5 +1,4 @@
 // Today's rows: each promise group or activity row the Today screen draws.
-import { Fragment } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import type { ActivityRow } from "../activity-model.ts";
 import type { Brief } from "../brief-model.ts";
@@ -10,26 +9,15 @@ import { PROMISE_OFFLINE_WHY, PROMISE_WORKING_WHY, promiseDoneLabel } from "../p
 import type { TodayGroup, TodayLine } from "../today-model.ts";
 import { TODAY_GROUP_HIDE, TODAY_GROUP_SHOW } from "../today-model.ts";
 import type { TodayFactoryRow } from "../today-factory-model.ts";
-import { Card, SectionHeader, Tag, cx } from "../ui.tsx";
+import { Card, Ring, SectionHeader, Tag, cx } from "../ui.tsx";
 
-/** Words holding a command's path, which may wrap after each slash, so it never splits inside a name on a narrow phone. */
-export function PathWords({ text }: { text: string }) {
-  return (
-    <>
-      {text.split("/").map((part, i) => (
-        <Fragment key={i}>{i > 0 && "/"}{i > 0 && <wbr />}{part}</Fragment>
-      ))}
-    </>
-  );
-}
-
-export function FirstDayRowView({ row, onOpen }: { row: FirstDayRow; onOpen: () => void }) {
+export function FirstDayRowView({ row, onOpen, waiting = false }: { row: FirstDayRow; onOpen: () => void; waiting?: boolean }) {
   const status = row.done ? "done" : row.next ? "next step" : null;
   const optional = row.optional === true;
   const label = `${row.title}${status === null ? "" : `, ${status}`}${optional ? `, ${FIRST_DAY_OPTIONAL_LABEL.toLowerCase()}` : ""}${row.line === undefined ? "" : `. ${row.line}`}`;
   return (
     <li className={cx("list-row", optional && "mt-2")}>
-      <button type="button" onClick={onOpen} aria-label={label}
+      <button type="button" onClick={waiting ? undefined : onOpen} aria-label={label} aria-busy={waiting || undefined}
         className={cx(
           "relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left",
           "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
@@ -52,10 +40,10 @@ export function FirstDayRowView({ row, onOpen }: { row: FirstDayRow; onOpen: () 
             <span className="mt-0.5 block text-xs text-text-tertiary">{FIRST_DAY_OPTIONAL_LABEL}</span>
           )}
           {row.line !== undefined && (
-            <span className="mt-0.5 block break-words text-sm text-text-secondary"><PathWords text={row.line} /></span>
+            <span className="mt-0.5 block break-words text-sm text-text-secondary">{row.line}</span>
           )}
         </span>
-        {row.done ? (
+        {waiting ? <Ring /> : row.done ? (
           <Check aria-hidden className="size-4 shrink-0 text-ok" strokeWidth={2} />
         ) : (
           <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />

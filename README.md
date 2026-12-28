@@ -104,18 +104,9 @@ You can try again as soon as the model server is running. The address cannot be 
 
 ## Bring your notes in
 
-You can type notes into the app. A folder of files is loaded with commands, because no screen loads one yet.
-The folder you load must be outside every git repository.
-The first three commands load the made-up sample project, which has to be copied out of the repository first:
-
-```
-cp -r packs/sample ~/agnti-sample
-node apps/server/src/packs/cli.ts check ~/agnti-sample
-node apps/server/src/packs/cli.ts ~/agnti-sample ~/.agnti-data
-```
-
-This adds 30 made-up items to a project called Garden room. A loaded pack cannot be removed yet, so use a spare data folder if you want your own record kept clean.
-The next three commands load a folder of Markdown notes. Replace `~/notes` with your folder:
+You can type notes into the app, and **Look around with the sample** on Today loads a made-up project that you can take out again.
+A folder of files is loaded with commands. The folder must be outside every git repository.
+These three commands load a folder of Markdown notes. Replace `~/notes` with your folder:
 
 ```
 node apps/server/src/packs/from-folder-cli.ts --folder ~/notes --project "My notes" --write

@@ -25,3 +25,10 @@ export function replaceAddress(path: string, win: AddressWindow | undefined = ty
     return false;
   }
 }
+
+/** Goes to another address in the app: the shell hears it as it hears the back button. */
+export function openAddress(path: string): void {
+  pushAddress(path);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  window.scrollTo(0, 0);
+}

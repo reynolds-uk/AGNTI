@@ -63,6 +63,8 @@ import type {
 } from "./project-page-model.ts";
 import type { ProjectItem } from "./projects-model.ts";
 import type { JobRow } from "./work-model.ts";
+import { SampleNotice } from "./sample.tsx";
+import { SAMPLE_TAKEN_OUT, holdsSample } from "./sample-model.ts";
 import { ProjectRenameSheet } from "./project-rename.tsx";
 import { PROJECT_RENAME_LABEL, PROJECT_RENAME_SAVED } from "./project-rename-model.ts";
 import { renameCaptureProject } from "./capture-model.ts";
@@ -461,6 +463,13 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
       )}
       {actions(state.project)}
       <p className="mb-6 text-md text-text-secondary">{state.header.countsLine}</p>
+      {holdsSample(replyForView) && (
+        <SampleNotice why={canAct ? undefined : PROJECT_PAGE_OFFLINE_WHY}
+          onTakenOut={() => {
+            setToast({ id: Date.now(), text: SAMPLE_TAKEN_OUT });
+            setAttempt((n) => n + 1);
+          }} />
+      )}
       {state.kind === "empty" && (
         <ListGroup label="Project">
           <ListRow title={PROJECT_PAGE_EMPTY_TITLE} line={PROJECT_PAGE_EMPTY_BODY} />

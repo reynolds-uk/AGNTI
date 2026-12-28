@@ -16,12 +16,10 @@ import type { ChatStatus } from "../src/chat-status.ts";
 import {
   CHAT_EMPTY_RECORD_FIRST_NOTE,
   CHAT_EMPTY_RECORD_LINE,
-  CHAT_EMPTY_RECORD_SAMPLE,
-  CHAT_SAMPLE_PROJECT_HREF,
   chatRecordGuide,
   chatSuggestionsSurface,
 } from "../src/chat-suggest-model.ts";
-import { SAMPLE_PROJECT_LINE } from "../src/first-day-model.ts";
+import { SAMPLE_LINE, SAMPLE_TITLE } from "../src/sample-model.ts";
 import { states } from "../src/gallery/chat-data.ts";
 
 const ON: ChatStatus = { on: true, model: "a model" };
@@ -40,11 +38,10 @@ test("an empty record says there is nothing to answer from yet and offers two wo
   assert.equal(guide.record.line, "There is nothing to answer from yet.");
   assert.deepEqual(guide.record.rows, [
     { key: "first-note", title: CHAT_EMPTY_RECORD_FIRST_NOTE, action: "capture" },
-    { key: "sample-project", title: CHAT_EMPTY_RECORD_SAMPLE, href: CHAT_SAMPLE_PROJECT_HREF },
+    { key: "sample-project", title: SAMPLE_TITLE, line: SAMPLE_LINE, action: "sample" },
   ]);
   assert.equal(guide.record.rows[0]?.title, "Add your first note");
-  assert.equal(guide.record.rows[1]?.title, "Load the sample project");
-  assert.equal(CHAT_SAMPLE_PROJECT_HREF, "https://docs.agnti.ai/use/packs/");
+  assert.equal(guide.record.rows[1]?.title, "Look around with the sample");
 
   const suggestions = chatSuggestionsSurface({
     online: true,
@@ -57,7 +54,7 @@ test("an empty record says there is nothing to answer from yet and offers two wo
   assert.equal(suggestions.line, CHAT_EMPTY_RECORD_LINE);
   assert.deepEqual(suggestions.rows.map((row) => row.title), [
     CHAT_EMPTY_RECORD_FIRST_NOTE,
-    CHAT_EMPTY_RECORD_SAMPLE,
+    SAMPLE_TITLE,
   ]);
 });
 
@@ -146,13 +143,10 @@ test("the gallery names the Empty record and No chat model states", () => {
   assert.equal((reply.body as { on?: unknown }).on, false);
 });
 
-// Fault: the row looked as if a tap loaded the sample project, when it opens the instructions.
-test("the sample project's row says the same as Today's step: it is a command, and the row opens the instructions", () => {
+// Fault: the row repeated a command and opened a page of instructions; a tap loads the sample now.
+test("the sample's row loads the sample itself, and names no file, folder or command", () => {
   const chat = source("screens/Chat.tsx");
-  assert.match(chat, /title=\{row\.key === "sample-project" \? <SampleProjectTitle title=\{row\.title\} \/> : row\.title\}/);
-  const parts = source("screens/chat-parts.tsx");
-  assert.match(parts, /import \{ SAMPLE_PROJECT_LINE \} from "\.\.\/first-day-model\.ts";/);
-  assert.match(parts, /whitespace-normal break-words[^"]*">\s*<PathWords text=\{SAMPLE_PROJECT_LINE\} \/>/);
-  assert.match(SAMPLE_PROJECT_LINE, /command on the Record machine, not from this screen/);
-  assert.match(SAMPLE_PROJECT_LINE, /this row opens the instructions/);
+  assert.match(chat, /row\.action === "capture" \? openCapture : \(\) => \{ void sample\.open\(\); \}/);
+  assert.doesNotMatch(chat, /window\.open/);
+  assert.doesNotMatch(`${SAMPLE_TITLE} ${SAMPLE_LINE}`, /\/|\.ts\b|command|Record machine/);
 });

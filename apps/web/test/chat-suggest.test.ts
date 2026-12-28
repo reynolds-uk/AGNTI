@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import {
   CHAT_EMPTY_RECORD_FIRST_NOTE,
   CHAT_EMPTY_RECORD_LINE,
-  CHAT_EMPTY_RECORD_SAMPLE,
-  CHAT_SAMPLE_PROJECT_HREF,
   CHAT_SUGGESTIONS_ERROR_LINE,
   CHAT_SUGGESTIONS_LINE,
   CHAT_SUGGESTIONS_LOADING_LABEL,
@@ -15,6 +13,7 @@ import {
   fetchChatSuggestions,
   parseChatSuggestions,
 } from "../src/chat-suggest-model.ts";
+import { SAMPLE_TITLE } from "../src/sample-model.ts";
 import type { ChatSuggestionsSurfaceInput } from "../src/chat-suggest-model.ts";
 import { states } from "../src/gallery/chat-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
@@ -143,10 +142,10 @@ test("the suggestions surface moves through loading, empty, one, many, error and
   assert.equal(none.line, "There is nothing to answer from yet.");
   assert.deepEqual(none.rows.map((row) => row.title), [
     CHAT_EMPTY_RECORD_FIRST_NOTE,
-    CHAT_EMPTY_RECORD_SAMPLE,
+    SAMPLE_TITLE,
   ]);
   assert.equal(none.rows[0]?.action, "capture");
-  assert.equal(none.rows[1]?.href, CHAT_SAMPLE_PROJECT_HREF);
+  assert.equal(none.rows[1]?.action, "sample");
   assert.equal(chatRecordGuide("items").kind, "items");
   assert.equal(chatRecordGuide("unknown").kind, "unknown");
   assert.equal(chatRecordGuide("bogus").kind, "unknown");

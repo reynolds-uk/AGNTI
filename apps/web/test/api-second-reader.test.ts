@@ -75,6 +75,7 @@ function successFor(url: string, method: string): Response {
   if (url.startsWith("/api/jobs/")) return jsonResponse({ job: job({ id: "job-1" }) });
   if (url === "/api/projects" && method === "POST") return jsonResponse({ id: 7 }, 201);
   if (url === "/api/projects") return jsonResponse({ projects: [project()] });
+  if (url.startsWith("/api/sample")) return jsonResponse({ items: 30, projectId: 7 }, 201);
   if (url.startsWith("/api/projects/")) return jsonResponse({ id: 7, name: "Pantry" });
   throw new Error(`unexpected request ${method} ${url}`);
 }
@@ -92,6 +93,8 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "projects", run: () => api.projects() },
     { name: "addProject", run: () => api.addProject("Kitchen") },
     { name: "renameProject", run: () => api.renameProject(7, "Pantry") },
+    { name: "loadSample", run: () => api.loadSample() },
+    { name: "takeOutSample", run: () => api.takeOutSample() },
   ];
 }
 
@@ -123,6 +126,8 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "GET /api/projects",
     "POST /api/projects",
     "PUT /api/projects/7",
+    "POST /api/sample",
+    "POST /api/sample/take-out",
   ]);
 
   for (const entry of calls) {
@@ -169,7 +174,8 @@ test("hostile ids and query words stay encoded inside the segment or query they 
     if (url.startsWith("/api/jobs?filter=")) return jsonResponse({ jobs: [] });
     if (url.startsWith("/api/jobs/")) return jsonResponse({ job: job() });
     if (url.endsWith("/undo")) return jsonResponse({ undone: true });
-    if (url.startsWith("/api/projects/")) return jsonResponse({ id: 7, name: "Pantry" });
+    if (url.startsWith("/api/sample")) return jsonResponse({ items: 30, projectId: 7 }, 201);
+  if (url.startsWith("/api/projects/")) return jsonResponse({ id: 7, name: "Pantry" });
     throw new Error(`unexpected ${method} ${url}`);
   }) as typeof fetch;
 

@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import {
   FIRST_DAY_OPTIONAL_LABEL,
   FIRST_DAY_TITLE,
-  SAMPLE_PROJECT_LINE,
-  firstDayFinished,
+    firstDayFinished,
   firstDayProgress,
   firstDayRows,
 } from "../src/first-day-model.ts";
+import { SAMPLE_LINE } from "../src/sample-model.ts";
 
 const ORDER = [
   "Add your first note",
-  "Load the sample project",
+  "Look around with the sample",
   "Ask a question",
   "Set up Face ID or Touch ID",
 ];
@@ -31,10 +31,10 @@ test("the four rows come in the right order with their actions and plain line", 
   const rows = firstDayRows(NONE_DONE);
 
   assert.deepEqual(rows.map((row) => row.title), ORDER);
-  assert.deepEqual(rows.map((row) => row.go), ["capture", "packs", "chat", "passkey"]);
+  assert.deepEqual(rows.map((row) => row.go), ["capture", "sample", "chat", "passkey"]);
   assert.deepEqual(rows.map((row) => row.key), ["first-note", "sample-pack", "first-question", "passkey"]);
-  assert.equal(rows[1]?.line, "Made-up notes to try things with. They are loaded with a command on the Record machine, not from this screen. The command is node apps/server/src/packs/cli.ts and this row opens the instructions.");
-  assert.equal(SAMPLE_PROJECT_LINE, "Made-up notes to try things with. They are loaded with a command on the Record machine, not from this screen. The command is node apps/server/src/packs/cli.ts and this row opens the instructions.");
+  assert.equal(rows[1]?.line, "A made-up garden project. You can take it out again.");
+  assert.equal(SAMPLE_LINE, "A made-up garden project. You can take it out again.");
   assert.equal(rows.filter((row) => row.line !== undefined).length, 1);
 });
 
@@ -111,7 +111,7 @@ test("the fourth row is marked optional while the progress counts the three", ()
 
 test("a caller passing only the pack fact still sees the original single row", () => {
   const rows = firstDayRows({ hasPacks: false });
-  assert.deepEqual(rows.map((row) => row.title), ["Load the sample pack"]);
+  assert.deepEqual(rows.map((row) => row.title), ["Look around with the sample"]);
   assert.equal(rows[0]?.next, true);
   assert.equal(rows[0]?.done, false);
 });

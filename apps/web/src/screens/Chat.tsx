@@ -18,11 +18,10 @@ import {
 import { Answer } from "../answer.tsx";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
-import { AnswerActions, answerActionsShown, ChatComposer, SampleProjectTitle, SendButton, toAnswerSource } from "./chat-parts.tsx";
-import { Button, Empty, ErrorState, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
+import { AnswerActions, answerActionsShown, ChatComposer, SendButton, toAnswerSource } from "./chat-parts.tsx";
+import { Button, Empty, ErrorState, ListGroup, ListRow, Page, Ring, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import {
-  CHAT_SAMPLE_PROJECT_HREF,
   chatSuggestionsSurface,
   fetchChatSuggestions,
 } from "../chat-suggest-model.ts";
@@ -31,6 +30,7 @@ import { CAPTURE_KEY, isTypingTarget, SOURCES_KEY } from "../keys.ts";
 import { FRAME_ADD_NOTE_LABEL } from "../frame-model.ts";
 import { ADDABLE_KINDS, KIND_LABEL } from "../kinds.ts";
 import { getSystem } from "../system-api.ts";
+import { useSample } from "../sample.tsx";
 import { useShownLoading } from "../use-shown-loading.ts";
 import { ChatSources } from "../chat-sources.tsx";
 import {
@@ -59,6 +59,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const [suggestTries, setSuggestTries] = useState(0);
   const [sourcesClosed, setSourcesClosed] = useState(() => !showSources && readSourcesClosed());
   const [selectedSource, setSelectedSource] = useState<number | null>(null);
+  const sample = useSample();
   const [, redraw] = useState(0);
   const desk = useDesk();
   const online = useOnline();
@@ -491,13 +492,15 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
               <ListGroup label={guide.record.line}>
                 {guide.record.rows.map((row) => (
                   <ListRow key={row.key}
-                    title={row.key === "sample-project" ? <SampleProjectTitle title={row.title} /> : row.title}
-                    onClick={row.action === "capture"
-                      ? openCapture
-                      : () => window.open(row.href ?? CHAT_SAMPLE_PROJECT_HREF, "_blank", "noopener,noreferrer")}
-                    trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                    title={row.title}
+                    line={row.line}
+                    onClick={row.action === "capture" ? openCapture : () => { void sample.open(); }}
+                    trailing={row.action === "sample" && sample.loading
+                      ? <Ring />
+                      : <ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
                 ))}
               </ListGroup>
+              {sample.error !== null && <p role="alert" className="break-words text-md text-danger">{sample.error}</p>}
             </div>
           )}
           {!noModel && (suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (

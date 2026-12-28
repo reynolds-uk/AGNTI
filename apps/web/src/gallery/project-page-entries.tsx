@@ -7,6 +7,7 @@ import {
   PROJECT_RENAME_NAME_LABEL,
   PROJECT_RENAME_SAVE_LABEL,
 } from "../project-rename-model.ts";
+import { SAMPLE_TAKE_OUT_LABEL } from "../sample-model.ts";
 import { states } from "./project-page-data.ts";
 
 const GALLERY_NOW = new Date("2026-12-20T09:05:00.000Z");
@@ -114,10 +115,38 @@ function PreparedRename({ state, children }: { state: ProjectPageState; children
   return <div ref={ref}>{children}</div>;
 }
 
+/** Presses the sample card's button, and answers its question, for the states that show what follows. */
+function PreparedSample({ step, children }: { step: ProjectPageState["sample"]; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = ref.current;
+    if (step === undefined || !container) return;
+    let frame = 0;
+    let tries = 0;
+    let pressed = 0;
+    const press = (inside: string) => {
+      const found = Array.from(container.querySelectorAll<HTMLButtonElement>(inside))
+        .find((button) => (button.textContent ?? "").trim() === SAMPLE_TAKE_OUT_LABEL);
+      found?.click();
+      if (found) pressed += 1;
+    };
+    const tick = () => {
+      tries += 1;
+      if (pressed === 0) press("button");
+      else if (pressed === 1 && step === "taken out") press("dialog[open] button");
+      if (tries < 300 && pressed < (step === "asked" ? 1 : 2)) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [step]);
+  return <div ref={ref}>{children}</div>;
+}
+
 export const entries = states.map((state) => ({
   ...state,
   render: (): ReactNode => (
     <>
+      <PreparedSample step={state.sample}>
       <PreparedRename state={state}>
         <ProjectPage
           id={projectIdOf(state)}
@@ -130,6 +159,7 @@ export const entries = states.map((state) => ({
           now={GALLERY_NOW}
         />
       </PreparedRename>
+      </PreparedSample>
       <SyncOnline online={isOnline(state)} />
     </>
   ),

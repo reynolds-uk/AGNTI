@@ -208,6 +208,8 @@ function requireStore(store: unknown): asserts store is RecordStore {
 export function importPack(
   store: RecordStore,
   pack: Pack,
+  /** `again` loads files the record already knows, under the same source. Only the sample asks for it, once it is taken out. */
+  { again = false }: { again?: boolean } = {},
 ): { files: number; items: number; skipped: number } {
   requireStore(store);
   const safe = parsePack(pack);
@@ -235,12 +237,12 @@ export function importPack(
       const title = `${safe.name}/${file.path}`;
       const hash = fingerprintHash(file.fingerprint);
       const previous = findSource.get(title, hash) as { id?: unknown } | undefined;
-      if (previous) {
+      if (previous && !again) {
         skipped++;
         continue;
       }
 
-      const sourceId = store.addSource({
+      const sourceId = previous ? Number(previous.id) : store.addSource({
         kind: "pack",
         title,
         content: file.fingerprint,

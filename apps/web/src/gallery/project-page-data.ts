@@ -13,6 +13,8 @@ interface GalleryState {
   lead?: boolean;
   replies: Record<string, Reply>;
   /** How the gallery drives the real Rename a project sheet for this state. */
+  /** The sample's own card: "asked" opens its question, "taken out" answers it. */
+  sample?: "asked" | "taken out";
   rename?: {
     /** The name typed into the sheet's Name field, when the state shows typing. */
     type?: string;
@@ -346,6 +348,36 @@ function busyPage(): ProjectPageReply {
   };
 }
 
+function samplePage(): ProjectPageReply {
+  const project: ProjectSummary = {
+    ...ONE_PROJECT,
+    id: 1,
+    name: "Garden room",
+    life: "personal",
+    counts: { fact: 8, decision: 8, commitment: 6, note: 8 },
+    total: 30,
+  };
+  return {
+    project,
+    due: [],
+    recent: [
+      "The fence panel by the side path is loose.",
+      "The patio gets sun until late afternoon.",
+      "The outside tap is behind the bin store.",
+      "There is a drain cover under the gravel near the gate.",
+      "The clay soil holds water after heavy rain.",
+    ].map((text, index) => ({
+      ...ONE_ITEMS[0]!,
+      id: 930 - index,
+      kind: "note" as const,
+      text,
+      source: { title: "Sample garden project/notes.md", locator: null, kind: "pack" },
+    })),
+    jobs: { running: [], waiting: [] },
+    lastChanged: ONE_PROJECT.lastChanged,
+  };
+}
+
 function waitingPage(): ProjectPageReply {
   return {
     project: WAITING_PROJECT,
@@ -446,6 +478,37 @@ export const states: GalleryState[] = [
     note: "A project with very large counts of every kind beside its words.",
     replies: {
       "GET /api/projects/1": pageReply(largePage()),
+    },
+  },
+  {
+    surface: "Project",
+    state: "The sample project",
+    note: "The sample's own page says that everything in it is made up, with one button to take it out.",
+    replies: {
+      "GET /api/projects/1": { status: 200, body: { ...samplePage(), sample: true } },
+    },
+  },
+  {
+    surface: "Project",
+    state: "Taking the sample out",
+    note: "The question before the sample goes, which says what stays.",
+    sample: "asked",
+    replies: {
+      "GET /api/projects/1": { status: 200, body: { ...samplePage(), sample: true } },
+      "POST /api/sample/take-out": { status: 200, body: { items: 30 } },
+    },
+  },
+  {
+    surface: "Project",
+    state: "Sample not taken out",
+    note: "The sample could not be taken out: the card says so and nothing has changed.",
+    sample: "taken out",
+    replies: {
+      "GET /api/projects/1": { status: 200, body: { ...samplePage(), sample: true } },
+      "POST /api/sample/take-out": {
+        status: 500,
+        body: { error: "The sample could not be taken out, so nothing was changed." },
+      },
     },
   },
   {

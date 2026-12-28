@@ -13,11 +13,11 @@ const ALL_ROWS: FirstDayRow[] = [
   },
   {
     key: "sample-pack",
-    title: "Load the sample project",
-    go: "packs",
+    title: "Look around with the sample",
+    go: "sample",
     done: false,
     next: false,
-    line: "Made-up notes to try things with. They are loaded with a command on the Record machine, not from this screen. The command is node apps/server/src/packs/cli.ts and this row opens the instructions.",
+    line: "A made-up garden project. You can take it out again.",
   },
   {
     key: "first-question",

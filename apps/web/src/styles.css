@@ -144,6 +144,8 @@
     button:hover + .tooltip { opacity: 1; transition-delay: 500ms; }
     button:focus-visible + .tooltip { opacity: 1; transition-delay: 500ms; }
   }
+  /* A phone never shows one, and an unseen one still takes room: beside the edge it made the whole page wider. */
+  @media (hover: none) { .tooltip { display: none; } }
 
   /* One state: the state is drawn in a live frame the gallery writes itself, at phone or desk size. */
   .gallery-state-frame {

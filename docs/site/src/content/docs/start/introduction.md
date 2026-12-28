@@ -47,7 +47,7 @@ What exists in the code today:
 | `packages/isolation` | Isolation adapters | Builds macOS sandbox settings and checks them before writing, and masks credentials in evidence; built and unit-tested against a stand-in; Linux is **Planned** |
 | `packages/checks` | Built-in checks | Exports only `part`; no checks yet |
 | `packages/engines` | Engine adapters | One adapter for research from files the owner supplied, not switched on yet; build helpers, a build spec check and a build report exist, but other engines and running build jobs are **Planned** |
-| `packs` | The sample Project Pack | A sample pack in `packs/sample`; loaded by a command on the Record role |
+| `packs` | The sample Project Pack | A sample pack in `packs/sample`; loaded from Today with one tap, or by a command on the Record role |
 | `deploy` | Service templates | Example service files, environment examples and the pack import script, as templates only. AGNTI does not install a service for you |
 
 The Workshop parts in this table are built and tested against stand-ins but not switched on yet; see [Not yet](#not-yet).

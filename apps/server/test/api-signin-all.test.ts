@@ -25,6 +25,8 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "PUT", path: "/api/system/settings/AGNTI_MODEL", body: { value: "x" } },
   { method: "DELETE", path: "/api/system/settings/AGNTI_MODEL" },
   { method: "GET", path: "/api/packs" },
+  { method: "POST", path: "/api/sample" },
+  { method: "POST", path: "/api/sample/take-out" },
   { method: "GET", path: "/api/chat" },
   { method: "GET", path: "/api/chat/suggestions" },
   { method: "POST", path: "/api/chat", body: { message: "hello" } },

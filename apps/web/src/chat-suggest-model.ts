@@ -1,6 +1,7 @@
 // The questions an empty Chat offers from the record: their reply reader and designed states.
 // No React here, so the rules can be tested on their own.
 import { signedOut } from "./signed-out.ts";
+import { SAMPLE_LINE, SAMPLE_TITLE } from "./sample-model.ts";
 
 export interface ChatSuggestion {
   text: string;
@@ -14,14 +15,12 @@ export const CHAT_SUGGESTIONS_ERROR_LINE = "Couldn't load questions from your re
 export const CHAT_SUGGESTIONS_RETRY_LABEL = "Try again";
 export const CHAT_EMPTY_RECORD_LINE = "There is nothing to answer from yet.";
 export const CHAT_EMPTY_RECORD_FIRST_NOTE = "Add your first note";
-export const CHAT_EMPTY_RECORD_SAMPLE = "Load the sample project";
-export const CHAT_SAMPLE_PROJECT_HREF = "https://docs.agnti.ai/use/packs/";
 
 export interface ChatRecordRow {
   key: "first-note" | "sample-project";
   title: string;
-  action?: "capture";
-  href?: string;
+  line?: string;
+  action: "capture" | "sample";
 }
 
 export type ChatRecordGuide =
@@ -37,7 +36,7 @@ export function chatRecordGuide(record: unknown): ChatRecordGuide {
       line: CHAT_EMPTY_RECORD_LINE,
       rows: [
         { key: "first-note", title: CHAT_EMPTY_RECORD_FIRST_NOTE, action: "capture" },
-        { key: "sample-project", title: CHAT_EMPTY_RECORD_SAMPLE, href: CHAT_SAMPLE_PROJECT_HREF },
+        { key: "sample-project", title: SAMPLE_TITLE, line: SAMPLE_LINE, action: "sample" },
       ],
     };
   }

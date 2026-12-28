@@ -86,6 +86,9 @@ note. When the project has nothing yet, the counts line says `No items yet.` and
 the page says **Nothing here yet** and that items, promises due and jobs for this
 project show here when added.
 
+The sample project's page also has a card that says everything in it is made up,
+with **Take it out**; see [The sample pack](/use/packs/#the-sample-pack).
+
 Otherwise the page has up to three groups, each with its true count and at most
 five rows at first:
 
@@ -169,7 +172,7 @@ with `sign in first` and saves nothing.
 | Address | What it answers |
 |---|---|
 | `GET /api/projects` | The projects in name order, each with its `id`, `name`, `life`, `counts` of current items by kind and `total`. |
-| `GET /api/projects/:id` | One project's page: the project with its counts, its promises with a due day that are not marked done, earliest first, the five newest current items, its running and waiting jobs, and `lastChanged`. |
+| `GET /api/projects/:id` | One project's page: the project with its counts, its promises with a due day that are not marked done, earliest first, the five newest current items, its running and waiting jobs, and `lastChanged`. `sample` is `true` while the project holds the sample. |
 | `GET /api/projects/:id/items` | One project with its counts and up to 200 of its current items, newest first, each with its source. |
 | `POST /api/projects` | Makes a project from a name and `work` or `personal`, and returns `201` with its `id`. |
 | `PUT /api/projects/:id` | Renames a project from `{ "name": … }`, 1 to 80 characters. It returns `200` with its `id` and `name`; the same name again is not an error. A name another project has is refused with 409 and `A project with that name already exists.`, and an unknown project is refused with 404 and `no such project`. |

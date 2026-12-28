@@ -16,9 +16,7 @@ import { WrongButton } from "../feedback-button.tsx";
 import { KIND_LABEL } from "../kinds.ts";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
-import { SAMPLE_PROJECT_LINE } from "../first-day-model.ts";
 import { cx, Segmented } from "../ui.tsx";
-import { PathWords } from "./today-rows.tsx";
 
 export function ChatComposer({
   box,
@@ -225,18 +223,6 @@ export function answerActionsShown(online: boolean, answer: Reply): boolean {
   });
   return surface.kind === "one" || surface.kind === "many"
     || (surface.kind === "offline" && surface.view.kind === "done");
-}
-
-/** The sample project's row: its title, then the same words Today's step has, whole, as a row's own line stops at two. */
-export function SampleProjectTitle({ title }: { title: string }) {
-  return (
-    <>
-      <span className="block whitespace-normal break-words">{title}</span>
-      <span className="mt-0.5 block whitespace-normal break-words text-sm text-text-secondary">
-        <PathWords text={SAMPLE_PROJECT_LINE} />
-      </span>
-    </>
-  );
 }
 
 export function toAnswerSource(s: ChatSource): AnswerSource {

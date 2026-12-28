@@ -193,7 +193,7 @@ test("Today opens empty: today, brief, approvals, jobs and packs all pass throug
     });
     assert.deepEqual(startHere.map((row) => row.title), [
       "Add your first note",
-      "Load the sample project",
+      "Look around with the sample",
       "Ask a question",
       "Set up Face ID or Touch ID",
     ]);

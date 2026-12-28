@@ -98,7 +98,13 @@ The command uses only local files and opens no network connection. See [Security
 
 ### The sample pack
 
-The repository's invented sample pack is `packs/sample/`. Copy it outside the repository, check it and load it:
+**Look around with the sample**, on Today and in an empty Chat, loads the invented sample pack that ships with AGNTI and opens its project, **Garden room**, with 30 made-up items. If you already have a project of that name, the items join it. Doing it again adds nothing.
+
+The project's page says **This is the sample project. Everything in it is made up.** and has **Take it out**, which asks first. The sample's items are then taken back, as with Undo but with no time limit: they are kept in the record, marked, and no longer show in lists, search, answers or **Packs**. A mark you made on one of its promises goes with it. Anything you added or corrected yourself stays, and so does the project, now empty; rename it to use it for something of your own. The sample can be loaded again afterwards.
+
+The server does this at `POST /api/sample` and `POST /api/sample/take-out`. Both need sign-in and an empty body, so a request cannot name a folder or another pack. If the `packs/sample` folder did not come with your copy, the screen says so and nothing else is affected.
+
+To try the commands instead, copy `packs/sample/` outside the repository, check it and load it:
 
 ```
 cp -r packs/sample ~/agnti-sample
@@ -106,7 +112,7 @@ node apps/server/src/packs/cli.ts check ~/agnti-sample
 node apps/server/src/packs/cli.ts ~/agnti-sample ~/.agnti-data
 ```
 
-The check and the load each say that one line was left out of each file; that line is the file's heading. This adds 30 made-up items to a project called **Garden room**. If you already have a project of that name, the items join it. A loaded pack cannot be removed yet, so load the sample into a spare data folder, or look at it with [Try it in a minute](/start/try-it/), if you want your own record kept clean.
+The check and the load each say that one line was left out of each file; that line is the file's heading. This loads the same items as the button, and **Take it out** takes them out in the same way. No other pack can be taken out as a whole.
 
 ## Using a loaded pack
 
@@ -146,7 +152,7 @@ The file count includes `pack.json`. It exits with 0 on success, 1 with a plain 
 
 ## Not yet
 
-- Loading a pack from a screen or web route is **Planned**. The Projects screen and `GET /api/packs` list loaded packs only.
+- Loading any other pack from a screen or web route is **Planned**. The Projects screen and `GET /api/packs` list loaded packs only.
 - Automatic reloading, watching the pack folder for changes, is **Planned**.
 - Loading a pack from a remote address or through a model is **Planned**.
 
@@ -157,6 +163,7 @@ Until then, the load command above is the only way to load a pack.
 - `packages/shared/src/pack.ts` checks the manifest against these rules.
 - `apps/server/src/packs/read-pack.ts` reads the folder, fingerprints each file and collects its list items.
 - `apps/server/src/packs/import.ts` writes the items into the record and skips unchanged files.
+- `apps/server/src/packs/sample.ts` loads the sample and takes it out; `apps/web/src/sample.tsx` holds the button and its question.
 - `apps/server/src/packs/list.ts` summarises loaded packs by name, file and item counts, and last import time for `GET /api/packs`.
 - `apps/server/src/packs/cli.ts` is the command that ties the steps together, including checking and exporting a pack.
 - `apps/server/src/packs/export.ts` writes a project back out as a pack folder.

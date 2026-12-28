@@ -37,6 +37,9 @@ const STATE_NAMES = [
   "Waiting for your yes",
   "Long titles",
   "Large counts",
+  "The sample project",
+  "Taking the sample out",
+  "Sample not taken out",
   "Rename open",
   "Rename refused",
   "Rename long name",
@@ -53,6 +56,9 @@ const EXPECTED_KINDS: Record<string, string> = {
   "Waiting for your yes": "many",
   "Long titles": "many",
   "Large counts": "many",
+  "The sample project": "many",
+  "Taking the sample out": "many",
+  "Sample not taken out": "many",
   "Rename open": "one",
   "Rename refused": "one",
   "Rename long name": "many",
@@ -107,6 +113,8 @@ test("the project gallery lists every state with plain notes and the replies the
       ? ["GET /api/projects/1", "GET /api/projects/1/items"]
       : state.state === "Rename refused"
         ? ["GET /api/projects/1", "PUT /api/projects/1"]
+        : state.sample !== undefined
+        ? ["GET /api/projects/1", "POST /api/sample/take-out"]
         : ["GET /api/projects/1"];
     assert.deepEqual(Object.keys(state.replies).sort(), expectedKeys, state.state);
     const renamed = ["Rename open", "Rename refused", "Rename long name"].includes(state.state);
@@ -402,6 +410,7 @@ test("every made-up date is an ISO string near the 20th of December 2026 and the
         }
         continue;
       }
+      if (key.startsWith("POST /api/sample/") && reply.status === 200) continue;
       if (reply.status >= 400) {
         const error = (reply.body as { error: string }).error;
         assert.ok(error.length > 0, state.state);

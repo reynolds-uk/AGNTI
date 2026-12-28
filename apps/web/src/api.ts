@@ -180,6 +180,15 @@ function isAddProjectReply(value: unknown): value is { id: number } {
   return isRecord(value) && isFiniteNumber(value, "id");
 }
 
+function isLoadSampleReply(value: unknown): value is { items: number; projectId: number | null } {
+  return isRecord(value) && isFiniteNumber(value, "items")
+    && (value.projectId === null || isFiniteNumber(value, "projectId"));
+}
+
+function isTakeOutSampleReply(value: unknown): value is { items: number } {
+  return isRecord(value) && isFiniteNumber(value, "items");
+}
+
 function isRenameProjectReply(value: unknown): value is { id: number; name: string } {
   return isRecord(value) && isFiniteNumber(value, "id") && isText(value, "name");
 }
@@ -377,4 +386,7 @@ export const api = {
   addProject: async (name: string, life: Project["life"] = "work") => call<{ id: number }>("POST", "/api/projects", { name, life }, isAddProjectReply),
   renameProject: async (id: number, name: string) =>
     call<{ id: number; name: string }>("PUT", `/api/projects/${pathPart(id)}`, { name }, isRenameProjectReply),
+  // The sample is always the one that ships with AGNTI, so neither call names anything.
+  loadSample: async () => call<{ items: number; projectId: number | null }>("POST", "/api/sample", {}, isLoadSampleReply),
+  takeOutSample: async () => call<{ items: number }>("POST", "/api/sample/take-out", {}, isTakeOutSampleReply),
 };

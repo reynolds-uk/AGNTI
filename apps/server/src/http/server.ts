@@ -40,7 +40,7 @@ import { parseRules } from "../../../../packages/shared/src/model-rules.ts";
 import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
 import { SessionFile } from "./sessions.ts";
 import { RequestCounts } from "./request-counts.ts";
-import { listPacks } from "../packs/list.ts";
+import { holdsSample, loadSample, packsInUse, takeOutSample } from "../packs/sample.ts";
 import { pushNotice, pushSettings } from "../notify/push.ts";
 import { sendTestNotice } from "../notify/test-notice.ts";
 import { workApprovalAddress, workJobAddress } from "../../../web/src/work-focus-model.ts";
@@ -795,7 +795,17 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/packs" && method === "GET") {
-      return send(res, 200, { packs: listPacks(store) });
+      return send(res, 200, { packs: packsInUse(store) });
+    }
+
+    // The sample project that ships with AGNTI. The body must be empty: nothing in it can name a
+    // folder or a pack, and the folder is fixed in packs/sample.ts.
+    if ((path === "/api/sample" || path === "/api/sample/take-out") && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
+      const result = path === "/api/sample" ? loadSample(store) : takeOutSample(store);
+      return send(res, result.status, result.body);
     }
 
     if (path === "/api/chat" && method === "GET") {
@@ -1268,7 +1278,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       }
       const page = projectPage(store, project.id, new Date(now()));
       if (!page) return send(res, 404, { error: "no such project" });
-      return send(res, 200, page);
+      return send(res, 200, holdsSample(store.db, project.id) ? { ...page, sample: true } : page);
     }
 
     // T88-02: whether other AI apps may read the record, for the owner's System screen.

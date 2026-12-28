@@ -10,6 +10,7 @@ const FILES = [
   "screens/Projects.tsx",
   "project-page.tsx",
   "project-rename.tsx",
+  "sample.tsx",
   "capture.tsx",
 ];
 

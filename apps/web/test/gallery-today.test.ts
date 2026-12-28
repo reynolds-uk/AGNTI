@@ -559,7 +559,7 @@ test("the first day nothing-done state is empty and shows Start here with no ste
   assert.equal(surface.startHereRows.length, 4);
   assert.deepEqual(surface.startHereRows.map((row) => row.title), [
     "Add your first note",
-    "Load the sample project",
+    "Look around with the sample",
     "Ask a question",
     "Set up Face ID or Touch ID",
   ]);

@@ -2,7 +2,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CloudOff, Sun } from "lucide-react";
 import { api } from "../api.ts";
-import { pushAddress } from "../address.ts";
+import { openAddress, pushAddress } from "../address.ts";
+import { useSample } from "../sample.tsx";
 import type { JobRow } from "../work-model.ts";
 import { listApprovals } from "../work-api.ts";
 import type { Approval as ServerApproval } from "../work-api.ts";
@@ -67,13 +68,7 @@ import { longDay } from "../dates.ts";
 import { useLive, useLiveUpdated } from "../live.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
 
-const PACKS_DOCS = "https://docs.agnti.ai/use/packs/";
-
-function openPath(path: string) {
-  pushAddress(path);
-  window.dispatchEvent(new PopStateEvent("popstate"));
-  window.scrollTo(0, 0);
-}
+const openPath = openAddress;
 
 function openItem(id: number) {
   if (typeof window === "undefined" || !Number.isSafeInteger(id) || id < 1) return;
@@ -175,6 +170,7 @@ export function Today({
   const [activityOpen, setActivityOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [firstDayKept, setFirstDayKept] = useState<string | null>(() => readFirstDayKept());
+  const sample = useSample();
   const leaveWrite = useRef<number | null>(null);
   // Read once when Today opens; only leaving Today moves the time on.
   const lastLooked = useRef<string | null>(null);
@@ -397,7 +393,7 @@ export function Today({
   const openFirstDay = (go: FirstDayRow["go"]) => {
     if (go === "capture") setCaptureOpen(true);
     else if (go === "chat") openPath("/chat");
-    else if (go === "packs") window.open(PACKS_DOCS, "_blank", "noopener,noreferrer");
+    else if (go === "sample") void sample.open();
     else setPasskeySetup(true);
   };
 
@@ -555,9 +551,10 @@ export function Today({
                 </div>
                 <ListGroup label={FIRST_DAY_TITLE}>
                   {startHereRows.map((row) => (
-                    <FirstDayRowView key={row.key} row={row} onOpen={() => openFirstDay(row.go)} />
+                    <FirstDayRowView key={row.key} row={row} waiting={row.go === "sample" && sample.loading} onOpen={() => openFirstDay(row.go)} />
                   ))}
                 </ListGroup>
+                {sample.error !== null && <p role="alert" className="mt-2 break-words text-md text-danger">{sample.error}</p>}
                 <SetUpChecklistLink />
               </section>
             )}

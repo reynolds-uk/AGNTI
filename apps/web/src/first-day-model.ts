@@ -6,19 +6,15 @@
 import { readDeviceItem, writeDeviceItem } from "./device-store.ts";
 import type { DeviceStore } from "./device-store.ts";
 import { chatStore } from "./chat-store.ts";
+import { SAMPLE_LINE, SAMPLE_TITLE } from "./sample-model.ts";
 
 export const FIRST_DAY_TITLE = "Start here";
 export const FIRST_DAY_OPTIONAL_LABEL = "Optional";
 export const FIRST_DAY_LINE = "These are the first things to try in AGNTI. They are a short list of their own.";
 export const FIRST_DAY_SETUP_LINE = "Setting up the machine AGNTI runs on is a separate list, kept in System.";
 export const FIRST_DAY_SETUP_LABEL = "Open the set-up checklist";
-/** The command that loads a pack; the server lists packs and has nothing that loads one. */
-export const SAMPLE_PROJECT_COMMAND = "node apps/server/src/packs/cli.ts";
-export const SAMPLE_PROJECT_LINE =
-  "Made-up notes to try things with. They are loaded with a command on the Record machine, not from this screen. "
-  + `The command is ${SAMPLE_PROJECT_COMMAND} and this row opens the instructions.`;
 
-export type FirstDayAction = "capture" | "chat" | "packs" | "passkey";
+export type FirstDayAction = "capture" | "chat" | "sample" | "passkey";
 
 export interface FirstDayRow {
   key: "first-note" | "sample-pack" | "first-question" | "passkey";
@@ -100,9 +96,9 @@ const FIRST_NOTE: FirstDayStep = {
 
 const SAMPLE_PROJECT: FirstDayStep = {
   key: "sample-pack",
-  title: "Load the sample project",
-  go: "packs",
-  line: SAMPLE_PROJECT_LINE,
+  title: SAMPLE_TITLE,
+  go: "sample",
+  line: SAMPLE_LINE,
   facts: ["hasPacks"],
 };
 
@@ -149,11 +145,11 @@ export function firstDayRows(facts: FirstDayFacts): FirstDayRow[] {
   if (ownKeys.length === 1 && ownKeys[0] === "hasPacks" && facts.hasPacks === false) {
     return [{
       key: "sample-pack",
-      title: "Load the sample pack",
-      go: "packs",
+      title: SAMPLE_TITLE,
+      go: "sample",
       done: false,
       next: true,
-      line: SAMPLE_PROJECT_LINE,
+      line: SAMPLE_LINE,
     }];
   }
 
