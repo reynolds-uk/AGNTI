@@ -5,7 +5,11 @@ sidebar:
   order: 2
 ---
 
-A job is one row in the record, kept for good. It records what was asked, how much it may spend and what happened. This page explains the job store, starting a job with a budget, approvals, one tick of the runner, the manifest built for each lane, schedules, worker profiles and the monthly money ceiling. Code that exists today is described as it is; anything not built or not switched on yet is marked **Planned**.
+A job is one row in the record, kept for good. It records what was asked, how much it may spend and what happened. This page explains the job store, starting a job with a budget, approvals, one tick of the runner, the manifest built for each lane, schedules, worker profiles and the monthly money ceiling. Code that exists today is described as it is; anything not built or not switched on yet is marked **Planned** or said in words.
+
+## What runs today
+
+The Record server can create jobs in both lanes, `research` and `build`, take a spend approval, run schedules and keep job steps. It sends a job to a worker only when the helper link is set up (`AGNTI_HELPER_URL` and its settings and token file are good): with the link off, queued jobs stay in the record. Tests use a stand-in worker: the helper's dry runner returns steps and a verdict and runs nothing. No real engine job runs today. The one engine runner in the code is built for one job kind only, research from files the owner supplied, through one engine adapter, and it is not switched on yet. A `build` job can be created, approved and queued, but no worker runs it; running build jobs is **Planned**.
 
 ## States and allowed moves
 
@@ -42,18 +46,18 @@ The lists in the record group the states like this:
 
 `checkStart` checks a start request before it is used: it allows only `title`, `lane`, `ask` and `budgetPence`. A title is 1 to 120 characters on one line, an ask is 1 to 4000 characters, a lane is `research` or `build`, and a budget is a whole number of pence from 0 to 5000.
 
-`startJob` makes the job row first. It takes a title, a lane (`research` or `build`), an ask and a whole number of pence from 0 to 5000. The new job starts at `queued` with the given budget.
+`startJob` checks the waiting limit and any monthly ceiling, then makes the job row. It expects a request already checked by `checkStart`: a title, a lane (`research` or `build`), an ask and a whole number of pence from 0 to 5000, and optionally a model. The new job starts at `queued` with the given budget.
 
 `startJob` also refuses when 20 jobs are already waiting: the count is queued jobs plus jobs in `needs-you`, and the error says `20 jobs are already waiting. Let some finish or stop them first.` When a monthly ceiling is given, it also needs the database and checks the new budget against the ceiling. It counts the budgets of jobs created in the current UTC month as reserved, except `stopped` jobs whose verdict is `Not approved` or `Not approved in time`; if the budget does not fit, it throws a message giving the ceiling and what is left.
 
 - **Budget of 0.** No approval is made. The job stays `queued` and `startJob` returns `approvalId: null`.
-- **Budget above 0.** An approval is made with id `<jobId>-spend`, kind `spend`, the full budget as its amount, and a reason of the form `Spend up to £<amount> on: <title>`. It expires 24 hours after the start time. The job then moves to `needs-you` with the line `Waiting for your yes to spend`, and its approval id is returned.
+- **Budget above 0.** An approval is made with id `<jobId>-spend`, kind `spend`, the full budget as its amount, and a reason of the form `Spend up to £<amount> on: <title>` with the amount in pounds to two decimal places. It expires 24 hours after the start time. The job then moves to `needs-you` with the line `Waiting for your yes to spend`, and its approval id is returned.
 
 ## Approvals
 
 An approval is for one spend. It has four states: `waiting`, `approved`, `declined` and `expired`.
 
-An approval is created at `waiting`. Answering it records `approve` or `decline` and how it was answered (`passkey` or `session`). The move follows the shared `decide` rules:
+An approval is created at `waiting`. `answer` records the decision (`approved`, `declined`, or `expired` when the answer arrives at or after `expiresAt`) and how it was answered (`passkey` or `session`). The move follows the shared `decide` rules:
 
 - If it is no longer `waiting`, its state is left as it is.
 - If the answer arrives at or after `expiresAt`, it becomes `expired`.
@@ -91,7 +95,7 @@ The lanes differ in two places:
 | Environment network | `gateway-and-search` | `gateway` |
 | `mayAskFor` | `more-time`, `a-decision` | `more-time`, `more-budget`, `a-decision` |
 
-`makeDispatchInput` joins the manifest to the runner: it picks the adapter for the job's lane, narrows the allowed models to the one a matching model rule names when that model is in the allowed list, and builds a research prompt or a build prompt from the job's title and ask.
+`makeDispatchInput` joins the manifest to the runner: it picks the adapter for the job's lane, narrows the allowed models to the one a matching model rule names when that model is in the allowed list, and builds the prompt: a research prompt from the ask (or the title when there is no ask), or a build prompt from the title and ask.
 
 ## The monthly ceiling
 
@@ -132,9 +136,9 @@ The running server reads this folder on each `GET /api/workers` call when `AGNTI
 
 ## What is wired and what is planned
 
-- **Job store, approvals, expiry, schedules, starts, worker profile list, manifest building, runner tick, dispatch and money functions.** These are in the code with tests and wired in the running server. Jobs, approvals, schedules, steps and worker profiles keep their rows or values in the record database; the server expires due approvals and runs due schedules on timers, and serves the jobs, approvals and schedules routes behind sign-in.
-- **The helper link (wired).** When `AGNTI_HELPER_URL` is set and its settings and token file are good, the server reads the token once at start and ticks the runner on a timer (`AGNTI_HELPER_EVERY_MS`, default 5000 ms). The tick sends queued jobs to the helper, copies steps, settles results and asks the helper to stop a `stopping` job. For a running job, the redirect route sends a new instruction through the same link and answers 503 when the link is off. When `AGNTI_HELPER_URL` is unset or empty, the link is off and queued jobs stay in the record. A bad link setting or token file logs `helper link off: <message>` and leaves the server running with the link off.
-- **The helper and its runner (not switched on yet).** The helper door has a dry runner (steps and a verdict, nothing runs) and an engine runner. The engine runner is code with tests, not switched on yet; it runs one job kind today, research from files the owner supplied, through one engine adapter. Other engines and build jobs are **Planned** and not switched on yet.
+- **Job store, approvals, expiry, schedules, starts, worker profile list, manifest building, runner adapter and runner tick.** These are in the code with tests. In the running server, SQLite keeps jobs, approvals, schedules, steps and worker profiles; the server expires due approvals and runs due schedules on timers, serves the job, approval, schedule, rules and worker routes behind sign-in, and uses the runner tick and dispatch when the helper link is set. The money functions in `money.ts` have tests, and `startJob` and `runDue` check a ceiling when one is passed, but the running server passes none.
+- **The helper link (wired in the Record server).** When `AGNTI_HELPER_URL` is set and its settings and token file are good, the server reads the token once at start and ticks the runner on a timer (`AGNTI_HELPER_EVERY_MS`, default 5000 ms). The tick sends queued jobs to the helper, copies steps, settles results and asks the helper to stop a `stopping` job. For a running job, the redirect route sends a new instruction through the same link and answers 503 when the link is off. When `AGNTI_HELPER_URL` is unset or empty, the link is off and queued jobs stay in the record. A bad link setting or token file logs `helper link off: <message>` and leaves the server running with the link off.
+- **The helper and its runners (not switched on yet).** The helper door has a dry runner and an engine runner. The dry runner is a stand-in: it returns steps and a verdict and runs nothing, and tests use it and a fake helper door. The engine runner has tests against a stand-in and is not switched on yet. It runs one job kind only, research from files the owner supplied, through one engine adapter. It refuses a job with no files, any network other than `gateway`, and every tool permission (its authority is empty). No build job runs today; other engines and running build jobs are **Planned** and not switched on yet.
 - **Worker profiles.** The loader is wired to `GET /api/workers` when `AGNTI_WORKERS` is set. `applyProfile` and `startForWorker` are not called by the server yet; starting a job for a worker is **Planned** and not switched on yet.
 - **Built-in checks (Planned; not switched on yet).** The checks package is empty; it exports only `part`. Its README describes built-in checks run outside the agent in a second sandbox. Nothing here is built or switched on yet.
 
@@ -174,4 +178,4 @@ The running server reads this folder on each `GET /api/workers` call when `AGNTI
 - `packages/shared/src/schedule.ts`
 - `packages/shared/src/worker-profile.ts`
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
