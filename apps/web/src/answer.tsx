@@ -4,7 +4,8 @@ import { CloudOff, LoaderCircle, MessageSquare } from "lucide-react";
 import { SourceChip } from "./overlays.tsx";
 import type { SourceInfo } from "./overlays.tsx";
 import { Button, Empty, ErrorState, SkeletonRows, useOnline } from "./ui.tsx";
-import { answerBlocks, splitCitations } from "./cite-split.ts";
+import { answerBlocks, groupParts, splitCitations } from "./cite-split.ts";
+import type { Part } from "./cite-split.ts";
 import { answerAnnouncement, answerSurface } from "./answer-state.ts";
 import { answerPlainText } from "./copy-model.ts";
 import { useCopyButton } from "./copy.ts";
@@ -76,28 +77,37 @@ function InlineText({ text, sources, onCite }: { text: string; sources: AnswerSo
     }
   };
 
+  const renderPart = (part: Part, key: string) => {
+    if ("text" in part) return <Fragment key={key}>{part.text}</Fragment>;
+    const source = byNumber.get(part.cite);
+    if (!source) return null;
+    const kind = KIND_WORD[source.kind] ?? "Source";
+    const date = shortDay(new Date(source.at));
+    const id = `${base}-cite-${key}`;
+    return (
+      <Fragment key={key}>
+        <button type="button"
+          aria-label={`Source ${part.cite}: ${kind}, ${source.source.title}, ${date}`}
+          onClickCapture={(e) => { e.preventDefault(); e.stopPropagation(); onCite?.(part.cite); openItem(source.id); }}
+          onFocus={() => show(id)} onClick={() => show(id)}
+          className="relative -my-4 inline-flex min-h-tap items-center justify-center align-super rounded-inner font-mono text-xs leading-none text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:inset-y-0 before:content-['']">
+          {part.cite}
+        </button>
+        <div id={id} popover="auto" className="source-pop">
+          <SourceDetail source={source} />
+        </div>
+      </Fragment>
+    );
+  };
+
   return (
     <>
-      {splitCitations(text, highest).map((part, i) => {
-        if ("text" in part) return <Fragment key={i}>{part.text}</Fragment>;
-        const source = byNumber.get(part.cite);
-        if (!source) return null;
-        const kind = KIND_WORD[source.kind] ?? "Source";
-        const date = shortDay(new Date(source.at));
-        const id = `${base}-cite-${i}`;
+      {groupParts(splitCitations(text, highest)).map((run, i) => {
+        if (!Array.isArray(run)) return renderPart(run, `${i}`);
         return (
-          <Fragment key={i}>
-            <button type="button"
-              aria-label={`Source ${part.cite}: ${kind}, ${source.source.title}, ${date}`}
-              onClickCapture={(e) => { e.preventDefault(); e.stopPropagation(); onCite?.(part.cite); openItem(source.id); }}
-              onFocus={() => show(id)} onClick={() => show(id)}
-              className="relative -my-4 inline-flex min-h-tap items-center justify-center align-super rounded-inner font-mono text-xs leading-none text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:inset-y-0 before:content-['']">
-              {part.cite}
-            </button>
-            <div id={id} popover="auto" className="source-pop">
-              <SourceDetail source={source} />
-            </div>
-          </Fragment>
+          <span key={i} className="whitespace-nowrap">
+            {run.map((part, j) => renderPart(part, `${i}-${j}`))}
+          </span>
         );
       })}
     </>

@@ -110,6 +110,89 @@ export function splitCitations(answer: string, count: number, options: SplitOpti
   return keepSpaceBefore ? parts : keepTogether(parts);
 }
 
+/** A run of parts drawn as one group, or a single part drawn on its own. */
+export type PartRun = Part | Part[];
+
+const MAX_GROUP_WORD = 24;
+const LAST_SPACE = /[ \t\r\n]/;
+
+function splitLastWord(text: string): { prefix: string; word: string } {
+  let cut = text.length;
+  while (cut > 0 && !LAST_SPACE.test(text[cut - 1]!)) cut -= 1;
+  return { prefix: text.slice(0, cut), word: text.slice(cut) };
+}
+
+function takePunctuation(text: string): { taken: string; rest: string } {
+  let at = 0;
+  while (at < text.length && text[at] === WORD_JOINER) at += 1;
+  let end = at;
+  while (end < text.length && PUNCTUATION.has(text[end]!)) end += 1;
+  if (end === at) return { taken: "", rest: text };
+  return { taken: text.slice(0, end), rest: text.slice(end) };
+}
+
+/**
+ * T66-43: group each run of source marks with the last word before it and the
+ * punctuation straight after it. A group is drawn with no line break inside;
+ * the parts outside every group stay on their own and wrap as before.
+ */
+export function groupParts(parts: Part[]): PartRun[] {
+  if (!Array.isArray(parts)) return [];
+  const list = [...parts];
+  const out: PartRun[] = [];
+  let group: Part[] | null = null;
+  let i = 0;
+
+  while (i < list.length) {
+    const part = list[i]!;
+    if ("cite" in part) {
+      if (!group) group = [];
+      group.push(part);
+      i += 1;
+      continue;
+    }
+
+    if (group) {
+      const next = list[i + 1];
+      if (next && "cite" in next && part.text.replaceAll(WORD_JOINER, "") === "") {
+        group.push(part);
+        i += 1;
+        continue;
+      }
+      const { taken, rest } = takePunctuation(part.text);
+      if (taken !== "") {
+        group.push({ text: taken });
+        out.push(group);
+        group = null;
+        if (rest === "") i += 1;
+        else list[i] = { text: rest };
+        continue;
+      }
+      out.push(group);
+      group = null;
+      continue;
+    }
+
+    const next = list[i + 1];
+    if (next && "cite" in next) {
+      const { prefix, word } = splitLastWord(part.text);
+      const visible = word.replaceAll(WORD_JOINER, "");
+      if (visible !== "" && visible.length <= MAX_GROUP_WORD) {
+        if (prefix !== "") out.push({ text: prefix });
+        group = [{ text: word }];
+        i += 1;
+        continue;
+      }
+    }
+
+    out.push(part);
+    i += 1;
+  }
+
+  if (group) out.push(group);
+  return out;
+}
+
 /** Break an answer into readable paragraphs, list items and fenced code blocks. */
 export function answerBlocks(answer: string): AnswerBlock[] {
   if (typeof answer !== "string") return [];
