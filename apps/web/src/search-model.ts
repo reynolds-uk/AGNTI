@@ -135,6 +135,60 @@ export function resultView(hit: Hit, now: Date = new Date(), query = ""): Search
   };
 }
 
+export const SEARCH_PROJECTS_TITLE = "Projects";
+export const SEARCH_PROJECTS_MAX = 3;
+
+/** The part of a projects list reply Search reads: a project's number, name and, when given, its life. */
+export interface SearchProjectInput {
+  id: number;
+  name: string;
+  life?: string | null;
+}
+
+export interface SearchProjectResult {
+  id: number;
+  name: string;
+  /** "Work", "Personal", or empty when the projects list did not say. */
+  lifeWords: string;
+  /** The screen-reader name, starting with "Project" and the project's name. */
+  label: string;
+}
+
+function projectLifeWords(life: unknown): string {
+  if (life === "personal") return "Personal";
+  if (life === "work") return "Work";
+  return "";
+}
+
+/** Projects whose name holds the whole query, ignoring capitals, at most three and never a chosen filter. */
+export function matchingProjects(
+  query: string,
+  projects: readonly SearchProjectInput[] = [],
+  chosenProjects: readonly number[] = [],
+): SearchProjectResult[] {
+  const needle = typeof query === "string" ? query.trim().toLowerCase() : "";
+  if ([...needle].length < 2) return [];
+  const chosen = new Set(Array.isArray(chosenProjects) ? chosenProjects : []);
+  const out: SearchProjectResult[] = [];
+  const seen = new Set<number>();
+  for (const project of Array.isArray(projects) ? projects : []) {
+    if (!project || typeof project.id !== "number" || !Number.isSafeInteger(project.id) || project.id < 1) continue;
+    if (chosen.has(project.id) || seen.has(project.id)) continue;
+    const name = typeof project.name === "string" ? project.name.trim() : "";
+    if (name === "" || !name.toLowerCase().includes(needle)) continue;
+    seen.add(project.id);
+    const lifeWords = projectLifeWords(project.life);
+    out.push({
+      id: project.id,
+      name,
+      lifeWords,
+      label: ["Project", name, lifeWords].filter((part) => part !== "").join(", "),
+    });
+    if (out.length >= SEARCH_PROJECTS_MAX) break;
+  }
+  return out;
+}
+
 export interface SearchGroup {
   key: string;
   title: string;
@@ -212,19 +266,42 @@ export type SearchView =
   | { kind: "loading" }
   | { kind: "error"; title: string; reason: string }
   | { kind: "empty"; title: string; body: string }
-  | { kind: "found"; count: string; results: SearchResult[]; groups: SearchGroup[] };
+  | {
+    kind: "found";
+    count: string;
+    results: SearchResult[];
+    groups: SearchGroup[];
+    projects: SearchProjectResult[];
+  };
 
-export function searchView(state: SearchState, now: Date = new Date(), total?: number): SearchView {
+export function searchView(
+  state: SearchState,
+  now: Date = new Date(),
+  total?: number,
+  projects: readonly SearchProjectInput[] = [],
+  chosenProjects: readonly number[] = [],
+): SearchView {
   if (state.loading) return { kind: "loading" };
   if (state.error !== null) return { kind: "error", title: SEARCH_ERROR_TITLE, reason: state.error };
   if (state.hits === null) return { kind: "idle" };
-  if (state.hits.length === 0) return { kind: "empty", title: SEARCH_EMPTY_TITLE, body: SEARCH_EMPTY_BODY };
+  const found = matchingProjects(state.query, projects, chosenProjects);
+  if (state.hits.length === 0) {
+    if (found.length === 0) return { kind: "empty", title: SEARCH_EMPTY_TITLE, body: SEARCH_EMPTY_BODY };
+    return {
+      kind: "found",
+      count: foundWords(0, total ?? 0),
+      results: [],
+      groups: [],
+      projects: found,
+    };
+  }
   const results = state.hits.map((hit) => resultView(hit, now, state.query));
   return {
     kind: "found",
     count: foundWords(results.length, total ?? results.length),
     results,
     groups: searchGroups(results),
+    projects: found,
   };
 }
 
@@ -233,6 +310,8 @@ export interface SearchSurfaceInput {
   state: SearchState;
   now?: Date;
   total?: number;
+  projects?: readonly SearchProjectInput[];
+  chosenProjects?: readonly number[];
 }
 
 export type SearchSurfaceState =
@@ -241,8 +320,20 @@ export type SearchSurfaceState =
   | { kind: "loading"; label: string }
   | { kind: "error"; title: string; reason: string }
   | { kind: "empty"; title: string; body: string }
-  | { kind: "one"; count: string; results: SearchResult[]; groups: SearchGroup[] }
-  | { kind: "many"; count: string; results: SearchResult[]; groups: SearchGroup[] };
+  | {
+    kind: "one";
+    count: string;
+    results: SearchResult[];
+    groups: SearchGroup[];
+    projects: SearchProjectResult[];
+  }
+  | {
+    kind: "many";
+    count: string;
+    results: SearchResult[];
+    groups: SearchGroup[];
+    projects: SearchProjectResult[];
+  };
 
 /** Which designed state the Search surface is in for any online setting and search state. */
 export function searchSurface(input: SearchSurfaceInput): SearchSurfaceState {
@@ -254,7 +345,13 @@ export function searchSurface(input: SearchSurfaceInput): SearchSurfaceState {
       why: SEARCH_OFFLINE_WHY,
     };
   }
-  const view = searchView(input.state, input.now, input.total);
+  const view = searchView(
+    input.state,
+    input.now,
+    input.total,
+    input.projects,
+    input.chosenProjects,
+  );
   switch (view.kind) {
     case "idle":
       return { kind: "idle" };
@@ -266,8 +363,20 @@ export function searchSurface(input: SearchSurfaceInput): SearchSurfaceState {
       return { kind: "empty", title: view.title, body: view.body };
     case "found":
       return view.results.length === 1
-        ? { kind: "one", count: view.count, results: view.results, groups: view.groups }
-        : { kind: "many", count: view.count, results: view.results, groups: view.groups };
+        ? {
+          kind: "one",
+          count: view.count,
+          results: view.results,
+          groups: view.groups,
+          projects: view.projects,
+        }
+        : {
+          kind: "many",
+          count: view.count,
+          results: view.results,
+          groups: view.groups,
+          projects: view.projects,
+        };
   }
 }
 

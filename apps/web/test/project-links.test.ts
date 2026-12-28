@@ -122,7 +122,7 @@ test("a project's page has a quiet Find in this project action that opens Search
   const app = source("App.tsx");
   assert.match(app, /const \[searchProject, setSearchProject\] = useState<\{ id: number; name: string \} \| null>\(null\);/);
   assert.match(app, /const openSearch = \(project: \{ id: number; name: string \} \| null = null\) => \{[\s\S]*?setSearchProject\(project\);[\s\S]*?setSearching\(true\);/);
-  assert.match(app, /<SearchPanel key=\{`\$\{searchVersion\}:\$\{searchProject\?\.id \?\? "all"\}`\} open=\{searching\} project=\{searchProject\} onClose=\{\(\) => setSearching\(false\)\} \/>/);
+  assert.match(app, /<SearchPanel key=\{`\$\{searchVersion\}:\$\{searchProject\?\.id \?\? "all"\}`\} open=\{searching\} project=\{searchProject\} onClose=\{\(\) => setSearching\(false\)\} onOpenProject=\{openProject\} \/>/);
   assert.doesNotMatch(app, /const openSearch =[\s\S]{0,200}moveToTab/);
 });
 

@@ -244,6 +244,7 @@ export const queries: Record<string, string> = {
   "Nothing found": "underfloor heating quote",
   "One result": "roof quote",
   "Twenty results": "quote",
+  "Project found by name": "kitchen",
   "Narrowed to decisions": "quote",
   "Narrowed to a project": "quote",
   "Long titles": "quote",
@@ -319,6 +320,15 @@ export const states: GalleryState[] = [
     note: "Twenty results of every kind across the building firm's projects and the family's week.",
     replies: {
       "GET /api/search": hitsReply(TWENTY_RESULTS),
+      "GET /api/projects": projectsReply(),
+    },
+  },
+  {
+    surface: "Search",
+    state: "Project found by name",
+    note: "Kitchen refit shown above the results when kitchen is typed.",
+    replies: {
+      "GET /api/search": hitsReply([TWENTY_RESULTS[0], LONG_TITLES[0]]),
       "GET /api/projects": projectsReply(),
     },
   },

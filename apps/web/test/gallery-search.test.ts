@@ -11,7 +11,7 @@ import {
 } from "../src/gallery/search-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { api } from "../src/api.ts";
-import type { Hit } from "../src/api.ts";
+import type { Hit, Project } from "../src/api.ts";
 import {
   NO_FILTERS,
   applySearchFilters,
@@ -51,6 +51,7 @@ const STATE_NAMES = [
   "Nothing found",
   "One result",
   "Twenty results",
+  "Project found by name",
   "Narrowed to decisions",
   "Narrowed to a project",
   "Long titles",
@@ -67,6 +68,7 @@ const EXPECTED_KINDS: Record<string, SearchSurfaceState["kind"]> = {
   "Nothing found": "empty",
   "One result": "one",
   "Twenty results": "many",
+  "Project found by name": "many",
   "Narrowed to decisions": "many",
   "Narrowed to a project": "many",
   "Long titles": "many",
@@ -83,6 +85,7 @@ const EXPECTED_REPLIES: Record<string, string[]> = {
   "Nothing found": [SEARCH_KEY],
   "One result": [SEARCH_KEY],
   "Twenty results": [SEARCH_KEY, PROJECTS_KEY],
+  "Project found by name": [SEARCH_KEY, PROJECTS_KEY],
   "Narrowed to decisions": [SEARCH_KEY, PROJECTS_KEY],
   "Narrowed to a project": [SEARCH_KEY, PROJECTS_KEY],
   "Long titles": [SEARCH_KEY, PROJECTS_KEY],
@@ -180,35 +183,42 @@ async function searchWaiting(query: string, replies: Replies): Promise<string> {
   return outcome(call);
 }
 
+function projectsFor(state: GalleryState): Project[] {
+  const reply = state.replies[PROJECTS_KEY];
+  if (!reply || "wait" in reply || "fail" in reply || reply.status !== 200) return [];
+  return (reply.body as { projects: Project[] }).projects;
+}
+
 async function surfaceFor(state: GalleryState): Promise<SearchSurfaceState> {
   const query = queries[state.state];
   if (query === undefined) throw new Error(`missing search query: ${state.state}`);
+  const projects = projectsFor(state);
 
   if (state.state === "Last search kept") {
     const search = initialSearchState({ query: keptSearch.query, hits: keptSearch.hits });
-    return searchSurface({ online: true, state: search, now: NOW });
+    return searchSurface({ online: true, state: search, now: NOW, projects });
   }
 
   const reply = state.replies[SEARCH_KEY];
   if (query === "" && reply === undefined) {
-    return searchSurface({ online: true, state: initialSearchState(), now: NOW });
+    return searchSurface({ online: true, state: initialSearchState(), now: NOW, projects });
   }
   if (!reply) throw new Error(`missing search reply: ${state.state}`);
 
   if ("wait" in reply) {
     let search = searchReducer(initialSearchState(), { type: "query", value: query });
     search = searchReducer(search, { type: "start" });
-    return searchSurface({ online: true, state: search, now: NOW });
+    return searchSurface({ online: true, state: search, now: NOW, projects });
   }
   if ("fail" in reply) {
     const search = searchReducer(initialSearchState(), { type: "query", value: query });
-    return searchSurface({ online: false, state: search, now: NOW });
+    return searchSurface({ online: false, state: search, now: NOW, projects });
   }
 
   const read = await readSearch(query, state.replies);
   if (query === "") {
     if (read.error !== null) throw new Error(read.error);
-    return searchSurface({ online: true, state: initialSearchState(), now: NOW });
+    return searchSurface({ online: true, state: initialSearchState(), now: NOW, projects });
   }
 
   let search = searchReducer(initialSearchState(), { type: "query", value: query });
@@ -221,10 +231,17 @@ async function surfaceFor(state: GalleryState): Promise<SearchSurfaceState> {
     const hits = target ? applySearchFilters(read.hits ?? [], selectionFor(state.state)) : read.hits ?? [];
     search = searchReducer(search, { type: "found", hits });
   }
-  return searchSurface({ online: true, state: search, now: NOW, total });
+  return searchSurface({
+    online: true,
+    state: search,
+    now: NOW,
+    total,
+    projects,
+    chosenProjects: filterTargets[state.state] ? selectionFor(state.state).projects : [],
+  });
 }
 
-test("the search gallery lists the thirteen named states with plain notes and reply keys", () => {
+test("the search gallery lists the fourteen named states with plain notes and reply keys", () => {
   assert.equal(states.every((state) => state.surface === "Search"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -340,6 +357,20 @@ test("twenty results read every kind with dates and projects and reach the many 
     assert.ok(result.dateWords.length > 0, result.text);
     assert.ok(result.kindWords.length > 0, result.text);
   }
+});
+
+test("the project found by name state puts the project above its results", async () => {
+  const state = stateNamed("Project found by name");
+  assert.equal(queries[state.state], "kitchen");
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.equal(surface.projects.some((project) => project.name === "Kitchen refit"), true);
+  assert.equal(surface.projects.some((project) => project.lifeWords === "Work"), true);
+  assert.equal(surface.count, "2 results");
+  assert.equal(surface.results.length, 2);
+  const searchSource = readFileSync(new URL("../src/screens/Search.tsx", import.meta.url), "utf8");
+  assert.match(searchSource, /SEARCH_PROJECTS_TITLE[\s\S]*?surface\.groups\.map/);
 });
 
 test("the gallery has a long titles state and a single item state", async () => {

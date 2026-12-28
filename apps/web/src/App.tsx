@@ -706,7 +706,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             )}
           </div>
           <ScreenGuard onToday={goToday}>
-            <SearchPanel key={`${searchVersion}:${searchProject?.id ?? "all"}`} open={searching} project={searchProject} onClose={() => setSearching(false)} />
+            <SearchPanel key={`${searchVersion}:${searchProject?.id ?? "all"}`} open={searching} project={searchProject} onClose={() => setSearching(false)} onOpenProject={openProject} />
           </ScreenGuard>
         </div>
       </div>

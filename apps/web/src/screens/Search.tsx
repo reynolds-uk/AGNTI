@@ -11,6 +11,7 @@ import type { FormEvent, KeyboardEvent, Ref } from "react";
 import { ChevronDown, MessageSquare, Search, X } from "lucide-react";
 import { api } from "../api.ts";
 import { pushAddress } from "../address.ts";
+import { projectPageAddress } from "../project-page-model.ts";
 import type { Hit, Project } from "../api.ts";
 import { openItem } from "../item-reader.tsx";
 import { Sheet } from "../overlays.tsx";
@@ -28,6 +29,7 @@ import {
   useOnline,
 } from "../ui.tsx";
 import {
+  SEARCH_PROJECTS_TITLE,
   initialSearchState,
   searchAnnouncement,
   searchFindReason,
@@ -157,16 +159,19 @@ function ResultRow({ result, firstRef, onOpen }: {
   );
 }
 
-export function SearchPanel({ open, onClose, project = null }: {
+type KnownProject = { id: number; name: string; life?: Project["life"] };
+
+export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
   open: boolean;
   onClose: () => void;
   project?: { id: number; name: string } | null;
+  onOpenProject?: (id: number) => void;
 }) {
   const [state, dispatch] = useReducer(searchReducer, null, () => initialSearchState(searchStore.read()));
   const [filters, setFilters] = useState<SearchFilterSelection>(() =>
     project ? chooseProjectFilter(NO_FILTERS, project.id) : NO_FILTERS);
   const [recent, setRecent] = useState<string[]>(() => recentSearchStore.read());
-  const [knownProjects, setKnownProjects] = useState<Pick<Project, "id" | "name">[]>(() =>
+  const [knownProjects, setKnownProjects] = useState<KnownProject[]>(() =>
     project ? [{ id: project.id, name: project.name }] : []);
   const [projectOpen, setProjectOpen] = useState(false);
   const desk = useDesk();
@@ -188,6 +193,8 @@ export function SearchPanel({ open, onClose, project = null }: {
       ? { ...displayState, loading: true }
       : displayState,
     total: baseHits.length,
+    projects: knownProjects,
+    chosenProjects: filters.projects,
   });
   const why = searchFindReason(state, online) ?? undefined;
   const firstResult = useRef<HTMLButtonElement>(null);
@@ -292,6 +299,16 @@ export function SearchPanel({ open, onClose, project = null }: {
   const openResult = (id: number) => {
     onClose();
     openItem(id);
+  };
+
+  const openProjectResult = (id: number) => {
+    onClose();
+    if (onOpenProject) onOpenProject(id);
+    else {
+      pushAddress(projectPageAddress(id));
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      window.scrollTo(0, 0);
+    }
   };
 
   const askInChat = () => {
@@ -456,7 +473,28 @@ export function SearchPanel({ open, onClose, project = null }: {
           )}
           {hasResults && (
             <>
-              <p className="mb-4 text-md text-text-secondary">{row.count}</p>
+              {surface.projects.length > 0 && (
+                <section aria-label={SEARCH_PROJECTS_TITLE} className="mb-6">
+                  <SectionHeader title={SEARCH_PROJECTS_TITLE} />
+                  <ListGroup label={SEARCH_PROJECTS_TITLE}>
+                    {surface.projects.map((project) => (
+                      <li key={project.id} className="list-row">
+                        <button type="button" aria-label={project.label}
+                          onClick={() => openProjectResult(project.id)}
+                          className="flex min-h-tap w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+                          <span className="min-w-0 truncate text-md text-text">{project.name}</span>
+                          {project.lifeWords !== "" && (
+                            <span className="shrink-0 text-sm text-text-secondary">{project.lifeWords}</span>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ListGroup>
+                </section>
+              )}
+              {surface.results.length > 0 && (
+                <p className="mb-4 text-md text-text-secondary">{row.count}</p>
+              )}
               <div className="flex flex-col gap-6">
                 {surface.groups.map((group, groupIndex) => (
                   <section key={group.key} aria-label={group.title}>

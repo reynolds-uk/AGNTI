@@ -13,6 +13,7 @@ const SHOULD_SUBMIT = new Set([
   "Nothing found",
   "One result",
   "Twenty results",
+  "Project found by name",
   "Narrowed to decisions",
   "Narrowed to a project",
   "Long titles",
