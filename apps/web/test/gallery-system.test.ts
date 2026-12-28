@@ -121,7 +121,8 @@ test("every made-up reply that succeeds passes the strict shape check", () => {
       if (key.startsWith("GET ")) {
         assert.equal(isSystemReply(reply.body), true, state.state);
         const body = reply.body as SystemReply;
-        assert.equal(Object.keys(body).sort().join(","), "settings,status", state.state);
+        assert.equal(Object.keys(body).sort().join(","), "parts,settings,status", state.state);
+        assert.equal(body.parts.length, 7, state.state);
         for (const setting of body.settings) {
           assert.equal(setting.secret ? setting.value === null : true, true, setting.name);
         }

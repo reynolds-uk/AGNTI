@@ -75,6 +75,7 @@ type SystemReply = {
     startedAt: string;
   };
   settings: Array<Record<string, unknown> & { name: string; value: string | null; isSet: boolean; secret: boolean }>;
+  parts: { role: string; does: string; builtOn: string; adds: string; state: string }[];
 };
 
 async function getSystem(url: string, cookie: string): Promise<SystemReply> {
@@ -172,11 +173,21 @@ test("GET /api/system answers the exact Status and Setting shapes", async () => 
     const cookie = await signIn(server.url, t.data);
     const reply = await getSystem(server.url, cookie);
 
-    assert.deepEqual(Object.keys(reply).sort(), ["settings", "status"]);
+    assert.deepEqual(Object.keys(reply).sort(), ["parts", "settings", "status"]);
     assert.deepEqual(Object.keys(reply.status).sort(), [
       "chatModel", "factory", "lastBackup", "notices", "record", "recordReason",
       "schema", "startedAt", "version", "workers", "workshop",
     ]);
+    assert.equal(reply.parts.length, 7);
+    for (const part of reply.parts) {
+      assert.deepEqual(Object.keys(part).sort(), ["adds", "builtOn", "does", "role", "state"]);
+      assert.equal(typeof part.role, "string");
+      assert.ok(part.role.trim().length > 0);
+      assert.equal(typeof part.does, "string");
+      assert.equal(typeof part.builtOn, "string");
+      assert.equal(typeof part.adds, "string");
+      assert.ok(["on", "off", "not set up", "not known"].includes(part.state), part.role);
+    }
     assert.equal(reply.status.version, "2026.12.24");
     assert.equal(reply.status.schema, server.store.schemaVersion());
     assert.equal(reply.status.record, "ok");

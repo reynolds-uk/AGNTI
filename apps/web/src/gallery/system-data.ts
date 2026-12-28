@@ -71,6 +71,16 @@ interface SystemStatus {
   startedAt: string;
 }
 
+type PartState = "on" | "off" | "not set up" | "not known";
+
+interface SystemPart {
+  role: string;
+  does: string;
+  builtOn: string;
+  adds: string;
+  state: PartState;
+}
+
 const LOADED_AT = new Date();
 const HOUR_MS = 60 * 60_000;
 
@@ -352,8 +362,85 @@ function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
   };
 }
 
+const PART_TEXT: Array<Omit<SystemPart, "state">> = [
+  {
+    role: "Record",
+    does: "Keeps the record, serves the app and its API, and answers Chat through the Chat model.",
+    builtOn: "Node.js runs the server, SQLite stores the record, and your browser draws the app.",
+    adds: "The record's own rules, the context builder, sign-in, same-origin checks and the screens in apps/web.",
+  },
+  {
+    role: "Chat model",
+    does: "Turns a question and the notes found with it into an answer, on the same machine.",
+    builtOn: "A local model server you run yourself and the model it serves.",
+    adds: "The context builder, prompt, citation rule, streaming answer, source tags and time limits.",
+  },
+  {
+    role: "Workshop",
+    does: "Holds the helper, the sandbox settings and the gateway, to run jobs as separate job users and stop them.",
+    builtOn: "Job users, launchd sessions, firewall rules, a pinned sandbox runtime and an agent engine over ACP.",
+    adds: "The job manifest, authority rules, helper, lease, verified stop and credential masking.",
+  },
+  {
+    role: "Spend gateway",
+    does: "Checks one job's key, model, request size and budget before forwarding a model call.",
+    builtOn: "Node.js and its built-in HTTP server, with no packages.",
+    adds: "One gateway key per job with a budget, a pinned price table, reserves before forwarding and settlement after.",
+  },
+  {
+    role: "Private link",
+    does: "Carries jobs, checks, stops and redirects one way from the Record machine to the workshop.",
+    builtOn: "Your private network and devices carry the link over HTTP.",
+    adds: "The one-way helper link with its own token file.",
+  },
+  {
+    role: "Backups",
+    does: "Makes a whole, consistent copy of the record that can be opened on its own, and checks it.",
+    builtOn: "Node.js with its built-in SQLite copying the open record with VACUUM INTO.",
+    adds: "The backup command, owner-only permissions, an integrity check, a marker and a restore command.",
+  },
+  {
+    role: "Phone notices",
+    does: "Sends one fixed phone notice when a job needs your yes, finishes or fails.",
+    builtOn: "A push service at an https address you choose.",
+    adds: "Fixed titles and the fixed line 'Open AGNTI to see it.', with nothing from the record.",
+  },
+];
+
+function partsFor(value: SystemStatus, settings: Setting[]): SystemPart[] {
+  const helperUrl = settings.find((entry) => entry.name === "AGNTI_HELPER_URL");
+  const helperToken = settings.find((entry) => entry.name === "AGNTI_HELPER_TOKEN_PATH");
+  const linkSet = helperUrl !== undefined && helperUrl.value !== null && helperUrl.value !== ""
+    && helperToken !== undefined && helperToken.isSet;
+  const chatName = value.chatModel.name === null ? "" : value.chatModel.name.trim();
+  const states: PartState[] = [
+    value.record === "ok" ? "on" : "off",
+    chatName === ""
+      ? "not set up"
+      : value.chatModel.reachable === true
+        ? "on"
+        : value.chatModel.reachable === false ? "off" : "not known",
+    !value.workshop.configured
+      ? "not set up"
+      : value.workshop.reachable === true
+        ? "on"
+        : value.workshop.reachable === false ? "off" : "not known",
+    "off",
+    !linkSet
+      ? "not set up"
+      : !value.workshop.configured
+        ? "off"
+        : value.workshop.reachable === true
+          ? "on"
+          : value.workshop.reachable === false ? "off" : "not known",
+    value.lastBackup === null ? "not set up" : "on",
+    value.notices.configured ? "on" : "off",
+  ];
+  return PART_TEXT.map((part, index) => ({ ...part, state: states[index] ?? "not known" }));
+}
+
 function systemReply(value: SystemStatus, settings: Setting[]): Reply {
-  return { status: 200, body: { status: value, settings } };
+  return { status: 200, body: { status: value, settings, parts: partsFor(value, settings) } };
 }
 
 const EDIT_SETTING = "AGNTI_CONTEXT_WORDS";

@@ -82,6 +82,7 @@ import {
 } from "./ui.tsx";
 import { NoticeTest } from "./notice-test.tsx";
 import { Diagnostics } from "./diagnostics.tsx";
+import { SystemParts } from "./system-parts.tsx";
 
 const TONE_DOT: Record<StatusTone, string> = {
   good: "bg-ok-dot",
@@ -744,6 +745,7 @@ function ReadyContent({ view, onRefresh, previewEdit, lastCheckedAt, changedKeys
   return (
     <div className="flex flex-col gap-6">
       <SummaryBlock view={view} lastCheckedAt={lastCheckedAt} onRefresh={onRefresh} />
+      <SystemParts parts={view.parts} />
       <SetupChecklist items={view.checklist} />
       <StatusRows view={view} changedKeys={changedKeys} />
       <WorkersBlock workers={view.workers} />

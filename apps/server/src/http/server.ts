@@ -59,6 +59,7 @@ import {
   withChoices,
 } from "../settings/store.ts";
 import { buildStatus } from "../settings/status.ts";
+import { buildParts } from "../settings/parts.ts";
 import { diagnosticsSummary } from "../settings/diagnostics.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
 
@@ -575,7 +576,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         settingsWithStore(settingsStore, process.env),
         new Map([["AGNTI_MODEL", listedModels]]),
       );
-      return send(res, 200, { status, settings });
+      const parts = buildParts(status, settings);
+      return send(res, 200, { status, settings, parts });
     }
 
     if (path === "/api/system/diagnostics" && method === "GET") {

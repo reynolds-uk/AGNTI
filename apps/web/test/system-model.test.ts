@@ -72,7 +72,7 @@ function setting(overrides: Partial<Setting> = {}): Setting {
 }
 
 function replyOf(overrides: Partial<SystemReply> = {}): SystemReply {
-  return { status: status(), settings: [setting()], ...overrides };
+  return { status: status(), settings: [setting()], parts: [], ...overrides };
 }
 
 function replyFetch(body: unknown, code = 200): { fetchFn: FetchLike; calls: Call[] } {
@@ -148,13 +148,22 @@ test("getSystem reads /api/system with credentials and returns the clean reply",
 test("getSystem drops extra fields from the reply and each setting", async () => {
   const statusWithExtra = { ...status(), extra: "ignored" };
   const settingWithExtra = { ...setting(), extra: "ignored" };
+  const partWithExtra = {
+    role: "Record",
+    does: "Keeps the record.",
+    builtOn: "Node.js and SQLite.",
+    adds: "The record's own rules.",
+    state: "on",
+    extra: "ignored",
+  };
   const { fetchFn } = replyFetch({
     status: statusWithExtra,
     settings: [settingWithExtra],
+    parts: [partWithExtra],
     extra: "ignored",
   });
   const reply = await getSystem(fetchFn);
-  assert.deepEqual(Object.keys(reply).sort(), ["settings", "status"]);
+  assert.deepEqual(Object.keys(reply).sort(), ["parts", "settings", "status"]);
   assert.deepEqual(Object.keys(reply.status).sort(), [
     "chatModel", "factory", "lastBackup", "notices", "record", "recordReason",
     "schema", "startedAt", "version", "workers", "workshop",
@@ -162,6 +171,9 @@ test("getSystem drops extra fields from the reply and each setting", async () =>
   assert.deepEqual(Object.keys(reply.settings[0]).sort(), [
     "choices", "default", "editable", "group", "isSet", "livesIn", "max", "min",
     "name", "needsRestart", "secret", "type", "unit", "value", "what",
+  ]);
+  assert.deepEqual(Object.keys(reply.parts[0]).sort(), [
+    "adds", "builtOn", "does", "role", "state",
   ]);
 });
 
@@ -213,6 +225,7 @@ test("getSystem keeps each worker and drops extra worker fields", async () => {
       } as never],
     }),
     settings: [],
+    parts: [],
   });
   const reply = await getSystem(fetchFn);
   assert.deepEqual(reply.status.workers, [{

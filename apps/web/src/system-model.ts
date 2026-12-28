@@ -1,5 +1,7 @@
 // The System screen's model: the server's status and settings in plain words.
 import { clock, recentDay } from "./dates.ts";
+import { partsView } from "./system-parts-model.ts";
+import type { SystemPartRow } from "./system-parts-model.ts";
 
 export type SettingGroup =
   | "record"
@@ -28,6 +30,16 @@ export interface SystemWorker {
   kinds: string[];
   reachable: boolean | null;
   checkedAt: string | null;
+}
+
+export type PartState = "on" | "off" | "not set up" | "not known";
+
+export interface SystemPart {
+  role: string;
+  does: string;
+  builtOn: string;
+  adds: string;
+  state: PartState;
 }
 
 export interface SystemStatus {
@@ -68,6 +80,7 @@ export type Status = SystemStatus;
 export interface SystemReply {
   status: SystemStatus;
   settings: Setting[];
+  parts: SystemPart[];
 }
 
 export const SYSTEM_GROUPS: readonly { group: SettingGroup; title: string }[] = [
@@ -86,6 +99,7 @@ const SETTING_TYPES = new Set<string>([
   "text", "number", "boolean", "choice", "list", "address", "path",
 ]);
 const LIVES_IN = new Set<string>(["file", "app"]);
+const PART_STATES = new Set<string>(["on", "off", "not set up", "not known"]);
 
 type AnyRecord = Record<string, unknown>;
 
@@ -205,6 +219,28 @@ export function isSetting(value: unknown): value is Setting {
   }
 }
 
+function checkPart(value: unknown): value is SystemPart {
+  if (!isRecord(value)) return false;
+  const role = field(value, "role");
+  if (typeof role !== "string" || role.trim() === "") return false;
+  for (const key of ["does", "builtOn", "adds"]) {
+    const text = field(value, key);
+    if (typeof text !== "string" || text.trim() === "") return false;
+  }
+  const state = field(value, "state");
+  if (typeof state !== "string" || !PART_STATES.has(state)) return false;
+  return true;
+}
+
+/** True only for one well-formed part. Never throws, even on a hostile object. */
+export function isSystemPart(value: unknown): value is SystemPart {
+  try {
+    return checkPart(value);
+  } catch {
+    return false;
+  }
+}
+
 function checkReply(value: unknown): value is SystemReply {
   if (!isRecord(value)) return false;
   if (!has(value, "status") || !checkStatus(value.status)) return false;
@@ -213,6 +249,12 @@ function checkReply(value: unknown): value is SystemReply {
   if (!Array.isArray(settings)) return false;
   for (let i = 0; i < settings.length; i += 1) {
     if (!checkSetting(settings[i])) return false;
+  }
+  if (!has(value, "parts")) return false;
+  const parts = value.parts;
+  if (!Array.isArray(parts)) return false;
+  for (let i = 0; i < parts.length; i += 1) {
+    if (!checkPart(parts[i])) return false;
   }
   return true;
 }
@@ -311,6 +353,7 @@ export interface SystemView {
   groups: SystemSettingGroup[];
   summary: SystemSummary;
   checklist: SetupItem[];
+  parts: SystemPartRow[];
 }
 
 function dateWords(value: string | null, now: Date): string | null {
@@ -663,6 +706,7 @@ export function systemView(reply: SystemReply, now: Date): SystemView {
     summary: systemSummary(rows),
     checklist: systemChecklist(reply.status),
     groups,
+    parts: partsView(reply.parts),
   };
 }
 

@@ -85,6 +85,13 @@ export async function getSystem(fetchFn: FetchLike = fetch): Promise<SystemReply
       startedAt: status.startedAt,
     },
     settings,
+    parts: data.parts.map((part) => ({
+      role: part.role,
+      does: part.does,
+      builtOn: part.builtOn,
+      adds: part.adds,
+      state: part.state,
+    })),
   };
 }
 
