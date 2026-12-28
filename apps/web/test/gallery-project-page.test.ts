@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { states } from "../src/gallery/project-page-data.ts";
 import {
+  PROJECT_PAGE_ADD_NOTE_LABEL,
   PROJECT_PAGE_BAD_DATA_REASON,
   PROJECT_PAGE_DUE_TITLE,
   PROJECT_PAGE_EMPTY_BODY,
@@ -142,6 +143,12 @@ test("every project gallery state reaches the state it is named for", () => {
   assert.match(pageSource, /icon=\{ChevronLeft\}[\s\S]*?label=\{PROJECT_PAGE_BACK_ARIA_LABEL\}/);
   assert.equal([...pageSource.matchAll(/\{backControl\}/g)].length, 4);
   assert.doesNotMatch(pageSource, /Back to projects/);
+  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Add a note to this project");
+  assert.match(pageSource, /PROJECT_PAGE_ADD_NOTE_LABEL/);
+  assert.match(pageSource, /<Button look="quiet"[\s\S]*?onAddNote\?\.\(project\)[\s\S]*?PROJECT_PAGE_ADD_NOTE_LABEL/);
+
+  const entriesSource = readFileSync(new URL("../src/gallery/project-page-entries.tsx", import.meta.url), "utf8");
+  assert.match(entriesSource, /onAddNote=\{\(\) => \{\}\}/);
 });
 
 test("the busy state shows Due, Recent and Jobs with true counts and Show all", () => {

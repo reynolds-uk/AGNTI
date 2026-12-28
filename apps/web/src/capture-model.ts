@@ -113,6 +113,22 @@ export function emptyCaptureDraft(project: CaptureProject | null = null): Captur
   };
 }
 
+/** The draft the sheet starts on: a draft being written keeps its own project; a blank one starts on the chosen project or the last used. */
+export function captureStartDraft(
+  stored: unknown,
+  project: CaptureProject | null = null,
+  lastProject: CaptureProject | null = null,
+): CaptureDraft {
+  const safe = isRecord(stored) ? normalizeCaptureDraft(stored) : null;
+  if (safe !== null) {
+    const writing = safe.text.trim() !== "" || safe.kind !== "note" || safe.due.trim() !== "";
+    if (writing) return safe;
+    if (project === null && safe.projectId !== null) return safe;
+  }
+  if (project !== null) return emptyCaptureDraft(project);
+  return emptyCaptureDraft(lastProject);
+}
+
 function characterCount(text: string): number {
   let count = 0;
   for (const _ of new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text)) count += 1;
@@ -205,6 +221,19 @@ export function checkCapture(
 export function savedToLine(projectName: unknown): string {
   const name = typeof projectName === "string" ? projectName.trim() : "";
   return name === "" ? "Saved to your record" : `Saved to ${name}`;
+}
+
+/** The body sent when saving: the note's words and kind, and its project when one is chosen. */
+export function captureRequestBody(body: CaptureBody): { text: string; kind: Kind; projectId?: number } {
+  const out: { text: string; kind: Kind; projectId?: number } = {
+    text: typeof body?.text === "string" ? body.text : "",
+    kind: body?.kind === "fact" || body?.kind === "decision"
+      || body?.kind === "commitment" || body?.kind === "note" ? body.kind : "note",
+  };
+  if (typeof body?.projectId === "number" && Number.isSafeInteger(body.projectId) && body.projectId > 0) {
+    out.projectId = body.projectId;
+  }
+  return out;
 }
 
 export function captureTextRows(text: unknown): number {

@@ -5,10 +5,12 @@
 // Design: offline says plainly that a note cannot be saved now and keeps the text and draft.
 // Design: after saving, one quiet line says Saved to <project> with Undo for ten seconds.
 // Design: a draft stays on the device and comes back after closing the sheet by mistake.
+// Design: a project's page opens the sheet with its project chosen; a draft being written keeps its own project.
 import { useEffect, useId, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { CloudOff } from "lucide-react";
 import { api } from "./api.ts";
+import { signedOut } from "./signed-out.ts";
 import { Sheet } from "./overlays.tsx";
 import {
   Button,
@@ -40,6 +42,8 @@ import {
   captureAnnouncement,
   captureDueLine,
   captureProjects,
+  captureRequestBody,
+  captureStartDraft,
   captureSurface,
   captureTextRows,
   checkCapture,
@@ -51,31 +55,76 @@ import {
   saveCaptureDraft,
   saveLastProject,
 } from "./capture-model.ts";
-import type { CaptureDraft, CaptureKind, CaptureProject, CaptureSaved } from "./capture-model.ts";
+import type { CaptureBody, CaptureDraft, CaptureKind, CaptureProject, CaptureSaved } from "./capture-model.ts";
 import { ADDABLE_KINDS } from "./kinds.ts";
 
-function firstDraft(seed?: CaptureDraft): CaptureDraft {
+function firstDraft(seed?: CaptureDraft, project: CaptureProject | null = null): CaptureDraft {
   if (seed !== undefined) return normalizeCaptureDraft(seed);
-  const stored = loadCaptureDraft();
-  if (stored.text.trim() !== "" || stored.kind !== "note" || stored.due.trim() !== ""
-    || stored.projectId !== null) {
-    return stored;
-  }
-  return emptyCaptureDraft(loadLastProject());
+  return captureStartDraft(loadCaptureDraft(), project, loadLastProject());
 }
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim() !== "" ? error.message : fallback;
 }
 
-export function CaptureSheet({ open, onClose, initialDraft }: {
+async function responseReason(res: Response): Promise<string> {
+  let data: unknown = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (typeof data === "object" && data !== null && !Array.isArray(data)) {
+    const reason = (data as { error?: unknown }).error;
+    if (typeof reason === "string" && reason.trim() !== "") return reason;
+  }
+  return CAPTURE_ERROR_REASON;
+}
+
+async function saveWithProject(body: CaptureBody): Promise<{ item: { id: number }; undoUntil: string }> {
+  let res: Response;
+  try {
+    res = await fetch("/api/records", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
+      body: JSON.stringify(captureRequestBody(body)),
+    });
+  } catch {
+    throw new Error(CAPTURE_ERROR_REASON);
+  }
+  if (res.status === 401) signedOut();
+  if (!res.ok) throw new Error(await responseReason(res));
+  let data: unknown;
+  try { data = await res.json(); } catch { throw new Error(CAPTURE_ERROR_REASON); }
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    throw new Error(CAPTURE_ERROR_REASON);
+  }
+  const record = data as { item?: unknown; undoUntil?: unknown };
+  if (typeof record.item !== "object" || record.item === null || Array.isArray(record.item)
+    || typeof (record.item as { id?: unknown }).id !== "number"
+    || typeof record.undoUntil !== "string") {
+    throw new Error(CAPTURE_ERROR_REASON);
+  }
+  return { item: { id: (record.item as { id: number }).id }, undoUntil: record.undoUntil };
+}
+
+async function saveCaptureBody(current: { body: CaptureBody }): Promise<{ item: { id: number }; undoUntil: string }> {
+  if (current.body.projectId === null) {
+    const reply = await api.save(current.body.text, current.body.kind);
+    return reply;
+  }
+  return saveWithProject(current.body);
+}
+
+export function CaptureSheet({ open, onClose, initialDraft, project = null, onSaved, onUndone }: {
   open: boolean;
   onClose: () => void;
   /** Gallery-only starting draft; when set, the device draft is neither read nor written. */
   initialDraft?: CaptureDraft;
+  /** The project chosen when the sheet opens, such as from that project's own page. */
+  project?: CaptureProject | null;
+  onSaved?: (saved: CaptureSaved) => void;
+  onUndone?: () => void;
 }) {
   const keepOnDevice = initialDraft === undefined;
-  const [draft, setDraft] = useState<CaptureDraft>(() => firstDraft(initialDraft));
+  const [draft, setDraft] = useState<CaptureDraft>(() => firstDraft(initialDraft, project));
   const [projects, setProjects] = useState<CaptureProject[] | null>(null);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectsError, setProjectsError] = useState<string | null>(null);
@@ -113,7 +162,7 @@ export function CaptureSheet({ open, onClose, initialDraft }: {
   useEffect(() => {
     if (!open) return;
     if (initialDraft === undefined) {
-      setDraft(firstDraft());
+      setDraft(firstDraft(undefined, project));
       setFailure(null);
       setWaiting(false);
       setSaved(null);
@@ -135,7 +184,7 @@ export function CaptureSheet({ open, onClose, initialDraft }: {
         if (live) setProjectsLoading(false);
       });
     return () => { live = false; };
-  }, [open, initialDraft]);
+  }, [open, initialDraft, project]);
 
   useEffect(() => {
     if (saved === null) return;
@@ -162,20 +211,22 @@ export function CaptureSheet({ open, onClose, initialDraft }: {
     setFailure(null);
     setUndoError(null);
     try {
-      const reply = await api.save(current.body.text, current.body.kind);
-      const project = draft.projectId !== null && draft.projectName.trim() !== ""
+      const reply = await saveCaptureBody(current);
+      const savedProject = draft.projectId !== null && draft.projectName.trim() !== ""
         ? { id: draft.projectId, name: draft.projectName.trim() }
         : null;
       if (keepOnDevice) {
-        saveLastProject(project);
+        saveLastProject(savedProject);
         clearCaptureDraft();
       }
-      setDraft(emptyCaptureDraft(project));
-      setSaved({
+      setDraft(emptyCaptureDraft(savedProject));
+      const result: CaptureSaved = {
         id: reply.item.id,
-        projectName: project?.name ?? "",
+        projectName: savedProject?.name ?? "",
         undo: true,
-      });
+      };
+      setSaved(result);
+      onSaved?.(result);
     } catch (error) {
       setFailure(errorText(error, CAPTURE_ERROR_REASON));
     } finally {
@@ -190,6 +241,7 @@ export function CaptureSheet({ open, onClose, initialDraft }: {
     try {
       await api.undo(saved.id);
       setSaved(null);
+      onUndone?.();
     } catch (error) {
       setUndoError(errorText(error, "The note could not be taken back."));
     } finally {

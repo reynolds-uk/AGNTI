@@ -42,15 +42,23 @@ the page, under the title, a small **Projects** control with a left chevron
 returns to the Projects list; its accessible name is **Back to Projects**. The
 control stays there while the page loads, when it cannot load and when you are
 offline. The page has the project's name as its title, then its part of life
-and when it last changed, such as `Work · Last changed today`. It has two
+and when it last changed, such as `Work · Last changed today`. It has three
 actions:
 
 - **Ask about this project** opens Chat with `About <project name>: ` in the
   composer, not yet sent.
 - **New job for this project** opens the **New job** sheet on the **Summarise a
   project** starter, filled with the project's name.
+- **Add a note to this project** opens the **Add a note** sheet with this
+  project already chosen. If a draft is already being written for another
+  project, the sheet keeps that draft and says which project it is for, so you
+  can choose. When the note is saved, the page reads again and its list and
+  counts show it without leaving the page.
 
-When offline both actions are disabled with **You're offline** as the reason.
+**New job for this project** and **Add a note to this project** are quiet
+actions; on a phone they sit on one row when they fit, each at least 44 px
+high. When offline all three actions are disabled with **You're offline** as
+the reason.
 
 The page shows the counts line, such as `4 items: 1 fact, 1 decision, 1 promise,
 1 note`, listing only kinds that have items in the order fact, decision, promise,
@@ -192,4 +200,4 @@ These parts are **Planned** and not switched on in the screens:
 
 See also [Concepts](/start/concepts/), [Using the record](/use/record/) and [Using Work](/use/work/).
 
-*Checked against the code on the 26th of December 2026 (evening).*
+*Checked against the code on the 27th of December 2026.*

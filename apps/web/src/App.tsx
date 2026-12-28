@@ -44,6 +44,7 @@ import { searchStore } from "./search-model.ts";
 import { NewJobSheet } from "./new-job.tsx";
 import type { NewJobBody } from "./new-job-model.ts";
 import { CaptureSheet } from "./capture.tsx";
+import type { CaptureProject } from "./capture-model.ts";
 import { startJob } from "./work-api.ts";
 import { BeingBuiltSheet, useFactory } from "./factory.tsx";
 import { factoryEntryLine } from "./factory-model.ts";
@@ -140,6 +141,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [palette, setPalette] = useState(false);
   const [newJob, setNewJob] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [captureProject, setCaptureProject] = useState<CaptureProject | null>(null);
+  const [projectRefresh, setProjectRefresh] = useState(0);
   const [searchVersion, setSearchVersion] = useState(0);
   const [workVersion, setWorkVersion] = useState(0);
   const [adding, setAdding] = useState(false);
@@ -163,6 +166,14 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const statusAttention = useAccountAttention(signedIn === true && !systemOpen);
   const counts = useFrameCounts(signedIn === true);
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const openCapture = (project: CaptureProject | null = null) => {
+    setCaptureProject(project);
+    setCaptureOpen(true);
+  };
+  const closeCapture = () => {
+    setCaptureOpen(false);
+    setCaptureProject(null);
+  };
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
   useEffect(() => followSystem(), []);
@@ -322,7 +333,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setAccountRow(null);
     setSearching(false);
     setAdding(false);
-    setCaptureOpen(false);
+    closeCapture();
     installHint.closeSheet();
     if (push) pushAddress(`/${next}`);
   };
@@ -341,7 +352,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setAccountRow(null);
     setSearching(false);
     setAdding(false);
-    setCaptureOpen(false);
+    closeCapture();
     installHint.closeSheet();
     pushAddress(projectPageAddress(id));
   };
@@ -355,7 +366,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setShortcuts(false);
     setPalette(false);
     setNewJob(false);
-    setCaptureOpen(false);
+    closeCapture();
     setSearching(false);
     setAdding(false);
     moveToTab("today", true);
@@ -405,7 +416,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setSearching(false);
     setNewJob(false);
     setAdding(false);
-    setCaptureOpen(false);
+    closeCapture();
     if (action.type === "tab") { go(action.tab); return; }
     if (action.type === "new-job") { setNewJob(true); return; }
     if (action.type === "account") { setAccount(true); return; }
@@ -413,7 +424,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (action.type === "setting") { openSystem("settings", action.name); return; }
     if (action.type === "factory") { openFactory(); return; }
     if (action.type === "shortcuts") { setShortcuts(true); return; }
-    if (action.type === "capture") { setCaptureOpen(true); return; }
+    if (action.type === "capture") { openCapture(); return; }
     if (action.type === "gallery") {
       setItemId(null);
       pushAddress("/gallery");
@@ -469,7 +480,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       if (action.type === "search") { e.preventDefault(); setPalette(true); return; }
       if (action.type === "tab") { go(action.tab); return; }
       if (action.type === "shortcuts") setShortcuts(true);
-      if (action.type === "capture") { e.preventDefault(); setCaptureOpen(true); }
+      if (action.type === "capture") { e.preventDefault(); openCapture(); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -617,13 +628,13 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
           {desk ? (
             <>
               {deskAction.kind === "add-project" && <Button look="secondary" icon={Plus} onClick={() => setAdding(true)} disabled={deskAction.disabled} why={deskAction.why ?? undefined}>{deskAction.label}</Button>}
-              <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => setCaptureOpen(true)} />
+              <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()} />
             </>
           ) : (
             <>
               {phoneAction.kind === "chat-search" && <IconButton icon={Search} label={phoneAction.label} onClick={() => setSearching(true)} />}
               {phoneAction.kind === "add-project" && <IconButton icon={Plus} label={phoneAction.label} onClick={() => setAdding(true)} disabled={phoneAction.disabled} why={phoneAction.why ?? undefined} />}
-              <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => setCaptureOpen(true)} />
+              <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()} />
               <button type="button" aria-label={frame.header.accountLabel} onClick={openAccountControl}
                 className="relative flex size-tap min-h-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
                 <span className="flex size-7 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
@@ -656,6 +667,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                   <ScreenGuard onToday={goToday}>
                     <ProjectPage
                       id={projectId}
+                      refreshKey={projectRefresh}
                       onBack={() => go("projects")}
                       onAsk={(prompt) => {
                         setChatPrefill(prompt);
@@ -665,6 +677,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                         setNewJobFor(name);
                         setNewJob(true);
                       }}
+                      onAddNote={(project) => openCapture(project)}
                     />
                   </ScreenGuard>
                 ) : (
@@ -734,7 +747,9 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             <NewJobSheet open={newJob} onClose={() => setNewJob(false)} onStart={startNewJob} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
-            <CaptureSheet open={captureOpen} onClose={() => setCaptureOpen(false)} />
+            <CaptureSheet open={captureOpen} project={captureProject} onClose={closeCapture}
+              onSaved={() => setProjectRefresh((n) => n + 1)}
+              onUndone={() => setProjectRefresh((n) => n + 1)} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <ItemReader open={itemId !== null} id={itemId} onClose={closeItem} />

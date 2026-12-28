@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  PROJECT_PAGE_ADD_NOTE_LABEL,
   PROJECT_PAGE_ASK_LABEL,
   PROJECT_PAGE_BACK_ARIA_LABEL,
   PROJECT_PAGE_BACK_LABEL,
@@ -286,6 +287,7 @@ test("a good reply parses, a broken one is refused, and the ask words and addres
 
   assert.equal(PROJECT_PAGE_ASK_LABEL, "Ask about this project");
   assert.equal(PROJECT_PAGE_NEW_JOB_LABEL, "New job for this project");
+  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Add a note to this project");
   assert.equal(PROJECT_PAGE_BACK_LABEL, "Projects");
   assert.equal(PROJECT_PAGE_BACK_ARIA_LABEL, "Back to Projects");
   assert.equal(askAboutProjectPrompt("Kitchen refit"), "About Kitchen refit: ");

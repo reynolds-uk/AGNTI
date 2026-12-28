@@ -31,6 +31,7 @@ export const PROJECT_PAGE_SHOW_ALL_LABEL = "Show all";
 export const PROJECT_PAGE_SHOW_FEWER_LABEL = "Show fewer";
 export const PROJECT_PAGE_ASK_LABEL = "Ask about this project";
 export const PROJECT_PAGE_NEW_JOB_LABEL = "New job for this project";
+export const PROJECT_PAGE_ADD_NOTE_LABEL = "Add a note to this project";
 export const PROJECT_PAGE_BACK_LABEL = "Projects";
 export const PROJECT_PAGE_BACK_ARIA_LABEL = "Back to Projects";
 export const PROJECT_PAGE_EMPTY_SECTION_LABEL = "Project";

@@ -364,7 +364,7 @@ export const states: GalleryState[] = [
   {
     surface: "Project",
     state: "New and empty",
-    note: "A newly made project with no items, no promises due and no jobs.",
+    note: "A newly made project with no items, no promises due and no jobs, ready for its first note.",
     replies: {
       "GET /api/projects/1": pageReply(emptyPage()),
     },
@@ -381,7 +381,7 @@ export const states: GalleryState[] = [
     surface: "Project",
     state: "Busy",
     lead: true,
-    note: "A project with promises due, recent items and jobs both running and waiting.",
+    note: "A project with promises due, recent items and jobs both running and waiting, under its three actions.",
     replies: {
       "GET /api/projects/1": pageReply(busyPage()),
       "GET /api/projects/1/items": {

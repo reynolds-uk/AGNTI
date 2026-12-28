@@ -18,6 +18,8 @@ import {
   captureDueLine,
   captureProjects,
   captureRecordText,
+  captureRequestBody,
+  captureStartDraft,
   captureSurface,
   captureTextRows,
   checkCapture,
@@ -273,4 +275,62 @@ test("the project list keeps the stored project when the loaded list leaves it o
   const listed = captureProjects([{ id: 9, name: "Roof repair" }], stored);
   assert.deepEqual(listed, [{ id: 9, name: "Roof repair" }]);
   assert.deepEqual(captureProjects(null, emptyCaptureDraft(null)), []);
+});
+
+test("a new sheet starts on the chosen project unless a draft is already being written", () => {
+  const kitchen = { id: 3, name: "Kitchen refit" };
+  const roof = { id: 9, name: "Roof repair" };
+  const writing = draft({
+    text: "The tiles are in stock.",
+    kind: "decision",
+    projectId: roof.id,
+    projectName: roof.name,
+  });
+
+  assert.deepEqual(captureStartDraft(writing, kitchen, roof), writing,
+    "a draft being written for another project is kept with its own project");
+  assert.deepEqual(captureStartDraft(writing, roof, kitchen), writing);
+
+  const chosenKind = draft({ text: "", kind: "decision", due: "", projectId: roof.id, projectName: roof.name });
+  assert.deepEqual(captureStartDraft(chosenKind, kitchen, roof), chosenKind,
+    "a chosen kind is part of a draft being written");
+  const chosenDue = draft({ text: "", kind: "promise", due: "2026-12-31", projectId: roof.id, projectName: roof.name });
+  assert.deepEqual(captureStartDraft(chosenDue, kitchen, roof), chosenDue,
+    "a due day is part of a draft being written");
+
+  const blankOnRoof = draft({ text: "", kind: "note", due: "", projectId: roof.id, projectName: roof.name });
+  assert.deepEqual(captureStartDraft(blankOnRoof, kitchen, roof), emptyCaptureDraft(kitchen),
+    "a blank sheet starts on the project the action names");
+  assert.deepEqual(captureStartDraft(blankOnRoof, null, roof), blankOnRoof,
+    "opening from the frame keeps a remembered project");
+  assert.deepEqual(captureStartDraft(null, null, roof), emptyCaptureDraft(roof));
+  assert.deepEqual(captureStartDraft(null, kitchen, roof), emptyCaptureDraft(kitchen));
+});
+
+test("the saved body carries the chosen project only when there is one", () => {
+  assert.deepEqual(captureRequestBody({
+    text: "The tiles are in stock.",
+    kind: "fact",
+    projectId: 3,
+    projectName: "Kitchen refit",
+  }), {
+    text: "The tiles are in stock.",
+    kind: "fact",
+    projectId: 3,
+  });
+  assert.deepEqual(captureRequestBody({
+    text: "A note with no project.",
+    kind: "note",
+    projectId: null,
+    projectName: "",
+  }), {
+    text: "A note with no project.",
+    kind: "note",
+  });
+  assert.equal("projectId" in captureRequestBody({
+    text: "A note with no project.",
+    kind: "note",
+    projectId: 0,
+    projectName: "Not a project",
+  }), false);
 });

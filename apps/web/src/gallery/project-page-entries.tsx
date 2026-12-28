@@ -37,6 +37,7 @@ export const entries = states.map((state) => ({
         onBack={() => {}}
         onAsk={() => {}}
         onNewJob={() => {}}
+        onAddNote={() => {}}
         now={GALLERY_NOW}
       />
       <SyncOnline online={isOnline(state)} />

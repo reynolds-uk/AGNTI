@@ -1,7 +1,9 @@
 // One project's own page: its name and life, what is due, what changed and what is running.
-// Design: one primary action, Ask about this project; New job for this project and the back control are quiet.
+// Design: one primary action, Ask about this project; New job for this project, Add a note to this project and the back control are quiet.
+// Design: on a phone the two quiet actions share a wrapping row under the primary one, each at least 44 px high.
 // Design: Due, Recent and Jobs each show their true count, cap at five rows and offer Show all.
 // Design: long project and row titles wrap to two lines; every date goes through dates.ts.
+// Design: saving a note to the project reads the page again without leaving it.
 import { useEffect, useState } from "react";
 import { ChevronLeft, MessageSquare, Plus } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
@@ -18,6 +20,7 @@ import {
   useOnline,
 } from "./ui.tsx";
 import {
+  PROJECT_PAGE_ADD_NOTE_LABEL,
   PROJECT_PAGE_ASK_LABEL,
   PROJECT_PAGE_BACK_ARIA_LABEL,
   PROJECT_PAGE_BACK_LABEL,
@@ -48,6 +51,9 @@ export interface ProjectPageProps {
   onBack?: () => void;
   onAsk?: (prompt: string) => void;
   onNewJob?: (projectName: string) => void;
+  onAddNote?: (project: { id: number; name: string }) => void;
+  /** Changes when a note saved to this project means the page should read again. */
+  refreshKey?: number;
   now?: Date;
 }
 
@@ -67,7 +73,7 @@ function itemList(data: unknown): ProjectItem[] | null {
   return data.items as ProjectItem[];
 }
 
-export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPageProps) {
+export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, refreshKey = 0, now }: ProjectPageProps) {
   const online = useOnline();
   const [reply, setReply] = useState<unknown>(null);
   const [fetching, setFetching] = useState(true);
@@ -124,7 +130,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
         if (live) setFetching(false);
       });
     return () => { live = false; };
-  }, [id, online, attempt]);
+  }, [id, online, attempt, refreshKey]);
 
   useEffect(() => {
     if (!online || !offlineFailure) return;
@@ -215,16 +221,22 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
     </div>
   );
 
-  const actions = (name: string) => (
-    <div className="mb-6 flex flex-wrap items-center gap-2">
-      <Button icon={MessageSquare} onClick={() => onAsk?.(askAboutProjectPrompt(name))}
+  const actions = (project: { id: number; name: string }) => (
+    <div className="mb-6 flex flex-col items-start gap-2 lg:flex-row lg:flex-wrap lg:items-center">
+      <Button icon={MessageSquare} onClick={() => onAsk?.(askAboutProjectPrompt(project.name))}
         disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
         {PROJECT_PAGE_ASK_LABEL}
       </Button>
-      <Button look="quiet" icon={Plus} onClick={() => onNewJob?.(name)}
-        disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
-        {PROJECT_PAGE_NEW_JOB_LABEL}
-      </Button>
+      <div className="flex max-w-full flex-wrap items-center gap-2">
+        <Button look="quiet" icon={Plus} onClick={() => onNewJob?.(project.name)}
+          disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+          {PROJECT_PAGE_NEW_JOB_LABEL}
+        </Button>
+        <Button look="quiet" icon={Plus} onClick={() => onAddNote?.(project)}
+          disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+          {PROJECT_PAGE_ADD_NOTE_LABEL}
+        </Button>
+      </div>
     </div>
   );
 
@@ -286,7 +298,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
       {staleLineText !== null && (
         <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
       )}
-      {actions(state.header.name)}
+      {actions(state.project)}
       <p className="mb-6 text-md text-text-secondary">{state.header.countsLine}</p>
       {state.kind === "empty" && (
         <ListGroup label="Project">
