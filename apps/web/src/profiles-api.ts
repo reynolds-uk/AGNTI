@@ -8,6 +8,9 @@ export type WorkersReply = {
   errors: string[];
 };
 
+// GET /api/workers also sends `set` (false when no folder is set, true when one is);
+// this app reads only profiles and errors.
+
 const UNREADABLE = 'The reply could not be read.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {

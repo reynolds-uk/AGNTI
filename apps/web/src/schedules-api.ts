@@ -96,6 +96,8 @@ export async function addSchedule(
   return data.schedule as ScheduleRow;
 }
 
+// POST /api/schedules/:id/pause and .../end also send back { schedule };
+// these calls only need to know the change was saved.
 export async function pauseSchedule(
   id: number,
   paused: boolean,

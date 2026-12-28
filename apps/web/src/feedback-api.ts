@@ -12,6 +12,7 @@ export type FeedbackBody = {
 
 type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
 
+// POST /api/feedback answers 201 with { id }; sending only reports whether the note was kept.
 export async function sendFeedback(
   body: FeedbackBody,
   fetchFn: FetchFn = fetch,
