@@ -16,8 +16,11 @@ A project has a name, a part of your life (**Work** or **Personal**) and the tim
 it was created.
 
 The record stores the name, the part of life and the creation time. A record can
-point at a project, and so can a job. On the Projects screen, each row shows the
-project's name and a line such as `Work · 4 items`.
+point at a project, and so can a job. On the Projects screen, projects are
+grouped under **Work** and **Personal** headings, each with its count of
+projects. Each row shows the project's name and a line such as `4 items · last
+changed today` or `4 items · last changed not known` when the record gives no
+change time.
 
 The record also keeps each project's counts of current items by kind (`fact`,
 `decision`, `commitment` and `note`) and their total. An item is current when it
@@ -26,18 +29,22 @@ replacement saved by supersede stays in the old item's project unless another
 project is given.
 
 Choosing a project row opens its panel: a sheet from the bottom on a phone, and
-a side panel on the right on a desk. When the project has current items, the
-panel shows its counts by kind, such as `4 items: 1 fact, 1 decision, 1 promise,
-1 note`, then its current items, newest first. Each item shows its kind in
-words, its words, its date and its source title. Choosing a row does not open a
-separate page.
+a side panel on the right on a desk. Choosing a row does not open a separate
+page. When the project has current items, the panel shows its counts by kind,
+such as `4 items: 1 fact, 1 decision, 1 promise, 1 note`, listing only kinds
+that have items in the order fact, decision, promise, note. Then an **Items**
+heading with the count of items shows its current items, newest first. Each item
+shows its kind in words, its date as `Added <day>`, its words and its source
+title. The item cards are not controls; items open from Search, Chat answers and
+item references.
 
 While the projects load, the screen shows a skeleton at once. If they cannot
 load, it says **Couldn't load your projects**, gives the reason and offers **Try
 again**. When there are no projects yet, it says **No projects yet**, says the
 record keeps each one apart and offers **Add a project**. While a project's
 items load, its panel shows loading rows. If the project has no current items,
-the panel says **No items yet** and offers **Close**. If the items cannot load,
+the panel shows an **Items** heading with count 0, says **No items yet**, and
+says **Items that belong to this project show here.** If the items cannot load,
 it says **Couldn't load the project**, gives the reason and offers **Try again**.
 When you are offline, the projects list and a project's panel say **You're
 offline**, and their **Try again** buttons are disabled with **You're offline**
@@ -123,12 +130,19 @@ with that source. A pack with no project leaves its items with no project.
 
 These parts are **Planned** and not switched on in the screens:
 
+- a project's own page — choosing a row opens its panel on the Projects screen,
+  not a separate page;
+- opening an item from a project's panel;
 - renaming a project or changing whether it is Work or Personal;
 - removing a project;
 - a project's jobs — the panel shows the project's current items only, not its
   jobs;
-- filtering the Search sheet or jobs by project — the server can limit search to
-  one project, but the screens do not offer it yet;
+- filtering jobs by project, or opening Search already narrowed to a project
+  chosen from the Projects screen — the Search sheet offers its own project
+  chips after a search;
+- opening a project's panel from a link that names it, such as
+  `/projects?project=<id>` — the link opens Projects but does not select the
+  project;
 - moving a record or job from one project to another.
 
 ## Where this is in the code
@@ -147,4 +161,4 @@ These parts are **Planned** and not switched on in the screens:
 
 See also [Concepts](/start/concepts/), [Using the record](/use/record/) and [Using Work](/use/work/).
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*

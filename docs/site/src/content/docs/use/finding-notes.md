@@ -52,15 +52,20 @@ The running server has `GET /api/context?q=...`, behind sign-in, which returns t
 
 The **Find in your record** sheet shows quiet filter chips under the search
 box once results are found. The kind chips read **Notes**, **Decisions**,
-**Promises** and **Sources**, and each shows the true number of matching items
-for the words typed. When results span more than one project, a second row of
-chips narrows to a project. Choosing a chip narrows at once, and choosing it
-again widens the results. Results keep their groups and marked words, and a
-result opens the item reader.
+**Promises** and **Sources** (facts), and each shows the true number of matching
+items for the words typed, before any chip is chosen. A chip with no matches is
+disabled. When the matching results name more than one project, a second row of
+chips shows each project's name (or `Project <number>` when the list cannot be
+loaded) and its number of matching items. Choosing a chip narrows at once,
+choosing it again widens the results, and more than one kind or project can be
+chosen; kinds and projects narrow together. Results with no project are left
+out while a project is chosen. Results keep their groups and marked words, and a
+result opens [the item reader](/use/reading-an-item/).
 
-With no words typed, the sheet shows the last five searches made on this
-device, newest first, with **Clear** to forget them. The recent list is kept in
-the browser's local storage and fails quietly if storage is unavailable.
+With no words typed and while online, the sheet shows the last five successful
+searches made on this device, newest first, with **Clear** to forget them. A
+repeated search moves to the top. The recent list is kept in the browser's local
+storage and fails quietly if storage is unavailable.
 
 ## Where this is in the code
 
