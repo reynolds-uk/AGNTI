@@ -523,8 +523,7 @@ test("a 100,000 character note is refused directly and writes no file", (t) => {
   assert.deepEqual(readdirSync(inbox), []);
 });
 
-// Flagged: checkEntry in apps/server/src/factory/marks.ts accepts untrimmed notes, carriage returns and non-ISO times, though parseMarks promises to read only exactly what this code writes.
-test("parseMarks refuses entries the writer could never produce", { skip: "Flagged: checkEntry in apps/server/src/factory/marks.ts accepts untrimmed notes, carriage returns and non-ISO times, though parseMarks promises to read only exactly what this code writes." }, () => {
+test("parseMarks refuses entries the writer could never produce", () => {
   const bad = [
     { mark: "looks-right", note: "  padded  ", at: AT },
     { mark: "looks-right", note: "a\rb", at: AT },
@@ -537,8 +536,7 @@ test("parseMarks refuses entries the writer could never produce", { skip: "Flagg
   }
 });
 
-// Flagged: setMark in apps/server/src/factory/marks.ts can write marks past MAX_MARKS_BYTES, after which listMarks and setMark refuse the file as unreadable.
-test("one more mark near the size limit cannot push the marks file past what the reader accepts", { skip: "Flagged: setMark in apps/server/src/factory/marks.ts can write marks past MAX_MARKS_BYTES, after which listMarks and setMark refuse the file as unreadable." }, (t) => {
+test("one more mark near the size limit cannot push the marks file past what the reader accepts", (t) => {
   const inbox = inboxIn(t);
   const entry = { mark: "looks-right", note: "x".repeat(MAX_NOTE), at: AT };
   const textFor = (count: number): string => {

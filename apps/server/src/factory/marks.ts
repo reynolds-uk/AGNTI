@@ -56,6 +56,17 @@ interface Reply {
 }
 
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+const ISO_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+// The largest marks file this code can write: the shape bounds every entry, and
+// JSON may escape each note character to at most six bytes.
+const MAX_MARKS_FILE_BYTES = MAX_MARKS * (MAX_NOTE * 6 + 512) + 1024;
+
+function isKeptAt(value: unknown): value is string {
+  if (typeof value !== "string" || !ISO_AT.test(value)) return false;
+  const time = Date.parse(value);
+  return !Number.isNaN(time) && new Date(time).toISOString() === value;
+}
 
 function isMark(value: unknown): value is Mark {
   return typeof value === "string" && (MARKS as readonly string[]).includes(value);
@@ -79,8 +90,8 @@ function checkEntry(value: unknown): Entry | null {
   const keys = Object.keys(value);
   if (keys.length !== 3 || !keys.includes("mark") || !keys.includes("note") || !keys.includes("at")) return null;
   if (value.mark !== null && !isMark(value.mark)) return null;
-  if (typeof value.note !== "string" || value.note.length > MAX_NOTE || CONTROL.test(value.note)) return null;
-  if (typeof value.at !== "string" || value.at.length > 40 || Number.isNaN(Date.parse(value.at))) return null;
+  if (typeof value.note !== "string" || value.note !== keptNote(value.note)) return null;
+  if (!isKeptAt(value.at)) return null;
   if (value.mark === null && value.note === "") return null;
   return { mark: value.mark as Mark | null, note: value.note, at: value.at };
 }
@@ -125,7 +136,7 @@ function readStore(setting: string | null): Store {
     if (info.isSymbolicLink() || !info.isFile()) return { ok: false, why: "unreadable" };
     fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     const opened = fstatSync(fd);
-    if (!opened.isFile() || opened.size > MAX_MARKS_BYTES) return { ok: false, why: "unreadable" };
+    if (!opened.isFile() || opened.size > MAX_MARKS_FILE_BYTES) return { ok: false, why: "unreadable" };
     const bytes = Buffer.alloc(opened.size);
     let got = 0;
     while (got < opened.size) {
@@ -169,6 +180,7 @@ function writeStore(dir: string, marks: Map<string, Entry>): boolean {
   }
   const temporary = join(dir, `.review-marks-${process.pid}-${randomBytes(6).toString("hex")}.tmp`);
   const bytes = Buffer.from(marksText(marks), "utf8");
+  if (bytes.length > MAX_MARKS_FILE_BYTES) return false;
   let fd: number | null = null;
   let made = false;
   try {
