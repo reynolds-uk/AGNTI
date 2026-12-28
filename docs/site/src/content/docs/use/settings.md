@@ -35,9 +35,13 @@ When push is set up on the Record machine with `AGNTI_PUSH_URL`, the server send
 
 On an iPhone or iPad, notices only arrive after AGNTI is on the home screen. In the account sheet, the quiet row **Put AGNTI on your home screen** opens the three steps for an iPhone, iPad or Android phone, so it opens like an app and can send you notices. AGNTI hides the row when it is already open from the home screen or when the browser can install it with one tap, and it never opens a pop-up on its own.
 
+## Test a notice
+
+In the account sheet, **Notices** opens a sheet titled **Notices** that says **Phone notices are sent when a job needs your yes or finishes.** and has the quiet **Send a test notice** button. It sends one fixed notice reading `AGNTI can reach this device.` to the push address, with nothing from the record, at most once every 30 seconds. Its line reports **The test notice was sent.**, a sent and failed count, or a plain reason such as **Phone notices are off.** Offline it is disabled with **You're offline** and the line says **The test notice can't be sent until you're back online.** The **Phone notices** status row on System has the same button.
+
 ## Not yet
 
-- Per-phone registration, quiet hours and a notices-off setting: **Planned**. There is no such setting today.
+- Per-phone registration, choosing which notices arrive, quiet hours and a notices-off setting: **Planned**. There is no such setting today.
 - The morning brief's phone notice: **Planned**. The code builds a brief title and text, but the running server never sends a brief notice.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*

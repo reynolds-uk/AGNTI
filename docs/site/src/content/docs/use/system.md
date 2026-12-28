@@ -26,15 +26,19 @@ While the System screen is open and the page is visible, it reads the status aga
 Below the checklist is a short list of status rows. Each has a plain label, a plain value and a small coloured dot, with the tone also said in words for assistive technology.
 
 - **Record**: `sound` when the record is healthy, or `has a problem` with the server's reason beneath it.
-- **Chat model**: `not set` when no model is named, `<name> answering` when it answers its check, or `not reachable` when the check fails.
-- **Workshop**: `not set up` when no helper link is set, `not reachable` when the helper does not answer, or `on` with how many jobs are running.
+- **Chat model**: `not set` when no model is named, `<name> answering` when it answers its check, `<name>, not checked` while unknown, or `not reachable` when the check fails.
+- **Workshop**: `not set up` when no helper link is set, `not reachable` when the helper does not answer, `not checked` while unknown, or `on, nothing running` / `on, N running` when on.
 - **Phone notices**: `off`, or the number of devices, such as `2 devices`.
 - **Last backup**: when the last backup happened, written through the app's date words, such as `yesterday at 04:15`, or `none yet`.
 - **Version**: the running release, or `not set`.
 - **Started**: when the server started, or `not known`.
 - **Factory**: `on` or `not set up`.
 
+Under the rows, **Workers** lists each profile by name with `reachable`, `not reachable` or `not checked`, its kinds and when checked. With none it says **No worker connected. Jobs cannot run yet.** and links to **How workers are set up**.
+
 Dates never come from a raw timestamp on screen; they go through the same date words as the rest of the app.
+
+On the **Phone notices** row, **Send a test notice** sends one fixed notice (`AGNTI can reach this device.`) to the push address at most once every 30 seconds, carrying no record text. Its line shows **Sending the test notice.**, **The test notice was sent.**, a count, or a plain reason such as **Phone notices are off.** Offline it is disabled with **You're offline**.
 
 ## Settings
 
@@ -49,7 +53,7 @@ The search box filters the settings by name or by the words that describe them. 
 
 ## Change a setting
 
-An editable setting shows **Edit**: choose it to open a field for a number with its unit and range, a switch, or a list of choices, then **Save** or **Cancel**. The value is checked in the app as you type and nothing is sent while it is out of range, while a server refusal shows its plain words and keeps the old value showing. **Back to default** appears when the value differs from the default, a saved change is announced, and a setting that needs a restart says so both before and after the change.
+An editable setting shows **Edit**: choose it to open a field for a number with its unit and range, a switch, or a list of choices, then **Save** or **Cancel**. The value is checked in the app as you type and nothing is sent while it is out of range, while a server refusal shows its plain words and keeps the old value showing. **Back to default** appears when the value differs from the default, a saved change is announced, and a setting that needs a restart says so both before and after the change. `AGNTI_MODEL` offers the models the model server lists plus the current value; if it does not answer, the change is refused with **The model server did not answer, so the model cannot be changed now.**
 
 ## States
 

@@ -54,24 +54,19 @@ the command palette with `⌘K` or `Ctrl+K` and type what you want to add to fin
 **Add a note**. The **Keyboard shortcuts** sheet also lists `n`. On a phone `n`
 does nothing.
 
-The sheet has one text box that grows as you type, a kind and a project:
+The sheet has one text box labelled **Note** that grows as you type, a kind and a project. The hint says **Drafts stay on this device until you save.**
 
 1. Type what you want to keep.
-2. Choose **Note**, **Decision** or **Promise**. A promise asks for its due day;
+2. Choose **Note**, **Decision** or **Promise**. A promise shows a **Due day** field;
    the sheet writes that day into the promise's words, such as `by the 5th` or
    `by 15th December`, so the record works out when it falls due.
-3. Choose the project. The sheet starts on the last project used on this
+3. Choose the project, or **No project**. The sheet starts on the last project used on this
    device and you can change it.
 4. Press **Save**, or press `⌘Enter` / `Ctrl+Enter`. **Cancel** closes the sheet.
 
-After it is saved, a quiet line says **Saved to <project>** with **Undo** for ten
-seconds. The item itself still has the record store's five-minute Undo window.
+After it is saved, a quiet line says **Saved to <project>** (or **Saved to your record** when no project is chosen) with **Undo** for ten seconds. The item itself still has the record store's five-minute Undo window.
 
-While you are offline the sheet says plainly that it cannot save now and keeps
-your text. What you type is also kept as a draft on the device, so closing the
-sheet by mistake and opening it again brings the draft back. The last project
-used is kept on the device too. Assigning the saved item to that project in the
-record store is not switched on yet. **Planned.**
+While you are offline the sheet says **You're offline** and **A note can't be saved until you're back online. What you type stays here.** What you type is also kept as a draft on the device, so closing the sheet by mistake and opening it again brings the draft back. The last project used is kept on the device too. Assigning the saved item to that project in the record store is not switched on yet. **Planned.**
 
 The **Add a note** surface in the gallery shows every state with made-up data:
 empty, a promise with a due day, saving, saved with Undo, refused and offline.
