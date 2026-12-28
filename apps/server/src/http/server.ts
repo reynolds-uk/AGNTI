@@ -1206,14 +1206,23 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     const replace = path.match(/^\/api\/records\/(\d+)\/replace$/);
     if (replace && method === "POST") {
       const body = await readJson(req);
-      const keys = onlyKeys(body, ["text", "kind"]);
+      const keys = onlyKeys(body, ["text", "kind", "projectId"]);
       if (keys) return send(res, 400, { error: keys });
       const text = recordText(body.text);
       if (!text.ok) return send(res, 400, { error: text.error });
       if (body.kind !== undefined && (typeof body.kind !== "string" || !KINDS.has(body.kind))) {
         return send(res, 400, { error: CORRECT_KIND_WORDS });
       }
-      const result = correctItem(store, Number(replace[1]), text.value, body.kind as Kind | undefined);
+      // T76-01: a correction may move the item to another project. Only a project's own
+      // number is taken; anything else is refused before the record is touched.
+      let moveTo: number | undefined;
+      if (body.projectId !== undefined) {
+        if (typeof body.projectId !== "number" || !Number.isSafeInteger(body.projectId) || body.projectId < 1) {
+          return send(res, 400, { error: "project must be a project number" });
+        }
+        moveTo = body.projectId;
+      }
+      const result = correctItem(store, Number(replace[1]), text.value, body.kind as Kind | undefined, moveTo);
       return send(res, result.status, result.body);
     }
 

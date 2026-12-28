@@ -2,6 +2,10 @@
 // place. A correction can change the words and, between fact, decision and note, the kind. It
 // can never change who may see the item: the confidential mark is carried, always.
 //
+// T76-01: a correction may also move the item to another project (an item filed in the wrong
+// place is as wrong as one with the wrong words). The move is a new version like any other, so
+// the record still says where the item was and when. The project must exist.
+//
 // A promise is not corrected here. Its due day is read from its words at the moment it was
 // saved, and its done and moved-day marks are kept against its number, so a replacement would
 // quietly move the day and lose the marks. A promise is changed with Done or a new due day.
@@ -16,6 +20,7 @@ export const CORRECT_REPLACED = "this item has already been replaced";
 export const CORRECT_UNCHANGED = "nothing was changed";
 export const CORRECT_NOT_CURRENT = "this item is no longer current";
 export const CORRECT_NO_UNDO = "a correction cannot be undone; correct it again";
+export const CORRECT_NO_PROJECT = "no such project";
 /** The title of the source a corrected item names. */
 export const CORRECT_SOURCE_TITLE = "Corrected in AGNTI";
 
@@ -29,13 +34,15 @@ function isId(value: unknown): value is number {
 
 /**
  * Replaces one current item with corrected words. `text` has already passed the same check as
- * a new item's words. `kind` is the new kind, or undefined to keep the old one.
+ * a new item's words. `kind` is the new kind, or undefined to keep the old one. `projectId` is
+ * the project to move the item to, or undefined to leave it where it is.
  */
 export function correctItem(
   store: RecordStore,
   id: number,
   text: string,
   kind: Kind | undefined,
+  projectId?: number,
 ): CorrectResult {
   if (!isId(id)) return { status: 404, body: { error: CORRECT_NO_RECORD } };
   const old = store.get(id);
@@ -43,9 +50,13 @@ export function correctItem(
   if (old.kind === "commitment") return { status: 400, body: { error: CORRECT_PROMISE } };
   const newKind = kind ?? old.kind;
   if (!CORRECT_KINDS.has(newKind)) return { status: 400, body: { error: CORRECT_KIND_WORDS } };
+  if (projectId !== undefined && (!isId(projectId) || !store.getProject(projectId))) {
+    return { status: 404, body: { error: CORRECT_NO_PROJECT } };
+  }
+  const moved = projectId !== undefined && projectId !== old.projectId;
   if (old.retractedAt !== null) return { status: 409, body: { error: CORRECT_TAKEN_BACK } };
   if (old.supersededBy !== null) return { status: 409, body: { error: CORRECT_REPLACED } };
-  if (text === old.text && newKind === old.kind) return { status: 409, body: { error: CORRECT_UNCHANGED } };
+  if (text === old.text && newKind === old.kind && !moved) return { status: 409, body: { error: CORRECT_UNCHANGED } };
   try {
     const sourceId = store.addSource({
       kind: "conversation",
@@ -59,6 +70,8 @@ export function correctItem(
       sourceId,
       eventDate: old.eventDate ?? undefined,
       confidential: old.confidential,
+      // Undefined leaves the item in the project it was in (the store carries it over).
+      projectId: moved ? projectId : undefined,
     });
     return { status: 201, body: { item, replaced: id } };
   } catch {
