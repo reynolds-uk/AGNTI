@@ -221,7 +221,10 @@ async function loadFromReplies(replies: Replies): Promise<Loaded> {
 
   const packCount = packs === null ? null : packs.length;
   const startHereRows = firstDayRows({
+    hasNotes: undefined,
     hasPacks: packCount === null ? undefined : packCount > 0,
+    hasQuestions: undefined,
+    hasPasskey: undefined,
   });
   const loading = (approvals === null || jobs === null || today === null) && !error;
   const lines = approvals !== null && jobs !== null && today !== null
@@ -485,10 +488,17 @@ test("the first day replies are empty and show the Start here row", async () => 
   const surface = surfaceFromLoaded(loaded);
   assert.equal(surface.kind, "empty");
   if (surface.kind !== "empty") throw new Error("expected empty");
-  assert.equal(surface.startHereRows.length, 1);
-  assert.equal(surface.startHereRows[0].key, "sample-pack");
-  assert.equal(surface.startHereRows[0].title, "Load the sample pack");
-  assert.equal(surface.startHereRows[0].go, "packs");
+  assert.equal(surface.startHereRows.length, 4);
+  assert.deepEqual(surface.startHereRows.map((row) => row.title), [
+    "Add your first note",
+    "Load the sample project",
+    "Ask a question",
+    "Set up Face ID or Touch ID",
+  ]);
+  assert.equal(surface.startHereRows[0]?.go, "capture");
+  assert.equal(surface.startHereRows[0]?.done, false);
+  assert.equal(surface.startHereRows[0]?.next, true);
+  assert.equal(surface.startHereRows.filter((row) => row.next).length, 1);
 });
 
 test("nothing needs you is empty with a pack loaded and no Start here row", async () => {
@@ -505,12 +515,13 @@ test("nothing needs you is empty with a pack loaded and no Start here row", asyn
   });
   assert.ok((loaded.packs?.length ?? 0) > 0);
   assert.deepEqual(loaded.lines, []);
-  assert.deepEqual(loaded.startHereRows, []);
+  assert.equal(loaded.startHereRows[1]?.done, true);
+  assert.equal(loaded.startHereRows[0]?.next, true);
 
   const surface = surfaceFromLoaded(loaded);
   assert.equal(surface.kind, "empty");
   if (surface.kind !== "empty") throw new Error("expected empty");
-  assert.deepEqual(surface.startHereRows, []);
+  assert.deepEqual(surface.startHereRows, loaded.startHereRows);
 });
 
 test("a quiet day reads one promise due today and reaches the one state", async () => {
@@ -529,7 +540,8 @@ test("a quiet day reads one promise due today and reaches the one state", async 
   assert.equal(surface.kind, "one");
   if (surface.kind !== "one") throw new Error("expected one");
   assert.equal(surface.lines.length, 1);
-  assert.deepEqual(surface.startHereRows, []);
+  assert.equal(surface.startHereRows[1]?.done, true);
+  assert.equal(surface.startHereRows[0]?.next, true);
 });
 
 test("waiting for your yes shows one approval with its amount and no promises", async () => {
@@ -595,7 +607,8 @@ test("a busy day has three things needing you, two stuck jobs and five promises 
   assert.equal(surface.kind, "many");
   if (surface.kind !== "many") throw new Error("expected many");
   assert.ok(surface.lines.length > 1);
-  assert.deepEqual(surface.startHereRows, []);
+  assert.equal(surface.startHereRows[1]?.done, true);
+  assert.equal(surface.startHereRows[0]?.next, true);
 });
 
 test("every gallery brief headline naming things needing a yes matches its Needs your yes group", async () => {

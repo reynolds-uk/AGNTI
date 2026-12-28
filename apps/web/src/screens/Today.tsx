@@ -56,6 +56,8 @@ import type { PromiseLaterChoice } from "../promise-actions-model.ts";
 import { getPacks } from "../packs-api.ts";
 import { FIRST_DAY_TITLE, firstDayRows } from "../first-day-model.ts";
 import type { FirstDayRow } from "../first-day-model.ts";
+import { CAPTURE_KEY } from "../keys.ts";
+import { FRAME_ADD_NOTE_LABEL } from "../frame-model.ts";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
 import { Sheet } from "../overlays.tsx";
@@ -468,15 +470,22 @@ export function Today() {
   const effectiveActivity = stale !== null ? stale.data.activity : activity;
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
 
-  // The server reports loaded packs at /api/packs. It does not yet report how many notes the
-  // record holds or whether a passkey is set up, so those facts stay unknown and their rows
-  // are left out rather than guessed.
+  // The server reports loaded packs at /api/packs. It does not yet report notes, questions or
+  // passkeys, so those facts stay unknown and their steps are not done.
   const startHereRows = firstDayRows({
+    hasNotes: undefined,
     hasPacks: effectivePackCount === null ? undefined : effectivePackCount > 0,
+    hasQuestions: undefined,
+    hasPasskey: undefined,
   });
 
   const openFirstDay = (go: FirstDayRow["go"]) => {
-    if (go === "chat") openPath("/chat");
+    if (go === "capture") {
+      // Open the same Add a note sheet as the top bar control, on phone and desk alike.
+      const control = document.querySelector<HTMLButtonElement>(`button[aria-label="${FRAME_ADD_NOTE_LABEL}"]`);
+      if (control) control.click();
+      else window.dispatchEvent(new KeyboardEvent("keydown", { key: CAPTURE_KEY, bubbles: true }));
+    } else if (go === "chat") openPath("/chat");
     else if (go === "packs") window.open(PACKS_DOCS, "_blank", "noopener,noreferrer");
     else setPasskeySetup(true);
   };

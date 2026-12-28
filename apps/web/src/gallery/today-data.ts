@@ -792,7 +792,7 @@ export const states: GalleryState[] = [
   {
     surface: "Today",
     state: "Nothing needs you",
-    note: "No approvals, jobs or promises need you, with a pack loaded so Start here stays hidden.",
+    note: "No approvals, jobs or promises need you, with the sample project loaded.",
     replies: {
       "GET /api/today": todayReply(EMPTY_TODAY),
       "GET /api/brief": briefReply(EMPTY_BRIEF),
@@ -807,7 +807,7 @@ export const states: GalleryState[] = [
   {
     surface: "Today",
     state: "Quiet day",
-    note: "One promise due today with a pack loaded, so Start here stays hidden.",
+    note: "One promise due today with the sample project loaded.",
     replies: {
       "GET /api/today": todayReply({
         ...EMPTY_TODAY,

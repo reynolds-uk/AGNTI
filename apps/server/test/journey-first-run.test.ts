@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { startServer } from "../src/index.ts";
 import type { Running } from "../src/index.ts";
 import { todayLines, todaySurface } from "../../web/src/today-model.ts";
+import { firstDayFinished, firstDayRows } from "../../web/src/first-day-model.ts";
 import { briefSurface } from "../../web/src/brief-model.ts";
 import type { Brief } from "../../web/src/brief-model.ts";
 import { chatSurface } from "../../web/src/chat-status.ts";
@@ -58,7 +59,7 @@ async function withFreshRecord(
   const dir = tmp(label);
   let server: Running | null = null;
   try {
-    server = await startServer({ dataDir: dir.data, port: 0 });
+    server = await startServer({ dataDir: dir.data, port: 0, now: () => "2026-12-26T08:00:00.000Z" });
     const cookie = await signIn(server.url, dir.data);
     await run({ server, cookie });
   } finally {
@@ -184,6 +185,24 @@ test("Today opens empty: today, brief, approvals, jobs and packs all pass throug
     assert.equal(packs.status, 200);
     assert.deepEqual(packs.body, { packs: [] });
 
+    const startHere = firstDayRows({
+      hasNotes: undefined,
+      hasPacks: packs.body.packs.length > 0,
+      hasQuestions: undefined,
+      hasPasskey: undefined,
+    });
+    assert.deepEqual(startHere.map((row) => row.title), [
+      "Add your first note",
+      "Load the sample project",
+      "Ask a question",
+      "Set up Face ID or Touch ID",
+    ]);
+    assert.equal(startHere[0]?.go, "capture");
+    assert.deepEqual(startHere.map((row) => row.done), [false, false, false, false]);
+    assert.equal(startHere.filter((row) => row.next).length, 1);
+    assert.equal(startHere[0]?.next, true);
+    assert.equal(firstDayFinished({ hasPacks: packs.body.packs.length > 0 }), false);
+
     const now = new Date();
     const lines = todayLines({
       approvals: today.body.approvals,
@@ -198,6 +217,7 @@ test("Today opens empty: today, brief, approvals, jobs and packs all pass throug
       loading: false,
       error: null,
       lines,
+      startHereRows: startHere,
       brief: brief.body,
       briefLoading: false,
       briefError: null,

@@ -35,8 +35,10 @@ import type { FirstDayRow } from "../src/first-day-model.ts";
 
 const FIRST_ROW: FirstDayRow = {
   key: "first-question",
-  title: "Ask your first question",
+  title: "Ask a question",
   go: "chat",
+  done: false,
+  next: true,
 };
 
 const BRIEF: Brief = {
