@@ -36,6 +36,7 @@ import {
 import type { ScheduleErrors, ScheduleForm } from "./schedule-model.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedules-api.ts";
 import type { AddScheduleBody, ScheduleRow } from "./schedules-api.ts";
+import { useShownLoading } from "./use-shown-loading.ts";
 
 function message(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback;
@@ -178,7 +179,7 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
 
 export function SchedulesSection() {
   const [rows, setRows] = useState<ScheduleRow[] | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [fetching, setFetching] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState<ScheduleRow | null>(null);
@@ -186,9 +187,11 @@ export function SchedulesSection() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const online = useOnline();
+  const loading = fetching && rows === null;
+  const shownLoading = useShownLoading(loading);
 
   const load = async () => {
-    setLoading(true);
+    setFetching(true);
     setLoadError(null);
     try {
       const data = await listSchedules();
@@ -196,7 +199,7 @@ export function SchedulesSection() {
     } catch (e) {
       setLoadError(message(e, "Could not load the schedules."));
     } finally {
-      setLoading(false);
+      setFetching(false);
     }
   };
 
@@ -255,7 +258,13 @@ export function SchedulesSection() {
   };
 
   const now = new Date();
-  const surface = scheduleSurface({ online, loading, error: loadError, schedules: rows, now });
+  const surface = scheduleSurface({
+    online,
+    loading: loading || shownLoading,
+    error: loadError,
+    schedules: rows,
+    now,
+  });
   const loaded = surface.kind === "one" || surface.kind === "many";
   const count = loaded ? surface.count : undefined;
   const disabledWhy = SCHEDULE_BUSY_WHY;
@@ -276,7 +285,7 @@ export function SchedulesSection() {
             </Button>} />
         </ListGroup>
       )}
-      {surface.kind === "loading" && <SkeletonRows rows={2} label={surface.label} />}
+      {surface.kind === "loading" && shownLoading && <SkeletonRows rows={2} label={surface.label} />}
       {surface.kind === "error" && (
         <ErrorState title={surface.title} reason={surface.reason} onRetry={() => { void load(); }} />
       )}
