@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { SystemPage } from "../system.tsx";
 import { Page } from "../ui.tsx";
+import { SYSTEM_SECTION_TITLES } from "../system-hub-model.ts";
 import {
   changeSettingEdit,
   refusedSettingEdit,
@@ -151,8 +152,9 @@ export const entries = states.map((state) => ({
   ...state,
   render: (): ReactNode => {
     const props = propsFor(state);
+    const pageTitle = SYSTEM_SECTION_TITLES[state.section ?? "overview"];
     return (
-      <Page title="System">
+      <Page title={pageTitle}>
         <PreparedSystem state={state}>
           <SystemPage reply={props.reply} loading={props.loading} error={props.error}
             onRetry={() => {}} previewEdit={previewFor(state)}

@@ -1,5 +1,5 @@
 // The System screen: what AGNTI is using right now and every setting, editable where it lives in the app.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CloudOff, RefreshCw } from "lucide-react";
 import { pushAddress } from "./address.ts";
 import {
@@ -7,7 +7,6 @@ import {
   SYSTEM_REFRESH_LABEL,
   SYSTEM_WORKERS_DOCS_HREF,
   SYSTEM_WORKERS_DOCS_LABEL,
-  SYSTEM_WORKERS_TITLE,
   systemAnnouncement,
   systemSurface,
 } from "./system-model.ts";
@@ -30,7 +29,6 @@ import {
   Empty,
   ErrorState,
   Page,
-  SectionHeader,
   SkeletonRows,
   cx,
   useOnline,
@@ -44,7 +42,14 @@ import { Diagnostics } from "./diagnostics.tsx";
 import { SystemParts } from "./system-parts.tsx";
 import { SystemHubView, SystemSectionView } from "./system-hub.tsx";
 import { SystemRequests } from "./system-requests.tsx";
-import { settingFromAddress, systemHub, systemSection, systemSectionHref } from "./system-hub-model.ts";
+import {
+  SYSTEM_SECTION_TITLES,
+  settingFromAddress,
+  systemHub,
+  systemSection,
+  systemSectionHref,
+  systemWorkersLine,
+} from "./system-hub-model.ts";
 import type { SystemSection } from "./system-hub-model.ts";
 
 const TONE_DOT: Record<StatusTone, string> = {
@@ -68,7 +73,6 @@ function StatusRows({ view, changedKeys }: {
   const changed = new Set(changedKeys ?? []);
   return (
     <section className="flex flex-col">
-      <SectionHeader title="Status" />
       <ul className="overflow-hidden rounded-card border border-border bg-surface">
         {view.rows.map((row) => (
           <li key={row.key}
@@ -157,7 +161,6 @@ const SETUP_DOT: Record<SetupState, string> = {
 function SetupChecklist({ items }: { items: readonly SetupItem[] }) {
   return (
     <section className="flex flex-col">
-      <SectionHeader title="Set-up checklist" />
       <ul className="overflow-hidden rounded-card border border-border bg-surface">
         {items.map((item) => (
           <li key={item.key}
@@ -185,10 +188,7 @@ function SetupChecklist({ items }: { items: readonly SetupItem[] }) {
 function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
   return (
     <section className="flex flex-col">
-      <SectionHeader
-        title={SYSTEM_WORKERS_TITLE}
-        count={workers.length > 0 ? workers.length : undefined}
-      />
+      <p className="mb-3 break-words text-sm text-text-secondary">{systemWorkersLine(workers)}</p>
       {workers.length === 0 ? (
         <div className="rounded-card border border-border bg-surface px-4 py-3">
           <p className="text-md text-text-secondary">{SYSTEM_NO_WORKERS}</p>
@@ -284,6 +284,25 @@ export function SystemPage({
   const shownLoading = useShownLoading(loading);
   const state = systemSurface({ online, reply, loading: loading || shownLoading, error, now: new Date() });
   const live = <p role="status" className="sr-only">{systemAnnouncement(state)}</p>;
+  const previousSection = useRef<SystemSection | null>(null);
+  useEffect(() => {
+    const main = document.querySelector<HTMLElement>("main");
+    const heading = main?.querySelector<HTMLElement>("h1");
+    const before = previousSection.current;
+    previousSection.current = shown;
+    if (!main || !heading) return;
+    if (shown === "overview" && before !== null && before !== "overview") {
+      const title = SYSTEM_SECTION_TITLES[before];
+      const door = Array.from(main.querySelectorAll<HTMLButtonElement>("button"))
+        .find((button) => (button.textContent ?? "").trim().startsWith(title));
+      if (door) {
+        door.focus({ preventScroll: true });
+        return;
+      }
+    }
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }, [shown]);
 
   if (state.kind === "loading") {
     return (
@@ -333,6 +352,13 @@ export function System() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+  const pageTitle = SYSTEM_SECTION_TITLES[section];
+  useEffect(() => {
+    document.title = SYSTEM_SECTION_TITLES[section];
+    return () => {
+      document.title = "AGNTI";
+    };
+  }, [section]);
   const open = (next: SystemSection) => {
     pushAddress(systemSectionHref(next));
     setSection(next);
@@ -340,7 +366,7 @@ export function System() {
     window.scrollTo(0, 0);
   };
   return (
-    <Page title="System">
+    <Page title={pageTitle}>
       <SystemPage reply={reply} loading={loading} error={error} section={section} onOpen={open}
         settingName={settingName}
         onRetry={() => { void reload(); }} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />

@@ -1,7 +1,6 @@
 // T46-05: the calm "How this is put together" section on the System screen.
 import { ChevronDown } from "lucide-react";
-import { SectionHeader, cx } from "./ui.tsx";
-import { SYSTEM_PARTS_TITLE } from "./system-parts-model.ts";
+import { cx } from "./ui.tsx";
 import type { SystemPartRow } from "./system-parts-model.ts";
 
 const TONE_DOT: Record<SystemPartRow["tone"], string> = {
@@ -22,7 +21,6 @@ export function SystemParts({ parts }: { parts: readonly SystemPartRow[] }) {
   if (parts.length === 0) return null;
   return (
     <section className="flex flex-col">
-      <SectionHeader title={SYSTEM_PARTS_TITLE} />
       <ul className="overflow-hidden rounded-card border border-border bg-surface">
         {parts.map((row) => (
           <li key={row.key} className="border-t border-border first:border-t-0">

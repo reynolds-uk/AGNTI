@@ -1,6 +1,6 @@
 // The System hub: one sentence, what needs a look (each fact once), and doors to the detail.
 import { SYSTEM_WORKERS_TITLE } from "./system-model.ts";
-import type { SetupKey, SystemView } from "./system-model.ts";
+import type { SetupKey, SystemView, SystemWorkerView } from "./system-model.ts";
 import { SYSTEM_PARTS_TITLE } from "./system-parts-model.ts";
 
 export type SystemSection = "overview" | "setup" | "settings" | "health" | "workers" | "parts";
@@ -14,6 +14,12 @@ export const SYSTEM_SECTION_TITLES: Record<SystemSection, string> = {
   workers: SYSTEM_WORKERS_TITLE,
   parts: SYSTEM_PARTS_TITLE,
 };
+
+/** The page title for one part of System. */
+export function systemSectionTitle(section: SystemSection): string {
+  return SYSTEM_SECTION_TITLES[section] ?? SYSTEM_SECTION_TITLES.overview;
+}
+export const systemPageTitle = systemSectionTitle;
 
 export const SYSTEM_NEEDS_TITLE = "Needs a look";
 export const SYSTEM_DOORS_TITLE = "Everything else";
@@ -112,6 +118,25 @@ export function systemMoreNeedsWords(more: number): string {
   return more === 1 ? "And 1 more, under Status." : `And ${more} more, under Status.`;
 }
 
+/** The first line of the Settings page: how many settings there are and how many can be changed here. */
+export function systemSettingsLine(view: Pick<SystemView, "groups">): string {
+  const settings = view.groups.reduce((sum, group) => sum + group.settings.length, 0);
+  const editable = view.groups.reduce(
+    (sum, group) => sum + group.settings.filter((setting) => setting.editable).length,
+    0,
+  );
+  return `${settings} settings, ${editable} you can change here.`;
+}
+
+/** The first line of the Workers page: how many are connected and how many cannot be reached. */
+export function systemWorkersLine(workers: readonly SystemWorkerView[]): string {
+  if (workers.length === 0) return "None connected.";
+  const lost = workers.filter((worker) => worker.tone === "attention").length;
+  return lost === 0
+    ? `${workers.length} connected.`
+    : `${workers.length} connected, ${lost} not reachable.`;
+}
+
 /** Everything the hub shows, worked out from the System view. Each fact appears once. */
 export function systemHub(view: SystemView): SystemHub {
   const steps = view.checklist;
@@ -150,17 +175,9 @@ export function systemHub(view: SystemView): SystemHub {
     setupLine = `${done} of ${steps.length} done. Next: ${words}.`;
   } else setupLine = `${done} of ${steps.length} done.`;
 
-  const settings = view.groups.reduce((sum, group) => sum + group.settings.length, 0);
-  const editable = view.groups.reduce(
-    (sum, group) => sum + group.settings.filter((setting) => setting.editable).length,
-    0,
-  );
   const partsOn = view.parts.filter((part) => part.state === "on").length;
-
-  let workersLine: string;
-  if (view.workers.length === 0) workersLine = "None connected.";
-  else if (lost.length === 0) workersLine = `${view.workers.length} connected.`;
-  else workersLine = `${view.workers.length} connected, ${lost.length} not reachable.`;
+  const settingsLine = systemSettingsLine(view);
+  const workersLine = systemWorkersLine(view.workers);
 
   const door = (key: SystemDoorKey, line: string, attention: boolean): SystemDoor => ({
     key,
@@ -171,7 +188,7 @@ export function systemHub(view: SystemView): SystemHub {
   });
   const setupDoor = door("setup", setupLine, false);
   const doors: SystemDoor[] = [
-    door("settings", `${settings} settings, ${editable} you can change here.`, false),
+    door("settings", settingsLine, false),
     door("health", statusNeeds === 0 ? "All good." : thingsWords(statusNeeds), statusNeeds > 0),
     door("workers", workersLine, lost.length > 0),
     door("parts", `${partsOn} of ${view.parts.length} switched on.`, false),

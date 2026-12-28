@@ -38,6 +38,18 @@ test("the gallery draws every System state inside the same Page as System()", ()
   assert.match(wrapped, /<\/PreparedSystem>/);
 });
 
+test("the gallery's Page title uses the same System title table as the screen", () => {
+  const entries = read("../src/gallery/system-entries.tsx");
+  const system = read("../src/system.tsx");
+  assert.match(system, /import\s*\{[^}]*\bSYSTEM_SECTION_TITLES\b[^}]*\}\s*from\s*"\.\/system-hub-model\.ts"/);
+  assert.match(entries, /import\s*\{[^}]*\bSYSTEM_SECTION_TITLES\b[^}]*\}\s*from\s*"\.\.\/system-hub-model\.ts"/);
+  assert.match(system, /const pageTitle = SYSTEM_SECTION_TITLES\[section\]/);
+  assert.match(system, /<Page title=\{pageTitle\}>/);
+  assert.match(system, /document\.title = SYSTEM_SECTION_TITLES\[section\]/);
+  assert.match(entries, /const pageTitle = SYSTEM_SECTION_TITLES\[state\.section \?\? "overview"\]/);
+  assert.match(entries, /<Page title=\{pageTitle\}>/);
+});
+
 test("the Settings choice control fills the page on a phone and shrinks to its words on a desk", () => {
   const settings = read("../src/system-settings.tsx");
   const choice = /<Segmented\b[^>]*\blabel=\{SETTING_CHOICE_LABEL\}/.exec(settings);

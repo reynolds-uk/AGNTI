@@ -1,11 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  SYSTEM_BACK_LABEL,
   SYSTEM_NEEDS_LIMIT,
+  SYSTEM_SECTION_TITLES,
   systemHub,
   systemMoreNeedsWords,
   systemSection,
   systemSectionHref,
+  systemSectionTitle,
+  systemSettingsLine,
+  systemWorkersLine,
 } from "../src/system-hub-model.ts";
 import type { SystemSection } from "../src/system-hub-model.ts";
 import type {
@@ -169,6 +174,43 @@ test("the settings and parts doors count what is there", () => {
   }));
   assert.equal(hub.doors.find((door) => door.key === "settings")?.line, "3 settings, 2 you can change here.");
   assert.equal(hub.doors.find((door) => door.key === "parts")?.line, "2 of 3 switched on.");
+});
+
+test("each part of System has its own page title, the overview stays System and Back says System", () => {
+  assert.deepEqual(SYSTEM_SECTION_TITLES, {
+    overview: "System",
+    setup: "Set-up checklist",
+    settings: "Settings",
+    health: "Status",
+    workers: "Workers",
+    parts: "How this is put together",
+  });
+  assert.equal(SYSTEM_BACK_LABEL, "System");
+  for (const [section, title] of Object.entries(SYSTEM_SECTION_TITLES)) {
+    assert.equal(systemSectionTitle(section as SystemSection), title, section);
+  }
+});
+
+test("the Settings and Workers pages keep their counts in plain words on their first line", () => {
+  const setting = (editable: boolean) => ({ editable }) as SettingRow;
+  const viewWith = view({
+    groups: [
+      { group: "record", title: "Record", settings: [setting(true), setting(false)] },
+      { group: "chat", title: "Chat", settings: [setting(true)] },
+    ] as SystemView["groups"],
+  });
+  assert.equal(systemSettingsLine(viewWith), "3 settings, 2 you can change here.");
+  assert.equal(systemSettingsLine(viewWith), systemHub(viewWith).doors.find((door) => door.key === "settings")?.line);
+
+  const good = worker("a", "Worker", "good");
+  const bad = worker("b", "Worker", "attention");
+  assert.equal(systemWorkersLine([]), "None connected.");
+  assert.equal(systemWorkersLine([good]), "1 connected.");
+  assert.equal(systemWorkersLine([good, bad]), "2 connected, 1 not reachable.");
+  assert.equal(
+    systemWorkersLine([good, bad]),
+    systemHub(view({ workers: [good, bad] })).doors.find((door) => door.key === "workers")?.line,
+  );
 });
 
 test("an address names one part of System, and anything else is the overview", () => {
