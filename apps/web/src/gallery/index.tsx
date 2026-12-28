@@ -233,7 +233,7 @@ export function Gallery() {
     return (
       <div className="min-h-full bg-canvas text-text">
         <div className={cx(
-          "mx-auto w-full overflow-hidden bg-canvas p-2",
+          "mx-auto w-full overflow-x-clip bg-canvas p-2",
           resolved.width === "phone" ? "max-w-form" : "max-w-content",
           "[&_main]:min-h-0 [&_main]:py-0",
         )}>
