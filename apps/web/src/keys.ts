@@ -67,7 +67,7 @@ export function shortcutKeys(shortcut: Shortcut): string {
   if (!Array.isArray(shortcut.steps)) {
     throw new TypeError("A shortcut needs a list of steps.");
   }
-  return shortcut.steps.map(stepKeys).join(" then ");
+  return Array.from(shortcut.steps, (step) => stepKeys(step)).join(" then ");
 }
 
 export interface TypingTargetLike {
@@ -95,6 +95,8 @@ export interface KeyPress {
   key: string;
   mod?: boolean;
   alt?: boolean;
+  /** True for repeated keydown events while a key is held down. */
+  repeat?: boolean;
 }
 
 export interface ShortcutContext {
@@ -132,6 +134,9 @@ export function matchShortcut(
   if (press.alt !== undefined && typeof press.alt !== "boolean") {
     throw new TypeError("The alt flag must be a boolean.");
   }
+  if (press.repeat !== undefined && typeof press.repeat !== "boolean") {
+    throw new TypeError("The repeat flag must be a boolean.");
+  }
   if (typeof at !== "number" || !Number.isFinite(at) || typeof prevAt !== "number" || !Number.isFinite(prevAt)) {
     throw new TypeError("Key times must be finite numbers.");
   }
@@ -146,6 +151,7 @@ export function matchShortcut(
   }
   const desk = context.desk ?? true;
   const typing = context.typing ?? false;
+  if (press.repeat) return { id: null, pending: prev };
   if (press.alt) return { id: null, pending: null };
   const mod = press.mod === true;
   if (typing && !mod) return { id: null, pending: null };

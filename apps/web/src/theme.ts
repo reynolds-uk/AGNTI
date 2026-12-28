@@ -10,16 +10,22 @@ export function readChoice(): ThemeChoice {
   return c === "light" || c === "dark" ? c : "system";
 }
 
+function asChoice(value: unknown): ThemeChoice {
+  return value === "light" || value === "dark" || value === "system" ? value : "system";
+}
+
 function paint(choice: ThemeChoice): void {
-  const theme = choice === "system" ? (window.matchMedia(SYSTEM).matches ? "dark" : "light") : choice;
+  const safe = asChoice(choice);
+  const theme = safe === "system" ? (window.matchMedia(SYSTEM).matches ? "dark" : "light") : safe;
   document.documentElement.setAttribute("data-theme", theme);
-  document.documentElement.setAttribute("data-theme-choice", choice);
+  document.documentElement.setAttribute("data-theme-choice", safe);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR[theme]);
 }
 
 export function applyChoice(choice: ThemeChoice): void {
-  try { localStorage.setItem("agnti.theme", choice); } catch { /* no storage */ }
-  paint(choice);
+  const safe = asChoice(choice);
+  try { localStorage.setItem("agnti.theme", safe); } catch { /* no storage */ }
+  paint(safe);
 }
 
 /** While the choice is System, follow the system's light or dark setting as it changes. Returns a stop function. */
