@@ -208,6 +208,9 @@ test("--no-demo leaves only the sample pack's project", async () => {
     const factoryResponse = await fetch(`${running.url}/api/factory`, { headers: { cookie } });
     assert.equal(factoryResponse.status, 200);
     assert.deepEqual(await factoryResponse.json(), { on: false });
+    const factoriesResponse = await fetch(`${running.url}/api/factories`, { headers: { cookie } });
+    assert.equal(factoriesResponse.status, 200);
+    assert.deepEqual(await factoriesResponse.json(), { factories: [], more: 0, problem: null });
   } finally {
     if (running) await running.stop();
   }
@@ -245,6 +248,48 @@ test("the demo starts with a made-up factory, three changes to review and an emp
 
     const { tasks } = await get("/api/factory/tasks");
     assert.deepEqual(tasks, []);
+  } finally {
+    if (running) await running.stop();
+  }
+});
+
+test("the demo lists desk-two as a second factory with its own status and two waiting changes", async () => {
+  let running = null;
+  try {
+    running = await startTryIt();
+    const cookie = await signIn(running.url, running.code);
+    const get = async (path) => {
+      const response = await fetch(`${running.url}${path}`, { headers: { cookie } });
+      assert.equal(response.status, 200, path);
+      return response.json();
+    };
+
+    const list = await get("/api/factories");
+    assert.equal(list.problem, null);
+    assert.equal(list.more, 0);
+    assert.deepEqual(list.factories.map((factory) => factory.name), ["factory", "desk-two"]);
+    const deskTwo = list.factories.find((factory) => factory.name === "desk-two");
+    assert.equal(deskTwo.on, true);
+    assert.equal(deskTwo.problem, undefined);
+    assert.equal(deskTwo.loop, "running");
+    assert.equal(deskTwo.running, 1);
+    assert.equal(deskTwo.waiting, 2);
+    assert.equal(deskTwo.needsYou, 0);
+
+    const body = await get("/api/factory?factory=desk-two");
+    assert.equal(body.on, true);
+    assert.equal(body.problem, undefined);
+    assert.equal(body.status.waiting.total, 2);
+    assert.equal(body.status.waiting.changes.length, 2);
+    for (const change of body.status.waiting.changes) {
+      assert.ok(change.paths.every((path) => path.startsWith("shed-notes/")));
+      const reviewed = await get(`/api/factory/changes/${change.task}?factory=desk-two`);
+      assert.equal(reviewed.task, change.task);
+      assert.ok(reviewed.diff.files.length > 0);
+    }
+    const { tasks } = await get("/api/factory/tasks?factory=desk-two");
+    assert.deepEqual(tasks, []);
+    assert.equal(running.factories, join(running.dataDir, "factories"));
   } finally {
     if (running) await running.stop();
   }

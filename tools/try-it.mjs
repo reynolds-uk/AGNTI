@@ -304,6 +304,7 @@ export async function startTryIt(options = {}) {
         factoryFile: factory ? factory.file : null,
         factoryInbox: factory ? factory.inbox : null,
         factoryChanges: factory ? factory.changes : null,
+        factories: factory ? factory.factories : null,
         release: null,
         now,
       }),
@@ -349,6 +350,8 @@ export async function startTryIt(options = {}) {
       factoryFile: factory ? factory.file : null,
       factoryInbox: factory ? factory.inbox : null,
       factoryChanges: factory ? factory.changes : null,
+      factories: factory ? factory.factories : null,
+      deskTwo: factory ? factory.deskTwo : null,
     };
   } catch (error) {
     if (running) {
