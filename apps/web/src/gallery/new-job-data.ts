@@ -1,0 +1,206 @@
+// The New job sheet in every state, with made-up jobs and replies.
+import type { NewJobForm } from "../new-job-model.ts";
+
+interface GalleryReply {
+  status: number;
+  body: unknown;
+}
+
+type Reply = GalleryReply | { fail: true } | { wait: true };
+
+interface GalleryState {
+  surface: string;
+  state: string;
+  note?: string;
+  replies: Record<string, Reply>;
+}
+
+interface JobReply {
+  id: string;
+  title: string;
+  lane: "research" | "build";
+  status: "queued" | "needs-you";
+  projectId: number | null;
+  model: string | null;
+  ask: string;
+  budgetPence: number;
+  spentPence: number;
+  lastStep: string | null;
+  verdict: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+}
+
+const LOADED_AT = new Date();
+const CREATED_AT = LOADED_AT.toISOString();
+
+function madeUpJob(input: {
+  id: string;
+  title: string;
+  lane: "research" | "build";
+  ask: string;
+  budgetPence: number;
+  waitsForYes: boolean;
+}): JobReply {
+  return {
+    id: input.id,
+    title: input.title,
+    lane: input.lane,
+    status: input.waitsForYes ? "needs-you" : "queued",
+    projectId: null,
+    model: null,
+    ask: input.ask,
+    budgetPence: input.budgetPence,
+    spentPence: 0,
+    lastStep: input.waitsForYes ? "Waiting for your yes to spend" : null,
+    verdict: null,
+    createdAt: CREATED_AT,
+    startedAt: null,
+    endedAt: null,
+  };
+}
+
+const EMPTY_FORM: NewJobForm = {
+  title: "",
+  ask: "",
+  lane: "research",
+  pounds: "",
+};
+
+const READY_FORM: NewJobForm = {
+  title: "Price the oak flooring for the hallway",
+  ask: "Find two local suppliers for the oak boards, compare the delivery dates and set out the cost for the hallway.",
+  lane: "research",
+  pounds: "18",
+};
+
+const SPACES_TITLE_FORM: NewJobForm = {
+  title: "   ",
+  ask: "Write a short note to the joiners about the Tuesday site visit.",
+  lane: "build",
+  pounds: "0",
+};
+
+const OVER_LIMIT_FORM: NewJobForm = {
+  title: "Plan the family week around half term",
+  ask: "Put the dentist, the boiler visit and two days out into one week, with a plan for wet weather.",
+  lane: "research",
+  pounds: "50.01",
+};
+
+const SENDING_FORM: NewJobForm = {
+  title: "Compare the quotes for the garden wall",
+  ask: "Read the three quotes for the garden wall, note what each one leaves out and say which is the best value.",
+  lane: "build",
+  pounds: "24",
+};
+
+const REFUSED_FORM: NewJobForm = {
+  title: "Book the scaffold slot for Thursday",
+  ask: "Find a scaffold firm that can deliver on Thursday morning and book the earliest slot.",
+  lane: "build",
+  pounds: "15",
+};
+
+const OFFLINE_FORM: NewJobForm = {
+  title: "Sort the family week around the boiler visit",
+  ask: "Move the school run and the swimming lesson around the boiler visit, keeping Friday afternoon free.",
+  lane: "research",
+  pounds: "0",
+};
+
+/** The made-up form fields each state's sheet is showing. */
+export const forms: Record<string, NewJobForm> = {
+  Empty: EMPTY_FORM,
+  "Filled in and ready": READY_FORM,
+  "Title of only spaces": SPACES_TITLE_FORM,
+  "Budget over the limit": OVER_LIMIT_FORM,
+  Sending: SENDING_FORM,
+  "Refused by the server": REFUSED_FORM,
+  Offline: OFFLINE_FORM,
+};
+
+export const states: GalleryState[] = [
+  {
+    surface: "New job sheet",
+    state: "Empty",
+    note: "A new job sheet with nothing filled in yet.",
+    replies: {
+      "POST /api/jobs": {
+        status: 400,
+        body: { error: "Give the job a title and say what to do." },
+      },
+    },
+  },
+  {
+    surface: "New job sheet",
+    state: "Filled in and ready",
+    note: "A filled-in job about the oak flooring for a small building firm.",
+    replies: {
+      "POST /api/jobs": {
+        status: 201,
+        body: {
+          job: madeUpJob({
+            id: "job-oak-flooring",
+            title: READY_FORM.title,
+            lane: READY_FORM.lane,
+            ask: READY_FORM.ask,
+            budgetPence: 1800,
+            waitsForYes: true,
+          }),
+          approvalId: "job-oak-flooring-spend",
+        },
+      },
+    },
+  },
+  {
+    surface: "New job sheet",
+    state: "Title of only spaces",
+    note: "A title of only spaces is refused with the reason under the field.",
+    replies: {
+      "POST /api/jobs": {
+        status: 400,
+        body: { error: "Give it a short title." },
+      },
+    },
+  },
+  {
+    surface: "New job sheet",
+    state: "Budget over the limit",
+    note: "A budget above £50 is refused with the reason under the field.",
+    replies: {
+      "POST /api/jobs": {
+        status: 400,
+        body: { error: "Enter an amount from £0 to £50." },
+      },
+    },
+  },
+  {
+    surface: "New job sheet",
+    state: "Sending",
+    note: "The sheet while the job is on its way to the Record machine.",
+    replies: {
+      "POST /api/jobs": { wait: true },
+    },
+  },
+  {
+    surface: "New job sheet",
+    state: "Refused by the server",
+    note: "The Record machine refused the job because twenty are already waiting.",
+    replies: {
+      "POST /api/jobs": {
+        status: 400,
+        body: { error: "20 jobs are already waiting. Let some finish or stop them first." },
+      },
+    },
+  },
+  {
+    surface: "New job sheet",
+    state: "Offline",
+    note: "The sheet while the device has no connection.",
+    replies: {
+      "POST /api/jobs": { fail: true },
+    },
+  },
+];
