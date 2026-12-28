@@ -85,6 +85,7 @@ function explainPackProblem(rawInput: string): string {
       "write pack.json as one JSON object with packVersion, name, life, confidential and files",
     "packVersion is required": 'add "packVersion": 1 to pack.json',
     "packVersion must be 1": 'set "packVersion" to 1 in pack.json',
+    'readAs must be "notes"': 'set "readAs" to "notes" in pack.json, or remove it to read the files as written',
     "name is required": "add a name of 1 to 80 characters to pack.json",
     "name must be text": "set name to text in pack.json",
     "name must be 1 to 80 characters": "use a name of 1 to 80 characters in pack.json",
@@ -118,7 +119,7 @@ function explainPackProblem(rawInput: string): string {
 
   const topUnknown = /^unknown key "(.*)"$/.exec(raw);
   if (topUnknown) {
-    return `${raw}; remove that key from pack.json (allowed keys are packVersion, name, project, life, confidential and files)`;
+    return `${raw}; remove that key from pack.json (allowed keys are packVersion, name, project, life, confidential, readAs and files)`;
   }
 
   const missing = /^pack file is missing: (.*)$/.exec(raw);

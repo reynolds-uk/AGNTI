@@ -12,11 +12,17 @@ export interface PackManifest {
   project?: string;
   life: "work" | "personal";
   confidential: boolean;
+  /**
+   * T82-01: "notes" says the files are notes written in another tool, to be read by the
+   * notes rules (task boxes, wikilinks and embeds read as plain words). Left out, the files
+   * are read exactly as written, which is how a pack AGNTI itself wrote is read.
+   */
+  readAs?: "notes";
   files: PackFile[];
 }
 
 const KINDS = new Set(["note", "decision", "fact", "commitment"]);
-const TOP_KEYS = new Set(["packVersion", "name", "project", "life", "confidential", "files"]);
+const TOP_KEYS = new Set(["packVersion", "name", "project", "life", "confidential", "readAs", "files"]);
 const FILE_KEYS = new Set(["path", "kind"]);
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -66,6 +72,10 @@ export function checkPack(x: unknown): { ok: true; pack: PackManifest } | { ok: 
     errors.push("confidential must be given as true or false");
   } else if (typeof x.confidential !== "boolean") {
     errors.push("confidential must be true or false");
+  }
+
+  if ("readAs" in x && x.readAs !== "notes") {
+    errors.push('readAs must be "notes"');
   }
 
   if (!("files" in x)) {
@@ -122,6 +132,7 @@ export function checkPack(x: unknown): { ok: true; pack: PackManifest } | { ok: 
       ...("project" in x ? { project: x.project as string } : {}),
       life: x.life as "work" | "personal",
       confidential: x.confidential as boolean,
+      ...("readAs" in x ? { readAs: "notes" as const } : {}),
       files: x.files as PackFile[],
     },
   };

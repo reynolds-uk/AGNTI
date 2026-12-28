@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
+import { findListItems } from "./from-folder.ts";
 
 export interface ReadItem { file: string; line: number; kind: string; text: string }
 export interface ReadPack {
@@ -28,6 +29,8 @@ interface PackManifest {
   project: string | null;
   life: "work" | "personal";
   confidential: boolean;
+  /** T82-01: "notes" when pack.json asks for the notes rules; null reads the files as written. */
+  readAs: "notes" | null;
   files: PackFileEntry[];
 }
 
@@ -71,6 +74,11 @@ function readManifest(dir: string): PackManifest {
     }
     project = obj.project;
   }
+  let readAs: "notes" | null = null;
+  if (obj.readAs !== undefined) {
+    if (obj.readAs !== "notes") throw new Error('pack.json readAs must be "notes"');
+    readAs = "notes";
+  }
   if (!Array.isArray(obj.files)) {
     throw new Error("pack.json is missing files");
   }
@@ -95,6 +103,7 @@ function readManifest(dir: string): PackManifest {
     project,
     life: obj.life,
     confidential: obj.confidential,
+    readAs,
     files,
   };
 }
@@ -213,7 +222,15 @@ export function readPack(dir: string): ReadPack {
       throw new Error(`pack file is over 1 MB: ${entry.path}`);
     }
     const fingerprint = createHash("sha256").update(bytes).digest("hex");
-    const items = parseItems(entry.path, entry.kind, bytes.toString("utf8"));
+    const text = bytes.toString("utf8");
+    // T82-01: notes written in another tool are read by the notes rules: a task box is
+    // dropped, a wikilink and an embed read as plain words, "*" and "+" start an item too.
+    // A pack without the key is read exactly as before, so a pack AGNTI wrote reads back the same.
+    const items = manifest.readAs === "notes"
+      ? findListItems(text, entry.kind).map((item) => ({
+        file: entry.path, line: item.line, kind: item.kind, text: item.text,
+      }))
+      : parseItems(entry.path, entry.kind, text);
     files.push({ path: entry.path, fingerprint, items });
   }
 

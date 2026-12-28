@@ -23,6 +23,8 @@ export interface PackManifest {
   project?: string;
   life: Life;
   confidential: boolean;
+  /** T82-01: tells the loader these files are notes from another tool. */
+  readAs: "notes";
   files: PackFileEntry[];
 }
 
@@ -585,6 +587,7 @@ export function packFromFolder(folder: string, options: FromFolderOptions): Pack
     ...(project === null ? {} : { project }),
     life: lifeValue as Life,
     confidential: confidentialValue,
+    readAs: "notes",
     files: entries,
   };
   return { manifest, skipped, bytes };
