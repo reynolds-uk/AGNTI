@@ -14,13 +14,13 @@ Until the three steps below are done, **Today** shows a **Start here** group bel
 1. **Add your first note** — opens the add a note sheet.
 2. **Load the sample project** — opens [Knowledge packs](/use/packs/) in a new tab.
 3. **Ask a question** — opens **Chat**.
-4. **Set up Face ID or Touch ID** — opens the set-up sheet and does not count towards the three.
+4. **Set up Face ID or Touch ID** — opens the set-up sheet; it is marked **Optional** under its title and does not count towards the three.
 
 A done step shows a tick in place of its arrow, a filled dot, and its title in the quieter text colour; the row can still be opened. The first step not yet done is marked as next, with the accent on its dot and ring. Later steps have a plain dot. A quiet **Hide** button hides the group on this device for good; the brief and what needs you still show as usual.
 
 When all three counted steps are done, the group is replaced by one line: **You are set up. Today will show what needs you.**, with a quiet **Hide** button. The line shows for that day. After **Hide**, or from the next day, it is gone for good on this device.
 
-The steps tick by themselves from these facts. **Add your first note** ticks when the server reports at `GET /api/first-day` that you have kept at least one thing yourself (not an import or a pack), still current. **Load the sample project** ticks when at least one pack is loaded. **Set up Face ID or Touch ID** ticks from the same reply when it says a passkey is set up and not retired. Whether a question was asked is not reported, so **Ask a question** still cannot tick from the record: it ticks only when this device's kept conversation holds a question, and starting a new conversation clears this device's. If a reply is missing, late or the wrong shape, Today shows no error and leaves the steps as they were.
+The steps tick by themselves from these facts. **Add your first note** ticks when the server reports at `GET /api/first-day` that you have kept at least one thing yourself from a conversation (not an import or a pack), still current. **Load the sample project** ticks when at least one pack is loaded. **Set up Face ID or Touch ID** ticks from the same reply when it says a passkey is set up and not retired. Whether a question was asked is not reported, so **Ask a question** still cannot tick from the record: it ticks only when this device's kept conversation holds a question, and starting a new conversation clears this device's. If a reply is missing, late or the wrong shape, Today shows no error and leaves the steps as they were.
 
 ## 1. Sign in on your phone and add it to the home screen
 
@@ -62,7 +62,7 @@ Open **Work** and press **New job**. The sheet opens on a list of starters; choo
 
 What you should see: the sheet closes, a toast says **Started**, and Work switches to **Running**. Your job card shows **Queued** with the **research** lane and a budget bar reading £0.00 of £0.00. A budget of £0 spends nothing, so it does not ask for approval and does not wait under **Needs you**.
 
-Press the job card to open its detail sheet, titled **Job detail**. With the helper link off, the job stays **Queued**: a job leaves the queue only once the helper link is set; see [The helper link](/run/helper-link/). The sheet shows a card headed **Waiting** that says **It starts when a workshop is free.**, a **Steps** section, which says **No steps yet** when there are no steps, and a **Spend** section with a budget bar reading £0.00 of £0.00. The **Steps** section lists any steps newest first, up to 50, with a line for any earlier steps. See [Work](/use/work/).
+Press the job card to open its detail sheet, titled with the job's title. With the helper link off, the job stays **Queued**: a job leaves the queue only once the helper link is set; see [The helper link](/run/helper-link/). The sheet shows a card headed **Waiting** that says **It starts when a workshop is free.**, a **Steps** section, which says **No steps yet** when there are no steps, and a **Spend** section with a budget bar reading £0.00 of £0.00. The **Steps** section lists any steps newest first, up to 50, with a line for any earlier steps. See [Work](/use/work/).
 
 If it goes wrong: **Start job** leaves the sheet open and shows the reason under the field or in an error at the top of the sheet. The title and what to do are required, and the amount must be a number from £0 to £50 (write `0`, not `£0`; an empty amount counts as `0`). Fix the field and press **Start job** again.
 
@@ -82,4 +82,4 @@ If it goes wrong: the set-up button is disabled and the sheet says **This browse
 
 - Running a job on the Workshop machine is **Planned**. The helper link, helper, sandbox and gateway are built but not switched on; the helper's door runs against a stand-in, one research adapter for files the owner supplied is built but not switched on, and other real engines are **Planned**. See [The helper link](/run/helper-link/).
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
