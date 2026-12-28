@@ -28,7 +28,7 @@ Before copying, each run checks:
 - that `<backup folder>/record-YYYYMMDD-HHMM.sqlite`, named by the current time in UK time (`Europe/London`), does not already exist. A backup is never overwritten, so an earlier copy cannot be lost and two runs in the same minute do not both succeed;
 - that the backup folder, or any parent, does not hold `.git`. If it does, the command refuses with `The backup folder must not be inside a git repository.`
 
-Then it opens the record, writes one new whole copy with SQLite's `VACUUM INTO`, sets the copy to owner read and write only (`600`), closes the record, opens the copy read-only and runs `checkRecord` from `apps/server/src/record/integrity.ts`. That check tests SQLite integrity, foreign keys, the schema version and that every expected table is present.
+Then it opens the record, writes one new whole copy with SQLite's `VACUUM INTO`, sets the copy to owner read and write only (`600`), closes the record, opens the copy read-only and runs `checkRecord` from `apps/server/src/record/integrity.ts`. That check tests SQLite integrity, foreign keys, the schema version and that every expected table is present. When the check passes, it writes `<data folder>/backup-marker.json` with owner read and write only (`600`). A backup that fails its check writes no marker and leaves an older marker alone.
 
 The copy goes in the backup folder as `record-YYYYMMDD-HHMM.sqlite`.
 
@@ -48,7 +48,7 @@ If the copy was written but its check failed, the line is:
 backed up: record-YYYYMMDD-HHMM.sqlite, <n> KB, check FAILED: <n> problem(s)
 ```
 
-The command exits with code 1 and leaves the new copy in the backup folder. On any error it writes the plain-words error message to `backup.log`, with folder paths replaced by `<folder>`, and exits with code 1.
+The command exits with code 1 and leaves the new copy in the backup folder. On any other error it writes the plain-words error message to `backup.log`, with folder paths replaced by `<folder>`, and exits with code 1.
 
 ## The paths to change
 
@@ -77,4 +77,4 @@ The job writes its output to `backup.log` in the backup folder. Each run adds on
 
 Old backups are not removed, so the backup folder grows with each run. Clear out old files yourself when you no longer need them.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

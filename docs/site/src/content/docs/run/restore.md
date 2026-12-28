@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-Use a restore when the record is damaged or you need to go back to an earlier copy. Stop the server first. The command never deletes anything: it checks the backup read-only, renames any old record beside the new one, copies the backup into place, and checks the restored copy again.
+Use a restore when the record is damaged or you need to go back to an earlier copy. Stop the server first. The command never deletes the old record or the backup: it checks the backup read-only, renames any old record beside the new one, copies the backup into place, removes an old `backup-marker.json` from the data folder, and checks the restored copy again.
 
 ## The command
 
@@ -15,7 +15,7 @@ Run this on the Record machine, with the server stopped:
 node apps/server/src/record/restore-cli.ts <backup file> <data folder>
 ```
 
-The backup file is the `.sqlite` file made by the backup command. The data folder is the folder that holds `record.sqlite`. The command needs exactly these two arguments; with a different number it prints `usage: node apps/server/src/record/restore-cli.ts <backup file> <data folder>` and exits with code 1.
+The backup file is the `.sqlite` file made by the backup command. The data folder is the folder that holds `record.sqlite`. With `--help` or `-h` the command prints help and exits with code 0. The command needs exactly these two arguments; with a different number it prints `usage: node apps/server/src/record/restore-cli.ts <backup file> <data folder>` to standard error and exits with code 2.
 
 Stop the server before restoring. The command refuses if `<data folder>/record.sqlite-wal` exists and prints `Stop the server first.` That file is there while the record is open, and the server must not be running while its record is replaced.
 
@@ -33,7 +33,7 @@ Before touching the data folder it opens the backup read-only and runs `checkRec
 
 ## The old record is kept
 
-The command never deletes a file. If `<data folder>/record.sqlite` already exists, it is renamed, not deleted, to `record-before-restore-YYYYMMDD-HHMM.sqlite` in the same folder, using UK time (`Europe/London`). If a file with that name already exists, the command refuses with `The file <name> already exists. Move it before restoring.` and does not overwrite it. You can move or keep that renamed file as your record of what was there before.
+The command never deletes the old record or the backup. If `<data folder>/record.sqlite` already exists, it is renamed, not deleted, to `record-before-restore-YYYYMMDD-HHMM.sqlite` in the same folder, using UK time (`Europe/London`). If a file with that name already exists, the command refuses with `The file <name> already exists. Move it before restoring.` and does not overwrite it. You can move or keep that renamed file as your record of what was there before.
 
 The backup is then copied into place as `<data folder>/record.sqlite` with owner read and write only (`600`), and the restored file is checked again. The backup file itself is only read and is never changed. If the restored file fails its second check, the old record is still in the data folder under its kept name.
 
@@ -60,6 +60,6 @@ node apps/server/src/record/restore-cli.ts <backup file> <empty data folder>
 
 The backup command writes `<backup folder>/record-YYYYMMDD-HHMM.sqlite` and checks it. Pass that file to the restore command. On success the restore prints `restored, check ok`, and the scratch folder holds a restored `record.sqlite` that passes the integrity check. The test `apps/server/test/journey-restore.test.ts` runs these two commands on a seeded record, restores it into an empty folder, and checks through the server that every item, source, kind, date and search result is the same as before. It also checks that a folder already holding a kept record for that time, or a record still open (`record.sqlite-wal`), is refused, and that a backup with one byte changed is refused and leaves the folder empty.
 
-Remove the scratch folder when you are done. The restore command never deletes a file, so the backup and your live data folder stay as they were.
+Remove the scratch folder when you are done. The restore command only reads the backup, so the backup and your live data folder stay as they were.
 
-*Checked against the code on the 23rd of December 2026.*
+*Checked against the code on the 26th of December 2026.*
