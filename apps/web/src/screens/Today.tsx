@@ -12,7 +12,6 @@ import { useFactory } from "../factory.tsx";
 import { FACTORY_PATH } from "../route-model.ts";
 import { TODAY_FACTORY_GROUP, todayFactoryRow } from "../today-factory-model.ts";
 import {
-  ACTIVITY_GROUP_TITLE,
   ACTIVITY_SHOW_ALL,
   activityGroup,
   activityRows,
@@ -35,23 +34,14 @@ import {
 } from "../today-model.ts";
 import type { TodayLine } from "../today-model.ts";
 import {
-  PROMISE_ACTIONS_TITLE,
-  PROMISE_DAY_REQUIRED,
   PROMISE_DONE_NOTICE,
   PROMISE_FAILED_REASON,
-  PROMISE_LATER_CHOICES,
-  PROMISE_LATER_LABEL,
   PROMISE_LATER_NOTICE,
-  PROMISE_LATER_TITLE,
-  PROMISE_MOVE_LABEL,
   PROMISE_OFFLINE_WHY,
-  PROMISE_OPEN_LABEL,
   PROMISE_UNDO_FAILED_REASON,
   PROMISE_UNDO_LABEL,
   PROMISE_UNDO_MS,
-  PROMISE_WORKING_WHY,
   calendarDayKey,
-  promiseLaterLabel,
   promiseLaterRequest,
 } from "../promise-actions-model.ts";
 import { itemAddress } from "../item-reader-model.ts";
@@ -74,9 +64,9 @@ import { CAPTURE_KEY } from "../keys.ts";
 import { FRAME_ADD_NOTE_LABEL } from "../frame-model.ts";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
-import { Sheet } from "../overlays.tsx";
-import { Page, Button, Empty, ErrorState, Field, ListGroup, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
+import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
 import { ActivityRowView, CachedBriefCard, FactoryRowView, FirstDayRowView, PromiseGroupHeader, TodayRow } from "./today-rows.tsx";
+import { ActivitySheet, LaterSheet, PromiseActionsSheet } from "./today-sheets.tsx";
 import { longDay } from "../dates.ts";
 import { useLive, useLiveUpdated } from "../live.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
@@ -698,75 +688,15 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
       )}
       <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
         onAdd={async (name) => { await addPasskey(name); }} />
-      <Sheet open={activityOpen} title={ACTIVITY_GROUP_TITLE} onClose={() => setActivityOpen(false)}>
-        <ListGroup label={ACTIVITY_GROUP_TITLE}>
-          {activityRows(effectiveActivity).map((row) => (
-            <ActivityRowView key={row.key} row={row}
-              isNew={fresh.has(`activity:${row.key}`)}
-              onOpen={row.opens === null ? undefined : () => { setActivityOpen(false); openPath(row.opens as string); }} />
-          ))}
-        </ListGroup>
-      </Sheet>
-      <Sheet open={promiseMenu !== null} title={PROMISE_ACTIONS_TITLE} onClose={() => setPromiseMenu(null)}>
-        <div className="flex flex-col gap-4">
-          <p className="text-sm break-words text-text-secondary">{promiseMenu?.title ?? ""}</p>
-          <div className="flex flex-col gap-2">
-            {promiseMenu?.promiseId !== undefined && (
-              <Button look="secondary" wide onClick={() => {
-                const line = promiseMenu;
-                setPromiseMenu(null);
-                if (line?.promiseId !== undefined) openItem(line.promiseId);
-              }}>
-                {PROMISE_OPEN_LABEL}
-              </Button>
-            )}
-            <Button look="secondary" wide
-              label={promiseMenu === null ? undefined : promiseLaterLabel(promiseMenu.title)}
-              disabled={!canAct || laterBusy}
-              why={!canAct ? PROMISE_OFFLINE_WHY : laterBusy ? PROMISE_WORKING_WHY : undefined}
-              onClick={() => {
-                const line = promiseMenu;
-                if (line === null) return;
-                setPromiseMenu(null);
-                openLater(line);
-              }}>
-              {PROMISE_LATER_LABEL}
-            </Button>
-          </div>
-        </div>
-      </Sheet>
-      <Sheet open={laterLine !== null} title={PROMISE_LATER_TITLE} onClose={() => setLaterLine(null)}>
-        <div className="flex flex-col gap-4">
-          <p className="text-sm break-words text-text-secondary">{laterLine?.title ?? ""}</p>
-          <div className="flex flex-col gap-2">
-            {PROMISE_LATER_CHOICES.filter((choice) => choice.value !== "chosen").map((choice) => (
-              <Button key={choice.value} look="secondary" wide
-                disabled={!canAct || laterBusy}
-                why={!canAct ? PROMISE_OFFLINE_WHY : laterBusy ? PROMISE_WORKING_WHY : undefined}
-                onClick={() => { void moveLater(choice.value); }}>
-                {choice.label}
-              </Button>
-            ))}
-          </div>
-          <form className="flex flex-col gap-3"
-            onSubmit={(event) => { event.preventDefault(); void moveLater("chosen"); }}>
-            <Field label={PROMISE_LATER_CHOICES[2].label} type="date" min={todayKey}
-              value={chosenDay} onChange={(event) => { setChosenDay(event.target.value); setLaterError(null); }} />
-            <Button type="submit" wide waiting={laterBusy}
-              disabled={!canAct || laterBusy || chosenDay.trim() === ""}
-              why={!canAct
-                ? PROMISE_OFFLINE_WHY
-                : laterBusy
-                  ? PROMISE_WORKING_WHY
-                  : chosenDay.trim() === ""
-                    ? PROMISE_DAY_REQUIRED
-                    : undefined}>
-              {PROMISE_MOVE_LABEL}
-            </Button>
-          </form>
-          {laterError !== null && <p role="alert" className="text-sm break-words text-danger">{laterError}</p>}
-        </div>
-      </Sheet>
+      <ActivitySheet open={activityOpen} onClose={() => setActivityOpen(false)}
+        activity={effectiveActivity} fresh={fresh} onOpen={openPath} />
+      <PromiseActionsSheet line={promiseMenu} canAct={canAct} laterBusy={laterBusy}
+        onClose={() => setPromiseMenu(null)} onOpenItem={openItem} onLater={openLater} />
+      <LaterSheet line={laterLine} canAct={canAct} laterBusy={laterBusy}
+        chosenDay={chosenDay} todayKey={todayKey} error={laterError}
+        onClose={() => setLaterLine(null)}
+        onChosenDay={(value) => { setChosenDay(value); setLaterError(null); }}
+        onMove={(choice) => { void moveLater(choice); }} />
     </Page>
   );
 }
