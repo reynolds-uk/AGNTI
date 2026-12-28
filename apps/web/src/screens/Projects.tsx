@@ -319,7 +319,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
       : undefined;
 
   return (
-    <Page title="Projects" wide>
+    <Page title="Projects">
       {staleLineText !== null && (
         <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
       )}
