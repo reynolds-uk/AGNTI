@@ -7,6 +7,18 @@ sidebar:
 
 Here are five things to try after a clean install, using an invented garden project as the example. Do step 1 first so you are signed in; after that you can do the rest in any order.
 
+## Start here on Today
+
+On a record that has no notes, no packs and no passkey yet, **Today** shows a **Start here** group below what needs you. It has up to three rows:
+
+- **Ask your first question** opens **Chat**.
+- **Load the sample pack** opens the page that tells you how to load a pack.
+- **Set up Face ID or Touch ID** opens the passkey set-up sheet.
+
+Each row disappears once that thing is done, and the group disappears when all its rows are done. The brief and what needs you stay above the group when they have lines.
+
+Today reads loaded packs from the server, so **Load the sample pack** appears while no pack is loaded. The server does not yet report whether the record holds notes or whether a passkey is set up, so **Ask your first question** and **Set up Face ID or Touch ID** are **Planned** to appear in the group once it does.
+
 ## 1. Sign in on your phone and add it to the home screen
 
 By default the server listens on the Record machine only and speaks HTTP. To open AGNTI from a phone, put it behind your own HTTPS proxy, set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, and restart the server. If the proxy does not run on the Record machine, also set `AGNTI_HOST` to an address it can reach. AGNTI does not set up HTTPS, a certificate or your Mac's network and firewall settings for you; see [Configuration](/run/configuration/) and the optional settings in [Get started](/start/install/). You can also skip the phone for now and open `http://127.0.0.1:4317` in the browser on the Record machine.
