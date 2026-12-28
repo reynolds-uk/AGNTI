@@ -128,7 +128,7 @@ function rowsByName(db: DatabaseSync): Map<string, string> {
   return new Map(rows.map((row) => [row.name, row.value]));
 }
 
-test("stored values keep line breaks, hashes, equals signs, quotes and a null character as one value", () => {
+test("stored values keep line breaks, hashes, equals signs and quotes as one value, and a null character is refused", () => {
   const t = tmp("odd-values");
   const file = join(t.root, "record.sqlite");
   let store: RecordStore | null = null;
@@ -137,12 +137,16 @@ test("stored values keep line breaks, hashes, equals signs, quotes and a null ch
     { name: "AGNTI_MODEL_MAX_TOKENS", value: "321 # not a comment" },
     { name: "AGNTI_MODEL_TIMEOUT_MS", value: "4500=1" },
     { name: "AGNTI_JOB_TIME_LIMIT_S", value: "900 \"quoted\" 'single' `back`" },
-    { name: "AGNTI_NOTICE_QUIET_HOURS", value: "none\0trailing" },
+    { name: "AGNTI_NOTICE_QUIET_HOURS", value: "none trailing" },
   ];
   try {
     store = new RecordStore({ path: file, now: () => NOW });
     const settings = new SettingsStore(store.db, () => NOW);
     for (const item of odd) settings.set(item.name, item.value);
+    // A null character reads back whole on one machine and cut short on another: refused on all.
+    assert.throws(() => settings.set("AGNTI_NOTICE_QUIET_HOURS", "none\0trailing"), /null character/);
+    assert.throws(() => settings.set("AGNTI_NOTICE\0", "none"), /null character/);
+    assert.equal(settings.get("AGNTI_NOTICE_QUIET_HOURS"), "none trailing");
 
     assert.equal(settings.all().size, odd.length);
     assert.equal(settings.all().get("AGNTI_HOST"), undefined);

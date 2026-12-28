@@ -84,6 +84,11 @@ export class SettingsStore {
   }
 
   set(name: string, value: string): void {
+    // T90-05: a null character is kept by some builds of the database and cut by others, so a
+    // value holding one would read back differently from machine to machine. It is refused.
+    if (name.includes("\0") || value.includes("\0")) {
+      throw new Error("a setting cannot hold a null character");
+    }
     this.db.prepare(`
       INSERT INTO settings (name, value, changed_at) VALUES (?, ?, ?)
       ON CONFLICT(name) DO UPDATE SET value = excluded.value, changed_at = excluded.changed_at
