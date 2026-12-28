@@ -22,7 +22,11 @@ class PackRefusal extends Error {
 }
 
 function tidy(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  return text.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim();
+}
+
+function ownValue(map: Record<string, string>, key: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
 
 function requireOutsideRepository(dir: string, which: string): void {
@@ -40,7 +44,7 @@ function requireOutsideRepository(dir: string, which: string): void {
 function explainPackProblem(rawInput: string): string {
   const raw = tidy(rawInput);
 
-  const fileMatch = /^file (\d+): (.*)$/.exec(raw);
+  const fileMatch = /^file (\d+):? (.*)$/.exec(raw);
   if (fileMatch) {
     const where = `file ${fileMatch[1]}`;
     const rest = fileMatch[2];
@@ -68,7 +72,7 @@ function explainPackProblem(rawInput: string): string {
       "kind must be note, decision, fact or commitment":
         "change the kind in pack.json to note, decision, fact or commitment",
     };
-    const fix = entryFixes[rest];
+    const fix = ownValue(entryFixes, rest);
     if (fix) return `${where}: ${rest}; ${fix}`;
     return `${where}: ${rest}; check this file entry in pack.json and run again`;
   }
@@ -106,7 +110,7 @@ function explainPackProblem(rawInput: string): string {
     "the pack folder cannot be read": "check the pack folder exists and can be read",
     "the pack is over 20 MB in all": "split it into smaller packs of 20 MB or less",
   };
-  const topFix = topFixes[raw];
+  const topFix = ownValue(topFixes, raw);
   if (topFix) return `${raw}; ${topFix}`;
 
   const topUnknown = /^unknown key "(.*)"$/.exec(raw);
@@ -142,9 +146,20 @@ function explainPackProblem(rawInput: string): string {
   return `${raw}; check the pack folder and run again`;
 }
 
+function errorCode(error: unknown): string | undefined {
+  if (error === null || typeof error !== "object" || !("code" in error)) return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" ? code : undefined;
+}
+
 function problemText(error: unknown): string {
   if (error instanceof PackRefusal) return tidy(error.message);
-  if (error instanceof Error) return explainPackProblem(error.message);
+  if (error instanceof Error) {
+    if (errorCode(error) !== undefined) {
+      return "pack file cannot be read; check the file is readable and inside the pack folder";
+    }
+    return explainPackProblem(error.message);
+  }
   return explainPackProblem(String(error));
 }
 
@@ -183,9 +198,12 @@ function header(name: string, files: number, items: number): string {
 }
 
 export function runPackCheckCli(packFolder: string): PackCheckResult {
-  const packDir = resolve(packFolder);
-
+  let packDir: string;
   try {
+    if (typeof packFolder !== "string") {
+      throw new PackRefusal("the pack folder path must be text; check the pack folder and run again");
+    }
+    packDir = resolve(packFolder);
     requireOutsideRepository(packDir, "pack folder");
   } catch (error) {
     return {
@@ -243,6 +261,12 @@ export function runPackCheckCli(packFolder: string): PackCheckResult {
 
 export function runPackCli(packFolder: string, dataFolder: string): string {
   try {
+    if (typeof packFolder !== "string") {
+      throw new PackRefusal("the pack folder path must be text; check the pack folder and run again");
+    }
+    if (typeof dataFolder !== "string") {
+      throw new PackRefusal("the data folder path must be text; check the data folder and run again");
+    }
     const packDir = resolve(packFolder);
     const dataDir = resolve(dataFolder);
 
@@ -252,13 +276,28 @@ export function runPackCli(packFolder: string, dataFolder: string): string {
     readManifest(packDir);
     const pack = readPack(packDir);
 
-    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-    const store = new RecordStore({ path: join(dataDir, "record.sqlite") });
+    try {
+      mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    } catch {
+      throw new PackRefusal("the data folder cannot be created; check the data folder path and run again");
+    }
+    let store: RecordStore;
+    try {
+      store = new RecordStore({ path: join(dataDir, "record.sqlite") });
+    } catch {
+      throw new PackRefusal(
+        "the record cannot be opened in the data folder; check the data folder can be written and run again",
+      );
+    }
     try {
       const counts = importPack(store, pack);
-      return `pack ${pack.name}: ${counts.files} files, ${counts.items} items, ${counts.skipped} unchanged`;
+      return `pack ${tidy(pack.name) || "unknown"}: ${counts.files} files, ${counts.items} items, ${counts.skipped} unchanged`;
     } finally {
-      store.close();
+      try {
+        store.close();
+      } catch {
+        // Keep the plain result or error the run already produced.
+      }
     }
   } catch (error) {
     throw new Error(`refused: ${problemText(error)}`);
@@ -271,34 +310,82 @@ export function runPackExportCli(
   dataFolder: string,
   includeConfidential: boolean,
 ): string {
+  if (typeof project !== "string") throw new Error("project name must be text");
+  if (typeof outFolder !== "string") throw new Error("the out folder must be text");
+  if (typeof dataFolder !== "string") throw new Error("the data folder must be text");
+  if (typeof includeConfidential !== "boolean") {
+    throw new Error("includeConfidential must be true or false");
+  }
+
   const outDir = resolve(outFolder);
   const dataDir = resolve(dataFolder);
 
-  assertOutsideRepository(outDir);
-  assertOutsideRepository(dataDir);
+  requireOutsideRepository(outDir, "out folder");
+  requireOutsideRepository(dataDir, "data folder");
 
-  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const store = new RecordStore({ path: join(dataDir, "record.sqlite") });
+  try {
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  } catch {
+    throw new Error("the data folder cannot be created; check the data folder path and run again");
+  }
+  let store: RecordStore;
+  try {
+    store = new RecordStore({ path: join(dataDir, "record.sqlite") });
+  } catch {
+    throw new Error(
+      "the record cannot be opened in the data folder; check the data folder can be written and run again",
+    );
+  }
   try {
     const counts = exportPack(store, project, outDir, { includeConfidential });
-    return `project ${project}: ${counts.files} files, ${counts.items} items written`;
+    return `project ${tidy(project)}: ${counts.files} files, ${counts.items} items written`;
+  } catch (error) {
+    if (error instanceof Error && errorCode(error) !== undefined) {
+      throw new Error("the export folder cannot be written; check the folder and run again");
+    }
+    throw error;
   } finally {
-    store.close();
+    try {
+      store.close();
+    } catch {
+      // Keep the plain result or error the run already produced.
+    }
   }
 }
 
+const USAGE_LOAD = "usage: node apps/server/src/packs/cli.ts <pack folder> <data folder>";
+const USAGE_CHECK = "usage: node apps/server/src/packs/cli.ts check <pack folder>";
+const USAGE_EXPORT =
+  "usage: node apps/server/src/packs/cli.ts export <project> <out folder> <data folder> [--confidential]";
+const USAGE_HELP = [USAGE_LOAD, USAGE_CHECK, USAGE_EXPORT].join("\n");
+
+function mainError(error: unknown): string {
+  if (error instanceof Error) {
+    if (errorCode(error) !== undefined) {
+      return "the command could not finish; check the folders and run again";
+    }
+    return tidy(error.message) || "error";
+  }
+  return "error";
+}
+
 function main(args: string[]): number {
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(USAGE_HELP);
+    return 0;
+  }
+
   if (args[0] === "check") {
     if (args.length !== 2) {
-      console.error("usage: node apps/server/src/packs/cli.ts check <pack folder>");
-      return 1;
+      console.error(USAGE_CHECK);
+      return 2;
     }
     try {
       const result = runPackCheckCli(args[1]);
       for (const line of result.lines) console.log(line);
       return result.ready ? 0 : 1;
     } catch (error) {
-      console.error((error as Error).message ?? "error");
+      console.error(mainError(error));
       return 1;
     }
   }
@@ -306,29 +393,27 @@ function main(args: string[]): number {
   if (args[0] === "export") {
     const confidential = args[4] === "--confidential";
     if (args.length !== (confidential ? 5 : 4) || (args.length === 5 && !confidential)) {
-      console.error(
-        "usage: node apps/server/src/packs/cli.ts export <project> <out folder> <data folder> [--confidential]",
-      );
-      return 1;
+      console.error(USAGE_EXPORT);
+      return 2;
     }
     try {
       console.log(runPackExportCli(args[1], args[2], args[3], confidential));
       return 0;
     } catch (error) {
-      console.error((error as Error).message ?? "error");
+      console.error(mainError(error));
       return 1;
     }
   }
 
   if (args.length !== 2) {
-    console.error("usage: node apps/server/src/packs/cli.ts <pack folder> <data folder>");
-    return 1;
+    console.error(USAGE_LOAD);
+    return 2;
   }
   try {
     console.log(runPackCli(args[0], args[1]));
     return 0;
   } catch (error) {
-    console.error((error as Error).message ?? "error");
+    console.error(mainError(error));
     return 1;
   }
 }
