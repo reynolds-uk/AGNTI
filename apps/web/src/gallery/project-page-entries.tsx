@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { ProjectPage } from "../project-page.tsx";
 import { states } from "./project-page-data.ts";
 
+const GALLERY_NOW = new Date("2026-12-20T09:05:00.000Z");
+
 type ProjectPageState = (typeof states)[number];
 
 function projectIdOf(state: ProjectPageState): number {
@@ -35,7 +37,7 @@ export const entries = states.map((state) => ({
         onBack={() => {}}
         onAsk={() => {}}
         onNewJob={() => {}}
-        now={new Date()}
+        now={GALLERY_NOW}
       />
       <SyncOnline online={isOnline(state)} />
     </>

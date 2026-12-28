@@ -1,4 +1,4 @@
-// One project's own page in every state, with made-up data relative to today.
+// One project's own page in every state, with made-up data dated near the 20th of December 2026.
 interface GalleryReply {
   status: number;
   body: unknown;
@@ -70,21 +70,18 @@ interface ProjectPageReply {
   lastChanged: string;
 }
 
-const LOADED_AT = new Date();
-const NOW_MS = LOADED_AT.getTime();
+const NOW = new Date("2026-12-20T09:00:00.000Z");
+const NOW_MS = NOW.getTime();
 
 function hoursAgo(hours: number): string {
   return new Date(NOW_MS - hours * 60 * 60_000).toISOString();
 }
 
-function dateDaysFromToday(days: number): string {
-  const date = new Date(
-    LOADED_AT.getFullYear(),
-    LOADED_AT.getMonth(),
-    LOADED_AT.getDate() + days,
-  );
+/** A local calendar day around the 20th of December 2026, as YYYY-MM-DD. */
+function dayOffset(days: number): string {
+  const date = new Date(Date.UTC(2026, 11, 20 + days));
   const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
 function item(
@@ -105,6 +102,19 @@ const EMPTY_PROJECT: ProjectSummary = {
   total: 0,
   lastChanged: hoursAgo(3),
 };
+
+const ONE_PROJECT: ProjectSummary = {
+  id: 1,
+  name: "Porch step",
+  life: "work",
+  counts: { fact: 0, decision: 1, commitment: 0, note: 0 },
+  total: 1,
+  lastChanged: hoursAgo(5),
+};
+
+const ONE_ITEMS: ProjectItem[] = [
+  item(1, "decision", "Use a single stone slab for the porch step.", hoursAgo(4), "Site visit notes"),
+];
 
 const KITCHEN: ProjectSummary = {
   id: 1,
@@ -127,12 +137,12 @@ const KITCHEN_ITEMS: ProjectItem[] = [
 ];
 
 const KITCHEN_DUE: ProjectDue[] = [
-  { id: 2, text: "Clear the old units out of the kitchen.", due: dateDaysFromToday(-3) },
-  { id: 1, text: "Measure the window for the blind.", due: dateDaysFromToday(-1) },
-  { id: 7, text: "Pay the deposit to the joiner today.", due: dateDaysFromToday(0) },
-  { id: 8, text: "Send the revised plan to the customer by Friday.", due: dateDaysFromToday(2) },
-  { id: 5, text: "Order the worktop by Friday.", due: dateDaysFromToday(4) },
-  { id: 3, text: "Book the electrician for the first week in March.", due: dateDaysFromToday(9) },
+  { id: 2, text: "Clear the old units out of the kitchen.", due: dayOffset(-3) },
+  { id: 1, text: "Measure the window for the blind.", due: dayOffset(-1) },
+  { id: 7, text: "Pay the deposit to the joiner today.", due: dayOffset(0) },
+  { id: 8, text: "Send the revised plan to the customer by Friday.", due: dayOffset(2) },
+  { id: 5, text: "Order the worktop by Friday.", due: dayOffset(4) },
+  { id: 3, text: "Book the electrician for the first week in March.", due: dayOffset(6) },
 ];
 
 const KITCHEN_JOBS: { running: JobRow[]; waiting: JobRow[] } = {
@@ -184,6 +194,100 @@ const KITCHEN_JOBS: { running: JobRow[]; waiting: JobRow[] } = {
   ],
 };
 
+const WAITING_PROJECT: ProjectSummary = {
+  id: 1,
+  name: "Garden gate",
+  life: "work",
+  counts: { fact: 0, decision: 0, commitment: 1, note: 1 },
+  total: 2,
+  lastChanged: hoursAgo(1),
+};
+
+const WAITING_ITEMS: ProjectItem[] = [
+  item(2, "commitment", "Pay the joiner for the gate posts on Friday.", hoursAgo(1), "Order confirmation"),
+  item(1, "note", "The hinges arrived on Tuesday.", hoursAgo(6), "Supplier note"),
+];
+
+const WAITING_JOB: JobRow = {
+  id: "job-gate-order",
+  title: "Draft the order for the gate timber",
+  lane: "build",
+  status: "needs-you",
+  spentPence: 0,
+  budgetPence: 120,
+  model: null,
+  lastStep: "Waiting for your yes to spend",
+  verdict: null,
+  createdAt: hoursAgo(2),
+  startedAt: null,
+  endedAt: null,
+};
+
+const LONG_PROJECT: ProjectSummary = {
+  id: 1,
+  name: "Repaint the front room, hall, stairs and landing before the family visit at Easter",
+  life: "work",
+  counts: { fact: 1, decision: 1, commitment: 1, note: 0 },
+  total: 3,
+  lastChanged: hoursAgo(4),
+};
+
+const LONG_ITEMS: ProjectItem[] = [
+  item(
+    3,
+    "commitment",
+    "Order the paint for the hallway, stairs and landing before the joiner arrives on Monday morning.",
+    hoursAgo(4),
+    "Customer message",
+  ),
+  item(
+    2,
+    "decision",
+    "Use the washable paint for the hall walls and the stairs because everyone walks through there every day.",
+    hoursAgo(7),
+    "Customer message",
+  ),
+  item(
+    1,
+    "fact",
+    "The landing wall needs a coat of primer before the fresh paint goes on.",
+    hoursAgo(10),
+    "Site visit notes",
+  ),
+];
+
+const LONG_DUE: ProjectDue[] = [
+  {
+    id: 4,
+    text: "Order the paint for the hallway, stairs and landing before Monday morning.",
+    due: dayOffset(2),
+  },
+];
+
+const LONG_JOB: JobRow = {
+  id: "job-long-paint",
+  title: "Check which paint matches the hallway walls, the stairs and the landing before Monday",
+  lane: "research",
+  status: "running",
+  spentPence: 120,
+  budgetPence: 400,
+  model: "local-model",
+  lastStep: "Comparing the paint samples",
+  verdict: null,
+  createdAt: hoursAgo(3),
+  startedAt: hoursAgo(2),
+  endedAt: null,
+};
+
+const LARGE_PROJECT: ProjectSummary = {
+  id: 1,
+  name: "Whole house inventory",
+  life: "work",
+  counts: { fact: 500000, decision: 400000, commitment: 300000, note: 300000 },
+  total: 1500000,
+  lastChanged: hoursAgo(6),
+};
+
 function pageReply(page: ProjectPageReply): Reply {
   return { status: 200, body: page };
 }
@@ -198,6 +302,16 @@ function emptyPage(): ProjectPageReply {
   };
 }
 
+function onePage(): ProjectPageReply {
+  return {
+    project: ONE_PROJECT,
+    due: [],
+    recent: ONE_ITEMS,
+    jobs: { running: [], waiting: [] },
+    lastChanged: ONE_PROJECT.lastChanged,
+  };
+}
+
 function busyPage(): ProjectPageReply {
   return {
     project: KITCHEN,
@@ -205,6 +319,36 @@ function busyPage(): ProjectPageReply {
     recent: KITCHEN_ITEMS.slice(0, 5),
     jobs: KITCHEN_JOBS,
     lastChanged: KITCHEN.lastChanged,
+  };
+}
+
+function waitingPage(): ProjectPageReply {
+  return {
+    project: WAITING_PROJECT,
+    due: [],
+    recent: WAITING_ITEMS,
+    jobs: { running: [], waiting: [WAITING_JOB] },
+    lastChanged: WAITING_PROJECT.lastChanged,
+  };
+}
+
+function longPage(): ProjectPageReply {
+  return {
+    project: LONG_PROJECT,
+    due: LONG_DUE,
+    recent: LONG_ITEMS,
+    jobs: { running: [LONG_JOB], waiting: [] },
+    lastChanged: LONG_PROJECT.lastChanged,
+  };
+}
+
+function largePage(): ProjectPageReply {
+  return {
+    project: LARGE_PROJECT,
+    due: [],
+    recent: [],
+    jobs: { running: [], waiting: [] },
+    lastChanged: LARGE_PROJECT.lastChanged,
   };
 }
 
@@ -227,6 +371,14 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Project",
+    state: "One item",
+    note: "A project with one decision and nothing else yet.",
+    replies: {
+      "GET /api/projects/1": pageReply(onePage()),
+    },
+  },
+  {
+    surface: "Project",
     state: "Busy",
     lead: true,
     note: "A project with promises due, recent items and jobs both running and waiting.",
@@ -236,6 +388,38 @@ export const states: GalleryState[] = [
         status: 200,
         body: { project: KITCHEN, items: KITCHEN_ITEMS },
       },
+    },
+  },
+  {
+    surface: "Project",
+    state: "Waiting for your yes",
+    note: "A project with one job waiting for your yes to spend and nothing running.",
+    replies: {
+      "GET /api/projects/1": pageReply(waitingPage()),
+    },
+  },
+  {
+    surface: "Project",
+    state: "Long titles",
+    note: "A project with a long name and long due, recent and job titles that wrap.",
+    replies: {
+      "GET /api/projects/1": pageReply(longPage()),
+    },
+  },
+  {
+    surface: "Project",
+    state: "Large counts",
+    note: "A project with very large counts of every kind beside its words.",
+    replies: {
+      "GET /api/projects/1": pageReply(largePage()),
+    },
+  },
+  {
+    surface: "Project",
+    state: "Broken reply",
+    note: "The project reply could not be read, so the page shows its plain error and Try again.",
+    replies: {
+      "GET /api/projects/1": { status: 200, body: { project: {} } },
     },
   },
   {
