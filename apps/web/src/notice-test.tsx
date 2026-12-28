@@ -1,4 +1,4 @@
-// T47-07: the quiet "Send a test notice" button and its one plain result line.
+// T47-07: the "Send a test notice" button and its one plain line: what happened, or why it is switched off.
 import { useState } from "react";
 import { signedOut } from "./signed-out.ts";
 import { Button, useOnline } from "./ui.tsx";
@@ -40,15 +40,18 @@ async function requestTestNotice(fetchFn: typeof fetch = fetch): Promise<NoticeT
   return reply;
 }
 
-export function NoticeTest() {
+export function NoticeTest({ setUp = null }: {
+  /** Whether phone notices are set up, when the screen knows. Left out, the button can be used. */
+  setUp?: boolean | null;
+} = {}) {
   const online = useOnline();
   const [sending, setSending] = useState(false);
   const [reply, setReply] = useState<NoticeTestReply | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const state = noticeTestSurface({ online, sending, reply, error });
+  const state = noticeTestSurface({ online, sending, reply, error, setUp });
 
   const send = async () => {
-    if (sending || !online) return;
+    if (sending || !online || setUp === false) return;
     setSending(true);
     setError(null);
     try {
@@ -66,7 +69,7 @@ export function NoticeTest() {
     <div className="mt-2 flex min-w-0 flex-col gap-2">
       <div>
         <Button
-          look="quiet"
+          look="secondary"
           waiting={state.waiting}
           disabled={state.disabled}
           why={state.why ?? undefined}

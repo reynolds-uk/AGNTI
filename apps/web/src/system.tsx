@@ -99,7 +99,7 @@ function StatusRows({ view, changedKeys }: {
               {row.detail !== undefined && (
                 <span className="block break-words text-sm text-text-tertiary">{row.detail}</span>
               )}
-              {row.key === "notices" && <NoticeTest />}
+              {row.key === "notices" && <NoticeTest setUp={row.tone !== "off"} />}
               {changed.has(row.key) && (
                 <span className="block text-sm text-text-tertiary">Changed since the last check</span>
               )}
