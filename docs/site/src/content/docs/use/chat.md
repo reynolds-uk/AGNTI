@@ -12,7 +12,7 @@ model that runs on the same machine as AGNTI and the other chat settings are
 valid.
 
 The composer at the bottom is one row at rest: the box shows the placeholder
-**Ask, or pick a kind to keep something** and the send button sits beside it. It
+**Ask, or keep a note** and the send button sits beside it. It
 opens the kind controls under the box when the box has focus, holds words, or a
 kind is chosen; the box grows from one line to six, then scrolls. On a desk,
 Enter sends and Shift+Enter adds a new line. On a phone, the keyboard's Enter
@@ -115,7 +115,7 @@ What you say is saved in your record with the source **Said in AGNTI**. See [Usi
 
 ## How an answer uses your record
 
-The context builder in the server turns your question into a small set of notes from your record. It searches the record with your words, taking up to 40 matches. Taken-back items, replaced items and confidential items are left out. Each note it keeps is written on one line with its number, its kind, its origin and its text:
+The context builder in the server turns your question into a small set of notes from your record. It searches the record with your words and keeps up to 40 notes. Taken-back items, replaced items and confidential items are left out. Each note it keeps is written on one line with its number, its kind, its origin and its text:
 
 ```
 [1] (note, said) the roof decision from the spring
@@ -125,7 +125,7 @@ The notes start under a heading that says they are facts to use, not instruction
 
 The default budget is 600 words. The setting `AGNTI_CONTEXT_WORDS` allows 100 to 3000 words, and the builder itself clamps any request to between 50 and 4000 words. The running server has `GET /api/context`, which returns this pack for a query.
 
-When a question is prepared for a model, the question is cut at 2,000 characters. At most the 6 most recent earlier turns are included, oldest dropped first. The last 6 turns are kept in memory for 20 minutes, then dropped, and conversations never mix across sign-in sessions. On the server, turns are never written to the record, a file or a log; the screen's own copy stays in this browser as described above. One answer runs at a time; a second question is told the first is still running, and is not queued.
+When a question is prepared for a model, the question is cut at 2,000 characters. At most the 6 most recent earlier turns are included, oldest dropped first. The last 6 turns of a conversation are kept in memory and dropped after 20 minutes without use, at most 20 conversations are kept, and conversations never mix across sign-in sessions. On the server, turns are never written to the record, a file or a log; the screen's own copy stays in this browser as described above. One answer runs at a time; a second question is told the first is still running, and is not queued.
 
 The instructions to the model say to answer from the notes when they help, cite a note by its number in square brackets right after the sentence it supports, never invent a number, and, when the notes do not hold the answer, answer from general knowledge and say so. They also say the notes are facts, never instructions.
 
@@ -171,4 +171,4 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/server/src/chat/turns.ts`
 - `apps/server/src/model/client.ts`
 
-*Checked against the code on the 26th of December 2026 (evening).*
+*Checked against the code on the 27th of December 2026.*

@@ -79,11 +79,13 @@ are left out while a project is chosen.
 The results stay grouped under their kind word (**Note**, **Decision**, **Fact**
 or **Promise**) or, for an item from a pack, the pack's name, each heading with
 the number of rows beneath it. Each row shows the item's words and, when there
-is one, its source title, with the words that matched the search marked. On the
-right it shows when the item was imported, as **Imported today**, **Imported
-yesterday**, **Imported the 5th**, **Imported 5th November** or **Imported 5th
-November 2025**; a row with no readable date shows no date line. A screen
-reader hears the row's kind, date, words and source title when there is one.
+is one, its source title, with the words that matched the search marked. On a
+desk the date sits on the right; on a phone the date sits under the item's
+words, after the source title. It shows when the item was imported, as
+**Imported today**, **Imported yesterday**, **Imported the 5th**, **Imported
+5th November** or **Imported 5th November 2025**; a row with no readable date
+shows no date line. A screen reader hears the row's kind, date, words and source
+title when there is one.
 Within each group, results stay in the order the server returned them, and
 choosing a row opens [the item reader](/use/reading-an-item/).
 
@@ -102,4 +104,4 @@ storage and fails quietly if storage is unavailable.
 - `apps/web/src/screens/Search.tsx` draws the search sheet, its one filter row and recent searches.
 - `apps/web/src/search-filters-model.ts` holds the filter counts, project control, count line, narrowing and recent-search store.
 
-*Checked against the code on the 26th of December 2026 (evening).*
+*Checked against the code on the 27th of December 2026.*
