@@ -35,6 +35,14 @@ The server has **no dependencies**: Node and its built-in SQLite. The web app (`
 | `@types/react` | 19.3.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | React types | `apps/web`, check only |
 | `@types/react-dom` | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | React DOM types | `apps/web`, check only |
 
+## Model servers
+
+Chat talks to a model server that you install and run yourself. AGNTI does not include, install or start one, so it is not in the list above. This table names only what Chat has been run against.
+
+| Name | Source | What was run |
+|---|---|---|
+| Ollama | https://ollama.com | Chat on the author's own machine, at the default address `http://127.0.0.1:11434`, with the model `qwen3.5:4b-q4_K_M` |
+
 ## What each column means
 
 | Column | Meaning |
