@@ -16,7 +16,8 @@ Both sides follow one plain-file contract, written down on [The factory contract
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
 | `AGNTI_FACTORY_FILE` | absolute file path | empty (off) | No | Absolute path of the factory status file, read on each request. |
-| `AGNTI_FACTORY_INBOX` | absolute folder path | empty (queuing off) | No | Folder where tasks queued for the factory wait to be collected. |
+| `AGNTI_FACTORY_INBOX` | absolute folder path | empty (queuing off) | No | Folder where tasks queued for the factory wait to be collected. The marks put on waiting changes are kept here in `review-marks.json`. |
+| `AGNTI_FACTORY_CHANGES` | absolute folder path | empty (reviewing off) | No | Folder of changes waiting to be applied, one `<task>.diff` each, read so a person can review and mark them. |
 
 The full list of server settings is on [Configuration](/run/configuration/).
 
@@ -155,6 +156,25 @@ The ledger has a header line, then one `time|task|model|result|model seconds|tok
 
 The output is written through a temporary file in the same folder and renamed into place, so a reader never sees half a file. If a required option is missing, `--loop` is not `running`, `paused` or `stopped`, the ledger, tasks folder, usage file, chain file or patches folder cannot be read, or the output cannot be written, it prints a plain message on stderr, exits 1 and writes nothing.
 
+## Marks on waiting changes
+
+A person can mark one waiting change `looks-right`, `set-aside` or `needs-a-reader`, with a note of at most 500 characters. The server keeps the marks in `review-marks.json` inside the folder named by `AGNTI_FACTORY_INBOX`, and never writes them anywhere else. The file is a real regular file (not a link) of at most 512 KB:
+
+```json
+{
+  "version": 1,
+  "marks": {
+    "T22-07": { "mark": "looks-right", "note": "", "at": "2026-12-27T09:30:00.000Z" }
+  }
+}
+```
+
+`mark` is one of the three names or `null` when only a note is kept; `note` is text of at most 500 characters, trimmed, with line ends made plain and no other control characters; `at` is the server's own time when the mark was last kept. Names are waiting task names, sorted, at most 1,000 marks; when full, the oldest mark is dropped. A `null` mark with an empty note clears the entry. The server writes the whole file under a temporary name and renames it into place. A mark is advice only: nothing applies, holds or deletes a change because of it.
+
+Reading a waiting change and its marks needs `AGNTI_FACTORY_CHANGES`; keeping a mark also needs `AGNTI_FACTORY_INBOX`. Without `AGNTI_FACTORY_CHANGES` the routes answer 409 `Reviewing changes is not set up.` Without a usable `AGNTI_FACTORY_INBOX` folder, `PUT /api/factory/changes/<task>/mark` answers 409 `Keeping marks is not set up.`, while a waiting change still reads with a `null` mark and an empty note. When `review-marks.json` cannot be read (a link, not a plain file, over 512 KB or not the shape above), the put answers 409 `The marks file cannot be read. Nothing was changed.` and leaves the file alone, and the marks list answers `kept: false`. A mark can be put only on a change that is waiting, and a bad mark or note answers 400 with a plain reason.
+
+At a desk, `node tools/factory-marks.mjs --dir <folder>` lists the waiting changes in `changes/order.txt` order with their marks and notes, grouped under **Looks right**, **Not marked** and **Set aside or needs a reader**, and counts marks for changes no longer waiting. `node tools/factory-conformance.mjs --dir <folder>` checks the shared folder, including the marks file when it is present: its shape, that it is a plain file of at most 512 KB, and any mark whose change is no longer in the changes folder.
+
 ## Queuing a task for the factory
 
 The Record machine can also write one task file into the factory inbox folder named by `AGNTI_FACTORY_INBOX`. The factory and the Record exchange plain files only: the server reads the status file and writes task files into this folder; it never runs factory code. When `AGNTI_FACTORY_INBOX` is unset or empty, queuing is off and every task route below answers 409 with `The factory inbox is not set up.` The folder must exist, be a real folder rather than a link, and be owned by the server's user; otherwise the same refusal is answered and the reason is written to the server's log. The setting lives in the service's environment file and is not editable in the app.
@@ -207,4 +227,4 @@ When 20 `TA-` files are already waiting in the inbox (held files do not count), 
 
 The app screen that shows this status is [Factory](/use/factory/).
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
