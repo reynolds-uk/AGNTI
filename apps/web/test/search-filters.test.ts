@@ -12,6 +12,7 @@ import {
   filterRow,
   kindChips,
   narrowedWords,
+  narrowingWords,
   projectChips,
   projectControl,
   projectIdsIn,
@@ -137,8 +138,64 @@ test("the count line says 1 result, 5 results and 5 of 20 results", () => {
   const many = Array.from({ length: 20 }, (_, index) =>
     hit({ id: index + 1, kind: index < 5 ? "decision" : "note", projectId: 5 }));
   assert.equal(filterRow(many, projects, NO_FILTERS).count, "20 results");
-  assert.equal(filterRow(many, projects, { kinds: ["decision"], projects: [] }).count, "5 of 20 results");
-  assert.equal(filterRow(many, projects, { kinds: [], projects: [9] }).count, "0 of 20 results");
+  assert.equal(
+    filterRow(many, projects, { kinds: ["decision"], projects: [] }).count,
+    "5 of 20 results in decisions",
+  );
+  assert.equal(
+    filterRow(many, projects, { kinds: [], projects: [9] }).count,
+    "0 of 20 results in project 9",
+  );
+  assert.equal(filterRow(many, projects, { kinds: ["decision"], projects: [5] }).count, "5 of 20 results in Roof repair, decisions");
+});
+
+test("the count line names the project and the kind, project first, and nothing when unfiltered", () => {
+  const projects = [
+    { id: 5, name: "Roof repair" },
+    { id: 7, name: "Kitchen refit" },
+  ];
+  assert.equal(filterRow(SAMPLE, projects, NO_FILTERS).count, "5 results");
+  assert.equal(
+    filterRow(SAMPLE, projects, { kinds: [], projects: [7] }).count,
+    "3 of 5 results in Kitchen refit",
+  );
+  assert.equal(
+    filterRow(SAMPLE, projects, { kinds: ["decision"], projects: [] }).count,
+    "2 of 5 results in decisions",
+  );
+  assert.equal(
+    filterRow(SAMPLE, projects, { kinds: ["decision"], projects: [7] }).count,
+    "1 of 5 results in Kitchen refit, decisions",
+  );
+  assert.equal(narrowingWords(NO_FILTERS, projects), "");
+  assert.equal(narrowingWords({ kinds: ["decision"], projects: [7] }, projects), "Kitchen refit, decisions");
+  assert.equal(narrowingWords({ kinds: ["decision"], projects: [7] }), "project 7, decisions");
+});
+
+test("the filter row puts a chosen project and chosen kinds first, keeping today's order when nothing is chosen", () => {
+  const projects = [
+    { id: 5, name: "Roof repair" },
+    { id: 7, name: "Kitchen refit" },
+  ];
+  const none = filterRow(SAMPLE, projects, NO_FILTERS);
+  assert.deepEqual(none.kinds.map((chip) => chip.kind), ["note", "decision", "commitment", "fact"]);
+  assert.equal(none.project.selected, false);
+
+  const project = filterRow(SAMPLE, projects, { kinds: [], projects: [7] });
+  assert.deepEqual(project.kinds.map((chip) => chip.kind), ["note", "decision", "commitment", "fact"]);
+  assert.equal(project.project.selected, true);
+  assert.equal(project.project.label, "Kitchen refit");
+
+  const kind = filterRow(SAMPLE, projects, { kinds: ["decision"], projects: [] });
+  assert.deepEqual(kind.kinds.map((chip) => chip.kind), ["decision", "note", "commitment", "fact"]);
+  assert.equal(kind.project.selected, false);
+
+  const both = filterRow(SAMPLE, projects, { kinds: ["fact", "decision"], projects: [7] });
+  assert.deepEqual(both.kinds.map((chip) => chip.kind), ["decision", "fact", "note", "commitment"]);
+  assert.equal(both.project.selected, true);
+
+  const again = filterRow([...SAMPLE].reverse(), projects, { kinds: ["fact", "decision"], projects: [7] });
+  assert.deepEqual(again.kinds.map((chip) => chip.kind), both.kinds.map((chip) => chip.kind));
 });
 
 test("a chosen project shows its name and stays shown with no results until cleared", () => {
@@ -157,7 +214,7 @@ test("a chosen project shows its name and stays shown with no results until clea
   assert.equal(none.project.selected, true);
   assert.equal(none.project.label, "Kitchen refit");
   assert.equal(none.project.visible, true);
-  assert.equal(none.count, "0 of 2 results");
+  assert.equal(none.count, "0 of 2 results in Kitchen refit");
 
   const unknown = filterRow(inRoofOnly, [], { kinds: [], projects: [9] });
   assert.equal(unknown.project.label, "Project 9");

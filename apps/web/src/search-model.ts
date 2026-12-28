@@ -24,12 +24,13 @@ export function kindWords(kind: Kind): string {
   return Object.hasOwn(KIND_WORDS, kind) ? KIND_WORDS[kind] : "Note";
 }
 
-/** "1 result", "3 results", and "5 of 20 results" when narrowed. */
-export function foundWords(count: number, total: number = count): string {
+/** "1 result", "3 results", and "5 of 20 results" when narrowed, with what narrows it when given. */
+export function foundWords(count: number, total: number = count, narrowing = ""): string {
   const n = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
   const all = Number.isFinite(total) ? Math.max(n, Math.max(0, Math.floor(total))) : n;
-  if (n === all) return countWords(all, "result", "results");
-  return `${n} of ${all} results`;
+  const base = n === all ? countWords(all, "result", "results") : `${n} of ${all} results`;
+  const where = typeof narrowing === "string" ? narrowing.trim() : "";
+  return where === "" ? base : `${base} in ${where}`;
 }
 
 export interface TextPart {

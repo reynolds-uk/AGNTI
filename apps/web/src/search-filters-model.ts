@@ -121,7 +121,7 @@ export interface FilterRowView {
   count: string;
 }
 
-/** The one row of search filters: kind chips, one project control and the count line. */
+/** The one row of search filters: chosen kind chips first, then the others, one project control and the count line. */
 export function projectControl(
   hits: readonly Hit[],
   projects: readonly Pick<Project, "id" | "name">[] = [],
@@ -147,16 +147,35 @@ export function projectControl(
   };
 }
 
+/** Plain words for what narrows a search, project first then kinds, such as "Kitchen refit, decisions". */
+export function narrowingWords(
+  selection: SearchFilterSelection,
+  projects: readonly Pick<Project, "id" | "name">[] = [],
+): string {
+  const kinds = Array.isArray(selection.kinds) ? selection.kinds : [];
+  const chosenProjects = Array.isArray(selection.projects) ? selection.projects : [];
+  const kindWords = KIND_FILTER_LABELS
+    .filter((option) => kinds.includes(option.kind))
+    .map((option) => option.label.toLowerCase());
+  const names = new Map(projects.map((project) => [project.id, project.name]));
+  const projectWords = chosenProjects.map((id) => {
+    const name = names.get(id);
+    return typeof name === "string" && name.trim() !== "" ? name.trim() : `project ${id}`;
+  });
+  return [...projectWords, ...kindWords].join(", ");
+}
+
 export function filterRow(
   hits: readonly Hit[],
   projects: readonly Pick<Project, "id" | "name">[] = [],
   selection: SearchFilterSelection = NO_FILTERS,
 ): FilterRowView {
   const narrowed = applySearchFilters(hits, selection);
+  const chips = kindChips(hits, selection);
   return {
-    kinds: kindChips(hits, selection),
+    kinds: [...chips.filter((chip) => chip.selected), ...chips.filter((chip) => !chip.selected)],
     project: projectControl(hits, projects, selection),
-    count: foundWords(narrowed.length, hits.length),
+    count: foundWords(narrowed.length, hits.length, narrowingWords(selection, projects)),
   };
 }
 

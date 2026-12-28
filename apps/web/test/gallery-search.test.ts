@@ -15,6 +15,7 @@ import type { Hit, Project } from "../src/api.ts";
 import {
   NO_FILTERS,
   applySearchFilters,
+  filterRow,
   kindChips,
   narrowedWords,
   projectChips,
@@ -563,6 +564,12 @@ test("the narrowed state has a chip count for each kind and shows only decisions
   assert.equal(projectList.reduce((total, project) => total + project.count, 0), hits.length);
   const inProject = applySearchFilters(hits, { kinds: [], projects: [projectList[0].id] });
   assert.equal(inProject.length, projectList[0].count);
+
+  const row = filterRow(hits, projects, selectionFor(state.state));
+  assert.equal(row.kinds[0]?.kind, "decision");
+  assert.equal(row.kinds[0]?.selected, true);
+  assert.equal(row.project.selected, false);
+  assert.equal(row.count, `${narrowed.length} of ${hits.length} results in decisions`);
 });
 
 test("the narrowed to a project state filters to its project and keeps the other project chips", async () => {
@@ -592,6 +599,13 @@ test("the narrowed to a project state filters to its project and keeps the other
   if (surface.kind !== "many") throw new Error("expected many");
   assert.equal(surface.results.length, narrowed.length);
   assert.equal(surface.count, `${narrowed.length} of ${hits.length} results`);
+
+  const row = filterRow(hits, projects, selection);
+  assert.equal(row.project.selected, true);
+  assert.equal(row.project.label, "Kitchen refit");
+  assert.deepEqual(row.kinds.map((chip) => chip.kind), ["note", "decision", "commitment", "fact"]);
+  assert.equal(row.kinds.some((chip) => chip.selected), false);
+  assert.equal(row.count, `${narrowed.length} of ${hits.length} results in Kitchen refit`);
 });
 
 test("the recent searches state has five made-up searches and a blank query", () => {

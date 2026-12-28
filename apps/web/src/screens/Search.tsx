@@ -367,6 +367,42 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
     }
   };
 
+  const projectFilter = row.project.visible ? (
+    <div key="project" role="group" aria-label="Filter by project" className="shrink-0">
+      <div className={cx(
+        "inline-flex items-stretch rounded-pill border transition-colors duration-fast ease-out",
+        row.project.selected
+          ? "border-border-strong bg-surface-selected text-text"
+          : "border-border bg-surface text-text-secondary",
+      )}>
+        <button ref={projectTrigger} type="button"
+          aria-haspopup={desk ? "menu" : "dialog"} aria-expanded={projectOpen}
+          onClick={() => setProjectOpen((open) => !open)}
+          className={cx(
+            "inline-flex min-h-tap min-w-tap items-center gap-1 rounded-pill px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2 enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
+            row.project.selected ? "text-text" : "text-text-secondary",
+          )}>
+          <span className="min-w-0 max-w-48 truncate">{row.project.label}</span>
+          <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+        </button>
+        {row.project.selected && (
+          <button type="button" aria-label={row.project.clearLabel} onClick={clearProject}
+            className="inline-flex min-h-tap min-w-tap items-center justify-center rounded-pill px-2 text-text-secondary transition-colors duration-fast ease-out focus-visible:-outline-offset-2 enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected">
+            <X aria-hidden className="size-4" strokeWidth={1.75} />
+          </button>
+        )}
+      </div>
+    </div>
+  ) : null;
+  const filterControls = [
+    ...(projectFilter && row.project.selected ? [projectFilter] : []),
+    ...row.kinds.map((chip) => (
+      <FilterChip key={chip.kind} label={chip.label} count={chip.count} pressed={chip.selected}
+        onSelect={() => setFilters(toggleKindFilter(filters, chip.kind))} />
+    )),
+    ...(projectFilter && !row.project.selected ? [projectFilter] : []),
+  ];
+
   return (
     <>
     <Sheet open={open} title="Find in your record" onClose={onClose}>
@@ -383,37 +419,7 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
         <div ref={projectMenu} className="relative mb-4">
           <div role="group" aria-label="Filter by kind"
             className="search-filter-row -mx-4 flex flex-nowrap items-center gap-2 overflow-x-auto px-4">
-            {row.kinds.map((chip) => (
-              <FilterChip key={chip.kind} label={chip.label} count={chip.count} pressed={chip.selected}
-                onSelect={() => setFilters(toggleKindFilter(filters, chip.kind))} />
-            ))}
-            {row.project.visible && (
-              <div role="group" aria-label="Filter by project" className="shrink-0">
-                <div className={cx(
-                  "inline-flex items-stretch rounded-pill border transition-colors duration-fast ease-out",
-                  row.project.selected
-                    ? "border-border-strong bg-surface-selected text-text"
-                    : "border-border bg-surface text-text-secondary",
-                )}>
-                  <button ref={projectTrigger} type="button"
-                    aria-haspopup={desk ? "menu" : "dialog"} aria-expanded={projectOpen}
-                    onClick={() => setProjectOpen((open) => !open)}
-                    className={cx(
-                      "inline-flex min-h-tap min-w-tap items-center gap-1 rounded-pill px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2 enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
-                      row.project.selected ? "text-text" : "text-text-secondary",
-                    )}>
-                    <span className="min-w-0 max-w-48 truncate">{row.project.label}</span>
-                    <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-                  </button>
-                  {row.project.selected && (
-                    <button type="button" aria-label={row.project.clearLabel} onClick={clearProject}
-                      className="inline-flex min-h-tap min-w-tap items-center justify-center rounded-pill px-2 text-text-secondary transition-colors duration-fast ease-out focus-visible:-outline-offset-2 enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected">
-                      <X aria-hidden className="size-4" strokeWidth={1.75} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
+            {filterControls}
           </div>
           {desk && projectOpen && row.project.visible && (
             <div role="menu" aria-label="Filter by project" onKeyDown={projectMenuKeyDown}
@@ -493,7 +499,7 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
                 </section>
               )}
               {surface.results.length > 0 && (
-                <p className="mb-4 text-md text-text-secondary">{row.count}</p>
+                <p className="mb-4 min-w-0 max-w-full truncate text-md text-text-secondary">{row.count}</p>
               )}
               <div className="flex flex-col gap-6">
                 {surface.groups.map((group, groupIndex) => (

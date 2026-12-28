@@ -176,6 +176,11 @@ test("the found count names results and pluralises", () => {
   assert.equal(foundWords(5, 20), "5 of 20 results");
   assert.equal(foundWords(1, 1), "1 result");
   assert.equal(foundWords(20, 20), "20 results");
+  assert.equal(foundWords(2, 20, "Kitchen refit"), "2 of 20 results in Kitchen refit");
+  assert.equal(foundWords(1, 20, "Kitchen refit, decisions"), "1 of 20 results in Kitchen refit, decisions");
+  assert.equal(foundWords(5, 20, "decisions"), "5 of 20 results in decisions");
+  assert.equal(foundWords(5, 20, ""), "5 of 20 results");
+  assert.equal(foundWords(20, 20, "decisions"), "20 results in decisions");
 });
 
 test("an empty search offers Chat as another way", () => {
