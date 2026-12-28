@@ -40,6 +40,23 @@ const NAMED_COLOURS = new Set((
 ).split(/\s+/));
 
 const COLOUR_UTILITIES = /^(?:bg|text|border(?:-[xytrblse])?|ring(?:-offset)?|fill|stroke|outline|shadow|decoration|accent|caret|divide(?:-[xy])?|placeholder|from|via|to)-/;
+// The colour tokens declared in tokens.css. A colour utility using one of these
+// names is the design system; anything else that fixes a light or dark colour
+// is reported with the token class to use instead.
+const TOKEN_COLOURS = new Set([
+  "canvas", "surface", "surface-raised", "surface-hover", "surface-selected",
+  "border", "border-strong", "border-control",
+  "text", "text-secondary", "text-tertiary", "text-disabled",
+  "action", "action-text", "action-hover", "action-pressed",
+  "accent", "accent-bg", "attention", "attention-bg",
+  "danger", "danger-bg", "danger-text-on", "ok", "ok-bg", "ok-dot",
+  "overlay", "link", "focus",
+]);
+const PALETTE_FAMILIES = new Set([
+  "slate", "gray", "grey", "zinc", "neutral", "stone",
+  "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan",
+  "sky", "blue", "indigo", "violet", "purple", "fuchsia", "pink", "rose",
+]);
 const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
 const ALLOWED_ONCLICK_TAGS = new Set(["button", "a", "input"]);
 const IGNORED_WORDS = new Set(["true", "false", "null", "undefined", "function", "new", "typeof", "void", "return", "const", "let", "var"]);
@@ -217,6 +234,118 @@ function stringSegments(text, base) {
   return out;
 }
 
+function colourArea(utility) {
+  const base = utility.slice(0, -1);
+  if (base === "bg" || base === "from" || base === "via" || base === "to") return "bg";
+  if (base === "text" || base === "placeholder" || base === "caret") return base;
+  if (base.startsWith("border") || base.startsWith("divide")) return "border";
+  if (base === "ring-offset") return "ring-offset";
+  if (base.startsWith("ring")) return "ring";
+  if (base.startsWith("outline")) return "outline";
+  if (base.startsWith("fill")) return "fill";
+  if (base.startsWith("stroke")) return "stroke";
+  if (base.startsWith("decoration")) return "decoration";
+  if (base.startsWith("accent")) return "accent";
+  if (base.startsWith("shadow")) return "shadow";
+  return "text";
+}
+
+function roleForColour(name) {
+  if (/red|rose|pink|maroon|brown|crimson|firebrick|salmon|tomato|sienna|chocolate|peru/.test(name)) return "danger";
+  if (/orange|amber|yellow|gold|khaki|olive|beige|ivory|lemon|moccasin|wheat|corn|blanched|bisque|peach|linen|lace|floral|seashell|antique/.test(name)) return "attention";
+  if (/green|lime|emerald|teal|mint|honeydew|chartreuse/.test(name)) return "ok";
+  if (/aqua|cyan|turquoise|sky|azure|blue|indigo|violet|purple|magenta|fuchsia|orchid|plum|lavender|navy|steel|dodger|cornflower|royal|midnight/.test(name)) return "accent";
+  return "neutral";
+}
+
+function tokenSuffix(utility, colour, shade, hasOpacity) {
+  const area = colourArea(utility);
+  if (colour === "white") {
+    if (area === "bg") return "surface";
+    if (area === "border") return "border";
+    if (area === "ring" || area === "outline" || area === "decoration" || area === "accent") return "accent";
+    if (area === "ring-offset") return "canvas";
+    if (area === "shadow") return "menu";
+    return "text";
+  }
+  if (colour === "black") {
+    if (area === "bg") return hasOpacity ? "overlay" : "canvas";
+    if (area === "border") return "border-strong";
+    if (area === "ring" || area === "outline" || area === "decoration" || area === "accent") return "accent";
+    if (area === "ring-offset") return "canvas";
+    if (area === "shadow") return "menu";
+    return "text";
+  }
+  const role = PALETTE_FAMILIES.has(colour) || NAMED_COLOURS.has(colour) ? roleForColour(colour) : "neutral";
+  if (role === "neutral") {
+    const s = shade ?? 500;
+    if (area === "bg") {
+      if (s <= 50) return "canvas";
+      if (s <= 100) return "surface-hover";
+      if (s <= 200) return "surface-selected";
+      if (s <= 300) return "border";
+      if (s <= 400) return "border-strong";
+      if (s <= 500) return "border-control";
+      return "surface-raised";
+    }
+    if (area === "border") {
+      if (s <= 300) return "border";
+      if (s <= 500) return "border-strong";
+      return "border-control";
+    }
+    if (area === "ring" || area === "outline" || area === "decoration" || area === "accent") return "accent";
+    if (area === "ring-offset") return "canvas";
+    if (area === "shadow") return "menu";
+    if (s <= 100) return "text";
+    if (s <= 400) return "text-tertiary";
+    if (s <= 700) return "text-secondary";
+    return "text";
+  }
+  if (area === "bg") {
+    if (shade !== null && shade <= 200) return role === "accent" ? "accent-bg" : `${role}-bg`;
+    return role;
+  }
+  if (area === "ring-offset") return "canvas";
+  if (area === "shadow") return "menu";
+  return role;
+}
+
+function tokenClassFor(utility, colour, shade = null, hasOpacity = false) {
+  return `${utility}${tokenSuffix(utility, colour, shade, hasOpacity)}`;
+}
+
+function tokenAdvice(utility, colour, shade = null, hasOpacity = false) {
+  const suggested = tokenClassFor(utility, colour, shade, hasOpacity);
+  const area = colourArea(utility);
+  if (colour === "white" && (area === "text" || area === "placeholder" || area === "caret")) {
+    return `${suggested} token instead (use the ${utility}action-text token on an action)`;
+  }
+  if (colour === "black" && area === "bg") {
+    return `${suggested} token instead (use the ${utility}surface token for a surface)`;
+  }
+  return `${suggested} token instead`;
+}
+
+function hexLooksLight(hex) {
+  const raw = hex.replace("#", "");
+  const full = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw.slice(0, 6);
+  if (!/^[0-9a-f]{6}$/i.test(full)) return false;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.5;
+}
+
+function utilityBefore(text, index) {
+  let start = index;
+  while (start > 0 && !/[\s"'`]/.test(text[start - 1])) start--;
+  const prefix = text.slice(start, index);
+  const colon = prefix.lastIndexOf(":");
+  const base = (colon === -1 ? prefix : prefix.slice(colon + 1)).replace(/^!/, "");
+  const match = COLOUR_UTILITIES.exec(base);
+  return match ? match[0] : null;
+}
+
 function lastVariant(token) {
   let depth = 0;
   let start = 0;
@@ -231,7 +360,9 @@ function lastVariant(token) {
 
 function checkClassSegment(text, base, report) {
   for (const match of text.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) {
-    report(base + match.index, "colour", `raw colour ${match[0]} in a class`);
+    const utility = utilityBefore(text, match.index) ?? "text-";
+    const colour = hexLooksLight(match[0]) ? "white" : "black";
+    report(base + match.index, "colour", `raw colour ${match[0]} in a class; use the ${tokenAdvice(utility, colour)}`);
   }
   for (const match of text.matchAll(/\[([^\]\n]*)\]/g)) {
     const inner = match[1];
@@ -241,7 +372,8 @@ function checkClassSegment(text, base, report) {
     const innerName = inner.trim().toLowerCase().replace(/^#.*$/, "");
     const namedPart = innerName.includes(":") ? innerName.slice(innerName.lastIndexOf(":") + 1) : innerName;
     if (namedPart && NAMED_COLOURS.has(namedPart)) {
-      report(base + match.index, "colour", `named colour ${namedPart} in a class`);
+      const utility = utilityBefore(text, match.index) ?? "text-";
+      report(base + match.index, "colour", `named colour ${namedPart} in a class; use the ${tokenAdvice(utility, namedPart)}`);
     }
   }
   const tokenPattern = /\S+/g;
@@ -250,16 +382,32 @@ function checkClassSegment(text, base, report) {
     const at = base + match.index;
     const baseToken = lastVariant(token).replace(/^\*:/, "").replace(/^!/, "").replace(/!$/, "");
     if (!baseToken) continue;
-    const withoutOpacity = baseToken.split("/")[0];
+    const slash = baseToken.indexOf("/");
+    const hasOpacity = slash !== -1;
+    const withoutOpacity = hasOpacity ? baseToken.slice(0, slash) : baseToken;
     const utility = COLOUR_UTILITIES.exec(withoutOpacity);
     if (utility) {
-      const rest = withoutOpacity.slice(utility[0].length);
-      const colour = rest.replace(/-\d{2,3}$/, "").toLowerCase();
-      if (NAMED_COLOURS.has(colour)) {
-        report(at, "colour", `named colour ${colour} in a class`);
+      const rest = withoutOpacity.slice(utility[0].length).toLowerCase();
+      const palette = /^([a-z]+)-(\d{2,3})$/.exec(rest);
+      if (palette && (PALETTE_FAMILIES.has(palette[1]) || NAMED_COLOURS.has(palette[1]))) {
+        const family = palette[1];
+        const shade = Number(palette[2]);
+        if (TOKEN_COLOURS.has(rest)) continue;
+        const label = NAMED_COLOURS.has(family)
+          ? `named colour ${family} in class ${rest}`
+          : `palette colour ${rest} in a class`;
+        report(at, "colour", `${label}; use the ${tokenAdvice(utility[0], family, shade, hasOpacity)}`);
+        continue;
       }
-    } else if (NAMED_COLOURS.has(withoutOpacity.toLowerCase())) {
-      report(at, "colour", `named colour ${withoutOpacity.toLowerCase()} in a class`);
+      if (TOKEN_COLOURS.has(rest)) continue;
+      if (NAMED_COLOURS.has(rest)) {
+        report(at, "colour", `named colour ${rest} in a class; use the ${tokenAdvice(utility[0], rest, null, hasOpacity)}`);
+      }
+    } else {
+      const bare = withoutOpacity.toLowerCase();
+      if (NAMED_COLOURS.has(bare)) {
+        report(at, "colour", `named colour ${bare} in a class; use the ${tokenAdvice("text-", bare, null, hasOpacity)}`);
+      }
     }
   }
 }

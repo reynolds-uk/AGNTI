@@ -5,9 +5,19 @@ const SYSTEM = "(prefers-color-scheme: dark)";
 /** The browser bar's colour is the canvas token for each theme (DS1 A2). */
 const BAR = { light: "#FAFAFA", dark: "#0A0A0A" } as const;
 
+function storedChoice(): ThemeChoice {
+  try {
+    const saved = localStorage.getItem("agnti.theme");
+    return saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
+  } catch {
+    return "system";
+  }
+}
+
 export function readChoice(): ThemeChoice {
   const c = document.documentElement.getAttribute("data-theme-choice");
-  return c === "light" || c === "dark" ? c : "system";
+  if (c === "light" || c === "dark" || c === "system") return c;
+  return storedChoice();
 }
 
 function asChoice(value: unknown): ThemeChoice {

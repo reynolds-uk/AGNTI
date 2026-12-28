@@ -176,3 +176,62 @@ test("several findings each get their own line and the count adds up", () => {
   assert.match(run.stdout, /Many\.tsx:5:.*<img> has no alt/);
   assert.match(run.stdout, /3 findings/);
 });
+
+test("a literal white or black class is reported with the token to use instead", () => {
+  const run = runTool({ "Literal.tsx": source(`    <div className="bg-white text-black border-black/50" />`) });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /Literal\.tsx:3:.*bg-surface token/);
+  assert.match(run.stdout, /Literal\.tsx:3:.*text-text token/);
+  assert.match(run.stdout, /Literal\.tsx:3:.*border-border-strong token/);
+  assert.match(run.stdout, /3 findings/);
+});
+
+test("a numbered grey from the palette is reported with the token to use instead", () => {
+  const run = runTool({ "Grey.tsx": source(`    <div className="bg-gray-100 text-slate-500 border-zinc-300" />`) });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /Grey\.tsx:3:.*bg-surface-hover token/);
+  assert.match(run.stdout, /Grey\.tsx:3:.*text-text-secondary token/);
+  assert.match(run.stdout, /Grey\.tsx:3:.*border-border token/);
+  assert.match(run.stdout, /3 findings/);
+});
+
+test("a numbered colour from the palette is reported with its token", () => {
+  const run = runTool({ "Palette.tsx": source(`    <div className="bg-blue-500 text-red-700 ring-emerald-400" />`) });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /bg-accent token/);
+  assert.match(run.stdout, /text-danger token/);
+  assert.match(run.stdout, /ring-ok token/);
+  assert.match(run.stdout, /3 findings/);
+});
+
+test("a palette colour with a variant and opacity is reported", () => {
+  const run = runTool({ "Variant.tsx": source(`    <div className="hover:bg-slate-900/80 dark:text-gray-300" />`) });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /Variant\.tsx:3:.*bg-surface-raised token/);
+  assert.match(run.stdout, /Variant\.tsx:3:.*text-text-tertiary token/);
+  assert.match(run.stdout, /2 findings/);
+});
+
+test("theme colour classes with variants, opacity and important stay quiet", () => {
+  const run = runTool({
+    "Tokens.tsx": source(`    <div className="bg-canvas/85 hover:bg-surface-hover active:bg-surface-selected border-border-strong border-t-border-control text-text-secondary placeholder:text-text-tertiary focus:outline-accent ring-accent ring-offset-canvas shadow-menu shadow-sheet fill-ok stroke-danger bg-transparent border-transparent text-current bg-text-tertiary !bg-surface" />`),
+  }, ["--strict"]);
+  assert.equal(run.status, 0, run.stderr + run.stdout);
+  assert.match(run.stdout, /0 findings/);
+});
+
+test("a typed arbitrary named colour is reported once with its token", () => {
+  const run = runTool({ "TypedToken.tsx": source(`    <div className="bg-[color:red] border-[color:blue]" />`) });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /named colour red in a class; use the bg-danger token/);
+  assert.match(run.stdout, /named colour blue in a class; use the border-accent token/);
+  assert.match(run.stdout, /2 findings/);
+});
+
+test("a hex colour class reports the token to use instead", () => {
+  const run = runTool({ "HexToken.tsx": source(`    <div className="bg-[#fff] text-[#000]" />`) });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /HexToken\.tsx:3:.*raw colour #fff.*bg-surface token/);
+  assert.match(run.stdout, /HexToken\.tsx:3:.*raw colour #000.*text-text token/);
+  assert.match(run.stdout, /2 findings/);
+});
