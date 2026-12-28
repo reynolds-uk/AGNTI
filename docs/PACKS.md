@@ -41,10 +41,13 @@ It checks `pack.json` and reads the pack without opening any record, so nothing 
 
 ```
 pack <name>: <files> files, <items> items
+<path>: <items> items, <lines> lines left out because they do not start with "- "
 ready to load
 ```
 
-It prints only counts, never an item's text. It exits with 0 when the pack is ready and 1 when there are problems.
+The middle line appears once for each file that lost lines, such as a heading or a paragraph. A pack with `"readAs": "notes"` says `because they are not bullet points or numbered lines` instead.
+
+It prints only counts and file names, never an item's text. It exits with 0 when the pack is ready and 1 when there are problems.
 
 ## Loading a pack
 
@@ -54,11 +57,13 @@ Run the command on the Record machine:
 node apps/server/src/packs/cli.ts <pack folder> <data folder>
 ```
 
-It checks `pack.json`, reads the pack, opens the record in the data folder, and imports the pack. It prints only counts, never an item's text:
+It checks `pack.json`, reads the pack, opens the record in the data folder, and imports the pack. It prints only counts and file names, never an item's text:
 
 ```
 pack <name>: <files> files, <items> items, <skipped> unchanged
 ```
+
+It then prints the same line as the check for each file that lost lines, unless every file was unchanged.
 
 It exits with 0 on success and 1 with a plain message on any error, including when the pack folder or the data folder is inside a git working copy.
 

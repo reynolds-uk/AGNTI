@@ -42,7 +42,11 @@ test("loads a pack, prints only counts, and is safe to run twice", (t) => {
 
   const first = runCli(packDir, dataDir);
   assert.equal(first.status, 0, String(first.stderr));
-  assert.equal(first.stdout.trim(), "pack Made-up pack: 1 files, 1 items, 0 unchanged");
+  assert.equal(
+    first.stdout.trim(),
+    "pack Made-up pack: 1 files, 1 items, 0 unchanged\n"
+      + 'notes.md: 1 item, 1 line left out because it does not start with "- "',
+  );
   assert.equal(first.stdout.includes(itemText), false);
   assert.equal(first.stderr.includes(itemText), false);
 

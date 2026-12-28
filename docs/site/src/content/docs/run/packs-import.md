@@ -23,11 +23,11 @@ To check a pack without loading it, run:
 node apps/server/src/packs/cli.ts check <pack folder>
 ```
 
-The check command does not open or create the record. It prints `pack <name>: <files> files, <items> items`, then either `ready to load` or one `problem:` line for each problem, and exits with status 0 when the pack is ready or 1 when it is refused.
+The check command does not open or create the record. It prints `pack <name>: <files> files, <items> items`, then one line for each file that had lines left out, then either `ready to load` or one `problem:` line for each problem, and exits with status 0 when the pack is ready or 1 when it is refused.
 
 ## What the lines mean
 
-On a successful load the command prints one summary line and nothing else:
+On a successful load the command prints one summary line:
 
 ```
 pack <name>: <files> files, <items> items, <unchanged> unchanged
@@ -38,9 +38,17 @@ pack <name>: <files> files, <items> items, <unchanged> unchanged
 - `<items>` is the number of list items added to the record in this run.
 - `<unchanged>` is the number of files skipped because the record already holds a source with the same pack name and path and the same contents.
 
+After it comes one line for each file that had lines left out, as `check` prints too:
+
+```
+<path>: <items> items, <lines> lines left out because they do not start with "- "
+```
+
+A heading, an ordinary paragraph and a line inside a code block are counted. Blank lines, lines with no words in them and front matter are not. With `readAs` set to `"notes"`, the reason is `because they are not bullet points or numbered lines`. When every file is unchanged, only the summary line is printed.
+
 Unless `readAs` is set to `"notes"`, a list item starts with `- ` at the left edge of a line; a line indented by two or more spaces continues the item above, joined with a space. A front matter block at the top of a file, between `---` on the first line and `---` or `...` on a later line, is skipped, and so is a fenced code block opened by three backticks or three tildes at the left edge.
 
-On a load, the command never prints a note's text. Only the pack name, counts, and plain refusal messages appear.
+On a load, the command never prints a note's text. Only the pack name, file names, counts and plain refusal messages appear.
 
 It is safe to run twice. A second load of an unchanged pack prints `0 files, 0 items` and the unchanged file count, for example:
 

@@ -13,7 +13,7 @@ const { assertOutsideRepository } = await import("../http/server.ts");
 const { RecordStore } = await import("../record/record.ts");
 const { exportPack } = await import("./export.ts");
 const { importPack } = await import("./import.ts");
-const { readPack } = await import("./read-pack.ts");
+const { leftOutLines, readPack } = await import("./read-pack.ts");
 
 type Store = InstanceType<typeof RecordStore>;
 
@@ -250,7 +250,7 @@ export function runPackCheckCli(packFolder: string): PackCheckResult {
     const items = pack.files.reduce((total, file) => total + file.items.length, 0);
     return {
       ready: true,
-      lines: [header(pack.name, files, items), "ready to load"],
+      lines: [header(pack.name, files, items), ...leftOutLines(pack), "ready to load"],
     };
   } catch (error) {
     return {
@@ -295,7 +295,9 @@ export function runPackCli(packFolder: string, dataFolder: string): string {
     }
     try {
       const counts = importPack(store, pack);
-      return `pack ${tidy(pack.name) || "unknown"}: ${counts.files} files, ${counts.items} items, ${counts.skipped} unchanged`;
+      const line = `pack ${tidy(pack.name) || "unknown"}: ${counts.files} files, ${counts.items} items, ${counts.skipped} unchanged`;
+      // A run that loaded nothing left nothing out, so a second run says only what is unchanged.
+      return counts.files === 0 ? line : [line, ...leftOutLines(pack)].join("\n");
     } finally {
       try {
         store.close();

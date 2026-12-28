@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import { findListItems } from "./from-folder.ts";
+import { hasWords, leftOutLine, scanNote } from "./from-folder.ts";
 
 export interface ReadItem { file: string; line: number; kind: string; text: string }
 export interface ReadPack {
@@ -13,7 +13,17 @@ export interface ReadPack {
   project: string | null;
   life: "work" | "personal";
   confidential: boolean;
-  files: { path: string; fingerprint: string; items: ReadItem[] }[];
+  /** "notes" when the files were read by the notes rules, null when read as written. */
+  readAs: "notes" | null;
+  /** leftOut counts the lines with words in them that became no part of an item. */
+  files: { path: string; fingerprint: string; items: ReadItem[]; leftOut: number }[];
+}
+
+/** One plain line for each file that lost lines, with counts and never the words themselves. */
+export function leftOutLines(pack: ReadPack): string[] {
+  return pack.files
+    .map((file) => leftOutLine(file.path, file.items.length, file.leftOut, pack.readAs))
+    .filter((line): line is string => line !== null);
 }
 
 const ONE_MB = 1024 * 1024;
@@ -119,8 +129,9 @@ function readManifest(dir: string): PackManifest {
   };
 }
 
-function parseItems(file: string, kind: string, text: string): ReadItem[] {
+function parseItems(file: string, kind: string, text: string): { items: ReadItem[]; leftOut: number } {
   const items: ReadItem[] = [];
+  let leftOut = 0;
   const lines = text.split(/\r?\n/);
   let current: { line: number; parts: string[] } | null = null;
 
@@ -149,6 +160,7 @@ function parseItems(file: string, kind: string, text: string): ReadItem[] {
     if (fence !== null) {
       flush();
       if (line.startsWith(fence)) fence = null;
+      else if (hasWords(line)) leftOut += 1;
       continue;
     }
     if (line.startsWith("```")) {
@@ -173,10 +185,11 @@ function parseItems(file: string, kind: string, text: string): ReadItem[] {
       continue;
     }
     flush();
+    if (hasWords(line)) leftOut += 1;
   }
   flush();
 
-  return items;
+  return { items, leftOut };
 }
 
 export function readPack(dir: string): ReadPack {
@@ -259,12 +272,16 @@ export function readPack(dir: string): ReadPack {
     // T82-01: notes written in another tool are read by the notes rules: a task box is
     // dropped, a wikilink and an embed read as plain words, "*" and "+" start an item too.
     // A pack without the key is read exactly as before, so a pack AGNTI wrote reads back the same.
-    const items = manifest.readAs === "notes"
-      ? findListItems(text, entry.kind).map((item) => ({
+    if (manifest.readAs === "notes") {
+      const note = scanNote(text, entry.kind);
+      const items = note.items.map((item) => ({
         file: entry.path, line: item.line, kind: item.kind, text: item.text,
-      }))
-      : parseItems(entry.path, entry.kind, text);
-    files.push({ path: entry.path, fingerprint, items });
+      }));
+      files.push({ path: entry.path, fingerprint, items, leftOut: note.leftOut });
+    } else {
+      const { items, leftOut } = parseItems(entry.path, entry.kind, text);
+      files.push({ path: entry.path, fingerprint, items, leftOut });
+    }
   }
 
   return {
@@ -272,6 +289,7 @@ export function readPack(dir: string): ReadPack {
     project: manifest.project,
     life: manifest.life,
     confidential: manifest.confidential,
+    readAs: manifest.readAs,
     files,
   };
 }

@@ -7,7 +7,7 @@ sidebar:
 
 If your notes are already a folder of Markdown files, this command can write one `pack.json` there so the pack loader can bring them in. It reads local files only, changes no notes and uses no network.
 
-Two things to know before you start. Only bullet points and numbered lines become items: headings, ordinary paragraphs and quoted blocks are skipped, and the commands do not say what they skipped. And the notes folder must be outside every git repository: if your notes are kept in one, copy the folder out first.
+Two things to know before you start. Only bullet points and numbered lines become items: headings, ordinary paragraphs, quoted blocks and code blocks are left out, and each command says how many lines it left out of each file. And the notes folder must be outside every git repository: if your notes are kept in one, copy the folder out first.
 
 ```
 node apps/server/src/packs/from-folder-cli.ts --folder ~/notes --project "My notes" --write
@@ -15,7 +15,13 @@ node apps/server/src/packs/cli.ts check ~/notes
 node apps/server/src/packs/cli.ts ~/notes ~/.agnti-data
 ```
 
-Replace `~/notes` with your folder. After the second command, compare the item count it prints with the number of bullet points you expected.
+Replace `~/notes` with your folder. Each command prints one line for each file that loses lines, for example:
+
+```
+prose.md: 0 items, 2 lines left out because they are not bullet points or numbered lines
+```
+
+If a file you need says `0 items`, put `- ` in front of the lines you want to keep, then run the check again. The words that were left out are never printed. Blank lines, lines with no words in them and front matter are not counted.
 
 ## Write the manifest
 
@@ -25,7 +31,7 @@ Run this on the Record machine:
 node apps/server/src/packs/from-folder-cli.ts --folder <notes folder> [--project <name>] [--life work|personal] [--confidential] [--write]
 ```
 
-`--folder` is required; `--life` defaults to `personal`. `--project` puts the imported items in that project and `--confidential` marks them confidential. `--help` prints the usage. Without `--write`, it writes nothing: it prints the `pack.json` it would write and the two `next:` commands. With `--write`, it writes `pack.json` with owner-only permissions, prints `wrote pack.json` and the two `next:` commands, and refuses if one already exists. It never changes a note.
+`--folder` is required; `--life` defaults to `personal`. `--project` puts the imported items in that project and `--confidential` marks them confidential. `--help` prints the usage. Without `--write`, it writes nothing: it prints the `pack.json` it would write and the two `next:` commands, with a line for each file that loses lines before them. With `--write`, it writes `pack.json` with owner-only permissions, prints `wrote pack.json`, the same lines and the two `next:` commands, and refuses if one already exists. With or without `--write`, a notes folder inside a git repository is refused before anything is written, with `the notes folder is inside a repository; move or copy the notes folder outside any repository and run again`. It never changes a note.
 
 Hidden files and folders such as `.obsidian` and `.trash` are left out, and symbolic links are skipped and listed rather than followed. Files that are not `.md` are ignored. Up to 500 Markdown files are listed, each at most 1 MB and 20 MB in all. Files left out because of a link, an invalid path, unreadable contents or a size or count limit are listed as `left out <path>: <reason>`. A folder with no Markdown files is refused.
 
@@ -38,7 +44,7 @@ node apps/server/src/packs/cli.ts check <notes folder>
 node apps/server/src/packs/cli.ts <notes folder> <data folder>
 ```
 
-The first checks the pack without touching the record and prints `pack <name>: <files> files, <items> items`, then `ready to load`, or a `problem:` line and exits 1. The second creates `<data folder>` if it is missing, loads the pack into it and prints `pack <name>: <files> files, <items> items, <skipped> unchanged`; rerunning skips unchanged files. A refusal starts with `refused:`.
+The first checks the pack without touching the record and prints `pack <name>: <files> files, <items> items`, a line for each file that had lines left out, then `ready to load`, or a `problem:` line and exits 1. The second creates `<data folder>` if it is missing, loads the pack into it and prints `pack <name>: <files> files, <items> items, <skipped> unchanged` and the same lines about what was left out; rerunning skips unchanged files, and when every file is unchanged only the first line is printed. A refusal starts with `refused:`.
 
 ## What the notes may hold
 
@@ -56,6 +62,6 @@ See [Loading a knowledge pack](/run/packs-import/) for the pack format and refus
 
 ## Not yet
 
-Still not read: headings and ordinary paragraphs, so a note written as prose loads as no items; tags and aliases in front matter; callout blocks (lines that start with `>`). The commands do not yet list what they left out of a file.
+Still not read: headings and ordinary paragraphs, so a note written as prose loads as no items; tags and aliases in front matter; callout blocks (lines that start with `>`). The commands say how many lines they left out of each file, and not which lines.
 
 *Checked against the code on the 28th of December 2026.*

@@ -254,6 +254,7 @@ test("the notes-folder dry run describes the folder and writes nothing", (t) => 
   assert.ok(files.some((file) => file.path === KEY_FILE));
   assert.ok(files.some((file) => file.path === "archive/note-19.md"));
   assert.equal(files.some((file) => file.path.includes(".obsidian")), false);
+  assert.deepEqual(leftOutOf(dry.stderr), [...LEFT_OUT].sort());
   assert.match(dry.stdout, /next: node apps\/server\/src\/packs\/cli\.ts check /);
   assert.match(dry.stdout, /next: node apps\/server\/src\/packs\/cli\.ts .*<data folder>/);
   assert.equal(existsSync(join(dir.notes, "pack.json")), false);
@@ -278,16 +279,29 @@ test("--write adds only pack.json and leaves every note byte for byte", (t) => {
   assert.deepEqual(after, start);
 });
 
+/** Every made-up note has one heading, which no pack keeps. */
+const LEFT_OUT = [
+  ...Array.from({ length: NOTE_COUNT - 14 }, (_, i) => `archive/note-${i + 14}.md`),
+  ...Array.from({ length: 13 }, (_, i) => `note-${String(i + 1).padStart(2, "0")}.md`),
+  KEY_FILE,
+].map((path) => `${path}: 1 item, 1 line left out because it is not a bullet point or a numbered line`);
+
+/** A run's lines about left-out files, in name order whatever order the folder was listed in. */
+function leftOutOf(text: string): string[] {
+  return text.split("\n").filter((line) => line.includes("left out")).sort();
+}
+
 test("the pack command checks the written manifest and reports it ready", (t) => {
   const dir = makeNotes(t);
   assert.equal(writeManifest(dir.notes).status, 0);
 
   const checked = checkPackCli(dir.notes);
   assert.equal(checked.status, 0, checked.stderr);
-  assert.equal(
-    checked.stdout.trim(),
-    `pack ${NOTES_NAME}: ${NOTE_COUNT} files, ${NOTE_COUNT} items\nready to load`,
-  );
+  const lines = checked.stdout.trim().split("\n");
+  assert.equal(lines[0], `pack ${NOTES_NAME}: ${NOTE_COUNT} files, ${NOTE_COUNT} items`);
+  assert.equal(lines.at(-1), "ready to load");
+  assert.equal(lines.length, NOTE_COUNT + 2);
+  assert.deepEqual(leftOutOf(checked.stdout), [...LEFT_OUT].sort());
 });
 
 test("the pack command imports all the notes and skips them on a second run", (t) => {
@@ -298,9 +312,10 @@ test("the pack command imports all the notes and skips them on a second run", (t
   const first = loadPackCli(dir.notes, dir.data);
   assert.equal(first.status, 0, first.stderr);
   assert.equal(
-    first.stdout.trim(),
+    first.stdout.split("\n")[0],
     `pack ${NOTES_NAME}: ${NOTE_COUNT} files, ${NOTE_COUNT} items, 0 unchanged`,
   );
+  assert.deepEqual(leftOutOf(first.stdout), [...LEFT_OUT].sort());
 
   const second = loadPackCli(dir.notes, dir.data);
   assert.equal(second.status, 0, second.stderr);

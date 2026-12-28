@@ -1,13 +1,14 @@
 // Writes a pack.json for an existing folder of Markdown notes.
 // Reads local files only, changes none of the notes and opens no network connection.
 import { quietNode } from "../quiet-node.ts";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 quietNode();
 
-const { packFromFolder } = await import("./from-folder.ts");
+const { assertOutsideRepository } = await import("../http/server.ts");
+const { leftOutLine, packFromFolder, scanNote } = await import("./from-folder.ts");
 
 const USAGE =
   "usage: node apps/server/src/packs/from-folder-cli.ts --folder <path> [--project <name>] [--life work|personal] [--confidential] [--write]";
@@ -135,6 +136,34 @@ export function nextCommands(folder: string): { check: string; load: string } {
   };
 }
 
+/** Refuses here what the check and the load would refuse, before anything is written. */
+function requireOutsideRepository(folder: string): void {
+  try {
+    assertOutsideRepository(folder);
+  } catch {
+    throw new Error(
+      "the notes folder is inside a repository; move or copy the notes folder outside any repository and run again",
+    );
+  }
+}
+
+/** One line for each listed file that would lose lines when the pack is loaded. */
+function leftOutLines(folder: string, paths: string[]): string[] {
+  const lines: string[] = [];
+  for (const path of paths) {
+    let text: string;
+    try {
+      text = readFileSync(join(folder, path), "utf8");
+    } catch {
+      continue;
+    }
+    const note = scanNote(text);
+    const line = leftOutLine(path, note.items.length, note.leftOut);
+    if (line !== null) lines.push(line);
+  }
+  return lines;
+}
+
 function main(args: string[]): number {
   const opts = parseOptions(args);
   if (!opts) {
@@ -148,6 +177,7 @@ function main(args: string[]): number {
 
   const folder = resolve(opts.folder);
   try {
+    requireOutsideRepository(folder);
     if (opts.write && existsSync(join(folder, "pack.json"))) {
       throw new Error("pack.json already exists in that folder; it was not overwritten");
     }
@@ -180,6 +210,10 @@ function main(args: string[]): number {
       console.log("wrote pack.json");
     } else {
       process.stdout.write(text);
+    }
+
+    for (const line of leftOutLines(folder, result.manifest.files.map((file) => file.path))) {
+      console.error(line);
     }
 
     const commands = nextCommands(folder);

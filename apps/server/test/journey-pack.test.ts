@@ -30,7 +30,11 @@ test("a loaded pack answers a question with its source", (t) => {
 
   const dataDir = join(root, "data");
   const loaded = runPackCli(packDir, dataDir);
-  assert.equal(loaded, `pack ${packName}: 1 files, 1 items, 0 unchanged`);
+  assert.equal(
+    loaded,
+    `pack ${packName}: 1 files, 1 items, 0 unchanged\n`
+      + 'decisions.md: 1 item, 1 line left out because it does not start with "- "',
+  );
 
   const store = new RecordStore({ path: join(dataDir, "record.sqlite") });
   try {

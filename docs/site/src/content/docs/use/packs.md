@@ -75,11 +75,13 @@ For example, with a pack folder called `garden-room` and a data folder called `r
 node apps/server/src/packs/cli.ts garden-room record-data
 ```
 
-The command checks `pack.json`, reads the pack files, creates the data folder if it is missing, opens the record in the data folder, and imports the pack. The command prints only counts for that run, never an item's text:
+The command checks `pack.json`, reads the pack files, creates the data folder if it is missing, opens the record in the data folder, and imports the pack. The command prints only counts and file names, never an item's text:
 
 ```
 pack <name>: <files> files, <items> items, <skipped> unchanged
 ```
+
+It then prints one line for each file that had lines left out, such as a heading or a paragraph, with how many there were and why. When every file is unchanged, it prints only the line above. [Loading a knowledge pack](/run/packs-import/) explains each line.
 
 It exits with 0 on success, 1 with a plain message on any error, and 2 with a usage line when the arguments are wrong. Errors include a missing or invalid manifest, a missing or unsafe file, a folder inside a git working copy, and a pack that is too large.
 
@@ -104,7 +106,7 @@ node apps/server/src/packs/cli.ts check ~/agnti-sample
 node apps/server/src/packs/cli.ts ~/agnti-sample ~/.agnti-data
 ```
 
-This adds 30 made-up items to a project called **Garden room**. If you already have a project of that name, the items join it. A loaded pack cannot be removed yet, so load the sample into a spare data folder, or look at it with [Try it in a minute](/start/try-it/), if you want your own record kept clean.
+The check and the load each say that one line was left out of each file; that line is the file's heading. This adds 30 made-up items to a project called **Garden room**. If you already have a project of that name, the items join it. A loaded pack cannot be removed yet, so load the sample into a spare data folder, or look at it with [Try it in a minute](/start/try-it/), if you want your own record kept clean.
 
 ## Using a loaded pack
 
@@ -122,7 +124,7 @@ To check a pack folder without loading it, run:
 node apps/server/src/packs/cli.ts check <pack folder>
 ```
 
-The command checks `pack.json` and reads the pack files. It prints `pack <name>: <files> files, <items> items` and then either `ready to load` or one or more `problem:` lines. It exits with 0 when the pack is ready, 1 when it is refused, and 2 with a usage line when the arguments are wrong. It does not open or create the record.
+The command checks `pack.json` and reads the pack files. It prints `pack <name>: <files> files, <items> items`, one line for each file that had lines left out, and then either `ready to load` or one or more `problem:` lines. It exits with 0 when the pack is ready, 1 when it is refused, and 2 with a usage line when the arguments are wrong. It does not open or create the record.
 
 ## Exporting a project as a pack
 

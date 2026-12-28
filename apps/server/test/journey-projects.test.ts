@@ -255,7 +255,7 @@ test("projects journey: counts, items newest first with sources, project search,
     const packFolder = join(dir.root, "sample-pack");
     cpSync(SAMPLE_PACK, packFolder, { recursive: true });
     const loaded = runPackCli(packFolder, dir.data);
-    assert.equal(loaded, "pack Sample garden project with measurements, supplier quotes and joinery notes: 4 files, 30 items, 0 unchanged");
+    assert.equal(loaded.split("\n")[0], "pack Sample garden project with measurements, supplier quotes and joinery notes: 4 files, 30 items, 0 unchanged");
 
     const afterPackList = await call<{ projects: Project[] }>("/api/projects");
     assert.equal(afterPackList.status, 200);

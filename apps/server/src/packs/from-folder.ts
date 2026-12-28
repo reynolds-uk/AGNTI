@@ -371,16 +371,63 @@ export function tagsFromNote(text: string): string[] {
   return [...found];
 }
 
+export interface ScannedNote {
+  items: FoundItem[];
+  /** Lines with words in them that became no part of an item. */
+  leftOut: number;
+}
+
+/** Whether a line holds a letter or a number, so blank lines, rule lines and lone marks are not counted. */
+export function hasWords(line: string): boolean {
+  return /[\p{L}\p{N}]/u.test(line);
+}
+
+/** Why a line is left out, by how the pack asks for its files to be read. */
+const LEFT_OUT_WHY = {
+  notes: {
+    one: "because it is not a bullet point or a numbered line",
+    many: "because they are not bullet points or numbered lines",
+  },
+  written: {
+    one: 'because it does not start with "- "',
+    many: 'because they do not start with "- "',
+  },
+};
+
+/** One plain line for a file that lost lines, or null when it lost none. Never the words themselves. */
+export function leftOutLine(
+  path: string,
+  items: number,
+  leftOut: number,
+  readAs: "notes" | null = "notes",
+): string | null {
+  if (!(leftOut > 0)) return null;
+  const name = path.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim();
+  const why = LEFT_OUT_WHY[readAs === "notes" ? "notes" : "written"];
+  return `${name}: ${items} ${items === 1 ? "item" : "items"}, ${leftOut} ${
+    leftOut === 1 ? `line left out ${why.one}` : `lines left out ${why.many}`
+  }`;
+}
+
 /**
  * Finds list items in a note. Front matter, fenced code blocks, rule lines and
  * callout lines are never scanned. Task boxes become plain items.
  */
 export function findListItems(text: string, kind = "note"): FoundItem[] {
+  return scanNote(text, kind).items;
+}
+
+/**
+ * The same items, with a count of the lines left out: headings, paragraphs, quoted blocks and
+ * lines inside a code block. Lines with no words in them, code fences and front matter are not counted.
+ */
+export function scanNote(text: string, kind = "note"): ScannedNote {
   const source = safeNoteText(text).replace(/^\uFEFF/, "");
   const itemKind = typeof kind === "string" ? kind : "note";
   const parts = parseFrontMatter(source);
   const lines = source.split(/\r?\n/);
   const items: FoundItem[] = [];
+  let leftOut = 0;
   let current: { line: number; parts: string[] } | null = null;
   let fence: { char: string; length: number } | null = null;
 
@@ -395,6 +442,7 @@ export function findListItems(text: string, kind = "note"): FoundItem[] {
     const line = lines[i];
     if (fence !== null) {
       if (closesFence(line, fence)) fence = null;
+      else if (hasWords(line)) leftOut += 1;
       continue;
     }
     const marker = fenceMarker(line);
@@ -429,9 +477,10 @@ export function findListItems(text: string, kind = "note"): FoundItem[] {
     }
 
     flush();
+    if (hasWords(line)) leftOut += 1;
   }
   flush();
-  return items;
+  return { items, leftOut };
 }
 
 function expectedText(value: unknown, field: string, max: number): string {
