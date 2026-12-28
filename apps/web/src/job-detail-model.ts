@@ -41,6 +41,7 @@ export interface JobDetailInput {
   answer?: string | null;
   sources?: ResultSource[] | null;
   given?: GivenNote[] | null;
+  web?: boolean;
   answerItemId?: number | null;
 }
 

@@ -1,11 +1,11 @@
 // Keeping a job's checked answer in the record.
 //
-// Only one kind of answer is kept: the answer of a job that was given items from the record, when the
+// Only one kind of answer is kept: the answer of a job that read items from the record, or the web, when the
 // Workshop's check said passed. It is saved as one item with a source of its own that names the job,
 // so the record always says where the words came from. A failed job's answer is never saved.
 //
 // The answer is a model's writing. The check outside the agent proved that each quote in it is
-// really in the item it names; it did not prove the claims. So the item's origin is "inferred",
+// really in the item or the page it names; it did not prove the claims. So the item's origin is "inferred",
 // never "said" and never "checked".
 import type { DatabaseSync } from "node:sqlite";
 import { withoutNull } from "../record/record.ts";
@@ -43,14 +43,14 @@ export function answerOf(record: RecordStore, jobId: string): Item | null {
 
 /**
  * Keeps a passed job's answer as an item and returns its number. Returns null, and keeps nothing,
- * for a job that was given no items: no check this server knows of stands behind such an answer.
+ * for a job that was given neither items nor the web: no check this server knows of stands behind such an answer.
  * Called again for the same job it keeps nothing new and returns the first item's number.
  * Throws, in plain words, when the answer cannot be kept; the caller then does not call the job passed.
  */
 export function keepAnswer(record: RecordStore, jobs: JobStore, jobId: string, output: unknown): number | null {
   const job = jobs.get(jobId);
   if (!job) throw new Error(`no job ${jobId}`);
-  if (jobs.givenItems(jobId) === null) return null;
+  if (jobs.givenItems(jobId) === null && !jobs.readsWeb(jobId)) return null;
 
   const already = answerIdOf(record.db, jobId);
   if (already !== null) return already;

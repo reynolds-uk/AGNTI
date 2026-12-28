@@ -1,5 +1,5 @@
 // The New job sheet's form: what it accepts, and how it turns into the body sent to the Record.
-// Research reads notes the person chose and spends nothing; without notes it cannot run, so it is refused here.
+// Research reads notes the person chose, or the web, and spends nothing. It never reads both in one job.
 import { capitalFirst } from "./capital-first.ts";
 import { money } from "./dates.ts";
 import { NOTES_NOT_PUBLIC, notesProblem } from "./job-notes-model.ts";
@@ -11,6 +11,8 @@ export interface NewJobForm {
   ask: string;
   lane: "research" | "build";
   pounds: string;
+  /** Research only: what it reads. Left out, it reads notes: the web is only ever something the person chose. */
+  reads?: "notes" | "web";
   /** Research only: the notes the job is given to read. */
   notes?: readonly ChosenNote[];
   /** Research only: the person said these notes are public. */
@@ -38,6 +40,7 @@ export type NewJobBody = {
   budgetPence: number;
   items?: number[];
   itemsPublic?: true;
+  web?: true;
 };
 
 /** The Workshop reads one line of a question, up to this many characters. */
@@ -82,6 +85,7 @@ function safeForm(value: unknown): NewJobForm {
     ask: typeof value.ask === "string" ? value.ask : "",
     lane: value.lane === "build" ? "build" : "research",
     pounds: typeof value.pounds === "string" ? value.pounds : "",
+    reads: value.reads === "web" ? "web" : "notes",
     notes: Array.isArray(value.notes) ? value.notes as ChosenNote[] : [],
     notesPublic: value.notesPublic === true,
   };
@@ -112,15 +116,16 @@ function questionError(ask: string): string | undefined {
   return ask.includes(STARTER_BLANK) ? QUESTION_BLANK : undefined;
 }
 
-/** A research job: one question, 1 to 10 notes the person says are public, and nothing to spend. */
+/** A research job: one question, nothing to spend, and either the web or 1 to 10 notes the person says are public. */
 function checkResearch(f: NewJobForm, title: string, ask: string):
   { ok: true; body: NewJobBody } | { ok: false; errors: NewJobErrors } {
   const errors: NewJobErrors = {};
-  const notes = f.notes ?? [];
+  const web = f.reads === "web";
+  const notes = web ? [] : f.notes ?? [];
   if (title.length > MAX_TITLE) errors.title = "Keep the title under 120 characters.";
   const askError = questionError(ask);
   if (askError) errors.ask = askError;
-  const notesError = notesProblem(notes);
+  const notesError = web ? null : notesProblem(notes);
   if (notesError) errors.notes = notesError;
   if (notes.length > 0 && f.notesPublic !== true) errors.notesPublic = NOTES_NOT_PUBLIC;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -131,8 +136,7 @@ function checkResearch(f: NewJobForm, title: string, ask: string):
       lane: "research",
       ask,
       budgetPence: 0,
-      items: notes.map((note) => note.id),
-      itemsPublic: true,
+      ...(web ? { web: true as const } : { items: notes.map((note) => note.id), itemsPublic: true as const }),
     },
   };
 }
@@ -164,8 +168,12 @@ export function newJobCapLine(text: string): string | null {
 
 export const RESEARCH_LINE = "The checked answer is kept in your record.";
 export const RESEARCH_AGAIN_LINE = "The question and the notes are the same as before. Change anything you like.";
-/** True with a workshop connected or not: the one engine runner reads chosen notes, and turns a build job down. */
+/** True with a workshop connected or not: the one engine runner does research, and turns a build job down. */
 export const BUILD_LINE = "Nothing can run a build job yet. AGNTI only keeps it in Work.";
+export const READS_LABEL = "What it reads";
+export const READS_NOTES = "Your notes";
+export const READS_WEB = "The web";
+export const READS_WEB_LINE = "It searches the web and reads a few pages. Words from your question go to public search sites, so leave out anything private. Your notes are never part of it.";
 export const QUESTION_LABEL = "Your question";
 export const ASK_LABEL = "What to do";
 export const TITLE_HINT = "Leave it blank to use your question.";

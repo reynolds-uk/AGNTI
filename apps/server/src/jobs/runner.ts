@@ -22,7 +22,7 @@ export interface RunnerJobs {
 }
 
 export interface RunnerDispatch {
-  start(manifest: object, prompt: string, files?: RunnerFile[]): Promise<void>;
+  start(manifest: object, prompt: string, files?: RunnerFile[], web?: true): Promise<void>;
   status(id: string): Promise<{ state: "running" | "passed" | "failed" | "stopped"; lastStep: string | null }>;
   result(id: string): Promise<{ verdict: string; reasons: string[]; pence: number; output?: string } | null>;
   stop(id: string): Promise<void>;
@@ -33,6 +33,8 @@ export interface RunnerInput {
   manifest: object;
   prompt: string;
   files?: RunnerFile[];
+  /** The workshop finds pages on the web for the job to read, in place of files. */
+  web?: true;
   note?: string;
 }
 
@@ -185,7 +187,8 @@ export async function tick(
     jobs.start(job.id);
     let started = false;
     try {
-      if (input.files === undefined) await d.start(input.manifest, input.prompt);
+      if (input.web === true) await d.start(input.manifest, input.prompt, undefined, true);
+      else if (input.files === undefined) await d.start(input.manifest, input.prompt);
       else await d.start(input.manifest, input.prompt, input.files);
       started = true;
     } catch (e) {

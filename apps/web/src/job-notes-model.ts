@@ -194,14 +194,14 @@ export const NOTE_UNREAD = "The note could not be opened.";
 export const NOTE_WHOLE = "The whole note";
 export const NOTES_LABEL = "Notes to read";
 export const NOTES_CHOOSE_LINE = "Up to 10. Confidential notes are never listed.";
-export const NOTES_ONLY_LINE = "Research reads only the notes you choose. It can't search the web yet.";
+export const NOTES_ONLY_LINE = "It reads only the notes you choose.";
 export const NOTES_PUBLIC_LABEL = "These notes are public";
 export const NOTES_PUBLIC_HINT = "A job may read public notes only. Nothing confidential is ever sent.";
 export const NOTES_SAY_AGAIN = "You changed the notes, so this is off again.";
-export const NOTES_SPEND_LINE = "A job that reads your notes spends nothing.";
+export const NOTES_SPEND_LINE = "Research spends nothing.";
 export const GIVEN_LABEL = "What it was given";
 
-export const NOTES_MISSING = "Choose at least one note. Research can't search the web yet.";
+export const NOTES_MISSING = "Choose at least one note, or let it read the web.";
 export const NOTES_TOO_MANY = "A job can read 10 notes at most. Take some out.";
 export const NOTES_UNSENDABLE = "Take out the notes that can't be sent.";
 export const NOTES_TOO_LONG = "These notes are too long together. Take one out.";

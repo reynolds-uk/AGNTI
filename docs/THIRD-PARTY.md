@@ -51,7 +51,7 @@ AGNTI is a layer over other people's projects: they do the agent work, and AGNTI
 |---|---|---|---|---|---|
 | Goose | 1.63.0 | Apache-2.0 | https://github.com/aaif-goose/goose | The agent for research and general work, over the Agent Client Protocol | It has run inside the sandbox on the author's own machine, on a local model. The launch code is in `packages/engines`. |
 | OpenCode | 2.0.22 | MIT | https://github.com/anomalyco/opencode | The agent for writing code | It has a row in the engine profiles and no launch code yet. The author used it outside the app to write part of this repository. |
-| SearXNG | Not pinned yet | AGPL-3.0-or-later | https://github.com/searxng/searxng | Private web search for research jobs | It passed one test inside the sandbox. No job can reach it yet. |
+| SearXNG | Not pinned yet | AGPL-3.0-or-later | https://github.com/searxng/searxng | Private web search for research jobs | It passed one test inside the sandbox. The helper is built to ask it for a research job; the engine never reaches it. Not switched on yet. |
 
 The sandbox these agents run in, sandbox-runtime, is in the list above.
 

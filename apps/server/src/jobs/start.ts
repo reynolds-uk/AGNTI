@@ -14,9 +14,11 @@ export interface StartInput {
   model?: string;
   /** Numbers of the record items the job is given to read; only a research job, only at £0. */
   items?: number[];
+  /** The job reads the web; only a research job, only at £0, and never with items. */
+  web?: true;
 }
 
-const ALLOWED_KEYS = new Set(["title", "lane", "ask", "budgetPence", "items", "itemsPublic"]);
+const ALLOWED_KEYS = new Set(["title", "lane", "ask", "budgetPence", "items", "itemsPublic", "web"]);
 
 /** The Workshop's runner reads the question's first line, up to this many characters. */
 export const MAX_QUESTION = 500;
@@ -28,6 +30,11 @@ export const ITEMS_PUBLIC =
   "say that these items are public before they are sent: a job may be given public items only";
 export const ITEMS_PUBLIC_ALONE = "itemsPublic is only for a job that is given items";
 export const ITEMS_NO_SPEND = "a job that reads your items spends nothing: set the most it may spend to £0";
+export const WEB_TRUE = "web is true, or left out";
+export const WEB_RESEARCH_ONLY = "only a research job can read the web";
+export const WEB_NOT_ITEMS = "a job reads your items or the web, never both";
+export const WEB_NO_SPEND = "a job that reads the web spends nothing: set the most it may spend to £0";
+export const WEB_QUESTION = `for a job that reads the web, the question must be one line of 1 to ${MAX_QUESTION} characters`;
 export const ITEMS_QUESTION = `for a job that reads your items, the question must be one line of 1 to ${MAX_QUESTION} characters`;
 
 /**
@@ -57,6 +64,21 @@ function checkItems(x: Record<string, unknown>): { ok: true; items?: number[] } 
     return { ok: false, error: ITEMS_QUESTION };
   }
   return { ok: true, items: [...(items as number[])] };
+}
+
+/**
+ * A job that reads the web. Words from its question go to public search sites, so the owner asks for it by name;
+ * and it is never given items, so nothing from the record is beside a page that a stranger wrote.
+ */
+function checkWeb(x: Record<string, unknown>): { ok: true; web: boolean } | { ok: false; error: string } {
+  if (x.web === undefined) return { ok: true, web: false };
+  if (x.web !== true) return { ok: false, error: WEB_TRUE };
+  if (x.lane !== "research") return { ok: false, error: WEB_RESEARCH_ONLY };
+  if (x.items !== undefined || x.itemsPublic !== undefined) return { ok: false, error: WEB_NOT_ITEMS };
+  if (x.budgetPence !== 0) return { ok: false, error: WEB_NO_SPEND };
+  const question = typeof x.ask === "string" ? x.ask.trim() : "";
+  if (/[\r\n]/.test(question) || question.length < 1 || question.length > MAX_QUESTION) return { ok: false, error: WEB_QUESTION };
+  return { ok: true, web: true };
 }
 
 export const MAX_WAITING = 20;
@@ -91,6 +113,9 @@ export function checkStart(x: unknown): { ok: true; input: StartInput } | { ok: 
     return { ok: false, error: "budget must be between 0 and 5000 pence" };
   }
 
+  const web = checkWeb(x);
+  if (!web.ok) return { ok: false, error: web.error };
+  if (web.web) return { ok: true, input: { title, lane, ask: ask.trim(), budgetPence, web: true } };
   const given = checkItems(x);
   if (!given.ok) return { ok: false, error: given.error };
   if (given.items === undefined) return { ok: true, input: { title, lane, ask, budgetPence } };
@@ -172,6 +197,10 @@ export function startJob(
     throw new Error(input.lane !== "research" ? ITEMS_RESEARCH_ONLY : ITEMS_NO_SPEND);
   }
 
+  if (input.web === true && (input.lane !== "research" || input.budgetPence !== 0 || input.items !== undefined)) {
+    throw new Error(input.lane !== "research" ? WEB_RESEARCH_ONLY : input.items !== undefined ? WEB_NOT_ITEMS : WEB_NO_SPEND);
+  }
+
   const id = newJobId(now);
   let job = jobs.create({
     id,
@@ -181,6 +210,7 @@ export function startJob(
     ask: input.ask,
     budgetPence: input.budgetPence,
     givenItems: input.items,
+    readsWeb: input.web,
   });
 
   if (input.budgetPence <= 0) return { job, approvalId: null };

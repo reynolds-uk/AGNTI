@@ -58,11 +58,12 @@ function firstLine(text: string): string {
 }
 
 /** The prompt: the question, the rules, the answer's exact shape, then each file in full. */
-export function filesResearchPrompt(question: string, files: InputFile[], retrievedAt: string): string {
+export function filesResearchPrompt(question: string, files: InputFile[], retrievedAt: string, note?: string): string {
   const parts = [
     "# Research from the files below",
     `Question: ${firstLine(question)}`,
     "Use only the files below. Do not use any tool, the web or anything you remember from elsewhere.",
+    ...(note === undefined ? [] : [note]),
     "Every claim must name the files it rests on, by number. For each file you use, copy one short exact quote from it (at least four words and under 300 characters, word for word). List each file once at most, and only files a claim names.",
     "Answer with JSON only, and nothing before or after it, in exactly this shape:",
     JSON.stringify({
@@ -137,11 +138,15 @@ export function judgeFilesAnswer(text: string, files: InputFile[]): FilesVerdict
   return { verdict: "passed", reasons: [], result };
 }
 
-/** The result as the owner reads it: the answer, each claim with its numbers, each source with its quote. */
-export function filesAnswerText(result: ResearchResult): string {
+/** The result as the owner reads it: the answer, each claim with its numbers, each source with its quote.
+ * places: for files that came from the web, the page each one is. */
+export function filesAnswerText(result: ResearchResult, places?: ReadonlyMap<string, { title: string; url: string }>): string {
   const lines = [result.answer.trim(), ""];
   for (const c of result.claims) lines.push(`- ${c.text.trim()} [${c.sources.join(", ")}]`);
   lines.push("", "Sources:");
-  for (const s of result.sources) lines.push(`${s.n}. ${s.url.slice(5)}: "${s.quote.trim()}"`);
+  for (const s of result.sources) {
+    const place = places?.get(s.url.slice(5));
+    lines.push(`${s.n}. ${place ? `${place.title}, ${place.url}` : s.url.slice(5)}: "${s.quote.trim()}"`);
+  }
   return lines.join("\n");
 }

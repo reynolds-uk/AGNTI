@@ -249,6 +249,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
     answer: freshJob.answer ?? baseJob.answer,
     sources: topSources ?? freshSources ?? baseJob.sources,
     given: givenNotes(live.data?.given),
+    web: live.data?.web === true,
     answerItemId: live.data?.answerItemId ?? null,
   };
   const approvals = live.data?.approvals ?? null;
@@ -284,6 +285,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
     projectId: detailJob.projectId ?? null,
     projectName: detailJob.projectName ?? null,
     given: detailJob.given ?? null,
+    web: detailJob.web === true,
     answerItemId: detailJob.answerItemId ?? null,
   };
   const hasFooter = !redirectOpen && !confirming && (detail.canStop || detail.canRedirect || busy);

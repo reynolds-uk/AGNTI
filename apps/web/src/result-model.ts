@@ -4,8 +4,8 @@ import { capitalFirst } from "./capital-first.ts";
 import { answerBlocks } from "./cite-split.ts";
 import { givenNotes, notesFromGiven } from "./job-notes-model.ts";
 import type { ChosenNote, GivenNote } from "./job-notes-model.ts";
-import { readJobAnswer } from "./job-answer-model.ts";
-import type { AnswerQuote } from "./job-answer-model.ts";
+import { readJobAnswer, readWebAnswer } from "./job-answer-model.ts";
+import type { AnswerQuote, PageQuote } from "./job-answer-model.ts";
 import { titleFromQuestion } from "./new-job-model.ts";
 
 export interface ResultJob {
@@ -100,6 +100,8 @@ export interface ResultSourceView {
   locator: string | null;
   passage: string | null;
   canOpen: boolean;
+  /** The page itself, for a source on the web: a plain https address, or null. */
+  href: string | null;
   answer: ResultAnswerSource;
 }
 
@@ -110,6 +112,8 @@ export interface ResultRestart {
   pounds: string;
   /** The notes the job was given, for a job that was given some. The person's word about them is never carried. */
   notes?: ChosenNote[];
+  /** The job read the web, so it starts again on the web. */
+  reads?: "web";
 }
 
 export interface ResultViewJob {
@@ -130,6 +134,8 @@ export interface ResultViewJob {
   projectName?: string | null;
   /** What the job was given to read; absent for a job that was given nothing. */
   given?: GivenNote[] | null;
+  /** The job read the web. */
+  web?: boolean;
   /** The item its checked answer was kept as. */
   answerItemId?: number | null;
 }
@@ -162,6 +168,7 @@ export interface ResultView {
 }
 
 export const RESULT_WHAT_IT_USED = "What it used";
+export const RESULT_PAGES_LINE = "Each quote was found on its page. Whether the page is right is for you to judge.";
 export const RESULT_NO_SOURCES = "No sources were kept for this result.";
 export const RESULT_EMPTY_TEXT = "No result text was kept.";
 export const RESULT_ANSWER_GONE = "The answer was taken back, so it is not shown here.";
@@ -268,6 +275,7 @@ function sourceFor(raw: unknown, index: number, now: Date): ResultSourceView | n
     locator,
     passage,
     canOpen: id !== null,
+    href: sourceKind === "web" && locator !== null && /^https:\/\/[^\s"<>]+$/.test(locator) ? locator : null,
     answer: {
       n,
       id: id ?? 0,
@@ -304,6 +312,13 @@ function quotedSources(quotes: AnswerQuote[], given: GivenNote[]): ResultSource[
       passage: quote.quote,
     };
   });
+}
+
+/** The sources of a job that read the web: the page each number stands for, and the words quoted from it. */
+function pageSources(pages: PageQuote[]): ResultSource[] {
+  return pages.map((page) => ({
+    n: page.n, id: null, kind: "web", text: page.quote, source: { title: page.title, locator: page.url, kind: "web" }, passage: page.quote,
+  }));
 }
 
 /** "312 words · 2 minutes to read", or null when there are no words. */
@@ -346,11 +361,12 @@ export function resultRestart(job: ResultViewJob): ResultRestart | null {
   const given = givenNotes(job.given);
   return {
     // A title that was only the question is left blank again, so it follows the question if that is changed.
-    title: given !== null && title === titleFromQuestion(ask) ? "" : title,
+    title: (given !== null || job.web === true) && title === titleFromQuestion(ask) ? "" : title,
     ask,
     lane: job.lane === "build" ? "build" : "research",
     pounds: String(budget / 100),
     ...(given === null ? {} : { notes: notesFromGiven(given) }),
+    ...(job.web === true ? { reads: "web" as const } : {}),
   };
 }
 
@@ -379,14 +395,15 @@ export function resultView(job: ResultViewJob, now: Date = new Date()): ResultVi
   let body = "";
   if (explicit !== "") {
     body = status !== "passed" && reasonLine !== null && sameWords(explicit, reasonLine) ? "" : explicit;
-  } else if (status === "passed" && given === null) {
+  } else if (status === "passed" && given === null && job.web !== true) {
     body = verdict;
   }
   const answer = given === null ? { text: body, quotes: [] } : readJobAnswer(body, given);
-  body = answer.text;
+  const fromWeb = job.web === true && given === null ? readWebAnswer(body) : null;
+  body = fromWeb?.text ?? answer.text;
   const blocks = answerBlocks(body);
   const measure = resultMeasure(body);
-  const sources = resultSources(given === null ? job.sources : quotedSources(answer.quotes, given), now);
+  const sources = resultSources(fromWeb !== null ? pageSources(fromWeb.pages) : given === null ? job.sources : quotedSources(answer.quotes, given), now);
   const keepText = resultNoteText(body !== "" ? body : verdict);
   const spent = typeof job.spentPence === "number" && Number.isFinite(job.spentPence) ? job.spentPence : 0;
   const budget = typeof job.budgetPence === "number" && Number.isFinite(job.budgetPence) ? job.budgetPence : 0;
@@ -405,11 +422,11 @@ export function resultView(job: ResultViewJob, now: Date = new Date()): ResultVi
     sources,
     keepText,
     // A job that was given notes keeps its own answer when it passes, so keeping it by hand is never offered.
-    canKeep: given === null && keptItemId === null && keepText.length > 0,
+    canKeep: given === null && job.web !== true && keptItemId === null && keepText.length > 0,
     keptItemId,
     wasGiven: given !== null,
     quotes: answer.quotes,
-    emptyLine: given === null ? RESULT_EMPTY_TEXT : status === "passed" ? RESULT_ANSWER_GONE : RESULT_NO_ANSWER,
+    emptyLine: given === null && job.web !== true ? RESULT_EMPTY_TEXT : status === "passed" ? RESULT_ANSWER_GONE : RESULT_NO_ANSWER,
     spendLine: `Spent ${money(spent)} of ${money(budget)}`,
     restart: resultRestart(job),
   };

@@ -1,6 +1,7 @@
-// The New job sheet: starters first, then the work. Research is three steps: a question, the notes, the person's word.
+// The New job sheet: starters first, then the work. Research is a question, what it reads and, for notes, the notes and the person's word.
 // Design: the sheet opens on a short list of starters, with Start from nothing as a quiet last row.
-// Design: research is numbered 1, 2, 3 and spends nothing, so it has no money field; its title may be left blank.
+// Design: what a job reads is one choice, notes or the web, and never both; the web says what leaves before it is chosen.
+// Design: research is numbered and spends nothing, so it has no money field; its title may be left blank.
 // Design: the switch is off whenever the sheet opens or the notes change, and nothing but a press turns it on.
 // Design: kind of work has a visible label and comes first, because it decides what the rest asks for.
 // Design: a refused Start puts the focus on the first thing to put right, with its reason beside it.
@@ -30,6 +31,10 @@ import {
   BUILD_LINE,
   NEW_JOB_ERROR_REASON,
   QUESTION_LABEL,
+  READS_LABEL,
+  READS_NOTES,
+  READS_WEB,
+  READS_WEB_LINE,
   RESEARCH_AGAIN_LINE,
   RESEARCH_LINE,
   TITLE_HINT,
@@ -65,6 +70,7 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
   const [title, setTitle] = useState(initial?.form.title ?? "");
   const [ask, setAsk] = useState(initial?.form.ask ?? "");
   const [lane, setLane] = useState<NewJobForm["lane"]>(initial?.form.lane ?? "research");
+  const [reads, setReads] = useState<"notes" | "web">(initial?.form.reads ?? "notes");
   const [pounds, setPounds] = useState(initial?.form.pounds ?? "");
   const [notes, tellNotes] = useReducer(notesReducer, initial?.form.notes, openNotes);
   const [choosing, setChoosing] = useState(false);
@@ -77,17 +83,19 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
   const failureRef = useRef<HTMLDivElement>(null);
   const askRef = useRef<HTMLTextAreaElement>(null);
   const chooseRef = useRef<HTMLButtonElement>(null);
+  const readsRef = useRef<HTMLDivElement>(null);
   const focusTarget = useRef(open ? cursorFor(initial) : null);
   const wasOpen = useRef(open);
   const askId = useId();
   const askBelow = `${askId}-below`;
   const online = useOnline();
   const form: NewJobForm = {
-    title, ask, lane, pounds, notes: notes.chosen, notesPublic: notes.saidPublic,
+    title, ask, lane, pounds, reads, notes: notes.chosen, notesPublic: notes.saidPublic,
   };
   const state = newJobSurface({ online, starting: waiting, failure, form });
   const starting = state.kind === "loading";
   const research = lane === "research";
+  const web = research && reads === "web";
   const count = research ? questionCount(ask) : null;
   const capLine = newJobCapLine(pounds);
   const workshopLine = newJobWorkshopLine(useWorkshopSetUp(open && online));
@@ -96,6 +104,7 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
     setTitle(next?.title ?? "");
     setAsk(next?.ask ?? "");
     setLane(next?.lane ?? "research");
+    setReads(next?.reads ?? "notes");
     setPounds(next?.pounds ?? "");
     tellNotes({ type: "open", chosen: next?.notes });
     setErrors({});
@@ -192,13 +201,22 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
   const askKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (!research || event.key !== "Enter" || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    chooseRef.current?.focus();
+    (chooseRef.current ?? readsRef.current?.querySelector<HTMLElement>('[aria-checked="true"]'))?.focus();
   };
 
   const changeLane = (next: NewJobForm["lane"]) => {
     if (starting || next === lane) return;
     setLane(next);
     setErrors({});
+    tellNotes({ type: "unsay" });
+    edited();
+  };
+
+  // Going to the web takes the word about the notes off again: it was given for a job that reads them.
+  const changeReads = (next: "notes" | "web") => {
+    if (starting || next === reads) return;
+    setReads(next);
+    clearError("notes", "notesPublic");
     tellNotes({ type: "unsay" });
     edited();
   };
@@ -325,10 +343,18 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
             </div>
             {research && (
               <>
-                <NotesToRead n={2} state={notes} tell={tell} disabled={starting} error={errors.notes}
-                  chooseRef={chooseRef} onChoose={() => setChoosing(true)} />
-                {notes.chosen.length > 0 && (
-                  <PublicSwitch n={3} state={notes} tell={tell} disabled={starting} error={errors.notesPublic} />
+                <div ref={readsRef}>
+                  <StepLabel n={2}>{READS_LABEL}</StepLabel>
+                  <Segmented label={READS_LABEL} value={reads} onChange={changeReads}
+                    options={[{ value: "notes", label: READS_NOTES }, { value: "web", label: READS_WEB }]} />
+                  {web && <p className="mt-2 break-words text-sm text-text-secondary">{READS_WEB_LINE}</p>}
+                </div>
+                {!web && (
+                  <NotesToRead n={3} state={notes} tell={tell} disabled={starting} error={errors.notes}
+                    chooseRef={chooseRef} onChoose={() => setChoosing(true)} />
+                )}
+                {!web && notes.chosen.length > 0 && (
+                  <PublicSwitch n={4} state={notes} tell={tell} disabled={starting} error={errors.notesPublic} />
                 )}
               </>
             )}
@@ -356,7 +382,7 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
         )}
         {open && !showFooter && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
       </Sheet>
-      <ChooseNotesSheet open={open && choosing} chosen={notes.chosen}
+      <ChooseNotesSheet open={open && choosing && !web} chosen={notes.chosen}
         onAdd={(note) => tell({ type: "add", note })} onTakeOut={(id) => tell({ type: "take-out", id })}
         onClose={() => setChoosing(false)} />
     </>

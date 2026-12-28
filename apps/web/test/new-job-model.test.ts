@@ -69,3 +69,13 @@ test("text errors are reported", () => {
   assert.equal(longAsk.ok, false);
   if (!longAsk.ok) assert.equal(longAsk.errors.ask, "Say what the job should do.");
 });
+
+test("research on the web asks for a question alone, and carries no note even when some were chosen", () => {
+  const note = { id: 4, title: "t", kindWords: "Note", chars: 5, problem: null };
+  const form = { title: "", ask: "What does a heat pump cost?", lane: "research" as const, pounds: "", reads: "web" as const, notes: [note], notesPublic: true };
+  assert.deepEqual(checkNewJob(form), { ok: true, body: { title: "What does a heat pump cost?", lane: "research", ask: "What does a heat pump cost?", budgetPence: 0, web: true } });
+  assert.equal(checkNewJob({ ...form, ask: "" }).ok, false);
+  const { reads: _reads, ...left } = form;
+  const notes = checkNewJob(left);
+  assert.ok(notes.ok && notes.body.web === undefined && notes.body.items?.length === 1, "without that choice it reads notes");
+});

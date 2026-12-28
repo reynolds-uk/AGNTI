@@ -90,8 +90,9 @@ A job is one piece of work, kept for good. A job is never deleted.
 | `ended_at` | When the job ended, if it did. |
 | `ask` | What the job was asked to do. Added by migration 5. |
 | `given_items` | The numbers of the record items the job was given to read, as a JSON list such as `[12,15]`, or empty when it was given none. Written when the job is made and never changed. Added by migration 11. |
+| `reads_web` | 1 when the owner chose the web for the job to read, else 0. Written when the job is made and never changed. Added by migration 12. |
 
-A passed job that was given items has its answer kept as a record of kind `note` and origin `inferred`, with a new `sources` row: kind `job`, title `Job: <the job's title>`, locator `job:<job id>` and the hash of the answer's text. See [Jobs](/build/jobs/).
+A passed job that was given items, or the web, has its answer kept as a record of kind `note` and origin `inferred`, with a new `sources` row: kind `job`, title `Job: <the job's title>`, locator `job:<job id>` and the hash of the answer's text. See [Jobs](/build/jobs/).
 
 ### `approvals`
 
@@ -191,6 +192,7 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 9. Creates `job_steps`, the `job_steps_by_job` index, and triggers that stop steps being deleted and stop steps changing.
 10. Creates `settings` for values changed in the app.
 11. Adds `given_items` to `jobs` and a trigger that stops it changing.
+12. Adds `reads_web` to `jobs`, 0 for every job already there, and a trigger that stops it changing.
 
 ## Rules the database itself enforces
 
@@ -213,6 +215,7 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 - Changing any column of an approval whose state is not `waiting` is refused: "an answered approval does not change".
 - Changing any column of a job step is refused: "job steps never change".
 - Changing a job's `given_items` is refused: "what a job was given does not change".
+- Changing a job's `reads_web` is refused: "what a job may read does not change".
 
 ### Checks
 
@@ -233,6 +236,7 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 - `jobs.budget_pence` must be 0 or more.
 - `jobs.spent_pence` must be 0 or more.
 - `jobs.given_items` must be absent or 3 to 200 characters.
+- `jobs.reads_web` must be 0 or 1.
 - `approvals.kind` must be `spend`.
 - `approvals.amount_pence` must be above 0.
 - `approvals.state` must be one of `waiting`, `approved`, `declined` or `expired`.

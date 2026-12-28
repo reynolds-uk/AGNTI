@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resultCard } from "../src/result-model.ts";
+import { resultCard, resultView } from "../src/result-model.ts";
 import type { ResultJob } from "../src/result-model.ts";
 import { money } from "../src/dates.ts";
 
@@ -67,4 +67,15 @@ test("seven reasons give five and and 2 more", () => {
 test("money text equals money()", () => {
   const card = resultCard(job({ spentPence: 320, budgetPence: 2500 }), now);
   assert.ok(card.lines.includes(`Cost ${money(320)} of ${money(2500)}`));
+});
+
+test("a job that read the web shows each page as a link with its words, and starts again on the web", () => {
+  const text = 'About £9,000.\n\nSources:\n1. Costs, https://a.example.org/x: "nine thousand"';
+  const job = { title: "What does it cost?", lane: "research" as const, status: "passed", verdict: null, result: text, spentPence: 0, budgetPence: 0, ask: "What does it cost?", web: true, answerItemId: 9 };
+  const view = resultView(job)!;
+  assert.equal(view.resultText, "About £9,000.");
+  assert.deepEqual(view.sources.map((s) => [s.n, s.title, s.href, s.passage, s.canOpen]), [[1, "Costs", "https://a.example.org/x", "nine thousand", false]]);
+  assert.equal(view.canKeep, false, "it is already kept");
+  const failed = resultView({ ...job, status: "failed", result: null, answerItemId: null })!;
+  assert.deepEqual(failed.restart, { title: "", ask: "What does it cost?", lane: "research", pounds: "0", reads: "web" });
 });

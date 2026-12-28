@@ -20,6 +20,7 @@ import {
   RESULT_KEEPING_LABEL,
   RESULT_KEEPING_WHY,
   RESULT_NO_SOURCES,
+  RESULT_PAGES_LINE,
   RESULT_KEPT_WORD,
   RESULT_OFFLINE_WHY,
   RESULT_OPEN_KEPT_LABEL,
@@ -292,6 +293,9 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
       {!view.wasGiven && (
         <section aria-label={RESULT_WHAT_IT_USED}>
           <SectionHeader title={RESULT_WHAT_IT_USED} count={view.sources.length > 0 ? view.sources.length : undefined} />
+          {view.sources.some((source) => source.href !== null) && (
+            <p className="mb-2 break-words text-sm text-text-secondary">{RESULT_PAGES_LINE}</p>
+          )}
           {view.sources.length === 0 ? (
             <p className="text-md text-text-secondary">{RESULT_NO_SOURCES}</p>
           ) : (
@@ -303,7 +307,13 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
                 const title = (
                   <span className="line-clamp-2 whitespace-normal break-words">{source.title}</span>
                 );
-                const detailLine = detail ? <span className="break-words">{detail}</span> : undefined;
+                const detailLine = source.href !== null ? (
+                  <span className="flex flex-col gap-1 break-words">
+                    <a href={source.href} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex min-h-tap items-center self-start break-all underline underline-offset-2 lg:min-h-0">{new URL(source.href).hostname}</a>
+                    {source.passage !== null && <span>“{source.passage}”</span>}
+                  </span>
+                ) : detail ? <span className="break-words">{detail}</span> : undefined;
                 return source.canOpen && source.id !== null ? (
                   <ListRow key={source.key}
                     leading={<span className="font-mono tabular text-sm text-text-tertiary">{source.n}</span>}

@@ -69,6 +69,8 @@ export type JobDetail = {
   steps?: { at: string; line: string }[];
   // Only a job that was given notes has these two: what it was given, and the item its answer was kept as.
   given?: GivenNote[];
+  /** The job reads the web. */
+  web?: boolean;
   answerItemId?: number | null;
 };
 

@@ -14,6 +14,13 @@ export interface JobAnswer {
   quotes: AnswerQuote[];
 }
 
+export interface PageQuote {
+  n: number;
+  title: string;
+  url: string;
+  quote: string;
+}
+
 const HEADING = "\n\nSources:\n";
 const SOURCE = /(\d{1,3})\. item-([1-9]\d{0,15})\.md: "([\s\S]*?)"(?:\n(?=\d{1,3}\. item-)|$)/y;
 
@@ -37,4 +44,22 @@ export function readJobAnswer(value: string, given: readonly GivenNote[]): JobAn
     quotes.push(quote);
   }
   return quotes.length === 0 ? whole : { text: value.slice(0, at).trimEnd(), quotes };
+}
+
+const PAGE = /(\d{1,3})\. ([^\n]{1,400}?), (https:\/\/[^\s"]{1,2000}): "([\s\S]*?)"(?:\n(?=\d{1,3}\. [^\n]+, https:\/\/)|$)/y;
+
+/** The same for the answer of a job that read the web: each source is a page, its address and the words quoted from it. */
+export function readWebAnswer(value: string): { text: string; pages: PageQuote[] } {
+  const whole = { text: value, pages: [] };
+  const at = value.lastIndexOf(HEADING);
+  if (at < 1) return whole;
+  const list = value.slice(at + HEADING.length).trimEnd();
+  const pages: PageQuote[] = [];
+  PAGE.lastIndex = 0;
+  while (PAGE.lastIndex < list.length) {
+    const found = PAGE.exec(list);
+    if (found === null || pages.some((other) => other.n === Number(found[1]))) return whole;
+    pages.push({ n: Number(found[1]), title: found[2], url: found[3], quote: found[4].trim() });
+  }
+  return pages.length === 0 ? whole : { text: value.slice(0, at).trimEnd(), pages };
 }

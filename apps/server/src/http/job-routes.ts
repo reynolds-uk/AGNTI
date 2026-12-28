@@ -3,7 +3,7 @@ import { isJobId } from "../jobs/ids.ts";
 import { JobStore } from "../jobs/jobs.ts";
 import { StepStore } from "../jobs/steps.ts";
 import { answerOf } from "../jobs/job-answer.ts";
-import { fileNameFor, givenFiles, givenLine } from "../jobs/job-files.ts";
+import { fileNameFor, givenFiles, givenLine, WEB_CHOSEN_LINE } from "../jobs/job-files.ts";
 import { checkStart, MAX_WAITING, startJob } from "../jobs/start.ts";
 import type { RecordStore } from "../record/record.ts";
 
@@ -63,9 +63,10 @@ export function jobDetail(d: JobDeps, id: string): Response {
   } catch {
     given = null;
   }
-  if (given === null) return { status: 200, body };
+  const web = given === null && d.jobs.readsWeb(id);
+  if (given === null && !web) return { status: 200, body };
 
-  // A job that was given items also says what it was given and, once it has passed and its answer
+  // A job that was given items, or the web, also says what it was given and, once it has passed and its answer
   // is kept, the answer's words and the item that holds them. A failed job never carries an answer.
   const answer = job.status === "passed" ? answerOf(d.record, id) : null;
   const kept = answer !== null && answer.retractedAt === null;
@@ -74,7 +75,7 @@ export function jobDetail(d: JobDeps, id: string): Response {
     body: {
       ...body,
       job: kept ? { ...job, result: answer.text } : job,
-      given: givenList(d.record, given),
+      ...(given === null ? { web: true } : { given: givenList(d.record, given) }),
       answerItemId: kept ? answer.id : null,
     },
   };
@@ -110,5 +111,6 @@ export function startRoute(
   }
   // Kept among the job's steps, which never change: what the owner chose, by number, and said.
   if (items !== undefined) d.steps.add(result.job.id, givenLine(items));
+  if (checked.input.web === true) d.steps.add(result.job.id, WEB_CHOSEN_LINE);
   return { status: 201, body: result, approvalId: result.approvalId };
 }

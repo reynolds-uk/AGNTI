@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { filesAnswerText } from "../../../packages/engines/src/files-research.ts";
-import { readJobAnswer } from "../src/job-answer-model.ts";
+import { readJobAnswer, readWebAnswer } from "../src/job-answer-model.ts";
 import { RESULT_ANSWER_GONE, RESULT_NO_ANSWER, resultRestart, resultView } from "../src/result-model.ts";
 import type { ResultViewJob } from "../src/result-model.ts";
 import type { GivenNote } from "../src/job-notes-model.ts";
@@ -92,4 +92,15 @@ test("Start again brings the question, the notes and £0, and a title that was o
   assert.deepEqual(again?.notes?.map((note) => note.id), [12, 15]);
   assert.equal("notesPublic" in (again ?? {}), false);
   assert.equal(resultRestart(job({ status: "stopped", title: "Boiler" }))?.title, "Boiler");
+});
+
+test("an answer from the web is taken apart into pages, or shown exactly as it came", () => {
+  const text = 'About £9,000.\n\n- It costs that. [1, 2]\n\nSources:\n1. Costs, and more, https://a.example.org/x?y=1: "about nine: \"thousand\""\n2. B, https://b.example.org/: "ten"';
+  const read = readWebAnswer(text);
+  assert.equal(read.text, "About £9,000.\n\n- It costs that. [1, 2]");
+  assert.deepEqual(read.pages, [
+    { n: 1, title: "Costs, and more", url: "https://a.example.org/x?y=1", quote: 'about nine: "thousand"' },
+    { n: 2, title: "B", url: "https://b.example.org/", quote: "ten" },
+  ]);
+  for (const odd of ['A.\n\nSources:\n1. X, http://a.example.org/: "q"', 'A.\n\nSources:\n1. X, javascript:alert(1): "q"', 'A.\n\nSources:\n1. item-4.md: "q"', "No list"]) assert.deepEqual(readWebAnswer(odd), { text: odd, pages: [] });
 });

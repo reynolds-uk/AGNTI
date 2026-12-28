@@ -88,6 +88,6 @@ These parts of the security design are **Planned** and not in the code today:
 
 - **Checks run outside the agent.** `packages/checks` holds only `part`; nothing is built there yet.
 - **One-shot mode** for an engine that does not speak ACP. It has no session and no live permission requests, so the sandbox and the job user would still limit what the engine can reach.
-- **The web reader.** It will run outside the sandbox, so research jobs will be limited to public material.
+- **The web reader** is built and not switched on. It runs in the helper, outside the sandbox, so a job that reads the web is given its question and nothing from the record. It opens public `https` addresses only, and the engine that reads the pages has no tools and no web. See [Jobs](/build/jobs/#a-job-that-reads-the-web).
 
 *Checked against the code on the 28th of December 2026.*

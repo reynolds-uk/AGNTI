@@ -24,6 +24,8 @@ export interface JobInput {
   ask?: string;
   /** Numbers of the record items the job is given to read. Written once; never changed. */
   givenItems?: number[];
+  /** The owner chose the web for the job to read. Written once; never changed. */
+  readsWeb?: boolean;
 }
 
 export interface Job {
@@ -93,9 +95,10 @@ export class JobStore {
 
   create(input: JobInput): Job {
     const given = input.givenItems === undefined ? null : givenText(input.givenItems);
+    if (given !== null && input.readsWeb === true) throw new Error("a job reads items or the web, never both");
     this.db.prepare(`
-      INSERT INTO jobs (id, title, lane, status, project_id, model, ask, budget_pence, created_at, given_items)
-      VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)
+      INSERT INTO jobs (id, title, lane, status, project_id, model, ask, budget_pence, created_at, given_items, reads_web)
+      VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)
     `).run(
       input.id,
       input.title,
@@ -106,6 +109,7 @@ export class JobStore {
       input.budgetPence,
       this.now(),
       given,
+      input.readsWeb === true ? 1 : 0,
     );
     return this.get(input.id)!;
   }
@@ -127,6 +131,13 @@ export class JobStore {
     }
     if (!isGivenList(parsed)) throw new Error(`what job ${id} was given cannot be read`);
     return parsed;
+  }
+
+  /** Whether the owner chose the web for this job to read. */
+  readsWeb(id: string): boolean {
+    const r = this.db.prepare("SELECT reads_web FROM jobs WHERE id = ?").get(id) as Row | undefined;
+    if (!r) throw new Error(`no job ${id}`);
+    return Number(r.reads_web) === 1;
   }
 
   start(id: string): Job {

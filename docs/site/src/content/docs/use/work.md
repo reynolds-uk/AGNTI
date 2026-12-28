@@ -71,13 +71,17 @@ given in `given` and the kept item's number in `answerItemId`. A failed job
 keeps no answer. The **New job** sheet makes this kind of job for you, as
 described below; see also [Jobs](/build/jobs/#a-job-that-is-given-items).
 
+A research job with a budget of 0 can read the web instead: `web: true`, and no
+`items`. Its ask is one line of at most 500 characters too. Its detail sends
+`web: true` in place of `given`; see [Jobs](/build/jobs/#a-job-that-reads-the-web).
+
 At most 20 jobs may be waiting at once: jobs that are `queued` or `needs-you`.
 The 21st waiting job is refused with `400` and the words "20 jobs are already waiting. Let some finish or stop them first.", which New job shows.
 
 The Work screen has a **New job** button. It opens the **New job** sheet on a
-short list of starters: **Research from my notes**, **Summarise a project**,
-**Compare options**, **Draft a reply** and **Check a document against my
-notes**. Each starter says what comes back, its kind of work and its spend cap
+short list of starters: **Research from my notes**, **Research the web**,
+**Summarise a project**, **Compare options**, **Draft a reply** and **Check a
+document against my notes**. Each starter says what comes back, its kind of work and its spend cap
 in plain money, such as `stops at £1.00`, or `spends nothing` for research.
 Choosing one fills in the form and puts the cursor in its blank. Everything
 stays editable. **Start from nothing** is the quiet last row and opens an empty
@@ -95,19 +99,21 @@ follows depends on it. **Start job** sends `POST /api/jobs` and reloads the
 screen. If something is missing, nothing is sent: the reason shows beside each
 part to put right and the first of them takes the focus.
 
-### Research from your notes
+### Research
 
-Research reads notes you choose, and nothing else. It is three steps:
+Research reads notes you choose, or the web, and never both in one job:
 
 1. **Your question**: one line of at most 500 characters. Enter goes on to the
    next step. From 400 characters a figure such as `430 of 500` shows its length.
-2. **Notes to read**: **Choose notes** opens a sheet with a search over your
+2. **What it reads**: **Your notes** or **The web**. It starts on **Your notes**;
+   the starter **Research the web** starts it on **The web**.
+3. **Notes to read**, for your notes: **Choose notes** opens a sheet with a search over your
    record. Tick up to 10 notes, decisions, facts or promises, then **Done**.
    Confidential notes are never listed. A note over 20,000 characters says **Too
    long for a job to read.** and can't be ticked. Back in the form each chosen
    note shows its first line, its kind and its item number. Pressing it shows
    the whole note in place, and the button beside it takes it out.
-3. **These notes are public**: **Off** or **On**. It appears once a note is
+4. **These notes are public**, for your notes: **Off** or **On**. It appears once a note is
    chosen. It is off every time the sheet opens, and goes off again whenever the
    chosen notes or the kind of work change. Only your press turns it on. A job may
    read public notes only, and nothing confidential is ever sent. The record can't
@@ -116,9 +122,17 @@ Research reads notes you choose, and nothing else. It is three steps:
 **Title** may be left blank: the job then takes your question as its title. A
 research job spends nothing, so there is no amount to fill in.
 
-Research without notes can't run, because searching the web is not built. The
-sheet says so and does not start it: **Choose at least one note. Research can't
-search the web yet.**
+With **The web** there is nothing more to choose. The job makes a few search
+phrases from your question, a private search looks for them, and up to four pages
+are read. Words from your question go to public search sites, so leave out
+anything private. Your notes are never part of it. The answer names each page,
+links to it and quotes it, and each quote is checked against the page. When a
+quote is not there, the job fails and its answer is not kept. A quote that is
+there does not make the page right, and the answer says so: read the page before
+you rely on it.
+
+The workshop has to have web search switched on. When it has not, the job fails
+and says so.
 
 What you type and choose here is never kept in the browser. Closing the sheet
 clears it.

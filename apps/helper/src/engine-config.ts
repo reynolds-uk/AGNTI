@@ -23,6 +23,9 @@ export interface EngineConfig {
   /** The Record side renews a job's lease each time it asks how the job is going. With no renewal for this
    * many seconds (10 to 600), the job is stopped (Review's J7). */
   renewWithinSeconds: number;
+  /** true: a research job may ask this helper to search the web and read pages for it (web.ts), through the private
+   * search on doors.searchPort. Left out or false: every such job is refused. */
+  web?: boolean;
 }
 
 const abs = (p: unknown): p is string =>
@@ -52,5 +55,6 @@ export function checkEngineConfig(e: EngineConfig, c: HelperConfig): string[] {
   if (!Number.isInteger(e.renewWithinSeconds) || e.renewWithinSeconds < 10 || e.renewWithinSeconds > 600) {
     problems.push("renewWithinSeconds: 10 to 600");
   }
+  if (e.web !== undefined && typeof e.web !== "boolean") problems.push("web: true or false");
   return problems;
 }

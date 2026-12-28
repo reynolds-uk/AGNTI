@@ -46,7 +46,7 @@ Credential-shaped text is masked before it is written to the job's evidence.
 - **Anything an agent reads,** including web pages and files. It is untrusted input.
 - **Dependencies.** Every borrowed program is pinned. None is trusted.
 - **Hosted models.** Anything sent to a hosted model leaves your machine.
-- **The web reader.** It runs outside the sandbox, so research jobs are limited to public material.
+- **The web reader.** It runs in the helper, outside the sandbox, and opens public `https` addresses only. A job that reads the web is given its question and nothing from the record.
 - **Subscription plans.** The spending key cannot cap them. **Planned:** their use is shown beside the money.
 
 ## Known weak points

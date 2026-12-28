@@ -109,7 +109,12 @@ a build job through them, including writing the report for a live job, is
 
 ## A research job, step by step
 
-A research job asks a question and requires an answer backed by sources.
+Two paths are in the code. The one the helper's engine runner uses is described
+in the [jobs page](site/src/content/docs/build/jobs.md): the engine is handed
+words, from files the owner supplied or from pages the helper read on the web,
+and it has no tools and no web. The one below was written first, for an engine
+that would search for itself; nothing runs it, and nothing is planned to while
+the first path does the work.
 
 **What the engine is told.** The research prompt states the question, the
 source limit, that each source must be quoted, and that the result must be
@@ -126,8 +131,7 @@ fetched page text. Failures in that check fail the job; warnings do not
 fail it but send the job to the "needs-you" verdict. Otherwise the job
 passes with the answer.
 
-The research-job pieces exist as code with tests. Wiring the helper to run
-a research job through them for a live job is **Planned**.
+The pieces of this older path exist as code with tests only.
 
 Files: `packages/engines/src/acp/`, `packages/engines/src/build-job.ts`,
 `packages/engines/src/build-prompt.ts`, `packages/engines/src/build-report.ts`,

@@ -1,5 +1,5 @@
 // The starters the New job sheet opens on: plain data for a few good places to begin.
-// Research reads the notes the person chooses and spends nothing, so every research starter has a cap of 0.
+// Research reads the notes the person chooses, or the web, and spends nothing, so every research starter has a cap of 0.
 import { money } from "./dates.ts";
 import type { NewJobForm } from "./new-job-model.ts";
 
@@ -12,6 +12,8 @@ export interface JobStarter {
   /** One line on what comes back. */
   comesBack: string;
   lane: NewJobForm["lane"];
+  /** Research only: it reads the web. Left out, it reads the notes the person chooses. */
+  reads?: "web";
   /** The spend cap, in pounds as the form's field takes it. */
   pounds: string;
   /** What to do, with STARTER_BLANK where the person's words go. */
@@ -26,6 +28,15 @@ export const JOB_STARTERS: readonly JobStarter[] = [
     lane: "research",
     pounds: "0",
     ask: "What do my notes say about ___?",
+  },
+  {
+    id: "research-web",
+    name: "Research the web",
+    comesBack: "A short answer with the page and the words each point rests on.",
+    lane: "research",
+    reads: "web",
+    pounds: "0",
+    ask: "What is known about ___?",
   },
   {
     id: "summarise-project",
@@ -99,6 +110,7 @@ export function starterFill(starter: JobStarter): StarterFill {
       ask: starter.ask,
       lane: starter.lane,
       pounds: starter.pounds,
+      ...(starter.reads === "web" ? { reads: "web" as const } : {}),
     },
     blank: blankIn(starter.ask) ?? { start: 0, end: 0 },
   };

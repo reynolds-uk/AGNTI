@@ -46,8 +46,8 @@ test("a chosen note is read in place, never through the reader that keeps a copy
 test("research is numbered, has no money field, and shows the switch only once there are notes", () => {
   const sheet = source("new-job.tsx");
   assert.match(sheet, /<StepLabel n=\{1\}/);
-  assert.match(sheet, /<NotesToRead n=\{2\}/);
-  assert.match(sheet, /\{notes\.chosen\.length > 0 && \(\s*<PublicSwitch n=\{3\}/);
+  assert.match(sheet, /<NotesToRead n=\{3\}/);
+  assert.match(sheet, /\{!web && notes\.chosen\.length > 0 && \(\s*<PublicSwitch n=\{4\}/);
   assert.match(sheet, /\{research \? \(\s*<div[\s\S]*?NOTES_SPEND_LINE[\s\S]*?\) : \([\s\S]*?label="Most it may spend \(£\)"/);
 });
 

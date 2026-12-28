@@ -2,7 +2,8 @@ import { checkManifest } from "../../../../packages/shared/src/manifest.ts";
 import type { Manifest } from "../../../../packages/shared/src/manifest.ts";
 
 /**
- * fromItems: the job reads items the owner gave it and nothing else (research only). Its manifest
+ * fromItems: the job reads what it is handed and nothing else (research only): items the owner gave it, or
+ * pages the Workshop's own software found for it on the web, outside the job's walls. Its manifest
  * is the first job's: the gateway door only, so no web search; no authority at all, so no tool,
  * no file and nothing to ask for; and a budget of exactly 0.
  */

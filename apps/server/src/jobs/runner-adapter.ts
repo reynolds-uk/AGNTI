@@ -3,7 +3,7 @@ import type { JobStore, Job } from "./jobs.ts";
 import { NotSent } from "./runner.ts";
 import type { RunnerFile, RunnerInput, RunnerJobs } from "./runner.ts";
 import { manifestFor } from "./manifest-for.ts";
-import { givenFiles, sentLine } from "./job-files.ts";
+import { givenFiles, sentLine, WEB_SENT_LINE } from "./job-files.ts";
 import { keepAnswer } from "./job-answer.ts";
 import type { RecordStore } from "../record/record.ts";
 import { modelFor } from "../../../../packages/shared/src/model-rules.ts";
@@ -66,11 +66,13 @@ export function makeDispatchInput(
   },
   /** The files of a job that was given items, already checked. With them the job is the first job's kind. */
   files?: RunnerFile[],
+  /** The job reads pages the workshop finds for it: the same kind of job, with the same manifest, and no files. */
+  web = false,
 ): RunnerInput {
   const adapter = job.lane === "research" ? s.adapter.research : s.adapter.build;
   const chosen = s.rules ? modelFor(s.rules, job) : null;
   const models = chosen !== null && s.models.includes(chosen) ? [chosen] : s.models;
-  const manifest = manifestFor(files === undefined ? job : { ...job, fromItems: true }, {
+  const manifest = manifestFor(files === undefined && !web ? job : { ...job, fromItems: true }, {
     adapter,
     adapterVersion: s.adapterVersion,
     models,
@@ -79,11 +81,11 @@ export function makeDispatchInput(
   });
 
   const ask = job.ask ?? job.title;
-  if (files !== undefined) {
+  if (files !== undefined || web) {
     // The Workshop's runner writes the prompt itself, around the files; it is sent the question alone,
     // on one line, as the first job's command sends it.
     const question = (ask.split(/\r?\n/)[0] ?? "").trim();
-    return { manifest, prompt: question.length > 0 ? question : job.title, files };
+    return { manifest, prompt: question.length > 0 ? question : job.title, ...(web ? { web: true as const } : { files }) };
   }
   const prompt =
     job.lane === "research"
@@ -108,6 +110,12 @@ export function dispatchFor(store: JobStore, record: RecordStore, id: string, s:
     given = store.givenItems(id);
   } catch (e) {
     throw new NotSent(e instanceof Error ? e.message : String(e));
+  }
+  if (given === null && store.readsWeb(id)) {
+    if (job.lane !== "research" || job.budgetPence !== 0) {
+      throw new NotSent("a job that reads the web is a research job that spends nothing");
+    }
+    return { ...makeDispatchInput(job, s, undefined, true), note: WEB_SENT_LINE };
   }
   if (given === null) return makeDispatchInput(job, s);
   if (job.lane !== "research" || job.budgetPence !== 0) {

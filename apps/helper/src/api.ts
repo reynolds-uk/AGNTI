@@ -13,6 +13,8 @@ export interface JobRunner {
     onStep: (line: string) => void,
     /** Files the owner supplied for the job (order R1); checked here, again by the runner. */
     files?: InputFile[],
+    /** The job reads pages the helper finds on the web, in place of files. */
+    fromWeb?: boolean,
   ): Promise<{ verdict: "passed" | "failed"; reasons: string[]; output: string; pence: number; usage?: Usage }>;
   stop(jobId: string): Promise<void>;
   redirect?(jobId: string, text: string): Promise<void>;
@@ -124,7 +126,7 @@ export function startHelperApi(o: {
         send(res, 400, { error: "invalid json" }, log);
         return;
       }
-      const input = (body ?? {}) as { manifest?: unknown; prompt?: unknown; files?: unknown };
+      const input = (body ?? {}) as { manifest?: unknown; prompt?: unknown; files?: unknown; web?: unknown };
       const checked = checkManifest(input.manifest);
       if (!checked.ok) {
         send(res, 400, { error: "bad manifest", problems: checked.problems }, log);
@@ -142,6 +144,14 @@ export function startHelperApi(o: {
           return;
         }
         files = f.files;
+      }
+      if (input.web !== undefined && input.web !== true) {
+        send(res, 400, { error: "web: true, or left out" }, log);
+        return;
+      }
+      if (input.web === true && files !== undefined) {
+        send(res, 400, { error: "a job reads supplied files or the web, never both" }, log);
+        return;
       }
       const manifest = checked.manifest;
       if (jobs.has(manifest.jobId)) {
@@ -167,6 +177,7 @@ export function startHelperApi(o: {
             job.lastStep = line;
           },
           files,
+          input.web === true,
         )
         .then((result) => {
           // Stopped by the owner: the stop's result stands, but what the job's key spent is the runner's to say.

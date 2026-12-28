@@ -224,6 +224,15 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'what a job was given does not change');
   END;
   `,
+  // 12: Whether the owner chose the web for a job to read. Written once, like the items above. A job made
+  // before this says 0: its question is never sent to a public search because of a choice nobody made.
+  `
+  ALTER TABLE jobs ADD COLUMN reads_web INTEGER NOT NULL DEFAULT 0 CHECK (reads_web IN (0, 1));
+
+  CREATE TRIGGER jobs_web_fixed BEFORE UPDATE OF reads_web ON jobs BEGIN
+    SELECT RAISE(ABORT, 'what a job may read does not change');
+  END;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */

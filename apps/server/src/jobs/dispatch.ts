@@ -245,8 +245,8 @@ export class Dispatch {
   }
 
   /** files: what the owner supplied for a research job from files (order R1); sent only when given. */
-  async start(manifest: object, prompt: string, files?: { name: string; text: string }[]): Promise<void> {
-    const body = files === undefined ? { manifest, prompt } : { manifest, prompt, files };
+  async start(manifest: object, prompt: string, files?: { name: string; text: string }[], web?: true): Promise<void> {
+    const body = { manifest, prompt, ...(files === undefined ? {} : { files }), ...(web === true ? { web } : {}) };
     const { status, text } = await this.request("POST", "/v1/jobs", body);
     if (status < 200 || status >= 300) throw this.statusError(status, text);
     if (text.trim().length === 0) return;

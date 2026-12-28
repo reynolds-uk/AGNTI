@@ -9,7 +9,7 @@ A job is one row in the record, kept for good. It records what was asked, how mu
 
 ## What runs today
 
-The Record server can create jobs in both lanes, `research` and `build`, take a spend approval, run schedules and keep job steps. It sends a job to a worker only when the helper link is set up (`AGNTI_HELPER_URL` and its settings and token file are good): with the link off, queued jobs stay in the record. Tests use a stand-in worker: the helper's dry runner returns steps and a verdict and runs nothing. No real engine job runs today. The one engine runner in the code is built for one job kind only, research from files the owner supplied, through one engine adapter, and it is not switched on yet. A research job that is given items from the record is that kind: the server sends the items as its files and keeps its checked answer (see [A job that is given items](#a-job-that-is-given-items)); the New job sheet makes this kind of job, and offers no research without notes. A `build` job can be created, approved and queued, but no worker runs it; running build jobs is **Planned**.
+The Record server can create jobs in both lanes, `research` and `build`, take a spend approval, run schedules and keep job steps. It sends a job to a worker only when the helper link is set up (`AGNTI_HELPER_URL` and its settings and token file are good): with the link off, queued jobs stay in the record. Tests use a stand-in worker: the helper's dry runner returns steps and a verdict and runs nothing. No real engine job runs today. The one engine runner in the code is built for one job kind only, research, through one engine adapter, and it is not switched on yet. It reads files the owner supplied, or pages the helper finds on the web. A research job that is given items from the record is that kind: the server sends the items as its files and keeps its checked answer (see [A job that is given items](#a-job-that-is-given-items)); the New job sheet makes this kind of job, and the kind that [reads the web](#a-job-that-reads-the-web). A `build` job can be created, approved and queued, but no worker runs it; running build jobs is **Planned**.
 
 ## States and allowed moves
 
@@ -44,7 +44,7 @@ The lists in the record group the states like this:
 
 ## Starting a job with a budget
 
-`checkStart` checks a start request before it is used: it allows only `title`, `lane`, `ask`, `budgetPence`, `items` and `itemsPublic`. A title is 1 to 120 characters on one line, an ask is 1 to 4000 characters, a lane is `research` or `build`, and a budget is a whole number of pence from 0 to 5000. The two `items` fields are for a job that is given items from the record and have rules of their own, below.
+`checkStart` checks a start request before it is used: it allows only `title`, `lane`, `ask`, `budgetPence`, `items`, `itemsPublic` and `web`. A title is 1 to 120 characters on one line, an ask is 1 to 4000 characters, a lane is `research` or `build`, and a budget is a whole number of pence from 0 to 5000. The two `items` fields are for a job that is given items from the record and have rules of their own, below.
 
 `startJob` checks the waiting limit and any monthly ceiling, then makes the job row. It expects a request already checked by `checkStart`: a title, a lane (`research` or `build`), an ask and a whole number of pence from 0 to 5000, and optionally a model. The new job starts at `queued` with the given budget.
 
@@ -87,9 +87,27 @@ Together the items may hold 40,000 characters; more is refused with both figures
 
 **What is sent.** At the tick that sends the job, `dispatchFor` reads the items from the record again and runs the same check. If one may no longer leave, the job finishes as `failed` with `not sent: <reason>` and the Workshop is never called. Otherwise each item goes as one file named `item-<n>.md` holding the item's words and nothing else, the prompt is the ask alone, and the manifest is the one for a job given items (below). A step is kept: `Sent to the workshop: 2 items, no web, no tools, may spend £0.00`.
 
-**What is kept when it finishes.** When the Workshop's state and its verdict both say `passed`, the answer's text is saved as one item: kind `note`, origin `inferred`, not confidential, in the job's project if it has one, with a new source of kind `job`, title `Job: <the job's title>`, locator `job:<job id>` and the hash of the text. A step says `Kept the checked answer in the record as item <n>`, and then the job is `passed`. The origin is `inferred` because a model wrote the words: the check proved each quote is in the item it names, not that each claim is right. An answer that is empty, or longer than 20,000 characters, is not kept and the job finishes as `failed` with `the check passed but the answer was not kept in the record: <reason>`. A job that failed or was stopped keeps no answer, whatever text came back with it. A job that was given no items keeps no answer either.
+**What is kept when it finishes.** When the Workshop's state and its verdict both say `passed`, the answer's text is saved as one item: kind `note`, origin `inferred`, not confidential, in the job's project if it has one, with a new source of kind `job`, title `Job: <the job's title>`, locator `job:<job id>` and the hash of the text. A step says `Kept the checked answer in the record as item <n>`, and then the job is `passed`. The origin is `inferred` because a model wrote the words: the check proved each quote is in the item it names, not that each claim is right. An answer that is empty, or longer than 20,000 characters, is not kept and the job finishes as `failed` with `the check passed but the answer was not kept in the record: <reason>`. A job that failed or was stopped keeps no answer, whatever text came back with it. A job that was given neither items nor the web keeps no answer either.
 
 **What the job's detail adds.** For a job that was given items, `GET /api/jobs/:id` also sends `given` (each item's number, its file name, its kind, its first line cut to 120 characters, and `current`: false once it has been taken back or replaced; a confidential or missing item shows no words) and `answerItemId`. Once the answer is kept, `job.result` holds its words; an answer the owner took back is not sent.
+
+## A job that reads the web
+
+A research job can read the web in place of items: `web: true` in the request. The lane is `research`, the budget is 0, the ask is one line of 1 to 500 characters, and `items` is refused beside it, so nothing from the record is ever next to a page a stranger wrote. The choice is saved on the job in `reads_web`, which the database refuses to change; a job made before the choice existed says 0 and is never sent to a search. The first step says `You chose the web for this job to read`.
+
+**What is sent.** The ask alone, `web: true`, and the same manifest as a job given items: the gateway door only, no tools, no authority, a budget of 0. The step says `Sent to the workshop: the question alone, to search the web, no tools, may spend £0.00`.
+
+**What the helper does.** The engine never reaches the web. The work is in three parts, and only the first and last involve a model:
+
+1. The engine is asked for up to three search phrases. It has read nothing but the question.
+2. The helper, outside the sandbox, asks the private search on its own machine (`doors.searchPort`) for each phrase and reads up to four pages, at most one from each site. It opens `https` addresses of named hosts only, checks that every address a host has is on the public internet, connects to the address it checked, checks each redirect the same way, and reads at most 1 MB and 10 seconds of any page. It runs nothing on a page. A page becomes plain words, and up to 3,000 characters that share the most words with the question are kept.
+3. Those words are frozen as files named `page-1` to `page-4`, and the job goes on as research from files. The engine is not told the pages' addresses. Each quote in its answer must be in the frozen file it names, or the job fails.
+
+A page may hold words meant to give the engine orders. The engine that reads them has no tools, no web and no way to send anything anywhere, and its answer is only ever text for the owner to read. What a page can still do is be wrong, or mislead: a quote that is on the page passes the check whether or not the page is right.
+
+The pages as they were read are kept in the job's evidence folder on the Workshop. The answer lists each source as its title, its address and its quote. The answer is kept in the record by the same rules as for a job given items, and the job's detail sends `web: true` and `answerItemId`.
+
+Web search is off at a Workshop until its engine settings say `"web": true`. With it off, the helper turns the job down with `searching the web is not switched on at this workshop`.
 
 ## Approvals
 

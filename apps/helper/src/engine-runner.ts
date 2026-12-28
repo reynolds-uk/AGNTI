@@ -11,6 +11,11 @@
 //   7. Always, whatever happened: agnti-priv's verified stop, which closes the key first.
 //   8. Plain software judges the answer; the result and what the key spent go back.
 // Everything done as root still goes through agnti-priv (Review M1).
+//
+// A web job is the same job with one stage in front. The engine, which has read nothing but the question, gives search
+// phrases; this helper searches and reads the pages itself (web.ts), outside the sandbox; the parts that bear on the
+// question are frozen as files, and the job goes on from there. The sandbox opens the gateway door and nothing else
+// either way: no engine ever reaches the web or the search.
 import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync } from "node:fs";
@@ -20,6 +25,9 @@ import { AcpSession } from "../../../packages/engines/src/acp/client.ts";
 import type { RunOutcome } from "../../../packages/engines/src/acp/client.ts";
 import { acpLaunchArgv } from "../../../packages/engines/src/launch.ts";
 import { checkInputFiles, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../../../packages/engines/src/files-research.ts";
+import type { InputFile } from "../../../packages/engines/src/files-research.ts";
+import { MAX_PAGES, PAGES_NOTE, searchPhrases, searchPhrasesPrompt, webSources } from "../../../packages/engines/src/web-research.ts";
+import type { WebSources } from "../../../packages/engines/src/web-research.ts";
 import type { HelperConfig } from "./config.ts";
 import { checkConfig } from "./config.ts";
 import type { EngineConfig } from "./engine-config.ts";
@@ -29,6 +37,7 @@ import type { UserPool } from "./pool.ts";
 import type { System } from "./system.ts";
 import { verifiedStop } from "./stop.ts";
 import type { StopReport } from "./stop.ts";
+import { Web } from "./web.ts";
 
 export interface RunnerResult {
   verdict: "passed" | "failed";
@@ -51,6 +60,8 @@ export interface EngineRunnerDeps {
   /** For tests: the clock the lease renewal is measured on, and how often it is checked. Defaults: Date.now, 1 s. */
   clock?: () => number;
   watchdogMs?: number;
+  /** The way to the web for a web job. Default: the private search on this machine. For tests. */
+  web?: Pick<Web, "gather">;
   /** Owner and mode of a file, without following a link; null if missing. Default: lstat. */
   fileInfo?: (path: string) => { uid: number; mode: number; isFile: boolean } | null;
 }
@@ -77,6 +88,9 @@ const MAX_ERR = 100_000;
 const MAX_OUTPUT = 200_000;
 const NO_AUTHORITY = { read: [] as string[], write: [] as string[], tools: [] as { name: string; readOnly: boolean }[] };
 
+/** The web let the job down, not the engine. */
+class WebError extends Error {}
+
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -97,12 +111,18 @@ export function engineRunner(d: EngineRunnerDeps) {
   const grace = d.graceMs ?? 10_000;
   const fileInfo = d.fileInfo ?? realFileInfo;
   const clock = d.clock ?? Date.now;
+  const web = d.web ?? new Web(c.doors.searchPort);
   const running = new Map<string, { cancel(): void; renew(): void; done: Promise<string | null> }>();
 
-  async function start(manifest: Manifest, question: string, onStep: (line: string) => void, files?: unknown): Promise<RunnerResult> {
+  async function start(manifest: Manifest, question: string, onStep: (line: string) => void, files?: unknown, fromWeb = false): Promise<RunnerResult> {
     // 1. Refusals before anything is made, minted or started.
-    const f = checkInputFiles(files);
+    if (fromWeb && files !== undefined) throw new Refusal("bad-manifest", "a job reads supplied files or the web, never both");
+    if (fromWeb && d.engine.web !== true) throw new Refusal("bad-manifest", "searching the web is not switched on at this workshop");
+    const f = fromWeb ? { ok: true as const, files: [] } : checkInputFiles(files);
     if (!f.ok) throw new Refusal("bad-manifest", `this runner does research from supplied files only: ${f.problem}`);
+    /** What the engine reads and the judge checks against: the supplied files, or the pages once they are read. */
+    let reading: InputFile[] = f.files;
+    let places: WebSources["places"] | undefined;
     const jobId = manifest.jobId;
     if (!JOB_ID.test(jobId)) throw new Refusal("bad-manifest", "jobId: 8 to 64 lower-case letters, digits and dashes");
     if (running.has(jobId)) throw new Refusal("bad-manifest", "this job is already running");
@@ -170,7 +190,10 @@ export function engineRunner(d: EngineRunnerDeps) {
     });
     const stoppedWhy = () => (lapsed ? "the Record side stopped renewing the lease" : "stopped");
     // J10: the checks' inputs, frozen before the job starts; the judge uses this copy, never anything the job made.
-    const frozen = f.files.map((x) => `${x.name} sha256 ${createHash("sha256").update(x.text).digest("hex")}`);
+    const freeze = (list: InputFile[]) => list.map((x) => `${x.name} sha256 ${createHash("sha256").update(x.text).digest("hex")}`);
+    let frozen = freeze(reading);
+    // Ends a search or a page that is still being read when the job ends.
+    const reach = new AbortController();
 
     let stop: StopReport;
     try {
@@ -229,8 +252,22 @@ export function engineRunner(d: EngineRunnerDeps) {
       const work = (async (): Promise<RunOutcome> => {
         await s.start(`${jobDir}/work`);
         step("the engine started");
+        if (fromWeb) {
+          const asked = await s.prompt(searchPhrasesPrompt(question), { onStep: (line) => step(line) });
+          if (asked.stopReason !== "end_turn") return asked;
+          const phrases = searchPhrases(asked.text, question);
+          step(`searching for: ${phrases.join(" / ")}`);
+          const found = await web.gather(phrases, MAX_PAGES, reach.signal).catch((e: unknown) => { throw new WebError(message(e)); });
+          if (reach.signal.aborted || stopRequested) throw new Error(stoppedWhy());
+          const sources = webSources(found.pages, question, phrases);
+          if (sources.files.length === 0) throw new WebError("the search found no page that could be read");
+          reading = sources.files;
+          places = sources.places;
+          frozen = freeze(reading);
+          step(`read ${reading.length} of ${found.tried} pages`);
+        }
         let writing = false;
-        return s.prompt(filesResearchPrompt(question, f.files, new Date().toISOString()), {
+        return s.prompt(filesResearchPrompt(question, reading, new Date().toISOString(), fromWeb ? PAGES_NOTE : undefined), {
           onStep: (line) => step(line),
           onText: () => { if (!writing) { writing = true; step("writing the answer"); } },
         });
@@ -249,7 +286,7 @@ export function engineRunner(d: EngineRunnerDeps) {
       } else if (first === "stopped" || first === "lapsed") {
         reasons.push(stoppedWhy());
       } else if (first.kind === "error") {
-        reasons.push(stopRequested ? stoppedWhy() : `the engine failed: ${message(first.e)}`);
+        reasons.push(stopRequested ? stoppedWhy() : first.e instanceof WebError ? first.e.message : `the engine failed: ${message(first.e)}`);
       } else {
         answer = first.o.text;
         if (first.o.stopReason !== "end_turn") reasons.push(`the engine ended early: ${first.o.stopReason}`);
@@ -258,6 +295,7 @@ export function engineRunner(d: EngineRunnerDeps) {
       reasons.push(stopRequested ? stoppedWhy() : message(e));
     } finally {
       clearInterval(watchdog);
+      reach.abort();
       // 7. Always: the engine's input closed, a short wait, then the verified stop, which closes the key first.
       session?.close();
       if (child) await closedWithin(child, () => childClosed, grace);
@@ -278,6 +316,9 @@ export function engineRunner(d: EngineRunnerDeps) {
           sys.writeText(`${jobDir}/evidence/steps.txt`, maskCredentials(`${steps.join("\n")}\n`, known));
           // Our own hashes of the supplied files (plain names, checked); not masked, so they can be compared.
           sys.writeText(`${jobDir}/evidence/frozen.txt`, `${frozen.join("\n")}\n`);
+          if (places) {
+            sys.writeText(`${jobDir}/evidence/pages.txt`, reading.map((x) => `## ${x.name} ${places?.get(x.name)?.url ?? ""}\n${x.text}\n`).join("\n"));
+          }
           sys.writeText(`${jobDir}/evidence/run.txt`, maskCredentials(`--- engine's error output\n${stderr}\n`, known));
           sys.writeText(`${jobDir}/evidence/stop.txt`, maskCredentials(`${JSON.stringify(stop, null, 2)}\n`, known));
         } catch { /* evidence is best effort; the stop report is in the result */ }
@@ -296,8 +337,8 @@ export function engineRunner(d: EngineRunnerDeps) {
     const known: string[] = [];
     let output = "";
     if (answer.trim().length > 0) {
-      const j = judgeFilesAnswer(answer, f.files);
-      output = j.result ? filesAnswerText(j.result) : answer;
+      const j = judgeFilesAnswer(answer, reading);
+      output = j.result ? filesAnswerText(j.result, places) : answer;
       if (j.verdict === "failed") reasons.push(...j.reasons);
       if (j.verdict === "needs-you") reasons.push(...j.reasons.map((r) => `needs you: ${r}`));
     } else if (reasons.length === 0) {
