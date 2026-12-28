@@ -1,5 +1,6 @@
 // The six set-up steps read from what the system status already holds.
 import type { SystemStatus } from "./system-reply-check.ts";
+import type { FirstDayFacts } from "./first-day-model.ts";
 
 export type SetupKey = "record" | "chat" | "backup" | "notices" | "passkey" | "worker";
 export type SetupState = "done" | "todo" | "unknown";
@@ -46,8 +47,18 @@ function readableDate(value: string | null): boolean {
   return Number.isFinite(Date.parse(value));
 }
 
+function passkeyFact(facts: FirstDayFacts | null | undefined): boolean | null {
+  try {
+    if (facts === null || facts === undefined || typeof facts !== "object") return null;
+    const value = (facts as { hasPasskey?: unknown }).hasPasskey;
+    return typeof value === "boolean" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The six set-up steps read from what the status already holds. */
-export function systemChecklist(status: SystemStatus): SetupItem[] {
+export function systemChecklist(status: SystemStatus, firstDayFacts?: FirstDayFacts | null): SetupItem[] {
   const recordState: SetupState = status.record === "ok" ? "done" : "todo";
   const recordStep = recordState === "done"
     ? "Nothing to do."
@@ -88,8 +99,9 @@ export function systemChecklist(status: SystemStatus): SetupItem[] {
     ? "Nothing to do."
     : "Set where phone notices are sent.";
 
-  const passkeyState: SetupState = "unknown";
-  const passkeyStep = "Add a passkey in Account.";
+  const passkeyKnown = passkeyFact(firstDayFacts);
+  const passkeyState: SetupState = passkeyKnown === true ? "done" : passkeyKnown === false ? "todo" : "unknown";
+  const passkeyStep = passkeyState === "done" ? "Nothing to do." : "Add a passkey in Account.";
 
   let workerState: SetupState;
   let workerStep: string;

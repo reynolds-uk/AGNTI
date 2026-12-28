@@ -95,7 +95,9 @@ export type {
 } from "./system-settings-model.ts";
 
 import { systemChecklist } from "./system-checklist-model.ts";
+import type { FirstDayFacts } from "./first-day-model.ts";
 import type { SetupItem } from "./system-checklist-model.ts";
+export type { FirstDayFacts } from "./first-day-model.ts";
 import { isSystemReply } from "./system-reply-check.ts";
 import type {
   Setting,
@@ -422,7 +424,7 @@ function settingView(setting: Setting): SettingView {
 }
 
 /** The status rows and grouped settings the System screen shows for a good reply. */
-export function systemView(reply: SystemReply, now: Date): SystemView {
+export function systemView(reply: SystemReply, now: Date, firstDayFacts: FirstDayFacts | null = null): SystemView {
   const groups: SystemSettingGroup[] = [];
   for (const entry of SYSTEM_GROUPS) {
     const settings = reply.settings
@@ -437,7 +439,7 @@ export function systemView(reply: SystemReply, now: Date): SystemView {
     rows,
     workers: workersView(reply.status.workers, now),
     summary: systemSummary(rows),
-    checklist: systemChecklist(reply.status),
+    checklist: systemChecklist(reply.status, firstDayFacts),
     groups,
     parts: partsView(reply.parts),
   };
@@ -449,6 +451,7 @@ export interface SystemSurfaceInput {
   error: string | null;
   reply: SystemReply | null;
   now: Date;
+  firstDayFacts?: FirstDayFacts | null;
 }
 
 export type SystemSurfaceState =
@@ -477,7 +480,7 @@ export function systemSurface(input: SystemSurfaceInput): SystemSurfaceState {
   if (!isSystemReply(input.reply)) {
     return { kind: "error", title: SYSTEM_ERROR_TITLE, reason: SYSTEM_ERROR_REASON };
   }
-  return { kind: "ready", view: systemView(input.reply, input.now) };
+  return { kind: "ready", view: systemView(input.reply, input.now, input.firstDayFacts ?? null) };
 }
 
 /** What the live region says when the System screen changes state. */

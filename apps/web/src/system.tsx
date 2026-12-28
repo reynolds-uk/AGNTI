@@ -11,6 +11,7 @@ import {
   systemSurface,
 } from "./system-model.ts";
 import type {
+  FirstDayFacts,
   SetupItem,
   SetupState,
   StatusTone,
@@ -303,7 +304,7 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
 }
 
 export function SystemPage({
-  reply, loading, error, onRetry, previewEdit, lastCheckedAt = null, changedKeys = [], section, onOpen, settingName,
+  reply, loading, error, onRetry, previewEdit, lastCheckedAt = null, changedKeys = [], section, onOpen, settingName, firstDayFacts = null,
 }: {
   reply: SystemReply | null;
   loading: boolean;
@@ -317,13 +318,14 @@ export function SystemPage({
   onOpen?: (section: SystemSection) => void;
   /** The setting named in the address, to open Settings on. */
   settingName?: string | null;
+  firstDayFacts?: FirstDayFacts | null;
 }) {
   const [ownSection, setOwnSection] = useState<SystemSection>("overview");
   const shown = section ?? ownSection;
   const open = onOpen ?? setOwnSection;
   const online = useOnline();
   const shownLoading = useShownLoading(loading);
-  const state = systemSurface({ online, reply, loading: loading || shownLoading, error, now: new Date() });
+  const state = systemSurface({ online, reply, loading: loading || shownLoading, error, now: new Date(), firstDayFacts });
   const live = <p role="status" className="sr-only">{systemAnnouncement(state)}</p>;
   const previousSection = useRef<SystemSection | null>(null);
   useEffect(() => {
@@ -382,7 +384,7 @@ export function SystemPage({
 }
 
 export function System() {
-  const { reply, loading, error, lastCheckedAt, changedKeys, reload } = useSystem();
+  const { reply, loading, error, lastCheckedAt, changedKeys, firstDayFacts, reload } = useSystem();
   const [section, setSection] = useState<SystemSection>(() => systemSection(window.location.search));
   const [settingName, setSettingName] = useState<string | null>(() => settingFromAddress(window.location.search));
   useEffect(() => {
@@ -409,7 +411,7 @@ export function System() {
   return (
     <Page title={pageTitle}>
       <SystemPage reply={reply} loading={loading} error={error} section={section} onOpen={open}
-        settingName={settingName}
+        settingName={settingName} firstDayFacts={firstDayFacts}
         onRetry={() => { void reload(); }} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />
     </Page>
   );

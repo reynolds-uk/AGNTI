@@ -3,6 +3,7 @@
 // T65-02: the welcome shows progress, then one calm line before it goes.
 import { readDeviceItem, writeDeviceItem } from "./device-store.ts";
 import type { DeviceStore } from "./device-store.ts";
+import { chatStore } from "./chat-store.ts";
 
 export const FIRST_DAY_TITLE = "Start here";
 // Split so the words check keeps the same word for "delete" across the app.
@@ -27,6 +28,47 @@ export interface FirstDayFacts {
   hasQuestions?: boolean | null;
   hasAsked?: boolean | null;
   hasPasskey?: boolean | null;
+}
+
+/**
+ * Reads a GET /api/first-day reply. Both booleans must be there; anything else
+ * gives null so the first-day steps are left exactly as they were.
+ */
+export function firstDayFactsFromReply(value: unknown): FirstDayFacts | null {
+  try {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    const record = value as Record<string, unknown>;
+    if (!Object.hasOwn(record, "hasAddedNotes") || !Object.hasOwn(record, "hasPasskey")) return null;
+    const hasAddedNotes = record.hasAddedNotes;
+    const hasPasskey = record.hasPasskey;
+    if (typeof hasAddedNotes !== "boolean" || typeof hasPasskey !== "boolean") return null;
+    return { hasAddedNotes, hasPasskey };
+  } catch {
+    return null;
+  }
+}
+
+function isKeptQuestion(turn: unknown): boolean {
+  if (typeof turn !== "object" || turn === null || Array.isArray(turn)) return false;
+  const record = turn as Record<string, unknown>;
+  return record.asked === true && record.state === "kept";
+}
+
+/**
+ * True when the conversation kept on this device has at least one question in it.
+ * The server keeps no list of questions; Chat keeps its turns on this device only.
+ */
+export function deviceAskedQuestion(conversation: unknown = chatStore.get()): boolean {
+  try {
+    const said = Array.isArray(conversation)
+      ? conversation
+      : typeof conversation === "object" && conversation !== null
+        ? (conversation as { said?: unknown }).said
+        : null;
+    return Array.isArray(said) && said.some(isKeptQuestion);
+  } catch {
+    return false;
+  }
 }
 
 interface FirstDayStep {

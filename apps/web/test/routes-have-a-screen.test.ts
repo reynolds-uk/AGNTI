@@ -16,9 +16,8 @@ const NO_SCREEN_NEEDED: Record<string, string> = {
   "GET /api/health": "asked by tools, not screens",
 };
 
-// No screen yet
+// Routes no screen yet
 const NO_SCREEN_YET: Record<string, string> = {
-  "GET /api/first-day": "Today's first-day steps and System's checklist do not read it yet; that is the next task",
   "GET /api/context": "the context pack is built inside the server for Chat; no screen calls this address",
 };
 

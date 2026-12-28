@@ -19,7 +19,7 @@ At the top, one sentence sums the machine up: **Everything is working.** when no
 
 **Needs a look** lists up to four things that need attention, each opening the detail that says more; a longer list is cut short with **And N more, under Status.** Under it, **Everything else** lists the doors. Unfinished set-up leads the doors because it is the next thing to do; finished, it goes last. Each door has its own small icon in the secondary text colour, hidden from screen readers: a list of checks for **Set-up checklist**, sliders for **Settings**, a pulse for **Status**, a chip for **Workers** and boxes for **How this is put together**; the rows under **Needs a look** keep their dot. The set-up door's line uses the unfinished step's own next-step words, falling back to the step's title when it has none, so no step title is turned into a command.
 
-The **Set-up checklist** page has six lines: **The record is sound**, **A chat model answers**, **A backup has been made**, **A phone can get notices**, **A passkey is added** and **A worker is connected**. Each line says **Done**, **Not done** or **Not known**, with one plain next step and a link to its page in these docs. The record, chat model, backup, phone notices and worker are read from the status already returned. The passkey line always says **Not known**, because the status does not carry passkeys; it does not count as wrong, but set-up is finished only when every line says **Done**.
+The **Set-up checklist** page has six lines: **The record is sound**, **A chat model answers**, **A backup has been made**, **A phone can get notices**, **A passkey is added** and **A worker is connected**. Each line says **Done**, **Not done** or **Not known**, with one plain next step and a link to its page in these docs. The record, chat model, backup, phone notices and worker are read from the status already returned. The passkey line reads `GET /api/first-day` once when System loads: when the reply says a passkey is set up the line says **Done**, and when it says none is set up it says **Not done**. If the reply does not come or is malformed the line says **Not known** as before; an unknown line does not count as wrong, but set-up is finished only when every line says **Done**.
 
 ## Reading the status again
 
@@ -72,6 +72,9 @@ While the reply is on its way, the screen shows a loading skeleton of five rows.
 - `apps/web/src/system-requests-model.ts` checks the requests reply and gives its one line, tone and slowest line.
 - `apps/web/src/system-requests.tsx` draws the **Requests** block beneath the status rows and reads it again with the page's refresh.
 - `apps/web/src/system-model.ts` holds the words, the status rows, the set-up checklist and the screen's states.
+- `apps/web/src/system-checklist-model.ts` builds the six set-up lines and reads the passkey fact from `GET /api/first-day`.
+- `apps/web/src/first-day-api.ts` reads `GET /api/first-day`, accepting only a reply with both booleans and changing nothing when it is missing or malformed.
+- `apps/web/src/first-day-model.ts` holds the first-day facts and reads whether this device's kept Chat conversation holds a question.
 - `apps/web/src/system-settings-model.ts` holds each setting's title, lines, checking and edit states, the grouping and the search, and builds the configuration-file line and its sentence.
 - `apps/web/src/system-settings.tsx` draws the Settings page, the **How to change it** line with **Copy**, and the edit controls.
 - `apps/web/src/system-pulse-model.ts` holds the 30-second read rhythm, the **Checked ... ago** words, the changed-row marking and the once-a-minute Account attention read.

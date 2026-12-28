@@ -505,6 +505,32 @@ test("the checklist shows not-done steps and a half-done machine counts three do
   assert.equal(worker?.nextStep, "Start the Workshop helper and check that it answers.");
 });
 
+test("the checklist's passkey line reads the first-day reply, or stays unknown when it did not come", () => {
+  const done = systemChecklist(status(), { hasAddedNotes: false, hasPasskey: true });
+  const passkeyDone = done.find((item) => item.key === "passkey");
+  assert.equal(passkeyDone?.state, "done");
+  assert.equal(passkeyDone?.stateWords, "Done");
+  assert.equal(passkeyDone?.nextStep, "Nothing to do.");
+  assert.equal(passkeyDone?.done, true);
+
+  const notDone = systemChecklist(status(), { hasAddedNotes: true, hasPasskey: false });
+  const passkeyTodo = notDone.find((item) => item.key === "passkey");
+  assert.equal(passkeyTodo?.state, "todo");
+  assert.equal(passkeyTodo?.stateWords, "Not done");
+  assert.equal(passkeyTodo?.nextStep, "Add a passkey in Account.");
+  assert.equal(passkeyTodo?.done, false);
+
+  for (const missing of [undefined, null, {}, { hasAddedNotes: true }, { hasPasskey: null }, { hasPasskey: "yes" }]) {
+    const unknown = systemChecklist(status(), missing as never).find((item) => item.key === "passkey");
+    assert.equal(unknown?.state, "unknown", JSON.stringify(missing));
+    assert.equal(unknown?.stateWords, "Not known");
+    assert.equal(unknown?.nextStep, "Add a passkey in Account.");
+  }
+
+  const view = systemView(replyOf(), new Date(2026, 11, 24, 10, 0), { hasAddedNotes: false, hasPasskey: true });
+  assert.equal(view.checklist.find((item) => item.key === "passkey")?.state, "done");
+});
+
 test("the checklist handles record, chat and workshop problems and unknown answers", () => {
   const broken = systemChecklist(status({
     record: "problem",

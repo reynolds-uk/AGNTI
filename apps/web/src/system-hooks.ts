@@ -1,6 +1,8 @@
 // Data hooks for the System screen: fetching and refreshing the status, apart from how it is drawn.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSystem } from "./system-api.ts";
+import { getFirstDay } from "./first-day-api.ts";
+import type { FirstDayFacts } from "./first-day-model.ts";
 import type { PaletteSetting } from "./palette-model.ts";
 import { paletteSettingsLoader } from "./palette-settings-model.ts";
 import { systemNeedsLook, systemView } from "./system-model.ts";
@@ -30,6 +32,7 @@ export interface SystemLoad {
   error: string | null;
   lastCheckedAt: number | null;
   changedKeys: string[];
+  firstDayFacts: FirstDayFacts | null;
   reload: () => Promise<void>;
 }
 
@@ -70,6 +73,7 @@ export function useSystem(): SystemLoad {
   const [error, setError] = useState<string | null>(null);
   const [lastCheckedAt, setLastCheckedAt] = useState<number | null>(null);
   const [changedKeys, setChangedKeys] = useState<string[]>([]);
+  const [firstDayFacts, setFirstDayFacts] = useState<FirstDayFacts | null>(null);
   const pulse = useRef<PulseState>(initialPulse(true, pageVisible()));
   const previousRows = useRef<SystemView["rows"] | null>(null);
   const mounted = useRef(true);
@@ -158,11 +162,19 @@ export function useSystem(): SystemLoad {
     };
   }, [clearTimer, read, schedule]);
 
+  useEffect(() => {
+    let live = true;
+    void getFirstDay().then((facts) => {
+      if (live && facts !== null) setFirstDayFacts(facts);
+    });
+    return () => { live = false; };
+  }, []);
+
   const reload = useCallback(async () => {
     await read(true, true);
   }, [read]);
 
-  return { reply, loading, error, lastCheckedAt, changedKeys, reload };
+  return { reply, loading, error, lastCheckedAt, changedKeys, firstDayFacts, reload };
 }
 
 /** Whether the status has a known problem, read at most once a minute and never blocking a screen. */

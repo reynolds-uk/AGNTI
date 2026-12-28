@@ -8,6 +8,7 @@ import { listApprovals } from "../work-api.ts";
 import type { Approval as ServerApproval } from "../work-api.ts";
 import { getActivity, getBrief, getToday, getTodayFactory, markPromiseDone, movePromiseDue } from "../today-api.ts";
 import type { ActivityEvent, PromiseActionReply, Today as TodayData, TodayFactoryLoaded } from "../today-api.ts";
+import { getFirstDay } from "../first-day-api.ts";
 import { rememberChosenFactory } from "../factories-model.ts";
 import { setActiveFactory } from "../factory-api.ts";
 import { FACTORY_PATH } from "../route-model.ts";
@@ -53,6 +54,7 @@ import {
   FIRST_DAY_HIDE_LABEL,
   FIRST_DAY_HIDDEN,
   FIRST_DAY_TITLE,
+  deviceAskedQuestion,
   firstDayProgress,
   firstDayRows,
   firstDayWelcome,
@@ -61,8 +63,7 @@ import {
   writeFirstDayHidden,
 } from "../first-day-model.ts";
 import type { FirstDayFacts, FirstDayRow } from "../first-day-model.ts";
-import { CAPTURE_KEY } from "../keys.ts";
-import { FRAME_ADD_NOTE_LABEL } from "../frame-model.ts";
+import { CaptureSheet } from "../capture.tsx";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
 import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
@@ -187,7 +188,10 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   const [briefLoading, setBriefLoading] = useState(true);
   const [briefError, setBriefError] = useState<string | null>(null);
   const [packCount, setPackCount] = useState<number | null>(null);
+  const [captureOpen, setCaptureOpen] = useState(false);
   const [passkeySetup, setPasskeySetup] = useState(false);
+  const [firstDayReply, setFirstDayReply] = useState<FirstDayFacts | null>(null);
+  const firstDayRequest = useRef(0);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [activityOpen, setActivityOpen] = useState(false);
   const [hiddenPromises, setHiddenPromises] = useState<ReadonlySet<number>>(() => new Set());
@@ -291,6 +295,17 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   const canAct = online && !offlineNow;
   const updated = useLiveUpdated(live.lastReadAt);
   const load = () => live.reload();
+  // Read the first-day facts when Today opens and again after a note or passkey is added.
+  // No timer of its own; only the newest reply may change the steps, and a missing or
+  // wrong-shaped reply leaves them exactly as they are.
+  const refreshFirstDay = () => {
+    const id = firstDayRequest.current + 1;
+    firstDayRequest.current = id;
+    void getFirstDay().then((reply) => {
+      if (id !== firstDayRequest.current || reply === null) return;
+      setFirstDayReply(reply);
+    });
+  };
   const refreshActionParts = () => {
     getBrief()
       .then((data) => {
@@ -309,6 +324,10 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
       .catch(() => { /* The last activity stays until the next full load. */ });
   };
   useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    refreshFirstDay();
+    return () => { firstDayRequest.current += 1; };
+  }, []);
   useEffect(() => {
     if (leaveWrite.current !== null) {
       window.clearTimeout(leaveWrite.current);
@@ -481,16 +500,23 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   const effectiveActivity = stale !== null ? stale.data.activity : activity;
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
 
-  // The server reports loaded packs at /api/packs. It does not yet report notes, questions or
-  // passkeys, so those facts stay unknown and their steps are not done.
+  // The server reports loaded packs at /api/packs and notes and passkeys at /api/first-day.
+  // A device's kept conversation supplies whether a question was asked; the server keeps no list of questions.
   const now = new Date();
+  const askedOnThisDevice = deviceAskedQuestion();
   const firstDayFacts: FirstDayFacts = {
     hasNotes: givenFacts?.hasNotes,
-    hasAddedNotes: givenFacts?.hasAddedNotes,
+    hasAddedNotes: firstDayReply?.hasAddedNotes === true || givenFacts?.hasAddedNotes === true
+      ? true
+      : firstDayReply?.hasAddedNotes ?? givenFacts?.hasAddedNotes,
     hasPacks: effectivePackCount === null ? givenFacts?.hasPacks : effectivePackCount > 0,
     hasQuestions: givenFacts?.hasQuestions,
-    hasAsked: givenFacts?.hasAsked,
-    hasPasskey: givenFacts?.hasPasskey,
+    hasAsked: askedOnThisDevice || givenFacts?.hasAsked === true
+      ? true
+      : givenFacts?.hasAsked,
+    hasPasskey: firstDayReply?.hasPasskey === true || givenFacts?.hasPasskey === true
+      ? true
+      : firstDayReply?.hasPasskey ?? givenFacts?.hasPasskey,
   };
   const startHereRows = firstDayRows(firstDayFacts);
   const firstDayState = firstDayWelcome(firstDayFacts, firstDayKept, now);
@@ -508,12 +534,8 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   };
 
   const openFirstDay = (go: FirstDayRow["go"]) => {
-    if (go === "capture") {
-      // Open the same Add a note sheet as the top bar control, on phone and desk alike.
-      const control = document.querySelector<HTMLButtonElement>(`button[aria-label="${FRAME_ADD_NOTE_LABEL}"]`);
-      if (control) control.click();
-      else window.dispatchEvent(new KeyboardEvent("keydown", { key: CAPTURE_KEY, bubbles: true }));
-    } else if (go === "chat") openPath("/chat");
+    if (go === "capture") setCaptureOpen(true);
+    else if (go === "chat") openPath("/chat");
     else if (go === "packs") window.open(PACKS_DOCS, "_blank", "noopener,noreferrer");
     else setPasskeySetup(true);
   };
@@ -701,8 +723,10 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
           </div>
         </div>
       )}
+      <CaptureSheet open={captureOpen} onClose={() => setCaptureOpen(false)}
+        onSaved={() => { refreshFirstDay(); }} />
       <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
-        onAdd={async (name) => { await addPasskey(name); }} />
+        onAdd={async (name) => { await addPasskey(name); refreshFirstDay(); }} />
       <ActivitySheet open={activityOpen} onClose={() => setActivityOpen(false)}
         activity={effectiveActivity} fresh={fresh} onOpen={openPath} />
       <PromiseActionsSheet line={promiseMenu} canAct={canAct} laterBusy={laterBusy}

@@ -46,7 +46,7 @@ Until the first three steps are done, Today shows a **Start here** group below w
 3. **Ask a question** — opens Chat.
 4. **Set up Face ID or Touch ID** — opens the set-up sheet; it does not count towards the three.
 
-The next step to do is marked as next; a done step shows a tick. **Hide** hides the group on this device for good. When all three counted steps are done, the rows are replaced by one line, **You are set up. Today will show what needs you.**, with the same **Hide** button; the line shows for that day, and from the next day the welcome is gone on this device.
+The next step to do is marked as next; a done step shows a tick. **Add your first note** ticks when the server reports at `GET /api/first-day` that you have kept a note of your own; Today asks once when it loads and again after you keep a note from Today. **Load the sample project** ticks when at least one pack is loaded. **Ask a question** ticks when this device has a kept conversation with at least one question in it; the server keeps no list of questions, and starting a new conversation clears this device's, while a device with no kept conversation leaves the step open. **Set up Face ID or Touch ID** ticks from the same `GET /api/first-day` reply when it says a passkey is set up, asked once when Today loads and again after a passkey is set up. A reply that is missing, late or the wrong shape changes nothing and shows no error, so the steps stay as they were and the welcome never shows done and then undoes it. **Hide** hides the group on this device for good. When all three counted steps are done, the rows are replaced by one line, **You are set up. Today will show what needs you.**, with the same **Hide** button; the line shows for that day, and from the next day the welcome is gone on this device.
 
 ## Since you last looked
 
@@ -63,9 +63,5 @@ Today, Work and an open job detail sheet read again by themselves: at once when 
 ## Schedules and model rules
 
 Schedules are at the bottom of the Work screen, under the jobs, and also open from the account sheet. Model rules are in the account sheet (see [Rules and workers](/use/settings/)).
-
-## Not yet
-
-- The server reports whether you have added a note of your own and whether a passkey is set up at `GET /api/first-day`, but Today does not read that reply yet, and the server does not report whether a question was asked. On a real record only **Load the sample project** can turn to done for now; the other steps stay open and the all-done line waits for Today to read those facts.
 
 *Checked against the code on the 27th of December 2026.*
