@@ -235,4 +235,4 @@ Every table except `records_fts`, which is virtual, is `STRICT`.
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/steps.ts`
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 24th of December 2026.*

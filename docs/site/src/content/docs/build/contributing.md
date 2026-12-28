@@ -26,7 +26,7 @@ git config core.hooksPath .githooks
 git config agnti.denylist /path/to/your/private-list.txt
 ```
 
-The private list lives outside the repository. Put one name per line. The checks report a match by its line number in the list, never by the name.
+The private list lives outside the repository. Put one name per line. The checks report a match by its number in the list, never by the name.
 
 ## Run the checks and tests
 
@@ -43,10 +43,10 @@ npm run build:web
 
 | Check | Fails on |
 |---|---|
-| **secrets** | Anything that looks like a key, a token or a private key |
-| **names** | Email addresses, private network addresses, host names, home folders and names on your private list |
-| **vendors** | A vendor or product name outside an adapter. The names are in `tools/checks/vendors.txt` |
-| **excluded** | A path on `tools/public-tree-exclusions.txt`: data files, keys, project documents and archives |
+| **secrets** | Anything that looks like a key, a token, a password or a private key |
+| **names** | Email addresses, private network addresses, private network host names, home folders and names on your private list |
+| **vendors** | A vendor or product name outside an adapter or another allowed place. The names are in `tools/checks/vendors.txt` |
+| **excluded** | A path on `tools/public-tree-exclusions.txt`: data files, keys, sign-in codes, environment files other than examples, project documents, release notes and archives |
 
 ## Rules every change follows
 
@@ -64,12 +64,13 @@ npm run build:web
 
 | Part | State today |
 |---|---|
-| Chat answers | Built and on when `AGNTI_MODEL` is set. The model must be on the same machine. Paid and remote models are **Planned**. |
+| Chat answers | Built and on when `AGNTI_MODEL` is set and the chat settings are valid. The model must be on the same machine. Paid and remote models are **Planned**. |
 | Gateway on the Workshop role | Built, not switched on. |
 | Helper on the Workshop role | Built and unit-tested against a stand-in for the operating system, not switched on. Its privileged steps are under review. |
-| Sandbox in `packages/isolation` | Built and unit-tested against a stand-in, not yet run on a real machine. |
+| Sandbox in `packages/isolation` | Built and unit-tested against a stand-in, not yet run on a Mac. |
 | Workshop probe suite | Written, has not run. |
-| Guard role | Pulls backups, checks the other two roles and sends alerts. It runs no agents and no models. |
+| Built-in checks | **Planned**; the package is empty and not switched on yet. |
+| Guard role | **Planned** and not switched on yet. Will pull backups, check the other two roles and send alerts. It runs no agents and no models. |
 
 For the roles and what each one may do, see [Roles](/run/roles/).
 
@@ -85,17 +86,17 @@ Report a security problem privately, not in a public issue or change. Read [Secu
 | `apps/server` | The Record role |
 | `apps/helper` | The Workshop helper that starts and stops jobs |
 | `apps/gateway` | The model gateway, on the Workshop role |
-| `packages/shared` | The job manifest, its schema and job stages |
-| `packages/engines` | Engine adapters |
+| `packages/shared` | The job manifest, its schema and job stages, approvals, model rules, schedules, worker profiles, packs and the research and build checks |
+| `packages/engines` | Engine adapters (one built for research from supplied files, not switched on yet; more **Planned**) |
 | `packages/isolation` | Isolation adapters and the sandbox |
-| `packages/checks` | Built-in checks that run outside the agent |
+| `packages/checks` | Built-in checks that run outside the agent (**Planned**; the package is empty today) |
 | `packs` | The sample Project Pack |
-| `deploy` | Service file templates and install scripts |
-| `docs` | The developing guide, security policy and third-party list |
+| `deploy` | Service file templates, environment examples and the pack import script |
+| `docs` | The developer docs, security policy and third-party list |
 | `docs/site` | The documents area, with its own package files and lockfile |
 | `tools/checks` | The repository checks and their tests |
 | `.githooks` | Hook that runs the checks before a commit |
 
 The rules for agents and people are in `AGENTS.md` at the repository root. Read it first, then the files it points to.
 
-<!-- checked against the code: 17th December -->
+*Checked against the code on the 24th of December 2026.*
