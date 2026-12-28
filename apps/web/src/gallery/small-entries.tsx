@@ -10,7 +10,7 @@ import {
   FEEDBACK_NOTE_LABEL,
   FEEDBACK_SEND_LABEL,
 } from "../feedback-model.ts";
-import { feedback, states } from "./small-data.ts";
+import { feedback, longFeedbackNote, states } from "./small-data.ts";
 
 type SmallState = (typeof states)[number];
 
@@ -74,11 +74,13 @@ function controlFor(
   return container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[id="${id}"]`);
 }
 
-/** Opens the real note, types the made-up draft and sends it where the state is sending, sent or refused. */
+/** Opens the real note, types its made-up draft and sends it where the state is sending, sent or refused. */
 function DriveFeedback({ state }: { state: SmallState }) {
   const ref = useRef<HTMLDivElement>(null);
   const send = state.state === "Sending" || state.state === "Sent" || state.state === "Refused";
-  const open = state.state !== "Offline";
+  const open = state.state !== "Offline" && state.state !== "Closed";
+  const typeNote = state.state !== "Empty" && state.state !== "Closed";
+  const draft = state.state === "Long note" ? longFeedbackNote : feedback.note;
 
   useEffect(() => {
     if (!open) return;
@@ -101,7 +103,7 @@ function DriveFeedback({ state }: { state: SmallState }) {
       } else if (stage === 1) {
         const field = controlFor(container, FEEDBACK_NOTE_LABEL);
         if (field) {
-          setNativeValue(field, feedback.note);
+          if (typeNote) setNativeValue(field, draft);
           stage = send ? 2 : 3;
         }
       } else if (stage === 2) {
@@ -122,7 +124,7 @@ function DriveFeedback({ state }: { state: SmallState }) {
       cancelled = true;
       cancelAnimationFrame(frame);
     };
-  }, [open, send]);
+  }, [open, send, typeNote, draft]);
 
   return (
     <div ref={ref}>

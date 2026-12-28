@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { feedback, states } from "../src/gallery/small-data.ts";
+import { feedback, longFeedbackNote, states } from "../src/gallery/small-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import {
   SHORTCUTS,
@@ -18,6 +18,7 @@ import {
 } from "../src/keys.ts";
 import type { ShortcutsSurfaceInput, ShortcutsSurfaceState } from "../src/keys.ts";
 import {
+  FEEDBACK_EMPTY_HINT,
   FEEDBACK_ERROR_TITLE,
   FEEDBACK_OFFLINE_BODY,
   FEEDBACK_OFFLINE_TITLE,
@@ -47,15 +48,29 @@ const EXPECTED_SHORTCUTS: Record<string, ShortcutsSurfaceState["kind"]> = {
   Empty: "empty",
   One: "one",
   Many: "many",
+  "Long descriptions": "many",
   Error: "error",
   Offline: "offline",
 };
 
 const EXPECTED_FEEDBACK: Record<string, FeedbackSurfaceState["kind"]> = {
+  Closed: "empty",
+  Empty: "empty",
   Ready: "one",
+  "Long note": "one",
   Sending: "loading",
   Sent: "sent",
   Refused: "error",
+  Offline: "offline",
+};
+
+const EXPECTED_ACCOUNT: Record<string, "loading" | "one" | "error" | "offline"> = {
+  Loading: "loading",
+  "With version": "one",
+  "No version set": "one",
+  "Long release": "one",
+  "Large schema": "one",
+  "Without version": "error",
   Offline: "offline",
 };
 
@@ -164,6 +179,7 @@ async function readFeedback(state: GalleryState): Promise<FeedbackSurfaceState> 
   const body = feedbackBody();
   const fetchFn = (url: string, init: RequestInit) => fetchFromGallery(state.replies, url, init);
   if ("wait" in reply) {
+    assert.equal(state.state, "Sending", state.state);
     assert.equal(await outcome(sendFeedback(body, fetchFn)), "pending", state.state);
     const input: FeedbackSurfaceInput = {
       online: true,
@@ -176,6 +192,7 @@ async function readFeedback(state: GalleryState): Promise<FeedbackSurfaceState> 
     return feedbackSurface(input);
   }
   if ("fail" in reply) {
+    assert.equal(state.state, "Offline", state.state);
     await assert.rejects(sendFeedback(body, fetchFn), (error: unknown) =>
       error instanceof TypeError && error.message === "Failed to fetch");
     const input: FeedbackSurfaceInput = {
@@ -189,6 +206,7 @@ async function readFeedback(state: GalleryState): Promise<FeedbackSurfaceState> 
     return feedbackSurface(input);
   }
   if (reply.status >= 400) {
+    assert.equal(state.state, "Refused", state.state);
     const reason = (reply.body as { error: string }).error;
     await assert.rejects(sendFeedback(body, fetchFn), { message: reason });
     const input: FeedbackSurfaceInput = {
@@ -201,10 +219,28 @@ async function readFeedback(state: GalleryState): Promise<FeedbackSurfaceState> 
     };
     return feedbackSurface(input);
   }
-  await sendFeedback(body, fetchFn);
-  const input: FeedbackSurfaceInput = state.state === "Ready"
-    ? { online: true, open: true, note: feedback.note, waiting: false, error: null, sent: false }
-    : { online: true, open: false, note: feedback.note, waiting: false, error: null, sent: true };
+  const closed = state.state === "Closed";
+  const empty = state.state === "Empty";
+  const long = state.state === "Long note";
+  const sent = state.state === "Sent";
+  assert.equal(
+    closed || empty || state.state === "Ready" || long || sent,
+    true,
+    state.state,
+  );
+  const note = long ? longFeedbackNote : closed || empty ? "" : feedback.note;
+  const checked = checkFeedback({ kind: feedback.kind, about: feedback.about, note });
+  assert.equal(checked.ok, true, state.state);
+  if (!checked.ok) throw new Error("expected a valid made-up feedback draft");
+  await sendFeedback(checked.body, fetchFn);
+  const input: FeedbackSurfaceInput = {
+    online: true,
+    open: !closed && !sent,
+    note,
+    waiting: false,
+    error: null,
+    sent,
+  };
   return feedbackSurface(input);
 }
 
@@ -215,15 +251,15 @@ test("the small gallery lists shortcuts, feedback and account states with plain 
   );
   assert.deepEqual(
     statesFor("Shortcuts").map((state) => state.state),
-    ["Loading", "Empty", "One", "Many", "Error", "Offline"],
+    Object.keys(EXPECTED_SHORTCUTS),
   );
   assert.deepEqual(
     statesFor("This was wrong").map((state) => state.state),
-    ["Ready", "Sending", "Sent", "Refused", "Offline"],
+    Object.keys(EXPECTED_FEEDBACK),
   );
   assert.deepEqual(
     statesFor("Account").map((state) => state.state),
-    ["With version", "Without version"],
+    Object.keys(EXPECTED_ACCOUNT),
   );
   for (const state of states) {
     assert.equal(typeof state.note, "string", state.state);
@@ -326,6 +362,12 @@ test("each shortcuts state's replies pass through its reader and model to its na
   assert.equal(many.rows.length, SHORTCUTS.length);
   assert.ok(many.rows.length > 1);
 
+  const long = await readShortcuts(stateNamed("Shortcuts", "Long descriptions"));
+  assert.equal(long.kind, "many");
+  if (long.kind !== "many") throw new Error("expected many");
+  assert.ok(long.rows.some((row) => row.description.length > 60));
+  assert.equal(long.rows.every((row) => row.description.length > 60), true);
+
   const error = await readShortcuts(stateNamed("Shortcuts", "Error"));
   assert.equal(error.kind, "error");
   if (error.kind !== "error") throw new Error("expected error");
@@ -348,10 +390,29 @@ test("each feedback state's draft and reply pass through sendFeedback and the fe
     assert.equal(surface.kind, EXPECTED_FEEDBACK[state.state], state.state);
   }
 
+  const closed = await readFeedback(stateNamed("This was wrong", "Closed"));
+  assert.equal(closed.kind, "empty");
+  if (closed.kind !== "empty") throw new Error("expected empty");
+  assert.equal(closed.open, false);
+  assert.equal(closed.hint, null);
+
+  const empty = await readFeedback(stateNamed("This was wrong", "Empty"));
+  assert.equal(empty.kind, "empty");
+  if (empty.kind !== "empty") throw new Error("expected empty");
+  assert.equal(empty.open, true);
+  assert.equal(empty.hint, FEEDBACK_EMPTY_HINT);
+
   const ready = await readFeedback(stateNamed("This was wrong", "Ready"));
   assert.equal(ready.kind, "one");
   if (ready.kind !== "one") throw new Error("expected one");
   assert.equal(ready.note, feedback.note);
+
+  assert.ok(longFeedbackNote.length > 200 && longFeedbackNote.length <= 500);
+  assert.doesNotMatch(longFeedbackNote, /!/);
+  const long = await readFeedback(stateNamed("This was wrong", "Long note"));
+  assert.equal(long.kind, "one");
+  if (long.kind !== "one") throw new Error("expected one");
+  assert.equal(long.note, longFeedbackNote);
 
   const sending = await readFeedback(stateNamed("This was wrong", "Sending"));
   assert.equal(sending.kind, "loading");
@@ -377,25 +438,137 @@ test("each feedback state's draft and reply pass through sendFeedback and the fe
   assert.equal(offline.why, FEEDBACK_OFFLINE_WHY);
 });
 
-test("the account states read through getAbout and give a version line or none", async () => {
-  const withVersion = stateNamed("Account", "With version");
-  const reply = withVersion.replies["GET /api/about"];
-  if (!reply || !("status" in reply)) throw new Error("expected an about reply");
-  const about = await getAbout(standIn(withVersion.replies));
-  assert.deepEqual(about, reply.body);
-  const line = aboutLine(about);
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, "0");
-  const release = `${now.getUTCFullYear()}.${pad(now.getUTCMonth() + 1)}.${pad(now.getUTCDate())}`;
-  assert.equal(line, `Version ${release}, record schema 9`);
+test("each account state's reply passes through getAbout and aboutLine to its named state", async () => {
+  for (const state of statesFor("Account")) {
+    const reply = state.replies["GET /api/about"];
+    if (!reply) throw new Error(`missing account reply: ${state.state}`);
+    const expected = EXPECTED_ACCOUNT[state.state];
+    assert.ok(expected, state.state);
+    if ("wait" in reply) {
+      assert.equal(expected, "loading", state.state);
+      assert.equal(await outcome(getAbout(standIn(state.replies))), "pending", state.state);
+      continue;
+    }
+    if ("fail" in reply) {
+      assert.equal(expected, "offline", state.state);
+      await assert.rejects(getAbout(standIn(state.replies)), (error: unknown) =>
+        error instanceof TypeError && error.message === "Failed to fetch");
+      assert.equal(aboutLine(null), null);
+      continue;
+    }
+    if (reply.status >= 400) {
+      assert.equal(expected, "error", state.state);
+      await assert.rejects(getAbout(standIn(state.replies)), {
+        message: (reply.body as { error: string }).error,
+      });
+      assert.equal(aboutLine(null), null);
+      continue;
+    }
+    assert.equal(expected, "one", state.state);
+    const about = await getAbout(standIn(state.replies));
+    assert.deepEqual(about, reply.body, state.state);
+    assert.equal(isAboutReply(about), true, state.state);
+    assert.ok(aboutLine(about) !== null, state.state);
+  }
 
-  const withoutVersion = stateNamed("Account", "Without version");
-  const failed = withoutVersion.replies["GET /api/about"];
-  if (!failed || !("status" in failed)) throw new Error("expected an about error reply");
-  await assert.rejects(getAbout(standIn(withoutVersion.replies)), {
-    message: (failed.body as { error: string }).error,
-  });
-  assert.equal(aboutLine(null), null);
+  const withVersion = await getAbout(standIn(stateNamed("Account", "With version").replies));
+  assert.equal(aboutLine(withVersion), "Version 2026.12.20, record schema 9");
+
+  const noVersion = await getAbout(standIn(stateNamed("Account", "No version set").replies));
+  assert.equal(aboutLine(noVersion), "Version not set, record schema 9");
+
+  const longRelease = await getAbout(standIn(stateNamed("Account", "Long release").replies));
+  assert.ok((longRelease.release ?? "").length > 30);
+  const longLine = aboutLine(longRelease);
+  assert.ok(longLine !== null && longLine.length > 50);
+
+  const largeSchema = await getAbout(standIn(stateNamed("Account", "Large schema").replies));
+  assert.equal(largeSchema.schema, Number.MAX_SAFE_INTEGER);
+  assert.equal(aboutLine(largeSchema), "Version 2026.12.20, record schema 9007199254740991");
+});
+
+// Many items cannot happen for This was wrong (one optional note, not a list); the account sheet's version is one line, so an empty or many-item version state cannot happen there, and the account sheet itself is not drawn by the gallery. Signed out, nothing found and something waiting for a yes cannot happen on these surfaces: a 401 signs out and leaves for the sign in screen, none has search, and none has approvals. A very large number cannot happen on Shortcuts or This was wrong because no number is shown; the account version line covers it with Large schema.
+test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", async () => {
+  for (const surface of ["Shortcuts", "This was wrong", "Account"]) {
+    const group = statesFor(surface);
+    const names = group.map((state) => state.state);
+    assert.equal(new Set(names).size, names.length, surface);
+    for (const name of names) {
+      assert.match(name, /^[A-Z]/, `${surface}: ${name}`);
+      assert.doesNotMatch(name, /!/, `${surface}: ${name}`);
+      assert.doesNotMatch(name, /^state-/i, `${surface}: ${name}`);
+    }
+    const leads = group.filter((state) => state.lead === true);
+    assert.equal(leads.length, 1, surface);
+    const expectedLead = surface === "Shortcuts"
+      ? "Many"
+      : surface === "This was wrong"
+        ? "Sent"
+        : "With version";
+    assert.equal(leads[0]?.state, expectedLead, surface);
+  }
+
+  const shortcutKinds = new Set(Object.values(EXPECTED_SHORTCUTS));
+  for (const kind of ["loading", "empty", "one", "many", "error", "offline"]) {
+    assert.ok(shortcutKinds.has(kind as ShortcutsSurfaceState["kind"]), kind);
+  }
+  const feedbackKinds = new Set(Object.values(EXPECTED_FEEDBACK));
+  for (const kind of ["loading", "empty", "one", "error", "offline"]) {
+    assert.ok(feedbackKinds.has(kind as FeedbackSurfaceState["kind"]), kind);
+  }
+  const accountKinds = new Set(Object.values(EXPECTED_ACCOUNT));
+  for (const kind of ["loading", "one", "error", "offline"]) {
+    assert.ok(accountKinds.has(kind), kind);
+  }
+
+  const specials: [string, string[]][] = [
+    ["Shortcuts", ["Long descriptions"]],
+    ["This was wrong", ["Closed", "Empty", "Long note"]],
+    ["Account", ["Loading", "No version set", "Long release", "Large schema", "Offline"]],
+  ];
+  for (const [surface, names] of specials) {
+    for (const name of names) {
+      assert.ok(statesFor(surface).some((state) => state.state === name), `${surface}: ${name}`);
+    }
+  }
+
+  const many = await readShortcuts(stateNamed("Shortcuts", "Many"));
+  assert.equal(many.kind, "many");
+  if (many.kind === "many") {
+    assert.ok(many.rows.length >= 6, "many shortcuts plus the Chat and Add rows scroll on a phone");
+  }
+  const longShortcuts = await readShortcuts(stateNamed("Shortcuts", "Long descriptions"));
+  assert.equal(longShortcuts.kind, "many");
+  if (longShortcuts.kind === "many") {
+    assert.ok(longShortcuts.rows.some((row) => row.description.length > 60));
+  }
+  const longFeedback = await readFeedback(stateNamed("This was wrong", "Long note"));
+  assert.equal(longFeedback.kind, "one");
+  if (longFeedback.kind === "one") assert.equal(longFeedback.note, longFeedbackNote);
+  const longAccount = await getAbout(standIn(stateNamed("Account", "Long release").replies));
+  assert.ok((longAccount.release ?? "").length > 30);
+  const largeAccount = await getAbout(standIn(stateNamed("Account", "Large schema").replies));
+  assert.equal(largeAccount.schema, Number.MAX_SAFE_INTEGER);
+
+  const expectedKey: Record<string, string> = {
+    Shortcuts: "GET /api/shortcuts",
+    "This was wrong": "POST /api/feedback",
+    Account: "GET /api/about",
+  };
+  for (const state of states) {
+    assert.deepEqual(
+      Object.keys(state.replies),
+      [expectedKey[state.surface]],
+      `${state.surface}: ${state.state}`,
+    );
+  }
+
+  const pictures = states.map((state) => JSON.stringify(
+    Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+  ));
+  assert.equal(new Set(pictures).size, states.length);
 });
 
 test("the entries file draws the real shortcuts sheet and feedback button and leaves the account sheet out", () => {

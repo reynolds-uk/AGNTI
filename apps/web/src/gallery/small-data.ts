@@ -1,10 +1,11 @@
 // Shortcuts, the "This was wrong" note and the account sheet in every state, with made-up data.
 //
 // The account sheet in App.tsx is left out of small-entries.tsx: App.tsx exports only App and the Tab
-// type, nothing that draws the account sheet, so its two states are kept here for the about model tests
+// type, nothing that draws the account sheet, so its states are kept here for the about model tests
 // and are not drawn by the gallery.
 
 import { SHORTCUTS } from "../keys.ts";
+import type { Shortcut } from "../keys.ts";
 
 interface GalleryReply {
   status: number;
@@ -21,9 +22,26 @@ interface GalleryState {
   replies: Record<string, Reply>;
 }
 
-const LOADED_AT = new Date();
-const TWO = (value: number) => String(value).padStart(2, "0");
-const RELEASE = `${LOADED_AT.getUTCFullYear()}.${TWO(LOADED_AT.getUTCMonth() + 1)}.${TWO(LOADED_AT.getUTCDate())}`;
+const RELEASE = "2026.12.20";
+const LONG_RELEASE = "2026.12.20.workshop-build-20261220-rc1";
+
+const LONG_SHORTCUTS: readonly Shortcut[] = [
+  {
+    id: "search",
+    steps: [{ key: "k", mod: true }],
+    description: "Open the command palette to search every note, decision and promise in the record",
+  },
+  {
+    id: "today",
+    steps: [{ key: "g" }, { key: "t" }],
+    description: "Go to today and see what needs your yes, what is stuck and what is due next",
+  },
+  {
+    id: "chat",
+    steps: [{ key: "g" }, { key: "c" }],
+    description: "Go to chat and ask a question about the family week plan or any other project",
+  },
+];
 
 const SHORTCUTS_KEY = "GET /api/shortcuts";
 const FEEDBACK_KEY = "POST /api/feedback";
@@ -33,7 +51,7 @@ function errorReply(status: number, message: string): Reply {
   return { status, body: { error: message } };
 }
 
-function shortcutsReply(shortcuts: typeof SHORTCUTS): Reply {
+function shortcutsReply(shortcuts: readonly Shortcut[]): Reply {
   return { status: 200, body: { shortcuts } };
 }
 
@@ -47,6 +65,10 @@ export const feedback = {
   about: "the family week plan",
   note: "It says the boiler visit is on Wednesday, but the letter from the builder says Thursday.",
 } as const;
+
+/** A long made-up note near the limit, used to show the note field holding much more text. */
+export const longFeedbackNote =
+  "The note says the boiler visit is on Wednesday morning, but the letter from the builder says Thursday afternoon. The family week plan also still has the school run on both days and a dentist visit that was moved last week. Move the boiler visit to Thursday and add the school run to both days so the week is right.";
 
 export const states: GalleryState[] = [
   {
@@ -84,6 +106,14 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Shortcuts",
+    state: "Long descriptions",
+    note: "Three shortcuts with long descriptions that wrap to two lines on a phone.",
+    replies: {
+      [SHORTCUTS_KEY]: shortcutsReply(LONG_SHORTCUTS),
+    },
+  },
+  {
+    surface: "Shortcuts",
     state: "Error",
     note: "The shortcuts could not be loaded, with Try again ready.",
     replies: {
@@ -100,10 +130,34 @@ export const states: GalleryState[] = [
   },
   {
     surface: "This was wrong",
+    state: "Closed",
+    note: "The quiet This was wrong button before the note is opened.",
+    replies: {
+      [FEEDBACK_KEY]: feedbackSentReply(43),
+    },
+  },
+  {
+    surface: "This was wrong",
+    state: "Empty",
+    note: "The note is open with no words typed and its hint shown.",
+    replies: {
+      [FEEDBACK_KEY]: feedbackSentReply(44),
+    },
+  },
+  {
+    surface: "This was wrong",
     state: "Ready",
     note: "The note is open with a draft about the family week plan.",
     replies: {
       [FEEDBACK_KEY]: feedbackSentReply(41),
+    },
+  },
+  {
+    surface: "This was wrong",
+    state: "Long note",
+    note: "The note is open with a long made-up note that fills the field near its limit.",
+    replies: {
+      [FEEDBACK_KEY]: feedbackSentReply(45),
     },
   },
   {
@@ -141,6 +195,14 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Account",
+    state: "Loading",
+    note: "The account sheet while the running version is still on its way.",
+    replies: {
+      [ABOUT_KEY]: { wait: true },
+    },
+  },
+  {
+    surface: "Account",
     state: "With version",
     lead: true,
     note: "The account sheet with the release and record schema from the Record machine.",
@@ -150,10 +212,42 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Account",
+    state: "No version set",
+    note: "The account sheet with no release set and the record schema still shown.",
+    replies: {
+      [ABOUT_KEY]: { status: 200, body: { release: null, schema: 9 } },
+    },
+  },
+  {
+    surface: "Account",
+    state: "Long release",
+    note: "The account sheet with a long release name that wraps in the appearance sheet.",
+    replies: {
+      [ABOUT_KEY]: { status: 200, body: { release: LONG_RELEASE, schema: 9 } },
+    },
+  },
+  {
+    surface: "Account",
+    state: "Large schema",
+    note: "The account sheet with a very large record schema number.",
+    replies: {
+      [ABOUT_KEY]: { status: 200, body: { release: RELEASE, schema: Number.MAX_SAFE_INTEGER } },
+    },
+  },
+  {
+    surface: "Account",
     state: "Without version",
     note: "The account sheet when the version could not be loaded, so no version line shows.",
     replies: {
       [ABOUT_KEY]: errorReply(500, "The version could not be loaded."),
+    },
+  },
+  {
+    surface: "Account",
+    state: "Offline",
+    note: "The account sheet with no connection, so no version line shows.",
+    replies: {
+      [ABOUT_KEY]: { fail: true },
     },
   },
 ];
