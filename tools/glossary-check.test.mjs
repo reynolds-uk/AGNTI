@@ -49,19 +49,12 @@ test("every glossary row reports the wrong word and the word to use", () => {
     ["bot", "bot", "worker"],
     ["assistant", "assistant", "worker"],
     ["entry", "entry", "item"],
-    ["document", "document", "item"],
-    ["a memory", "memory", "item"],
-    ["node", "node", "item"],
     ["database", "database", "record"],
     ["vault", "vault", "record"],
     ["knowledge base", "knowledge base", "record"],
-    ["the memory", "memory", "record"],
     ["workspace", "workspace", "project"],
-    ["folder", "folder", "project"],
-    ["space", "space", "project"],
     ["collection", "collection", "project"],
     ["bundle", "bundle", "pack"],
-    ["an import", "import", "pack"],
     ["permission request", "permission request", "approval"],
     ["authorisation", "authorisation", "approval"],
     ["sign-off", "sign-off", "approval"],
@@ -70,11 +63,8 @@ test("every glossary row reports the wrong word and the word to use", () => {
     ["automation", "automation", "schedule"],
     ["recurring job", "recurring job", "schedule"],
     ["digest", "digest", "brief"],
-    ["summary", "summary", "brief"],
-    ["report", "report", "brief"],
     ["LLM", "LLM", "model"],
     ["AI model", "AI model", "model"],
-    ["engine", "engine", "model"],
   ];
   const lines = samples.map(([screen]) => `      <p>${screen}</p>`).join("\n");
   const run = runTool({ "Bad.tsx": component(`    <div>\n${lines}\n    </div>`) });
@@ -88,7 +78,7 @@ test("every glossary row reports the wrong word and the word to use", () => {
 test("whole words only: a bad word inside a longer word is not a finding", () => {
   const run = runTool({
     "Whole.tsx": component(`    <div>
-      <p>The missionary used a taskbar and an agentic robotic documenter importantly in a spaceship.</p>
+      <p>The missionary used a taskbar and an agentic robotic crone with digestion in a spaceship.</p>
     </div>`),
   });
   assert.equal(run.status, 0, run.stderr + run.stdout);
@@ -99,7 +89,6 @@ test("any case and ordinary plurals are found", () => {
   const run = runTool({
     "Plural.tsx": component(`    <div>
       <p>Tasks for Agents and Databases are in Workspaces and Bundles.</p>
-      <p>Summaries and Reports are ready.</p>
     </div>`),
   });
   assert.equal(run.status, 0, run.stderr + run.stdout);
@@ -108,38 +97,40 @@ test("any case and ordinary plurals are found", () => {
   assert.match(run.stdout, /"Databases" -> use "record"/i);
   assert.match(run.stdout, /"Workspaces" -> use "project"/i);
   assert.match(run.stdout, /"Bundles" -> use "pack"/i);
-  assert.match(run.stdout, /"Summaries" -> use "brief"/i);
-  assert.match(run.stdout, /"Reports" -> use "brief"/i);
 });
 
-test("memory is an item when counted and the record when it is the store", () => {
+for (const [word, sentence] of [
+  ["folder", "Open the folder."],
+  ["space", "This space holds items."],
+  ["spaces", "Names use spaces."],
+  ["summary", "Read the summary."],
+  ["report", "Send the report."],
+  ["reports", "The screen reports an error."],
+  ["node", "Pick a node."],
+  ["document", "Open the document."],
+  ["import", "The import is ready."],
+  ["engine", "The engine starts."],
+  ["memory", "The memory keeps everything."],
+]) {
+  test(`${word} is no longer a finding`, () => {
+    const run = runTool({
+      "Ordinary.tsx": component(`    <div>
+      <p>${sentence}</p>
+    </div>`),
+    });
+    assert.equal(run.status, 0, run.stderr + run.stdout);
+    assert.match(run.stdout, /0 findings in 0 files/);
+  });
+}
+
+test("a price followed by runs is a verb and not a finding", () => {
   const run = runTool({
-    "Memory.tsx": component(`    <div>
-      <p>Each memory is kept.</p>
-      <p>The memory keeps everything.</p>
-      <p>These memories are old.</p>
+    "Budget.tsx": component(`    <div>
+      <p>£0 runs without asking.</p>
     </div>`),
   });
   assert.equal(run.status, 0, run.stderr + run.stdout);
-  assert.match(run.stdout, /Memory\.tsx:4: "memory" -> use "item"/);
-  assert.match(run.stdout, /Memory\.tsx:5: "memory" -> use "record"/);
-  assert.match(run.stdout, /Memory\.tsx:6: "memories" -> use "item"/);
-});
-
-test("import is found as a noun and not as a verb", () => {
-  const run = runTool({
-    "Import.tsx": component(`    <div>
-      <button type="button" onClick={onAct}>Import</button>
-      <p>Import the file now.</p>
-      <p>The import is ready.</p>
-      <p>Imports are listed.</p>
-    </div>`),
-  });
-  assert.equal(run.status, 0, run.stderr + run.stdout);
-  assert.doesNotMatch(run.stdout, /Import\.tsx:4:/);
-  assert.doesNotMatch(run.stdout, /Import\.tsx:5:/);
-  assert.match(run.stdout, /Import\.tsx:6: "import" -> use "pack"/);
-  assert.match(run.stdout, /Import\.tsx:7: "Imports" -> use "pack"/);
+  assert.match(run.stdout, /0 findings in 0 files/);
 });
 
 test("the Factory screen's files may use task, and other words are still found there", () => {
@@ -258,12 +249,12 @@ test("--json prints the findings as JSON, and --strict still sets the exit code"
 test("words and model files are read, but code names and other files are not", () => {
   const run = runTool({
     "sample-words.ts": 'export const SAMPLE_ERROR = "The task failed.";\nconst task = "ok";\n',
-    "sample-model.ts": 'export const SAMPLE_LABEL = "Open folder";\n',
+    "sample-model.ts": 'export const SAMPLE_LABEL = "Open workspace";\n',
     "helper.ts": 'export const HIDDEN = "A task in a plain file";\n',
   });
   assert.equal(run.status, 0, run.stderr + run.stdout);
   assert.match(run.stdout, /sample-words\.ts:1: "task" -> use "job"/);
-  assert.match(run.stdout, /sample-model\.ts:1: "folder" -> use "project"/);
+  assert.match(run.stdout, /sample-model\.ts:1: "workspace" -> use "project"/);
   assert.doesNotMatch(run.stdout, /helper\.ts/);
   assert.doesNotMatch(run.stdout, /sample-words\.ts:2/);
 });

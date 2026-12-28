@@ -520,12 +520,7 @@ export const GLOSSARY = [
   {
     thing: "One thing in the record",
     word: "item",
-    notThese: [
-      { word: "entry" },
-      { word: "document" },
-      { word: "memory", only: "countable" },
-      { word: "node" },
-    ],
+    notThese: [{ word: "entry" }],
   },
   {
     thing: "Everything the person has kept",
@@ -534,23 +529,17 @@ export const GLOSSARY = [
       { word: "database" },
       { word: "vault" },
       { word: "knowledge base" },
-      { word: "memory", only: "store" },
     ],
   },
   {
     thing: "A group of items",
     word: "project",
-    notThese: [
-      { word: "workspace" },
-      { word: "folder" },
-      { word: "space" },
-      { word: "collection" },
-    ],
+    notThese: [{ word: "workspace" }, { word: "collection" }],
   },
   {
     thing: "A set of items brought in together",
     word: "pack",
-    notThese: [{ word: "bundle" }, { word: "import", only: "noun" }],
+    notThese: [{ word: "bundle" }],
   },
   {
     thing: "A job asking before it spends or acts",
@@ -574,16 +563,12 @@ export const GLOSSARY = [
   {
     thing: "The morning summary",
     word: "brief",
-    notThese: [
-      { word: "digest" },
-      { word: "summary" },
-      { word: "report" },
-    ],
+    notThese: [{ word: "digest" }],
   },
   {
     thing: "What answers in Chat",
     word: "model",
-    notThese: [{ word: "LLM" }, { word: "AI model" }, { word: "engine" }],
+    notThese: [{ word: "LLM" }, { word: "AI model" }],
   },
 ];
 
@@ -593,8 +578,6 @@ function escapeRegex(value) {
 
 function termPattern(term) {
   if (/^entry$/i.test(term)) return "entr(?:y|ies)";
-  if (/^summary$/i.test(term)) return "summar(?:y|ies)";
-  if (/^memory$/i.test(term)) return "memor(?:y|ies)";
   if (/^sign-off$/i.test(term)) return "sign[\\s-]?offs?";
   const parts = term.split(/\s+/);
   const last = parts.pop() ?? "";
@@ -616,29 +599,16 @@ function termMatches(text, term) {
 
   if (term.word === "run" && term.only === "noun") {
     push(/\b(?:a|the|this)\s+(run)\b/gi, 1);
-    push(/\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|no)\s+(runs?)\b/gi, 1);
-    return found;
-  }
-
-  if (term.word === "import" && term.only === "noun") {
-    push(/\bimports\b/gi);
-    push(/\b(?:a|an|the|this|that|your|our|my|its|their|each|every|any|no|one|\d+)\s+(import)\b/gi, 1);
-    return found;
-  }
-
-  if (term.word === "memory") {
-    if (term.only === "countable") {
-      push(/\bmemories\b/gi);
-      push(/\b(?:a|an|one|each|every|this|that|these|those|many|few|several|\d+|two|three|four|five|six|seven|eight|nine|ten)\s+(memory)\b/gi, 1);
-    } else {
-      const re = /\bmemor(?:y|ies)\b/gi;
-      let match;
-      while ((match = re.exec(text)) !== null) {
-        if (/ies$/i.test(match[0])) continue;
-        const before = text.slice(0, match.index);
-        if (/\b(?:a|an|one|each|every|this|that|these|those|many|few|several|\d+|two|three|four|five|six|seven|eight|nine|ten)\s+$/i.test(before)) continue;
-        found.push({ index: match.index, found: match[0] });
-      }
+    const numbered = /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|no)\s+(runs?)\b/gi;
+    let match;
+    while ((match = numbered.exec(text)) !== null) {
+      const before = text.slice(0, match.index);
+      if (/[£$€][\d.,]*\s*$/.test(before)) continue;
+      const value = match[1];
+      found.push({
+        index: match.index + match[0].lastIndexOf(value),
+        found: value.replace(/\s+/g, " "),
+      });
     }
     return found;
   }

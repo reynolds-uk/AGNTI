@@ -51,7 +51,7 @@ export const WORK_BAD_DATA_REASON = "The jobs reply from the Record machine coul
 export const WORK_EMPTY: Record<Filter, { title: string; body: string }> = {
   running: {
     title: "Nothing running",
-    body: "Jobs you hand to agents show here, with their time, their spend so far, and Stop.",
+    body: "Jobs you hand to workers show here, with their time, their spend so far, and Stop.",
   },
   "needs-you": {
     title: "Nothing waits on you",

@@ -165,7 +165,7 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
               </p>
             )}
           </div>
-          <Field label="Budget in pounds" hint="£0 runs without asking. Above £0, each run waits for your yes."
+          <Field label="Budget in pounds" hint="£0 runs without asking. Above £0, each job waits for your yes."
             inputMode="decimal" value={form.budget} onChange={(e) => set("budget", e.target.value)} error={errors.budget} />
           <Field label="Rule" hint="daily 06:30, weekdays 07:00 or every 2h"
             value={form.rule} onChange={(e) => set("rule", e.target.value)} error={errors.rule} />
