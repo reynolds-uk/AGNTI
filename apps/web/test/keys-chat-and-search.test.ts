@@ -12,6 +12,7 @@ const FILES = [
   "chat-sources.tsx",
   "screens/Search.tsx",
   "item-reader.tsx",
+  "item-correct.tsx",
 ];
 
 function source(name: string): string {

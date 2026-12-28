@@ -6,6 +6,8 @@ import { ApiError } from "./api.ts";
 import { pushAddress, replaceAddress } from "./address.ts";
 import { getItem, getItemHistory, isReadItemReply } from "./item-api.ts";
 import type { ReadItemData } from "./item-api.ts";
+import { CorrectSheet } from "./item-correct.tsx";
+import { ITEM_CORRECT_HINT, ITEM_CORRECT_LABEL, correctionOffer } from "./item-correct-model.ts";
 import { keepLastGood, readLastGood } from "./last-good.ts";
 import { isOfflineFailure, staleWords } from "./last-good-model.ts";
 import type { LastGoodEntry } from "./last-good-model.ts";
@@ -239,12 +241,19 @@ function EarlierVersions({ view, online, now }: {
   );
 }
 
-function LoadedItem({ view, stale, online, now }: {
+function LoadedItem({ view, stale, online, now, onCorrected }: {
   view: ItemReaderView;
   stale: boolean;
   online: boolean;
   now: Date;
+  onCorrected: (id: number) => void;
 }) {
+  const [correcting, setCorrecting] = useState(false);
+  const offer = correctionOffer({
+    kind: view.kind,
+    supersededBy: view.supersededBy,
+    retracted: view.retracted,
+  });
   const extraDates = [
     view.eventDateLine,
     view.checkedLine,
@@ -263,6 +272,9 @@ function LoadedItem({ view, stale, online, now }: {
       {view.project && <ProjectRow project={view.project} />}
       {view.supersededBy && <RefButton label={ITEM_READER_REPLACED_BY_LABEL} view={view.supersededBy} />}
       {view.supersedes && <RefButton label={ITEM_READER_REPLACES_LABEL} view={view.supersedes} />}
+      {view.supersedes && (
+        <p className="text-sm text-text-secondary">{ITEM_CORRECT_HINT}</p>
+      )}
       {extraDates.length > 0 && (
         <ul className="flex flex-col gap-1 text-sm text-text-secondary">
           {extraDates.map((line) => <li key={line}>{line}</li>)}
@@ -288,6 +300,11 @@ function LoadedItem({ view, stale, online, now }: {
       {itemHasHistory(view) && <EarlierVersions key={view.id} view={view} online={online} now={now} />}
       <div className="flex flex-wrap items-center gap-2">
         <CopyButton text={view.copyText} />
+        {offer.offered && (
+          <Button look="quiet" onClick={() => setCorrecting(true)}>
+            {ITEM_CORRECT_LABEL}
+          </Button>
+        )}
         {stale ? (
           <Button look="quiet" disabled why={ITEM_READER_OFFLINE_WHY}>
             This was wrong
@@ -297,6 +314,19 @@ function LoadedItem({ view, stale, online, now }: {
           <WrongButton kind="screen" about={`Item ${view.id}`} />
         )}
       </div>
+      {!offer.offered && (
+        <p className="text-sm text-text-secondary">{offer.why}</p>
+      )}
+      {correcting && (
+        <CorrectSheet
+          open
+          view={view}
+          onClose={() => setCorrecting(false)}
+          onCorrected={(newId) => {
+            setCorrecting(false);
+            onCorrected(newId);
+          }} />
+      )}
     </article>
   );
 }
@@ -310,6 +340,8 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
   now?: Date;
 }): JSX.Element {
   const wanted = id ?? itemId ?? null;
+  const [correctedId, setCorrectedId] = useState<number | null>(null);
+  const activeId = correctedId ?? wanted;
   const online = useOnline();
   const [data, setData] = useState<ReadItemData | null>(null);
   const [fetching, setFetching] = useState(false);
@@ -317,7 +349,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
   const [notFound, setNotFound] = useState(false);
   const [tries, setTries] = useState(0);
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(
-    () => wanted !== null ? readLastGood("item", wanted) : null,
+    () => activeId !== null ? readLastGood("item", activeId) : null,
   );
   const [offlineFailure, setOfflineFailure] = useState(false);
   const requestedId = useRef<number | null>(null);
@@ -332,12 +364,20 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
 
   useEffect(() => {
-    setLastGood(open && wanted !== null ? readLastGood("item", wanted) : null);
-    setOfflineFailure(false);
-  }, [open, wanted]);
+    setCorrectedId(null);
+  }, [wanted]);
 
   useEffect(() => {
-    if (!open || wanted === null) {
+    if (!open) setCorrectedId(null);
+  }, [open]);
+
+  useEffect(() => {
+    setLastGood(open && activeId !== null ? readLastGood("item", activeId) : null);
+    setOfflineFailure(false);
+  }, [open, activeId]);
+
+  useEffect(() => {
+    if (!open || activeId === null) {
       requestedId.current = null;
       setData(null);
       setFetching(false);
@@ -350,20 +390,20 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
       setFetching(false);
       return;
     }
-    const sameItem = requestedId.current === wanted;
-    requestedId.current = wanted;
+    const sameItem = requestedId.current === activeId;
+    requestedId.current = activeId;
     let live = true;
     setFetching(true);
     if (!sameItem) setData(null);
     setError(null);
     setNotFound(false);
-    void getItem(wanted)
+    void getItem(activeId)
       .then((reply) => {
         if (!live) return;
         setData(reply);
         setFetching(false);
         setOfflineFailure(false);
-        const kept = keepLastGood("item", reply, wanted);
+        const kept = keepLastGood("item", reply, activeId);
         if (kept) setLastGood(kept);
       })
       .catch((cause) => {
@@ -381,7 +421,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
         }
       });
     return () => { live = false; };
-  }, [open, wanted, online, tries]);
+  }, [open, activeId, online, tries]);
 
   useEffect(() => {
     if (!open || !online || !offlineFailure) return;
@@ -404,6 +444,17 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
     now: anchor,
   });
   const sheetTitle = surface.kind === "one" ? surface.view.title : ITEM_READER_TITLE;
+
+  const handleCorrected = (newId: number) => {
+    setCorrectedId(newId);
+    setData(null);
+    setError(null);
+    setNotFound(false);
+    setOfflineFailure(false);
+    setFetching(true);
+    setLastGood(readLastGood("item", newId));
+    openItem(newId);
+  };
 
   return (
     <Sheet open={open} title={sheetTitle} onClose={onClose}>
@@ -433,7 +484,8 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
             onRetry={() => setTries((n) => n + 1)} />
         )}
         {surface.kind === "one" && (
-          <LoadedItem view={surface.view} stale={stale !== null} online={online} now={anchor} />
+          <LoadedItem view={surface.view} stale={stale !== null} online={online} now={anchor}
+            onCorrected={handleCorrected} />
         )}
       </div>
       {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}

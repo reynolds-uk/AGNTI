@@ -1,5 +1,6 @@
 // Reads one item whole from the Record machine: GET /api/records/<id>.
 import { ApiError } from "./api.ts";
+import type { Kind } from "./api.ts";
 import { signedOut } from "./signed-out.ts";
 import { parseItemHistoryReply } from "./item-history-model.ts";
 import type {
@@ -167,6 +168,55 @@ export async function getItemHistory(
 
 export const getRecordHistory = getItemHistory;
 export const fetchItemHistory = getItemHistory;
+
+export interface ReplaceItemResult {
+  item: ItemData;
+  replaced: number;
+}
+
+function isReplaceReply(value: unknown): value is ReplaceItemResult {
+  return isRecord(value)
+    && isItem(value.item)
+    && typeof value.replaced === "number"
+    && Number.isSafeInteger(value.replaced)
+    && value.replaced >= 1;
+}
+
+/** POST /api/records/<id>/replace with corrected words and kind; the old item is kept. */
+export async function replaceItem(
+  id: number,
+  body: { text: string; kind?: Kind },
+  fetchFn: FetchLike = fetch,
+): Promise<ReplaceItemResult> {
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
+    throw new Error("Item number must be a whole number.");
+  }
+  const payload: { text: string; kind?: Kind } = {
+    text: typeof body?.text === "string" ? body.text : "",
+  };
+  if (body?.kind !== undefined) payload.kind = body.kind;
+  const res = await fetchFn(`/api/records/${encodeURIComponent(String(id))}/replace`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 401) {
+    signedOut();
+    throw new ApiError(await serverError(res), 401);
+  }
+  if (!res.ok) {
+    throw new ApiError(await serverError(res), res.status);
+  }
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(UNREADABLE);
+  }
+  if (!isReplaceReply(data)) throw new Error(UNREADABLE);
+  return data;
+}
 
 export const getRecord = getItem;
 export const fetchItem = getItem;
