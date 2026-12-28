@@ -118,18 +118,19 @@ function loadSamplePack(dataDir, packDir, now = () => new Date().toISOString()) 
   }
 }
 
-// What to try once the trial is open. Each line names an address the app routes
-// or a key the app handles, so a line never suggests something that is missing.
+// What to try once the trial is open. Each line names an address the app routes,
+// a key the app handles or words the screen shows, so a line never suggests
+// something that is missing.
 export function thingsToTry() {
   return [
     "/today: promises due now and what changed since you last looked",
     "/projects: three projects with different amounts; open one for its items",
-    "/system: the machine's state and the setting changed in the app",
-    "/gallery: every screen in every state with made-up data; /work: the one schedule and any jobs",
-    "Press ⌘K or Ctrl+K for the command palette; search cedar and open a result",
-    "Press n on a desk or use Add a note to keep a short note",
-    "Press ? on a desk for the keyboard shortcuts",
-    "Open the account sheet, then Being built, to see a made-up factory and read a waiting change.",
+    '/system: the machine\'s state and "Settings"; "Edit" one setting, "Save", then "Back to default"',
+    "/gallery: every screen in every state with made-up data",
+    '/work: open the schedule under "Schedules" to read "What it does", "Rule" and "Next start"',
+    'Use "Add a note" or press n on a desk; pick "Note", "Decision", "Fact" or "Promise", then "Save"',
+    'On a desk, press ⌘K or Ctrl+K for the command palette; type a note and choose "Add a note"',
+    'Account sheet, "Factory", then open a change under "Waiting to be applied" for "Review a change"',
   ];
 }
 

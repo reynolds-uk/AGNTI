@@ -22,15 +22,15 @@ Ctrl-C stops it and removes the folder
 Things to try
 - /today: promises due now and what changed since you last looked
 - /projects: three projects with different amounts; open one for its items
-- /system: the machine's state and the setting changed in the app
-- /gallery: every screen in every state with made-up data; /work: the one schedule and any jobs
-- Press ⌘K or Ctrl+K for the command palette; search cedar and open a result
-- Press n on a desk or use Add a note to keep a short note
-- Press ? on a desk for the keyboard shortcuts
-- Open the account sheet, then Factory, to see a made-up factory and read a waiting change.
+- /system: the machine's state and "Settings"; "Edit" one setting, "Save", then "Back to default"
+- /gallery: every screen in every state with made-up data
+- /work: open the schedule under "Schedules" to read "What it does", "Rule" and "Next start"
+- Use "Add a note" or press n on a desk; pick "Note", "Decision", "Fact" or "Promise", then "Save"
+- On a desk, press ⌘K or Ctrl+K for the command palette; type a note and choose "Add a note"
+- Account sheet, "Factory", then open a change under "Waiting to be applied" for "Review a change"
 ```
 
-If the code was not newly made, the second line says `Sign in with the code in the temporary folder` instead. Every suggestion names a screen address the app routes or a key the app handles. Open the address in your browser on the same machine, type that code into the **Sign-in code** field and choose **Sign in**. The temporary record holds the invented sample pack, **Sample garden project with measurements, supplier quotes and joinery notes**, with 4 files and 30 items, so there is something to search at once and its source titles are long enough for the item reader. By default it also holds a demo week: two more invented projects, **Building firm's week** with 20 items and **Family's week** with 14 items, each with every kind; five promises dated from today (one overdue, two due today and two later); a decision that supersedes an older one; a long item and a short note for the item reader; plenty made in the last two days for **Since you last looked**; one schedule; and the editable setting `AGNTI_CONTEXT_WORDS` changed to `900`, so the System screen shows a changed value. The demo also includes a made-up factory, with a status file showing one running task, four waiting, six recent results and three changes waiting to be applied, one task that needs a person, a folder of three made-up changes to review and an empty inbox. Open the gallery address to see every screen in every state with made-up data. Chat is off unless you give the command a model. The command writes nothing to your own data folder or inside the repository, and the temporary folder is removed when you stop it.
+If the code was not newly made, the second line says `Sign in with the code in the temporary folder` instead. Every suggestion names a screen address the app routes, a key the app handles or words a screen shows. Open the address in your browser on the same machine, type that code into the **Sign-in code** field and choose **Sign in**. The temporary record holds the invented sample pack, **Sample garden project with measurements, supplier quotes and joinery notes**, with 4 files and 30 items, so there is something to search at once and its source titles are long enough for the item reader. By default it also holds a demo week: two more invented projects, **Building firm's week** with 20 items and **Family's week** with 14 items, each with every kind; five promises dated from today (one overdue, two due today and two later); a decision that supersedes an older one; a long item and a short note for the item reader; plenty made in the last two days for **Since you last looked**; one schedule; and the editable setting `AGNTI_CONTEXT_WORDS` changed to `900`, so the System screen shows a changed value. The demo also includes a made-up factory, with a status file showing one running task, four waiting, six recent results and three changes waiting to be applied, one task that needs a person, a folder of three made-up changes to review and an empty inbox. Open the gallery address to see every screen in every state with made-up data. Chat is off unless you give the command a model. The command writes nothing to your own data folder or inside the repository, and the temporary folder is removed when you stop it.
 
 ## Options
 

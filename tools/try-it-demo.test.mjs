@@ -107,7 +107,7 @@ test("thingsToTry is at most eight short lines and every address is one the app 
   assert.ok(Array.isArray(lines));
   assert.ok(lines.length > 0 && lines.length <= 8, `${lines.length} lines`);
   assert.ok(
-    lines.includes("Open the account sheet, then Being built, to see a made-up factory and read a waiting change."),
+    lines.includes('Account sheet, "Factory", then open a change under "Waiting to be applied" for "Review a change"'),
     "names the made-up factory",
   );
   for (const line of lines) {
@@ -135,5 +135,6 @@ test("thingsToTry names keys and controls that exist in the code", () => {
   assert.ok(text.includes("command palette"));
   assert.ok(text.includes(CAPTURE_KEY) && text.includes("Add a note"));
   assert.equal(PALETTE_CAPTURE_COMMAND.label, "Add a note");
-  assert.ok(text.includes("?") && text.includes("keyboard shortcuts"));
+  assert.ok(text.includes('"Settings"') && text.includes('"Schedules"'));
+  assert.ok(text.includes('"Waiting to be applied"') && text.includes('"Review a change"'));
 });
