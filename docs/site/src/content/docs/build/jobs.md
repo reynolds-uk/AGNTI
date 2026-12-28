@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-A job is one row in the record, kept for good. It records what was asked, how much it may spend and what happened. This page explains the job store, starting a job with a budget, approvals, one tick of the runner, the manifest built for each lane, and the monthly money ceiling. Code that exists today is described as it is; anything not switched on is marked **Planned**.
+A job is one row in the record, kept for good. It records what was asked, how much it may spend and what happened. This page explains the job store, starting a job with a budget, approvals, one tick of the runner, the manifest built for each lane, schedules, worker profiles and the monthly money ceiling. Code that exists today is described as it is; anything not built or not switched on yet is marked **Planned**.
 
 ## States and allowed moves
 
@@ -59,13 +59,15 @@ An approval is created at `waiting`. Answering it records `approve` or `decline`
 - If the answer arrives at or after `expiresAt`, it becomes `expired`.
 - Otherwise `approve` makes it `approved` and `decline` makes it `declined`.
 
-An answered approval never changes. `answer` refuses an approval that is not `waiting` with "this was already answered", and `decide` returns the current state unchanged for any state other than `waiting`. The list of waiting approvals leaves out anything whose expiry has passed; it does not rewrite the row.
+An answered approval never changes. `answer` refuses an approval that is not `waiting` with "this was already answered", and `decide` returns the current state unchanged for any state other than `waiting`. The `waiting` list leaves out anything whose expiry has passed; it does not rewrite the row.
+
+In the running server, approving a job that is `needs-you` releases it to `queued`, and declining it finishes it as `stopped` with the verdict `Not approved`. An answer sent after expiry marks it `expired` and finishes the job as `stopped` with the verdict `Not approved`. `expireDue` runs once at start and then every minute: it marks a waiting approval past its expiry `expired` and finishes a job still in `needs-you` as `stopped` with the verdict `Not approved in time`.
 
 ## One tick of the runner
 
-The runner has a `tick` that can be called at any time. It takes the job store side, a dispatch to the Workshop, a function that builds each job's manifest and prompt, and a limit on how many jobs may run at once (1 by default). One tick does this, in order:
+The runner has a `tick` that can be called at any time. It takes the job store side, a dispatch to the Workshop, a function that builds each job's manifest and prompt, and a limit on how many jobs may run at once (1 by default). The job store side reports the jobs it is working on in `running()` (`running` and `stopping` only) and the queued jobs in `listQueued()` (oldest first). One tick does this, in order:
 
-1. **Look at every job in the running list** (`queued`, `running` and `stopping`).
+1. **Look at every job reported as `running` or `stopping`.**
    - If the job is `stopping`, ask the Workshop to stop it. On success, finish it as `stopped` with no verdict. On failure, finish it as `failed` with `the workshop could not be reached: <message>`.
    - Otherwise ask for its status. If the Workshop cannot be reached, finish it as `failed` with that reason and move on.
    - If the status carries a `lastStep`, save it on the job.
@@ -74,7 +76,7 @@ The runner has a `tick` that can be called at any time. It takes the job store s
    - If there is a result, add its spend to the job and finish it with the result's verdict and its reasons joined by `; `. If there is no result, finish it with the reported state and no verdict.
 2. **Start queued jobs while there is room.** While the active count is below the limit and a queued job exists, take the next queued job, build its manifest and prompt, mark it `running`, and send it to the Workshop. If the start call fails, finish it as `failed` with the workshop-unreachable reason; if it succeeds, count it as active.
 
-Each action returns a short line saying what happened to which job.
+The tick returns a list of short lines saying what happened to which job.
 
 ## What goes in a manifest for each lane
 
@@ -89,6 +91,8 @@ The lanes differ in two places:
 | Environment network | `gateway-and-search` | `gateway` |
 | `mayAskFor` | `more-time`, `a-decision` | `more-time`, `more-budget`, `a-decision` |
 
+`makeDispatchInput` joins the manifest to the runner: it picks the adapter for the job's lane, narrows the allowed models to the one a matching model rule names when that model is in the allowed list, and builds a research prompt or a build prompt from the job's title and ask.
+
 ## The monthly ceiling
 
 The money functions work in whole pence and refuse negative or non-whole amounts with a `TypeError`.
@@ -96,11 +100,13 @@ The money functions work in whole pence and refuse negative or non-whole amounts
 - `monthKey(date)` gives the UTC month as `YYYY-MM` and refuses an invalid date.
 - `available(ceiling, reserved, spent)` returns `max(0, ceiling - reserved - spent)`.
 - `canReserve(ceiling, reserved, spent, ask)` says `{ ok: true }` when the ask fits in what is left, or `{ ok: false, short }` with how many pence the ask is short. What is left is never below 0.
-- `settle(reserved, held, actual)` releases the held amount from reserved, adds the actual spend, and reports whether the actual was more than was held. The returned reserved and spend figures never go below 0.
+- `settle(reserved, held, actual)` returns the reserved amount left after releasing the held amount, the amount to add as spend, and whether the actual was more than the held amount. The returned figures never go below 0.
 
 ## Scheduled jobs
 
-`runDue` takes the schedule store, the job store and the approvals store, plus the current time and an optional monthly ceiling. For each schedule whose time has come, it starts a job with the schedule's title, lane, ask and budget by calling `startJob`, passing the ceiling and the schedule database when a ceiling is given. It records that the schedule ran, with the new job id or `null` when the start failed, and collects a line of the form `<schedule title>: <message>` for each error. It returns the started job ids and the errors.
+`runDue` takes the schedule store, the job store and the approvals store, plus the current time and an optional monthly ceiling. For each unpaused, ended-null schedule whose time has come, it starts a job with the schedule's title, lane, ask and budget by calling `startJob`, passing the ceiling and the schedule database when a ceiling is given. It records that the schedule ran, with the new job id or `null` when the start failed, and collects a line of the form `<schedule title>: <message>` for each error. It returns the started job ids and the errors.
+
+In the running server, `runDue` runs on a timer (every 60 seconds by default) and logs each error with the prefix `schedule: `; it is called without a monthly ceiling.
 
 ## Worker profiles
 
@@ -111,39 +117,61 @@ A worker profile is one JSON file per worker. Each profile has these fields:
 - `role`: 1 to 40 characters on one line.
 - `lane`: `research` or `build`.
 - `adapter`: 1 to 40 lower-case letters, digits and dashes.
-- `model`: a model name, or `null` to use the model chosen by rule.
+- `model`: 1 to 80 letters, digits or `. _ : / -`, or `null` to use the model chosen by rule.
 - `budgetPence`: a whole number from 0 to 5000.
 - `timeLimitSeconds`: a whole number from 60 to 7200.
 - `mayAskFor`: a list of distinct requests from `more-time`, `more-budget` and `a-decision`.
 
 `loadProfiles` reads only `*.json` files directly in a folder, never sub-folders. Symbolic links and anything that is not a regular file are skipped with an error, as is any file over 64 KB. A file that is not valid JSON or fails the profile checks is skipped with an error line of the form `<file name>: <reason>`. If two profiles share an `id`, the second is left out with an error. Profiles are returned sorted by `id`. A missing folder returns no profiles and the error `the profiles folder cannot be read`.
 
-The loader is code with tests. **The running server does not load profiles yet; loading them into the server is Planned.**
+The running server reads this folder on each `GET /api/workers` call when `AGNTI_WORKERS` is set. It returns `{ set: false, profiles: [], errors: [] }` when no folder is set, or `{ set: true, profiles, errors }` after loading; it never returns the folder path. The Account sheet shows the profiles read-only.
 
-`startForWorker` takes the job store, the approvals store, a worker profile, a start request, the current time and an optional monthly ceiling. It applies the profile's limits to the request, starts the job with `startJob` and any model the profile chooses, and returns `{ ok: true, job, approvalId, timeLimitSeconds }`. If applying the profile or starting the job fails, it returns `{ ok: false, error }`.
+`applyProfile` checks that the request's lane matches the profile's lane and that its budget is not more than the profile's `budgetPence`; it returns the profile's model and `timeLimitSeconds`. `startForWorker` calls it, sets the job's model to the profile's model (or none when it is `null`), starts the job with `startJob`, and returns `{ ok: true, job, approvalId, timeLimitSeconds }`; when a ceiling is given it passes the ceiling and the job store's database. If applying the profile or starting the job fails, it returns `{ ok: false, error }`. The profile's `adapter` and `mayAskFor` fields are not passed on here.
+
+`applyProfile` and `startForWorker` are code with tests. The running server does not call them yet; starting a job for a worker is **Planned** and not switched on yet.
 
 ## What is wired and what is planned
 
-- **Job store, approvals, start, manifest building, runner tick and money functions.** These are in the code with tests. The job store and approvals keep their rows in the record database.
-- **The helper link.** The runner and the dispatch client are code with tests. **The running server does not call them yet,** so no job leaves the record. **Planned.**
-- **Real engines behind the helper (Planned).** The engines package exports no adapter yet, so a job run through the runner would have no real engine to run. Real engines come after Review.
-- **Built-in checks (Planned).** The checks package is empty.
+- **Job store, approvals, expiry, schedules, starts, worker profile list, manifest building, runner tick, dispatch and money functions.** These are in the code with tests and wired in the running server. Jobs, approvals, schedules, steps and worker profiles keep their rows or values in the record database; the server expires due approvals and runs due schedules on timers, and serves the jobs, approvals and schedules routes behind sign-in.
+- **The helper link (wired).** When `AGNTI_HELPER_URL` is set and its settings and token file are good, the server reads the token once at start and ticks the runner on a timer (`AGNTI_HELPER_EVERY_MS`, default 5000 ms). The tick sends queued jobs to the helper, copies steps, settles results and asks the helper to stop a `stopping` job. For a running job, the redirect route sends a new instruction through the same link and answers 503 when the link is off. When `AGNTI_HELPER_URL` is unset or empty, the link is off and queued jobs stay in the record. A bad link setting or token file logs `helper link off: <message>` and leaves the server running with the link off.
+- **The helper and its runner (not switched on yet).** The helper door has a dry runner (steps and a verdict, nothing runs) and an engine runner. The engine runner is code with tests, not switched on yet; it runs one job kind today, research from files the owner supplied, through one engine adapter. Other engines and build jobs are **Planned** and not switched on yet.
+- **Worker profiles.** The loader is wired to `GET /api/workers` when `AGNTI_WORKERS` is set. `applyProfile` and `startForWorker` are not called by the server yet; starting a job for a worker is **Planned** and not switched on yet.
+- **Built-in checks (Planned; not switched on yet).** The checks package is empty; it exports only `part`. Its README describes built-in checks run outside the agent in a second sandbox. Nothing here is built or switched on yet.
 
 ## Where this is in the code
 
+- `apps/server/src/http/server.ts`
+- `apps/server/src/http/job-routes.ts`
+- `apps/server/src/http/profiles-routes.ts`
+- `apps/server/src/http/schedule-routes.ts`
+- `apps/server/src/http/rules-routes.ts`
 - `apps/server/src/jobs/jobs.ts`
 - `apps/server/src/jobs/start.ts`
 - `apps/server/src/jobs/start-for-worker.ts`
+- `apps/server/src/jobs/apply-profile.ts`
 - `apps/server/src/jobs/approvals.ts`
+- `apps/server/src/jobs/expire.ts`
 - `apps/server/src/jobs/runner.ts`
+- `apps/server/src/jobs/runner-adapter.ts`
 - `apps/server/src/jobs/manifest-for.ts`
 - `apps/server/src/jobs/money.ts`
 - `apps/server/src/jobs/dispatch.ts`
+- `apps/server/src/jobs/link.ts`
 - `apps/server/src/jobs/profiles.ts`
 - `apps/server/src/jobs/steps.ts`
 - `apps/server/src/jobs/scheduler.ts`
+- `apps/server/src/jobs/schedules.ts`
+- `apps/server/src/jobs/stuck.ts`
+- `apps/server/src/jobs/ids.ts`
+- `apps/server/src/jobs/first-job.ts`
+- `apps/helper/src/api.ts`
+- `apps/helper/src/dry-runner.ts`
+- `apps/helper/src/engine-runner.ts`
+- `apps/helper/src/serve.ts`
 - `packages/shared/src/approval.ts`
 - `packages/shared/src/manifest.ts`
+- `packages/shared/src/model-rules.ts`
+- `packages/shared/src/schedule.ts`
 - `packages/shared/src/worker-profile.ts`
 
-<!-- checked against the code: 17th December -->
+*Checked against the code on the 19th of December 2026.*
