@@ -53,6 +53,7 @@ To ask a question:
 What the screen shows:
 
 - Questions and answers stay together as one conversation, oldest first. A new question goes in the same conversation until you press **New conversation** or sign out.
+- A follow-up builds on the earlier questions and answers only when it is asked in the same place: inside the same project, or outside any project. Asked inside another project, it starts from that project's notes alone. Signing out makes the server forget the earlier turns it was holding.
 - Your question appears in the list at once. It is not kept in your record.
 - The server searches your record for notes that bear on the question and gives those notes to the model. Nothing leaves this machine.
 - Before the first words arrive, the answer area shows a loading skeleton. The answer then fills in as pieces arrive. While an answer is coming, a **Stop** button sits beside **Ask** in the composer. Press **Stop** to stop the answer.

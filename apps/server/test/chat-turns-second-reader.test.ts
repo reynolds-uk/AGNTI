@@ -275,10 +275,7 @@ test("10,000 sign-in sessions with one conversation id stay within the configure
   }
 });
 
-// Flagged: Turns in apps/server/src/chat/turns.ts stores a turn of any size whole, so a 5 MB turn is kept and would be sent to a model with no size cap.
-test("a turn of 5 MB is not kept whole", {
-  skip: "Flagged: Turns in apps/server/src/chat/turns.ts stores a turn of any size whole, so a 5 MB turn is kept and would be sent to a model with no size cap.",
-}, () => {
+test("a turn of 5 MB is not kept whole", () => {
   const turns = new Turns({ maxTurns: 6, idleMs: 60_000, maxConversations: 20 });
   const huge = "x".repeat(5 * 1024 * 1024);
   turns.add("chat-1", { role: "assistant", content: huge });
@@ -318,10 +315,7 @@ test("buildMessages keeps the newest six of 1,000 earlier turns and drops the ol
   assert.equal(messages.some((message) => message.content === "earlier-993"), false);
 });
 
-// Flagged: signing out in apps/server/src/http/server.ts deletes only the sign-in session and never calls Turns.forget for that session, so its Chat turns stay in memory until idle or eviction.
-test("signing out forgets the session's chat turns in memory", {
-  skip: "Flagged: signing out in apps/server/src/http/server.ts deletes only the sign-in session and never calls Turns.forget for that session, so its Chat turns stay in memory until idle or eviction.",
-}, async (t) => {
+test("signing out forgets the session's chat turns in memory", async (t) => {
   const forgotten: string[] = [];
   const original = Turns.prototype.forget;
   Turns.prototype.forget = function (conversationId: string): void {
@@ -373,10 +367,7 @@ test("a signed-out session cannot continue and a new sign-in with the same conve
   assert.equal(messages.some((m) => m.role === "assistant"), false);
 });
 
-// Flagged: earlier turns are keyed only by session and conversation id, not by project, so an answer built from one project's notes is placed in the prompt when the same conversation is asked inside another project.
-test("a conversation inside one project asked again inside another does not carry the first project's answer", {
-  skip: "Flagged: earlier turns are keyed only by session and conversation id, not by project, so an answer built from one project's notes is placed in the prompt when the same conversation is asked inside another project.",
-}, async (t) => {
+test("a conversation inside one project asked again inside another does not carry the first project's answer", async (t) => {
   const app = await startChat(t, (call) =>
     call === 0 ? "The supplier is kitchenmarker [1]." : "The garden answer is ready.");
   const store = app.server.store;

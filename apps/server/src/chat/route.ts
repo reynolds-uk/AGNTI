@@ -172,7 +172,7 @@ export async function handleChat(
       words: settings.contextWords,
       ...(projectId === undefined ? {} : { projectId }),
     });
-    const earlier = chat.turns.get(keyOf(deps.sessionId, conversationId));
+    const earlier = chat.turns.get(keyOf(deps.sessionId, conversationId, projectId));
     const messages = buildMessages(question, pack, earlier);
     const sources = pack.sources.map((source) => ({
       ...source,
@@ -202,9 +202,9 @@ export async function handleChat(
 
       if (control.signal.aborted || res.destroyed) return;
 
-      const turnKey = keyOf(deps.sessionId, conversationId);
-      chat.turns.add(turnKey, { role: "user", content: question });
-      chat.turns.add(turnKey, { role: "assistant", content: stripInvalid(fullAnswer, 0) });
+      const turnKey = keyOf(deps.sessionId, conversationId, projectId);
+      chat.turns.add(turnKey, { role: "user", content: question }, deps.sessionId);
+      chat.turns.add(turnKey, { role: "assistant", content: stripInvalid(fullAnswer, 0) }, deps.sessionId);
 
       writeEvent(res, { type: "done", used: validCitations(fullAnswer, sources.length) });
       res.end();
@@ -243,7 +243,12 @@ export async function handleChat(
  * The conversation key is the session id plus a colon plus the conversation id.
  * Turns only accepts letters, digits and dashes (up to 64), so the key is kept as a
  * fixed-length hex digest of that exact pair: different sessions never share turns.
+ *
+ * T96-01: the project asked in is part of the key too. An earlier answer was built from one
+ * project's notes, so it is never put in the prompt of a question asked inside another project
+ * (or outside any): a project can only narrow what a model is shown.
  */
-function keyOf(sessionId: string, conversationId: string): string {
-  return createHash("sha256").update(`${sessionId}:${conversationId}`).digest("hex");
+function keyOf(sessionId: string, conversationId: string, projectId?: number): string {
+  const scope = projectId === undefined ? "all" : `project-${projectId}`;
+  return createHash("sha256").update(`${sessionId}:${conversationId}:${scope}`).digest("hex");
 }

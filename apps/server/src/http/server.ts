@@ -665,8 +665,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         if (keys) return send(res, 400, { error: keys });
         const m = (req.headers.cookie ?? "").match(new RegExp(`${SESSION_COOKIE}=([A-Za-z0-9_-]+)`));
         if (m) {
-          sessions.delete(sha(m[1]).toString("hex"));
+          const key = sha(m[1]).toString("hex");
+          sessions.delete(key);
           sessionFile.save(sessions);
+          // T96-01: what Chat kept in memory for this sign-in goes with it.
+          chat.turns.forgetOwner(key);
         }
         return send(res, 200, { signedIn: false }, { "Set-Cookie": `${SESSION_COOKIE}=; Max-Age=0; Path=/` });
       }
