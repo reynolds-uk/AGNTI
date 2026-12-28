@@ -42,14 +42,12 @@ const SHOW = "show";
 const SECTION = "section";
 const DOOR_KEYS: readonly SystemHubDoorKey[] = ["setup", "settings", "health", "workers", "parts", "apps"];
 
-/** The status rows that say the same thing as a set-up step. */
-const ROW_STEP: Partial<Record<string, SetupKey>> = {
-  record: "record",
-  "chat-model": "chat",
-  workshop: "worker",
-  notices: "notices",
-  "last-backup": "backup",
-};
+/**
+ * The one status row that only says a set-up step was never done: no backup has been made yet.
+ * A record with a problem, a chat model that stopped answering or a workshop that cannot be reached is a
+ * fault, whatever the checklist says, so each is listed.
+ */
+const NEVER_DONE: Partial<Record<string, SetupKey>> = { "last-backup": "backup" };
 
 export interface SystemNeed {
   key: string;
@@ -159,8 +157,8 @@ export function systemHub(view: SystemView, appsReply: unknown = null, now: Date
   const all: SystemNeed[] = [];
   for (const row of view.rows) {
     if (row.tone !== "attention") continue;
-    const step = ROW_STEP[row.key];
-    // A step that was never set up is set-up work, not a fault: it is listed once, under the checklist.
+    const step = NEVER_DONE[row.key];
+    // A step that was never done is set-up work, not a fault: it is listed once, under the checklist.
     if (step !== undefined && todo.has(step)) continue;
     // A worker that cannot be reached is named below, so the summary row does not say it twice.
     if (row.key === "workshop" && lost.length > 0) continue;

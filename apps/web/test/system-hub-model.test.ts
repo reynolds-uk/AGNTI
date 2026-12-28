@@ -127,6 +127,25 @@ test("with only set-up left, the sentence counts the steps not done", () => {
   assert.equal(two.sentence, "Working. 2 set-up steps left.");
 });
 
+test("a fault is listed even when its set-up step is not done: record, chat model and workshop", () => {
+  const hub = systemHub(view({
+    rows: [
+      row("record", "Record", "a problem", "attention", "The record could not be read."),
+      row("chat-model", "Chat model", "not reachable", "attention"),
+      row("workshop", "Workshop", "not reachable", "attention"),
+      row("last-backup", "Last backup", "none yet", "attention"),
+    ],
+    checklist: [
+      step("record", "The record is sound", "todo"),
+      step("chat", "A chat model answers", "todo"),
+      step("worker", "A worker is connected", "todo"),
+      step("backup", "A backup has been made", "todo"),
+    ],
+  }));
+  assert.deepEqual(hub.needs.map((need) => need.key), ["record", "chat-model", "workshop"]);
+  assert.equal(hub.needs[0].line, "The record could not be read.");
+});
+
 test("something that was working and is not is a need, with its own words and its door", () => {
   const hub = systemHub(view({
     rows: [row("chat-model", "Chat model", "not answering", "attention", "The last question had no reply.")],

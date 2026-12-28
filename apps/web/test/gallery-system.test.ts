@@ -451,7 +451,7 @@ test("the overview needs-a-look state shows a chat model and a worker to look at
     ["chat", "notices"],
   );
   const hub = systemHub(surface.view);
-  assert.equal(hub.needs.some((need) => need.title === "Chat model"), false);
+  assert.equal(hub.needs.some((need) => need.title === "Chat model"), true);
   assert.equal(hub.needs.some((need) => need.title === "build-2"), true);
   assert.equal(hub.doors[0].key, "setup");
 });
