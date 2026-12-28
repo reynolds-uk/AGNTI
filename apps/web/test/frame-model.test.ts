@@ -225,7 +225,7 @@ test("the account control shows an attention dot and words when the status has a
   assert.equal(flagged.header.accountAttention, true);
   assert.equal(flagged.header.accountAttentionWords, FRAME_ATTENTION_WORDS);
   assert.equal(flagged.header.accountAttentionWords, "Something needs a look");
-  assert.equal(flagged.header.accountOpens, "system");
+  assert.equal(flagged.header.accountOpens, "account");
   assert.match(flagged.header.accountLabel, /Something needs a look/);
   assert.match(flagged.header.accountLabel, /Account/);
 

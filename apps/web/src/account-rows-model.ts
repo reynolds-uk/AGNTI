@@ -19,6 +19,7 @@ function readField(value: unknown, key: string): unknown {
 }
 
 export type AccountRowId =
+  | "attention"
   | "appearance"
   | "notices"
   | "schedules"
@@ -38,6 +39,8 @@ export interface FrameAccountRow {
   deskOnly: boolean;
   /** Shown only when putting AGNTI on the home screen applies. */
   needsInstall: boolean;
+  /** True for the row that carries the same dot as the account button. */
+  attention?: boolean;
 }
 
 /** The Account sheet in one place: every row in reading order with what it is. */
@@ -126,13 +129,28 @@ export function accountRowsWithMarkedWrong(rows: readonly FrameAccountRow[]): Fr
   return out;
 }
 
+/** The first row while the account button carries its dot: the same words, opening System where the thing is. */
+function attentionRow(words: string): FrameAccountRow {
+  return {
+    id: "attention",
+    title: words,
+    line: "Open System to see it.",
+    deskOnly: false,
+    needsInstall: false,
+    attention: true,
+  };
+}
+
 /** The Account sheet's rows for this layout, in order, with the conditional rows applied. */
 export function accountSheetRows(input: unknown = {}): FrameAccountRow[] {
   const desk = readField(input, "desk") === true;
   const install = readField(input, "install") === true;
-  return FRAME_ACCOUNT_ROWS
+  const attention = readField(input, "attention");
+  const words = typeof attention === "string" ? attention.trim() : "";
+  const rows = FRAME_ACCOUNT_ROWS
     .filter((row) => (!row.deskOnly || desk) && (!row.needsInstall || install))
     .map((row) => ({ ...row }));
+  return words === "" ? rows : [attentionRow(words), ...rows];
 }
 
 export const accountRows = accountSheetRows;

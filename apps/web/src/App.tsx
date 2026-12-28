@@ -432,6 +432,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const openAccountRow = (row: FrameAccountRow) => {
     setAccount(false);
     if (row.id === "system") { openSystem(); return; }
+    if (row.id === "attention") { openSystem(statusAttention?.section ?? undefined); return; }
     if (row.id === "install") { installHint.openSheet(); return; }
     if (row.id === "shortcuts") { setShortcuts(true); return; }
     setAccountRow(row.id);
@@ -546,10 +547,12 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     toast,
     share,
     galleryAddress: path,
-    statusAttention,
+    statusAttention: statusAttention !== null,
+    attentionWords: statusAttention?.words ?? null,
     counts,
     factory: factoryReady ? factory.reply : null,
     factoryOpen: beingBuilt,
+    systemOpen,
   });
   const screen: PageTitleScreen = frame.kind === "gallery"
     ? "gallery"
@@ -578,17 +581,19 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const quietNav = frameMap("desk", {
     factory: factoryReady ? factory.reply : null,
     factoryOpen: beingBuilt,
+    systemOpen,
   }).groups.find((group) => group.id === "quiet")?.items ?? [];
-  const accountRowsForView = accountSheetRows({ desk, install: installHint.state.visible });
+  const accountRowsForView = accountSheetRows({
+    desk,
+    install: installHint.state.visible,
+    attention: frame.header.accountAttentionWords,
+  });
   const openQuiet = (id: FrameDestination["id"]) => {
     if (id === "search") { openSearch(); return; }
     if (id === "system") openSystem();
     if (id === "factory") openFactory();
   };
-  const openAccountControl = () => {
-    if (frame.header.accountOpens === "system" && !systemOpen) openSystem();
-    else setAccount(true);
-  };
+  const openAccountControl = () => setAccount(true);
 
   return (
     <div className="min-h-full lg:flex">
@@ -637,7 +642,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
           scrolled || desk ? "border-border" : "border-transparent")}>
           <div className="flex h-top-bar min-w-0 flex-1 items-center gap-2">
             <span className={cx("text-lg truncate lg:text-sm lg:font-medium transition-opacity duration-fast",
-              desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{unknown ? NOT_FOUND_TITLE : systemOpen ? "System" : frame.title}</span>
+              desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{unknown ? NOT_FOUND_TITLE : frame.title}</span>
             {frame.header.updated !== null && (
               <span className="truncate text-xs text-text-tertiary">{frame.header.updated}</span>
             )}

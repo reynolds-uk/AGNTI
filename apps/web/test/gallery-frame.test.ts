@@ -261,7 +261,7 @@ test("every frame state reaches its named count, badge and frame view through th
   if (attention.kind !== "app") throw new Error("expected the app frame");
   assert.equal(attention.header.accountAttention, true);
   assert.equal(attention.header.accountAttentionWords, FRAME_ATTENTION_WORDS);
-  assert.equal(attention.header.accountOpens, "system");
+  assert.equal(attention.header.accountOpens, "account");
   assert.match(attention.header.accountLabel, /Something needs a look/);
 
   const back = frameModel(inputFor(stateNamed("Back online")));

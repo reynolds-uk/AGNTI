@@ -6,6 +6,7 @@ import { Sheet } from "./overlays.tsx";
 import { ITEM_READER_TITLE, itemAddress } from "./item-reader-model.ts";
 import type { PaletteAction } from "./palette-model.ts";
 import type { AttentionState } from "./system-pulse-model.ts";
+import type { AccountAttention } from "./account-attention-model.ts";
 
 const loadGallery = () => import("./gallery/index.tsx");
 const loadSystem = () => import("./system.tsx");
@@ -242,9 +243,9 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
   );
 }
 
-/** Whether the status has a known problem, read at most once a minute and never blocking a screen. */
-export function useAccountAttention(active: boolean): boolean {
-  const [problem, setProblem] = useState(false);
+/** What System's overview would say needs a look, or null; read at most once a minute and never blocking a screen. */
+export function useAccountAttention(active: boolean): AccountAttention | null {
+  const [attention, setAttention] = useState<AccountAttention | null>(null);
   const state = useRef<AttentionState | null>(null);
 
   useEffect(() => {
@@ -253,7 +254,7 @@ export function useAccountAttention(active: boolean): boolean {
     let timer: number | undefined;
     let pulse: typeof import("./system-pulse-model.ts") | null = null;
     let api: typeof import("./system-api.ts") | null = null;
-    let model: typeof import("./system-model.ts") | null = null;
+    let model: typeof import("./account-attention-model.ts") | null = null;
     const pageVisible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
     const clear = () => {
       if (timer !== undefined) {
@@ -272,12 +273,14 @@ export function useAccountAttention(active: boolean): boolean {
       try {
         const next = await currentApi.getSystem();
         if (!live || state.current === null) return;
-        const problemNow = currentModel.systemNeedsLook(currentModel.systemView(next, new Date()).rows);
-        state.current = currentPulse.attentionFinish(state.current, Date.now(), problemNow, true);
-        setProblem(problemNow);
+        const found = currentModel.accountAttention(next, new Date());
+        state.current = currentPulse.attentionFinish(state.current, Date.now(), found !== null, true);
+        setAttention(found);
       } catch {
         if (!live || state.current === null) return;
         state.current = currentPulse.attentionFinish(state.current, Date.now(), false, false);
+        // Nothing is known after a reading that failed, so nothing is claimed.
+        setAttention(null);
       }
       schedule();
     };
@@ -299,7 +302,7 @@ export function useAccountAttention(active: boolean): boolean {
     void Promise.all([
       import("./system-pulse-model.ts"),
       import("./system-api.ts"),
-      import("./system-model.ts"),
+      import("./account-attention-model.ts"),
     ]).then(([p, a, m]) => {
       if (!live) return;
       pulse = p;
@@ -316,5 +319,5 @@ export function useAccountAttention(active: boolean): boolean {
     };
   }, [active]);
 
-  return problem;
+  return attention;
 }

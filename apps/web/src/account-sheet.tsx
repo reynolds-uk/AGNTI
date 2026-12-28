@@ -53,6 +53,11 @@ const Trailing = (): ReactNode => (
   <ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />
 );
 
+/** The dot the account button shows, beside the row that says what it means. */
+const AttentionDot = (): ReactNode => (
+  <span aria-hidden className="size-2 rounded-pill bg-attention" />
+);
+
 function wrapTitle(text: string) {
   return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
 }
@@ -89,6 +94,7 @@ export function AccountSheet({
           <ListGroup label="Account">
             {sheetRows.map((item) => (
               <ListRow key={item.id} title={wrapTitle(item.title)} line={wrapLine(item.line)}
+                leading={item.attention === true ? <AttentionDot /> : undefined}
                 onClick={() => onRow(item)}
                 trailing={<Trailing />} />
             ))}

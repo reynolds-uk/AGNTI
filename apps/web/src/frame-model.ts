@@ -122,7 +122,10 @@ export interface FrameFactoryInput {
   factoryOpen?: boolean;
 }
 
-export interface FrameMapOptions extends FrameFactoryInput {}
+export interface FrameMapOptions extends FrameFactoryInput {
+  /** True while the System screen is open. */
+  systemOpen?: boolean;
+}
 
 function factoryNeedsCount(reply: FactoryReply): number {
   const needs = needsFromReply(reply);
@@ -175,11 +178,16 @@ export function frameMap(layout: unknown = "phone", options: FrameMapOptions = {
     label,
     slot: desk ? "side-main" : "tab-bar",
   }));
+  const systemOpen = readField(options, "systemOpen") === true;
   const factory = isRecord(options) && desk
-    ? frameFactoryItem(readField(options, "factory"), readField(options, "factoryOpen") === true)
+    ? frameFactoryItem(readField(options, "factory"), !systemOpen && readField(options, "factoryOpen") === true)
     : null;
+  const quietItem = (item: FrameDestination): FrameDestination =>
+    systemOpen && item.id === "system"
+      ? { ...item, current: true, ariaLabel: `${item.label}, current page` }
+      : { ...item };
   const quiet: FrameDestination[] = desk
-    ? [...FRAME_DESK_QUIET.map((item) => ({ ...item })), ...(factory === null ? [] : [factory])]
+    ? [...FRAME_DESK_QUIET.map(quietItem), ...(factory === null ? [] : [factory])]
     : [];
   const groups: FrameNavGroup[] = [
     { id: "main", label: "Main", items: main },
@@ -222,8 +230,12 @@ export interface FrameInput {
   toast: FrameToastMessage | null;
   share: ShareState | null;
   galleryAddress: string;
-  /** True when the System status has a known problem. */
+  /** True when System's overview lists something under "Needs a look". */
   statusAttention?: boolean;
+  /** The words for it, worked out elsewhere; left out or blank gives the general words. */
+  attentionWords?: string | null;
+  /** True while the System screen is open. It belongs to none of the four tabs. */
+  systemOpen?: boolean;
   /** The factory status reply, or null while unknown or when no factory is set up. */
   factory?: FactoryReply | null;
   /** True while the Factory screen is open. */
@@ -293,7 +305,7 @@ export interface FrameAppView {
     accountLabel: string;
     accountAttention: boolean;
     accountAttentionWords: string | null;
-    accountOpens: "account" | "system";
+    accountOpens: "account";
   };
   connection: FrameConnection;
   online: boolean;
@@ -473,23 +485,31 @@ export function frameModel(input: FrameInput): FrameView {
   const share = readShare(readField(input, "share"));
   const toast = toastView(readField(input, "toast"));
   const updated = normalizeUpdated(readField(input, "updated"));
-  const statusAttention = readField(input, "statusAttention") === true;
-  const accountLabel = statusAttention
-    ? `${FRAME_ACCOUNT_LABEL}. ${FRAME_ATTENTION_WORDS}`
-    : FRAME_ACCOUNT_LABEL;
-  const factoryOpen = readField(input, "factoryOpen") === true;
+  const systemOpen = readField(input, "systemOpen") === true;
+  // System says it itself while it is open, and the reading pauses there, so a dot would be out of date.
+  const statusAttention = !systemOpen && readField(input, "statusAttention") === true;
+  const givenWords = readField(input, "attentionWords");
+  const attentionWords = !statusAttention
+    ? null
+    : typeof givenWords === "string" && givenWords.trim() !== ""
+      ? givenWords.trim()
+      : FRAME_ATTENTION_WORDS;
+  const accountLabel = attentionWords === null
+    ? FRAME_ACCOUNT_LABEL
+    : `${FRAME_ACCOUNT_LABEL}. ${attentionWords}`;
+  const factoryOpen = !systemOpen && readField(input, "factoryOpen") === true;
   const factory = factoryOpen
     ? frameFactoryItem(readField(input, "factory"), true)
     : frameFactoryItem(readField(input, "factory"), false);
 
-  const title = share !== null ? FRAME_SHARE_TITLE : labelFor(tab);
+  const title = systemOpen ? FRAME_SYSTEM_LABEL : share !== null ? FRAME_SHARE_TITLE : labelFor(tab);
   const rawCounts = readField(input, "counts");
   const aliasCounts = readField(input, "tabCounts")
     ?? readField(input, "navCounts")
     ?? readField(input, "badgeCounts");
   const counts = readCounts(rawCounts !== undefined ? rawCounts : aliasCounts);
   const nav: FrameNavItem[] = FRAME_TABS.map(({ tab: id, label }) => {
-    const current = share === null && id === tab && !(factoryOpen && factory !== null);
+    const current = share === null && id === tab && !systemOpen && !(factoryOpen && factory !== null);
     const count = counts[id] ?? 0;
     const badge = frameBadgeText(count);
     return {
@@ -540,8 +560,8 @@ export function frameModel(input: FrameInput): FrameView {
       deskAction,
       accountLabel,
       accountAttention: statusAttention,
-      accountAttentionWords: statusAttention ? FRAME_ATTENTION_WORDS : null,
-      accountOpens: statusAttention ? "system" : "account",
+      accountAttentionWords: attentionWords,
+      accountOpens: "account",
     },
     connection: {
       phase,
