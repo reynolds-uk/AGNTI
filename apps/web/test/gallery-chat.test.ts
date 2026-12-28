@@ -48,7 +48,7 @@ const STATE_NAMES = [
   "Long answer with list and code",
   "A long thread",
   "Answer marked unsupported",
-  "Model not reachable",
+  "No chat model",
   "Note kept with Undo",
   "Offline",
 ];
@@ -62,7 +62,7 @@ const EXPECTED_CHAT: Record<string, ChatSurfaceState["kind"]> = {
   "Long answer with list and code": "one",
   "A long thread": "many",
   "Answer marked unsupported": "one",
-  "Model not reachable": "error",
+  "No chat model": "one",
   "Note kept with Undo": "one",
   Offline: "offline",
 };
@@ -76,7 +76,7 @@ const EXPECTED_REPLIES: Record<string, string[]> = {
   "Long answer with list and code": ["GET /api/chat"],
   "A long thread": ["GET /api/chat"],
   "Answer marked unsupported": ["GET /api/chat"],
-  "Model not reachable": ["GET /api/chat", "POST /api/chat"],
+  "No chat model": ["GET /api/chat", "POST /api/chat"],
   "Note kept with Undo": ["GET /api/chat", "POST /api/records", "POST /api/records/501/undo"],
   Offline: ["GET /api/chat"],
 };
@@ -100,7 +100,7 @@ const EXPECTED_ANSWER: Record<string, AnswerSurfaceState["kind"]> = {
   "Long answer with list and code": "one",
   "A long thread": "one",
   "Answer marked unsupported": "error",
-  "Model not reachable": "error",
+  "No chat model": "error",
 };
 
 const ITEM_FIELDS = [
@@ -375,7 +375,7 @@ test("an answer the check marked unsupported reaches the error state with its re
 });
 
 test("an unreachable model error reply passes through askChat to the answer error state", async () => {
-  const state = stateNamed("Model not reachable");
+  const state = stateNamed("No chat model");
   const reply = state.replies["POST /api/chat"];
   assert.ok(reply && "status" in reply);
   assert.equal(reply.status, 200);
@@ -415,13 +415,14 @@ test("an unreachable model error reply passes through askChat to the answer erro
   assert.equal(answer.reason, "The model is not running.");
 
   const chat = await chatFor(state);
-  assert.equal(chat.kind, "error");
-  if (chat.kind !== "error") throw new Error("expected error");
-  assert.equal(chat.title, CHAT_ERROR_TITLE);
-  assert.equal(chat.reason, CHAT_ERROR_REASON);
+  assert.equal(chat.kind, "one");
+  if (chat.kind !== "one") throw new Error("expected one");
+  assert.equal(chat.line, "Chat is not set up on this machine yet.");
   assert.equal(chat.said.length, 1);
   const chatSource = readFileSync(fileURLToPath(new URL("../src/screens/Chat.tsx", import.meta.url)), "utf8");
   assert.match(chatSource, /<ErrorState title=\{surface\.title\} reason=\{surface\.reason\} onRetry=\{retryStatus\} \/>/);
+  assert.match(chatSource, /\{guide\.model && \(/);
+  assert.match(chatSource, /guide\.model\.linkHref/);
 });
 
 test("a kept note is saved, shown with Undo and can be taken back through the replies", async () => {
@@ -710,7 +711,7 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
   assert.equal(leads[0]?.state, "A long thread");
 
   const kinds = new Set(Object.values(EXPECTED_CHAT));
-  for (const kind of ["loading", "empty", "one", "many", "error", "offline"]) {
+  for (const kind of ["loading", "empty", "one", "many", "offline"]) {
     assert.ok(kinds.has(kind as ChatSurfaceState["kind"]), kind);
   }
   for (const special of [
@@ -722,7 +723,7 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     "Long answer with list and code",
     "A long thread",
     "Answer marked unsupported",
-    "Model not reachable",
+    "No chat model",
     "Note kept with Undo",
     "Offline",
   ]) {
@@ -733,8 +734,9 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
   assert.ok((conversations["Long answer with list and code"]?.[0]?.text.length ?? 0) > 100, "long question must wrap");
   const kept = conversations["Note kept with Undo"]?.[0]?.item;
   assert.ok((kept?.text.length ?? 0) > 80 && (kept?.source.title.length ?? 0) > 40, "long note must wrap");
-  const failedStatus = stateNamed("Model not reachable").replies["GET /api/chat"];
-  assert.ok(failedStatus && "status" in failedStatus && failedStatus.status >= 400, "status check can fail with Try again");
+  const chatStatus = stateNamed("No chat model").replies["GET /api/chat"];
+  assert.ok(chatStatus && "status" in chatStatus && chatStatus.status === 200);
+  assert.equal((chatStatus.body as { on?: unknown }).on, false);
 
   for (const state of states) {
     assert.deepEqual(Object.keys(state.replies).sort(), [...EXPECTED_REPLIES[state.state]].sort(), state.state);

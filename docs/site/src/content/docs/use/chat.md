@@ -34,7 +34,7 @@ These are the chat settings:
 
 `AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS` and `AGNTI_CONTEXT_WORDS` can also be changed in the app's settings. See [Configuration](/run/configuration/) for how settings are given to the server.
 
-The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button, and when answers are off it shows the reason in a status line. `POST` takes a question and a conversation id, and sends the reply as newline-delimited JSON: the sources it may cite, then pieces of the answer, then the numbers used, or an error.
+The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button, and when answers are off it shows the reason in a status line. When no chat model is set or the model cannot be reached, one calm line above the composer says **No chat model is answering. Check System.** with **System** linking to the System screen. Asking with no kind is then disabled with those same words, while keeping a note with a kind still works. `POST` takes a question and a conversation id, and sends the reply as newline-delimited JSON: the sources it may cite, then pieces of the answer, then the numbers used, or an error.
 
 To ask a question:
 
@@ -74,13 +74,13 @@ An empty Chat starts from what the record holds. The server serves `GET /api/cha
 
 Confidential items are never used. A project with only confidential items, and a source whose items are all confidential, are left out too. An empty record gives an empty list. A title that is too long is cut cleanly to at most 60 characters.
 
-Under one line, **Ask about your record**, the screen shows these as tappable rows. Tapping a row sends its question as a question. While the questions load the screen shows a skeleton; if they cannot load it says **Couldn't load questions from your record.** with **Try again**. When the record has nothing to suggest, the screen shows one quiet line on how to add notes, with a link to **Projects**.
+Under one line, **Ask about your record**, the screen shows these as tappable rows. Tapping a row sends its question as a question. While the questions load the screen shows a skeleton; if they cannot load it says **Couldn't load questions from your record.** with **Try again**. When the record holds nothing you added, the screen says **There is nothing to answer from yet.** and offers **Add your first note**, which opens the add a note sheet, and **Load the sample project**, which opens the page on loading packs. The suggested questions are not shown in this state, and asking is still allowed.
 
 ## The conversation on this device
 
 Chat keeps what you said and what was answered in this browser on this device, so closing the tab or the app and opening it again shows the same conversation. The stored conversation stays in this browser. At most the last 50 entries are kept; older ones drop off first.
 
-With no turns yet, the screen offers the questions from your record described above, in place of the conversation list.
+With no turns yet, the screen offers the questions from your record described above when the record has items, and the two empty-record rows when it holds nothing you added.
 
 Press **New conversation** above the conversation to clear what is on screen. It is disabled with the reason **No turns to clear** while the list is empty. Items already kept in your record are not touched; only the on-screen conversation is cleared. Signing out also clears it, so the next person on the device does not see it.
 

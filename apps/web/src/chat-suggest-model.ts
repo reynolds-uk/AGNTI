@@ -12,13 +12,38 @@ export const CHAT_SUGGESTIONS_MAX = 4;
 export const CHAT_SUGGESTIONS_LOADING_LABEL = "Loading questions about your record";
 export const CHAT_SUGGESTIONS_ERROR_LINE = "Couldn't load questions from your record.";
 export const CHAT_SUGGESTIONS_RETRY_LABEL = "Try again";
-export const CHAT_SUGGESTIONS_PROJECTS_LABEL = "Projects";
-export const CHAT_SUGGESTIONS_PROJECTS_HREF = "/projects";
-export const CHAT_SUGGESTIONS_NONE_BEFORE = "Keep a note in Chat, or open ";
-export const CHAT_SUGGESTIONS_NONE_AFTER =
-  " to add a project and see questions about your record.";
-export const CHAT_SUGGESTIONS_NONE_LINE =
-  `${CHAT_SUGGESTIONS_NONE_BEFORE}${CHAT_SUGGESTIONS_PROJECTS_LABEL}${CHAT_SUGGESTIONS_NONE_AFTER}`;
+export const CHAT_EMPTY_RECORD_LINE = "There is nothing to answer from yet.";
+export const CHAT_EMPTY_RECORD_FIRST_NOTE = "Add your first note";
+export const CHAT_EMPTY_RECORD_SAMPLE = "Load the sample project";
+export const CHAT_SAMPLE_PROJECT_HREF = "https://docs.agnti.ai/use/packs/";
+
+export interface ChatRecordRow {
+  key: "first-note" | "sample-project";
+  title: string;
+  action?: "capture";
+  href?: string;
+}
+
+export type ChatRecordGuide =
+  | { kind: "empty"; line: string; rows: ChatRecordRow[] }
+  | { kind: "items" }
+  | { kind: "unknown" };
+
+/** The state of a Chat with nothing said yet: an empty record offers two rows, a record with items does not. */
+export function chatRecordGuide(record: unknown): ChatRecordGuide {
+  if (record === "empty") {
+    return {
+      kind: "empty",
+      line: CHAT_EMPTY_RECORD_LINE,
+      rows: [
+        { key: "first-note", title: CHAT_EMPTY_RECORD_FIRST_NOTE, action: "capture" },
+        { key: "sample-project", title: CHAT_EMPTY_RECORD_SAMPLE, href: CHAT_SAMPLE_PROJECT_HREF },
+      ],
+    };
+  }
+  if (record === "items") return { kind: "items" };
+  return { kind: "unknown" };
+}
 export const CHAT_SUGGESTIONS_OFFLINE_LINE =
   "Questions from your record can't be loaded until you're back online.";
 export const CHAT_SUGGESTIONS_OFFLINE_WHY = "You're offline";
@@ -96,10 +121,7 @@ export type ChatSuggestionsSurface =
   | {
       kind: "empty";
       line: string;
-      before: string;
-      linkLabel: string;
-      linkHref: string;
-      after: string;
+      rows: ChatRecordRow[];
     }
   | { kind: "one"; line: string; suggestions: ChatSuggestion[] }
   | { kind: "many"; line: string; suggestions: ChatSuggestion[] };
@@ -148,13 +170,11 @@ export function chatSuggestionsSurface(
     if (suggestion !== null) suggestions.push(suggestion);
   }
   if (suggestions.length === 0) {
+    const guide = chatRecordGuide("empty");
     return {
       kind: "empty",
-      line: CHAT_SUGGESTIONS_NONE_LINE,
-      before: CHAT_SUGGESTIONS_NONE_BEFORE,
-      linkLabel: CHAT_SUGGESTIONS_PROJECTS_LABEL,
-      linkHref: CHAT_SUGGESTIONS_PROJECTS_HREF,
-      after: CHAT_SUGGESTIONS_NONE_AFTER,
+      line: CHAT_EMPTY_RECORD_LINE,
+      rows: guide.kind === "empty" ? guide.rows : [],
     };
   }
   return suggestions.length === 1

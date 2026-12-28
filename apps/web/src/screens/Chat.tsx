@@ -7,7 +7,7 @@ import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
 import type { ChatSource } from "../chat-stream.ts";
-import { chatAnnouncement, chatSendWhy, chatSurface, CHAT_NEW_WHY, fetchChatStatus } from "../chat-status.ts";
+import { chatAnnouncement, chatGuide, chatSendWhy, chatSurface, CHAT_NEW_WHY, fetchChatStatus } from "../chat-status.ts";
 import type { ChatStatus } from "../chat-status.ts";
 import { Answer } from "../answer.tsx";
 import type { AnswerSource } from "../answer.tsx";
@@ -17,13 +17,14 @@ import { Button, Empty, ErrorState, ListGroup, ListRow, Page, Segmented, Skeleto
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import {
-  CHAT_SUGGESTIONS_PROJECTS_HREF,
-  CHAT_SUGGESTIONS_PROJECTS_LABEL,
+  CHAT_SAMPLE_PROJECT_HREF,
   chatSuggestionsSurface,
   fetchChatSuggestions,
 } from "../chat-suggest-model.ts";
 import type { ChatSuggestion } from "../chat-suggest-model.ts";
-import { isTypingTarget, SOURCES_KEY } from "../keys.ts";
+import { CAPTURE_KEY, isTypingTarget, SOURCES_KEY } from "../keys.ts";
+import { FRAME_ADD_NOTE_LABEL } from "../frame-model.ts";
+import { getSystem } from "../system-api.ts";
 import { ChatSources } from "../chat-sources.tsx";
 import {
   CHAT_SOURCES_OPEN_LABEL,
@@ -59,6 +60,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const [kindMenuOpen, setKindMenuOpen] = useState(false);
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [statusTries, setStatusTries] = useState(0);
+  const [modelReachable, setModelReachable] = useState<boolean | null>(null);
   const [undoing, setUndoing] = useState<number | null>(null);
   const [suggestions, setSuggestions] = useState<ChatSuggestion[] | null>(null);
   const [suggestError, setSuggestError] = useState<string | null>(null);
@@ -98,6 +100,21 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     });
     return () => { live = false; };
   }, [statusTries, online]);
+  // A model can be named and still not be running; the system status says whether it answers its check.
+  useEffect(() => {
+    if (!online || status === null || status.on !== true) {
+      setModelReachable(null);
+      return;
+    }
+    let live = true;
+    setModelReachable(null);
+    void getSystem().then((reply) => {
+      if (live) setModelReachable(reply.status.chatModel.reachable);
+    }).catch(() => {
+      if (live) setModelReachable(null);
+    });
+    return () => { live = false; };
+  }, [online, status]);
   // No network button stays offered while the device is offline.
   useEffect(() => {
     if (!online) setToast(null);
@@ -165,8 +182,13 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     suggestions,
   });
   const retrySuggestions = () => setSuggestTries((n) => n + 1);
+  const recordState = suggestionSurface.kind === "empty"
+    ? "empty"
+    : suggestionSurface.kind === "one" || suggestionSurface.kind === "many" ? "items" : "unknown";
+  const guide = chatGuide({ online, status, modelReachable, record: recordState });
+  const noModel = guide.model !== null;
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
-  const sendWhy = chatSendWhy(online, text, kind);
+  const sendWhy = chatSendWhy(online, text, kind, noModel);
   const turnsInView = surface.kind === "one" || surface.kind === "many"
     || surface.kind === "offline" || surface.kind === "error" ? surface.said : [];
   const sources = chatSources(turnsInView);
@@ -319,6 +341,13 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     chatStore.newConversation();
   };
 
+  const openCapture = () => {
+    // Open the same Add a note sheet as the app's own control.
+    const control = document.querySelector<HTMLButtonElement>(`button[aria-label="${FRAME_ADD_NOTE_LABEL}"]`);
+    if (control) control.click();
+    else window.dispatchEvent(new KeyboardEvent("keydown", { key: CAPTURE_KEY, bubbles: true }));
+  };
+
   const sendWords = (words: string, chosen: Kind | null) => {
     if (!words || !online) return;
     const key = chatStore.nextKey();
@@ -336,13 +365,14 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     e?.preventDefault();
     const words = text.trim();
     if (!words || !online) return;
+    if (chatSendWhy(online, text, kind, noModel) !== null) return;
     setText("");
     setKind(null);
     sendWords(words, kind);
   };
 
   const pickSuggestion = (words: string) => {
-    if (!words || !online) return;
+    if (!words || !online || noModel) return;
     setText(words);
     setKind(null);
     sendWords(words, null);
@@ -458,16 +488,22 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
                 trailing={<Button look="quiet" onClick={retrySuggestions}>{suggestionSurface.retry}</Button>} />
             </ListGroup>
           )}
-          {suggestionSurface.kind === "empty" && (
-            <p className="text-md break-words text-text-secondary">
-              {suggestionSurface.before}
-              <a href={CHAT_SUGGESTIONS_PROJECTS_HREF} className="inline-flex min-h-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
-                {CHAT_SUGGESTIONS_PROJECTS_LABEL}
-              </a>
-              {suggestionSurface.after}
-            </p>
+          {guide.record.kind === "empty" && (
+            <div className="flex flex-col gap-3">
+              <p className="text-md break-words text-text-secondary">{guide.record.line}</p>
+              <ListGroup label={guide.record.line}>
+                {guide.record.rows.map((row) => (
+                  <ListRow key={row.key}
+                    title={row.title}
+                    onClick={row.action === "capture"
+                      ? openCapture
+                      : () => window.open(row.href ?? CHAT_SAMPLE_PROJECT_HREF, "_blank", "noopener,noreferrer")}
+                    trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                ))}
+              </ListGroup>
+            </div>
           )}
-          {(suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
+          {!noModel && (suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
             <>
               <p className="text-sm font-medium break-words text-text-secondary">{suggestionSurface.line}</p>
               <ListGroup label={suggestionSurface.line}>
@@ -485,6 +521,15 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
       {(surface.kind === "one" || surface.kind === "many") && turnList(surface.said)}
       {(surface.kind === "empty" || surface.kind === "one" || surface.kind === "many") && surface.line && (
         <p className="mt-3 text-md break-words text-text-secondary">{surface.line}</p>
+      )}
+      {guide.model && (
+        <p className="mt-3 text-md break-words text-text-secondary">
+          {guide.model.before}
+          <a href={guide.model.linkHref} className="inline-flex min-h-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
+            {guide.model.linkLabel}
+          </a>
+          {guide.model.after}
+        </p>
       )}
       <div ref={end} className="h-6 shrink-0" />
 

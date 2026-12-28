@@ -303,7 +303,7 @@ export const conversations: Record<string, ChatTurn[]> = {
       },
     },
   ],
-  "Model not reachable": [
+  "No chat model": [
     {
       key: 1,
       text: "What did the electrician say about the hallway sockets?",
@@ -354,7 +354,7 @@ export const states: GalleryState[] = [
   {
     surface: SURFACE,
     state: "Empty record",
-    note: "An empty Chat with nothing in the record yet, and a line on how to add notes.",
+    note: "An empty Chat with nothing in the record yet, saying so and offering two rows to add a note or load the sample project.",
     replies: {
       "GET /api/chat": chatOn(),
       "GET /api/chat/suggestions": suggestionsReply([]),
@@ -404,12 +404,12 @@ export const states: GalleryState[] = [
   },
   {
     surface: SURFACE,
-    state: "Model not reachable",
-    note: "The Chat check failed with Try again, and a question whose answer stopped because the model is not running.",
+    state: "No chat model",
+    note: "No chat model is set, so a calm line points to System before anything is sent and a question's answer stopped because the model is not running.",
     replies: {
       "GET /api/chat": {
-        status: 503,
-        body: { error: "The Chat service is not ready." },
+        status: 200,
+        body: { on: false, reason: "Chat is not set up on this machine yet." },
       },
       "POST /api/chat": {
         status: 200,

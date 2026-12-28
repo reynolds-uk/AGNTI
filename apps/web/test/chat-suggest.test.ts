@@ -1,14 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  CHAT_EMPTY_RECORD_FIRST_NOTE,
+  CHAT_EMPTY_RECORD_LINE,
+  CHAT_EMPTY_RECORD_SAMPLE,
+  CHAT_SAMPLE_PROJECT_HREF,
   CHAT_SUGGESTIONS_ERROR_LINE,
   CHAT_SUGGESTIONS_LINE,
   CHAT_SUGGESTIONS_LOADING_LABEL,
   CHAT_SUGGESTIONS_MAX,
-  CHAT_SUGGESTIONS_NONE_LINE,
-  CHAT_SUGGESTIONS_PROJECTS_HREF,
-  CHAT_SUGGESTIONS_PROJECTS_LABEL,
   CHAT_SUGGESTIONS_RETRY_LABEL,
+  chatRecordGuide,
   chatSuggestionsSurface,
   fetchChatSuggestions,
   parseChatSuggestions,
@@ -137,12 +139,17 @@ test("the suggestions surface moves through loading, empty, one, many, error and
   const none = chatSuggestionsSurface(input());
   assert.equal(none.kind, "empty");
   if (none.kind !== "empty") throw new Error("expected empty");
-  assert.equal(none.line, CHAT_SUGGESTIONS_NONE_LINE);
-  assert.equal(none.linkLabel, CHAT_SUGGESTIONS_PROJECTS_LABEL);
-  assert.equal(none.linkHref, CHAT_SUGGESTIONS_PROJECTS_HREF);
-  assert.match(none.line, /^[A-Z].*\.$/);
-  assert.match(none.line, /note/i);
-  assert.match(none.line, /Projects/);
+  assert.equal(none.line, CHAT_EMPTY_RECORD_LINE);
+  assert.equal(none.line, "There is nothing to answer from yet.");
+  assert.deepEqual(none.rows.map((row) => row.title), [
+    CHAT_EMPTY_RECORD_FIRST_NOTE,
+    CHAT_EMPTY_RECORD_SAMPLE,
+  ]);
+  assert.equal(none.rows[0]?.action, "capture");
+  assert.equal(none.rows[1]?.href, CHAT_SAMPLE_PROJECT_HREF);
+  assert.equal(chatRecordGuide("items").kind, "items");
+  assert.equal(chatRecordGuide("unknown").kind, "unknown");
+  assert.equal(chatRecordGuide("bogus").kind, "unknown");
 
   const one = chatSuggestionsSurface(input({
     suggestions: [{ text: "Summarise Kitchen plan", about: "Kitchen plan" }],

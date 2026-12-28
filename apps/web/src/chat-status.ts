@@ -3,6 +3,8 @@
 import { signedOut } from "./signed-out.ts";
 import type { Kind } from "./api.ts";
 import type { Said } from "./chat-store.ts";
+import { chatRecordGuide } from "./chat-suggest-model.ts";
+import type { ChatRecordGuide } from "./chat-suggest-model.ts";
 
 export type ChatStatus =
   | { on: true; model: string }
@@ -75,6 +77,63 @@ export const CHAT_KEEP_LIMIT = 20000;
 export const CHAT_ASK_TOO_LONG_WHY = "Keep the question to 2,000 characters";
 export const CHAT_KEEP_TOO_LONG_WHY = "Keep the message to 20,000 characters";
 export const CHAT_RETRY_LABEL = "Try again";
+export const CHAT_NO_MODEL_LINE = "No chat model is answering. Check System.";
+export const CHAT_NO_MODEL_WHY = CHAT_NO_MODEL_LINE;
+export const CHAT_NO_MODEL_BEFORE = "No chat model is answering. Check ";
+export const CHAT_NO_MODEL_AFTER = ".";
+export const CHAT_SYSTEM_LABEL = "System";
+export const CHAT_SYSTEM_HREF = "/system";
+
+export interface ChatModelNotice {
+  line: string;
+  before: string;
+  linkLabel: string;
+  linkHref: string;
+  after: string;
+  why: string;
+}
+
+export interface ChatGuideInput {
+  online: boolean;
+  status: ChatStatus | null;
+  modelReachable?: boolean | null;
+  /** What the record holds for an empty conversation: no added items, items, or not known yet. */
+  record: "empty" | "items" | "unknown";
+}
+
+export interface ChatGuide {
+  model: ChatModelNotice | null;
+  record: ChatRecordGuide;
+}
+
+function noModelNotice(): ChatModelNotice {
+  return {
+    line: CHAT_NO_MODEL_LINE,
+    before: CHAT_NO_MODEL_BEFORE,
+    linkLabel: CHAT_SYSTEM_LABEL,
+    linkHref: CHAT_SYSTEM_HREF,
+    after: CHAT_NO_MODEL_AFTER,
+    why: CHAT_NO_MODEL_WHY,
+  };
+}
+
+/** The calm no-model line and the empty-record guide that apply to the Chat screen. */
+export function chatGuide(input: ChatGuideInput): ChatGuide {
+  const raw: unknown = input;
+  const value = isObject(raw) ? raw : {};
+  const online = value.online === true;
+  const status = safeStatus(value.status);
+  const record = chatRecordGuide(value.record);
+  if (!online) return { model: null, record };
+  let model: ChatModelNotice | null = null;
+  if (status !== null && status.on === false) {
+    model = noModelNotice();
+  } else if (status !== null && status.on === true) {
+    const name = status.model.trim();
+    if (name === "" || value.modelReachable === false) model = noModelNotice();
+  }
+  return { model, record };
+}
 
 export interface ChatSurfaceInput {
   online: boolean;
@@ -190,8 +249,14 @@ export function chatSurface(input: ChatSurfaceInput): ChatSurfaceState {
 }
 
 /** Why Send is disabled, or null when it can send. */
-export function chatSendWhy(online: boolean, text: string, kind: Kind | null): string | null {
+export function chatSendWhy(
+  online: boolean,
+  text: string,
+  kind: Kind | null,
+  noChatModel = false,
+): string | null {
   if (online !== true) return CHAT_OFFLINE_WHY;
+  if (kind == null && noChatModel === true) return CHAT_NO_MODEL_WHY;
   const words = typeof text === "string" ? text.trim() : "";
   if (words.length === 0) {
     return kind == null ? CHAT_BLANK_ASK_WHY : CHAT_BLANK_KEEP_WHY;
