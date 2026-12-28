@@ -29,6 +29,9 @@ const FRAMING_WORDS = new Set<string>([
 
 const MAX_QUESTION_WORDS = 16;
 const MAX_WORD_FORMS = 16;
+// Tokens longer than this are not natural words; making forms for them would
+// build a search query too large for the record's exact-match lookup.
+const MAX_INFLECTED_WORD = 64;
 
 /** Whether a question word frames the question rather than naming its subject. */
 export function isFramingWord(word: string): boolean {
@@ -214,8 +217,9 @@ export function wordForms(input: string): string[] {
     add(candidate);
   };
 
-  const singular = singularOf(word);
   add(word);
+  if (word.length > MAX_INFLECTED_WORD) return [...forms];
+  const singular = singularOf(word);
   add(singular);
   addBase(singular);
   for (const candidate of new Set([word, singular])) {
