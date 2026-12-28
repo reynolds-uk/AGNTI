@@ -1,20 +1,10 @@
 // The brief card: the greeting, the headline and the lines for each section.
-import { briefView } from "./brief-model.ts";
-import type { Brief } from "./brief-model.ts";
-import { Card, ErrorState, SectionHeader, SkeletonRows, useShowSkeleton } from "./ui.tsx";
+import { BRIEF_RETRY_LABEL, BRIEF_STALE_NOTE, briefAnnouncement, briefSurface } from "./brief-model.ts";
+import type { Brief, BriefView } from "./brief-model.ts";
+import { CloudOff, Sun } from "lucide-react";
+import { Button, Card, Empty, ErrorState, SectionHeader, SkeletonRows, useOnline } from "./ui.tsx";
 
-export function BriefCard({ brief, now, loading, error, onRetry }: {
-  brief: Brief | null;
-  now: Date;
-  loading: boolean;
-  error: string | null;
-  onRetry: () => void;
-}) {
-  const showSkeleton = useShowSkeleton(loading);
-  if (showSkeleton) return <SkeletonRows label="Loading the brief" />;
-  if (error) return <ErrorState title="The brief did not load" reason={error} onRetry={onRetry} />;
-  if (!brief) return null;
-  const view = briefView(brief, now);
+function BriefContent({ view }: { view: BriefView }) {
   return (
     <Card label="The brief">
       <p className="text-sm text-text-secondary">{view.title}</p>
@@ -29,12 +19,49 @@ export function BriefCard({ brief, now, loading, error, onRetry }: {
               ))}
             </ul>
             {section.more > 0 && (
-              <p className="text-sm mt-2 text-text-tertiary">and {section.more} more</p>
+              <p className="text-md mt-2 text-text-tertiary">and {section.more} more</p>
             )}
           </section>
         ))}
       </div>
-      {view.stale && <p className="text-sm mt-4 text-text-tertiary">Written over 12 hours ago</p>}
+      {view.stale && <p className="text-md mt-4 text-text-tertiary">{BRIEF_STALE_NOTE}</p>}
     </Card>
+  );
+}
+
+export function BriefCard({ brief, now, loading, error, onRetry }: {
+  brief: Brief | null;
+  now: Date;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  const online = useOnline();
+  const state = briefSurface({ online, brief, now, loading, error });
+  return (
+    <>
+      <p role="status" className="sr-only">{briefAnnouncement(state)}</p>
+      {state.kind === "offline" && (
+        <Empty icon={CloudOff} title={state.title}
+          action={
+            <Button look="secondary" disabled why={state.why}>
+              {BRIEF_RETRY_LABEL}<span className="sr-only">{". "}{state.why}</span>
+            </Button>
+          }>
+          {state.body}
+        </Empty>
+      )}
+      {state.kind === "loading" && <SkeletonRows rows={4} label={state.label} />}
+      {state.kind === "error" && (
+        <ErrorState title={state.title} reason={state.reason} onRetry={onRetry} />
+      )}
+      {state.kind === "empty" && (
+        <Empty icon={Sun} title={state.title}
+          action={<Button look="secondary" onClick={onRetry}>{state.action}</Button>}>
+          {state.body}
+        </Empty>
+      )}
+      {(state.kind === "one" || state.kind === "many") && <BriefContent view={state.view} />}
+    </>
   );
 }
