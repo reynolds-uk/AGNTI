@@ -90,9 +90,9 @@ job with no route to the record is **Planned** and not switched on yet. The
 - The gateway is in `apps/gateway`. Its README is `apps/gateway/README.md`.
 - The sandbox and isolation settings are in `packages/isolation`.
 - The checks that run outside the agent are **Planned** in `packages/checks`
-  and not switched on yet; the package is empty today.
+  and not switched on yet; nothing is built there yet and it exports only `part`.
 - The job manifest and stages are in `packages/shared`.
-- Model adapters are in `packages/engines`.
+- Engine adapters are in `packages/engines`.
 - The service templates are in `deploy/`. Its README is `deploy/README.md`.
 - The security design and its known weak points are in `docs/SECURITY.md`.
 

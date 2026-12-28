@@ -103,7 +103,7 @@ On first start the server writes a sign-in code to `sign-in-code.txt` in the dat
 cat ~/.agnti-data/sign-in-code.txt
 ```
 
-The file holds one line: 20 letters and digits in four groups of five, separated by hyphens. Read it without sharing it. Never paste it into a chat, document, message, issue or anyone else's terminal; anyone who has the code can sign in to your record. If it is ever seen by someone else, delete `sign-in-code.txt`, restart the server to make a new code, and sign in again.
+The file holds one line: 20 letters and digits in four groups of five, separated by hyphens. Read it without sharing it. Never paste it into a chat, document, message, issue or anyone else's terminal; anyone who has the code can sign in to your record. If it is ever seen by someone else, stop the server, delete `sign-in-code.txt` and `sessions.json`, start the server again to make a new code, and sign in again.
 
 Type the code into the **Sign-in code** field on the sign-in screen and choose **Sign in**. Your session lasts 12 hours on that device.
 
@@ -114,13 +114,13 @@ If it goes wrong: a wrong code shows `That code isn't right. Check it and try ag
 
 Each setting is plain text given to the server when it starts. The server reads these once at start, so restart it after changing them. AGNTI cannot install or start a model or a push service for you.
 
-- **Local chat model:** run a model server on the same machine yourself, then set `AGNTI_MODEL` to the model name that server lists. Set `AGNTI_MODEL_URL` too if the server does not listen at the default `http://127.0.0.1:11434`. The other chat settings are in `deploy/record/chat.env.example`. See [Models and providers](/run/models/) and [Configuration](/run/configuration/). What you should see: after a restart, Chat answers questions. If it goes wrong: the Chat screen says `The model is not running.`; start your local model server at `AGNTI_MODEL_URL`, or fix the name or address, and restart the server.
-- **Phone access and Face ID:** the default server listens on `127.0.0.1` only and speaks HTTP, so only the same machine can reach it. To use AGNTI from a phone, put your own HTTPS proxy in front of the server, set `AGNTI_ORIGINS` to that exact `https://` origin, and set `AGNTI_SECURE=1`; if the proxy does not run on the same machine, also set `AGNTI_HOST` to an address it can reach. `AGNTI_RP_ID` defaults to that origin's host name. AGNTI does not provide a certificate or change your machine's network and firewall settings. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/). If it goes wrong: the phone cannot load the page; check the proxy, confirm the server is listening on an address the proxy can reach, and check the machine's firewall.
-- **Push:** set `AGNTI_PUSH_URL` to an `https://` address with one topic path. See [Configuration](/run/configuration/). If it goes wrong: the server prints `push off: <reason>` and keeps running with push off; fix the address and restart.
+- **Local chat model:** run a model server on the same machine yourself, then set `AGNTI_MODEL` to the model name that server lists. Set `AGNTI_MODEL_URL` too if the server does not listen at the default `http://127.0.0.1:11434`. The other chat settings are in `deploy/record/chat.env.example`. See [Models and providers](/run/models/) and [Configuration](/run/configuration/). What you should see: after a restart, Chat answers questions. If it goes wrong: the Chat screen says `The model is not running.` when the model server cannot be reached, or shows the reason a chat setting was refused; start your local model server at `AGNTI_MODEL_URL`, or fix the name or address, and restart the server.
+- **Phone access and Face ID:** the default server listens on `127.0.0.1` only and speaks HTTP, so only the same machine can reach it. To use AGNTI from a phone, put your own HTTPS proxy in front of the server, set `AGNTI_ORIGINS` to that exact `https://` origin, and set `AGNTI_SECURE=1`; if the proxy does not run on the same machine, also set `AGNTI_HOST` to an address it can reach. `AGNTI_RP_ID` defaults to the first allowed origin's host name, or `localhost` when no origin is set. AGNTI does not provide a certificate or change your machine's network and firewall settings. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/). If it goes wrong: the phone cannot load the page; check the proxy, confirm the server is listening on an address the proxy can reach, and check the machine's firewall.
+- **Push:** set `AGNTI_PUSH_URL` to an `https://` address with one topic path of 8 to 64 letters, digits, `_` or `-`, and no user, password, query or fragment. The server sends a fixed phone notice when a job asks for your yes and when a job passes or fails; it carries nothing from the record. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/). If the address is wrong: the server prints `push off: <reason>` and keeps running with push off; fix the address and restart.
 
 ### 9. Keep it running as a service
 
-On a Mac you can start the Record role at sign-in and keep it running with a launchd user agent. `deploy/record/agnti-record.plist.example` is the template. Copy it to a private file, change its repository folder and data folder paths, and load it as your own user, never with `sudo`. This uses your Mac's own launchd settings, which AGNTI does not change for you. See [Keeping it running](/run/record-service/) for the full file and the load, check and stop commands.
+On a Mac you can start the Record role at sign-in and keep it running with a launchd user agent. `deploy/record/agnti-record.plist.example` is the template. Copy it to a private file, change every `/Users/example` path in it to match your repository, data folder and log files, and load it as your own user, never with `sudo`. This uses your Mac's own launchd settings, which AGNTI does not change for you. See [Keeping it running](/run/record-service/) for the full file and the load, check and stop commands.
 
 What you should see: the `launchctl print` command on that page shows the job is loaded and running, and the address from step 6 opens the sign-in screen.
 If it goes wrong: the service does not start. Read `record.err.log` in the data folder; the usual cause is a path in your copied file still pointing at the example folder or not matching the repository and data folder from steps 2 and 5.
@@ -129,22 +129,22 @@ If it goes wrong: the service does not start. Read `record.err.log` in the data 
 
 People who want the record and the place jobs run kept apart, with walls between them, can run the two-machine setup instead: the Record role on one machine and the Workshop role on a second machine.
 
-Complete steps 1 to 9 above on the machine that runs the Record role. The Workshop role is built and not switched on yet, so today a job started in Work stays queued; these are the parts the two-machine option uses and the settings it reads:
+Complete steps 1 to 9 above on the machine that runs the Record role. The Workshop role is built and tested but not switched on yet; with the helper link off, a job started in Work stays queued. These are the parts the two-machine option uses and the settings it reads:
 
-- **On the machine that runs the Record role:** when the Workshop role is switched on, set `AGNTI_HELPER_URL` to the helper's address and set `AGNTI_HELPER_TOKEN_PATH` and the other helper link settings from `deploy/record/record.env.example`, then restart the server. The link is off when `AGNTI_HELPER_URL` is unset or empty; a wrong value prints `helper link off: <reason>` and the server keeps running with the link off. The Record role opens the connection to the helper's door; the helper never calls back. See [The helper link](/run/helper-link/).
-- **On the machine that runs the Workshop role:** clone the repository and run `npm ci` there. Keep a helper token file that only the helper's user can read, holding 20 to 200 characters, and a helper config file with the fields in `apps/helper/README.md`. Open the helper's door with:
+- **On the machine that runs the Record role:** when the Workshop role is switched on, set `AGNTI_HELPER_URL` to the helper's address, set `AGNTI_HELPER_TOKEN_PATH` to the absolute path of a token file on this machine readable only by the server's user, and set the other helper link settings from `deploy/record/record.env.example`, then restart the server. The token file holds the same 20 to 200 characters as the helper's token file. The link is off when `AGNTI_HELPER_URL` is unset or empty; a wrong value prints `helper link off: <reason>` and the server keeps running with the link off. The Record role opens the connection to the helper's door; the helper never calls back. See [The helper link](/run/helper-link/).
+- **On the machine that runs the Workshop role:** clone the repository and run `npm ci` there. Keep the helper token file readable only by the helper's user, as a regular file rather than a link, holding 20 to 200 characters, and a helper config file with the fields in `apps/helper/README.md`. Open the helper's door with:
 
   ```
   node apps/helper/src/serve.ts <config.json>
   ```
 
-  Start the gateway with its settings from `apps/gateway/README.md` and [Gateway and spending caps](/run/gateway/):
+  Start the gateway with the settings listed under [Gateway and spending caps](/run/gateway/):
 
   ```
   node apps/gateway/src/main.ts
   ```
 
-- **What you should see:** on the Workshop role's machine the helper prints `helper door open at <url>` and the gateway prints `gateway: jobs at <url>, admin at <url>`. On the Record role's machine the server keeps running, and a job started in Work stays queued until the Workshop role is switched on. If it goes wrong: the helper or gateway exits with status 1 and names the setting or file to fix; on the Record role's machine `helper link off: <reason>` means the named helper setting or token file needs fixing before you restart.
+- **What you should see:** on the Workshop role's machine the helper prints `helper door open at <url>` and the gateway prints `gateway: jobs at <url>, admin at <url>`. On the Record role's machine the server keeps running; with the helper link off, a job started in Work stays queued. If it goes wrong: the helper or gateway exits with status 1 and names the setting or file to fix; on the Record role's machine `helper link off: <reason>` means the named helper setting or token file needs fixing before you restart.
 
 The walls between the two machines are the owner's to set up: AGNTI does not change your machine's firewall settings, and it does not provide the provider key file, the gateway's own user or DNS. The boundary meant to leave a job with no route to the record is **Planned** and not switched on yet. The gateway is built and not switched on yet; before it is, it needs its own user, a provider key in a file only that user can read, and outbound traffic limited to the model's host. See [Architecture](/build/architecture/) and [Security and permissions](/run/security/).
 
@@ -156,6 +156,8 @@ The walls between the two machines are the owner's to set up: AGNTI does not cha
 - [Configuration](/run/configuration/) for every setting the server reads.
 - [Using Chat](/use/chat/) to use the app.
 
-*Checked against the code on the 24th of December 2026.*
+## Not yet
 
-*Not yet:* Running the Workshop and Guard roles on the same machine as the Record role is not switched on yet; today the one-machine setup runs the Record role and an optional local Chat model, and the Workshop role's helper and gateway and the Guard role are built or planned and not switched on.
+The Workshop role and the Guard role are not switched on yet, on one machine or on two. Today the one-machine setup runs the Record role and an optional local Chat model. The Workshop role's helper, sandbox and gateway are built and tested, but not switched on yet; the helper's privileged steps are under review. The Guard role is **Planned** and not switched on yet.
+
+*Checked against the code on the 24th of December 2026.*
