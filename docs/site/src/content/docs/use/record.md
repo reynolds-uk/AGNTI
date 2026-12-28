@@ -38,9 +38,11 @@ The item is saved at once with origin `said`, a conversation source titled
 **Said in AGNTI**, and no passage. Its text can be up to 20,000 characters long.
 If saving fails, the item says so and offers to try again.
 
-After it is kept you get an Undo for five minutes. Undo takes the item back
-within that window. It keeps the item and marks it, and search leaves it out.
-Undoing it is refused once the window has passed. The database never deletes it.
+After it is kept you get an Undo for five minutes: undoing it within that
+window keeps the item, marks it as taken back and leaves it out of search, and
+undoing it after the window is refused. Superseding a decision keeps the older
+item, marks it superseded and leaves it out of search by default, while search
+finds the newer item instead; the database never deletes either.
 
 The record store accepts another origin, a passage, a chosen source or a
 project; these are not switched on yet in the screens. **Planned.**
@@ -146,4 +148,4 @@ items from the Projects screen, are not switched on yet in the screens.
 - `apps/web/src/search-model.ts`
 - `apps/web/src/screens/Projects.tsx`
 
-*Checked against the code on the 20th of December 2026.*
+*Checked against the code on the 23rd of December 2026.*

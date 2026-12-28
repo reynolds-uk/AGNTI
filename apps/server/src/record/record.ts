@@ -205,7 +205,11 @@ export class RecordStore {
       if (old.supersededBy !== null) throw new Error("this record is already superseded");
       // One moment: the old item stops being true exactly when the new one starts.
       const at = s.validFrom ?? this.now();
-      const newId = this.insert({ projectId: old.projectId ?? undefined, ...s, validFrom: at });
+      const newId = this.insert({
+        ...s,
+        projectId: s.projectId ?? old.projectId ?? undefined,
+        validFrom: at,
+      });
       this.db.prepare("UPDATE records SET superseded_by = ?, valid_until = ? WHERE id = ?").run(newId, at, oldId);
       return this.get(newId)!;
     });
