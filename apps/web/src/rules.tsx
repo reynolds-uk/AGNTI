@@ -12,6 +12,10 @@ function wrapTitle(text: string) {
   return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
 }
 
+function wrapLine(text: string) {
+  return <span className="break-words">{text}</span>;
+}
+
 export function ModelRules() {
   const [rules, setRules] = useState<ModelRulesData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,11 +44,11 @@ export function ModelRules() {
   return (
     <>
       <SectionHeader title="Model rules" count={count} />
-      <p className="text-md mb-3 text-text-secondary">Which model each job uses, from the rules file on the Record machine.</p>
+      <p className="mb-3 break-words text-md text-text-secondary">Which model each job uses, from the rules file on the Record machine.</p>
       <p role="status" className="sr-only">{rulesAnnouncement(state)}</p>
       {state.kind === 'offline' && (
         <ListGroup label="Model rules">
-          <ListRow title={wrapTitle(state.title)} line={state.body}
+          <ListRow title={wrapTitle(state.title)} line={wrapLine(state.body)}
             trailing={<Button look="secondary" disabled why={state.why}>
               {RULES_RETRY_LABEL}<span className="sr-only">{'. '}{state.why}</span>
             </Button>} />
@@ -56,7 +60,7 @@ export function ModelRules() {
       )}
       {state.kind === 'empty' && (
         <ListGroup label="Model rules">
-          <ListRow title={wrapTitle(state.title)} line={state.body} />
+          <ListRow title={wrapTitle(state.title)} line={wrapLine(state.body)} />
         </ListGroup>
       )}
       {loaded && (
@@ -68,7 +72,7 @@ export function ModelRules() {
               ))}
             </ListGroup>
           )}
-          <p className={state.rules.length > 0 ? 'mt-3 text-md text-text-secondary' : 'text-md text-text-secondary'}>
+          <p className={state.rules.length > 0 ? 'mt-3 break-words text-md text-text-secondary' : 'break-words text-md text-text-secondary'}>
             {state.otherwise}
           </p>
         </>

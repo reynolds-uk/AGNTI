@@ -113,16 +113,17 @@ export function InstallHintSheet({ control }: { control: InstallHintControl }) {
   return (
     <Sheet open={control.open} title={INSTALL_ROW_TITLE} onClose={control.closeSheet}>
       <div className="flex flex-col gap-4">
-        <p className="text-md text-text-secondary">{INSTALL_WHY_SENTENCE}</p>
+        <p className="break-words text-md text-text-secondary">{INSTALL_WHY_SENTENCE}</p>
         {state.kind === "one-tap" && (
           <Button look="primary" onClick={control.installNow} wide>{state.action}</Button>
         )}
         {(state.kind === "ios-steps" || state.kind === "android-steps") && (
           <ol className="flex list-decimal flex-col gap-3 pl-5 text-md text-text">
-            {state.steps.map((step, index) => <li key={index}>{step}</li>)}
+            {state.steps.map((step, index) => <li key={index} className="break-words">{step}</li>)}
           </ol>
         )}
       </div>
+      {control.open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
   );
 }

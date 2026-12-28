@@ -8,7 +8,7 @@ import { useShownLoading } from "./use-shown-loading.ts";
 function BriefContent({ view }: { view: BriefView }) {
   return (
     <Card label="The brief">
-      <h2 className="text-xl">{view.headline}</h2>
+      <h2 className="break-words text-xl">{view.headline}</h2>
       {view.time && <p className="text-sm mt-1 text-text-secondary">Written {view.time}</p>}
       {view.sections.length > 0 && (
         <div className="mt-4 flex flex-col gap-6">
@@ -17,7 +17,7 @@ function BriefContent({ view }: { view: BriefView }) {
               <SectionHeader title={section.title} count={section.lines.length + section.more} />
               <ul className="flex flex-col gap-1">
                 {section.lines.map((line, j) => (
-                  <li key={j} className="text-md text-text">{line}</li>
+                  <li key={j} className="min-w-0 break-words text-md text-text">{line}</li>
                 ))}
               </ul>
               {section.more > 0 && (
@@ -27,7 +27,7 @@ function BriefContent({ view }: { view: BriefView }) {
           ))}
         </div>
       )}
-      {view.stale && <p className="text-md mt-4 text-text-tertiary">{BRIEF_STALE_NOTE}</p>}
+      {view.stale && <p className="mt-4 break-words text-md text-text-tertiary">{BRIEF_STALE_NOTE}</p>}
     </Card>
   );
 }
