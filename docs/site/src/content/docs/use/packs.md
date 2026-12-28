@@ -9,7 +9,7 @@ A knowledge pack is a folder that holds a project's knowledge as plain files: a 
 
 For the record it writes into, see [The record](/use/record/). For projects, see [Projects](/use/projects/).
 
-After signing in, the Projects screen lists loaded packs below your projects by name, with their item and file counts and when each was last loaded, without showing any item text. Choosing a pack row opens a sheet with the pack's name, how many files and notes it holds, and when it was last loaded. The sheet ends by saying to ask Chat about the pack's subject; answers that use its notes show the pack as their source. When no pack is loaded, the section says that packs are loaded on the Record machine with a command and links to this page. If the list of packs cannot be loaded, the section says so and offers **Try again**.
+After signing in, the Projects screen lists loaded packs below your projects by name, with their item and file counts and when each was last loaded, without showing any item text. While the packs are loading, the section shows loading rows. Choosing a pack row opens a sheet with the pack's name, how many files and notes it holds, and when it was last loaded. The sheet ends by saying to ask Chat about the pack's subject; answers that use its notes show the pack as their source. When no pack is loaded, the section says that packs are loaded on the Record machine with a command and links to this page. If the list of packs cannot be loaded, the section says so and offers **Try again**. When you are offline, the section says so and **Try again** is disabled with the reason.
 
 ## The shape of a pack
 

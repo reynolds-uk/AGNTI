@@ -1,14 +1,14 @@
 // The things the owner works on; the record keeps each one apart (DS1 B6, B10, B20).
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { ChevronRight, FolderOpen, Plus } from "lucide-react";
+import { ChevronRight, CloudOff, FolderOpen, Plus } from "lucide-react";
 import { api } from "../api.ts";
 import type { Project } from "../api.ts";
 import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, SectionHeader, Segmented, SkeletonRows, useShowSkeleton, useOnline } from "../ui.tsx";
 import { Sheet, Dialog } from "../overlays.tsx";
 import { skeletonCount } from "../skeleton-count.ts";
 import { getPacks } from "../packs-api.ts";
-import { PACKS_EMPTY, orderPacks, packLines, packSheet } from "../packs-model.ts";
+import { PACKS_RETRY_LABEL, packSheet, packsAnnouncement, packsSurface } from "../packs-model.ts";
 import type { PackSummary } from "../packs-model.ts";
 
 let last: number | null = null;
@@ -33,7 +33,6 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
   const [discardOpen, setDiscardOpen] = useState(false);
   const [chosen, setChosen] = useState<number | null>(null);
   const skeleton = useShowSkeleton(projects === null && !loadError);
-  const packsSkeleton = useShowSkeleton(packs === null && packsError === null);
   const online = useOnline();
 
   const closeSheet = () => {
@@ -68,8 +67,9 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
     finally { setSaving(false); }
   };
 
-  const orderedPacks = packs === null ? [] : orderPacks(packs);
-  const sheet = chosenPack === null ? null : packSheet(chosenPack, new Date());
+  const now = new Date();
+  const packsState = packsSurface({ online, loading: packs === null, error: packsError, packs, now });
+  const sheet = chosenPack === null ? null : packSheet(chosenPack, now);
 
   return (
     <Page title="Projects" wide>
@@ -96,22 +96,30 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
       )}
       <section className="mt-8" aria-label="Packs">
         <SectionHeader title="Packs" />
-        {packsError !== null ? (
-          <ErrorState title="Couldn't load your packs" reason={packsError} onRetry={() => void loadPacks()} />
-        ) : packs === null ? (
-          packsSkeleton ? <SkeletonRows rows={2} label="Loading packs" /> : null
-        ) : orderedPacks.length === 0 ? (
-          <div className="rounded-card border border-border bg-surface px-4 py-3 text-md text-text-secondary">
-            <p>{PACKS_EMPTY}</p>
-            <a href={PACKS_PAGE}
-              className="mt-1 inline-flex min-h-tap items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
+        <p role="status" className="sr-only">{packsAnnouncement(packsState)}</p>
+        {packsState.kind === "offline" && (
+          <Empty icon={CloudOff} title={packsState.title}
+            action={<Button look="secondary" disabled why={packsState.why}>{PACKS_RETRY_LABEL}</Button>}>
+            {packsState.body}
+          </Empty>
+        )}
+        {packsState.kind === "loading" && <SkeletonRows rows={2} label={packsState.label} />}
+        {packsState.kind === "error" && (
+          <ErrorState title={packsState.title} reason={packsState.reason} onRetry={() => void loadPacks()} />
+        )}
+        {packsState.kind === "empty" && (
+          <Empty icon={FolderOpen} title={packsState.title}
+            action={<a href={PACKS_PAGE}
+              className="inline-flex min-h-tap items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
               How to load a pack
-            </a>
-          </div>
-        ) : (
+            </a>}>
+            {packsState.body}
+          </Empty>
+        )}
+        {(packsState.kind === "one" || packsState.kind === "many") && (
           <ListGroup label="Packs">
-            {packLines(orderedPacks, new Date()).map((line, index) => {
-              const pack = orderedPacks[index];
+            {packsState.lines.map((line, index) => {
+              const pack = packsState.packs[index];
               if (!pack) return null;
               return (
                 <ListRow key={`${line.key}:${index}`} title={line.title} line={line.line}
@@ -129,10 +137,11 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
         {sheet && (
           <div className="pt-1">
             <p className="text-md text-text">{sheet.files} and {sheet.notes}</p>
-            <p className="mt-1 text-sm text-text-secondary">Last loaded {sheet.loaded}</p>
-            <p className="mt-4 text-sm text-text-secondary">{sheet.use}</p>
+            <p className="mt-1 text-md text-text-secondary">Last loaded {sheet.loaded}</p>
+            <p className="mt-4 text-md text-text-secondary">{sheet.use}</p>
           </div>
         )}
+        {chosenPack !== null && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
       </Sheet>
       <Sheet open={adding} title="Add a project" onClose={closeSheet}
         footer={<Button type="submit" onClick={() => void add()} waiting={saving} disabled={!online || !name.trim()} why={!online ? "You're offline" : undefined} wide>Add project</Button>}>
