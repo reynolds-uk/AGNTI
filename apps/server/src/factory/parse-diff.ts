@@ -31,9 +31,17 @@ function stripPrefix(value: string, prefix: string): string {
 function splitGitHeader(line: string): [string, string] | null {
   const rest = line.slice("diff --git ".length);
   if (!rest.startsWith("a/")) return null;
-  const sep = rest.lastIndexOf(" b/");
-  if (sep < 2) return null;
-  return [rest.slice(2, sep), rest.slice(sep + 3)];
+  let last = -1;
+  let sep = rest.indexOf(" b/", 2);
+  while (sep !== -1) {
+    const oldPath = rest.slice(2, sep);
+    const newPath = rest.slice(sep + 3);
+    if (oldPath === newPath) return [oldPath, newPath];
+    last = sep;
+    sep = rest.indexOf(" b/", sep + 1);
+  }
+  if (last < 2) return null;
+  return [rest.slice(2, last), rest.slice(last + 3)];
 }
 
 export function parseDiff(text: string): ParsedDiff {

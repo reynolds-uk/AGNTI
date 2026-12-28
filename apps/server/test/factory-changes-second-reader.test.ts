@@ -310,10 +310,7 @@ test("Windows line ends are stripped from rename headers and binary parts", () =
   assert.equal(JSON.stringify(parsed).includes("\\r"), false);
 });
 
-// Flagged: splitGitHeader uses lastIndexOf(" b/") on the diff header, so a binary or mode-only file whose new path contains " b/" gets a path truncated from inside the name.
-test("a binary file whose path contains ' b/' keeps its whole path", {
-  skip: "Flagged: splitGitHeader uses lastIndexOf(\" b/\") on the diff header, so a binary or mode-only file whose new path contains \" b/\" gets a path truncated from inside the name",
-}, () => {
+test("a binary file whose path contains ' b/' keeps its whole path", () => {
   const name = "docs/a b/note.md";
   const diff = [
     `diff --git a/${name} b/${name}`,
