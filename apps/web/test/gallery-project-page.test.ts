@@ -19,6 +19,13 @@ import {
   projectPageSurface,
 } from "../src/project-page-model.ts";
 import type { ProjectPageReply, ProjectPageSurfaceState } from "../src/project-page-model.ts";
+import {
+  PROJECT_RENAME_DUPLICATE_REASON,
+  PROJECT_RENAME_TOO_LONG_WHY,
+  PROJECT_RENAME_UNCHANGED_WHY,
+  projectRenameErrorMessage,
+  projectRenameSurface,
+} from "../src/project-rename-model.ts";
 
 type GalleryState = (typeof states)[number];
 
@@ -30,6 +37,9 @@ const STATE_NAMES = [
   "Waiting for your yes",
   "Long titles",
   "Large counts",
+  "Rename open",
+  "Rename refused",
+  "Rename long name",
   "Broken reply",
   "Error",
   "Offline",
@@ -43,6 +53,9 @@ const EXPECTED_KINDS: Record<string, string> = {
   "Waiting for your yes": "many",
   "Long titles": "many",
   "Large counts": "many",
+  "Rename open": "one",
+  "Rename refused": "one",
+  "Rename long name": "many",
   "Broken reply": "error",
   Error: "error",
   Offline: "offline",
@@ -92,9 +105,83 @@ test("the project gallery lists every state with plain notes and the replies the
     assert.ok(state.replies["GET /api/projects/1"], state.state);
     const expectedKeys = state.state === "Busy"
       ? ["GET /api/projects/1", "GET /api/projects/1/items"]
-      : ["GET /api/projects/1"];
+      : state.state === "Rename refused"
+        ? ["GET /api/projects/1", "PUT /api/projects/1"]
+        : ["GET /api/projects/1"];
     assert.deepEqual(Object.keys(state.replies).sort(), expectedKeys, state.state);
+    const renamed = ["Rename open", "Rename refused", "Rename long name"].includes(state.state);
+    assert.equal(state.rename !== undefined, renamed, state.state);
   }
+});
+
+test("the rename states show the real sheet open, off unchanged, refused by the server and over the limit", () => {
+  const renameSurface = (state: GalleryState, name: string, failure?: string | null) => {
+    const reply = projectReply(state);
+    if ("wait" in reply || "fail" in reply || reply.status >= 400) {
+      throw new Error(`expected a project reply for ${state.state}`);
+    }
+    const project = (reply.body as ProjectPageReply).project;
+    return projectRenameSurface({
+      online: true,
+      originalName: project.name,
+      name,
+      failure: failure ?? null,
+    });
+  };
+
+  const open = stateNamed("Rename open");
+  if (!open.rename) throw new Error("expected the open rename state");
+  assert.equal(open.rename.type, undefined);
+  const openReply = projectReply(open);
+  if ("wait" in openReply || "fail" in openReply) throw new Error("expected open reply");
+  const openName = (openReply.body as ProjectPageReply).project.name;
+  assert.equal(openName, "Hallway cupboard");
+  const unchanged = renameSurface(open, openName);
+  assert.equal(unchanged.canSave, false);
+  assert.equal(unchanged.problem, "unchanged");
+  assert.equal(unchanged.why, PROJECT_RENAME_UNCHANGED_WHY);
+  assert.equal(unchanged.why, "Enter a new name");
+
+  const refused = stateNamed("Rename refused");
+  const refusedRename = refused.rename;
+  if (!refusedRename || typeof refusedRename.type !== "string") {
+    throw new Error("expected a typed name in the refused state");
+  }
+  assert.equal(refusedRename.save, true);
+  assert.equal(refusedRename.type, "Kitchen refit");
+  assert.notEqual(refusedRename.type, openName);
+  assert.equal(renameSurface(refused, refusedRename.type).canSave, true);
+  const put = refused.replies["PUT /api/projects/1"];
+  if (!put || "wait" in put || "fail" in put) throw new Error("expected the rename reply");
+  assert.equal(put.status, 409);
+  const serverWords = (put.body as { error: string }).error;
+  assert.equal(serverWords, PROJECT_RENAME_DUPLICATE_REASON);
+  assert.equal(serverWords, "A project with that name already exists.");
+  assert.equal(
+    renameSurface(refused, refusedRename.type, projectRenameErrorMessage(new Error(serverWords))).failure,
+    serverWords,
+  );
+
+  const long = stateNamed("Rename long name");
+  const longRename = long.rename;
+  if (!longRename || typeof longRename.type !== "string") {
+    throw new Error("expected a typed name in the long state");
+  }
+  assert.ok(longRename.type.length > 80);
+  const longSurface = renameSurface(long, longRename.type);
+  assert.equal(longSurface.problem, "too_long");
+  assert.equal(longSurface.canSave, false);
+  assert.equal(longSurface.why, PROJECT_RENAME_TOO_LONG_WHY);
+  assert.equal(longSurface.why, "Keep the name to 80 characters or fewer");
+
+  const entriesSource = readFileSync(new URL("../src/gallery/project-page-entries.tsx", import.meta.url), "utf8");
+  assert.match(entriesSource, /from "\.\.\/project-page\.tsx"/);
+  assert.match(entriesSource, /PROJECT_RENAME_LABEL/);
+  assert.match(entriesSource, /PROJECT_RENAME_NAME_LABEL/);
+  assert.match(entriesSource, /PROJECT_RENAME_SAVE_LABEL/);
+  assert.match(entriesSource, /state\.rename/);
+  assert.match(entriesSource, /setNativeValue/);
+  assert.doesNotMatch(entriesSource, /\bfetch\(/);
 });
 
 test("every project gallery state reaches the state it is named for", () => {

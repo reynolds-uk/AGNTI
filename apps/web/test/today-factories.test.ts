@@ -157,6 +157,17 @@ test("the gallery keeps the single factory card state and adds one named factory
   assert.equal(row.detail, "1 task failed");
   assert.equal(row.factory, "desk-two");
 
+  const brief = namedFactoryState.replies["GET /api/brief"];
+  if (!brief || !("status" in brief)) throw new Error("expected the gallery brief reply");
+  assert.equal(brief.status, 200);
+  assert.equal((brief.body as { headline: string }).headline, "Two things need you today.");
+  const today = namedFactoryState.replies["GET /api/today"];
+  if (!today || !("status" in today)) throw new Error("expected the gallery today reply");
+  assert.equal(today.status, 200);
+  const commitments = (today.body as { commitments: unknown[] }).commitments;
+  assert.equal(commitments.length, 1);
+  assert.equal(commitments.length + (row ? 1 : 0), 2, "the brief's headline counts the promise and the factory");
+
   const entriesPath = fileURLToPath(new URL("../src/gallery/today-entries.tsx", import.meta.url));
   const source = readFileSync(entriesPath, "utf8");
   assert.match(source, /namedFactoryState/);

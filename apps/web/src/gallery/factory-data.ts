@@ -163,6 +163,12 @@ const STALE_WEEK: FactoryStatus = {
   ],
 };
 
+/** desk-two's status: the same stale work as the week above, with the loop still running. */
+const DESK_TWO_STATUS: FactoryStatus = {
+  ...STALE_WEEK,
+  loop: "running",
+};
+
 const FAILED_RUN: FactoryStatus = {
   updatedAt: minutesAgo(6),
   loop: "running",
@@ -704,10 +710,10 @@ const CLOUD_RUNNER_LIST: FactoryListEntry = {
 const DESK_TWO_LIST: FactoryListEntry = {
   name: DESK_TWO,
   on: true,
-  loop: "paused",
+  loop: "running",
   updatedAt: hoursAgo(3),
-  running: 0,
-  waiting: 0,
+  running: 1,
+  waiting: 1,
   needsYou: 0,
 };
 
@@ -745,6 +751,17 @@ const TWENTY_FACTORY_NAMES = [
 function listedFactory(name: string, index: number): FactoryListEntry {
   if (name === CLOUD_RUNNER) return CLOUD_RUNNER_LIST;
   if (name === DESK_TWO) return DESK_TWO_LIST;
+  if (index === 0) {
+    return {
+      name,
+      on: true,
+      loop: "running",
+      updatedAt: minutesAgo(4),
+      running: 0,
+      waiting: 0,
+      needsYou: 0,
+    };
+  }
   return {
     name,
     on: true,
@@ -1074,7 +1091,7 @@ export const states: GalleryState[] = [
     chosenFactory: DESK_TWO,
     replies: {
       "GET /api/factories": factoriesReply([CLOUD_RUNNER_LIST, DESK_TWO_LIST]),
-      [`GET /api/factory?factory=${DESK_TWO}`]: factoryReply(STALE_WEEK),
+      [`GET /api/factory?factory=${DESK_TWO}`]: factoryReply(DESK_TWO_STATUS),
       [`GET /api/factory/tasks?factory=${DESK_TWO}`]: inboxReply([
         {
           name: "TA-20261224-004-write-the-shopping-list.md",
@@ -1093,7 +1110,7 @@ export const states: GalleryState[] = [
     pickerOpen: true,
     replies: {
       "GET /api/factories": factoriesReply([CLOUD_RUNNER_LIST, DESK_TWO_LIST, GARDEN_ROOM_LIST]),
-      [`GET /api/factory?factory=${DESK_TWO}`]: factoryReply(STALE_WEEK),
+      [`GET /api/factory?factory=${DESK_TWO}`]: factoryReply(DESK_TWO_STATUS),
       [`GET /api/factory/tasks?factory=${DESK_TWO}`]: inboxReply([
         {
           name: "TA-20261224-004-write-the-shopping-list.md",

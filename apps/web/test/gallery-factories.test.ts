@@ -95,7 +95,7 @@ test("two factories are listed in name order and the first chosen shows cloud-ru
   assert.equal(view.chosen, "cloud-runner");
   assert.deepEqual(view.factories, [
     { name: "cloud-runner", line: "Working: 2 running" },
-    { name: "desk-two", line: "Idle" },
+    { name: "desk-two", line: "Working: 1 running" },
   ]);
 
   const reply = await getFactory(standIn(state), "cloud-runner");
@@ -124,9 +124,19 @@ test("two factories with the second chosen show desk-two's own status and tasks"
   const reply = await getFactory(standIn(state), "desk-two");
   assert.equal(reply.on, true);
   if (!reply.on || !("status" in reply)) throw new Error("expected desk-two status");
-  assert.equal(reply.status.loop, "paused");
+  assert.equal(reply.status.loop, "running");
   assert.equal(reply.status.today.passed, 4);
   assert.ok(reply.status.tasks.some((task) => task.id === "family-meals"));
+  const surface = factorySurface({
+    online: true,
+    loading: false,
+    error: null,
+    reply,
+    now: NOW,
+  });
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected desk-two status view");
+  assert.equal(surface.view.doing, "Working: 1 running, 1 waiting, 2 passed.");
 
   const inbox = await getFactoryTasks(standIn(state), "desk-two");
   assert.equal(inbox.kind, "ok");
@@ -235,6 +245,67 @@ test("when the factories folder cannot be read the single factory still shows", 
   const inbox = await getFactoryTasks(standIn(state));
   assert.equal(inbox.kind, "ok");
   if (inbox.kind === "ok") assert.deepEqual(inbox.tasks, []);
+});
+
+test("in every multi-factory state the chosen factory's line agrees with the status under it", async () => {
+  const multi = states.filter(
+    (state) => state.replies["GET /api/factories"] !== undefined && state.chosenFactory !== undefined,
+  );
+  assert.equal(multi.length, 5);
+  for (const state of multi) {
+    const list = factoriesOf(state);
+    const view = factoriesView(list, state.chosenFactory);
+    const entry = list.factories.find((item) => item.name === view.chosen);
+    const chosenLine = view.factories.find((factory) => factory.name === view.chosen)?.line;
+    assert.ok(entry, state.state);
+    assert.ok(chosenLine, state.state);
+
+    const reply = await getFactory(standIn(state), state.chosenFactory ?? null);
+    const surface = factorySurface({
+      online: true,
+      loading: false,
+      error: null,
+      reply,
+      now: NOW,
+    });
+    if (surface.kind === "problem") {
+      assert.equal(entry.on && "problem" in entry ? entry.problem : null, surface.problem, state.state);
+      assert.equal(chosenLine, surface.problem, state.state);
+      continue;
+    }
+    if (surface.kind !== "empty" && surface.kind !== "one" && surface.kind !== "many") {
+      throw new Error(`${state.state}: expected a status surface, got ${surface.kind}`);
+    }
+    const doing = surface.view.doing;
+    if (chosenLine === "Idle") {
+      assert.equal(doing, "Idle: nothing is waiting.", state.state);
+      assert.ok(entry.on && !("problem" in entry), state.state);
+      if (entry.on && !("problem" in entry)) {
+        assert.equal(entry.loop, "running", state.state);
+        assert.equal(entry.running, 0, state.state);
+        assert.equal(entry.waiting, 0, state.state);
+        assert.equal(entry.needsYou, 0, state.state);
+      }
+      continue;
+    }
+    if (chosenLine.startsWith("Working: ")) {
+      const words = /^Working: (\d+) running, (\d+) waiting, (\d+) passed\.$/.exec(doing);
+      assert.ok(words, `${state.state}: ${doing}`);
+      assert.equal(chosenLine, `Working: ${words[1]} running`, state.state);
+      assert.ok(entry.on && !("problem" in entry), state.state);
+      if (entry.on && !("problem" in entry)) {
+        assert.equal(entry.loop, "running", state.state);
+        assert.equal(entry.running, Number(words[1]), state.state);
+        assert.equal(entry.waiting, Number(words[2]), state.state);
+      }
+      continue;
+    }
+    if (chosenLine === "Stopped") {
+      assert.equal(doing, "Stopped.", state.state);
+      continue;
+    }
+    throw new Error(`${state.state}: unexpected chosen line ${chosenLine}`);
+  }
 });
 
 test("the entries draw the real factory sheet and drive the picker only when the state asks", () => {

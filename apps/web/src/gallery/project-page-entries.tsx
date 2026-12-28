@@ -1,7 +1,12 @@
 // One project's own page in every state, drawn from the real component with made-up data.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { ProjectPage } from "../project-page.tsx";
+import {
+  PROJECT_RENAME_LABEL,
+  PROJECT_RENAME_NAME_LABEL,
+  PROJECT_RENAME_SAVE_LABEL,
+} from "../project-rename-model.ts";
 import { states } from "./project-page-data.ts";
 
 const GALLERY_NOW = new Date("2026-12-20T09:05:00.000Z");
@@ -28,20 +33,103 @@ function SyncOnline({ online }: { online: boolean }) {
   return null;
 }
 
+function setNativeValue(element: HTMLInputElement, value: string): void {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  setter?.call(element, value);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function fieldFor(container: HTMLElement, label: string): HTMLInputElement | null {
+  const found = Array.from(container.querySelectorAll("label"))
+    .find((item) => item.textContent?.trim() === label);
+  const id = found?.htmlFor;
+  return id ? container.querySelector<HTMLInputElement>(`[id="${id}"]`) : null;
+}
+
+/** Opens the real page's Rename a project sheet and drives it into the state shown. */
+function PreparedRename({ state, children }: { state: ProjectPageState; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const rename = state.rename;
+  const typed = rename?.type;
+  const save = rename?.save === true;
+
+  useEffect(() => {
+    if (!rename) return;
+    const container = ref.current;
+    if (!container) return;
+    let frame = 0;
+    let tries = 0;
+    let stage = 0;
+    let cancelled = false;
+    const tick = () => {
+      if (cancelled) return;
+      tries += 1;
+      if (stage === 0) {
+        const open = Array.from(container.querySelectorAll("button"))
+          .find((button) => button.getAttribute("aria-label") === PROJECT_RENAME_LABEL);
+        if (open) {
+          open.click();
+          stage = 1;
+        }
+      } else if (stage === 1) {
+        // One frame for the sheet's own reset to put the project name in the box.
+        stage = 2;
+      } else if (stage === 2) {
+        if (typed === undefined) return;
+        const input = fieldFor(container, PROJECT_RENAME_NAME_LABEL);
+        if (input && !input.disabled) {
+          setNativeValue(input, typed);
+          stage = 3;
+        }
+      } else if (stage === 3) {
+        if (typed === undefined) return;
+        const input = fieldFor(container, PROJECT_RENAME_NAME_LABEL);
+        if (!input) return;
+        if (input.value !== typed) {
+          setNativeValue(input, typed);
+        } else if (save) {
+          const button = Array.from(container.querySelectorAll("button"))
+            .find((item) => (item.textContent ?? "").trim() === PROJECT_RENAME_SAVE_LABEL
+              && !item.disabled
+              && item.getAttribute("aria-disabled") !== "true");
+          if (button) {
+            button.click();
+            return;
+          }
+        } else {
+          return;
+        }
+      } else {
+        return;
+      }
+      if (tries < 300) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [rename, typed, save, state.state]);
+
+  return <div ref={ref}>{children}</div>;
+}
+
 export const entries = states.map((state) => ({
   ...state,
   render: (): ReactNode => (
     <>
-      <ProjectPage
-        id={projectIdOf(state)}
-        onBack={() => {}}
-        onAsk={() => {}}
-        onNewJob={() => {}}
-        onAddNote={() => {}}
-        onOpenItem={() => {}}
-        onOpenJob={() => {}}
-        now={GALLERY_NOW}
-      />
+      <PreparedRename state={state}>
+        <ProjectPage
+          id={projectIdOf(state)}
+          onBack={() => {}}
+          onAsk={() => {}}
+          onNewJob={() => {}}
+          onAddNote={() => {}}
+          onOpenItem={() => {}}
+          onOpenJob={() => {}}
+          now={GALLERY_NOW}
+        />
+      </PreparedRename>
       <SyncOnline online={isOnline(state)} />
     </>
   ),

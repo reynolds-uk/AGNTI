@@ -12,6 +12,13 @@ interface GalleryState {
   note?: string;
   lead?: boolean;
   replies: Record<string, Reply>;
+  /** How the gallery drives the real Rename a project sheet for this state. */
+  rename?: {
+    /** The name typed into the sheet's Name field, when the state shows typing. */
+    type?: string;
+    /** Whether Save is chosen after typing, to show the server's reply. */
+    save?: boolean;
+  };
 }
 
 type Kind = "fact" | "decision" | "commitment" | "note";
@@ -288,6 +295,23 @@ const LARGE_PROJECT: ProjectSummary = {
   lastChanged: hoursAgo(6),
 };
 
+const RENAME_PROJECT: ProjectSummary = {
+  id: 1,
+  name: "Hallway cupboard",
+  life: "work",
+  counts: { fact: 1, decision: 0, commitment: 0, note: 0 },
+  total: 1,
+  lastChanged: hoursAgo(5),
+};
+
+const RENAME_ITEMS: ProjectItem[] = [
+  item(1, "fact", "The cupboard door hinges on the left.", hoursAgo(5), "Site visit notes"),
+];
+
+/** A name over the 80 character limit, as it is being typed into the rename sheet. */
+const LONG_RENAME_NAME =
+  "Paint the hallway, stairs and landing, replace the skirting boards and fit a new cupboard before Easter";
+
 function pageReply(page: ProjectPageReply): Reply {
   return { status: 200, body: page };
 }
@@ -352,6 +376,16 @@ function largePage(): ProjectPageReply {
   };
 }
 
+function renamePage(): ProjectPageReply {
+  return {
+    project: RENAME_PROJECT,
+    due: [],
+    recent: RENAME_ITEMS,
+    jobs: { running: [], waiting: [] },
+    lastChanged: RENAME_PROJECT.lastChanged,
+  };
+}
+
 export const states: GalleryState[] = [
   {
     surface: "Project",
@@ -413,6 +447,37 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/projects/1": pageReply(largePage()),
     },
+  },
+  {
+    surface: "Project",
+    state: "Rename open",
+    note: "The Rename a project sheet is open with Hallway cupboard in its box, and Save is off because nothing changed.",
+    replies: {
+      "GET /api/projects/1": pageReply(renamePage()),
+    },
+    rename: {},
+  },
+  {
+    surface: "Project",
+    state: "Rename refused",
+    note: "Another project already has the name Kitchen refit, so the rename sheet shows the server's words and keeps what was typed.",
+    replies: {
+      "GET /api/projects/1": pageReply(renamePage()),
+      "PUT /api/projects/1": {
+        status: 409,
+        body: { error: "A project with that name already exists." },
+      },
+    },
+    rename: { type: "Kitchen refit", save: true },
+  },
+  {
+    surface: "Project",
+    state: "Rename long name",
+    note: "A name over 80 characters is being typed into the Rename a project sheet, so Save is off with its reason.",
+    replies: {
+      "GET /api/projects/1": pageReply(busyPage()),
+    },
+    rename: { type: LONG_RENAME_NAME },
   },
   {
     surface: "Project",

@@ -229,6 +229,11 @@ const QUIET_BRIEF: Brief = {
   madeAt: LOADED_AT.toISOString(),
 };
 
+const TWO_FACTORY_BRIEF: Brief = {
+  ...QUIET_BRIEF,
+  headline: "Two things need you today.",
+};
+
 const DONE_PROMISE: TodayCommitment = {
   id: 611,
   text: "Send the signed quote to the customer on Mill Lane",
@@ -1111,13 +1116,13 @@ export const states: GalleryState[] = [
 export const namedFactoryState: GalleryState = {
   surface: "Today",
   state: "Two factories, desk-two needs you",
-  note: "Two factories are listed, and the Factory row names desk-two and its failed task.",
+  note: "Two factories are listed, and the brief counts the due promise and the Factory row names desk-two and its failed task.",
   replies: {
     "GET /api/today": todayReply({
       ...EMPTY_TODAY,
       commitments: [QUIET_PROMISE],
     }),
-    "GET /api/brief": briefReply(QUIET_BRIEF),
+    "GET /api/brief": briefReply(TWO_FACTORY_BRIEF),
     "GET /api/approvals": approvalsReply([]),
     "GET /api/jobs?filter=running": jobsReply([]),
     "GET /api/jobs?filter=needs-you": jobsReply([]),
