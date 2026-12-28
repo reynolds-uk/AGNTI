@@ -11,6 +11,13 @@ a question. Answers from a model are on when the setting `AGNTI_MODEL` names a
 model that runs on the same machine as AGNTI and the other chat settings are
 valid.
 
+The composer at the bottom is one row at rest: the box shows the placeholder
+**Ask, or pick a kind to keep something** and the send button sits beside it. It
+opens the kind controls under the box when the box has focus, holds words, or a
+kind is chosen; the box grows from one line to six, then scrolls. On a desk,
+Enter sends and Shift+Enter adds a new line. On a phone, the keyboard's Enter
+adds a new line and the send button sends.
+
 ## Ask a question and get an answer
 
 To turn answers on:
@@ -40,7 +47,7 @@ To ask a question:
 
 1. Open **Chat** from the tab bar.
 2. Leave the kind unset. On a desk screen the kinds are the four buttons under the box: **Note**, **Decision**, **Fact** and **Promise**. When none is pressed the message is a question, and pressing the chosen kind again clears it. On a narrow screen the same choice sits in a **Kind** menu, where **No kind (ask)** is the unset choice. If you pick **Note**, **Decision**, **Fact** or **Promise**, what you type is kept in your record instead; see the next section.
-3. Type your question in the box at the bottom. It grows from one line to six, then scrolls. A question can be up to 2,000 characters.
+3. Type your question in the box at the bottom. A question can be up to 2,000 characters.
 4. Press the arrow button, labelled **Ask**, or press Enter on a desk keyboard. Shift+Enter adds a new line.
 
 What the screen shows:

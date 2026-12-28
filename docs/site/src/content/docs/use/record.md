@@ -107,9 +107,10 @@ first. If both passes find nothing, it tries any of the words as a fallback.
 Capitals do not matter, and full-text matching finds accented and unaccented
 spellings alike.
 
-The sheet says how many were found, such as **3 notes**. Results are grouped
-under their kind word, with the count for each group: **Note**, **Decision**,
-**Promise**, **Fact**, or the pack's name for an item from a pack. Each row
+The sheet says how many were found, such as **3 results**, or **5 of 20
+results** when narrowed. Results are grouped under their kind word, with the
+count for each group: **Note**, **Decision**, **Promise**, **Fact**, or the
+pack's name for an item from a pack. Each row
 shows its words and its source title when there is one, with matched words
 marked. A date line starts with **Imported** and then **today**, **yesterday**,
 **the 5th**, **5th November**, or the day and year when it is from another
@@ -127,17 +128,24 @@ says **Try fewer words, or ask in Chat.** and offers **Ask in Chat**. While
 you are offline the sheet says **You're offline** and **Search can't run until
 you're back online. What you type stays here.**
 
-Once results are found, quiet filter chips narrow them by kind and project. The
-kind chips read **Notes**, **Decisions**, **Promises** and **Sources** (for
-facts), each with the true count for the words typed before any chip is
-chosen; a chip with no matches is disabled. Project chips appear only when the
-matching items span more than one project, each with the project's name (or
-`Project <number>` until the name loads) and count. Choosing a chip narrows at
-once, choosing it again widens the results,
-and more than one kind or project can be chosen; kinds and projects narrow
-together. Results with no project are left out while a project chip is chosen.
-The chips filter the results already found in the browser. The server's
-`GET /api/search` address also accepts an optional `project` number.
+Once results are found, one row of quiet filters narrows them by kind and
+project. The kind chips read **Notes**, **Decisions**, **Promises** and
+**Sources** (for facts), each with the true count for the words typed before
+any chip is chosen; a chip with no matches is disabled unless it is already
+chosen. Choosing a kind chip narrows at once, choosing it again widens the
+results, and more than one kind can be chosen.
+
+When the matching items span more than one project, a project control sits at
+the end of that row. Until one is chosen it is a **Project** chip with a
+chevron; choosing it opens the projects with results in the search, each with
+its count for the words typed, most results first, in a menu on a desk and a
+sheet from the bottom on a phone. Choosing a project replaces any earlier
+choice and closes the list, and the control then shows the project's name with
+a **Clear project** button. Only one project is chosen at a time. Kinds and the
+project narrow together, and results with no project are left out while a
+project is chosen. The filters work on the results already found in the
+browser. The server's `GET /api/search` address also accepts an optional
+`project` number.
 
 With no words typed and while online, the sheet lists the last five successful
 searches run from it on this device, newest first, under **Recent searches**,
@@ -221,8 +229,8 @@ A group with more than five rows offers **Show all**, which loads up to 200
 current items for Recent, and **Show fewer** once opened. The page has **Ask
 about this project** (opens Chat with `About <project name>: ` in the composer,
 not sent), **New job for this project** (opens the New job sheet on the
-**Summarise a project** starter filled with the project's name) and **Back to
-projects**. The rows on the page are not controls; items open from Search, Chat
+**Summarise a project** starter filled with the project's name) and **Projects**
+(whose accessible name is **Back to Projects**). The rows on the page are not controls; items open from Search, Chat
 answers and item references, and jobs open from Work. See [Using
 Projects](/use/projects/).
 
@@ -254,4 +262,4 @@ with no project. **Planned.**
 - `apps/web/src/project-page-model.ts`
 - `apps/web/src/result-view.tsx`
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 26th of December 2026 (evening).*
