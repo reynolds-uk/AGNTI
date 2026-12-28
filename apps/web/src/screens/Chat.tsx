@@ -18,7 +18,7 @@ import {
 import { Answer } from "../answer.tsx";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
-import { AnswerActions, answerActionsShown, ChatComposer, SendButton, toAnswerSource } from "./chat-parts.tsx";
+import { AnswerActions, answerActionsShown, ChatComposer, SampleProjectTitle, SendButton, toAnswerSource } from "./chat-parts.tsx";
 import { Button, Empty, ErrorState, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import {
@@ -491,7 +491,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
               <ListGroup label={guide.record.line}>
                 {guide.record.rows.map((row) => (
                   <ListRow key={row.key}
-                    title={row.title}
+                    title={row.key === "sample-project" ? <SampleProjectTitle title={row.title} /> : row.title}
                     onClick={row.action === "capture"
                       ? openCapture
                       : () => window.open(row.href ?? CHAT_SAMPLE_PROJECT_HREF, "_blank", "noopener,noreferrer")}

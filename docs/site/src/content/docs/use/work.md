@@ -79,7 +79,8 @@ line under it says what the cap means, such as **Stops at £2.00.** **Start job*
 sends `POST /api/jobs` and reloads the screen.
 
 - With a budget of 0, the job is saved as `queued`, the screen switches to
-  **Running** and a toast says **Started**.
+  **Running** and a toast says **Started**, or **The job is written down and
+  waiting.** when no workshop is set up to run it.
 - With a budget above 0, the job is saved as `needs-you`, the screen switches to
   **Needs you** and a toast says **Waiting for your yes**.
 

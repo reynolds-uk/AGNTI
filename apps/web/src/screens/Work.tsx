@@ -48,8 +48,8 @@ import { getSpend } from "../spend-api.ts";
 import { parseSpend, spendLineParts, spendSummary } from "../spend-model.ts";
 import type { SpendMonth } from "../spend-model.ts";
 import { SpendSheet } from "../spend-sheet.tsx";
-import { useWorkshopSetUp } from "../workshop-hook.ts";
-import { queuedWorkshopLine } from "../workshop-model.ts";
+import { useWorkshopSetUp, workshopSetUpNow } from "../workshop-hook.ts";
+import { queuedWorkshopLine, startedToastLine } from "../workshop-model.ts";
 
 const EMPTY_ICONS: Record<Filter, LucideIcon> = {
   running: Briefcase,
@@ -349,7 +349,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
     setNewJobOpen(false);
     pickFilter(waitingForYes ? "needs-you" : "running");
     await load();
-    setToast({ id: Date.now(), text: waitingForYes ? "Waiting for your yes" : "Started" });
+    setToast({ id: Date.now(), text: startedToastLine(waitingForYes, workshopSetUpNow()) });
   };
 
   const answer = async (id: string, value: ApprovalAnswer) => {

@@ -21,6 +21,7 @@ import {
   chatRecordGuide,
   chatSuggestionsSurface,
 } from "../src/chat-suggest-model.ts";
+import { SAMPLE_PROJECT_LINE } from "../src/first-day-model.ts";
 import { states } from "../src/gallery/chat-data.ts";
 
 const ON: ChatStatus = { on: true, model: "a model" };
@@ -143,4 +144,15 @@ test("the gallery names the Empty record and No chat model states", () => {
   const reply = noModel.replies["GET /api/chat"];
   assert.ok(reply && "status" in reply && reply.status === 200);
   assert.equal((reply.body as { on?: unknown }).on, false);
+});
+
+// Fault: the row looked as if a tap loaded the sample project, when it opens the instructions.
+test("the sample project's row says the same as Today's step: it is a command, and the row opens the instructions", () => {
+  const chat = source("screens/Chat.tsx");
+  assert.match(chat, /title=\{row\.key === "sample-project" \? <SampleProjectTitle title=\{row\.title\} \/> : row\.title\}/);
+  const parts = source("screens/chat-parts.tsx");
+  assert.match(parts, /import \{ SAMPLE_PROJECT_LINE \} from "\.\.\/first-day-model\.ts";/);
+  assert.match(parts, /whitespace-normal break-words[^"]*">\s*<PathWords text=\{SAMPLE_PROJECT_LINE\} \/>/);
+  assert.match(SAMPLE_PROJECT_LINE, /command on the Record machine, not from this screen/);
+  assert.match(SAMPLE_PROJECT_LINE, /this row opens the instructions/);
 });

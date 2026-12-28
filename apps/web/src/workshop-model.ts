@@ -16,3 +16,12 @@ export function newJobWorkshopLine(setUp: boolean | null): string | null {
 export function queuedWorkshopLine(status: string, setUp: boolean | null): string | null {
   return status === "queued" && setUp === false ? NO_WORKSHOP_QUEUED : null;
 }
+
+/** In the toast after Start job. A toast is one line, so this one is short; the job's card gives the reason. */
+export const NO_WORKSHOP_STARTED = "The job is written down and waiting.";
+
+/** The toast after Start job: "Started" only when something may run it, which includes when that is not known. */
+export function startedToastLine(waitingForYes: boolean, setUp: boolean | null): string {
+  if (waitingForYes) return "Waiting for your yes";
+  return setUp === false ? NO_WORKSHOP_STARTED : "Started";
+}

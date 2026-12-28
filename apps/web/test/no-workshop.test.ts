@@ -8,7 +8,9 @@ import {
   newJobWorkshopLine,
   NO_WORKSHOP_NEW_JOB,
   NO_WORKSHOP_QUEUED,
+  NO_WORKSHOP_STARTED,
   queuedWorkshopLine,
+  startedToastLine,
 } from "../src/workshop-model.ts";
 
 const NOW = new Date("2026-12-20T09:00:00.000Z");
@@ -63,4 +65,20 @@ test("the sheet draws the line before the starters and the form, and the cards r
   assert.match(source("work.tsx"), /job\.status === "queued" && waitingLine && !compact/);
   assert.match(source("job-detail.tsx"), /useWorkshopSetUp\(open && online && job\?\.status === "queued"\)/);
   assert.match(source("workshop-hook.ts"), /reply\.status\.workshop\.configured/);
+});
+
+// Fault: the toast after Start job said "Started" even when nothing was switched on to run jobs.
+test("the toast after Start job says the job waits when no workshop is set up", () => {
+  assert.equal(startedToastLine(false, false), NO_WORKSHOP_STARTED);
+  assert.equal(NO_WORKSHOP_STARTED, "The job is written down and waiting.");
+  assert.ok(NO_WORKSHOP_STARTED.length <= 38, "a toast is one line, cut short on a narrow phone");
+  assert.equal(startedToastLine(false, true), "Started");
+  assert.equal(startedToastLine(false, null), "Started");
+  for (const setUp of [true, false, null]) {
+    assert.equal(startedToastLine(true, setUp), "Waiting for your yes");
+  }
+  for (const name of ["App.tsx", "screens/Work.tsx"]) {
+    assert.match(source(name), /text: startedToastLine\(waitingForYes, workshopSetUpNow\(\)\)/, name);
+    assert.doesNotMatch(source(name), /"Started"/, name);
+  }
 });

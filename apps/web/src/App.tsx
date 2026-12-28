@@ -44,6 +44,8 @@ import type { NewJobBody } from "./new-job-model.ts";
 import { CaptureSheet } from "./capture.tsx";
 import type { CaptureProject } from "./capture-model.ts";
 import { startJob } from "./work-api.ts";
+import { workshopSetUpNow } from "./workshop-hook.ts";
+import { startedToastLine } from "./workshop-model.ts";
 import { BeingBuiltSheet, useFactory } from "./factory.tsx";
 import { setActiveFactory } from "./factory-api.ts";
 import { rememberChosenFactory } from "./factories-model.ts";
@@ -493,7 +495,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     const waitingForYes = Boolean(started.approvalId);
     setWorkVersion((n) => n + 1);
     moveToTab("work", true);
-    setToast({ id: Date.now(), text: waitingForYes ? "Waiting for your yes" : "Started" });
+    setToast({ id: Date.now(), text: startedToastLine(waitingForYes, workshopSetUpNow()) });
   };
 
   // The keyboard shortcuts come from SHORTCUTS in keys.ts, so the sheet lists exactly what works.
