@@ -20,6 +20,8 @@ A done step shows a tick in place of its arrow, a filled dot, and its title in t
 
 When all three counted steps are done, the group is replaced by one line: **You are set up. Today will show what needs you.**, with a quiet **Hide** button. The line shows for that day. After **Hide**, or from the next day, it is gone for good on this device.
 
+The steps tick by themselves from these facts. **Add your first note** ticks when the server reports at `GET /api/first-day` that you have kept at least one thing yourself (not an import or a pack), still current. **Load the sample project** ticks when at least one pack is loaded. **Set up Face ID or Touch ID** ticks from the same reply when it says a passkey is set up and not retired. Whether a question was asked is not reported, so **Ask a question** still cannot tick from the record: it ticks only when this device's kept conversation holds a question, and starting a new conversation clears this device's. If a reply is missing, late or the wrong shape, Today shows no error and leaves the steps as they were.
+
 ## 1. Sign in on your phone and add it to the home screen
 
 By default the server listens on the Record machine only and speaks HTTP. To open AGNTI from a phone, put it behind your own HTTPS proxy, set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, and restart the server. If the proxy does not run on the Record machine, also set `AGNTI_HOST` to an address it can reach. AGNTI does not set up HTTPS, a certificate or your machine's network and firewall settings for you; see [Configuration](/run/configuration/) and the optional settings in [Get started](/start/install/). You can also skip the phone for now and open `http://127.0.0.1:4317` in the browser on the Record machine.
@@ -78,7 +80,6 @@ If it goes wrong: the set-up button is disabled and the sheet says **This browse
 
 ## Not yet
 
-- The server does not yet report whether the record holds notes, whether a question was asked or whether a passkey is set up. On a real record only **Load the sample project** can turn to done for now; the other steps stay open until the server reports them, and the all-done line is **Planned** to show on a real record then.
 - Running a job on the Workshop machine is **Planned**. The helper link, helper, sandbox and gateway are built but not switched on; the helper's door runs against a stand-in, one research adapter for files the owner supplied is built but not switched on, and other real engines are **Planned**. See [The helper link](/run/helper-link/).
 
-*Checked against the code on the 26th of December 2026 (evening).*
+*Checked against the code on the 27th of December 2026.*
