@@ -94,10 +94,8 @@ test("a million list entries are bounded: tasks refuse and optional lists drop",
   }
 });
 
-const TASK_ID_UNBOUNDED =
-  "Flagged: a task id over MAX_ID is passed through unbounded because checkFactoryStatus never length-checks it";
-// Flagged: a task id over MAX_ID is passed through unbounded because checkFactoryStatus never length-checks it
-test("a task id over MAX_ID is refused instead of passed through unbounded", { skip: TASK_ID_UNBOUNDED }, () => {
+// Fault: task ids were only checked for being non-empty, not for MAX_ID
+test("a task id over MAX_ID is refused instead of passed through unbounded", () => {
   const id = "x".repeat(100_000);
   const result = checkFactoryStatus({
     ...base(),
@@ -106,10 +104,8 @@ test("a task id over MAX_ID is refused instead of passed through unbounded", { s
   assert.equal(result.ok, false);
 });
 
-const TIMESTAMP_UNBOUNDED =
-  "Flagged: isTimestamp has no length limit, so updatedAt and idleSince with 100,000 fractional digits pass through unbounded";
-// Flagged: isTimestamp has no length limit, so updatedAt and idleSince with 100,000 fractional digits pass through unbounded
-test("a timestamp with 100,000 fractional digits is refused", { skip: TIMESTAMP_UNBOUNDED }, () => {
+// Fault: isTimestamp accepted timestamps of any length
+test("a timestamp with 100,000 fractional digits is refused", () => {
   const stamp = "2026-12-18T19:30:00." + "0".repeat(100_000) + "Z";
   const updated = checkFactoryStatus({ ...base(), updatedAt: stamp });
   const idle = checkFactoryStatus({ ...base(), idleSince: stamp });

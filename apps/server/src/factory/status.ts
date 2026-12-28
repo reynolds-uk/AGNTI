@@ -161,7 +161,7 @@ function daysInMonth(year: number, month: number): number {
 }
 
 function isTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" || value.trim() === "") return false;
+  if (typeof value !== "string" || value.trim() === "" || value.length > MAX_WHEN) return false;
   const match = ISO_DATE_TIME.exec(value);
   if (match === null) return false;
   const year = Number(match[1]);
@@ -353,7 +353,7 @@ export function checkFactoryStatus(
   for (const task of tasks) {
     if (!isObject(task)) return { ok: false, problem: "the factory file has a wrong shape" };
     const { id, title, state } = task;
-    if (typeof id !== "string" || id.trim() === "") {
+    if (!isText(id, MAX_ID)) {
       return { ok: false, problem: "the factory file has a wrong shape" };
     }
     if (typeof title !== "string") return { ok: false, problem: "the factory file has a wrong shape" };
@@ -400,6 +400,9 @@ export function checkFactoryStatus(
   if (waiting !== undefined) {
     const checked = checkWaiting(waiting);
     if (checked !== undefined) status.waiting = checked;
+  }
+  if (typeof idleSince === "string" && idleSince.length > MAX_WHEN) {
+    return { ok: false, problem: "the factory file has a wrong shape" };
   }
   if (idleSince !== undefined && isTime(idleSince)) {
     status.idleSince = idleSince;
