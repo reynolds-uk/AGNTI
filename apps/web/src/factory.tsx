@@ -11,6 +11,7 @@ import { CircleAlert } from "lucide-react";
 import { getFactory, getFactoryTasks, holdFactoryTask, releaseFactoryTask } from "./factory-api.ts";
 import { FactoryNeeds } from "./factory-needs.tsx";
 import { FactoryWaiting } from "./factory-waiting.tsx";
+import { ChangeOpenSheet } from "./change-open.tsx";
 import {
   FACTORY_RELOAD_LABEL,
   GROUP_LIMIT,
@@ -98,7 +99,7 @@ function ShowAll({ onShow }: { onShow: () => void }) {
   );
 }
 
-function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTasks, inboxUnset, inboxUnavailable, notice, actionError, busyName, onHold, onRelease }: {
+function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTasks, inboxUnset, inboxUnavailable, notice, actionError, busyName, onHold, onRelease, onOpenChange, focusTask, onFocused }: {
   reply: FactoryReply | null;
   loading: boolean;
   error: string | null;
@@ -113,6 +114,9 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
   busyName: string | null;
   onHold: (name: string) => void;
   onRelease: (name: string) => void;
+  onOpenChange: (task: string) => void;
+  focusTask: string | null;
+  onFocused: () => void;
 }) {
   const shownLoading = useShownLoading(loading);
   const state = factorySurface({ online, loading: loading || shownLoading, error, reply, now });
@@ -203,7 +207,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
       {view !== null && (
         <div className="flex flex-col gap-4 pt-1">
           <StatusSummary view={view} />
-          <FactoryWaiting reply={reply} />
+          <FactoryWaiting reply={reply} onOpen={onOpenChange} focusTask={focusTask} onFocused={onFocused} />
           {(inboxUnset || inboxUnavailable) && (
             <p className="text-sm text-text-secondary">
               {inboxUnset ? INBOX_UNSET_WORDS : `Inbox: ${NOT_AVAILABLE_YET}.`}
@@ -352,6 +356,8 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [sentTasks, setSentTasks] = useState<FactoryInboxTask[]>([]);
+  const [changeTask, setChangeTask] = useState<string | null>(null);
+  const [focusTask, setFocusTask] = useState<string | null>(null);
 
   const inboxLive = useLive<FactoryInboxReply>({
     read: getFactoryTasks,
@@ -367,6 +373,8 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
       setActionError(null);
       setNotice(null);
       setSentTasks([]);
+      setChangeTask(null);
+      setFocusTask(null);
     }
   }, [open]);
 
@@ -421,6 +429,16 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
     void inboxLive.reload();
   };
 
+  if (open && changeTask !== null) {
+    return (
+      <ChangeOpenSheet key={changeTask} open task={changeTask}
+        onClose={() => {
+          setFocusTask(changeTask);
+          setChangeTask(null);
+        }} />
+    );
+  }
+
   if (open && newTaskOpen) {
     return (
       <NewTaskSheet open onClose={() => setNewTaskOpen(false)} onSent={sent}
@@ -444,7 +462,9 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
           now={new Date()} onRetry={onRetry} inboxTasks={inboxTasks}
           inboxUnset={inboxUnset} inboxUnavailable={inboxUnavailable}
           notice={notice} actionError={actionError} busyName={busyName}
-          onHold={(name) => { void hold(name); }} onRelease={(name) => { void release(name); }} />
+          onHold={(name) => { void hold(name); }} onRelease={(name) => { void release(name); }}
+          onOpenChange={setChangeTask} focusTask={focusTask}
+          onFocused={() => setFocusTask(null)} />
       )}
     </Sheet>
   );

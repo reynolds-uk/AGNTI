@@ -109,3 +109,22 @@ test("the Factory sheet keeps the skeleton while useShownLoading holds it", () =
     "the surface must stay loading while the shown skeleton is held",
   );
 });
+
+test("the change sheet calls useShownLoading once and keeps its skeleton under it", () => {
+  const changeOpen = source("change-open.tsx");
+  assert.match(changeOpen, /import\s*\{[^}]*\buseShownLoading\b[^}]*\}\s*from\s*"\.\/use-shown-loading\.ts"/);
+  const calls = [...changeOpen.matchAll(/\buseShownLoading\s*\(/g)];
+  assert.equal(calls.length, 1, "useShownLoading must be called exactly once");
+  const declaration = /const\s+([A-Za-z_$][\w$]*)\s*=\s*useShownLoading\s*\(/.exec(changeOpen);
+  assert.ok(declaration, "the change sheet must call useShownLoading");
+  const shown = declaration[1];
+  const skeletons = [...changeOpen.matchAll(/<Skeleton[A-Za-z0-9]*\b/g)];
+  assert.ok(skeletons.length > 0, "expected the change sheet to draw a loading skeleton");
+  for (const match of skeletons) {
+    const at = match.index ?? 0;
+    const before = changeOpen.slice(Math.max(0, changeOpen.lastIndexOf("{", at)), at);
+    assert.match(before, new RegExp(`\\b${shown}\\b`));
+  }
+  assert.match(changeOpen, /title=\{CHANGE_REVIEW_TITLE\}/);
+  assert.match(changeOpen, /CHANGE_LOADING_LABEL/);
+});

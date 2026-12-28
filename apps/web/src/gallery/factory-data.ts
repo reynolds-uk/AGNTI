@@ -607,6 +607,37 @@ const WAITING_CHANGES: FactoryWaiting = {
   changes: WAITING_CHANGE_LIST,
 };
 
+const ROOF_SURVEY_CHANGE_DIFF = {
+  files: [
+    {
+      path: "docs/site/src/content/docs/use/factory.md",
+      oldPath: null,
+      change: "changed",
+      added: 4,
+      removed: 1,
+      binary: false,
+      cut: false,
+      hunks: [
+        {
+          header: "@@ -20,3 +20,6 @@",
+          lines: [
+            { kind: "context", text: "Each change shows its task and counts.", oldLine: 20, newLine: 20 },
+            { kind: "removed", text: "Open its paths from the row.", oldLine: 21, newLine: null },
+            { kind: "added", text: "Choose the row to open the review sheet.", oldLine: null, newLine: 21 },
+            { kind: "added", text: "The sheet shows each file and its lines.", oldLine: null, newLine: 22 },
+            { kind: "added", text: "Choose a file to fold it open or shut.", oldLine: null, newLine: 23 },
+            { kind: "added", text: "Close the sheet to go back to the factory.", oldLine: null, newLine: 24 },
+            { kind: "context", text: "A change that touches a closed place carries the tag.", oldLine: 22, newLine: 25 },
+          ],
+        },
+      ],
+    },
+  ],
+  added: 4,
+  removed: 1,
+  cut: false,
+};
+
 const TASK_PREVIEW_FORM: FactoryTaskForm = {
   title: "Check the scaffold hire dates",
   goal: "Read the scaffold hire dates for the roof and list any week the hire runs short.",
@@ -721,6 +752,42 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/factory": factoryReply({ ...WORKING, waiting: WAITING_CHANGES }),
       "GET /api/factory/tasks": inboxReply([]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Reading a change",
+    note: "The review sheet is open and the change from the Record machine is still on its way.",
+    replies: {
+      "GET /api/factory": factoryReply({ ...WORKING, waiting: WAITING_CHANGES }),
+      "GET /api/factory/tasks": inboxReply([]),
+      "GET /api/factory/changes/roof-survey": { wait: true },
+    },
+  },
+  {
+    surface: "Factory",
+    state: "A change, opened",
+    note: "The review sheet is open on one file with its lines folded open.",
+    replies: {
+      "GET /api/factory": factoryReply({ ...WORKING, waiting: WAITING_CHANGES }),
+      "GET /api/factory/tasks": inboxReply([]),
+      "GET /api/factory/changes/roof-survey": {
+        status: 200,
+        body: { task: "roof-survey", tooLarge: false, diff: ROOF_SURVEY_CHANGE_DIFF },
+      },
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Reviewing not set up",
+    note: "The review sheet is open and the folder of changes is not set in the configuration file.",
+    replies: {
+      "GET /api/factory": factoryReply({ ...WORKING, waiting: WAITING_CHANGES }),
+      "GET /api/factory/tasks": inboxReply([]),
+      "GET /api/factory/changes/roof-survey": {
+        status: 409,
+        body: { error: "Reviewing changes is not set up." },
+      },
     },
   },
   {

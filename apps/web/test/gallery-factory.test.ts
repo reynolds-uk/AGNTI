@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { states } from "../src/gallery/factory-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
-import { getFactory, getFactoryTasks, sendFactoryTask } from "../src/factory-api.ts";
+import { getFactory, getFactoryChange, getFactoryTasks, sendFactoryTask } from "../src/factory-api.ts";
 import type { FetchLike } from "../src/factory-api.ts";
 import {
   FACTORY_ERROR_TITLE,
@@ -41,6 +41,9 @@ const EXPECTED: Record<string, string> = {
   Working: "many",
   "Many tasks": "many",
   "Changes waiting": "many",
+  "Reading a change": "many",
+  "A change, opened": "many",
+  "Reviewing not set up": "many",
   Idle: "many",
   "Needs you": "many",
   "Run dry": "many",
@@ -174,8 +177,10 @@ test("the factory gallery lists the named states with plain notes and reply keys
     if (state.newTask) {
       assert.deepEqual(keys, ["POST /api/factory/tasks"], state.state);
     } else {
+      const changeKeys = keys.filter((key) => key.startsWith("GET /api/factory/changes/"));
+      assert.equal(changeKeys.length <= 1, true, state.state);
       assert.deepEqual(
-        [...keys].sort(),
+        keys.filter((key) => !key.startsWith("GET /api/factory/changes/")).sort(),
         ["GET /api/factory", "GET /api/factory/tasks"],
         state.state,
       );
@@ -308,6 +313,30 @@ test("the Changes waiting state carries twelve changes, two of them closed", asy
 
   const surface = await surfaceFor(state);
   assert.equal(surface.kind, "many");
+});
+
+test("the three change reading states carry their change replies", async () => {
+  const reading = stateNamed("Reading a change");
+  const pending = await outcome(getFactoryChange("roof-survey", standIn(reading.replies)));
+  assert.equal(pending, "pending");
+
+  const opened = stateNamed("A change, opened");
+  const result = await getFactoryChange("roof-survey", standIn(opened.replies));
+  assert.equal(result.kind, "ok");
+  if (result.kind === "ok") {
+    assert.equal(result.task, "roof-survey");
+    assert.equal(result.tooLarge, false);
+    assert.equal(result.diff.files.length, 1);
+    assert.equal(result.diff.files[0]?.path, "docs/site/src/content/docs/use/factory.md");
+    assert.equal(result.diff.added, 4);
+    assert.equal(result.diff.removed, 1);
+  }
+
+  const unset = stateNamed("Reviewing not set up");
+  assert.deepEqual(
+    await getFactoryChange("roof-survey", standIn(unset.replies)),
+    { kind: "not-set-up" },
+  );
 });
 
 test("the Idle state says nothing is waiting", async () => {
@@ -503,6 +532,9 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     "Many tasks",
     "Stale news",
     "Changes waiting",
+    "Reading a change",
+    "A change, opened",
+    "Reviewing not set up",
     "Needs you",
     "Run dry",
     "Two failures with reasons",
@@ -706,6 +738,24 @@ test("every reply holds only fields its reader knows and every field it needs", 
         assert.equal(reply.status, 201, label);
         exactKeys(body, ["task"], label);
         exactKeys(body.task, INBOX_TASK_FIELDS, label);
+        continue;
+      }
+      if (key.startsWith("GET /api/factory/changes/")) {
+        assert.equal(reply.status, 200, label);
+        exactKeys(body, ["task", "tooLarge", "diff"], label);
+        assert.equal(typeof body.task, "string", label);
+        assert.equal(typeof body.tooLarge, "boolean", label);
+        const diff = body.diff as Record<string, unknown>;
+        exactKeys(diff, ["files", "added", "removed", "cut"], label);
+        assert.ok(Array.isArray(diff.files), label);
+        assert.equal(typeof diff.added, "number", label);
+        assert.equal(typeof diff.removed, "number", label);
+        assert.equal(typeof diff.cut, "boolean", label);
+        for (const value of diff.files as Record<string, unknown>[]) {
+          exactKeys(value, ["path", "oldPath", "change", "added", "removed", "binary", "hunks", "cut"], label);
+          assert.equal(typeof value.path, "string", label);
+          assert.ok(Array.isArray(value.hunks), label);
+        }
         continue;
       }
       assert.equal(key, "GET /api/factory", label);

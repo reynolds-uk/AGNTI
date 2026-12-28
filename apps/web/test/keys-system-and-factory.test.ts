@@ -11,6 +11,8 @@ const FILES = [
   "system-parts.tsx",
   "factory.tsx",
   "factory-task.tsx",
+  "factory-waiting.tsx",
+  "change-open.tsx",
 ];
 
 function source(name: string): string {

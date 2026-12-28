@@ -17,6 +17,7 @@ import type {
 import type { FactoryTaskBody } from "./factory-task-model.ts";
 import { parseIdleSince, parseNeedsYou } from "./factory-needs-model.ts";
 import { parseWaiting } from "./factory-waiting-model.ts";
+import type { DiffFile, DiffHunk, DiffLine, ParsedDiff } from "./change-review-model.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export type { FactoryLoop, FactoryReply, FactoryStatus, FactoryTask, FactoryTaskState } from "./factory-model.ts";
@@ -33,6 +34,14 @@ const MAX_RECENT = 30;
 const MAX_REASON = 160;
 const MAX_HELD = 200;
 const MAX_WHEN = 40;
+const MAX_CHANGE_FILES = 200;
+const MAX_CHANGE_LINES = 2000;
+const MAX_CHANGE_HUNKS = 2000;
+const MAX_CHANGE_PATH = 300;
+const MAX_CHANGE_TEXT = 400;
+const MAX_CHANGE_HEADER = 1000;
+const CHANGE_KINDS = new Set(["context", "added", "removed"]);
+const CHANGE_TYPES = new Set(["changed", "new", "deleted", "renamed"]);
 const MAX_SECONDS = 30 * 24 * 60 * 60;
 const LOOPS = new Set<FactoryLoop>(["running", "paused", "stopped"]);
 const STATES = new Set<FactoryTaskState>(["waiting", "running", "passed", "failed", "held"]);
@@ -350,4 +359,125 @@ export async function releaseFactoryTask(
   fetchFn: FetchLike = fetch,
 ): Promise<FactoryInboxTask> {
   return await postTask(`/api/factory/tasks/${encodeURIComponent(wellFormed(name))}/release`, {}, fetchFn);
+}
+
+function isNullableString(value: unknown, max: number): value is string | null {
+  return value === null || (typeof value === "string" && value.length <= max);
+}
+
+function isLineNumber(value: unknown): value is number | null {
+  return value === null || (typeof value === "number" && Number.isSafeInteger(value) && value >= 0);
+}
+
+function checkDiffLine(value: unknown): DiffLine | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.kind !== "string" || !CHANGE_KINDS.has(value.kind)) return null;
+  if (typeof value.text !== "string" || value.text.length > MAX_CHANGE_TEXT) return null;
+  if (!isLineNumber(value.oldLine) || !isLineNumber(value.newLine)) return null;
+  return {
+    kind: value.kind as DiffLine["kind"],
+    text: value.text,
+    oldLine: value.oldLine,
+    newLine: value.newLine,
+  };
+}
+
+function checkDiffHunk(value: unknown): DiffHunk | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.header !== "string" || value.header.length > MAX_CHANGE_HEADER) return null;
+  if (!Array.isArray(value.lines) || value.lines.length > MAX_CHANGE_LINES) return null;
+  const lines: DiffLine[] = [];
+  for (const item of value.lines) {
+    const line = checkDiffLine(item);
+    if (line === null) return null;
+    lines.push(line);
+  }
+  return { header: value.header, lines };
+}
+
+function checkDiffFile(value: unknown): DiffFile | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.path !== "string" || value.path.length > MAX_CHANGE_PATH) return null;
+  if (!isNullableString(value.oldPath, MAX_CHANGE_PATH)) return null;
+  if (typeof value.change !== "string" || !CHANGE_TYPES.has(value.change)) return null;
+  if (!isCount(value.added) || !isCount(value.removed)) return null;
+  if (typeof value.binary !== "boolean" || typeof value.cut !== "boolean") return null;
+  if (!Array.isArray(value.hunks) || value.hunks.length > MAX_CHANGE_HUNKS) return null;
+  const hunks: DiffHunk[] = [];
+  for (const item of value.hunks) {
+    const hunk = checkDiffHunk(item);
+    if (hunk === null) return null;
+    hunks.push(hunk);
+  }
+  return {
+    path: value.path,
+    oldPath: value.oldPath,
+    change: value.change as DiffFile["change"],
+    added: value.added,
+    removed: value.removed,
+    binary: value.binary,
+    hunks,
+    cut: value.cut,
+  };
+}
+
+function checkDiff(value: unknown): ParsedDiff | null {
+  if (!isRecord(value)) return null;
+  if (!isCount(value.added) || !isCount(value.removed) || typeof value.cut !== "boolean") return null;
+  if (!Array.isArray(value.files) || value.files.length > MAX_CHANGE_FILES) return null;
+  const files: DiffFile[] = [];
+  for (const item of value.files) {
+    const file = checkDiffFile(item);
+    if (file === null) return null;
+    files.push(file);
+  }
+  return { files, added: value.added, removed: value.removed, cut: value.cut };
+}
+
+export type FactoryChangeReply =
+  | { kind: "ok"; task: string; tooLarge: boolean; diff: ParsedDiff }
+  | { kind: "not-set-up" }
+  | { kind: "not-found" }
+  | { kind: "offline" }
+  | { kind: "failed"; reason: string };
+
+function checkFactoryChange(value: unknown): { task: string; tooLarge: boolean; diff: ParsedDiff } | null {
+  if (!isRecord(value)) return null;
+  if (!isText(value.task, MAX_ID)) return null;
+  if (typeof value.tooLarge !== "boolean") return null;
+  const diff = checkDiff(value.diff);
+  if (diff === null) return null;
+  return { task: value.task, tooLarge: value.tooLarge, diff };
+}
+
+/** Reads one waiting change for the review screen, with its files and lines, or a plain state. */
+export async function getFactoryChange(
+  task: string,
+  fetchFn: FetchLike = fetch,
+): Promise<FactoryChangeReply> {
+  const path = `/api/factory/changes/${encodeURIComponent(task)}`;
+  let res: Response;
+  try {
+    res = await fetchFn(path, { method: "GET", credentials: "same-origin" });
+  } catch {
+    return { kind: "offline" };
+  }
+  if (res.status === 404) return { kind: "not-found" };
+  if (res.status === 409) return { kind: "not-set-up" };
+  if (res.status === 401) {
+    signedOut();
+    throw new Error(await serverError(res));
+  }
+  if (!res.ok) {
+    return { kind: "failed", reason: await serverError(res) };
+  }
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    return { kind: "failed", reason: UNREADABLE };
+  }
+  const change = checkFactoryChange(data);
+  if (change === null) return { kind: "failed", reason: UNREADABLE };
+  return { kind: "ok", task: change.task, tooLarge: change.tooLarge, diff: change.diff };
 }

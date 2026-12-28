@@ -1,5 +1,5 @@
 // The factory sheet in every state, drawn from the real component with made-up data.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { BeingBuiltSheet } from "../factory.tsx";
 import { NewTaskSheet } from "../factory-task.tsx";
@@ -55,6 +55,44 @@ function SyncOnline({ online }: { online: boolean }) {
   return null;
 }
 
+function changeTaskOf(state: FactoryState): string | null {
+  for (const key of Object.keys(state.replies)) {
+    const match = /^GET \/api\/factory\/changes\/(.+)$/.exec(key);
+    if (match) return decodeURIComponent(match[1] ?? "");
+  }
+  return null;
+}
+
+/** Opens a waiting change's review sheet once after the factory sheet mounts. */
+function AutoOpenChange({ task, children }: { task: string | null; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (task === null) return;
+    const container = ref.current;
+    if (!container) return;
+    let frame = 0;
+    let tries = 0;
+    let clicked = false;
+    const tick = () => {
+      if (clicked) return;
+      tries += 1;
+      const row = Array.from(container.querySelectorAll("button"))
+        .find((button) => (button.textContent ?? "").includes(task));
+      if (row) {
+        clicked = true;
+        row.click();
+        return;
+      }
+      if (tries < 300) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [task]);
+
+  return <div ref={ref}>{children}</div>;
+}
+
 export const entries = states.map((state) => ({
   ...state,
   render: (): ReactNode => {
@@ -75,14 +113,16 @@ export const entries = states.map((state) => ({
     const props = propsFor(state);
     return (
       <>
-        <BeingBuiltSheet
-          open
-          reply={props.reply}
-          loading={props.loading}
-          error={props.error}
-          onClose={() => {}}
-          onRetry={() => {}}
-        />
+        <AutoOpenChange task={changeTaskOf(state)}>
+          <BeingBuiltSheet
+            open
+            reply={props.reply}
+            loading={props.loading}
+            error={props.error}
+            onClose={() => {}}
+            onRetry={() => {}}
+          />
+        </AutoOpenChange>
         <SyncOnline online={props.online} />
       </>
     );

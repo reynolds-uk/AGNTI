@@ -215,16 +215,20 @@ test("waiting from a reply is null when the reply is off, a problem, or has no v
   assert.equal(view.rows[0].closed, true);
 });
 
-test("the waiting component draws the group, disclosure, reader words and twenty-row limit", async () => {
+test("the waiting component draws the group, real opening rows, reader words and twenty-row limit", async () => {
   const { readFileSync } = await import("node:fs");
   const waitingSource = readFileSync(new URL("../src/factory-waiting.tsx", import.meta.url), "utf8");
   const factorySource = readFileSync(new URL("../src/factory.tsx", import.meta.url), "utf8");
   assert.match(waitingSource, /SectionHeader title="Waiting to be applied"/);
   assert.match(waitingSource, /<ListGroup label="Waiting to be applied">/);
-  assert.match(waitingSource, /<details>/);
-  assert.match(waitingSource, /<summary\b/);
+  assert.match(waitingSource, /<button\b/);
+  assert.match(waitingSource, /min-h-tap/);
+  assert.match(waitingSource, /onClick=\{\(\) => onOpen\?\.\(row\.task\)\}/);
+  assert.match(waitingSource, /<ChevronRight\b/);
   assert.match(waitingSource, /Needs a reader/);
   assert.match(waitingSource, /WAITING_ROW_LIMIT/);
   assert.match(waitingSource, /Show all/);
-  assert.match(factorySource, /<StatusSummary view=\{view\} \/>[\s\S]*?<FactoryWaiting reply=\{reply\} \/>/);
+  assert.doesNotMatch(waitingSource, /<details>/);
+  assert.match(factorySource, /<StatusSummary view=\{view\} \/>[\s\S]*?<FactoryWaiting reply=\{reply\}[\s\S]*?onOpen=\{onOpenChange\}/);
+  assert.match(factorySource, /<ChangeOpenSheet\b/);
 });
