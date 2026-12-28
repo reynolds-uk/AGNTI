@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { states, queries, projects, recentSearches } from "../src/gallery/search-data.ts";
+import { readFileSync } from "node:fs";
+import {
+  filterTargets,
+  keptSearch,
+  projects,
+  queries,
+  recentSearches,
+  states,
+} from "../src/gallery/search-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { api } from "../src/api.ts";
 import type { Hit } from "../src/api.ts";
@@ -33,17 +41,18 @@ type Reply = Replies[string];
 
 const SEARCH_KEY = "GET /api/search";
 const PROJECTS_KEY = "GET /api/projects";
-const NOW = new Date();
-const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = new Date("2026-12-26T12:00:00.000Z");
 
 const STATE_NAMES = [
   "Before typing",
   "Recent searches",
+  "Last search kept",
   "Searching",
   "Nothing found",
   "One result",
   "Twenty results",
   "Narrowed to decisions",
+  "Narrowed to a project",
   "Long titles",
   "Query past the limit",
   "Error",
@@ -53,15 +62,33 @@ const STATE_NAMES = [
 const EXPECTED_KINDS: Record<string, SearchSurfaceState["kind"]> = {
   "Before typing": "idle",
   "Recent searches": "idle",
+  "Last search kept": "many",
   Searching: "loading",
   "Nothing found": "empty",
   "One result": "one",
   "Twenty results": "many",
   "Narrowed to decisions": "many",
+  "Narrowed to a project": "many",
   "Long titles": "many",
   "Query past the limit": "error",
   Error: "error",
   Offline: "offline",
+};
+
+const EXPECTED_REPLIES: Record<string, string[]> = {
+  "Before typing": [],
+  "Recent searches": [],
+  "Last search kept": [PROJECTS_KEY],
+  Searching: [SEARCH_KEY],
+  "Nothing found": [SEARCH_KEY],
+  "One result": [SEARCH_KEY],
+  "Twenty results": [SEARCH_KEY, PROJECTS_KEY],
+  "Narrowed to decisions": [SEARCH_KEY, PROJECTS_KEY],
+  "Narrowed to a project": [SEARCH_KEY, PROJECTS_KEY],
+  "Long titles": [SEARCH_KEY, PROJECTS_KEY],
+  "Query past the limit": [SEARCH_KEY],
+  Error: [SEARCH_KEY],
+  Offline: [SEARCH_KEY],
 };
 
 const KINDS = ["fact", "decision", "commitment", "note"];
@@ -85,6 +112,17 @@ function stateNamed(name: string): GalleryState {
   const found = states.find((item) => item.state === name);
   if (!found) throw new Error(`missing search gallery state: ${name}`);
   return found;
+}
+
+function selectionFor(name: string) {
+  const target = filterTargets[name];
+  if (!target) throw new Error(`missing filter target: ${name}`);
+  const ids = target.selection.projects.map((projectName) => {
+    const project = projects.find((item) => item.name === projectName);
+    if (!project) throw new Error(`missing search gallery project: ${projectName}`);
+    return project.id;
+  });
+  return { kinds: [...target.selection.kinds], projects: ids };
 }
 
 function standIn(replies: Replies): typeof fetch {
@@ -143,10 +181,19 @@ async function searchWaiting(query: string, replies: Replies): Promise<string> {
 }
 
 async function surfaceFor(state: GalleryState): Promise<SearchSurfaceState> {
-  const reply = state.replies[SEARCH_KEY];
-  if (!reply) throw new Error(`missing search reply: ${state.state}`);
   const query = queries[state.state];
   if (query === undefined) throw new Error(`missing search query: ${state.state}`);
+
+  if (state.state === "Last search kept") {
+    const search = initialSearchState({ query: keptSearch.query, hits: keptSearch.hits });
+    return searchSurface({ online: true, state: search, now: NOW });
+  }
+
+  const reply = state.replies[SEARCH_KEY];
+  if (query === "" && reply === undefined) {
+    return searchSurface({ online: true, state: initialSearchState(), now: NOW });
+  }
+  if (!reply) throw new Error(`missing search reply: ${state.state}`);
 
   if ("wait" in reply) {
     let search = searchReducer(initialSearchState(), { type: "query", value: query });
@@ -169,19 +216,20 @@ async function surfaceFor(state: GalleryState): Promise<SearchSurfaceState> {
   if (read.error !== null) {
     search = searchReducer(search, { type: "failed", error: read.error });
   } else {
-    search = searchReducer(search, { type: "found", hits: read.hits ?? [] });
+    const target = filterTargets[state.state];
+    const hits = target ? applySearchFilters(read.hits ?? [], selectionFor(state.state)) : read.hits ?? [];
+    search = searchReducer(search, { type: "found", hits });
   }
   return searchSurface({ online: true, state: search, now: NOW });
 }
 
-test("the search gallery lists the eleven named states with plain notes and reply keys", () => {
+test("the search gallery lists the thirteen named states with plain notes and reply keys", () => {
   assert.equal(states.every((state) => state.surface === "Search"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
     assert.equal(typeof state.note, "string", state.state);
     assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
-    assert.ok(Object.hasOwn(state.replies, SEARCH_KEY), state.state);
     for (const key of Object.keys(state.replies)) {
       assert.ok(key === SEARCH_KEY || key === PROJECTS_KEY, `${state.state}: ${key}`);
     }
@@ -189,14 +237,26 @@ test("the search gallery lists the eleven named states with plain notes and repl
   }
 });
 
-test("before typing reads the empty reply and the model stays idle with a blank query", async () => {
+test("before typing has no reply to ask for and the model stays idle with a blank query", async () => {
   const state = stateNamed("Before typing");
   assert.equal(queries[state.state], "");
-  const read = await readSearch("", state.replies);
-  assert.equal(read.error, null);
-  assert.deepEqual(read.hits, []);
+  assert.deepEqual(Object.keys(state.replies), []);
   const surface = await surfaceFor(state);
   assert.equal(surface.kind, "idle");
+});
+
+test("last search kept restores the saved words and results without asking search again", async () => {
+  const state = stateNamed("Last search kept");
+  assert.equal(queries[state.state], keptSearch.query);
+  assert.deepEqual(Object.keys(state.replies), [PROJECTS_KEY]);
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.equal(surface.count, "2 notes");
+  assert.deepEqual(
+    surface.results.map((result) => result.text),
+    keptSearch.hits.map((hit) => hit.item.text),
+  );
 });
 
 test("searching leaves the fetch and the api reader waiting and the model loading", async () => {
@@ -260,9 +320,9 @@ test("twenty results read every kind with dates and projects and reach the many 
     [...KINDS].sort(),
   );
 
-  const projects = new Set(hits.map((hit) => hit.item.source.title.split("/")[0]?.trim()));
-  assert.ok(projects.size >= 6, `expected varied projects, got ${projects.size}`);
-  assert.equal(projects.has(""), false);
+  const projectNames = new Set(hits.map((hit) => hit.item.source.title.split("/")[0]?.trim()));
+  assert.ok(projectNames.size >= 6, `expected varied projects, got ${projectNames.size}`);
+  assert.equal(projectNames.has(""), false);
 
   const dates = new Set(hits.map((hit) => hit.item.importedAt));
   assert.ok(dates.size >= 10, `expected varied dates, got ${dates.size}`);
@@ -473,9 +533,39 @@ test("the narrowed state has a chip count for each kind and shows only decisions
   assert.equal(inProject.length, projectList[0].count);
 });
 
+test("the narrowed to a project state filters to its project and keeps the other project chips", async () => {
+  const state = stateNamed("Narrowed to a project");
+  const read = await readSearch(queries[state.state] ?? "", state.replies);
+  assert.equal(read.error, null);
+  const hits = read.hits ?? [];
+  const selection = selectionFor(state.state);
+  assert.equal(selection.kinds.length, 0);
+  assert.equal(selection.projects.length, 1);
+  const projectId = selection.projects[0];
+  const project = projects.find((item) => item.id === projectId);
+  assert.ok(project);
+  assert.equal(filterTargets[state.state]?.chip, project.name);
+
+  const narrowed = applySearchFilters(hits, selection);
+  assert.ok(narrowed.length > 0);
+  assert.ok(narrowed.length < hits.length);
+  assert.ok(narrowed.every((hit) => hit.item.projectId === projectId));
+  const chips = projectChips(hits, projects, selection);
+  assert.ok(chips.length > 1);
+  assert.equal(chips.find((chip) => chip.id === projectId)?.count, narrowed.length);
+  assert.equal(chips.find((chip) => chip.id === projectId)?.selected, true);
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.equal(surface.results.length, narrowed.length);
+  assert.equal(surface.count, `${narrowed.length} notes`);
+});
+
 test("the recent searches state has five made-up searches and a blank query", () => {
   const state = stateNamed("Recent searches");
   assert.equal(queries[state.state], "");
+  assert.deepEqual(Object.keys(state.replies), []);
   assert.equal(recentSearches.length, 5);
   assert.equal(new Set(recentSearches).size, 5);
   for (const query of recentSearches) {
@@ -484,18 +574,81 @@ test("the recent searches state has five made-up searches and a blank query", ()
   }
 });
 
-test("every made-up date is relative to today and the words are plain British English", () => {
-  const today = Date.now();
+// Signed out, something waiting for a yes and a very large number cannot happen here: signing out leaves for the Sign in surface, Search has no approvals, and its count is just the notes found.
+test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", () => {
+  const names = states.map((state) => state.state);
+  assert.equal(new Set(names).size, names.length);
+
+  const leads = states.filter((state) => state.lead === true);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]?.state, "Twenty results");
+
+  const kinds = new Set(Object.values(EXPECTED_KINDS));
+  for (const kind of ["loading", "empty", "one", "many", "error", "offline", "idle"]) {
+    assert.ok(kinds.has(kind as SearchSurfaceState["kind"]), kind);
+  }
+  for (const special of [
+    "Before typing",
+    "Recent searches",
+    "Last search kept",
+    "Narrowed to decisions",
+    "Narrowed to a project",
+    "Long titles",
+    "Query past the limit",
+  ]) {
+    assert.ok(names.includes(special), special);
+  }
+
+  const twenty = stateNamed("Twenty results").replies[SEARCH_KEY];
+  if (!twenty || "wait" in twenty || "fail" in twenty) throw new Error("expected twenty hits");
+  const manyHits = (twenty.body as { hits: unknown[] }).hits;
+  assert.ok(manyHits.length >= 15, "many results must be enough to scroll on a phone");
+
+  const searchSource = readFileSync(
+    new URL("../src/screens/Search.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(searchSource, /<ErrorState[\s\S]*?onRetry=\{\(\) => void find\(\)\}/);
+
+  for (const state of states) {
+    assert.deepEqual(
+      Object.keys(state.replies).sort(),
+      [...EXPECTED_REPLIES[state.state]].sort(),
+      state.state,
+    );
+  }
+
+  const pictures = states.map((state) => JSON.stringify({
+    query: queries[state.state],
+    replies: Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+    recent: state.state === "Recent searches" ? recentSearches : [],
+    kept: state.state === "Last search kept" ? keptSearch : null,
+    filter: filterTargets[state.state] ?? null,
+  }));
+  assert.equal(new Set(pictures).size, states.length);
+});
+
+test("every made-up date is an ISO string near the 20th of December 2026 and the words are plain British English", () => {
+  const from = Date.parse("2026-12-14T00:00:00.000Z");
+  const to = Date.parse("2026-12-27T00:00:00.000Z");
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+  function checkHit(hit: Hit, label: string): void {
+    assert.match(hit.item.importedAt, iso, label);
+    const time = Date.parse(hit.item.importedAt);
+    assert.equal(Number.isFinite(time), true, label);
+    assert.ok(time >= from && time <= to, label);
+    assert.doesNotMatch(hit.item.text, /!/, label);
+    assert.doesNotMatch(hit.item.source.title, /!/, label);
+  }
+
+  for (const hit of keptSearch.hits) checkHit(hit, "Last search kept");
   for (const state of states) {
     const reply = state.replies[SEARCH_KEY];
     if (!reply || "wait" in reply || "fail" in reply || reply.status >= 400) continue;
     const hits = (reply.body as { hits: Hit[] }).hits;
-    for (const hit of hits) {
-      const time = Date.parse(hit.item.importedAt);
-      assert.equal(Number.isFinite(time), true, state.state);
-      assert.ok(Math.abs(today - time) < 60 * DAY_MS, `${state.state}: ${hit.item.text}`);
-      assert.doesNotMatch(hit.item.text, /!/, state.state);
-      assert.doesNotMatch(hit.item.source.title, /!/, state.state);
-    }
+    for (const hit of hits) checkHit(hit, state.state);
   }
 });

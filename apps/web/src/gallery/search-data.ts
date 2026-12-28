@@ -1,4 +1,4 @@
-// Search in every state, with made-up replies relative to today.
+// Search in every state, with made-up replies and dates near the 20th of December 2026.
 
 interface GalleryReply {
   status: number;
@@ -48,18 +48,6 @@ function projectIdFor(project: string): number {
   const id = projectIds.size + 1;
   projectIds.set(project, id);
   return id;
-}
-
-const LOADED_AT = new Date();
-const NOW_MS = LOADED_AT.getTime();
-const HOUR_MS = 60 * 60_000;
-
-function hoursAgo(hours: number): string {
-  return new Date(NOW_MS - hours * HOUR_MS).toISOString();
-}
-
-function daysAgo(days: number): string {
-  return hoursAgo(days * 24);
 }
 
 function spoken(
@@ -148,7 +136,7 @@ const ONE_RESULT: Hit = spoken(
   "decision",
   "Accept the roof quote from the joinery firm for the full repair.",
   "Roof repair",
-  daysAgo(2),
+  "2026-12-24T10:00:00.000Z",
   "exact",
 );
 
@@ -158,7 +146,7 @@ const LONG_TITLES: Hit[] = [
     "decision",
     "Accept the lower quote for the long-life oak floor throughout the hallway, the stairs, the landing and the kitchen.",
     "Hall, stairs, landing, kitchen and downstairs cloakroom refit for the whole house",
-    daysAgo(1),
+    "2026-12-25T10:00:00.000Z",
     "exact",
   ),
   filed(
@@ -167,39 +155,63 @@ const LONG_TITLES: Hit[] = [
     "Send the revised quote for the roof repair to the joinery firm before Friday so they can order the scaffold for the full week.",
     "Roof repair",
     "roof-repair-quotes-and-measurements-for-the-full-house.md",
-    daysAgo(2),
+    "2026-12-24T10:00:00.000Z",
   ),
   checked(
     91,
     "note",
     "The bathroom quote for the upstairs tiles needs two more boxes because the wall is wider than the plan showed.",
     "Bathroom refit and upstairs family bathroom notes for the whole house",
-    daysAgo(3),
+    "2026-12-23T10:00:00.000Z",
   ),
 ];
 
 const TWENTY_RESULTS: Hit[] = [
-  spoken(220, "commitment", "Send the kitchen quote to the customer by Friday.", "Kitchen refit", hoursAgo(2), "exact"),
-  filed(219, "decision", "Accept the lower quote for the bathroom tiles.", "Bathroom refit", "tiles.md", hoursAgo(5)),
-  spoken(218, "fact", "The roof quote includes the scaffold hire for two days.", "Roof repair", hoursAgo(9)),
-  filed(217, "note", "The garden room quote came in higher than last month.", "Garden room", "quotes.md", hoursAgo(26)),
-  checked(216, "commitment", "Ask the joiner for a written quote for the hallway.", "Hall and stairs", hoursAgo(30)),
-  spoken(215, "decision", "Use the second driveway quote with the drain cover included.", "Driveway quotes", hoursAgo(33), "exact"),
-  filed(214, "fact", "The school trip quote covers the coach and the lunch.", "Half-term week", "plan.md", hoursAgo(49)),
-  checked(213, "note", "The boiler service quote is due back on Thursday.", "Family meal plan", hoursAgo(52)),
-  spoken(212, "commitment", "Compare two quotes for the summer cottage.", "Summer holiday", daysAgo(3)),
-  filed(211, "decision", "Take the garage quote that includes two new tyres.", "Car service", "tyres.md", daysAgo(4)),
-  spoken(210, "fact", "The workshop sign quote includes fitting on the wall.", "Workshop sign", daysAgo(5)),
-  checked(209, "note", "The loft clearance quote was left on the kitchen table.", "Loft clear-out", daysAgo(6)),
-  filed(208, "commitment", "Pay the deposit once the worktop quote is confirmed.", "Kitchen refit", "worktop.md", daysAgo(7)),
-  spoken(207, "decision", "Use the same firm for the bathroom and hallway quote.", "Bathroom refit", daysAgo(8)),
-  checked(206, "fact", "The garden room quote allows six weeks for the build.", "Garden room", daysAgo(10)),
-  filed(205, "note", "The roof quote does not include clearing the gutter.", "Roof repair", "gutter.md", daysAgo(13)),
-  spoken(204, "commitment", "Ring the office about the driveway quote on Monday.", "Driveway quotes", daysAgo(16)),
-  filed(203, "decision", "Keep the cheaper quote for the half-term coach.", "Half-term week", "coach.md", daysAgo(20)),
-  spoken(202, "fact", "The car service quote lists the brake fluid and filters.", "Car service", daysAgo(26)),
-  checked(201, "note", "The workshop sign quote needs a new picture.", "Workshop sign", daysAgo(33)),
+  spoken(220, "commitment", "Send the kitchen quote to the customer by Friday.", "Kitchen refit", "2026-12-26T10:00:00.000Z", "exact"),
+  filed(219, "decision", "Accept the lower quote for the bathroom tiles.", "Bathroom refit", "tiles.md", "2026-12-26T07:00:00.000Z"),
+  spoken(218, "fact", "The roof quote includes the scaffold hire for two days.", "Roof repair", "2026-12-26T03:00:00.000Z"),
+  filed(217, "note", "The garden room quote came in higher than last month.", "Garden room", "quotes.md", "2026-12-25T10:00:00.000Z"),
+  checked(216, "commitment", "Ask the joiner for a written quote for the hallway.", "Hall and stairs", "2026-12-25T06:00:00.000Z"),
+  spoken(215, "decision", "Use the second driveway quote with the drain cover included.", "Driveway quotes", "2026-12-25T03:00:00.000Z", "exact"),
+  filed(214, "fact", "The school trip quote covers the coach and the lunch.", "Half-term week", "plan.md", "2026-12-24T11:00:00.000Z"),
+  checked(213, "note", "The boiler service quote is due back on Thursday.", "Family meal plan", "2026-12-24T08:00:00.000Z"),
+  spoken(212, "commitment", "Compare two quotes for the summer cottage.", "Summer holiday", "2026-12-23T12:00:00.000Z"),
+  filed(211, "decision", "Take the garage quote that includes two new tyres.", "Car service", "tyres.md", "2026-12-22T12:00:00.000Z"),
+  spoken(210, "fact", "The workshop sign quote includes fitting on the wall.", "Workshop sign", "2026-12-21T12:00:00.000Z"),
+  checked(209, "note", "The loft clearance quote was left on the kitchen table.", "Loft clear-out", "2026-12-20T12:00:00.000Z"),
+  filed(208, "commitment", "Pay the deposit once the worktop quote is confirmed.", "Kitchen refit", "worktop.md", "2026-12-19T12:00:00.000Z"),
+  spoken(207, "decision", "Use the same firm for the bathroom and hallway quote.", "Bathroom refit", "2026-12-18T12:00:00.000Z"),
+  checked(206, "fact", "The garden room quote allows six weeks for the build.", "Garden room", "2026-12-16T12:00:00.000Z"),
+  filed(205, "note", "The roof quote does not include clearing the gutter.", "Roof repair", "gutter.md", "2026-12-15T12:00:00.000Z"),
+  spoken(204, "commitment", "Ring the office about the driveway quote on Monday.", "Driveway quotes", "2026-12-17T12:00:00.000Z"),
+  filed(203, "decision", "Keep the cheaper quote for the half-term coach.", "Half-term week", "coach.md", "2026-12-17T09:00:00.000Z"),
+  spoken(202, "fact", "The car service quote lists the brake fluid and filters.", "Car service", "2026-12-16T09:00:00.000Z"),
+  checked(201, "note", "The workshop sign quote needs a new picture.", "Workshop sign", "2026-12-15T09:00:00.000Z"),
 ];
+
+const KEPT_HITS: Hit[] = [
+  spoken(
+    230,
+    "decision",
+    "Take the second garden room quote with the roof lantern included.",
+    "Garden room",
+    "2026-12-22T09:00:00.000Z",
+    "exact",
+  ),
+  checked(
+    229,
+    "note",
+    "The kitchen worktop waits for the same fitter as the garden room quote.",
+    "Kitchen refit",
+    "2026-12-20T15:00:00.000Z",
+  ),
+];
+
+/** The last search kept on this device, shown again when the sheet reopens. */
+export const keptSearch = {
+  query: "garden room quote",
+  hits: KEPT_HITS,
+};
 
 const PAST_LIMIT_QUERY = Array.from({ length: 18 }, () => "kitchen quote").join(" ");
 
@@ -227,15 +239,32 @@ function projectsReply(): Reply {
 export const queries: Record<string, string> = {
   "Before typing": "",
   "Recent searches": "",
+  "Last search kept": keptSearch.query,
   Searching: "kitchen quote",
   "Nothing found": "underfloor heating quote",
   "One result": "roof quote",
   "Twenty results": "quote",
   "Narrowed to decisions": "quote",
+  "Narrowed to a project": "quote",
   "Long titles": "quote",
   "Query past the limit": PAST_LIMIT_QUERY,
   Error: "boiler service",
   Offline: "boiler service",
+};
+
+/** The chip pressed in each narrowed state and the filter it applies. */
+export const filterTargets: Record<
+  string,
+  { chip: string; selection: { kinds: Kind[]; projects: string[] } }
+> = {
+  "Narrowed to decisions": {
+    chip: "Decisions",
+    selection: { kinds: ["decision"], projects: [] },
+  },
+  "Narrowed to a project": {
+    chip: "Kitchen refit",
+    selection: { kinds: [], projects: ["Kitchen refit"] },
+  },
 };
 
 export const states: GalleryState[] = [
@@ -243,16 +272,20 @@ export const states: GalleryState[] = [
     surface: "Search",
     state: "Before typing",
     note: "The search sheet before anything is typed, with Find disabled.",
-    replies: {
-      "GET /api/search": hitsReply([]),
-    },
+    replies: {},
   },
   {
     surface: "Search",
     state: "Recent searches",
     note: "The last five searches on this device, with Clear to forget them.",
+    replies: {},
+  },
+  {
+    surface: "Search",
+    state: "Last search kept",
+    note: "The search sheet reopened with the last search still showing and no new search run.",
     replies: {
-      "GET /api/search": hitsReply([]),
+      "GET /api/projects": projectsReply(),
     },
   },
   {
@@ -293,6 +326,15 @@ export const states: GalleryState[] = [
     surface: "Search",
     state: "Narrowed to decisions",
     note: "Results narrowed to decisions, with the count on each chip for the words typed.",
+    replies: {
+      "GET /api/search": hitsReply(TWENTY_RESULTS),
+      "GET /api/projects": projectsReply(),
+    },
+  },
+  {
+    surface: "Search",
+    state: "Narrowed to a project",
+    note: "Results narrowed to Kitchen refit, with the other projects still on their chips.",
     replies: {
       "GET /api/search": hitsReply(TWENTY_RESULTS),
       "GET /api/projects": projectsReply(),

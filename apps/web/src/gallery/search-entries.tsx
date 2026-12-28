@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { SearchPanel } from "../screens/Search.tsx";
 import { searchStore } from "../search-model.ts";
 import { recentSearchStore } from "../search-filters-model.ts";
-import { queries, recentSearches, states } from "./search-data.ts";
+import { filterTargets, keptSearch, queries, recentSearches, states } from "./search-data.ts";
 
 type SearchState = (typeof states)[number];
 
@@ -14,14 +14,15 @@ const SHOULD_SUBMIT = new Set([
   "One result",
   "Twenty results",
   "Narrowed to decisions",
+  "Narrowed to a project",
   "Long titles",
   "Query past the limit",
   "Error",
 ]);
 
-const TARGET_FILTER: Record<string, string> = {
-  "Narrowed to decisions": "Decisions",
-};
+const TARGET_FILTER: Record<string, string> = Object.fromEntries(
+  Object.entries(filterTargets).map(([name, target]) => [name, target.chip]),
+);
 
 function isOnline(state: SearchState): boolean {
   return !Object.values(state.replies).some((reply) => "fail" in reply);
@@ -33,7 +34,7 @@ function setNativeValue(element: HTMLInputElement, value: string): void {
   element.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-/** Clears any saved search, opens the real sheet and drives it into the state's query. */
+/** Sets or clears the saved search, opens the real sheet and drives it into the state's query. */
 function PreparedSearch({ state }: { state: SearchState }) {
   const ref = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -42,7 +43,11 @@ function PreparedSearch({ state }: { state: SearchState }) {
   const submit = SHOULD_SUBMIT.has(state.state);
 
   useLayoutEffect(() => {
-    searchStore.clear();
+    if (state.state === "Last search kept") {
+      searchStore.save(keptSearch.query, keptSearch.hits);
+    } else {
+      searchStore.clear();
+    }
     recentSearchStore.clear();
     if (state.state === "Recent searches") {
       for (const query of [...recentSearches].reverse()) recentSearchStore.add(query);
