@@ -159,7 +159,9 @@ export function parseCaptureDue(value: unknown): ParsedCaptureDue | null {
   if (!Number.isSafeInteger(year) || year < 1 || month < 1 || month > 12 || day < 1 || day > 31) {
     return null;
   }
-  const date = new Date(year, month - 1, day);
+  // Set the whole day at once: the Date constructor reads the years 1 to 99 as 1900 to 1999.
+  const date = new Date(2000, 0, 1);
+  date.setFullYear(year, month - 1, day);
   if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
     return null;
   }
@@ -508,8 +510,9 @@ export function captureProjects(
       seen.add(id);
     }
   }
-  if (draft.projectId !== null && draft.projectName !== "" && !seen.has(draft.projectId)) {
-    out.unshift({ id: draft.projectId, name: draft.projectName });
+  const { projectId, projectName } = normalizeCaptureDraft(draft);
+  if (projectId !== null && projectName !== "" && !seen.has(projectId)) {
+    out.unshift({ id: projectId, name: projectName });
   }
   return out;
 }

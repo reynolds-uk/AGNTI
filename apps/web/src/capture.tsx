@@ -6,7 +6,7 @@
 // Design: after saving, one quiet line says Saved to <project> with Undo for ten seconds.
 // Design: a draft stays on the device and comes back after closing the sheet by mistake.
 // Design: a project's page opens the sheet with its project chosen; a draft being written keeps its own project.
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { CloudOff } from "lucide-react";
 import { api } from "./api.ts";
@@ -197,9 +197,14 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
     saveCaptureDraft(draft);
   }, [draft, initialDraft]);
 
+  // Off each time the sheet opens, and only then: a new project given to an open sheet never turns it off.
   useEffect(() => {
     if (!open) return;
     setConfidential(false);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     if (initialDraft === undefined) {
       setDraft(firstDraft(undefined, project));
       setFailure(null);
@@ -290,7 +295,9 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
     }
   };
 
-  useEffect(() => {
+  // The shortcut runs the very save the button runs. `save` is new on every render and is named below, so the
+  // listener is replaced with it, before the screen is painted, and never holds an older copy of any choice.
+  useLayoutEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
@@ -301,7 +308,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, online, waiting, draft]);
+  }, [open, online, waiting, draft, confidential, save]);
 
   const key = (event: ReactKeyboardEvent<HTMLFormElement>) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {

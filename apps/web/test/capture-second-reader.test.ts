@@ -104,10 +104,8 @@ test("a due day is a real calendar day and trims only around the whole day", () 
   }
 });
 
-// Flagged: parseCaptureDue rejects valid dates in years 1 to 99 because the Date constructor maps those years to 1900 to 1999.
-test("a due day in the first century is a real calendar day", {
-  skip: "Flagged: parseCaptureDue rejects valid dates in years 1 to 99 because the Date constructor maps those years to 1900 to 1999",
-}, () => {
+// Fault: parseCaptureDue rejects valid dates in years 1 to 99 because the Date constructor maps those years to 1900 to 1999.
+test("a due day in the first century is a real calendar day", () => {
   const parsed = parseCaptureDue("0099-01-01");
   assert.ok(parsed);
   assert.equal(parsed?.key, "0099-01-01");
@@ -706,10 +704,8 @@ test("project choices skip bad entries, keep order and insert the stored project
   assert.deepEqual(captureProjects(null, draft({ projectId: null, projectName: ROOF.name })), []);
 });
 
-// Flagged: captureProjects trusts the draft without normalizing it, so it offers a project with an invalid id or a name of only spaces.
-test("project choices never offer an invalid or blank stored project", {
-  skip: "Flagged: captureProjects trusts the draft without normalizing it, so it offers a project with an invalid id or a name of only spaces",
-}, () => {
+// Fault: captureProjects trusts the draft without normalizing it, so it offers a project with an invalid id or a name of only spaces.
+test("project choices never offer an invalid or blank stored project", () => {
   assert.deepEqual(captureProjects([], draft({ projectId: -3, projectName: "Roof repair" })), []);
   assert.deepEqual(captureProjects([], draft({ projectId: KITCHEN.id, projectName: "   " })), []);
 });
@@ -919,12 +915,28 @@ test("the Add a note sheet turns a typed note into one guarded request", () => {
   assert.doesNotMatch(capture, /dangerouslySetInnerHTML|innerHTML/);
 });
 
-// Flagged: Add a note's window keydown listener keeps an old save closure because confidential is missing from its effect dependencies, so Cmd+Enter can save a confidential note as public.
-test("the keyboard shortcut saves with the confidential switch as it is now", {
-  skip: "Flagged: Add a note's window keydown listener keeps an old save closure because confidential is missing from its effect dependencies, so Cmd+Enter can save a confidential note as public",
-}, () => {
+// Fault: Add a note's window keydown listener keeps an old save closure because confidential is missing from its effect dependencies, so Cmd+Enter can save a confidential note as public.
+test("the keyboard shortcut saves with the confidential switch as it is now", () => {
   const capture = source("capture.tsx");
   const effect = /const onKey = \(event: KeyboardEvent\) => \{[\s\S]*?\n  \}, \[([^\]]*)\]\);/.exec(capture);
   assert.ok(effect, "the keyboard listener effect is present");
   assert.match(effect?.[1] ?? "", /\bconfidential\b/);
+});
+
+// Fault: the listener's own list of what a save reads was kept by hand, so a choice left out of it went stale.
+test("the keyboard shortcut and the button always run the same save", () => {
+  const capture = source("capture.tsx");
+  const effect = /useLayoutEffect\(\(\) => \{\s*if \(!open\) return;\s*const onKey = [\s\S]*?\n  \}, \[([^\]]*)\]\);/.exec(capture);
+  assert.ok(effect, "the listener is replaced before the screen is painted");
+  const names = (effect?.[1] ?? "").split(",").map((name) => name.trim());
+  assert.ok(names.includes("save"), "a new save always replaces the listener's old one");
+  assert.doesNotMatch(capture, /const save = use/);
+  assert.equal((capture.match(/checkCapture\(draft, undefined, confidential\)/g) ?? []).length, 1);
+});
+
+// Fault: pressing the Add a note key again over a project's open sheet changed its project, which turned Confidential off.
+test("only opening the sheet or saving a note turns Confidential off", () => {
+  const capture = source("capture.tsx");
+  assert.match(capture, /if \(!open\) return;\s*setConfidential\(false\);\s*\}, \[open\]\);/);
+  assert.equal((capture.match(/setConfidential\(false\)/g) ?? []).length, 2);
 });
