@@ -18,12 +18,18 @@ import {
 } from "./palette-model.ts";
 import type { PaletteAction, PaletteRow, PaletteState } from "./palette-model.ts";
 
-export function Palette({ open, onClose, onRun }: {
+function paletteStart(initialQuery?: string): PaletteState {
+  if (initialQuery === undefined) return initialPaletteState();
+  return changePaletteQuery(initialPaletteState(), initialQuery);
+}
+
+export function Palette({ open, onClose, onRun, initialQuery }: {
   open: boolean;
   onClose: () => void;
   onRun: (action: PaletteAction) => void;
+  initialQuery?: string;
 }) {
-  const [state, setState] = useState<PaletteState>(initialPaletteState);
+  const [state, setState] = useState<PaletteState>(() => paletteStart(initialQuery));
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -42,8 +48,8 @@ export function Palette({ open, onClose, onRun }: {
 
   useEffect(() => {
     if (!open) return;
-    setState(initialPaletteState());
-  }, [open]);
+    setState(paletteStart(initialQuery));
+  }, [open, initialQuery]);
 
   useEffect(() => {
     const dialog = dialogRef.current;

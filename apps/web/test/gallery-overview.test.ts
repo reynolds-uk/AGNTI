@@ -12,6 +12,7 @@ import * as guard from "../src/gallery/guard-data.ts";
 import * as itemReader from "../src/gallery/item-reader-data.ts";
 import * as jobDetail from "../src/gallery/job-detail-data.ts";
 import * as newJob from "../src/gallery/new-job-data.ts";
+import * as palette from "../src/gallery/palette-data.ts";
 import * as projectPage from "../src/gallery/project-page-data.ts";
 import * as projects from "../src/gallery/projects-data.ts";
 import * as search from "../src/gallery/search-data.ts";
@@ -50,6 +51,7 @@ const DATA_SETS: readonly (readonly DataState[])[] = [
   itemReader.states,
   jobDetail.states,
   newJob.states,
+  palette.states,
   projectPage.states,
   projects.states,
   search.states,
