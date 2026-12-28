@@ -1,11 +1,26 @@
 // The gallery: every surface in every state, with made-up data and no server.
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Button, ListGroup, ListRow, SectionHeader, Segmented, cx } from "../ui.tsx";
-import { Sheet } from "../overlays.tsx";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button, ListGroup, ListRow, SectionHeader, Segmented, cx, fieldBase, useDesk } from "../ui.tsx";
 import { applyChoice } from "../theme.ts";
+import { isTypingTarget } from "../keys.ts";
 import { installFakeFetch } from "./fake-fetch.ts";
 import type { Reply } from "./fake-fetch.ts";
+import {
+  PICKER_NEXT_LABEL,
+  PICKER_PREVIOUS_LABEL,
+  PICKER_STATE_LABEL,
+  PICKER_SURFACE_LABEL,
+  PICKER_WALK_LABEL,
+  pickerAnnouncement,
+  pickerItems,
+  pickerKeyStep,
+  pickerNeighbours,
+  pickerPlace,
+  pickerStep,
+  pickerTitle,
+} from "./picker-model.ts";
 
 interface IndexedEntry {
   surface: string;
@@ -44,6 +59,8 @@ function bySurface(entries: IndexedEntry[]): Surface[] {
 }
 
 const SURFACES = bySurface(readEntries());
+const ITEMS = pickerItems(SURFACES);
+const NO_PLACE = { surface: "", state: "" };
 
 const WIDTHS = [
   { value: "phone" as const, label: "Phone" },
@@ -55,33 +72,60 @@ const THEMES = [
   { value: "dark" as const, label: "Dark" },
 ];
 
+const PICKER_CLASS = cx(
+  fieldBase,
+  "h-tap min-w-0 active:bg-surface-selected",
+);
+
 export function Gallery() {
-  const [surfaceName, setSurfaceName] = useState(() => SURFACES[0]?.name ?? "");
-  const [stateName, setStateName] = useState(() => SURFACES[0]?.entries[0]?.state ?? "");
+  const [place, setPlace] = useState(() => pickerPlace(SURFACES, "", "") ?? NO_PLACE);
   const [width, setWidth] = useState<"phone" | "desk">("phone");
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
-  const [menuOpen, setMenuOpen] = useState(false);
+  const desk = useDesk();
 
-  const surface = SURFACES.find((item) => item.name === surfaceName) ?? SURFACES[0];
-  const entry = surface?.entries.find((item) => item.state === stateName) ?? surface?.entries[0];
+  const resolved = pickerPlace(SURFACES, place.surface, place.state) ?? NO_PLACE;
+  const surface = SURFACES.find((item) => item.name === resolved.surface);
+  const entry = surface?.entries.find((item) => item.state === resolved.state);
+  const walk = pickerNeighbours(ITEMS, resolved);
 
   useLayoutEffect(() => {
     if (!entry) return;
     return installFakeFetch(entry.replies);
   }, [entry]);
 
-  const chooseSurface = (name: string) => {
-    setSurfaceName(name);
-    const next = SURFACES.find((item) => item.name === name);
-    setStateName(next?.entries[0]?.state ?? "");
+  const choosePlace = (nextSurface: string, nextState: string) => {
+    setPlace(pickerPlace(SURFACES, nextSurface, nextState) ?? resolved);
   };
 
-  const chooseState = (nextSurface: string, nextState: string) => {
-    setSurfaceName(nextSurface);
-    setStateName(nextState);
-    setMenuOpen(false);
+  const chooseSurface = (name: string) => {
+    setPlace(pickerPlace(SURFACES, name, "") ?? resolved);
   };
+
+  const step = (direction: -1 | 1) => {
+    const next = pickerStep(ITEMS, resolved, direction);
+    if (next) setPlace(next);
+  };
+
+  useEffect(() => {
+    if (!desk) return;
+    const onKey = (event: KeyboardEvent) => {
+      const direction = pickerKeyStep({
+        key: event.key,
+        mod: event.metaKey || event.ctrlKey,
+        alt: event.altKey,
+        shift: event.shiftKey,
+        defaultPrevented: event.defaultPrevented,
+      }, { desk, typing: isTypingTarget(event.target) });
+      if (direction === 0) return;
+      const next = pickerStep(ITEMS, resolved, direction);
+      if (!next) return;
+      event.preventDefault();
+      setPlace(next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [desk, resolved.surface, resolved.state]);
 
   const pickTheme = (next: "light" | "dark") => {
     applyChoice(next);
@@ -91,7 +135,7 @@ export function Gallery() {
   const surfaceRows = (
     <ListGroup label="Surfaces">
       {SURFACES.map((item) => (
-        <ListRow key={item.name} title={item.name} selected={item.name === surface?.name}
+        <ListRow key={item.name} title={item.name} selected={item.name === resolved.surface}
           onClick={() => chooseSurface(item.name)} />
       ))}
     </ListGroup>
@@ -101,18 +145,42 @@ export function Gallery() {
     <ListGroup label="States">
       {surface.entries.map((item) => (
         <ListRow key={item.state} title={item.state} line={item.note}
-          selected={item.state === entry?.state}
-          onClick={() => chooseState(surface.name, item.state)} />
+          selected={item.state === resolved.state}
+          onClick={() => choosePlace(surface.name, item.state)} />
       ))}
     </ListGroup>
   ) : null;
 
   return (
     <div className="min-h-full bg-canvas text-text">
-      <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-canvas px-gutter py-2">
-        <p className="min-w-0 flex-1 text-sm font-medium text-text">Gallery. Everything here is made up.</p>
-        <div className="lg:hidden">
-          <Button look="secondary" onClick={() => setMenuOpen(true)}>Surfaces</Button>
+      <header className="sticky top-0 z-10 border-b border-border bg-canvas">
+        <div className="flex min-h-top-bar items-center px-gutter py-2">
+          <div className="min-w-0">
+            <h1 className="text-lg">Gallery</h1>
+            <p className="text-sm text-text-secondary">Everything here is made up.</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 border-t border-border px-gutter py-2 lg:hidden">
+          <label className="flex min-w-0 flex-col gap-1">
+            <span className="text-sm font-medium text-text">{PICKER_SURFACE_LABEL}</span>
+            <select value={resolved.surface} disabled={SURFACES.length === 0}
+              onChange={(event) => chooseSurface(event.target.value)}
+              className={PICKER_CLASS}>
+              {SURFACES.map((item) => (
+                <option key={item.name} value={item.name}>{item.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex min-w-0 flex-col gap-1">
+            <span className="text-sm font-medium text-text">{PICKER_STATE_LABEL}</span>
+            <select value={resolved.state} disabled={!surface}
+              onChange={(event) => choosePlace(resolved.surface, event.target.value)}
+              className={PICKER_CLASS}>
+              {(surface?.entries ?? []).map((item) => (
+                <option key={item.state} value={item.state}>{item.state}</option>
+              ))}
+            </select>
+          </label>
         </div>
       </header>
 
@@ -129,7 +197,7 @@ export function Gallery() {
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 px-gutter py-6 lg:px-8">
+        <main className="min-w-0 flex-1 px-gutter pb-8 pt-4 lg:px-8 lg:pt-6">
           <div className="flex flex-wrap items-center gap-4">
             <Segmented label="Width" value={width} onChange={setWidth} options={WIDTHS} />
             <Segmented label="Theme" value={theme} onChange={pickTheme} options={THEMES} />
@@ -137,13 +205,32 @@ export function Gallery() {
 
           {entry ? (
             <>
-              <div className="mt-6 flex flex-col gap-1">
-                <h2 className="text-lg">{entry.surface}: {entry.state}</h2>
-                {entry.note && <p className="text-md text-text-secondary">{entry.note}</p>}
+              <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-lg">{pickerTitle(walk.current)}</h2>
+                  {entry.note && <p className="mt-1 text-md text-text-secondary">{entry.note}</p>}
+                </div>
+                <nav aria-label={PICKER_WALK_LABEL} className="flex shrink-0 items-center gap-2">
+                  <Button look="secondary" icon={ChevronLeft} onClick={() => step(-1)}>
+                    {PICKER_PREVIOUS_LABEL}
+                  </Button>
+                  <span className="font-mono tabular text-sm text-text-secondary">
+                    {walk.position} of {walk.total}
+                  </span>
+                  <Button look="secondary" icon={ChevronRight} onClick={() => step(1)}>
+                    {PICKER_NEXT_LABEL}
+                  </Button>
+                </nav>
               </div>
-              <div key={`${entry.surface}:${entry.state}`}
-                className={cx("mx-auto mt-4 w-full rounded-card border border-border bg-canvas p-gutter",
-                  width === "phone" ? "max-w-form" : "max-w-content")}>
+              <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+                {pickerAnnouncement(walk.current)}
+              </p>
+              <div key={`${resolved.surface}:${resolved.state}`}
+                className={cx(
+                  "mx-auto mt-4 w-full overflow-hidden rounded-card border border-border bg-canvas p-2",
+                  width === "phone" ? "max-w-form" : "max-w-content",
+                  "[&_main]:min-h-0 [&_main]:py-0",
+                )}>
                 {entry.render()}
               </div>
             </>
@@ -152,19 +239,6 @@ export function Gallery() {
           )}
         </main>
       </div>
-
-      <Sheet open={menuOpen} title="Surfaces and states" onClose={() => setMenuOpen(false)}>
-        <div className="flex flex-col gap-4">
-          <div>
-            <SectionHeader title="Surfaces" />
-            {surfaceRows}
-          </div>
-          <div>
-            <SectionHeader title="States" />
-            {stateRows}
-          </div>
-        </div>
-      </Sheet>
     </div>
   );
 }
