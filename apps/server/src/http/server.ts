@@ -708,8 +708,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/chat/suggestions" && method === "GET") {
+      // T84-01: `?project=<number>` narrows the questions to that project. It can only narrow.
+      const only = projectFilter(url.searchParams.get("project"));
+      if (!only.ok) return send(res, 400, { error: only.error });
+      if (only.value !== undefined && !store.getProject(only.value)) {
+        return send(res, 404, { error: "no such project" });
+      }
       try {
-        return send(res, 200, { suggestions: chatSuggestions(store.db, new Date(now())) });
+        return send(res, 200, { suggestions: chatSuggestions(store.db, new Date(now()), only.value) });
       } catch {
         return send(res, 500, { error: "the record cannot be read" });
       }

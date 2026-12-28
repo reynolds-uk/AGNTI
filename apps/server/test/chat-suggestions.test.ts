@@ -141,9 +141,9 @@ test("suggestions follow the four rules in order from one record", async () => {
     assert.equal(reply.status, 200);
     assert.deepEqual(reply.body, {
       suggestions: [
-        { text: "What do I still owe on Send the invoice today?", about: "Send the invoice today" },
+        { text: 'What is still to do on "Send the invoice today"?', about: "Send the invoice today" },
         { text: "Where did we get to on Kitchen refit?", about: "Kitchen refit" },
-        { text: "Why did we decide Accept the roof quote?", about: "Accept the roof quote" },
+        { text: 'Why did we decide "Accept the roof quote"?', about: "Accept the roof quote" },
         { text: "Summarise Roof repair notes", about: "Roof repair notes" },
       ],
     });
@@ -211,9 +211,9 @@ test("confidential items, projects and sources are left out of suggestions", asy
     }
     assert.deepEqual(reply.body, {
       suggestions: [
-        { text: "What do I still owe on Ring the plumber tomorrow?", about: "Ring the plumber tomorrow" },
+        { text: 'What is still to do on "Ring the plumber tomorrow"?', about: "Ring the plumber tomorrow" },
         { text: "Where did we get to on Kitchen refit?", about: "Kitchen refit" },
-        { text: "Why did we decide Keep the sink under the window?", about: "Keep the sink under the window" },
+        { text: 'Why did we decide "Keep the sink under the window"?', about: "Keep the sink under the window" },
         { text: "Summarise Public planning", about: "Public planning" },
       ],
     });

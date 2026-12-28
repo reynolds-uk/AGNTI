@@ -44,6 +44,24 @@ export function suggestionTitle(value: unknown, max = CHAT_SUGGESTION_TITLE_MAX)
   return `${cut}…`;
 }
 
+/**
+ * T84-01: an item's own words inside a question, set apart in quotation marks so the question
+ * reads as a sentence ("Why did we decide "Use a quartz worktop"?"). The words' own last full
+ * stop is left off, and a quotation mark inside them becomes a single one.
+ */
+export function quotedWords(title: string): string {
+  const plain = plainText(title);
+  if (plain === "") return "";
+  const trimmed = plain.endsWith("…") ? plain : plain.replace(/[.!?;:,]+$/u, "").trimEnd();
+  if (trimmed === "") return "";
+  return `"${trimmed.replace(/["“”]/gu, "'")}"`;
+}
+
+/** The project to narrow to, or null for the whole record. Anything but a project number is null. */
+function projectOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
 function timeMs(value: unknown): number {
   return typeof value === "string" ? Date.parse(value) : Number.NaN;
 }
@@ -51,6 +69,7 @@ function timeMs(value: unknown): number {
 function pickPromise(
   db: DatabaseSync,
   now: Date,
+  projectId: number | null = null,
 ): { id: number; text: string; due: string | null; savedMs: number } | null {
   const rows = db.prepare(`
     SELECT id, text, imported_at FROM records
@@ -58,7 +77,8 @@ function pickPromise(
       AND superseded_by IS NULL
       AND retracted_at IS NULL
       AND confidential = 0
-  `).all() as Row[];
+      AND (? IS NULL OR project_id = ?)
+  `).all(projectId, projectId) as Row[];
   const promises: { id: number; text: string; due: string | null; savedMs: number }[] = [];
   for (const row of rows) {
     const text = plainText(row.text);
@@ -82,7 +102,10 @@ function pickPromise(
   return promises[0] ?? null;
 }
 
-function recentProject(db: DatabaseSync): { id: number; name: string; changedMs: number } | null {
+function recentProject(
+  db: DatabaseSync,
+  projectId: number | null = null,
+): { id: number; name: string; changedMs: number } | null {
   const rows = db.prepare(`
     SELECT p.id AS id, p.name AS name, p.created_at AS created_at,
            (
@@ -99,7 +122,8 @@ function recentProject(db: DatabaseSync): { id: number; name: string; changedMs:
              SELECT 1 FROM records r WHERE r.project_id = p.id
            ) AS has_any
     FROM projects p
-  `).all() as Row[];
+    WHERE (? IS NULL OR p.id = ?)
+  `).all(projectId, projectId) as Row[];
   const projects: { id: number; name: string; changedMs: number }[] = [];
   for (const row of rows) {
     const id = Number(row.id);
@@ -123,22 +147,23 @@ function recentProject(db: DatabaseSync): { id: number; name: string; changedMs:
   return projects[0] ?? null;
 }
 
-function newestDecision(db: DatabaseSync): { id: number; text: string } | null {
+function newestDecision(db: DatabaseSync, projectId: number | null = null): { id: number; text: string } | null {
   const row = db.prepare(`
     SELECT id, text FROM records
     WHERE kind = 'decision'
       AND superseded_by IS NULL
       AND retracted_at IS NULL
       AND confidential = 0
+      AND (? IS NULL OR project_id = ?)
     ORDER BY imported_at DESC, id DESC
     LIMIT 1
-  `).get() as Row | undefined;
+  `).get(projectId, projectId) as Row | undefined;
   if (!row) return null;
   const text = plainText(row.text);
   return text === "" ? null : { id: Number(row.id), text };
 }
 
-function newestSource(db: DatabaseSync): { id: number; title: string } | null {
+function newestSource(db: DatabaseSync, projectId: number | null = null): { id: number; title: string } | null {
   // A source whose only items are confidential is left out, and so are its title and its contents.
   const row = db.prepare(`
     SELECT s.id AS id, s.title AS title
@@ -153,42 +178,62 @@ function newestSource(db: DatabaseSync): { id: number; title: string } | null {
         WHERE r.source_id = s.id AND r.confidential = 0
       )
     )
+      AND (
+        ? IS NULL
+        OR EXISTS (
+          -- Inside a project: only a source that has a current, open item in that project.
+          SELECT 1 FROM records r
+          WHERE r.source_id = s.id AND r.project_id = ?
+            AND r.confidential = 0
+            AND r.superseded_by IS NULL
+            AND r.retracted_at IS NULL
+        )
+      )
     ORDER BY s.imported_at DESC, s.id DESC
     LIMIT 1
-  `).get() as Row | undefined;
+  `).get(projectId, projectId) as Row | undefined;
   if (!row) return null;
   const title = plainText(row.title);
   return title === "" ? null : { id: Number(row.id), title };
 }
 
-/** At most four questions from the current, non-confidential record, in a fixed order. */
+/**
+ * At most four questions from the current, non-confidential record, in a fixed order.
+ * T84-01: with `projectId`, every question comes from that project alone (a question offered
+ * while asking inside a project should be about it). It can only narrow: the rules that keep
+ * confidential items, projects and sources out are the same.
+ */
 export function chatSuggestions(
   input: DatabaseSync | RecordStore,
   now: Date = new Date(),
+  projectId?: number,
 ): ChatSuggestion[] {
   const db = databaseOf(input);
   const anchor = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
+  const only = projectOf(projectId);
   const out: ChatSuggestion[] = [];
 
-  const promise = pickPromise(db, anchor);
+  const promise = pickPromise(db, anchor, only);
   if (promise) {
     const title = suggestionTitle(promise.text);
-    if (title !== "") out.push({ text: `What do I still owe on ${title}?`, about: title });
+    const words = quotedWords(title);
+    if (words !== "") out.push({ text: `What is still to do on ${words}?`, about: title });
   }
 
-  const project = recentProject(db);
+  const project = recentProject(db, only);
   if (project) {
     const title = suggestionTitle(project.name);
     if (title !== "") out.push({ text: `Where did we get to on ${title}?`, about: title });
   }
 
-  const decision = newestDecision(db);
+  const decision = newestDecision(db, only);
   if (decision) {
     const title = suggestionTitle(decision.text);
-    if (title !== "") out.push({ text: `Why did we decide ${title}?`, about: title });
+    const words = quotedWords(title);
+    if (words !== "") out.push({ text: `Why did we decide ${words}?`, about: title });
   }
 
-  const source = newestSource(db);
+  const source = newestSource(db, only);
   if (source) {
     const title = suggestionTitle(source.title);
     if (title !== "") out.push({ text: `Summarise ${title}`, about: title });
