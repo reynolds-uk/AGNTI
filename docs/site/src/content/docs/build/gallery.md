@@ -17,6 +17,8 @@ Overview: the page draws every surface once, in its lead state (the busiest or m
 
 Every drawn surface shows each state it can be in. Common states include loading, empty, one, many, a failure and offline; a surface's entry files list its true states.
 
+The **Account** surface draws the real account sheet (`AccountSheet` in `apps/web/src/account-sheet.tsx`) with made-up rows, version, theme and factory replies, in each state its model can be in.
+
 Every view draws each state in its own small frame the gallery writes itself, with no address of its own, so the app's "nobody may frame this" header stays as strict as it is. The frame's name carries the state it draws.
 
 One state at a time: choose a surface and state from the lists or the phone pickers, or use the left and right arrow keys. Previous and next step across every state in order. Width changes between phone and desk, and Theme changes between Light and Dark.
@@ -55,8 +57,4 @@ A surface has two files in `apps/web/src/gallery/`, and the page finds every `*-
 9. Add a test that passes every state's made-up reply through the surface's model and shows it reaches the named state.
 10. Do not import one surface's files from another surface. All names, text and numbers in the data must be invented.
 
-## Not yet
-
-- The Account surface is not in the gallery: `apps/web/src/App.tsx` draws the account sheet inside the app frame and exports nothing that draws it on its own, so its two states in `small-data.ts` are kept for model tests only.
-
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

@@ -77,4 +77,4 @@ These parts of the security design are **Planned** and not in the code today:
 - **The web reader.** It will run outside the sandbox, so research jobs will be limited to public material.
 - **Marking an item confidential** from a screen or over the server's record route.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

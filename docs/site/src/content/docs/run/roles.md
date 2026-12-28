@@ -114,4 +114,4 @@ See also [the gateway](/run/gateway/), [models](/run/models/),
 - The Guard role: **Planned** and not switched on yet.
 - No route from a job to the machine that holds the record across separate machines: **Planned** and not switched on yet.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
