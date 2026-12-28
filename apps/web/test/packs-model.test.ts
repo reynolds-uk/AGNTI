@@ -15,7 +15,7 @@ test('singular item and file', () => {
   assert.equal(lines.length, 1);
   assert.equal(lines[0].key, 'Starter');
   assert.equal(lines[0].title, 'Starter');
-  assert.ok(lines[0].line.startsWith('1 item from 1 file · loaded '));
+  assert.ok(lines[0].line.startsWith('1 item from 1 file · last loaded '));
 });
 
 test('plural items and files', () => {
@@ -27,7 +27,7 @@ test('plural items and files', () => {
   assert.equal(lines.length, 1);
   assert.equal(lines[0].key, 'Starter');
   assert.equal(lines[0].title, 'Starter');
-  assert.ok(lines[0].line.startsWith('12 items from 4 files · loaded '));
+  assert.ok(lines[0].line.startsWith('12 items from 4 files · last loaded '));
 });
 
 test('sorted by name, case-insensitive', () => {

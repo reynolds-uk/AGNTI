@@ -106,6 +106,7 @@ test("empty lists and missing fields give plain empty states and safe blank valu
     text: "",
     sourceTitle: "",
     dateWords: "",
+    dateLine: "",
     label: "Note",
   });
   assert.equal(
@@ -143,7 +144,7 @@ test("zero, one and three hundred projects give the empty, one and many states i
   assert.equal(many.lines[0]?.key, "project:1");
   assert.equal(many.lines[299]?.key, "project:300");
   assert.equal(many.lines[299]?.title, "Project 300");
-  assert.equal(many.lines[299]?.line, "Personal · 299 items");
+  assert.equal(many.lines[299]?.line, "299 items · last changed not known");
 });
 
 test("a name of 80 characters and one past the API limit are kept whole", () => {
@@ -224,7 +225,7 @@ test("malformed list entries are skipped while valid projects and items stay", (
   if (projects.kind !== "one") throw new Error("expected one");
   assert.equal(projects.projects.length, 1);
   assert.equal(projects.projects[0]?.id, 6);
-  assert.equal(projects.lines[0]?.line, "Work · 2 items");
+  assert.equal(projects.lines[0]?.line, "2 items · last changed not known");
 
   const detail = projectDetailSurface(detailInput({
     items: [
@@ -267,7 +268,7 @@ test("wrong field types in a project and an item become plain safe values", () =
   assert.equal(lines[0]?.id, 0);
   assert.equal(lines[0]?.key, "project:0");
   assert.equal(lines[0]?.title, "");
-  assert.equal(lines[0]?.line, "Work · 0 items");
+  assert.equal(lines[0]?.line, "0 items · last changed not known");
   assert.deepEqual(lines[0]?.project, {
     id: 0,
     name: "",
@@ -291,6 +292,7 @@ test("wrong field types in a project and an item become plain safe values", () =
       text: "",
       sourceTitle: "",
       dateWords: "",
+      dateLine: "",
       label: "Note",
     }, kind);
   }
@@ -518,7 +520,7 @@ test("a project with no name keeps an empty title and a plain row", () => {
   assert.equal(lines.length, 1);
   assert.equal(lines[0]?.title, "");
   assert.equal(lines[0]?.key, "project:7");
-  assert.equal(lines[0]?.line, "Work · 1 item");
+  assert.equal(lines[0]?.line, "1 item · last changed not known");
   assert.doesNotMatch(lines[0]?.line ?? "", /undefined|NaN/);
 
   const detail = projectDetailSurface(detailInput({ project: nameless, items: [] }));
@@ -581,8 +583,8 @@ test("a project with no counts uses zero counts and the old plain list shape sti
   assert.deepEqual(state.projects[0]?.counts, { fact: 0, decision: 0, commitment: 0, note: 0 });
   assert.equal(state.projects[0]?.total, 0);
   assert.deepEqual(state.lines.map((line) => line.line), [
-    "Work · 0 items",
-    "Personal · 0 items",
+    "0 items · last changed not known",
+    "0 items · last changed not known",
   ]);
   assert.equal(projectCountsLine(legacy[0] as ProjectSummary), "No items yet.");
 
@@ -645,6 +647,7 @@ test("item dates and sources with wrong types give empty plain values without th
     NOW,
   );
   assert.equal(good.dateWords, "the 15th");
+  assert.equal(good.dateLine, "Added the 15th");
   assert.equal(good.sourceTitle, 'Source "one"');
 });
 
@@ -663,6 +666,7 @@ test("a project item with missing fields is shown with plain empty words", () =>
     text: "",
     sourceTitle: "",
     dateWords: "",
+    dateLine: "",
     label: "Note",
   });
   assert.equal(state.countsLine, "1 item: 1 promise");

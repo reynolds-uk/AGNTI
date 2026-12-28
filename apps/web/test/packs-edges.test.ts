@@ -54,7 +54,7 @@ test('one pack is shown with its name, counts and loaded day', () => {
   assert.equal(lines.length, 1);
   assert.equal(lines[0]?.key, 'Starter');
   assert.equal(lines[0]?.title, 'Starter');
-  assert.equal(lines[0]?.line, '1 item from 1 file · loaded the 16th');
+  assert.equal(lines[0]?.line, '1 item from 1 file · last loaded the 16th');
   assert.equal(sheet.title, 'Starter');
   assert.equal(sheet.files, '1 file');
   assert.equal(sheet.notes, '1 note');
@@ -120,9 +120,9 @@ test('zero, one and many counts use singular and plural words in both views', ()
   const one = pack({ name: 'One', files: 1, items: 1 });
   const many = pack({ name: 'Many', files: 3, items: 7 });
 
-  assert.equal(packLines([zero], now)[0]?.line, '0 items from 0 files · loaded the 16th');
-  assert.equal(packLines([one], now)[0]?.line, '1 item from 1 file · loaded the 16th');
-  assert.equal(packLines([many], now)[0]?.line, '7 items from 3 files · loaded the 16th');
+  assert.equal(packLines([zero], now)[0]?.line, '0 items from 0 files · last loaded the 16th');
+  assert.equal(packLines([one], now)[0]?.line, '1 item from 1 file · last loaded the 16th');
+  assert.equal(packLines([many], now)[0]?.line, '7 items from 3 files · last loaded the 16th');
   assert.equal(packSheet(zero, now).files, '0 files');
   assert.equal(packSheet(zero, now).notes, '0 notes');
   assert.equal(packSheet(one, now).files, '1 file');

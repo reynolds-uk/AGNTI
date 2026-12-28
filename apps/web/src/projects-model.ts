@@ -16,6 +16,8 @@ export type ProjectSummary = {
   life: "work" | "personal";
   counts: ProjectCounts;
   total: number;
+  /** When the project's current items last changed, when the record sends it. */
+  lastChanged?: string;
 };
 
 export type ProjectItem = {
@@ -104,16 +106,30 @@ function safeKind(value: unknown): Kind {
     : "note";
 }
 
+function changedText(record: AnyRecord): string {
+  for (const key of ["lastChanged", "changedAt", "updatedAt"] as const) {
+    const raw = record[key];
+    if (typeof raw === "string" && raw.trim() !== "") {
+      const at = new Date(raw);
+      if (!Number.isNaN(at.getTime())) return raw;
+    }
+  }
+  return "";
+}
+
 function safeProject(value: unknown): ProjectSummary | null {
   if (!isRecord(value)) return null;
   const counts = safeCounts(value.counts);
-  return {
+  const project: ProjectSummary = {
     id: typeof value.id === "number" && Number.isFinite(value.id) ? value.id : 0,
     name: textOf(value.name),
     life: value.life === "personal" ? "personal" : "work",
     counts,
     total: safeTotal(value.total, counts),
   };
+  const lastChanged = changedText(value);
+  if (lastChanged !== "") project.lastChanged = lastChanged;
+  return project;
 }
 
 function countWords(n: number, one: string, many: string): string {
@@ -129,6 +145,18 @@ export function lifeWords(life: ProjectSummary["life"]): string {
   return life === "personal" ? "Personal" : "Work";
 }
 
+/** A plain line saying when the project last changed, or that the record did not say. */
+export function lastChangedWords(project: Pick<ProjectSummary, "lastChanged">, now: Date = new Date()): string {
+  const raw = project && typeof project === "object" ? project.lastChanged : undefined;
+  if (typeof raw !== "string" || raw.trim() === "") return "last changed not known";
+  const at = new Date(raw);
+  if (Number.isNaN(at.getTime())) return "last changed not known";
+  const day = at && now instanceof Date && !Number.isNaN(now.getTime())
+    ? recentDay(at, now)
+    : recentDay(at);
+  return day === "" ? "last changed not known" : `last changed ${day}`;
+}
+
 export type ProjectLine = {
   key: string;
   id: number;
@@ -137,8 +165,16 @@ export type ProjectLine = {
   project: ProjectSummary;
 };
 
-export function projectLines(projects: ProjectSummary[]): ProjectLine[] {
+export type ProjectGroup = {
+  key: ProjectSummary["life"];
+  title: string;
+  count: number;
+  lines: ProjectLine[];
+};
+
+export function projectLines(projects: ProjectSummary[], now: Date = new Date()): ProjectLine[] {
   if (!Array.isArray(projects)) throw new TypeError("projects must be a list");
+  const anchor = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
   const lines: ProjectLine[] = [];
   for (const entry of projects) {
     const project = safeProject(entry);
@@ -147,11 +183,28 @@ export function projectLines(projects: ProjectSummary[]): ProjectLine[] {
       key: `project:${project.id}`,
       id: project.id,
       title: project.name,
-      line: `${lifeWords(project.life)} · ${itemCountWords(project.total)}`,
+      line: `${itemCountWords(project.total)} · ${lastChangedWords(project, anchor)}`,
       project,
     });
   }
   return lines;
+}
+
+/** The project rows split into Work and Personal groups, each with its true row count. */
+export function projectGroups(lines: ProjectLine[]): ProjectGroup[] {
+  if (!Array.isArray(lines)) return [];
+  const groups: ProjectGroup[] = [];
+  for (const life of ["work", "personal"] as const) {
+    const groupLines = lines.filter((line) => line.project.life === life);
+    if (groupLines.length === 0) continue;
+    groups.push({
+      key: life,
+      title: lifeWords(life),
+      count: groupLines.length,
+      lines: groupLines,
+    });
+  }
+  return groups;
 }
 
 /** The counts by kind in one plain line, or "No items yet." when the project is empty. */
@@ -177,6 +230,7 @@ export interface ProjectItemView {
   text: string;
   sourceTitle: string;
   dateWords: string;
+  dateLine: string;
   label: string;
 }
 
@@ -189,6 +243,7 @@ export function projectItemView(item: ProjectItem, now: Date): ProjectItemView {
   const kind = safeKind(item.kind);
   const kindLabel = kindWords(kind);
   const dateWords = validDate && validNow ? recentDay(at, now) : "";
+  const dateLine = dateWords === "" ? "" : `Added ${dateWords}`;
   const source = isRecord(item.source) ? item.source : null;
   const sourceTitle = textOf(source?.title);
   const text = textOf(item.text);
@@ -199,7 +254,8 @@ export function projectItemView(item: ProjectItem, now: Date): ProjectItemView {
     text,
     sourceTitle,
     dateWords,
-    label: [kindLabel, dateWords, text, sourceTitle].filter((part) => part !== "").join(", "),
+    dateLine,
+    label: [kindLabel, dateLine, text, sourceTitle].filter((part) => part !== "").join(", "),
   };
 }
 
@@ -208,6 +264,7 @@ export interface ProjectsSurfaceInput {
   loading: boolean;
   error: string | null;
   projects: ProjectSummary[] | null;
+  now?: Date;
 }
 
 export type ProjectsSurfaceState =
@@ -215,8 +272,8 @@ export type ProjectsSurfaceState =
   | { kind: "loading"; label: string }
   | { kind: "error"; title: string; reason: string }
   | { kind: "empty"; title: string; body: string; action: string }
-  | { kind: "one"; projects: ProjectSummary[]; lines: ProjectLine[] }
-  | { kind: "many"; projects: ProjectSummary[]; lines: ProjectLine[] };
+  | { kind: "one"; projects: ProjectSummary[]; lines: ProjectLine[]; groups: ProjectGroup[] }
+  | { kind: "many"; projects: ProjectSummary[]; lines: ProjectLine[]; groups: ProjectGroup[] };
 
 /** Which designed state the list of projects is in for any input. Offline wins over all else. */
 export function projectsSurface(input: ProjectsSurfaceInput): ProjectsSurfaceState {
@@ -263,10 +320,12 @@ export function projectsSurface(input: ProjectsSurfaceInput): ProjectsSurfaceSta
       action: PROJECTS_EMPTY_ACTION,
     };
   }
-  const lines = projectLines(projects);
+  const now = value.now instanceof Date ? value.now : new Date();
+  const lines = projectLines(projects, now);
+  const groups = projectGroups(lines);
   return projects.length === 1
-    ? { kind: "one", projects, lines }
-    : { kind: "many", projects, lines };
+    ? { kind: "one", projects, lines, groups }
+    : { kind: "many", projects, lines, groups };
 }
 
 /** What the live region says when the Projects list changes state. Errors are alerts. */

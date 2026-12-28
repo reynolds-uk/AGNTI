@@ -600,7 +600,7 @@ test("packs with data: one and many summaries, singular words, sheet, lines and 
       const oneSheet = packSheet(packs[0], now);
       assert.equal(oneSheet.files, "1 file");
       assert.equal(oneSheet.notes, "1 note");
-      assert.equal(packLines(packs, now)[0].line, "1 item from 1 file · loaded the 23rd");
+      assert.equal(packLines(packs, now)[0].line, "1 item from 1 file · last loaded the 23rd");
       const oneState = packsSurface({ online: true, loading: false, error: null, packs, now });
       assert.equal(oneState.kind, "one");
       assert.equal(packsAnnouncement(oneState), "Packs loaded.");

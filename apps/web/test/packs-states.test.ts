@@ -97,7 +97,7 @@ test("one loaded pack is the one-item state with its row and sheet words", () =>
   assert.equal(state.lines.length, 1);
   assert.equal(state.lines[0]?.key, "Garden Room");
   assert.equal(state.lines[0]?.title, "Garden Room");
-  assert.match(state.lines[0]?.line ?? "", /^1 item from 1 file · loaded 15th November$/);
+  assert.match(state.lines[0]?.line ?? "", /^1 item from 1 file · last loaded 15th November$/);
 });
 
 test("many loaded packs are the many-items state, ordered by name ignoring case", () => {

@@ -156,7 +156,10 @@ test("one project is the one-item state with its name, part of life and item cou
   assert.equal(state.lines[0]?.key, "project:3");
   assert.equal(state.lines[0]?.id, 3);
   assert.equal(state.lines[0]?.title, "Garden room");
-  assert.equal(state.lines[0]?.line, "Personal · 4 items");
+  assert.equal(state.lines[0]?.line, "4 items · last changed not known");
+  assert.equal(state.groups.length, 1);
+  assert.equal(state.groups[0]?.title, "Personal");
+  assert.equal(state.groups[0]?.count, 1);
 });
 
 test("project rows use zero, one and many item words and both parts of life", () => {
@@ -177,10 +180,42 @@ test("project rows use zero, one and many item words and both parts of life", ()
   ]);
 
   assert.deepEqual(lines.map((line) => line.line), [
-    "Work · 0 items",
-    "Work · 1 item",
-    "Personal · 5 items",
+    "0 items · last changed not known",
+    "1 item · last changed not known",
+    "5 items · last changed not known",
   ]);
+  const state = projectsSurface(input({ projects: [
+    project({ id: 1, name: "Empty shelf", total: 0 }),
+    project({ id: 2, name: "Website", total: 1 }),
+    project({
+      id: 3,
+      name: "Garden room",
+      life: "personal",
+      counts: { fact: 1, decision: 2, commitment: 1, note: 1 },
+    }),
+  ] }));
+  assert.equal(state.kind, "many");
+  if (state.kind !== "many") throw new Error("expected many");
+  assert.deepEqual(state.groups.map((group) => [group.title, group.count]), [
+    ["Work", 2],
+    ["Personal", 1],
+  ]);
+});
+
+test("a project row says when it last changed through dates.ts and falls back plainly", () => {
+  const lines = projectLines([
+    project({ id: 1, name: "Today", lastChanged: TODAY }),
+    project({ id: 2, name: "Earlier", lastChanged: EARLIER }),
+    project({ id: 3, name: "Bad", lastChanged: "not a date" }),
+  ], NOW);
+  assert.match(lines[0]?.line ?? "", /^0 items · last changed (today|yesterday|the \d+)/);
+  assert.match(lines[1]?.line ?? "", /^0 items · last changed (the 15th|15th November)/);
+  assert.equal(lines[2]?.line, "0 items · last changed not known");
+  const aliases = projectLines([
+    project({ id: 4, name: "Changed", changedAt: TODAY }),
+    project({ id: 5, name: "Updated", updatedAt: TODAY }),
+  ] as ProjectSummary[], NOW);
+  assert.equal(aliases.every((line) => !line.line.includes("not known")), true);
 });
 
 test("many projects are the many-items state and keep server order", () => {
@@ -324,7 +359,8 @@ test("a project's panel loads, fails with a plain reason, is empty with a next s
   assert.equal(oneState.items[0]?.text, "Order the glazing.");
   assert.equal(oneState.items[0]?.sourceTitle, "Said in AGNTI");
   assert.equal(oneState.items[0]?.dateWords, "the 15th");
-  assert.match(oneState.items[0]?.label ?? "", /Promise, the 15th, Order the glazing\., Said in AGNTI/);
+  assert.equal(oneState.items[0]?.dateLine, "Added the 15th");
+  assert.match(oneState.items[0]?.label ?? "", /Promise, Added the 15th, Order the glazing\., Said in AGNTI/);
 
   const old = item({ id: 2, kind: "fact", text: "The floor is oak.", importedAt: LAST_MONTH });
   const two = projectDetailSurface(detailInput({
@@ -406,10 +442,13 @@ test("the project's panel loading moves to each other state and back", () => {
 test("item dates come through dates.ts and a bad date gives no date words", () => {
   const today = projectItemView(item({ importedAt: TODAY }), NOW);
   assert.equal(today.dateWords, "today");
+  assert.equal(today.dateLine, "Added today");
   const yesterday = projectItemView(item({ importedAt: EARLIER }), NOW);
   assert.equal(yesterday.dateWords, "the 15th");
+  assert.equal(yesterday.dateLine, "Added the 15th");
   const bad = projectItemView(item({ importedAt: "not a date" }), NOW);
   assert.equal(bad.dateWords, "");
+  assert.equal(bad.dateLine, "");
   assert.equal(bad.label.includes("not a date"), false);
 });
 

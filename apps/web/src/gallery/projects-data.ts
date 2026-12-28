@@ -29,6 +29,7 @@ interface ProjectSummary {
   life: Life;
   counts: ProjectCounts;
   total: number;
+  lastChanged: string;
 }
 
 interface ProjectItem {
@@ -62,9 +63,10 @@ function summary(
   name: string,
   life: Life,
   counts: ProjectCounts,
+  lastChanged = hoursAgo(5 + id),
 ): ProjectSummary {
   const total = counts.fact + counts.decision + counts.commitment + counts.note;
-  return { id, name, life, counts, total };
+  return { id, name, life, counts, total, lastChanged };
 }
 
 function item(
@@ -98,7 +100,7 @@ const KITCHEN: ProjectSummary = summary(1, "Kitchen refit", "work", {
   decision: 2,
   commitment: 2,
   note: 1,
-});
+}, hoursAgo(4));
 
 const TWELVE_PROJECTS: ProjectSummary[] = [
   KITCHEN,
@@ -120,7 +122,7 @@ const OPEN_KITCHEN: ProjectSummary = summary(1, "Kitchen refit", "work", {
   decision: 7,
   commitment: 8,
   note: 7,
-});
+}, hoursAgo(3));
 
 const OPEN_KITCHEN_ITEMS: ProjectItem[] = [
   item(30, "commitment", "Clear the old units out of the kitchen.", daysAgo(21), "Site visit notes"),
@@ -188,6 +190,47 @@ const BROKEN_PACKS: PackSummary[] = [
   },
 ];
 
+const LONG_TITLE_PROJECTS: ProjectSummary[] = [
+  summary(41, "Repaint the front room, hall, stairs and landing before the family visit at Easter", "work", {
+    fact: 4,
+    decision: 3,
+    commitment: 2,
+    note: 1,
+  }, daysAgo(1)),
+  summary(42, "Plan the summer trip along the north coast with every castle and garden on the way home", "personal", {
+    fact: 2,
+    decision: 2,
+    commitment: 3,
+    note: 2,
+  }, daysAgo(6)),
+];
+
+const LONG_TITLE_PACKS: PackSummary[] = [
+  {
+    name: "Quotes and measurements for the whole garden room and roof repair",
+    files: 4,
+    items: 18,
+    lastImported: daysAgo(1),
+  },
+  {
+    name: "Family notes for the summer trip, stopping at every castle and garden",
+    files: 2,
+    items: 9,
+    lastImported: daysAgo(7),
+  },
+];
+
+const ONE_ITEM_PROJECT: ProjectSummary = summary(13, "Porch step", "work", {
+  fact: 0,
+  decision: 1,
+  commitment: 0,
+  note: 0,
+}, daysAgo(2));
+
+const ONE_ITEM: ProjectItem[] = [
+  item(1, "decision", "Use a single stone slab for the porch step.", daysAgo(2), "Site visit notes"),
+];
+
 export const states: GalleryState[] = [
   {
     surface: "Projects",
@@ -251,6 +294,25 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/projects": projectsReply([KITCHEN]),
       "GET /api/packs": packsReply(THREE_PACKS),
+    },
+  },
+  {
+    surface: "Projects",
+    state: "One item",
+    note: "The porch step project open with a single decision item.",
+    replies: {
+      "GET /api/projects": projectsReply([ONE_ITEM_PROJECT]),
+      "GET /api/projects/13/items": detailReply(ONE_ITEM_PROJECT, ONE_ITEM),
+      "GET /api/packs": packsReply([]),
+    },
+  },
+  {
+    surface: "Projects",
+    state: "Long titles",
+    note: "Long project and pack names wrap to two lines above their counts and last change.",
+    replies: {
+      "GET /api/projects": projectsReply(LONG_TITLE_PROJECTS),
+      "GET /api/packs": packsReply(LONG_TITLE_PACKS),
     },
   },
   {

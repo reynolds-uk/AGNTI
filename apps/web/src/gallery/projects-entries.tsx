@@ -6,7 +6,7 @@ import { states } from "./projects-data.ts";
 
 type ProjectsState = (typeof states)[number];
 
-const OPEN_PROJECT = new Set(["One project open"]);
+const OPEN_PROJECT = new Set(["One project open", "One item"]);
 const OPEN_PACK = new Set(["Three packs"]);
 
 function isOnline(state: ProjectsState): boolean {
@@ -25,7 +25,7 @@ function PreparedProjects({ state }: { state: ProjectsState }) {
     if (!root) return;
     const selector = openPack
       ? 'ul[aria-label="Packs"] button'
-      : 'ul[aria-label="Projects"] button';
+      : 'ul[aria-label="Work"] button, ul[aria-label="Personal"] button';
     let frame = 0;
     let tries = 0;
     let cancelled = false;

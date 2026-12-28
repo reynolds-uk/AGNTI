@@ -248,8 +248,8 @@ test("records, search, projects and packs: the web app's calls agree with the se
     const lines = packLines(packs, modelNow);
     assert.deepEqual(lines.map((line) => line.title), ["Field Handbook", "Safety Cards"]);
     assert.equal(lines[0].key, "Field Handbook");
-    assert.equal(lines[0].line, "3 items from 2 files · loaded the 17th");
-    assert.equal(lines[1].line, "1 item from 1 file · loaded the 17th");
+    assert.equal(lines[0].line, "3 items from 2 files · last loaded the 17th");
+    assert.equal(lines[1].line, "1 item from 1 file · last loaded the 17th");
 
     const sheet = packSheet(packs[1], modelNow);
     assert.equal(sheet.title, "Field Handbook");

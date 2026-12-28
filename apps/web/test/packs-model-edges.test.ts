@@ -23,7 +23,7 @@ test('zero counts use plural words', () => {
     now,
   );
 
-  assert.equal(lines[0].line, '0 items from 0 files · loaded the 16th');
+  assert.equal(lines[0].line, '0 items from 0 files · last loaded the 16th');
 });
 
 test('two counts use plural words', () => {
@@ -32,7 +32,7 @@ test('two counts use plural words', () => {
     now,
   );
 
-  assert.equal(lines[0].line, '2 items from 2 files · loaded the 16th');
+  assert.equal(lines[0].line, '2 items from 2 files · last loaded the 16th');
 });
 
 test('large counts are shown as full numbers', () => {
@@ -43,7 +43,7 @@ test('large counts are shown as full numbers', () => {
 
   assert.equal(
     lines[0].line,
-    '1000001 items from 1000000 files · loaded the 16th',
+    '1000001 items from 1000000 files · last loaded the 16th',
   );
 });
 
@@ -56,7 +56,7 @@ test('names with spaces, quotes, emoji and non-English letters are kept', () => 
 
   assert.equal(lines[0].key, name);
   assert.equal(lines[0].title, name);
-  assert.ok(lines[0].line.startsWith('1 item from 1 file · loaded '));
+  assert.ok(lines[0].line.startsWith('1 item from 1 file · last loaded '));
 });
 
 test('a very long name is kept unchanged', () => {

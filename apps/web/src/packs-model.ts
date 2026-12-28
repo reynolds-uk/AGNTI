@@ -41,7 +41,7 @@ export function packLines(
     return {
       key: pack.name,
       title: pack.name,
-      line: `${items} from ${files} · loaded ${loaded}`,
+      line: `${items} from ${files} · last loaded ${loaded}`,
     };
   });
 }

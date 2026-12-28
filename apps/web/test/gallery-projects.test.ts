@@ -43,7 +43,7 @@ type GalleryState = (typeof states)[number];
 type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
-const PROJECT_FIELDS = ["id", "name", "life", "counts", "total"];
+const PROJECT_FIELDS = ["id", "name", "life", "counts", "total", "lastChanged"];
 const COUNT_FIELDS = ["fact", "decision", "commitment", "note"];
 const ITEM_FIELDS = ["id", "kind", "text", "importedAt", "source"];
 const SOURCE_FIELDS = ["title"];
@@ -58,6 +58,8 @@ const EXPECTED: Record<string, { projects: string; packs: string; detail?: strin
   "One project open": { projects: "one", packs: "empty", detail: "many" },
   "No packs": { projects: "one", packs: "empty" },
   "Three packs": { projects: "one", packs: "many" },
+  "One item": { projects: "one", packs: "empty", detail: "one" },
+  "Long titles": { projects: "many", packs: "many" },
   "One broken pack": { projects: "one", packs: "error" },
   Error: { projects: "error", packs: "error" },
   Offline: { projects: "offline", packs: "offline" },
@@ -197,6 +199,7 @@ async function surfaceFor(state: GalleryState): Promise<Surface> {
     loading: loadingProjects,
     error: projectsError,
     projects,
+    now,
   });
   const packsState = packsSurface({
     online,
@@ -334,7 +337,10 @@ test("one project reads its counts and reaches the one project state", async () 
   if (surface.projects.kind !== "one") throw new Error("expected one");
   assert.equal(surface.projects.lines.length, 1);
   assert.equal(surface.projects.lines[0]?.title, "Kitchen refit");
-  assert.equal(surface.projects.lines[0]?.line, "Work · 8 items");
+  assert.match(surface.projects.lines[0]?.line ?? "", /^8 items · last changed (today|yesterday|the \d+|\d+th \w+|\d+ \w+ \d{4})$/);
+  assert.equal(surface.projects.groups.length, 1);
+  assert.equal(surface.projects.groups[0]?.title, "Work");
+  assert.equal(surface.projects.groups[0]?.count, 1);
 });
 
 test("twelve projects read varied counts across both parts of life and reach the many state", async () => {
@@ -359,8 +365,12 @@ test("twelve projects read varied counts across both parts of life and reach the
   if (surface.projects.kind !== "many") throw new Error("expected many");
   assert.equal(surface.projects.projects.length, 12);
   assert.equal(surface.projects.lines.length, 12);
-  assert.equal(surface.projects.lines[0]?.line, "Work · 8 items");
-  assert.equal(surface.projects.lines[6]?.line, "Personal · 14 items");
+  assert.match(surface.projects.lines[0]?.line ?? "", /^8 items · last changed /);
+  assert.match(surface.projects.lines[6]?.line ?? "", /^14 items · last changed /);
+  assert.deepEqual(surface.projects.groups.map((group) => [group.title, group.count]), [
+    ["Work", 7],
+    ["Personal", 5],
+  ]);
 });
 
 test("one project open reads thirty items of every kind and reaches the many detail state", async () => {
@@ -432,9 +442,9 @@ test("three packs read in name order and reach the packs list and sheet words", 
   const now = new Date();
   const lines = packLines(packs, now);
   assert.deepEqual(lines.map((line) => line.title), ["Building quotes", "Family week", "Home repairs"]);
-  assert.match(lines[0]?.line ?? "", /^14 items from 3 files · loaded /);
-  assert.match(lines[1]?.line ?? "", /^22 items from 4 files · loaded /);
-  assert.match(lines[2]?.line ?? "", /^8 items from 2 files · loaded /);
+  assert.match(lines[0]?.line ?? "", /^14 items from 3 files · last loaded /);
+  assert.match(lines[1]?.line ?? "", /^22 items from 4 files · last loaded /);
+  assert.match(lines[2]?.line ?? "", /^8 items from 2 files · last loaded /);
 
   const sheet = packSheet(packs[0]!, now);
   assert.equal(sheet.title, "Building quotes");
@@ -556,6 +566,8 @@ test("every reply holds only fields its reader knows and every field it needs", 
           assert.ok((project.name as string).length > 0, label);
           assert.ok(project.life === "work" || project.life === "personal", label);
           assert.equal(typeof project.total, "number", label);
+          assert.equal(typeof project.lastChanged, "string", label);
+          assert.ok(Number.isFinite(Date.parse(project.lastChanged as string)), label);
           exactKeys(project.counts, COUNT_FIELDS, label);
           const counts = project.counts as Record<string, unknown>;
           for (const field of COUNT_FIELDS) {
@@ -610,6 +622,30 @@ test("every reply holds only fields its reader knows and every field it needs", 
   }
 });
 
+test("the long titles state wraps long project and pack names while one item has a single item", async () => {
+  const long = stateNamed("Long titles");
+  const projects = await readProjects(long.replies);
+  const packs = await readPacks(long.replies);
+  assert.equal(projects.projects?.length, 2);
+  assert.ok((projects.projects ?? []).every((project) => project.name.length > 60));
+  assert.equal(packs.packs?.length, 2);
+  assert.ok((packs.packs ?? []).every((pack) => pack.name.length > 60));
+  const longSurface = await surfaceFor(long);
+  assert.equal(longSurface.projects.kind, "many");
+  assert.equal(longSurface.projects.lines.some((line) => line.title.length > 60), true);
+  assert.equal(longSurface.packs.lines.some((line) => line.title.length > 60), true);
+
+  const single = stateNamed("One item");
+  const read = await readDetail(single.replies, 13);
+  assert.equal(read.project?.total, 1);
+  assert.equal(read.items?.length, 1);
+  const surface = await surfaceFor(single);
+  assert.equal(surface.detail?.kind, "one");
+  if (!surface.detail || surface.detail.kind !== "one") throw new Error("expected one detail");
+  assert.equal(surface.detail.items.length, 1);
+  assert.match(surface.detail.items[0]?.dateLine ?? "", /^Added /);
+});
+
 test("every state passes through the readers and models to the state it is named for", async () => {
   for (const state of states) {
     const expected = EXPECTED[state.state];
@@ -644,6 +680,9 @@ test("every made-up date is relative to today and the words are plain British En
       } else if (key === "GET /api/projects") {
         const projects = body.projects as ProjectSummary[];
         for (const project of projects) {
+          const time = Date.parse(project.lastChanged as string);
+          assert.equal(Number.isFinite(time), true, state.state);
+          assert.ok(Math.abs(today - time) < within, `${state.state}: ${project.name}`);
           assert.doesNotMatch(project.name, /!/, state.state);
         }
       } else {
