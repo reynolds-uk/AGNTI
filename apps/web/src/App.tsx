@@ -43,7 +43,7 @@ import { factoryEntryLine } from "./factory-model.ts";
 import { getAbout } from "./about-api.ts";
 import { aboutLine } from "./about-model.ts";
 import type { AboutReply } from "./about-model.ts";
-import { System } from "./system.tsx";
+import { System, useAccountAttention } from "./system.tsx";
 
 export type { Tab } from "./frame-model.ts";
 
@@ -257,6 +257,7 @@ function MainApp({ path }: { path: string }) {
   const about = useAbout(account);
   const versionLine = aboutLine(about.reply);
   const aboutSkeleton = useShowSkeleton(account && about.loading && about.reply === null && about.error === null);
+  const statusAttention = useAccountAttention(signedIn === true && !systemOpen);
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
   useEffect(() => followSystem(), []);
@@ -401,13 +402,17 @@ function MainApp({ path }: { path: string }) {
     });
   };
 
-  const frame = frameModel({ signedIn, tab, phase, toast, share, galleryAddress: path });
+  const frame = frameModel({ signedIn, tab, phase, toast, share, galleryAddress: path, statusAttention });
   if (frame.kind === "gallery") return <GalleryRoute />;
   if (frame.kind === "loading") return <ShellLoading label={frame.label} />;
   if (frame.kind === "sign-in") return <SignIn onDone={() => setSignedIn(true)} />;
 
   const phoneAction = frame.header.phoneAction;
   const deskAction = frame.header.deskAction;
+  const openAccountControl = () => {
+    if (frame.header.accountOpens === "system" && !systemOpen) openSystem();
+    else setAccount(true);
+  };
 
   return (
     <div className="min-h-full lg:flex">
@@ -472,8 +477,22 @@ function MainApp({ path }: { path: string }) {
             <IconButton side="right" icon={THEMES.find((t) => t.value === theme)!.icon} label={`Theme: ${theme}. Change`}
               onClick={() => pickTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system")} />
           </div>
-          <div className="hidden xl:block"><Button look="quiet" icon={User} onClick={() => setAccount(true)} wide>Account</Button></div>
-          <div className="xl:hidden flex justify-center"><IconButton side="right" icon={User} label="Account" onClick={() => setAccount(true)} /></div>
+          <div className="hidden xl:block">
+            <span className="relative inline-flex w-full">
+              <Button look="quiet" icon={User} onClick={openAccountControl} label={frame.header.accountLabel} wide>Account</Button>
+              {frame.header.accountAttention && (
+                <span aria-hidden className="pointer-events-none absolute right-2 top-2 size-2 rounded-pill bg-attention" />
+              )}
+            </span>
+          </div>
+          <div className="xl:hidden flex justify-center">
+            <span className="relative inline-flex items-center justify-center">
+              <IconButton side="right" icon={User} label={frame.header.accountLabel} onClick={openAccountControl} />
+              {frame.header.accountAttention && (
+                <span aria-hidden className="pointer-events-none absolute right-1 top-1 size-2 rounded-pill bg-attention" />
+              )}
+            </span>
+          </div>
           <div className="hidden xl:block"><Button look="quiet" icon={LogOut} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} wide>{frame.signOut.label}</Button></div>
           <div className="xl:hidden flex justify-center"><IconButton side="right" icon={LogOut} label={frame.signOut.label} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} /></div>
         </div>
@@ -502,11 +521,14 @@ function MainApp({ path }: { path: string }) {
             <>
               {phoneAction.kind === "chat-search" && <IconButton icon={Search} label={phoneAction.label} onClick={() => setSearching(true)} />}
               {phoneAction.kind === "add-project" && <IconButton icon={Plus} label={phoneAction.label} onClick={() => setAdding(true)} disabled={phoneAction.disabled} why={phoneAction.why ?? undefined} />}
-              <button type="button" aria-label={frame.header.accountLabel} onClick={() => setAccount(true)}
-                className="flex size-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
+              <button type="button" aria-label={frame.header.accountLabel} onClick={openAccountControl}
+                className="relative flex size-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
                 <span className="flex size-7 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
                   <User aria-hidden className="size-4" strokeWidth={1.75} />
                 </span>
+                {frame.header.accountAttention && (
+                  <span aria-hidden className="pointer-events-none absolute right-1 top-1 size-2 rounded-pill bg-attention" />
+                )}
               </button>
             </>
           )}

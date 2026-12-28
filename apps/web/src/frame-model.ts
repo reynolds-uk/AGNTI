@@ -19,6 +19,7 @@ export const FRAME_OFFLINE_WHY = "You're offline";
 export const FRAME_SEARCH_LABEL = "Find in your record";
 export const FRAME_SEARCH_HINT = "⌘K";
 export const FRAME_ACCOUNT_LABEL = "Account and theme";
+export const FRAME_ATTENTION_WORDS = "Something needs a look";
 export const FRAME_SIGN_OUT_LABEL = "Sign out";
 export const FRAME_ADD_PROJECT_LABEL = "Add project";
 export const FRAME_SHARE_TITLE = "Share to AGNTI";
@@ -40,6 +41,8 @@ export interface FrameInput {
   toast: FrameToastMessage | null;
   share: ShareState | null;
   galleryAddress: string;
+  /** True when the System status has a known problem. */
+  statusAttention?: boolean;
 }
 
 export interface FrameNavItem {
@@ -86,6 +89,9 @@ export interface FrameAppView {
     phoneAction: FrameAction;
     deskAction: FrameAction;
     accountLabel: string;
+    accountAttention: boolean;
+    accountAttentionWords: string | null;
+    accountOpens: "account" | "system";
   };
   connection: FrameConnection;
   online: boolean;
@@ -223,6 +229,10 @@ export function frameModel(input: FrameInput): FrameView {
   const offlineWhy = online ? null : FRAME_OFFLINE_WHY;
   const share = readShare(readField(input, "share"));
   const toast = toastView(readField(input, "toast"));
+  const statusAttention = readField(input, "statusAttention") === true;
+  const accountLabel = statusAttention
+    ? `${FRAME_ACCOUNT_LABEL}. ${FRAME_ATTENTION_WORDS}`
+    : FRAME_ACCOUNT_LABEL;
 
   const title = share !== null ? FRAME_SHARE_TITLE : labelFor(tab);
   const nav: FrameNavItem[] = FRAME_TABS.map(({ tab: id, label }) => {
@@ -266,7 +276,10 @@ export function frameModel(input: FrameInput): FrameView {
       search: { label: FRAME_SEARCH_LABEL, hint: FRAME_SEARCH_HINT },
       phoneAction,
       deskAction,
-      accountLabel: FRAME_ACCOUNT_LABEL,
+      accountLabel,
+      accountAttention: statusAttention,
+      accountAttentionWords: statusAttention ? FRAME_ATTENTION_WORDS : null,
+      accountOpens: statusAttention ? "system" : "account",
     },
     connection: {
       phase,

@@ -5,15 +5,25 @@ sidebar:
   order: 12
 ---
 
-The System screen shows what AGNTI is using right now: the running version, the record's health, which chat model answers, whether the Workshop is on, when the last backup was, and every setting with what it does and what it is set to. Settings kept in the app can be changed there; settings kept in the configuration file are shown read-only.
+The System screen shows what AGNTI is using right now: one sentence summing the machine up, a set-up checklist, the running version, the record's health, which chat model answers, whether the Workshop is on, when the last backup was, and every setting with what it does and what it is set to. Settings kept in the app can be changed there; settings kept in the configuration file are shown read-only.
 
 ## Open it
 
-Open the account sheet: the person button on a phone, or **Account** in the side bar on a desk. Choose **System**. The screen has its own address, `/system`, and **Refresh** reads the status and settings again.
+Open the account sheet: the person button on a phone, or **Account** in the side bar on a desk. Choose **System**. The screen has its own address, `/system`, and **Refresh** reads the status and settings again. When the status has a known problem, the Account control shows a small attention dot and says **Something needs a look** to screen readers; choosing it from another screen opens System. The status for that dot is read at most once a minute and never holds up a screen.
+
+## Summary and set-up checklist
+
+At the top, one sentence sums the machine up from the status rows: **Everything is working.** when no row needs a look, or for example **Two things need a look: the chat model is not reachable; no backup yet.** At most three things are named, then **and N more**. Rows whose state is not known do not count as wrong.
+
+A set-up checklist follows, with six lines: **The record is sound**, **A chat model answers**, **A backup has been made**, **A phone can get notices**, **A passkey is added** and **A worker is connected**. Each line says **Done**, **Not done** or **Not known**, with one plain next step and a link to its page in these docs. The record, chat model, backup, phone notices and worker are read from the status already returned; when a passkey cannot be known from the status, the line says **Not known** and does not count as wrong.
+
+## Reading the status again
+
+While the System screen is open and the page is visible, it reads the status again every 30 seconds. It never reads while the page is hidden, never sends two reads at once and stops when you leave the screen. Beside the summary, a quiet line such as **Checked 12 seconds ago** updates as time passes. When a later read changes a status row, that row says **Changed since the last check** once, then settles on the next read.
 
 ## Status
 
-The top of the screen is a short list of status rows. Each has a plain label, a plain value and a small coloured dot, with the tone also said in words for assistive technology.
+Below the checklist is a short list of status rows. Each has a plain label, a plain value and a small coloured dot, with the tone also said in words for assistive technology.
 
 - **Record**: `sound` when the record is healthy, or `has a problem` with the server's reason beneath it.
 - **Chat model**: `not set` when no model is named, `<name> answering` when it answers its check, or `not reachable` when the check fails.
@@ -50,9 +60,10 @@ While the reply is on its way, the screen shows a loading skeleton sized like th
 - `apps/server/src/settings/registry.ts` is the one list of every setting, its group, type, what it does, default and limits.
 - `apps/server/src/settings/status.ts` builds the status report and the short reachability checks behind `GET /api/system`.
 - `apps/web/src/system-api.ts` reads `GET /api/system`, changes a setting with `PUT /api/system/settings/<name>` and puts it back to its default with `DELETE /api/system/settings/<name>`, checking each reply's shape.
-- `apps/web/src/system-model.ts` holds the words, the status rows, the grouping, the search, the screen's states and the pure editing model for one setting.
-- `apps/web/src/system.tsx` draws the System screen and its edit controls.
-- `apps/web/src/App.tsx` opens it from the account sheet and gives it the `/system` address.
-- `apps/web/src/gallery/system-data.ts` and `apps/web/src/gallery/system-entries.tsx` show it in the gallery in every state, including editing and saving a setting.
+- `apps/web/src/system-model.ts` holds the words, the status rows, the summary sentence, the set-up checklist, the grouping, the search, the screen's states and the pure editing model for one setting.
+- `apps/web/src/system-pulse-model.ts` holds the 30-second read rhythm, the **Checked ... ago** words, the changed-row marking and the once-a-minute Account attention read.
+- `apps/web/src/system.tsx` draws the System screen, its summary and checklist, and its edit controls.
+- `apps/web/src/frame-model.ts` and `apps/web/src/App.tsx` show the Account attention dot and open it from the frame.
+- `apps/web/src/gallery/system-data.ts` and `apps/web/src/gallery/system-entries.tsx` show it in the gallery in every state, including all well, two problems, a half-done checklist, editing and saving a setting.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*

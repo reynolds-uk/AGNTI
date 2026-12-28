@@ -243,9 +243,31 @@ export interface SystemSettingGroup {
   settings: SettingView[];
 }
 
+export type SetupKey = "record" | "chat" | "backup" | "notices" | "passkey" | "worker";
+export type SetupState = "done" | "todo" | "unknown";
+
+export interface SetupItem {
+  key: SetupKey;
+  title: string;
+  state: SetupState;
+  stateWords: string;
+  nextStep: string;
+  done: boolean;
+  docsHref: string;
+  docsLabel: string;
+}
+
+export interface SystemSummary {
+  needsLook: number;
+  items: string[];
+  sentence: string;
+}
+
 export interface SystemView {
   rows: SystemStatusRow[];
   groups: SystemSettingGroup[];
+  summary: SystemSummary;
+  checklist: SetupItem[];
 }
 
 function dateWords(value: string | null, now: Date): string | null {
@@ -324,12 +346,9 @@ function statusRows(status: SystemStatus, now: Date): SystemStatusRow[] {
   const backupWords = dateWords(status.lastBackup, now);
   const backupRow: SystemStatusRow = backupWords !== null
     ? { key: "last-backup", label: "Last backup", value: backupWords, tone: "good" }
-    : {
-      key: "last-backup",
-      label: "Last backup",
-      value: status.lastBackup === null ? "none yet" : "not known",
-      tone: "unknown",
-    };
+    : status.lastBackup === null
+      ? { key: "last-backup", label: "Last backup", value: "none yet", tone: "attention" }
+      : { key: "last-backup", label: "Last backup", value: "not known", tone: "unknown" };
 
   const versionRow: SystemStatusRow = status.version !== null && status.version.trim() !== ""
     ? { key: "version", label: "Version", value: status.version, tone: "good" }
@@ -345,6 +364,182 @@ function statusRows(status: SystemStatus, now: Date): SystemStatusRow[] {
     : { key: "factory", label: "Factory", value: "not set up", tone: "off" };
 
   return [recordRow, chatRow, workshopRow, noticesRow, backupRow, versionRow, startedRow, factoryRow];
+}
+
+const COUNT_ONES = [
+  "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+  "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+  "Seventeen", "Eighteen", "Nineteen",
+];
+
+const COUNT_TENS = [
+  "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety",
+];
+
+function countWord(value: number): string {
+  const n = Math.max(0, Math.floor(value));
+  if (n < 20) return COUNT_ONES[n] ?? String(n);
+  if (n < 100) {
+    const tens = COUNT_TENS[Math.floor(n / 10)] ?? "";
+    const ones = n % 10;
+    return ones === 0 ? tens : `${tens} ${COUNT_ONES[ones]}`;
+  }
+  return String(n);
+}
+
+function rowNeedsLook(row: SystemStatusRow): string | null {
+  if (row.key === "record") {
+    return row.tone === "attention" ? "the record has a problem" : null;
+  }
+  if (row.key === "chat-model") {
+    if (row.tone === "attention") return "the chat model is not reachable";
+    if (row.tone === "off") return "no chat model is set";
+    return null;
+  }
+  if (row.key === "workshop") {
+    if (row.tone === "attention") return "the workshop is not reachable";
+    if (row.tone === "off") return "the workshop is not set up";
+    return null;
+  }
+  if (row.key === "notices") {
+    return row.tone === "off" ? "phone notices are off" : null;
+  }
+  if (row.key === "last-backup") {
+    return row.value === "none yet" ? "no backup yet" : null;
+  }
+  return null;
+}
+
+/** One plain sentence saying whether the machine is well, summed up from its status rows. */
+export function systemSummary(rows: readonly SystemStatusRow[]): SystemSummary {
+  const items: string[] = [];
+  for (const row of rows) {
+    const item = rowNeedsLook(row);
+    if (item !== null) items.push(item);
+  }
+  if (items.length === 0) {
+    return { needsLook: 0, items, sentence: "Everything is working." };
+  }
+  const shown = items.slice(0, 3);
+  let list = shown.join("; ");
+  if (items.length > shown.length) {
+    const more = items.length - shown.length;
+    list += `; and ${more} more`;
+  }
+  const count = countWord(items.length);
+  const verb = items.length === 1 ? "thing needs" : "things need";
+  return {
+    needsLook: items.length,
+    items,
+    sentence: `${count} ${verb} a look: ${list}.`,
+  };
+}
+
+/** True when the status rows name at least one known problem. Unknown rows do not count. */
+export function systemNeedsLook(rows: readonly SystemStatusRow[]): boolean {
+  return systemSummary(rows).needsLook > 0;
+}
+
+function setupStateWords(state: SetupState): string {
+  if (state === "done") return "Done";
+  if (state === "todo") return "Not done";
+  return "Not known";
+}
+
+function setupItem(
+  key: SetupKey,
+  title: string,
+  state: SetupState,
+  nextStep: string,
+  docsHref: string,
+  docsLabel: string,
+): SetupItem {
+  return {
+    key,
+    title,
+    state,
+    stateWords: setupStateWords(state),
+    nextStep,
+    done: state === "done",
+    docsHref,
+    docsLabel,
+  };
+}
+
+function readableDate(value: string | null): boolean {
+  if (value === null || value.trim() === "") return false;
+  return Number.isFinite(Date.parse(value));
+}
+
+/** The six set-up steps read from what the status already holds. */
+export function systemChecklist(status: SystemStatus): SetupItem[] {
+  const recordState: SetupState = status.record === "ok" ? "done" : "todo";
+  const recordStep = recordState === "done"
+    ? "Nothing to do."
+    : "Open the record and fix the problem it reports.";
+
+  const chatName = status.chatModel.name === null ? "" : status.chatModel.name.trim();
+  let chatState: SetupState;
+  let chatStep: string;
+  if (chatName === "") {
+    chatState = "todo";
+    chatStep = "Name the chat model in the settings.";
+  } else if (status.chatModel.reachable === true) {
+    chatState = "done";
+    chatStep = "Nothing to do.";
+  } else if (status.chatModel.reachable === false) {
+    chatState = "todo";
+    chatStep = "Start the chat model and check that it answers.";
+  } else {
+    chatState = "unknown";
+    chatStep = "Check that the chat model is answering.";
+  }
+
+  let backupState: SetupState;
+  let backupStep: string;
+  if (status.lastBackup === null) {
+    backupState = "todo";
+    backupStep = "Make a backup of the record.";
+  } else if (readableDate(status.lastBackup)) {
+    backupState = "done";
+    backupStep = "Nothing to do.";
+  } else {
+    backupState = "unknown";
+    backupStep = "Make a backup of the record.";
+  }
+
+  const noticesState: SetupState = status.notices.configured ? "done" : "todo";
+  const noticesStep = noticesState === "done"
+    ? "Nothing to do."
+    : "Set where phone notices are sent.";
+
+  const passkeyState: SetupState = "unknown";
+  const passkeyStep = "Add a passkey in Account.";
+
+  let workerState: SetupState;
+  let workerStep: string;
+  if (!status.workshop.configured) {
+    workerState = "todo";
+    workerStep = "Connect the Workshop helper.";
+  } else if (status.workshop.reachable === true) {
+    workerState = "done";
+    workerStep = "Nothing to do.";
+  } else if (status.workshop.reachable === false) {
+    workerState = "todo";
+    workerStep = "Start the Workshop helper and check that it answers.";
+  } else {
+    workerState = "unknown";
+    workerStep = "Check that the Workshop helper is answering.";
+  }
+
+  return [
+    setupItem("record", "The record is sound", recordState, recordStep, "/use/record/", "Read about the record"),
+    setupItem("chat", "A chat model answers", chatState, chatStep, "/use/chat/", "Read about chat"),
+    setupItem("backup", "A backup has been made", backupState, backupStep, "/run/backups/", "How to make a backup"),
+    setupItem("notices", "A phone can get notices", noticesState, noticesStep, "/run/configuration/", "How phone notices are set up"),
+    setupItem("passkey", "A passkey is added", passkeyState, passkeyStep, "/use/sign-in/", "How Face ID and Touch ID are set up"),
+    setupItem("worker", "A worker is connected", workerState, workerStep, "/run/helper-link/", "How the Workshop helper is set up"),
+  ];
 }
 
 export function settingValueWords(setting: Setting): string {
@@ -387,7 +582,13 @@ export function systemView(reply: SystemReply, now: Date): SystemView {
       groups.push({ group: entry.group, title: entry.title, settings });
     }
   }
-  return { rows: statusRows(reply.status, now), groups };
+  const rows = statusRows(reply.status, now);
+  return {
+    rows,
+    summary: systemSummary(rows),
+    checklist: systemChecklist(reply.status),
+    groups,
+  };
 }
 
 /** Settings whose name or description holds every word of the search text. */

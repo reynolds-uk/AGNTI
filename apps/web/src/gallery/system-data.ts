@@ -367,6 +367,34 @@ export const states: GalleryState[] = [
   },
   {
     surface: "System",
+    state: "Two problems",
+    note: "The chat model is not reachable and no backup has been made yet.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({
+          chatModel: { name: "qwen-local", reachable: false },
+          lastBackup: null,
+        }),
+        HELPERS_ON,
+      ),
+    },
+  },
+  {
+    surface: "System",
+    state: "Checklist half done",
+    note: "Three set-up steps are done, two need a step and one cannot be known from the status.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({
+          workshop: { configured: true, reachable: false, running: 0 },
+          notices: { configured: false, devices: 0 },
+        }),
+        HELPERS_ON,
+      ),
+    },
+  },
+  {
+    surface: "System",
     state: "Editing a number",
     note: "An editable whole-number setting with its field open for a new value.",
     replies: {

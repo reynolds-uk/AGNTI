@@ -31,16 +31,38 @@ import {
   settingValueWords,
   startSettingEdit,
   systemAnnouncement,
+  systemNeedsLook,
   systemSurface,
+  systemView,
 } from "./system-model.ts";
 import type {
   SettingEditState,
+  SetupItem,
+  SetupState,
   SettingView,
   StatusTone,
   SystemReply,
   SystemSettingGroup,
   SystemView,
 } from "./system-model.ts";
+import {
+  CHECKED_TICK_MS,
+  attentionAbandon,
+  attentionDue,
+  attentionFinish,
+  attentionStart,
+  attentionWaitMs,
+  changedRows,
+  checkedWords,
+  initialAttention,
+  initialPulse,
+  pulseClosed,
+  pulseFinish,
+  pulseStart,
+  pulseVisible,
+  pulseWaitMs,
+} from "./system-pulse-model.ts";
+import type { AttentionState, PulseState } from "./system-pulse-model.ts";
 import {
   Button,
   Empty,
@@ -74,35 +96,182 @@ export interface SystemLoad {
   reply: SystemReply | null;
   loading: boolean;
   error: string | null;
+  lastCheckedAt: number | null;
+  changedKeys: string[];
   reload: () => Promise<void>;
+}
+
+function pageVisible(): boolean {
+  return typeof document === "undefined" || document.visibilityState !== "hidden";
+}
+
+function loadError(cause: unknown): string {
+  return cause instanceof Error && cause.message ? cause.message : ERROR_FALLBACK;
 }
 
 export function useSystem(): SystemLoad {
   const [reply, setReply] = useState<SystemReply | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastCheckedAt, setLastCheckedAt] = useState<number | null>(null);
+  const [changedKeys, setChangedKeys] = useState<string[]>([]);
+  const pulse = useRef<PulseState>(initialPulse(true, pageVisible()));
+  const previousRows = useRef<SystemView["rows"] | null>(null);
+  const mounted = useRef(true);
+  const timer = useRef<number | undefined>(undefined);
+  const readRef = useRef<(initial: boolean, force?: boolean) => Promise<void>>(async () => {});
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    setReply(null);
-    try {
-      setReply(await getSystem());
-    } catch (cause) {
-      setError(cause instanceof Error && cause.message ? cause.message : ERROR_FALLBACK);
-    } finally {
-      setLoading(false);
+  const clearTimer = useCallback(() => {
+    if (timer.current !== undefined) {
+      window.clearTimeout(timer.current);
+      timer.current = undefined;
     }
   }, []);
 
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const schedule = useCallback(() => {
+    clearTimer();
+    if (!mounted.current) return;
+    const wait = pulseWaitMs(pulse.current, Date.now());
+    if (wait === null) return;
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined;
+      void readRef.current(false);
+    }, wait);
+  }, [clearTimer]);
 
-  return { reply, loading, error, reload };
+  const read = useCallback(async (initial: boolean, force = false) => {
+    if (!mounted.current || !pageVisible()) return;
+    const nowStart = Date.now();
+    let started: PulseState | null;
+    if (force) {
+      if (pulse.current.inFlight || !pulse.current.open || !pulse.current.visible) return;
+      started = { ...pulse.current, inFlight: true };
+    } else {
+      started = pulseStart(pulse.current, nowStart);
+    }
+    if (started === null) return;
+    pulse.current = started;
+    clearTimer();
+    if (initial) {
+      setLoading(true);
+      setError(null);
+      setReply(null);
+      setChangedKeys([]);
+    }
+    try {
+      const next = await getSystem();
+      if (!mounted.current) return;
+      const now = Date.now();
+      const rows = systemView(next, new Date(now)).rows;
+      const changed = changedRows(previousRows.current, rows);
+      previousRows.current = rows;
+      pulse.current = pulseFinish(pulse.current, now, true);
+      setReply(next);
+      setError(null);
+      setLoading(false);
+      setLastCheckedAt(pulse.current.lastCheckedAt);
+      setChangedKeys(changed);
+    } catch (cause) {
+      if (!mounted.current) return;
+      pulse.current = pulseFinish(pulse.current, Date.now(), false);
+      setError(loadError(cause));
+      setLoading(false);
+    } finally {
+      if (mounted.current) schedule();
+    }
+  }, [clearTimer, schedule]);
+
+  readRef.current = read;
+
+  useEffect(() => {
+    mounted.current = true;
+    pulse.current = initialPulse(true, pageVisible());
+    previousRows.current = null;
+    if (pageVisible()) void read(true);
+    const onVisibility = () => {
+      const visible = pageVisible();
+      pulse.current = pulseVisible(pulse.current, visible);
+      if (!visible) clearTimer();
+      else schedule();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      mounted.current = false;
+      pulse.current = pulseClosed(pulse.current);
+      clearTimer();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [clearTimer, read, schedule]);
+
+  const reload = useCallback(async () => {
+    await read(true, true);
+  }, [read]);
+
+  return { reply, loading, error, lastCheckedAt, changedKeys, reload };
 }
 
-function StatusRows({ view }: { view: SystemView }) {
+/** Whether the status has a known problem, read at most once a minute and never blocking a screen. */
+export function useAccountAttention(active: boolean): boolean {
+  const [problem, setProblem] = useState(false);
+  const state = useRef<AttentionState>(initialAttention());
+
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    let timer: number | undefined;
+    const clear = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    const schedule = () => {
+      clear();
+      if (!live || !pageVisible()) return;
+      const wait = attentionWaitMs(state.current, Date.now());
+      if (wait === null) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void read();
+      }, wait);
+    };
+    const read = async () => {
+      if (!live || !pageVisible() || !attentionDue(state.current, Date.now())) return;
+      state.current = attentionStart(state.current, Date.now());
+      try {
+        const next = await getSystem();
+        if (!live) return;
+        const problemNow = systemNeedsLook(systemView(next, new Date()).rows);
+        state.current = attentionFinish(state.current, Date.now(), problemNow, true);
+        setProblem(problemNow);
+      } catch {
+        if (!live) return;
+        state.current = attentionFinish(state.current, Date.now(), false, false);
+      }
+      schedule();
+    };
+    const onVisibility = () => {
+      if (!pageVisible()) clear();
+      else schedule();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    schedule();
+    return () => {
+      live = false;
+      clear();
+      state.current = attentionAbandon(state.current);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [active]);
+
+  return problem;
+}
+
+function StatusRows({ view, changedKeys }: {
+  view: SystemView;
+  changedKeys?: readonly string[];
+}) {
+  const changed = new Set(changedKeys ?? []);
   return (
     <section className="flex flex-col">
       <SectionHeader title="Status" />
@@ -119,6 +288,97 @@ function StatusRows({ view }: { view: SystemView }) {
               {row.detail !== undefined && (
                 <span className="block break-words text-sm text-text-tertiary">{row.detail}</span>
               )}
+              {changed.has(row.key) && (
+                <span className="block text-sm text-text-tertiary">Changed since the last check</span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function CheckedLine({ lastCheckedAt }: { lastCheckedAt: number | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (lastCheckedAt === null) return;
+    let timer: number | undefined;
+    const stop = () => {
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const start = () => {
+      stop();
+      setNow(Date.now());
+      if (!pageVisible()) return;
+      timer = window.setInterval(() => {
+        if (pageVisible()) setNow(Date.now());
+      }, CHECKED_TICK_MS);
+    };
+    start();
+    const onVisibility = () => {
+      if (pageVisible()) start();
+      else stop();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [lastCheckedAt]);
+  if (lastCheckedAt === null) return null;
+  return <p className="text-sm text-text-tertiary">{checkedWords(lastCheckedAt, now)}</p>;
+}
+
+function SummaryBlock({ view, lastCheckedAt, onRefresh }: {
+  view: SystemView;
+  lastCheckedAt: number | null;
+  onRefresh: () => void;
+}) {
+  return (
+    <section aria-label="Summary" className="flex flex-col gap-2">
+      <p className="text-xl font-medium text-text">{view.summary.sentence}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <CheckedLine lastCheckedAt={lastCheckedAt} />
+        <span className="ml-auto">
+          <Button look="secondary" icon={RefreshCw} onClick={onRefresh}>
+            {SYSTEM_REFRESH_LABEL}
+          </Button>
+        </span>
+      </div>
+    </section>
+  );
+}
+
+const SETUP_DOT: Record<SetupState, string> = {
+  done: "bg-ok-dot",
+  todo: "bg-attention",
+  unknown: "bg-text-disabled",
+};
+
+function SetupChecklist({ items }: { items: readonly SetupItem[] }) {
+  return (
+    <section className="flex flex-col">
+      <SectionHeader title="Set-up checklist" />
+      <ul className="overflow-hidden rounded-card border border-border bg-surface">
+        {items.map((item) => (
+          <li key={item.key}
+            className="flex items-start gap-3 border-t border-border px-4 py-3 first:border-t-0">
+            <span aria-hidden
+              className={cx("mt-2 size-2 shrink-0 rounded-pill", SETUP_DOT[item.state])} />
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-md text-text">{item.title}</span>
+                <span className="text-sm text-text-secondary">{item.stateWords}</span>
+              </span>
+              <span className="block text-sm text-text-secondary">{item.nextStep}</span>
+              <a href={item.docsHref}
+                className="mt-1 inline-flex min-h-tap items-center text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
+                {item.docsLabel}
+              </a>
             </span>
           </li>
         ))}
@@ -427,29 +687,31 @@ function SettingsList({ view, previewEdit }: {
   );
 }
 
-function ReadyContent({ view, onRefresh, previewEdit }: {
+function ReadyContent({ view, onRefresh, previewEdit, lastCheckedAt, changedKeys }: {
   view: SystemView;
   onRefresh: () => void;
   previewEdit?: SettingPreview;
+  lastCheckedAt: number | null;
+  changedKeys: readonly string[];
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-md text-text-secondary">Everything AGNTI is using right now.</p>
-        <Button look="secondary" icon={RefreshCw} onClick={onRefresh}>{SYSTEM_REFRESH_LABEL}</Button>
-      </div>
-      <StatusRows view={view} />
+      <SummaryBlock view={view} lastCheckedAt={lastCheckedAt} onRefresh={onRefresh} />
+      <SetupChecklist items={view.checklist} />
+      <StatusRows view={view} changedKeys={changedKeys} />
       <SettingsList view={view} previewEdit={previewEdit} />
     </div>
   );
 }
 
-export function SystemPage({ reply, loading, error, onRetry, previewEdit }: {
+export function SystemPage({ reply, loading, error, onRetry, previewEdit, lastCheckedAt = null, changedKeys = [] }: {
   reply: SystemReply | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
   previewEdit?: SettingPreview;
+  lastCheckedAt?: number | null;
+  changedKeys?: readonly string[];
 }) {
   const online = useOnline();
   const state = systemSurface({ online, reply, loading, error, now: new Date() });
@@ -479,17 +741,18 @@ export function SystemPage({ reply, loading, error, onRetry, previewEdit }: {
   return (
     <>
       {live}
-      <ReadyContent view={state.view} onRefresh={onRetry} previewEdit={previewEdit} />
+      <ReadyContent view={state.view} onRefresh={onRetry} previewEdit={previewEdit}
+        lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />
     </>
   );
 }
 
 export function System() {
-  const { reply, loading, error, reload } = useSystem();
+  const { reply, loading, error, lastCheckedAt, changedKeys, reload } = useSystem();
   return (
-    <Page title="System" line="What AGNTI is using right now.">
+    <Page title="System">
       <SystemPage reply={reply} loading={loading} error={error}
-        onRetry={() => { void reload(); }} />
+        onRetry={() => { void reload(); }} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />
     </Page>
   );
 }

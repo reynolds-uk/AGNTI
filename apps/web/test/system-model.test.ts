@@ -12,7 +12,10 @@ import {
   filterSystemGroups,
   isSystemReply,
   systemAnnouncement,
+  systemChecklist,
+  systemNeedsLook,
   systemSurface,
+  systemSummary,
   systemView,
 } from "../src/system-model.ts";
 import type {
@@ -298,14 +301,145 @@ test("dates go through dates.ts and read as yesterday at a clock time", () => {
   assert.equal(rowNamed(view, "last-backup").label, "Last backup");
 });
 
-test("an unknown backup or unreadable date is shown plainly and not as an error", () => {
+test("a missing backup asks for a look and an unreadable date is shown plainly", () => {
   const none = systemView(replyOf({ status: status({ lastBackup: null }) }), new Date());
   assert.equal(rowNamed(none, "last-backup").value, "none yet");
-  assert.equal(rowNamed(none, "last-backup").tone, "unknown");
+  assert.equal(rowNamed(none, "last-backup").tone, "attention");
 
   const bad = systemView(replyOf({ status: status({ lastBackup: "not a date" }) }), new Date());
   assert.equal(rowNamed(bad, "last-backup").value, "not known");
   assert.equal(rowNamed(bad, "last-backup").tone, "unknown");
+});
+
+test("the summary sentence says everything is working when no row needs a look", () => {
+  const view = systemView(replyOf({
+    status: status({
+      lastBackup: new Date(2026, 11, 24, 4, 15).toISOString(),
+    }),
+  }), new Date(2026, 11, 24, 10, 0));
+  assert.equal(view.summary.needsLook, 0);
+  assert.equal(view.summary.sentence, "Everything is working.");
+  assert.equal(systemNeedsLook(view.rows), false);
+});
+
+test("the summary names two problems in plain words", () => {
+  const view = systemView(replyOf({
+    status: status({
+      chatModel: { name: "local-model", reachable: false },
+      lastBackup: null,
+    }),
+  }), new Date());
+  assert.equal(view.summary.needsLook, 2);
+  assert.deepEqual(view.summary.items, ["the chat model is not reachable", "no backup yet"]);
+  assert.equal(
+    view.summary.sentence,
+    "Two things need a look: the chat model is not reachable; no backup yet.",
+  );
+  assert.equal(systemNeedsLook(view.rows), true);
+});
+
+test("the summary names one problem and caps a longer list at three with the rest counted", () => {
+  const one = systemSummary(systemView(replyOf({
+    status: status({
+      record: "problem",
+      recordReason: "The record's tables are missing.",
+      lastBackup: new Date(2026, 11, 24, 4, 15).toISOString(),
+    }),
+  }), new Date()).rows);
+  assert.equal(one.sentence, "One thing needs a look: the record has a problem.");
+
+  const four = systemSummary([
+    { key: "record", label: "Record", value: "has a problem", tone: "attention" },
+    { key: "chat-model", label: "Chat model", value: "not reachable", tone: "attention" },
+    { key: "workshop", label: "Workshop", value: "not reachable", tone: "attention" },
+    { key: "notices", label: "Phone notices", value: "off", tone: "off" },
+    { key: "last-backup", label: "Last backup", value: "none yet", tone: "attention" },
+  ]);
+  assert.equal(four.needsLook, 5);
+  assert.equal(
+    four.sentence,
+    "Five things need a look: the record has a problem; the chat model is not reachable; the workshop is not reachable; and 2 more.",
+  );
+});
+
+test("unknown rows do not count as problems in the summary", () => {
+  const view = systemView(replyOf({
+    status: status({
+      version: null,
+      chatModel: { name: "local-model", reachable: null },
+      workshop: { configured: true, reachable: null, running: null },
+      lastBackup: "not a date",
+    }),
+  }), new Date());
+  assert.equal(view.summary.needsLook, 0);
+  assert.equal(view.summary.sentence, "Everything is working.");
+});
+
+test("the checklist has all six set-up steps with a next step and a docs link", () => {
+  const items = systemChecklist(status({
+    lastBackup: new Date(2026, 11, 24, 4, 15).toISOString(),
+  }));
+  assert.deepEqual(items.map((item) => item.key), [
+    "record", "chat", "backup", "notices", "passkey", "worker",
+  ]);
+  assert.deepEqual(items.map((item) => item.title), [
+    "The record is sound",
+    "A chat model answers",
+    "A backup has been made",
+    "A phone can get notices",
+    "A passkey is added",
+    "A worker is connected",
+  ]);
+  assert.deepEqual(items.map((item) => item.state), [
+    "done", "done", "done", "done", "unknown", "done",
+  ]);
+  assert.equal(items.find((item) => item.key === "passkey")?.stateWords, "Not known");
+  for (const item of items) {
+    assert.ok(item.nextStep.trim().length > 0, item.key);
+    assert.equal(item.done, item.state === "done", item.key);
+    assert.match(item.docsHref, /^\/[a-z-]+\/[a-z-]+\/$/, item.key);
+    assert.ok(item.docsLabel.trim().length > 0, item.key);
+  }
+});
+
+test("the checklist shows not-done steps and a half-done machine counts three done", () => {
+  const half = systemChecklist(status({
+    lastBackup: new Date(2026, 11, 24, 4, 15).toISOString(),
+    workshop: { configured: true, reachable: false, running: 0 },
+    notices: { configured: false, devices: 0 },
+  }));
+  assert.equal(half.filter((item) => item.state === "done").length, 3);
+  assert.equal(half.filter((item) => item.state === "todo").length, 2);
+  assert.equal(half.filter((item) => item.state === "unknown").length, 1);
+  const notices = half.find((item) => item.key === "notices");
+  assert.equal(notices?.stateWords, "Not done");
+  assert.equal(notices?.nextStep, "Set where phone notices are sent.");
+  assert.equal(notices?.docsHref, "/run/configuration/");
+  const worker = half.find((item) => item.key === "worker");
+  assert.equal(worker?.state, "todo");
+  assert.equal(worker?.nextStep, "Start the Workshop helper and check that it answers.");
+});
+
+test("the checklist handles record, chat and workshop problems and unknown answers", () => {
+  const broken = systemChecklist(status({
+    record: "problem",
+    recordReason: "The record's tables are missing.",
+    chatModel: { name: null, reachable: null },
+    lastBackup: "not a date",
+    workshop: { configured: false, reachable: null, running: null },
+  }));
+  const byKey = new Map(broken.map((item) => [item.key, item]));
+  assert.equal(byKey.get("record")?.state, "todo");
+  assert.equal(byKey.get("chat")?.state, "todo");
+  assert.equal(byKey.get("backup")?.state, "unknown");
+  assert.equal(byKey.get("worker")?.state, "todo");
+
+  const checking = systemChecklist(status({
+    chatModel: { name: "local-model", reachable: null },
+    workshop: { configured: true, reachable: null, running: null },
+  }));
+  assert.equal(checking.find((item) => item.key === "chat")?.state, "unknown");
+  assert.equal(checking.find((item) => item.key === "worker")?.state, "unknown");
 });
 
 test("a record problem carries its plain reason and the other rows keep their words", () => {

@@ -23,6 +23,8 @@ type Reply = GalleryState["replies"][string];
 const EXPECTED: Record<string, SystemSurfaceState["kind"]> = {
   Loading: "loading",
   "All well": "ready",
+  "Two problems": "ready",
+  "Checklist half done": "ready",
   "Editing a number": "ready",
   "Value out of range": "ready",
   Saving: "ready",
@@ -176,6 +178,29 @@ test("all well reaches ready with every status row and the grouped settings", as
   const secret = workshop?.settings.find((entry) => entry.name === "AGNTI_HELPER_TOKEN_PATH");
   assert.equal(secret?.value, "kept secret: set");
   assert.equal(secret?.livesInWords, "in the configuration file");
+});
+
+test("the two-problem reply sums the machine up in one sentence", async () => {
+  const surface = await surfaceFor(stateNamed("Two problems"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  assert.equal(
+    surface.view.summary.sentence,
+    "Two things need a look: the chat model is not reachable; no backup yet.",
+  );
+  assert.equal(surface.view.summary.needsLook, 2);
+});
+
+test("the half-done checklist shows three done, two not done and one not known", async () => {
+  const surface = await surfaceFor(stateNamed("Checklist half done"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const states = surface.view.checklist.map((item) => item.state);
+  assert.equal(states.filter((state) => state === "done").length, 3);
+  assert.equal(states.filter((state) => state === "todo").length, 2);
+  assert.equal(states.filter((state) => state === "unknown").length, 1);
+  const passkey = surface.view.checklist.find((item) => item.key === "passkey");
+  assert.equal(passkey?.stateWords, "Not known");
 });
 
 test("the Workshop not set up reply reaches ready with the workshop off", async () => {

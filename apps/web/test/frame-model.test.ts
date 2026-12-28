@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import {
   FRAME_ACCOUNT_LABEL,
   FRAME_ADD_PROJECT_LABEL,
+  FRAME_ATTENTION_WORDS,
   FRAME_LOADING_LABEL,
   FRAME_OFFLINE_WHY,
   FRAME_SEARCH_HINT,
@@ -206,6 +207,26 @@ test("the chat find action and the project add action follow the tab", () => {
     assert.deepEqual(view.header.phoneAction, { kind: "none" });
     assert.deepEqual(view.header.deskAction, { kind: "none" });
   }
+});
+
+test("the account control shows an attention dot and words when the status has a problem", () => {
+  const calm = appFrame(frameModel(input()));
+  assert.equal(calm.header.accountAttention, false);
+  assert.equal(calm.header.accountAttentionWords, null);
+  assert.equal(calm.header.accountOpens, "account");
+  assert.equal(calm.header.accountLabel, FRAME_ACCOUNT_LABEL);
+
+  const flagged = appFrame(frameModel(input({ statusAttention: true })));
+  assert.equal(flagged.header.accountAttention, true);
+  assert.equal(flagged.header.accountAttentionWords, FRAME_ATTENTION_WORDS);
+  assert.equal(flagged.header.accountAttentionWords, "Something needs a look");
+  assert.equal(flagged.header.accountOpens, "system");
+  assert.match(flagged.header.accountLabel, /Something needs a look/);
+  assert.match(flagged.header.accountLabel, /Account/);
+
+  const odd = appFrame(frameModel(input({ statusAttention: "yes" as unknown as boolean })));
+  assert.equal(odd.header.accountAttention, false);
+  assert.equal(odd.header.accountOpens, "account");
 });
 
 test("a toast is a status, and a failed toast is an alert with retry and close", () => {
