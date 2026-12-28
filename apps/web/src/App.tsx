@@ -258,7 +258,7 @@ export function FramePreview({ counts = null, tab = "work", title, updated = nul
           </div>
         </header>
         {children !== undefined ? children : (
-          <main id="main-content" tabIndex={-1} className="px-gutter pb-24 pt-6 focus:outline-none lg:pb-10 lg:pt-10">
+          <main id="main-content" tabIndex={-1} className="px-gutter pb-24 pt-6 lg:pb-10 lg:pt-10">
             <p className="text-md text-text-secondary">The app frame around every screen.</p>
           </main>
         )}
@@ -969,7 +969,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
         <ConnectionLine connection={frame.connection} />
 
         <div className="lg:flex">
-          <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+          <div id="main-content" tabIndex={-1} className="min-w-0 flex-1">
             {unknown ? (
               <NotFoundScreen onToday={goToday} />
             ) : systemOpen ? (
