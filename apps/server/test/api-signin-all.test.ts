@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { DatabaseSync } from "node:sqlite";
 import { startServer } from "../src/index.ts";
 
@@ -16,31 +17,24 @@ function tmp() {
 // Every protected API route and method the server answers. Keep this table in step
 // with the routes in apps/server/src/http/server.ts.
 const ROUTES: { method: string; path: string; body?: unknown }[] = [
-  { method: "GET", path: "/api/chat" },
-  { method: "POST", path: "/api/chat", body: { message: "hello" } },
-  { method: "GET", path: "/api/jobs" },
-  { method: "POST", path: "/api/jobs", body: {} },
-  { method: "GET", path: "/api/jobs/j1" },
-  { method: "POST", path: "/api/jobs/j1/stop" },
-  { method: "POST", path: "/api/jobs/j1/redirect", body: { instruction: "carry on" } },
-  { method: "GET", path: "/api/approvals" },
-  { method: "POST", path: "/api/approvals/a1", body: { answer: "approve" } },
-  { method: "POST", path: "/api/approvals/a1/passkey-options" },
-  { method: "POST", path: "/api/approvals/a1/passkey", body: {} },
-  { method: "GET", path: "/api/projects" },
-  { method: "POST", path: "/api/projects", body: { name: "Example" } },
-  { method: "GET", path: "/api/search?q=x" },
-  { method: "GET", path: "/api/context?q=x" },
-  { method: "POST", path: "/api/records", body: { kind: "note", text: "not saved" } },
-  { method: "GET", path: "/api/records/1" },
-  { method: "GET", path: "/api/records/1/history" },
-  { method: "POST", path: "/api/records/1/undo" },
+  { method: "POST", path: "/api/notify/test" },
+  { method: "GET", path: "/api/about" },
+  { method: "GET", path: "/api/system" },
+  { method: "GET", path: "/api/system/diagnostics" },
+  { method: "GET", path: "/api/system/requests" },
+  { method: "PUT", path: "/api/system/settings/AGNTI_MODEL", body: { value: "x" } },
+  { method: "DELETE", path: "/api/system/settings/AGNTI_MODEL" },
   { method: "GET", path: "/api/packs" },
-  { method: "POST", path: "/api/passkeys/options" },
-  { method: "POST", path: "/api/passkeys", body: {} },
-  { method: "GET", path: "/api/feedback" },
+  { method: "GET", path: "/api/chat" },
+  { method: "GET", path: "/api/chat/suggestions" },
+  { method: "POST", path: "/api/chat", body: { message: "hello" } },
   { method: "POST", path: "/api/feedback", body: { kind: "screen", note: "not saved" } },
+  { method: "GET", path: "/api/feedback" },
+  { method: "GET", path: "/api/jobs" },
+  { method: "GET", path: "/api/spend" },
+  { method: "POST", path: "/api/jobs", body: {} },
   { method: "GET", path: "/api/today" },
+  { method: "GET", path: "/api/activity" },
   { method: "GET", path: "/api/brief" },
   { method: "GET", path: "/api/schedules" },
   { method: "POST", path: "/api/schedules", body: {} },
@@ -48,8 +42,78 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "POST", path: "/api/schedules/1/end" },
   { method: "GET", path: "/api/rules" },
   { method: "GET", path: "/api/workers" },
-  { method: "GET", path: "/api/system/requests" },
+  { method: "GET", path: "/api/factories" },
+  { method: "GET", path: "/api/factory" },
+  { method: "GET", path: "/api/factory?factory=alpha" },
+  { method: "GET", path: "/api/factory/changes/T63-01" },
+  { method: "GET", path: "/api/factory/changes/T63-01?factory=alpha" },
+  { method: "GET", path: "/api/factory/changes" },
+  { method: "GET", path: "/api/factory/changes?factory=alpha" },
+  { method: "PUT", path: "/api/factory/changes/T63-01/mark", body: {} },
+  { method: "PUT", path: "/api/factory/changes/T63-01/mark?factory=alpha", body: {} },
+  { method: "GET", path: "/api/factory/tasks" },
+  { method: "GET", path: "/api/factory/tasks?factory=alpha" },
+  { method: "POST", path: "/api/factory/tasks", body: {} },
+  { method: "POST", path: "/api/factory/tasks?factory=alpha", body: {} },
+  { method: "POST", path: "/api/factory/tasks/T63-01/hold", body: {} },
+  { method: "POST", path: "/api/factory/tasks/T63-01/hold?factory=alpha", body: {} },
+  { method: "POST", path: "/api/factory/tasks/T63-01/release", body: {} },
+  { method: "GET", path: "/api/approvals" },
+  { method: "POST", path: "/api/passkeys/options" },
+  { method: "POST", path: "/api/passkeys", body: {} },
+  { method: "POST", path: "/api/approvals/a1/passkey-options" },
+  { method: "POST", path: "/api/approvals/a1/passkey", body: {} },
+  { method: "POST", path: "/api/approvals/a1", body: { answer: "approve" } },
+  { method: "POST", path: "/api/jobs/j1/redirect", body: { instruction: "carry on" } },
+  { method: "POST", path: "/api/jobs/j1/stop" },
+  { method: "GET", path: "/api/jobs/j1" },
+  { method: "GET", path: "/api/projects" },
+  { method: "POST", path: "/api/projects", body: { name: "Example" } },
+  { method: "GET", path: "/api/projects/1" },
+  { method: "GET", path: "/api/projects/1/items" },
+  { method: "GET", path: "/api/search?q=x" },
+  { method: "GET", path: "/api/context?q=x" },
+  { method: "POST", path: "/api/records", body: { kind: "note", text: "not saved" } },
+  { method: "GET", path: "/api/records/1" },
+  { method: "GET", path: "/api/records/1/history" },
+  { method: "POST", path: "/api/records/1/undo" },
+  { method: "POST", path: "/api/records/1/done", body: {} },
+  { method: "POST", path: "/api/records/1/due", body: {} },
 ];
+
+// Routes that are meant to answer without a session: the health check and signing in.
+const SIGN_IN_FREE = ["/api/health", "/api/session"];
+
+const SERVER = fileURLToPath(new URL("../src/http/server.ts", import.meta.url));
+
+function pathnameOf(path: string): string {
+  const cut = path.indexOf("?");
+  return cut === -1 ? path : path.slice(0, cut);
+}
+
+test("the route table names every route in server.ts that needs sign-in", () => {
+  const source = readFileSync(SERVER, "utf8");
+  const listed = new Set(ROUTES.map((route) => pathnameOf(route.path)));
+  const missing: string[] = [];
+
+  for (const match of source.matchAll(/path === "(\/api\/[^"]+)"/g)) {
+    const route = match[1];
+    if (SIGN_IN_FREE.includes(route) || listed.has(route)) continue;
+    missing.push(route);
+  }
+
+  for (const line of source.split("\n")) {
+    const match = line.match(/path\.match\(\/(.+)\/\)/);
+    if (!match) continue;
+    const text = match[1];
+    if (!text.startsWith("^\\/api\\/")) continue;
+    const pattern = new RegExp(text);
+    const covered = [...listed].some((route) => pattern.test(route));
+    if (!covered) missing.push(text.replace(/\\\//g, "/"));
+  }
+
+  assert.deepEqual(missing, [], `routes missing from the sign-in list: ${missing.join(", ")}`);
+});
 
 const TABLES = ["projects", "sources", "records", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps"] as const;
 
