@@ -29,9 +29,20 @@ type Schedule =
 
 type ParseResult = { ok: true; schedule: Schedule } | { ok: false; error: string };
 
+type PlainRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is PlainRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function own(record: PlainRecord, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
 const scheduleError = 'Write a schedule as "daily 06:30", "weekdays 07:00" or "every 2h".';
 
 function parseSchedule(text: string): ParseResult {
+  if (typeof text !== "string") return { ok: false, error: scheduleError };
   const daily = /^\s*daily\s+(\d{2}):(\d{2})\s*$/i.exec(text);
   if (daily) {
     const hour = Number(daily[1]);
@@ -117,50 +128,77 @@ const ukDay = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 
-function nextRunWords(nextRunAt: string): string {
+function nextRunWords(nextRunAt: unknown): string {
+  if (typeof nextRunAt !== "string" || nextRunAt.trim() === "") return "time not known";
+  const date = new Date(nextRunAt);
+  if (!Number.isFinite(date.getTime())) return "time not known";
   let weekday = "";
   let day = 0;
   let hour = "";
   let minute = "";
-  for (const part of ukDay.formatToParts(new Date(nextRunAt))) {
-    if (part.type === "weekday") weekday = part.value;
-    else if (part.type === "day") day = Number(part.value);
-    else if (part.type === "hour") hour = part.value;
-    else if (part.type === "minute") minute = part.value;
+  try {
+    for (const part of ukDay.formatToParts(date)) {
+      if (part.type === "weekday") weekday = part.value;
+      else if (part.type === "day") day = Number(part.value);
+      else if (part.type === "hour") hour = part.value;
+      else if (part.type === "minute") minute = part.value;
+    }
+  } catch {
+    return "time not known";
+  }
+  if (weekday === "" || !Number.isFinite(day) || day < 1 || hour === "" || minute === "") {
+    return "time not known";
   }
   return `${weekday} ${ordinal(day)}, ${hour}:${minute}`;
+}
+
+function safeRuleWords(rule: unknown): string {
+  if (typeof rule !== "string") return "Rule not known";
+  try {
+    return ruleWords(rule);
+  } catch {
+    return "Rule not known";
+  }
 }
 
 export function scheduleLine(
   s: { rule: string; nextRunAt: string; paused: boolean; endedAt: string | null },
   _now: Date,
 ): string {
-  const words = ruleWords(s.rule);
-  if (s.endedAt !== null) return `${words} · ended`;
-  if (s.paused) return `${words} · paused`;
-  return `${words} · next ${nextRunWords(s.nextRunAt)}`;
+  const record: PlainRecord = isRecord(s) ? s : {};
+  const words = safeRuleWords(own(record, "rule"));
+  const endedAt = own(record, "endedAt");
+  if (endedAt !== null && endedAt !== undefined) return `${words} · ended`;
+  if (own(record, "paused") === true) return `${words} · paused`;
+  return `${words} · next ${nextRunWords(own(record, "nextRunAt"))}`;
 }
 
 export function costLine(rule: string, budgetPence: number, now: Date): string | null {
-  if (!Number.isFinite(budgetPence) || budgetPence <= 0) return null;
+  if (typeof rule !== "string") return null;
+  if (typeof budgetPence !== "number" || !Number.isFinite(budgetPence) || budgetPence <= 0) return null;
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return null;
   const parsed = parseSchedule(rule);
   if (!parsed.ok) return null;
 
-  const year = Number(new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/London",
-    year: "numeric",
-  }).format(now));
-  const month = Number(new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/London",
-    month: "numeric",
-  }).format(now));
-  const monthName = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/London",
-    month: "long",
-  }).format(now);
+  try {
+    const year = Number(new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/London",
+      year: "numeric",
+    }).format(now));
+    const month = Number(new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/London",
+      month: "numeric",
+    }).format(now));
+    const monthName = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/London",
+      month: "long",
+    }).format(now);
 
-  const cost = monthlyCostPence(parsed.schedule, budgetPence, year, month);
-  return `Up to ${money(cost)} in ${monthName}, if every run spends its budget`;
+    const cost = monthlyCostPence(parsed.schedule, budgetPence, year, month);
+    return `Up to ${money(cost)} in ${monthName}, if every run spends its budget`;
+  } catch {
+    return null;
+  }
 }
 
 export const SCHEDULE_LOADING_LABEL = "Loading schedules";
@@ -206,7 +244,11 @@ export type ScheduleSurfaceState =
 
 /** Which designed state the schedules section is in for any input. Offline wins over all else. */
 export function scheduleSurface(input: ScheduleSurfaceInput): ScheduleSurfaceState {
-  if (!input.online) {
+  const value: unknown = input;
+  if (!isRecord(value)) {
+    return { kind: "error", title: SCHEDULE_ERROR_TITLE, reason: SCHEDULE_ERROR_REASON };
+  }
+  if (!value.online) {
     return {
       kind: "offline",
       title: SCHEDULE_OFFLINE_TITLE,
@@ -214,17 +256,25 @@ export function scheduleSurface(input: ScheduleSurfaceInput): ScheduleSurfaceSta
       why: SCHEDULE_OFFLINE_WHY,
     };
   }
-  if (input.error !== null) {
+  if (value.error != null) {
+    const reason =
+      typeof value.error === "string" && value.error.trim() !== ""
+        ? value.error
+        : SCHEDULE_ERROR_REASON;
     return {
       kind: "error",
       title: SCHEDULE_ERROR_TITLE,
-      reason: input.error.trim() === "" ? SCHEDULE_ERROR_REASON : input.error,
+      reason,
     };
   }
-  if (input.loading || input.schedules === null) {
+  if (value.loading || value.schedules == null) {
     return { kind: "loading", label: SCHEDULE_LOADING_LABEL };
   }
-  const rows = input.schedules;
+  const rawRows = own(value, "schedules");
+  if (!Array.isArray(rawRows)) {
+    return { kind: "error", title: SCHEDULE_ERROR_TITLE, reason: SCHEDULE_ERROR_REASON };
+  }
+  const rows = rawRows.filter(isRecord);
   if (rows.length === 0) {
     return {
       kind: "empty",
@@ -236,10 +286,18 @@ export function scheduleSurface(input: ScheduleSurfaceInput): ScheduleSurfaceSta
   }
   const active: ScheduleEntry[] = [];
   const ended: ScheduleEntry[] = [];
-  for (const schedule of rows) {
-    const entry = { schedule, title: schedule.title, line: scheduleLine(schedule, input.now) };
-    if (schedule.endedAt === null) active.push(entry);
-    else ended.push(entry);
+  for (const row of rows) {
+    const rawTitle = own(row, "title");
+    const entry = {
+      schedule: row as unknown as ScheduleRow,
+      title: typeof rawTitle === "string" ? rawTitle : "",
+      line: scheduleLine(
+        row as unknown as { rule: string; nextRunAt: string; paused: boolean; endedAt: string | null },
+        value.now as Date,
+      ),
+    };
+    if (own(row, "endedAt") != null) ended.push(entry);
+    else active.push(entry);
   }
   const view = { active, ended, count: active.length };
   return rows.length === 1 ? { kind: "one", ...view } : { kind: "many", ...view };
@@ -247,6 +305,7 @@ export function scheduleSurface(input: ScheduleSurfaceInput): ScheduleSurfaceSta
 
 /** What the live region says when the schedules section changes state. */
 export function scheduleAnnouncement(state: ScheduleSurfaceState): string {
+  if (!state || typeof state !== "object") return "";
   switch (state.kind) {
     case "loading":
       return state.label;
@@ -275,9 +334,29 @@ export type ScheduleFormSurfaceState =
   | { kind: "empty"; errors: ScheduleErrors }
   | { kind: "ready"; body: ScheduleBody };
 
+function safeForm(value: unknown): ScheduleForm {
+  const form: PlainRecord = isRecord(value) ? value : {};
+  const text = (field: string) => {
+    const raw = own(form, field);
+    return typeof raw === "string" ? raw : "";
+  };
+  const rawBudget = own(form, "budget");
+  return {
+    title: text("title"),
+    lane: text("lane"),
+    ask: text("ask"),
+    budget: typeof rawBudget === "string" ? rawBudget : "x",
+    rule: text("rule"),
+  };
+}
+
 /** Which designed state the Add a schedule sheet is in for any input. Offline wins over all else. */
 export function scheduleFormSurface(input: ScheduleFormSurfaceInput): ScheduleFormSurfaceState {
-  if (!input.online) {
+  const value: unknown = input;
+  if (!isRecord(value)) {
+    return { kind: "error", title: SCHEDULE_ADD_ERROR_TITLE, reason: SCHEDULE_ADD_ERROR_REASON };
+  }
+  if (!value.online) {
     return {
       kind: "offline",
       title: SCHEDULE_ADD_OFFLINE_TITLE,
@@ -285,20 +364,24 @@ export function scheduleFormSurface(input: ScheduleFormSurfaceInput): ScheduleFo
       why: SCHEDULE_ADD_OFFLINE_WHY,
     };
   }
-  if (input.waiting) {
+  if (value.waiting) {
     return { kind: "loading", label: SCHEDULE_ADD_LOADING_LABEL, why: "Adding the schedule. Wait for it to finish." };
   }
-  if (input.failure !== null) {
-    const reason = input.failure.trim() === "" ? SCHEDULE_ADD_ERROR_REASON : input.failure;
+  if (value.failure != null) {
+    const reason =
+      typeof value.failure === "string" && value.failure.trim() !== ""
+        ? value.failure
+        : SCHEDULE_ADD_ERROR_REASON;
     return { kind: "error", title: SCHEDULE_ADD_ERROR_TITLE, reason };
   }
-  const checked = checkScheduleForm(input.form);
+  const checked = checkScheduleForm(safeForm(value.form));
   if (!checked.ok) return { kind: "empty", errors: checked.errors };
   return { kind: "ready", body: checked.body };
 }
 
 /** The short announcement for the Add a schedule sheet's live region when its state changes. */
 export function scheduleFormAnnouncement(state: ScheduleFormSurfaceState): string {
+  if (!state || typeof state !== "object") return "";
   switch (state.kind) {
     case "loading":
       return state.label;

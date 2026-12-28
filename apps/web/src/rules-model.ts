@@ -1,25 +1,65 @@
 import { money } from './dates.ts';
-import type { ModelRule, ModelRules } from './rules-api.ts';
+import type { ModelRules } from './rules-api.ts';
 
-function ruleLine(rule: ModelRule): string {
-  if (rule.lane === 'research') {
-    const under = rule.maxPence !== null ? ` under ${money(rule.maxPence)}` : '';
-    return `Research jobs${under} use ${rule.model}`;
+type PlainRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is PlainRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function own(record: PlainRecord, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
+function plainText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return String(value);
+  return '';
+}
+
+function errorLines(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(plainText).filter((line) => line.length > 0);
+}
+
+function hasErrors(value: unknown): boolean {
+  return Array.isArray(value) && value.length > 0;
+}
+
+function ruleLine(rule: unknown): string | null {
+  if (!isRecord(rule)) return null;
+  const model = plainText(own(rule, 'model'));
+  const lane = own(rule, 'lane');
+  if (lane === 'research') {
+    const maxPence = own(rule, 'maxPence');
+    const under =
+      typeof maxPence === 'number' && Number.isFinite(maxPence)
+        ? ` under ${money(maxPence)}`
+        : '';
+    return `Research jobs${under} use ${model}`;
   }
-  if (rule.lane === 'build') {
-    return `Build jobs use ${rule.model}`;
+  if (lane === 'build') {
+    return `Build jobs use ${model}`;
   }
-  return `Any job uses ${rule.model}`;
+  return `Any job uses ${model}`;
 }
 
 export function rulesLines(r: ModelRules): string[] {
-  if (r.errors.length > 0) {
-    return ['The rules file has a problem, so no rules are in use:', ...r.errors];
+  const value: unknown = r;
+  const record: PlainRecord = isRecord(value) ? value : {};
+  const rawErrors = own(record, 'errors');
+  const errors = errorLines(rawErrors);
+  if (hasErrors(rawErrors)) {
+    return ['The rules file has a problem, so no rules are in use:', ...errors];
   }
-  if (!r.set) {
+  if (!own(record, 'set')) {
     return ['No model rules: each job uses the first allowed model.'];
   }
-  const lines = r.rules.map(ruleLine);
+  const rawRules = own(record, 'rules');
+  const lines = (Array.isArray(rawRules) ? rawRules : [])
+    .map(ruleLine)
+    .filter((line): line is string => line !== null);
   lines.push('Otherwise: the first allowed model.');
   return lines;
 }
@@ -60,7 +100,11 @@ function problemReason(errors: string[]): string {
 
 /** Which designed state the model rules section is in for any input. Offline wins over all else. */
 export function rulesSurface(input: RulesSurfaceInput): RulesSurfaceState {
-  if (!input.online) {
+  const value: unknown = input;
+  if (!isRecord(value)) {
+    return { kind: 'error', title: RULES_ERROR_TITLE, reason: RULES_ERROR_REASON };
+  }
+  if (!value.online) {
     return {
       kind: 'offline',
       title: RULES_OFFLINE_TITLE,
@@ -68,28 +112,38 @@ export function rulesSurface(input: RulesSurfaceInput): RulesSurfaceState {
       why: RULES_OFFLINE_WHY,
     };
   }
-  if (input.error !== null) {
+  if (value.error != null) {
+    const reason =
+      typeof value.error === 'string' && value.error.trim() !== ''
+        ? value.error
+        : RULES_ERROR_REASON;
     return {
       kind: 'error',
       title: RULES_ERROR_TITLE,
-      reason: input.error.trim() === '' ? RULES_ERROR_REASON : input.error,
+      reason,
     };
   }
-  if (input.loading || input.rules === null) {
+  if (value.loading || value.rules == null) {
     return { kind: 'loading', label: RULES_LOADING_LABEL };
   }
-  if (input.rules.errors.length > 0) {
-    return { kind: 'error', title: RULES_PROBLEM_TITLE, reason: problemReason(input.rules.errors) };
+  if (!isRecord(value.rules)) {
+    return { kind: 'error', title: RULES_PROBLEM_TITLE, reason: RULES_PROBLEM_REASON };
   }
-  if (!input.rules.set) {
+  const rawErrors = own(value.rules, 'errors');
+  const errors = errorLines(rawErrors);
+  if (hasErrors(rawErrors)) {
+    return { kind: 'error', title: RULES_PROBLEM_TITLE, reason: problemReason(errors) };
+  }
+  if (!own(value.rules, 'set')) {
     return { kind: 'empty', title: RULES_EMPTY_TITLE, body: RULES_EMPTY_BODY };
   }
-  const lines = rulesLines(input.rules);
+  const lines = rulesLines(value.rules as unknown as ModelRules);
   return lines.length === 1 ? { kind: 'one', lines } : { kind: 'many', lines };
 }
 
 /** What the live region says when the model rules section changes state. */
 export function rulesAnnouncement(state: RulesSurfaceState): string {
+  if (!state || typeof state !== 'object') return '';
   switch (state.kind) {
     case 'loading':
       return state.label;

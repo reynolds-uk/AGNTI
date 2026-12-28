@@ -1,5 +1,34 @@
-import { profileLine } from '../../../packages/shared/src/worker-profile.ts';
 import type { WorkerProfile } from '../../../packages/shared/src/worker-profile.ts';
+
+type PlainRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is PlainRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function own(record: PlainRecord, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
+function plainText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return String(value);
+  return '';
+}
+
+function roleTitle(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value as unknown as string;
+  return '';
+}
+
+function roleKey(p: PlainRecord): string {
+  const role = own(p, 'role');
+  if (typeof role === 'string') return role;
+  if (typeof role === 'number' && Number.isFinite(role)) return String(role);
+  return '';
+}
 
 export type WorkerRow = {
   key: string;
@@ -18,27 +47,42 @@ export type WorkersReply = {
   errors: string[];
 };
 
-function rowFromProfile(p: WorkerProfile): WorkerRow {
-  const parts = profileLine(p).split(' · ');
-  const rest = parts.slice(2).join(' · ');
-  const minutes = Math.round(p.timeLimitSeconds / 60);
+function rowFromProfile(p: PlainRecord): WorkerRow {
+  const id = own(p, 'id');
+  const key = typeof id === 'string' ? id : typeof id === 'number' && Number.isFinite(id) ? String(id) : '';
+  const rawModel = own(p, 'model');
+  const model =
+    rawModel === null || rawModel === undefined
+      ? 'model by rule'
+      : typeof rawModel === 'string'
+        ? rawModel
+        : 'model by rule';
+  const rawBudget = own(p, 'budgetPence');
+  const budget = typeof rawBudget === 'number' && Number.isFinite(rawBudget) ? rawBudget : 0;
+  const rawSeconds = own(p, 'timeLimitSeconds');
+  const seconds = typeof rawSeconds === 'number' && Number.isFinite(rawSeconds) ? rawSeconds : 0;
+  const minutes = Math.max(0, Math.round(seconds / 60));
   return {
-    key: p.id,
-    title: p.role,
-    line: `${rest} · ${minutes} min`,
+    key,
+    title: roleTitle(own(p, 'role')),
+    line: `${model} · up to £${(budget / 100).toFixed(2)} · ${minutes} min`,
   };
 }
 
 export function workerRows(r: WorkersReply): WorkerRows {
-  const research = r.profiles
-    .filter((p) => p.lane === 'research')
-    .sort((a, b) => a.role.localeCompare(b.role))
+  const reply: PlainRecord = isRecord(r) ? r : {};
+  const rawProfiles = own(reply, 'profiles');
+  const profiles = (Array.isArray(rawProfiles) ? rawProfiles : []).filter(isRecord);
+  const research = profiles
+    .filter((p) => own(p, 'lane') === 'research')
+    .sort((a, b) => roleKey(a).localeCompare(roleKey(b)))
     .map(rowFromProfile);
-  const build = r.profiles
-    .filter((p) => p.lane === 'build')
-    .sort((a, b) => a.role.localeCompare(b.role))
+  const build = profiles
+    .filter((p) => own(p, 'lane') === 'build')
+    .sort((a, b) => roleKey(a).localeCompare(roleKey(b)))
     .map(rowFromProfile);
-  const problems = r.errors.map((e) => `Not loaded: ${e}`);
+  const rawErrors = own(reply, 'errors');
+  const problems = (Array.isArray(rawErrors) ? rawErrors : []).map((e) => `Not loaded: ${plainText(e)}`);
   return { research, build, problems };
 }
 
@@ -77,7 +121,15 @@ function problemsReason(problems: string[]): string {
 
 /** Which designed state the workers section is in for any input. Offline wins over all else. */
 export function workersSurface(input: WorkersSurfaceInput): WorkersSurfaceState {
-  if (!input.online) {
+  const value: unknown = input;
+  if (!isRecord(value)) {
+    return {
+      kind: 'error',
+      title: WORKERS_ERROR_TITLE,
+      reason: WORKERS_ERROR_REASON,
+    };
+  }
+  if (!value.online) {
     return {
       kind: 'offline',
       title: WORKERS_OFFLINE_TITLE,
@@ -85,17 +137,21 @@ export function workersSurface(input: WorkersSurfaceInput): WorkersSurfaceState 
       why: WORKERS_OFFLINE_WHY,
     };
   }
-  if (input.error !== null) {
+  if (value.error != null) {
+    const reason =
+      typeof value.error === 'string' && value.error.trim() !== ''
+        ? value.error
+        : WORKERS_ERROR_REASON;
     return {
       kind: 'error',
       title: WORKERS_ERROR_TITLE,
-      reason: input.error.trim() === '' ? WORKERS_ERROR_REASON : input.error,
+      reason,
     };
   }
-  if (input.loading || input.reply === null) {
+  if (value.loading || value.reply == null) {
     return { kind: 'loading', label: WORKERS_LOADING_LABEL };
   }
-  const rows = workerRows(input.reply);
+  const rows = workerRows(value.reply as WorkersReply);
   const count = rows.research.length + rows.build.length;
   if (count === 0) {
     if (rows.problems.length > 0) {
@@ -114,6 +170,7 @@ export function workersSurface(input: WorkersSurfaceInput): WorkersSurfaceState 
 
 /** What the live region says when the workers section changes state. */
 export function workersAnnouncement(state: WorkersSurfaceState): string {
+  if (!state || typeof state !== 'object') return '';
   switch (state.kind) {
     case 'loading':
       return state.label;
