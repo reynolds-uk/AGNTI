@@ -17,6 +17,7 @@ import { StepStore } from "../jobs/steps.ts";
 import { ScheduleStore } from "../jobs/schedules.ts";
 import { runDue } from "../jobs/scheduler.ts";
 import { FeedbackStore } from "../record/feedback.ts";
+import { readItem } from "../record/read-item.ts";
 import { checkRecord } from "../record/integrity.ts";
 import { Challenges } from "../auth/challenges.ts";
 import { PasskeyStore } from "../auth/passkeys.ts";
@@ -947,8 +948,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           ? send(res, 200, { undone: true })
           : send(res, 409, { undone: false, error: "too late to undo; supersede it instead" });
       }
+      if (!one[2] && method === "GET") {
+        const whole = readItem(store, id);
+        return whole ? send(res, 200, whole) : send(res, 404, { error: "no such record" });
+      }
       if (!store.get(id)) return send(res, 404, { error: "no such record" });
-      if (!one[2] && method === "GET") return send(res, 200, { item: store.get(id) });
       if (one[2] === "/history" && method === "GET") return send(res, 200, { history: store.history(id) });
     }
 

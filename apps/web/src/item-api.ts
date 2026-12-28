@@ -1,0 +1,141 @@
+// Reads one item whole from the Record machine: GET /api/records/<id>.
+import { ApiError } from "./api.ts";
+import { signedOut } from "./signed-out.ts";
+import type {
+  ItemData,
+  ItemProjectData,
+  ItemRefData,
+  ItemSourceData,
+  ReadItemData,
+} from "./item-reader-model.ts";
+
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+export type {
+  ItemData,
+  ItemProjectData,
+  ItemRefData,
+  ItemSourceData,
+  ReadItemData,
+} from "./item-reader-model.ts";
+
+const UNREADABLE = "The reply could not be read.";
+const KINDS = new Set(["fact", "decision", "commitment", "note"]);
+const ORIGINS = new Set(["said", "inferred", "checked"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isNullableText(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isSource(value: unknown): value is ItemSourceData {
+  return isRecord(value)
+    && isText(value.kind)
+    && isText(value.title)
+    && isNullableText(value.locator);
+}
+
+function isProject(value: unknown): value is ItemProjectData {
+  return isRecord(value)
+    && typeof value.id === "number"
+    && Number.isSafeInteger(value.id)
+    && value.id >= 1
+    && isText(value.name)
+    && value.name.trim().length > 0
+    && (value.life === undefined || value.life === "work" || value.life === "personal");
+}
+
+function isRef(value: unknown): value is ItemRefData {
+  return isRecord(value)
+    && typeof value.id === "number"
+    && Number.isSafeInteger(value.id)
+    && value.id >= 1
+    && isText(value.kind)
+    && KINDS.has(value.kind)
+    && isText(value.text)
+    && value.text.trim().length > 0
+    && (value.importedAt === undefined || isText(value.importedAt));
+}
+
+function isItem(value: unknown): value is ItemData {
+  return isRecord(value)
+    && typeof value.id === "number"
+    && Number.isSafeInteger(value.id)
+    && value.id >= 1
+    && isText(value.kind)
+    && KINDS.has(value.kind)
+    && isText(value.text)
+    && value.text.trim().length > 0
+    && isText(value.origin)
+    && ORIGINS.has(value.origin)
+    && isNullableText(value.passage)
+    && isText(value.importedAt)
+    && Number.isFinite(Date.parse(value.importedAt))
+    && isSource(value.source);
+}
+
+export function isReadItemReply(value: unknown): value is ReadItemData {
+  if (!isRecord(value) || !isItem(value.item)) return false;
+  if (value.project != null && !isProject(value.project)) return false;
+  if (value.supersedes != null && !isRef(value.supersedes)) return false;
+  if (value.supersededBy != null && !isRef(value.supersededBy)) return false;
+  if (value.source != null && !isSource(value.source)) return false;
+  if (value.title != null && !isText(value.title)) return false;
+  if (value.item.project != null && !isProject(value.item.project)) return false;
+  if (value.item.supersedes != null && !isRef(value.item.supersedes)) return false;
+  if (value.item.replacedBy != null && !isRef(value.item.replacedBy)) return false;
+  return true;
+}
+
+async function serverError(res: Response): Promise<string> {
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (isRecord(data) && isText(data.error) && data.error.trim().length > 0) {
+    return data.error;
+  }
+  return `Something went wrong (${res.status}).`;
+}
+
+/** GET /api/records/<id> and return the whole item, with its project and replacements. */
+export async function getItem(
+  id: number,
+  fetchFn: FetchLike = fetch,
+): Promise<ReadItemData> {
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
+    throw new Error("Item number must be a whole number.");
+  }
+  const res = await fetchFn(`/api/records/${encodeURIComponent(String(id))}`, {
+    method: "GET",
+    credentials: "same-origin",
+  });
+  if (res.status === 401) {
+    signedOut();
+    throw new ApiError(await serverError(res), 401);
+  }
+  if (!res.ok) {
+    throw new ApiError(await serverError(res), res.status);
+  }
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(UNREADABLE);
+  }
+  if (!isReadItemReply(data)) throw new Error(UNREADABLE);
+  return data;
+}
+
+export const getRecord = getItem;
+export const fetchItem = getItem;
+export const readRecord = getItem;

@@ -11,6 +11,8 @@ import { Chat } from "./screens/Chat.tsx";
 import { Projects } from "./screens/Projects.tsx";
 import { Work } from "./screens/Work.tsx";
 import { SearchPanel } from "./screens/Search.tsx";
+import { ItemReader, closeItem } from "./item-reader.tsx";
+import { readItemId } from "./item-reader-model.ts";
 import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
 import { Button, IconButton, ListGroup, ListRow, Segmented, SkeletonRows, Empty, ErrorState, Page, fieldBase, useShowSkeleton, cx, useDesk } from "./ui.tsx";
@@ -398,6 +400,7 @@ function MainApp({ path }: { path: string }) {
   const [passkeySetup, setPasskeySetup] = useState(false);
   const [beingBuilt, setBeingBuilt] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [itemId, setItemId] = useState<number | null>(() => readItemId(window.location.search));
   const [shortcuts, setShortcuts] = useState(false);
   const [palette, setPalette] = useState(false);
   const [newJob, setNewJob] = useState(false);
@@ -472,6 +475,7 @@ function MainApp({ path }: { path: string }) {
       if (nextShare === null) restoreScroll.current = scrollByTab.current[nextTab] ?? 0;
       setTab(nextTab);
       setShare(nextShare);
+      setItemId(readItemId(window.location.search));
       setSystemOpen(window.location.pathname === "/system" || window.location.pathname === "/system/");
     };
     window.addEventListener("popstate", back);
@@ -491,6 +495,7 @@ function MainApp({ path }: { path: string }) {
     restoreScroll.current = scrollByTab.current[next] ?? 0;
     setTab(next);
     setShare(null);
+    setItemId(null);
     setSystemOpen(false);
     setSearching(false);
     setAdding(false);
@@ -499,6 +504,7 @@ function MainApp({ path }: { path: string }) {
   const go = (t: Tab) => moveToTab(t, true);
   const openSystem = () => {
     setAccount(false);
+    setItemId(null);
     window.history.pushState(null, "", "/system");
     setSystemOpen(true);
   };
@@ -515,6 +521,7 @@ function MainApp({ path }: { path: string }) {
     if (action.type === "system") { openSystem(); return; }
     if (action.type === "shortcuts") { setShortcuts(true); return; }
     if (action.type === "gallery") {
+      setItemId(null);
       window.history.pushState(null, "", "/gallery");
       window.dispatchEvent(new PopStateEvent("popstate"));
       return;
@@ -781,6 +788,7 @@ function MainApp({ path }: { path: string }) {
             onRetry={() => { void factory.reload(); }} />
           <ShortcutsSheet open={shortcuts} onClose={() => setShortcuts(false)} />
           <NewJobSheet open={newJob} onClose={() => setNewJob(false)} onStart={startNewJob} />
+          <ItemReader open={itemId !== null} id={itemId} onClose={closeItem} />
           <Palette open={palette} onClose={() => setPalette(false)} onRun={runPalette} />
         </>
       )}

@@ -10,6 +10,7 @@ import { answerPlainText, COPY_WORDS_MS, copyAnnouncement, copyLabel, copyStateA
 import type { CopyState } from "./copy-model.ts";
 import { shortDay } from "./dates.ts";
 import { WrongButton } from "./feedback-button.tsx";
+import { openItem } from "./item-reader.tsx";
 
 export interface AnswerSource {
   n: number;
@@ -88,6 +89,7 @@ function InlineText({ text, sources }: { text: string; sources: AnswerSource[] }
           <Fragment key={i}>
             <button type="button"
               aria-label={`Source ${part.cite}: ${kind}, ${source.source.title}, ${date}`}
+              onClickCapture={(e) => { e.preventDefault(); e.stopPropagation(); openItem(source.id); }}
               onFocus={() => show(id)} onClick={() => show(id)}
               className="relative inline-flex items-center justify-center align-super rounded-inner font-mono text-xs leading-none text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:-inset-y-4 before:content-['']">
               {part.cite}
@@ -136,6 +138,7 @@ function AnswerText({ text, sources }: { text: string; sources: AnswerSource[] }
 
 interface ShownSource {
   n: number;
+  id: number;
   info: SourceInfo;
 }
 
@@ -146,7 +149,16 @@ function SourceList({ items }: { items: ShownSource[] }) {
       <span aria-hidden className="text-xs text-text-tertiary">Sources</span>
       <ul aria-label="Sources" className="flex flex-wrap items-center gap-2 [&>li>button]:min-w-tap">
         {items.map((item) => (
-          <li key={item.n}><SourceChip source={item.info} number={item.n} /></li>
+          <li key={item.n}
+            onClickCapture={(e) => {
+              const target = e.target instanceof Element ? e.target.closest("button") : null;
+              if (!target) return;
+              e.preventDefault();
+              e.stopPropagation();
+              openItem(item.id);
+            }}>
+            <SourceChip source={item.info} number={item.n} />
+          </li>
         ))}
       </ul>
     </div>
@@ -197,7 +209,7 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, a
   const shownSources = sources
     .filter((s) => usedSet.has(s.n))
     .sort((a, b) => a.n - b.n);
-  const shown: ShownSource[] = shownSources.map((s) => ({ n: s.n, info: sourceInfo(s) }));
+  const shown: ShownSource[] = shownSources.map((s) => ({ n: s.n, id: s.id, info: sourceInfo(s) }));
   const surface = answerSurface({ online, text, sources, used, writing, error });
   const visibleSources = writing && usedSet.size === 0 ? sources : shownSources;
   const done = surface.kind === "one" || surface.kind === "many"

@@ -10,6 +10,7 @@ import { useReducer, useRef } from "react";
 import type { FormEvent, KeyboardEvent, Ref } from "react";
 import { MessageSquare, Search } from "lucide-react";
 import { api } from "../api.ts";
+import { openItem } from "../item-reader.tsx";
 import { Sheet } from "../overlays.tsx";
 import {
   Button,
@@ -50,25 +51,31 @@ function Marked({ parts }: { parts: TextPart[] }) {
   );
 }
 
-function ResultRow({ result, firstRef }: { result: SearchResult; firstRef?: Ref<HTMLLIElement> }) {
+function ResultRow({ result, firstRef, onOpen }: {
+  result: SearchResult;
+  firstRef?: Ref<HTMLButtonElement>;
+  onOpen: (id: number) => void;
+}) {
   return (
-    <li ref={firstRef} tabIndex={-1} aria-label={result.label}
-      className="list-row flex min-h-14 items-start gap-3 px-4 py-3 focus-visible:-outline-offset-2">
-      <span className="min-w-0 flex-1">
-        <span className="block line-clamp-2 whitespace-normal break-words text-md text-text">
-          <Marked parts={result.textParts} />
+    <li className="list-row">
+      <button ref={firstRef} type="button" aria-label={result.label} onClick={() => onOpen(result.id)}
+        className="flex min-h-14 w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+        <span className="min-w-0 flex-1">
+          <span className="block line-clamp-2 whitespace-normal break-words text-md text-text">
+            <Marked parts={result.textParts} />
+          </span>
+          {result.sourceTitle !== "" && (
+            <span className="mt-0.5 block line-clamp-2 whitespace-normal break-words text-md text-text-secondary">
+              <Marked parts={result.sourceParts} />
+            </span>
+          )}
         </span>
-        {result.sourceTitle !== "" && (
-          <span className="mt-0.5 block line-clamp-2 whitespace-normal break-words text-md text-text-secondary">
-            <Marked parts={result.sourceParts} />
+        {result.dateLine !== "" && (
+          <span className="shrink-0 whitespace-nowrap text-right text-xs text-text-tertiary">
+            {result.dateLine}
           </span>
         )}
-      </span>
-      {result.dateLine !== "" && (
-        <span className="shrink-0 whitespace-nowrap text-right text-xs text-text-tertiary">
-          {result.dateLine}
-        </span>
-      )}
+      </button>
     </li>
   );
 }
@@ -78,7 +85,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
   const online = useOnline();
   const surface = searchSurface({ online, state });
   const why = searchFindReason(state, online) ?? undefined;
-  const firstResult = useRef<HTMLLIElement>(null);
+  const firstResult = useRef<HTMLButtonElement>(null);
   const hasResults = surface.kind === "one" || surface.kind === "many";
 
   const find = async (e?: FormEvent) => {
@@ -94,6 +101,11 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
     } catch (err) {
       dispatch({ type: "failed", error: (err as Error).message });
     }
+  };
+
+  const openResult = (id: number) => {
+    onClose();
+    openItem(id);
   };
 
   const askInChat = () => {
@@ -149,7 +161,8 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
                 <ListGroup label={group.title}>
                   {group.results.map((result, index) => (
                     <ResultRow key={result.id} result={result}
-                      firstRef={groupIndex === 0 && index === 0 ? firstResult : undefined} />
+                      firstRef={groupIndex === 0 && index === 0 ? firstResult : undefined}
+                      onOpen={openResult} />
                   ))}
                 </ListGroup>
               </section>

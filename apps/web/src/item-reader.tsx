@@ -1,0 +1,249 @@
+// One item of the record read whole: a sheet on a phone, a side panel on a desk.
+import { useEffect, useRef, useState } from "react";
+import type { JSX } from "react";
+import { ApiError } from "./api.ts";
+import { getItem } from "./item-api.ts";
+import type { ReadItemData } from "./item-api.ts";
+import {
+  ITEM_READER_CONFIDENTIAL_LABEL,
+  ITEM_READER_ERROR_REASON,
+  ITEM_READER_PROJECT_LABEL,
+  ITEM_READER_REPLACED_BY_LABEL,
+  ITEM_READER_REPLACES_LABEL,
+  ITEM_READER_RETRY_LABEL,
+  ITEM_READER_SOURCE_TITLE,
+  ITEM_READER_TITLE,
+  itemAddress,
+  itemReaderAnnouncement,
+  itemReaderSurface,
+} from "./item-reader-model.ts";
+import type { ItemReaderView } from "./item-reader-model.ts";
+import { COPY_WORDS_MS, copyAnnouncement, copyLabel, copyStateAfter } from "./copy-model.ts";
+import type { CopyState } from "./copy-model.ts";
+import { WrongButton } from "./feedback-button.tsx";
+import { Sheet } from "./overlays.tsx";
+import {
+  Button,
+  ErrorState,
+  ListGroup,
+  ListRow,
+  SectionHeader,
+  SkeletonRows,
+  Tag,
+  useOnline,
+} from "./ui.tsx";
+
+/** Opens the reader for an item, putting its number in the address so a reload keeps it. */
+export function openItem(id: number): void {
+  if (typeof window === "undefined") return;
+  if (!Number.isSafeInteger(id) || id < 1) return;
+  const current = `${window.location.pathname}${window.location.search}`;
+  const next = itemAddress(window.location.pathname, window.location.search, id);
+  if (next !== current) {
+    window.history.pushState(null, "", `${next}${window.location.hash}`);
+  }
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/** Closes the reader and takes its number out of the address. */
+export function closeItem(): void {
+  if (typeof window === "undefined") return;
+  const next = itemAddress(window.location.pathname, window.location.search, null);
+  window.history.replaceState(null, "", `${next}${window.location.hash}`);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<CopyState>("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const copy = async () => {
+    if (timer.current) clearTimeout(timer.current);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    setState(copyStateAfter(ok));
+    timer.current = setTimeout(() => setState("idle"), COPY_WORDS_MS);
+  };
+
+  return (
+    <>
+      <Button look="quiet" onClick={() => void copy()}>{copyLabel(state)}</Button>
+      <span role="status" className="sr-only">{copyAnnouncement(state)}</span>
+    </>
+  );
+}
+
+function RefButton({ label, view }: { label: string; view: { id: number; kindWords: string; text: string } }) {
+  return (
+    <section aria-label={label} className="rounded-card border border-border bg-surface p-3">
+      <p className="text-sm font-medium text-text-secondary">{label}</p>
+      <button type="button" onClick={() => openItem(view.id)}
+        className="mt-1 flex min-h-tap w-full items-start gap-2 rounded-control text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs text-text-tertiary">{view.kindWords}</span>
+          <span className="line-clamp-2 whitespace-normal break-words text-md text-link underline underline-offset-2">{view.text}</span>
+        </span>
+      </button>
+    </section>
+  );
+}
+
+function LoadedItem({ view }: { view: ItemReaderView }) {
+  const extraDates = [
+    view.eventDateLine,
+    view.checkedLine,
+    view.validUntilLine,
+  ].filter((line): line is string => line !== null);
+  return (
+    <article aria-label={view.label} className="flex max-w-reading flex-col gap-4 pt-1">
+      <header className="flex flex-wrap items-center gap-2">
+        <Tag>{view.kindWords}</Tag>
+        {view.confidential && <Tag>{ITEM_READER_CONFIDENTIAL_LABEL}</Tag>}
+        <span className="text-sm text-text-secondary">{view.dateLine}</span>
+      </header>
+      {view.retracted && (
+        <p className="text-md text-text-secondary">This item was taken back. It stays in the record but is left out of search.</p>
+      )}
+      <p className="whitespace-pre-wrap break-words text-md text-text">{view.text}</p>
+      {view.project && (
+        <p className="flex flex-wrap items-center gap-2 text-md text-text-secondary">
+          <span>{ITEM_READER_PROJECT_LABEL}</span>
+          <a href={view.project.href}
+            className="inline-flex min-h-tap items-center rounded-control font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
+            {view.project.name}
+          </a>
+        </p>
+      )}
+      {view.supersededBy && <RefButton label={ITEM_READER_REPLACED_BY_LABEL} view={view.supersededBy} />}
+      {view.supersedes && <RefButton label={ITEM_READER_REPLACES_LABEL} view={view.supersedes} />}
+      {extraDates.length > 0 && (
+        <ul className="flex flex-col gap-1 text-sm text-text-secondary">
+          {extraDates.map((line) => <li key={line}>{line}</li>)}
+        </ul>
+      )}
+      <section aria-label={ITEM_READER_SOURCE_TITLE}>
+        <SectionHeader title={ITEM_READER_SOURCE_TITLE} />
+        <div className="rounded-card border border-border bg-surface p-4">
+          <p className="break-words text-md font-medium text-text">{view.source.title || "Source not named"}</p>
+          <p className="mt-1 text-sm text-text-secondary">
+            {[view.source.kindWords, view.source.originWords, view.source.dateLine].filter(Boolean).join(" · ")}
+          </p>
+          {view.source.locator && (
+            <p className="mt-1 break-words text-sm text-text-secondary">{view.source.locator}</p>
+          )}
+          {view.source.passage && (
+            <blockquote className="mt-3 whitespace-pre-wrap break-words border-l-2 border-border-strong pl-3 text-md text-text-secondary">
+              {view.source.passage}
+            </blockquote>
+          )}
+        </div>
+      </section>
+      <div className="flex flex-wrap items-center gap-2">
+        <CopyButton text={view.copyText} />
+        <WrongButton kind="screen" about={`Item ${view.id}`} />
+      </div>
+    </article>
+  );
+}
+
+export const ItemReaderSheet = ItemReader;
+export function ItemReader({ open, id, itemId, onClose, now }: {
+  open: boolean;
+  id?: number | null;
+  itemId?: number | null;
+  onClose: () => void;
+  now?: Date;
+}): JSX.Element {
+  const wanted = id ?? itemId ?? null;
+  const online = useOnline();
+  const [data, setData] = useState<ReadItemData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [tries, setTries] = useState(0);
+
+  useEffect(() => {
+    if (!open || wanted === null) {
+      setData(null);
+      setLoading(false);
+      setError(null);
+      setNotFound(false);
+      return;
+    }
+    if (!online) {
+      setLoading(false);
+      return;
+    }
+    let live = true;
+    setLoading(true);
+    setData(null);
+    setError(null);
+    setNotFound(false);
+    void getItem(wanted)
+      .then((reply) => {
+        if (!live) return;
+        setData(reply);
+        setLoading(false);
+      })
+      .catch((cause) => {
+        if (!live) return;
+        setLoading(false);
+        setData(null);
+        if (cause instanceof ApiError && cause.status === 404) {
+          setNotFound(true);
+          setError(null);
+        } else {
+          setError(cause instanceof Error && cause.message ? cause.message : ITEM_READER_ERROR_REASON);
+          setNotFound(false);
+        }
+      });
+    return () => { live = false; };
+  }, [open, wanted, online, tries]);
+
+  const surface = itemReaderSurface({
+    online,
+    loading,
+    error,
+    notFound,
+    data,
+    now: now ?? new Date(),
+  });
+
+  return (
+    <Sheet open={open} title={ITEM_READER_TITLE} onClose={onClose}>
+      <div className="flex flex-col gap-3">
+        <p role="status" className="sr-only">{itemReaderAnnouncement(surface)}</p>
+        {surface.kind === "loading" && <SkeletonRows rows={3} label={surface.label} />}
+        {surface.kind === "offline" && (
+          <ListGroup label={ITEM_READER_TITLE}>
+            <ListRow title={surface.title} line={surface.body}
+              trailing={(
+                <Button look="secondary" disabled why={surface.why}>
+                  {ITEM_READER_RETRY_LABEL}
+                </Button>
+              )} />
+          </ListGroup>
+        )}
+        {surface.kind === "not-found" && (
+          <ListGroup label={ITEM_READER_TITLE}>
+            <ListRow title={surface.title} line={surface.body} />
+          </ListGroup>
+        )}
+        {surface.kind === "error" && (
+          <ErrorState title={surface.title} reason={surface.reason}
+            onRetry={() => setTries((n) => n + 1)} />
+        )}
+        {surface.kind === "one" && <LoadedItem view={surface.view} />}
+      </div>
+    </Sheet>
+  );
+}
