@@ -27,6 +27,14 @@ The address is the Record's own address followed by `/mcp`. The app sends the ke
 
 System's **Other AI apps** page shows whether it is on, why not when it is off, **What is offered**, **Reads today**, **Last read** and the **Address for the app**.
 
+Before giving the address to an app, prove that it answers properly with:
+
+```
+node tools/mcp-check.mjs --url <the Record's address> --key-file <path>
+```
+
+The key is read from the file, never taken on the command line, and never printed. The command sends `server/discover`, the list of tools and a `list_projects` call in revision `2026-07-28`; then `initialize` and the list of tools in `2025-11-25`; then checks that no key and a wrong key get `401` and another site's `Origin` gets `403`. A good run prints one `ok` line for each check and ends with "The address answers as it should.", with exit code 0. If the address answers `404`, it says "It is switched off, or the key file is not good: see System, Other AI apps."
+
 ## What it refuses
 
 | Request | Status |
