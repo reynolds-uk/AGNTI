@@ -56,4 +56,4 @@ node apps/server/src/record/restore-cli.ts <backup file> <data folder>
 
 The backup from step 1 holds the record as it was before the upgrade, so the older version can open it. The restore command keeps any existing record beside the restored one, as described on [Restore](/run/restore/).
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
