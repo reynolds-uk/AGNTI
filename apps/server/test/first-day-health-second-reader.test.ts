@@ -377,10 +377,7 @@ test("first-day keeps a setting's path and a key file's path out of its reply", 
   });
 });
 
-// Flagged: firstDayFacts in apps/server/src/http/first-day.ts checks only retracted_at and not superseded_by, so a replaced conversation note still counts as the person's current note.
-test("first-day does not count a replaced conversation note after its replacement is taken back", {
-  skip: "Flagged: firstDayFacts in apps/server/src/http/first-day.ts checks only retracted_at and not superseded_by, so a replaced conversation note still counts as the person's current note.",
-}, () => {
+test("first-day does not count a replaced conversation note after its replacement is taken back", () => {
   const store = new RecordStore({ path: ":memory:", now: () => NOW });
   try {
     const chat = store.addSource({ kind: "conversation", title: "Said in AGNTI", locator: "app" });
@@ -415,10 +412,7 @@ test("first-day still counts a conversation note replaced by a newer conversatio
   }
 });
 
-// Flagged: firstDayFacts in apps/server/src/http/first-day.ts runs its two queries with no error handling of its own, so one check that throws hides the other and the route answers 500.
-test("first-day answers the other fact when one check throws and does not pass on its text", {
-  skip: "Flagged: firstDayFacts in apps/server/src/http/first-day.ts runs its two queries with no error handling of its own, so one check that throws hides the other and the route answers 500.",
-}, () => {
+test("first-day answers the other fact when one check throws and does not pass on its text", () => {
   const hiddenPath = join(tmpdir(), "agnti-hidden-first-day.sqlite");
   const fake = {
     prepare(sql: string) {

@@ -10,11 +10,23 @@ export interface FirstDayReply {
 }
 
 export function firstDayFacts(db: DatabaseSync): FirstDayReply {
-  const note = db.prepare(`
-    SELECT 1 AS found FROM records r JOIN sources s ON s.id = r.source_id
-    WHERE s.kind = 'conversation' AND r.retracted_at IS NULL
-    LIMIT 1
-  `).get();
-  const passkey = db.prepare("SELECT 1 AS found FROM passkeys WHERE retired_at IS NULL LIMIT 1").get();
-  return { hasAddedNotes: note !== undefined, hasPasskey: passkey !== undefined };
+  let hasAddedNotes = false;
+  try {
+    const note = db.prepare(`
+      SELECT 1 AS found FROM records r JOIN sources s ON s.id = r.source_id
+      WHERE s.kind = 'conversation' AND r.retracted_at IS NULL AND r.superseded_by IS NULL
+      LIMIT 1
+    `).get();
+    hasAddedNotes = note !== undefined;
+  } catch {
+    hasAddedNotes = false;
+  }
+  let hasPasskey = false;
+  try {
+    const passkey = db.prepare("SELECT 1 AS found FROM passkeys WHERE retired_at IS NULL LIMIT 1").get();
+    hasPasskey = passkey !== undefined;
+  } catch {
+    hasPasskey = false;
+  }
+  return { hasAddedNotes, hasPasskey };
 }
