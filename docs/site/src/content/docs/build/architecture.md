@@ -81,6 +81,10 @@ Today, Chat does two things. If you pick a kind, it keeps what you type in the r
 - **Job runner and sandbox (not switched on yet).** The helper is built and unit-tested against a stand-in for macOS, and is not switched on yet; its privileged steps are under review. The helper door has a dry runner and an engine runner; the engine runner runs one adapter for research from supplied files and is not switched on yet. Other engines and build jobs are **Planned** and not switched on yet. The sandbox is built and unit-tested against a stand-in, and has not yet run on a Mac. The workshop probe suite is written and has not run. Isolation on Linux is **Planned** and not switched on yet.
 - **Gateway (built, not switched on yet).** The gateway runs on the Workshop role and its code and tests exist, but it is not switched on yet. Its README lists work not in code that is required before it is switched on: its own user, a file holding the provider key that only that user can read, and outbound traffic limited outside the gateway to the model's host. Its code passed review on 16th December; what remains are the switch-on proofs on the Workshop machine.
 
+## Not yet
+
+- **The morning brief's headline written by a model.** Today serves the brief built from the record; `runMorningBrief` in `apps/server/src/http/stage4-routes.ts` and `apps/server/src/notify/brief-push.ts`'s text with counts are still called by nothing. The hour cannot be changed in the app.
+
 ## Where this is in the code
 
 - `apps/web/src/App.tsx`
@@ -100,6 +104,7 @@ Today, Chat does two things. If you pick a kind, it keeps what you type in the r
 - `apps/server/src/record/health.ts`
 - `apps/server/src/factory/status.ts`
 - `apps/server/src/brief/from-record.ts`
+- `apps/server/src/brief/brief-notice.ts`
 - `apps/server/src/jobs/scheduler.ts`
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/expire.ts`
@@ -160,14 +165,14 @@ Today, Chat does two things. If you pick a kind, it keeps what you type in the r
 
 - `attention/`: what needs attention today, read from the record with plain SELECTs; served at `/api/today`.
 - `auth/`: passkeys in the record (retired, never deleted), with challenges and CBOR verification.
-- `brief/`: the morning brief, built from the record and served at `/api/brief`; the Today screen shows it.
+- `brief/`: the morning brief, built from the record and served at `/api/brief`; the Today screen shows it. From seven in the morning on the Record machine's own clock, once a day, when the brief has something in it, the fixed notice `Your morning brief is ready` is sent when phone notices are set up (`AGNTI_PUSH_URL`) and switched on (`AGNTI_NOTICE_BRIEF`); it holds nothing from the record and a tap opens AGNTI, where Today shows the brief. It waits out quiet hours, is not sent after noon, and a restart never sends it twice.
 - `chat/`: chat answers: settings read at start, the prompt, route, citations, streamed events and recent turns; also the check command and the ten-question set.
 - `factory/`: reads the factory status file named by `AGNTI_FACTORY_FILE` on each request; served at `/api/factory`; read-only. The plain-file join with the factory is [The factory contract](/build/factory-contract/).
 - `http/`: the server shell, sign-ins kept on disk and the route handlers for chat, records, jobs, approvals, passkeys, schedules, rules, workers, today, brief and factory. The routes are wired in `server.ts`; `stage4-routes.ts` holds some of them as plain functions for tests. The server counts its own finished requests in memory for the last hour and answers `GET /api/system/requests` with how many there were, how many failed and the slowest one. The counter keeps only the time, status and duration in twelve five-minute steps; it never keeps an address's query, a body or a header, and it is lost on restart.
 - `jobs/`: jobs in the record, approvals and their expiry, budgets, profiles, schedules, steps, the runner and its helper link client, the first-job command, and the runner tick. The scheduler, approval expiry and helper link run in the server on timers.
 - `model/`: a small client for a local chat model, using Node's own fetch and AbortController.
-- `notify/`: push notices for approvals and finished or failed jobs; `brief-push.ts` builds the brief's push text but nothing sends it yet (**Planned; not switched on yet**).
+- `notify/`: push notices for approvals, finished or failed jobs, the morning brief and the factory. The brief's notice is the fixed `Your morning brief is ready`, with nothing from the record; `brief-push.ts` builds a brief push text with counts, which is still called by nothing.
 - `packs/`: Project Packs: reading a pack folder, importing into the record, exporting a project and listing packs.
 - `record/`: the record's tables, items, context pack, feedback and integrity. `backup.ts` and `backup-cli.ts` make the backup and its command, `restore-cli.ts` restores a backup, and `health.ts` is **Planned: not yet wired, not switched on yet.**
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
