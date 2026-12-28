@@ -1,4 +1,4 @@
-import { clock, money } from "./dates.ts";
+import { clock, money, shortDay } from "./dates.ts";
 import { durationWords } from "./duration-words.ts";
 
 export interface ApprovalRequest {
@@ -32,12 +32,24 @@ const HOUR_MS = 60 * 60 * 1000;
 
 function deadlineLine(expiresAt: string, now: Date): { note: string; tone: ApprovalTone } {
   const expires = new Date(expiresAt);
-  const left = expires.getTime() - now.getTime();
-  const at = clock(expires);
-  if (Number.isFinite(left) && left >= 0 && left < HOUR_MS) {
-    return { note: `Answer by ${at}, in ${durationWords(left)}`, tone: "warning" };
+  const expiresMs = expires.getTime();
+  const nowMs = now instanceof Date ? now.getTime() : NaN;
+  if (!Number.isFinite(expiresMs) || !Number.isFinite(nowMs)) {
+    return { note: "", tone: "quiet" };
   }
-  return { note: `Answer by ${at}`, tone: "quiet" };
+  const left = expiresMs - nowMs;
+  if (left < 0) return { note: "The time to answer has passed", tone: "warning" };
+  const at = clock(expires);
+  const days = Math.round(
+    (Date.UTC(expires.getFullYear(), expires.getMonth(), expires.getDate())
+      - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000,
+  );
+  const day = days === 0 ? "" : days === 1 ? " tomorrow" : ` on ${shortDay(expires, now)}`;
+  const countdown = left < HOUR_MS ? `, in ${durationWords(left)}` : "";
+  return {
+    note: `Answer by ${at}${day}${countdown}`,
+    tone: left < HOUR_MS ? "warning" : "quiet",
+  };
 }
 
 export function approvalCard(r: ApprovalRequest, now: Date): ApprovalCard {
@@ -65,7 +77,7 @@ export function approvalCard(r: ApprovalRequest, now: Date): ApprovalCard {
       top,
     };
   }
-  if (r.state === "expired" || expired) {
+  if (r.state === "expired") {
     return {
       title,
       amount,
@@ -82,8 +94,8 @@ export function approvalCard(r: ApprovalRequest, now: Date): ApprovalCard {
     title,
     amount,
     reason,
-    approveLabel: `Approve ${amount}`,
-    declineLabel: "Decline",
+    approveLabel: expired ? null : `Approve ${amount}`,
+    declineLabel: expired ? null : "Decline",
     note: deadline.note,
     tone: deadline.tone,
     top,

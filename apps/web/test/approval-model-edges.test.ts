@@ -32,10 +32,11 @@ test("waiting one millisecond before expiry is still answerable", () => {
   assert.equal(card.declineLabel, "Decline");
 });
 
-test("waiting one millisecond after expiry is expired", () => {
+test("waiting one millisecond after expiry has passed", () => {
   const justAfter = new Date(Date.parse(expiresAt) + 1);
   const card = approvalCard(request(), justAfter);
-  assert.equal(card.note, "Expired. Nothing was spent.");
+  assert.equal(card.note, "The time to answer has passed");
+  assert.equal(card.tone, "warning");
 });
 
 test("approved state wins over a past expiry", () => {

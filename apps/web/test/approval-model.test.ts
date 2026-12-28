@@ -40,12 +40,13 @@ test("amount text equals money(amountMinor)", () => {
   }
 });
 
-test("waiting one minute past expiry reads as expired", () => {
+test("waiting one minute past expiry says the time to answer has passed", () => {
   const past = new Date(new Date(expiresAt).getTime() + 60_000);
   const card = approvalCard(request(), past);
   assert.equal(card.approveLabel, null);
   assert.equal(card.declineLabel, null);
-  assert.equal(card.note, "Expired. Nothing was spent.");
+  assert.equal(card.note, "The time to answer has passed");
+  assert.equal(card.tone, "warning");
 });
 
 test("expired state has no labels", () => {

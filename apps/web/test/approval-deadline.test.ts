@@ -54,10 +54,10 @@ test("under a minute left says in less than a minute", () => {
   assert.equal(card.tone, "warning");
 });
 
-test("already past is the same expired line, not a countdown", () => {
+test("already past says the time to answer has passed, in warning, with no countdown", () => {
   const card = approvalCard(request(new Date(2026, 11, 16, 11, 55, 0)), now);
-  assert.equal(card.note, "Expired. Nothing was spent.");
-  assert.equal(card.tone, "quiet");
+  assert.equal(card.note, "The time to answer has passed");
+  assert.equal(card.tone, "warning");
   assert.equal(card.approveLabel, null);
   assert.equal(card.declineLabel, null);
 });
