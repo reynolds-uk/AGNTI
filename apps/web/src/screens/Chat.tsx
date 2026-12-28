@@ -1,28 +1,25 @@
 // C3 by hand: what you say shows at once, is kept in the record, and can be taken back (DS1 B4, B12, B20).
 // Answers from a model arrive in order A3.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
-import { ChevronDown, ChevronRight, CloudOff, RotateCw, X } from "lucide-react";
+import type { FormEvent } from "react";
+import { ChevronRight, CloudOff, RotateCw, X } from "lucide-react";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
 import { chatAnnouncement, chatGuide, chatSendWhy, chatSurface, CHAT_NEW_WHY, fetchChatStatus } from "../chat-status.ts";
 import type { ChatStatus } from "../chat-status.ts";
 import {
-  CHAT_COMPOSER_HINT,
   CHAT_WHOLE_RECORD_LABEL,
   chatKeptLine,
   chatProjectLine,
   chatWholeRecordOfferShown,
-  composerOpen,
   isNoSuchProject,
 } from "../chat-composer-model.ts";
 import { Answer } from "../answer.tsx";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
-import { AnswerActions, answerActionsShown, SendButton, toAnswerSource } from "./chat-parts.tsx";
-import { Button, Empty, ErrorState, ListGroup, ListRow, Page, Segmented, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
-import { Toast } from "../overlays.tsx";
+import { AnswerActions, answerActionsShown, ChatComposer, SendButton, toAnswerSource } from "./chat-parts.tsx";
+import { Button, Empty, ErrorState, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import {
   CHAT_SAMPLE_PROJECT_HREF,
@@ -51,9 +48,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const { said, conversationId, offWords, project } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind | null>(null);
-  const [focused, setFocused] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  const [kindMenuOpen, setKindMenuOpen] = useState(false);
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [statusTries, setStatusTries] = useState(0);
   const [modelReachable, setModelReachable] = useState<boolean | null>(null);
@@ -70,9 +65,6 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const sourcesPanel = useRef<HTMLElement>(null);
-  const kindMenu = useRef<HTMLDivElement>(null);
-  const kindTrigger = useRef<HTMLButtonElement>(null);
-  const kindItems = useRef<(HTMLButtonElement | null)[]>([]);
 
   const newest = said[said.length - 1];
   const newestAnswer = newest?.answer;
@@ -143,36 +135,6 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     const t = setTimeout(() => redraw((n) => n + 1), next + 50);
     return () => clearTimeout(t);
   }, [said]);
-  // The text area grows from one line to six (24 to 144 px of words, 160 px with its padding), then scrolls.
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [text]);
-  // The kind menu closes on Esc or a press outside it.
-  useEffect(() => {
-    if (!kindMenuOpen) return;
-    const outside = (e: PointerEvent) => {
-      if (!kindMenu.current?.contains(e.target as Node)) setKindMenuOpen(false);
-    };
-    const esc = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") setKindMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [kindMenuOpen]);
-  // When the kind menu opens, focus the checked item.
-  useEffect(() => {
-    if (!kindMenuOpen) return;
-    const checked = kind === null ? 0 : KINDS.findIndex((o) => o.value === kind) + 1;
-    kindItems.current[checked]?.focus();
-  }, [kindMenuOpen]);
-
   const checkedSurface = chatSurface({ online, status, said, offWords });
   // Never show questions fetched for another project while the new ones load.
   const currentSuggestions = suggestFor === projectForSuggestions ? suggestions : null;
@@ -234,30 +196,6 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     setSourcesClosed(false);
     writeSourcesClosed(false);
   };
-  const kindMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const items = kindItems.current;
-    const count = KINDS.length + 1;
-    const current = items.findIndex((el) => el === document.activeElement);
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setKindMenuOpen(false);
-      kindTrigger.current?.focus();
-      return;
-    }
-    if (e.key === "Tab") {
-      setKindMenuOpen(false);
-      return;
-    }
-    let next: number;
-    if (e.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % count;
-    else if (e.key === "ArrowUp") next = current < 0 ? count - 1 : (current - 1 + count) % count;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = count - 1;
-    else return;
-    e.preventDefault();
-    items[next]?.focus();
-  };
-
   const patch = (key: number, p: Partial<Said>) => chatStore.set((snap) => ({
     ...snap,
     said: snap.said.map((s) => (s.key === key ? { ...s, ...p } : s)),
@@ -419,13 +357,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     setText("");
   };
 
-  const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (desk && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
-  };
-
-  const kindName = kind === null ? "No kind (ask)" : KIND_LABEL[kind];
   const writingTurn = [...said].reverse().find((s) => s.answer?.writing);
-  const composerIsOpen = composerOpen({ focused, text, kind });
   const composerActions = (
     <>
       {writingTurn && (
@@ -599,13 +531,20 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
       <div ref={end} className="h-6 shrink-0" />
 
       {/* B4: the composer. Sits above the tab bar on a phone, on the keyboard while typing, at the column's foot on desk. */}
-      <form onSubmit={submit} onFocus={() => setFocused(true)} onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          setFocused(false);
-          setKindMenuOpen(false);
-        }
-      }} className={cx("composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface focus-within:border-accent",
-        composerIsOpen ? "p-3" : "p-2")}>
+      <ChatComposer
+        box={box}
+        text={text}
+        setText={setText}
+        kind={kind}
+        setKind={setKind}
+        kinds={KINDS}
+        desk={desk}
+        surface={surface}
+        toast={toast}
+        onToastGone={() => setToast(null)}
+        onSubmit={submit}
+        actions={composerActions}
+      >
         {project && (
           <div className="mb-2 flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-md text-text-secondary lg:text-sm">{chatProjectLine(project.name)}</span>
@@ -615,60 +554,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
             </button>
           </div>
         )}
-        {surface.kind === "offline" && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
-        <div className={composerIsOpen ? undefined : "flex items-center gap-2"}>
-          <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder={CHAT_COMPOSER_HINT}
-            value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
-            className={cx("block max-h-40 min-h-tap bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:-outline-offset-2",
-              composerIsOpen ? "w-full resize-none" : "min-w-0 flex-1 resize-none")} />
-          {composerIsOpen ? (
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="kind-segments min-w-0">
-                <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={KINDS} />
-              </div>
-              <div ref={kindMenu} className="kind-compact relative">
-                <button ref={kindTrigger} type="button" aria-haspopup="menu" aria-expanded={kindMenuOpen}
-                  onClick={() => setKindMenuOpen((open) => !open)} onMouseDown={(e) => e.preventDefault()}
-                  className="btn inline-flex min-h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm">
-                  {kindName}
-                  <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-                </button>
-                {kindMenuOpen && (
-                  <div role="menu" aria-label="Kind" onKeyDown={kindMenuKeyDown}
-                    className="absolute bottom-full left-0 z-30 mb-2 flex min-w-full flex-col gap-2 rounded-card bg-surface-raised p-1 shadow-menu">
-                    <button type="button" role="menuitemradio" aria-checked={kind === null} tabIndex={-1}
-                      ref={(el) => { kindItems.current[0] = el; }}
-                      onClick={() => { setKind(null); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
-                      onMouseDown={(e) => e.preventDefault()}
-                      className={cx("text-md flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm",
-                        kind === null ? "bg-surface-selected text-text" : "text-text-secondary")}>
-                      No kind (ask)
-                    </button>
-                    {KINDS.map((o, i) => (
-                      <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === kind} tabIndex={-1}
-                        ref={(el) => { kindItems.current[i + 1] = el; }}
-                        onClick={() => { setKind(o.value); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
-                        onMouseDown={(e) => e.preventDefault()}
-                        className={cx("text-md flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm",
-                          o.value === kind ? "bg-surface-selected text-text" : "text-text-secondary")}>
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="ml-auto flex items-center gap-2">
-                {composerActions}
-              </div>
-            </div>
-          ) : (
-            <div className="flex shrink-0 items-center gap-2">
-              {composerActions}
-            </div>
-          )}
-        </div>
-        <Toast toast={toast} onGone={() => setToast(null)} above="composer" />
-      </form>
+      </ChatComposer>
     </>
   );
 
