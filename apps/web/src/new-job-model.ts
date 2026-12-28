@@ -33,7 +33,25 @@ function penceFromPounds(text: string): number | null {
 
 /** Why an amount in pounds is refused, or undefined when it can be spent. */
 export function poundsError(text: string): string | undefined {
-  return penceFromPounds(text) === null ? POUNDS_ERROR : undefined;
+  return typeof text !== "string" || penceFromPounds(text) === null ? POUNDS_ERROR : undefined;
+}
+
+type AnyRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is AnyRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function safeForm(value: unknown): NewJobForm {
+  if (!isRecord(value)) {
+    return { title: "", ask: "", lane: "research", pounds: "" };
+  }
+  return {
+    title: typeof value.title === "string" ? value.title : "",
+    ask: typeof value.ask === "string" ? value.ask : "",
+    lane: value.lane === "build" ? "build" : "research",
+    pounds: typeof value.pounds === "string" ? value.pounds : "",
+  };
 }
 
 export function checkNewJob(f: NewJobForm): { ok: true; body: NewJobBody } | { ok: false; errors: NewJobErrors } {
@@ -50,7 +68,8 @@ export function checkNewJob(f: NewJobForm): { ok: true; body: NewJobBody } | { o
   if (budgetPence === null) errors.pounds = POUNDS_ERROR;
 
   if (Object.keys(errors).length > 0 || budgetPence === null) return { ok: false, errors };
-  return { ok: true, body: { title, lane: f.lane, ask, budgetPence } };
+  const lane: NewJobBody["lane"] = f.lane === "build" ? "build" : "research";
+  return { ok: true, body: { title, lane, ask, budgetPence } };
 }
 
 export const NEW_JOB_EMPTY_TITLE = "Nothing to start yet";
@@ -79,7 +98,8 @@ export type NewJobSurfaceState =
 
 /** Which designed state the New job sheet is in for any input. Offline wins over all else. */
 export function newJobSurface(input: NewJobSurfaceInput): NewJobSurfaceState {
-  if (!input.online) {
+  const value: unknown = input;
+  if (!isRecord(value) || value.online !== true) {
     return {
       kind: "offline",
       title: NEW_JOB_OFFLINE_TITLE,
@@ -87,14 +107,17 @@ export function newJobSurface(input: NewJobSurfaceInput): NewJobSurfaceState {
       why: NEW_JOB_OFFLINE_WHY,
     };
   }
-  if (input.starting) {
+  if (Boolean(value.starting)) {
     return { kind: "loading", label: NEW_JOB_LOADING_LABEL, why: NEW_JOB_LOADING_WHY };
   }
-  if (input.failure !== null) {
-    const reason = input.failure.trim() === "" ? NEW_JOB_ERROR_REASON : input.failure;
+  if (value.failure !== null && value.failure !== undefined) {
+    const reason =
+      typeof value.failure === "string" && value.failure.trim() !== ""
+        ? value.failure.trim()
+        : NEW_JOB_ERROR_REASON;
     return { kind: "error", title: NEW_JOB_ERROR_TITLE, reason };
   }
-  const checked = checkNewJob(input.form);
+  const checked = checkNewJob(safeForm(value.form));
   if (!checked.ok) {
     return { kind: "empty", title: NEW_JOB_EMPTY_TITLE, body: NEW_JOB_EMPTY_BODY };
   }
@@ -103,14 +126,20 @@ export function newJobSurface(input: NewJobSurfaceInput): NewJobSurfaceState {
 
 /** The short announcement for the sheet's live region when its state changes. Errors use their alert. */
 export function newJobAnnouncement(state: NewJobSurfaceState): string {
-  switch (state.kind) {
+  const value: unknown = state;
+  if (!isRecord(value)) return "";
+  switch (value.kind) {
     case "loading":
-      return state.label;
+      return typeof value.label === "string" && value.label.length > 0
+        ? value.label
+        : NEW_JOB_LOADING_LABEL;
     case "offline":
       return "You're offline.";
     case "error":
     case "empty":
     case "ready":
+      return "";
+    default:
       return "";
   }
 }
