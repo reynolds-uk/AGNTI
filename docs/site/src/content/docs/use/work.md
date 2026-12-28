@@ -8,20 +8,29 @@ sidebar:
 Work is where jobs live. A job is one piece of work with a title, a lane, an ask
 and a budget. The record keeps every job and never deletes it.
 
+Every route below needs your signed-in session. A request that changes something
+also needs the app's own header and a same-origin request.
+
 ## Today
 
 The Today screen shows up to seven lines, in this order:
 
 1. Waiting approvals, soonest to expire first. Approvals whose expiry has passed are left out.
-2. Jobs that need you.
-3. Jobs that failed in the last 24 hours.
-4. Jobs that are running.
-5. Jobs that passed in the last 24 hours.
+2. Jobs that have run for more than 90 minutes.
+3. Promises with a date, earliest date first.
+4. Jobs that need you.
+5. Jobs that failed in the last 24 hours.
+6. Jobs that are running.
+7. Jobs that passed in the last 24 hours.
+8. Promises without a date.
 
-While the lines load the screen shows a skeleton. If loading fails it shows an
-error with **Try again**. When there are no lines it shows the empty state.
-Pressing an approval line goes to Work on its **Needs you** filter; pressing a
-job line goes to Work.
+Only the first seven show, so lines at the end of this list can be cut off.
+
+While the lines load the screen shows a skeleton. If loading fails it shows
+**Couldn't load Today** with **Try again**. When there are no lines it says
+**Nothing needs you**. Selecting an approval line or a job line goes to Work.
+Work opens on its **Running** filter. **Not switched on yet:** opening Work on
+its **Needs you** filter when you select an approval line.
 
 ## Start a job
 
@@ -33,19 +42,26 @@ A job takes:
 - a budget in whole pence, from 0 to 5000.
 
 The server starts a job with `POST /api/jobs`. A good request gets back `201`
-with the job and, when the job has a budget, its approval id. A bad request gets
-`400` with the reason it was refused.
+with the job and `approvalId`: `null` when the budget is 0, otherwise the
+approval's id. A bad request gets `400` with the reason it was refused.
 
 At most 20 jobs may be waiting at once: jobs that are `queued` or `needs-you`.
-Starting another is refused with `20 jobs are already waiting. Let some finish
-or stop them first.`
+The record refuses a 21st with `20 jobs are already waiting. Let some finish or
+stop them first.` **Not switched on yet:** `POST /api/jobs` returning that
+reason; today it answers `500` with `something went wrong`.
 
 The Work screen has a **New job** button. It opens the New job sheet, where
 you give the job's title, what to do, its kind of work and the most it may
-spend. **Start job** sends `POST /api/jobs`, closes the sheet and reloads the
-screen. The job is saved and waits as **queued**. **Planned:** running it on
-the Workshop machine. When the job has a budget above 0, it switches to
-**Needs you** and a toast says `Waiting for your yes`.
+spend in pounds. **Start job** sends `POST /api/jobs` and reloads the screen.
+
+- With a budget of 0, the job is saved as `queued`, the screen switches to
+  **Running** and a toast says `Started`.
+- With a budget above 0, the job is saved as `needs-you`, the screen switches to
+  **Needs you** and a toast says `Waiting for your yes`.
+
+If starting fails, the sheet stays open and shows the error's words. Running a
+job on the workshop machine is not switched on yet, and real engines are
+**Planned**.
 
 ## A job with a budget waits for your yes
 
@@ -64,26 +80,35 @@ left out.
 ## Approve or decline
 
 Answer an approval once with `POST /api/approvals/:id` and a JSON body of
-`{"answer":"approve"}` or `{"answer":"decline"}`. A session answer is recorded as
-`session`: it comes from your signed-in session. On the Work screen, **Approve**
-uses Face ID when a Face ID is set up on the phone, recorded as `passkey`;
-otherwise, and for **Refuse**, the answer uses your signed-in session.
+`{"answer":"approve"}` or `{"answer":"decline"}`. A session answer is recorded
+as `session`: it comes from your signed-in session.
 
-- **Approve:** the approval is marked approved and the job is released back to
-  the queue as `queued`.
+A Face ID answer uses `POST /api/approvals/:id/passkey-options` and then
+`POST /api/approvals/:id/passkey`, and is recorded as `passkey`.
+
+On the Work screen, **Approve** tries Face ID when the device can ask for one.
+If Face ID is not set up or fails, a toast shows the error and the approval
+stays waiting. Cancelling the Face ID prompt leaves the approval waiting. When
+the device cannot ask for Face ID, and for **Refuse**, the answer uses your
+signed-in session.
+
+- **Approve:** for a job waiting for your yes, the approval is marked approved
+  and the job is released back to the queue as `queued`.
 - **Decline:** the approval is marked declined and the job is finished as
   `stopped` with the verdict `Not approved`.
-- **Expired:** answering after the approval's expiry time marks it expired and
-  finishes the job the same way: `stopped` with the verdict `Not approved`.
-  When the expiry time passes without an answer, the record also marks the
-  approval expired and finishes a waiting job as `stopped` with the verdict
-  `Not approved in time`.
+- **Expired:** an answer sent after the expiry time, while the approval is still
+  waiting, marks it expired and finishes the job as `stopped` with the verdict
+  `Not approved`. The server checks for expired approvals every minute and once
+  at start. When an approval expires without an answer, the record marks it
+  expired and finishes a waiting job as `stopped` with the verdict
+  `Not approved in time`. Nothing is spent.
 
-If the approval id is unknown the answer gets `404`. If it was already answered
-the answer gets `409` with `this was already answered`.
+If the approval id is unknown the answer gets `404`. If it was already answered,
+or the record has already marked it expired, the answer gets `409` with
+`this was already answered`.
 
 On the Work screen, the **Needs you** tab lists the waiting approvals above
-the jobs. Each approval card asks whether to spend up to the amount on the job,
+the jobs. Each approval asks whether to spend up to the amount on the job,
 shows the reason, shows when it must be answered by as `Answer by HH:MM` in the
 same words Today uses, and has **Approve** and **Refuse** buttons. Once that
 time has passed the card says `Expired. Nothing was spent.` **Approve** sends
@@ -96,9 +121,10 @@ The **Needs you** count in the filter's label includes the waiting approvals.
 
 Stop a queued, running or waiting job with `POST /api/jobs/:id/stop`. A good
 request gets back `202` with the job, whose status is now `stopping`; a waiting
-job's open approval is left as it is and will expire. A stopped job may take a
-few seconds to end, and what was spent stays spent. A finished job gets `409`
-with `already finished`, and an unknown job gets `404`.
+job's open approval is left waiting with the same expiry time. When the helper
+link is set, a stopped job may take a few seconds to end. What was spent stays
+spent. A finished job gets `409` with `already finished`, and an unknown job
+gets `404`.
 
 On the Work screen, pressing a job card opens its detail sheet. The sheet shows
 the job's state, how long it has been running when it has started, what it has
@@ -125,15 +151,15 @@ The job must be `running`. Any other status gets `409` with
 The instruction is checked before it is sent:
 
 - an empty instruction gets `400` with `Write what the job should do instead.`;
-- an instruction over 2000 characters gets `400` with
+- an instruction over 2000 characters after trimming gets `400` with
   `Keep it under 2000 characters.`;
 - an instruction with hidden control characters gets `400` with
   `Remove the hidden characters.`
 
 The server wraps the instruction in a redirect prompt, adding the job's last
-step when it has one, and sends it through the helper link. If the link is not
-set, the request gets `503` with `the workshop link is off`. A good request gets
-`202` with the job. The instruction is never logged.
+step when it has one, and sends it through the helper link. If the helper link
+is off, the request gets `503` with `the workshop link is off`. A good request
+gets `202` with the job. The instruction is never logged.
 
 On the Work screen, a running job's detail sheet has a **Redirect** button. On a
 phone the detail sheet opens from the bottom of the screen. **Redirect** opens a
@@ -167,7 +193,11 @@ also lists its steps, newest first, up to 50 with a line for any earlier steps.
 
 ## Schedules
 
-At the bottom of the Work screen, under the jobs, are your schedules: what runs by itself and when it runs next, with **Pause**, **Resume** and **End** on each, and **Add a schedule**. Ending one asks first; an ended schedule stays in the record and is listed under **Ended**.
+At the bottom of the Work screen, under the jobs, are your schedules. Each
+shows its rule; an unpaused schedule also shows when it runs next. Each active
+schedule has **Pause** or **Resume**, and **End**; there is also **Add a
+schedule**. Ending one asks first; an ended schedule stays in the record and is
+listed under **Ended**.
 
 ## Where this is in the code
 
@@ -189,4 +219,4 @@ At the bottom of the Work screen, under the jobs, are your schedules: what runs 
 - `apps/server/test/start-waiting-limit.test.ts`
 - `apps/server/test/approvals.test.ts`
 
-<!-- checked against the code: 18th December -->
+*Checked against the code on the 19th of December 2026.*
