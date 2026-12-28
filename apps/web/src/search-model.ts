@@ -15,7 +15,7 @@ const KIND_WORDS: Record<Kind, string> = {
 };
 
 export function kindWords(kind: Kind): string {
-  return KIND_WORDS[kind] ?? "Note";
+  return Object.hasOwn(KIND_WORDS, kind) ? KIND_WORDS[kind] : "Note";
 }
 
 /** "1 note", "3 notes". */
@@ -41,8 +41,8 @@ export function resultView(hit: Hit): SearchResult {
     id: item.id,
     kind: item.kind,
     kindWords: kindWords(item.kind),
-    text: item.text,
-    sourceTitle: item.source.title,
+    text: typeof item.text === "string" ? item.text : "",
+    sourceTitle: typeof item.source?.title === "string" ? item.source.title : "",
     saidAt: Number.isNaN(at.getTime()) ? "not known" : when(at),
   };
 }
@@ -58,6 +58,8 @@ export interface SearchState {
   loading: boolean;
   error: string | null;
 }
+
+export const SEARCH_QUERY_MAX = 200;
 
 export type SearchAction =
   | { type: "query"; value: string }
@@ -76,14 +78,18 @@ export function initialSearchState(last: LastSearch | null = null): SearchState 
 
 export function searchReducer(state: SearchState, action: SearchAction): SearchState {
   switch (action.type) {
-    case "query":
-      return { ...state, query: action.value };
+    case "query": {
+      if (typeof action.value !== "string") return state;
+      return { ...state, query: [...action.value].slice(0, SEARCH_QUERY_MAX).join("") };
+    }
     case "start":
       return { ...state, loading: true, error: null };
     case "found":
       return { ...state, hits: action.hits, loading: false, error: null };
     case "failed":
       return { ...state, loading: false, error: action.error };
+    default:
+      return state;
   }
 }
 
@@ -119,6 +125,7 @@ function isHit(value: unknown): value is Hit {
   const item = value.item;
   return typeof item.id === "number"
     && typeof item.kind === "string"
+    && Object.hasOwn(KIND_WORDS, item.kind)
     && typeof item.text === "string"
     && typeof item.importedAt === "string"
     && isObject(item.source)
@@ -128,6 +135,7 @@ function isHit(value: unknown): value is Hit {
 function isLastSearch(value: unknown): value is LastSearch {
   return isObject(value)
     && typeof value.query === "string"
+    && [...value.query].length <= SEARCH_QUERY_MAX
     && Array.isArray(value.hits)
     && value.hits.every(isHit);
 }
