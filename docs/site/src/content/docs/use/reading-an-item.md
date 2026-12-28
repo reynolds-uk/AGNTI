@@ -17,7 +17,8 @@ the server for `GET /api/records/<number>`. Without a session the server answers
 still opens for its signed-in owner.
 
 While the item is on its way the reader shows loading rows labelled **Loading
-the item**. When offline it says **You're offline** and **The item can't be
+the item**. When offline, a saved copy shows with `As of <time>. You are
+offline.`; with no saved copy it says **You're offline** and **The item can't be
 loaded until you're back online.**, with **Try again** disabled for the reason
 **You're offline**. When there is no such item it says **Item not found** and
 **There is no item with that number in the record.** If loading fails it says
@@ -45,7 +46,8 @@ Below the words:
 At the bottom, **Copy** copies the item's words. It changes to **Copied** for
 two seconds, or **Couldn't copy** if the browser refuses; a screen reader hears
 `Copied.` or `Couldn't copy.`. **This was wrong** reports the item and takes an
-optional note.
+optional note; on a saved offline copy it is disabled with the reason
+**You're offline**.
 
 ## Where this is in the code
 
@@ -58,4 +60,4 @@ optional note.
 
 See also [Using the Record](/use/record/), [Finding notes for a question](/use/finding-notes/) and [Using Projects](/use/projects/).
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

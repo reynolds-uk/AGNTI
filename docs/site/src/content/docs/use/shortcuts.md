@@ -5,9 +5,9 @@ sidebar:
   order: 11
 ---
 
-On a desk, press `?` to open the **Keyboard shortcuts** sheet. When you are online, the sheet lists every shortcut, with the keys on the left as key caps and what they do on the right. The sheet scrolls inside itself if it is taller than the window. Press Esc to close it, and focus returns to where it was. On a phone-width screen `?` does nothing.
+On a desk, press `?` to open the **Keyboard shortcuts** sheet. When you are online, the sheet lists every shortcut, with the keys on the left as key caps and what they do on the right. The sheet scrolls inside itself if it is taller than the window. Press Esc to close it, and focus returns to where it was. On a phone-width screen `?`, `N` and `S` do nothing.
 
-Press `⌘K` on a Mac or `Ctrl+K` elsewhere to open the command palette. One field finds any screen, **New job**, **Search**, **Account**, **System**, **Shortcuts** or the gallery; typing words about a note also finds **Add a note**. Type words in any order to narrow the list; the best match comes first. Use the up and down arrows to move, Enter to run the active row and Esc to close. When your words match no command, the first row searches your record for what you typed. The palette opens while you are typing in another field when the modifier key is held.
+Press `⌘K` on a Mac or `Ctrl+K` elsewhere to open the command palette. One field finds any screen, **New job**, **Search**, **Account**, **System**, **Shortcuts** or **Gallery**; typing words about a note also finds **Add a note**. Type words in any order to narrow the list; the best match comes first. Use the up and down arrows to move, Enter to run the active row and Esc to close. When your words match no command, the first row searches your record for what you typed. The palette opens while you are typing in another field when the modifier key is held.
 
 If you are offline, the shortcuts sheet says so.
 
@@ -22,6 +22,6 @@ If you are offline, the shortcuts sheet says so.
 | `S` | Go to the sources |
 | `?` | Show keyboard shortcuts |
 
-The `?`, `N` and `S` shortcuts and the `G` sequences do nothing while you are typing in a field or an editable element.
+The `?`, `N` and `S` shortcuts and the `G` sequences do nothing while you are typing in a field or an editable element. `S` works only in Chat on a desk, while the sources panel is open, where it moves focus to the sources.
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
