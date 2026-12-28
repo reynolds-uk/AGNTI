@@ -12,13 +12,14 @@ The factory writes a small status file of what it is building. When `AGNTI_FACTO
 The **Being built** sheet is opened from the account sheet: the person button on a phone, or **Account** in the side bar on a desk. It reads the status file again by itself while it is open, and goes back to waiting when the page is hidden or offline. It shows, from top to bottom:
 
 - one sentence on how the factory is doing, with how old the news is: for example **Working: 2 running, 9 waiting, 190 passed.**, **Idle: nothing is waiting.**, **Stopped.** or **Paused: nothing is waiting.** The freshness line is worked out from the status file's `updatedAt`: **Updated just now** under two minutes, **Updated 14 minutes ago** under an hour, **Updated 3 hours ago** under a day, and **Updated on the 18th** once it is a day old or more. Once the update is older than 60 minutes, the line uses the warning treatment and adds **This may be out of date.** If `updatedAt` is missing, cannot be read, or is more than 5 minutes in the future, the line says **Updated time unknown** with the warning treatment. Today's passed and failed counts sit quietly under it;
+- **Waiting to be applied**: when the status carries a valid `waiting` field, one sentence of totals, for example **190 changes touching 1,204 files are waiting to be applied.** or **1 change touching 3 files is waiting to be applied.**, then the changes newest first. Each change shows its task, when, its counts such as **3 files, 40 lines added, 2 removed**, and opens like a disclosure to show its paths. A change that touches a closed place carries the words **Needs a reader**. If `waiting` is absent or malformed, this group is not shown;
 - **Running**: each lane's task and how long it has been running;
 - **Waiting**: the queue in the order it will run, followed by tasks sent from this screen that the factory has not collected yet;
 - **Recent**: passed and failed results, newest first. A failure shows its one plain reason;
 - **Held**: tasks that are held;
 - a quiet line of usage for the week and month, and today's heat stops.
 
-Each group is named with its true count. A group with more than eight rows shows the first eight and a **Show all** button. If an older status file does not hold one of the optional fields, or the inbox route is not there, that part says **Not available yet** and the rest of the sheet still works.
+Each group is named with its true count. A group with more than eight rows shows the first eight and a **Show all** button; **Waiting to be applied** shows the first twenty instead. If an older status file does not hold one of the optional fields, or the inbox route is not there, that part says **Not available yet** and the rest of the sheet still works.
 
 While the status loads the sheet shows a skeleton sized like the list that will arrive. When there are no tasks, the summary stays and the sheet says **No tasks yet** with one sentence and a **Reload** button that reads the status file again.
 
@@ -77,7 +78,7 @@ The file holds one JSON object:
 - `loop` is `running`, `paused` or `stopped`.
 - `today.passed` and `today.failed` are whole numbers of zero or more.
 - `tasks` is a list of at most 200 tasks. Each task has an `id` that is text and not empty, a `title` of at most 120 characters, and a `state` of `waiting`, `running`, `passed`, `failed` or `held`.
-- `running`, `queue`, `recent`, `held`, `heatStopsToday`, `usage` and `passesAllTime` are optional. Their shapes are described in [The factory status file](/run/factory-file/); a malformed optional field is dropped on its own.
+- `running`, `queue`, `recent`, `held`, `heatStopsToday`, `usage`, `waiting` and `passesAllTime` are optional. Their shapes are described in [The factory status file](/run/factory-file/); a malformed optional field is dropped on its own. The `waiting` field holds `total`, `files`, `added`, `removed` and at most 400 `changes` in chain order, each with `task`, `at`, `files`, `added`, `removed`, up to eight relative `paths` and `closed`.
 
 Any other fields are dropped. The server never returns the file's path or its contents on error. See [The factory status file](/run/factory-file/) for how the file is checked and copied.
 
@@ -88,6 +89,8 @@ Any other fields are dropped. The server never returns the file's path or its co
 - `apps/web/src/factory-api.ts` reads `GET /api/factory` and calls the task routes.
 - `apps/web/src/factory-model.ts` holds the words, the date line, the counts, the task groups and the sheet's states.
 - `apps/web/src/factory-task-model.ts` holds the New task form checks, the refusal field mapping and the task file preview.
+- `apps/web/src/factory-waiting-model.ts` checks the `waiting` field and writes its sentence and newest-first rows.
+- `apps/web/src/factory-waiting.tsx` shows the **Waiting to be applied** group.
 - `apps/web/src/factory.tsx` shows the **Being built** sheet and holds the task rows.
 - `apps/web/src/factory-task.tsx` shows the **New task** sheet.
 - `apps/web/src/App.tsx` shows the **Being built** entry in the account sheet.

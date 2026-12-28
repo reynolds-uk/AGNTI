@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { getFactory, getFactoryTasks, holdFactoryTask, releaseFactoryTask } from "./factory-api.ts";
+import { FactoryWaiting } from "./factory-waiting.tsx";
 import {
   FACTORY_RELOAD_LABEL,
   GROUP_LIMIT,
@@ -186,6 +187,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
       {view !== null && (
         <div className="flex flex-col gap-4 pt-1">
           <StatusSummary view={view} />
+          <FactoryWaiting reply={reply} />
           {(inboxUnset || inboxUnavailable) && (
             <p className="text-sm text-text-secondary">
               {inboxUnset ? INBOX_UNSET_WORDS : `Inbox: ${NOT_AVAILABLE_YET}.`}

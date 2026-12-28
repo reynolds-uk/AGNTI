@@ -15,6 +15,7 @@ import type {
   FactoryUsage,
 } from "./factory-model.ts";
 import type { FactoryTaskBody } from "./factory-task-model.ts";
+import { parseWaiting } from "./factory-waiting-model.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export type { FactoryLoop, FactoryReply, FactoryStatus, FactoryTask, FactoryTaskState } from "./factory-model.ts";
@@ -173,6 +174,8 @@ function parseStatus(value: unknown): FactoryStatus | null {
   if (recent !== null) status.recent = recent;
   const held = checkSummaryList(value.held, MAX_HELD);
   if (held !== null) status.held = held;
+  const waiting = parseWaiting(value.waiting);
+  if (waiting !== null) status.waiting = waiting;
   if (isCount(value.heatStopsToday)) status.heatStopsToday = value.heatStopsToday;
   const usage = checkUsage(value.usage);
   if (usage !== null) status.usage = usage;

@@ -33,6 +33,7 @@ const EXPECTED: Record<string, string> = {
   "Stale news": "many",
   "A run with failures": "many",
   Working: "many",
+  "Changes waiting": "many",
   Idle: "many",
   "Two failures with reasons": "many",
   "Inbox not set up": "many",
@@ -51,6 +52,7 @@ const OPTIONAL_STATUS_FIELDS = [
   "held",
   "heatStopsToday",
   "usage",
+  "waiting",
   "passesAllTime",
 ];
 const TODAY_FIELDS = ["passed", "failed"];
@@ -269,6 +271,19 @@ test("the Working state reads the lanes, queue, recent, held and usage fields", 
   assert.equal(inbox.tasks[0].held, false);
 });
 
+test("the Changes waiting state carries twelve changes, two of them closed", async () => {
+  const state = stateNamed("Changes waiting");
+  const loaded = await read(state);
+  const status = statusOf(loaded, state.state);
+  assert.equal(status.waiting?.total, 12);
+  assert.equal(status.waiting?.changes.length, 12);
+  assert.equal(status.waiting?.changes.filter((change) => change.closed).length, 2);
+  assert.equal(status.waiting?.files, status.waiting?.changes.reduce((total, change) => total + change.files, 0));
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "many");
+});
+
 test("the Idle state says nothing is waiting", async () => {
   const state = stateNamed("Idle");
   const loaded = await read(state);
@@ -477,6 +492,27 @@ function checkStatusReply(label: string, status: unknown): void {
     const usage = record.usage as Record<string, unknown>;
     assert.equal(typeof usage.week, "number", label);
     assert.equal(typeof usage.month, "number", label);
+  }
+  if (record.waiting !== undefined) {
+    const waiting = record.waiting as Record<string, unknown>;
+    exactKeys(waiting, ["total", "files", "added", "removed", "changes"], label);
+    for (const field of ["total", "files", "added", "removed"]) {
+      assert.equal(typeof waiting[field], "number", `${label} waiting.${field}`);
+      assert.ok(Number.isSafeInteger(waiting[field]) && (waiting[field] as number) >= 0, label);
+    }
+    assert.ok(Array.isArray(waiting.changes) && (waiting.changes as unknown[]).length <= 400, label);
+    for (const item of waiting.changes as Record<string, unknown>[]) {
+      exactKeys(item, ["task", "at", "files", "added", "removed", "paths", "closed"], label);
+      assert.equal(typeof item.task, "string", label);
+      assert.equal(typeof item.at, "string", label);
+      for (const field of ["files", "added", "removed"]) {
+        assert.equal(typeof item[field], "number", `${label} waiting change ${field}`);
+        assert.ok(Number.isSafeInteger(item[field]) && (item[field] as number) >= 0, label);
+      }
+      assert.ok(Array.isArray(item.paths) && (item.paths as unknown[]).length <= 8, label);
+      assert.equal((item.paths as unknown[]).every((path) => typeof path === "string"), true, label);
+      assert.equal(typeof item.closed, "boolean", label);
+    }
   }
   if (record.heatStopsToday !== undefined) assert.equal(typeof record.heatStopsToday, "number", label);
   if (record.passesAllTime !== undefined) assert.equal(typeof record.passesAllTime, "number", label);

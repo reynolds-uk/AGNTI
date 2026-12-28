@@ -37,7 +37,26 @@ interface FactoryStatus {
   held?: { id: string; title: string }[];
   heatStopsToday?: number;
   usage?: { week: number; month: number };
+  waiting?: FactoryWaiting;
   passesAllTime?: number;
+}
+
+interface FactoryWaitingChange {
+  task: string;
+  at: string;
+  files: number;
+  added: number;
+  removed: number;
+  paths: string[];
+  closed: boolean;
+}
+
+interface FactoryWaiting {
+  total: number;
+  files: number;
+  added: number;
+  removed: number;
+  changes: FactoryWaitingChange[];
 }
 
 const LOADED_AT = new Date();
@@ -256,6 +275,131 @@ const TWO_FAILURES: FactoryStatus = {
   passesAllTime: 120,
 };
 
+const WAITING_CHANGE_LIST: FactoryWaitingChange[] = [
+  {
+    task: "quote-kitchen",
+    at: minutesAgo(120),
+    files: 1,
+    added: 12,
+    removed: 3,
+    paths: ["apps/web/src/factory.tsx"],
+    closed: false,
+  },
+  {
+    task: "quote-bathroom",
+    at: minutesAgo(110),
+    files: 2,
+    added: 28,
+    removed: 5,
+    paths: ["apps/web/src/factory-model.ts", "apps/web/test/factory-model.test.ts"],
+    closed: false,
+  },
+  {
+    task: "roof-survey",
+    at: minutesAgo(98),
+    files: 1,
+    added: 4,
+    removed: 1,
+    paths: ["docs/site/src/content/docs/use/factory.md"],
+    closed: false,
+  },
+  {
+    task: "hall-tiles",
+    at: minutesAgo(86),
+    files: 2,
+    added: 33,
+    removed: 8,
+    paths: ["apps/helper/run.ts", "apps/helper/run-model.ts"],
+    closed: true,
+  },
+  {
+    task: "leaking-tap",
+    at: minutesAgo(72),
+    files: 3,
+    added: 40,
+    removed: 2,
+    paths: ["apps/web/src/factory-waiting.tsx", "apps/web/src/factory-waiting-model.ts", "apps/web/test/factory-waiting-model.test.ts"],
+    closed: false,
+  },
+  {
+    task: "family-week",
+    at: minutesAgo(65),
+    files: 1,
+    added: 60,
+    removed: 12,
+    paths: ["apps/web/src/gallery/factory-data.ts"],
+    closed: false,
+  },
+  {
+    task: "joinery-invoice",
+    at: minutesAgo(54),
+    files: 4,
+    added: 18,
+    removed: 9,
+    paths: ["apps/web/src/factory-api.ts", "apps/web/src/factory-waiting-model.ts", "apps/web/src/factory-waiting.tsx", "apps/web/src/gallery/factory-entries.tsx"],
+    closed: false,
+  },
+  {
+    task: "kitchen-plan",
+    at: minutesAgo(46),
+    files: 1,
+    added: 7,
+    removed: 0,
+    paths: ["tools/checks/run.mjs"],
+    closed: true,
+  },
+  {
+    task: "tile-delivery",
+    at: minutesAgo(38),
+    files: 2,
+    added: 22,
+    removed: 6,
+    paths: ["apps/web/src/factory-waiting.tsx", "apps/web/src/factory.tsx"],
+    closed: false,
+  },
+  {
+    task: "hall-plaster",
+    at: minutesAgo(29),
+    files: 3,
+    added: 15,
+    removed: 4,
+    paths: ["apps/web/src/gallery/factory-data.ts", "apps/web/test/gallery-factory.test.ts", "docs/site/src/content/docs/use/factory.md"],
+    closed: false,
+  },
+  {
+    task: "boiler-service",
+    at: minutesAgo(17),
+    files: 1,
+    added: 9,
+    removed: 2,
+    paths: ["apps/web/src/factory-waiting.tsx"],
+    closed: false,
+  },
+  {
+    task: "roof-scaffold",
+    at: minutesAgo(5),
+    files: 5,
+    added: 120,
+    removed: 40,
+    paths: [
+      "apps/web/src/factory-waiting-model.ts",
+      "apps/web/src/factory-waiting.tsx",
+      "apps/web/src/factory.tsx",
+      "apps/web/test/factory-waiting-model.test.ts",
+      "docs/site/src/content/docs/use/factory.md",
+    ],
+    closed: false,
+  },
+];
+
+const WAITING_CHANGES: FactoryWaiting = {
+  total: WAITING_CHANGE_LIST.length,
+  files: WAITING_CHANGE_LIST.reduce((total, change) => total + change.files, 0),
+  added: WAITING_CHANGE_LIST.reduce((total, change) => total + change.added, 0),
+  removed: WAITING_CHANGE_LIST.reduce((total, change) => total + change.removed, 0),
+  changes: WAITING_CHANGE_LIST,
+};
+
 const TASK_PREVIEW_FORM: FactoryTaskForm = {
   title: "Check the scaffold hire dates",
   goal: "Read the scaffold hire dates for the roof and list any week the hire runs short.",
@@ -329,6 +473,15 @@ export const states: GalleryState[] = [
           held: false,
         },
       ]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Changes waiting",
+    note: "Twelve changes built by the factory are waiting to be applied, two of them needing a reader.",
+    replies: {
+      "GET /api/factory": factoryReply({ ...WORKING, waiting: WAITING_CHANGES }),
+      "GET /api/factory/tasks": inboxReply([]),
     },
   },
   {
