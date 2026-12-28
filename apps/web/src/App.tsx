@@ -32,8 +32,9 @@ import {
   onlinePhase,
   settleOnline,
 } from "./online-model.ts";
-import { frameModel, tabFromAddress } from "./frame-model.ts";
-import type { FrameConnection, Tab } from "./frame-model.ts";
+import { FRAME_COUNTS_REFRESH_MS, frameCounts, frameModel, tabFromAddress } from "./frame-model.ts";
+import type { FrameConnection, FrameNavItem, FrameTabCounts, Tab } from "./frame-model.ts";
+import { getToday } from "./today-api.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
 import { ModelRules } from "./rules.tsx";
@@ -55,6 +56,117 @@ const TAB_ICONS: { id: Tab; icon: LucideIcon }[] = [
 ];
 
 const tabIcon = (tab: Tab): LucideIcon => TAB_ICONS.find((item) => item.id === tab)?.icon ?? Sun;
+
+function NavBadge({ badge, className }: { badge: string; className?: string }) {
+  return (
+    <span aria-hidden
+      className={cx(
+        "pointer-events-none inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-attention-bg px-1 font-mono tabular text-xs text-attention",
+        className,
+      )}>
+      {badge}
+    </span>
+  );
+}
+
+/** The phone tab bar, shared by the app and the gallery. */
+export function FrameTabs({ items, onGo, typing = false }: {
+  items: readonly FrameNavItem[];
+  onGo: (tab: Tab) => void;
+  typing?: boolean;
+}) {
+  return (
+    <nav aria-label="Main" className={cx("tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-border bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg backdrop-saturate-[1.8] lg:hidden",
+      "transition-transform duration-base ease-out", typing && "translate-y-full")}>
+      <ul className="mx-auto flex h-tab-bar max-w-reading gap-2 px-2">
+        {items.map((item) => {
+          const Icon = tabIcon(item.tab);
+          return (
+            <li key={item.tab} className="flex-1">
+              <button type="button" onClick={() => onGo(item.tab)} aria-current={item.ariaCurrent ?? undefined}
+                aria-label={item.ariaLabel}
+                className={cx("relative flex h-full w-full flex-col items-center justify-center gap-1 rounded-control text-xs transition-colors duration-fast ease-out active:bg-surface-selected",
+                  item.current ? "text-text" : "text-text-tertiary active:text-text-secondary")}>
+                {item.current && <span aria-hidden className="absolute top-0 h-0.5 w-4 rounded-pill bg-accent" />}
+                <Icon aria-hidden className="size-5" strokeWidth={item.current ? 2 : 1.75} />
+                <span>{item.label}</span>
+                {item.badge !== null && <NavBadge badge={item.badge} className="absolute right-2 top-1" />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** The side navigation list, shared by the app and the gallery. */
+export function FrameSideNav({ items, onGo }: {
+  items: readonly FrameNavItem[];
+  onGo: (tab: Tab) => void;
+}) {
+  return (
+    <nav aria-label="Main">
+      <ul className="flex flex-col gap-2 px-2">
+        {items.map((item) => {
+          const Icon = tabIcon(item.tab);
+          return (
+            <li key={item.tab}>
+              <button type="button" onClick={() => onGo(item.tab)} aria-current={item.ariaCurrent ?? undefined}
+                aria-label={item.ariaLabel} title={`${item.label} (${item.shortcutHint})`}
+                className={cx("btn relative flex h-9 w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
+                  "justify-center xl:justify-start",
+                  item.current ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
+                <Icon aria-hidden className="size-4 shrink-0" strokeWidth={item.current ? 2 : 1.75} />
+                <span className="sr-only xl:not-sr-only">{item.label}</span>
+                {item.badge !== null && <NavBadge badge={item.badge} className="absolute right-1 top-1 xl:static xl:ml-auto" />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** The app frame with both navigation bars, for the gallery. */
+export function FramePreview({ counts = null, tab = "work" }: {
+  counts?: FrameTabCounts | null;
+  tab?: Tab;
+}) {
+  const frame = frameModel({
+    signedIn: true,
+    tab,
+    phase: "online",
+    toast: null,
+    share: null,
+    galleryAddress: `/${tab}`,
+    counts,
+  });
+  if (frame.kind !== "app") return null;
+  const stay = () => undefined;
+  return (
+    <div className="min-h-dvh bg-canvas text-text lg:flex">
+      <FrameTabs items={frame.nav} onGo={stay} />
+      <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col border-r border-border bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
+        <div className="flex h-top-bar items-center px-4">
+          <span className="text-md font-semibold tracking-wider"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
+        </div>
+        <FrameSideNav items={frame.nav} onGo={stay} />
+      </aside>
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-10 flex min-h-top-bar items-center border-b border-border bg-canvas px-gutter">
+          <h1 className="truncate text-lg lg:text-sm lg:font-medium">{frame.title}</h1>
+        </header>
+        <main id="main-content" tabIndex={-1} className="px-gutter pb-24 pt-6 focus:outline-none lg:pb-10 lg:pt-10">
+          <p className="text-md text-text-secondary">The app frame around every screen.</p>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export const FrameNavPreview = FramePreview;
 
 const THEMES = [
   { value: "system" as const, label: "System", icon: Monitor },
@@ -172,6 +284,46 @@ function useScrolled(threshold = 4): boolean {
   return s;
 }
 
+function useFrameCounts(active: boolean): FrameTabCounts {
+  const [counts, setCounts] = useState<FrameTabCounts>({});
+  useEffect(() => {
+    if (!active) {
+      setCounts({});
+      return;
+    }
+    let live = true;
+    let inFlight = false;
+    const read = () => {
+      if (inFlight) return;
+      inFlight = true;
+      void getToday()
+        .then((today) => {
+          if (live) setCounts(frameCounts(today, new Date()));
+        })
+        .catch(() => {
+          if (live) setCounts({});
+        })
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+    read();
+    const timer = window.setInterval(read, FRAME_COUNTS_REFRESH_MS);
+    const onReturn = () => {
+      if (document.visibilityState !== "hidden") read();
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
+  }, [active]);
+  return counts;
+}
+
 function useAbout(active: boolean): { reply: AboutReply | null; loading: boolean; error: string | null } {
   const [reply, setReply] = useState<AboutReply | null>(null);
   const [loading, setLoading] = useState(false);
@@ -258,6 +410,7 @@ function MainApp({ path }: { path: string }) {
   const versionLine = aboutLine(about.reply);
   const aboutSkeleton = useShowSkeleton(account && about.loading && about.reply === null && about.error === null);
   const statusAttention = useAccountAttention(signedIn === true && !systemOpen);
+  const counts = useFrameCounts(signedIn === true);
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
   useEffect(() => followSystem(), []);
@@ -402,7 +555,7 @@ function MainApp({ path }: { path: string }) {
     });
   };
 
-  const frame = frameModel({ signedIn, tab, phase, toast, share, galleryAddress: path, statusAttention });
+  const frame = frameModel({ signedIn, tab, phase, toast, share, galleryAddress: path, statusAttention, counts });
   if (frame.kind === "gallery") return <GalleryRoute />;
   if (frame.kind === "loading") return <ShellLoading label={frame.label} />;
   if (frame.kind === "sign-in") return <SignIn onDone={() => setSignedIn(true)} />;
@@ -426,51 +579,14 @@ function MainApp({ path }: { path: string }) {
       </a>
 
       {/* B7: the tab bar, phone only; hides while typing. Placed before content so Tab meets navigation first. */}
-      <nav aria-label="Main" className={cx("tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-border bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg backdrop-saturate-[1.8] lg:hidden",
-        "transition-transform duration-base ease-out", typing && "translate-y-full")}>
-        <ul className="mx-auto flex h-tab-bar max-w-reading gap-2 px-2">
-          {frame.nav.map((item) => {
-            const Icon = tabIcon(item.tab);
-            return (
-              <li key={item.tab} className="flex-1">
-                <button type="button" onClick={() => go(item.tab)} aria-current={item.ariaCurrent ?? undefined}
-                  aria-label={item.ariaLabel}
-                  className={cx("relative flex h-full w-full flex-col items-center justify-center gap-1 rounded-control text-xs transition-colors duration-fast ease-out active:bg-surface-selected",
-                    item.current ? "text-text" : "text-text-tertiary active:text-text-secondary")}>
-                  {item.current && <span aria-hidden className="absolute top-0 h-0.5 w-4 rounded-pill bg-accent" />}
-                  <Icon aria-hidden className="size-5" strokeWidth={item.current ? 2 : 1.75} />
-                  <span>{item.label}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      <FrameTabs items={frame.nav} onGo={go} typing={typing} />
 
       {/* B8: the side bar, desk only. A 64 px rail from 1024 to 1279 px. */}
       <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col border-r border-border bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
         <div className="flex h-top-bar items-center px-4">
           <span className="text-md font-semibold tracking-wider"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
         </div>
-        <nav aria-label="Main">
-          <ul className="flex flex-col gap-2 px-2">
-            {frame.nav.map((item) => {
-              const Icon = tabIcon(item.tab);
-              return (
-                <li key={item.tab}>
-                  <button type="button" onClick={() => go(item.tab)} aria-current={item.ariaCurrent ?? undefined}
-                    aria-label={item.ariaLabel} title={`${item.label} (${item.shortcutHint})`}
-                    className={cx("btn relative flex h-9 w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
-                      "justify-center xl:justify-start",
-                      item.current ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
-                    <Icon aria-hidden className="size-4 shrink-0" strokeWidth={item.current ? 2 : 1.75} />
-                    <span className="sr-only xl:not-sr-only">{item.label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
+        <FrameSideNav items={frame.nav} onGo={go} />
         <div className="mt-auto flex flex-col gap-2 p-2 pb-4">
           <div className="hidden xl:block"><Segmented label="Theme" small value={theme} onChange={pickTheme} options={THEMES} /></div>
           <div className="xl:hidden flex justify-center">

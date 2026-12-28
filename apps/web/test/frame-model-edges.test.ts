@@ -10,6 +10,8 @@ import {
   FRAME_SKIP_HREF,
   FRAME_SKIP_LABEL,
   FRAME_TABS,
+  frameBadgeText,
+  frameCounts,
   frameModel,
   isGalleryAddress,
   tabFromAddress,
@@ -445,6 +447,114 @@ test("malformed shares are ignored while valid empty, too-long and ready shares 
 });
 
 // Fault: a wrong-shaped toast showed a blank status and its fields could throw; only a plain object with words now shows.
+test("bad counts and malformed count sources give no badge and never throw", () => {
+  const shapes: unknown[] = [
+    undefined,
+    null,
+    {},
+    [],
+    "counts",
+    42,
+    true,
+    Symbol("counts"),
+    () => undefined,
+    new Map(),
+    new Set([1]),
+    /x/,
+    Object.create(null),
+  ];
+  for (const shape of shapes) {
+    assert.deepEqual(frameCounts(shape), {});
+    const view = appFrame(frameModel(input({ counts: shape as never })));
+    for (const item of view.nav) {
+      assert.equal(item.count, null);
+      assert.equal(item.badge, null);
+      assert.equal(item.ariaLabel, item.current ? `${item.label}, current tab` : item.label);
+    }
+  }
+
+  const weird = frameCounts({
+    approvals: [null, 4, "a", { id: "a1" }],
+    needsYou: "many",
+    jobs: "none",
+    commitments: [
+      null,
+      { due: "2026-02-30" },
+      { due: "2026-13-01" },
+      { due: "0000-00-00" },
+      { due: "2026-12-25" },
+    ],
+  }, new Date(2026, 11, 25, 12, 0));
+  assert.deepEqual(weird, { today: 1, work: 1 });
+
+  assert.equal(frameBadgeText(-4), null);
+  assert.equal(frameBadgeText(Number.NaN), null);
+  assert.equal(frameBadgeText(Number.POSITIVE_INFINITY), null);
+  assert.equal(frameBadgeText("3"), "3");
+  assert.equal(frameBadgeText("many"), null);
+
+  const countsWithThrowingValues = {
+    today: { get value(): number { throw new Error("blocked"); } },
+    work: 4,
+    toString: 9,
+  };
+  const view = appFrame(frameModel(input({ counts: countsWithThrowingValues as never })));
+  assert.equal(view.nav.find((item) => item.tab === "work")?.badge, "4");
+  assert.equal(view.nav.find((item) => item.tab === "today")?.badge, null);
+
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  assert.deepEqual(frameCounts(proxy), {});
+  const proxied = appFrame(frameModel(input({ counts: proxy as never })));
+  assert.equal(proxied.nav.every((item) => item.badge === null), true);
+});
+
+test("counts take the shapes Today and Work return and leave zero tabs absent", () => {
+  const now = new Date(2026, 11, 25, 9, 0);
+  const today = {
+    approvals: [{ id: "a1" }],
+    needsYou: [{ id: "j1" }, { id: "j2" }],
+    failed: [],
+    running: [],
+    stuck: [{ id: "s1" }],
+    commitments: [
+      { id: 1, due: "2026-12-25" },
+      { id: 2, due: "2026-12-20" },
+      { id: 3, due: "2026-12-31" },
+      { id: 4, due: null },
+    ],
+  };
+  assert.deepEqual(frameCounts(today, now), { today: 2, work: 3 });
+  assert.deepEqual(frameCounts({ today, now }), { today: 2, work: 3 });
+  assert.deepEqual(frameCounts({
+    today,
+    work: {
+      jobs: [{ id: "j1", status: "needs-you" }],
+      approvals: [{ id: "a1" }, { id: "a2" }],
+    },
+    now,
+  }), { today: 2, work: 3 });
+  assert.deepEqual(frameCounts(today, {
+    jobs: [{ id: "j1", status: "needs-you" }],
+    approvals: [{ id: "a1" }],
+  }, now), { today: 2, work: 2 });
+  assert.deepEqual(frameCounts(
+    today,
+    [{ id: "j1", status: "needs-you" }],
+    [{ id: "a1", jobId: "j1" }, { id: "a2", jobId: "j1" }],
+    now,
+  ), {
+    today: 2,
+    work: 3,
+  });
+
+  assert.deepEqual(frameCounts(today, { jobs: [], approvals: [] }, now), { today: 2 });
+  assert.deepEqual(frameCounts({ commitments: [] }, now), {});
+  const one = appFrame(frameModel(input({ counts: { work: 1 } })));
+  assert.equal(one.nav.find((item) => item.tab === "work")?.badge, "1");
+  assert.equal(one.nav.find((item) => item.tab === "work")?.ariaLabel, "Work, 1 needs you");
+});
+
 test("malformed toasts are hidden and error fields decide the alert plainly", () => {
   const badToasts: unknown[] = [
     { id: 1 },

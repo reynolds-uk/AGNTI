@@ -18,6 +18,8 @@ import {
   FRAME_ACCOUNT_LABEL,
   FRAME_ADD_PROJECT_LABEL,
   FRAME_ATTENTION_WORDS,
+  FRAME_COUNTS_REFRESH_MS,
+  FRAME_BADGE_LIMIT,
   FRAME_LOADING_LABEL,
   FRAME_OFFLINE_WHY,
   FRAME_SEARCH_HINT,
@@ -27,6 +29,8 @@ import {
   FRAME_SKIP_HREF,
   FRAME_SKIP_LABEL,
   FRAME_TABS,
+  frameBadgeText,
+  frameCounts,
   frameModel,
   isGalleryAddress,
   tabFromAddress,
@@ -260,6 +264,69 @@ test("a toast is a status, and a failed toast is an alert with retry and close",
   assert.equal(failed.toast.retry, true);
   assert.equal(failed.toast.close, true);
   assert.equal(failed.toast.live, "assertive");
+});
+
+test("counts come from waiting approvals and jobs, promises due today and overdue, never zero", () => {
+  const now = new Date(2026, 11, 25, 10, 0);
+  const counts = frameCounts({
+    approvals: [{ id: "a1" }, { id: "a2" }],
+    needsYou: [{ id: "j1" }],
+    stuck: [{ id: "s1" }, { id: "s2" }],
+    commitments: [
+      { id: 1, due: "2026-12-24" },
+      { id: 2, due: "2026-12-25" },
+      { id: 3, due: "2026-12-26" },
+      { id: 4, due: null },
+      { id: 5, due: "not a date" },
+    ],
+  }, now);
+  assert.deepEqual(counts, { today: 2, work: 3 });
+
+  const work = frameCounts({
+    jobs: [
+      { id: "j1", status: "needs-you" },
+      { id: "j2", status: "needs-you" },
+      { id: "j3", status: "running" },
+    ],
+    approvals: [{ id: "a1" }],
+    commitments: [{ id: 1, due: "2026-12-25" }],
+  }, now);
+  assert.deepEqual(work, { today: 1, work: 3 });
+
+  assert.deepEqual(frameCounts({
+    approvals: [],
+    needsYou: [],
+    stuck: [],
+    commitments: [],
+  }, now), {});
+  assert.deepEqual(frameCounts({}, now), {});
+  assert.equal(FRAME_COUNTS_REFRESH_MS, 60_000);
+});
+
+test("counts show as a small badge and screen readers hear what waits", () => {
+  const view = appFrame(frameModel(input({
+    tab: "work",
+    counts: { work: 3, today: 10 },
+  })));
+  const work = view.nav.find((item) => item.tab === "work");
+  assert.ok(work);
+  assert.equal(work?.count, 3);
+  assert.equal(work?.badge, "3");
+  assert.equal(work?.ariaLabel, "Work, 3 need you, current tab");
+  const today = view.nav.find((item) => item.tab === "today");
+  assert.equal(today?.count, 10);
+  assert.equal(today?.badge, "9+");
+  assert.equal(today?.ariaLabel, "Today, 9+ need you");
+  for (const item of view.nav.filter((entry) => entry.tab === "chat" || entry.tab === "projects")) {
+    assert.equal(item.count, null);
+    assert.equal(item.badge, null);
+    assert.equal(item.ariaLabel, item.label);
+  }
+  assert.equal(FRAME_BADGE_LIMIT, 9);
+  assert.equal(frameBadgeText(0), null);
+  assert.equal(frameBadgeText(1), "1");
+  assert.equal(frameBadgeText(9), "9");
+  assert.equal(frameBadgeText(10), "9+");
 });
 
 test("an unknown online state stays offline and an unknown tab falls back to Today", () => {
