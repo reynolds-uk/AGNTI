@@ -317,7 +317,10 @@ export class RecordStore {
         projectId: s.projectId ?? old.projectId ?? undefined,
         validFrom: at,
       });
-      this.db.prepare("UPDATE records SET superseded_by = ?, valid_until = ? WHERE id = ?").run(newId, at, oldId);
+      // T90-01: the old item's end is the new item's start as it was kept, not as it was given
+      // (the two differed when the given moment held a character the record strips).
+      const startKept = this.get(newId)!.validFrom;
+      this.db.prepare("UPDATE records SET superseded_by = ?, valid_until = ? WHERE id = ?").run(newId, startKept, oldId);
       return this.get(newId)!;
     });
   }

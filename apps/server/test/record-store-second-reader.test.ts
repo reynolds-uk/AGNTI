@@ -330,12 +330,8 @@ test("every kept item is still readable by number after reopening the record", (
   }
 });
 
-const NULL_VALID_FROM =
-  "Flagged: supersede keeps a null character in the old item's valid_until because it sets valid_until from validFrom before cleaning it, so the old end differs from the new start.";
-// Flagged: supersede keeps a null character in the old item's valid_until because it sets valid_until from validFrom before cleaning it, so the old end differs from the new start.
 test(
   "a supersede with a null character in valid from keeps the old end equal to the new start",
-  { skip: NULL_VALID_FROM },
   (t) => {
     const rec = openRecord(t);
     const { source } = seed(rec);
