@@ -6,7 +6,7 @@ import { ChevronRight, CloudOff, RotateCw, X } from "lucide-react";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
-import { chatAnnouncement, chatGuide, chatSendWhy, chatSurface, CHAT_NEW_WHY, fetchChatStatus } from "../chat-status.ts";
+import { chatAnnouncement, chatGuide, chatSendWhy, chatSurface, fetchChatStatus } from "../chat-status.ts";
 import type { ChatStatus } from "../chat-status.ts";
 import {
   CHAT_WHOLE_RECORD_LABEL,
@@ -19,7 +19,7 @@ import { Answer } from "../answer.tsx";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
 import { AnswerActions, answerActionsShown, ChatComposer, SendButton, toAnswerSource } from "./chat-parts.tsx";
-import { Button, Empty, ErrorState, ListGroup, ListRow, Page, Ring, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
+import { Button, Empty, ErrorState, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import {
   chatSuggestionsSurface,
@@ -31,6 +31,8 @@ import { FRAME_ADD_NOTE_LABEL } from "../frame-model.ts";
 import { ADDABLE_KINDS, KIND_LABEL } from "../kinds.ts";
 import { getSystem } from "../system-api.ts";
 import { useSample } from "../sample.tsx";
+import { StartRows } from "../start-rows.tsx";
+import type { StartGo } from "../start-rows.tsx";
 import { useShownLoading } from "../use-shown-loading.ts";
 import { ChatSources } from "../chat-sources.tsx";
 import {
@@ -44,7 +46,13 @@ export { KIND_LABEL };
 const KINDS = ADDABLE_KINDS.map((item) => ({ value: item.record, label: item.label }));
 const isAsked = (s: Said) => (s as Said & { asked?: boolean }).asked === true;
 
-export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
+export function Chat({ showSources = false, onStart, refreshKey = 0 }: {
+  showSources?: boolean;
+  /** Opens the shell's own sheet for one of the ways to put something in. */
+  onStart?: (go: StartGo) => void;
+  /** Changes when something was kept or brought in, so an empty Chat asks the record again. */
+  refreshKey?: number;
+} = {}) {
   const { said, conversationId, offWords, project } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind | null>(null);
@@ -127,7 +135,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
       }
     });
     return () => { live = false; };
-  }, [online, said.length, suggestTries, projectForSuggestions]);
+  }, [online, said.length, suggestTries, projectForSuggestions, refreshKey]);
   // Re-draw once when the next Undo window closes; no ticking clock.
   useEffect(() => {
     const open = said.filter((s) => s.state === "kept" && s.undoUntil && s.undoUntil > Date.now());
@@ -447,10 +455,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
         {canShowSources && sourcesClosed && (
           <Button look="quiet" onClick={reopenSources}>{CHAT_SOURCES_OPEN_LABEL}</Button>
         )}
-        <Button look="quiet" onClick={newConversation} disabled={said.length === 0}
-          why={said.length === 0 ? CHAT_NEW_WHY : undefined}>
-          New conversation
-        </Button>
+        {said.length > 0 && <Button look="quiet" onClick={newConversation}>New conversation</Button>}
       </div>
       <p role="status" className="sr-only">{chatAnnouncement(surface)}</p>
       {surface.kind === "loading" && shownLoading && <SkeletonRows rows={surface.rows} label={surface.label} />}
@@ -489,18 +494,10 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
           {guide.record.kind === "empty" && (
             <div className="flex flex-col gap-3">
               <p className="text-md break-words text-text-secondary">{guide.record.line}</p>
-              <ListGroup label={guide.record.line}>
-                {guide.record.rows.map((row) => (
-                  <ListRow key={row.key}
-                    title={row.title}
-                    line={row.line}
-                    onClick={row.action === "capture" ? openCapture : () => { void sample.open(); }}
-                    trailing={row.action === "sample" && sample.loading
-                      ? <Ring />
-                      : <ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
-                ))}
-              </ListGroup>
-              {sample.error !== null && <p role="alert" className="break-words text-md text-danger">{sample.error}</p>}
+              <div>
+                <StartRows label={guide.record.line} rows={guide.record.rows} sample={sample}
+                  onGo={(go) => { if (go === "capture") openCapture(); else if (go === "bring-in") onStart?.(go); }} />
+              </div>
             </div>
           )}
           {!noModel && (suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
@@ -525,7 +522,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
       {guide.model && (
         <p className="mt-3 text-md break-words text-text-secondary">
           {guide.model.before}
-          <a href={guide.model.linkHref} className="inline-flex min-h-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
+          <a href={guide.model.linkHref} className="-my-3 inline-flex min-h-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
             {guide.model.linkLabel}
           </a>
           {guide.model.after}

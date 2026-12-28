@@ -147,6 +147,12 @@
   /* A phone never shows one, and an unseen one still takes room: beside the edge it made the whole page wider. */
   @media (hover: none) { .tooltip { display: none; } }
 
+  /* On the narrowest phones a project's four actions keep to one row by giving up two plus signs and some room. */
+  @media (max-width: 22rem) {
+    .project-actions > .btn { padding-inline: calc(var(--spacing) * 2); }
+    .project-actions > .btn + .btn > svg { display: none; }
+  }
+
   /* One state: the state is drawn in a live frame the gallery writes itself, at phone or desk size. */
   .gallery-state-frame {
     display: block; border: 1px solid var(--border); border-radius: var(--radius-card);

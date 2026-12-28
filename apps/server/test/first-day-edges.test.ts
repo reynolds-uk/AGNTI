@@ -57,7 +57,7 @@ async function signIn(url: string, data: string): Promise<string> {
 test("an empty record has no added notes and no passkey", () => {
   const store = memoryStore();
   try {
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasPasskey: false });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
   } finally {
     store.close();
   }
@@ -72,14 +72,14 @@ test("the route on a fresh record answers both facts as no", async (t) => {
   const cookie = await signIn(server.url, data);
   const response = await fetch(`${server.url}/api/first-day`, { headers: { ...H, cookie } });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { hasAddedNotes: false, hasPasskey: false });
+  assert.deepEqual(await response.json(), { hasAddedNotes: false, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
 });
 
 test("keeping one note turns only the note fact to yes", () => {
   const store = memoryStore();
   try {
     conversationNote(store, "Ring the joiner about the gate.");
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: true, hasPasskey: false });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: true, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
   } finally {
     store.close();
   }
@@ -89,7 +89,7 @@ test("setting up one passkey turns only the passkey fact to yes", () => {
   const store = memoryStore();
   try {
     addPasskey(store, "test-credential-one");
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasPasskey: true });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasBroughtNotes: false, hasSample: false, hasPasskey: true });
   } finally {
     store.close();
   }
@@ -99,7 +99,7 @@ test("a retired passkey alone does not count as a passkey set up", () => {
   const store = memoryStore();
   try {
     addPasskey(store, "test-credential-retired", "2026-12-27T08:00:00.000Z");
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasPasskey: false });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
   } finally {
     store.close();
   }
@@ -111,7 +111,7 @@ test("a note kept and then taken back no longer counts", () => {
     const note = conversationNote(store, "Send the drawings on Monday.");
     assert.equal(firstDayFacts(store.db).hasAddedNotes, true);
     assert.equal(store.retract(note.id, 600), true);
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasPasskey: false });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
   } finally {
     store.close();
   }
@@ -123,18 +123,18 @@ test("taking back one of two notes leaves the note fact yes", () => {
     const first = conversationNote(store, "The gate is green.");
     conversationNote(store, "The bench is oak.");
     assert.equal(store.retract(first.id, 600), true);
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: true, hasPasskey: false });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: true, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
   } finally {
     store.close();
   }
 });
 
-test("a note from a file source does not count as the person's own note", () => {
+test("a note from a file counts as brought in, and not as one the person kept", () => {
   const store = memoryStore();
   try {
     const file = store.addSource({ kind: "file", title: "Sample notes", locator: "sample/notes.md" });
     store.save({ kind: "note", text: "The sample says the gate is green.", origin: "said", sourceId: file });
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasPasskey: false });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasBroughtNotes: true, hasSample: false, hasPasskey: false });
   } finally {
     store.close();
   }
@@ -155,7 +155,7 @@ test("a note loaded from a pack does not count as the person's own note", () => 
       }],
     });
     assert.equal(result.items, 1);
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasPasskey: false });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
   } finally {
     store.close();
   }
@@ -182,9 +182,9 @@ test("a confidential note counts as a note kept and nothing of it is in the repl
   assert.equal(response.status, 200);
   const raw = await response.text();
   const reply = JSON.parse(raw) as Record<string, unknown>;
-  assert.deepEqual(Object.keys(reply).sort(), ["hasAddedNotes", "hasPasskey"]);
+  assert.deepEqual(Object.keys(reply).sort(), ["hasAddedNotes", "hasBroughtNotes", "hasPasskey", "hasSample"]);
   for (const value of Object.values(reply)) assert.equal(typeof value, "boolean");
-  assert.deepEqual(reply, { hasAddedNotes: true, hasPasskey: false });
+  assert.deepEqual(reply, { hasAddedNotes: true, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
   assert.equal(raw.includes(marker), false);
   assert.equal(raw.includes(String(number)), false);
 });
@@ -229,7 +229,7 @@ test("a note and a passkey together give both facts yes", () => {
   try {
     conversationNote(store, "Remember the timber order.");
     addPasskey(store, "test-credential-two");
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: true, hasPasskey: true });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: true, hasBroughtNotes: false, hasSample: false, hasPasskey: true });
   } finally {
     store.close();
   }

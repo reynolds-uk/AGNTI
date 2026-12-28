@@ -1,117 +1,90 @@
+// The start: what it offers, in which order, what ticks each step and when it is finished.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  FIRST_DAY_LINE,
   FIRST_DAY_OPTIONAL_LABEL,
   FIRST_DAY_TITLE,
-    firstDayFinished,
-  firstDayProgress,
+  FIRST_DAY_WELCOME,
+  firstDayFinished,
   firstDayRows,
+  firstDayUntouched,
+  putInRows,
 } from "../src/first-day-model.ts";
-import { SAMPLE_LINE } from "../src/sample-model.ts";
+import type { FirstDayFacts } from "../src/first-day-model.ts";
 
-const ORDER = [
-  "Add your first note",
-  "Look around with the sample",
-  "Ask a question",
-  "Set up Face ID or Touch ID",
-];
+const ALL = { canAsk: true, canUsePasskey: true };
 
-const NONE_DONE = {
-  hasNotes: false,
-  hasPacks: false,
-  hasQuestions: false,
-  hasPasskey: false,
-};
-
-test("the group is titled Start here", () => {
+test("the welcome says in one plain sentence what AGNTI is for", () => {
+  assert.equal(FIRST_DAY_WELCOME, "Welcome to AGNTI");
   assert.equal(FIRST_DAY_TITLE, "Start here");
+  assert.match(FIRST_DAY_LINE, /^[A-Z][^.!?]*\.$/);
+  assert.match(FIRST_DAY_LINE, /machine you own/);
 });
 
-test("the four rows come in the right order with their actions and plain line", () => {
-  const rows = firstDayRows(NONE_DONE);
-
-  assert.deepEqual(rows.map((row) => row.title), ORDER);
-  assert.deepEqual(rows.map((row) => row.go), ["capture", "sample", "chat", "passkey"]);
-  assert.deepEqual(rows.map((row) => row.key), ["first-note", "sample-pack", "first-question", "passkey"]);
-  assert.equal(rows[1]?.line, "A made-up garden project. You can take it out again.");
-  assert.equal(SAMPLE_LINE, "A made-up garden project. You can take it out again.");
-  assert.equal(rows.filter((row) => row.line !== undefined).length, 1);
+test("the steps come in the order a person would want them, each with what it does", () => {
+  const rows = firstDayRows({}, ALL);
+  assert.deepEqual(rows.map((row) => [row.key, row.title, row.go]), [
+    ["first-note", "Keep a note", "capture"],
+    ["bring-in", "Bring in notes you already have", "bring-in"],
+    ["sample", "Look around with the sample", "sample"],
+    ["first-question", "Ask a question", "chat"],
+    ["passkey", "Set up Face ID or Touch ID", "passkey"],
+  ]);
+  assert.deepEqual(putInRows(), rows.slice(0, 3));
 });
 
-test("each fact marks only its own step done", () => {
-  assert.deepEqual(firstDayRows({ ...NONE_DONE, hasNotes: true }).map((row) => row.done), [true, false, false, false]);
-  assert.deepEqual(firstDayRows({ ...NONE_DONE, hasPacks: true }).map((row) => row.done), [false, true, false, false]);
-  assert.deepEqual(firstDayRows({ ...NONE_DONE, hasQuestions: true }).map((row) => row.done), [false, false, true, false]);
-  assert.deepEqual(firstDayRows({ ...NONE_DONE, hasPasskey: true }).map((row) => row.done), [false, false, false, true]);
-});
-
-test("next moves down as steps are done, with only one next at a time", () => {
-  const cases = [
-    { facts: NONE_DONE, next: 0 },
-    { facts: { ...NONE_DONE, hasNotes: true }, next: 1 },
-    { facts: { ...NONE_DONE, hasNotes: true, hasPacks: true }, next: 2 },
-    { facts: { ...NONE_DONE, hasNotes: true, hasPacks: true, hasQuestions: true }, next: 3 },
-  ];
-
-  for (const { facts, next } of cases) {
-    const rows = firstDayRows(facts);
-    assert.deepEqual(rows.map((row) => row.next), rows.map((_, index) => index === next));
-    assert.equal(rows.filter((row) => row.next).length, 1);
+// Fault: a step told a person on a phone to run a command, and another said "a short list of their own".
+test("no step names a file, a folder, a command or a list", () => {
+  for (const abilities of [ALL, { canAsk: false }, {}]) {
+    for (const row of firstDayRows({}, abilities)) {
+      assert.doesNotMatch(`${row.title} ${row.line ?? ""}`, /\/|\.ts\b|\bnode\b|command|Record machine|\blist\b|!/i, row.key);
+    }
   }
+  assert.doesNotMatch(FIRST_DAY_LINE, /\blist\b|!/);
 });
 
-test("no row is next when all steps are done", () => {
-  const rows = firstDayRows({ hasNotes: true, hasPacks: true, hasQuestions: true, hasPasskey: true });
-  assert.deepEqual(rows.map((row) => row.done), [true, true, true, true]);
-  assert.deepEqual(rows.map((row) => row.next), [false, false, false, false]);
+test("a question is offered only when a chat model answers, else it says what is needed and opens System", () => {
+  const ask = (canAsk: boolean | null, facts: FirstDayFacts = {}) =>
+    firstDayRows(facts, { canAsk }).find((row) => row.key === "first-question");
+  assert.equal(ask(true)?.go, "chat");
+  assert.equal(ask(false)?.go, "system");
+  assert.equal(ask(false)?.line, "This needs a chat model first. Choose one in System.");
+  assert.equal(ask(null)?.go, null, "not known yet: it is shown and cannot be pressed");
+  assert.equal(ask(null)?.line, undefined);
+  assert.equal(ask(false, { hasAsked: true })?.done, true, "a question once asked stays done");
 });
 
-test("firstDayFinished is true once the three steps are done, passkey aside", () => {
-  assert.equal(firstDayFinished(NONE_DONE), false);
-  assert.equal(firstDayFinished({ hasNotes: true, hasPacks: true, hasQuestions: false, hasPasskey: true }), false);
-  assert.equal(firstDayFinished({ hasNotes: true, hasPacks: true, hasQuestions: true, hasPasskey: false }), true);
-  assert.equal(firstDayFinished({ hasNotes: true, hasPacks: true, hasQuestions: true, hasPasskey: true }), true);
+test("Face ID is optional, and only offered where the device can do it or it is set up", () => {
+  const passkey = (facts: FirstDayFacts, canUsePasskey: boolean | null) =>
+    firstDayRows(facts, { canUsePasskey }).find((row) => row.key === "passkey");
+  assert.equal(FIRST_DAY_OPTIONAL_LABEL, "Optional");
+  assert.equal(passkey({}, true)?.optional, true);
+  assert.equal(passkey({}, false), undefined);
+  assert.equal(passkey({}, null), undefined);
+  assert.equal(passkey({ hasPasskey: true }, false)?.done, true);
 });
 
-test("facts missing or unknown leave every step not done with the first marked next", () => {
-  assert.deepEqual(firstDayRows({}).map((row) => row.done), [false, false, false, false]);
-  assert.deepEqual(firstDayRows({}).map((row) => row.next), [true, false, false, false]);
-  assert.deepEqual(
-    firstDayRows({ hasNotes: undefined, hasPacks: null, hasQuestions: null, hasPasskey: undefined })
-      .map((row) => row.done),
-    [false, false, false, false],
-  );
-  assert.equal(firstDayFinished({}), false);
-});
-
-test("the older passkey row keeps its words", () => {
-  const passkey = firstDayRows({}).find((row) => row.go === "passkey");
-  assert.deepEqual(passkey, {
-    key: "passkey",
-    title: "Set up Face ID or Touch ID",
-    go: "passkey",
-    done: false,
-    next: false,
-    optional: true,
+test("each fact ticks its own step and no other", () => {
+  const facts = ["hasAddedNotes", "hasBroughtNotes", "hasSample", "hasAsked", "hasPasskey"] as const;
+  facts.forEach((fact, index) => {
+    const done = firstDayRows({ [fact]: true }, ALL).map((row) => row.done);
+    assert.deepEqual(done, facts.map((_, at) => at === index), fact);
   });
 });
 
-test("the fourth row is marked optional while the progress counts the three", () => {
-  const facts = { hasNotes: true, hasPacks: true, hasQuestions: false, hasPasskey: false };
-  const rows = firstDayRows(facts);
-  assert.equal(rows.length, 4);
-  assert.equal(FIRST_DAY_OPTIONAL_LABEL, "Optional");
-  assert.deepEqual(rows.map((row) => row.optional === true), [false, false, false, true]);
-  assert.equal(firstDayProgress(facts), "2 of 3 first steps done");
-  const doneOptional = firstDayRows({ ...facts, hasPasskey: true });
-  assert.equal(doneOptional[3]?.done, true);
-  assert.equal(doneOptional[3]?.optional, true);
-  assert.equal(firstDayProgress({ ...facts, hasPasskey: true }), "2 of 3 first steps done");
+test("the start is finished once something of the person's own is in and a question was asked", () => {
+  assert.equal(firstDayFinished({ hasAddedNotes: true, hasAsked: true }), true);
+  assert.equal(firstDayFinished({ hasBroughtNotes: true, hasAsked: true }), true);
+  assert.equal(firstDayFinished({ hasSample: true, hasAsked: true }), false, "the sample is not their own");
+  assert.equal(firstDayFinished({ hasAddedNotes: true, hasBroughtNotes: true, hasSample: true }), false);
+  assert.equal(firstDayFinished({}), false);
 });
 
-test("a caller passing only the pack fact still sees the original single row", () => {
-  const rows = firstDayRows({ hasPacks: false });
-  assert.deepEqual(rows.map((row) => row.title), ["Look around with the sample"]);
-  assert.equal(rows[0]?.next, true);
-  assert.equal(rows[0]?.done, false);
+test("the welcome makes way for a plain heading as soon as anything is done, Face ID aside", () => {
+  assert.equal(firstDayUntouched({}), true);
+  assert.equal(firstDayUntouched({ hasPasskey: true }), true);
+  for (const fact of ["hasAddedNotes", "hasBroughtNotes", "hasSample", "hasAsked"]) {
+    assert.equal(firstDayUntouched({ [fact]: true }), false, fact);
+  }
 });

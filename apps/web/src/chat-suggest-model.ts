@@ -1,7 +1,8 @@
 // The questions an empty Chat offers from the record: their reply reader and designed states.
 // No React here, so the rules can be tested on their own.
 import { signedOut } from "./signed-out.ts";
-import { SAMPLE_LINE, SAMPLE_TITLE } from "./sample-model.ts";
+import { putInRows } from "./first-day-model.ts";
+import type { FirstDayRow } from "./first-day-model.ts";
 
 export interface ChatSuggestion {
   text: string;
@@ -14,30 +15,22 @@ export const CHAT_SUGGESTIONS_LOADING_LABEL = "Loading questions about your reco
 export const CHAT_SUGGESTIONS_ERROR_LINE = "Couldn't load questions from your record.";
 export const CHAT_SUGGESTIONS_RETRY_LABEL = "Try again";
 export const CHAT_EMPTY_RECORD_LINE = "There is nothing to answer from yet.";
-export const CHAT_EMPTY_RECORD_FIRST_NOTE = "Add your first note";
 
-export interface ChatRecordRow {
-  key: "first-note" | "sample-project";
-  title: string;
-  line?: string;
-  action: "capture" | "sample";
-}
+/** The start's own rows, so Chat offers the same three ways to put something in. */
+export type ChatRecordRow = FirstDayRow;
 
 export type ChatRecordGuide =
   | { kind: "empty"; line: string; rows: ChatRecordRow[] }
   | { kind: "items" }
   | { kind: "unknown" };
 
-/** The state of a Chat with nothing said yet: an empty record offers two rows, a record with items does not. */
+/** The state of a Chat with nothing said yet: an empty record offers the start's rows, a record with items does not. */
 export function chatRecordGuide(record: unknown): ChatRecordGuide {
   if (record === "empty") {
     return {
       kind: "empty",
       line: CHAT_EMPTY_RECORD_LINE,
-      rows: [
-        { key: "first-note", title: CHAT_EMPTY_RECORD_FIRST_NOTE, action: "capture" },
-        { key: "sample-project", title: SAMPLE_TITLE, line: SAMPLE_LINE, action: "sample" },
-      ],
+      rows: putInRows(),
     };
   }
   if (record === "items") return { kind: "items" };

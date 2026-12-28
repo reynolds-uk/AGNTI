@@ -11,6 +11,8 @@ const FILES = [
   "project-page.tsx",
   "project-rename.tsx",
   "sample.tsx",
+  "start-rows.tsx",
+  "first-day.tsx",
   "capture.tsx",
 ];
 

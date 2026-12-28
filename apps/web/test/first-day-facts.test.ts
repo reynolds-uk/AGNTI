@@ -47,6 +47,14 @@ test("each first-day reply fact is read with its own boolean and nothing else", 
     firstDayFactsFromReply({ hasAddedNotes: true, hasPasskey: true, extra: "ignored" }),
     { hasAddedNotes: true, hasPasskey: true },
   );
+  assert.deepEqual(
+    firstDayFactsFromReply({ hasAddedNotes: true, hasPasskey: true, hasBroughtNotes: true, hasSample: false }),
+    { hasAddedNotes: true, hasPasskey: true, hasBroughtNotes: true, hasSample: false },
+  );
+  assert.deepEqual(
+    firstDayFactsFromReply({ hasAddedNotes: true, hasPasskey: true, hasBroughtNotes: "yes", hasSample: 1 }),
+    { hasAddedNotes: true, hasPasskey: true },
+  );
 });
 
 test("a wrong-shaped first-day reply gives null and never throws", () => {
@@ -187,32 +195,4 @@ test("the chat store keeps a question across loads and clears it for a new conve
 
   const broken = createChatStore(memoryStore("not json"));
   assert.equal(deviceAskedQuestion(broken.get()), false);
-});
-
-test("the first-day facts compose each fact without undoing one already known", async () => {
-  const firstDay = await import("../src/first-day-model.ts");
-  assert.deepEqual(
-    firstDay.firstDayRows({ hasAddedNotes: true }).map((row) => row.done),
-    [true, false, false, false],
-  );
-  assert.deepEqual(
-    firstDay.firstDayRows({ hasAddedNotes: false }).map((row) => row.done),
-    [false, false, false, false],
-  );
-  assert.deepEqual(
-    firstDay.firstDayRows({ hasPasskey: true }).map((row) => row.done),
-    [false, false, false, true],
-  );
-  assert.deepEqual(
-    firstDay.firstDayRows({ hasPasskey: false }).map((row) => row.done),
-    [false, false, false, false],
-  );
-  assert.deepEqual(
-    firstDay.firstDayRows({ hasAsked: true }).map((row) => row.done),
-    [false, false, true, false],
-  );
-  assert.deepEqual(
-    firstDay.firstDayRows({ hasAsked: false }).map((row) => row.done),
-    [false, false, false, false],
-  );
 });

@@ -9,6 +9,7 @@ import { startServer } from "../src/index.ts";
 import type { Running } from "../src/index.ts";
 import { todayLines, todaySurface } from "../../web/src/today-model.ts";
 import { firstDayFinished, firstDayRows } from "../../web/src/first-day-model.ts";
+import type { FirstDayFacts } from "../../web/src/first-day-model.ts";
 import { briefSurface } from "../../web/src/brief-model.ts";
 import type { Brief } from "../../web/src/brief-model.ts";
 import { chatSurface } from "../../web/src/chat-status.ts";
@@ -185,23 +186,19 @@ test("Today opens empty: today, brief, approvals, jobs and packs all pass throug
     assert.equal(packs.status, 200);
     assert.deepEqual(packs.body, { packs: [] });
 
-    const startHere = firstDayRows({
-      hasNotes: undefined,
-      hasPacks: packs.body.packs.length > 0,
-      hasQuestions: undefined,
-      hasPasskey: undefined,
-    });
+    const facts = await getJson<FirstDayFacts>(server.url, "/api/first-day", cookie);
+    assert.equal(facts.status, 200);
+    const startHere = firstDayRows(facts.body, { canAsk: false });
     assert.deepEqual(startHere.map((row) => row.title), [
-      "Add your first note",
+      "Keep a note",
+      "Bring in notes you already have",
       "Look around with the sample",
       "Ask a question",
-      "Set up Face ID or Touch ID",
     ]);
     assert.equal(startHere[0]?.go, "capture");
     assert.deepEqual(startHere.map((row) => row.done), [false, false, false, false]);
-    assert.equal(startHere.filter((row) => row.next).length, 1);
-    assert.equal(startHere[0]?.next, true);
-    assert.equal(firstDayFinished({ hasPacks: packs.body.packs.length > 0 }), false);
+    assert.equal(startHere[3]?.go, "system");
+    assert.equal(firstDayFinished(facts.body), false);
 
     const now = new Date();
     const lines = todayLines({

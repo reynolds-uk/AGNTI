@@ -7,22 +7,17 @@ sidebar:
 
 Here are five things to try after a clean install, using an invented garden project as the example. Sign in on the machine AGNTI runs on, at `http://127.0.0.1:4317`, as step 7 of [Get started](/start/install/) shows. Then do steps 1 and 2. Step 3 starts a job that nothing runs yet, and steps 4 and 5 need a phone and your own HTTPS proxy, so leave those until later.
 
-## Start here on Today
+## What Today shows first
 
-Until the three steps below are done, **Today** shows a **Start here** group below what needs you. It says **These are the first things to try in AGNTI. They are a short list of their own.**, and has a progress line, such as **1 of 3 first steps done**, and a quiet **Hide** button. The steps, in order, are:
+A new record opens Today on **Welcome to AGNTI**, one sentence on what AGNTI is for, and the few things worth doing first. Once any of them is done, the welcome makes way for the heading **Start here**. The rows, in order, are:
 
-1. **Add your first note** — opens the add a note sheet.
-2. **Look around with the sample** — loads the made-up garden project and opens it. Under its title the row says **A made-up garden project. You can take it out again.** See [The sample pack](/use/packs/#the-sample-pack).
-3. **Ask a question** — opens **Chat**.
-4. **Set up Face ID or Touch ID** — opens the set-up sheet; it is marked **Optional** under its title and does not count towards the three.
+1. **Keep a note** — opens the add a note sheet.
+2. **Bring in notes you already have** — opens the sheet that [brings in text or Markdown files](/use/bring-in-notes/).
+3. **Look around with the sample** — loads [a made-up garden project](/use/packs/#the-sample-pack) and opens it. Its own page takes it out again.
+4. **Ask a question** — opens **Chat** when a chat model answers. When none does, the row says **This needs a chat model first. Choose one in System.** and opens the **Set-up checklist** in **System**.
+5. **Set up Face ID or Touch ID** — marked **Optional**, and shown only where the device can do it.
 
-Below the steps, the **Open the set-up checklist** button opens the **Set-up checklist** in **System**, under the line **Setting up the machine AGNTI runs on is a separate list, kept in System.** That checklist counts the parts of the machine, so its count is a different one.
-
-A done step shows a tick in place of its arrow, a filled dot, and its title in the quieter text colour; the row can still be opened. The first step not yet done is marked as next, with the accent on its dot and ring. Later steps have a plain dot. A quiet **Hide** button hides the group on this device for good; the brief and what needs you still show as usual.
-
-When all three counted steps are done, the group is replaced by one line: **The first steps are done. Today will show what needs you.**, with a quiet **Hide** button and the same **Open the set-up checklist** button below it. The line shows for that day. After **Hide**, or from the next day, it is gone for good on this device.
-
-The steps tick by themselves from these facts. **Add your first note** ticks when the server reports at `GET /api/first-day` that you have kept at least one thing yourself from a conversation (not an import or a pack), still current. **Look around with the sample** ticks when at least one pack is loaded. **Set up Face ID or Touch ID** ticks from the same reply when it says a passkey is set up and not retired. Whether a question was asked is not reported, so **Ask a question** still cannot tick from the record: it ticks only when this device's kept conversation holds a question, and starting a new conversation clears this device's. If a reply is missing, late or the wrong shape, Today shows no error and leaves the steps as they were.
+A done row shows a tick and can still be opened. **Hide** puts the whole group away on this device for good. When something of your own is in the record and you have asked a question, one line takes its place for the rest of that day: **The first steps are done. Today will show what needs you.** See [Today](/use/today/#the-start) for what ticks each row.
 
 ## 1. Say a decision in Chat and keep it
 
@@ -36,7 +31,7 @@ If it goes wrong: no kind is chosen, so the arrow button is labelled **Ask**, an
 
 ## 2. Ask a question and see its source
 
-Answers need a model server running on this machine. If you have not set one up, do step 8 of [Get started](/start/install/) first; it gives the two commands. Until then Chat says "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434." and you can still keep notes in it.
+Answers need a model server running on this machine. If you have not set one up, do step 8 of [Get started](/start/install/) first; it gives the two commands. Until then Chat says "Asking a question needs a chat model first. Choose one in System." and you can still keep notes in it.
 
 Once it is set, open **Chat** and leave no kind chosen. On a narrow screen the **Kind** menu says **No kind (ask)**, and the arrow button is labelled **Ask**. Type a question, for example: "Where are we growing tomatoes this year?" Press **Ask**.
 

@@ -3,55 +3,11 @@ import { Check, ChevronRight } from "lucide-react";
 import type { ActivityRow } from "../activity-model.ts";
 import type { Brief } from "../brief-model.ts";
 import { BRIEF_STALE_NOTE, briefView } from "../brief-model.ts";
-import { FIRST_DAY_OPTIONAL_LABEL } from "../first-day-model.ts";
-import type { FirstDayRow } from "../first-day-model.ts";
 import { PROMISE_OFFLINE_WHY, PROMISE_WORKING_WHY, promiseDoneLabel } from "../promise-actions-model.ts";
 import type { TodayGroup, TodayLine } from "../today-model.ts";
 import { TODAY_GROUP_HIDE, TODAY_GROUP_SHOW } from "../today-model.ts";
 import type { TodayFactoryRow } from "../today-factory-model.ts";
-import { Card, Ring, SectionHeader, Tag, cx } from "../ui.tsx";
-
-export function FirstDayRowView({ row, onOpen, waiting = false }: { row: FirstDayRow; onOpen: () => void; waiting?: boolean }) {
-  const status = row.done ? "done" : row.next ? "next step" : null;
-  const optional = row.optional === true;
-  const label = `${row.title}${status === null ? "" : `, ${status}`}${optional ? `, ${FIRST_DAY_OPTIONAL_LABEL.toLowerCase()}` : ""}${row.line === undefined ? "" : `. ${row.line}`}`;
-  return (
-    <li className={cx("list-row", optional && "mt-2")}>
-      <button type="button" onClick={waiting ? undefined : onOpen} aria-label={label} aria-busy={waiting || undefined}
-        className={cx(
-          "relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left",
-          "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
-        )}>
-        <span aria-hidden className={cx(
-          "flex size-5 shrink-0 items-center justify-center rounded-pill border",
-          row.next ? "border-accent text-accent" : "border-border-strong text-text-tertiary",
-        )}>
-          <span className={cx(
-            "size-2 rounded-pill",
-            row.next ? "bg-accent" : row.done ? "bg-ok-dot" : "bg-border-strong",
-          )} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className={cx(
-            "break-words text-md",
-            row.done ? "text-text-secondary" : "text-text",
-          )}>{row.title}</span>
-          {optional && (
-            <span className="mt-0.5 block text-xs text-text-tertiary">{FIRST_DAY_OPTIONAL_LABEL}</span>
-          )}
-          {row.line !== undefined && (
-            <span className="mt-0.5 block break-words text-sm text-text-secondary">{row.line}</span>
-          )}
-        </span>
-        {waiting ? <Ring /> : row.done ? (
-          <Check aria-hidden className="size-4 shrink-0 text-ok" strokeWidth={2} />
-        ) : (
-          <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
-        )}
-      </button>
-    </li>
-  );
-}
+import { Card, SectionHeader, Tag, cx } from "../ui.tsx";
 
 export function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boolean; onOpen?: () => void }) {
   const body = (

@@ -1,55 +1,73 @@
-// T26-05: the Start here group Today shows until a new record has its first things set up.
-// T65-01: the steps now say which are done and which one comes next.
-// T65-02: the welcome shows progress, then one calm line before it goes.
-// T66-40: the optional passkey row says so, apart from the three the count includes.
-// T66-60: the group names itself and its count, so it never reads as System's set-up checklist.
+// The start: what a new record offers first on Today, which of it is done, and when it leaves.
+// Three ways to put something in (a note, notes you have, the sample), then a question.
 import { readDeviceItem, writeDeviceItem } from "./device-store.ts";
 import type { DeviceStore } from "./device-store.ts";
 import { chatStore } from "./chat-store.ts";
 import { SAMPLE_LINE, SAMPLE_TITLE } from "./sample-model.ts";
+import {
+  START_ASK_LINE,
+  START_ASK_TITLE,
+  START_BRING_IN_LINE,
+  START_BRING_IN_TITLE,
+  START_NOTE_LINE,
+  START_NOTE_TITLE,
+  START_NO_MODEL_LINE,
+} from "./start-words.ts";
 
+/** Over the rows once something is kept; until then the welcome stands in its place. */
 export const FIRST_DAY_TITLE = "Start here";
+export const FIRST_DAY_WELCOME = "Welcome to AGNTI";
+export const FIRST_DAY_LINE =
+  "AGNTI keeps your notes, facts, decisions and promises on a machine you own, and AI can answer your questions from them.";
 export const FIRST_DAY_OPTIONAL_LABEL = "Optional";
-export const FIRST_DAY_LINE = "These are the first things to try in AGNTI. They are a short list of their own.";
-export const FIRST_DAY_SETUP_LINE = "Setting up the machine AGNTI runs on is a separate list, kept in System.";
-export const FIRST_DAY_SETUP_LABEL = "Open the set-up checklist";
 
-export type FirstDayAction = "capture" | "chat" | "sample" | "passkey";
+export type FirstDayAction = "capture" | "bring-in" | "sample" | "chat" | "system" | "passkey";
+export type FirstDayKey = "first-note" | "bring-in" | "sample" | "first-question" | "passkey";
 
 export interface FirstDayRow {
-  key: "first-note" | "sample-pack" | "first-question" | "passkey";
+  key: FirstDayKey;
   title: string;
-  go: FirstDayAction;
+  /** What pressing the row does, or null while that is not known yet. */
+  go: FirstDayAction | null;
   done: boolean;
-  next: boolean;
   line?: string;
-  /** The passkey step is worth doing but not counted as required. */
+  /** Worth doing, and never waited for. */
   optional?: boolean;
 }
 
 /** What the server has reported. A missing fact is unknown, so its step is not done. */
 export interface FirstDayFacts {
-  hasNotes?: boolean | null;
   hasAddedNotes?: boolean | null;
-  hasPacks?: boolean | null;
-  hasQuestions?: boolean | null;
+  hasBroughtNotes?: boolean | null;
+  /** The sample was loaded, whether or not it has been taken out since. */
+  hasSample?: boolean | null;
   hasAsked?: boolean | null;
   hasPasskey?: boolean | null;
 }
 
+/** What this device knows about itself: whether a chat model answers, and whether it can use a passkey. */
+export interface FirstDayAbilities {
+  canAsk?: boolean | null;
+  canUsePasskey?: boolean | null;
+}
+
 /**
- * Reads a GET /api/first-day reply. Both booleans must be there; anything else
- * gives null so the first-day steps are left exactly as they were.
+ * Reads a GET /api/first-day reply. The two oldest facts must be there; anything else
+ * gives null so the first steps are left exactly as they were.
  */
 export function firstDayFactsFromReply(value: unknown): FirstDayFacts | null {
   try {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
     const record = value as Record<string, unknown>;
     if (!Object.hasOwn(record, "hasAddedNotes") || !Object.hasOwn(record, "hasPasskey")) return null;
-    const hasAddedNotes = record.hasAddedNotes;
-    const hasPasskey = record.hasPasskey;
+    const { hasAddedNotes, hasPasskey, hasBroughtNotes, hasSample } = record;
     if (typeof hasAddedNotes !== "boolean" || typeof hasPasskey !== "boolean") return null;
-    return { hasAddedNotes, hasPasskey };
+    return {
+      hasAddedNotes,
+      hasPasskey,
+      ...(typeof hasBroughtNotes === "boolean" ? { hasBroughtNotes } : {}),
+      ...(typeof hasSample === "boolean" ? { hasSample } : {}),
+    };
   } catch {
     return null;
   }
@@ -78,113 +96,62 @@ export function deviceAskedQuestion(conversation: unknown = chatStore.get()): bo
   }
 }
 
-interface FirstDayStep {
-  key: FirstDayRow["key"];
-  title: string;
-  go: FirstDayAction;
-  line?: string;
-  optional?: boolean;
-  facts: readonly (keyof FirstDayFacts)[];
-}
-
-const FIRST_NOTE: FirstDayStep = {
-  key: "first-note",
-  title: "Add your first note",
-  go: "capture",
-  facts: ["hasNotes", "hasAddedNotes"],
-};
-
-const SAMPLE_PROJECT: FirstDayStep = {
-  key: "sample-pack",
-  title: SAMPLE_TITLE,
-  go: "sample",
-  line: SAMPLE_LINE,
-  facts: ["hasPacks"],
-};
-
-const FIRST_QUESTION: FirstDayStep = {
-  key: "first-question",
-  title: "Ask a question",
-  go: "chat",
-  facts: ["hasQuestions", "hasAsked"],
-};
-
-const PASSKEY: FirstDayStep = {
-  key: "passkey",
-  title: "Set up Face ID or Touch ID",
-  go: "passkey",
-  optional: true,
-  facts: ["hasPasskey"],
-};
-
-const THREE_STEPS: readonly FirstDayStep[] = [FIRST_NOTE, SAMPLE_PROJECT, FIRST_QUESTION];
-const ALL_STEPS: readonly FirstDayStep[] = [...THREE_STEPS, PASSKEY];
-
 /** Reject null or undefined with a TypeError, and leave other non-objects with no facts. */
 function readable(facts: FirstDayFacts): boolean {
-  if (facts === null || facts === undefined) Object.hasOwn(facts, "hasNotes");
+  if (facts === null || facts === undefined) Object.hasOwn(facts, "hasAddedNotes");
   return typeof facts === "object" && !Array.isArray(facts);
 }
 
-function isDone(facts: FirstDayFacts, names: readonly (keyof FirstDayFacts)[]): boolean {
-  return names.some((name) => Object.hasOwn(facts, name) && facts[name] === true);
+function isYes(facts: FirstDayFacts, name: keyof FirstDayFacts): boolean {
+  return Object.hasOwn(facts, name) && facts[name] === true;
 }
 
-/** True when the first three steps are done; the passkey step is not required. */
+/** True once the record holds something of the person's own, kept or brought in, and a question was asked. */
 export function firstDayFinished(facts: FirstDayFacts): boolean {
   if (!readable(facts)) return false;
-  return THREE_STEPS.every((step) => isDone(facts, step.facts));
+  return (isYes(facts, "hasAddedNotes") || isYes(facts, "hasBroughtNotes")) && isYes(facts, "hasAsked");
 }
 
-/** Rows in the order to do them, with the first step that is not done marked next. */
-export function firstDayRows(facts: FirstDayFacts): FirstDayRow[] {
+/** True while nothing at all has been done, when the start is a welcome. */
+export function firstDayUntouched(facts: FirstDayFacts): boolean {
+  return readable(facts)
+    && !(["hasAddedNotes", "hasBroughtNotes", "hasSample", "hasAsked"] as const).some((name) => isYes(facts, name));
+}
+
+/** The three ways to put something in, in the order a person would want them. */
+export function putInRows(facts: FirstDayFacts = {}): FirstDayRow[] {
+  return [
+    { key: "first-note", title: START_NOTE_TITLE, line: START_NOTE_LINE, go: "capture", done: isYes(facts, "hasAddedNotes") },
+    { key: "bring-in", title: START_BRING_IN_TITLE, line: START_BRING_IN_LINE, go: "bring-in", done: isYes(facts, "hasBroughtNotes") },
+    { key: "sample", title: SAMPLE_TITLE, line: SAMPLE_LINE, go: "sample", done: isYes(facts, "hasSample") },
+  ];
+}
+
+/** Everything the start offers. A question is offered as doable only when a chat model answers. */
+export function firstDayRows(facts: FirstDayFacts, { canAsk = null, canUsePasskey = null }: FirstDayAbilities = {}): FirstDayRow[] {
   if (!readable(facts)) return [];
-
-  // Older callers that pass only the pack fact still get the single original row.
-  const ownKeys = Object.keys(facts);
-  if (ownKeys.length === 1 && ownKeys[0] === "hasPacks" && facts.hasPacks === false) {
-    return [{
-      key: "sample-pack",
-      title: SAMPLE_TITLE,
-      go: "sample",
-      done: false,
-      next: true,
-      line: SAMPLE_LINE,
-    }];
-  }
-
-  const rows: FirstDayRow[] = ALL_STEPS.map((step) => ({
-    key: step.key,
-    title: step.title,
-    go: step.go,
-    done: isDone(facts, step.facts),
-    next: false,
-    ...(step.line === undefined ? {} : { line: step.line }),
-    ...(step.optional ? { optional: true } : {}),
-  }));
-  const nextIndex = rows.findIndex((row) => !row.done);
-  if (nextIndex >= 0) rows[nextIndex].next = true;
-  return rows;
+  const hasPasskey = isYes(facts, "hasPasskey");
+  return [
+    ...putInRows(facts),
+    {
+      key: "first-question",
+      title: START_ASK_TITLE,
+      ...(canAsk === null ? {} : { line: canAsk ? START_ASK_LINE : START_NO_MODEL_LINE }),
+      go: canAsk === null ? null : canAsk ? "chat" : "system",
+      done: isYes(facts, "hasAsked"),
+    },
+    ...(canUsePasskey === true || hasPasskey
+      ? [{ key: "passkey" as const, title: "Set up Face ID or Touch ID", go: "passkey" as const, done: hasPasskey, optional: true }]
+      : []),
+  ];
 }
 
-export const FIRST_DAY_COUNT = 3;
 export const FIRST_DAY_DONE_LINE = "The first steps are done. Today will show what needs you.";
 export const FIRST_DAY_HIDE_LABEL = "Hide";
 export const FIRST_DAY_KEPT_KEY = "agnti.first-day.v1";
 export const FIRST_DAY_HIDDEN = "hidden";
 
 export type FirstDayWelcome = "rows" | "done" | "hidden";
-
-/** How many of the three steps are done; the passkey step does not count. */
-export function firstDayDone(facts: FirstDayFacts): number {
-  if (!readable(facts)) return 0;
-  return THREE_STEPS.filter((step) => isDone(facts, step.facts)).length;
-}
-
-/** The progress line above the rows, naming what it counts: "1 of 3 first steps done". */
-export function firstDayProgress(facts: FirstDayFacts): string {
-  return `${firstDayDone(facts)} of ${FIRST_DAY_COUNT} first steps done`;
-}
 
 function dayKey(now: Date): string {
   const day = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
@@ -206,7 +173,7 @@ function isDayKey(value: unknown): value is string {
 
 /**
  * What the welcome shows on this device: the rows, the calm done line on the
- * day the three steps finished, or nothing once hidden or the next day.
+ * day the start finished, or nothing once hidden or the next day.
  */
 export function firstDayWelcome(
   facts: FirstDayFacts,

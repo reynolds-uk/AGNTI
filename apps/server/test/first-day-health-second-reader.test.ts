@@ -320,16 +320,16 @@ test("first-day answers each fact as yes only while its step is done", async () 
     const get = async () => {
       const found = await reply(server.url, "/api/first-day", { headers: { ...H, cookie } });
       assert.equal(found.status, 200);
-      assert.deepEqual(Object.keys(found.body as Record<string, unknown>).sort(), ["hasAddedNotes", "hasPasskey"]);
+      assert.deepEqual(Object.keys(found.body as Record<string, unknown>).sort(), ["hasAddedNotes", "hasBroughtNotes", "hasPasskey", "hasSample"]);
       return found.body as { hasAddedNotes: boolean; hasPasskey: boolean };
     };
 
-    assert.deepEqual(await get(), { hasAddedNotes: false, hasPasskey: false });
+    assert.deepEqual(await get(), { hasAddedNotes: false, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
 
     server.store.db.prepare(
       "INSERT INTO passkeys (credential_id, public_key_jwk, sign_count, name, created_at) VALUES (?, ?, 0, ?, ?)",
     ).run("made-up-credential", "{}", "A made-up key", NOW);
-    assert.deepEqual(await get(), { hasAddedNotes: false, hasPasskey: true });
+    assert.deepEqual(await get(), { hasAddedNotes: false, hasBroughtNotes: false, hasSample: false, hasPasskey: true });
 
     const kept = await reply(server.url, "/api/records", {
       method: "POST",
@@ -339,14 +339,14 @@ test("first-day answers each fact as yes only while its step is done", async () 
     assert.equal(kept.status, 201);
     const id = Number(((kept.body as { item?: { id?: unknown } }).item ?? {}).id);
     assert.ok(Number.isSafeInteger(id) && id > 0);
-    assert.deepEqual(await get(), { hasAddedNotes: true, hasPasskey: true });
+    assert.deepEqual(await get(), { hasAddedNotes: true, hasBroughtNotes: false, hasSample: false, hasPasskey: true });
 
     server.store.db.prepare("UPDATE passkeys SET retired_at = ? WHERE credential_id = ?")
       .run(NOW, "made-up-credential");
-    assert.deepEqual(await get(), { hasAddedNotes: true, hasPasskey: false });
+    assert.deepEqual(await get(), { hasAddedNotes: true, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
 
     assert.equal(server.store.retract(id, 3600), true);
-    assert.deepEqual(await get(), { hasAddedNotes: false, hasPasskey: false });
+    assert.deepEqual(await get(), { hasAddedNotes: false, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
   });
 });
 
@@ -368,7 +368,7 @@ test("first-day keeps a setting's path and a key file's path out of its reply", 
     const found = await reply(server.url, "/api/first-day", { headers: { ...H, cookie } });
     assert.equal(found.status, 200);
     const body = found.body as Record<string, unknown>;
-    assert.deepEqual(Object.keys(body).sort(), ["hasAddedNotes", "hasPasskey"]);
+    assert.deepEqual(Object.keys(body).sort(), ["hasAddedNotes", "hasBroughtNotes", "hasPasskey", "hasSample"]);
     assert.equal(typeof body.hasAddedNotes, "boolean");
     assert.equal(typeof body.hasPasskey, "boolean");
     for (const hidden of [data, root, keyFile, settingValue, "AGNTI_DATA_DIR", "AGNTI_MODEL_KEY_PATH"]) {
@@ -389,7 +389,7 @@ test("first-day does not count a replaced conversation note after its replacemen
       sourceId: chat,
     });
     assert.equal(store.retract(second.id, 600), true);
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasPasskey: false });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: false, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
   } finally {
     store.close();
   }
@@ -406,7 +406,7 @@ test("first-day still counts a conversation note replaced by a newer conversatio
       origin: "said",
       sourceId: chat,
     });
-    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: true, hasPasskey: false });
+    assert.deepEqual(firstDayFacts(store.db), { hasAddedNotes: true, hasBroughtNotes: false, hasSample: false, hasPasskey: false });
   } finally {
     store.close();
   }
@@ -424,7 +424,7 @@ test("first-day answers the other fact when one check throws and does not pass o
   } as unknown as DatabaseSync;
 
   const facts = firstDayFacts(fake);
-  assert.deepEqual(facts, { hasAddedNotes: true, hasPasskey: false });
+  assert.deepEqual(facts, { hasAddedNotes: true, hasBroughtNotes: true, hasSample: false, hasPasskey: false });
   const body = JSON.stringify(facts);
   assert.equal(body.includes(hiddenPath), false);
   assert.equal(body.includes("no such table"), false);

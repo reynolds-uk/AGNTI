@@ -156,7 +156,7 @@ test("one project is the one-item state with its name, part of life and item cou
   assert.equal(state.lines[0]?.key, "project:3");
   assert.equal(state.lines[0]?.id, 3);
   assert.equal(state.lines[0]?.title, "Garden room");
-  assert.equal(state.lines[0]?.line, "4 items · last changed not known");
+  assert.equal(state.lines[0]?.line, "4 items");
   assert.equal(state.groups.length, 1);
   assert.equal(state.groups[0]?.title, "Personal");
   assert.equal(state.groups[0]?.count, 1);
@@ -180,9 +180,9 @@ test("project rows use zero, one and many item words and both parts of life", ()
   ]);
 
   assert.deepEqual(lines.map((line) => line.line), [
-    "0 items · last changed not known",
-    "1 item · last changed not known",
-    "5 items · last changed not known",
+    "0 items",
+    "1 item",
+    "5 items",
   ]);
   const state = projectsSurface(input({ projects: [
     project({ id: 1, name: "Empty shelf", total: 0 }),
@@ -210,7 +210,7 @@ test("a project row says when it last changed through dates.ts and falls back pl
   ], NOW);
   assert.match(lines[0]?.line ?? "", /^0 items · last changed (today|yesterday|the \d+)/);
   assert.match(lines[1]?.line ?? "", /^0 items · last changed (the 15th|15th November)/);
-  assert.equal(lines[2]?.line, "0 items · last changed not known");
+  assert.equal(lines[2]?.line, "0 items");
   const aliases = projectLines([
     project({ id: 4, name: "Changed", changedAt: TODAY }),
     project({ id: 5, name: "Updated", updatedAt: TODAY }),

@@ -38,7 +38,7 @@ There is no single step that takes back everything one file brought in.
 
 ## Where the words go
 
-The files are read on your device and their words are sent to your own server, once to count and once to keep. They are not written to the browser's storage, and they are gone from the page when the sheet closes. No model is involved.
+The files are read on your device and their words are sent to your own server, once to count and once to keep. The sheet writes none of them to the browser's storage, and forgets them when it closes. Once they are in the record they are like any other note: a screen that lists them keeps its copy for when you are offline. No model is involved.
 
 ## What the server answers
 

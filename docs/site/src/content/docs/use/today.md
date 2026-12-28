@@ -35,20 +35,31 @@ Selecting an approval or stuck job opens Work at that card. A promise row opens 
 
 Each promise row also has a check button named for screen readers `Mark done: <title>`. Pressing it marks the promise done and the row leaves the list at once. **Later** opens **Move this promise later** with **Tomorrow**, **Next week** and **Choose a day**, a date field with **Move**. A chosen day must be today or later, and **Move** is disabled until a day is chosen with `Choose a day.` as the reason; an earlier day is refused with `Choose today or a later day.` **Tomorrow**, **Next week** or **Move** changes the due day and updates the row's place, or leaves it out of the groups if the new day is more than seven days away. Marking done or moving a due day adds a new fact to the record without superseding the promise. A notice says **Marked done.** or **Moved later.** with **Undo** for ten seconds, and Undo puts the promise back. If the change fails, the row stays or comes back, or the **Move this promise later** sheet stays open, with the plain reason. While offline or changing, the action buttons do not act and give **You're offline** or **Changing the promise.** as the reason. The record stores the actions at `POST /api/records/<id>/done` and `POST /api/records/<id>/due`. A done promise no longer counts in the brief, the navigation counts or the Today groups, and it shows in **Since you last looked** when that group is drawn. The check button and the promise row are reachable by keyboard; the **Later** button is named `Later: <title>` for screen readers.
 
-While the brief or the lines load, the screen shows a skeleton. If the lines cannot load it shows **Couldn't load Today** with **Try again**. When there are no lines it says **Nothing needs you** and offers **Open Work**, unless **Start here** is showing in its place. When you are offline, a saved copy shows with `As of <time>. You are offline.`; with no saved copy the screen says **You're offline**, and its **Try again** button is disabled with **You're offline** as the reason.
+While the brief or the lines load, the screen shows a skeleton. If the lines cannot load it shows **Couldn't load Today** with **Try again**. When there are no lines it says **Nothing needs you** and offers **Open Work**, unless [the start](#the-start) is showing in its place. When you are offline, a saved copy shows with `As of <time>. You are offline.`; with no saved copy the screen says **You're offline**, and its **Try again** button is disabled with **You're offline** as the reason.
 
-## Start here
+## The start
 
-Until the first three steps are done, Today shows a **Start here** group below what needs you, unless it has been hidden. It says **These are the first things to try in AGNTI. They are a short list of their own.**, and has a progress line such as `1 of 3 first steps done` and a quiet **Hide** button. Its rows, in order, are:
+A new record opens Today on **Welcome to AGNTI**, one sentence on what AGNTI is for, and the few things worth doing first. Once any of them is done, the welcome makes way for the heading **Start here**. The rows, in order, are:
 
-1. **Add your first note** — opens the add a note sheet.
-2. **Look around with the sample** — with the line **A made-up garden project. You can take it out again.**; loads [the sample](/use/packs/#the-sample-pack) and opens its project.
-3. **Ask a question** — opens Chat.
-4. **Set up Face ID or Touch ID** — opens the set-up sheet; it is marked **Optional** under its title and does not count towards the three.
+1. **Keep a note** — opens the add a note sheet.
+2. **Bring in notes you already have** — opens the sheet that [brings in text or Markdown files](/use/bring-in-notes/).
+3. **Look around with the sample** — loads [a made-up garden project](/use/packs/#the-sample-pack) and opens it. Its own page takes it out again.
+4. **Ask a question** — opens **Chat** when a chat model answers. When none does, the row says **This needs a chat model first. Choose one in System.** and opens the **Set-up checklist** in **System**.
+5. **Set up Face ID or Touch ID** — marked **Optional**, and shown only where the device can do it.
 
-Below the rows, **Open the set-up checklist** opens the **Set-up checklist** in **System**, which is a separate list.
+The start sits under what needs you, and has no count. While it is showing on a record with nothing else on Today, it takes the place of **Nothing needs you**. It is not drawn until the server has said once what is done, so no row is shown open and then ticked.
 
-The next step to do is marked as next; a done step shows a tick. **Add your first note** ticks when the server reports at `GET /api/first-day` that the record holds at least one item saved from a conversation (not an import or a pack) that was not taken back; Today asks once when it loads and again after you keep a note from Today. **Look around with the sample** ticks when at least one pack is loaded. **Ask a question** ticks when this device has a kept conversation with at least one question in it; the server keeps no list of questions, and starting a new conversation clears this device's, while a device with no kept conversation leaves the step open. **Set up Face ID or Touch ID** ticks from the same `GET /api/first-day` reply when it says a passkey is set up, asked once when Today loads and again after a passkey is set up. A reply that is missing, late or the wrong shape changes nothing and shows no error, so the steps stay as they were and the welcome never shows done and then undoes it. **Hide** hides the group on this device for good. When all three counted steps are done, the rows are replaced by one line, **The first steps are done. Today will show what needs you.**, with the same **Hide** and **Open the set-up checklist** buttons; the line shows for that day, and from the next day the welcome is gone on this device.
+What ticks each row:
+
+- **Keep a note**: the record holds something you kept in the app, not taken back.
+- **Bring in notes you already have**: the record holds a note from a file, not taken back.
+- **Look around with the sample**: the sample was loaded at some time, even if it has been taken out since.
+- **Ask a question**: the conversation kept on this device holds a question. The server keeps no list of questions, and a new conversation clears this device's.
+- **Set up Face ID or Touch ID**: a passkey is set up and not retired.
+
+The server answers all but the question at `GET /api/first-day`, as a yes or no each. Today asks when it opens, and again after something is kept or brought in. A reply that is missing or the wrong shape changes nothing and shows no error.
+
+**Hide** puts the start away on this device for good. It is finished once something of your own is in the record, kept or brought in, and a question was asked; the sample and Face ID are not waited for. Then one line, **The first steps are done. Today will show what needs you.**, takes its place, and from the next day it is gone.
 
 ## Since you last looked
 

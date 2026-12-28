@@ -23,7 +23,6 @@ import {
   CHAT_ERROR_REASON,
   CHAT_ERROR_TITLE,
   CHAT_LOADING_LABEL,
-  CHAT_NEW_WHY,
   CHAT_OFFLINE_BODY,
   CHAT_OFFLINE_TITLE,
   CHAT_OFFLINE_WHY,
@@ -203,12 +202,10 @@ test("Send has a plain reason when offline or blank and no reason when ready", (
   assert.equal(chatSendWhy(true, "", "note"), CHAT_BLANK_KEEP_WHY);
   assert.equal(chatSendWhy(true, "hello", null), null);
   assert.equal(chatSendWhy(true, "hello", "decision"), null);
-  assert.equal(CHAT_NEW_WHY, "No turns to clear");
   assert.doesNotMatch([
     CHAT_BLANK_ASK_WHY,
     CHAT_BLANK_KEEP_WHY,
-    CHAT_NEW_WHY,
-    CHAT_OFFLINE_BODY,
+      CHAT_OFFLINE_BODY,
     CHAT_EMPTY_BODY,
     CHAT_ERROR_TITLE,
     CHAT_RETRY_LABEL,

@@ -71,6 +71,7 @@ import { ScreenGuard } from "./screen-guard.tsx";
 import { AccountSheet } from "./account-sheet.tsx";
 import { FramePreview } from "./frame-preview.tsx";
 import { ConnectionLine, NotFoundScreen } from "./frame-parts.tsx";
+import type { StartGo } from "./start-rows.tsx";
 import { ShareNote } from "./share-note.tsx";
 import type { SavedNote } from "./share-note.tsx";
 import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping, setFieldValue } from "./frame-hooks.ts";
@@ -191,6 +192,11 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const openBringIn = (into: number | null = null) => {
     closeCapture();
     setBringIn({ projectId: into });
+  };
+  const openStart = (go: StartGo) => {
+    if (go === "capture") openCapture();
+    else if (go === "bring-in") openBringIn();
+    else setPasskeySetup(true);
   };
   const openSearch = (project: { id: number; name: string } | null = null) => {
     setSearchProject(project);
@@ -693,8 +699,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
               </ScreenGuard>
             ) : (
               <>
-                {frame.content.tab === "today" && <ScreenGuard onToday={goToday}><Today /></ScreenGuard>}
-                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat /></ScreenGuard>}
+                {frame.content.tab === "today" && <ScreenGuard onToday={goToday}><Today onStart={openStart} refreshKey={projectRefresh} /></ScreenGuard>}
+                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat onStart={openStart} refreshKey={projectRefresh} /></ScreenGuard>}
                 {frame.content.tab === "projects" && (projectId !== null ? (
                   <ScreenGuard onToday={goToday}>
                     <ProjectPage
@@ -720,7 +726,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                     />
                   </ScreenGuard>
                 ) : (
-                  <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} onBringIn={() => openBringIn()} refreshKey={projectRefresh} /></ScreenGuard>
+                  <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} onStart={openStart} refreshKey={projectRefresh} /></ScreenGuard>
                 ))}
                 {frame.content.tab === "work" && <ScreenGuard onToday={goToday}><Work key={workVersion} focus={workFocus} /></ScreenGuard>}
               </>
@@ -769,6 +775,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
               onAdd={async (name) => {
                 const { addPasskey } = await import("./passkey-api.ts");
                 await addPasskey(name);
+                setProjectRefresh((n) => n + 1);
               }} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>

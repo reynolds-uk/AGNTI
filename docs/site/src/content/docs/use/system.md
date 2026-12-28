@@ -77,7 +77,7 @@ While the reply is on its way, the screen shows a loading skeleton of five rows.
 - `apps/web/src/system-requests.tsx` draws the **Requests** block beneath the status rows and reads it again with the page's refresh.
 - `apps/web/src/system-model.ts` holds the words, the status rows, the set-up checklist and the screen's states.
 - `apps/web/src/system-checklist-model.ts` builds the six set-up lines and reads the passkey fact from `GET /api/first-day`.
-- `apps/web/src/first-day-api.ts` reads `GET /api/first-day`, accepting only a reply with both booleans and changing nothing when it is missing or malformed.
+- `apps/web/src/first-day-api.ts` reads `GET /api/first-day`, accepting only a reply that says whether a note was kept and whether a passkey is set up and changing nothing when it is missing or malformed.
 - `apps/web/src/first-day-model.ts` holds the first-day facts and reads whether this device's kept Chat conversation holds a question.
 - `apps/web/src/system-settings-model.ts` holds each setting's title, lines, checking and edit states, the grouping and the search, and builds the configuration-file line and its sentence.
 - `apps/web/src/system-settings.tsx` draws the Settings page, the **How to change it** line with **Copy**, and the edit controls.

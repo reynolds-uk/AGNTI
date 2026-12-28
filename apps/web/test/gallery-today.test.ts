@@ -10,10 +10,8 @@ import type { Approval } from "../src/work-api.ts";
 import { getActivity, getBrief, getToday } from "../src/today-api.ts";
 import type { ActivityEvent, FetchLike, Today as TodayData } from "../src/today-api.ts";
 import { ACTIVITY_GROUP_TITLE, ACTIVITY_SHOW_ALL, activityGroup, activityRows } from "../src/activity-model.ts";
-import { getPacks } from "../src/packs-api.ts";
-import type { PackSummary } from "../src/packs-model.ts";
-import { firstDayFinished, firstDayProgress, firstDayRows } from "../src/first-day-model.ts";
-import type { FirstDayFacts, FirstDayRow } from "../src/first-day-model.ts";
+import { firstDayFinished, firstDayRows, firstDayUntouched } from "../src/first-day-model.ts";
+import type { FirstDayAbilities, FirstDayFacts, FirstDayRow } from "../src/first-day-model.ts";
 import {
   TODAY_BRIEF_LOADING_LABEL,
   TODAY_ERROR_TITLE,
@@ -40,6 +38,7 @@ const STATE_NAMES = [
   "Loading",
   "First day, nothing done",
   "First day, one step done",
+  "First day, no chat model",
   "First day, all done",
   "Nothing needs you", "Quiet day", "Waiting for your yes",
   "The factory needs you",
@@ -51,6 +50,7 @@ const EXPECTED_KINDS: Record<string, TodaySurfaceState["kind"]> = {
   Loading: "loading",
   "First day, nothing done": "empty",
   "First day, one step done": "empty",
+  "First day, no chat model": "empty",
   "First day, all done": "empty",
   "Nothing needs you": "empty",
   "Quiet day": "one",
@@ -75,7 +75,6 @@ const REPLY_KEYS = [
   "GET /api/jobs?filter=needs-you",
   "GET /api/jobs?filter=finished",
   "GET /api/activity",
-  "GET /api/packs",
   "GET /api/factory",
 ];
 
@@ -110,8 +109,6 @@ const JOB_FIELDS = [
   "startedAt",
   "endedAt",
 ];
-const PACKS_FIELDS = ["packs"];
-const PACK_FIELDS = ["name", "files", "items", "lastImported"];
 
 interface Loaded {
   online: boolean;
@@ -119,7 +116,7 @@ interface Loaded {
   error: string | null;
   lines: TodayLine[] | null;
   startHereRows: FirstDayRow[];
-  firstDay: { progress: string; finished: boolean };
+  firstDay: { untouched: boolean; finished: boolean };
   brief: Brief | null;
   briefLoading: boolean;
   briefError: string | null;
@@ -127,7 +124,6 @@ interface Loaded {
   approvals: Approval[] | null;
   jobs: JobRow[] | null;
   activity: ActivityEvent[] | null;
-  packs: PackSummary[] | null;
 }
 
 function stateNamed(name: string): GalleryState {
@@ -165,7 +161,7 @@ function messageOf(error: unknown): string {
   return error instanceof Error && error.message ? error.message : "Unknown error.";
 }
 
-async function loadFromReplies(replies: Replies, facts: FirstDayFacts = {}): Promise<Loaded> {
+async function loadFromReplies(replies: Replies, facts: FirstDayFacts & FirstDayAbilities = {}): Promise<Loaded> {
   const online = !Object.values(replies).some((reply) => "fail" in reply);
   const original = globalThis.fetch;
   globalThis.fetch = standIn(replies);
@@ -179,7 +175,6 @@ async function loadFromReplies(replies: Replies, facts: FirstDayFacts = {}): Pro
   let briefError: string | null = null;
   let briefLoading = true;
   let activity: ActivityEvent[] | null = null;
-  let packs: PackSummary[] | null = null;
 
   try {
     const loadBrief = getBrief(reads)
@@ -217,46 +212,13 @@ async function loadFromReplies(replies: Replies, facts: FirstDayFacts = {}): Pro
         // The screen leaves the group out when activity cannot be read.
       });
 
-    const loadPacks = getPacks(reads)
-      .then((list) => {
-        packs = list;
-      })
-      .catch(() => {
-        // The real screen leaves the count unknown when packs fail, so it stays omitted.
-      });
-
-    await Promise.all([loadBrief, load, loadActivity, loadPacks]);
+    await Promise.all([loadBrief, load, loadActivity]);
   } finally {
     globalThis.fetch = original;
   }
 
-  const packCount = packs === null ? null : packs.length;
-  const startHereRows = firstDayRows({
-    hasNotes: facts.hasNotes,
-    hasAddedNotes: facts.hasAddedNotes,
-    hasPacks: packCount === null ? facts.hasPacks : packCount > 0,
-    hasQuestions: facts.hasQuestions,
-    hasAsked: facts.hasAsked,
-    hasPasskey: facts.hasPasskey,
-  });
-  const firstDay = {
-    progress: firstDayProgress({
-      hasNotes: facts.hasNotes,
-      hasAddedNotes: facts.hasAddedNotes,
-      hasPacks: packCount === null ? facts.hasPacks : packCount > 0,
-      hasQuestions: facts.hasQuestions,
-      hasAsked: facts.hasAsked,
-      hasPasskey: facts.hasPasskey,
-    }),
-    finished: firstDayFinished({
-      hasNotes: facts.hasNotes,
-      hasAddedNotes: facts.hasAddedNotes,
-      hasPacks: packCount === null ? facts.hasPacks : packCount > 0,
-      hasQuestions: facts.hasQuestions,
-      hasAsked: facts.hasAsked,
-      hasPasskey: facts.hasPasskey,
-    }),
-  };
+  const startHereRows = firstDayRows(facts, facts);
+  const firstDay = { untouched: firstDayUntouched(facts), finished: firstDayFinished(facts) };
   const loading = (approvals === null || jobs === null || today === null) && !error;
   const lines = approvals !== null && jobs !== null && today !== null
     ? todayLines(
@@ -287,7 +249,6 @@ async function loadFromReplies(replies: Replies, facts: FirstDayFacts = {}): Pro
     approvals,
     jobs,
     activity,
-    packs,
   };
 }
 
@@ -486,24 +447,8 @@ function validateFactory(body: unknown, label: string): void {
   }
 }
 
-function validatePacks(body: unknown, label: string): void {
-  exactKeys(body, PACKS_FIELDS, label);
-  const packs = (body as { packs: unknown }).packs;
-  assert.ok(Array.isArray(packs), label);
-  for (const value of packs) {
-    exactKeys(value, PACK_FIELDS, label);
-    const entry = value as Record<string, unknown>;
-    assert.equal(typeof entry.name, "string", label);
-    assert.equal(typeof entry.files, "number", label);
-    assert.ok(typeof entry.files === "number" && entry.files >= 0, label);
-    assert.equal(typeof entry.items, "number", label);
-    assert.ok(typeof entry.items === "number" && entry.items >= 0, label);
-    assert.equal(typeof entry.lastImported, "string", label);
-  }
-}
-
 test("the today gallery lists the named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 17);
+  assert.equal(states.length, 18);
   assert.equal(states.every((state) => state.surface === "Today"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -526,7 +471,6 @@ test("the loading state leaves every reader waiting and the model loading", asyn
   assert.equal(await outcome(getToday(reads)), "pending");
   assert.equal(await outcome(getBrief(reads)), "pending");
   assert.equal(await outcome(listApprovals(reads)), "pending");
-  assert.equal(await outcome(getPacks(reads)), "pending");
 
   const surface = await surfaceFor(state);
   assert.equal(surface.kind, "loading");
@@ -549,59 +493,40 @@ test("the first day nothing-done state is empty and shows Start here with no ste
   });
   assert.deepEqual(loaded.approvals, []);
   assert.deepEqual(loaded.jobs, []);
-  assert.deepEqual(loaded.packs, []);
   assert.deepEqual(loaded.brief?.sections, []);
   assert.deepEqual(loaded.lines, []);
 
   const surface = surfaceFromLoaded(loaded);
   assert.equal(surface.kind, "empty");
   if (surface.kind !== "empty") throw new Error("expected empty");
-  assert.equal(surface.startHereRows.length, 4);
   assert.deepEqual(surface.startHereRows.map((row) => row.title), [
-    "Add your first note",
+    "Keep a note",
+    "Bring in notes you already have",
     "Look around with the sample",
     "Ask a question",
     "Set up Face ID or Touch ID",
   ]);
-  assert.equal(surface.startHereRows[0]?.go, "capture");
-  assert.equal(surface.startHereRows[0]?.done, false);
-  assert.equal(surface.startHereRows[0]?.next, true);
-  assert.equal(surface.startHereRows[3]?.optional, true);
-  assert.equal(surface.startHereRows.filter((row) => row.next).length, 1);
-  assert.equal(loaded.firstDay?.progress, "0 of 3 first steps done");
-  assert.equal(loaded.firstDay?.finished, false);
+  assert.equal(surface.startHereRows.some((row) => row.done), false);
+  assert.equal(surface.startHereRows[3]?.go, "chat");
+  assert.deepEqual(loaded.firstDay, { untouched: true, finished: false });
 });
 
-test("the first day one-step and all-done states count and finish the three steps", async () => {
-  const one = stateNamed("First day, one step done");
-  const loadedOne = await loadFromReplies(one.replies, one.firstDayFacts);
-  assert.equal(loadedOne.error, null);
-  assert.deepEqual(loadedOne.lines, []);
-  assert.ok((loadedOne.packs?.length ?? 0) > 0);
-  assert.deepEqual(loadedOne.startHereRows.map((row) => row.done), [false, true, false, false]);
-  assert.equal(loadedOne.startHereRows[0]?.next, true);
-  assert.equal(loadedOne.firstDay?.progress, "1 of 3 first steps done");
-  assert.equal(loadedOne.firstDay?.finished, false);
-  const surfaceOne = surfaceFromLoaded(loadedOne);
-  assert.equal(surfaceOne.kind, "empty");
-  if (surfaceOne.kind !== "empty") throw new Error("expected empty");
-  assert.equal(surfaceOne.startHereRows[1]?.done, true);
-
-  const all = stateNamed("First day, all done");
-  const loadedAll = await loadFromReplies(all.replies, all.firstDayFacts);
-  assert.equal(loadedAll.error, null);
-  assert.deepEqual(loadedAll.lines, []);
-  assert.ok((loadedAll.packs?.length ?? 0) > 0);
-  assert.deepEqual(loadedAll.startHereRows.slice(0, 3).map((row) => row.done), [true, true, true]);
-  assert.equal(loadedAll.firstDay?.progress, "3 of 3 first steps done");
-  assert.equal(loadedAll.firstDay?.finished, true);
-  const surfaceAll = surfaceFromLoaded(loadedAll);
-  assert.equal(surfaceAll.kind, "empty");
-  if (surfaceAll.kind !== "empty") throw new Error("expected empty");
-  assert.equal(surfaceAll.startHereRows[0]?.done, true);
+test("the other first day states tick the sample, say what a question needs, and finish", async () => {
+  const load = async (name: string) => {
+    const state = stateNamed(name);
+    return loadFromReplies(state.replies, state.firstDayFacts);
+  };
+  const one = await load("First day, one step done");
+  assert.deepEqual(one.startHereRows.map((row) => row.done), [false, false, true, false, false]);
+  assert.deepEqual(one.firstDay, { untouched: false, finished: false });
+  const none = await load("First day, no chat model");
+  assert.equal(none.startHereRows.find((row) => row.key === "first-question")?.go, "system");
+  assert.equal(none.firstDay.finished, false);
+  const all = await load("First day, all done");
+  assert.equal(all.firstDay.finished, true);
 });
 
-test("nothing needs you is empty with a pack loaded and no Start here row", async () => {
+test("nothing needs you is empty, with the start over", async () => {
   const state = stateNamed("Nothing needs you");
   const loaded = await loadFromReplies(state.replies);
   assert.equal(loaded.error, null);
@@ -613,10 +538,8 @@ test("nothing needs you is empty with a pack loaded and no Start here row", asyn
     stuck: [],
     commitments: [],
   });
-  assert.ok((loaded.packs?.length ?? 0) > 0);
   assert.deepEqual(loaded.lines, []);
-  assert.equal(loaded.startHereRows[1]?.done, true);
-  assert.equal(loaded.startHereRows[0]?.next, true);
+  assert.equal(state.firstDayFacts, undefined, "past the first day the gallery shows no start");
 
   const surface = surfaceFromLoaded(loaded);
   assert.equal(surface.kind, "empty");
@@ -631,7 +554,6 @@ test("a quiet day reads one promise due today and reaches the one state", async 
   assert.equal(loaded.today?.commitments.length, 1);
   assert.equal(loaded.approvals?.length, 0);
   assert.equal(loaded.jobs?.length, 0);
-  assert.ok((loaded.packs?.length ?? 0) > 0);
   assert.ok((loaded.lines?.length ?? 0) === 1);
   assert.equal(loaded.lines?.[0]?.detail, "Due today");
   assert.equal(loaded.lines?.[0]?.group, "due");
@@ -640,8 +562,6 @@ test("a quiet day reads one promise due today and reaches the one state", async 
   assert.equal(surface.kind, "one");
   if (surface.kind !== "one") throw new Error("expected one");
   assert.equal(surface.lines.length, 1);
-  assert.equal(surface.startHereRows[1]?.done, true);
-  assert.equal(surface.startHereRows[0]?.next, true);
 });
 
 test("waiting for your yes shows one approval with its amount and no promises", async () => {
@@ -707,8 +627,6 @@ test("a busy day has three things needing you, two stuck jobs and five promises 
   assert.equal(surface.kind, "many");
   if (surface.kind !== "many") throw new Error("expected many");
   assert.ok(surface.lines.length > 1);
-  assert.equal(surface.startHereRows[1]?.done, true);
-  assert.equal(surface.startHereRows[0]?.next, true);
 });
 
 test("every gallery brief headline naming things needing a yes matches its Needs your yes group", async () => {
@@ -759,7 +677,6 @@ test("an only-promises day shows no approvals or stuck group and one overdue pro
   assert.equal(loaded.approvals?.length, 0);
   assert.equal(loaded.today?.stuck.length, 0);
   assert.equal(loaded.today?.commitments.length, 2);
-  assert.ok((loaded.packs?.length ?? 0) > 0);
 
   const lines = loaded.lines ?? [];
   assert.equal(lines.length, 2);
@@ -915,9 +832,6 @@ test("every reply holds only fields its reader knows and every field it needs", 
         case "GET /api/activity":
           validateActivity(reply.body, label);
           break;
-        case "GET /api/packs":
-          validatePacks(reply.body, label);
-          break;
         case "GET /api/factory":
           validateFactory(reply.body, label);
           break;
@@ -989,11 +903,12 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     assert.equal(surface.kind, EXPECTED_KINDS[state.state], state.state);
   }
 
-  const pictures = states.map((state) => JSON.stringify(
+  const pictures = states.map((state) => JSON.stringify([
+    state.firstDayFacts ?? null,
     Object.entries(state.replies)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
-  ));
+  ]));
   assert.equal(new Set(pictures).size, states.length);
 });
 
@@ -1079,10 +994,6 @@ test("every made-up date is an ISO string near the 20th of December 2026 and the
     for (const event of loaded.activity ?? []) {
       checkIso(event.at, `${label}: ${event.title} at`);
       assert.doesNotMatch(event.title, /!/, label);
-    }
-    for (const pack of loaded.packs ?? []) {
-      checkIso(pack.lastImported, `${label}: ${pack.name} imported`);
-      assert.doesNotMatch(pack.name, /!/, label);
     }
   }
 });

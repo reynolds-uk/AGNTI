@@ -3,6 +3,7 @@
 import { signedOut } from "./signed-out.ts";
 import type { Kind } from "./api.ts";
 import type { Said } from "./chat-store.ts";
+import { START_NO_MODEL_BEFORE } from "./start-words.ts";
 import { chatRecordGuide } from "./chat-suggest-model.ts";
 import type { ChatRecordGuide } from "./chat-suggest-model.ts";
 
@@ -66,7 +67,6 @@ export const CHAT_EMPTY_TITLE = "Ask, or tell me something to keep";
 export const CHAT_EMPTY_BODY =
   "What you say here is kept in your record at once, and can be taken back for five minutes.";
 export const CHAT_EMPTY_ACTION = "Start typing";
-export const CHAT_NEW_WHY = "No turns to clear";
 export const CHAT_OFFLINE_TITLE = "You're offline";
 export const CHAT_OFFLINE_BODY = "What you type stays here until you're back online.";
 export const CHAT_OFFLINE_WHY = "You're offline";
@@ -106,8 +106,22 @@ export interface ChatGuide {
   record: ChatRecordGuide;
 }
 
+/** How the server begins its reason when no model is chosen yet. System says the rest of it, with the address. */
+export const CHAT_NOT_SET_UP = "Chat needs a model server running on this machine";
+
 function noModelNotice(reason?: unknown): ChatModelNotice {
   const base = cleanLine(reason);
+  if (base !== null && base.trim().startsWith(CHAT_NOT_SET_UP)) {
+    const line = `${START_NO_MODEL_BEFORE}${CHAT_SYSTEM_LABEL}${CHAT_NO_MODEL_AFTER}`;
+    return {
+      line,
+      before: START_NO_MODEL_BEFORE,
+      linkLabel: CHAT_SYSTEM_LABEL,
+      linkHref: CHAT_SYSTEM_HREF,
+      after: CHAT_NO_MODEL_AFTER,
+      why: line,
+    };
+  }
   if (base !== null) {
     const before = `${base.trim()} Check `;
     const line = `${before}${CHAT_SYSTEM_LABEL}${CHAT_NO_MODEL_AFTER}`;

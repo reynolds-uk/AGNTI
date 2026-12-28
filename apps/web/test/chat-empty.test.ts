@@ -14,12 +14,11 @@ import {
 } from "../src/chat-status.ts";
 import type { ChatStatus } from "../src/chat-status.ts";
 import {
-  CHAT_EMPTY_RECORD_FIRST_NOTE,
   CHAT_EMPTY_RECORD_LINE,
   chatRecordGuide,
   chatSuggestionsSurface,
 } from "../src/chat-suggest-model.ts";
-import { SAMPLE_LINE, SAMPLE_TITLE } from "../src/sample-model.ts";
+import { putInRows } from "../src/first-day-model.ts";
 import { states } from "../src/gallery/chat-data.ts";
 
 const ON: ChatStatus = { on: true, model: "a model" };
@@ -29,19 +28,16 @@ function source(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
 }
 
-test("an empty record says there is nothing to answer from yet and offers two working rows", () => {
+test("an empty record says there is nothing to answer from yet and offers the start's three ways to put something in", () => {
   const guide = chatGuide({ online: true, status: ON, modelReachable: true, record: "empty" });
   assert.equal(guide.model, null);
   assert.equal(guide.record.kind, "empty");
   if (guide.record.kind !== "empty") throw new Error("expected empty record");
   assert.equal(guide.record.line, CHAT_EMPTY_RECORD_LINE);
   assert.equal(guide.record.line, "There is nothing to answer from yet.");
-  assert.deepEqual(guide.record.rows, [
-    { key: "first-note", title: CHAT_EMPTY_RECORD_FIRST_NOTE, action: "capture" },
-    { key: "sample-project", title: SAMPLE_TITLE, line: SAMPLE_LINE, action: "sample" },
-  ]);
-  assert.equal(guide.record.rows[0]?.title, "Add your first note");
-  assert.equal(guide.record.rows[1]?.title, "Look around with the sample");
+  assert.deepEqual(guide.record.rows, putInRows());
+  assert.deepEqual(guide.record.rows.map((row) => row.title),
+    ["Keep a note", "Bring in notes you already have", "Look around with the sample"]);
 
   const suggestions = chatSuggestionsSurface({
     online: true,
@@ -52,10 +48,7 @@ test("an empty record says there is nothing to answer from yet and offers two wo
   assert.equal(suggestions.kind, "empty");
   if (suggestions.kind !== "empty") throw new Error("expected empty");
   assert.equal(suggestions.line, CHAT_EMPTY_RECORD_LINE);
-  assert.deepEqual(suggestions.rows.map((row) => row.title), [
-    CHAT_EMPTY_RECORD_FIRST_NOTE,
-    SAMPLE_TITLE,
-  ]);
+  assert.deepEqual(suggestions.rows, putInRows());
 });
 
 test("a record with items keeps its suggested questions and shows no empty-record rows", () => {
@@ -76,8 +69,8 @@ test("a record with items keeps its suggested questions and shows no empty-recor
 test("no chat model set shows the server's reason once with a System link", () => {
   const guide = chatGuide({ online: true, status: OFF, modelReachable: null, record: "items" });
   assert.ok(guide.model);
-  assert.equal(guide.model.line, "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434. Check System.");
-  assert.equal(guide.model.before, "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434. Check ");
+  assert.equal(guide.model.line, "Asking a question needs a chat model first. Choose one in System.");
+  assert.equal(guide.model.before, "Asking a question needs a chat model first. Choose one in ");
   assert.equal(guide.model.linkLabel, CHAT_SYSTEM_LABEL);
   assert.equal(guide.model.linkLabel, "System");
   assert.equal(guide.model.linkHref, CHAT_SYSTEM_HREF);
@@ -95,14 +88,14 @@ test("a chat model that cannot be reached shows the same calm line without an er
   assert.equal(chatSurface({ online: true, status: ON, said: [] }).kind, "empty");
 });
 
-test("an empty record with no chat model shows both the model line and the two rows", () => {
+test("an empty record with no chat model shows both the model line and the rows", () => {
   const guide = chatGuide({ online: true, status: OFF, modelReachable: false, record: "empty" });
   assert.ok(guide.model);
-  assert.equal(guide.model.line, "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434. Check System.");
+  assert.equal(guide.model.line, "Asking a question needs a chat model first. Choose one in System.");
   assert.equal(guide.record.kind, "empty");
   if (guide.record.kind !== "empty") throw new Error("expected empty record");
   assert.equal(guide.record.line, CHAT_EMPTY_RECORD_LINE);
-  assert.equal(guide.record.rows.length, 2);
+  assert.equal(guide.record.rows.length, 3);
 });
 
 test("asking with no kind is disabled with the model line as its hint while keeping a note still works", () => {
@@ -118,8 +111,8 @@ test("the Chat screen draws the empty record rows, the model line above the comp
   const chat = source("screens/Chat.tsx");
   assert.match(chat, /chatGuide\(\{ online, status, modelReachable, record: recordState \}\)/);
   assert.match(chat, /guide\.record\.kind === "empty"/);
-  assert.match(chat, /guide\.record\.rows\.map/);
-  assert.match(chat, /row\.action === "capture"\s*\? openCapture/);
+  assert.match(chat, /<StartRows label=\{guide\.record\.line\} rows=\{guide\.record\.rows\} sample=\{sample\}/);
+  assert.match(chat, /go === "capture"\) openCapture\(\)/);
   assert.match(chat, /FRAME_ADD_NOTE_LABEL/);
   assert.match(chat, /CAPTURE_KEY/);
   assert.match(chat, /\{guide\.model && \(/);
@@ -144,9 +137,7 @@ test("the gallery names the Empty record and No chat model states", () => {
 });
 
 // Fault: the row repeated a command and opened a page of instructions; a tap loads the sample now.
-test("the sample's row loads the sample itself, and names no file, folder or command", () => {
-  const chat = source("screens/Chat.tsx");
-  assert.match(chat, /row\.action === "capture" \? openCapture : \(\) => \{ void sample\.open\(\); \}/);
-  assert.doesNotMatch(chat, /window\.open/);
-  assert.doesNotMatch(`${SAMPLE_TITLE} ${SAMPLE_LINE}`, /\/|\.ts\b|command|Record machine/);
+test("no row of an empty Chat leaves the app, or names a file, a folder or a command", () => {
+  assert.doesNotMatch(source("screens/Chat.tsx"), /window\.open/);
+  for (const row of putInRows()) assert.doesNotMatch(`${row.title} ${row.line}`, /\/|\.ts\b|command|Record machine/);
 });

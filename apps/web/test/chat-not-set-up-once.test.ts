@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   CHAT_NO_MODEL_BEFORE,
   CHAT_NO_MODEL_LINE,
+  CHAT_NOT_SET_UP,
   CHAT_SYSTEM_HREF,
   CHAT_SYSTEM_LABEL,
   chatGuide,
@@ -13,24 +14,25 @@ import {
   chatSurface,
 } from "../src/chat-status.ts";
 import type { ChatStatus } from "../src/chat-status.ts";
+import { START_NO_MODEL_BEFORE } from "../src/start-words.ts";
+import { ERROR_WORDS } from "../../server/src/chat/events.ts";
 import { states } from "../src/gallery/chat-data.ts";
 
 const REASON = "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434.";
-const REASON_LINE = "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434. Check System.";
+const REASON_LINE = "Asking a question needs a chat model first. Choose one in System.";
+const OTHER = "AGNTI_MODEL_URL must point at this machine.";
 const ON: ChatStatus = { on: true, model: "a model" };
 
 function chatSource(): string {
   return readFileSync(fileURLToPath(new URL("../src/screens/Chat.tsx", import.meta.url)), "utf8");
 }
 
-test("off with the server's reason shows that reason once with the System link and the same send hint", () => {
+test("with no model chosen Chat says what is needed in the start's words, once, with the System link and the same send hint", () => {
   const status: ChatStatus = { on: false, reason: REASON };
   const guide = chatGuide({ online: true, status, modelReachable: null, record: "items" });
   assert.ok(guide.model);
   assert.equal(guide.model.line, REASON_LINE);
-  assert.equal(guide.model.line, `${REASON} Check System.`);
-  assert.equal(guide.model.line.split(REASON).length - 1, 1);
-  assert.equal(guide.model.before, `${REASON} Check `);
+  assert.equal(guide.model.before, START_NO_MODEL_BEFORE);
   assert.equal(guide.model.linkLabel, CHAT_SYSTEM_LABEL);
   assert.equal(guide.model.linkLabel, "System");
   assert.equal(guide.model.linkHref, CHAT_SYSTEM_HREF);
@@ -102,9 +104,15 @@ test("the gallery's No chat model state draws the one line with the System link"
   });
   assert.ok(guide.model);
   assert.equal(guide.model.line, REASON_LINE);
-  assert.equal(guide.model.before, `${REASON} Check `);
+  assert.equal(guide.model.before, START_NO_MODEL_BEFORE);
   assert.equal(guide.model.linkLabel, CHAT_SYSTEM_LABEL);
   assert.equal(guide.model.linkHref, CHAT_SYSTEM_HREF);
   assert.equal(guide.model.after, ".");
   assert.match(chatSource(), /surface\.line\s*&&\s*!guide\.model/);
+});
+
+test("only the server's own words for no model are shortened; a refused setting still says why", () => {
+  assert.ok(ERROR_WORDS.off.startsWith(CHAT_NOT_SET_UP), "the server's words and this app's agree");
+  const guide = chatGuide({ online: true, status: { on: false, reason: OTHER }, record: "empty" });
+  assert.equal(guide.model?.line, `${OTHER} Check System.`);
 });

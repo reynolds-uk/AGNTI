@@ -8,8 +8,12 @@
 // Design: list rows carry no leading folder icon; the group heading already says what the list is.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ChevronRight, FileUp } from "lucide-react";
+import { ChevronRight, FileUp, Plus } from "lucide-react";
 import { api } from "../api.ts";
+import { putInRows } from "../first-day-model.ts";
+import { useSample } from "../sample.tsx";
+import { StartRows } from "../start-rows.tsx";
+import type { StartGo } from "../start-rows.tsx";
 import { BRING_IN_TITLE } from "../start-words.ts";
 import { signedOut } from "../signed-out.ts";
 import { Page, Button, ErrorState, Field, ListGroup, ListRow, SectionHeader, Segmented, SkeletonRows, Tag, useOnline } from "../ui.tsx";
@@ -25,6 +29,7 @@ import type { LastGoodEntry } from "../last-good-model.ts";
 import {
   PROJECTS_ADDED,
   PROJECTS_ADD_NAME_WHY,
+  PROJECTS_EMPTY_ACTION,
   PROJECTS_ADD_OFFLINE_BODY,
   PROJECTS_OFFLINE_WHY,
   PROJECTS_RETRY_LABEL,
@@ -37,8 +42,6 @@ import {
 import type { ProjectItem, ProjectSummary } from "../projects-model.ts";
 
 let last: number | null = null;
-
-const PACKS_PAGE = "https://docs.agnti.ai/use/packs/";
 
 const LIFE = [
   { value: "work" as const, label: "Work" },
@@ -101,13 +104,13 @@ async function fetchProject(id: number): Promise<{ project: ProjectSummary; item
   return data as { project: ProjectSummary; items: ProjectItem[] };
 }
 
-export function Projects({ adding, onAdding, onOpenProject, onBringIn, refreshKey = 0 }: {
+export function Projects({ adding, onAdding, onOpenProject, onStart, refreshKey = 0 }: {
   adding: boolean;
   onAdding: (open: boolean) => void;
   /** When given, choosing a project opens its own page at /projects/<id>. */
   onOpenProject?: (id: number) => void;
-  /** Opens the Bring in notes sheet. */
-  onBringIn?: () => void;
+  /** Opens the shell's own sheet, here the one that brings in notes. */
+  onStart?: (go: StartGo) => void;
   /** Changes when notes were kept or brought in, so the counts are read again. */
   refreshKey?: number;
 }) {
@@ -134,6 +137,7 @@ export function Projects({ adding, onAdding, onOpenProject, onBringIn, refreshKe
   const [packsFailure, setPacksFailure] = useState(false);
   const projectsRef = useRef<ProjectSummary[] | null>(null);
   const packsRef = useRef<PackSummary[] | null>(null);
+  const sample = useSample();
   const online = useOnline();
   const canAct = online && !projectsFailure && !packsFailure;
   const packsLoading = packs === null && packsError === null;
@@ -343,9 +347,16 @@ export function Projects({ adding, onAdding, onOpenProject, onBringIn, refreshKe
         <ErrorState title={projectsState.title} reason={projectsState.reason} onRetry={() => void load()} />
       )}
       {projectsState.kind === "empty" && (
-        <ListGroup label="Projects">
-          <ListRow title={projectsState.title} line={projectsState.body} />
-        </ListGroup>
+        <div className="max-w-reading">
+          <h2 className="text-lg">{projectsState.title}</h2>
+          <p className="mb-4 mt-1 break-words text-md text-text-secondary">{projectsState.body}</p>
+          <StartRows label={projectsState.title} rows={putInRows().filter((row) => row.key !== "first-note")} sample={sample}
+            onGo={(go) => { if (go === "bring-in") onStart?.(go); }} />
+          <div className="mt-4">
+            <Button look="secondary" icon={Plus} onClick={() => onAdding(true)} disabled={!canAct}
+              why={canAct ? undefined : PROJECTS_OFFLINE_WHY}>{PROJECTS_EMPTY_ACTION}</Button>
+          </div>
+        </div>
       )}
       {(projectsState.kind === "one" || projectsState.kind === "many") && (
         <div className="flex flex-col gap-6">
@@ -365,12 +376,13 @@ export function Projects({ adding, onAdding, onOpenProject, onBringIn, refreshKe
             </section>
           ))}
           <div>
-            <Button look="secondary" icon={FileUp} onClick={onBringIn} disabled={!canAct}
+            <Button look="secondary" icon={FileUp} onClick={() => onStart?.("bring-in")} disabled={!canAct}
               why={canAct ? undefined : PROJECTS_OFFLINE_WHY}>{BRING_IN_TITLE}</Button>
           </div>
         </div>
       )}
-      {projectsState.kind !== "offline" && (
+      {/* Packs come from a command, so an empty list of them has nothing to say here. */}
+      {projectsState.kind !== "offline" && packsState.kind !== "empty" && (
         <section className="mt-8" aria-label="Packs">
           <SectionHeader title="Packs" count={packsCount} />
           <p role="status" className="sr-only">{packsAnnouncement(packsState)}</p>
@@ -383,12 +395,6 @@ export function Projects({ adding, onAdding, onOpenProject, onBringIn, refreshKe
           {packsState.kind === "loading" && shownLoading && <SkeletonRows rows={2} label={packsState.label} />}
           {packsState.kind === "error" && (
             <ErrorState title={packsState.title} reason={packsState.reason} onRetry={() => void loadPacks()} />
-          )}
-          {packsState.kind === "empty" && (
-            <ListGroup label="Packs">
-              <ListRow title={packsState.title} line={packsState.body}
-                trailing={<a href={PACKS_PAGE} className="inline-flex min-h-tap min-w-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">How to load a pack</a>} />
-            </ListGroup>
           )}
           {(packsState.kind === "one" || packsState.kind === "many") && (
             <ListGroup label="Packs">

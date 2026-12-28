@@ -1,7 +1,7 @@
 // The sample project's words, on the start, in Chat and on its own page. No React here.
 
 export const SAMPLE_TITLE = "Look around with the sample";
-export const SAMPLE_LINE = "A made-up garden project. You can take it out again.";
+export const SAMPLE_LINE = "Made up, and easy to take out.";
 export const SAMPLE_LOADING_LINE = "Loading the sample";
 export const SAMPLE_FAILED = "The sample project could not be loaded. Try again.";
 

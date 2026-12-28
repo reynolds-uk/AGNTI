@@ -9,7 +9,7 @@ A knowledge pack is a folder that holds a project's knowledge as plain files: a 
 
 For the record it writes into, see [The record](/use/record/). For projects, see [Projects](/use/projects/).
 
-After signing in, the Projects screen lists loaded packs below your projects by name, with their item and file counts and when each was last loaded, without showing any item text. While the packs are loading, the section shows loading rows. Choosing a pack row opens a sheet with the pack's name, how many notes it holds in how many files, and `Last loaded <day>`. The sheet ends with `Ask Chat about the pack's subject, and answers will show the pack as their source.` When no pack is loaded, the section says **No packs loaded** and `Packs are loaded on the Record machine with a command.`, and links **How to load a pack** to this page. If the list of packs cannot be loaded, the section says **Couldn't load your packs** with the reason and offers **Try again**. When you are offline, the section says **You're offline** and `Packs can't be reloaded until you're back online.`, and **Try again** is disabled with **You're offline** as the reason.
+After signing in, the Projects screen lists loaded packs below your projects by name, with their item and file counts and when each was last loaded, without showing any item text. While the packs are loading, the section shows loading rows. Choosing a pack row opens a sheet with the pack's name, how many notes it holds in how many files, and `Last loaded <day>`. The sheet ends with `Ask Chat about the pack's subject, and answers will show the pack as their source.` When no pack is loaded, the section is not shown. If the list of packs cannot be loaded, the section says **Couldn't load your packs** with the reason and offers **Try again**. When you are offline, the section says **You're offline** and `Packs can't be reloaded until you're back online.`, and **Try again** is disabled with **You're offline** as the reason.
 
 ## The shape of a pack
 
@@ -98,7 +98,7 @@ The command uses only local files and opens no network connection. See [Security
 
 ### The sample pack
 
-**Look around with the sample**, on Today and in an empty Chat, loads the invented sample pack that ships with AGNTI and opens its project, **Garden room**, with 30 made-up items. If you already have a project of that name, the items join it. Doing it again adds nothing.
+**Look around with the sample**, on Today, in an empty Chat and on an empty Projects screen, loads the invented sample pack that ships with AGNTI and opens its project, **Garden room**, with 30 made-up items. If you already have a project of that name, the items join it. Doing it again adds nothing.
 
 The project's page says **This is the sample project. Everything in it is made up.** and has **Take it out**, which asks first. The sample's items are then taken back, as with Undo but with no time limit: they are kept in the record, marked, and no longer show in lists, search, answers or **Packs**. A mark you made on one of its promises goes with it. Anything you added or corrected yourself stays, and so does the project, now empty; rename it to use it for something of your own. The sample can be loaded again afterwards.
 

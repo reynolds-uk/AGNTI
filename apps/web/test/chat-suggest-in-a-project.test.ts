@@ -94,7 +94,7 @@ test("Chat asks again when the project changes and hides questions fetched for a
   assert.match(chat, /const projectForSuggestions = project\?\.id \?\? null;/);
   assert.match(chat, /setSuggestFor\(projectForSuggestions\)/);
   assert.match(chat, /fetchChatSuggestions\(projectForSuggestions\)/);
-  assert.match(chat, /\}, \[online, said\.length, suggestTries, projectForSuggestions\]\);/);
+  assert.match(chat, /\}, \[online, said\.length, suggestTries, projectForSuggestions, refreshKey\]\);/);
   assert.match(chat, /suggestFor === projectForSuggestions \? suggestions : null/);
   assert.match(chat, /suggestFor === projectForSuggestions \? suggestError : null/);
 });

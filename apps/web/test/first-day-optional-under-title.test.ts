@@ -57,7 +57,7 @@ function parseJsx(fragment: string): ElementNode {
     current.ownText += fragment.slice(i, lt);
     const closing = fragment.startsWith("</", lt);
     const gt = closing ? fragment.indexOf(">", lt) : tagEnd(fragment, lt);
-    assert.notEqual(gt, -1, "unterminated tag in FirstDayRowView");
+    assert.notEqual(gt, -1, "unterminated tag in StartRow");
     if (closing) {
       const name = /^<\/\s*([A-Za-z][\w.]*)/.exec(fragment.slice(lt, gt + 1))?.[1];
       assert.ok(name, "closing tag has a name");
@@ -85,7 +85,7 @@ function parseJsx(fragment: string): ElementNode {
     if (!/\/\s*$/.test(raw)) current = node;
     i = gt + 1;
   }
-  assert.equal(current, root, "every tag in FirstDayRowView closes");
+  assert.equal(current, root, "every tag in StartRow closes");
   return root;
 }
 
@@ -159,16 +159,16 @@ function classTokens(attrs: string): string[] {
 }
 
 test("the optional label sits under the title inside its column, not beside the chevron", () => {
-  const view = source("screens/today-rows.tsx");
-  const viewStart = view.indexOf("export function FirstDayRowView");
-  const viewEnd = view.indexOf("export function ActivityRowView");
-  assert.ok(viewStart >= 0 && viewEnd > viewStart, "FirstDayRowView is in today-rows.tsx");
+  const view = source("start-rows.tsx");
+  const viewStart = view.indexOf("function StartRow(");
+  const viewEnd = view.indexOf("export function StartRows");
+  assert.ok(viewStart >= 0 && viewEnd > viewStart, "StartRow is in start-rows.tsx");
   const rowView = view.slice(viewStart, viewEnd);
 
-  const listStart = rowView.indexOf("<li");
-  const listEnd = rowView.indexOf("</li>");
-  assert.ok(listStart >= 0 && listEnd > listStart, "FirstDayRowView draws its row as a list item");
-  const fragment = rowView.slice(listStart, listEnd + "</li>".length);
+  const listStart = rowView.indexOf("<Icon ");
+  const listEnd = rowView.indexOf("    </>\n  );");
+  assert.ok(listStart >= 0 && listEnd > listStart, "StartRow draws its icon, its words and its mark");
+  const fragment = rowView.slice(listStart, listEnd);
   const root = parseJsx(fragment);
 
   const title = owner(root, "{row.title}");
@@ -199,10 +199,4 @@ test("the optional label sits under the title inside its column, not beside the 
   assert.ok(titleClasses.includes("break-words"), "the title can wrap on a narrow phone");
   assert.equal(titleClasses.includes("truncate"), false, "the title is not cut short");
   assert.equal(titleClasses.includes("whitespace-nowrap"), false, "the title can wrap at 320 px");
-
-  const labelDecl = rowView.slice(rowView.indexOf("const label ="), rowView.indexOf("return ("));
-  assert.match(labelDecl, /row\.title/);
-  assert.match(labelDecl, /FIRST_DAY_OPTIONAL_LABEL\.toLowerCase\(\)/);
-  assert.match(labelDecl, /optional/);
-  assert.match(fragment, /aria-label=\{label\}/);
 });

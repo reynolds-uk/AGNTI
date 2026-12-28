@@ -356,7 +356,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
   );
 
   const actions = (project: { id: number; name: string }) => (
-    <div className="mb-6 flex items-center gap-1">
+    <div className="project-actions mb-6 flex items-center gap-1">
       <Button icon={MessageSquare} label={PROJECT_PAGE_ASK_ARIA_LABEL}
         onClick={() => onAsk?.(project)}
         disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>

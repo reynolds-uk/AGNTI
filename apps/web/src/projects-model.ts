@@ -35,8 +35,7 @@ export const PROJECTS_ERROR_REASON = "The projects could not be loaded.";
 export const PROJECTS_BAD_DATA_REASON =
   "The projects reply from the Record machine could not be read.";
 export const PROJECTS_EMPTY_TITLE = "No projects yet";
-export const PROJECTS_EMPTY_BODY =
-  "Add the things you are working on; the record keeps each one apart.";
+export const PROJECTS_EMPTY_BODY = "A project keeps one thing you are working on apart from the rest.";
 export const PROJECTS_EMPTY_ACTION = "Add a project";
 export const PROJECTS_OFFLINE_TITLE = "You're offline";
 export const PROJECTS_OFFLINE_BODY = "Projects can't be reloaded until you're back online.";
@@ -179,7 +178,10 @@ export function projectLines(projects: ProjectSummary[], now: Date = new Date())
       key: `project:${project.id}`,
       id: project.id,
       title: project.name,
-      line: `${itemCountWords(project.total)} · ${lastChangedWords(project, anchor)}`,
+      // The day it changed is said when the record gives one, and nothing in its place when it does not.
+      line: project.lastChanged === undefined
+        ? itemCountWords(project.total)
+        : `${itemCountWords(project.total)} · ${lastChangedWords(project, anchor)}`,
       project,
     });
   }

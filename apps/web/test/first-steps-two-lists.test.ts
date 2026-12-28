@@ -1,84 +1,47 @@
-// T66-60: Today's first steps and System's set-up checklist read as two lists.
+// The start on Today and System's set-up checklist never read as one list, and the start is drawn one way everywhere.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import {
-  FIRST_DAY_DONE_LINE,
-  FIRST_DAY_LINE,
-  FIRST_DAY_SETUP_LABEL,
-  FIRST_DAY_SETUP_LINE,
-  firstDayProgress,
-  firstDayRows,
-} from "../src/first-day-model.ts";
-import { SAMPLE_LINE, SAMPLE_TITLE } from "../src/sample-model.ts";
-import { SYSTEM_SECTION_TITLES, systemSectionHref } from "../src/system-hub-model.ts";
+import { FIRST_DAY_DONE_LINE, FIRST_DAY_LINE, firstDayRows } from "../src/first-day-model.ts";
+import { systemSectionHref } from "../src/system-hub-model.ts";
 
-const NONE = { hasNotes: false, hasPacks: false, hasQuestions: false, hasPasskey: false };
-
-function source(name: string): string {
-  return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
-}
-
-function between(text: string, from: string, to: string): string {
-  const start = text.indexOf(from);
-  const end = text.indexOf(to, start + from.length);
-  assert.ok(start >= 0 && end > start, `${from} is there`);
-  return text.slice(start, end);
-}
+const source = (name: string) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
 
 // Fault: "1 of 3 done" on Today and "2 of 6 done" on System read as one list disagreeing with itself.
-test("the group says it is a list of its own and its count names what it counts", () => {
-  assert.match(FIRST_DAY_LINE, /first things to try/);
-  assert.match(FIRST_DAY_LINE, /list of their own/);
-  assert.equal(firstDayProgress({ ...NONE, hasNotes: true }), "1 of 3 first steps done");
-
-  const today = source("screens/Today.tsx");
-  const rows = between(today, 'firstDayState === "rows" && (', 'firstDayState === "done" && (');
-  assert.match(rows, /\{FIRST_DAY_LINE\}/);
-  assert.match(rows, /\{firstDayProgress\(firstDayFacts\)\}/);
-});
-
-// Fault: Today said "You are set up." while System still listed set-up steps.
-test("the done line speaks for the first steps and claims nothing about the machine", () => {
-  assert.doesNotMatch(FIRST_DAY_DONE_LINE, /set[ -]?up/i);
+test("the start counts nothing, so its count can never disagree with System's", () => {
+  const start = source("first-day.tsx") + source("start-rows.tsx");
+  assert.doesNotMatch(start, /\bof \$?\{?\d|progress/i);
+  assert.doesNotMatch(`${FIRST_DAY_LINE} ${FIRST_DAY_DONE_LINE}`, /\d|set[ -]?up|checklist/i);
   assert.match(FIRST_DAY_DONE_LINE, /^The first steps are done\./);
-  for (const line of [FIRST_DAY_LINE, FIRST_DAY_DONE_LINE, FIRST_DAY_SETUP_LINE, FIRST_DAY_SETUP_LABEL, SAMPLE_LINE]) {
-    assert.doesNotMatch(line, /!/);
-  }
 });
 
-test("one ordinary button opens System's set-up checklist, part done and all done", () => {
+test("System is named only where it is needed: a question with no chat model opens its set-up page", () => {
   assert.equal(systemSectionHref("setup"), "/system?show=setup");
-  assert.ok(FIRST_DAY_SETUP_LABEL.toLowerCase().includes(SYSTEM_SECTION_TITLES.setup.toLowerCase()));
-  assert.match(FIRST_DAY_SETUP_LINE, /machine/);
-  assert.match(FIRST_DAY_SETUP_LINE, /System/);
-
-  const today = source("screens/Today.tsx");
-  const link = between(today, "function SetUpChecklistLink()", "\n}\n");
-  assert.match(link, /<Button look="secondary" onClick=\{\(\) => openPath\(systemSectionHref\("setup"\)\)\}>\{FIRST_DAY_SETUP_LABEL\}<\/Button>/);
-  assert.match(link, /\{FIRST_DAY_SETUP_LINE\}/);
-  assert.equal((today.match(/<SetUpChecklistLink \/>/g) ?? []).length, 2);
-  assert.match(between(today, 'firstDayState === "rows" && (', 'firstDayState === "done" && ('), /<SetUpChecklistLink \/>/);
-  assert.match(between(today, 'firstDayState === "done" && (', "<CaptureSheet"), /<SetUpChecklistLink \/>/);
+  assert.match(source("first-day.tsx"), /go === "system"\) openAddress\(systemSectionHref\("setup"\)\)/);
+  assert.equal(firstDayRows({}, { canAsk: true, canUsePasskey: true }).some((row) => /System/.test(row.line ?? "")), false);
 });
 
-// Fault: the sample step was a command to type on another machine.
-test("the sample step loads the sample from the screen, and shows that it is working", () => {
-  const row = firstDayRows(NONE).find((entry) => entry.key === "sample-pack");
-  assert.equal(row?.title, SAMPLE_TITLE);
-  assert.equal(row?.line, SAMPLE_LINE);
-  assert.equal(row?.go, "sample");
-  assert.equal(firstDayRows({ ...NONE, hasPacks: true })[1]?.done, true);
-  const today = source("screens/Today.tsx");
-  assert.match(today, /go === "sample"\) void sample\.open\(\)/);
-  assert.match(today, /waiting=\{row\.go === "sample" && sample\.loading\}/);
+test("Today, an empty Chat and an empty Projects draw the same rows, and the sample loads from any of them", () => {
+  for (const name of ["first-day.tsx", "screens/Chat.tsx", "screens/Projects.tsx"]) {
+    assert.match(source(name), /<StartRows /, name);
+  }
+  const rows = source("start-rows.tsx");
+  assert.match(rows, /if \(go === "sample"\) void sample\.open\(\); else onGo\(go\);/);
+  assert.match(rows, /waiting=\{row\.key === "sample" && sample\.loading\}/);
+  assert.match(rows, /aria-busy=\{waiting \|\| undefined\}/);
+  assert.match(rows, /role="alert"[^>]*>\{sample\.error\}/);
 });
 
-test("a row draws its line under its title and says it to a screen reader", () => {
-  const view = between(source("screens/today-rows.tsx"), "export function FirstDayRowView", "export function ActivityRowView");
-  assert.match(view, /row\.line !== undefined && \(\s*<span className="[^"]*\bbreak-words\b[^"]*">\{row\.line\}<\/span>/);
-  assert.match(between(view, "const label =", "return ("), /`\. \$\{row\.line\}`/);
-  assert.match(view, /aria-label=\{label\}/);
-  assert.match(view, /aria-busy=\{waiting \|\| undefined\}/);
+test("a finished step says so to a screen reader as well as with its tick", () => {
+  assert.match(source("start-rows.tsx"), /row\.done && <span className="sr-only">, done<\/span>/);
+});
+
+test("Hide is on the welcome, the steps and the done line, and is remembered on this device", () => {
+  const start = source("first-day.tsx");
+  assert.match(start, /writeFirstDayHidden\(\);\s*setKept\(FIRST_DAY_HIDDEN\);/);
+  assert.equal((start.match(/\{hide\}/g) ?? []).length, 2);
+});
+
+test("no step is drawn before the server has said once what is done", () => {
+  assert.match(source("first-day.tsx"), /start\.state === "hidden" \|\| !start\.ready\) return null;/);
 });

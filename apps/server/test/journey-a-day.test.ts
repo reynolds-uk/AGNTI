@@ -361,8 +361,9 @@ test("(1) at 07:00 a first sign-in on an empty record opens Today on the welcome
   assert.equal(packs.status, 200);
   assert.deepEqual(packs.body.packs, []);
 
-  const startHere = firstDayRows({ hasPacks: packs.body.packs.length > 0 });
-  assert.deepEqual(startHere.map((row) => row.title), ["Look around with the sample"]);
+  const startHere = firstDayRows({});
+  assert.equal(startHere[0]?.title, "Keep a note");
+  assert.equal(startHere.some((row) => row.done), false);
   const lines = todayLines({
     approvals: today.body.approvals,
     jobs: [],
@@ -384,7 +385,7 @@ test("(1) at 07:00 a first sign-in on an empty record opens Today on the welcome
   assert.equal(surface.kind, "empty");
   if (surface.kind === "empty") {
     assert.equal(surface.title, TODAY_EMPTY_TITLE);
-    assert.equal(surface.startHereRows[0]?.title, "Look around with the sample");
+    assert.equal(surface.startHereRows[0]?.title, "Keep a note");
     assert.equal(surface.brief.kind, "ready");
   }
 });

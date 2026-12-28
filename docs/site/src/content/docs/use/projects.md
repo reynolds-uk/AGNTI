@@ -25,8 +25,8 @@ sets it yet.
 
 On the Projects screen, projects are grouped under **Work** and **Personal**
 headings, each with its count of projects. Each row shows the project's name and
-a line such as `4 items · last changed today` or `4 items · last changed not
-known` when the record gives no change time.
+a line such as `4 items · last changed today`, or only `4 items` when the record
+gives no change time.
 
 The record also keeps each project's counts of current items by kind (`fact`,
 `decision`, `commitment` and `note`) and their total. An item is current when it
@@ -39,8 +39,9 @@ already have](/use/bring-in-notes/).
 
 While the projects load, the screen shows loading rows after a short moment. If they cannot
 load, it says **Couldn't load your projects**, gives the reason and offers **Try
-again**. When there are no projects yet, it says **No projects yet** and that the
-record keeps each one apart. When you are offline, a saved list shows with `As
+again**. When there are no projects yet, it says **No projects yet** and what a
+project is for, and offers **Bring in notes you already have**, **Look around
+with the sample** and **Add a project**. When you are offline, a saved list shows with `As
 of <time>. You are offline.`; with no saved list the screen says **You're
 offline**, and its **Try again** button is disabled with **You're offline** as
 the reason.
@@ -208,9 +209,8 @@ an item. Choosing a pack row opens a sheet with the pack's name, how many files
 and notes it holds, when it was last loaded, and a line saying to ask Chat about
 the pack's subject so answers show the pack as their source.
 
-While the packs load, the section shows loading rows. When no pack is loaded, it
-says **No packs loaded**, says packs are loaded on the Record machine with a
-command, and links **How to load a pack** to [Knowledge packs](/use/packs/). If
+While the packs load, the section shows loading rows. When no pack is loaded, the section is
+not shown; see [Knowledge packs](/use/packs/) for how to load one. If
 the packs cannot load, it says **Couldn't load your packs** with the reason and
 offers **Try again**. When you are offline, a saved list shows with
 `As of <time>. You are offline.`; with no saved list it says **You're offline**

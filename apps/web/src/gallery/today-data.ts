@@ -1,5 +1,5 @@
 // Today in every state, with made-up jobs, approvals, promises and briefs near the 20th of December 2026.
-import type { FirstDayFacts } from "../first-day-model.ts";
+import type { FirstDayAbilities, FirstDayFacts } from "../first-day-model.ts";
 
 interface GalleryReply {
   status: number;
@@ -13,7 +13,8 @@ export interface GalleryState {
   state: string;
   note?: string;
   lead?: boolean;
-  firstDayFacts?: FirstDayFacts;
+  /** What the start shows; without it the start is over, as it is for anyone past their first day. */
+  firstDayFacts?: FirstDayFacts & FirstDayAbilities;
   replies: Record<string, Reply>;
 }
 
@@ -95,13 +96,6 @@ interface Brief {
   madeAt: string;
 }
 
-interface PackSummary {
-  name: string;
-  files: number;
-  items: number;
-  lastImported: string;
-}
-
 interface ActivityEvent {
   at: string;
   kind: "added" | "imported" | "job-finished" | "job-stopped" | "approval-asked" | "backup";
@@ -152,10 +146,6 @@ function approvalsReply(approvals: Approval[]): Reply {
 
 function jobsReply(jobs: JobRow[]): Reply {
   return { status: 200, body: { jobs } };
-}
-
-function packsReply(packs: PackSummary[]): Reply {
-  return { status: 200, body: { packs } };
 }
 
 function activityReply(events: ActivityEvent[]): Reply {
@@ -305,24 +295,6 @@ const ONLY_PROMISES_BRIEF: Brief = {
   ],
   madeAt: LOADED_AT.toISOString(),
 };
-
-const QUIET_PACKS: PackSummary[] = [
-  {
-    name: "Building quotes",
-    files: 3,
-    items: 14,
-    lastImported: daysAgo(2),
-  },
-];
-
-const ONE_STEP_PACKS: PackSummary[] = [
-  {
-    name: "Building quotes",
-    files: 3,
-    items: 14,
-    lastImported: daysAgo(1),
-  },
-];
 
 const BUSY_NEEDS_YOU: JobRow[] = [
   job({
@@ -517,21 +489,6 @@ const BUSY_BRIEF: Brief = {
   ],
   madeAt: LOADED_AT.toISOString(),
 };
-
-const BUSY_PACKS: PackSummary[] = [
-  {
-    name: "Building quotes",
-    files: 3,
-    items: 14,
-    lastImported: daysAgo(2),
-  },
-  {
-    name: "Family week",
-    files: 4,
-    items: 22,
-    lastImported: daysAgo(5),
-  },
-];
 
 const BACK_AFTER_TWO_DAYS_EVENTS: ActivityEvent[] = [
   {
@@ -835,14 +792,14 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": { wait: true },
       "GET /api/jobs?filter=finished": { wait: true },
       "GET /api/activity": { wait: true },
-      "GET /api/packs": { wait: true },
       "GET /api/factory": { wait: true },
     },
   },
   {
     surface: "Today",
     state: "First day, nothing done",
-    note: "A brand-new record with none of the three steps done, so Start here shows no step done.",
+    note: "A brand-new record: a welcome, what AGNTI is for in one sentence, and the few things worth doing first.",
+    firstDayFacts: { canAsk: true, canUsePasskey: true },
     replies: {
       "GET /api/today": todayReply(EMPTY_TODAY),
       "GET /api/brief": briefReply(EMPTY_BRIEF),
@@ -851,14 +808,14 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply([]),
       "GET /api/factory": FACTORY_OFF,
     },
   },
   {
     surface: "Today",
     state: "First day, one step done",
-    note: "A new record with the sample project loaded, so Start here shows one of three steps done.",
+    note: "The sample is loaded, so that step has a tick and the welcome has made way for a plain heading.",
+    firstDayFacts: { hasSample: true, canAsk: true, canUsePasskey: true },
     replies: {
       "GET /api/today": todayReply(EMPTY_TODAY),
       "GET /api/brief": briefReply(EMPTY_BRIEF),
@@ -867,15 +824,30 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(ONE_STEP_PACKS),
+      "GET /api/factory": FACTORY_OFF,
+    },
+  },
+  {
+    surface: "Today",
+    state: "First day, no chat model",
+    note: "No chat model answers, so the question says what it needs first and its row opens System.",
+    firstDayFacts: { hasAddedNotes: true, canAsk: false },
+    replies: {
+      "GET /api/today": todayReply(EMPTY_TODAY),
+      "GET /api/brief": briefReply(EMPTY_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
       "GET /api/factory": FACTORY_OFF,
     },
   },
   {
     surface: "Today",
     state: "First day, all done",
-    firstDayFacts: { hasNotes: true, hasPacks: true, hasQuestions: true },
-    note: "A new record with all three steps done, so the welcome is replaced by one calm line.",
+    firstDayFacts: { hasAddedNotes: true, hasAsked: true },
+    note: "Something of your own is in the record and a question was asked, so one calm line takes the place of the steps.",
     replies: {
       "GET /api/today": todayReply(EMPTY_TODAY),
       "GET /api/brief": briefReply(EMPTY_BRIEF),
@@ -884,7 +856,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(BUSY_PACKS),
       "GET /api/factory": FACTORY_OFF,
     },
   },
@@ -900,7 +871,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(QUIET_PACKS),
       "GET /api/factory": FACTORY_OFF,
     },
   },
@@ -919,7 +889,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(QUIET_PACKS),
       "GET /api/factory": FACTORY_OFF,
     },
   },
@@ -935,7 +904,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([WAITING_JOB]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(QUIET_PACKS),
       "GET /api/factory": FACTORY_OFF,
     },
   },
@@ -954,7 +922,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(QUIET_PACKS),
       "GET /api/factory": FACTORY_NEEDS_YOU,
     },
   },
@@ -973,7 +940,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply(DONE_ACTIVITY_EVENTS),
-      "GET /api/packs": packsReply(QUIET_PACKS),
       "GET /api/factory": FACTORY_OFF,
       "POST /api/records/611/done": DONE_ACTION_REPLY,
     },
@@ -991,7 +957,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply(BUSY_NEEDS_YOU),
       "GET /api/jobs?filter=finished": jobsReply(BUSY_FINISHED),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(BUSY_PACKS),
       "GET /api/factory": FACTORY_OFF,
     },
   },
@@ -1007,7 +972,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([LONG_TITLE_JOB]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(QUIET_PACKS),
       "GET /api/factory": FACTORY_OFF,
     },
   },
@@ -1023,7 +987,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([LARGE_AMOUNT_JOB]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(QUIET_PACKS),
       "GET /api/factory": FACTORY_OFF,
     },
   },
@@ -1039,7 +1002,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply(BACK_AFTER_TWO_DAYS_EVENTS),
-      "GET /api/packs": packsReply(QUIET_PACKS),
       "GET /api/factory": FACTORY_OFF,
     },
   },
@@ -1055,7 +1017,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(QUIET_PACKS),
       "GET /api/factory": FACTORY_OFF,
     },
   },
@@ -1074,7 +1035,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
-      "GET /api/packs": packsReply(QUIET_PACKS),
       "GET /api/factory": FACTORY_OFF,
     },
   },
@@ -1090,7 +1050,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": errorReply(SERVER_ERROR),
       "GET /api/jobs?filter=finished": errorReply(SERVER_ERROR),
       "GET /api/activity": errorReply(SERVER_ERROR),
-      "GET /api/packs": errorReply(SERVER_ERROR),
       "GET /api/factory": errorReply(SERVER_ERROR),
     },
   },
@@ -1106,7 +1065,6 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": { fail: true },
       "GET /api/jobs?filter=finished": { fail: true },
       "GET /api/activity": { fail: true },
-      "GET /api/packs": { fail: true },
       "GET /api/factory": { fail: true },
     },
   },
@@ -1128,7 +1086,6 @@ export const namedFactoryState: GalleryState = {
     "GET /api/jobs?filter=needs-you": jobsReply([]),
     "GET /api/jobs?filter=finished": jobsReply([]),
     "GET /api/activity": activityReply([]),
-    "GET /api/packs": packsReply(QUIET_PACKS),
     "GET /api/factories": FACTORY_LIST_TWO,
   },
 };
