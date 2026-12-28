@@ -96,7 +96,7 @@ export function startHelperApi(o: {
     return timingSafeEqual(digest, o.tokenHash);
   };
 
-  const server = createServer(async (req, res) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? "GET";
     const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
     const log = (status: number) => console.log(`${method} ${pathname} ${status}`);
@@ -332,6 +332,13 @@ export function startHelperApi(o: {
     }
 
     send(res, 404, { error: "not found" }, log);
+  };
+  // An address that cannot be read (such as "//") throws above, before the token is looked at: answer it, never fall over.
+  const server = createServer((req, res) => {
+    handle(req, res).catch(() => {
+      if (res.headersSent) res.destroy();
+      else { res.writeHead(400); res.end(); }
+    });
   });
 
   return new Promise((resolve, reject) => {

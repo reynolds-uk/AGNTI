@@ -97,7 +97,7 @@ export function engineRunner(d: EngineRunnerDeps) {
   const grace = d.graceMs ?? 10_000;
   const fileInfo = d.fileInfo ?? realFileInfo;
   const clock = d.clock ?? Date.now;
-  const running = new Map<string, { cancel(): void; renew(): void; done: Promise<void> }>();
+  const running = new Map<string, { cancel(): void; renew(): void; done: Promise<string | null> }>();
 
   async function start(manifest: Manifest, question: string, onStep: (line: string) => void, files?: unknown): Promise<RunnerResult> {
     // 1. Refusals before anything is made, minted or started.
@@ -134,7 +134,9 @@ export function engineRunner(d: EngineRunnerDeps) {
 
     const jobDir = `${c.workRoot}/${jobId}`;
     const steps: string[] = [];
-    const step = (line: string) => { steps.push(line); try { onStep(line); } catch { /* the caller's problem */ } };
+    // A step can hold the engine's own words (a tool's title or kind), and the engine knows its key: masked and cut
+    // before it leaves this machine, as the reasons and the answer are.
+    const step = (raw: string) => { const line = maskCredentials(raw).slice(0, 300); steps.push(line); try { onStep(line); } catch { /* the caller's problem */ } };
     const reasons: string[] = [];
     let answer = "";
     let minted = false;
@@ -157,8 +159,9 @@ export function engineRunner(d: EngineRunnerDeps) {
         wake("lapsed");
       }
     }, d.watchdogMs ?? 1000);
-    let finished: () => void = () => {};
-    const done = new Promise<void>((r) => { finished = r; });
+    /** Resolves when the job is over: null when its stop was verified, else what was left. */
+    let finished: (left: string | null) => void = () => {};
+    const done = new Promise<string | null>((r) => { finished = r; });
     running.set(jobId, {
       cancel: () => { stopRequested = true; session?.cancel(); wake("stopped"); },
       renew: () => { renewedAt = clock(); },
@@ -277,7 +280,7 @@ export function engineRunner(d: EngineRunnerDeps) {
         } catch { /* evidence is best effort; the stop report is in the result */ }
       }
       running.delete(jobId);
-      finished();
+      finished(stop.verified ? null : stop.left.slice(0, 5).join("; ") || "no report");
     }
 
     // 8. The verdict: plain software only.
@@ -319,7 +322,8 @@ export function engineRunner(d: EngineRunnerDeps) {
       const r = running.get(jobId);
       if (!r) return;
       r.cancel();
-      await r.done;
+      const left = await r.done;
+      if (left !== null) throw new Error(`the stop was not verified: ${left}`);
     },
   };
 }
