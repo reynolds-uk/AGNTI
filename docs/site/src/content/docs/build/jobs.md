@@ -9,7 +9,7 @@ A job is one row in the record, kept for good. It records what was asked, how mu
 
 ## What runs today
 
-The Record server can create jobs in both lanes, `research` and `build`, take a spend approval, run schedules and keep job steps. It sends a job to a worker only when the helper link is set up (`AGNTI_HELPER_URL` and its settings and token file are good): with the link off, queued jobs stay in the record. Tests use a stand-in worker: the helper's dry runner returns steps and a verdict and runs nothing. No real engine job runs today. The one engine runner in the code is built for one job kind only, research from files the owner supplied, through one engine adapter, and it is not switched on yet. A `build` job can be created, approved and queued, but no worker runs it; running build jobs is **Planned**.
+The Record server can create jobs in both lanes, `research` and `build`, take a spend approval, run schedules and keep job steps. It sends a job to a worker only when the helper link is set up (`AGNTI_HELPER_URL` and its settings and token file are good): with the link off, queued jobs stay in the record. Tests use a stand-in worker: the helper's dry runner returns steps and a verdict and runs nothing. No real engine job runs today. The one engine runner in the code is built for one job kind only, research from files the owner supplied, through one engine adapter, and it is not switched on yet. A research job that is given items from the record is that kind: the server sends the items as its files and keeps its checked answer (see [A job that is given items](#a-job-that-is-given-items)); the New job sheet does not offer it yet, which is **Planned**. A `build` job can be created, approved and queued, but no worker runs it; running build jobs is **Planned**.
 
 ## States and allowed moves
 
@@ -44,7 +44,7 @@ The lists in the record group the states like this:
 
 ## Starting a job with a budget
 
-`checkStart` checks a start request before it is used: it allows only `title`, `lane`, `ask` and `budgetPence`. A title is 1 to 120 characters on one line, an ask is 1 to 4000 characters, a lane is `research` or `build`, and a budget is a whole number of pence from 0 to 5000.
+`checkStart` checks a start request before it is used: it allows only `title`, `lane`, `ask`, `budgetPence`, `items` and `itemsPublic`. A title is 1 to 120 characters on one line, an ask is 1 to 4000 characters, a lane is `research` or `build`, and a budget is a whole number of pence from 0 to 5000. The two `items` fields are for a job that is given items from the record and have rules of their own, below.
 
 `startJob` checks the waiting limit and any monthly ceiling, then makes the job row. It expects a request already checked by `checkStart`: a title, a lane (`research` or `build`), an ask and a whole number of pence from 0 to 5000, and optionally a model. The new job starts at `queued` with the given budget.
 
@@ -52,6 +52,44 @@ The lists in the record group the states like this:
 
 - **Budget of 0.** No approval is made. The job stays `queued` and `startJob` returns `approvalId: null`.
 - **Budget above 0.** An approval is made with id `<jobId>-spend`, kind `spend`, the full budget as its amount, and a reason of the form `Spend up to £<amount> on: <title>` with the amount in pounds to two decimal places. It expires 24 hours after the start time. The job then moves to `needs-you` with the line `Waiting for your yes to spend`, and its approval id is returned.
+
+## A job that is given items
+
+A research job can be given 1 to 10 items from the record to read. Their words are the only thing from the record that leaves the Record machine for the job, so they are checked before the job exists and again at the moment it is sent.
+
+**The request.** `items` is a list of 1 to 10 different item numbers. With it:
+
+| Rule | Refused with |
+|---|---|
+| The lane is `research` | `items can only be given to a research job` |
+| `itemsPublic` is `true`: the owner says the items are public | `say that these items are public before they are sent: a job may be given public items only` |
+| The budget is 0 | `a job that reads your items spends nothing: set the most it may spend to £0` |
+| The ask is one line of 1 to 500 characters | `for a job that reads your items, the question must be one line of 1 to 500 characters` |
+| 1 to 10 whole item numbers | `choose 1 to 10 items by their numbers` |
+| No number twice | `an item is listed twice` |
+
+`itemsPublic` without `items` is refused with `itemsPublic is only for a job that is given items`.
+
+**The record's own check.** The record marks an item confidential or not; it has no mark for public. So the owner says the items are public, and `givenFiles` refuses what the record itself can see, naming the item by its number and never by its words:
+
+| The item | Refused with |
+|---|---|
+| Is not in the record | `item <n> is not in the record` |
+| Is confidential | `item <n> is confidential: a confidential item never leaves this machine` |
+| Was taken back | `item <n> was taken back: it cannot be sent` |
+| Was replaced by a newer version | `item <n> has been replaced by a newer version: choose the current one` |
+| Is longer than 20,000 characters as the Workshop counts them | `item <n> is too long to send: the most is 20,000 characters` |
+| Holds a control character other than tab, newline and return | `item <n> holds characters that cannot be sent` |
+
+Together the items may hold 40,000 characters; more is refused with both figures. Last, the Workshop's own file check runs on the Record machine with the same code. `POST /api/jobs` answers any of these with `400`, the reason, and makes no job.
+
+**What is kept when the job is made.** The item numbers are saved on the job in `given_items`, which the database refuses to change afterwards. A first step is kept, with numbers only: `Given 2 items you said are public: 12, 15`. A budget of 0 needs no approval, so the job is `queued`.
+
+**What is sent.** At the tick that sends the job, `dispatchFor` reads the items from the record again and runs the same check. If one may no longer leave, the job finishes as `failed` with `not sent: <reason>` and the Workshop is never called. Otherwise each item goes as one file named `item-<n>.md` holding the item's words and nothing else, the prompt is the ask alone, and the manifest is the one for a job given items (below). A step is kept: `Sent to the workshop: 2 items, no web, no tools, may spend £0.00`.
+
+**What is kept when it finishes.** When the Workshop's state and its verdict both say `passed`, the answer's text is saved as one item: kind `note`, origin `inferred`, not confidential, in the job's project if it has one, with a new source of kind `job`, title `Job: <the job's title>`, locator `job:<job id>` and the hash of the text. A step says `Kept the checked answer in the record as item <n>`, and then the job is `passed`. The origin is `inferred` because a model wrote the words: the check proved each quote is in the item it names, not that each claim is right. An answer that is empty, or longer than 20,000 characters, is not kept and the job finishes as `failed` with `the check passed but the answer was not kept in the record: <reason>`. A job that failed or was stopped keeps no answer, whatever text came back with it. A job that was given no items keeps no answer either.
+
+**What the job's detail adds.** For a job that was given items, `GET /api/jobs/:id` also sends `given` (each item's number, its file name, its kind, its first line cut to 120 characters, and `current`: false once it has been taken back or replaced; a confidential or missing item shows no words) and `answerItemId`. Once the answer is kept, `job.result` holds its words; an answer the owner took back is not sent.
 
 ## Approvals
 
@@ -74,11 +112,11 @@ The runner has a `tick` that can be called at any time. It takes the job store s
 1. **Look at every job reported as `running` or `stopping`.**
    - If the job is `stopping`, ask the Workshop to stop it. On success, finish it as `stopped` with no verdict. On failure, finish it as `failed` with `the workshop could not be reached: <message>`.
    - Otherwise ask for its status. If the Workshop cannot be reached, finish it as `failed` with that reason and move on.
-   - If the status carries a `lastStep`, save it on the job.
+   - If the status carries a `lastStep` with words in it, save it on the job. The helper reports an empty line until a job's first step; that is no step. In the running server a line the same as the job's last step is kept once, not again at every tick.
    - If it is still `running`, count it as active and move on.
    - Ask for its result. If the Workshop cannot be reached, finish it as `failed`.
-   - If there is a result, add its spend to the job and finish it with the result's verdict and its reasons joined by `; `. If there is no result, finish it with the reported state and no verdict.
-2. **Start queued jobs while there is room.** While the active count is below the limit and a queued job exists, take the next queued job, build its manifest and prompt, mark it `running`, and send it to the Workshop. If the start call fails, finish it as `failed` with the workshop-unreachable reason; if it succeeds, count it as active.
+   - If there is a result, add its spend to the job. The job is `passed` only when the Workshop's state and the result's verdict both say `passed`; anything else is `failed`, with the reasons joined by `; `, or with `the workshop's state and its verdict did not agree` when only one of the two said passed. A passed job that was given items has its answer kept first (see [A job that is given items](#a-job-that-is-given-items)). If there is no result, finish it with the reported state and no verdict.
+2. **Start queued jobs while there is room.** While the active count is below the limit and a queued job exists, take the next queued job and build its manifest, prompt and, for a job given items, its files. If building them says the job must not be sent (`NotSent`), finish it as `failed` with `not sent: <reason>` and call the Workshop for nothing. Otherwise mark it `running` and send it to the Workshop. If the start call fails, finish it as `failed`: with `the workshop refused the job: <message>` when the helper's door answered and said no (its `400` or `409`), and with the workshop-unreachable reason otherwise. If it succeeds, count it as active.
 
 The tick returns a list of short lines saying what happened to which job.
 
@@ -88,14 +126,19 @@ The tick returns a list of short lines saying what happened to which job.
 
 Both lanes share the same frame: manifest version 1, the job id, engine adapter and version, model route with the allowed models, the environment time limit, read authority over `workspace` and `context`, write authority over `workspace` and `output`, no tools, the budget in GBP with the job's budget in minor units, and a deadline of the current time plus the time limit plus 10 minutes.
 
-The lanes differ in two places:
+The lanes differ in two places, and a research job that was given items differs again:
 
-| Field | `research` | `build` |
-|---|---|---|
-| Environment network | `gateway-and-search` | `gateway` |
-| `mayAskFor` | `more-time`, `a-decision` | `more-time`, `more-budget`, `a-decision` |
+| Field | `research` | `build` | `research`, given items |
+|---|---|---|---|
+| Environment network | `gateway-and-search` | `gateway` | `gateway` |
+| Read and write authority | as the frame | as the frame | none |
+| Tools | none | none | none |
+| `mayAskFor` | `more-time`, `a-decision` | `more-time`, `more-budget`, `a-decision` | nothing |
+| Budget | the job's | the job's | always 0 |
 
-`makeDispatchInput` joins the manifest to the runner: it picks the adapter for the job's lane, narrows the allowed models to the one a matching model rule names when that model is in the allowed list, and builds the prompt: a research prompt from the ask (or the title when there is no ask), or a build prompt from the title and the ask (or the title when there is no ask).
+The manifest for a job given items is the one `first-job.ts` sends, apart from the deadline. `manifestFor` refuses to build it for a `build` job or with a budget above 0. A `research` job that was given nothing keeps the `gateway-and-search` manifest; the engine runner in the code refuses that network, and web research is **Planned**.
+
+`makeDispatchInput` joins the manifest to the runner: it picks the adapter for the job's lane, narrows the allowed models to the one a matching model rule names when that model is in the allowed list, and builds the prompt: a research prompt from the ask (or the title when there is no ask), or a build prompt from the title and the ask (or the title when there is no ask). Given files, it builds the manifest for a job given items and sends the first line of the ask as the prompt, because the Workshop's runner writes its own prompt around the files. `dispatchFor` is what the running server calls: it reads the job and what it was given, checks the items, and calls `makeDispatchInput`.
 
 ## The monthly ceiling
 
@@ -139,7 +182,7 @@ The running server reads this folder on each `GET /api/workers` call when `AGNTI
 ## What is wired and what is planned
 
 - **Job store, approvals, expiry, schedules, starts, worker profile list, manifest building, runner adapter and runner tick.** These are in the code with tests. In the running server, SQLite keeps jobs, approvals, schedules and steps; worker profiles are read from their folder on each `GET /api/workers` call. The server expires due approvals and runs due schedules on timers, serves the job, approval, schedule, rules and worker routes behind sign-in, and uses the runner tick and dispatch when the helper link is set. The money functions in `money.ts` have tests, and `startJob` and `runDue` check a ceiling when one is passed, but the running server passes none.
-- **The helper link (wired in the Record server).** When `AGNTI_HELPER_URL` is set and its settings and token file are good, the server reads the token once at start and ticks the runner on a timer (`AGNTI_HELPER_EVERY_MS`, default 5000 ms). The tick sends queued jobs to the helper, copies steps, settles results and asks the helper to stop a `stopping` job. For a running job, the redirect route sends a new instruction through the same link and answers 503 when the link is off. When `AGNTI_HELPER_URL` is unset or empty, the link is off and queued jobs stay in the record. A bad link setting or token file logs `helper link off: <message>` and leaves the server running with the link off.
+- **The helper link (wired in the Record server).** When `AGNTI_HELPER_URL` is set and its settings and token file are good, the server reads the token once at start and ticks the runner on a timer (`AGNTI_HELPER_EVERY_MS`, default 5000 ms). The tick sends queued jobs to the helper, with the files of a job that was given items, copies steps, settles results, keeps a passed answer of such a job in the record and asks the helper to stop a `stopping` job. For a running job, the redirect route sends a new instruction through the same link and answers 503 when the link is off. When `AGNTI_HELPER_URL` is unset or empty, the link is off and queued jobs stay in the record. A bad link setting or token file logs `helper link off: <message>` and leaves the server running with the link off.
 - **The helper and its runners (not switched on yet).** The helper door has a dry runner and an engine runner. The dry runner is a stand-in: it returns steps and a verdict and runs nothing, and tests use it and a fake helper door. The engine runner has tests against a stand-in and is not switched on yet. It runs one job kind only, research from files the owner supplied, through one engine adapter. It refuses a job with no files, any network other than `gateway`, and every tool permission (its authority is empty). No build job runs today; other engines and running build jobs are **Planned** and not switched on yet.
 - **Worker profiles.** The loader is wired to `GET /api/workers` when `AGNTI_WORKERS` is set. `applyProfile` and `startForWorker` are not called by the server yet; starting a job for a worker is **Planned** and not switched on yet.
 - **Built-in checks (Planned; not switched on yet).** The checks package is empty; it exports only `part`. Its README describes built-in checks run outside the agent: a brief, a result and evidence in; pass, fail or needs a person out. Nothing here is built or switched on yet.
@@ -161,6 +204,8 @@ The running server reads this folder on each `GET /api/workers` call when `AGNTI
 - `apps/server/src/jobs/runner.ts`
 - `apps/server/src/jobs/runner-adapter.ts`
 - `apps/server/src/jobs/manifest-for.ts`
+- `apps/server/src/jobs/job-files.ts`
+- `apps/server/src/jobs/job-answer.ts`
 - `apps/server/src/jobs/money.ts`
 - `apps/server/src/jobs/dispatch.ts`
 - `apps/server/src/jobs/link.ts`

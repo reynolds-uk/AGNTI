@@ -22,6 +22,7 @@ import { RecordStore } from "../src/index.ts";
 import { backupRecord, enoughSpace } from "../src/record/backup-cli.ts";
 import { restoreRecord } from "../src/record/restore-cli.ts";
 import { runCli, type CliRun } from "./run-cli.ts";
+import { MIGRATIONS } from "../src/record/schema.ts";
 
 const BACKUP_CLI = fileURLToPath(new URL("../src/record/backup-cli.ts", import.meta.url));
 const RESTORE_CLI = fileURLToPath(new URL("../src/record/restore-cli.ts", import.meta.url));
@@ -324,7 +325,10 @@ test("a backup copy that fails its check is reported and exits 1", (t) => {
   mkdirSync(backups);
   const db = new DatabaseSync(join(data, "record.sqlite"));
   try {
-    db.exec("PRAGMA user_version = 9");
+    // An empty file that claims the current schema: it opens without a migration and has no tables,
+    // so the copy's check fails. (It used to claim 9, which only worked while the newest migration
+    // made a table of its own and touched no other.)
+    db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
   } finally {
     db.close();
   }

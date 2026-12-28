@@ -135,6 +135,7 @@ test("a brand-new file gets every table, the search table and all the guards", (
       "feedback_never_deleted",
       "job_steps_never_changed",
       "job_steps_never_deleted",
+      "jobs_given_fixed",
       "jobs_never_deleted",
       "passkeys_never_deleted",
       "records_fts_insert",

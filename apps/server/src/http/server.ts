@@ -28,14 +28,13 @@ import { Challenges } from "../auth/challenges.ts";
 import { PasskeyStore } from "../auth/passkeys.ts";
 import { answerWithPasskey, approvalOptions, register, registrationOptions } from "./passkey-routes.ts";
 import type { PasskeyDeps } from "./passkey-routes.ts";
-import { checkStart, MAX_WAITING, startJob } from "../jobs/start.ts";
 import { readToken } from "../jobs/link.ts";
 import type { LinkSettings } from "../jobs/link.ts";
 import { tick } from "../jobs/runner.ts";
 import { Dispatch } from "../jobs/dispatch.ts";
 import { redirectPrompt } from "../../../../packages/engines/src/redirect.ts";
 import { expireDue } from "../jobs/expire.ts";
-import { makeDispatchInput, runnerJobs } from "../jobs/runner-adapter.ts";
+import { dispatchFor, runnerJobs } from "../jobs/runner-adapter.ts";
 import { parseRules } from "../../../../packages/shared/src/model-rules.ts";
 import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
 import { SessionFile } from "./sessions.ts";
@@ -45,7 +44,7 @@ import { emptiedBySample, holdsSample, loadSample, packsInUse, takeOutSample } f
 import { pushNotice, pushSettings } from "../notify/push.ts";
 import { sendTestNotice } from "../notify/test-notice.ts";
 import { workApprovalAddress, workJobAddress } from "../../../web/src/work-focus-model.ts";
-import { jobDetail } from "./job-routes.ts";
+import { jobDetail, startRoute } from "./job-routes.ts";
 import { activitySince } from "../attention/activity.ts";
 import { markPromiseDone, movePromiseDue, promiseBriefBody, promiseTodayBody } from "../record/promise-actions.ts";
 import { briefFromRecord } from "../brief/from-record.ts";
@@ -388,7 +387,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (linkStopping || linkInFlight) return;
       linkInFlight = (async () => {
         try {
-          const jobsForLink = runnerJobs(jobs);
+          const jobsForLink = runnerJobs(jobs, store);
           const linkJobs = {
             ...jobsForLink,
             finish(id: string, status: "passed" | "failed" | "stopped", verdict: string | null) {
@@ -401,9 +400,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             linkJobs,
             dispatch,
             (job) => {
-              const full = jobs.get(job.id);
-              if (!full) throw new Error(`no job ${job.id}`);
-              return makeDispatchInput(full, {
+              return dispatchFor(jobs, store, job.id, {
                 adapter: link.adapter,
                 adapterVersion: link.adapterVersion,
                 models: link.models,
@@ -915,21 +912,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/jobs" && method === "POST") {
       const body = await readJson(req);
-      const checked = checkStart(body);
-      if (!checked.ok) return send(res, 400, { error: checked.error });
-      let result: ReturnType<typeof startJob>;
-      try {
-        result = startJob(jobs, approvals, checked.input, new Date(now()));
-      } catch (e) {
-        // T75-05: too many jobs waiting is the person's to fix, not a fault here, so it is
-        // answered with the reason in plain words and not as "something went wrong".
-        if (e instanceof Error && e.message.startsWith(`${MAX_WAITING} jobs are already waiting`)) {
-          return send(res, 400, { error: e.message });
-        }
-        throw e;
-      }
+      const result = startRoute({ jobs, approvals, steps, record: store }, body, new Date(now()));
       if (result.approvalId) notify("approval", workApprovalAddress(result.approvalId));
-      return send(res, 201, result);
+      return send(res, result.status, result.body);
     }
 
     // T74-01: whether the person has kept a note and whether a passkey is set up, as yes or no.
@@ -1212,7 +1197,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (jobOne && method === "GET") {
       let id: string;
       try { id = decodeURIComponent(jobOne[1]); } catch { return send(res, 404, { error: "no such job" }); }
-      const result = jobDetail({ jobs, approvals, steps }, id);
+      const result = jobDetail({ jobs, approvals, steps, record: store }, id);
       if (result.status === 404) {
         const legacy = jobs.get(id);
         if (legacy) return send(res, 200, { job: legacy });

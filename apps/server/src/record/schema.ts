@@ -213,6 +213,17 @@ export const MIGRATIONS: readonly string[] = [
     changed_at  TEXT NOT NULL
   ) STRICT;
   `,
+  // 11: What a job was given. A research job may be given items from the record to read. The list of
+  // their numbers is written once, when the job is made, and never changes afterwards, so the record
+  // always says what the owner chose to send.
+  `
+  ALTER TABLE jobs ADD COLUMN given_items TEXT
+    CHECK (given_items IS NULL OR length(given_items) BETWEEN 3 AND 200);
+
+  CREATE TRIGGER jobs_given_fixed BEFORE UPDATE OF given_items ON jobs BEGIN
+    SELECT RAISE(ABORT, 'what a job was given does not change');
+  END;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */

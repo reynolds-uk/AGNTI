@@ -55,6 +55,17 @@ The server starts a job with `POST /api/jobs`. A good request gets back `201`
 with the job and `approvalId`: `null` when the budget is 0, otherwise the
 approval's id. A bad request gets `400` with the reason it was refused.
 
+A research job with a budget of 0 can also be given items from the record to
+read: `items`, a list of 1 to 10 item numbers, and `itemsPublic: true`, your
+word that they are public. Its ask is then one line of at most 500 characters.
+A confidential item, an item taken back and an item replaced by a newer version
+are each refused with `400` and the item's number. When the job passes, its
+checked answer is kept in the record as an item whose source is the job, and
+the job's detail sends the answer's words in `job.result`, what the job was
+given in `given` and the kept item's number in `answerItemId`. A failed job
+keeps no answer. Choosing items in the **New job** sheet is **Planned**; see
+[Jobs](/build/jobs/#a-job-that-is-given-items).
+
 At most 20 jobs may be waiting at once: jobs that are `queued` or `needs-you`.
 The 21st waiting job is refused with `400` and the words "20 jobs are already waiting. Let some finish or stop them first.", which New job shows.
 

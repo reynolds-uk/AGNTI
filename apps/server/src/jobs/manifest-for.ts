@@ -1,8 +1,13 @@
 import { checkManifest } from "../../../../packages/shared/src/manifest.ts";
 import type { Manifest } from "../../../../packages/shared/src/manifest.ts";
 
+/**
+ * fromItems: the job reads items the owner gave it and nothing else (research only). Its manifest
+ * is the first job's: the gateway door only, so no web search; no authority at all, so no tool,
+ * no file and nothing to ask for; and a budget of exactly 0.
+ */
 export function manifestFor(
-  job: { id: string; lane: "research" | "build"; budgetPence: number },
+  job: { id: string; lane: "research" | "build"; budgetPence: number; fromItems?: boolean },
   s: {
     adapter: string;
     adapterVersion: string;
@@ -15,7 +20,24 @@ export function manifestFor(
     s.now.getTime() + (s.timeLimitSeconds + 10 * 60) * 1000,
   ).toISOString();
 
-  const manifest: Manifest = {
+  const fromItems = job.fromItems === true;
+  if (fromItems && job.lane !== "research") {
+    throw new Error(`Invalid manifest for job ${job.id}: only a research job is given items`);
+  }
+  if (fromItems && job.budgetPence !== 0) {
+    throw new Error(`Invalid manifest for job ${job.id}: a job that is given items spends nothing`);
+  }
+
+  const manifest: Manifest = fromItems ? {
+    manifestVersion: 1,
+    jobId: job.id,
+    engine: { adapter: s.adapter, version: s.adapterVersion },
+    modelRoute: { allowedModels: s.models },
+    environment: { network: "gateway", timeLimitSeconds: s.timeLimitSeconds },
+    authority: { read: [], write: [], tools: [], mayAskFor: [] },
+    budget: { currency: "GBP", limitMinor: 0 },
+    deadline,
+  } : {
     manifestVersion: 1,
     jobId: job.id,
     engine: { adapter: s.adapter, version: s.adapterVersion },

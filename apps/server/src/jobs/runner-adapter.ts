@@ -1,14 +1,24 @@
 // Joins the job store and the manifests and prompts to the runner.
 import type { JobStore, Job } from "./jobs.ts";
-import type { RunnerJobs } from "./runner.ts";
+import { NotSent } from "./runner.ts";
+import type { RunnerFile, RunnerInput, RunnerJobs } from "./runner.ts";
 import { manifestFor } from "./manifest-for.ts";
+import { givenFiles, sentLine } from "./job-files.ts";
+import { keepAnswer } from "./job-answer.ts";
+import type { RecordStore } from "../record/record.ts";
 import { modelFor } from "../../../../packages/shared/src/model-rules.ts";
 import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
 import { researchPrompt } from "../../../../packages/engines/src/research-prompt.ts";
 import { RESULT_INSTRUCTION } from "../../../../packages/engines/src/result.ts";
 
-export function runnerJobs(store: JobStore): RunnerJobs {
+/** record: when given, a passed job's answer is kept in it (only for a job that was given items). */
+export function runnerJobs(store: JobStore, record?: RecordStore): RunnerJobs {
   return {
+    ...(record === undefined ? {} : {
+      keep(id: string, output: string): number | null {
+        return keepAnswer(record, store, id, output);
+      },
+    }),
     listQueued() {
       return store
         .list("running")
@@ -25,6 +35,8 @@ export function runnerJobs(store: JobStore): RunnerJobs {
       store.start(id);
     },
     step(id: string, line: string) {
+      // The workshop reports its latest step each time it is asked; the same line is kept once.
+      if (store.get(id)?.lastStep === line) return;
       store.step(id, line);
     },
     spend(id: string, pence: number) {
@@ -52,11 +64,13 @@ export function makeDispatchInput(
     timeLimitSeconds: number;
     now: Date;
   },
-): { manifest: object; prompt: string } {
+  /** The files of a job that was given items, already checked. With them the job is the first job's kind. */
+  files?: RunnerFile[],
+): RunnerInput {
   const adapter = job.lane === "research" ? s.adapter.research : s.adapter.build;
   const chosen = s.rules ? modelFor(s.rules, job) : null;
   const models = chosen !== null && s.models.includes(chosen) ? [chosen] : s.models;
-  const manifest = manifestFor(job, {
+  const manifest = manifestFor(files === undefined ? job : { ...job, fromItems: true }, {
     adapter,
     adapterVersion: s.adapterVersion,
     models,
@@ -65,10 +79,41 @@ export function makeDispatchInput(
   });
 
   const ask = job.ask ?? job.title;
+  if (files !== undefined) {
+    // The Workshop's runner writes the prompt itself, around the files; it is sent the question alone,
+    // on one line, as the first job's command sends it.
+    const question = (ask.split(/\r?\n/)[0] ?? "").trim();
+    return { manifest, prompt: question.length > 0 ? question : job.title, files };
+  }
   const prompt =
     job.lane === "research"
       ? researchPrompt({ question: ask, maxSources: 8 })
       : `# ${job.title}\n\n${ask}\n\n${RESULT_INSTRUCTION}`;
 
   return { manifest, prompt };
+}
+
+type DispatchSettings = Parameters<typeof makeDispatchInput>[1];
+
+/**
+ * What to send for one queued job, read from the record now. For a job that was given items, every
+ * item is checked again here, at the last moment before it leaves this machine; one that may not
+ * leave stops the whole job (NotSent) and nothing is sent.
+ */
+export function dispatchFor(store: JobStore, record: RecordStore, id: string, s: DispatchSettings): RunnerInput {
+  const job = store.get(id);
+  if (!job) throw new Error(`no job ${id}`);
+  let given: number[] | null;
+  try {
+    given = store.givenItems(id);
+  } catch (e) {
+    throw new NotSent(e instanceof Error ? e.message : String(e));
+  }
+  if (given === null) return makeDispatchInput(job, s);
+  if (job.lane !== "research" || job.budgetPence !== 0) {
+    throw new NotSent("a job that is given items is a research job that spends nothing");
+  }
+  const picked = givenFiles(record, given);
+  if (!picked.ok) throw new NotSent(picked.error);
+  return { ...makeDispatchInput(job, s, picked.files), note: sentLine(given) };
 }

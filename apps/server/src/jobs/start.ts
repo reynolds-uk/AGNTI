@@ -2,7 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { ApprovalStore } from "./approvals.ts";
 import { newJobId } from "./ids.ts";
-import { JobStore } from "./jobs.ts";
+import { JobStore, MAX_GIVEN_ITEMS } from "./jobs.ts";
 import type { Job } from "./jobs.ts";
 import { available, canReserve, monthKey } from "./money.ts";
 
@@ -12,9 +12,52 @@ export interface StartInput {
   ask: string;
   budgetPence: number;
   model?: string;
+  /** Numbers of the record items the job is given to read; only a research job, only at £0. */
+  items?: number[];
 }
 
-const ALLOWED_KEYS = new Set(["title", "lane", "ask", "budgetPence"]);
+const ALLOWED_KEYS = new Set(["title", "lane", "ask", "budgetPence", "items", "itemsPublic"]);
+
+/** The Workshop's runner reads the question's first line, up to this many characters. */
+export const MAX_QUESTION = 500;
+
+export const ITEMS_RESEARCH_ONLY = "items can only be given to a research job";
+export const ITEMS_COUNT = `choose 1 to ${MAX_GIVEN_ITEMS} items by their numbers`;
+export const ITEMS_TWICE = "an item is listed twice";
+export const ITEMS_PUBLIC =
+  "say that these items are public before they are sent: a job may be given public items only";
+export const ITEMS_PUBLIC_ALONE = "itemsPublic is only for a job that is given items";
+export const ITEMS_NO_SPEND = "a job that reads your items spends nothing: set the most it may spend to £0";
+export const ITEMS_QUESTION = `for a job that reads your items, the question must be one line of 1 to ${MAX_QUESTION} characters`;
+
+/**
+ * A job that is given items from the record: which items, and the rules that go with them.
+ * It is a research job, it may spend nothing, its question is one line, and the owner has
+ * said the items are public. Whether each item may leave the record is checked elsewhere
+ * (job-files.ts), against the record itself.
+ */
+function checkItems(x: Record<string, unknown>): { ok: true; items?: number[] } | { ok: false; error: string } {
+  const { items, itemsPublic, lane, ask, budgetPence } = x;
+  if (items === undefined) {
+    if (itemsPublic !== undefined) return { ok: false, error: ITEMS_PUBLIC_ALONE };
+    return { ok: true };
+  }
+  if (lane !== "research") return { ok: false, error: ITEMS_RESEARCH_ONLY };
+  if (!Array.isArray(items) || items.length < 1 || items.length > MAX_GIVEN_ITEMS) {
+    return { ok: false, error: ITEMS_COUNT };
+  }
+  for (const n of items) {
+    if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return { ok: false, error: ITEMS_COUNT };
+  }
+  if (new Set(items).size !== items.length) return { ok: false, error: ITEMS_TWICE };
+  if (itemsPublic !== true) return { ok: false, error: ITEMS_PUBLIC };
+  if (budgetPence !== 0) return { ok: false, error: ITEMS_NO_SPEND };
+  const question = typeof ask === "string" ? ask.trim() : "";
+  if (/[\r\n]/.test(question) || question.length < 1 || question.length > MAX_QUESTION) {
+    return { ok: false, error: ITEMS_QUESTION };
+  }
+  return { ok: true, items: [...(items as number[])] };
+}
 
 export const MAX_WAITING = 20;
 
@@ -48,7 +91,10 @@ export function checkStart(x: unknown): { ok: true; input: StartInput } | { ok: 
     return { ok: false, error: "budget must be between 0 and 5000 pence" };
   }
 
-  return { ok: true, input: { title, lane, ask, budgetPence } };
+  const given = checkItems(x);
+  if (!given.ok) return { ok: false, error: given.error };
+  if (given.items === undefined) return { ok: true, input: { title, lane, ask, budgetPence } };
+  return { ok: true, input: { title, lane, ask: ask.trim(), budgetPence, items: given.items } };
 }
 
 function reservedThisMonth(db: DatabaseSync, month: string): number {
@@ -121,6 +167,11 @@ export function startJob(
     }
   }
 
+  // Checked again here, whoever calls: a job that is given items never carries a budget.
+  if (input.items !== undefined && (input.lane !== "research" || input.budgetPence !== 0)) {
+    throw new Error(input.lane !== "research" ? ITEMS_RESEARCH_ONLY : ITEMS_NO_SPEND);
+  }
+
   const id = newJobId(now);
   let job = jobs.create({
     id,
@@ -129,6 +180,7 @@ export function startJob(
     model: input.model,
     ask: input.ask,
     budgetPence: input.budgetPence,
+    givenItems: input.items,
   });
 
   if (input.budgetPence <= 0) return { job, approvalId: null };

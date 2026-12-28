@@ -22,6 +22,8 @@ export interface JobInput {
   projectId?: number;
   model?: string;
   ask?: string;
+  /** Numbers of the record items the job is given to read. Written once; never changed. */
+  givenItems?: number[];
 }
 
 export interface Job {
@@ -42,6 +44,24 @@ export interface Job {
 }
 
 type Row = Record<string, unknown>;
+
+/** The most items one job may be given: the Workshop's own limit on files. */
+export const MAX_GIVEN_ITEMS = 10;
+
+function isGivenList(value: unknown): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.length >= 1 &&
+    value.length <= MAX_GIVEN_ITEMS &&
+    value.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 1) &&
+    new Set(value).size === value.length
+  );
+}
+
+function givenText(ids: number[]): string {
+  if (!isGivenList(ids)) throw new Error(`a job is given 1 to ${MAX_GIVEN_ITEMS} different items`);
+  return JSON.stringify(ids);
+}
 
 function toJob(r: Row): Job {
   return {
@@ -72,9 +92,10 @@ export class JobStore {
   }
 
   create(input: JobInput): Job {
+    const given = input.givenItems === undefined ? null : givenText(input.givenItems);
     this.db.prepare(`
-      INSERT INTO jobs (id, title, lane, status, project_id, model, ask, budget_pence, created_at)
-      VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?)
+      INSERT INTO jobs (id, title, lane, status, project_id, model, ask, budget_pence, created_at, given_items)
+      VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)
     `).run(
       input.id,
       input.title,
@@ -84,8 +105,28 @@ export class JobStore {
       input.ask ?? null,
       input.budgetPence,
       this.now(),
+      given,
     );
     return this.get(input.id)!;
+  }
+
+  /**
+   * The numbers of the record items a job was given to read, in the order chosen; null when it was
+   * given none. A list that cannot be read is an error, never "none": a job that was given items
+   * must not be sent as if it had been given nothing.
+   */
+  givenItems(id: string): number[] | null {
+    const r = this.db.prepare("SELECT given_items FROM jobs WHERE id = ?").get(id) as Row | undefined;
+    if (!r) throw new Error(`no job ${id}`);
+    if (r.given_items == null) return null;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(String(r.given_items));
+    } catch {
+      parsed = null;
+    }
+    if (!isGivenList(parsed)) throw new Error(`what job ${id} was given cannot be read`);
+    return parsed;
   }
 
   start(id: string): Job {
