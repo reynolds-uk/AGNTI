@@ -58,7 +58,7 @@ type Parts = {
 };
 
 function ukParts(date: Date): Parts | null {
-  if (Number.isNaN(date.getTime())) return null;
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
   const parts = ukFormat.formatToParts(date);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   const year = Number(get("year"));
@@ -75,11 +75,14 @@ function sameDay(a: Parts, b: Parts): boolean {
 }
 
 export function stepLines(steps: Step[], now: Date): StepLine[] {
+  if (!Array.isArray(steps)) throw new TypeError("steps must be an array");
   const nowParts = ukParts(now);
-  const parsed = steps.map((step, index) => {
-    const at = new Date(step.at);
+  const parsed = Array.from(steps, (step, index) => {
+    const fields = step as unknown as { at?: unknown; line?: unknown } | null | undefined;
+    const rawAt = fields?.at;
+    const at = typeof rawAt === "string" ? new Date(rawAt) : new Date(NaN);
     const parts = ukParts(at);
-    return { step, index, at, parts };
+    return { fields, rawAt, index, at, parts };
   });
 
   parsed.sort((a, b) => {
@@ -89,9 +92,10 @@ export function stepLines(steps: Step[], now: Date): StepLine[] {
     return a.index - b.index;
   });
 
-  const shown = parsed.slice(0, MAX_LINES).map(({ step, parts, index }) => {
-    const key = `${step.at}#${index}`;
-    if (!parts) return { key, time: "—", line: step.line };
+  const shown = parsed.slice(0, MAX_LINES).map(({ fields, rawAt, parts, index }) => {
+    const key = `${String(rawAt)}#${index}`;
+    const line = fields?.line as string;
+    if (!parts) return { key, time: "—", line };
     const local = new Date(
       parts.year,
       parts.month - 1,
@@ -102,7 +106,7 @@ export function stepLines(steps: Step[], now: Date): StepLine[] {
     const time = nowParts && sameDay(parts, nowParts)
       ? clock(local)
       : `${parts.weekday} ${ordinal(parts.day)}, ${clock(local)}`;
-    return { key, time, line: step.line };
+    return { key, time, line };
   });
 
   const earlier = parsed.length - MAX_LINES;

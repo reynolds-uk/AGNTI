@@ -46,60 +46,103 @@ const STATES: Record<JobDetailInput["status"], string> = {
   stopped: "Stopped",
 };
 
-function parseTime(iso: string): number {
-  const t = Date.parse(iso);
-  return Number.isNaN(t) ? 0 : t;
+const UNKNOWN_STATE = "Status not known";
+const UNREADABLE_APPROVAL = "An approval could not be read.";
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
-function approvalLine(a: JobApproval): string {
-  const amount = money(a.amountPence);
-  switch (a.state) {
+function pence(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function parseTime(value: unknown): number {
+  if (typeof value !== "string") return 0;
+  const t = Date.parse(value);
+  return Number.isFinite(t) ? t : 0;
+}
+
+function parseTimeOrNull(value: unknown): number | null {
+  if (typeof value !== "string" || value.length === 0) return null;
+  const t = Date.parse(value);
+  return Number.isFinite(t) ? t : null;
+}
+
+function approvalLine(a: unknown): string {
+  const rec = asRecord(a);
+  if (!rec) return UNREADABLE_APPROVAL;
+  const amount = money(pence(rec.amountPence));
+  switch (rec.state) {
     case "waiting":
-      return `${amount} asked at ${clock(new Date(parseTime(a.createdAt)))} · waiting until ${clock(new Date(parseTime(a.expiresAt)))}`;
+      return `${amount} asked at ${clock(new Date(parseTime(rec.createdAt)))} · waiting until ${clock(new Date(parseTime(rec.expiresAt)))}`;
     case "approved": {
-      const at = clock(new Date(parseTime(a.answeredAt ?? a.createdAt)));
-      const how = a.answeredHow === "passkey" ? " with Face ID" : "";
+      const at = clock(new Date(parseTime(rec.answeredAt ?? rec.createdAt)));
+      const how = rec.answeredHow === "passkey" ? " with Face ID" : "";
       return `${amount} approved${how} at ${at}`;
     }
     case "declined":
-      return `${amount} declined at ${clock(new Date(parseTime(a.answeredAt ?? a.createdAt)))}`;
+      return `${amount} declined at ${clock(new Date(parseTime(rec.answeredAt ?? rec.createdAt)))}`;
     case "expired":
-      return `${amount} ran out of time at ${clock(new Date(parseTime(a.expiresAt)))}`;
+      return `${amount} ran out of time at ${clock(new Date(parseTime(rec.expiresAt)))}`;
+    default:
+      return `${amount} in a state the app does not know`;
   }
 }
 
 export function jobDetail(j: JobDetailInput, now: Date): JobDetail {
+  if (typeof j !== "object" || j === null || Array.isArray(j)) {
+    throw new TypeError("job must be an object");
+  }
   const lines: string[] = [];
+  const status = typeof j.status === "string" ? j.status : "";
 
-  if (j.status === "running" && j.lastStep) {
-    lines.push(`Now: ${j.lastStep}`);
+  if (status === "running") {
+    const lastStep = text(j.lastStep);
+    if (lastStep.length > 0) lines.push(`Now: ${lastStep}`);
   }
 
-  if (j.startedAt !== null) {
-    const started = parseTime(j.startedAt);
-    if (j.endedAt !== null) {
-      lines.push(`Took ${duration(parseTime(j.endedAt) - started)}`);
+  const started = parseTimeOrNull(j.startedAt);
+  if (started !== null) {
+    const ended = parseTimeOrNull(j.endedAt);
+    if (ended !== null) {
+      lines.push(`Took ${duration(ended - started)}`);
     } else {
-      lines.push(`Running for ${duration(now.getTime() - started)}`);
+      const nowMs = now instanceof Date && Number.isFinite(now.getTime()) ? now.getTime() : started;
+      lines.push(`Running for ${duration(nowMs - started)}`);
     }
   }
 
-  lines.push(`Spent ${money(j.spentPence)} of ${money(j.budgetPence)}`);
+  const spentPence = pence(j.spentPence);
+  const budgetPence = pence(j.budgetPence);
+  lines.push(`Spent ${money(spentPence)} of ${money(budgetPence)}`);
 
-  const share = j.budgetPence <= 0 ? 0 : j.spentPence / j.budgetPence;
-  const spentShare = Math.min(1, Math.max(0, share));
+  const share = budgetPence <= 0 ? 0 : spentPence / budgetPence;
+  const spentShare = Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0;
 
-  const approvalLines = [...(j.approvals ?? [])]
-    .sort((a, b) => parseTime(a.createdAt) - parseTime(b.createdAt))
-    .map(approvalLine);
+  const rawApprovals = Array.isArray(j.approvals) ? j.approvals : [];
+  const approvalLines = rawApprovals
+    .map((a, index) => ({ a, index, at: parseTime(asRecord(a)?.createdAt) }))
+    .sort((x, y) => x.at - y.at || x.index - y.index)
+    .map(({ a }) => approvalLine(a));
+
+  const state = Object.hasOwn(STATES, status)
+    ? STATES[status as JobDetailInput["status"]]
+    : UNKNOWN_STATE;
 
   return {
-    title: j.title,
-    state: STATES[j.status],
+    title: text(j.title),
+    state,
     lines,
     approvalLines,
-    canStop: j.status === "queued" || j.status === "running" || j.status === "needs-you",
-    canRedirect: j.status === "running",
+    canStop: status === "queued" || status === "running" || status === "needs-you",
+    canRedirect: status === "running",
     spentShare,
   };
 }
@@ -148,19 +191,24 @@ export function jobDetailSurface(input: JobDetailSurfaceInput): JobDetailSurface
       detail: base,
     };
   }
-  if (input.error !== null) {
+  if (input.error != null) {
+    const reason = typeof input.error === "string" && input.error.length > 0
+      ? input.error
+      : JOB_DETAIL_ERROR_REASON;
     return {
       kind: "error",
       title: JOB_DETAIL_ERROR_TITLE,
-      reason: input.error.length > 0 ? input.error : JOB_DETAIL_ERROR_REASON,
+      reason,
       detail: base,
     };
   }
-  if (input.loading || input.approvals === null || input.steps === null) {
+  if (input.loading || input.approvals == null || input.steps == null) {
     return { kind: "loading", label: JOB_DETAIL_LOADING_LABEL, detail: base };
   }
-  const detail = jobDetail({ ...input.job, approvals: input.approvals }, input.now);
-  const steps = stepLines(input.steps, input.now);
+  const approvalsList = Array.isArray(input.approvals) ? input.approvals : [];
+  const stepsList = Array.isArray(input.steps) ? input.steps : [];
+  const detail = jobDetail({ ...input.job, approvals: approvalsList }, input.now);
+  const steps = stepLines(stepsList, input.now);
   const approvals = detail.approvalLines;
   const count = steps.length + approvals.length;
   if (count === 0) {
@@ -179,6 +227,7 @@ export function jobDetailSurface(input: JobDetailSurfaceInput): JobDetailSurface
 
 /** What the live region says when the job detail sheet changes state. Errors are alerts. */
 export function jobDetailAnnouncement(state: JobDetailSurfaceState): string {
+  if (!state || typeof state !== "object") return "";
   switch (state.kind) {
     case "loading":
       return state.label;
@@ -190,6 +239,8 @@ export function jobDetailAnnouncement(state: JobDetailSurfaceState): string {
     case "many":
       return "Steps loaded.";
     case "error":
+      return "";
+    default:
       return "";
   }
 }
