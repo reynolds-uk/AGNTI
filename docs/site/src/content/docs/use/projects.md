@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-A project is one of the things you are working on. The record keeps each project apart, so its records and jobs can point at it. The Projects screen lists your projects and lets you add one.
+A project is one of the things you are working on. The record keeps each project apart, so its records and jobs can point at it. The Projects screen lists your projects, lets you add one and shows a project's current items when you choose it.
 
 ## What a project is today
 
@@ -15,9 +15,13 @@ A project has three things:
 - a part of your life, either Work or Personal;
 - the time it was created.
 
-The record stores the name, the part of life and the creation time. A record can point at a project, and so can a job. On the Projects screen, each row shows the project's name and whether it is Work or Personal.
+The record stores the name, the part of life and the creation time. A record can point at a project, and so can a job. On the Projects screen, each row shows the project's name, whether it is Work or Personal, and how many current items it holds.
 
 The record also keeps each project's counts of current items by kind (`fact`, `decision`, `commitment` and `note`) and their total. An item is current when it has not been taken back with Undo, is not superseded and is not confidential. A replacement saved by supersede stays in the old item's project unless another project is given.
+
+Choosing a project row opens its panel: a sheet from the bottom on a phone, and a side panel on the right on a desk. The panel shows the project's counts by kind, such as `4 items: 1 fact, 1 decision, 1 promise, 1 note`, then its current items, newest first. Each item shows its kind in words, its words, its date and its source title.
+
+While the projects load, the screen shows a skeleton at once. If they cannot load, it says **Couldn't load your projects**, gives the reason and offers **Try again**. When there are no projects yet, it says **No projects yet**, says the record keeps each one apart and offers **Add a project**. While a project's items load, its panel shows loading rows. If the project has no current items, the panel says **No items yet** and offers **Close**. If the items cannot load, it says **Couldn't load the project**, gives the reason and offers **Try again**. When you are offline, the projects list and a project's panel say **You're offline**, and their **Try again** buttons are disabled with **You're offline** as the reason.
 
 ## Make a project
 
@@ -32,13 +36,13 @@ The form follows these rules:
 | Rule | What happens |
 |---|---|
 | Name length | The name must be 1 to 80 characters. Spaces at the start and end are removed before the name is saved. An empty name or a name over 80 characters is refused with 400 and `Name must be 1 to 80 characters`. |
-| Name required | The **Add project** button stays disabled while the name is empty. |
+| Name required | The **Add project** button stays disabled while the name is empty, with **Enter a name first** as the reason. |
 | Unique name | Two projects cannot have the same name, after spaces are removed. The server refuses a duplicate with 409 and `A project with that name already exists.` |
 | Part of life | The value is Work or Personal; the database refuses anything else. |
-| Offline | The button is disabled, and the screen says you are offline. |
-| Saving | The button shows that it is waiting. If saving fails, the error appears under the name field. |
+| Offline | The button is disabled with **You're offline** as the reason, and the form says a project can't be added until you're back online. |
+| Saving | The button shows that it is waiting. If saving fails, the error appears under the name field and is announced to a screen reader. |
 
-When the project is saved, the form closes and the list reloads. The name field is cleared.
+When the project is saved, the form closes, the list reloads, the name field is cleared and the screen announces **Project added.**
 
 ## What the record answers about projects
 
@@ -78,15 +82,16 @@ These parts are **Planned** and not switched on yet in the screens:
 
 - renaming a project or changing whether it is Work or Personal;
 - removing a project;
-- a project detail screen that shows its records and jobs — the server reads a project's current items, but the screen does not show them yet;
+- a project's jobs — the panel shows the project's current items only, not its jobs;
 - filtering the Search sheet or jobs by project — the server can limit search to one project, but the screens do not offer it yet;
 - moving a record or job from one project to another.
 
-Today, choosing a project row only marks it as selected on the list. It does not open a detail screen.
+Choosing a project row opens its panel with its current items; it does not open a separate page.
 
 ## Where this is in the code
 
-- The Projects screen, its add form, the discard dialog and the Packs section: `apps/web/src/screens/Projects.tsx`
+- The Projects screen, its add form, the selected project's panel, the discard dialog and the Packs section: `apps/web/src/screens/Projects.tsx`
+- The Projects screen states, row words and item words: `apps/web/src/projects-model.ts`
 - The button that opens the add form: `apps/web/src/App.tsx`
 - The project addresses, counts, items, search filter and refusals: `apps/server/src/http/server.ts`
 - Project counts, project items and supersede keeping the project: `apps/server/src/record/record.ts`

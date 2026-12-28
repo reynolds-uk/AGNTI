@@ -1,15 +1,29 @@
 // The things the owner works on; the record keeps each one apart (DS1 B6, B10, B20).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ChevronRight, CloudOff, FolderOpen, Plus } from "lucide-react";
 import { api } from "../api.ts";
-import type { Project } from "../api.ts";
-import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, SectionHeader, Segmented, SkeletonRows, useShowSkeleton, useOnline } from "../ui.tsx";
+import { signedOut } from "../signed-out.ts";
+import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, SectionHeader, Segmented, SkeletonRows, Tag, useOnline } from "../ui.tsx";
 import { Sheet, Dialog } from "../overlays.tsx";
 import { skeletonCount } from "../skeleton-count.ts";
 import { getPacks } from "../packs-api.ts";
 import { PACKS_RETRY_LABEL, packSheet, packsAnnouncement, packsSurface } from "../packs-model.ts";
 import type { PackSummary } from "../packs-model.ts";
+import {
+  PROJECTS_ADDED,
+  PROJECTS_ADD_NAME_WHY,
+  PROJECTS_ADD_OFFLINE_BODY,
+  PROJECTS_OFFLINE_WHY,
+  PROJECTS_RETRY_LABEL,
+  PROJECT_DETAIL_EMPTY_ACTION,
+  PROJECT_DETAIL_RETRY_LABEL,
+  projectDetailAnnouncement,
+  projectDetailSurface,
+  projectsAnnouncement,
+  projectsSurface,
+} from "../projects-model.ts";
+import type { ProjectItem, ProjectSummary } from "../projects-model.ts";
 
 let last: number | null = null;
 
@@ -20,19 +34,47 @@ const LIFE = [
   { value: "personal" as const, label: "Personal" },
 ];
 
+async function fetchProject(id: number): Promise<{ project: ProjectSummary; items: ProjectItem[] }> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(String(id))}/items`, {
+    credentials: "same-origin",
+  });
+  let data: unknown = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (res.status === 401) signedOut();
+  if (!res.ok) {
+    const reason = data && typeof data === "object" && "error" in data
+      && typeof (data as { error?: unknown }).error === "string"
+      && (data as { error: string }).error.length > 0
+      ? (data as { error: string }).error
+      : `Something went wrong (${res.status}).`;
+    throw new Error(reason);
+  }
+  if (!data || typeof data !== "object" || !("project" in data) || !("items" in data)
+    || !Array.isArray((data as { items: unknown }).items)) {
+    throw new Error("The reply could not be read.");
+  }
+  return data as { project: ProjectSummary; items: ProjectItem[] };
+}
+
 export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (open: boolean) => void }) {
-  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const [loading, setLoading] = useState(true);
   const [packs, setPacks] = useState<PackSummary[] | null>(null);
   const [packsError, setPacksError] = useState<string | null>(null);
   const [chosenPack, setChosenPack] = useState<PackSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [life, setLife] = useState<Project["life"]>("work");
+  const [life, setLife] = useState<ProjectSummary["life"]>("work");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
-  const [chosen, setChosen] = useState<number | null>(null);
-  const skeleton = useShowSkeleton(projects === null && !loadError);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [detailProject, setDetailProject] = useState<ProjectSummary | null>(null);
+  const [detailItems, setDetailItems] = useState<ProjectItem[] | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const detailRequest = useRef(0);
   const online = useOnline();
 
   const closeSheet = () => {
@@ -41,8 +83,16 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
   };
 
   const load = () => {
+    setLoading(true);
     setLoadError(null);
-    return api.projects().then((r) => { last = r.projects.length; setProjects(r.projects); }).catch((e) => setLoadError((e as Error).message));
+    return api.projects()
+      .then((r) => {
+        const list = r.projects as unknown as ProjectSummary[];
+        last = list.length;
+        setProjects(list);
+      })
+      .catch((e) => setLoadError((e as Error).message))
+      .finally(() => setLoading(false));
   };
   useEffect(() => { void load(); }, []);
 
@@ -54,7 +104,60 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
   }, []);
   useEffect(() => { void loadPacks(); }, [loadPacks]);
 
-  useEffect(() => { if (adding) setChosenPack(null); }, [adding]);
+  const closeProject = () => {
+    detailRequest.current++;
+    setSelectedId(null);
+    setDetailProject(null);
+    setDetailItems(null);
+    setDetailError(null);
+    setDetailLoading(false);
+  };
+
+  const loadDetail = (id: number) => {
+    const ticket = ++detailRequest.current;
+    setDetailError(null);
+    setDetailLoading(true);
+    return fetchProject(id)
+      .then((reply) => {
+        if (ticket !== detailRequest.current) return;
+        setDetailProject(reply.project);
+        setDetailItems(reply.items);
+      })
+      .catch((error) => {
+        if (ticket !== detailRequest.current) return;
+        setDetailError(error instanceof Error ? error.message : "The project's items could not be loaded.");
+      })
+      .finally(() => {
+        if (ticket !== detailRequest.current) return;
+        setDetailLoading(false);
+      });
+  };
+
+  const openProject = (id: number) => {
+    setChosenPack(null);
+    setSelectedId(id);
+    setDetailProject(projects?.find((project) => project.id === id) ?? null);
+    setDetailItems(null);
+    setDetailError(null);
+    void loadDetail(id);
+  };
+
+  const openPack = (pack: PackSummary) => {
+    closeProject();
+    setChosenPack(pack);
+  };
+
+  useEffect(() => {
+    if (!adding) return;
+    setChosenPack(null);
+    setNotice("");
+    detailRequest.current++;
+    setSelectedId(null);
+    setDetailProject(null);
+    setDetailItems(null);
+    setDetailError(null);
+    setDetailLoading(false);
+  }, [adding]);
 
   const add = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -62,33 +165,59 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
     if (!name.trim() || saving) return;
     setSaving(true);
     setSaveError(null);
-    try { await api.addProject(name.trim(), life); setName(""); onAdding(false); await load(); }
-    catch (err) { setSaveError((err as Error).message); }
+    try {
+      await api.addProject(name.trim(), life);
+      setName("");
+      setNotice(PROJECTS_ADDED);
+      onAdding(false);
+      await load();
+    } catch (err) { setSaveError((err as Error).message); }
     finally { setSaving(false); }
   };
 
   const now = new Date();
+  const projectsState = projectsSurface({ online, loading, error: loadError, projects });
   const packsState = packsSurface({ online, loading: packs === null, error: packsError, packs, now });
   const sheet = chosenPack === null ? null : packSheet(chosenPack, now);
+  const selectedProject = detailProject
+    ?? (selectedId !== null ? projects?.find((project) => project.id === selectedId) ?? null : null);
+  const detailState = projectDetailSurface({
+    online,
+    loading: detailLoading,
+    error: detailError,
+    project: selectedProject,
+    items: detailItems,
+    now,
+  });
 
   return (
     <Page title="Projects" wide>
       <div className="lg:flex lg:items-start lg:gap-6">
       <div className="min-w-0 flex-1">
-      {skeleton && <SkeletonRows rows={skeletonCount(last)} />}
-      {loadError && <ErrorState title="Couldn't load your projects" reason={loadError} onRetry={() => void load()} />}
-      {projects?.length === 0 && (
-        <Empty icon={FolderOpen} title="No projects yet"
-          action={<Button look="secondary" icon={Plus} onClick={() => onAdding(true)} disabled={!online} why={!online ? "You're offline" : undefined}>Add a project</Button>}>
-          Add the things you are working on. The record keeps each one apart.
+      <p role="status" className="sr-only">{projectsAnnouncement(projectsState)}</p>
+      <p role="status" className="sr-only">{notice}</p>
+      {projectsState.kind === "offline" && (
+        <Empty icon={CloudOff} title={projectsState.title}
+          action={<Button look="secondary" disabled why={projectsState.why}>{PROJECTS_RETRY_LABEL}</Button>}>
+          {projectsState.body}
         </Empty>
       )}
-      {projects && projects.length > 0 && (
+      {projectsState.kind === "loading" && <SkeletonRows rows={skeletonCount(last)} label={projectsState.label} />}
+      {projectsState.kind === "error" && (
+        <ErrorState title={projectsState.title} reason={projectsState.reason} onRetry={() => void load()} />
+      )}
+      {projectsState.kind === "empty" && (
+        <Empty icon={FolderOpen} title={projectsState.title}
+          action={<Button look="secondary" icon={Plus} onClick={() => onAdding(true)} disabled={!online} why={!online ? PROJECTS_OFFLINE_WHY : undefined}>{projectsState.action}</Button>}>
+          {projectsState.body}
+        </Empty>
+      )}
+      {(projectsState.kind === "one" || projectsState.kind === "many") && (
         <ListGroup label="Projects">
-          {projects.map((p) => (
-            <ListRow key={p.id} title={p.name} line={p.life === "personal" ? "Personal" : "Work"}
-              onClick={() => setChosen(p.id)}
-              selected={chosen === p.id}
+          {projectsState.lines.map((line) => (
+            <ListRow key={line.key} title={line.title} line={line.line}
+              onClick={() => openProject(line.id)}
+              selected={selectedId === line.id}
               leading={<FolderOpen aria-hidden className="size-5" strokeWidth={1.75} />}
               trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
           ))}
@@ -123,7 +252,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
               if (!pack) return null;
               return (
                 <ListRow key={`${line.key}:${index}`} title={line.title} line={line.line}
-                  onClick={() => setChosenPack(pack)}
+                  onClick={() => openPack(pack)}
                   selected={chosenPack === pack}
                   leading={<FolderOpen aria-hidden className="size-5" strokeWidth={1.75} />}
                   trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
@@ -143,18 +272,74 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
         )}
         {chosenPack !== null && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
       </Sheet>
+      <Sheet open={selectedId !== null} title={selectedProject?.name ?? "Project"} onClose={closeProject}>
+        {selectedId !== null && (
+          <div className="flex flex-col gap-3 pt-1">
+            <p role="status" className="sr-only">{projectDetailAnnouncement(detailState)}</p>
+            {detailState.kind === "offline" && (
+              <Empty icon={CloudOff} title={detailState.title}
+                action={<Button look="secondary" disabled why={detailState.why}>{PROJECT_DETAIL_RETRY_LABEL}</Button>}>
+                {detailState.body}
+              </Empty>
+            )}
+            {detailState.kind === "loading" && <SkeletonRows rows={2} label={detailState.label} />}
+            {detailState.kind === "error" && (
+              <ErrorState title={detailState.title} reason={detailState.reason}
+                onRetry={() => { if (selectedId !== null) void loadDetail(selectedId); }} />
+            )}
+            {detailState.kind === "empty" && (
+              <Empty icon={FolderOpen} title={detailState.title}
+                action={<Button look="secondary" onClick={closeProject}>{PROJECT_DETAIL_EMPTY_ACTION}</Button>}>
+                {detailState.body}
+              </Empty>
+            )}
+            {(detailState.kind === "one" || detailState.kind === "many") && (
+              <>
+                <p className="text-md text-text-secondary">{detailState.countsLine}</p>
+                <div>
+                  <SectionHeader title="Items" count={detailState.items.length} />
+                  <ul className="flex flex-col gap-3" aria-label="Items">
+                    {detailState.items.map((item) => (
+                      <li key={item.id} aria-label={item.label}
+                        className="rounded-card border border-border bg-surface p-4 lg:p-5">
+                        <div className="mb-1 flex flex-wrap items-center gap-2">
+                          <Tag>{item.kindWords}</Tag>
+                          {item.dateWords !== "" && (
+                            <span className="text-xs text-text-tertiary">{item.dateWords}</span>
+                          )}
+                        </div>
+                        <p className="text-md">{item.text}</p>
+                        <p className="mt-2 break-words text-md text-text-secondary">{item.sourceTitle}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {selectedId !== null && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
+      </Sheet>
       <Sheet open={adding} title="Add a project" onClose={closeSheet}
-        footer={<Button type="submit" onClick={() => void add()} waiting={saving} disabled={!online || !name.trim()} why={!online ? "You're offline" : undefined} wide>Add project</Button>}>
+        footer={<Button type="submit" onClick={() => void add()} waiting={saving}
+          disabled={!online || !name.trim()}
+          why={!online ? PROJECTS_OFFLINE_WHY : !name.trim() ? PROJECTS_ADD_NAME_WHY : undefined} wide>Add project</Button>}>
         <form onSubmit={add} className="flex flex-col gap-4 pt-1">
-          <Field label="Name" placeholder="Kitchen" value={name} onChange={(e) => setName(e.target.value)} error={saveError}
+          {!online && <p role="status" className="text-md text-text-secondary">{PROJECTS_ADD_OFFLINE_BODY}</p>}
+          {saveError && <p role="alert" className="sr-only">{saveError}</p>}
+          <Field label="Name" placeholder="Kitchen" value={name} disabled={saving}
+            onChange={(e) => setName(e.target.value)} error={saveError}
             enterKeyHint="done" autoFocus />
           <div>
             <p className="text-sm mb-2 font-medium">Part of your life</p>
-            <Segmented label="Part of your life" value={life} onChange={setLife} options={LIFE} />
+            <Segmented label="Part of your life" value={life}
+              onChange={(value) => { if (!saving) setLife(value); }} options={LIFE} />
           </div>
         </form>
       </Sheet>
-      <Dialog open={discardOpen} title="Discard this project?" body="The name you typed will not be kept." action="Discard" danger onAction={() => { setDiscardOpen(false); setName(""); onAdding(false); }} onCancel={() => setDiscardOpen(false)} cancel="Keep editing" />
+      <Dialog open={discardOpen} title="Discard this project?" body="The name you typed will not be kept." action="Discard" danger
+        onAction={() => { setDiscardOpen(false); setName(""); setSaveError(null); onAdding(false); }}
+        onCancel={() => setDiscardOpen(false)} cancel="Keep editing" />
       </div>
     </Page>
   );
