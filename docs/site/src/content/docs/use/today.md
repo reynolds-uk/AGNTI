@@ -33,7 +33,7 @@ The rest of the screen lists what needs you, in this order:
 
 A promise's date is worked out from the day it was saved, not the day Today is opened, so a promise that was due last week shows as overdue. The server sends at most ten current promises, newest saved first; the screen shows up to seven lines in all, so lines at the end of the list are left out. Select a line to go to Work. **Not switched on yet:** opening Work on its **Needs you** filter when you select an approval line; today Work opens on **Running**.
 
-While the lines load the screen shows a skeleton. If they cannot load it shows **Couldn't load Today** with **Try again**. When there are no lines it says **Nothing needs you**.
+While the brief or the lines load the screen shows a skeleton at once. If the lines cannot load it shows **Couldn't load Today** with **Try again**. When there are no lines it says **Nothing needs you** and offers **Open Work**. When you are offline the screen says **You're offline**, and its **Try again** button is disabled with **You're offline** as the reason.
 
 ## Schedules and model rules
 

@@ -1,4 +1,19 @@
 import { clock, longDay, money, ordinal } from "./dates.ts";
+import type { Brief } from "./brief-model.ts";
+import type { FirstDayRow } from "./first-day-model.ts";
+
+export const TODAY_LOADING_LABEL = "Loading Today";
+export const TODAY_ERROR_TITLE = "Couldn't load Today";
+export const TODAY_EMPTY_TITLE = "Nothing needs you";
+export const TODAY_EMPTY_BODY =
+  "When work finishes, waits for your yes, or a promise falls due, it shows here first.";
+export const TODAY_EMPTY_ACTION = "Open Work";
+export const TODAY_OFFLINE_TITLE = "You're offline";
+export const TODAY_OFFLINE_BODY = "Today can't be reloaded until you're back online.";
+export const TODAY_OFFLINE_WHY = "You're offline";
+export const TODAY_RETRY_LABEL = "Try again";
+export const TODAY_BRIEF_LOADING_LABEL = "Loading the brief";
+export const TODAY_BRIEF_ERROR_TITLE = "The brief did not load";
 
 /** A stuck job's time in words: "1 minute", "45 minutes", "3 hours". */
 export function runFor(minutes: number): string {
@@ -24,6 +39,93 @@ export interface TodayLine {
   rank: number;
   words: string;
   go: "work" | "approval";
+}
+
+export type TodayBriefState =
+  | { kind: "none" }
+  | { kind: "loading"; label: string }
+  | { kind: "error"; title: string; reason: string }
+  | { kind: "ready"; brief: Brief };
+
+export interface TodaySurfaceInput {
+  online: boolean;
+  loading: boolean;
+  error: string | null;
+  lines: TodayLine[] | null;
+  startHereRows?: FirstDayRow[];
+  brief?: Brief | null;
+  briefLoading?: boolean;
+  briefError?: string | null;
+}
+
+export type TodaySurfaceState =
+  | { kind: "offline"; title: string; body: string; why: string }
+  | { kind: "loading"; label: string; startHereRows: FirstDayRow[]; brief: TodayBriefState }
+  | { kind: "error"; title: string; reason: string; brief: TodayBriefState }
+  | { kind: "empty"; title: string; body: string; startHereRows: FirstDayRow[]; brief: TodayBriefState }
+  | { kind: "one"; lines: TodayLine[]; startHereRows: FirstDayRow[]; brief: TodayBriefState }
+  | { kind: "many"; lines: TodayLine[]; startHereRows: FirstDayRow[]; brief: TodayBriefState };
+
+function todayBriefState(input: TodaySurfaceInput): TodayBriefState {
+  if (input.briefError !== null && input.briefError !== undefined) {
+    return { kind: "error", title: TODAY_BRIEF_ERROR_TITLE, reason: input.briefError };
+  }
+  if (input.briefLoading) return { kind: "loading", label: TODAY_BRIEF_LOADING_LABEL };
+  if (input.brief !== null && input.brief !== undefined) {
+    return { kind: "ready", brief: input.brief };
+  }
+  return { kind: "none" };
+}
+
+/** Which designed state the Today surface is in for any input. Offline wins over all else. */
+export function todaySurface(input: TodaySurfaceInput): TodaySurfaceState {
+  const startHereRows = input.startHereRows ?? [];
+  if (!input.online) {
+    return {
+      kind: "offline",
+      title: TODAY_OFFLINE_TITLE,
+      body: TODAY_OFFLINE_BODY,
+      why: TODAY_OFFLINE_WHY,
+    };
+  }
+  const brief = todayBriefState(input);
+  if (input.error !== null) {
+    return { kind: "error", title: TODAY_ERROR_TITLE, reason: input.error, brief };
+  }
+  if (input.loading || input.lines === null) {
+    return { kind: "loading", label: TODAY_LOADING_LABEL, startHereRows, brief };
+  }
+  const lines = input.lines;
+  if (lines.length === 0) {
+    return {
+      kind: "empty",
+      title: TODAY_EMPTY_TITLE,
+      body: TODAY_EMPTY_BODY,
+      startHereRows,
+      brief,
+    };
+  }
+  if (lines.length === 1) {
+    return { kind: "one", lines, startHereRows, brief };
+  }
+  return { kind: "many", lines, startHereRows, brief };
+}
+
+/** What the live region says when the Today surface changes state. Errors are alerts. */
+export function todayAnnouncement(state: TodaySurfaceState): string {
+  switch (state.kind) {
+    case "loading":
+      return state.label;
+    case "offline":
+      return "You're offline.";
+    case "empty":
+      return "Nothing needs you.";
+    case "one":
+    case "many":
+      return "Today loaded.";
+    case "error":
+      return "";
+  }
 }
 
 function endedWithinDay(endedAt: string | null, nowMs: number): boolean {

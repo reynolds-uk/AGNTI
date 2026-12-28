@@ -1,6 +1,6 @@
 // What needs you, what finished, what moved (DS1 B20): the brief, then waiting approvals and real jobs.
 import { useEffect, useState } from "react";
-import { ChevronRight, Sun } from "lucide-react";
+import { ChevronRight, CloudOff, Sun } from "lucide-react";
 import { api } from "../api.ts";
 import type { JobRow } from "../work-model.ts";
 import { listApprovals } from "../work-api.ts";
@@ -9,14 +9,20 @@ import { getBrief, getToday } from "../today-api.ts";
 import type { Today as TodayData } from "../today-api.ts";
 import type { Brief } from "../brief-model.ts";
 import { BriefCard } from "../brief.tsx";
-import { todayLines } from "../today-model.ts";
+import {
+  TODAY_EMPTY_ACTION,
+  TODAY_RETRY_LABEL,
+  todayAnnouncement,
+  todayLines,
+  todaySurface,
+} from "../today-model.ts";
 import type { TodayLine } from "../today-model.ts";
 import { getPacks } from "../packs-api.ts";
 import { FIRST_DAY_TITLE, firstDayRows } from "../first-day-model.ts";
 import type { FirstDayRow } from "../first-day-model.ts";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
-import { Page, Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, useShowSkeleton } from "../ui.tsx";
+import { Page, Button, Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, useOnline } from "../ui.tsx";
 import { longDay } from "../dates.ts";
 
 const PACKS_DOCS = "https://docs.agnti.ai/use/packs/";
@@ -41,8 +47,8 @@ export function Today() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [packCount, setPackCount] = useState<number | null>(null);
   const [passkeySetup, setPasskeySetup] = useState(false);
+  const online = useOnline();
   const loading = (approvals === null || jobs === null || today === null) && !loadError;
-  const skeleton = useShowSkeleton(loading);
 
   const loadBrief = () => {
     setBriefError(null);
@@ -96,46 +102,77 @@ export function Today() {
         due: commitment.due ?? null,
       })),
     }, new Date())
-    : [];
+    : null;
+
+  const surface = todaySurface({
+    online,
+    loading,
+    error: loadError,
+    lines,
+    startHereRows,
+    brief,
+    briefLoading,
+    briefError,
+  });
 
   return (
     <Page title="Today" line={longDay(new Date())} wide>
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_var(--container-form)] lg:items-start lg:gap-8">
-      <div className="empty:hidden lg:order-2">
-        <BriefCard brief={brief} now={new Date()} loading={briefLoading} error={briefError}
-          onRetry={() => void loadBrief()} />
-      </div>
-      <div className="min-w-0 lg:order-1">
-      {skeleton && <SkeletonRows label="Loading Today" />}
-      {loadError && <ErrorState title="Couldn't load Today" reason={loadError} onRetry={() => void load()} />}
-      {!loadError && approvals !== null && jobs !== null && today !== null && lines.length === 0 && (
-        <Empty icon={Sun} title="Nothing needs you">
-          When work finishes, waits for your yes, or a promise falls due, it shows here first.
+      <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
+      {surface.kind === "offline" ? (
+        <Empty icon={CloudOff} title={surface.title}
+          action={<Button look="secondary" disabled why={surface.why}>{TODAY_RETRY_LABEL}</Button>}>
+          {surface.body}
         </Empty>
+      ) : (
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
+          {surface.brief.kind !== "none" && (
+            <div className="lg:order-2 lg:w-full lg:max-w-form lg:shrink-0">
+              {surface.brief.kind === "loading" && <SkeletonRows label={surface.brief.label} />}
+              {surface.brief.kind === "error" && (
+                <ErrorState title={surface.brief.title} reason={surface.brief.reason}
+                  onRetry={() => void loadBrief()} />
+              )}
+              {surface.brief.kind === "ready" && (
+                <BriefCard brief={surface.brief.brief} now={new Date()} loading={false} error={null}
+                  onRetry={() => void loadBrief()} />
+              )}
+            </div>
+          )}
+          <div className="min-w-0 flex-1 lg:order-1">
+            {surface.kind === "loading" && <SkeletonRows label={surface.label} />}
+            {surface.kind === "error" && (
+              <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
+            )}
+            {surface.kind === "empty" && (
+              <Empty icon={Sun} title={surface.title}
+                action={<Button look="secondary" onClick={() => openPath("/work")}>{TODAY_EMPTY_ACTION}</Button>}>
+                {surface.body}
+              </Empty>
+            )}
+            {(surface.kind === "one" || surface.kind === "many") && (
+              <ListGroup label="What needs you">
+                {surface.lines.map((line) => (
+                  <ListRow key={line.key} title={line.words}
+                    onClick={() => openWork(line.go)}
+                    trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                ))}
+              </ListGroup>
+            )}
+            {surface.kind !== "error" && surface.startHereRows.length > 0 && (
+              <section aria-label={FIRST_DAY_TITLE} className="mt-8">
+                <SectionHeader title={FIRST_DAY_TITLE} />
+                <ListGroup label={FIRST_DAY_TITLE}>
+                  {surface.startHereRows.map((row) => (
+                    <ListRow key={row.key} title={row.title}
+                      onClick={() => openFirstDay(row.go)}
+                      trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                  ))}
+                </ListGroup>
+              </section>
+            )}
+          </div>
+        </div>
       )}
-      {!loadError && lines.length > 0 && (
-        <ListGroup label="What needs you">
-          {lines.map((line) => (
-            <ListRow key={line.key} title={line.words}
-              onClick={() => openWork(line.go)}
-              trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
-          ))}
-        </ListGroup>
-      )}
-      {!loadError && startHereRows.length > 0 && (
-        <section aria-label={FIRST_DAY_TITLE} className="mt-8">
-          <SectionHeader title={FIRST_DAY_TITLE} />
-          <ListGroup label={FIRST_DAY_TITLE}>
-            {startHereRows.map((row) => (
-              <ListRow key={row.key} title={row.title}
-                onClick={() => openFirstDay(row.go)}
-                trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
-            ))}
-          </ListGroup>
-        </section>
-      )}
-      </div>
-      </div>
       <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
         onAdd={async (name) => { await addPasskey(name); }} />
     </Page>
