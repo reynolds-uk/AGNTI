@@ -124,7 +124,7 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
         <div className="flex w-full flex-col gap-2">
           {state.kind === "error" && (
             <p role="alert" className="text-md flex items-center gap-1 text-danger">
-              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{state.reason}
+              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="min-w-0 break-words">{state.reason}</span>
             </p>
           )}
           <Button wide waiting={waiting} disabled={offline}
@@ -149,7 +149,7 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
               options={[{ value: "research", label: "Research" }, { value: "build", label: "Build" }]} />
             {errors.lane && (
               <p className="text-sm mt-1 flex items-center gap-1 text-danger">
-                <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{errors.lane}
+                <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="min-w-0 break-words">{errors.lane}</span>
               </p>
             )}
           </div>
@@ -161,7 +161,7 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
               className={cx(fieldBase, "min-h-28 py-2", errors.ask ? "border-danger hover:border-danger" : "border-border-control")} />
             {errors.ask && (
               <p id={askBelow} className="text-sm mt-1 flex items-center gap-1 text-danger">
-                <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{errors.ask}
+                <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="min-w-0 break-words">{errors.ask}</span>
               </p>
             )}
           </div>
@@ -297,7 +297,7 @@ export function SchedulesSection() {
           )}
           {actionError && (
             <p role="alert" className="text-md mb-3 flex items-center gap-1 text-danger">
-              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{actionError}
+              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="min-w-0 break-words">{actionError}</span>
             </p>
           )}
           {surface.active.length > 0 ? (

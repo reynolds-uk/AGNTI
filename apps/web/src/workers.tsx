@@ -72,7 +72,7 @@ function WorkersBody({ state }: { state: WorkersLoaded }) {
         <div role="alert" className="flex flex-col gap-1 rounded-card border border-danger bg-danger-bg p-4 text-md text-danger">
           {state.problems.map((problem, index) => (
             <p key={`${index}:${problem}`} className="flex items-center gap-1">
-              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{problem}
+              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="min-w-0 break-words">{problem}</span>
             </p>
           ))}
         </div>
