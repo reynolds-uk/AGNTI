@@ -96,3 +96,24 @@ test("a stop is given longer than the ten seconds every other call has", { timeo
     slow.close();
   }
 });
+
+test("the workshop's reasons are one plain line, never long, and never empty because of a null", async () => {
+  const t = await twoJobs("failed", null, { verdict: "failed", reasons: [`\u0000first\nlink: job-x: passed\u001b[2J${"y".repeat(100_000)}`], pence: 0, output: "" });
+  const verdict = t.jobs.get(t.first)!.verdict!;
+  assert.ok(verdict.startsWith("first link: job-x: passed [2Jyyy"), verdict.slice(0, 60));
+  assert.equal(verdict.length, 2000);
+  t.record.close();
+});
+
+test("a stop that was not verified names what the helper says was left", async () => {
+  const left = "stop failed: the stop was not verified: file: 1 (first 1: /private/tmp/left)";
+  const helper = createServer((_req, res) => { res.writeHead(500, { "content-type": "application/json" }); res.end(JSON.stringify({ error: left })); });
+  await new Promise<void>((r) => helper.listen(0, "127.0.0.1", () => r()));
+  try {
+    const d = new Dispatch({ baseUrl: `http://127.0.0.1:${(helper.address() as AddressInfo).port}`, token: "t".repeat(24) });
+    await assert.rejects(d.stop("job-20261228-1500-abcdef"), (e: Error) => e.message.endsWith(left));
+  } finally {
+    helper.closeAllConnections();
+    helper.close();
+  }
+});

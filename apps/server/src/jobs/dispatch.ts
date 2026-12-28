@@ -269,6 +269,8 @@ export class Dispatch {
       undefined,
       this.stopTimeoutMs,
     );
+    // The helper answers 500 when its stop was not verified, and names what was left: the owner must see that.
+    if (status === 500) throw this.fail("bad-reply", this.rejectedMessage(status, text));
     if (status < 200 || status >= 300) throw this.statusError(status, text);
   }
 

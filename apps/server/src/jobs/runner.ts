@@ -48,8 +48,13 @@ export class NotSent extends Error {
   }
 }
 
+/** Words the workshop may have written: one plain line, never long. Kept in the record and in the server's log. */
+function plainWords(text: string, most: number): string {
+  return [...text.slice(0, most * 4).replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]+/g, " ").trim()].slice(0, most).join("").trim();
+}
+
 function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return plainWords(e instanceof Error ? e.message : String(e), 500);
 }
 
 /** The workshop answered and said no (the door's own 400 or 409): it was reached, and it refused. */
@@ -60,7 +65,7 @@ function wasRejected(e: unknown): boolean {
 /** What the workshop calls a step is its own text: one plain line, never long, or null when nothing is left of it. */
 function plainStep(line: string | null): string | null {
   if (typeof line !== "string") return null;
-  const plain = [...line.replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]+/g, " ").trim()].slice(0, 200).join("").trim();
+  const plain = plainWords(line, 200);
   return plain === "" ? null : plain;
 }
 
@@ -137,7 +142,7 @@ export async function tick(
       // Passed means the workshop's state and its verdict both say so, exactly. Anything else is failed.
       const passed = s.state === "passed" && r.verdict === "passed";
       let status: "passed" | "failed" = passed ? "passed" : "failed";
-      let verdict = r.reasons.join("; ");
+      let verdict = plainWords(r.reasons.join("; "), 2000);
       if (!passed && (s.state === "passed" || r.verdict === "passed")) {
         verdict = "the workshop's state and its verdict did not agree";
       }
