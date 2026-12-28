@@ -9,15 +9,16 @@ Here are five things to try after a clean install, using an invented garden proj
 
 ## Start here on Today
 
-Until the three steps below are done, **Today** shows a **Start here** group below what needs you. Above the rows a line counts the three steps done, such as **1 of 3 done**. The three steps are, in order:
+Until the three steps below are done, **Today** shows a **Start here** group below what needs you. It has a progress line, such as **1 of 3 done**, and a quiet **Hide** button. The steps, in order, are:
 
-1. **Add your first note**
-2. **Load the sample project**
-3. **Ask a question**
+1. **Add your first note** — opens the add a note sheet.
+2. **Load the sample project** — opens [Knowledge packs](/use/packs/) in a new tab.
+3. **Ask a question** — opens **Chat**.
+4. **Set up Face ID or Touch ID** — opens the set-up sheet and does not count towards the three.
 
-Choosing a row does that step: **Add your first note** opens the note sheet, **Load the sample project** opens [Knowledge packs](/use/packs/), and **Ask a question** opens **Chat**. A done step shows a tick in place of its arrow and its title in the quieter text colour, and the row can still be opened. The next step to do carries the accent, and later steps stay plain. A fourth row, **Set up Face ID or Touch ID**, opens the set-up sheet and does not count towards the three. A quiet **Hide** button hides the group on this device for good; the brief and what needs you still show as usual.
+A done step shows a tick in place of its arrow, a filled dot, and its title in the quieter text colour; the row can still be opened. The first step not yet done is marked as next, with the accent on its dot and ring. Later steps have a plain dot. A quiet **Hide** button hides the group on this device for good; the brief and what needs you still show as usual.
 
-When all three steps are done, the group is replaced by one line: **You are set up. Today will show what needs you.**, with a quiet **Hide** button. After **Hide**, or the next day, the line is gone for good on this device.
+When all three counted steps are done, the group is replaced by one line: **You are set up. Today will show what needs you.**, with a quiet **Hide** button. The line shows for that day. After **Hide**, or from the next day, it is gone for good on this device.
 
 ## 1. Sign in on your phone and add it to the home screen
 
@@ -39,7 +40,7 @@ Open **Chat** from the tab bar and type a decision for your garden, for example:
 
 Choose **Decision** with the buttons below the box. On a narrow screen the same choice sits in the **Kind** menu. Press the arrow button; it is labelled **Keep** once a kind is chosen.
 
-What you should see: your words appear in the list at once, with **Keeping…** beneath them. When the item is saved it shows **Decision** and **Kept**, and a toast says **Kept as a decision**. It is stored in your record with the source **Said in AGNTI**. If you change your mind, press **Undo** within five minutes. You can find it again with **Find in your record** in the top bar on a desk, or with the search button in the top bar on Chat on a phone. See [Using the Record](/use/record/).
+What you should see: your words appear in the list at once, with **Keeping…** beneath them. When the item is saved it shows **Decision** and **Kept**, and a toast says **Kept as a decision**. It is stored in your record with the source **Said in AGNTI**. If you change your mind, press **Undo** within five minutes. You can find it again with **Search** in the side bar on a desk, with the search button labelled **Find in your record** in the top bar on Chat on a phone, or with the command palette (`⌘K` or `Ctrl+K`). See [Using the Record](/use/record/).
 
 If it goes wrong: no kind is chosen, so the arrow button is labelled **Ask**, and pressing it sends your words as a question instead of keeping them. Type your words again, choose **Decision** so the button is labelled **Keep**, then press it.
 
@@ -59,7 +60,7 @@ Open **Work** and press **New job**. The sheet opens on a list of starters; choo
 
 What you should see: the sheet closes, a toast says **Started**, and Work switches to **Running**. Your job card shows **Queued** with the **research** lane and a budget bar reading £0.00 of £0.00. A budget of £0 spends nothing, so it does not ask for approval and does not wait under **Needs you**.
 
-Press the job card to open its detail sheet. With the helper link off, the job stays **Queued**: a job leaves the queue only once the helper link is set; see [The helper link](/run/helper-link/). The detail sheet shows the job's state, what it has spent, its budget bar and a **Steps** section, which says **No steps yet** when there are no steps. The section lists any steps newest first, up to 50, with a line for any earlier steps. See [Work](/use/work/).
+Press the job card to open its detail sheet, titled **Job detail**. With the helper link off, the job stays **Queued**: a job leaves the queue only once the helper link is set; see [The helper link](/run/helper-link/). The sheet shows a card headed **Waiting** that says **It starts when a workshop is free.**, a **Steps** section, which says **No steps yet** when there are no steps, and a **Spend** section with a budget bar reading £0.00 of £0.00. The **Steps** section lists any steps newest first, up to 50, with a line for any earlier steps. See [Work](/use/work/).
 
 If it goes wrong: **Start job** leaves the sheet open and shows the reason under the field or in an error at the top of the sheet. The title and what to do are required, and the amount must be a number from £0 to £50 (write `0`, not `£0`; an empty amount counts as `0`). Fix the field and press **Start job** again.
 
@@ -67,15 +68,17 @@ If it goes wrong: **Start job** leaves the sheet open and shows the reason under
 
 Face ID runs in the phone browser and uses the server's HTTPS origin. The app must be served over HTTPS with that origin listed in `AGNTI_ORIGINS`; AGNTI does not set up HTTPS, a certificate or your phone's Face ID for you. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/).
 
-On your phone, open the account sheet with the account button (**Account and theme**, the person icon) in the top bar and choose **Face ID for approvals**. The set-up sheet uses the device's own sign-in name: **Face ID** on iPhone and iPad, **Touch ID** on a Mac, and **your device's sign-in** anywhere else. Give this phone a name from 1 to 40 characters in **Name for this phone** (it starts as **This phone**), choose the set-up button (**Set up Face ID**, **Set up Touch ID** or **Set up your device's sign-in**), and follow the browser and phone prompt to save it; see [Rules and workers](/use/settings/).
+On your phone, open the account sheet with the account button (**Account and theme**, the person icon) in the top bar, choose **This device and sign out**, then choose the row for the device's own sign-in: **Face ID for approvals** on iPhone and iPad, **Touch ID for approvals** on a Mac, or **Your device's sign-in for approvals** anywhere else.
 
-What you should see: on an iPhone or iPad the sheet says **Face ID is set up. Approving a spend on this phone will ask for it.** and closes (with the device's own name in place of Face ID on other devices). From then on, pressing **Approve** on a spend request in **Work** asks for Face ID when this browser can use it and records the answer as coming from a passkey. **Refuse** uses your signed-in session. On a browser that cannot use Face ID, **Approve** also uses your signed-in session. If a browser that can use Face ID has none set up, **Approve** shows an error and leaves the request waiting. Only a job with a budget above £0 asks for approval; start one to see it under **Needs you**. Face ID uses the server's relying party and origin settings; see [Approvals](/use/approvals/).
+The set-up sheet has the same title and uses the same name: **Face ID** on iPhone and iPad, **Touch ID** on a Mac, and **your device's sign-in** anywhere else. Give this phone a name from 1 to 40 characters in **Name for this phone** (it starts as **This phone**), choose the set-up button (**Set up Face ID**, **Set up Touch ID** or **Set up your device's sign-in**), and follow the browser and phone prompt to save it; see [Rules and workers](/use/settings/).
 
-If it goes wrong: the set-up button is disabled and the sheet says **This browser can't use Face ID, so approvals here go through without it.** (with the device's own name in place of Face ID), or saving fails and the sheet says **Couldn't set up Face ID** with **Could not add this Face ID**. The usual cause of a failed save is that the page is not served over HTTPS at an origin listed in `AGNTI_ORIGINS`. Set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, restart the server, and try again. If the button is disabled, this browser on this phone cannot use that sign-in at all.
+What you should see: after saving, the sheet says **Face ID is set up. Approving a spend on this phone will ask for it.** (with **Touch ID** or **Your device's sign-in** in place of Face ID on other devices) and closes after a second; **Done** closes it at once. From then on, pressing **Approve** on a spend request in **Work** asks for Face ID when this browser can use it and records the answer as coming from a passkey. **Refuse** uses your signed-in session. On a browser that cannot use Face ID, **Approve** also uses your signed-in session. If a browser that can use Face ID has none set up, **Approve** shows an error and leaves the request waiting. Only a job with a budget above £0 asks for approval; start one to see it under **Needs you**. Face ID uses the server's relying party and origin settings; see [Approvals](/use/approvals/).
+
+If it goes wrong: the set-up button is disabled and the sheet says **This browser can't use Face ID, so approvals here go through without it.** (with the device's own name in place of Face ID), which means that browser on that phone cannot use that sign-in at all. Or saving fails and the sheet says **Couldn't set up Face ID**, giving the reason, such as **Could not add this Face ID**. The usual cause of a failed save is that the page is not served over HTTPS at an origin listed in `AGNTI_ORIGINS`. Set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, restart the server, and try again.
 
 ## Not yet
 
 - The server does not yet report whether the record holds notes, whether a question was asked or whether a passkey is set up. On a real record only **Load the sample project** can turn to done for now; the other steps stay open until the server reports them, and the all-done line is **Planned** to show on a real record then.
 - Running a job on the Workshop machine is **Planned**. The helper link, helper, sandbox and gateway are built but not switched on; the helper's door runs against a stand-in, one research adapter for files the owner supplied is built but not switched on, and other real engines are **Planned**. See [The helper link](/run/helper-link/).
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 26th of December 2026 (evening).*

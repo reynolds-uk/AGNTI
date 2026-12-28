@@ -46,37 +46,51 @@ The notes start under the heading `Notes from the owner's record, each with its 
 
 The default budget is 600 words. The setting `AGNTI_CONTEXT_WORDS` allows 100 to 3000 words, and the builder itself clamps any request to between 50 and 4000 words.
 
-The running server has `GET /api/context?q=...`, behind sign-in, which returns the note pack and its sources for a query. It also accepts an optional `words` parameter from 50 to 2000, defaulting to 600. See [Using Chat](/use/chat/) for what the model is told to do with the notes and how answers cite them.
+The running server has `GET /api/context?q=...`, behind sign-in, which returns the note pack and its sources for a query. It also accepts an optional `words` parameter from 50 to 2000; with no `words` it uses the setting's budget, 600 by default. See [Using Chat](/use/chat/) for what the model is told to do with the notes and how answers cite them.
 
 ## Narrowing in the Search sheet
 
 The **Find in your record** sheet shows one row of quiet filters under the
 search box once results are found. The kind chips read **Notes**, **Decisions**,
-**Promises** and **Sources** (facts), and each shows the true number of matching
-items for the words typed, before any chip is chosen. A chip with no matches is
-disabled. The chips stay on one line: when they do not fit, that row scrolls
-sideways inside the sheet, with no scroll bar drawn. The page itself never
-scrolls sideways.
+**Promises** and **Sources** (facts). Each shows the true count of matching
+items for the words typed, before any chip is chosen. Choosing a kind chip
+narrows at once, choosing it again widens the results, and more than one kind
+can be chosen. A chip with no matches is disabled unless it is already chosen,
+so a chosen chip can still be turned off. The chips stay on one line: when they
+do not fit, that row scrolls sideways inside the sheet, with no scroll bar
+drawn. The page itself never scrolls sideways.
 
-At the end of that row is one **Project** chip when the results span more than
-one project. Choosing it opens the list of projects that have results, each
-with its count, most results first: a menu beside the chip on a desk, a sheet
-from the bottom on a phone. Choosing a project closes the list; the chip then
-shows the project's name and a **Clear project** button. The chosen project
-stays shown, and can still be cleared, if another filter leaves it with no
+When the results span more than one project, one project control sits at the
+end of that row. Until a project is chosen it is a **Project** chip with a
+chevron. Choosing it opens the projects that have results in the search, each
+with its count for the words typed, most results first: a menu beside the chip
+on a desk, a sheet from the bottom on a phone. Choosing a project closes the
+list, replaces any earlier choice, and the control then shows the project's
+name with a button labelled **Clear project**. The chosen project stays shown,
+and can still be cleared, whatever a filter or a later search does to the
 results. There is only one project chosen at a time.
 
-The count line above the results says **results** whatever kinds were found,
-such as **20 results** or **1 result**; with a filter on it shows the narrowed
-count too, such as **5 of 20 results**. Choosing a kind chip narrows at once,
-choosing it again widens the results, and more than one kind can be chosen;
-kinds and the project narrow together. Results with no project are left out
-while a project is chosen. Results keep their groups and marked words, and a
-result opens [the item reader](/use/reading-an-item/).
+The count line above the results names results whatever kinds were found, such
+as **20 results** or **1 result**. When a filter leaves fewer results, it shows
+the narrowed count too, such as **5 of 20 results**; with no narrowing it shows
+just the total. Kinds and the project narrow together. Results with no project
+are left out while a project is chosen.
+
+The results stay grouped under their kind word (**Note**, **Decision**, **Fact**
+or **Promise**) or, for an item from a pack, the pack's name, each heading with
+the number of rows beneath it. Each row shows the item's words and, when there
+is one, its source title, with the words that matched the search marked. On the
+right it shows when the item was imported, as **Imported today**, **Imported
+yesterday**, **Imported the 5th**, **Imported 5th November** or **Imported 5th
+November 2025**; a row with no readable date shows no date line. A screen
+reader hears the row's kind, date, words and source title when there is one.
+Within each group, results stay in the order the server returned them, and
+choosing a row opens [the item reader](/use/reading-an-item/).
 
 With no words typed and while online, the sheet shows the last five successful
-searches made on this device, newest first, with **Clear** to forget them. A
-repeated search moves to the top. The recent list is kept in the browser's local
+searches made on this device, newest first, under **Recent searches**, with
+**Clear** to forget them. Choosing a recent search runs it again. A repeated
+search moves to the top. The recent list is kept in the browser's local
 storage and fails quietly if storage is unavailable.
 
 ## Where this is in the code
@@ -88,4 +102,4 @@ storage and fails quietly if storage is unavailable.
 - `apps/web/src/screens/Search.tsx` draws the search sheet, its one filter row and recent searches.
 - `apps/web/src/search-filters-model.ts` holds the filter counts, project control, count line, narrowing and recent-search store.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 26th of December 2026 (evening).*

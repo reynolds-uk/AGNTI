@@ -10,8 +10,8 @@ answer, or **Replaces** or **Replaced by** inside another item opens the item
 reader. It is a sheet from the bottom on a phone and a side panel on the right
 on a desk. While it loads, or when it cannot show an item, it is titled
 **Item**. Once an item is shown, the title is its kind in a word: **Note**,
-**Decision**, **Fact** or **Promise**. An item of an unknown kind is titled
-**Item**.
+**Decision**, **Fact**, **Promise** or **Source**. An item of an unknown kind is
+titled **Item**.
 
 The item's number is kept in the address as `?item=<number>`, so a reload keeps
 the same item open and closing removes `item` from the address. The reader asks
@@ -37,7 +37,7 @@ Below the words:
 - **Project**, when it belongs to one: a row in a card with a small **Project**
   label, the project's name on two lines at most, and a chevron. A longer name
   is cut with an ellipsis and the full name appears on hover. Choosing the row
-  opens the project's page.
+  opens the Projects list, not the project's own page; see **Not yet**.
 - **Replaced by** and **Replaces**, each naming the other item's kind and words
   and opening it when chosen.
 - **Event date**, **Checked** and **Valid until** lines when those dates are
@@ -46,13 +46,17 @@ Below the words:
   (**Conversation**, **File**, **Web**, **Pack**, **Job**, **Person** or
   **Source**); where it came from (**You said it**, **Checked against its
   source**, **Inferred** or **From the record**); `Source dated <day>` when
-  known; the locator; and the passage, when there is one.
+  known; the locator; and the passage, when there is one. The kind, where it
+  came from and the date sit on one line separated by dots; the locator and
+  the passage sit below it.
 
 At the bottom, **Copy** copies the item's words. It changes to **Copied** for
 two seconds, or **Couldn't copy** if the browser refuses; a screen reader hears
-`Copied.` or `Couldn't copy.`. **This was wrong** reports the item and takes an
-optional note; on a saved offline copy it is disabled with the reason
-**You're offline**.
+`Copied.` or `Couldn't copy.`. **This was wrong** opens a note form labelled
+**What was wrong? (optional)**, with **Send** and **Cancel**. The note can be up
+to 500 characters; when it is sent the line says **Thanks. It is kept in your
+record.** On a saved offline copy, **This was wrong** is disabled with the
+reason **You're offline**.
 
 ## Where this is in the code
 
@@ -63,6 +67,13 @@ optional note; on a saved offline copy it is disabled with the reason
 - `apps/server/src/record/read-item.ts` and `apps/server/src/http/server.ts`:
   the whole item reply behind sign-in.
 
+## Not yet
+
+- Opening a project's own page from the **Project** row is **Planned**. The row
+  links to `/projects?project=<id>`, which opens the Projects list and does not
+  select the project; a project's own page at `/projects/<id>` opens from the
+  Projects list. See [Using Projects](/use/projects/).
+
 See also [Using the Record](/use/record/), [Finding notes for a question](/use/finding-notes/) and [Using Projects](/use/projects/).
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 26th of December 2026 (evening).*
