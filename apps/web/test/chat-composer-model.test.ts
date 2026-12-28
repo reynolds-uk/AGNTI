@@ -1,7 +1,7 @@
 // T66-08: the composer rests as one row and opens its kinds row for any one of three reasons.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { composerOpen } from "../src/chat-composer-model.ts";
+import { CHAT_COMPOSER_HINT, composerOpen } from "../src/chat-composer-model.ts";
 import type { Kind } from "../src/api.ts";
 
 const KINDS: Kind[] = ["note", "decision", "fact", "commitment"];
@@ -39,4 +39,9 @@ test("the same input gives the same answer and leaves it unchanged", () => {
   assert.equal(composerOpen(input), true);
   assert.equal(composerOpen(input), true);
   assert.deepEqual(input, snapshot);
+});
+
+test("the composer hint fits one line on a phone and is not empty", () => {
+  assert.ok(CHAT_COMPOSER_HINT.length > 0);
+  assert.ok(CHAT_COMPOSER_HINT.length <= 22, `hint is ${CHAT_COMPOSER_HINT.length} characters`);
 });

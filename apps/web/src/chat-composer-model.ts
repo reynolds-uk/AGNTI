@@ -2,6 +2,9 @@
 // No React here, so the rule can be tested on its own.
 import type { Kind } from "./api.ts";
 
+/** The one-line hint in the empty composer: short enough to fit a 320 px phone. */
+export const CHAT_COMPOSER_HINT = "Ask, or keep a note";
+
 export interface ComposerOpenInput {
   focused: boolean;
   text: string;

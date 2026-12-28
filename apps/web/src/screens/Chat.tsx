@@ -8,7 +8,7 @@ import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
 import { chatAnnouncement, chatGuide, chatSendWhy, chatSurface, CHAT_NEW_WHY, fetchChatStatus } from "../chat-status.ts";
 import type { ChatStatus } from "../chat-status.ts";
-import { composerOpen } from "../chat-composer-model.ts";
+import { CHAT_COMPOSER_HINT, composerOpen } from "../chat-composer-model.ts";
 import { Answer } from "../answer.tsx";
 import { chatStore } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
@@ -565,7 +565,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
         composerIsOpen ? "p-3" : "p-2")}>
         {surface.kind === "offline" && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
         <div className={composerIsOpen ? undefined : "flex items-center gap-2"}>
-          <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder="Ask, or pick a kind to keep something"
+          <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder={CHAT_COMPOSER_HINT}
             value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
             className={cx("block max-h-40 min-h-tap bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:-outline-offset-2",
               composerIsOpen ? "w-full resize-none" : "min-w-0 flex-1 resize-none")} />
