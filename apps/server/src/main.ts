@@ -1,7 +1,7 @@
 // Starts the Record role. Settings come from the environment, never from the repository:
-//   AGNTI_DATA_DIR   where the record lives (required; outside every repository)
+//   AGNTI_DATA_DIR   where the record lives (required; created when missing; outside every repository)
 //   AGNTI_HOST       default 127.0.0.1 (this machine only)
-//   AGNTI_PORT       default 4317
+//   AGNTI_PORT       default 4317; a whole number from 1 to 65535 (0 picks a free port)
 //   AGNTI_SECURE     1 when served over HTTPS (A5): the session cookie gets the Secure flag
 //   AGNTI_ORIGINS    comma-separated https origins allowed to make changes, when a proxy rewrites Host (A5)
 //   AGNTI_RP_ID      relying party id for Face ID approvals (default: first allowed origin's host name, else localhost)
@@ -20,37 +20,183 @@
 //   AGNTI_RELEASE                release name shown in the account sheet, up to 40 letters, digits, dots, dashes or underscores (optional)
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startServer } from "./http/server.ts";
+import { accessSync, constants, existsSync, mkdirSync, statSync } from "node:fs";
+import { startServer, assertOutsideRepository } from "./http/server.ts";
 import { linkSettings } from "./jobs/link.ts";
 import type { LinkSettings } from "./jobs/link.ts";
+import { chatSettings } from "./chat/settings.ts";
+
+/** Replaces setting values that may hold a key, token, password or address with a placeholder. */
+function redact(message: string): string {
+  const values: string[] = [];
+  for (const [name, value] of Object.entries(process.env)) {
+    if (!value) continue;
+    if (/(KEY|TOKEN|SECRET|PASSWORD|PASS|URL)/i.test(name)) {
+      values.push(value, value.trim());
+    }
+  }
+  values.sort((a, b) => b.length - a.length);
+  let out = message;
+  for (const value of values) {
+    if (value) out = out.split(value).join("<value>");
+  }
+  return out;
+}
+
+function fail(message: string): never {
+  console.error(redact(message));
+  process.exit(1);
+}
+
+const PORT_HELP =
+  "AGNTI_PORT must be a whole number from 1 to 65535 (0 picks a free port). " +
+  "Set AGNTI_PORT to a free port, or leave it unset to use 4317.";
+
+function readPort(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === "") return 4317;
+  const text = raw.trim();
+  if (!/^\d+$/.test(text)) fail(PORT_HELP);
+  const port = Number(text);
+  if (!Number.isSafeInteger(port) || port < 0 || port > 65535) fail(PORT_HELP);
+  return port;
+}
+
+function dataFolderFailure(error: unknown): string {
+  const details = error instanceof Error ? error : new Error(String(error));
+  const code = String((details as { code?: unknown }).code ?? "");
+  const message = redact(details.message);
+  if (/outside any repository/i.test(message)) {
+    return "The data folder must be outside any repository. Set AGNTI_DATA_DIR to a folder outside every repository.";
+  }
+  if (code === "EEXIST" || code === "ENOTDIR") {
+    return "AGNTI_DATA_DIR points to a file, not a folder. Set AGNTI_DATA_DIR to a folder outside every repository, or remove that file.";
+  }
+  if (code === "EACCES" || code === "EPERM" || code === "EROFS") {
+    return "The data folder cannot be written. Set AGNTI_DATA_DIR to a folder you can write to, outside every repository.";
+  }
+  const reason = message.replace(/\s+/g, " ").replace(/\.+$/, "").trim() || "an unknown error";
+  return `The data folder cannot be created or used: ${reason}. Set AGNTI_DATA_DIR to a folder you can write to, outside every repository.`;
+}
+
+function startFailure(error: unknown, port: number): string {
+  const details = error instanceof Error ? error : new Error(String(error));
+  const code = String((details as { code?: unknown }).code ?? "");
+  const message = redact(details.message).replace(/\s+/g, " ").trim();
+  const reason = message.replace(/\.+$/, "").trim() || "an unknown error";
+  if (/newer AGNTI/i.test(message)) return message;
+  if (/unknown schema/i.test(message)) {
+    return `${reason}. Restore this data folder from a backup or choose an empty folder.`;
+  }
+  if (code === "EADDRINUSE" || /EADDRINUSE/.test(message)) {
+    return `Port ${port} is already in use. Stop the program using it or set AGNTI_PORT to a free port.`;
+  }
+  if (code === "EACCES" || code === "EPERM") {
+    if (/listen/i.test(message)) {
+      return `Port ${port} cannot be opened. Choose a port above 1023, or set AGNTI_PORT to a free port.`;
+    }
+    return "The data folder cannot be written. Set AGNTI_DATA_DIR to a folder you can write to, outside every repository.";
+  }
+  if (code === "ENOTFOUND" || code === "EADDRNOTAVAIL") {
+    return "AGNTI_HOST is not an address on this machine. Set AGNTI_HOST to a local address such as 127.0.0.1, or leave it unset.";
+  }
+  if (code === "ERR_SQLITE_ERROR" || /unable to open database file/i.test(message)) {
+    return "The data folder cannot be written. Set AGNTI_DATA_DIR to a folder you can write to, outside every repository.";
+  }
+  if (/allowed origin/i.test(message)) {
+    return `${reason}. Write each AGNTI_ORIGINS entry as https://host[:port], or remove the bad entry.`;
+  }
+  if (/outside any repository/i.test(message)) {
+    return "The data folder must be outside any repository. Set AGNTI_DATA_DIR to a folder outside every repository.";
+  }
+  return `The server could not start: ${reason}. Check the settings and try again.`;
+}
 
 const dataDir = process.env.AGNTI_DATA_DIR;
 if (!dataDir) {
-  console.error("Set AGNTI_DATA_DIR to a folder outside every repository, for example ~/.agnti-data");
-  process.exit(1);
+  fail("Set AGNTI_DATA_DIR to a folder outside every repository, for example ~/.agnti-data");
 }
+
+const port = readPort(process.env.AGNTI_PORT);
+const dataPath = resolve(dataDir);
+
+process.on("uncaughtException", (error) => {
+  fail(startFailure(error, port));
+});
+process.on("unhandledRejection", (reason) => {
+  fail(startFailure(reason, port));
+});
+
+try {
+  assertOutsideRepository(dataPath);
+  if (existsSync(dataPath)) {
+    if (!statSync(dataPath).isDirectory()) {
+      fail("AGNTI_DATA_DIR points to a file, not a folder. Set AGNTI_DATA_DIR to a folder outside every repository, or remove that file.");
+    }
+  } else {
+    mkdirSync(dataPath, { recursive: true, mode: 0o700 });
+  }
+  accessSync(dataPath, constants.R_OK | constants.W_OK | constants.X_OK);
+} catch (e) {
+  fail(dataFolderFailure(e));
+}
+
 let link: LinkSettings | null = null;
 try {
   link = linkSettings(process.env);
 } catch (e) {
   const reason = e instanceof Error ? e.message : String(e);
-  console.error(`helper link off: ${reason}`);
+  console.error(`helper link off: ${redact(reason)}`);
 }
+
+let chatOff: string | null = null;
+try {
+  chatSettings(process.env);
+} catch (e) {
+  chatOff = redact(e instanceof Error ? e.message : String(e));
+}
+
 const here = dirname(fileURLToPath(import.meta.url));
-const running = await startServer({
-  dataDir,
-  staticDir: resolve(here, "../../web/dist"),
-  host: process.env.AGNTI_HOST ?? "127.0.0.1",
-  port: Number(process.env.AGNTI_PORT ?? 4317),
-  secure: process.env.AGNTI_SECURE === "1",
-  allowedOrigins: (process.env.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
-  rpId: process.env.AGNTI_RP_ID?.trim() || undefined,
-  link,
-  rulesFile: process.env.AGNTI_MODEL_RULES ?? null,
-  workersDir: process.env.AGNTI_WORKERS ?? null,
-  factoryFile: (process.env.AGNTI_FACTORY_FILE ?? "").trim() || null,
-  release: process.env.AGNTI_RELEASE ?? null,
-});
+const staticDir = resolve(here, "../../web/dist");
+let pagesReady = false;
+try {
+  pagesReady = existsSync(staticDir) && statSync(staticDir).isDirectory();
+} catch {
+  pagesReady = false;
+}
+
+const running = await (async () => {
+  try {
+    return await startServer({
+      dataDir,
+      staticDir,
+      host: process.env.AGNTI_HOST ?? "127.0.0.1",
+      port,
+      secure: process.env.AGNTI_SECURE === "1",
+      allowedOrigins: (process.env.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
+      rpId: process.env.AGNTI_RP_ID?.trim() || undefined,
+      link,
+      rulesFile: process.env.AGNTI_MODEL_RULES ?? null,
+      workersDir: process.env.AGNTI_WORKERS ?? null,
+      factoryFile: (process.env.AGNTI_FACTORY_FILE ?? "").trim() || null,
+      release: process.env.AGNTI_RELEASE ?? null,
+    });
+  } catch (e) {
+    fail(startFailure(e, port));
+  }
+})();
+
+if (chatOff !== null) console.error(`chat off: ${chatOff}`);
 console.log(`AGNTI is running at ${running.url}`);
 console.log(`Sign-in code: in ${resolve(dataDir, "sign-in-code.txt")}`);
-for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => running.close().then(() => process.exit(0)));
+if (!pagesReady) {
+  console.log("The app is not built: the pages are not there. Run: npm run build:web");
+}
+
+let stopping = false;
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  process.on(sig, () => {
+    if (stopping) return;
+    stopping = true;
+    running.close().then(() => process.exit(0), () => process.exit(0));
+  });
+}

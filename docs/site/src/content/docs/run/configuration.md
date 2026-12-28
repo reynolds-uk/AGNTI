@@ -15,13 +15,15 @@ The Record role reads its settings from the environment when it starts. Nothing 
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
-| `AGNTI_DATA_DIR` | folder path | none | Yes | Where the record and the sign-in code live. The server refuses to start without it, or when the folder is inside a repository. |
+| `AGNTI_DATA_DIR` | folder path | none | Yes | Where the record and the sign-in code live. Created when it does not exist. The server refuses to start without it, when the path is a file, when the folder cannot be written, or when the folder is inside a repository. |
 | `AGNTI_HOST` | address | `127.0.0.1` | No | The address the server listens on. The default serves this machine only. |
-| `AGNTI_PORT` | number | `4317` | No | The port the server listens on. AGNTI does not check it; a bad value stops the server with Node's own error. |
+| `AGNTI_PORT` | number | `4317` | No | The port the server listens on: a whole number from 1 to 65535, or 0 to pick a free port. A missing or empty value uses 4317. A wrong value, or a port already in use, stops the server with a plain message saying what to do. |
 | `AGNTI_SECURE` | `1` or unset | unset (off) | No | Set to `1` when the server is reached over HTTPS: the session cookie gets the Secure flag. Any other value leaves it off. |
 | `AGNTI_ORIGINS` | comma-separated list of origins | empty | No | Extra origins allowed to make changes, used when a proxy rewrites the Host header. Each entry is trimmed, empty entries are dropped, and each remaining entry must be exactly `https://host[:port]` with no path, query or fragment. |
 | `AGNTI_RP_ID` | host name | first allowed origin's host name, else `localhost` | No | Relying party id for Face ID approvals. When empty it is treated as unset, so the default applies. See [Approvals](/use/approvals/). |
 | `AGNTI_RELEASE` | text: up to 40 letters, digits, `.`, `-` or `_` | empty (not set) | No | The release name shown in the account sheet. Unset or not of that form means no release is known; a wrong form is not an error at start. `GET /api/about`, behind sign-in, answers `release` and the record's `schema` number. |
+
+When the built web app's folder (`apps/web/dist`) is missing, the server still starts and prints one line saying the pages are not there. Requests for pages answer `The app is not built. Run: npm run build:web`.
 
 ## Chat
 
@@ -35,7 +37,7 @@ Chat is built and on when `AGNTI_MODEL` names a model. The server reads the chat
 | `AGNTI_MODEL_MAX_TOKENS` | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
 | `AGNTI_CONTEXT_WORDS` | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
 
-For the number settings, a missing or empty value falls back to the default. `AGNTI_PORT` is not checked by AGNTI: a value that is not a usable port stops the server at start with Node's own error, not a plain message. For the chat settings, a wrong value does not stop the server: Chat stays off and the Chat screen names the setting and why it was refused.
+For the number settings, a missing or empty value falls back to the default. For the chat settings, a wrong value does not stop the server: the server prints one line `chat off: <reason>`, keeps running with Chat off, and the Chat screen names the setting and why it was refused.
 
 ## Model rules
 
@@ -83,9 +85,15 @@ For these, the server refuses to start:
 
 - Missing `AGNTI_DATA_DIR`: the server prints a message asking for a folder outside every repository and exits with status 1.
 - A data folder inside a repository: the server refuses to start and says the data folder must be outside any repository.
+- A data folder that is a file, cannot be created, or cannot be written: the server says so and asks for a folder you can write to outside every repository.
+- An `AGNTI_PORT` that is not a whole number from 0 to 65535: the server says so and asks for a free port, or for the setting to be left unset to use 4317.
+- A port already in use: the server says the port is in use and asks you to stop the other program or set `AGNTI_PORT` to a free port.
+- A record made by a newer AGNTI: the server names the record's schema and this version's schema and says to use that version or a newer one.
 - An `AGNTI_ORIGINS` entry that is not a URL, or not exactly an `https://` origin: the server shows the bad entry and stops.
 
-A bad `AGNTI_MODEL_URL`, or a chat number out of range, does not stop the server. The server keeps running, Chat stays off, and the Chat screen names the setting, why it was refused and the value it received. See [Using Chat](/use/chat/).
+Each start failure prints one or two plain sentences saying what is wrong and what to do, with no stack trace. A value of a setting whose name holds `KEY`, `TOKEN`, `SECRET` or `PASSWORD` never appears in the message.
+
+A bad `AGNTI_MODEL_URL`, or a chat number out of range, does not stop the server. The server prints `chat off: <reason>` at start and keeps running, Chat stays off, and the Chat screen names the setting, why it was refused and the value it received. See [Using Chat](/use/chat/).
 
 A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <reason>` and keeps running with push off.
 
@@ -98,7 +106,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 
 ## Where this is in the code
 
-- `apps/server/src/main.ts` reads the server settings from the environment and starts the server.
+- `apps/server/src/main.ts` reads the server settings from the environment, checks the data folder and port, and starts the server with plain messages on failure.
 - `apps/server/src/settings/registry.ts` is the one list of every setting, with its group, type, plain description, limits and default.
 - `apps/server/src/settings/status.ts` builds the status report and the short reachability checks for the System route.
 - `apps/server/src/chat/settings.ts` reads and checks the chat settings; an empty `AGNTI_MODEL` returns no settings and chat stays off.
