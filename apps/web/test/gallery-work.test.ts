@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { states } from "../src/gallery/work-data.ts";
+import { filters, states } from "../src/gallery/work-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { api } from "../src/api.ts";
 import { listApprovals } from "../src/work-api.ts";
@@ -53,12 +53,28 @@ const SCHEDULE_FIELDS = [
   "endedAt",
 ];
 
+const NOW = new Date("2026-12-26T08:00:00.000Z");
+const REPLY_KEYS = [
+  "GET /api/jobs?filter=running",
+  "GET /api/jobs?filter=needs-you",
+  "GET /api/jobs?filter=finished",
+  "GET /api/approvals",
+  "GET /api/schedules",
+];
+
 const EXPECTED_KINDS: Record<string, WorkSurfaceState["kind"]> = {
   Loading: "loading",
   "Nothing yet": "empty",
+  "Nothing waits on you": "empty",
+  "Nothing finished yet": "empty",
   "One job running": "one",
-  "A full day": "many",
+  "Waiting for your yes": "many",
   "A job over its budget": "one",
+  "Many jobs": "many",
+  "Finished jobs": "many",
+  "Long titles": "many",
+  "Large amounts": "many",
+  "A full day": "many",
   Error: "error",
   Offline: "offline",
 };
@@ -136,7 +152,7 @@ async function surfaceFor(state: GalleryState): Promise<WorkSurfaceState> {
   }
   const online = !Object.values(replies).some((reply) => "fail" in reply);
   const loaded = await readState(replies);
-  const filter = openingFilter(loaded.jobs, loaded.approvals);
+  const filter = filters[state.state] ?? openingFilter(loaded.jobs, loaded.approvals);
   const input: WorkSurfaceInput = {
     online,
     loading: false,
@@ -158,7 +174,7 @@ function exactKeys(value: unknown, expected: string[], label: string): void {
 }
 
 test("the work gallery lists the named states with plain notes and reply keys", () => {
-  assert.ok(states.length >= 7);
+  assert.ok(states.length >= 14);
   assert.equal(states.every((state) => state.surface === "Work"), true);
   const names = states.map((state) => state.state);
   for (const required of Object.keys(EXPECTED_KINDS)) {
@@ -215,7 +231,7 @@ test("one job running shows one running job with spend so far", async () => {
   if (surface.kind !== "one") throw new Error("expected one");
   assert.equal(surface.rows.length, 1);
   assert.equal(surface.rows[0].id, only.id);
-  assert.ok(spentToday(loaded.jobs, new Date()) > 0);
+  assert.ok(spentToday(loaded.jobs, NOW) > 0);
 });
 
 test("a full day has two approvals, three running jobs, six verdicts and one stopped job", async () => {
@@ -235,7 +251,7 @@ test("a full day has two approvals, three running jobs, six verdicts and one sto
     assert.ok(approval.jobTitle.length > 0);
     assert.ok(approval.amountPence > 0);
     assert.ok(approval.reason.length > 0);
-    assert.ok(Date.parse(approval.expiresAt) > Date.now());
+    assert.ok(Date.parse(approval.expiresAt) > NOW.getTime());
     assert.ok(waiting.some((job) => job.id === approval.jobId));
   }
   for (const job of running) {
@@ -257,7 +273,7 @@ test("a full day has two approvals, three running jobs, six verdicts and one sto
 
   assert.deepEqual(counts(loaded.jobs), { running: 3, "needs-you": 2, finished: 7 });
   assert.equal(needsYouCount(loaded.jobs, loaded.approvals), 4);
-  assert.ok(spentToday(loaded.jobs, new Date()) > 0);
+  assert.ok(spentToday(loaded.jobs, NOW) > 0);
 
   const surface = await surfaceFor(stateNamed("A full day"));
   assert.equal(surface.kind, "many");
@@ -380,20 +396,94 @@ test("every state passes through the readers and model to the state it is named 
   }
 });
 
-test("every made-up job and approval carries valid dates and plain British words", async () => {
-  for (const name of ["One job running", "A full day", "A job over its budget"]) {
-    const loaded = await loadedFor(name);
+// Signed out and nothing found cannot happen on Work: signing out leaves for the Sign in surface, and Work has no search.
+test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", async () => {
+  const names = states.map((state) => state.state);
+  assert.equal(new Set(names).size, names.length);
+
+  const leads = states.filter((state) => state.lead === true);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]?.state, "A full day");
+
+  const kinds = new Set(Object.values(EXPECTED_KINDS));
+  for (const kind of ["loading", "empty", "one", "many", "error", "offline"]) {
+    assert.ok(kinds.has(kind as WorkSurfaceState["kind"]), kind);
+  }
+  for (const special of [
+    "Nothing waits on you",
+    "Nothing finished yet",
+    "Waiting for your yes",
+    "A job over its budget",
+    "Many jobs",
+    "Finished jobs",
+    "Long titles",
+    "Large amounts",
+  ]) {
+    assert.ok(names.includes(special), special);
+  }
+
+  const many = await loadedFor("Many jobs");
+  assert.ok(many.jobs.length >= 8, "many jobs must be enough to scroll on a phone");
+
+  const long = await loadedFor("Long titles");
+  assert.ok(long.jobs.some((job) => job.title.length > 60), "a long job title must wrap");
+  assert.ok(long.approvals.some((approval) => approval.jobTitle.length > 60), "a long approval title must wrap");
+
+  const large = await loadedFor("Large amounts");
+  assert.ok(
+    large.approvals.some((approval) => approval.amountPence >= 100000000),
+    "an approval must show a very large amount in pounds",
+  );
+
+  for (const state of states) {
+    assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
+    assert.doesNotMatch(state.note ?? "", /!/, state.state);
+    assert.deepEqual(Object.keys(state.replies).sort(), [...REPLY_KEYS].sort(), state.state);
+  }
+
+  for (const state of states) {
+    const surface = await surfaceFor(state);
+    assert.equal(surface.kind, EXPECTED_KINDS[state.state], state.state);
+  }
+
+  const pictures = states.map((state) => JSON.stringify({
+    filter: filters[state.state] ?? null,
+    replies: Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+  }));
+  assert.equal(new Set(pictures).size, states.length);
+});
+
+test("every made-up date is an ISO string near the 20th of December 2026 and the words are plain British English", async () => {
+  const from = Date.parse("2026-12-14T00:00:00.000Z");
+  const to = Date.parse("2026-12-27T00:00:00.000Z");
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+  const checkIso = (value: string, label: string) => {
+    assert.match(value, iso, label);
+    const time = Date.parse(value);
+    assert.equal(Number.isFinite(time), true, label);
+    assert.ok(time >= from && time <= to, label);
+  };
+
+  for (const state of states) {
+    if (state.state === "Loading" || state.state === "Offline" || state.state === "Error") continue;
+    const loaded = await loadedFor(state.state);
+    const label = state.state;
     for (const job of loaded.jobs) {
-      assert.ok(Number.isFinite(Date.parse(job.createdAt)), name);
-      if (job.startedAt !== null) assert.ok(Number.isFinite(Date.parse(job.startedAt)), name);
-      if (job.endedAt !== null) assert.ok(Number.isFinite(Date.parse(job.endedAt)), name);
-      assert.ok(job.title.length > 0);
-      assert.doesNotMatch(job.title, /!/);
+      checkIso(job.createdAt, `${label}: ${job.id} created`);
+      if (job.startedAt !== null) checkIso(job.startedAt, `${label}: ${job.id} started`);
+      if (job.endedAt !== null) checkIso(job.endedAt, `${label}: ${job.id} ended`);
+      assert.doesNotMatch(job.title, /!/, label);
+      if (job.lastStep !== null) assert.doesNotMatch(job.lastStep, /!/, label);
+      if (job.verdict !== null) assert.doesNotMatch(job.verdict, /!/, label);
     }
     for (const approval of loaded.approvals) {
-      assert.ok(Number.isFinite(Date.parse(approval.createdAt)), name);
-      assert.ok(Number.isFinite(Date.parse(approval.expiresAt)), name);
-      assert.doesNotMatch(approval.reason, /!/);
+      checkIso(approval.createdAt, `${label}: ${approval.id} created`);
+      checkIso(approval.expiresAt, `${label}: ${approval.id} expires`);
+      assert.ok(Date.parse(approval.expiresAt) > NOW.getTime(), label);
+      assert.doesNotMatch(approval.reason, /!/, label);
+      assert.doesNotMatch(approval.jobTitle, /!/, label);
     }
   }
 });

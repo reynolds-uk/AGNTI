@@ -1,4 +1,4 @@
-// The Work screen in every state, with made-up jobs, approvals and schedules relative to today.
+// The Work screen in every state, with made-up jobs, approvals and schedules dated near the 20th of December 2026.
 interface GalleryReply {
   status: number;
   body: unknown;
@@ -16,6 +16,7 @@ interface GalleryState {
 
 type Lane = "research" | "build";
 type JobStatus = "queued" | "running" | "needs-you" | "passed" | "failed" | "stopping" | "stopped";
+type WorkFilter = "running" | "needs-you" | "finished";
 
 interface Job {
   id: string;
@@ -42,7 +43,7 @@ interface Approval {
   expiresAt: string;
 }
 
-const NOW = new Date();
+const NOW = new Date("2026-12-26T08:00:00.000Z");
 const NOW_MS = NOW.getTime();
 const TODAY_START = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime();
 
@@ -50,6 +51,11 @@ const TODAY_START = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).g
 function earlierToday(minutes: number): string {
   const elapsed = Math.max(0, NOW_MS - TODAY_START);
   return new Date(NOW_MS - Math.min(minutes * 60_000, elapsed)).toISOString();
+}
+
+/** A time some hours before today, still near the 20th of December 2026. */
+function hoursBefore(hours: number): string {
+  return new Date(NOW_MS - hours * 60 * 60_000).toISOString();
 }
 
 /** A future time for an approval that is still waiting for an answer. */
@@ -119,7 +125,7 @@ const FULL_DAY_APPROVALS: Approval[] = [
     amountPence: 1800,
     reason: "Two suppliers need a deposit before they will hold the tiles until Friday.",
     createdAt: earlierToday(40),
-    expiresAt: later(20),
+    expiresAt: later(6),
   }),
   approval({
     id: "approval-timber-frame",
@@ -128,7 +134,7 @@ const FULL_DAY_APPROVALS: Approval[] = [
     amountPence: 4200,
     reason: "The timber yard will only release the cut list once the order is paid.",
     createdAt: earlierToday(20),
-    expiresAt: later(12),
+    expiresAt: later(5),
   }),
 ];
 
@@ -309,11 +315,376 @@ const FULL_DAY_FINISHED: Job[] = [
   }),
 ];
 
+const NOTHING_WAITS_RUNNING: Job[] = [
+  job({
+    id: "job-soakaway-plan",
+    title: "Check the soakaway plan for the back garden",
+    lane: "research",
+    status: "running",
+    spentPence: 140,
+    budgetPence: 500,
+    model: "local model",
+    lastStep: "Reading the drainage sketch",
+    verdict: null,
+    createdAt: earlierToday(95),
+    startedAt: earlierToday(90),
+    endedAt: null,
+  }),
+];
+
+const NOTHING_WAITS_FINISHED: Job[] = [
+  job({
+    id: "job-loft-ladder",
+    title: "Compare the loft ladder prices",
+    lane: "build",
+    status: "passed",
+    spentPence: 180,
+    budgetPence: 400,
+    model: "small model",
+    lastStep: null,
+    verdict: "Two ladders fit the hatch and the cheaper one is in stock.",
+    createdAt: earlierToday(185),
+    startedAt: earlierToday(180),
+    endedAt: earlierToday(150),
+  }),
+];
+
+const NOTHING_FINISHED_RUNNING: Job[] = [
+  job({
+    id: "job-grout-quote",
+    title: "Price the grout and sealant for the shower",
+    lane: "build",
+    status: "running",
+    spentPence: 60,
+    budgetPence: 300,
+    model: "small model",
+    lastStep: "Checking the tile shop stock",
+    verdict: null,
+    createdAt: earlierToday(80),
+    startedAt: earlierToday(75),
+    endedAt: null,
+  }),
+];
+
+const NOTHING_FINISHED_WAITING: Job[] = [
+  job({
+    id: "job-shelf-order",
+    title: "Order the timber shelf for the pantry",
+    lane: "build",
+    status: "needs-you",
+    spentPence: 0,
+    budgetPence: 1800,
+    model: "small model",
+    lastStep: "Waiting for your yes to spend",
+    verdict: null,
+    createdAt: earlierToday(30),
+    startedAt: null,
+    endedAt: null,
+  }),
+];
+
+const NOTHING_FINISHED_APPROVALS: Approval[] = [
+  approval({
+    id: "approval-shelf-order",
+    jobId: "job-shelf-order",
+    jobTitle: "Order the timber shelf for the pantry",
+    amountPence: 1800,
+    reason: "The timber yard will cut the shelf once the order is paid.",
+    createdAt: earlierToday(10),
+    expiresAt: later(4),
+  }),
+];
+
+const WAITING_JOB: Job = job({
+  id: "job-gutter-quote",
+  title: "Check the gutter quote for the back roof",
+  lane: "research",
+  status: "needs-you",
+  spentPence: 40,
+  budgetPence: 2400,
+  model: "local model",
+  lastStep: "Waiting for your yes to spend",
+  verdict: null,
+  createdAt: earlierToday(50),
+  startedAt: earlierToday(48),
+  endedAt: null,
+});
+
+const WAITING_APPROVAL: Approval = approval({
+  id: "approval-gutter-quote",
+  jobId: "job-gutter-quote",
+  jobTitle: "Check the gutter quote for the back roof",
+  amountPence: 2400,
+  reason: "The roofer will only book the scaffold lift once the deposit is paid.",
+  createdAt: earlierToday(10),
+  expiresAt: later(4),
+});
+
+const MANY_JOBS: Job[] = [
+  job({
+    id: "job-fence-panels",
+    title: "Compare the fence panel prices",
+    lane: "build",
+    status: "running",
+    spentPence: 110,
+    budgetPence: 500,
+    model: "small model",
+    lastStep: "Reading the timber yard list",
+    verdict: null,
+    createdAt: earlierToday(190),
+    startedAt: earlierToday(185),
+    endedAt: null,
+  }),
+  job({
+    id: "job-boiler-report",
+    title: "Read the boiler service report",
+    lane: "research",
+    status: "running",
+    spentPence: 75,
+    budgetPence: 300,
+    model: "local model",
+    lastStep: "Summarising the service sheet",
+    verdict: null,
+    createdAt: earlierToday(178),
+    startedAt: earlierToday(174),
+    endedAt: null,
+  }),
+  job({
+    id: "job-hall-lights",
+    title: "Check the hallway light fittings",
+    lane: "build",
+    status: "running",
+    spentPence: 130,
+    budgetPence: 450,
+    model: "small model",
+    lastStep: "Comparing three light fittings",
+    verdict: null,
+    createdAt: earlierToday(166),
+    startedAt: earlierToday(162),
+    endedAt: null,
+  }),
+  job({
+    id: "job-shed-felt",
+    title: "Price the shed roof felt",
+    lane: "build",
+    status: "running",
+    spentPence: 90,
+    budgetPence: 400,
+    model: "small model",
+    lastStep: "Checking the roll sizes",
+    verdict: null,
+    createdAt: earlierToday(154),
+    startedAt: earlierToday(150),
+    endedAt: null,
+  }),
+  job({
+    id: "job-van-receipts",
+    title: "Sort the receipts for the van",
+    lane: "research",
+    status: "running",
+    spentPence: 60,
+    budgetPence: 250,
+    model: "local model",
+    lastStep: "Reading the fuel receipts",
+    verdict: null,
+    createdAt: earlierToday(142),
+    startedAt: earlierToday(138),
+    endedAt: null,
+  }),
+  job({
+    id: "job-flooring-email",
+    title: "Draft the email to the flooring firm",
+    lane: "research",
+    status: "running",
+    spentPence: 85,
+    budgetPence: 350,
+    model: "local model",
+    lastStep: "Checking the order number",
+    verdict: null,
+    createdAt: earlierToday(130),
+    startedAt: earlierToday(126),
+    endedAt: null,
+  }),
+  job({
+    id: "job-tile-dates",
+    title: "Check the tile delivery dates",
+    lane: "research",
+    status: "running",
+    spentPence: 95,
+    budgetPence: 400,
+    model: "local model",
+    lastStep: "Reading the delivery note",
+    verdict: null,
+    createdAt: earlierToday(118),
+    startedAt: earlierToday(114),
+    endedAt: null,
+  }),
+  job({
+    id: "job-window-summary",
+    title: "Summarise the window quote",
+    lane: "research",
+    status: "running",
+    spentPence: 120,
+    budgetPence: 500,
+    model: "local model",
+    lastStep: "Listing the fitting costs",
+    verdict: null,
+    createdAt: earlierToday(106),
+    startedAt: earlierToday(102),
+    endedAt: null,
+  }),
+  job({
+    id: "job-gate-posts",
+    title: "Price the garden gate posts",
+    lane: "build",
+    status: "running",
+    spentPence: 70,
+    budgetPence: 320,
+    model: "small model",
+    lastStep: "Comparing treated posts",
+    verdict: null,
+    createdAt: earlierToday(94),
+    startedAt: earlierToday(90),
+    endedAt: null,
+  }),
+  job({
+    id: "job-insulation-depth",
+    title: "Check the loft insulation depth",
+    lane: "build",
+    status: "running",
+    spentPence: 55,
+    budgetPence: 260,
+    model: "small model",
+    lastStep: "Reading the survey measurements",
+    verdict: null,
+    createdAt: earlierToday(82),
+    startedAt: earlierToday(78),
+    endedAt: null,
+  }),
+];
+
+const FINISHED_JOB_PASSED: Job = job({
+  id: "job-skirting-paint",
+  title: "Compare the skirting board paint",
+  lane: "build",
+  status: "passed",
+  spentPence: 190,
+  budgetPence: 400,
+  model: "small model",
+  lastStep: null,
+  verdict: "Two hard-wearing paints match the floor and the cheaper one dries faster.",
+  createdAt: earlierToday(260),
+  startedAt: earlierToday(255),
+  endedAt: earlierToday(230),
+});
+
+const FINISHED_JOB_FAILED: Job = job({
+  id: "job-drain-cover",
+  title: "Find the drain cover size",
+  lane: "research",
+  status: "failed",
+  spentPence: 90,
+  budgetPence: 250,
+  model: "local model",
+  lastStep: null,
+  verdict: "The photo of the cover was too blurry; The width was not written down",
+  createdAt: earlierToday(220),
+  startedAt: earlierToday(215),
+  endedAt: earlierToday(200),
+});
+
+const FINISHED_JOB_STOPPED: Job = job({
+  id: "job-shed-shelves",
+  title: "Plan the shelves for the shed",
+  lane: "build",
+  status: "stopped",
+  spentPence: 45,
+  budgetPence: 200,
+  model: "small model",
+  lastStep: null,
+  verdict: null,
+  createdAt: earlierToday(180),
+  startedAt: earlierToday(176),
+  endedAt: earlierToday(160),
+});
+
+const LONG_TITLE_JOB: Job = job({
+  id: "job-bathroom-wall-tiles",
+  title: "Order the handmade glazed wall tiles and matching skirting tiles for the family bathroom refit",
+  lane: "build",
+  status: "needs-you",
+  spentPence: 85,
+  budgetPence: 8400,
+  model: "small model",
+  lastStep: "Waiting for your yes to pay the tile shop",
+  verdict: null,
+  createdAt: earlierToday(72),
+  startedAt: earlierToday(70),
+  endedAt: null,
+});
+
+const LONG_TITLE_APPROVAL: Approval = approval({
+  id: "approval-bathroom-wall-tiles",
+  jobId: "job-bathroom-wall-tiles",
+  jobTitle: "Order the handmade glazed wall tiles and matching skirting tiles for the family bathroom refit",
+  amountPence: 4800,
+  reason: "The tile shop will hold the handmade order for two days once the deposit is paid in full.",
+  createdAt: earlierToday(20),
+  expiresAt: later(5),
+});
+
+const LARGE_AMOUNT_JOB: Job = job({
+  id: "job-chimney-stack",
+  title: "Repoint the chimney stack and replace the lead flashing",
+  lane: "build",
+  status: "needs-you",
+  spentPence: 1450,
+  budgetPence: 125000000,
+  model: "small model",
+  lastStep: "Waiting for your yes to pay the roofing firm",
+  verdict: null,
+  createdAt: earlierToday(60),
+  startedAt: earlierToday(58),
+  endedAt: null,
+});
+
+const LARGE_AMOUNT_APPROVAL: Approval = approval({
+  id: "approval-chimney-stack",
+  jobId: "job-chimney-stack",
+  jobTitle: "Repoint the chimney stack and replace the lead flashing",
+  amountPence: 125000000,
+  reason: "The roofing firm asks for the full amount up front for the scaffold and materials.",
+  createdAt: earlierToday(20),
+  expiresAt: later(6),
+});
+
+const LARGE_NUMBER_RUNNING_JOB: Job = job({
+  id: "job-terrace-survey",
+  title: "Review the structural survey for the whole terrace",
+  lane: "research",
+  status: "running",
+  spentPence: 520,
+  budgetPence: 900,
+  model: "local model",
+  lastStep: "Checking the last page of the survey",
+  verdict: null,
+  createdAt: hoursBefore(210),
+  startedAt: hoursBefore(205),
+  endedAt: null,
+});
+
+/** The filter each state needs pressed after Work loads, where it is not the opening one. */
+export const filters: Record<string, WorkFilter> = {
+  "Nothing waits on you": "needs-you",
+  "Nothing finished yet": "finished",
+  "Finished jobs": "finished",
+};
+
 export const states: GalleryState[] = [
   {
     surface: "Work",
     state: "Loading",
-    note: "The Work screen while jobs and approvals are on their way.",
+    note: "The Work screen while jobs, approvals and schedules are on their way.",
     replies: {
       "GET /api/jobs?filter=running": { wait: true },
       "GET /api/jobs?filter=needs-you": { wait: true },
@@ -336,6 +707,30 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Work",
+    state: "Nothing waits on you",
+    note: "One job is running and one has finished, but nothing waits for your yes.",
+    replies: {
+      "GET /api/jobs?filter=running": jobsReply(NOTHING_WAITS_RUNNING),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply(NOTHING_WAITS_FINISHED),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/schedules": schedulesReply(),
+    },
+  },
+  {
+    surface: "Work",
+    state: "Nothing finished yet",
+    note: "One job is running and one waits for your yes, but nothing has finished yet.",
+    replies: {
+      "GET /api/jobs?filter=running": jobsReply(NOTHING_FINISHED_RUNNING),
+      "GET /api/jobs?filter=needs-you": jobsReply(NOTHING_FINISHED_WAITING),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/approvals": approvalsReply(NOTHING_FINISHED_APPROVALS),
+      "GET /api/schedules": schedulesReply(),
+    },
+  },
+  {
+    surface: "Work",
     state: "One job running",
     note: "One job running, nothing needs you and nothing finished.",
     replies: {
@@ -343,6 +738,82 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/approvals": approvalsReply([]),
+      "GET /api/schedules": schedulesReply(),
+    },
+  },
+  {
+    surface: "Work",
+    state: "Waiting for your yes",
+    note: "One job waits for your yes, with its approval asking to spend £24.00.",
+    replies: {
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([WAITING_JOB]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/approvals": approvalsReply([WAITING_APPROVAL]),
+      "GET /api/schedules": schedulesReply(),
+    },
+  },
+  {
+    surface: "Work",
+    state: "A job over its budget",
+    note: "One job running over its budget, nothing needs you and nothing finished.",
+    replies: {
+      "GET /api/jobs?filter=running": jobsReply([OVER_BUDGET_JOB]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/schedules": schedulesReply(),
+    },
+  },
+  {
+    surface: "Work",
+    state: "Many jobs",
+    note: "Ten jobs running, enough to scroll on a phone.",
+    replies: {
+      "GET /api/jobs?filter=running": jobsReply(MANY_JOBS),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/schedules": schedulesReply(),
+    },
+  },
+  {
+    surface: "Work",
+    state: "Finished jobs",
+    note: "A passed job, a failed job and a stopped job in the Finished filter.",
+    replies: {
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([
+        FINISHED_JOB_PASSED,
+        FINISHED_JOB_FAILED,
+        FINISHED_JOB_STOPPED,
+      ]),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/schedules": schedulesReply(),
+    },
+  },
+  {
+    surface: "Work",
+    state: "Long titles",
+    note: "Long job and approval titles wrap across lines on a phone.",
+    replies: {
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([LONG_TITLE_JOB]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/approvals": approvalsReply([LONG_TITLE_APPROVAL]),
+      "GET /api/schedules": schedulesReply(),
+    },
+  },
+  {
+    surface: "Work",
+    state: "Large amounts",
+    note: "A job with a very large budget, an approval over a million pounds and a long-running job.",
+    replies: {
+      "GET /api/jobs?filter=running": jobsReply([LARGE_NUMBER_RUNNING_JOB]),
+      "GET /api/jobs?filter=needs-you": jobsReply([LARGE_AMOUNT_JOB]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/approvals": approvalsReply([LARGE_AMOUNT_APPROVAL]),
       "GET /api/schedules": schedulesReply(),
     },
   },
@@ -361,20 +832,8 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Work",
-    state: "A job over its budget",
-    note: "One job running over its budget, nothing needs you and nothing finished.",
-    replies: {
-      "GET /api/jobs?filter=running": jobsReply([OVER_BUDGET_JOB]),
-      "GET /api/jobs?filter=needs-you": jobsReply([]),
-      "GET /api/jobs?filter=finished": jobsReply([]),
-      "GET /api/approvals": approvalsReply([]),
-      "GET /api/schedules": schedulesReply(),
-    },
-  },
-  {
-    surface: "Work",
     state: "Error",
-    note: "The Record machine did not answer.",
+    note: "The Record machine did not answer, with Try again.",
     replies: {
       "GET /api/jobs?filter=running": errorReply(),
       "GET /api/jobs?filter=needs-you": errorReply(),
