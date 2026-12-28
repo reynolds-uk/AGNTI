@@ -80,6 +80,7 @@ import {
   cx,
   useOnline,
 } from "./ui.tsx";
+import { NoticeTest } from "./notice-test.tsx";
 
 const TONE_DOT: Record<StatusTone, string> = {
   good: "bg-ok-dot",
@@ -287,16 +288,17 @@ function StatusRows({ view, changedKeys }: {
             <span aria-hidden
               className={cx("mt-2 size-2 shrink-0 rounded-pill", TONE_DOT[row.tone])} />
             <span className="sr-only">{TONE_WORDS[row.tone]}</span>
-            <span className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1">
               <span className="block text-sm text-text-secondary">{row.label}</span>
               <span className="block break-words text-md text-text">{row.value}</span>
               {row.detail !== undefined && (
                 <span className="block break-words text-sm text-text-tertiary">{row.detail}</span>
               )}
+              {row.key === "notices" && <NoticeTest />}
               {changed.has(row.key) && (
                 <span className="block text-sm text-text-tertiary">Changed since the last check</span>
               )}
-            </span>
+            </div>
           </li>
         ))}
       </ul>

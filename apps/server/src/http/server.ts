@@ -35,6 +35,7 @@ import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
 import { SessionFile } from "./sessions.ts";
 import { listPacks } from "../packs/list.ts";
 import { pushNotice, pushSettings } from "../notify/push.ts";
+import { sendTestNotice } from "../notify/test-notice.ts";
 import { jobDetail } from "./job-routes.ts";
 import { activitySince } from "../attention/activity.ts";
 import { briefBody, todayBody } from "./today-routes.ts";
@@ -202,9 +203,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
   }
   // T14-24: read push settings once, when the server starts. A bad setting keeps push off.
+  let pushConfig: { url: string } | null = null;
   let pushSend: ((what: PushNotice) => unknown) | null = opts.push?.send ?? null;
   try {
     const settings = pushSettings(process.env);
+    pushConfig = settings;
     if (!pushSend && settings) pushSend = (what) => pushNotice(settings, what);
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
@@ -244,6 +247,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let linkStopping = false;
   let scheduleStopping = false;
   let linkDispatch: Dispatch | null = null;
+  let lastTestNoticeAt: number | null = null;
+
+  const nowMillis = (): number => {
+    const value = Date.parse(now());
+    return Number.isFinite(value) ? value : Date.now();
+  };
 
   const expireNow = (): string[] => {
     const expired = expireDue(store.db, jobs, now());
@@ -505,6 +514,22 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (!sessionOf(req)) return send(res, 401, { error: "sign in first" });
     if (method !== "GET" && !sameOrigin(req)) return send(res, 403, { error: "not from this app" });
+
+    if (path === "/api/notify/test" && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
+      if (pushConfig === null) {
+        return send(res, 200, { sent: 0, failed: 0, reason: "Phone notices are off." });
+      }
+      const at = nowMillis();
+      if (lastTestNoticeAt !== null && at - lastTestNoticeAt < 30_000) {
+        return send(res, 429, { error: "Send one test notice every 30 seconds at most." });
+      }
+      lastTestNoticeAt = at;
+      const result = await sendTestNotice([pushConfig]);
+      return send(res, 200, result);
+    }
 
     if (path === "/api/about" && method === "GET") {
       return send(res, 200, { release, schema: store.schemaVersion() });
