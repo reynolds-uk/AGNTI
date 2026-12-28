@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { states } from "../src/gallery/factory-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { getFactory, getFactoryTasks, sendFactoryTask } from "../src/factory-api.ts";
@@ -27,19 +28,28 @@ type GalleryState = (typeof states)[number];
 type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
+const NOW = new Date("2026-12-26T08:00:00.000Z");
+
 const EXPECTED: Record<string, string> = {
   Loading: "loading",
   "Not set up": "off",
+  "No tasks yet": "empty",
+  "One task": "one",
   "Fresh news with passed tasks": "many",
   "Stale news": "many",
   "A run with failures": "many",
   Working: "many",
+  "Many tasks": "many",
   "Changes waiting": "many",
   Idle: "many",
   "Needs you": "many",
   "Run dry": "many",
   "Two failures with reasons": "many",
+  "Stopped loop": "many",
   "Inbox not set up": "many",
+  "Inbox unavailable": "many",
+  "Long titles": "many",
+  "Large counts": "many",
   "New task: preview": "new-task",
   "New task: refused": "new-task",
   "Problem with the file": "problem",
@@ -140,7 +150,7 @@ async function surfaceFor(state: GalleryState): Promise<FactorySurfaceState> {
     loading: loaded.loading,
     error: loaded.error,
     reply: loaded.reply,
-    now: new Date(),
+    now: NOW,
   });
 }
 
@@ -164,9 +174,9 @@ test("the factory gallery lists the named states with plain notes and reply keys
     if (state.newTask) {
       assert.deepEqual(keys, ["POST /api/factory/tasks"], state.state);
     } else {
-      assert.ok(keys.includes("GET /api/factory"), state.state);
-      assert.ok(
-        keys.every((key) => key === "GET /api/factory" || key === "GET /api/factory/tasks"),
+      assert.deepEqual(
+        [...keys].sort(),
+        ["GET /api/factory", "GET /api/factory/tasks"],
         state.state,
       );
     }
@@ -231,7 +241,7 @@ test("stale news reads a warning that the status may be out of date", async () =
   const loaded = await read(state);
   const status = statusOf(loaded, state.state);
   assert.equal(status.loop, "paused");
-  const age = Date.now() - Date.parse(status.updatedAt);
+  const age = NOW.getTime() - Date.parse(status.updatedAt);
   assert.ok(age > 60 * 60_000, "expected the update to be over an hour old");
 
   const surface = await surfaceFor(state);
@@ -378,7 +388,7 @@ test("the New task preview state has a valid form whose preview shows the new ti
   const checked = checkFactoryTask(state.newTask.form);
   assert.equal(checked.ok, true);
   if (!checked.ok) throw new Error("expected the preview form to be accepted");
-  const preview = previewTaskFile(state.newTask.form, new Date());
+  const preview = previewTaskFile(state.newTask.form, NOW);
   assert.match(preview, /^# TA-\d{8}-001: Check the scaffold hire dates\n/);
   assert.match(preview, /`apps\/web\/src\/factory-task\.tsx` \(new\)/);
   const reply = state.replies["POST /api/factory/tasks"];
@@ -471,6 +481,87 @@ test("the offline reply fails the reader and reaches the offline state", async (
   assert.equal(surface.body, FACTORY_OFFLINE_BODY);
   assert.equal(surface.why, FACTORY_OFFLINE_WHY);
   assert.equal(surface.why, "You're offline");
+});
+
+// Signed out and nothing found cannot happen on the Factory sheet: signing out leaves for the Sign in screen, and the sheet has no search or not-found state.
+test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", async () => {
+  const names = states.map((state) => state.state);
+  assert.equal(new Set(names).size, names.length);
+
+  const leads = states.filter((state) => state.lead === true);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]?.state, "Working");
+
+  const kinds = new Set(Object.values(EXPECTED));
+  for (const kind of ["loading", "empty", "one", "many", "error", "offline"]) {
+    assert.ok(kinds.has(kind), kind);
+  }
+  for (const special of [
+    "Not set up",
+    "No tasks yet",
+    "One task",
+    "Many tasks",
+    "Stale news",
+    "Changes waiting",
+    "Needs you",
+    "Run dry",
+    "Two failures with reasons",
+    "Stopped loop",
+    "Inbox not set up",
+    "Inbox unavailable",
+    "Long titles",
+    "Large counts",
+    "Problem with the file",
+    "New task: preview",
+    "New task: refused",
+  ]) {
+    assert.ok(names.includes(special), special);
+  }
+
+  const many = await read(stateNamed("Many tasks"));
+  const manyStatus = statusOf(many, "Many tasks");
+  assert.ok(manyStatus.tasks.length >= 8, "many tasks must be enough to scroll on a phone");
+  assert.ok(
+    (manyStatus.running?.length ?? 0) +
+      (manyStatus.queue?.tasks.length ?? 0) +
+      (manyStatus.recent?.length ?? 0) +
+      (manyStatus.held?.length ?? 0) >= 8,
+    "many visible rows must be enough to scroll on a phone",
+  );
+
+  const empty = await surfaceFor(stateNamed("No tasks yet"));
+  assert.equal(empty.kind, "empty");
+  const one = await read(stateNamed("One task"));
+  assert.equal(statusOf(one, "One task").tasks.length, 1);
+
+  const long = await read(stateNamed("Long titles"));
+  assert.ok(statusOf(long, "Long titles").tasks.some((task) => task.title.length > 60));
+  const longInbox = await getFactoryTasks(standIn(stateNamed("Long titles").replies));
+  assert.equal(longInbox.kind, "ok");
+  if (longInbox.kind === "ok") {
+    assert.ok(longInbox.tasks.some((task) => task.title.length > 60));
+  }
+
+  const large = await read(stateNamed("Large counts"));
+  const largeStatus = statusOf(large, "Large counts");
+  assert.ok((largeStatus.passesAllTime ?? 0) >= 1_000_000);
+  assert.ok((largeStatus.heatStopsToday ?? 0) >= 1000);
+
+  const factorySource = readFileSync(new URL("../src/factory.tsx", import.meta.url), "utf8");
+  assert.match(factorySource, /<ErrorState[\s\S]*?onRetry=\{onRetry\}/);
+
+  for (const state of states) {
+    if (state.newTask) continue;
+    const surface = await surfaceFor(state);
+    assert.equal(surface.kind, EXPECTED[state.state], state.state);
+  }
+
+  const pictures = states.map((state) => JSON.stringify(
+    Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+  ));
+  assert.equal(new Set(pictures).size, states.length);
 });
 
 function checkStatusReply(label: string, status: unknown): void {
@@ -637,49 +728,65 @@ test("every reply holds only fields its reader knows and every field it needs", 
   }
 });
 
-test("every made-up date is relative to today and the words are plain British English", async () => {
+test("every made-up date is an ISO string near the 20th of December 2026 and the words are plain British English", () => {
+  const from = Date.parse("2026-12-14T00:00:00.000Z");
+  const to = Date.parse("2026-12-27T00:00:00.000Z");
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+  const checkIso = (value: unknown, label: string) => {
+    assert.equal(typeof value, "string", label);
+    assert.match(value as string, iso, label);
+    const time = Date.parse(value as string);
+    assert.equal(Number.isFinite(time), true, label);
+    assert.ok(time >= from && time <= to, label);
+  };
+
   for (const state of states) {
-    for (const reply of Object.values(state.replies)) {
+    for (const [key, reply] of Object.entries(state.replies)) {
       if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
+      const label = `${state.state}: ${key}`;
       const body = reply.body as Record<string, unknown>;
       if (Array.isArray(body.tasks)) {
         for (const value of body.tasks as Record<string, unknown>[]) {
-          if (typeof value.writtenAt === "string") {
-            assert.equal(Number.isFinite(Date.parse(value.writtenAt)), true, state.state);
-            assert.doesNotMatch(String(value.title), /!/, state.state);
-          }
+          checkIso(value.writtenAt, `${label}: inbox writtenAt`);
+          assert.doesNotMatch(String(value.name), /!/, label);
+          assert.doesNotMatch(String(value.title), /!/, label);
         }
         continue;
       }
       if (typeof body.task === "object" && body.task !== null) {
         const task = body.task as Record<string, unknown>;
-        assert.equal(Number.isFinite(Date.parse(String(task.writtenAt))), true, state.state);
-        assert.doesNotMatch(String(task.name), /!/, state.state);
-        assert.doesNotMatch(String(task.title), /!/, state.state);
+        checkIso(task.writtenAt, `${label}: sent writtenAt`);
+        assert.doesNotMatch(String(task.name), /!/, label);
+        assert.doesNotMatch(String(task.title), /!/, label);
         continue;
       }
       if (typeof body.problem === "string") {
-        assert.doesNotMatch(body.problem, /!/, state.state);
+        assert.doesNotMatch(body.problem, /!/, label);
         continue;
       }
       if (body.on !== true) continue;
       const status = body.status as FactoryStatus;
-      const time = Date.parse(status.updatedAt);
-      assert.equal(Number.isFinite(time), true, state.state);
-      const age = Date.now() - time;
-      assert.ok(age >= 0 && age < 24 * 60 * 60_000, `${state.state}: update age ${age}`);
+      checkIso(status.updatedAt, `${label}: updatedAt`);
       for (const task of status.tasks as FactoryTask[]) {
-        assert.doesNotMatch(task.title, /!/, `${state.state}: ${task.id}`);
-        assert.doesNotMatch(task.id, /!/, state.state);
+        assert.doesNotMatch(task.title, /!/, label);
+        assert.doesNotMatch(task.id, /!/, label);
+      }
+      for (const item of status.recent ?? []) {
+        checkIso(item.when, `${label}: recent when`);
+        assert.doesNotMatch(item.task, /!/, label);
+        if (item.reason !== undefined) assert.doesNotMatch(item.reason, /!/, label);
+      }
+      for (const change of status.waiting?.changes ?? []) {
+        checkIso(change.at, `${label}: waiting at`);
+        assert.doesNotMatch(change.task, /!/, label);
+        for (const path of change.paths) assert.doesNotMatch(path, /!/, label);
       }
       if (status.idleSince !== undefined) {
-        assert.equal(typeof status.idleSince, "string", state.state);
-        assert.equal(isReadableTime(status.idleSince), true, `${state.state}: idleSince`);
+        assert.equal(isReadableTime(status.idleSince), true, `${label}: idleSince`);
       }
       for (const entry of status.needsYou ?? []) {
-        assert.equal(Number.isFinite(Date.parse(entry.at)), true, state.state);
-        const age = Date.now() - Date.parse(entry.at);
-        assert.ok(age >= 0 && age < 24 * 60 * 60_000, `${state.state}: need age ${age}`);
+        checkIso(entry.at, `${label}: need at`);
+        assert.doesNotMatch(entry.task, /!/, label);
       }
     }
   }

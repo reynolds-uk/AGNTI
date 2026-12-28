@@ -65,7 +65,8 @@ interface FactoryWaiting {
   changes: FactoryWaitingChange[];
 }
 
-const LOADED_AT = new Date();
+// Made-up dates sit near the 20th of December 2026, written as ISO strings.
+const LOADED_AT = new Date("2026-12-26T08:00:00.000Z");
 const NOW_MS = LOADED_AT.getTime();
 
 function minutesAgo(minutes: number): string {
@@ -304,6 +305,183 @@ const TWO_FAILURES: FactoryStatus = {
   passesAllTime: 120,
 };
 
+const NO_TASKS_YET: FactoryStatus = {
+  updatedAt: minutesAgo(1),
+  loop: "running",
+  today: { passed: 0, failed: 0 },
+  tasks: [],
+  running: [],
+  queue: { tasks: [], rest: 0 },
+  recent: [],
+  held: [],
+  heatStopsToday: 0,
+  usage: { week: 0, month: 0 },
+  passesAllTime: 0,
+};
+
+const ONE_TASK: FactoryStatus = {
+  updatedAt: minutesAgo(2),
+  loop: "running",
+  today: { passed: 0, failed: 0 },
+  tasks: [
+    { id: "hall-tiles", title: "Order the wall tiles for the hallway", state: "running" },
+  ],
+  running: [{ lane: 1, task: "hall-tiles", seconds: 45 }],
+  queue: { tasks: [], rest: 0 },
+  recent: [],
+  held: [],
+  heatStopsToday: 0,
+  usage: { week: 4, month: 2 },
+  passesAllTime: 1,
+};
+
+const MANY_TASKS: FactoryStatus = {
+  updatedAt: minutesAgo(3),
+  loop: "running",
+  today: { passed: 8, failed: 1 },
+  tasks: [
+    { id: "tile-delivery", title: "Confirm the tile delivery for Tuesday", state: "passed" },
+    { id: "quote-kitchen", title: "Price the kitchen refit from the measurements", state: "passed" },
+    { id: "quote-bathroom", title: "Send the bathroom quote to the customer", state: "passed" },
+    { id: "joinery-invoice", title: "Send the deposit invoice for the joinery job", state: "passed" },
+    { id: "roof-scaffold", title: "Check the scaffold hire dates for the roof", state: "running" },
+    { id: "hall-tiles", title: "Order the wall tiles for the hallway", state: "running" },
+    { id: "kitchen-plan", title: "Draw up the kitchen cabinet plan", state: "running" },
+    { id: "leaking-tap", title: "Book the plumber for the leaking tap", state: "waiting" },
+    { id: "boiler-service", title: "Book the boiler service before the cold weather", state: "waiting" },
+    { id: "roof-survey", title: "Check the roof measurements against the plan", state: "failed" },
+    { id: "family-week", title: "Lay out the family week around the school break", state: "held" },
+    { id: "hall-plaster", title: "Patch the plaster in the hallway", state: "held" },
+  ],
+  running: [
+    { lane: 1, task: "roof-scaffold", seconds: 420 },
+    { lane: 2, task: "hall-tiles", seconds: 95 },
+    { lane: 3, task: "kitchen-plan", seconds: 1480 },
+  ],
+  queue: {
+    tasks: [
+      { id: "leaking-tap", title: "Book the plumber for the leaking tap" },
+      { id: "boiler-service", title: "Book the boiler service before the cold weather" },
+      { id: "paint-hallway", title: "Paint the hallway" },
+      { id: "gravel-path", title: "Order the gravel for the garden path" },
+    ],
+    rest: 6,
+  },
+  recent: [
+    {
+      task: "roof-survey",
+      passed: false,
+      when: minutesAgo(22),
+      reason: "The plan is missing two wall sizes",
+    },
+    { task: "joinery-invoice", passed: true, when: minutesAgo(18) },
+    { task: "quote-bathroom", passed: true, when: minutesAgo(14) },
+    { task: "tile-delivery", passed: true, when: minutesAgo(11) },
+    { task: "quote-kitchen", passed: true, when: minutesAgo(7) },
+  ],
+  held: [
+    { id: "family-week", title: "Lay out the family week around the school break" },
+    { id: "hall-plaster", title: "Patch the plaster in the hallway" },
+  ],
+  heatStopsToday: 2,
+  usage: { week: 38, month: 21 },
+  passesAllTime: 84,
+};
+
+const STOPPED_LOOP: FactoryStatus = {
+  updatedAt: minutesAgo(10),
+  loop: "stopped",
+  today: { passed: 3, failed: 1 },
+  tasks: [
+    { id: "quote-kitchen", title: "Price the kitchen refit from the measurements", state: "passed" },
+    { id: "roof-survey", title: "Check the roof measurements against the plan", state: "failed" },
+    { id: "family-week", title: "Lay out the family week around the school break", state: "held" },
+  ],
+  running: [],
+  queue: { tasks: [], rest: 0 },
+  recent: [
+    {
+      task: "roof-survey",
+      passed: false,
+      when: minutesAgo(12),
+      reason: "The plan is missing two wall sizes",
+    },
+    { task: "quote-kitchen", passed: true, when: minutesAgo(20) },
+  ],
+  held: [{ id: "family-week", title: "Lay out the family week around the school break" }],
+  heatStopsToday: 0,
+  usage: { week: 15, month: 7 },
+  passesAllTime: 60,
+};
+
+const LONG_TITLES: FactoryStatus = {
+  updatedAt: minutesAgo(7),
+  loop: "running",
+  today: { passed: 2, failed: 1 },
+  tasks: [
+    {
+      id: "scaffold-dates",
+      title: "Check the scaffold hire dates for the whole roof, the side return and the garden room",
+      state: "running",
+    },
+    {
+      id: "hallway-plaster",
+      title: "Patch the plaster in the hallway, sand the staircase wall and paint both coats before Friday",
+      state: "passed",
+    },
+    {
+      id: "family-week",
+      title: "Lay out the family week around the school break, the boiler service and the trip to see grandma",
+      state: "held",
+    },
+  ],
+  running: [{ lane: 1, task: "scaffold-dates", seconds: 130 }],
+  queue: {
+    tasks: [
+      {
+        id: "leaking-tap",
+        title: "Book the plumber for the leaking tap in the downstairs bathroom before the weekend",
+      },
+    ],
+    rest: 0,
+  },
+  recent: [
+    { task: "hallway-plaster", passed: true, when: minutesAgo(15) },
+    {
+      task: "scaffold-dates",
+      passed: false,
+      when: minutesAgo(9),
+      reason: "The scaffold height was missing from the plan and the side return had no measurement",
+    },
+  ],
+  held: [
+    {
+      id: "family-week",
+      title: "Lay out the family week around the school break, the boiler service and the trip to see grandma",
+    },
+  ],
+  heatStopsToday: 1,
+  usage: { week: 20, month: 11 },
+  passesAllTime: 40,
+};
+
+const LARGE_COUNTS: FactoryStatus = {
+  updatedAt: minutesAgo(4),
+  loop: "running",
+  today: { passed: 98765, failed: 4321 },
+  tasks: [
+    { id: "quote-kitchen", title: "Price the kitchen refit from the measurements", state: "passed" },
+    { id: "hall-tiles", title: "Order the wall tiles for the hallway", state: "running" },
+  ],
+  running: [{ lane: 1, task: "hall-tiles", seconds: 120 }],
+  queue: { tasks: [], rest: 1234567 },
+  recent: [{ task: "quote-kitchen", passed: true, when: minutesAgo(2) }],
+  held: [],
+  heatStopsToday: 1234,
+  usage: { week: 100, month: 100 },
+  passesAllTime: 1234567,
+};
+
 const WAITING_CHANGE_LIST: FactoryWaitingChange[] = [
   {
     task: "quote-kitchen",
@@ -453,6 +631,7 @@ export const states: GalleryState[] = [
     note: "The factory sheet while the status from the Record machine is on its way.",
     replies: {
       "GET /api/factory": { wait: true },
+      "GET /api/factory/tasks": { wait: true },
     },
   },
   {
@@ -461,6 +640,25 @@ export const states: GalleryState[] = [
     note: "The factory is off because no status file has been set up yet.",
     replies: {
       "GET /api/factory": { status: 200, body: { on: false } },
+      "GET /api/factory/tasks": inboxReply([]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "No tasks yet",
+    note: "No tasks have been written yet, with Reload ready to read the file again.",
+    replies: {
+      "GET /api/factory": factoryReply(NO_TASKS_YET),
+      "GET /api/factory/tasks": inboxReply([]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "One task",
+    note: "One task is running in one lane and nothing else is listed.",
+    replies: {
+      "GET /api/factory": factoryReply(ONE_TASK),
+      "GET /api/factory/tasks": inboxReply([]),
     },
   },
   {
@@ -469,6 +667,7 @@ export const states: GalleryState[] = [
     note: "Today's work is fresh and the passing tasks are listed in their groups.",
     replies: {
       "GET /api/factory": factoryReply(FRESH_WORK),
+      "GET /api/factory/tasks": inboxReply([]),
     },
   },
   {
@@ -477,20 +676,22 @@ export const states: GalleryState[] = [
     note: "The status file is three hours old, so the sheet warns that it may be out of date.",
     replies: {
       "GET /api/factory": factoryReply(STALE_WEEK),
+      "GET /api/factory/tasks": inboxReply([]),
     },
   },
   {
     surface: "Factory",
     state: "A run with failures",
-    lead: true,
     note: "A fresh run with two failed tasks and the rest of the work around them.",
     replies: {
       "GET /api/factory": factoryReply(FAILED_RUN),
+      "GET /api/factory/tasks": inboxReply([]),
     },
   },
   {
     surface: "Factory",
     state: "Working",
+    lead: true,
     note: "Two lanes running, nine waiting, recent results and a sent task in the inbox.",
     replies: {
       "GET /api/factory": factoryReply(WORKING),
@@ -502,6 +703,15 @@ export const states: GalleryState[] = [
           held: false,
         },
       ]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Many tasks",
+    note: "Three lanes running, ten waiting, five recent results and two held, enough to scroll on a phone.",
+    replies: {
+      "GET /api/factory": factoryReply(MANY_TASKS),
+      "GET /api/factory/tasks": inboxReply([]),
     },
   },
   {
@@ -551,6 +761,15 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Factory",
+    state: "Stopped loop",
+    note: "The loop is stopped, with a passed task, a failed task and a held task still listed.",
+    replies: {
+      "GET /api/factory": factoryReply(STOPPED_LOOP),
+      "GET /api/factory/tasks": inboxReply([]),
+    },
+  },
+  {
+    surface: "Factory",
     state: "Inbox not set up",
     note: "The status loads and the factory inbox is not set up yet, so that part says so.",
     replies: {
@@ -559,6 +778,43 @@ export const states: GalleryState[] = [
         status: 409,
         body: { error: "The factory inbox is not set up." },
       },
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Inbox unavailable",
+    note: "The status loads and the factory inbox cannot be read, so that part says Not available yet.",
+    replies: {
+      "GET /api/factory": factoryReply(WORKING),
+      "GET /api/factory/tasks": {
+        status: 404,
+        body: { error: "The factory inbox could not be read." },
+      },
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Long titles",
+    note: "Long task titles and a long inbox task wrap across lines on a phone.",
+    replies: {
+      "GET /api/factory": factoryReply(LONG_TITLES),
+      "GET /api/factory/tasks": inboxReply([
+        {
+          name: "TA-20261225-004-check-the-scaffold-hire-dates-for-the-whole-roof-and-side-return.md",
+          title: "Check the scaffold hire dates for the whole roof and both sides of the hallway extension",
+          writtenAt: minutesAgo(3),
+          held: false,
+        },
+      ]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Large counts",
+    note: "A very large number of passed tasks, waiting tasks and heat stops in the status.",
+    replies: {
+      "GET /api/factory": factoryReply(LARGE_COUNTS),
+      "GET /api/factory/tasks": inboxReply([]),
     },
   },
   {
@@ -601,14 +857,16 @@ export const states: GalleryState[] = [
         status: 200,
         body: { on: true, problem: "The factory status file is not valid JSON." },
       },
+      "GET /api/factory/tasks": inboxReply([]),
     },
   },
   {
     surface: "Factory",
     state: "Error",
-    note: "The factory status did not load and the Record machine gives its plain reason.",
+    note: "The factory status did not load and the Record machine gives its plain reason, with Try again ready.",
     replies: {
       "GET /api/factory": errorReply("The factory status could not be read."),
+      "GET /api/factory/tasks": inboxReply([]),
     },
   },
   {
@@ -617,6 +875,7 @@ export const states: GalleryState[] = [
     note: "The factory sheet with no connection to the Record machine.",
     replies: {
       "GET /api/factory": { fail: true },
+      "GET /api/factory/tasks": { fail: true },
     },
   },
 ];
