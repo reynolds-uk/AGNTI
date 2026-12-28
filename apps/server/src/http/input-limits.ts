@@ -1,5 +1,14 @@
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
 
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+/** Counts the characters a person sees, so a skin-tone emoji, flag or accent counts once. */
+function characterCount(text: string): number {
+  let count = 0;
+  for (const _ of graphemes.segment(text)) count += 1;
+  return count;
+}
+
 /** True when the value is text with at least one character other than spaces. */
 export function hasWords(v: unknown): v is string {
   return typeof v === "string" && v.trim().length > 0;
@@ -9,7 +18,7 @@ export function projectName(v: unknown): Checked<string> {
   const error = 'Name must be 1 to 80 characters';
   if (typeof v !== 'string') return { ok: false, error };
   const trimmed = v.trim();
-  const length = [...trimmed].length;
+  const length = characterCount(trimmed);
   if (length < 1 || length > 80) return { ok: false, error };
   return { ok: true, value: trimmed };
 }
@@ -18,7 +27,7 @@ export function recordText(v: unknown): Checked<string> {
   const error = 'Text must be 1 to 20,000 characters';
   if (typeof v !== 'string') return { ok: false, error };
   const trimmed = v.trim();
-  const length = [...trimmed].length;
+  const length = characterCount(trimmed);
   if (length < 1 || length > 20000) return { ok: false, error };
   return { ok: true, value: trimmed };
 }
@@ -27,7 +36,7 @@ export function searchQuery(v: string | null): Checked<string> {
   const error = 'Search must be 200 characters or fewer';
   if (v === null) return { ok: true, value: '' };
   if (typeof v !== 'string') return { ok: false, error };
-  if ([...v].length > 200) return { ok: false, error };
+  if (characterCount(v) > 200) return { ok: false, error };
   return { ok: true, value: v };
 }
 
