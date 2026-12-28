@@ -11,7 +11,7 @@ import { cost } from "./prices.ts";
 import type { PriceTable } from "./prices.ts";
 import { forward, usageOf } from "./adapters/chat-compatible.ts";
 import type { Upstream } from "./adapters/chat-compatible.ts";
-import { dropOffer, dropToolCalls, usesTools } from "./tools.ts";
+import { dropOffer, dropToolCalls, logWord, usesTools } from "./tools.ts";
 
 export interface GatewayOptions {
   prices: PriceTable;
@@ -135,7 +135,7 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Refusal(400, "send a JSON object");
       const allowed = new Set(["model", "messages", "max_tokens", "max_completion_tokens", "stream", "stream_options", "temperature", "top_p", "stop", "tools", "tool_choice", "seed"]);
       for (const field of Object.keys(body)) {
-        if (!allowed.has(field)) throw new Refusal(400, `field not allowed: ${field}`);
+        if (!allowed.has(field)) throw new Refusal(400, `field not allowed: ${logWord(field)}`);
       }
       // Engines send stream_options with their requests. Only {include_usage: true or false} is accepted, and the
       // caller's value is always thrown away: with stream on the gateway sends its own {include_usage: true}
@@ -144,8 +144,10 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
         throw new Refusal(400, "stream_options: only {\"include_usage\": true or false}");
       }
 
+      if ("stream" in body && typeof body.stream !== "boolean") throw new Refusal(400, "stream: true or false");
+
       model = typeof body.model === "string" ? body.model : "";
-      if (!key.models.includes(model)) throw new Refusal(403, "model not allowed for this key");
+      if (!key.models.includes(model)) { model = logWord(model); throw new Refusal(403, "model not allowed for this key"); }
       const price = o.prices[model];
       if (!price) throw new Refusal(403, "no price for this model");
       const maxOut = body.max_tokens ?? body.max_completion_tokens;
@@ -189,9 +191,10 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       // The model was offered no tools, so it should ask for none. If it does, the engine never sees the call.
       const noCalls = !key.tools && up.ok;
       const calls = new Set<string>();
-      const withoutCalls = (reply: unknown, asSent: string): string => {
+      // Always written out again from what was read, never passed as sent: a field given twice would hide a call.
+      const withoutCalls = (reply: unknown): string => {
         const before = calls.size;
-        if (!dropToolCalls(reply, calls)) return asSent;
+        dropToolCalls(reply, calls);
         key!.toolCallsDropped += calls.size - before;
         if (calls.size) removed.toolCallsDropped = calls.size;
         return JSON.stringify(reply);
@@ -202,11 +205,13 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
         let reply: unknown;
         try { reply = JSON.parse(text); } catch { reply = undefined; }
         const u = up.ok ? usageOf(reply) : undefined;
-        if (noCalls) text = withoutCalls(reply, text);
+        const unread = noCalls && reply === undefined; // a reply that cannot be read is not passed on
+        if (noCalls && !unread) text = withoutCalls(reply);
         if (u) finish(cost(price, u.inTokens, u.outTokens), "ok", u.inTokens, u.outTokens);
         else finish(held, up.ok ? "no usage: charged in full" : `upstream ${up.status}: charged in full`);
-        res.writeHead(up.ok ? 200 : 502, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-        res.end(up.ok ? text : JSON.stringify({ error: { message: "the model failed", type: "agnti_upstream" } }));
+        const good = up.ok && !unread;
+        res.writeHead(good ? 200 : 502, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(good ? text : JSON.stringify({ error: { message: "the model failed", type: "agnti_upstream" } }));
         return;
       }
 
@@ -235,7 +240,7 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
           let event: unknown;
           try { event = JSON.parse(data); } catch { continue; /* not ours to judge */ }
           usage = usageOf(event) ?? usage;
-          if (noCalls) clean += `data: ${withoutCalls(event, data)}\n`;
+          if (noCalls) clean += `data: ${withoutCalls(event)}\n`;
         }
         if (noCalls && clean) res.write(clean);
       }

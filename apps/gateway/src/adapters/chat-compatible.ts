@@ -10,10 +10,13 @@ export interface Upstream {
   timeoutMs?: number;
 }
 
+/** A local model can take minutes over one prompt (181 s and 263 s were measured). The job's own time limit still ends it. */
+export const UPSTREAM_TIMEOUT_MS = 600_000;
+
 export function forward(up: Upstream, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (up.apiKey) headers.Authorization = `Bearer ${up.apiKey}`;
-  const timeout = AbortSignal.timeout(up.timeoutMs ?? 120_000);
+  const timeout = AbortSignal.timeout(up.timeoutMs ?? UPSTREAM_TIMEOUT_MS);
   return fetch(new URL("/v1/chat/completions", up.baseUrl), {
     method: "POST",
     headers,

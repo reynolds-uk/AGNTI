@@ -14,10 +14,16 @@ const MAX_NAME_LENGTH = 64;
 const holds = (v: unknown) => v !== undefined && v !== null && !(Array.isArray(v) && v.length === 0);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const MESSAGE_FIELDS = new Set(["tool_calls", "tool_call_id", "function_call", "tools", "functions"]);
+
 /** Safe for a log: plain letters, digits and _ . : / - only, at most 64 characters, and never a gateway key. */
 function logName(tool: unknown): string {
   const t = isObject(tool) ? tool : {};
-  const name = isObject(t.function) ? t.function.name : t.name;
+  return logWord(isObject(t.function) ? t.function.name : t.name);
+}
+
+/** Any word a caller chose, made safe for a log or a refusal in the same way. */
+export function logWord(name: unknown): string {
   if (typeof name !== "string" || name === "") return "(no name)";
   if (name.includes("agk_")) return "(hidden)";
   return name.slice(0, MAX_NAME_LENGTH).replace(/[^A-Za-z0-9_.:/-]/g, "?");
@@ -45,8 +51,9 @@ export function dropOffer(body: Record<string, unknown>): DroppedOffer | undefin
 export function usesTools(message: unknown): boolean {
   if (!isObject(message)) return false;
   const role = typeof message.role === "string" ? message.role.trim().toLowerCase() : "";
+  // Some model servers match field names whatever their case, so Tool_Calls counts too.
   return role === "tool" || role === "function"
-    || ["tool_calls", "tool_call_id", "function_call", "tools", "functions"].some((f) => holds(message[f]));
+    || Object.keys(message).some((k) => MESSAGE_FIELDS.has(k.toLowerCase()) && holds(message[k]));
 }
 
 /** Removes tool calls from a reply, or from one streamed event, in place. True when anything changed.
