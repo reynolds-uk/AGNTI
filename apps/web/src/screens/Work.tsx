@@ -48,6 +48,8 @@ import { getSpend } from "../spend-api.ts";
 import { parseSpend, spendLineParts, spendSummary } from "../spend-model.ts";
 import type { SpendMonth } from "../spend-model.ts";
 import { SpendSheet } from "../spend-sheet.tsx";
+import { useWorkshopSetUp } from "../workshop-hook.ts";
+import { queuedWorkshopLine } from "../workshop-model.ts";
 
 const EMPTY_ICONS: Record<Filter, LucideIcon> = {
   running: Briefcase,
@@ -280,6 +282,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   const loading = live.loading;
   const shownLoading = useShownLoading(loading);
   const canAct = online && !offlineNow;
+  const workshopSetUp = useWorkshopSetUp(canAct);
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
   const spendNow = stale !== null ? (cachedWork?.spend ?? null) : (live.data?.spend ?? null);
   const spend = spendSummary(spendNow, spentToday(jobs ?? [], now));
@@ -514,7 +517,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
                         )}
                         {surface.filter === "finished"
                           ? <FinishedJobCard row={j} now={now} current={target} onOpen={() => setSelectedId(j.id)} />
-                          : <JobCard job={toJob(j)} current={target} onOpen={() => setSelectedId(j.id)} />}
+                          : <JobCard job={toJob(j)} current={target} waitingLine={queuedWorkshopLine(j.status, workshopSetUp)} onOpen={() => setSelectedId(j.id)} />}
                       </li>
                     );
                   })}

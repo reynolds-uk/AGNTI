@@ -3,6 +3,7 @@ import { durationWords } from "./duration-words.ts";
 import { STEPS_EMPTY_ACTION, STEPS_EMPTY_BODY, STEPS_EMPTY_TITLE, stepLines } from "./job-steps-model.ts";
 import type { Step, StepLine } from "./job-steps-model.ts";
 import type { ResultSource } from "./result-model.ts";
+import { queuedWorkshopLine } from "./workshop-model.ts";
 
 export interface JobApproval {
   id: string;
@@ -317,7 +318,7 @@ function verdictTone(status: string): VerdictTone {
   }
 }
 
-function verdictSentence(j: JobDetailInput, status: string): string {
+function verdictSentence(j: JobDetailInput, status: string, workshopSetUp: boolean | null): string {
   const verdict = cleanSentence(j.verdict);
   switch (status) {
     case "passed":
@@ -337,7 +338,7 @@ function verdictSentence(j: JobDetailInput, status: string): string {
       return lastStep !== "" ? lastStep : "Work is under way.";
     }
     case "queued":
-      return "It starts when a workshop is free.";
+      return queuedWorkshopLine(status, workshopSetUp) ?? "It starts when a workshop is free.";
     case "stopping":
       return "It is finishing the step it is on.";
     default:
@@ -371,15 +372,18 @@ function verdictFacts(j: JobDetailInput, status: string, now: Date): string[] {
   return facts;
 }
 
-/** The one verdict card for a job's detail: what happened, why, and the facts that matter. */
-export function verdictCard(j: JobDetailInput, now: Date): VerdictCard {
+/**
+ * The one verdict card for a job's detail: what happened, why, and the facts that matter.
+ * `workshopSetUp` is what System's status says; null means it is not known.
+ */
+export function verdictCard(j: JobDetailInput, now: Date, workshopSetUp: boolean | null = null): VerdictCard {
   if (typeof j !== "object" || j === null || Array.isArray(j)) {
     throw new TypeError("job must be an object");
   }
   const status = typeof j.status === "string" && Object.hasOwn(STATES, j.status) ? j.status : "";
   return {
     heading: verdictHeading(status),
-    sentence: verdictSentence(j, status),
+    sentence: verdictSentence(j, status, workshopSetUp),
     facts: verdictFacts(j, status, now),
     tone: verdictTone(status),
   };

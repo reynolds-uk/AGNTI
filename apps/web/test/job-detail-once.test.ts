@@ -129,7 +129,7 @@ test("the screen reader hears the card, then Progress, then Spend with the model
   const progressAt = sheet.indexOf("<section aria-label=\"Progress\">");
   const spendAt = sheet.indexOf("<section aria-label=\"Spend\">");
   assert.ok(cardAt > 0 && progressAt > cardAt && spendAt > progressAt, "card, Progress, Spend stay in order");
-  assert.match(sheet, /const verdict: VerdictCard = \{ \.\.\.verdictCard\(detailJob, now\), facts: \[\] \};/, "the card has no facts line");
+  assert.match(sheet, /const verdict: VerdictCard = \{ \.\.\.verdictCard\(detailJob, now, workshopSetUp\), facts: \[\] \};/, "the card has no facts line");
   assert.doesNotMatch(sheet, /!ended && \((detail\.nowLine|<section aria-label="Spend">)/, "Progress and Spend must not be hidden for ended jobs");
   assert.match(sheet, /<BudgetBar\s+spent=\{detailJob\.spentPence\}\s+budget=\{detailJob\.budgetPence\}\s+model=\{workerWords\(detailJob\)\}/);
   assert.match(sheet, /\[&>section>p:last-of-type\]:hidden/, "ResultView's own spend line is hidden");

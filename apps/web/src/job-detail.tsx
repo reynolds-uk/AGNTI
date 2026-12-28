@@ -36,6 +36,7 @@ import { ApprovalCard, BudgetBar, approvalFor } from "./work.tsx";
 import { approvalCard } from "./approval-model.ts";
 import { useLive, useLiveUpdated } from "./live.ts";
 import { useShownLoading } from "./use-shown-loading.ts";
+import { useWorkshopSetUp } from "./workshop-hook.ts";
 
 type LiveJobDetail = ApiJobDetail & {
   job: ApiJobDetail["job"] & {
@@ -157,6 +158,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
   const [sent, setSent] = useState(false);
   const redirectId = useId();
   const online = useOnline();
+  const workshopSetUp = useWorkshopSetUp(open && online && job?.status === "queued");
   const jobId = job ? (job as JobDetailInput & { id?: string }).id ?? null : null;
 
   const live = useLive<LiveJobDetail>({
@@ -251,7 +253,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
   });
   const detail = surface.detail;
   const sheetTitle = jobDetailSheetTitle(surface);
-  const verdict: VerdictCard = { ...verdictCard(detailJob, now), facts: [] };
+  const verdict: VerdictCard = { ...verdictCard(detailJob, now, workshopSetUp), facts: [] };
   const ended = detailJob.status === "passed" || detailJob.status === "failed" || detailJob.status === "stopped";
   const resultJob: ResultViewJob & { projectId?: number | null; projectName?: string | null } = {
     title: detailJob.title,

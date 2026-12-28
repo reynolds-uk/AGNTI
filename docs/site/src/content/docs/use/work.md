@@ -66,6 +66,12 @@ in plain money, such as `stops at £2.00`. Choosing one fills in the form and
 puts the cursor in the blank in **What to do**. Everything stays editable.
 **Start from nothing** is the quiet last row and opens an empty form.
 
+When no workshop is set up, the sheet says so before anything else: **Nothing is
+switched on to run jobs yet. You can write a job down here, and it will wait
+until a workshop, the part of AGNTI that runs jobs, is connected.** The app reads
+this from the same status the System screen shows. If that status cannot be read,
+the line is left out.
+
 The form takes the job's **Title**, **What to do**, its **Kind of work**
 (**Research** or **Build**) and **Most it may spend (£)**, with the hint
 **Anything above £0 asks for your yes first.** While the amount is valid, a
@@ -158,7 +164,8 @@ sentence saying what is happening or why. A running job's
 sentence uses its last step when it has one, or `Work is under way.`; a waiting
 job says what it asks to spend, such as `It asks for an answer to spend £35.00.`
 or `It asks for an answer before it goes on.`; a queued job says `It starts when
-a workshop is free.`; a stopping job says `It is finishing the step it is on.`;
+a workshop is free.`, or `It is waiting because nothing is switched on to run
+jobs yet.` when no workshop is set up, which its card on Work says too; a stopping job says `It is finishing the step it is on.`;
 a passed job says `Every check passed.`; and a failed or stopped job uses its
 verdict words.
 
@@ -297,6 +304,8 @@ schedule?** that says **It will not run again. It stays in the record.** with
 - `apps/web/src/new-job.tsx`
 - `apps/web/src/new-job-model.ts`
 - `apps/web/src/work.tsx`
+- `apps/web/src/workshop-model.ts`
+- `apps/web/src/workshop-hook.ts`
 - `apps/web/src/result-model.ts`
 - `apps/web/src/approval-model.ts`
 - `apps/web/src/schedules.tsx`

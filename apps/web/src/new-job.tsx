@@ -24,6 +24,8 @@ import {
   poundsError,
 } from "./new-job-model.ts";
 import type { NewJobBody, NewJobErrors, NewJobForm, NewJobStart } from "./new-job-model.ts";
+import { useWorkshopSetUp } from "./workshop-hook.ts";
+import { newJobWorkshopLine } from "./workshop-model.ts";
 
 type FocusTarget = { field: "title" } | { field: "ask"; start: number; end: number };
 
@@ -52,6 +54,7 @@ export function NewJobSheet({ open, onClose, onStart, initial }: {
   const state = newJobSurface({ online, starting: waiting, failure, form: { title, ask, lane, pounds } });
   const starting = state.kind === "loading";
   const capLine = newJobCapLine(pounds);
+  const workshopLine = newJobWorkshopLine(useWorkshopSetUp(open && online));
 
   const clear = () => {
     setStage("choose");
@@ -192,6 +195,9 @@ export function NewJobSheet({ open, onClose, onStart, initial }: {
             title={<span className="line-clamp-2 whitespace-normal break-words">{state.title}</span>}
             line={state.body} />
         </ListGroup>
+      )}
+      {state.kind !== "offline" && workshopLine !== null && (
+        <p role="status" className="mb-4 break-words text-md text-text">{workshopLine}</p>
       )}
       {state.kind !== "offline" && stage === "choose" && (
         <div className="flex flex-col gap-4">

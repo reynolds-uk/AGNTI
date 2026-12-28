@@ -61,8 +61,10 @@ export function BudgetBar({ spent, budget, model }: { spent: number; budget: num
   );
 }
 
-export function JobCard({ job, onOpen, onStop, onRedirect, current, compact }: {
-  job: Job; onOpen?: () => void; onStop?: () => void; onRedirect?: () => void; current?: boolean; compact?: boolean;
+export function JobCard({ job, waitingLine, onOpen, onStop, onRedirect, current, compact }: {
+  job: Job;
+  /** Why a queued job is not starting, when there is more to say than Queued. */
+  waitingLine?: string | null; onOpen?: () => void; onStop?: () => void; onRedirect?: () => void; current?: boolean; compact?: boolean;
 }) {
   const live = job.status === "running" || job.status === "stopping";
   const now = useTick(live);
@@ -93,6 +95,9 @@ export function JobCard({ job, onOpen, onStop, onRedirect, current, compact }: {
           <p className="mt-2 line-clamp-2 break-words text-md font-medium text-text">{job.title}</p>
         )}
         {!done && !compact && <div className="mt-3"><BudgetBar spent={job.spent} budget={job.budget} model={job.model} /></div>}
+        {job.status === "queued" && waitingLine && !compact && (
+          <p className="mt-2 break-words text-md text-text-secondary">{waitingLine}</p>
+        )}
         {job.status === "running" && job.lastStep && !compact && (
           <p className="text-md mt-2 truncate text-text-secondary">{job.lastStep}</p>
         )}
