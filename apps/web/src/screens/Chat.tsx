@@ -37,8 +37,6 @@ import {
 export const KIND_LABEL: Record<Kind, string> = { note: "Note", decision: "Decision", fact: "Fact", commitment: "Promise" };
 const KINDS = (Object.keys(KIND_LABEL) as Kind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
 const isAsked = (s: Said) => (s as Said & { asked?: boolean }).asked === true;
-const SUGGEST_LINK = "inline-flex min-h-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm";
-
 function toAnswerSource(s: ChatSource): AnswerSource {
   const origin = s.origin === "checked" || s.origin === "inferred" ? s.origin : "said";
   const at = (s as ChatSource & { at?: string | null }).at;
@@ -428,7 +426,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
 
   const conversation = (
     <>
-      <div className="mb-3 flex items-center justify-end gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
         {canShowSources && sourcesClosed && (
           <Button look="quiet" onClick={reopenSources}>{CHAT_SOURCES_OPEN_LABEL}</Button>
         )}
@@ -453,7 +451,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
             <>
               <div className="flex items-start gap-2 rounded-card border border-border bg-surface px-4 py-3 text-md text-text-secondary">
                 <CloudOff aria-hidden className="mt-1 size-4 shrink-0" strokeWidth={1.75} />
-                <p><span className="font-medium text-text">{surface.title}.</span> {surface.body}</p>
+                <p className="min-w-0 break-words"><span className="font-medium text-text">{surface.title}.</span> {surface.body}</p>
               </div>
               {turnList(surface.said)}
             </>
@@ -472,9 +470,9 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
             </ListGroup>
           )}
           {suggestionSurface.kind === "empty" && (
-            <p className="text-md text-text-secondary">
+            <p className="text-md break-words text-text-secondary">
               {suggestionSurface.before}
-              <a href={CHAT_SUGGESTIONS_PROJECTS_HREF} className={SUGGEST_LINK}>
+              <a href={CHAT_SUGGESTIONS_PROJECTS_HREF} className="inline-flex min-h-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
                 {CHAT_SUGGESTIONS_PROJECTS_LABEL}
               </a>
               {suggestionSurface.after}
@@ -482,7 +480,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
           )}
           {(suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
             <>
-              <p className="text-sm font-medium text-text-secondary">{suggestionSurface.line}</p>
+              <p className="text-sm font-medium break-words text-text-secondary">{suggestionSurface.line}</p>
               <ListGroup label={suggestionSurface.line}>
                 {suggestionSurface.suggestions.map((suggestion, index) => (
                   <ListRow key={`${index}:${suggestion.about}`}
@@ -497,24 +495,24 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
       )}
       {(surface.kind === "one" || surface.kind === "many") && turnList(surface.said)}
       {(surface.kind === "empty" || surface.kind === "one" || surface.kind === "many") && surface.line && (
-        <p className="mt-3 text-md text-text-secondary">{surface.line}</p>
+        <p className="mt-3 text-md break-words text-text-secondary">{surface.line}</p>
       )}
       <div ref={end} className="h-6 shrink-0" />
 
       {/* B4: the composer. Sits above the tab bar on a phone, on the keyboard while typing, at the column's foot on desk. */}
       <form onSubmit={submit} className="composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface p-3 transition-colors duration-fast focus-within:border-accent">
-        {surface.kind === "offline" && <p className="mb-2 text-md text-text-secondary">{surface.body}</p>}
+        {surface.kind === "offline" && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
         <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder="Ask, or pick a kind to keep something"
           value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
           className="block max-h-40 min-h-tap w-full resize-none bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:-outline-offset-2" />
-        <div className="mt-2 flex items-center justify-between gap-2">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div className="kind-segments min-w-0">
             <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={KINDS} />
           </div>
           <div ref={kindMenu} className="kind-compact relative">
             <button ref={kindTrigger} type="button" aria-haspopup="menu" aria-expanded={kindMenuOpen}
               onClick={() => setKindMenuOpen((open) => !open)} onMouseDown={(e) => e.preventDefault()}
-              className="btn inline-flex h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm">
+              className="btn inline-flex min-h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm">
               {kindName}
               <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
             </button>
@@ -589,7 +587,7 @@ function SendButton({ label, why, offline }: { label: "Ask" | "Keep"; why: strin
       <button type="submit" aria-label={label} title={label} aria-describedby={off ? id : undefined}
         aria-disabled={off ? true : undefined}
         onClick={off ? (e) => e.preventDefault() : undefined} onMouseDown={(e) => e.preventDefault()}
-        className={cx("btn relative flex size-tap shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out focus-visible:-outline-offset-2 lg:size-9",
+        className={cx("btn relative flex size-11 shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out focus-visible:-outline-offset-2 lg:size-9",
           off ? "cursor-not-allowed bg-surface-selected text-text-disabled"
             : "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed")}>
         {offline ? <CloudOff aria-hidden className="size-5" strokeWidth={2} /> : <ArrowUp aria-hidden className="size-5" strokeWidth={2} />}

@@ -49,7 +49,7 @@ function SourceDetail({ source }: { source: AnswerSource }) {
   const kind = KIND_WORD[source.kind] ?? "Source";
   const date = shortDay(new Date(source.at));
   return (
-    <span className="flex flex-col gap-1">
+    <span className="flex min-w-0 flex-col gap-1 break-words">
       <span className="text-sm font-medium text-text">{source.source.title}</span>
       <span className="text-sm text-text-secondary">{kind} · {date}</span>
       {source.source.locator && <span className="text-sm text-text-secondary">{source.source.locator}</span>}
@@ -91,7 +91,7 @@ function InlineText({ text, sources }: { text: string; sources: AnswerSource[] }
               aria-label={`Source ${part.cite}: ${kind}, ${source.source.title}, ${date}`}
               onClickCapture={(e) => { e.preventDefault(); e.stopPropagation(); openItem(source.id); }}
               onFocus={() => show(id)} onClick={() => show(id)}
-              className="relative inline-flex items-center justify-center align-super rounded-inner font-mono text-xs leading-none text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:-inset-y-4 before:content-['']">
+              className="relative -my-4 inline-flex min-h-tap items-center justify-center align-super rounded-inner font-mono text-xs leading-none text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:inset-y-0 before:content-['']">
               {part.cite}
             </button>
             <div id={id} popover="auto" className="source-pop">
@@ -259,7 +259,7 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, a
           {surface.view.kind === "done" ? (
             <p className="flex items-center gap-2 text-md text-text-secondary">
               <CloudOff aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-              <span><span className="font-medium text-text">{surface.title}.</span> {surface.body}</span>
+              <span className="min-w-0 break-words"><span className="font-medium text-text">{surface.title}.</span> {surface.body}</span>
             </p>
           ) : (
             <Empty icon={CloudOff} title={surface.title}
