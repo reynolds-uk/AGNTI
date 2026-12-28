@@ -1,0 +1,361 @@
+// Writes the whole record out as plain files: one Markdown page per project and one
+// for items in no project, plus record.json with every item and every field.
+// Reads the record only and never changes it. Opens no network connection.
+import {
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import type { Item, RecordStore } from "./record.ts";
+
+export const EXPORT_FORMAT = 1;
+
+export interface ExportAllOptions {
+  includeConfidential?: boolean;
+}
+
+export interface ExportAllResult {
+  folder: string;
+  files: string[];
+  items: number;
+  confidentialLeftOut: number;
+  format: number;
+  schema: number;
+}
+
+type Row = Record<string, unknown>;
+
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+const MAX_STEM_BYTES = 200;
+const RESERVED_STEM = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+function ordinal(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}
+
+/** An ISO date as plain words, in UTC so the machine's timezone does not change it. */
+export function plainDate(iso: string | null): string {
+  if (iso === null || iso === "") return "unknown date";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return `the ${ordinal(date.getUTCDate())} of ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+}
+
+function truncateUtf8(text: string, maxBytes: number): string {
+  let out = "";
+  let bytes = 0;
+  for (const ch of text) {
+    const size = Buffer.byteLength(ch, "utf8");
+    if (bytes + size > maxBytes) break;
+    out += ch;
+    bytes += size;
+  }
+  return out;
+}
+
+/** A project name turned into a safe file name stem on every common filesystem. */
+export function safeFileStem(name: string): string {
+  let stem = "";
+  for (const ch of String(name ?? "")) {
+    stem += /[\p{L}\p{N} ._-]/u.test(ch) ? ch : "-";
+  }
+  stem = stem.replace(/^[.\s]+/, "").replace(/[.\s]+$/, "");
+  if (stem === "") stem = "project";
+  if (RESERVED_STEM.test(stem)) stem = `_${stem}`;
+  stem = truncateUtf8(stem, MAX_STEM_BYTES).replace(/[.\s]+$/, "");
+  return stem === "" ? "project" : stem;
+}
+
+function nameKey(stem: string): string {
+  return stem.normalize("NFC").toLowerCase();
+}
+
+function uniqueStem(base: string, id: number, used: Set<string>): string {
+  if (!used.has(nameKey(base))) {
+    used.add(nameKey(base));
+    return base;
+  }
+  for (let n = 1; ; n++) {
+    const tag = n === 1 ? `-${id}` : `-${id}-${n}`;
+    const room = MAX_STEM_BYTES - Buffer.byteLength(tag, "utf8");
+    const head = truncateUtf8(base, room).replace(/[.\s]+$/, "") || "project";
+    const next = `${head}${tag}`;
+    if (!used.has(nameKey(next))) {
+      used.add(nameKey(next));
+      return next;
+    }
+  }
+}
+
+function isDatabase(value: unknown): value is DatabaseSync {
+  return value !== null
+    && typeof value === "object"
+    && typeof (value as { prepare?: unknown }).prepare === "function";
+}
+
+function recordDatabase(store: RecordStore | DatabaseSync | unknown): DatabaseSync {
+  if (isDatabase(store)) return store;
+  if (store !== null && typeof store === "object" && "db" in store) {
+    const db = (store as { db?: unknown }).db;
+    if (isDatabase(db)) return db;
+  }
+  throw new Error("The record is not open.");
+}
+
+function nullableText(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value);
+}
+
+function rowToItem(r: Row): Item {
+  return {
+    id: Number(r.id),
+    projectId: r.project_id == null ? null : Number(r.project_id),
+    kind: r.kind as Item["kind"],
+    text: String(r.text),
+    origin: r.origin as Item["origin"],
+    passage: nullableText(r.passage),
+    eventDate: nullableText(r.event_date),
+    validFrom: String(r.valid_from),
+    validUntil: nullableText(r.valid_until),
+    lastChecked: nullableText(r.last_checked),
+    importedAt: String(r.imported_at),
+    supersededBy: r.superseded_by == null ? null : Number(r.superseded_by),
+    confidential: Number(r.confidential) === 1,
+    retractedAt: nullableText(r.retracted_at),
+    source: {
+      id: Number(r.source_id),
+      kind: r.source_kind as Item["source"]["kind"],
+      title: String(r.source_title),
+      locator: nullableText(r.source_locator),
+      contentHash: nullableText(r.source_hash),
+      sourceDate: nullableText(r.source_date),
+      importedAt: String(r.source_imported_at),
+    },
+  };
+}
+
+const SELECT_ITEMS = `
+  SELECT r.id AS id, r.project_id AS project_id, r.kind AS kind, r.text AS text,
+         r.origin AS origin, r.passage AS passage, r.event_date AS event_date,
+         r.valid_from AS valid_from, r.valid_until AS valid_until,
+         r.last_checked AS last_checked, r.imported_at AS imported_at,
+         r.superseded_by AS superseded_by, r.confidential AS confidential,
+         r.retracted_at AS retracted_at,
+         s.id AS source_id, s.kind AS source_kind, s.title AS source_title,
+         s.locator AS source_locator, s.content_hash AS source_hash,
+         s.source_date AS source_date, s.imported_at AS source_imported_at
+  FROM records r JOIN sources s ON s.id = r.source_id`;
+
+interface ProjectRow {
+  id: number;
+  name: string;
+  life: string;
+}
+
+function oneLine(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function clip(value: string, max: number): string {
+  const chars = Array.from(value);
+  return chars.length > max ? `${chars.slice(0, max).join("")}...` : value;
+}
+
+function renderItem(item: Item, byId: Map<number, Item>): string {
+  const said = item.eventDate ?? item.validFrom;
+  const superseded = item.supersededBy !== null;
+  const undone = item.retractedAt !== null;
+  const status = superseded && undone
+    ? `superseded by item ${item.supersededBy} and undone`
+    : superseded
+      ? `superseded by item ${item.supersededBy}`
+      : undone
+        ? "undone"
+        : "current";
+  const lines: string[] = [];
+  lines.push(`## ${item.kind} — said ${plainDate(said)} — ${oneLine(item.source.title)} — ${status}`);
+  lines.push("");
+  lines.push(`- Kind: ${item.kind}`);
+  lines.push(`- Said: ${plainDate(said)}`);
+  const locator = item.source.locator ? `, ${oneLine(item.source.locator)}` : "";
+  lines.push(`- Source: ${oneLine(item.source.title)} (${item.source.kind}, #${item.source.id}${locator})`);
+  lines.push(`- Origin: ${item.origin}`);
+
+  if (!superseded && !undone) lines.push("- Status: current");
+  if (superseded) {
+    lines.push("- Status: superseded");
+    const next = byId.get(item.supersededBy as number);
+    const what = next ? ` (${next.kind}: ${clip(oneLine(next.text), 80)})` : "";
+    lines.push(`- Superseded by: item ${item.supersededBy}${what}`);
+  }
+  if (undone) {
+    lines.push("- Status: undone");
+    lines.push(`- Undone: ${plainDate(item.retractedAt)}`);
+  }
+  if (item.passage !== null) lines.push(`- Passage: ${oneLine(item.passage)}`);
+  lines.push("");
+  lines.push(item.text);
+  return lines.join("\n");
+}
+
+function renderProject(project: ProjectRow, items: Item[], byId: Map<number, Item>): string {
+  const lines = [`# ${project.name}`, "", `Life: ${project.life}`, `Items: ${items.length}`, ""];
+  if (items.length === 0) {
+    lines.push("No items in this project.");
+    return lines.join("\n") + "\n";
+  }
+  lines.push(items.map((item) => renderItem(item, byId)).join("\n\n"));
+  return lines.join("\n") + "\n";
+}
+
+function renderLoose(items: Item[], byId: Map<number, Item>): string {
+  const lines = ["# No project", "", `Items: ${items.length}`, ""];
+  if (items.length === 0) {
+    lines.push("No items without a project.");
+    return lines.join("\n") + "\n";
+  }
+  lines.push(items.map((item) => renderItem(item, byId)).join("\n\n"));
+  return lines.join("\n") + "\n";
+}
+
+function requireTarget(dir: unknown): string {
+  if (typeof dir !== "string" || dir.trim() === "") {
+    throw new Error("The export folder must be a folder path.");
+  }
+  if (dir.includes("\0")) throw new Error("The export folder path is not valid.");
+  return resolve(dir);
+}
+
+function checkTarget(folder: string): boolean {
+  let info;
+  try {
+    info = statSync(folder);
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    throw new Error("The export folder cannot be read.");
+  }
+  if (!info.isDirectory()) throw new Error("The export folder is not a folder.");
+  let entries: string[];
+  try {
+    entries = readdirSync(folder);
+  } catch {
+    throw new Error("The export folder cannot be read.");
+  }
+  if (entries.length > 0) throw new Error("The export folder is not empty.");
+  return true;
+}
+
+export function exportAll(
+  store: RecordStore | DatabaseSync,
+  dir: string,
+  opts: ExportAllOptions = {},
+): ExportAllResult {
+  const includeConfidential = opts?.includeConfidential === true;
+  const folder = requireTarget(dir);
+  const existed = checkTarget(folder);
+
+  const db = recordDatabase(store);
+  let projects: ProjectRow[];
+  let items: Item[];
+  let confidentialLeftOut: number;
+  let schema: number;
+  try {
+    schema = Number((db.prepare("PRAGMA user_version").get() as Row).user_version);
+    projects = (db.prepare("SELECT id, name, life FROM projects ORDER BY id ASC").all() as Row[])
+      .map((row) => ({ id: Number(row.id), name: String(row.name), life: String(row.life) }));
+    const where = includeConfidential ? "" : " WHERE r.confidential = 0";
+    items = (db.prepare(`${SELECT_ITEMS}${where} ORDER BY r.id ASC`).all() as Row[])
+      .map(rowToItem);
+    confidentialLeftOut = includeConfidential
+      ? 0
+      : Number((db.prepare("SELECT COUNT(*) AS n FROM records WHERE confidential = 1").get() as Row).n);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("The ")) throw error;
+    throw new Error("The record could not be read.");
+  }
+
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const groups = new Map<number | null, Item[]>();
+  groups.set(null, []);
+  for (const project of projects) groups.set(project.id, []);
+  for (const item of items) {
+    const key = item.projectId !== null && groups.has(item.projectId) ? item.projectId : null;
+    groups.get(key)!.push(item);
+  }
+
+  const used = new Set<string>([nameKey("no-project")]);
+  const outputs: { name: string; content: string }[] = [];
+  for (const project of projects) {
+    const stem = uniqueStem(safeFileStem(project.name), project.id, used);
+    outputs.push({
+      name: `${stem}.md`,
+      content: renderProject(project, groups.get(project.id) ?? [], byId),
+    });
+  }
+  outputs.push({ name: "no-project.md", content: renderLoose(groups.get(null) ?? [], byId) });
+  outputs.push({
+    name: "record.json",
+    content: `${JSON.stringify({ format: EXPORT_FORMAT, schema, items }, null, 2)}\n`,
+  });
+
+  const created = !existed;
+  if (created) {
+    try {
+      mkdirSync(folder, { recursive: true, mode: 0o700 });
+    } catch {
+      throw new Error("The export folder cannot be written.");
+    }
+  }
+
+  const written: string[] = [];
+  try {
+    for (const output of outputs) {
+      writeFileSync(join(folder, output.name), output.content, {
+        encoding: "utf8",
+        mode: 0o600,
+        flag: "wx",
+      });
+      written.push(output.name);
+    }
+  } catch (error) {
+    for (const name of written) {
+      try {
+        unlinkSync(join(folder, name));
+      } catch {
+        // Leave anything that cannot be removed for the owner to see.
+      }
+    }
+    if (created) {
+      try {
+        rmSync(folder, { recursive: true, force: true });
+      } catch {
+        // Nothing more can be done without hiding the original error.
+      }
+    }
+    if ((error as { code?: string }).code === "EEXIST") {
+      throw new Error("The export folder is not empty.");
+    }
+    throw new Error("The export folder cannot be written.");
+  }
+
+  return {
+    folder,
+    files: outputs.map((output) => output.name),
+    items: items.length,
+    confidentialLeftOut,
+    format: EXPORT_FORMAT,
+    schema,
+  };
+}
