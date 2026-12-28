@@ -11,6 +11,8 @@ AGNTI is in development. These are the words the app and server use today, each 
 
 AGNTI has three roles: the **Record** role keeps the record, serves the app and answers Chat; the **Workshop** role is built to run jobs in a sandbox and holds the gateway; the **Guard** role is **Planned** to pull backups, check the other two roles and send alerts. A role is not a separate computer: one machine can hold every role, and separate machines are an option for people who want the record and the place jobs run kept apart.
 
+For the borrowed parts behind each role and what AGNTI adds on top, see [How AGNTI fits together](/start/how-it-fits/).
+
 ## Record
 
 The record is the one place that keeps what you know, decided and promised, each item with its source. Plain software saves and finds it, and the database never deletes an item: a newer item supersedes an old one, and an item taken back with Undo is kept and marked.

@@ -63,6 +63,7 @@ These parts are **Planned** or built but not switched on yet:
 | If you want to | Read |
 |---|---|
 | Learn the words AGNTI uses | [Key concepts](/start/concepts/) |
+| See the borrowed parts and how they fit together | [How AGNTI fits together](/start/how-it-fits/) |
 | Use Chat, and see what it does not do yet | [Using Chat](/use/chat/) |
 | Save, find and replace items in your record | [Using the Record](/use/record/) |
 | Understand the gateway and its spending caps | [Gateway and spending caps](/run/gateway/) |
