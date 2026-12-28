@@ -67,8 +67,7 @@ test("an ordinary picture keeps its words only", (t) => {
   assert.deepEqual(words("- ![](photo.jpg)\n", t), ["photo.jpg"]);
 });
 
-// Flagged: task boxes with /, - or > keep their box mark in the item words.
-test("other task boxes lose their box and keep their words", { skip: "Flagged: task boxes with /, - or > keep their box mark in the item words" }, (t) => {
+test("other task boxes lose their box and keep their words", (t) => {
   const got = words("- [/] half done\n- [-] dropped\n- [>] moved\n", t);
   assert.deepEqual(got, ["half done", "dropped", "moved"]);
 });
@@ -78,13 +77,11 @@ test("an empty task box is not kept and a box with no space loses its box", (t) 
   assert.deepEqual(got, ["done"]);
 });
 
-// Flagged: numbered list items are not read.
-test("a numbered list item keeps its words", { skip: "Flagged: numbered list items are not read" }, (t) => {
+test("a numbered list item keeps its words", (t) => {
   assert.deepEqual(words("1. First\n2. Second\n", t), ["First", "Second"]);
 });
 
-// Flagged: nested items keep their dash and a tab-indented item is dropped.
-test("items two and three levels deep keep their words as items", { skip: "Flagged: nested items keep their dash and a tab-indented item is dropped" }, (t) => {
+test("items two and three levels deep keep their words as items", (t) => {
   const got = words("- Parent\n  - Child\n    - Grandchild\n\t- Tab child\n", t);
   assert.deepEqual(got, ["Parent", "Child", "Grandchild", "Tab child"]);
 });
@@ -125,8 +122,7 @@ test("a table row starting with a dash is not an item", (t) => {
   assert.deepEqual(got, ["Before", "After"]);
 });
 
-// Flagged: the rule line - - - is read as an item.
-test("rule lines are not items", { skip: "Flagged: the rule line - - - is read as an item" }, (t) => {
+test("rule lines are not items", (t) => {
   const got = words("- Before\n---\n- - -\n***\n- After\n", t);
   assert.deepEqual(got, ["Before", "After"]);
 });
@@ -137,8 +133,7 @@ test("windows line endings keep clean words and lines", (t) => {
   assert.deepEqual(got.map((item) => item.line), [1, 2]);
 });
 
-// Flagged: a byte-order mark at the file's start stops the first item being read.
-test("a byte-order mark at the file's start does not stop the first item", { skip: "Flagged: a byte-order mark at the file's start stops the first item being read" }, (t) => {
+test("a byte-order mark at the file's start does not stop the first item", (t) => {
   const got = notes("\uFEFF- One\n- Two\n", t);
   assert.deepEqual(got.map((item) => item.text), ["One", "Two"]);
   assert.deepEqual(got.map((item) => item.line), [1, 2]);

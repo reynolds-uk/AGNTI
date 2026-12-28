@@ -372,11 +372,11 @@ export function tagsFromNote(text: string): string[] {
 }
 
 /**
- * Finds top-level list items in a note. Front matter, fenced code blocks and
+ * Finds list items in a note. Front matter, fenced code blocks, rule lines and
  * callout lines are never scanned. Task boxes become plain items.
  */
 export function findListItems(text: string, kind = "note"): FoundItem[] {
-  const source = safeNoteText(text);
+  const source = safeNoteText(text).replace(/^\uFEFF/, "");
   const itemKind = typeof kind === "string" ? kind : "note";
   const parts = parseFrontMatter(source);
   const lines = source.split(/\r?\n/);
@@ -404,22 +404,27 @@ export function findListItems(text: string, kind = "note"): FoundItem[] {
       continue;
     }
 
-    if (current !== null && /^ {2,}/.test(line)) {
-      const continuation = line.trim();
-      if (continuation !== "") current.parts.push(plainInline(continuation));
+    if (/^[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line)) {
+      flush();
       continue;
     }
 
-    const item = /^[-*+]\s+(.*)$/.exec(line);
+    const item = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(.*)$/.exec(line);
     if (item) {
       flush();
       let first = item[1].trim();
-      const box = /^\[[ xX]\]\s*(.*)$/.exec(first);
+      const box = /^\[[^\]]\]\s*(.*)$/.exec(first);
       if (box) first = box[1].trim();
       current = {
         line: i + 1,
         parts: first === "" ? [] : [plainInline(first)],
       };
+      continue;
+    }
+
+    if (current !== null && /^(?: {2,}|\t)/.test(line)) {
+      const continuation = line.trim();
+      if (continuation !== "") current.parts.push(plainInline(continuation));
       continue;
     }
 
