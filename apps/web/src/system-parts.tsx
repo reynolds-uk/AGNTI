@@ -33,8 +33,8 @@ export function SystemParts({ parts }: { parts: readonly SystemPartRow[] }) {
                 <span className="sr-only">{TONE_WORDS[row.tone]}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-md font-medium text-text">{row.role}</span>
-                    <span className="text-sm text-text-secondary">{row.stateWords}</span>
+                    <span className="min-w-0 break-words text-md font-medium text-text">{row.role}</span>
+                    <span className="shrink-0 text-sm text-text-secondary">{row.stateWords}</span>
                   </span>
                   <span className="block break-words text-sm text-text-secondary">{row.line}</span>
                 </span>

@@ -344,7 +344,7 @@ function CheckedLine({ lastCheckedAt }: { lastCheckedAt: number | null }) {
     };
   }, [lastCheckedAt]);
   if (lastCheckedAt === null) return null;
-  return <p className="text-sm text-text-tertiary">{checkedWords(lastCheckedAt, now)}</p>;
+  return <p className="break-words text-sm text-text-tertiary">{checkedWords(lastCheckedAt, now)}</p>;
 }
 
 function SummaryBlock({ sentence, lastCheckedAt, onRefresh }: {
@@ -354,7 +354,7 @@ function SummaryBlock({ sentence, lastCheckedAt, onRefresh }: {
 }) {
   return (
     <section aria-label="Summary" className="flex flex-col gap-2">
-      <p className="text-xl font-medium text-text">{sentence}</p>
+      <p className="break-words text-xl font-medium text-text">{sentence}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CheckedLine lastCheckedAt={lastCheckedAt} />
         <span className="ml-auto flex flex-wrap items-center gap-2">
@@ -386,10 +386,10 @@ function SetupChecklist({ items }: { items: readonly SetupItem[] }) {
               className={cx("mt-2 size-2 shrink-0 rounded-pill", SETUP_DOT[item.state])} />
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-md text-text">{item.title}</span>
-                <span className="text-sm text-text-secondary">{item.stateWords}</span>
+                <span className="break-words text-md text-text">{item.title}</span>
+                <span className="break-words text-sm text-text-secondary">{item.stateWords}</span>
               </span>
-              <span className="block text-sm text-text-secondary">{item.nextStep}</span>
+              <span className="block break-words text-sm text-text-secondary">{item.nextStep}</span>
               <a href={item.docsHref}
                 className="mt-1 inline-flex min-h-tap items-center text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
                 {item.docsLabel}
@@ -574,29 +574,29 @@ function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEd
       {/* Settings kept in the file show no control and the calm line "Set in the configuration file." */}
       <div className="flex flex-col gap-1 px-4 py-3" onKeyDown={onKeyDown}>
         <p className="break-all font-mono text-sm text-text">{current.name}</p>
-        <p className="text-md text-text-secondary">{current.what}</p>
+        <p className="break-words text-md text-text-secondary">{current.what}</p>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="break-words text-md text-text">{settingValueWords(current)}</p>
-          <p className="text-sm text-text-tertiary">
+          <p className="break-words text-sm text-text-tertiary">
             {current.livesIn === "file" ? SETTING_FILE_NOTE : "changed here"}
           </p>
         </div>
         {current.needsRestart && (
-          <p className="text-sm text-text-tertiary">{SETTING_RESTART_NOTE}</p>
+          <p className="break-words text-sm text-text-tertiary">{SETTING_RESTART_NOTE}</p>
         )}
         {current.editable && current.livesIn === "app" && (
           <>
             <p role="status" className="sr-only">{settingEditAnnouncement(edit)}</p>
             {edit.kind === "saved" && (
-              <p className="text-sm text-text-secondary">{SETTING_SAVED_WORDS}</p>
+              <p className="break-words text-sm text-text-secondary">{SETTING_SAVED_WORDS}</p>
             )}
             {open && (
               <div ref={editorRef} className="mt-2 flex flex-col gap-3">
                 {control()}
                 {segmented && reason !== null && (
                   <p role={edit.kind === "refused" ? "alert" : undefined}
-                    className="text-sm flex items-center gap-1 text-danger">
-                    <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{reason}
+                    className="text-sm flex min-w-0 items-center gap-1 text-danger">
+                    <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="min-w-0 break-words">{reason}</span>
                   </p>
                 )}
                 {!segmented && edit.kind === "refused" && reason !== null && (
@@ -661,8 +661,8 @@ function SettingGroupCard({ group, previewEdit }: {
     <section className="rounded-card border border-border bg-surface">
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between gap-3 rounded-card px-4 py-3 text-md font-medium text-text transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
-          <span>{group.title}</span>
-          <span className="flex items-center gap-2 text-sm font-normal text-text-tertiary">
+          <span className="min-w-0 break-words">{group.title}</span>
+          <span className="flex shrink-0 items-center gap-2 text-sm font-normal text-text-tertiary">
             <span className="font-mono tabular">{group.settings.length}</span>
             <ChevronDown aria-hidden className="size-4" strokeWidth={1.75} />
           </span>
@@ -726,7 +726,7 @@ function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
                 className={cx("mt-2 size-2 shrink-0 rounded-pill", TONE_DOT[worker.tone])} />
               <span className="sr-only">{TONE_WORDS[worker.tone]}</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm text-text-secondary">{worker.name}</span>
+                <span className="block break-words text-sm text-text-secondary">{worker.name}</span>
                 <span className="block break-words text-md text-text">{worker.value}</span>
                 {worker.detail !== undefined && (
                   <span className="block break-words text-sm text-text-tertiary">{worker.detail}</span>

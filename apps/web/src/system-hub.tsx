@@ -32,7 +32,7 @@ export function SystemHubView({ hub, header, onOpen }: {
             ))}
           </ListGroup>
           {hub.moreNeeds > 0 && (
-            <p className="mt-2 text-sm text-text-secondary">{systemMoreNeedsWords(hub.moreNeeds)}</p>
+            <p className="mt-2 break-words text-sm text-text-secondary">{systemMoreNeedsWords(hub.moreNeeds)}</p>
           )}
         </section>
       )}
