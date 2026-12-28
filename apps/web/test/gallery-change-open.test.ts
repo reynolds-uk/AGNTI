@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { states } from "../src/gallery/change-open-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
-import { getFactoryChange } from "../src/factory-api.ts";
+import { getFactoryChange, putFactoryMark } from "../src/factory-api.ts";
 import type { FetchLike } from "../src/factory-api.ts";
-import { changeFiles, changeNote, changeSummary } from "../src/change-review-model.ts";
+import { REVIEW_MARKS, changeFiles, changeNote, changeSummary } from "../src/change-review-model.ts";
+import { finishReviewMark, initialReviewMarks, startReviewMark } from "../src/change-open-model.ts";
 
 type GalleryState = (typeof states)[number];
 type Reply = GalleryState["replies"][string];
@@ -19,6 +20,11 @@ const STATE_NAMES = [
   "No such change",
   "Reviewing changes is not set up",
   "The server could not be reached",
+  "Marked looks right with a note",
+  "A mark being kept",
+  "A mark kept",
+  "A mark refused",
+  "Keeping marks not set up",
 ];
 
 function stateNamed(name: string): GalleryState {
@@ -47,7 +53,7 @@ function exactKeys(value: unknown, expected: string[], label: string): void {
   );
 }
 
-test("the change open gallery lists its seven named states with plain notes and one lead", () => {
+test("the change open gallery lists its twelve named states with plain notes and one lead", () => {
   assert.equal(states.every((state) => state.surface === "Opening a change"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   assert.equal(new Set(states.map((state) => state.state)).size, states.length);
@@ -62,9 +68,13 @@ test("the change open gallery lists its seven named states with plain notes and 
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
     assert.doesNotMatch(state.note ?? "", /\n/, state.state);
     assert.ok(state.task.trim().length > 0, state.state);
+    const expectedReplies = [`GET /api/factory/changes/${state.task}`];
+    if (state.choose !== undefined) {
+      expectedReplies.push(`PUT /api/factory/changes/${state.task}/mark`);
+    }
     assert.deepEqual(
-      Object.keys(state.replies),
-      [`GET /api/factory/changes/${state.task}`],
+      Object.keys(state.replies).sort(),
+      expectedReplies.sort(),
       state.state,
     );
   }
@@ -83,28 +93,80 @@ test("every change open reply is the one the sheet's reader expects", () => {
     if ("wait" in reply) {
       exactKeys(reply, ["wait"], state.state);
       assert.equal(reply.wait, true, state.state);
-      continue;
-    }
-    if ("fail" in reply) {
+    } else if ("fail" in reply) {
       exactKeys(reply, ["fail"], state.state);
       assert.equal(reply.fail, true, state.state);
+    } else {
+      assert.equal(Number.isInteger(reply.status), true, state.state);
+      if (reply.status >= 400) {
+        exactKeys(reply.body, ["error"], state.state);
+        const reason = (reply.body as { error: unknown }).error;
+        assert.equal(typeof reason, "string", state.state);
+        assert.ok(typeof reason === "string" && reason.trim().length > 0, state.state);
+        assert.doesNotMatch(String(reason), /!/, state.state);
+      } else {
+        assert.equal(reply.status, 200, state.state);
+        const body = reply.body as Record<string, unknown>;
+        const expectedKeys = ["task", "tooLarge", "diff"];
+        if ("mark" in body) expectedKeys.push("mark", "note", "markedAt");
+        exactKeys(reply.body, expectedKeys, state.state);
+        assert.equal(body.task, state.task, state.state);
+        assert.equal(typeof body.tooLarge, "boolean", state.state);
+        exactKeys(body.diff, ["files", "added", "removed", "cut"], state.state);
+        if ("mark" in body) {
+          assert.equal(
+            body.mark === null || REVIEW_MARKS.some((option) => option.id === body.mark),
+            true,
+            state.state,
+          );
+          assert.equal(typeof body.note, "string", state.state);
+          assert.equal(
+            body.markedAt === null
+              || (typeof body.markedAt === "string" && Number.isFinite(Date.parse(body.markedAt))),
+            true,
+            state.state,
+          );
+        }
+      }
+    }
+
+    const markReply = state.replies[`PUT /api/factory/changes/${state.task}/mark`];
+    if (state.choose === undefined) {
+      assert.equal(markReply, undefined, state.state);
       continue;
     }
-    assert.equal(Number.isInteger(reply.status), true, state.state);
-    if (reply.status >= 400) {
-      exactKeys(reply.body, ["error"], state.state);
-      const reason = (reply.body as { error: unknown }).error;
+    assert.equal(REVIEW_MARKS.some((option) => option.id === state.choose), true, state.state);
+    assert.ok(markReply, state.state);
+    if ("wait" in markReply) {
+      exactKeys(markReply, ["wait"], state.state);
+      assert.equal(markReply.wait, true, state.state);
+    } else if ("fail" in markReply) {
+      exactKeys(markReply, ["fail"], state.state);
+      assert.equal(markReply.fail, true, state.state);
+    } else if (markReply.status >= 400) {
+      exactKeys(markReply.body, ["error"], state.state);
+      const reason = (markReply.body as { error: unknown }).error;
       assert.equal(typeof reason, "string", state.state);
       assert.ok(typeof reason === "string" && reason.trim().length > 0, state.state);
       assert.doesNotMatch(String(reason), /!/, state.state);
-      continue;
+    } else {
+      assert.equal(markReply.status, 200, state.state);
+      exactKeys(markReply.body, ["task", "mark", "note", "markedAt"], state.state);
+      const kept = markReply.body as Record<string, unknown>;
+      assert.equal(kept.task, state.task, state.state);
+      assert.equal(
+        kept.mark === null || REVIEW_MARKS.some((option) => option.id === kept.mark),
+        true,
+        state.state,
+      );
+      assert.equal(typeof kept.note, "string", state.state);
+      assert.equal(
+        kept.markedAt === null
+          || (typeof kept.markedAt === "string" && Number.isFinite(Date.parse(kept.markedAt))),
+        true,
+        state.state,
+      );
     }
-    assert.equal(reply.status, 200, state.state);
-    exactKeys(reply.body, ["task", "tooLarge", "diff"], state.state);
-    const body = reply.body as Record<string, unknown>;
-    assert.equal(body.task, state.task, state.state);
-    assert.equal(typeof body.tooLarge, "boolean", state.state);
-    exactKeys(body.diff, ["files", "added", "removed", "cut"], state.state);
   }
 });
 
@@ -176,6 +238,88 @@ test("the missing, not set up and unreachable replies reach their named states",
   );
 });
 
+test("the marked change arrives with Looks right and its note", async () => {
+  const state = stateNamed("Marked looks right with a note");
+  const result = await getFactoryChange(state.task, standIn(state));
+  assert.equal(result.kind, "ok");
+  if (result.kind !== "ok") throw new Error("expected a marked change");
+  assert.equal(result.mark, "looks-right");
+  assert.equal(result.note, "The rounding matches the quote.");
+  assert.equal(result.markedAt, "2026-12-20T10:00:00.000Z");
+  const marks = initialReviewMarks(result);
+  assert.equal(marks.mark, "looks-right");
+  assert.equal(marks.note, "The rounding matches the quote.");
+  assert.equal(marks.saving, false);
+  assert.equal(marks.unset, false);
+});
+
+test("a mark being kept stays saving while the reply has not come", async () => {
+  const state = stateNamed("A mark being kept");
+  const result = await getFactoryChange(state.task, standIn(state));
+  assert.equal(result.kind, "ok");
+  if (result.kind !== "ok") throw new Error("expected an opened change");
+  const sending = startReviewMark(initialReviewMarks(result), state.choose ?? "looks-right", "");
+  assert.equal(sending.saving, true);
+  assert.equal(sending.mark, "looks-right");
+  const pending = putFactoryMark(state.task, sending.mark, sending.note, standIn(state));
+  assert.equal(await outcome(pending), "pending");
+});
+
+test("a kept reply gives back the mark and note the server kept", async () => {
+  const state = stateNamed("A mark kept");
+  const result = await getFactoryChange(state.task, standIn(state));
+  assert.equal(result.kind, "ok");
+  if (result.kind !== "ok") throw new Error("expected an opened change");
+  const live = initialReviewMarks(result);
+  assert.equal(live.note, "The rounding matches the quote.");
+  const sending = startReviewMark(live, state.choose ?? "looks-right", live.note);
+  assert.equal(sending.saving, true);
+  const reply = await putFactoryMark(state.task, sending.mark, sending.note, standIn(state));
+  assert.equal(reply.kind, "kept");
+  if (reply.kind !== "kept") throw new Error("expected a kept mark");
+  assert.equal(reply.mark, "looks-right");
+  assert.equal(reply.note, "The rounding matches the quote.");
+  const done = finishReviewMark(sending, reply);
+  assert.equal(done.saving, false);
+  assert.equal(done.problem, null);
+  assert.equal(done.mark, "looks-right");
+  assert.equal(done.note, "The rounding matches the quote.");
+});
+
+test("a refused mark shows the server's words and goes back to what was kept", async () => {
+  const state = stateNamed("A mark refused");
+  const result = await getFactoryChange(state.task, standIn(state));
+  assert.equal(result.kind, "ok");
+  if (result.kind !== "ok") throw new Error("expected an opened change");
+  const sending = startReviewMark(initialReviewMarks(result), state.choose ?? "looks-right", "");
+  const reply = await putFactoryMark(state.task, sending.mark, sending.note, standIn(state));
+  assert.equal(reply.kind, "failed");
+  if (reply.kind !== "failed") throw new Error("expected a refused mark");
+  assert.equal(reply.reason, "The mark could not be kept.");
+  const failed = finishReviewMark(sending, reply);
+  assert.equal(failed.saving, false);
+  assert.equal(failed.problem, reply.reason);
+  assert.equal(failed.mark, null);
+  assert.equal(failed.unset, false);
+});
+
+test("the change is still read when keeping marks is not set up, and the sheet says so", async () => {
+  const state = stateNamed("Keeping marks not set up");
+  const result = await getFactoryChange(state.task, standIn(state));
+  assert.equal(result.kind, "ok");
+  if (result.kind !== "ok") throw new Error("expected a readable change");
+  assert.equal(changeFiles(result.diff).length, 1);
+  const sending = startReviewMark(initialReviewMarks(result), state.choose ?? "looks-right", "");
+  const reply = await putFactoryMark(state.task, sending.mark, sending.note, standIn(state));
+  assert.equal(reply.kind, "not-set-up");
+  const unset = finishReviewMark(sending, reply);
+  assert.equal(unset.saving, false);
+  assert.equal(unset.problem, null);
+  assert.equal(unset.unset, true);
+  assert.equal(unset.mark, null);
+  assert.equal(startReviewMark(unset, "looks-right", ""), unset);
+});
+
 test("the entries draw the real change open sheet from the data", () => {
   const entries = readFileSync(
     fileURLToPath(new URL("../src/gallery/change-open-entries.tsx", import.meta.url)),
@@ -188,5 +332,8 @@ test("the entries draw the real change open sheet from the data", () => {
   assert.match(entries, /open\b/);
   assert.match(entries, /task=\{state\.task\}/);
   assert.match(entries, /onClose=\{/);
+  assert.match(entries, /function AutoMark\b/);
+  assert.match(entries, /role="radio"/);
+  assert.match(entries, /state\.choose/);
   assert.doesNotMatch(entries, /ChangeReview|makeDiff|makeFile/);
 });

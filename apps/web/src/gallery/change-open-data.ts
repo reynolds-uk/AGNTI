@@ -1,4 +1,5 @@
 // Opening a waiting change in every state, with made-up changes for a small building firm's quote app.
+import type { ReviewMark } from "../change-review-model.ts";
 interface GalleryReply {
   status: number;
   body: unknown;
@@ -12,6 +13,7 @@ export interface GalleryState {
   note?: string;
   lead?: boolean;
   task: string;
+  choose?: ReviewMark;
   replies: Record<string, Reply>;
 }
 
@@ -136,15 +138,38 @@ const TOO_LARGE = makeDiff([
   }),
 ], true);
 
-function changeReply(task: string, tooLarge: boolean, diff: ReturnType<typeof makeDiff>): Reply {
+function changeReply(
+  task: string,
+  tooLarge: boolean,
+  diff: ReturnType<typeof makeDiff>,
+  kept?: { mark: ReviewMark | null; note: string; markedAt: string | null },
+): Reply {
   return {
     status: 200,
-    body: { task, tooLarge, diff },
+    body: {
+      task,
+      tooLarge,
+      diff,
+      ...(kept === undefined ? {} : { mark: kept.mark, note: kept.note, markedAt: kept.markedAt }),
+    },
+  };
+}
+
+const MARKED_AT = "2026-12-20T10:00:00.000Z";
+
+function keptMarkReply(task: string, mark: ReviewMark | null, note: string): Reply {
+  return {
+    status: 200,
+    body: { task, mark, note, markedAt: mark === null && note === "" ? null : MARKED_AT },
   };
 }
 
 function changeKey(task: string): string {
   return `GET /api/factory/changes/${task}`;
+}
+
+function markKey(task: string): string {
+  return `PUT /api/factory/changes/${task}/mark`;
 }
 
 function state(input: {
@@ -153,14 +178,19 @@ function state(input: {
   lead?: boolean;
   task: string;
   reply: Reply;
+  choose?: ReviewMark;
+  markReply?: Reply;
 }): GalleryState {
+  const replies: Record<string, Reply> = { [changeKey(input.task)]: input.reply };
+  if (input.markReply !== undefined) replies[markKey(input.task)] = input.markReply;
   return {
     surface: "Opening a change",
     state: input.state,
     note: input.note,
     ...(input.lead ? { lead: true } : {}),
+    ...(input.choose === undefined ? {} : { choose: input.choose }),
     task: input.task,
-    replies: { [changeKey(input.task)]: input.reply },
+    replies,
   };
 }
 
@@ -215,6 +245,58 @@ export const states: GalleryState[] = [
     reply: {
       status: 503,
       body: { error: "The server could not be reached." },
+    },
+  }),
+  state({
+    state: "Marked looks right with a note",
+    note: "A change that arrives with Looks right and a short note already kept.",
+    task: "quote-total",
+    reply: changeReply("quote-total", false, SMALL_CHANGE, {
+      mark: "looks-right",
+      note: "The rounding matches the quote.",
+      markedAt: MARKED_AT,
+    }),
+  }),
+  state({
+    state: "A mark being kept",
+    note: "Choosing Looks right sends the mark and waits for the server to keep it.",
+    task: "quote-total",
+    choose: "looks-right",
+    reply: changeReply("quote-total", false, SMALL_CHANGE),
+    markReply: { wait: true },
+  }),
+  state({
+    state: "A mark kept",
+    note: "Choosing Looks right is answered by the server with the mark and note it kept.",
+    task: "quote-total",
+    choose: "looks-right",
+    reply: changeReply("quote-total", false, SMALL_CHANGE, {
+      mark: null,
+      note: "The rounding matches the quote.",
+      markedAt: null,
+    }),
+    markReply: keptMarkReply("quote-total", "looks-right", "The rounding matches the quote."),
+  }),
+  state({
+    state: "A mark refused",
+    note: "The server refuses the mark and the sheet shows its plain words and Try again.",
+    task: "quote-total",
+    choose: "looks-right",
+    reply: changeReply("quote-total", false, SMALL_CHANGE),
+    markReply: {
+      status: 500,
+      body: { error: "The mark could not be kept." },
+    },
+  }),
+  state({
+    state: "Keeping marks not set up",
+    note: "The change is still read, and the sheet says marks are not kept here.",
+    task: "quote-total",
+    choose: "looks-right",
+    reply: changeReply("quote-total", false, SMALL_CHANGE),
+    markReply: {
+      status: 409,
+      body: { error: "Keeping marks is not set up." },
     },
   }),
 ];
