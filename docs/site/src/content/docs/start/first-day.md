@@ -9,16 +9,18 @@ Here are five things to try after a clean install, using an invented garden proj
 
 ## Start here on Today
 
-Until the three steps below are done, **Today** shows a **Start here** group below what needs you. It has a progress line, such as **1 of 3 done**, and a quiet **Hide** button. The steps, in order, are:
+Until the three steps below are done, **Today** shows a **Start here** group below what needs you. It says **These are the first things to try in AGNTI. They are a short list of their own.**, and has a progress line, such as **1 of 3 first steps done**, and a quiet **Hide** button. The steps, in order, are:
 
 1. **Add your first note** — opens the add a note sheet.
-2. **Load the sample project** — opens the page on knowledge packs in a new tab. The step does not load anything itself: loading is three commands in a terminal, given under [The sample pack](/use/packs/#the-sample-pack). Until the documents area is live, that tab does not open; read `docs/site/src/content/docs/use/packs.md` in the repository instead.
+2. **Load the sample project** — opens the page on knowledge packs in a new tab. Under its title the row says **Made-up notes to try things with. They are loaded with a command on the Record machine, not from this screen. The command is node apps/server/src/packs/cli.ts and this row opens the instructions.** The step does not load anything itself: loading is three commands in a terminal, given under [The sample pack](/use/packs/#the-sample-pack). Until the documents area is live, that tab does not open; read `docs/site/src/content/docs/use/packs.md` in the repository instead.
 3. **Ask a question** — opens **Chat**.
 4. **Set up Face ID or Touch ID** — opens the set-up sheet; it is marked **Optional** under its title and does not count towards the three.
 
+Below the steps, the **Open the set-up checklist** button opens the **Set-up checklist** in **System**, under the line **Setting up the machine AGNTI runs on is a separate list, kept in System.** That checklist counts the parts of the machine, so its count is a different one.
+
 A done step shows a tick in place of its arrow, a filled dot, and its title in the quieter text colour; the row can still be opened. The first step not yet done is marked as next, with the accent on its dot and ring. Later steps have a plain dot. A quiet **Hide** button hides the group on this device for good; the brief and what needs you still show as usual.
 
-When all three counted steps are done, the group is replaced by one line: **You are set up. Today will show what needs you.**, with a quiet **Hide** button. The line shows for that day. After **Hide**, or from the next day, it is gone for good on this device.
+When all three counted steps are done, the group is replaced by one line: **The first steps are done. Today will show what needs you.**, with a quiet **Hide** button and the same **Open the set-up checklist** button below it. The line shows for that day. After **Hide**, or from the next day, it is gone for good on this device.
 
 The steps tick by themselves from these facts. **Add your first note** ticks when the server reports at `GET /api/first-day` that you have kept at least one thing yourself from a conversation (not an import or a pack), still current. **Load the sample project** ticks when at least one pack is loaded. **Set up Face ID or Touch ID** ticks from the same reply when it says a passkey is set up and not retired. Whether a question was asked is not reported, so **Ask a question** still cannot tick from the record: it ticks only when this device's kept conversation holds a question, and starting a new conversation clears this device's. If a reply is missing, late or the wrong shape, Today shows no error and leaves the steps as they were.
 

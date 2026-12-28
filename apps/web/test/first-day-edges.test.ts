@@ -17,7 +17,7 @@ const ALL_ROWS: FirstDayRow[] = [
     go: "packs",
     done: false,
     next: false,
-    line: "Made-up notes to try things with. You can remove it later.",
+    line: "Made-up notes to try things with. They are loaded with a command on the Record machine, not from this screen. The command is node apps/server/src/packs/cli.ts and this row opens the instructions.",
   },
   {
     key: "first-question",

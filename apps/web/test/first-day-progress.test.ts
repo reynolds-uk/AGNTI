@@ -35,27 +35,27 @@ function memoryStore(): DeviceStore & { items: Map<string, string> } {
 }
 
 test("the count line counts only the three steps and says how many are done", () => {
-  assert.equal(firstDayProgress(NONE_DONE), "0 of 3 done");
-  assert.equal(firstDayProgress({ ...NONE_DONE, hasNotes: true }), "1 of 3 done");
-  assert.equal(firstDayProgress({ ...NONE_DONE, hasPacks: true }), "1 of 3 done");
-  assert.equal(firstDayProgress({ ...NONE_DONE, hasQuestions: true }), "1 of 3 done");
-  assert.equal(firstDayProgress({ ...NONE_DONE, hasNotes: true, hasPacks: true }), "2 of 3 done");
-  assert.equal(firstDayProgress(ALL_DONE), "3 of 3 done");
-  assert.equal(firstDayProgress({ ...NONE_DONE, hasPasskey: true }), "0 of 3 done");
-  assert.equal(firstDayProgress({ ...ALL_DONE, hasPasskey: false }), "3 of 3 done");
+  assert.equal(firstDayProgress(NONE_DONE), "0 of 3 first steps done");
+  assert.equal(firstDayProgress({ ...NONE_DONE, hasNotes: true }), "1 of 3 first steps done");
+  assert.equal(firstDayProgress({ ...NONE_DONE, hasPacks: true }), "1 of 3 first steps done");
+  assert.equal(firstDayProgress({ ...NONE_DONE, hasQuestions: true }), "1 of 3 first steps done");
+  assert.equal(firstDayProgress({ ...NONE_DONE, hasNotes: true, hasPacks: true }), "2 of 3 first steps done");
+  assert.equal(firstDayProgress(ALL_DONE), "3 of 3 first steps done");
+  assert.equal(firstDayProgress({ ...NONE_DONE, hasPasskey: true }), "0 of 3 first steps done");
+  assert.equal(firstDayProgress({ ...ALL_DONE, hasPasskey: false }), "3 of 3 first steps done");
   assert.equal(firstDayDone(ALL_DONE), 3);
-  assert.equal(firstDayProgress({}), "0 of 3 done");
-  assert.equal(firstDayProgress({ hasNotes: true, hasQuestions: true }), "2 of 3 done");
-  assert.equal(firstDayProgress({ hasNotes: true, hasAddedNotes: false }), "1 of 3 done");
-  assert.equal(firstDayProgress({ hasAsked: true }), "1 of 3 done");
-  assert.equal(firstDayProgress({ hasNotes: "true" } as unknown as FirstDayFacts), "0 of 3 done");
-  assert.equal(firstDayProgress("facts" as unknown as FirstDayFacts), "0 of 3 done");
+  assert.equal(firstDayProgress({}), "0 of 3 first steps done");
+  assert.equal(firstDayProgress({ hasNotes: true, hasQuestions: true }), "2 of 3 first steps done");
+  assert.equal(firstDayProgress({ hasNotes: true, hasAddedNotes: false }), "1 of 3 first steps done");
+  assert.equal(firstDayProgress({ hasAsked: true }), "1 of 3 first steps done");
+  assert.equal(firstDayProgress({ hasNotes: "true" } as unknown as FirstDayFacts), "0 of 3 first steps done");
+  assert.equal(firstDayProgress("facts" as unknown as FirstDayFacts), "0 of 3 first steps done");
   assert.throws(() => firstDayProgress(null as unknown as FirstDayFacts), TypeError);
   assert.throws(() => firstDayProgress(undefined as unknown as FirstDayFacts), TypeError);
 });
 
 test("the done line and Hide label are plain and exact", () => {
-  assert.equal(FIRST_DAY_DONE_LINE, "You are set up. Today will show what needs you.");
+  assert.equal(FIRST_DAY_DONE_LINE, "The first steps are done. Today will show what needs you.");
   assert.equal(FIRST_DAY_HIDE_LABEL, "Hide");
   assert.doesNotMatch(`${FIRST_DAY_DONE_LINE} ${FIRST_DAY_HIDE_LABEL}`, /!/);
 });

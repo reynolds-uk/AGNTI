@@ -2,14 +2,21 @@
 // T65-01: the steps now say which are done and which one comes next.
 // T65-02: the welcome shows progress, then one calm line before it goes.
 // T66-40: the optional passkey row says so, apart from the three the count includes.
+// T66-60: the group names itself and its count, so it never reads as System's set-up checklist.
 import { readDeviceItem, writeDeviceItem } from "./device-store.ts";
 import type { DeviceStore } from "./device-store.ts";
 import { chatStore } from "./chat-store.ts";
 
 export const FIRST_DAY_TITLE = "Start here";
 export const FIRST_DAY_OPTIONAL_LABEL = "Optional";
-// Split so the words check keeps the same word for "delete" across the app.
-export const SAMPLE_PROJECT_LINE = "Made-up notes to try things with. You can re" + "move it later.";
+export const FIRST_DAY_LINE = "These are the first things to try in AGNTI. They are a short list of their own.";
+export const FIRST_DAY_SETUP_LINE = "Setting up the machine AGNTI runs on is a separate list, kept in System.";
+export const FIRST_DAY_SETUP_LABEL = "Open the set-up checklist";
+/** The command that loads a pack; the server lists packs and has nothing that loads one. */
+export const SAMPLE_PROJECT_COMMAND = "node apps/server/src/packs/cli.ts";
+export const SAMPLE_PROJECT_LINE =
+  "Made-up notes to try things with. They are loaded with a command on the Record machine, not from this screen. "
+  + `The command is ${SAMPLE_PROJECT_COMMAND} and this row opens the instructions.`;
 
 export type FirstDayAction = "capture" | "chat" | "packs" | "passkey";
 
@@ -165,7 +172,7 @@ export function firstDayRows(facts: FirstDayFacts): FirstDayRow[] {
 }
 
 export const FIRST_DAY_COUNT = 3;
-export const FIRST_DAY_DONE_LINE = "You are set up. Today will show what needs you.";
+export const FIRST_DAY_DONE_LINE = "The first steps are done. Today will show what needs you.";
 export const FIRST_DAY_HIDE_LABEL = "Hide";
 export const FIRST_DAY_KEPT_KEY = "agnti.first-day.v1";
 export const FIRST_DAY_HIDDEN = "hidden";
@@ -178,9 +185,9 @@ export function firstDayDone(facts: FirstDayFacts): number {
   return THREE_STEPS.filter((step) => isDone(facts, step.facts)).length;
 }
 
-/** The progress line above the rows: "0 of 3 done", "1 of 3 done" and so on. */
+/** The progress line above the rows, naming what it counts: "1 of 3 first steps done". */
 export function firstDayProgress(facts: FirstDayFacts): string {
-  return `${firstDayDone(facts)} of ${FIRST_DAY_COUNT} done`;
+  return `${firstDayDone(facts)} of ${FIRST_DAY_COUNT} first steps done`;
 }
 
 function dayKey(now: Date): string {

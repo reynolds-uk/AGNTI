@@ -568,7 +568,7 @@ test("the first day nothing-done state is empty and shows Start here with no ste
   assert.equal(surface.startHereRows[0]?.next, true);
   assert.equal(surface.startHereRows[3]?.optional, true);
   assert.equal(surface.startHereRows.filter((row) => row.next).length, 1);
-  assert.equal(loaded.firstDay?.progress, "0 of 3 done");
+  assert.equal(loaded.firstDay?.progress, "0 of 3 first steps done");
   assert.equal(loaded.firstDay?.finished, false);
 });
 
@@ -580,7 +580,7 @@ test("the first day one-step and all-done states count and finish the three step
   assert.ok((loadedOne.packs?.length ?? 0) > 0);
   assert.deepEqual(loadedOne.startHereRows.map((row) => row.done), [false, true, false, false]);
   assert.equal(loadedOne.startHereRows[0]?.next, true);
-  assert.equal(loadedOne.firstDay?.progress, "1 of 3 done");
+  assert.equal(loadedOne.firstDay?.progress, "1 of 3 first steps done");
   assert.equal(loadedOne.firstDay?.finished, false);
   const surfaceOne = surfaceFromLoaded(loadedOne);
   assert.equal(surfaceOne.kind, "empty");
@@ -593,7 +593,7 @@ test("the first day one-step and all-done states count and finish the three step
   assert.deepEqual(loadedAll.lines, []);
   assert.ok((loadedAll.packs?.length ?? 0) > 0);
   assert.deepEqual(loadedAll.startHereRows.slice(0, 3).map((row) => row.done), [true, true, true]);
-  assert.equal(loadedAll.firstDay?.progress, "3 of 3 done");
+  assert.equal(loadedAll.firstDay?.progress, "3 of 3 first steps done");
   assert.equal(loadedAll.firstDay?.finished, true);
   const surfaceAll = surfaceFromLoaded(loadedAll);
   assert.equal(surfaceAll.kind, "empty");

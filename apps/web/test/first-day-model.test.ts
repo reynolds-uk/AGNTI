@@ -33,8 +33,8 @@ test("the four rows come in the right order with their actions and plain line", 
   assert.deepEqual(rows.map((row) => row.title), ORDER);
   assert.deepEqual(rows.map((row) => row.go), ["capture", "packs", "chat", "passkey"]);
   assert.deepEqual(rows.map((row) => row.key), ["first-note", "sample-pack", "first-question", "passkey"]);
-  assert.equal(rows[1]?.line, "Made-up notes to try things with. You can remove it later.");
-  assert.equal(SAMPLE_PROJECT_LINE, "Made-up notes to try things with. You can remove it later.");
+  assert.equal(rows[1]?.line, "Made-up notes to try things with. They are loaded with a command on the Record machine, not from this screen. The command is node apps/server/src/packs/cli.ts and this row opens the instructions.");
+  assert.equal(SAMPLE_PROJECT_LINE, "Made-up notes to try things with. They are loaded with a command on the Record machine, not from this screen. The command is node apps/server/src/packs/cli.ts and this row opens the instructions.");
   assert.equal(rows.filter((row) => row.line !== undefined).length, 1);
 });
 
@@ -102,11 +102,11 @@ test("the fourth row is marked optional while the progress counts the three", ()
   assert.equal(rows.length, 4);
   assert.equal(FIRST_DAY_OPTIONAL_LABEL, "Optional");
   assert.deepEqual(rows.map((row) => row.optional === true), [false, false, false, true]);
-  assert.equal(firstDayProgress(facts), "2 of 3 done");
+  assert.equal(firstDayProgress(facts), "2 of 3 first steps done");
   const doneOptional = firstDayRows({ ...facts, hasPasskey: true });
   assert.equal(doneOptional[3]?.done, true);
   assert.equal(doneOptional[3]?.optional, true);
-  assert.equal(firstDayProgress({ ...facts, hasPasskey: true }), "2 of 3 done");
+  assert.equal(firstDayProgress({ ...facts, hasPasskey: true }), "2 of 3 first steps done");
 });
 
 test("a caller passing only the pack fact still sees the original single row", () => {

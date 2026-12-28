@@ -42,6 +42,9 @@ import {
   FIRST_DAY_DONE_LINE,
   FIRST_DAY_HIDE_LABEL,
   FIRST_DAY_HIDDEN,
+  FIRST_DAY_LINE,
+  FIRST_DAY_SETUP_LABEL,
+  FIRST_DAY_SETUP_LINE,
   FIRST_DAY_TITLE,
   deviceAskedQuestion,
   firstDayProgress,
@@ -52,6 +55,7 @@ import {
   writeFirstDayHidden,
 } from "../first-day-model.ts";
 import type { FirstDayFacts, FirstDayRow } from "../first-day-model.ts";
+import { systemSectionHref } from "../system-hub-model.ts";
 import { CaptureSheet } from "../capture.tsx";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
@@ -544,6 +548,7 @@ export function Today({
             {showStartHere && firstDayState === "rows" && (
               <section aria-label={FIRST_DAY_TITLE} className={emptyWelcome ? undefined : "mt-8"}>
                 <SectionHeader title={FIRST_DAY_TITLE} />
+                <p className="mb-2 break-words text-md text-text-secondary">{FIRST_DAY_LINE}</p>
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <p className="text-sm text-text-secondary">{firstDayProgress(firstDayFacts)}</p>
                   <Button look="quiet" onClick={hideFirstDay}>{FIRST_DAY_HIDE_LABEL}</Button>
@@ -553,6 +558,7 @@ export function Today({
                     <FirstDayRowView key={row.key} row={row} onOpen={() => openFirstDay(row.go)} />
                   ))}
                 </ListGroup>
+                <SetUpChecklistLink />
               </section>
             )}
             {showStartHere && firstDayState === "done" && (
@@ -561,6 +567,7 @@ export function Today({
                   <p className="min-w-0 flex-1 text-md text-text-secondary">{FIRST_DAY_DONE_LINE}</p>
                   <Button look="quiet" onClick={hideFirstDay}>{FIRST_DAY_HIDE_LABEL}</Button>
                 </div>
+                <SetUpChecklistLink />
               </section>
             )}
           </div>
@@ -580,5 +587,15 @@ export function Today({
         onChosenDay={(value) => { setChosenDay(value); setLaterError(null); }}
         onMove={(choice) => { void moveLater(choice); }} />
     </Page>
+  );
+}
+
+/** The way from the first steps to System's own list, which sets up the machine. */
+function SetUpChecklistLink() {
+  return (
+    <div className="mt-4 flex flex-col items-start gap-2">
+      <p className="break-words text-sm text-text-secondary">{FIRST_DAY_SETUP_LINE}</p>
+      <Button look="secondary" onClick={() => openPath(systemSectionHref("setup"))}>{FIRST_DAY_SETUP_LABEL}</Button>
+    </div>
   );
 }
