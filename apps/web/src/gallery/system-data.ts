@@ -38,6 +38,7 @@ type SettingType =
 
 interface Setting {
   name: string;
+  label?: string;
   group: Group;
   what: string;
   type: SettingType;
@@ -115,6 +116,7 @@ function setting(
 const BASE_SETTINGS: Setting[] = [
   setting({
     name: "AGNTI_DATA_DIR",
+    label: "Record folder",
     group: "record",
     what: "The folder that holds your record and sign-in code.",
     type: "path",
@@ -123,6 +125,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_HOST",
+    label: "Listening address",
     group: "record",
     what: "The network address the server listens on.",
     type: "address",
@@ -130,6 +133,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_PORT",
+    label: "Port",
     group: "record",
     what: "The network port number the server listens on.",
     type: "number",
@@ -141,6 +145,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_MODEL",
+    label: "Chat model",
     group: "chat",
     what: "The chat model to use, or empty to turn chat off.",
     type: "text",
@@ -149,6 +154,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_MODEL_URL",
+    label: "Chat model address",
     group: "chat",
     what: "The web address of the chat model on this machine.",
     type: "address",
@@ -156,6 +162,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_MODEL_TIMEOUT_MS",
+    label: "Answer time limit",
     group: "chat",
     what: "How long, in milliseconds, a chat answer may take before it is stopped.",
     type: "number",
@@ -169,6 +176,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_CONTEXT_WORDS",
+    label: "Record words sent with a question",
     group: "chat",
     what: "How many words of the record go with a chat question.",
     type: "number",
@@ -184,12 +192,14 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_MODEL_RULES",
+    label: "Model rules file",
     group: "jobs",
     what: "The path of the file that says which model each job type should use.",
     type: "path",
   }),
   setting({
     name: "AGNTI_WORKERS",
+    label: "Worker profiles folder",
     group: "jobs",
     what: "The folder that holds the worker profiles, one file per worker.",
     type: "path",
@@ -198,6 +208,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_JOB_MODELS",
+    label: "Models jobs may use",
     group: "jobs",
     what: "The model names a job may use, separated by commas.",
     type: "list",
@@ -206,6 +217,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_JOB_TIME_LIMIT_S",
+    label: "Job time limit",
     group: "jobs",
     what: "How many seconds a job may take before it is stopped.",
     type: "number",
@@ -219,6 +231,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_HELPER_EVERY_MS",
+    label: "How often jobs are checked",
     group: "workshop",
     what: "How often, in milliseconds, the server checks on jobs sent to the Workshop.",
     type: "number",
@@ -229,6 +242,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_HELPER_MAX_RUNNING",
+    label: "Jobs at once",
     group: "workshop",
     what: "The most jobs the server sends to the Workshop at once.",
     type: "number",
@@ -239,6 +253,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_PUSH_URL",
+    label: "Notice address",
     group: "notices",
     what: "The web address phone notices are sent to; notices are off when this is empty.",
     type: "address",
@@ -247,6 +262,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_SECURE",
+    label: "Secure connection only",
     group: "sign-in",
     what: "Only sends your sign-in over a secure connection.",
     type: "boolean",
@@ -254,12 +270,14 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_ORIGINS",
+    label: "Extra allowed addresses",
     group: "sign-in",
     what: "Extra web addresses allowed to make changes through a proxy.",
     type: "list",
   }),
   setting({
     name: "AGNTI_RP_ID",
+    label: "Site name for Face ID",
     group: "sign-in",
     what: "The name Face ID and Touch ID use for this site.",
     type: "text",
@@ -268,6 +286,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_MODEL_MAX_TOKENS",
+    label: "Answer length limit",
     group: "limits",
     what: "The most tokens a chat answer may use.",
     type: "number",
@@ -281,6 +300,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_RELEASE",
+    label: "Release name",
     group: "other",
     what: "The release name shown in the account sheet.",
     type: "text",
@@ -289,6 +309,7 @@ const BASE_SETTINGS: Setting[] = [
   }),
   setting({
     name: "AGNTI_FACTORY_FILE",
+    label: "Factory status file",
     group: "other",
     what: "The path of the file that shows what the factory is working on today.",
     type: "path",
@@ -301,6 +322,7 @@ const HELPERS_ON: Setting[] = [
   ...BASE_SETTINGS,
   setting({
     name: "AGNTI_HELPER_URL",
+    label: "Workshop address",
     group: "workshop",
     what: "The web address of the Workshop helper; the link is off when this is empty.",
     type: "address",
@@ -309,6 +331,7 @@ const HELPERS_ON: Setting[] = [
   }),
   setting({
     name: "AGNTI_HELPER_TOKEN_PATH",
+    label: "Workshop key file",
     group: "workshop",
     what: "The path of the private file that lets the server reach the Workshop helper.",
     type: "path",
@@ -321,12 +344,14 @@ const HELPERS_OFF: Setting[] = [
   ...BASE_SETTINGS,
   setting({
     name: "AGNTI_HELPER_URL",
+    label: "Workshop address",
     group: "workshop",
     what: "The web address of the Workshop helper; the link is off when this is empty.",
     type: "address",
   }),
   setting({
     name: "AGNTI_HELPER_TOKEN_PATH",
+    label: "Workshop key file",
     group: "workshop",
     what: "The path of the private file that lets the server reach the Workshop helper.",
     type: "path",

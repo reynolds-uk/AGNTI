@@ -58,6 +58,8 @@ export interface SystemStatus {
 
 export interface Setting {
   name: string;
+  /** A plain name for the setting, when the server sends one. */
+  label?: string | null;
   group: SettingGroup;
   what: string;
   type: SettingType;
@@ -186,6 +188,7 @@ function checkStatus(value: unknown): value is SystemStatus {
 function checkSetting(value: unknown): value is Setting {
   if (!isRecord(value)) return false;
   if (typeof field(value, "name") !== "string") return false;
+  if (has(value, "label") && !nullableText(field(value, "label"))) return false;
   const group = field(value, "group");
   if (typeof group !== "string" || !GROUP_KEYS.has(group)) return false;
   if (typeof field(value, "what") !== "string") return false;
@@ -314,7 +317,6 @@ export interface SettingView {
   isSet: boolean;
   secret: boolean;
   livesIn: SettingLivesIn;
-  livesInWords: string;
   editable: boolean;
   needsRestart: boolean;
   /** The full setting, with its limits, default and current value, for editing. */
@@ -671,6 +673,12 @@ export function settingValueWords(setting: Setting): string {
   return "not set";
 }
 
+/** The plain title a setting shows: its label when the server sends one, else its variable name. */
+export function settingTitle(setting: Setting): string {
+  const label = typeof setting.label === "string" ? setting.label.trim() : "";
+  return label === "" ? setting.name : label;
+}
+
 function settingView(setting: Setting): SettingView {
   return {
     name: setting.name,
@@ -681,7 +689,6 @@ function settingView(setting: Setting): SettingView {
     isSet: setting.isSet,
     secret: setting.secret,
     livesIn: setting.livesIn,
-    livesInWords: setting.livesIn === "app" ? "changed here" : "in the configuration file",
     editable: setting.editable,
     needsRestart: setting.needsRestart,
     setting,
@@ -720,7 +727,7 @@ export function filterSystemGroups(
   const out: SystemSettingGroup[] = [];
   for (const group of groups) {
     const settings = group.settings.filter((setting) => {
-      const words = `${setting.name} ${setting.what}`.toLowerCase();
+      const words = `${setting.name} ${settingTitle(setting.setting)} ${setting.what}`.toLowerCase();
       return terms.every((term) => words.includes(term));
     });
     if (settings.length > 0) out.push({ ...group, settings });

@@ -7,6 +7,12 @@ sidebar:
 
 The account sheet shows the model rules and the workers, both read-only. It also opens the **System** screen, where the settings kept in the app can be changed; see [System](/use/system/). On a phone it opens from the person button labelled **Account and theme** at the top; on a desk, from **Account** in the side bar. To change the rules or the workers, change the file or folder named by its setting on the Record machine. The sheet reads the rules and workers from the server, so reload the app to see a change; a changed rules file reaches job dispatch after a restart.
 
+## Settings on System
+
+The **Settings** page opens with a **Change here** / **All** control, each choice showing its count. **Change here** shows only the settings that can be changed in the app, leaving out any group with none to change; **All** shows every setting. It starts on **Change here** whenever at least one setting can be changed in the app, otherwise on **All**, and the search box filters inside whichever choice is open.
+
+Each row titles the setting with its plain name and, when the server sends one, shows the `AGNTI_...` variable name beneath it in small mono text; without a plain name the variable name is the title. A setting kept in the configuration file has one quiet line: **Set in the configuration file.**, or **Set in the configuration file. Restart to apply.** when a restart is needed. A setting that can be changed in the app has **Edit** and no line about where it lives; when its value differs from the default it says **Changed from the default.** beside **Back to default**.
+
 ## Face ID and Touch ID
 
 The set-up sheet names the device's own sign-in from the browser: **Face ID** on iPhone and iPad, **Touch ID** on a Mac, and **your device's sign-in** anywhere else. It uses that name in its title (for example **Face ID for approvals**), its set-up button (**Set up Face ID**) and its status lines (**Approving a spend will ask for Face ID on this phone.**).

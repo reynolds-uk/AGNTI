@@ -29,6 +29,10 @@ import {
 } from "../src/system-model.ts";
 import type { Setting, SettingEditState } from "../src/system-model.ts";
 import {
+  SETTING_CHANGED_NOTE,
+  SETTING_FILE_RESTART_NOTE,
+} from "../src/system-settings-model.ts";
+import {
   clearSetting,
   deleteSetting,
   putSetting,
@@ -362,6 +366,8 @@ test("the range hint and file note carry plain words", () => {
   assert.equal(settingRangeWords(setting({ type: "text", min: null, max: null, unit: null })), null);
   assert.equal(SETTING_FILE_NOTE, "Set in the configuration file.");
   assert.match(SETTING_RESTART_NOTE, /restart/);
+  assert.equal(SETTING_CHANGED_NOTE, "Changed from the default.");
+  assert.equal(SETTING_FILE_RESTART_NOTE, "Set in the configuration file. Restart to apply.");
   assert.equal(settingValueWords(setting()), "900");
 });
 
@@ -377,6 +383,9 @@ test("checking a draft never changes the setting object", () => {
 
 test("isSetting accepts a full setting and refuses malformed or secret-leaking ones", () => {
   assert.equal(isSetting(setting()), true);
+  assert.equal(isSetting(setting({ label: "Answer time limit" })), true);
+  assert.equal(isSetting(setting({ label: null })), true);
+  assert.equal(isSetting(setting({ label: 7 as never })), false);
   assert.equal(isSetting(setting({ secret: true, value: null, isSet: true })), true);
   assert.equal(isSetting(setting({ secret: true, value: "shown", isSet: true })), false);
   assert.equal(isSetting({ ...setting(), type: "money" }), false);

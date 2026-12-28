@@ -29,6 +29,10 @@ import type {
   SystemReply,
   SystemSurfaceState,
 } from "../src/system-model.ts";
+import {
+  SETTING_FILE_RESTART_NOTE,
+  settingRowLines,
+} from "../src/system-settings-model.ts";
 import { systemHub } from "../src/system-hub-model.ts";
 
 type GalleryState = (typeof states)[number];
@@ -253,7 +257,11 @@ test("all well reaches ready with every status row and the grouped settings", as
   const workshop = surface.view.groups.find((group) => group.group === "workshop");
   const secret = workshop?.settings.find((entry) => entry.name === "AGNTI_HELPER_TOKEN_PATH");
   assert.equal(secret?.value, "kept secret: set");
-  assert.equal(secret?.livesInWords, "in the configuration file");
+  assert.equal(settingRowLines(secret!.setting).note, SETTING_FILE_RESTART_NOTE);
+  assert.equal(
+    settingRowLines(secret!.setting).note,
+    "Set in the configuration file. Restart to apply.",
+  );
 });
 
 test("the two-problem reply sums the machine up in one sentence", async () => {

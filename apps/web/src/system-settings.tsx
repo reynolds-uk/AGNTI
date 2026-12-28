@@ -8,15 +8,12 @@ import {
   SETTING_CANCEL_LABEL,
   SETTING_DEFAULT_LABEL,
   SETTING_EDIT_LABEL,
-  SETTING_FILE_NOTE,
-  SETTING_RESTART_NOTE,
   SETTING_SAVED_WORDS,
   SETTING_SAVE_LABEL,
   SETTING_SAVE_REFUSED_REASON,
   SYSTEM_EMPTY_SEARCH,
   cancelSettingEdit,
   changeSettingEdit,
-  filterSystemGroups,
   refusedSettingEdit,
   restingSettingEdit,
   savedSettingEdit,
@@ -37,6 +34,16 @@ import type {
   SystemView,
 } from "./system-model.ts";
 import {
+  SETTING_CHOICE_LABEL,
+  initialSettingChoice,
+  settingCanChangeHere,
+  settingChoiceOptions,
+  settingGroupsToShow,
+  settingRowHeading,
+  settingRowLines,
+} from "./system-settings-model.ts";
+import type { SettingChoice } from "./system-settings-model.ts";
+import {
   Button,
   Field,
   SectionHeader,
@@ -55,7 +62,7 @@ function isOn(value: string): boolean {
 function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEditState }) {
   const source = view.setting;
   const [edit, setEdit] = useState<SettingEditState>(() => preview ?? restingSettingEdit(source));
-  const sourceKey = `${source.name}|${source.value ?? ""}|${source.isSet}|${source.default ?? ""}|${source.editable}|${source.needsRestart}`;
+  const sourceKey = `${source.name}|${source.label ?? ""}|${source.value ?? ""}|${source.isSet}|${source.default ?? ""}|${source.editable}|${source.needsRestart}`;
   const lastSourceKey = useRef(sourceKey);
   const lastPreview = useRef(preview);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -92,6 +99,9 @@ function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEd
   const reason = settingEditReason(edit);
   const differs = settingDiffersFromDefault(current);
   const range = settingRangeWords(current);
+  const heading = settingRowHeading(current);
+  const lines = settingRowLines(current);
+  const canChange = settingCanChangeHere(current);
 
   const focusEdit = () => {
     requestAnimationFrame(() => {
@@ -211,21 +221,20 @@ function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEd
       : null;
 
   return (
-    <li className="border-t border-border first:border-t-0">
-      {/* Settings kept in the file show no control and the calm line "Set in the configuration file." */}
-      <div className="flex flex-col gap-1 px-4 py-3" onKeyDown={onKeyDown}>
-        <p className="break-all font-mono text-sm text-text">{current.name}</p>
-        <p className="break-words text-md text-text-secondary">{current.what}</p>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="break-words text-md text-text">{settingValueWords(current)}</p>
-          <p className="break-words text-sm text-text-tertiary">
-            {current.livesIn === "file" ? SETTING_FILE_NOTE : "changed here"}
-          </p>
+    <li className="min-w-0 border-t border-border first:border-t-0">
+      <div className="flex min-w-0 flex-col gap-1 px-4 py-3" onKeyDown={onKeyDown}>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="break-words text-md text-text">{heading.title}</p>
+          {heading.variableName !== null && (
+            <p className="break-all font-mono text-sm text-text-secondary">{heading.variableName}</p>
+          )}
         </div>
-        {current.needsRestart && (
-          <p className="break-words text-sm text-text-tertiary">{SETTING_RESTART_NOTE}</p>
+        <p className="break-words text-md text-text-secondary">{current.what}</p>
+        <p className="min-w-0 break-words text-md text-text">{settingValueWords(current)}</p>
+        {lines.note !== null && (
+          <p className="break-words text-sm text-text-tertiary">{lines.note}</p>
         )}
-        {current.editable && current.livesIn === "app" && (
+        {canChange && (
           <>
             <p role="status" className="sr-only">{settingEditAnnouncement(edit)}</p>
             {edit.kind === "saved" && (
@@ -299,7 +308,7 @@ function SettingGroupCard({ group, previewEdit }: {
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <section className="rounded-card border border-border bg-surface">
+    <section className="min-w-0 rounded-card border border-border bg-surface">
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between gap-3 rounded-card px-4 py-3 text-md font-medium text-text transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
           <span className="min-w-0 break-words">{group.title}</span>
@@ -308,7 +317,7 @@ function SettingGroupCard({ group, previewEdit }: {
             <ChevronDown aria-hidden className="size-4" strokeWidth={1.75} />
           </span>
         </summary>
-        <ul className="border-t border-border">
+        <ul className="min-w-0 border-t border-border">
           {group.settings.map((setting) => (
             <SettingItem key={setting.name} view={setting}
               preview={previewEdit?.name === setting.name ? previewEdit.state : undefined} />
@@ -324,16 +333,20 @@ export function SettingsList({ view, previewEdit }: {
   previewEdit?: SettingPreview;
 }) {
   const [query, setQuery] = useState("");
-  const shown = filterSystemGroups(view.groups, query);
+  const [choice, setChoice] = useState<SettingChoice>(() => initialSettingChoice(view.groups));
+  const shown = settingGroupsToShow(view.groups, choice, query);
+  const total = view.groups.reduce((sum, group) => sum + group.settings.length, 0);
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Settings" count={view.groups.reduce((sum, group) => sum + group.settings.length, 0)} />
+    <section className="flex min-w-0 flex-col gap-3">
+      <SectionHeader title="Settings" count={total} />
+      <Segmented label={SETTING_CHOICE_LABEL} value={choice}
+        onChange={setChoice} options={settingChoiceOptions(view.groups)} />
       <Field label="Search settings" type="search" placeholder="Name or words"
         value={query} onChange={(event) => setQuery(event.target.value)} />
       {shown.length === 0 ? (
         <p role="status" className="text-md text-text-secondary">{SYSTEM_EMPTY_SEARCH}</p>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           {shown.map((group) => (
             <SettingGroupCard key={group.group} group={group} previewEdit={previewEdit} />
           ))}

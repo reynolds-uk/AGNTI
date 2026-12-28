@@ -13,6 +13,7 @@ import {
   SYSTEM_WORKERS_DOCS_HREF,
   filterSystemGroups,
   isSystemReply,
+  settingTitle,
   systemAnnouncement,
   systemChecklist,
   systemNeedsLook,
@@ -573,24 +574,20 @@ test("each setting shows its value, default, empty value or secret state", () =>
   assert.equal(rows.get("SECRET_UNSET"), "kept secret: not set");
 });
 
-test("where a setting lives reads as the configuration file or changed here", () => {
-  const view = systemView(replyOf({
-    settings: [
-      setting({ name: "FROM_FILE", livesIn: "file" }),
-      setting({ name: "FROM_APP", livesIn: "app" }),
-    ],
-  }), new Date());
-  const rows = new Map(view.groups[0].settings.map((entry) => [entry.name, entry]));
-  assert.equal(rows.get("FROM_FILE")?.livesInWords, "in the configuration file");
-  assert.equal(rows.get("FROM_APP")?.livesInWords, "changed here");
+test("a setting title uses its label and falls back to its variable name", () => {
+  const labelled = setting({ name: "AGNTI_MODEL_TIMEOUT_MS", label: "Answer time limit" });
+  assert.equal(settingTitle(labelled), "Answer time limit");
+  assert.equal(settingTitle(setting({ name: "AGNTI_HOST" })), "AGNTI_HOST");
+  assert.equal(settingTitle(setting({ name: "AGNTI_PORT", label: "   " })), "AGNTI_PORT");
+  assert.equal(settingTitle(setting({ name: "AGNTI_SECURE", label: "Secure connection only" })), "Secure connection only");
 });
 
-test("search filters settings by name or words and keeps the group order", () => {
+test("search filters settings by name, label or words and keeps the group order", () => {
   const view = systemView(replyOf({
     settings: [
-      setting({ name: "AGNTI_MODEL", group: "chat", what: "The name of the chat model." }),
-      setting({ name: "AGNTI_PORT", group: "record", what: "The network port." }),
-      setting({ name: "AGNTI_PUSH_URL", group: "notices", what: "Where phone notices go." }),
+      setting({ name: "AGNTI_MODEL", label: "Chat model", group: "chat", what: "The name of the chat model." }),
+      setting({ name: "AGNTI_PORT", label: "Port", group: "record", what: "The network port." }),
+      setting({ name: "AGNTI_PUSH_URL", label: "Notice address", group: "notices", what: "Where phone notices go." }),
     ],
   }), new Date());
   assert.equal(filterSystemGroups(view.groups, ""), view.groups);
@@ -599,6 +596,8 @@ test("search filters settings by name or words and keeps the group order", () =>
   assert.deepEqual(port[0].settings.map((entry) => entry.name), ["AGNTI_PORT"]);
   const notices = filterSystemGroups(view.groups, "PHONE notices");
   assert.deepEqual(notices.map((group) => group.group), ["notices"]);
+  const answer = filterSystemGroups(view.groups, "notice address");
+  assert.deepEqual(answer.map((group) => group.group), ["notices"]);
   assert.deepEqual(filterSystemGroups(view.groups, "nothing here"), []);
 });
 
