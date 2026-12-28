@@ -152,7 +152,7 @@ export function settingValueWords(setting: Setting): string {
 }
 
 /** The plain title a setting shows: its label when the server sends one, else its variable name. */
-export function settingTitle(setting: Setting): string {
+export function settingTitle(setting: Pick<Setting, "name" | "label">): string {
   const label = typeof setting.label === "string" ? setting.label.trim() : "";
   return label === "" ? setting.name : label;
 }
@@ -225,7 +225,7 @@ export interface SettingRowLines {
 }
 
 /** True when the setting can be changed in the app. */
-export function settingCanChangeHere(setting: Setting): boolean {
+export function settingCanChangeHere(setting: Pick<Setting, "livesIn" | "editable">): boolean {
   return setting.livesIn === "app" && setting.editable;
 }
 

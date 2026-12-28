@@ -1,6 +1,7 @@
 // Data hooks for the System screen: fetching and refreshing the status, apart from how it is drawn.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSystem } from "./system-api.ts";
+import type { PaletteSetting } from "./palette-model.ts";
 import { systemNeedsLook, systemView } from "./system-model.ts";
 import type { SystemReply, SystemView } from "./system-model.ts";
 import {
@@ -29,6 +30,84 @@ export interface SystemLoad {
   lastCheckedAt: number | null;
   changedKeys: string[];
   reload: () => Promise<void>;
+}
+
+function paletteSettingOf(raw: unknown): PaletteSetting | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const value = raw as { name?: unknown; label?: unknown; livesIn?: unknown; editable?: unknown };
+  if (typeof value.name !== "string" || value.name === "") return null;
+  if (value.livesIn !== "app" && value.livesIn !== "file") return null;
+  if (typeof value.editable !== "boolean") return null;
+  return {
+    name: value.name,
+    label: typeof value.label === "string" ? value.label : null,
+    livesIn: value.livesIn,
+    editable: value.editable,
+  };
+}
+
+function settingsListOf(reply: unknown): readonly unknown[] {
+  if (typeof reply !== "object" || reply === null) return [];
+  const settings = (reply as { settings?: unknown }).settings;
+  return Array.isArray(settings) ? settings : [];
+}
+
+export interface PaletteSettingsLoader {
+  load: () => Promise<readonly PaletteSetting[]>;
+}
+
+/** One loader asks for the settings once, keeps them while the app is open and never reports an error. */
+export function paletteSettingsLoader(read: () => Promise<unknown> = getSystem): PaletteSettingsLoader {
+  let outcome: readonly PaletteSetting[] | null = null;
+  let inFlight: Promise<readonly PaletteSetting[]> | null = null;
+  const empty: readonly PaletteSetting[] = [];
+  const load = (): Promise<readonly PaletteSetting[]> => {
+    if (outcome !== null) return Promise.resolve(outcome);
+    if (inFlight !== null) return inFlight;
+    inFlight = Promise.resolve()
+      .then(read)
+      .then((reply) => {
+        const settings: PaletteSetting[] = [];
+        for (const raw of settingsListOf(reply)) {
+          const setting = paletteSettingOf(raw);
+          if (setting !== null) settings.push(setting);
+        }
+        outcome = settings;
+        return settings;
+      })
+      .catch(() => {
+        outcome = empty;
+        return empty;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+    return inFlight;
+  };
+  return { load };
+}
+
+const paletteSettings = paletteSettingsLoader();
+
+/** The settings the palette may offer by name, without any value. */
+export function loadPaletteSettings(): Promise<readonly PaletteSetting[]> {
+  return paletteSettings.load();
+}
+
+/** Loads the palette's settings when first needed and keeps them while the app is open. */
+export function usePaletteSettings(active: boolean): readonly PaletteSetting[] {
+  const [settings, setSettings] = useState<readonly PaletteSetting[]>([]);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    void loadPaletteSettings().then((next) => {
+      if (live) setSettings(next);
+    });
+    return () => {
+      live = false;
+    };
+  }, [active]);
+  return settings;
 }
 
 export function pageVisible(): boolean {

@@ -1,5 +1,7 @@
 // The command palette's commands, ranking, rows and keys. No React here, so the rules can be tested on their own.
 import type { Tab } from "./frame-model.ts";
+import type { Setting } from "./system-model.ts";
+import { settingCanChangeHere, settingTitle } from "./system-settings-model.ts";
 import { SYSTEM_SECTION_TITLES } from "./system-hub-model.ts";
 import type { SystemDoorKey, SystemSection } from "./system-hub-model.ts";
 
@@ -24,6 +26,7 @@ export type PaletteAction =
   | { type: "search"; query: string }
   | { type: "account" }
   | { type: "system"; section?: SystemDoorKey }
+  | { type: "setting"; name: string }
   | { type: "factory" }
   | { type: "shortcuts" }
   | { type: "gallery" }
@@ -159,9 +162,63 @@ export const PALETTE_FACTORY_COMMAND: PaletteCommand = {
   action: { type: "factory" },
 };
 
+export type PaletteSetting = Pick<Setting, "name" | "label" | "livesIn" | "editable">;
+
 export interface PaletteOptions {
   /** True when the factory status is set up, so its row shows in the account sheet. */
   factory?: boolean;
+  /** The settings the palette may offer by name, loaded once while the app is open. */
+  settings?: readonly PaletteSetting[];
+}
+
+export const PALETTE_SETTING_MIN = 3;
+export const PALETTE_SETTING_MAX = 5;
+export const PALETTE_SETTING_DETAIL = "Setting";
+
+function settingsIn(options?: PaletteOptions | boolean): readonly PaletteSetting[] {
+  if (typeof options !== "object" || options === null) return [];
+  return Array.isArray(options.settings) ? options.settings : [];
+}
+
+/** True once the typed text is long enough to look for settings by name. */
+export function paletteNeedsSettings(query: string): boolean {
+  return Array.from(normalizeQuery(query)).length >= PALETTE_SETTING_MIN;
+}
+
+/** Settings whose plain or variable name holds the typed text, changeable ones first, at most five. */
+export function filterPaletteSettings<T extends PaletteSetting>(
+  settings: readonly T[] | null | undefined,
+  query: string,
+): T[] {
+  const normalized = normalizeQuery(query);
+  if (Array.from(normalized).length < PALETTE_SETTING_MIN) return [];
+  if (!Array.isArray(settings)) return [];
+  const needle = normalized.toLowerCase();
+  const matches: T[] = [];
+  for (const setting of settings) {
+    if (typeof setting !== "object" || setting === null) continue;
+    if (typeof setting.name !== "string" || setting.name === "") continue;
+    const plain = settingTitle(setting);
+    if (plain.toLowerCase().includes(needle) || setting.name.toLowerCase().includes(needle)) {
+      matches.push(setting);
+    }
+  }
+  const changeHere = matches.filter((setting) => settingCanChangeHere(setting));
+  const elsewhere = matches.filter((setting) => !settingCanChangeHere(setting));
+  return [...changeHere, ...elsewhere].slice(0, PALETTE_SETTING_MAX);
+}
+
+/** One palette row for each matching setting: its name and nothing about its value. */
+export function paletteSettingRows(
+  query: string,
+  settings?: readonly PaletteSetting[],
+): PaletteRow[] {
+  return filterPaletteSettings(settings, query).map((setting) => ({
+    id: `setting-${setting.name}`,
+    label: settingTitle(setting),
+    detail: PALETTE_SETTING_DETAIL,
+    action: { type: "setting", name: setting.name },
+  }));
 }
 
 function factoryAvailable(options: PaletteOptions | boolean | undefined): boolean {
@@ -271,6 +328,7 @@ function copyAction(action: PaletteAction): PaletteAction {
     case "search": return { type: "search", query: action.query };
     case "account": return { type: "account" };
     case "system": return action.section === undefined ? { type: "system" } : { type: "system", section: action.section };
+    case "setting": return { type: "setting", name: action.name };
     case "factory": return { type: "factory" };
     case "shortcuts": return { type: "shortcuts" };
     case "gallery": return { type: "gallery" };
@@ -292,7 +350,9 @@ export function paletteRows(query: string, options?: PaletteOptions | boolean): 
   const normalized = normalizeQuery(query);
   if (normalized === "") return paletteCommands(options).map(commandRow);
   const matches = filterPalette(normalized, options);
-  if (matches.length > 0) return matches.map(commandRow);
+  const settingMatches = paletteSettingRows(normalized, settingsIn(options));
+  if (matches.length > 0) return [...matches.map(commandRow), ...settingMatches];
+  if (settingMatches.length > 0) return settingMatches;
   return [{
     id: PALETTE_SEARCH_ROW_ID,
     label: paletteSearchLabel(normalized),

@@ -14,9 +14,11 @@ import {
   initialPaletteState,
   paletteAnnouncement,
   paletteKey,
+  paletteNeedsSettings,
   paletteRows,
 } from "./palette-model.ts";
 import type { PaletteAction, PaletteRow, PaletteState } from "./palette-model.ts";
+import { usePaletteSettings } from "./system-hooks.ts";
 
 function paletteStart(initialQuery?: string): PaletteState {
   if (initialQuery === undefined) return initialPaletteState();
@@ -41,7 +43,8 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
   const optionId = (index: number) => `${rawId}-option-${index}`;
   const factory = useFactory(open);
   const factoryReady = factory.error === null && factoryEntryLine(factory.reply) !== null;
-  const options = useMemo(() => ({ factory: factoryReady }), [factoryReady]);
+  const settings = usePaletteSettings(open && paletteNeedsSettings(state.query));
+  const options = useMemo(() => ({ factory: factoryReady, settings }), [factoryReady, settings]);
   const rows = useMemo(() => paletteRows(state.query, options), [state.query, options]);
   const active = clampPaletteActive(state.active, rows.length);
   const activeRow = rows[active] ?? null;

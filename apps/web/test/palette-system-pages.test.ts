@@ -112,9 +112,10 @@ test("choosing a System page command runs its action and App opens that page and
   assert.deepEqual(press.action, command.action);
 
   const app = source("App.tsx");
-  assert.match(app, /import \{ systemSectionHref \} from "\.\/system-hub-model\.ts";/);
-  assert.match(app, /pushAddress\(section === undefined \? "\/system" : systemSectionHref\(section\)\);/);
+  assert.match(app, /import \{ settingHref, systemSectionHref \} from "\.\/system-hub-model\.ts";/);
+  assert.match(app, /setting === undefined\s*\? systemSectionHref\(section\)\s*: settingHref\(setting\)/);
   assert.match(app, /if \(action\.type === "system"\) \{ openSystem\(action\.section\); return; \}/);
+  assert.match(app, /if \(action\.type === "setting"\) \{ openSystem\("settings", action\.name\); return; \}/);
   const runPalette = app.slice(app.indexOf("const runPalette"), app.indexOf("const startNewJob"));
   assert.ok(runPalette.indexOf("setPalette(false)") >= 0);
   assert.ok(runPalette.indexOf("setPalette(false)") < runPalette.indexOf('action.type === "system"'));
