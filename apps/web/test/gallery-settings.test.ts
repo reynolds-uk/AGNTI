@@ -1,0 +1,809 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { addForm, states } from "../src/gallery/settings-data.ts";
+import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
+import { addSchedule, listSchedules } from "../src/schedules-api.ts";
+import type { FetchLike, ScheduleRow } from "../src/schedules-api.ts";
+import { getRules } from "../src/rules-api.ts";
+import type { ModelRules } from "../src/rules-api.ts";
+import { getWorkers } from "../src/profiles-api.ts";
+import type { WorkersReply } from "../src/profiles-api.ts";
+import {
+  SCHEDULE_ADD_ERROR_REASON,
+  SCHEDULE_ADD_ERROR_TITLE,
+  SCHEDULE_EMPTY_BODY,
+  SCHEDULE_EMPTY_TITLE,
+  SCHEDULE_ERROR_TITLE,
+  SCHEDULE_LOADING_LABEL,
+  SCHEDULE_OFFLINE_BODY,
+  SCHEDULE_OFFLINE_TITLE,
+  SCHEDULE_OFFLINE_WHY,
+  checkScheduleForm,
+  scheduleFormSurface,
+  scheduleSurface,
+} from "../src/schedule-model.ts";
+import type {
+  ScheduleFormSurfaceState,
+  ScheduleSurfaceState,
+} from "../src/schedule-model.ts";
+import {
+  RULES_EMPTY_TITLE,
+  RULES_ERROR_TITLE,
+  RULES_LOADING_LABEL,
+  RULES_OFFLINE_BODY,
+  RULES_OFFLINE_TITLE,
+  RULES_OFFLINE_WHY,
+  RULES_PROBLEM_TITLE,
+  rulesSurface,
+} from "../src/rules-model.ts";
+import type { RulesSurfaceState } from "../src/rules-model.ts";
+import {
+  WORKERS_EMPTY_TITLE,
+  WORKERS_ERROR_TITLE,
+  WORKERS_LOADING_LABEL,
+  WORKERS_OFFLINE_BODY,
+  WORKERS_OFFLINE_TITLE,
+  WORKERS_OFFLINE_WHY,
+  WORKERS_PROBLEM_TITLE,
+  workersSurface,
+} from "../src/profiles-model.ts";
+import type { WorkersSurfaceState } from "../src/profiles-model.ts";
+
+type GalleryState = (typeof states)[number];
+type Replies = GalleryState["replies"];
+type Reply = Replies[string];
+
+const SURFACES = ["Schedules", "Model rules", "Workers"] as const;
+const REFUSED: Record<(typeof SURFACES)[number], string> = {
+  Schedules: "Save refused",
+  "Model rules": "Rules refused",
+  Workers: "Profile refused",
+};
+const EXPECTED_NAMES = ["Loading", "None", "One", "Several", "Error", "Offline"];
+
+const SCHEDULE_FIELDS = [
+  "id",
+  "title",
+  "lane",
+  "ask",
+  "budgetPence",
+  "rule",
+  "nextRunAt",
+  "lastJobId",
+  "paused",
+  "createdAt",
+  "endedAt",
+];
+const RULES_FIELDS = ["set", "rules", "errors"];
+const RULE_FIELDS = ["lane", "maxPence", "model"];
+const WORKERS_FIELDS = ["profiles", "errors"];
+const WORKER_FIELDS = [
+  "profileVersion",
+  "id",
+  "role",
+  "lane",
+  "adapter",
+  "model",
+  "budgetPence",
+  "timeLimitSeconds",
+  "mayAskFor",
+];
+const ASK_CHOICES = ["more-time", "more-budget", "a-decision"];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function stateNamed(surface: string, name: string): GalleryState {
+  const found = states.find((item) => item.surface === surface && item.state === name);
+  if (!found) throw new Error(`missing settings gallery state: ${surface} / ${name}`);
+  return found;
+}
+
+function statesFor(surface: string): GalleryState[] {
+  return states.filter((item) => item.surface === surface);
+}
+
+function standIn(replies: Replies): FetchLike {
+  return (url, init) => fetchFromGallery(replies, url, init);
+}
+
+function exactKeys(value: unknown, expected: string[], label: string): void {
+  assert.ok(typeof value === "object" && value !== null && !Array.isArray(value), label);
+  assert.deepEqual(
+    Object.keys(value as Record<string, unknown>).sort(),
+    [...expected].sort(),
+    label,
+  );
+}
+
+async function outcome(promise: Promise<unknown>): Promise<"fulfilled" | "rejected" | "pending"> {
+  return Promise.race([
+    promise.then(() => "fulfilled" as const, () => "rejected" as const),
+    Promise.resolve("pending" as const),
+  ]);
+}
+
+interface ScheduleRead {
+  rows: ScheduleRow[] | null;
+  error: string | null;
+  pending: boolean;
+  surface: ScheduleSurfaceState;
+}
+
+async function readSchedules(state: GalleryState): Promise<ScheduleRead> {
+  const replies = state.replies;
+  const online = !Object.values(replies).some((reply) => "fail" in reply);
+  const reply = replies["GET /api/schedules"];
+  if (!reply) throw new Error(`missing schedules reply: ${state.state}`);
+  const fetchFn = standIn(replies);
+  const now = new Date();
+  if ("wait" in reply) {
+    assert.equal(await outcome(listSchedules(fetchFn)), "pending", state.state);
+    return {
+      rows: null,
+      error: null,
+      pending: true,
+      surface: scheduleSurface({ online, loading: true, error: null, schedules: null, now }),
+    };
+  }
+  if ("fail" in reply) {
+    await assert.rejects(listSchedules(fetchFn), (error: unknown) =>
+      error instanceof TypeError && error.message === "Failed to fetch");
+    return {
+      rows: null,
+      error: null,
+      pending: false,
+      surface: scheduleSurface({ online: false, loading: false, error: null, schedules: null, now }),
+    };
+  }
+  if (reply.status >= 400) {
+    const reason = (reply.body as { error: string }).error;
+    await assert.rejects(listSchedules(fetchFn), { message: reason });
+    return {
+      rows: null,
+      error: reason,
+      pending: false,
+      surface: scheduleSurface({
+        online,
+        loading: false,
+        error: reason,
+        schedules: null,
+        now,
+      }),
+    };
+  }
+  const rows = await listSchedules(fetchFn);
+  assert.deepEqual(rows, (reply.body as { schedules: ScheduleRow[] }).schedules, state.state);
+  return {
+    rows,
+    error: null,
+    pending: false,
+    surface: scheduleSurface({ online, loading: false, error: null, schedules: rows, now }),
+  };
+}
+
+interface FormRead {
+  reason: string | null;
+  pending: boolean;
+  surface: ScheduleFormSurfaceState;
+}
+
+async function readAddForm(state: GalleryState): Promise<FormRead> {
+  const reply = state.replies["POST /api/schedules"];
+  if (!reply) throw new Error(`missing add-schedule reply: ${state.state}`);
+  const checked = checkScheduleForm(addForm);
+  assert.equal(checked.ok, true, "the made-up add form must be valid");
+  if (!checked.ok) throw new Error("expected a valid made-up add form");
+  const fetchFn = standIn(state.replies);
+  if ("wait" in reply) {
+    assert.equal(await outcome(addSchedule(checked.body, fetchFn)), "pending", state.state);
+    return {
+      reason: null,
+      pending: true,
+      surface: scheduleFormSurface({
+        online: true,
+        waiting: true,
+        failure: null,
+        form: addForm,
+      }),
+    };
+  }
+  if ("fail" in reply) {
+    await assert.rejects(addSchedule(checked.body, fetchFn), (error: unknown) =>
+      error instanceof TypeError);
+    return {
+      reason: null,
+      pending: false,
+      surface: scheduleFormSurface({
+        online: false,
+        waiting: false,
+        failure: null,
+        form: addForm,
+      }),
+    };
+  }
+  if (reply.status >= 400) {
+    const reason = (reply.body as { error: string }).error;
+    await assert.rejects(addSchedule(checked.body, fetchFn), { message: reason });
+    return {
+      reason,
+      pending: false,
+      surface: scheduleFormSurface({
+        online: true,
+        waiting: false,
+        failure: reason,
+        form: addForm,
+      }),
+    };
+  }
+  const saved = await addSchedule(checked.body, fetchFn);
+  assert.deepEqual(saved, (reply.body as { schedule: ScheduleRow }).schedule, state.state);
+  return {
+    reason: null,
+    pending: false,
+    surface: scheduleFormSurface({
+      online: true,
+      waiting: false,
+      failure: null,
+      form: addForm,
+    }),
+  };
+}
+
+interface RulesRead {
+  rules: ModelRules | null;
+  error: string | null;
+  pending: boolean;
+  surface: RulesSurfaceState;
+}
+
+async function readRules(state: GalleryState): Promise<RulesRead> {
+  const replies = state.replies;
+  const online = !Object.values(replies).some((reply) => "fail" in reply);
+  const reply = replies["GET /api/rules"];
+  if (!reply) throw new Error(`missing rules reply: ${state.state}`);
+  const fetchFn = standIn(replies);
+  if ("wait" in reply) {
+    assert.equal(await outcome(getRules(fetchFn)), "pending", state.state);
+    return {
+      rules: null,
+      error: null,
+      pending: true,
+      surface: rulesSurface({ online, loading: true, error: null, rules: null }),
+    };
+  }
+  if ("fail" in reply) {
+    await assert.rejects(getRules(fetchFn), (error: unknown) =>
+      error instanceof TypeError && error.message === "Failed to fetch");
+    return {
+      rules: null,
+      error: null,
+      pending: false,
+      surface: rulesSurface({ online: false, loading: false, error: null, rules: null }),
+    };
+  }
+  if (reply.status >= 400) {
+    const reason = (reply.body as { error: string }).error;
+    await assert.rejects(getRules(fetchFn), { message: reason });
+    return {
+      rules: null,
+      error: reason,
+      pending: false,
+      surface: rulesSurface({ online, loading: false, error: reason, rules: null }),
+    };
+  }
+  const rules = await getRules(fetchFn);
+  assert.deepEqual(rules, reply.body, state.state);
+  return {
+    rules,
+    error: null,
+    pending: false,
+    surface: rulesSurface({ online, loading: false, error: null, rules }),
+  };
+}
+
+interface WorkersRead {
+  reply: WorkersReply | null;
+  error: string | null;
+  pending: boolean;
+  surface: WorkersSurfaceState;
+}
+
+async function readWorkers(state: GalleryState): Promise<WorkersRead> {
+  const replies = state.replies;
+  const online = !Object.values(replies).some((reply) => "fail" in reply);
+  const reply = replies["GET /api/workers"];
+  if (!reply) throw new Error(`missing workers reply: ${state.state}`);
+  const fetchFn = standIn(replies);
+  if ("wait" in reply) {
+    assert.equal(await outcome(getWorkers(fetchFn)), "pending", state.state);
+    return {
+      reply: null,
+      error: null,
+      pending: true,
+      surface: workersSurface({ online, loading: true, error: null, reply: null }),
+    };
+  }
+  if ("fail" in reply) {
+    await assert.rejects(getWorkers(fetchFn), (error: unknown) =>
+      error instanceof TypeError && error.message === "Failed to fetch");
+    return {
+      reply: null,
+      error: null,
+      pending: false,
+      surface: workersSurface({ online: false, loading: false, error: null, reply: null }),
+    };
+  }
+  if (reply.status >= 400) {
+    const reason = (reply.body as { error: string }).error;
+    await assert.rejects(getWorkers(fetchFn), { message: reason });
+    return {
+      reply: null,
+      error: reason,
+      pending: false,
+      surface: workersSurface({ online, loading: false, error: reason, reply: null }),
+    };
+  }
+  const data = await getWorkers(fetchFn);
+  assert.deepEqual(data, reply.body, state.state);
+  return {
+    reply: data,
+    error: null,
+    pending: false,
+    surface: workersSurface({ online, loading: false, error: null, reply: data }),
+  };
+}
+
+test("the settings gallery lists the seven named states for schedules, model rules and workers", () => {
+  assert.equal(states.length >= 21, true);
+  assert.deepEqual(
+    [...new Set(states.map((state) => state.surface))].sort(),
+    [...SURFACES].sort(),
+  );
+  for (const surface of SURFACES) {
+    const group = statesFor(surface);
+    const names = group.map((state) => state.state);
+    const expected = [
+      "Loading",
+      "None",
+      "One",
+      "Several",
+      REFUSED[surface],
+      ...EXPECTED_NAMES.slice(-2),
+    ];
+    assert.deepEqual(names, expected, surface);
+    for (const state of group) {
+      assert.equal(typeof state.note, "string", `${surface}: ${state.state}`);
+      assert.ok(state.note && state.note.length > 0, `${surface}: ${state.state}`);
+      assert.match(state.note, /^[A-Z].*\.$/, `${surface}: ${state.state}`);
+      assert.doesNotMatch(state.note, /!/, `${surface}: ${state.state}`);
+      const keys = Object.keys(state.replies);
+      assert.ok(keys.length >= 1, `${surface}: ${state.state}`);
+      for (const key of keys) {
+        assert.match(key, /^(GET|POST) \/api\/(schedules|rules|workers)$/, state.state);
+      }
+    }
+  }
+});
+
+test("every reply holds only fields its reader knows and every field it needs", () => {
+  for (const state of states) {
+    const label = `${state.surface}: ${state.state}`;
+    for (const [key, reply] of Object.entries(state.replies)) {
+      const where = `${label}: ${key}`;
+      if ("wait" in reply || "fail" in reply) continue;
+      assert.equal(typeof reply.status, "number", where);
+      if (reply.status >= 400) {
+        exactKeys(reply.body, ["error"], where);
+        const reason = (reply.body as { error: unknown }).error;
+        assert.equal(typeof reason, "string", where);
+        assert.ok(typeof reason === "string" && reason.trim().length > 0, where);
+        assert.doesNotMatch(String(reason), /!/, where);
+        continue;
+      }
+      assert.equal(reply.status, 200, where);
+      if (key === "GET /api/schedules") {
+        exactKeys(reply.body, ["schedules"], where);
+        const rows = (reply.body as { schedules: unknown }).schedules;
+        assert.ok(Array.isArray(rows), where);
+        for (const value of rows) {
+          exactKeys(value, SCHEDULE_FIELDS, where);
+          const row = value as Record<string, unknown>;
+          assert.equal(typeof row.id, "number", where);
+          assert.ok(Number.isSafeInteger(row.id) && (row.id as number) >= 0, where);
+          assert.equal(typeof row.title, "string", where);
+          assert.ok((row.title as string).trim().length > 0, where);
+          assert.ok(row.lane === "research" || row.lane === "build", where);
+          assert.equal(typeof row.ask, "string", where);
+          assert.ok((row.ask as string).trim().length > 0, where);
+          assert.equal(typeof row.budgetPence, "number", where);
+          assert.ok(
+            Number.isInteger(row.budgetPence) &&
+              (row.budgetPence as number) >= 0 &&
+              (row.budgetPence as number) <= 5000,
+            where,
+          );
+          assert.match(String(row.rule), /^(?:daily \d{2}:\d{2}|weekdays \d{2}:\d{2}|every \d{1,2}h)$/, where);
+          assert.equal(typeof row.nextRunAt, "string", where);
+          assert.ok(Number.isFinite(Date.parse(row.nextRunAt as string)), where);
+          assert.ok(row.lastJobId === null || typeof row.lastJobId === "string", where);
+          assert.equal(typeof row.paused, "boolean", where);
+          assert.equal(typeof row.createdAt, "string", where);
+          assert.ok(Number.isFinite(Date.parse(row.createdAt as string)), where);
+          assert.ok(row.endedAt === null || typeof row.endedAt === "string", where);
+          if (row.endedAt !== null) {
+            assert.ok(Number.isFinite(Date.parse(row.endedAt as string)), where);
+          }
+        }
+      } else if (key === "GET /api/rules") {
+        exactKeys(reply.body, RULES_FIELDS, where);
+        const body = reply.body as Record<string, unknown>;
+        assert.equal(typeof body.set, "boolean", where);
+        assert.ok(Array.isArray(body.rules), where);
+        for (const value of body.rules as unknown[]) {
+          exactKeys(value, RULE_FIELDS, where);
+          const rule = value as Record<string, unknown>;
+          assert.ok(
+            rule.lane === "research" || rule.lane === "build" || rule.lane === "any",
+            where,
+          );
+          assert.ok(
+            rule.maxPence === null ||
+              (typeof rule.maxPence === "number" && Number.isFinite(rule.maxPence)),
+            where,
+          );
+          assert.equal(typeof rule.model, "string", where);
+        }
+        assert.ok(Array.isArray(body.errors), where);
+        for (const error of body.errors as unknown[]) {
+          assert.equal(typeof error, "string", where);
+        }
+      } else if (key === "GET /api/workers") {
+        exactKeys(reply.body, WORKERS_FIELDS, where);
+        const body = reply.body as Record<string, unknown>;
+        assert.ok(Array.isArray(body.profiles), where);
+        for (const value of body.profiles as unknown[]) {
+          exactKeys(value, WORKER_FIELDS, where);
+          const profile = value as Record<string, unknown>;
+          assert.equal(profile.profileVersion, 1, where);
+          assert.equal(typeof profile.id, "string", where);
+          assert.match(String(profile.id), /^[a-z0-9-]{3,40}$/, where);
+          assert.equal(typeof profile.role, "string", where);
+          assert.ok(
+            (profile.role as string).length >= 1 && (profile.role as string).length <= 40,
+            where,
+          );
+          assert.ok(profile.lane === "research" || profile.lane === "build", where);
+          assert.match(String(profile.adapter), /^[a-z0-9-]{1,40}$/, where);
+          assert.ok(profile.model === null || typeof profile.model === "string", where);
+          assert.equal(typeof profile.budgetPence, "number", where);
+          assert.ok(
+            Number.isInteger(profile.budgetPence) &&
+              (profile.budgetPence as number) >= 0 &&
+              (profile.budgetPence as number) <= 5000,
+            where,
+          );
+          assert.equal(typeof profile.timeLimitSeconds, "number", where);
+          assert.ok(
+            Number.isInteger(profile.timeLimitSeconds) &&
+              (profile.timeLimitSeconds as number) >= 60 &&
+              (profile.timeLimitSeconds as number) <= 7200,
+            where,
+          );
+          assert.ok(Array.isArray(profile.mayAskFor), where);
+          const choices = profile.mayAskFor as unknown[];
+          assert.equal(new Set(choices).size, choices.length, where);
+          for (const choice of choices) {
+            assert.ok(typeof choice === "string" && ASK_CHOICES.includes(choice), where);
+          }
+        }
+        assert.ok(Array.isArray(body.errors), where);
+        for (const error of body.errors as unknown[]) {
+          assert.equal(typeof error, "string", where);
+        }
+      } else {
+        assert.fail(`${where}: unexpected reply key`);
+      }
+    }
+  }
+});
+
+test("the add-schedule form is valid and its refusal reaches the form model with its reason", async () => {
+  const checked = checkScheduleForm(addForm);
+  assert.equal(checked.ok, true);
+  if (!checked.ok) throw new Error("expected a valid add form");
+  assert.equal(checked.body.budgetPence, 150);
+
+  const state = stateNamed("Schedules", "Save refused");
+  const reply = state.replies["POST /api/schedules"];
+  if (!reply || !("status" in reply)) throw new Error("expected a refusal reply");
+  assert.ok(reply.status >= 400);
+  exactKeys(reply.body, ["error"], state.state);
+  const reason = (reply.body as { error: string }).error;
+
+  await assert.rejects(addSchedule(checked.body, standIn(state.replies)), { message: reason });
+  const form = await readAddForm(state);
+  assert.equal(form.pending, false);
+  assert.equal(form.reason, reason);
+  assert.equal(form.surface.kind, "error");
+  if (form.surface.kind !== "error") throw new Error("expected form error");
+  assert.equal(form.surface.title, SCHEDULE_ADD_ERROR_TITLE);
+  assert.equal(form.surface.reason, reason);
+  assert.notEqual(form.surface.reason, SCHEDULE_ADD_ERROR_REASON);
+  assert.doesNotMatch(form.surface.reason, /!/);
+});
+
+test("each schedule state's replies pass through the schedules reader and model to its named state", async () => {
+  const expected: Record<string, string> = {
+    Loading: "loading",
+    None: "empty",
+    One: "one",
+    Several: "many",
+    "Save refused": "one",
+    Error: "error",
+    Offline: "offline",
+  };
+  for (const state of statesFor("Schedules")) {
+    const read = await readSchedules(state);
+    assert.equal(read.surface.kind, expected[state.state], state.state);
+  }
+
+  const loading = (await readSchedules(stateNamed("Schedules", "Loading"))).surface;
+  assert.equal(loading.kind, "loading");
+  if (loading.kind !== "loading") throw new Error("expected loading");
+  assert.equal(loading.label, SCHEDULE_LOADING_LABEL);
+
+  const none = (await readSchedules(stateNamed("Schedules", "None"))).surface;
+  assert.equal(none.kind, "empty");
+  if (none.kind !== "empty") throw new Error("expected empty");
+  assert.equal(none.title, SCHEDULE_EMPTY_TITLE);
+  assert.equal(none.body, SCHEDULE_EMPTY_BODY);
+  assert.equal(none.count, 0);
+
+  const one = await readSchedules(stateNamed("Schedules", "One"));
+  assert.equal(one.rows?.length, 1);
+  assert.equal(one.surface.kind, "one");
+  if (one.surface.kind !== "one") throw new Error("expected one");
+  assert.equal(one.surface.active.length, 1);
+  assert.equal(one.surface.ended.length, 0);
+  assert.equal(one.surface.count, 1);
+
+  const error = await readSchedules(stateNamed("Schedules", "Error"));
+  assert.equal(error.surface.kind, "error");
+  if (error.surface.kind !== "error") throw new Error("expected error");
+  assert.equal(error.surface.title, SCHEDULE_ERROR_TITLE);
+  assert.equal(error.surface.reason, "The schedules could not be loaded.");
+
+  const offline = (await readSchedules(stateNamed("Schedules", "Offline"))).surface;
+  assert.equal(offline.kind, "offline");
+  if (offline.kind !== "offline") throw new Error("expected offline");
+  assert.equal(offline.title, SCHEDULE_OFFLINE_TITLE);
+  assert.equal(offline.body, SCHEDULE_OFFLINE_BODY);
+  assert.equal(offline.why, SCHEDULE_OFFLINE_WHY);
+});
+
+test("the several schedules state keeps active and ended schedules apart with varied rules", async () => {
+  const read = await readSchedules(stateNamed("Schedules", "Several"));
+  const rows = read.rows ?? [];
+  assert.equal(rows.length, 6);
+  const active = rows.filter((row) => row.endedAt === null);
+  const ended = rows.filter((row) => row.endedAt !== null);
+  assert.equal(active.length, 4);
+  assert.equal(ended.length, 2);
+  assert.equal(active.filter((row) => row.paused).length, 1);
+  assert.equal(new Set(rows.map((row) => row.rule)).size, 6);
+  assert.ok(rows.some((row) => row.budgetPence === 0));
+  assert.ok(rows.some((row) => row.lane === "build"));
+  assert.ok(rows.some((row) => row.lane === "research"));
+  for (const row of rows) {
+    assert.ok(Date.parse(row.createdAt) < Date.now());
+    if (row.endedAt !== null) {
+      assert.ok(Date.parse(row.createdAt) < Date.parse(row.endedAt));
+      assert.ok(Date.parse(row.endedAt) < Date.now());
+    }
+  }
+
+  assert.equal(read.surface.kind, "many");
+  if (read.surface.kind !== "many") throw new Error("expected many");
+  assert.equal(read.surface.active.length, 4);
+  assert.equal(read.surface.ended.length, 2);
+  assert.equal(read.surface.count, 4);
+  assert.ok(read.surface.active.some((entry) => entry.line.endsWith(" · paused")));
+  for (const entry of read.surface.ended) {
+    assert.match(entry.line, / · ended$/);
+  }
+  assert.deepEqual(
+    read.surface.ended.map((entry) => entry.schedule.id).sort(),
+    [1, 2],
+  );
+});
+
+test("each rules state's replies pass through the rules reader and model to its named state", async () => {
+  const expected: Record<string, string> = {
+    Loading: "loading",
+    None: "empty",
+    One: "one",
+    Several: "many",
+    "Rules refused": "error",
+    Error: "error",
+    Offline: "offline",
+  };
+  for (const state of statesFor("Model rules")) {
+    const read = await readRules(state);
+    assert.equal(read.surface.kind, expected[state.state], state.state);
+  }
+
+  const loading = (await readRules(stateNamed("Model rules", "Loading"))).surface;
+  assert.equal(loading.kind, "loading");
+  if (loading.kind !== "loading") throw new Error("expected loading");
+  assert.equal(loading.label, RULES_LOADING_LABEL);
+
+  const none = (await readRules(stateNamed("Model rules", "None"))).surface;
+  assert.equal(none.kind, "empty");
+  if (none.kind !== "empty") throw new Error("expected empty");
+  assert.equal(none.title, RULES_EMPTY_TITLE);
+
+  const one = (await readRules(stateNamed("Model rules", "One"))).surface;
+  assert.equal(one.kind, "one");
+  if (one.kind !== "one") throw new Error("expected one");
+  assert.deepEqual(one.lines, ["Otherwise: the first allowed model."]);
+
+  const several = (await readRules(stateNamed("Model rules", "Several"))).surface;
+  assert.equal(several.kind, "many");
+  if (several.kind !== "many") throw new Error("expected many");
+  assert.deepEqual(several.lines, [
+    "Research jobs under £2.50 use local-model",
+    "Build jobs use small-model",
+    "Any job uses large-model",
+    "Otherwise: the first allowed model.",
+  ]);
+
+  const refused = (await readRules(stateNamed("Model rules", "Rules refused"))).surface;
+  assert.equal(refused.kind, "error");
+  if (refused.kind !== "error") throw new Error("expected error");
+  assert.equal(refused.title, RULES_PROBLEM_TITLE);
+  assert.match(refused.reason, /line 2: research jobs under £2\.50/);
+  assert.match(refused.reason, /line 5: weekday mornings/);
+
+  const error = (await readRules(stateNamed("Model rules", "Error"))).surface;
+  assert.equal(error.kind, "error");
+  if (error.kind !== "error") throw new Error("expected error");
+  assert.equal(error.title, RULES_ERROR_TITLE);
+  assert.equal(error.reason, "The model rules could not be loaded.");
+
+  const offline = (await readRules(stateNamed("Model rules", "Offline"))).surface;
+  assert.equal(offline.kind, "offline");
+  if (offline.kind !== "offline") throw new Error("expected offline");
+  assert.equal(offline.title, RULES_OFFLINE_TITLE);
+  assert.equal(offline.body, RULES_OFFLINE_BODY);
+  assert.equal(offline.why, RULES_OFFLINE_WHY);
+});
+
+test("each workers state's replies pass through the workers reader and model to its named state", async () => {
+  const expected: Record<string, string> = {
+    Loading: "loading",
+    None: "empty",
+    One: "one",
+    Several: "many",
+    "Profile refused": "error",
+    Error: "error",
+    Offline: "offline",
+  };
+  for (const state of statesFor("Workers")) {
+    const read = await readWorkers(state);
+    assert.equal(read.surface.kind, expected[state.state], state.state);
+  }
+
+  const loading = (await readWorkers(stateNamed("Workers", "Loading"))).surface;
+  assert.equal(loading.kind, "loading");
+  if (loading.kind !== "loading") throw new Error("expected loading");
+  assert.equal(loading.label, WORKERS_LOADING_LABEL);
+
+  const none = (await readWorkers(stateNamed("Workers", "None"))).surface;
+  assert.equal(none.kind, "empty");
+  if (none.kind !== "empty") throw new Error("expected empty");
+  assert.equal(none.title, WORKERS_EMPTY_TITLE);
+
+  const one = (await readWorkers(stateNamed("Workers", "One"))).surface;
+  assert.equal(one.kind, "one");
+  if (one.kind !== "one") throw new Error("expected one");
+  assert.equal(one.count, 1);
+  assert.equal(one.research.length, 1);
+  assert.equal(one.build.length, 0);
+  assert.equal(one.research[0].title, "Cost checker");
+  assert.equal(one.research[0].line, "small-model · up to £2.00 · 15 min");
+
+  const several = (await readWorkers(stateNamed("Workers", "Several"))).surface;
+  assert.equal(several.kind, "many");
+  if (several.kind !== "many") throw new Error("expected many");
+  assert.equal(several.count, 5);
+  assert.equal(several.research.length, 3);
+  assert.equal(several.build.length, 2);
+  assert.deepEqual(
+    several.research.map((row) => row.title),
+    ["Cost checker", "Family week planner", "Quote reader"],
+  );
+  assert.deepEqual(
+    several.build.map((row) => row.title),
+    ["Site note taker", "Timber estimator"],
+  );
+  assert.ok(several.research.some((row) => row.line.startsWith("model by rule")));
+  assert.deepEqual(several.problems, []);
+
+  const refused = (await readWorkers(stateNamed("Workers", "Profile refused"))).surface;
+  assert.equal(refused.kind, "error");
+  if (refused.kind !== "error") throw new Error("expected error");
+  assert.equal(refused.title, WORKERS_PROBLEM_TITLE);
+  assert.equal(refused.reason, "Not loaded: half-term-plan.json: not valid JSON");
+
+  const error = (await readWorkers(stateNamed("Workers", "Error"))).surface;
+  assert.equal(error.kind, "error");
+  if (error.kind !== "error") throw new Error("expected error");
+  assert.equal(error.title, WORKERS_ERROR_TITLE);
+  assert.equal(error.reason, "The workers could not be loaded.");
+
+  const offline = (await readWorkers(stateNamed("Workers", "Offline"))).surface;
+  assert.equal(offline.kind, "offline");
+  if (offline.kind !== "offline") throw new Error("expected offline");
+  assert.equal(offline.title, WORKERS_OFFLINE_TITLE);
+  assert.equal(offline.body, WORKERS_OFFLINE_BODY);
+  assert.equal(offline.why, WORKERS_OFFLINE_WHY);
+});
+
+test("every made-up date is relative to today and the words are plain British English", () => {
+  const now = Date.now();
+  for (const state of states) {
+    assert.doesNotMatch(state.note ?? "", /!/, `${state.surface}: ${state.state}`);
+    for (const [key, reply] of Object.entries(state.replies)) {
+      if ("wait" in reply || "fail" in reply) continue;
+      if (reply.status >= 400) {
+        const reason = (reply.body as { error: string }).error;
+        assert.doesNotMatch(reason, /!/);
+        assert.ok(reason.trim().length > 0);
+        continue;
+      }
+      if (key === "GET /api/schedules") {
+        const rows = (reply.body as { schedules: ScheduleRow[] }).schedules;
+        for (const row of rows) {
+          assert.doesNotMatch(row.title, /!/, state.state);
+          assert.doesNotMatch(row.ask, /!/, state.state);
+          const created = Date.parse(row.createdAt);
+          const next = Date.parse(row.nextRunAt);
+          assert.ok(Number.isFinite(created), state.state);
+          assert.ok(Number.isFinite(next), state.state);
+          assert.ok(Math.abs(now - created) < 60 * DAY_MS, state.state);
+          assert.ok(next > now - 60_000, `${state.state}: next run is not ahead`);
+          assert.ok(next < now + 8 * DAY_MS, `${state.state}: next run is too far ahead`);
+          if (row.endedAt !== null) {
+            const ended = Date.parse(row.endedAt);
+            assert.ok(Number.isFinite(ended), state.state);
+            assert.ok(Math.abs(now - ended) < 60 * DAY_MS, state.state);
+            assert.ok(ended > created, state.state);
+            assert.ok(ended < now, state.state);
+          }
+        }
+      } else if (key === "GET /api/rules") {
+        const body = reply.body as ModelRules;
+        for (const rule of body.rules) {
+          assert.doesNotMatch(rule.model, /!/, state.state);
+          assert.ok(rule.model.length > 0, state.state);
+        }
+        for (const error of body.errors) {
+          assert.doesNotMatch(error, /!/, state.state);
+          assert.ok(error.trim().length > 0, state.state);
+        }
+      } else if (key === "GET /api/workers") {
+        const body = reply.body as WorkersReply;
+        for (const profile of body.profiles) {
+          assert.doesNotMatch(profile.role, /!/, state.state);
+          assert.ok(profile.role.trim().length > 0, state.state);
+          if (profile.model !== null) {
+            assert.doesNotMatch(profile.model, /!/, state.state);
+          }
+        }
+        for (const error of body.errors) {
+          assert.doesNotMatch(error, /!/, state.state);
+          assert.ok(error.trim().length > 0, state.state);
+        }
+      }
+    }
+  }
+});
