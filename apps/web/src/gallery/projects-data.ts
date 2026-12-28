@@ -1,0 +1,283 @@
+// The Projects screen and the packs sheet in every state, with made-up data relative to today.
+interface GalleryReply {
+  status: number;
+  body: unknown;
+}
+
+type Reply = GalleryReply | { fail: true } | { wait: true };
+
+interface GalleryState {
+  surface: string;
+  state: string;
+  note?: string;
+  replies: Record<string, Reply>;
+}
+
+type Kind = "fact" | "decision" | "commitment" | "note";
+type Life = "work" | "personal";
+
+interface ProjectCounts {
+  fact: number;
+  decision: number;
+  commitment: number;
+  note: number;
+}
+
+interface ProjectSummary {
+  id: number;
+  name: string;
+  life: Life;
+  counts: ProjectCounts;
+  total: number;
+}
+
+interface ProjectItem {
+  id: number;
+  kind: Kind;
+  text: string;
+  importedAt: string;
+  source: { title: string };
+}
+
+interface PackSummary {
+  name: string;
+  files: number;
+  items: number;
+  lastImported: string;
+}
+
+const LOADED_AT = new Date();
+const NOW_MS = LOADED_AT.getTime();
+
+function hoursAgo(hours: number): string {
+  return new Date(NOW_MS - hours * 60 * 60_000).toISOString();
+}
+
+function daysAgo(days: number): string {
+  return hoursAgo(days * 24);
+}
+
+function summary(
+  id: number,
+  name: string,
+  life: Life,
+  counts: ProjectCounts,
+): ProjectSummary {
+  const total = counts.fact + counts.decision + counts.commitment + counts.note;
+  return { id, name, life, counts, total };
+}
+
+function item(
+  id: number,
+  kind: Kind,
+  text: string,
+  importedAt: string,
+  source: string,
+): ProjectItem {
+  return { id, kind, text, importedAt, source: { title: source } };
+}
+
+function projectsReply(projects: ProjectSummary[]): Reply {
+  return { status: 200, body: { projects } };
+}
+
+function detailReply(project: ProjectSummary, items: ProjectItem[]): Reply {
+  return { status: 200, body: { project, items } };
+}
+
+function packsReply(packs: PackSummary[]): Reply {
+  return { status: 200, body: { packs } };
+}
+
+function errorReply(message: string): Reply {
+  return { status: 500, body: { error: message } };
+}
+
+const KITCHEN: ProjectSummary = summary(1, "Kitchen refit", "work", {
+  fact: 3,
+  decision: 2,
+  commitment: 2,
+  note: 1,
+});
+
+const TWELVE_PROJECTS: ProjectSummary[] = [
+  KITCHEN,
+  summary(2, "Bathroom refit", "work", { fact: 2, decision: 2, commitment: 1, note: 1 }),
+  summary(3, "Garden room", "work", { fact: 4, decision: 3, commitment: 2, note: 3 }),
+  summary(4, "Roof repair", "work", { fact: 2, decision: 1, commitment: 2, note: 1 }),
+  summary(5, "Hall and stairs", "work", { fact: 3, decision: 2, commitment: 1, note: 2 }),
+  summary(6, "Driveway quotes", "work", { fact: 2, decision: 2, commitment: 1, note: 1 }),
+  summary(7, "Half-term week", "personal", { fact: 4, decision: 3, commitment: 4, note: 3 }),
+  summary(8, "Family meal plan", "personal", { fact: 2, decision: 2, commitment: 2, note: 2 }),
+  summary(9, "Summer holiday", "personal", { fact: 5, decision: 4, commitment: 3, note: 4 }),
+  summary(10, "Loft clear-out", "personal", { fact: 1, decision: 1, commitment: 1, note: 2 }),
+  summary(11, "Car service", "personal", { fact: 1, decision: 1, commitment: 1, note: 0 }),
+  summary(12, "Workshop sign", "work", { fact: 0, decision: 1, commitment: 0, note: 1 }),
+];
+
+const OPEN_KITCHEN: ProjectSummary = summary(1, "Kitchen refit", "work", {
+  fact: 8,
+  decision: 7,
+  commitment: 8,
+  note: 7,
+});
+
+const OPEN_KITCHEN_ITEMS: ProjectItem[] = [
+  item(30, "commitment", "Clear the old units out of the kitchen.", daysAgo(21), "Site visit notes"),
+  item(29, "fact", "The electric cooker has its own circuit.", daysAgo(17), "Electrician's note"),
+  item(28, "note", "The new oven is in the garage.", daysAgo(15), "Customer message"),
+  item(27, "commitment", "Ring the plumber about the radiator valve.", daysAgo(14), "Call with the joiner"),
+  item(26, "decision", "Take the wall out on Tuesday.", daysAgo(13), "Kitchen plan"),
+  item(25, "fact", "The ceiling height is two and a half metres.", daysAgo(12), "Site visit notes"),
+  item(24, "note", "The waste collection is booked for Wednesday.", daysAgo(10), "Site visit notes"),
+  item(23, "commitment", "Collect the tiles from the yard on Tuesday morning.", daysAgo(9), "Order confirmation"),
+  item(22, "decision", "Use a light grey tile for the splashback.", daysAgo(8), "Tile sample sheet"),
+  item(21, "fact", "The stopcock is under the sink on the right.", daysAgo(7), "Site visit notes"),
+  item(20, "note", "The dust sheet needs to stay over the hallway.", daysAgo(6), "Call with the joiner"),
+  item(19, "commitment", "Pay the deposit to the joiner.", daysAgo(5), "Order confirmation"),
+  item(18, "decision", "Move the fridge to the back wall.", daysAgo(5), "Kitchen plan"),
+  item(17, "fact", "The existing tiles are fixed to plasterboard.", daysAgo(4), "Site visit notes"),
+  item(16, "note", "The worktop quote includes a sink cut-out.", daysAgo(4), "Supplier quote"),
+  item(15, "commitment", "Measure the window for the blind.", daysAgo(3), "Kitchen plan"),
+  item(14, "decision", "Order brass handles for the drawers.", daysAgo(3), "Customer message"),
+  item(13, "fact", "The window opening is one metre wide.", daysAgo(3), "Site visit notes"),
+  item(12, "note", "The tile shop has two boxes in stock.", hoursAgo(56), "Tile sample sheet"),
+  item(11, "commitment", "Book the electrician for the first week in March.", hoursAgo(54), "Electrician's note"),
+  item(10, "decision", "Keep the sink under the window.", hoursAgo(52), "Kitchen plan"),
+  item(9, "fact", "The floor joists under the sink are sound.", hoursAgo(50), "Site visit notes"),
+  item(8, "note", "The joiner can start on the 8th.", hoursAgo(32), "Call with the joiner"),
+  item(7, "commitment", "Order the worktop by Friday.", hoursAgo(30), "Supplier quote"),
+  item(6, "decision", "Fit a full-height cupboard on the left.", hoursAgo(28), "Kitchen plan"),
+  item(5, "fact", "The boiler sits on the left-hand wall and cannot be moved.", hoursAgo(26), "Site visit notes"),
+  item(4, "note", "The customer would like the work finished before Easter.", hoursAgo(9), "Customer message"),
+  item(3, "commitment", "Send the revised plan to the customer.", hoursAgo(7), "Call with the joiner"),
+  item(2, "fact", "The kitchen back wall runs to three and a half metres.", hoursAgo(5), "Site visit notes"),
+  item(1, "decision", "Use a quartz worktop instead of timber.", hoursAgo(3), "Customer message"),
+];
+
+const THREE_PACKS: PackSummary[] = [
+  {
+    name: "Building quotes",
+    files: 3,
+    items: 14,
+    lastImported: daysAgo(2),
+  },
+  {
+    name: "Family week",
+    files: 4,
+    items: 22,
+    lastImported: daysAgo(9),
+  },
+  {
+    name: "Home repairs",
+    files: 2,
+    items: 8,
+    lastImported: daysAgo(35),
+  },
+];
+
+// One pack has a negative file count, which the packs reader refuses.
+const BROKEN_PACKS: PackSummary[] = [
+  THREE_PACKS[0]!,
+  THREE_PACKS[1]!,
+  {
+    name: "Old price list",
+    files: -1,
+    items: 6,
+    lastImported: daysAgo(20),
+  },
+];
+
+export const states: GalleryState[] = [
+  {
+    surface: "Projects",
+    state: "Loading",
+    note: "The Projects screen while projects and packs are on their way.",
+    replies: {
+      "GET /api/projects": { wait: true },
+      "GET /api/packs": { wait: true },
+    },
+  },
+  {
+    surface: "Projects",
+    state: "No projects",
+    note: "No projects yet, with the add button ready and no packs loaded.",
+    replies: {
+      "GET /api/projects": projectsReply([]),
+      "GET /api/packs": packsReply([]),
+    },
+  },
+  {
+    surface: "Projects",
+    state: "One project",
+    note: "One work project with its item count and no packs loaded.",
+    replies: {
+      "GET /api/projects": projectsReply([KITCHEN]),
+      "GET /api/packs": packsReply([]),
+    },
+  },
+  {
+    surface: "Projects",
+    state: "Twelve projects",
+    note: "Twelve work and personal projects with varied counts of every kind.",
+    replies: {
+      "GET /api/projects": projectsReply(TWELVE_PROJECTS),
+      "GET /api/packs": packsReply([]),
+    },
+  },
+  {
+    surface: "Projects",
+    state: "One project open",
+    note: "The kitchen refit panel open with thirty items across every kind.",
+    replies: {
+      "GET /api/projects": projectsReply([OPEN_KITCHEN]),
+      "GET /api/projects/1/items": detailReply(OPEN_KITCHEN, OPEN_KITCHEN_ITEMS),
+      "GET /api/packs": packsReply([]),
+    },
+  },
+  {
+    surface: "Projects",
+    state: "No packs",
+    note: "A project list with the packs section empty and its next step link.",
+    replies: {
+      "GET /api/projects": projectsReply([KITCHEN]),
+      "GET /api/packs": packsReply([]),
+    },
+  },
+  {
+    surface: "Projects",
+    state: "Three packs",
+    note: "Three loaded packs, with the first pack's sheet open.",
+    replies: {
+      "GET /api/projects": projectsReply([KITCHEN]),
+      "GET /api/packs": packsReply(THREE_PACKS),
+    },
+  },
+  {
+    surface: "Projects",
+    state: "One broken pack",
+    note: "Three packs with one bad file count, so the packs list shows its error.",
+    replies: {
+      "GET /api/projects": projectsReply([KITCHEN]),
+      "GET /api/packs": packsReply(BROKEN_PACKS),
+    },
+  },
+  {
+    surface: "Projects",
+    state: "Error",
+    note: "The projects and packs did not load, with plain reasons from the Record machine.",
+    replies: {
+      "GET /api/projects": errorReply("The projects could not be loaded."),
+      "GET /api/packs": errorReply("The packs could not be loaded."),
+    },
+  },
+  {
+    surface: "Projects",
+    state: "Offline",
+    note: "The Projects screen with no connection.",
+    replies: {
+      "GET /api/projects": { fail: true },
+      "GET /api/packs": { fail: true },
+    },
+  },
+];
