@@ -38,7 +38,7 @@ pack <name>: <files> files, <items> items, <unchanged> unchanged
 - `<items>` is the number of list items added to the record in this run.
 - `<unchanged>` is the number of files skipped because the record already holds a source with the same pack name and path and the same contents.
 
-A list item starts with `- ` at the left edge of a line; a line indented by two or more spaces continues the item above, joined with a space. A front matter block at the top of a file, between `---` on the first line and `---` or `...` on a later line, is skipped, and so is a fenced code block opened by three backticks or three tildes at the left edge.
+Unless `readAs` is set to `"notes"`, a list item starts with `- ` at the left edge of a line; a line indented by two or more spaces continues the item above, joined with a space. A front matter block at the top of a file, between `---` on the first line and `---` or `...` on a later line, is skipped, and so is a fenced code block opened by three backticks or three tildes at the left edge.
 
 On a load, the command never prints a note's text. Only the pack name, counts, and plain refusal messages appear.
 
@@ -87,9 +87,9 @@ If the command's arguments are wrong, it prints a usage line on standard error a
 | A file entry is not an object | Each file entry must be an object | Write each entry as `{"path": "notes.md", "kind": "note"}` |
 | A file entry has no path or a bad path | The path must be text that is not empty, ending in `.md`, at most 200 characters, with no leading `/`, no backslash, no `..`, and listed only once | Fix the path in `pack.json`: keep it inside the pack folder and end it with `.md` |
 | A file entry has no kind or a bad kind | The kind must be `note`, `decision`, `fact` or `commitment` | Set the kind in `pack.json` to `note`, `decision`, `fact` or `commitment` |
-| `readAs` is wrong | If given, `readAs` must be `"notes"` | Set `readAs` to `"notes"` in `pack.json`, or remove it to use the default reading |
+| `readAs` is wrong | `readAs must be "notes"` | Set `"readAs"` to `"notes"` in `pack.json`, or remove it to read the files as written |
 
-`readAs` is optional. With `"readAs": "notes"`, a list item starts with `- `, `* ` or `+ `, a task box is dropped, and wikilinks and embeds read as plain words. Without it, only `- ` starts an item and task boxes, wikilinks and embeds are left in the words. Front matter and fenced code blocks are skipped either way.
+`readAs` is optional. With `"readAs": "notes"`, a list item starts with `- `, `* ` or `+ `, a task box is dropped, an item left with no words is not kept, inline code is left as written, a wikilink reads as its page or its shown words and an embed reads as its file's name. Without it, only `- ` starts an item and task boxes, wikilinks and embeds are left in the words. Front matter and fenced code blocks are skipped either way.
 
 ## Exporting a project as a pack
 

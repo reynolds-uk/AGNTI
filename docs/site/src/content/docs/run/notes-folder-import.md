@@ -32,7 +32,11 @@ The first checks the pack without touching the record. The second creates `<data
 
 ## What the notes may hold
 
-Each Markdown file in the folder is listed with kind `note`, so every loaded item is a note. The loader reads a line that starts with `- ` at the left edge as an item; a line indented by two or more spaces continues the item above, joined with a space. Any other line ends the item and is not read. A front matter block opened by `---` on the first line and closed by `---` or `...` is skipped. A code block opened and closed by three backticks or three tildes at the left edge is skipped too.
+The command writes `"readAs": "notes"` in `pack.json`. The key is optional; the only value allowed is `notes`, and anything else is refused with `readAs must be "notes"` (the check command adds how to mend it).
+
+With `"readAs": "notes"`, the loader reads each Markdown file by the notes rules and lists it with kind `note`, so every loaded item is a note. A line that starts with `- `, `* ` or `+ ` at the left edge starts an item; a line indented by two or more spaces continues the item above, joined with a space. Any other line ends the item and is not read. A task box is dropped, so `- [ ] Ring the plumber` loads as "Ring the plumber". A wikilink reads as its page or its shown words: `[[Kitchen plan]]` as "Kitchen plan", and `[[People/Sam Carter|Sam]]` as "Sam". An embed reads as its file's name: `![[attachments/worktop.png]]` as "worktop.png". Inline code is left as written, and an item left with no words is not kept. A front matter block opened by `---` on the first line and closed by `---` or `...` is skipped. A code block opened and closed by three backticks or three tildes at the left edge is skipped too.
+
+A `pack.json` without `readAs` is read exactly as before: only `- ` starts an item, and task boxes, wikilinks and embeds stay in the words. A pack AGNTI exported never has the key, so what it wrote reads back as written. A `pack.json` made from a notes folder before this change has no key either; to have those notes read by the notes rules, move the old `pack.json` aside and make it again.
 
 ## What it never touches
 
@@ -42,6 +46,6 @@ See [Loading a knowledge pack](/run/packs-import/) for the pack format and refus
 
 ## Not yet
 
-The pack loader does not yet strip task boxes or callout markers, turn wikilinks and embeds into plain words, or read tags and aliases from front matter.
+Still not read: tags and aliases in front matter; callout blocks (lines that start with `>`) are not items and are not read.
 
 *Checked against the code on the 27th of December 2026.*

@@ -22,6 +22,7 @@ A pack folder holds `pack.json` and the Markdown files named in it. The manifest
 | `project` | no | A project name, 1 to 80 characters. When given, loaded items join that project, which is created if it does not exist. |
 | `life` | yes | `"work"` or `"personal"`. |
 | `confidential` | yes | `true` or `false`. Loaded items take this flag. |
+| `readAs` | no | If given, must be `"notes"`. Reads the files by the notes rules; any other value is refused. |
 | `files` | yes | A list of 1 to 500 file entries. |
 
 Each file entry has a `path` and a `kind`:
@@ -50,7 +51,7 @@ And `notes.md`:
 - Use cedar cladding for the garden room.
 ```
 
-In a Markdown file, each list item starts with `- `. A line indented by two or more spaces continues the item above, joined with a space. Other lines end the current item; lines that do not start a list item are not loaded. A file must be a regular file inside the pack folder: symbolic links are refused. Each file may be at most 1 MB, and the whole pack at most 20 MB.
+In a Markdown file, each list item starts with `- `. A line indented by two or more spaces continues the item above, joined with a space. Other lines end the current item; lines that do not start a list item are not loaded. With `"readAs": "notes"`, `* ` and `+ ` start an item too, a task box is dropped, a wikilink reads as its page or its shown words, an embed reads as its file's name, inline code stays as written, and an item left with no words is not kept. Without `readAs`, the file is read exactly as written. A file must be a regular file inside the pack folder: symbolic links are refused. Each file may be at most 1 MB, and the whole pack at most 20 MB.
 
 To write `pack.json` for an existing folder of Markdown notes, run:
 
@@ -125,7 +126,7 @@ To write a project back out as a pack folder, run:
 node apps/server/src/packs/cli.ts export <project> <out folder> <data folder> [--confidential]
 ```
 
-The command writes `notes.md`, `decisions.md`, `facts.md`, `promises.md` and `pack.json` into the output folder. Its `pack.json` has `packVersion`, `name`, `life`, `confidential` and `files`, with no `project` field; its `files` is an object mapping `notes`, `decisions`, `facts` and `promises` to `notes.md`, `decisions.md`, `facts.md` and `promises.md` in that order instead of a list of entries, so the check and load commands above refuse it. It leaves out retracted and superseded records, and it leaves out confidential records unless you pass `--confidential`. The manifest's `confidential` flag is `true` when at least one exported item is confidential.
+The command writes `notes.md`, `decisions.md`, `facts.md`, `promises.md` and `pack.json` into the output folder. Its `pack.json` has `packVersion`, `name`, `life`, `confidential` and `files`, with no `project` or `readAs` field; its `files` is an object mapping `notes`, `decisions`, `facts` and `promises` to `notes.md`, `decisions.md`, `facts.md` and `promises.md` in that order instead of a list of entries, so the check and load commands above refuse it. It leaves out retracted and superseded records, and it leaves out confidential records unless you pass `--confidential`. The manifest's `confidential` flag is `true` when at least one exported item is confidential.
 
 The output folder and the data folder must sit outside a git working copy. If the output folder already exists it must be empty. The command prints only counts, never an item's text:
 
