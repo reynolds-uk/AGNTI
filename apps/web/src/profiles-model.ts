@@ -34,6 +34,7 @@ export type WorkerRow = {
   key: string;
   title: string;
   line: string;
+  detail: string;
 };
 
 export type WorkerRows = {
@@ -62,10 +63,12 @@ function rowFromProfile(p: PlainRecord): WorkerRow {
   const rawSeconds = own(p, 'timeLimitSeconds');
   const seconds = typeof rawSeconds === 'number' && Number.isFinite(rawSeconds) ? rawSeconds : 0;
   const minutes = Math.max(0, Math.round(seconds / 60));
+  const pounds = `£${(budget / 100).toFixed(2)}`;
   return {
     key,
     title: roleTitle(own(p, 'role')),
-    line: `${model} · up to £${(budget / 100).toFixed(2)} · ${minutes} min`,
+    line: `${model} · up to ${pounds} · ${minutes} min`,
+    detail: `${model} · budget up to ${pounds} · time limit ${minutes} min`,
   };
 }
 

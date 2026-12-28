@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { addForm, states } from "../src/gallery/settings-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { addSchedule, listSchedules } from "../src/schedules-api.ts";
@@ -805,5 +806,58 @@ test("every made-up date is relative to today and the words are plain British En
         }
       }
     }
+  }
+});
+
+function sourceOf(name: string): string {
+  return readFileSync(new URL(`../src/${name}.tsx`, import.meta.url), "utf8");
+}
+
+test("the schedules surface groups rows with true counts, wraps titles and uses quiet empty and offline rows", () => {
+  const source = sourceOf("schedules");
+  assert.doesNotMatch(source, /<Empty\b/);
+  assert.match(source, /<SectionHeader title="Schedules" count=\{count\} \/>/);
+  assert.match(source, /<SectionHeader title="Ended" count=\{surface\.ended\.length\} \/>/);
+  assert.match(source, /className="line-clamp-2 whitespace-normal break-words"/);
+  assert.match(source, /\{surface\.kind === "empty" && \([\s\S]*?<ListGroup label="Schedules">[\s\S]*?<ListRow[\s\S]*?line=\{surface\.body\}/);
+  assert.match(source, /\{surface\.kind === "offline" && \([\s\S]*?<ListGroup label="Schedules">[\s\S]*?<ListRow[\s\S]*?line=\{surface\.body\}/);
+  assert.match(source, /\{!adding && \([\s\S]*?<Button onClick=\{\(\) => setAdding\(true\)\}>Add a schedule<\/Button>/);
+  assert.match(source, /trailing=\{!adding && <Button onClick=\{\(\) => setAdding\(true\)\}>\{surface\.action\}<\/Button>\}/);
+  assert.match(source, /Jobs that start by themselves/);
+  assert.match(source, /SCHEDULE_NO_ACTIVE_TITLE/);
+});
+
+test("the model rules surface lists rules under a true count and keeps the fallback as a quiet line", () => {
+  const source = sourceOf("rules");
+  assert.doesNotMatch(source, /<Empty\b/);
+  assert.match(source, /<SectionHeader title="Model rules" count=\{count\} \/>/);
+  assert.match(source, /const count = loaded \? state\.rules\.length/);
+  assert.match(source, /className="line-clamp-2 whitespace-normal break-words"/);
+  assert.match(source, /\{state\.rules\.length > 0 && \([\s\S]*?<ListGroup label="Model rules">[\s\S]*?state\.rules\.map/);
+  assert.match(source, /\{state\.otherwise\}/);
+  assert.match(source, /state\.kind === 'empty' && \([\s\S]*?<ListGroup label="Model rules">[\s\S]*?<ListRow/);
+  assert.match(source, /state\.kind === 'offline' && \([\s\S]*?<ListGroup label="Model rules">/);
+  assert.match(source, /from the rules file on the Record machine/);
+});
+
+test("the workers surface groups research and build workers with true counts and labelled figures", () => {
+  const source = sourceOf("workers");
+  assert.doesNotMatch(source, /<Empty\b/);
+  assert.match(source, /<SectionHeader title="Workers" count=\{count\} \/>/);
+  assert.match(source, /<SectionHeader title="Research workers" count=\{state\.research\.length\} \/>/);
+  assert.match(source, /<SectionHeader title="Build workers" count=\{state\.build\.length\} \/>/);
+  assert.match(source, /line=\{row\.detail\}/);
+  assert.doesNotMatch(source, /Research · \$\{row\.line\}/);
+  assert.match(source, /className="line-clamp-2 whitespace-normal break-words"/);
+  assert.match(source, /state\.kind === 'empty' && \([\s\S]*?<ListGroup label="Workers">/);
+  assert.match(source, /state\.kind === 'offline' && \([\s\S]*?<ListGroup label="Workers">/);
+  assert.match(source, /from the workers folder on the Record machine/);
+});
+
+test("each settings surface lists its design fixes at the top in at most eight lines", () => {
+  for (const name of ["schedules", "rules", "workers"]) {
+    const lines = sourceOf(name).split("\n").slice(0, 12).filter((line) => line.startsWith("// Design:"));
+    assert.ok(lines.length >= 1, name);
+    assert.ok(lines.length <= 8, name);
   }
 });

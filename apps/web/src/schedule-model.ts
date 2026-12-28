@@ -207,6 +207,7 @@ export const SCHEDULE_ERROR_REASON = "The schedules could not be loaded.";
 export const SCHEDULE_EMPTY_TITLE = "Nothing runs by itself yet";
 export const SCHEDULE_EMPTY_BODY = "Add a schedule to run a job at a set time.";
 export const SCHEDULE_EMPTY_ACTION = "Add a schedule";
+export const SCHEDULE_NO_ACTIVE_TITLE = "No active schedules";
 export const SCHEDULE_OFFLINE_TITLE = "You're offline";
 export const SCHEDULE_OFFLINE_BODY = "Schedules can't be reloaded until you're back online.";
 export const SCHEDULE_OFFLINE_WHY = "You're offline";

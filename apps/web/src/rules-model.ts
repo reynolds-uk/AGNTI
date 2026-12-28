@@ -88,8 +88,8 @@ export type RulesSurfaceState =
   | { kind: 'loading'; label: string }
   | { kind: 'error'; title: string; reason: string }
   | { kind: 'empty'; title: string; body: string }
-  | { kind: 'one'; lines: string[] }
-  | { kind: 'many'; lines: string[] };
+  | { kind: 'one'; lines: string[]; rules: string[]; otherwise: string }
+  | { kind: 'many'; lines: string[]; rules: string[]; otherwise: string };
 
 function problemReason(errors: string[]): string {
   const detail = errors.join(' ').trim();
@@ -138,7 +138,11 @@ export function rulesSurface(input: RulesSurfaceInput): RulesSurfaceState {
     return { kind: 'empty', title: RULES_EMPTY_TITLE, body: RULES_EMPTY_BODY };
   }
   const lines = rulesLines(value.rules as unknown as ModelRules);
-  return lines.length === 1 ? { kind: 'one', lines } : { kind: 'many', lines };
+  const otherwise = lines.length > 0 ? lines[lines.length - 1] : 'Otherwise: the first allowed model.';
+  const rules = lines.slice(0, -1);
+  return lines.length === 1
+    ? { kind: 'one', lines, rules, otherwise }
+    : { kind: 'many', lines, rules, otherwise };
 }
 
 /** What the live region says when the model rules section changes state. */

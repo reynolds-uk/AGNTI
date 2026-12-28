@@ -76,6 +76,22 @@ test('workerRows line drops the role and lane and adds the minutes', () => {
   assert.equal(build?.line, 'a-model · up to £5.00 · 20 min');
 });
 
+test('workerRows detail labels the budget and time limit figures', () => {
+  const rows = workerRows({ profiles: [researcher, checker], errors: [] });
+
+  const research = rows.research.find((r) => r.key === 'research-1');
+  const check = rows.research.find((r) => r.key === 'research-2');
+
+  assert.equal(
+    research?.detail,
+    'a-model · budget up to £1.50 · time limit 15 min',
+  );
+  assert.equal(
+    check?.detail,
+    'model by rule · budget up to £1.00 · time limit 5 min',
+  );
+});
+
 test('workerRows puts Not loaded in front of each problem', () => {
   const rows = workerRows({
     profiles: [researcher],

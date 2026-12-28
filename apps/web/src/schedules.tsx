@@ -1,10 +1,13 @@
 // The schedules section: what runs by itself, with a form to add one and words before ending one.
+// Design: the section says in one line what it is for, and groups active and ended schedules under headings with true counts.
+// Design: schedule titles wrap to two lines, and empty and offline states are one quiet row rather than a large card.
+// Design: Add a schedule is the one primary button, and it steps aside while the add sheet is open on a desk.
+// Design: a quiet row explains when there are ended schedules but none active.
 import { useEffect, useId, useState } from "react";
-import { CircleAlert, Clock, CloudOff } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { Dialog, Sheet } from "./overlays.tsx";
 import {
   Button,
-  Empty,
   ErrorState,
   Field,
   ListGroup,
@@ -19,6 +22,8 @@ import {
 import {
   SCHEDULE_BUSY_WHY,
   SCHEDULE_ADD_OFFLINE_WHY,
+  SCHEDULE_EMPTY_BODY,
+  SCHEDULE_NO_ACTIVE_TITLE,
   SCHEDULE_RETRY_LABEL,
   checkScheduleForm,
   costLine,
@@ -33,6 +38,10 @@ import type { AddScheduleBody, ScheduleRow } from "./schedules-api.ts";
 
 function message(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback;
+}
+
+function wrapTitle(text: string) {
+  return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
 }
 
 function AddScheduleSheet({ open, onClose, onAdd }: {
@@ -125,8 +134,11 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
         </div>
       }>
       <p role="status" className="sr-only">{scheduleFormAnnouncement(state)}</p>
+      <p className="text-md mb-4 text-text-secondary">A schedule runs a job by itself, at the time its rule sets.</p>
       {offline ? (
-        <Empty icon={CloudOff} title={state.title}>{state.body}</Empty>
+        <ListGroup label="Add a schedule">
+          <ListRow title={wrapTitle(state.title)} line={state.body} />
+        </ListGroup>
       ) : (
         <div className="flex flex-col gap-4">
           <Field label="Title" value={form.title} onChange={(e) => set("title", e.target.value)} error={errors.title} />
@@ -243,39 +255,39 @@ export function SchedulesSection() {
 
   const now = new Date();
   const surface = scheduleSurface({ online, loading, error: loadError, schedules: rows, now });
-  const count = surface.kind === "empty" || surface.kind === "one" || surface.kind === "many"
-    ? surface.count
-    : undefined;
+  const loaded = surface.kind === "one" || surface.kind === "many";
+  const count = surface.kind === "empty" || loaded ? surface.count : undefined;
   const disabledWhy = SCHEDULE_BUSY_WHY;
 
   return (
     <div>
       <SectionHeader title="Schedules" count={count} />
+      <p className="text-md mb-3 text-text-secondary">Jobs that start by themselves, at a time set by their rule.</p>
       <p role="status" className="sr-only">{scheduleAnnouncement(surface)}</p>
       <p role="status" className="sr-only">{notice}</p>
       {surface.kind === "offline" && (
-        <Empty icon={CloudOff} title={surface.title}
-          action={<Button look="secondary" disabled why={surface.why}>
-            {SCHEDULE_RETRY_LABEL}<span className="sr-only">{". "}{surface.why}</span>
-          </Button>}>
-          {surface.body}
-        </Empty>
+        <ListGroup label="Schedules">
+          <ListRow title={wrapTitle(surface.title)} line={surface.body}
+            trailing={<Button look="secondary" disabled why={surface.why}>
+              {SCHEDULE_RETRY_LABEL}<span className="sr-only">{". "}{surface.why}</span>
+            </Button>} />
+        </ListGroup>
       )}
       {surface.kind === "loading" && <SkeletonRows rows={2} label={surface.label} />}
       {surface.kind === "error" && (
         <ErrorState title={surface.title} reason={surface.reason} onRetry={() => { void load(); }} />
       )}
       {surface.kind === "empty" && (
-        <Empty icon={Clock} title={surface.title}
-          action={<Button onClick={() => setAdding(true)}>{surface.action}</Button>}>
-          {surface.body}
-        </Empty>
+        <ListGroup label="Schedules">
+          <ListRow title={wrapTitle(surface.title)} line={surface.body}
+            trailing={!adding && <Button onClick={() => setAdding(true)}>{surface.action}</Button>} />
+        </ListGroup>
       )}
-      {(surface.kind === "one" || surface.kind === "many") && (
+      {loaded && (
         <>
-          {surface.active.length > 0 && (
+          {!adding && (
             <div className="mb-3 flex justify-end">
-              <Button look="secondary" onClick={() => setAdding(true)}>Add a schedule</Button>
+              <Button onClick={() => setAdding(true)}>Add a schedule</Button>
             </div>
           )}
           {actionError && (
@@ -283,10 +295,10 @@ export function SchedulesSection() {
               <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{actionError}
             </p>
           )}
-          {surface.active.length > 0 && (
+          {surface.active.length > 0 ? (
             <ListGroup label="Schedules">
               {surface.active.map(({ schedule, title, line }) => (
-                <ListRow key={schedule.id} title={title} line={line}
+                <ListRow key={schedule.id} title={wrapTitle(title)} line={line}
                   trailing={(
                     <>
                       <Button look="quiet" waiting={busy === `${schedule.id}-pause`}
@@ -303,13 +315,17 @@ export function SchedulesSection() {
                   )} />
               ))}
             </ListGroup>
+          ) : (
+            <ListGroup label="Schedules">
+              <ListRow title={wrapTitle(SCHEDULE_NO_ACTIVE_TITLE)} line={SCHEDULE_EMPTY_BODY} />
+            </ListGroup>
           )}
           {surface.ended.length > 0 && (
-            <div className={surface.active.length > 0 ? "mt-6" : undefined}>
-              <h3 className="text-md mb-3 font-medium text-text-secondary">Ended</h3>
+            <div className="mt-6">
+              <SectionHeader title="Ended" count={surface.ended.length} />
               <ListGroup label="Ended schedules">
                 {surface.ended.map(({ schedule, title, line }) => (
-                  <ListRow key={schedule.id} title={title} line={line} />
+                  <ListRow key={schedule.id} title={wrapTitle(title)} line={line} />
                 ))}
               </ListGroup>
             </div>

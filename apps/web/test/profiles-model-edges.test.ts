@@ -96,6 +96,7 @@ test('a null model is shown as model by rule', () => {
       key: 'research-null-model',
       title: 'Checker',
       line: 'model by rule · up to £1.00 · 5 min',
+      detail: 'model by rule · budget up to £1.00 · time limit 5 min',
     },
   ]);
 });
@@ -193,6 +194,7 @@ test('role text with spaces, quotes, emoji and non-English letters is kept', () 
       key: 'unicode-1',
       title: role,
       line: 'a-model/1:x_y.z · up to £1.23 · 10 min',
+      detail: 'a-model/1:x_y.z · budget up to £1.23 · time limit 10 min',
     },
   ]);
 });
@@ -218,6 +220,7 @@ test('a number where the role text is expected becomes the row title', () => {
       key: 'num-role',
       title: 42,
       line: 'a-model · up to £2.50 · 10 min',
+      detail: 'a-model · budget up to £2.50 · time limit 10 min',
     },
   ]);
 });
