@@ -124,7 +124,9 @@ The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_
 
 Push is on when `AGNTI_PUSH_URL` is set to a valid address. The server reads the push setting once at start. It sends a push when a job started with `POST /api/jobs` creates a spend approval, when the helper link's tick finishes a job as passed, and when that tick finishes a job as failed. A job started by a schedule does not send an approval notice. When both `AGNTI_FACTORY_FILE` and `AGNTI_PUSH_URL` are set, it also reads the factory status about once a minute and sends a notice when the factory has run out of work or more tasks need a person; the first reading only sets the starting point. A push is sent without holding up the request or tick that caused it.
 
-A job or approval notice carries a fixed title (`A spend needs your yes`, `A job finished` or `A job failed`), the fixed body line `Open AGNTI to see it.` and a `Click` header naming the approval or job in Work (`/work?approval=<id>` or `/work?job=<id>`). A factory notice carries `The factory has run out of work` or `The factory needs you`, the same fixed body and a `Click` header naming `/factory`. A notice never carries a job's title, ask, verdict, spend or any note text.
+From seven in the morning on the Record machine's own clock, once a day, the server sends the fixed notice `Your morning brief is ready`, and only when the brief has something in it. The notice holds nothing from the record: no count and no title. A tap opens AGNTI, where Today shows the brief. It waits out quiet hours, is not sent after noon, and a restart never sends it twice. `AGNTI_NOTICE_BRIEF` switches it off, and it needs phone notices set up with `AGNTI_PUSH_URL`.
+
+A job or approval notice carries a fixed title (`A spend needs your yes`, `A job finished` or `A job failed`), the fixed body line `Open AGNTI to see it.` and a `Click` header naming the approval or job in Work (`/work?approval=<id>` or `/work?job=<id>`). The morning brief notice carries the fixed title `Your morning brief is ready` and the same fixed body line. A factory notice carries `The factory has run out of work` or `The factory needs you`, the same fixed body and a `Click` header naming `/factory`. A notice never carries a job's title, ask, verdict, spend or any note text.
 
 When `AGNTI_PUSH_URL` is set, `POST /api/notify/test`, behind sign-in and the app's same-origin check, sends one test notice titled and reading `AGNTI can reach this device.` to that address, at most once every 30 seconds.
 
@@ -134,7 +136,7 @@ Each notice is then checked against five editable notice settings kept in the ap
 
 - `AGNTI_NOTICE_JOB_FINISHED`, on by default, allows a notice when a job finishes or fails.
 - `AGNTI_NOTICE_APPROVAL`, on by default, allows a notice when a job needs your yes.
-- `AGNTI_NOTICE_BRIEF`, on by default, allows a notice when the morning brief is ready.
+- `AGNTI_NOTICE_BRIEF`, on by default, allows a notice when the morning brief is ready. It needs `AGNTI_PUSH_URL` to be set.
 - `AGNTI_NOTICE_FACTORY`, on by default, allows a notice when the factory runs out of work or a task needs you. It needs `AGNTI_FACTORY_FILE` and `AGNTI_PUSH_URL` to be set.
 - `AGNTI_NOTICE_QUIET_HOURS` chooses when notices are held in the record's own time: `none` (the default), `22:00-07:00` or `20:00-08:00`.
 
@@ -190,7 +192,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 ## Not yet
 
 - Models at remote addresses: **Planned**. Chat sends requests only to a local address. A local bridge to a hosted provider with a key file and extra headers is described under [Chat](#chat); a direct address on another machine and paid routing through the gateway are not switched on.
-- The morning brief's phone notice: **Planned**. The code builds a morning brief notice titled `Your morning brief` and its sender asks `AGNTI_NOTICE_BRIEF`, and `push.ts` has a `Your morning brief is ready` title, but nothing schedules or sends a brief phone notice yet.
+- The morning brief's headline written by a model: **Planned**. `runMorningBrief` in `apps/server/src/http/stage4-routes.ts` and `brief-push.ts`'s text with counts are still called by nothing. The hour cannot be changed in the app.
 - The Workshop helper and sandbox are built and tested against a stand-in, and the gateway is built and tested; none of them is switched on yet. The helper's privileged steps are under review. Its engine runner runs one job kind today, research from files the owner supplied, through one engine adapter; other engines and build jobs are **Planned**. The workshop probe suite is written and has not run, and the sandbox has not yet run on an actual machine.
 - Linux isolation and built-in checks: **Planned**.
 - The Guard role: **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models.
