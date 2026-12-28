@@ -3,6 +3,7 @@ import { BRIEF_RETRY_LABEL, BRIEF_STALE_NOTE, briefAnnouncement, briefSurface } 
 import type { Brief, BriefView } from "./brief-model.ts";
 import { CloudOff, Sun } from "lucide-react";
 import { Button, Card, Empty, ErrorState, SectionHeader, SkeletonRows, useOnline } from "./ui.tsx";
+import { useShownLoading } from "./use-shown-loading.ts";
 
 function BriefContent({ view }: { view: BriefView }) {
   return (
@@ -41,7 +42,8 @@ export function BriefCard({ brief, now, loading, error, onRetry, groupTitles, hi
   hideEmpty?: boolean;
 }) {
   const online = useOnline();
-  const state = briefSurface({ online, brief, now, loading, error, groupTitles });
+  const shownLoading = useShownLoading(loading);
+  const state = briefSurface({ online, brief, now, loading: loading || shownLoading, error, groupTitles });
   if (hideEmpty && state.kind === "empty") return null;
   return (
     <>
@@ -56,7 +58,7 @@ export function BriefCard({ brief, now, loading, error, onRetry, groupTitles, hi
           {state.body}
         </Empty>
       )}
-      {state.kind === "loading" && <SkeletonRows rows={4} label={state.label} />}
+      {state.kind === "loading" && shownLoading && <SkeletonRows rows={4} label={state.label} />}
       {state.kind === "error" && (
         <ErrorState title={state.title} reason={state.reason} onRetry={onRetry} />
       )}
