@@ -22,6 +22,55 @@ export interface OnlineState {
   readonly backUntil: number | null;
 }
 
+function finiteTime(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function safeNow(now: unknown): number {
+  return typeof now === "number" && Number.isFinite(now) ? now : 0;
+}
+
+/** Keep a state from the network or the Record in the shape the logic expects. */
+function cleanOnline(input: unknown): OnlineState {
+  const source =
+    typeof input === "object" && input !== null
+      ? (input as Record<string, unknown>)
+      : {};
+  const browserOnline = source.browserOnline === true;
+  const offline = browserOnline ? source.offline === true : true;
+  const rawFailures = source.failures;
+  let failures =
+    browserOnline &&
+    !offline &&
+    typeof rawFailures === "number" &&
+    Number.isInteger(rawFailures) &&
+    rawFailures > 0
+      ? rawFailures
+      : 0;
+  let firstFailureAt = finiteTime(source.firstFailureAt);
+  let lastFailureAt = finiteTime(source.lastFailureAt);
+  let backUntil = browserOnline && !offline ? finiteTime(source.backUntil) : null;
+  if (failures > 0 && firstFailureAt === null) failures = 0;
+  if (failures === 0) {
+    firstFailureAt = null;
+    lastFailureAt = null;
+  } else {
+    if (lastFailureAt === null) lastFailureAt = firstFailureAt;
+    backUntil = null;
+  }
+  if (
+    source.browserOnline !== browserOnline ||
+    source.offline !== offline ||
+    source.failures !== failures ||
+    source.firstFailureAt !== firstFailureAt ||
+    source.lastFailureAt !== lastFailureAt ||
+    source.backUntil !== backUntil
+  ) {
+    return { browserOnline, offline, failures, firstFailureAt, lastFailureAt, backUntil };
+  }
+  return input as OnlineState;
+}
+
 /** The starting state, taking the browser's first report as the truth. */
 export function initialOnline(browserOnline: boolean): OnlineState {
   const on = browserOnline === true;
@@ -37,16 +86,18 @@ export function initialOnline(browserOnline: boolean): OnlineState {
 
 /** Let time pass: a pending failure becomes offline at its deadline, and "back" ends. */
 export function settleOnline(state: OnlineState, now: number): OnlineState {
-  if (!state.browserOnline) {
+  const current = cleanOnline(state);
+  const at = safeNow(now);
+  if (!current.browserOnline) {
     if (
-      state.offline &&
-      state.failures === 0 &&
-      state.firstFailureAt === null &&
-      state.lastFailureAt === null &&
-      state.backUntil === null
-    ) return state;
+      current.offline &&
+      current.failures === 0 &&
+      current.firstFailureAt === null &&
+      current.lastFailureAt === null &&
+      current.backUntil === null
+    ) return current;
     return {
-      ...state,
+      ...current,
       offline: true,
       failures: 0,
       firstFailureAt: null,
@@ -54,26 +105,26 @@ export function settleOnline(state: OnlineState, now: number): OnlineState {
       backUntil: null,
     };
   }
-  if (state.offline) {
+  if (current.offline) {
     if (
-      state.failures === 0 &&
-      state.firstFailureAt === null &&
-      state.lastFailureAt === null &&
-      state.backUntil === null
-    ) return state;
+      current.failures === 0 &&
+      current.firstFailureAt === null &&
+      current.lastFailureAt === null &&
+      current.backUntil === null
+    ) return current;
     return {
-      ...state,
+      ...current,
       failures: 0,
       firstFailureAt: null,
       lastFailureAt: null,
       backUntil: null,
     };
   }
-  let next = state;
+  let next = current;
   if (
     next.failures > 0 &&
     next.firstFailureAt !== null &&
-    now - next.firstFailureAt >= OFFLINE_AFTER_MS
+    at - next.firstFailureAt >= OFFLINE_AFTER_MS
   ) {
     next = {
       ...next,
@@ -84,7 +135,7 @@ export function settleOnline(state: OnlineState, now: number): OnlineState {
       backUntil: null,
     };
   }
-  if (next.backUntil !== null && now >= next.backUntil) {
+  if (next.backUntil !== null && at >= next.backUntil) {
     next = { ...next, backUntil: null };
   }
   return next;
@@ -106,7 +157,8 @@ export function onBrowserOffline(state: OnlineState, at: number): OnlineState {
 
 /** The browser fired online: come back from offline, without restarting a "back" already showing. */
 export function onBrowserOnline(state: OnlineState, at: number): OnlineState {
-  const settled = settleOnline(state, at);
+  const when = safeNow(at);
+  const settled = settleOnline(state, when);
   const wasOffline = !settled.browserOnline || settled.offline;
   if (!wasOffline) return settled.browserOnline ? settled : { ...settled, browserOnline: true };
   return {
@@ -116,13 +168,14 @@ export function onBrowserOnline(state: OnlineState, at: number): OnlineState {
     failures: 0,
     firstFailureAt: null,
     lastFailureAt: null,
-    backUntil: at + BACK_FOR_MS,
+    backUntil: when + BACK_FOR_MS,
   };
 }
 
 /** A call reached the server: clear any failure and come back from offline. */
 export function onCallSucceeded(state: OnlineState, at: number): OnlineState {
-  const settled = settleOnline(state, at);
+  const when = safeNow(at);
+  const settled = settleOnline(state, when);
   const wasOffline = !settled.browserOnline || settled.offline;
   const cleared: OnlineState = {
     ...settled,
@@ -132,22 +185,21 @@ export function onCallSucceeded(state: OnlineState, at: number): OnlineState {
     firstFailureAt: null,
     lastFailureAt: null,
   };
-  return wasOffline ? { ...cleared, backUntil: at + BACK_FOR_MS } : cleared;
+  return wasOffline ? { ...cleared, backUntil: when + BACK_FOR_MS } : cleared;
 }
 
 /** A call could not reach the server: one failure waits, a second (or three seconds) is offline. */
 export function onCallFailed(state: OnlineState, at: number): OnlineState {
-  const settled = settleOnline(state, at);
+  const when = safeNow(at);
+  const settled = settleOnline(state, when);
   if (!settled.browserOnline || settled.offline) return settled;
 
   // A failed call ends the good news of "back"; the no-flicker rule below still applies.
   const base = settled.backUntil !== null ? { ...settled, backUntil: null } : settled;
-  const sameWave =
-    base.failures > 0 &&
-    base.lastFailureAt !== null &&
-    at - base.lastFailureAt < FAILURE_BURST_MS;
+  const gap = base.lastFailureAt === null ? Number.POSITIVE_INFINITY : Math.abs(when - base.lastFailureAt);
+  const sameWave = base.failures > 0 && gap < FAILURE_BURST_MS;
   if (sameWave) {
-    return { ...base, lastFailureAt: Math.max(base.lastFailureAt ?? at, at) };
+    return { ...base, lastFailureAt: Math.max(base.lastFailureAt ?? when, when) };
   }
   if (base.failures > 0) {
     return {
@@ -162,8 +214,8 @@ export function onCallFailed(state: OnlineState, at: number): OnlineState {
   return {
     ...base,
     failures: 1,
-    firstFailureAt: at,
-    lastFailureAt: at,
+    firstFailureAt: when,
+    lastFailureAt: when,
     backUntil: null,
   };
 }
