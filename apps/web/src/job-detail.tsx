@@ -1,10 +1,18 @@
 import { useEffect, useId, useState } from "react";
-import { jobDetail } from "./job-detail-model.ts";
+import { CloudOff, ListChecks } from "lucide-react";
+import {
+  JOB_DETAIL_RETRY_LABEL,
+  JOB_DETAIL_SEND_OFFLINE_BODY,
+  JOB_DETAIL_SENT_WHY,
+  JOB_DETAIL_STOPPING_WHY,
+  jobDetailAnnouncement,
+  jobDetailSurface,
+} from "./job-detail-model.ts";
 import type { JobApproval, JobDetailInput } from "./job-detail-model.ts";
 import { JobSteps } from "./job-steps.tsx";
 import { WrongButton } from "./feedback-button.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
-import { Button, ErrorState, SectionHeader, SkeletonRows, StatusPill, cx, fieldBase, useShowSkeleton } from "./ui.tsx";
+import { Button, Empty, ErrorState, SectionHeader, SkeletonRows, StatusPill, cx, fieldBase, useOnline } from "./ui.tsx";
 import { getJob } from "./work-api.ts";
 import { BudgetBar } from "./work.tsx";
 
@@ -27,9 +35,10 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
   const [approvals, setApprovals] = useState<JobApproval[]>([]);
   const [steps, setSteps] = useState<{ at: string; line: string }[]>([]);
   const [extra, setExtra] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
-  const extraSkeleton = useShowSkeleton(extra === "loading");
   const redirectId = useId();
+  const online = useOnline();
   const jobId = job ? (job as JobDetailInput & { id?: string }).id ?? null : null;
 
   useEffect(() => {
@@ -37,6 +46,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
     let cancelled = false;
     setApprovals([]);
     setSteps([]);
+    setLoadError(null);
     setExtra("loading");
     getJob(jobId)
       .then((result) => {
@@ -45,8 +55,10 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
         setSteps(result.steps ?? []);
         setExtra("ready");
       })
-      .catch(() => {
-        if (!cancelled) setExtra("error");
+      .catch((cause) => {
+        if (cancelled) return;
+        setLoadError(cause instanceof Error && cause.message ? cause.message : null);
+        setExtra("error");
       });
     return () => {
       cancelled = true;
@@ -62,8 +74,16 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
       setRedirectError(null);
       setRedirecting(false);
       setSent(false);
+      setLoadError(null);
+      setApprovals([]);
+      setSteps([]);
+      setExtra("loading");
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!online) setConfirming(false);
+  }, [online]);
 
   useEffect(() => {
     if (!sent) return;
@@ -78,11 +98,29 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
 
   if (!job) return null;
 
-  const detail = jobDetail({ ...job, approvals }, now);
+  const surface = jobDetailSurface({
+    online,
+    loading: extra === "loading",
+    error: extra === "error" ? loadError ?? "" : null,
+    job,
+    approvals,
+    steps,
+    now,
+  });
+  const detail = surface.detail;
   const ended = job.status === "passed" || job.status === "failed" || job.status === "stopped";
+  const hasFooter = detail.canStop || detail.canRedirect || busy;
+  const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
+
+  const retry = () => {
+    setLoadError(null);
+    setExtra("loading");
+    setTries((n) => n + 1);
+  };
 
   const stop = async () => {
     setConfirming(false);
+    if (!online) return;
     setBusy(true);
     setError(null);
     try {
@@ -95,6 +133,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
   };
 
   const redirect = async () => {
+    if (!online) return;
     setRedirectError(null);
     setRedirecting(true);
     try {
@@ -118,46 +157,80 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
   return (
     <>
       <Sheet open={open} title={detail.title} onClose={onClose}
-        footer={(detail.canStop || detail.canRedirect || busy) && (
+        footer={hasFooter && (
           <>
-            {detail.canRedirect && <Button look="secondary" onClick={() => setRedirectOpen(true)} disabled={busy}>Redirect</Button>}
-            {(detail.canStop || busy) && <Button look="danger" waiting={busy} onClick={() => setConfirming(true)}>Stop</Button>}
+            {detail.canRedirect && (
+              <Button look="secondary" onClick={() => setRedirectOpen(true)}
+                disabled={busy || !online}
+                why={!online ? offlineWhy : busy ? JOB_DETAIL_STOPPING_WHY : undefined}>Redirect</Button>
+            )}
+            {(detail.canStop || busy) && (
+              <Button look="danger" waiting={busy} onClick={() => setConfirming(true)}
+                disabled={busy || !online} why={!online ? offlineWhy : undefined}>Stop</Button>
+            )}
           </>
         )}>
         <div className="flex flex-col gap-3 pt-2">
+          <p role="status" className="sr-only">{jobDetailAnnouncement(surface)}</p>
           <span className="w-fit"><StatusPill status={job.status} /></span>
-          <ul className="flex flex-col gap-1 text-sm text-text-secondary">
+          <ul className="flex flex-col gap-1 text-md text-text-secondary">
             {detail.lines.map((line, i) => <li key={i}>{line}</li>)}
           </ul>
           <BudgetBar spent={job.spentPence} budget={job.budgetPence} />
-          {detail.approvalLines.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <SectionHeader title="Approvals" count={detail.approvalLines.length} />
-              <ul className="flex flex-col gap-1 text-sm text-text-secondary">
-                {detail.approvalLines.map((line, i) => <li key={i}>{line}</li>)}
-              </ul>
-            </div>
+          {surface.kind === "offline" && (
+            <Empty icon={CloudOff} title={surface.title}
+              action={<Button look="secondary" disabled why={surface.why}>
+                {JOB_DETAIL_RETRY_LABEL}<span className="sr-only">{". "}{surface.why}</span>
+              </Button>}>
+              {surface.body}
+            </Empty>
           )}
-          {extra === "loading" && extraSkeleton && <SkeletonRows rows={2} label="Loading steps" />}
-          {extra === "error" && (
-            <ErrorState title="Couldn't load the steps" reason="The job's steps and approvals did not load."
-              onRetry={() => setTries((n) => n + 1)} />
+          {surface.kind === "loading" && <SkeletonRows rows={2} label={surface.label} />}
+          {surface.kind === "error" && (
+            <ErrorState title={surface.title} reason={surface.reason} onRetry={retry} />
           )}
-          {extra === "ready" && <JobSteps steps={steps} now={now} />}
-          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+          {surface.kind === "empty" && (
+            <section aria-label="Steps">
+              <SectionHeader title="Steps" count={steps.length} />
+              <Empty icon={ListChecks} title={surface.title}
+                action={<Button look="secondary" onClick={retry}>{surface.action}</Button>}>
+                {surface.body}
+              </Empty>
+            </section>
+          )}
+          {(surface.kind === "one" || surface.kind === "many") && (
+            <>
+              {surface.approvals.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <SectionHeader title="Approvals" count={surface.approvals.length} />
+                  <ul className="flex flex-col gap-1 text-md text-text-secondary">
+                    {surface.approvals.map((line, i) => <li key={i}>{line}</li>)}
+                  </ul>
+                </div>
+              )}
+              <JobSteps steps={steps} now={now} onCheckAgain={retry} />
+            </>
+          )}
+          {error && <p role="alert" className="text-md text-danger">{error}</p>}
           {ended && <WrongButton kind="job" about={job.title} />}
         </div>
+        {open && !hasFooter && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
       </Sheet>
       <Dialog open={confirming} danger title="Stop this job?" body="What it has spent stays spent."
         action="Stop job" onAction={() => { void stop(); }} onCancel={() => setConfirming(false)} />
       <Sheet open={redirectOpen} title="Redirect" onClose={closeRedirect}
-        footer={<Button wide waiting={redirecting} disabled={sent} onClick={() => { void redirect(); }}>{sent ? "Sent" : "Send"}</Button>}>
+        footer={<Button wide waiting={redirecting} disabled={sent || !online}
+          why={!online ? offlineWhy : sent ? JOB_DETAIL_SENT_WHY : undefined}
+          onClick={() => { void redirect(); }}>{sent ? "Sent" : "Send"}</Button>}>
         <div className="flex flex-col gap-2 pt-2">
+          <p id={`${redirectId}-status`} role="status" className="sr-only">{redirecting ? "Sending the instruction." : sent ? "Instruction sent." : ""}</p>
           <label htmlFor={redirectId} className="text-sm font-medium text-text">What should it do instead?</label>
           <textarea id={redirectId} value={instruction} onChange={(e) => setInstruction(e.target.value)}
             maxLength={2000} disabled={redirecting || sent}
+            aria-describedby={redirecting || sent ? `${redirectId}-status` : undefined}
             className={cx(fieldBase, "min-h-28 py-2 border-border-control")} />
-          {redirectError && <p role="alert" className="text-sm text-danger">{redirectError}</p>}
+          {!online && <p role="status" className="text-md text-text-secondary">{JOB_DETAIL_SEND_OFFLINE_BODY}</p>}
+          {redirectError && <p role="alert" className="text-md text-danger">{redirectError}</p>}
         </div>
       </Sheet>
     </>

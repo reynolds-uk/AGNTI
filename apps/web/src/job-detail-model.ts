@@ -1,4 +1,6 @@
 import { clock, duration, money } from "./dates.ts";
+import { STEPS_EMPTY_ACTION, STEPS_EMPTY_BODY, STEPS_EMPTY_TITLE, stepLines } from "./job-steps-model.ts";
+import type { Step, StepLine } from "./job-steps-model.ts";
 
 export interface JobApproval {
   id: string;
@@ -100,4 +102,94 @@ export function jobDetail(j: JobDetailInput, now: Date): JobDetail {
     canRedirect: j.status === "running",
     spentShare,
   };
+}
+
+export const JOB_DETAIL_LOADING_LABEL = "Loading steps";
+export const JOB_DETAIL_ERROR_TITLE = "Couldn't load the steps";
+export const JOB_DETAIL_ERROR_REASON = "The job's steps and approvals did not load.";
+export const JOB_DETAIL_EMPTY_TITLE = STEPS_EMPTY_TITLE;
+export const JOB_DETAIL_EMPTY_BODY = STEPS_EMPTY_BODY;
+export const JOB_DETAIL_EMPTY_ACTION = STEPS_EMPTY_ACTION;
+export const JOB_DETAIL_OFFLINE_TITLE = "You're offline";
+export const JOB_DETAIL_OFFLINE_BODY = "Steps and approvals can't be loaded until you're back online.";
+export const JOB_DETAIL_OFFLINE_WHY = "You're offline";
+export const JOB_DETAIL_RETRY_LABEL = "Try again";
+export const JOB_DETAIL_SEND_OFFLINE_BODY = "The instruction can't be sent until you're back online.";
+export const JOB_DETAIL_SENT_WHY = "The instruction was sent";
+export const JOB_DETAIL_STOPPING_WHY = "The job is stopping";
+
+export interface JobDetailSurfaceInput {
+  online: boolean;
+  loading: boolean;
+  error: string | null;
+  job: JobDetailInput;
+  approvals: JobApproval[] | null;
+  steps: Step[] | null;
+  now: Date;
+}
+
+export type JobDetailSurfaceState =
+  | { kind: "offline"; title: string; body: string; why: string; detail: JobDetail }
+  | { kind: "loading"; label: string; detail: JobDetail }
+  | { kind: "error"; title: string; reason: string; detail: JobDetail }
+  | { kind: "empty"; title: string; body: string; action: string; detail: JobDetail }
+  | { kind: "one"; detail: JobDetail; approvals: string[]; steps: StepLine[] }
+  | { kind: "many"; detail: JobDetail; approvals: string[]; steps: StepLine[] };
+
+/** Which designed state a job's detail sheet is in for any input. Offline wins over all else. */
+export function jobDetailSurface(input: JobDetailSurfaceInput): JobDetailSurfaceState {
+  const base = jobDetail(input.job, input.now);
+  if (!input.online) {
+    return {
+      kind: "offline",
+      title: JOB_DETAIL_OFFLINE_TITLE,
+      body: JOB_DETAIL_OFFLINE_BODY,
+      why: JOB_DETAIL_OFFLINE_WHY,
+      detail: base,
+    };
+  }
+  if (input.error !== null) {
+    return {
+      kind: "error",
+      title: JOB_DETAIL_ERROR_TITLE,
+      reason: input.error.length > 0 ? input.error : JOB_DETAIL_ERROR_REASON,
+      detail: base,
+    };
+  }
+  if (input.loading || input.approvals === null || input.steps === null) {
+    return { kind: "loading", label: JOB_DETAIL_LOADING_LABEL, detail: base };
+  }
+  const detail = jobDetail({ ...input.job, approvals: input.approvals }, input.now);
+  const steps = stepLines(input.steps, input.now);
+  const approvals = detail.approvalLines;
+  const count = steps.length + approvals.length;
+  if (count === 0) {
+    return {
+      kind: "empty",
+      title: JOB_DETAIL_EMPTY_TITLE,
+      body: JOB_DETAIL_EMPTY_BODY,
+      action: JOB_DETAIL_EMPTY_ACTION,
+      detail,
+    };
+  }
+  return count === 1
+    ? { kind: "one", detail, approvals, steps }
+    : { kind: "many", detail, approvals, steps };
+}
+
+/** What the live region says when the job detail sheet changes state. Errors are alerts. */
+export function jobDetailAnnouncement(state: JobDetailSurfaceState): string {
+  switch (state.kind) {
+    case "loading":
+      return state.label;
+    case "offline":
+      return "You're offline.";
+    case "empty":
+      return `${state.title}.`;
+    case "one":
+    case "many":
+      return "Steps loaded.";
+    case "error":
+      return "";
+  }
 }

@@ -2,8 +2,38 @@
 
 import { clock, ordinal } from "./dates.ts";
 
-type Step = { at: string; line: string };
-type StepLine = { key: string; time: string; line: string };
+export type Step = { at: string; line: string };
+export type StepLine = { key: string; time: string; line: string };
+
+export const STEPS_EMPTY_TITLE = "No steps yet";
+export const STEPS_EMPTY_BODY = "Steps show here as the job works.";
+export const STEPS_EMPTY_ACTION = "Check again";
+
+export interface StepsSurfaceInput {
+  steps: Step[];
+  now: Date;
+}
+
+export type StepsSurfaceState =
+  | { kind: "empty"; title: string; body: string; action: string }
+  | { kind: "one"; lines: StepLine[]; count: number }
+  | { kind: "many"; lines: StepLine[]; count: number };
+
+/** Which designed state the steps list is in for any steps and current time. */
+export function stepsSurface(input: StepsSurfaceInput): StepsSurfaceState {
+  const lines = stepLines(input.steps, input.now);
+  if (lines.length === 0) {
+    return {
+      kind: "empty",
+      title: STEPS_EMPTY_TITLE,
+      body: STEPS_EMPTY_BODY,
+      action: STEPS_EMPTY_ACTION,
+    };
+  }
+  return lines.length === 1
+    ? { kind: "one", lines, count: lines.length }
+    : { kind: "many", lines, count: lines.length };
+}
 
 const MAX_LINES = 50;
 
