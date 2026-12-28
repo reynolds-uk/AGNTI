@@ -1,23 +1,67 @@
 /** A bracketed citation: digits, optionally comma-separated, with flexible spacing inside. */
 const CITATION_SOURCE = String.raw`\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]`;
-/** A Markdown code span, with matching runs of backticks. */
-const CODE_SPAN_SOURCE = "(`+)[\\s\\S]*?\\1";
 
 type Segment = { text: string; code: boolean };
+
+interface BacktickRun {
+  at: number;
+  length: number;
+}
 
 /** Splits an answer into code spans and the plain text around them. */
 function segments(answer: string): Segment[] {
   const out: Segment[] = [];
-  const re = new RegExp(CODE_SPAN_SOURCE, "g");
+  const runs: BacktickRun[] = [];
+  let i = 0;
+  while (i < answer.length) {
+    if (answer[i] === "`") {
+      let j = i + 1;
+      while (j < answer.length && answer[j] === "`") j++;
+      runs.push({ at: i, length: j - i });
+      i = j;
+    } else {
+      i++;
+    }
+  }
   let last = 0;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(answer)) !== null) {
-    if (match.index > last) out.push({ text: answer.slice(last, match.index), code: false });
-    out.push({ text: match[0], code: true });
-    last = match.index + match[0].length;
+  let r = 0;
+  while (r < runs.length) {
+    const open = runs[r];
+    if (open.at < last) {
+      r++;
+      continue;
+    }
+    let closeIndex = -1;
+    for (let s = r + 1; s < runs.length; s++) {
+      if (runs[s].length === open.length) {
+        closeIndex = s;
+        break;
+      }
+    }
+    if (closeIndex === -1) {
+      r++;
+      continue;
+    }
+    const close = runs[closeIndex];
+    const end = close.at + close.length;
+    if (open.at > last) out.push({ text: answer.slice(last, open.at), code: false });
+    out.push({ text: answer.slice(open.at, end), code: true });
+    last = end;
+    r = closeIndex + 1;
   }
   if (last < answer.length) out.push({ text: answer.slice(last), code: false });
   return out;
+}
+
+/** A citation number as written, or null when it cannot be held exactly. */
+function citationNumber(piece: string): number | null {
+  const n = Number(piece.trim());
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+/** A usable source count: a finite positive number, otherwise zero. */
+function limitOf(count: unknown): number {
+  return typeof count === "number" && Number.isFinite(count) && count > 0 ? count : 0;
 }
 
 /** The numbers inside every citation found in one plain-text segment, in order. */
@@ -26,13 +70,17 @@ function numbersIn(text: string): number[] {
   const out: number[] = [];
   let match: RegExpExecArray | null;
   while ((match = re.exec(text)) !== null) {
-    for (const piece of match[1].split(",")) out.push(Number(piece.trim()));
+    for (const piece of match[1].split(",")) {
+      const n = citationNumber(piece);
+      if (n !== null) out.push(n);
+    }
   }
   return out;
 }
 
 /** The source numbers cited in an answer, like [2] or [1, 3] or [1][3], in first-seen order, without repeats. */
 export function citedNumbers(answer: string): number[] {
+  if (typeof answer !== "string") return [];
   const seen = new Set<number>();
   const out: number[] = [];
   for (const segment of segments(answer)) {
@@ -48,11 +96,16 @@ export function citedNumbers(answer: string): number[] {
 
 /** Keeps only numbers that exist in the pack (1..count). */
 export function validCitations(answer: string, count: number): number[] {
-  return citedNumbers(answer).filter((n) => n >= 1 && n <= count);
+  if (typeof answer !== "string") return [];
+  const limit = limitOf(count);
+  if (limit === 0) return [];
+  return citedNumbers(answer).filter((n) => n >= 1 && n <= limit);
 }
 
 /** The answer with any citation to a number outside 1..count removed (and the space before it), so no made-up number reaches the screen. */
 export function stripInvalid(answer: string, count: number): string {
+  if (typeof answer !== "string") return "";
+  const limit = limitOf(count);
   const re = new RegExp(String.raw`([ \t]*)` + CITATION_SOURCE, "g");
   return segments(answer)
     .map((segment) => {
@@ -60,8 +113,8 @@ export function stripInvalid(answer: string, count: number): string {
       return segment.text.replace(re, (_match: string, space: string, list: string) => {
         const keep = list
           .split(",")
-          .map((piece) => Number(piece.trim()))
-          .filter((n) => n >= 1 && n <= count);
+          .map(citationNumber)
+          .filter((n): n is number => n !== null && n >= 1 && n <= limit);
         if (keep.length === 0) return "";
         return `${space}[${keep.join(", ")}]`;
       });
