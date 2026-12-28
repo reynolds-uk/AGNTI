@@ -142,7 +142,18 @@ test("the desk tool's command writes a file the server reads with the same count
 
 test("updatedAt is named the same and tool and docs use a timestamp the reader accepts", () => {
   const status = buildStatus({ now: NOW });
-  assert.deepEqual(Object.keys(status).sort(), ["loop", "tasks", "today", "updatedAt"]);
+  assert.deepEqual(Object.keys(status).sort(), [
+    "heatStopsToday",
+    "held",
+    "loop",
+    "passesAllTime",
+    "queue",
+    "recent",
+    "running",
+    "tasks",
+    "today",
+    "updatedAt",
+  ]);
   assert.match(status.updatedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   assert.ok(docsText.includes("| `updatedAt` |"));
   assert.ok("updatedAt" in example);

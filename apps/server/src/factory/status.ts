@@ -6,6 +6,14 @@ import { isAbsolute } from "node:path";
 export const MAX_BYTES = 256 * 1024;
 export const MAX_TASKS = 200;
 export const MAX_TITLE = 120;
+export const MAX_ID = 160;
+export const MAX_RUNNING = 16;
+export const MAX_QUEUE = 50;
+export const MAX_RECENT = 30;
+export const MAX_REASON = 160;
+export const MAX_HELD = 200;
+export const MAX_WHEN = 40;
+export const MAX_SECONDS = 30 * 24 * 60 * 60;
 
 const ISO_DATE_TIME =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/i;
@@ -31,11 +39,46 @@ export interface FactoryTask {
   state: FactoryTaskState;
 }
 
+export interface FactoryTaskSummary {
+  id: string;
+  title: string;
+}
+
+export interface FactoryRunning {
+  lane: number;
+  task: string;
+  seconds: number;
+}
+
+export interface FactoryQueue {
+  tasks: FactoryTaskSummary[];
+  rest: number;
+}
+
+export interface FactoryRecent {
+  task: string;
+  passed: boolean;
+  when: string;
+  reason?: string;
+}
+
+export interface FactoryUsage {
+  week: number;
+  month: number;
+}
+
 export interface FactoryStatus {
   updatedAt: string;
   loop: FactoryLoop;
   today: { passed: number; failed: number };
   tasks: FactoryTask[];
+  running?: FactoryRunning[];
+  queue?: FactoryQueue;
+  recent?: FactoryRecent[];
+  held?: FactoryTaskSummary[];
+  heatStopsToday?: number;
+  usage?: FactoryUsage;
+  passesAllTime?: number;
 }
 
 export type FactoryBody =
@@ -49,6 +92,18 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isText(value: unknown, max: number): value is string {
+  return typeof value === "string" && value.trim() !== "" && value.length <= max;
+}
+
+function isPercent(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
+function isSeconds(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_SECONDS;
 }
 
 function daysInMonth(year: number, month: number): number {
@@ -74,6 +129,81 @@ function isTimestamp(value: unknown): value is string {
   if (hour > 23 || minute > 59 || second > 59) return false;
   if (match[7] !== undefined && (Number(match[7]) > 23 || Number(match[8]) > 59)) return false;
   return !Number.isNaN(Date.parse(value));
+}
+
+function checkSummary(value: unknown): FactoryTaskSummary | null {
+  if (!isObject(value)) return null;
+  const { id, title } = value;
+  if (!isText(id, MAX_ID)) return null;
+  if (typeof title !== "string" || title.length > MAX_TITLE) return null;
+  return { id, title };
+}
+
+function checkSummaryList(value: unknown, max: number): FactoryTaskSummary[] | undefined {
+  if (!Array.isArray(value) || value.length > max) return undefined;
+  const kept: FactoryTaskSummary[] = [];
+  for (const item of value) {
+    const summary = checkSummary(item);
+    if (summary === null) return undefined;
+    kept.push(summary);
+  }
+  return kept;
+}
+
+function checkRunning(value: unknown): FactoryRunning[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_RUNNING) return undefined;
+  const kept: FactoryRunning[] = [];
+  for (const item of value) {
+    if (!isObject(item)) return undefined;
+    const { lane, task, seconds } = item;
+    if (typeof lane !== "number" || !Number.isSafeInteger(lane) || lane < 1 || lane > MAX_RUNNING) {
+      return undefined;
+    }
+    if (!isText(task, MAX_ID)) return undefined;
+    if (!isSeconds(seconds)) return undefined;
+    kept.push({ lane, task, seconds });
+  }
+  return kept;
+}
+
+function checkQueue(value: unknown): FactoryQueue | undefined {
+  if (!isObject(value)) return undefined;
+  const { tasks, rest } = value;
+  if (!Array.isArray(tasks) || tasks.length > MAX_QUEUE) return undefined;
+  if (!isCount(rest)) return undefined;
+  const kept: FactoryTaskSummary[] = [];
+  for (const item of tasks) {
+    const summary = checkSummary(item);
+    if (summary === null) return undefined;
+    kept.push(summary);
+  }
+  return { tasks: kept, rest };
+}
+
+function checkRecent(value: unknown): FactoryRecent[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_RECENT) return undefined;
+  const kept: FactoryRecent[] = [];
+  for (const item of value) {
+    if (!isObject(item)) return undefined;
+    const { task, passed, when, reason } = item;
+    if (!isText(task, MAX_ID)) return undefined;
+    if (typeof passed !== "boolean") return undefined;
+    if (typeof when !== "string" || when.length > MAX_WHEN) return undefined;
+    if (passed) {
+      kept.push({ task, passed: true, when });
+    } else {
+      if (typeof reason !== "string" || reason.length > MAX_REASON) return undefined;
+      kept.push({ task, passed: false, when, reason });
+    }
+  }
+  return kept;
+}
+
+function checkUsage(value: unknown): FactoryUsage | undefined {
+  if (!isObject(value)) return undefined;
+  const { week, month } = value;
+  if (!isPercent(week) || !isPercent(month)) return undefined;
+  return { week, month };
 }
 
 /** Checks a parsed factory status value and keeps only the fields the route reports. */
@@ -114,15 +244,42 @@ export function checkFactoryStatus(
     keptTasks.push({ id, title, state: state as FactoryTaskState });
   }
 
-  return {
-    ok: true,
-    status: {
-      updatedAt,
-      loop: loop as FactoryLoop,
-      today: { passed: today.passed, failed: today.failed },
-      tasks: keptTasks,
-    },
+  const status: FactoryStatus = {
+    updatedAt,
+    loop: loop as FactoryLoop,
+    today: { passed: today.passed, failed: today.failed },
+    tasks: keptTasks,
   };
+
+  const { running, queue, recent, held, heatStopsToday, usage, passesAllTime } = value;
+  if (running !== undefined) {
+    const checked = checkRunning(running);
+    if (checked !== undefined) status.running = checked;
+  }
+  if (queue !== undefined) {
+    const checked = checkQueue(queue);
+    if (checked !== undefined) status.queue = checked;
+  }
+  if (recent !== undefined) {
+    const checked = checkRecent(recent);
+    if (checked !== undefined) status.recent = checked;
+  }
+  if (held !== undefined) {
+    const checked = checkSummaryList(held, MAX_HELD);
+    if (checked !== undefined) status.held = checked;
+  }
+  if (heatStopsToday !== undefined && isCount(heatStopsToday)) {
+    status.heatStopsToday = heatStopsToday;
+  }
+  if (usage !== undefined) {
+    const checked = checkUsage(usage);
+    if (checked !== undefined) status.usage = checked;
+  }
+  if (passesAllTime !== undefined && isCount(passesAllTime)) {
+    status.passesAllTime = passesAllTime;
+  }
+
+  return { ok: true, status };
 }
 
 /** Reads and checks the factory file now. Never throws and never reveals the path. */
