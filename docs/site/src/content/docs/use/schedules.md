@@ -39,7 +39,7 @@ A good request gets `201` with `{"schedule": ...}`. The title is 1 to 120 charac
 
 The schedules are at the bottom of the Work screen, under the jobs. An empty list offers **Add**, and once there are schedules **Add a schedule** sits above them; either opens a form with **Title**, **Kind of work** (`Research` or `Build`), **What to do**, **Budget in pounds** and **Rule**. With a budget above £0 and a valid rule, the form shows a live estimate such as `Up to £12.00 in December, if every run spends its budget`; saved schedules do not show this line.
 
-Each active schedule shows its rule; an unpaused one also shows `next` with the day and time it runs next, and a paused one says `paused`. It has **Pause** or **Resume**, and **End**. **End** opens **End this schedule?** with the line `It will not run again. It stays in the record.` and **End** and **Keep**. After you end a schedule, it moves under **Ended**, says `ended`, and stays there after the screen reloads.
+Each active schedule is one row to tap: its title wraps to two lines at most, under it its rule and either `next` with the day and time it runs next or `paused`, and a quiet `Paused` badge when it is paused. A chevron shows the row opens something. Tapping a row opens a sheet titled with the schedule's name. It shows what the schedule does, its rule and its next start on their own quiet lines, then one main button, **Pause** or **Resume**. Below that, apart from it and in the danger look, is **End schedule**. **End schedule** opens **End this schedule?** with the line `It will not run again. It stays in the record.` and **End** and **Keep**. While the connection is offline both buttons in the sheet are disabled and say `You're offline`. After you end a schedule, the sheet closes, the schedule moves under **Ended**, says `ended`, and stays there after the screen reloads.
 
 ## A priced job still waits for your yes
 
@@ -62,6 +62,7 @@ Every schedule route needs your signed-in session, and a request that changes a 
 - `packages/shared/src/schedule.ts`
 - `packages/shared/src/schedule-cost.ts`
 - `apps/web/src/schedules.tsx`
+- `apps/web/src/schedule-sheet.tsx`
 - `apps/web/src/schedule-model.ts`
 
 *Checked against the code on the 26th of December 2026.*

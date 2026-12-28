@@ -201,6 +201,91 @@ export function costLine(rule: string, budgetPence: number, now: Date): string |
   }
 }
 
+export const SCHEDULE_PAUSED_BADGE = "Paused";
+export const SCHEDULE_PAUSE_LABEL = "Pause";
+export const SCHEDULE_RESUME_LABEL = "Resume";
+export const SCHEDULE_END_LABEL = "End schedule";
+export const SCHEDULE_SHEET_WHAT_LABEL = "What it does";
+export const SCHEDULE_SHEET_RULE_LABEL = "Rule";
+export const SCHEDULE_SHEET_NEXT_LABEL = "Next start";
+export const SCHEDULE_END_QUESTION = "End this schedule?";
+export const SCHEDULE_END_BODY = "It will not run again. It stays in the record.";
+export const SCHEDULE_END_ACTION = "End";
+export const SCHEDULE_END_CANCEL = "Keep";
+
+export interface ScheduleRowView {
+  title: string;
+  line: string;
+  paused: boolean;
+  badge: string | null;
+}
+
+/** What the schedules list shows for one schedule row. Pure: bad shapes give plain words. */
+export function scheduleRow(
+  s: { title?: unknown; rule?: unknown; nextRunAt?: unknown; paused?: unknown; endedAt?: unknown },
+  now: Date,
+): ScheduleRowView {
+  const record: PlainRecord = isRecord(s) ? s : {};
+  const rawTitle = own(record, "title");
+  const endedAt = own(record, "endedAt");
+  const paused = own(record, "paused") === true && (endedAt === null || endedAt === undefined);
+  return {
+    title: typeof rawTitle === "string" ? rawTitle : "",
+    line: scheduleLine(s as { rule: string; nextRunAt: string; paused: boolean; endedAt: string | null }, now),
+    paused,
+    badge: paused ? SCHEDULE_PAUSED_BADGE : null,
+  };
+}
+
+export interface ScheduleSheetLine {
+  label: string;
+  value: string;
+}
+
+export interface ScheduleSheetState {
+  kind: "ready" | "offline";
+  title: string;
+  lines: ScheduleSheetLine[];
+  paused: boolean;
+  actionLabel: string;
+  endLabel: string;
+  disabled: boolean;
+  why: string | null;
+}
+
+export interface ScheduleSheetInput {
+  online: boolean;
+  now: Date;
+}
+
+/** What the opened schedule sheet shows. Offline wins and disables both actions with its reason. */
+export function scheduleSheet(schedule: ScheduleRow, input: ScheduleSheetInput): ScheduleSheetState {
+  const row: PlainRecord = isRecord(schedule) ? schedule : {};
+  const opts: PlainRecord = isRecord(input) ? input : {};
+  const online = own(opts, "online") === true;
+  const rawTitle = own(row, "title");
+  const rawAsk = own(row, "ask");
+  const endedAt = own(row, "endedAt");
+  const paused = own(row, "paused") === true && (endedAt === null || endedAt === undefined);
+  const ask = typeof rawAsk === "string" && rawAsk.trim() !== "" ? rawAsk : "Not given";
+  const ended = endedAt !== null && endedAt !== undefined;
+  const next = ended ? "Ended" : paused ? SCHEDULE_PAUSED_BADGE : nextRunWords(own(row, "nextRunAt"));
+  return {
+    kind: online ? "ready" : "offline",
+    title: typeof rawTitle === "string" ? rawTitle : "",
+    lines: [
+      { label: SCHEDULE_SHEET_WHAT_LABEL, value: ask },
+      { label: SCHEDULE_SHEET_RULE_LABEL, value: safeRuleWords(own(row, "rule")) },
+      { label: SCHEDULE_SHEET_NEXT_LABEL, value: next },
+    ],
+    paused,
+    actionLabel: paused ? SCHEDULE_RESUME_LABEL : SCHEDULE_PAUSE_LABEL,
+    endLabel: SCHEDULE_END_LABEL,
+    disabled: !online,
+    why: online ? null : SCHEDULE_OFFLINE_WHY,
+  };
+}
+
 export const SCHEDULE_LOADING_LABEL = "Loading schedules";
 export const SCHEDULE_ERROR_TITLE = "Couldn't load schedules";
 export const SCHEDULE_ERROR_REASON = "The schedules could not be loaded.";
@@ -234,6 +319,8 @@ export type ScheduleEntry = {
   schedule: ScheduleRow;
   title: string;
   line: string;
+  paused: boolean;
+  badge: string | null;
 };
 
 export type ScheduleSurfaceState =
@@ -289,14 +376,16 @@ export function scheduleSurface(input: ScheduleSurfaceInput): ScheduleSurfaceSta
   const active: ScheduleEntry[] = [];
   const ended: ScheduleEntry[] = [];
   for (const row of rows) {
-    const rawTitle = own(row, "title");
+    const view = scheduleRow(
+      row as unknown as { title?: unknown; rule?: unknown; nextRunAt?: unknown; paused?: unknown; endedAt?: unknown },
+      value.now as Date,
+    );
     const entry = {
       schedule: row as unknown as ScheduleRow,
-      title: typeof rawTitle === "string" ? rawTitle : "",
-      line: scheduleLine(
-        row as unknown as { rule: string; nextRunAt: string; paused: boolean; endedAt: string | null },
-        value.now as Date,
-      ),
+      title: view.title,
+      line: view.line,
+      paused: view.paused,
+      badge: view.badge,
     };
     if (own(row, "endedAt") != null) ended.push(entry);
     else active.push(entry);

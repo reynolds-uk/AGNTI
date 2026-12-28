@@ -65,6 +65,7 @@ const EXPECTED_NAMES: Record<(typeof SURFACES)[number], string[]> = {
     "Loading",
     "None",
     "One",
+    "A schedule, opened",
     "Several",
     "No active schedules",
     "Long titles",
@@ -629,6 +630,7 @@ test("each schedule state's replies pass through the schedules reader and model 
     Loading: "loading",
     None: "empty",
     One: "one",
+    "A schedule, opened": "one",
     Several: "many",
     "No active schedules": "many",
     "Long titles": "one",
@@ -981,6 +983,7 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
       Loading: "loading",
       None: "empty",
       One: "one",
+      "A schedule, opened": "one",
       Several: "many",
       "No active schedules": "many",
       "Long titles": "one",
@@ -1023,6 +1026,7 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
   }
 
   for (const special of [
+    "A schedule, opened",
     "No active schedules",
     "Long titles",
     "Ready to add",
@@ -1095,18 +1099,31 @@ function sourceOf(name: string): string {
   return readFileSync(new URL(`../src/${name}.tsx`, import.meta.url), "utf8");
 }
 
-test("the schedules surface groups rows with true counts, wraps titles and uses quiet empty and offline rows", () => {
+test("the schedules surface groups rows with true counts, wraps titles and opens a schedule in its sheet", () => {
   const source = sourceOf("schedules");
   assert.doesNotMatch(source, /<Empty\b/);
+  assert.doesNotMatch(source, /danger-quiet/);
   assert.match(source, /<SectionHeader title="Schedules" count=\{count\} \/>/);
   assert.match(source, /<SectionHeader title="Ended" count=\{surface\.ended\.length\} \/>/);
   assert.match(source, /className="line-clamp-2 whitespace-normal break-words"/);
   assert.match(source, /\{surface\.kind === "empty" && \([\s\S]*?<ListGroup label="Schedules">[\s\S]*?<ListRow[\s\S]*?line=\{surface\.body\}/);
   assert.match(source, /\{surface\.kind === "offline" && \([\s\S]*?<ListGroup label="Schedules">[\s\S]*?<ListRow[\s\S]*?line=\{surface\.body\}/);
-  assert.match(source, /\{!adding && \([\s\S]*?<Button onClick=\{\(\) => setAdding\(true\)\}>Add a schedule<\/Button>/);
-  assert.match(source, /trailing=\{!adding && <Button onClick=\{\(\) => setAdding\(true\)\}>\{surface\.action\}<\/Button>\}/);
+  assert.match(source, /<Button look="quiet" onClick=\{\(\) => setAdding\(true\)\}>Add a schedule<\/Button>/);
+  assert.match(source, /onClick=\{\(\) => openSchedule\(schedule\)\}/);
+  assert.match(source, /\{badge && <Tag>\{badge\}<\/Tag>\}/);
+  assert.match(source, /<ChevronRight\b/);
+  assert.match(source, /<ScheduleSheet\b/);
+  assert.doesNotMatch(source, /trailing=\{\([\s\S]*?<Button/);
   assert.match(source, /Jobs that start by themselves/);
   assert.match(source, /SCHEDULE_NO_ACTIVE_TITLE/);
+
+  const sheet = sourceOf("schedule-sheet");
+  assert.match(sheet, /<Sheet\b/);
+  assert.match(sheet, /state\.lines\.map/);
+  assert.match(sheet, /state\.actionLabel/);
+  assert.match(sheet, /state\.endLabel/);
+  assert.match(sheet, /look="danger"/);
+  assert.match(sheet, /role="alert"/);
 });
 
 test("the model rules surface lists rules under a true count and keeps the fallback as a quiet line", () => {

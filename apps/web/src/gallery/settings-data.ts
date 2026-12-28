@@ -172,9 +172,11 @@ const SCAFFOLD_SLOT: ScheduleRow = schedule({
   endedAt: null,
 });
 
+export const openedScheduleTitle = "Check the loft insulation quote";
+
 const LOFT_QUOTE: ScheduleRow = schedule({
   id: 7,
-  title: "Check the loft insulation quote",
+  title: openedScheduleTitle,
   lane: "research",
   ask: "Read the loft insulation quote and list the two parts that are missing from it.",
   budgetPence: 180,
@@ -463,6 +465,14 @@ export const states: GalleryState[] = [
     note: "One active schedule for the morning timber delivery.",
     replies: {
       "GET /api/schedules": schedulesReply([TIMBER_DELIVERY]),
+    },
+  },
+  {
+    surface: "Schedules",
+    state: "A schedule, opened",
+    note: "One active schedule opened in its sheet, with its rule, next start, Pause and End schedule.",
+    replies: {
+      "GET /api/schedules": schedulesReply([LOFT_QUOTE]),
     },
   },
   {

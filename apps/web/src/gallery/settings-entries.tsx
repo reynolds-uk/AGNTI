@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { SchedulesSection } from "../schedules.tsx";
 import { ModelRules } from "../rules.tsx";
 import { Workers } from "../workers.tsx";
-import { addForm, invalidForm, states } from "./settings-data.ts";
+import { addForm, invalidForm, openedScheduleTitle, states } from "./settings-data.ts";
 
 type SettingsState = (typeof states)[number];
 type AddMode = "ready" | "refused" | "saving" | "problems" | "offline";
@@ -122,6 +122,41 @@ function PreparedAddForm({ mode }: { mode: AddMode }) {
   );
 }
 
+/** Opens the first schedule row so the gallery shows the opened schedule sheet. */
+function PreparedScheduleSheet() {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = ref.current;
+    if (!container) return;
+    let frame = 0;
+    let tries = 0;
+    let cancelled = false;
+    const tick = () => {
+      if (cancelled) return;
+      tries += 1;
+      const row = Array.from(container.querySelectorAll("button"))
+        .find((button) => (button.textContent ?? "").includes(openedScheduleTitle));
+      if (row) {
+        row.click();
+        return;
+      }
+      if (tries < 300) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  return (
+    <div ref={ref}>
+      <SchedulesSection />
+    </div>
+  );
+}
+
 /** Keep the browser's online flag in step with the state being shown. */
 function SyncOnline({ online }: { online: boolean }) {
   useEffect(() => {
@@ -133,6 +168,7 @@ function SyncOnline({ online }: { online: boolean }) {
 function componentFor(state: SettingsState): ReactNode {
   if (state.surface === "Model rules") return <ModelRules />;
   if (state.surface === "Workers") return <Workers />;
+  if (state.state === "A schedule, opened") return <PreparedScheduleSheet />;
   const mode = addMode(state);
   if (mode) return <PreparedAddForm mode={mode} />;
   return <SchedulesSection />;

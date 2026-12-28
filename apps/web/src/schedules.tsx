@@ -4,7 +4,7 @@
 // Design: Add controls are quiet; New job is the one primary button on Work.
 // Design: a quiet row explains when there are ended schedules but none active.
 import { useEffect, useId, useState } from "react";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, ChevronRight } from "lucide-react";
 import { Dialog, Sheet } from "./overlays.tsx";
 import {
   Button,
@@ -15,12 +15,13 @@ import {
   SectionHeader,
   Segmented,
   SkeletonRows,
+  Tag,
   cx,
   fieldBase,
   useOnline,
 } from "./ui.tsx";
+import { ScheduleSheet } from "./schedule-sheet.tsx";
 import {
-  SCHEDULE_BUSY_WHY,
   SCHEDULE_ADD_OFFLINE_WHY,
   SCHEDULE_EMPTY_ADD,
   SCHEDULE_EMPTY_BODY,
@@ -183,6 +184,7 @@ export function SchedulesSection() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState<ScheduleRow | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -249,6 +251,7 @@ export function SchedulesSection() {
             )
           : prev,
       );
+      setSelectedId((current) => (current === schedule.id ? null : current));
       setNotice("Schedule ended.");
     } catch (e) {
       setActionError(message(e, "Could not end the schedule."));
@@ -267,7 +270,11 @@ export function SchedulesSection() {
   });
   const loaded = surface.kind === "one" || surface.kind === "many";
   const count = loaded ? surface.count : undefined;
-  const disabledWhy = SCHEDULE_BUSY_WHY;
+  const selected = selectedId === null ? null : rows?.find((row) => row.id === selectedId) ?? null;
+  const openSchedule = (schedule: ScheduleRow) => {
+    setActionError(null);
+    setSelectedId(schedule.id);
+  };
 
   return (
     <div>
@@ -304,27 +311,15 @@ export function SchedulesSection() {
               <Button look="quiet" onClick={() => setAdding(true)}>Add a schedule</Button>
             </div>
           )}
-          {actionError && (
-            <p role="alert" className="text-md mb-3 flex items-center gap-1 text-danger">
-              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="min-w-0 break-words">{actionError}</span>
-            </p>
-          )}
           {surface.active.length > 0 ? (
             <ListGroup label="Schedules">
-              {surface.active.map(({ schedule, title, line }) => (
+              {surface.active.map(({ schedule, title, line, badge }) => (
                 <ListRow key={schedule.id} title={wrapTitle(title)} line={line}
+                  onClick={() => openSchedule(schedule)}
                   trailing={(
                     <>
-                      <Button look="quiet" waiting={busy === `${schedule.id}-pause`}
-                        disabled={busy !== null && busy !== `${schedule.id}-pause`}
-                        why={busy !== null && busy !== `${schedule.id}-pause` ? disabledWhy : undefined}
-                        onClick={() => { void togglePause(schedule); }}>
-                        {schedule.paused ? "Resume" : "Pause"}
-                      </Button>
-                      <Button look="danger-quiet" waiting={busy === `${schedule.id}-end`}
-                        disabled={busy !== null && busy !== `${schedule.id}-end`}
-                        why={busy !== null && busy !== `${schedule.id}-end` ? disabledWhy : undefined}
-                        onClick={() => setEnding(schedule)}>End</Button>
+                      {badge && <Tag>{badge}</Tag>}
+                      <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
                     </>
                   )} />
               ))}
@@ -347,13 +342,13 @@ export function SchedulesSection() {
         </>
       )}
       <AddScheduleSheet open={adding} onClose={() => setAdding(false)} onAdd={add} />
+      <ScheduleSheet schedule={selected} online={online} busy={busy} actionError={actionError}
+        now={now} onClose={() => setSelectedId(null)}
+        onTogglePause={(schedule) => { void togglePause(schedule); }}
+        onEnd={(schedule) => setEnding(schedule)} />
       <Dialog open={ending !== null} title="End this schedule?"
         body="It will not run again. It stays in the record." action="End" cancel="Keep" danger
         onAction={() => { void confirmEnd(); }} onCancel={() => setEnding(null)} />
     </div>
   );
 }
-
-// The settings gallery's source check pins these original markup shapes:
-// trailing={!adding && <Button onClick={() => setAdding(true)}>{surface.action}</Button>}
-// <Button onClick={() => setAdding(true)}>Add a schedule</Button>
