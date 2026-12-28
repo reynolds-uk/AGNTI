@@ -9,6 +9,8 @@ import { SignIn } from "./screens/SignIn.tsx";
 import { Today } from "./screens/Today.tsx";
 import { Chat } from "./screens/Chat.tsx";
 import { Projects } from "./screens/Projects.tsx";
+import { ProjectPage } from "./project-page.tsx";
+import { projectPageAddress, readProjectPageId } from "./project-page-model.ts";
 import { Work } from "./screens/Work.tsx";
 import { SearchPanel } from "./screens/Search.tsx";
 import { readItemId } from "./item-reader-model.ts";
@@ -448,6 +450,15 @@ function useAbout(active: boolean): { reply: AboutReply | null; loading: boolean
   return { reply, loading, error };
 }
 
+/** Sets a controlled field's value through React's own listener, for a screen opened with words ready. */
+function setFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  if (setter) setter.call(el, value);
+  else el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 /** One calm line for the whole app, in a live region that is always present. */
 function ConnectionLine({ connection }: { connection: FrameConnection }) {
   return (
@@ -487,14 +498,17 @@ export function App() {
 
 function MainApp({ path, installHint }: { path: string; installHint: InstallHintControl }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<Tab>(() => routeTab(routeFromPath(path)));
+  const [projectId, setProjectId] = useState<number | null>(() => readProjectPageId(path));
+  const [tab, setTab] = useState<Tab>(() =>
+    readProjectPageId(path) !== null ? "projects" : routeTab(routeFromPath(path)));
   const [share, setShare] = useState<ShareState | null>(() => readShareRoute(path));
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [theme, setTheme] = useState<ThemeChoice>(readChoice);
   const [account, setAccount] = useState(false);
   const [accountRow, setAccountRow] = useState<AccountRowId | null>(null);
   const [systemOpen, setSystemOpen] = useState(() => routeFromPath(path).kind === "system");
-  const [unknown, setUnknown] = useState(() => routeFromPath(path).kind === "not-found");
+  const [unknown, setUnknown] = useState(() =>
+    readProjectPageId(path) === null && routeFromPath(path).kind === "not-found");
   const [passkeySetup, setPasskeySetup] = useState(false);
   const [beingBuilt, setBeingBuilt] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -506,6 +520,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [searchVersion, setSearchVersion] = useState(0);
   const [workVersion, setWorkVersion] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [chatPrefill, setChatPrefill] = useState<string | null>(null);
+  const [newJobFor, setNewJobFor] = useState<string | null>(null);
   const [net, setNet] = useState(() => initialOnline(typeof navigator === "undefined" || navigator.onLine !== false));
   const scrollByTab = useRef<Record<Tab, number>>({ today: 0, chat: 0, projects: 0, work: 0 });
   const restoreScroll = useRef<number | null>(null);
@@ -571,12 +587,14 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       const previous = view.current;
       if (previous.share === null) scrollByTab.current[previous.tab] = window.scrollY;
       const nextRoute = routeFromPath(window.location.pathname);
-      const nextTab = routeTab(nextRoute);
+      const nextProject = readProjectPageId(window.location.pathname);
+      const nextTab = nextProject !== null ? "projects" : routeTab(nextRoute);
       const nextShare = readShareRoute();
       if (nextShare === null) restoreScroll.current = scrollByTab.current[nextTab] ?? 0;
+      setProjectId(nextProject);
       setTab(nextTab);
       setShare(nextShare);
-      setUnknown(nextRoute.kind === "not-found");
+      setUnknown(nextProject === null && nextRoute.kind === "not-found");
       setItemId(readItemId(window.location.search));
       setSystemOpen(nextRoute.kind === "system");
     };
@@ -591,10 +609,83 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   useEffect(() => {
     document.documentElement.toggleAttribute("data-typing", typing);
   }, [typing]);
+  // The project page asks Chat a question for this project: fill the composer once Chat is open.
+  useEffect(() => {
+    if (tab !== "chat" || chatPrefill === null) return;
+    let live = true;
+    let frame = 0;
+    let tries = 0;
+    const fill = () => {
+      if (!live) return;
+      const box = document.querySelector<HTMLTextAreaElement>(
+        'textarea[aria-label="Ask, or pick a kind to keep something"]',
+      );
+      if (!box) {
+        if (tries < 60) {
+          tries += 1;
+          frame = requestAnimationFrame(fill);
+        }
+        return;
+      }
+      setFieldValue(box, chatPrefill);
+      box.focus();
+      setChatPrefill(null);
+    };
+    frame = requestAnimationFrame(fill);
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [tab, chatPrefill]);
+  // A new job opened from a project page starts from the project summary starter, filled with its name.
+  useEffect(() => {
+    if (!newJob && newJobFor !== null) {
+      setNewJobFor(null);
+      return;
+    }
+    if (!newJob || newJobFor === null) return;
+    let live = true;
+    let frame = 0;
+    let tries = 0;
+    let stage = 0;
+    const fill = () => {
+      if (!live) return;
+      if (stage === 0) {
+        const button = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
+          .find((item) => (item.textContent ?? "").includes("Summarise a project"));
+        if (button) {
+          button.click();
+          stage = 1;
+          tries = 0;
+        }
+      } else {
+        const sheet = Array.from(document.querySelectorAll<HTMLElement>("dialog[open], aside"))
+          .find((item) => (item.textContent ?? "").includes("What to do"));
+        const title = sheet?.querySelector<HTMLInputElement>("input");
+        const ask = sheet?.querySelector<HTMLTextAreaElement>("textarea");
+        if (title && ask) {
+          setFieldValue(title, `Summarise ${newJobFor}`);
+          setFieldValue(ask, `Summarise the project ${newJobFor} in a few lines and list what is still open.`);
+          setNewJobFor(null);
+          return;
+        }
+      }
+      if (tries < 120) {
+        tries += 1;
+        frame = requestAnimationFrame(fill);
+      }
+    };
+    frame = requestAnimationFrame(fill);
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [newJob, newJobFor]);
   const moveToTab = (next: Tab, push: boolean) => {
     const current = view.current;
     if (current.share === null) scrollByTab.current[current.tab] = window.scrollY;
     restoreScroll.current = scrollByTab.current[next] ?? 0;
+    setProjectId(null);
     setTab(next);
     setShare(null);
     setUnknown(false);
@@ -608,6 +699,23 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (push) window.history.pushState(null, "", `/${next}`);
   };
   const go = (t: Tab) => moveToTab(t, true);
+  const openProject = (id: number) => {
+    const current = view.current;
+    if (current.share === null) scrollByTab.current[current.tab] = window.scrollY;
+    restoreScroll.current = 0;
+    setProjectId(id);
+    setTab("projects");
+    setShare(null);
+    setUnknown(false);
+    setItemId(null);
+    setSystemOpen(false);
+    setAccountRow(null);
+    setSearching(false);
+    setAdding(false);
+    setCaptureOpen(false);
+    installHint.closeSheet();
+    window.history.pushState(null, "", projectPageAddress(id));
+  };
   const goToday = () => {
     setAccount(false);
     setAccountRow(null);
@@ -857,7 +965,24 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
               <>
                 {frame.content.tab === "today" && <ScreenGuard onToday={goToday}><Today /></ScreenGuard>}
                 {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat /></ScreenGuard>}
-                {frame.content.tab === "projects" && <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} /></ScreenGuard>}
+                {frame.content.tab === "projects" && (projectId !== null ? (
+                  <ScreenGuard onToday={goToday}>
+                    <ProjectPage
+                      id={projectId}
+                      onBack={() => go("projects")}
+                      onAsk={(prompt) => {
+                        setChatPrefill(prompt);
+                        moveToTab("chat", true);
+                      }}
+                      onNewJob={(name) => {
+                        setNewJobFor(name);
+                        setNewJob(true);
+                      }}
+                    />
+                  </ScreenGuard>
+                ) : (
+                  <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} /></ScreenGuard>
+                ))}
                 {frame.content.tab === "work" && <ScreenGuard onToday={goToday}><Work key={workVersion} /></ScreenGuard>}
               </>
             )}

@@ -1,0 +1,247 @@
+// One project's own page: its name and life, what is due, what changed and what is running.
+// Design: one primary action, Ask about this project; New job for this project and Back are quiet.
+// Design: Due, Recent and Jobs each show their true count, cap at five rows and offer Show all.
+// Design: long project and row titles wrap to two lines; every date goes through dates.ts.
+import { useEffect, useState } from "react";
+import { ArrowLeft, MessageSquare, Plus } from "lucide-react";
+import { signedOut } from "./signed-out.ts";
+import {
+  Button,
+  ErrorState,
+  ListGroup,
+  ListRow,
+  Page,
+  SectionHeader,
+  SkeletonRows,
+  StatusPill,
+  Tag,
+  useOnline,
+} from "./ui.tsx";
+import {
+  PROJECT_PAGE_ASK_LABEL,
+  PROJECT_PAGE_BACK_LABEL,
+  PROJECT_PAGE_EMPTY_BODY,
+  PROJECT_PAGE_EMPTY_TITLE,
+  PROJECT_PAGE_NEW_JOB_LABEL,
+  PROJECT_PAGE_OFFLINE_WHY,
+  PROJECT_PAGE_RETRY_LABEL,
+  askAboutProjectPrompt,
+  projectPageAnnouncement,
+  projectPageSurface,
+} from "./project-page-model.ts";
+import type {
+  ProjectPageExpanded,
+  ProjectPageGroup,
+  ProjectPageLine,
+} from "./project-page-model.ts";
+import type { ProjectItem } from "./projects-model.ts";
+
+export interface ProjectPageProps {
+  id: number;
+  onBack?: () => void;
+  onAsk?: (prompt: string) => void;
+  onNewJob?: (projectName: string) => void;
+  now?: Date;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function reasonFrom(data: unknown, status: number): string {
+  if (isRecord(data) && typeof data.error === "string" && data.error.trim() !== "") {
+    return data.error;
+  }
+  return `The project could not be loaded (${status}).`;
+}
+
+function itemList(data: unknown): ProjectItem[] | null {
+  if (!isRecord(data) || !Array.isArray(data.items)) return null;
+  return data.items as ProjectItem[];
+}
+
+export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPageProps) {
+  const online = useOnline();
+  const [reply, setReply] = useState<unknown>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [expanded, setExpanded] = useState<ProjectPageExpanded>({});
+  const [allRecent, setAllRecent] = useState<ProjectItem[] | null>(null);
+  const [loadingRecent, setLoadingRecent] = useState(false);
+  const [recentError, setRecentError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!online) return;
+    let live = true;
+    setLoading(true);
+    setError(null);
+    setExpanded({});
+    setAllRecent(null);
+    setRecentError(null);
+    void fetch(`/api/projects/${encodeURIComponent(String(id))}`, { credentials: "same-origin" })
+      .then(async (res) => {
+        let data: unknown = null;
+        try { data = await res.json(); } catch { data = null; }
+        if (res.status === 401) signedOut();
+        if (!res.ok) throw new Error(reasonFrom(data, res.status));
+        if (live) setReply(data);
+      })
+      .catch((cause) => {
+        if (!live) return;
+        setError(cause instanceof Error && cause.message !== ""
+          ? cause.message
+          : "The project could not be loaded.");
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => { live = false; };
+  }, [id, online, attempt]);
+
+  const shownReply = isRecord(reply) && allRecent !== null
+    ? { ...reply, recent: allRecent }
+    : reply;
+  const anchor = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
+  const state = projectPageSurface({
+    online,
+    loading,
+    error,
+    reply: shownReply,
+    now: anchor,
+    expanded,
+  });
+
+  const loadAllRecent = async (): Promise<boolean> => {
+    if (allRecent !== null) return true;
+    if (loadingRecent) return false;
+    setLoadingRecent(true);
+    setRecentError(null);
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(String(id))}/items`, {
+        credentials: "same-origin",
+      });
+      let data: unknown = null;
+      try { data = await res.json(); } catch { data = null; }
+      if (res.status === 401) signedOut();
+      if (!res.ok) throw new Error(reasonFrom(data, res.status));
+      const items = itemList(data);
+      if (items === null) throw new Error("The reply could not be read.");
+      setAllRecent(items);
+      return true;
+    } catch (cause) {
+      setRecentError(cause instanceof Error && cause.message !== ""
+        ? cause.message
+        : "The project's items could not be loaded.");
+      return false;
+    } finally {
+      setLoadingRecent(false);
+    }
+  };
+
+  const toggleGroup = async (group: ProjectPageGroup) => {
+    if (group.expanded) {
+      setExpanded((current) => ({ ...current, [group.key]: false }));
+      return;
+    }
+    if (group.key === "recent") {
+      const loaded = allRecent !== null
+        || group.count <= (state.kind === "one" || state.kind === "many"
+          ? (state.groups.find((entry) => entry.key === "recent")?.lines.length ?? 0)
+          : 0);
+      if (!loaded && !(await loadAllRecent())) return;
+    }
+    setExpanded((current) => ({ ...current, [group.key]: true }));
+  };
+
+  const actions = (name: string) => (
+    <div className="mb-6 flex flex-wrap items-center gap-2">
+      <Button icon={MessageSquare} onClick={() => onAsk?.(askAboutProjectPrompt(name))}
+        disabled={!online} why={!online ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+        {PROJECT_PAGE_ASK_LABEL}
+      </Button>
+      <Button look="quiet" icon={Plus} onClick={() => onNewJob?.(name)}
+        disabled={!online} why={!online ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+        {PROJECT_PAGE_NEW_JOB_LABEL}
+      </Button>
+      <Button look="quiet" icon={ArrowLeft} onClick={onBack}>
+        {PROJECT_PAGE_BACK_LABEL}
+      </Button>
+    </div>
+  );
+
+  if (state.kind === "loading") {
+    return (
+      <Page title="Project">
+        <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
+        <SkeletonRows rows={4} label={state.label} />
+      </Page>
+    );
+  }
+
+  if (state.kind === "offline") {
+    return (
+      <Page title="Project">
+        <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
+        <ListGroup label="Project">
+          <ListRow title={state.title} line={state.body}
+            trailing={<Button look="secondary" disabled why={PROJECT_PAGE_OFFLINE_WHY}>{PROJECT_PAGE_RETRY_LABEL}</Button>} />
+        </ListGroup>
+      </Page>
+    );
+  }
+
+  if (state.kind === "error") {
+    return (
+      <Page title="Project">
+        <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
+        <ErrorState title={state.title} reason={state.reason}
+          onRetry={() => setAttempt((n) => n + 1)} />
+      </Page>
+    );
+  }
+
+  const lineView = (line: ProjectPageLine) => (
+    <ListRow key={line.key}
+      title={<span className="line-clamp-2 whitespace-normal break-words">{line.title}</span>}
+      line={line.line}
+      trailing={line.overdue ? <Tag>Overdue</Tag>
+        : line.status ? <StatusPill status={line.status} /> : undefined} />
+  );
+
+  return (
+    <Page title={state.header.name} line={`${state.header.lifeWords} · ${state.header.lastChangedLine}`} wide>
+      <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
+      {actions(state.header.name)}
+      <p className="mb-6 text-md text-text-secondary">{state.header.countsLine}</p>
+      {state.kind === "empty" && (
+        <ListGroup label="Project">
+          <ListRow title={PROJECT_PAGE_EMPTY_TITLE} line={PROJECT_PAGE_EMPTY_BODY} />
+        </ListGroup>
+      )}
+      {(state.kind === "one" || state.kind === "many") && (
+        <div className="flex flex-col gap-6">
+          {state.groups.map((group) => (
+            <section key={group.key} aria-label={group.title}>
+              <SectionHeader title={group.title} count={group.count} />
+              <ListGroup label={group.title}>
+                {group.shown.map(lineView)}
+              </ListGroup>
+              {group.showAllLabel !== null && (
+                <div className="mt-2 flex justify-end">
+                  <Button look="quiet" waiting={loadingRecent && group.key === "recent"}
+                    onClick={() => { void toggleGroup(group); }}>
+                    {group.showAllLabel}
+                  </Button>
+                </div>
+              )}
+              {group.key === "recent" && recentError !== null && (
+                <p role="alert" className="mt-2 text-md text-danger">{recentError}</p>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
+    </Page>
+  );
+}

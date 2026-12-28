@@ -62,6 +62,7 @@ import { buildStatus } from "../settings/status.ts";
 import { buildParts } from "../settings/parts.ts";
 import { diagnosticsSummary } from "../settings/diagnostics.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
+import { projectPage } from "../record/project-page.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed";
 
@@ -928,10 +929,15 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       }
       const project = id === null ? null : store.getProject(id);
       if (!project) return send(res, 404, { error: "no such project" });
-      return send(res, 200, {
-        project,
-        items: store.listProjectItems(project.id, { limit: PROJECT_ITEMS_LIMIT }),
-      });
+      if (projectOne[2] === "/items") {
+        return send(res, 200, {
+          project,
+          items: store.listProjectItems(project.id, { limit: PROJECT_ITEMS_LIMIT }),
+        });
+      }
+      const page = projectPage(store, project.id, new Date(now()));
+      if (!page) return send(res, 404, { error: "no such project" });
+      return send(res, 200, page);
     }
 
     if (path === "/api/search" && method === "GET") {

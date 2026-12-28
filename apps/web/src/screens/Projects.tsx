@@ -63,7 +63,12 @@ async function fetchProject(id: number): Promise<{ project: ProjectSummary; item
   return data as { project: ProjectSummary; items: ProjectItem[] };
 }
 
-export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (open: boolean) => void }) {
+export function Projects({ adding, onAdding, onOpenProject }: {
+  adding: boolean;
+  onAdding: (open: boolean) => void;
+  /** When given, choosing a project opens its own page at /projects/<id>. */
+  onOpenProject?: (id: number) => void;
+}) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [packs, setPacks] = useState<PackSummary[] | null>(null);
@@ -141,6 +146,11 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
   };
 
   const openProject = (id: number) => {
+    if (onOpenProject) {
+      closeProject();
+      onOpenProject(id);
+      return;
+    }
     setChosenPack(null);
     setSelectedId(id);
     setDetailProject(projects?.find((project) => project.id === id) ?? null);

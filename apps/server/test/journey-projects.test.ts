@@ -168,11 +168,25 @@ test("projects journey: counts, items newest first with sources, project search,
       assert.equal(item.source.kind, "conversation");
       assert.equal(item.source.title, "Said in AGNTI");
     }
-    const readGardenOne = await call<{ project: Project; items: Item[] }>(
-      `/api/projects/${garden.body.id}`,
-    );
+    const readGardenOne = await call<{
+      project: Project & { lastChanged: string };
+      due: { id: number; text: string; due: string }[];
+      recent: Item[];
+      jobs: { running: Item[]; waiting: Item[] };
+      lastChanged: string;
+    }>(`/api/projects/${garden.body.id}`);
     assert.equal(readGardenOne.status, 200);
-    assert.deepEqual(readGardenOne.body, readGarden.body);
+    assert.equal(readGardenOne.body.project.id, garden.body.id);
+    assert.equal(readGardenOne.body.project.name, "Garden room");
+    assert.equal(readGardenOne.body.project.lastChanged, gardenSaved.note.importedAt);
+    assert.equal(readGardenOne.body.lastChanged, gardenSaved.note.importedAt);
+    assert.deepEqual(readGardenOne.body.recent, readGarden.body.items);
+    assert.deepEqual(
+      readGardenOne.body.due.map((entry) => entry.id),
+      [gardenSaved.commitment.id],
+      "the project's promise with a due day is listed",
+    );
+    assert.deepEqual(readGardenOne.body.jobs, { running: [], waiting: [] });
 
     const searchAll = await call<{ hits: { item: Item; match: string }[] }>(
       "/api/search?q=cladding",
