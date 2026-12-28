@@ -12,9 +12,10 @@ the user who owns the data folder, and never as root.
 ## The example file
 
 `deploy/record/agnti-record.plist.example` is the template. Copy it to a
-private file, then change the two paths to match your machine: the folder that
-holds the repository (`/Users/example/agnti`) and the data folder
-(`/Users/example/agnti-data`). The example keeps the logs in the data folder.
+private file, then change every `/Users/example` path to match your machine:
+the folder that holds the repository (`/Users/example/agnti`), the data folder
+(`/Users/example/agnti-data`), and the two log files in the data folder. The
+example keeps the logs in the data folder.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -51,7 +52,8 @@ holds the repository (`/Users/example/agnti`) and the data folder
 ```
 
 `AGNTI_DATA_DIR` must be a folder outside every repository. Create it before
-you load the file, because the server and launchd do not create it for you.
+you load the file so launchd can write the log files there. The server also
+creates the folder at start if it is missing.
 
 ## Load it
 
@@ -71,7 +73,7 @@ For example, after copying the template to
 launchctl print gui/$(id -u)/example.agnti.record
 ```
 
-This shows whether the job is running. If it is not, read
+This shows whether the job is loaded and running. If it is not, read
 `record.err.log` in the data folder.
 
 ## Stop it
@@ -80,7 +82,8 @@ This shows whether the job is running. If it is not, read
 launchctl bootout gui/$(id -u)/example.agnti.record
 ```
 
-Replace the label in both commands if you changed the `Label` in your copy.
-This stops the Record until you load the file again or sign in.
+Replace the label in the check and stop commands if you changed the `Label` in
+your copy. This stops the Record until you load the file again or sign in
+again.
 
-<!-- checked against the code: 17th December -->
+*Checked against the code on the 19th of December 2026.*
