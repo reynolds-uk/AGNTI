@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, CloudOff, Sun } from "lucide-react";
 import { api } from "../api.ts";
+import { pushAddress } from "../address.ts";
 import type { JobRow } from "../work-model.ts";
 import { listApprovals } from "../work-api.ts";
 import type { Approval as ServerApproval } from "../work-api.ts";
@@ -88,7 +89,7 @@ type PromiseNotice =
   | { id: number; kind: "error"; text: string };
 
 function openPath(path: string) {
-  window.history.pushState(null, "", path);
+  pushAddress(path);
   window.dispatchEvent(new PopStateEvent("popstate"));
   window.scrollTo(0, 0);
 }
@@ -98,7 +99,7 @@ function openItem(id: number) {
   const next = itemAddress(window.location.pathname, window.location.search, id);
   const current = `${window.location.pathname}${window.location.search}`;
   if (next !== current) {
-    window.history.pushState(null, "", `${next}${window.location.hash}`);
+    pushAddress(`${next}${window.location.hash}`);
   }
   window.dispatchEvent(new PopStateEvent("popstate"));
 }

@@ -1,6 +1,7 @@
 // Parts of the app that are not needed for the first screen load only when they are opened.
 import { useEffect, useRef, useState } from "react";
 import { ErrorState, Page, SkeletonRows, useShowSkeleton } from "./ui.tsx";
+import { replaceAddress } from "./address.ts";
 import { Sheet } from "./overlays.tsx";
 import { ITEM_READER_TITLE, itemAddress } from "./item-reader-model.ts";
 import type { PaletteAction } from "./palette-model.ts";
@@ -155,7 +156,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
 export function closeItem(): void {
   if (typeof window === "undefined") return;
   const next = itemAddress(window.location.pathname, window.location.search, null);
-  window.history.replaceState(null, "", `${next}${window.location.hash}`);
+  replaceAddress(`${next}${window.location.hash}`);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button, ListGroup, ListRow, SectionHeader, Segmented, cx, fieldBase } from "../ui.tsx";
 import { applyChoice } from "../theme.ts";
+import { replaceAddress } from "../address.ts";
 import { isTypingTarget } from "../keys.ts";
 import { installFakeFetch } from "./fake-fetch.ts";
 import {
@@ -143,7 +144,7 @@ export function Gallery() {
   useEffect(() => {
     if (canonicalHref === null || resolved.bare) return;
     const current = `${window.location.pathname}${window.location.search}`;
-    if (current !== canonicalHref) window.history.replaceState(null, "", canonicalHref);
+    if (current !== canonicalHref) replaceAddress(canonicalHref);
   }, [canonicalHref, resolved.bare]);
 
   useLayoutEffect(() => {

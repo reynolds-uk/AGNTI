@@ -10,6 +10,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, Ref } from "react";
 import { MessageSquare, Search } from "lucide-react";
 import { api } from "../api.ts";
+import { pushAddress } from "../address.ts";
 import type { Project } from "../api.ts";
 import { openItem } from "../item-reader.tsx";
 import { Sheet } from "../overlays.tsx";
@@ -188,7 +189,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
 
   const askInChat = () => {
     onClose();
-    window.history.pushState(null, "", "/chat");
+    pushAddress("/chat");
     window.dispatchEvent(new PopStateEvent("popstate"));
     window.scrollTo(0, 0);
   };

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { ApiError } from "./api.ts";
+import { pushAddress, replaceAddress } from "./address.ts";
 import { getItem, isReadItemReply } from "./item-api.ts";
 import type { ReadItemData } from "./item-api.ts";
 import { keepLastGood, readLastGood } from "./last-good.ts";
@@ -44,7 +45,7 @@ export function openItem(id: number): void {
   const current = `${window.location.pathname}${window.location.search}`;
   const next = itemAddress(window.location.pathname, window.location.search, id);
   if (next !== current) {
-    window.history.pushState(null, "", `${next}${window.location.hash}`);
+    pushAddress(`${next}${window.location.hash}`);
   }
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
@@ -53,7 +54,7 @@ export function openItem(id: number): void {
 export function closeItem(): void {
   if (typeof window === "undefined") return;
   const next = itemAddress(window.location.pathname, window.location.search, null);
-  window.history.replaceState(null, "", `${next}${window.location.hash}`);
+  replaceAddress(`${next}${window.location.hash}`);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 

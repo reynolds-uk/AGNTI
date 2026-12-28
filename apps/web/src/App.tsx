@@ -4,6 +4,7 @@ import type { FormEvent, ReactNode } from "react";
 import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff, Settings } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
+import { pushAddress, replaceAddress } from "./address.ts";
 import type { Item } from "./api.ts";
 import { SignIn } from "./screens/SignIn.tsx";
 import { Today } from "./screens/Today.tsx";
@@ -710,7 +711,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setAdding(false);
     setCaptureOpen(false);
     installHint.closeSheet();
-    if (push) window.history.pushState(null, "", `/${next}`);
+    if (push) pushAddress(`/${next}`);
   };
   const go = (t: Tab) => moveToTab(t, true);
   const openProject = (id: number) => {
@@ -729,7 +730,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setAdding(false);
     setCaptureOpen(false);
     installHint.closeSheet();
-    window.history.pushState(null, "", projectPageAddress(id));
+    pushAddress(projectPageAddress(id));
   };
   const goToday = () => {
     setAccount(false);
@@ -751,7 +752,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setItemId(null);
     setWorkFocus(null);
     setUnknown(false);
-    window.history.pushState(null, "", "/system");
+    pushAddress("/system");
     setSystemOpen(true);
   };
   const openAccountRow = (row: FrameAccountRow) => {
@@ -778,7 +779,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (action.type === "capture") { setCaptureOpen(true); return; }
     if (action.type === "gallery") {
       setItemId(null);
-      window.history.pushState(null, "", "/gallery");
+      pushAddress("/gallery");
       window.dispatchEvent(new PopStateEvent("popstate"));
       return;
     }
@@ -850,7 +851,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       undoUntil: Number.isFinite(undoUntil) ? undoUntil : undefined,
     };
     chatStore.set((s) => ({ ...s, said: [...s.said, entry] }));
-    window.history.replaceState(null, "", "/chat");
+    replaceAddress("/chat");
     moveToTab("chat", false);
     setToast({
       id: key,

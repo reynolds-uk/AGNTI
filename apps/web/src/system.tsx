@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { ChevronDown, CircleAlert, CloudOff, RefreshCw } from "lucide-react";
 import { deleteSetting, getSystem, putSetting } from "./system-api.ts";
+import { pushAddress } from "./address.ts";
 import {
   SETTING_BUSY_WHY,
   SETTING_CANCEL_LABEL,
@@ -831,11 +832,7 @@ export function System() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   const open = (next: SystemSection) => {
-    try {
-      window.history.pushState(null, "", systemSectionHref(next));
-    } catch {
-      // A page with no address of its own (a gallery frame) still changes what it shows.
-    }
+    pushAddress(systemSectionHref(next));
     setSection(next);
     window.scrollTo(0, 0);
   };
