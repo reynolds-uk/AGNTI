@@ -28,6 +28,7 @@ import { getJob } from "./work-api.ts";
 import type { JobDetail as ApiJobDetail } from "./work-api.ts";
 import { BudgetBar } from "./work.tsx";
 import { useLive, useLiveUpdated } from "./live.ts";
+import { useShownLoading } from "./use-shown-loading.ts";
 
 type LiveJobDetail = ApiJobDetail & {
   job: ApiJobDetail["job"] & {
@@ -132,6 +133,8 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
     },
   });
   const reload = live.reload;
+  const loading = live.loading;
+  const shownLoading = useShownLoading(loading);
   const updated = useLiveUpdated(live.lastReadAt);
 
   useEffect(() => {
@@ -198,7 +201,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
   const steps = live.data?.steps ?? null;
   const surface = jobDetailSurface({
     online,
-    loading: live.loading,
+    loading: loading || shownLoading,
     error: live.error,
     job: detailJob,
     approvals,
@@ -303,7 +306,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
                 </Button>} />
             </ListGroup>
           )}
-          {surface.kind === "loading" && <SkeletonRows rows={2} label={surface.label} />}
+          {surface.kind === "loading" && shownLoading && <SkeletonRows rows={2} label={surface.label} />}
           {surface.kind === "error" && (
             <ErrorState title={surface.title} reason={surface.reason} onRetry={retry} />
           )}
