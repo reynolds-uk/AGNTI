@@ -244,6 +244,34 @@ test("loading moves to each other state and back", () => {
   assert.equal(backToLoading.kind, "loading");
 });
 
+test("a running job keeps the now line when an approval card takes the top box", () => {
+  const runningWithApproval = job({ approvals: [approval()] });
+  const withCard = jobDetailSurface(input({
+    job: runningWithApproval,
+    approvals: [approval()],
+    steps: [],
+    canAnswer: true,
+  }));
+  assert.equal(withCard.detail.nowLine, "Now: Reading the brief");
+  assert.deepEqual(withCard.detail.lines, [
+    "Now: Reading the brief",
+    "Running for 4 minutes",
+    "Spent £2.50 of £10.00",
+  ]);
+
+  const withoutCard = jobDetailSurface(input({
+    job: runningWithApproval,
+    approvals: [approval()],
+    steps: [],
+    canAnswer: false,
+  }));
+  assert.equal(withoutCard.detail.nowLine, null);
+  assert.deepEqual(withoutCard.detail.lines, [
+    "Running for 4 minutes",
+    "Spent £2.50 of £10.00",
+  ]);
+});
+
 test("the steps section is empty, one or many with the same empty words and next step", () => {
   const empty = stepsSurface({ steps: [], now });
   assert.deepEqual(empty, {

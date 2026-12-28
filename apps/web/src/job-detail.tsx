@@ -247,6 +247,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
     approvals,
     steps,
     now,
+    canAnswer: onAnswer !== undefined,
   });
   const detail = surface.detail;
   const sheetTitle = jobDetailSheetTitle(surface);

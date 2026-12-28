@@ -229,7 +229,7 @@ test("quotes, emoji and non-English letters are kept exactly", () => {
   const last = `It's “£2” — Привет 👋🏽`;
   const line = `  ‘Saved’ — こんにちは 🧪  `;
 
-  const detail = jobDetail(job({ title, lastStep: last }), now);
+  const detail = jobDetail(job({ title, lastStep: last }), now, { verdictShown: false });
   assert.equal(detail.title, title);
   assert.ok(detail.lines.includes(`Now: ${last}`));
 
@@ -391,7 +391,6 @@ test("a missing or invalid now never throws or shows NaN in either model", () =>
   const running = job({ startedAt: new Date(now.getTime() - 60_000).toISOString() });
   const invalid = jobDetail(running, new Date("not a date"));
   assert.deepEqual(invalid.lines, [
-    "Now: Reading the brief",
     "Running for less than a minute",
     "Spent £2.50 of £10.00",
   ]);

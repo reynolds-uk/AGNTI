@@ -463,6 +463,8 @@ test("the running reply reads eight steps and gives the many state newest first"
   assert.equal(surface.steps[7].line, "Started on the kitchen refit");
   assert.equal(surface.detail.state, "Working");
   assert.equal(surface.detail.canRedirect, true);
+  assert.equal(surface.detail.nowLine, null);
+  assert.equal(surface.detail.timeLine, "Running for 48 minutes");
 });
 
 test("the waiting reply shows one waiting approval and needs you", async () => {

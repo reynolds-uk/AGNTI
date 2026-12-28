@@ -64,7 +64,7 @@ test("a job not started shows only its spend", () => {
   assert.deepEqual(d.lines, ["Spent £0.00 of £10.00"]);
 });
 
-test("running with a last step, duration and spend", () => {
+test("running with a last step the top box shows keeps the now line out of progress", () => {
   const d = jobDetail(
     job({
       status: "running",
@@ -75,6 +75,30 @@ test("running with a last step, duration and spend", () => {
     }),
     now,
   );
+  assert.equal(d.nowLine, null);
+  assert.equal(d.timeLine, "Running for 4 minutes");
+  assert.equal(d.spendLine, "Spent £2.50 of £10.00");
+  assert.deepEqual(d.lines, [
+    "Running for 4 minutes",
+    "Spent £2.50 of £10.00",
+  ]);
+});
+
+test("running keeps the now line when the top box does not show its last step", () => {
+  const d = jobDetail(
+    job({
+      status: "running",
+      lastStep: "Reading the brief",
+      spentPence: 250,
+      budgetPence: 1000,
+      startedAt,
+    }),
+    now,
+    { verdictShown: false },
+  );
+  assert.equal(d.nowLine, "Now: Reading the brief");
+  assert.equal(d.timeLine, "Running for 4 minutes");
+  assert.equal(d.spendLine, "Spent £2.50 of £10.00");
   assert.deepEqual(d.lines, [
     "Now: Reading the brief",
     "Running for 4 minutes",
@@ -201,7 +225,7 @@ test("progress and spend are split for named groups while lines keep their order
     budgetPence: 1000,
     startedAt,
     endedAt: null,
-  }), now);
+  }), now, { verdictShown: false });
   assert.equal(d.nowLine, "Now: Reading the brief");
   assert.equal(d.timeLine, "Running for 4 minutes");
   assert.equal(d.spendLine, "Spent £2.50 of £10.00");

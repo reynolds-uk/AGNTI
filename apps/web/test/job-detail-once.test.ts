@@ -86,6 +86,18 @@ test("every state of the sheet says its time, spending and model once", () => {
   assert.equal(detail.spendLine, "Spent £1.20 of £35.00");
 });
 
+test("a running job says its present step once above the steps list", () => {
+  const running = job({ status: "running", lastStep: "Reading the brief" });
+  const card = verdictCard(running, NOW);
+  assert.equal(card.sentence, "Reading the brief.");
+  const detail = jobDetail(running, NOW);
+  assert.equal(detail.nowLine, null);
+  assert.equal(detail.timeLine, "Running for 23 minutes");
+  const lines = sheetLines(running);
+  assert.equal(lines.filter((line) => line.includes("Reading the brief")).length, 1);
+  assert.deepEqual(lines.slice(0, 2), ["Running", "Reading the brief."]);
+});
+
 test("every gallery state says its time and spending at most once", () => {
   for (const state of states) {
     const replies = Object.entries(state.replies).filter(([key, reply]) => (

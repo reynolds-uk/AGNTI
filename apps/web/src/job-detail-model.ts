@@ -126,7 +126,12 @@ function approvalLine(a: unknown, now: Date): string {
   }
 }
 
-export function jobDetail(j: JobDetailInput, now: Date): JobDetail {
+export interface JobDetailOptions {
+  /** Whether the verdict box at the top of the sheet is drawn. */
+  verdictShown?: boolean;
+}
+
+export function jobDetail(j: JobDetailInput, now: Date, options: JobDetailOptions = {}): JobDetail {
   if (typeof j !== "object" || j === null || Array.isArray(j)) {
     throw new TypeError("job must be an object");
   }
@@ -136,7 +141,8 @@ export function jobDetail(j: JobDetailInput, now: Date): JobDetail {
 
   if (status === "running") {
     const lastStep = text(j.lastStep);
-    if (lastStep.length > 0) nowLine = `Now: ${lastStep}`;
+    const stepAtTop = options.verdictShown !== false && lastStep.trim().length > 0;
+    if (lastStep.length > 0 && !stepAtTop) nowLine = `Now: ${lastStep}`;
   }
 
   const started = parseTimeOrNull(j.startedAt);
@@ -412,6 +418,7 @@ export interface JobDetailSurfaceInput {
   approvals: JobApproval[] | null;
   steps: Step[] | null;
   now: Date;
+  canAnswer?: boolean;
 }
 
 export type JobDetailSurfaceState =
@@ -450,7 +457,10 @@ export function jobDetailSurface(input: JobDetailSurfaceInput): JobDetailSurface
   }
   const approvalsList = Array.isArray(input.approvals) ? input.approvals : [];
   const stepsList = Array.isArray(input.steps) ? input.steps : [];
-  const detail = jobDetail({ ...input.job, approvals: approvalsList }, input.now);
+  const approvalCards = jobDetailApprovals(input.job, approvalsList, input.now, input.canAnswer === true).cards.length;
+  const detail = jobDetail({ ...input.job, approvals: approvalsList }, input.now, {
+    verdictShown: jobDetailVerdictShown(approvalCards),
+  });
   const steps = stepLines(stepsList, input.now);
   const approvals = detail.approvalLines;
   const count = steps.length + approvals.length;
