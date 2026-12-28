@@ -110,7 +110,7 @@ interface ActivityEvent {
   opens: string | null;
 }
 
-const LOADED_AT = new Date("2026-12-26T08:00:00.000Z");
+export const LOADED_AT = new Date("2026-12-26T08:00:00.000Z");
 const NOW_MS = LOADED_AT.getTime();
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;

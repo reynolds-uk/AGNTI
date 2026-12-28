@@ -126,6 +126,7 @@ function keptToday(value: unknown): TodayKept | null {
 
 function todayLinesFor(
   data: TodayLoaded,
+  now: Date,
   hidden: ReadonlySet<number> = new Set(),
   dueOverrides: Readonly<Record<number, string>> = {},
 ) {
@@ -139,17 +140,25 @@ function todayLinesFor(
         ...commitment,
         due: dueOverrides[commitment.id] ?? commitment.due ?? null,
       })),
-  }, new Date());
+  }, now);
 }
 
-function todayKeys(data: TodayLoaded): readonly string[] {
+function todayKeys(data: TodayLoaded, now: Date): readonly string[] {
   return [
-    ...todayLinesFor(data).map((line) => line.key),
+    ...todayLinesFor(data, now).map((line) => line.key),
     ...activityRows(data.activity).map((row) => `activity:${row.key}`),
   ];
 }
 
-export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayFacts } = {}) {
+export function Today({
+  firstDayFacts: givenFacts,
+  now: givenNow,
+}: {
+  firstDayFacts?: FirstDayFacts;
+  now?: Date;
+} = {}) {
+  // A given clock keeps a gallery state on its made-up day; without one, use the real clock.
+  const now = givenNow ?? new Date();
   const [brief, setBrief] = useState<Brief | null>(null);
   const [briefLoading, setBriefLoading] = useState(true);
   const [briefError, setBriefError] = useState<string | null>(null);
@@ -165,7 +174,7 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   const leaveWrite = useRef<number | null>(null);
   // Read once when Today opens; only leaving Today moves the time on.
   const lastLooked = useRef<string | null>(null);
-  if (lastLooked.current === null) lastLooked.current = readLastLooked();
+  if (lastLooked.current === null) lastLooked.current = readLastLooked(now);
   const hasBrief = useRef(false);
   const briefRef = useRef<Brief | null>(null);
   const packCountRef = useRef<number | null>(null);
@@ -182,7 +191,7 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   const live = useLive<TodayLoaded>({
     online,
     errorFallback: TODAY_BAD_DATA_REASON,
-    keys: todayKeys,
+    keys: (data) => todayKeys(data, now),
     read: async () => {
       try {
         const briefTask = getBrief()
@@ -292,7 +301,7 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
       // A short deferral keeps React's development remount from counting as leaving Today.
       leaveWrite.current = window.setTimeout(() => {
         leaveWrite.current = null;
-        writeLastLooked();
+        writeLastLooked(givenNow);
       }, 0);
     };
   }, []);
@@ -319,6 +328,7 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   } = usePromiseActions({
     canAct,
     commitments: live.data?.today.commitments,
+    now,
     load,
     refreshActionParts,
   });
@@ -350,7 +360,6 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
 
   // The server reports loaded packs at /api/packs and notes and passkeys at /api/first-day.
   // A device's kept conversation supplies whether a question was asked; the server keeps no list of questions.
-  const now = new Date();
   const askedOnThisDevice = deviceAskedQuestion();
   const firstDayFacts: FirstDayFacts = {
     hasNotes: givenFacts?.hasNotes,
@@ -390,7 +399,7 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
 
   const lines = effectiveData === null
     ? null
-    : todayLinesFor(effectiveData, hiddenPromises, dueOverrides);
+    : todayLinesFor(effectiveData, now, hiddenPromises, dueOverrides);
 
   const surface = todaySurface({
     online: stale !== null ? true : online,
@@ -438,7 +447,7 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   return (
     <Page title="Today" line={(
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span>{longDay(new Date())}</span>
+        <span>{longDay(now)}</span>
         {updated !== null && <span className="text-text-tertiary">{updated}</span>}
       </span>
     )} wide>
@@ -462,8 +471,8 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
               )}
               {surface.brief.kind === "ready" && (
                 stale !== null
-                  ? <CachedBriefCard brief={surface.brief.brief} groupTitles={groupTitles} />
-                  : <BriefCard brief={surface.brief.brief} now={new Date()} loading={false} error={null}
+                  ? <CachedBriefCard brief={surface.brief.brief} now={now} groupTitles={groupTitles} />
+                  : <BriefCard brief={surface.brief.brief} now={now} loading={false} error={null}
                     onRetry={() => void load()} groupTitles={groupTitles} hideEmpty />
               )}
             </div>

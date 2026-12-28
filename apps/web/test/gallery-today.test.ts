@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { states } from "../src/gallery/today-data.ts";
+import { LOADED_AT, states } from "../src/gallery/today-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { api } from "../src/api.ts";
 import { listApprovals } from "../src/work-api.ts";
@@ -27,6 +27,7 @@ import {
 } from "../src/today-model.ts";
 import type { TodayLine, TodaySurfaceState } from "../src/today-model.ts";
 import type { JobRow } from "../src/work-model.ts";
+import { briefView } from "../src/brief-model.ts";
 import type { Brief } from "../src/brief-model.ts";
 
 type GalleryState = (typeof states)[number];
@@ -994,6 +995,31 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
       .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
   ));
   assert.equal(new Set(pictures).size, states.length);
+});
+
+test("the today gallery keeps its own clock so every state stays on its made-up day", () => {
+  const entriesPath = fileURLToPath(new URL("../src/gallery/today-entries.tsx", import.meta.url));
+  const entriesSource = readFileSync(entriesPath, "utf8");
+  const dataPath = fileURLToPath(new URL("../src/gallery/today-data.ts", import.meta.url));
+  const dataSource = readFileSync(dataPath, "utf8");
+  assert.doesNotMatch(entriesSource, /\bnew Date\(\s*\)/);
+  assert.match(entriesSource, /<Today[\s\S]*?now=\{LOADED_AT\}/);
+  assert.match(dataSource, /export const LOADED_AT = new Date\(/);
+  assert.equal(LOADED_AT instanceof Date, true);
+  assert.equal(Number.isFinite(LOADED_AT.getTime()), true);
+
+  const todaySource = readFileSync(
+    new URL("../src/screens/Today.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(todaySource, /now\?: Date/);
+
+  const busy = stateNamed("Busy day");
+  const reply = busy.replies["GET /api/brief"];
+  assert.ok(reply && "status" in reply && reply.status === 200);
+  const brief = reply.body as Brief;
+  assert.equal(brief.madeAt, LOADED_AT.toISOString());
+  assert.equal(briefView(brief, LOADED_AT).stale, false);
 });
 
 test("every made-up date is an ISO string near the 20th of December 2026 and the words are plain British English", async () => {

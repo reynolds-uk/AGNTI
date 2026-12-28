@@ -45,11 +45,13 @@ function errorReason(cause: unknown, fallback: string): string {
 export function usePromiseActions({
   canAct,
   commitments,
+  now,
   load,
   refreshActionParts,
 }: {
   canAct: boolean;
   commitments: TodayCommitment[] | undefined;
+  now: Date;
   load: () => void;
   refreshActionParts: () => void;
 }) {
@@ -132,7 +134,7 @@ export function usePromiseActions({
   const moveLater = async (choice: PromiseLaterChoice) => {
     const line = laterLine;
     if (!canAct || laterBusy || line === null || line.promiseId === undefined) return;
-    const request = promiseLaterRequest(choice, chosenDay, new Date());
+    const request = promiseLaterRequest(choice, chosenDay, now);
     if (!request.ok) {
       setLaterError(request.error);
       return;

@@ -186,8 +186,8 @@ export function PromiseGroupHeader({ group, open, onToggle }: {
   );
 }
 
-export function CachedBriefCard({ brief, groupTitles }: { brief: Brief; groupTitles: string[] }) {
-  const view = briefView(brief, new Date(), groupTitles);
+export function CachedBriefCard({ brief, now, groupTitles }: { brief: Brief; now: Date; groupTitles: string[] }) {
+  const view = briefView(brief, now, groupTitles);
   return (
     <Card label="The brief">
       <h2 className="text-xl break-words">{view.headline}</h2>

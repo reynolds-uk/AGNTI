@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Today } from "../screens/Today.tsx";
 import { PROMISE_DONE_LABEL } from "../promise-actions-model.ts";
-import { namedFactoryState, states } from "./today-data.ts";
+import { LOADED_AT, namedFactoryState, states } from "./today-data.ts";
 
 type TodayState = (typeof states)[number] | typeof namedFactoryState;
 const allStates: readonly TodayState[] = [...states, namedFactoryState];
@@ -56,7 +56,7 @@ export const entries = allStates.map((state) => ({
   render: (): ReactNode => (
     <>
       <AutoDone state={state}>
-        <Today firstDayFacts={state.firstDayFacts} />
+        <Today firstDayFacts={state.firstDayFacts} now={LOADED_AT} />
       </AutoDone>
       <SyncOnline online={isOnline(state)} />
     </>
