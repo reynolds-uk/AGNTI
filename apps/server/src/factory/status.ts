@@ -1,11 +1,14 @@
 // T22-07: reads the factory status file the desk copies onto the Record machine.
 // Read-only: this module never writes the file and never returns its path or content on error.
-import { readFileSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
 const MAX_BYTES = 256 * 1024;
 const MAX_TASKS = 200;
 const MAX_TITLE = 120;
+
+const ISO_DATE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/i;
 
 const LOOPS = new Set(["running", "paused", "stopped"]);
 const STATES = new Set(["waiting", "running", "passed", "failed", "held"]);
@@ -39,6 +42,31 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) {
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    return leap ? 29 : 28;
+  }
+  return [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+}
+
+function isTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || value.trim() === "") return false;
+  const match = ISO_DATE_TIME.exec(value);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12) return false;
+  if (day < 1 || day > daysInMonth(year, month)) return false;
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] === undefined ? 0 : Number(match[6]);
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  if (match[7] !== undefined && (Number(match[7]) > 23 || Number(match[8]) > 59)) return false;
+  return !Number.isNaN(Date.parse(value));
+}
+
 /** Checks a parsed factory status value and keeps only the fields the route reports. */
 export function checkFactoryStatus(
   value: unknown,
@@ -46,7 +74,7 @@ export function checkFactoryStatus(
   if (!isObject(value)) return { ok: false, problem: "the factory file has a wrong shape" };
 
   const { updatedAt, loop, today, tasks } = value;
-  if (typeof updatedAt !== "string" || updatedAt.trim() === "" || Number.isNaN(Date.parse(updatedAt))) {
+  if (!isTimestamp(updatedAt)) {
     return { ok: false, problem: "the factory file has a wrong shape" };
   }
   if (typeof loop !== "string" || !LOOPS.has(loop)) {
@@ -96,15 +124,28 @@ export function readFactoryStatus(file: string | null): FactoryBody {
   }
 
   let bytes: Buffer;
+  let fd: number | null = null;
   try {
-    const info = statSync(file);
-    if (!info.isFile()) return { on: true, problem: "the factory file cannot be read" };
+    const info = lstatSync(file);
+    if (info.isSymbolicLink() || !info.isFile()) {
+      return { on: true, problem: "the factory file cannot be read" };
+    }
     if (info.size > MAX_BYTES) {
       return { on: true, problem: "the factory file is over 256 KB" };
     }
-    bytes = readFileSync(file);
+    fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    const opened = fstatSync(fd);
+    if (!opened.isFile()) {
+      return { on: true, problem: "the factory file cannot be read" };
+    }
+    if (opened.size > MAX_BYTES) {
+      return { on: true, problem: "the factory file is over 256 KB" };
+    }
+    bytes = readFileSync(fd);
   } catch {
     return { on: true, problem: "the factory file cannot be read" };
+  } finally {
+    if (fd !== null) closeSync(fd);
   }
   if (bytes.byteLength > MAX_BYTES) {
     return { on: true, problem: "the factory file is over 256 KB" };
