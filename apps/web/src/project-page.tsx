@@ -451,7 +451,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
 
   return (
     <>
-    <Page title={state.header.name} line={`${state.header.lifeWords} · ${state.header.lastChangedLine}`} wide>
+    <Page title={state.header.name} line={`${state.header.lifeWords} · ${state.header.lastChangedLine}`}>
       {backControl}
       <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
       {renamedNotice !== "" && (
