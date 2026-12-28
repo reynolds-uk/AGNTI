@@ -14,6 +14,7 @@ import { signedOut } from "../signed-out.ts";
 import { Page, Button, ErrorState, Field, ListGroup, ListRow, SectionHeader, Segmented, SkeletonRows, Tag, useOnline } from "../ui.tsx";
 import { Sheet, Dialog } from "../overlays.tsx";
 import { skeletonCount } from "../skeleton-count.ts";
+import { useShownLoading } from "../use-shown-loading.ts";
 import { getPacks } from "../packs-api.ts";
 import { PACKS_RETRY_LABEL, packSheet, packsAnnouncement, packsSurface } from "../packs-model.ts";
 import type { PackSummary } from "../packs-model.ts";
@@ -106,7 +107,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
   onOpenProject?: (id: number) => void;
 }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [projectsLoading, setProjectsLoading] = useState(true);
   const [packs, setPacks] = useState<PackSummary[] | null>(null);
   const [packsError, setPacksError] = useState<string | null>(null);
   const [chosenPack, setChosenPack] = useState<PackSummary | null>(null);
@@ -130,6 +131,19 @@ export function Projects({ adding, onAdding, onOpenProject }: {
   const packsRef = useRef<PackSummary[] | null>(null);
   const online = useOnline();
   const canAct = online && !projectsFailure && !packsFailure;
+  const packsLoading = packs === null && packsError === null;
+  const loading = projectsLoading || packsLoading || detailLoading;
+  const shownLoading = useShownLoading(loading);
+  const held = useRef({ projects: false, packs: false, detail: false });
+  if (projectsLoading) held.current.projects = true;
+  if (packsLoading) held.current.packs = true;
+  if (detailLoading) held.current.detail = true;
+  if (!projectsLoading && !packsLoading && !detailLoading && !shownLoading) {
+    held.current = { projects: false, packs: false, detail: false };
+  }
+  const showProjectsLoading = projectsLoading || (shownLoading && held.current.projects);
+  const showPacksLoading = packsLoading || (shownLoading && held.current.packs);
+  const showDetailLoading = detailLoading || (shownLoading && held.current.detail);
 
   const closeSheet = () => {
     if (name.trim()) { setDiscardOpen(true); return; }
@@ -137,7 +151,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
   };
 
   const load = () => {
-    setLoading(true);
+    if (projectsRef.current === null) setProjectsLoading(true);
     setLoadError(null);
     return api.projects()
       .then((r) => {
@@ -153,7 +167,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
         setProjectsFailure(isOfflineFailure(e));
         setLoadError((e as Error).message);
       })
-      .finally(() => setLoading(false));
+      .finally(() => setProjectsLoading(false));
   };
   useEffect(() => { void load(); }, [online]);
 
@@ -275,14 +289,14 @@ export function Projects({ adding, onAdding, onOpenProject }: {
   const shownPacks = packsStale && cachedPacks !== null ? cachedPacks : packs;
   const projectsState = projectsSurface({
     online: projectsStale ? true : online,
-    loading: projectsStale ? false : loading,
+    loading: projectsStale ? false : showProjectsLoading,
     error: projectsStale ? null : loadError,
     projects: shownProjects,
     now,
   });
   const packsState = packsSurface({
     online: packsStale ? true : online,
-    loading: packsStale ? false : packs === null,
+    loading: packsStale ? false : showPacksLoading,
     error: packsStale ? null : packsError,
     packs: shownPacks,
     now,
@@ -292,7 +306,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
     ?? (selectedId !== null ? projects?.find((project) => project.id === selectedId) ?? null : null);
   const detailState = projectDetailSurface({
     online,
-    loading: detailLoading,
+    loading: showDetailLoading,
     error: detailError,
     project: selectedProject,
     items: detailItems,
@@ -319,7 +333,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
             trailing={<Button look="secondary" disabled why={projectsState.why}>{PROJECTS_RETRY_LABEL}</Button>} />
         </ListGroup>
       )}
-      {projectsState.kind === "loading" && <SkeletonRows rows={skeletonCount(last)} label={projectsState.label} />}
+      {projectsState.kind === "loading" && shownLoading && <SkeletonRows rows={skeletonCount(last)} label={projectsState.label} />}
       {projectsState.kind === "error" && (
         <ErrorState title={projectsState.title} reason={projectsState.reason} onRetry={() => void load()} />
       )}
@@ -357,7 +371,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
                 trailing={<Button look="secondary" disabled why={packsState.why}>{PACKS_RETRY_LABEL}</Button>} />
             </ListGroup>
           )}
-          {packsState.kind === "loading" && <SkeletonRows rows={2} label={packsState.label} />}
+          {packsState.kind === "loading" && shownLoading && <SkeletonRows rows={2} label={packsState.label} />}
           {packsState.kind === "error" && (
             <ErrorState title={packsState.title} reason={packsState.reason} onRetry={() => void loadPacks()} />
           )}
@@ -406,7 +420,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
                   trailing={<Button look="secondary" disabled why={detailState.why}>{PROJECT_DETAIL_RETRY_LABEL}</Button>} />
               </ListGroup>
             )}
-            {detailState.kind === "loading" && <SkeletonRows rows={2} label={detailState.label} />}
+            {detailState.kind === "loading" && shownLoading && <SkeletonRows rows={2} label={detailState.label} />}
             {detailState.kind === "error" && (
               <ErrorState title={detailState.title} reason={detailState.reason}
                 onRetry={() => { if (selectedId !== null) void loadDetail(selectedId); }} />
