@@ -23,13 +23,14 @@ also looks for "agreement". Words are never treated as search operators.
 A note rises to the top when it matches more of the question's subject words.
 So with the question "What is the roof budget?", a note that mentions both the
 roof and the budget comes before a note that only mentions the roof. When notes
-match equally, exact matches and better search rank come first. If a question
+match equally on subject words, more matches in all, exact matches and better
+search rank come first. If a question
 names a subject, a note has to match something about that subject, not only a
 framing word such as "decided", "agreed" or "choose". Notes are numbered in
 that order: 1 is the first note the model sees.
 
 Taken-back notes are always left out. Notes replaced by a newer version and
-confidential notes are left out unless a caller asks for them. If no note
+confidential notes are always left out too. If no note
 matches the question, Chat sends no notes at all rather than filling the space
 with unrelated ones.
 
@@ -98,8 +99,8 @@ The results stay grouped under their kind word (**Note**, **Decision**, **Fact**
 or **Promise**) or, for an item from a pack, the pack's name, each heading with
 the number of rows beneath it. Each row shows the item's words and, when there
 is one, its source title, with the words that matched the search marked. On a
-desk the date sits on the right; on a phone the date sits under the item's
-words, after the source title. It shows when the item was imported, as
+desk and on a phone, the date sits under the item's words, after the source
+title. It shows when the item was imported, as
 **Imported today**, **Imported yesterday**, **Imported the 5th**, **Imported
 5th November** or **Imported 5th November 2025**; a row with no readable date
 shows no date line. A screen reader hears the row's kind, date, words and source
@@ -124,4 +125,4 @@ storage and fails quietly if storage is unavailable.
 - `apps/web/src/search-filters-model.ts` holds the filter counts, project control, count line, narrowing and recent-search store.
 - `apps/web/src/project-page.tsx` has the **Find** action (accessible name **Find in this project**) and `apps/web/src/App.tsx` opens Search with that project chosen.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

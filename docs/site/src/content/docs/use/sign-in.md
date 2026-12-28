@@ -71,4 +71,4 @@ When the browser cannot use the device's sign-in, the sheet shows **Can't use Fa
 - `apps/web/src/passkey-api.ts`
 - `apps/web/src/device-words.ts`
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
