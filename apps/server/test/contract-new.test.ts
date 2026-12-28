@@ -480,7 +480,9 @@ test("filled record: system, activity, suggestions, one item, a project page and
     const itemView = itemReaderView(read, new Date(NOW));
     assert.equal(itemView.id, seeded.factId);
     assert.equal(itemView.kindWords, "Fact");
+    assert.equal(itemView.title, "Fact");
     assert.equal(itemView.project?.name, "Garden room");
+    assert.equal(itemView.project?.href, `/projects?project=${seeded.projectId}`);
     assert.equal(itemView.source.title, "Joinery quote");
     assert.equal(itemView.source.kindWords, "File");
     assert.equal(

@@ -11,7 +11,9 @@ import {
   ITEM_READER_OFFLINE_TITLE,
   ITEM_READER_OFFLINE_WHY,
   ITEM_READER_REPLACED_BY_LABEL,
+  ITEM_READER_TITLE,
   itemAddress,
+  itemKindTitle,
   itemReaderAnnouncement,
   itemReaderSurface,
   itemReaderView,
@@ -86,6 +88,8 @@ test("the view says the kind, plain date, text, project link and source of a not
   assert.equal(view.id, 12);
   assert.equal(view.kind, "decision");
   assert.equal(view.kindWords, "Decision");
+  assert.equal(view.title, "Decision");
+  assert.equal(view.itemTitle, "Use oak cladding on the garden room.");
   assert.equal(view.text, "Use oak cladding on the garden room.");
   assert.equal(view.dateWords, recentDay(new Date(SAVED), NOW));
   assert.equal(view.dateWords, "yesterday");
@@ -101,6 +105,40 @@ test("the view says the kind, plain date, text, project link and source of a not
   assert.equal(view.copyText, view.text);
   assert.equal(view.replacedLine, null);
   assert.match(view.label, /^Decision, Saved .*Use oak cladding/);
+});
+
+test("the sheet title is each kind in a word, source when named so, and Item for an unknown kind", () => {
+  const expected: Record<string, string> = {
+    note: "Note",
+    decision: "Decision",
+    fact: "Fact",
+    commitment: "Promise",
+  };
+  for (const [kind, words] of Object.entries(expected)) {
+    const data = sample();
+    data.item.kind = kind as ReadItemData["item"]["kind"];
+    const view = itemReaderView(data, NOW);
+    assert.equal(view.title, words, kind);
+    assert.equal(itemKindTitle(kind), words, kind);
+  }
+  assert.equal(itemKindTitle("source"), "Source");
+  const unknown = sample();
+  (unknown.item as { kind: string }).kind = "mystery";
+  assert.equal(itemReaderView(unknown, NOW).title, ITEM_READER_TITLE);
+  assert.equal(itemReaderView(unknown, NOW).title, "Item");
+});
+
+test("the project row is whole in the model when there is one and left out when there is none", () => {
+  const longName = "Roof repair and the long garden room quote for the whole summer and the long hallway beside it";
+  const withProject = itemReaderView(sample({
+    project: { id: 4, name: longName, life: "work" },
+  }), NOW);
+  assert.equal(withProject.project?.name, longName);
+  assert.equal(withProject.project?.href, "/projects?project=4");
+  assert.equal(withProject.project?.lifeWords, "Work");
+
+  const withoutProject = itemReaderView(sample({ project: null }), NOW);
+  assert.equal(withoutProject.project, null);
 });
 
 test("a superseded item names its replacement and a replaced item names what came before", () => {

@@ -136,6 +136,7 @@ test("every state passes through the item reader and gets its named state", asyn
   assert.equal(note.kind, "one");
   if (note.kind !== "one") throw new Error("expected one");
   assert.equal(note.view.kindWords, "Note");
+  assert.equal(note.view.title, "Note");
   assert.equal(note.view.project?.name, "Garden room");
   assert.equal(note.view.project?.href, "/projects?project=7");
   assert.equal(note.view.source.title, "Call with the joiner");
@@ -152,6 +153,7 @@ test("every state passes through the item reader and gets its named state", asyn
   const longSurface = await surfaceFor(long);
   if (longSurface.kind !== "one") throw new Error("expected one");
   assert.match(longSurface.view.source.locator ?? "", /line 42/);
+  assert.equal(longSurface.view.title, "Fact");
   assert.ok((longSurface.view.project?.name.length ?? 0) > 40, "long project name must wrap");
 
   const superseded = await surfaceFor(stateNamed("A superseded decision"));
@@ -264,7 +266,12 @@ test("the entries draw the real reader and the component has its plain reader pa
   assert.match(component, /<Sheet\b/);
   assert.match(component, /max-w-reading/);
   assert.match(component, /openItem/);
-  assert.match(component, /view\.project\.href/);
+  assert.match(component, /project\.href/);
+  assert.match(component, /ITEM_READER_PROJECT_LABEL/);
+  assert.match(component, /title=\{project\.name\}/);
+  assert.match(component, /ChevronRight/);
+  assert.match(component, /surface\.view\.title/);
+  assert.doesNotMatch(component, /<Tag>\{view\.kindWords\}<\/Tag>/);
   assert.match(component, /ITEM_READER_REPLACED_BY_LABEL/);
   assert.match(component, /ITEM_READER_REPLACES_LABEL/);
   assert.match(component, /<ErrorState[\s\S]*?onRetry=/);

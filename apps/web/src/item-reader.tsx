@@ -1,6 +1,7 @@
 // One item of the record read whole: a sheet on a phone, a side panel on a desk.
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
+import { ChevronRight } from "lucide-react";
 import { ApiError } from "./api.ts";
 import { pushAddress, replaceAddress } from "./address.ts";
 import { getItem, isReadItemReply } from "./item-api.ts";
@@ -22,7 +23,7 @@ import {
   itemReaderAnnouncement,
   itemReaderSurface,
 } from "./item-reader-model.ts";
-import type { ItemReaderView } from "./item-reader-model.ts";
+import type { ItemReaderProjectView, ItemReaderView } from "./item-reader-model.ts";
 import { COPY_WORDS_MS, copyAnnouncement, copyLabel, copyStateAfter } from "./copy-model.ts";
 import type { CopyState } from "./copy-model.ts";
 import { WrongButton } from "./feedback-button.tsx";
@@ -103,6 +104,25 @@ function RefButton({ label, view }: { label: string; view: { id: number; kindWor
   );
 }
 
+function ProjectRow({ project }: { project: ItemReaderProjectView }) {
+  return (
+    <ListGroup label={ITEM_READER_PROJECT_LABEL}>
+      <li className="list-row">
+        <a href={project.href}
+          className="relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs text-text-secondary">{ITEM_READER_PROJECT_LABEL}</span>
+            <span className="line-clamp-2 whitespace-normal break-words text-md text-text" title={project.name}>
+              {project.name}
+            </span>
+          </span>
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+        </a>
+      </li>
+    </ListGroup>
+  );
+}
+
 function LoadedItem({ view, stale }: { view: ItemReaderView; stale: boolean }) {
   const extraDates = [
     view.eventDateLine,
@@ -112,7 +132,6 @@ function LoadedItem({ view, stale }: { view: ItemReaderView; stale: boolean }) {
   return (
     <article aria-label={view.label} className="flex min-w-0 max-w-reading flex-col gap-4 pt-1">
       <header className="flex flex-wrap items-center gap-2">
-        <Tag>{view.kindWords}</Tag>
         {view.confidential && <Tag>{ITEM_READER_CONFIDENTIAL_LABEL}</Tag>}
         <span className="text-sm text-text-secondary">{view.dateLine}</span>
       </header>
@@ -120,15 +139,7 @@ function LoadedItem({ view, stale }: { view: ItemReaderView; stale: boolean }) {
         <p className="text-md text-text-secondary">This item was taken back. It stays in the record but is left out of search.</p>
       )}
       <p className="whitespace-pre-wrap break-words text-md text-text">{view.text}</p>
-      {view.project && (
-        <p className="flex flex-wrap items-center gap-2 text-md text-text-secondary">
-          <span>{ITEM_READER_PROJECT_LABEL}</span>
-          <a href={view.project.href}
-            className="inline-flex min-h-tap min-w-tap max-w-full items-center rounded-control font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
-            <span className="min-w-0 break-words">{view.project.name}</span>
-          </a>
-        </p>
-      )}
+      {view.project && <ProjectRow project={view.project} />}
       {view.supersededBy && <RefButton label={ITEM_READER_REPLACED_BY_LABEL} view={view.supersededBy} />}
       {view.supersedes && <RefButton label={ITEM_READER_REPLACES_LABEL} view={view.supersedes} />}
       {extraDates.length > 0 && (
@@ -269,9 +280,10 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
     data: stale !== null ? stale.data : data,
     now: now ?? new Date(),
   });
+  const sheetTitle = surface.kind === "one" ? surface.view.title : ITEM_READER_TITLE;
 
   return (
-    <Sheet open={open} title={ITEM_READER_TITLE} onClose={onClose}>
+    <Sheet open={open} title={sheetTitle} onClose={onClose}>
       <div className="flex flex-col gap-3">
         <p role="status" className="sr-only">{itemReaderAnnouncement(surface)}</p>
         {staleLineText !== null && (

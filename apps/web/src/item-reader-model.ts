@@ -76,6 +76,20 @@ export const ITEM_READER_SOURCE_TITLE = "Source";
 export const ITEM_READER_PROJECT_LABEL = "Project";
 export const ITEM_READER_CONFIDENTIAL_LABEL = "Confidential";
 
+const KIND_TITLE_WORDS: Record<string, string> = {
+  note: "Note",
+  decision: "Decision",
+  fact: "Fact",
+  commitment: "Promise",
+  source: "Source",
+};
+
+/** The item's kind in a word for the reader's title, or Item when the kind is unknown. */
+export function itemKindTitle(value: unknown): string {
+  if (typeof value !== "string" || !Object.hasOwn(KIND_TITLE_WORDS, value)) return ITEM_READER_TITLE;
+  return KIND_TITLE_WORDS[value] ?? ITEM_READER_TITLE;
+}
+
 const SOURCE_KIND_WORDS: Record<string, string> = {
   conversation: "Conversation",
   file: "File",
@@ -188,6 +202,7 @@ export interface ItemReaderView {
   kind: Kind;
   kindWords: string;
   title: string;
+  itemTitle: string;
   text: string;
   dateWords: string;
   dateLine: string;
@@ -281,6 +296,7 @@ export function itemReaderView(data: ReadItemData, now: Date = new Date()): Item
   const item = itemRecord as unknown as ItemData;
   const kind = kindOf(item.kind);
   const words = kindWords(kind);
+  const title = itemKindTitle(item.kind);
   const text = textOf(item.text);
   const id = idOf(item.id) ?? 0;
   const imported = safeDate(item.importedAt);
@@ -289,7 +305,7 @@ export function itemReaderView(data: ReadItemData, now: Date = new Date()): Item
   const savedAt = imported ? when(imported) : "date not known";
   const dateLine = imported ? `Saved ${when(imported)}` : "Date not known";
   const rawTitle = textOf(item.title) || textOf(root.title);
-  const title = rawTitle.trim() !== ""
+  const itemTitle = rawTitle.trim() !== ""
     ? rawTitle.trim()
     : text.split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0) ?? "";
   const project = projectView(root.project ?? item.project);
@@ -302,9 +318,9 @@ export function itemReaderView(data: ReadItemData, now: Date = new Date()): Item
   const confidential = item.confidential === true;
   const retracted = typeof item.retractedAt === "string" && item.retractedAt !== "";
   const label = [
-    words,
-    dateLine,
     title,
+    dateLine,
+    itemTitle,
     text,
     project ? `Project ${project.name}` : "",
   ].filter((part) => part !== "").join(", ");
@@ -313,6 +329,7 @@ export function itemReaderView(data: ReadItemData, now: Date = new Date()): Item
     kind,
     kindWords: words,
     title,
+    itemTitle,
     text,
     dateWords,
     dateLine,

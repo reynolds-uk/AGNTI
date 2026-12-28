@@ -8,7 +8,10 @@ sidebar:
 Choosing a result in **Find in your record**, a citation or source chip in a Chat
 answer, or **Replaces** or **Replaced by** inside another item opens the item
 reader. It is a sheet from the bottom on a phone and a side panel on the right
-on a desk, titled **Item**.
+on a desk. While it loads, or when it cannot show an item, it is titled
+**Item**. Once an item is shown, the title is its kind in a word: **Note**,
+**Decision**, **Fact** or **Promise**. An item of an unknown kind is titled
+**Item**.
 
 The item's number is kept in the address as `?item=<number>`, so a reload keeps
 the same item open and closing removes `item` from the address. The reader asks
@@ -24,15 +27,17 @@ loaded until you're back online.**, with **Try again** disabled for the reason
 **There is no item with that number in the record.** If loading fails it says
 **Couldn't load the item**, gives the reason and offers **Try again**.
 
-The item shows its kind as **Fact**, **Decision**, **Promise** or **Note**, a
-**Confidential** tag when it is confidential, and `Saved <day, time>`. A taken
-back item adds: **This item was taken back. It stays in the record but is left
-out of search.** Its words follow as saved, with line breaks kept.
+Under the title it shows `Saved <day, time>` and, when the item is confidential,
+a **Confidential** tag. A taken back item adds: **This item was taken back. It
+stays in the record but is left out of search.** Its words follow as saved, with
+line breaks kept.
 
 Below the words:
 
-- **Project**, with the project's name as a link to Projects, when it belongs to
-  one.
+- **Project**, when it belongs to one: a row in a card with a small **Project**
+  label, the project's name on two lines at most, and a chevron. A longer name
+  is cut with an ellipsis and the full name appears on hover. Choosing the row
+  opens the project's page.
 - **Replaced by** and **Replaces**, each naming the other item's kind and words
   and opening it when chosen.
 - **Event date**, **Checked** and **Valid until** lines when those dates are
