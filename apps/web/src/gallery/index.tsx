@@ -1,12 +1,20 @@
-// The gallery: every surface in every state, with made-up data and no server.
+// The gallery: one surface at a time or all its states side by side, with made-up data and no server.
 import { useEffect, useLayoutEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button, ListGroup, ListRow, SectionHeader, Segmented, cx, fieldBase, useDesk } from "../ui.tsx";
+import { Button, ListGroup, ListRow, SectionHeader, Segmented, cx, fieldBase } from "../ui.tsx";
 import { applyChoice } from "../theme.ts";
 import { isTypingTarget } from "../keys.ts";
 import { installFakeFetch } from "./fake-fetch.ts";
 import type { Reply } from "./fake-fetch.ts";
+import {
+  GALLERY_BACK_LABEL,
+  GALLERY_NOT_FOUND_TITLE,
+  galleryHref,
+  galleryPlace,
+  readGalleryAddress,
+} from "./address-model.ts";
+import type { GalleryAddress, GalleryTheme, GalleryView, GalleryWidth } from "./address-model.ts";
 import {
   PICKER_NEXT_LABEL,
   PICKER_PREVIOUS_LABEL,
@@ -60,7 +68,6 @@ function bySurface(entries: IndexedEntry[]): Surface[] {
 
 const SURFACES = bySurface(readEntries());
 const ITEMS = pickerItems(SURFACES);
-const NO_PLACE = { surface: "", state: "" };
 
 const WIDTHS = [
   { value: "phone" as const, label: "Phone" },
@@ -72,43 +79,95 @@ const THEMES = [
   { value: "dark" as const, label: "Dark" },
 ];
 
+const VIEWS = [
+  { value: "one" as const, label: "One state" },
+  { value: "all" as const, label: "All states" },
+];
+
 const PICKER_CLASS = cx(
   fieldBase,
   "h-tap min-w-0 active:bg-surface-selected",
 );
 
-export function Gallery() {
-  const [place, setPlace] = useState(() => pickerPlace(SURFACES, "", "") ?? NO_PLACE);
-  const [width, setWidth] = useState<"phone" | "desk">("phone");
-  const [theme, setTheme] = useState<"light" | "dark">(() =>
-    document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
-  const desk = useDesk();
+function documentTheme(): GalleryTheme {
+  return typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "dark"
+    ? "dark"
+    : "light";
+}
 
-  const resolved = pickerPlace(SURFACES, place.surface, place.state) ?? NO_PLACE;
-  const surface = SURFACES.find((item) => item.name === resolved.surface);
+function readWindowAddress(): GalleryAddress {
+  return readGalleryAddress(
+    typeof window === "undefined" ? "" : window.location.search,
+    { view: "one", theme: documentTheme(), width: "phone" },
+  );
+}
+
+export function Gallery() {
+  const [address, setAddress] = useState<GalleryAddress>(readWindowAddress);
+  const place = galleryPlace(SURFACES, address);
+  const resolved = place.kind === "state" ? place.address : address;
+  const surface = place.kind === "state"
+    ? SURFACES.find((item) => item.name === resolved.surface)
+    : undefined;
   const entry = surface?.entries.find((item) => item.state === resolved.state);
   const walk = pickerNeighbours(ITEMS, resolved);
 
+  useEffect(() => {
+    const onPop = () => setAddress(readWindowAddress());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    applyChoice(resolved.theme);
+  }, [resolved.theme]);
+
+  const canonicalHref = place.kind === "state"
+    ? galleryHref(place.address, typeof window === "undefined" ? undefined : window.location.pathname)
+    : null;
+  useEffect(() => {
+    if (canonicalHref === null) return;
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (current !== canonicalHref) window.history.replaceState(null, "", canonicalHref);
+  }, [canonicalHref]);
+
   useLayoutEffect(() => {
     if (!entry) return;
+    if (!resolved.bare && resolved.view === "all") return;
     return installFakeFetch(entry.replies);
-  }, [entry]);
+  }, [entry, resolved.bare, resolved.view]);
+
+  const update = (patch: Partial<GalleryAddress>) => {
+    setAddress({ ...resolved, ...patch });
+  };
 
   const choosePlace = (nextSurface: string, nextState: string) => {
-    setPlace(pickerPlace(SURFACES, nextSurface, nextState) ?? resolved);
+    const next = pickerPlace(SURFACES, nextSurface, nextState);
+    if (!next) return;
+    update({ surface: next.surface, state: next.state });
   };
 
   const chooseSurface = (name: string) => {
-    setPlace(pickerPlace(SURFACES, name, "") ?? resolved);
+    const next = pickerPlace(SURFACES, name, "");
+    if (!next) return;
+    update({ surface: next.surface, state: next.state });
   };
 
   const step = (direction: -1 | 1) => {
     const next = pickerStep(ITEMS, resolved, direction);
-    if (next) setPlace(next);
+    if (!next) return;
+    update({ surface: next.surface, state: next.state });
   };
 
+  const chooseView = (next: GalleryView) => {
+    update({ view: next, width: next === "all" ? "phone" : resolved.width });
+  };
+
+  const chooseWidth = (next: GalleryWidth) => update({ width: next });
+  const pickTheme = (next: GalleryTheme) => update({ theme: next });
+
   useEffect(() => {
-    if (!desk) return;
+    if (place.kind !== "state" || resolved.view !== "one" || resolved.bare) return;
     const onKey = (event: KeyboardEvent) => {
       const direction = pickerKeyStep({
         key: event.key,
@@ -116,21 +175,53 @@ export function Gallery() {
         alt: event.altKey,
         shift: event.shiftKey,
         defaultPrevented: event.defaultPrevented,
-      }, { desk, typing: isTypingTarget(event.target) });
+      }, { desk: true, typing: isTypingTarget(event.target) });
       if (direction === 0) return;
       const next = pickerStep(ITEMS, resolved, direction);
       if (!next) return;
       event.preventDefault();
-      setPlace(next);
+      update({ surface: next.surface, state: next.state });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [desk, resolved.surface, resolved.state]);
+  }, [
+    place.kind,
+    resolved.surface,
+    resolved.state,
+    resolved.view,
+    resolved.theme,
+    resolved.width,
+    resolved.bare,
+  ]);
 
-  const pickTheme = (next: "light" | "dark") => {
-    applyChoice(next);
-    setTheme(next);
-  };
+  if (place.kind === "not-found") {
+    return (
+      <div className="min-h-full bg-canvas text-text">
+        <main className="mx-auto flex min-h-full w-full max-w-reading flex-col items-start gap-4 px-gutter py-10">
+          <h1 className="text-xl">{GALLERY_NOT_FOUND_TITLE}</h1>
+          <p className="text-md text-text-secondary">{place.message}</p>
+          <a href={place.href}
+            className="inline-flex min-h-tap items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
+            {GALLERY_BACK_LABEL}
+          </a>
+        </main>
+      </div>
+    );
+  }
+
+  if (resolved.bare && entry) {
+    return (
+      <div className="min-h-full bg-canvas text-text">
+        <div className={cx(
+          "mx-auto w-full overflow-hidden bg-canvas p-2",
+          resolved.width === "phone" ? "max-w-form" : "max-w-content",
+          "[&_main]:min-h-0 [&_main]:py-0",
+        )}>
+          {entry.render()}
+        </div>
+      </div>
+    );
+  }
 
   const surfaceRows = (
     <ListGroup label="Surfaces">
@@ -199,11 +290,42 @@ export function Gallery() {
 
         <main className="min-w-0 flex-1 px-gutter pb-8 pt-4 lg:px-8 lg:pt-6">
           <div className="flex flex-wrap items-center gap-4">
-            <Segmented label="Width" value={width} onChange={setWidth} options={WIDTHS} />
-            <Segmented label="Theme" value={theme} onChange={pickTheme} options={THEMES} />
+            <Segmented label="View" value={resolved.view} onChange={chooseView} options={VIEWS} />
+            {resolved.view === "one" && (
+              <Segmented label="Width" value={resolved.width} onChange={chooseWidth} options={WIDTHS} />
+            )}
+            <Segmented label="Theme" value={resolved.theme} onChange={pickTheme} options={THEMES} />
           </div>
 
-          {entry ? (
+          <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+            {pickerAnnouncement(walk.current)}
+          </p>
+
+          {surface && resolved.view === "all" ? (
+            <>
+              <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-lg">{surface.name}</h2>
+                <p className="text-sm text-text-secondary">
+                  {surface.entries.length} {surface.entries.length === 1 ? "state" : "states"}
+                </p>
+              </div>
+              <section aria-label={`${surface.name} states`} className="mt-4 grid gap-6 md:grid-cols-2">
+                {surface.entries.map((item) => (
+                  <article key={item.state} className="flex min-w-0 max-w-form flex-col gap-2">
+                    <div>
+                      <h3 className="text-lg">{item.state}</h3>
+                      {item.note && <p className="mt-1 text-sm text-text-secondary">{item.note}</p>}
+                    </div>
+                    <iframe
+                      title={`${surface.name}: ${item.state}`}
+                      src={galleryHref({ ...resolved, state: item.state, view: "one", width: "phone", bare: true })}
+                      className="h-[70dvh] w-full rounded-card border border-border bg-canvas"
+                    />
+                  </article>
+                ))}
+              </section>
+            </>
+          ) : entry ? (
             <>
               <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
@@ -222,13 +344,10 @@ export function Gallery() {
                   </Button>
                 </nav>
               </div>
-              <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-                {pickerAnnouncement(walk.current)}
-              </p>
               <div key={`${resolved.surface}:${resolved.state}`}
                 className={cx(
                   "mx-auto mt-4 w-full overflow-hidden rounded-card border border-border bg-canvas p-2",
-                  width === "phone" ? "max-w-form" : "max-w-content",
+                  resolved.width === "phone" ? "max-w-form" : "max-w-content",
                   "[&_main]:min-h-0 [&_main]:py-0",
                 )}>
                 {entry.render()}

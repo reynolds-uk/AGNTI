@@ -5,11 +5,34 @@ sidebar:
   order: 6
 ---
 
-The gallery shows every surface in every designed state on one page. It draws the real components with made-up data, answers their calls from a small fake fetch, and never contacts the Record machine. Use it to look through the whole app in a few minutes in Light and Dark, at phone and desk widths.
+The gallery shows every surface in every designed state. It draws the real components with made-up data, answers their calls from a small fake fetch, and never contacts the Record machine. Use it to look through the whole app in Light and Dark, at phone and desk widths.
 
 ## Open it
 
 Start the web app and go to `/gallery`. The page works signed in or signed out. While it is open, the app makes no call to the server, and leaving the page puts the real `fetch` back.
+
+## Views
+
+One state at a time: choose a surface and state from the lists or the phone pickers, or use the left and right arrow keys. Previous and next step across every state in order. Width changes between phone and desk, and Theme changes between Light and Dark.
+
+All states: choose a surface and the page draws all of its states in a grid, each at phone width under its state name and note. Each state is drawn in its own same-origin frame with its own made-up replies, so one state's network never mixes with another's.
+
+## Link to a state
+
+The address always carries what is shown, so it can be copied, linked and reloaded:
+
+```
+/gallery?surface=Today&state=Quiet%20day&view=one&theme=light&width=phone
+```
+
+- `surface` is the surface name, such as `Today` or `Job detail`.
+- `state` is the state name, such as `Quiet day`.
+- `view` is `one` or `all`.
+- `theme` is `light` or `dark`.
+- `width` is `phone` or `desk`. `view=all` always uses phone width.
+- Add `bare=1` to draw only that one state with no gallery chrome, as the All states frames do.
+
+A missing word is filled in with the first state and the usual defaults. An unknown surface or state shows a plain Not found message with a link back to the gallery.
 
 ## Add a surface
 
