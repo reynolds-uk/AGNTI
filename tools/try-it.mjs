@@ -7,6 +7,7 @@
 // from packs/sample into a new record there, and starts the Record role on
 // 127.0.0.1. Ctrl-C stops the server and removes the folder.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,8 +18,13 @@ import { readPack } from "../apps/server/src/packs/read-pack.ts";
 import { chatSettings } from "../apps/server/src/chat/settings.ts";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const SAMPLE_PACK = join(REPO_ROOT, "packs", "sample");
-export const WEB_DIST = join(REPO_ROOT, "apps", "web", "dist");
+// Internal overrides for the edge tests; neither is a user option.
+const SAMPLE_PACK = process.env.TRY_IT_PACK_DIR
+  ? resolve(process.env.TRY_IT_PACK_DIR)
+  : join(REPO_ROOT, "packs", "sample");
+export const WEB_DIST = process.env.TRY_IT_WEB_DIST
+  ? resolve(process.env.TRY_IT_WEB_DIST)
+  : join(REPO_ROOT, "apps", "web", "dist");
 export const DEFAULT_PORT = 4517;
 
 function modelEnv(options) {
@@ -57,14 +63,43 @@ function withCleanEnv(extra, fn) {
   }
 }
 
-function loadSamplePack(dataDir) {
-  const pack = readPack(SAMPLE_PACK);
+function loadSamplePack(dataDir, packDir) {
+  const pack = readPack(packDir);
   const store = new RecordStore({ path: join(dataDir, "record.sqlite") });
   try {
     return importPack(store, pack);
   } finally {
     store.close();
   }
+}
+
+// A busy port must never reach startServer: its listen error has no handler and
+// would crash with a stack trace instead of a plain message.
+function portBusy(port) {
+  return new Promise((ok, fail) => {
+    const probe = createServer();
+    probe.once("error", (error) => {
+      if (error.code === "EADDRINUSE") ok(true);
+      else fail(error);
+    });
+    probe.listen(port, "127.0.0.1", () => probe.close(() => ok(false)));
+  });
+}
+
+// Guards the small gap between the probe and the real listen.
+function guardPort(pending) {
+  return new Promise((ok, fail) => {
+    const onUncaught = (error) => {
+      process.off("uncaughtException", onUncaught);
+      if (error && error.code === "EADDRINUSE") fail(new Error("port is already in use"));
+      else process.nextTick(() => { throw error; });
+    };
+    process.on("uncaughtException", onUncaught);
+    pending.then(
+      (value) => { process.off("uncaughtException", onUncaught); ok(value); },
+      (error) => { process.off("uncaughtException", onUncaught); fail(error); },
+    );
+  });
 }
 
 /**
@@ -74,20 +109,23 @@ function loadSamplePack(dataDir) {
  */
 export async function startTryIt(options = {}) {
   const port = options.port ?? 0;
-  if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new Error("port must be a whole number from 0 to 65535");
+  if (!Number.isInteger(port) || (options.port !== undefined && port < 1) || port > 65535) {
+    throw new Error("port must be a whole number from 1 to 65535");
   }
   const env = modelEnv(options);
+  const webDist = options.webDist ?? WEB_DIST;
+  const packDir = options.packDir ?? SAMPLE_PACK;
+  if (port !== 0 && (await portBusy(port))) throw new Error(`port ${port} is already in use`);
   const dataDir = mkdtempSync(join(tmpdir(), "agnti-try-it-"));
   const codePath = join(dataDir, "sign-in-code.txt");
   let running = null;
   try {
-    loadSamplePack(dataDir);
+    loadSamplePack(dataDir, packDir);
     const hadCode = existsSync(codePath);
-    const pending = withCleanEnv(env, () =>
+    const pending = guardPort(withCleanEnv(env, () =>
       startServer({
         dataDir,
-        staticDir: WEB_DIST,
+        staticDir: webDist,
         host: "127.0.0.1",
         port,
         secure: false,
@@ -100,7 +138,7 @@ export async function startTryIt(options = {}) {
         factoryFile: null,
         release: null,
       }),
-    );
+    ));
     running = await pending;
     const madeCode = !hadCode && existsSync(codePath);
     const code = madeCode ? readFileSync(codePath, "utf8").trim() : null;
@@ -141,10 +179,10 @@ export async function startTryIt(options = {}) {
 
 function parsePort(raw) {
   const value = String(raw ?? "");
-  if (!/^\d+$/.test(value)) throw new Error("--port must be a whole number from 0 to 65535");
+  if (!/^\d+$/.test(value)) throw new Error("--port must be a whole number from 1 to 65535");
   const port = Number(value);
-  if (!Number.isSafeInteger(port) || port < 0 || port > 65535) {
-    throw new Error("--port must be a whole number from 0 to 65535");
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+    throw new Error("--port must be a whole number from 1 to 65535");
   }
   return port;
 }
@@ -224,7 +262,7 @@ async function main() {
   }
   console.log(`Open ${running.url}`);
   if (running.madeCode && running.code) console.log(`Sign in with code: ${running.code}`);
-  else console.log(`Sign in with the code in ${running.codePath}`);
+  else console.log("Sign in with the code in the temporary folder");
   console.log("Ctrl-C stops it and removes the folder");
 
   let stopping = false;
