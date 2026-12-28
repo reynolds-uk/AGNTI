@@ -10,30 +10,141 @@ export interface PackSummary {
 
 type Row = Record<string, unknown>;
 
-export function listPacks(store: RecordStore): PackSummary[] {
-  const rows = store.db.prepare(`
-    SELECT
-      CASE
-        WHEN instr(s.title, '/') > 0 THEN substr(s.title, 1, instr(s.title, '/') - 1)
-        ELSE s.title
-      END AS name,
-      COUNT(DISTINCT s.id) AS files,
-      COUNT(r.id) AS items,
-      MAX(s.imported_at) AS lastImported
-    FROM sources s
-    LEFT JOIN records r
-      ON r.source_id = s.id
-     AND r.retracted_at IS NULL
-     AND r.superseded_by IS NULL
-    WHERE s.kind = 'pack'
-    GROUP BY name
-    ORDER BY lastImported DESC, name ASC
-  `).all() as Row[];
+const QUERY = `
+  SELECT s.id AS id, s.title AS title, s.imported_at AS imported_at,
+         COUNT(CASE WHEN r.id IS NOT NULL
+                     AND r.retracted_at IS NULL
+                     AND r.superseded_by IS NULL THEN 1 END) AS items,
+         MIN(CASE WHEN r.passage IS NOT NULL THEN r.passage END) AS passage
+  FROM sources s
+  LEFT JOIN records r ON r.source_id = s.id
+  WHERE s.kind = 'pack'
+  GROUP BY s.id
+  ORDER BY s.imported_at DESC, s.id DESC
+`;
 
-  return rows.map((row) => ({
-    name: String(row.name),
-    files: Number(row.files),
-    items: Number(row.items),
-    lastImported: String(row.lastImported),
-  }));
+function requireStore(store: unknown): asserts store is RecordStore {
+  if (store === null || typeof store !== "object") {
+    throw new Error("the record is not available");
+  }
+  let db: unknown;
+  try {
+    db = (store as { db?: unknown }).db;
+  } catch {
+    throw new Error("the record is not available");
+  }
+  if (db === null || typeof db !== "object") {
+    throw new Error("the record is not available");
+  }
+  let prepare: unknown;
+  try {
+    prepare = (db as { prepare?: unknown }).prepare;
+  } catch {
+    throw new Error("the record is not available");
+  }
+  if (typeof prepare !== "function") {
+    throw new Error("the record is not available");
+  }
+}
+
+function readProp(row: Row, key: string): unknown {
+  try {
+    return row[key];
+  } catch {
+    return undefined;
+  }
+}
+
+function textValue(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function countValue(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.trunc(value)
+    : 0;
+}
+
+function pathFromPassage(passage: unknown): string | null {
+  if (typeof passage !== "string") return null;
+  const at = passage.lastIndexOf(":");
+  if (at <= 0) return null;
+  const line = passage.slice(at + 1);
+  if (!/^[0-9]+$/.test(line)) return null;
+  return passage.slice(0, at);
+}
+
+// A source title is `<pack name>/<file path>`. Prefer the file path recorded on
+// its items so a pack name with '/' is not cut short; fall back to the first slash.
+function packName(title: string, filePath: string | null): string {
+  if (filePath !== null && filePath.length > 0) {
+    const suffix = `/${filePath}`;
+    if (title.length > suffix.length && title.endsWith(suffix)) {
+      return title.slice(0, -suffix.length);
+    }
+  }
+  const slash = title.indexOf("/");
+  return slash >= 0 ? title.slice(0, slash) : title;
+}
+
+function compareBytes(a: string, b: string): number {
+  return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+}
+
+function collect(rows: unknown): PackSummary[] {
+  if (!Array.isArray(rows)) return [];
+  const byName = new Map<string, PackSummary>();
+
+  const merge = (name: string, files: number, items: number, lastImported: string): void => {
+    const existing = byName.get(name);
+    if (existing) {
+      existing.files += files;
+      existing.items += items;
+      if (compareBytes(lastImported, existing.lastImported) > 0) {
+        existing.lastImported = lastImported;
+      }
+      return;
+    }
+    byName.set(name, { name, files, items, lastImported });
+  };
+
+  for (const raw of rows) {
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const row = raw as Row;
+    const title = textValue(readProp(row, "title"));
+    if (title !== null) {
+      const passage = readProp(row, "passage");
+      const name = packName(title, pathFromPassage(passage));
+      const items = countValue(readProp(row, "items"));
+      const imported = textValue(readProp(row, "imported_at")) ?? "";
+      merge(name, 1, items, imported);
+      continue;
+    }
+    const name = textValue(readProp(row, "name"));
+    if (name === null) continue;
+    const files = countValue(readProp(row, "files"));
+    const items = countValue(readProp(row, "items"));
+    const imported = textValue(readProp(row, "lastImported")) ?? "";
+    merge(name, files, items, imported);
+  }
+
+  return [...byName.values()].sort((a, b) => {
+    const byTime = compareBytes(b.lastImported, a.lastImported);
+    if (byTime !== 0) return byTime;
+    return compareBytes(a.name, b.name);
+  });
+}
+
+export function listPacks(store: RecordStore): PackSummary[] {
+  requireStore(store);
+  const statement = store.db.prepare(QUERY) as unknown;
+  if (
+    statement === null ||
+    typeof statement !== "object" ||
+    typeof (statement as { all?: unknown }).all !== "function"
+  ) {
+    throw new Error("the record is not available");
+  }
+  const rows = (statement as { all: () => unknown }).all();
+  return collect(rows);
 }
