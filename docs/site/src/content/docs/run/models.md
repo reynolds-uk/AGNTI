@@ -13,7 +13,7 @@ Chat answers a question from your record. When jobs are switched on, an engine d
 
 | Use | Part of the code that reaches the model | Switched on today |
 |---|---|---|
-| Chat | The chat route in `apps/server/src/chat/route.ts`, the settings in `apps/server/src/chat/settings.ts` and the client in `apps/server/src/model/client.ts` | Yes, when the setting `AGNTI_MODEL` is set. Chat is off while no model is named. |
+| Chat | The chat route in `apps/server/src/chat/route.ts`, the settings in `apps/server/src/chat/settings.ts` and the client in `apps/server/src/model/client.ts` | Yes, when the setting `AGNTI_MODEL` names a model. Chat is off while no model is named. |
 | Jobs | The gateway in `apps/gateway/` | No. The gateway is built and tested, but not switched on yet. |
 
 For Chat, the server reads its settings once at start. It serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls that route and shows the answer.
@@ -22,7 +22,7 @@ Chat is described on `/use/chat/` and in `docs/CHAT.md`. Jobs and engines are de
 
 ## Local models
 
-Chat reaches a model only on the same machine. The address must point at this machine, so it is `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path (`/v1/chat/completions`) and expects a reply in the usual streamed or whole form. A reply also stops if the model sends nothing for 30 seconds.
+Chat reaches a model only on the same machine. The address must point at this machine, so it is `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path (`/v1/chat/completions`). Chat streams the reply; the install doctor and the ten-question test ask for one whole reply. Once the model has answered the request, 30 seconds with no data also stops the reply.
 
 Nothing leaves the machine on this path: the address must be local, no key is needed, and the model runs here, so no money is spent.
 
@@ -33,18 +33,18 @@ Settings come from the environment, never from the repository. The full list of 
 | Setting | What it is | Limit | Default |
 |---|---|---|---|
 | `AGNTI_MODEL` | The model's name, as the local server knows it. Chat is off when this is empty or unset. | Any name | None |
-| `AGNTI_MODEL_URL` | Where the local server listens. It must be `http` on this machine, with a port and nothing else. | `127.0.0.1`, `localhost` or `[::1]`; port 1 to 65535; no path, query, fragment, user or password | `http://127.0.0.1:11434` |
+| `AGNTI_MODEL_URL` | Where the local server listens. It must be `http` on this machine, with a port and no path, query, fragment, user or password. | `127.0.0.1`, `localhost` or `[::1]`; port 1 to 65535; a single trailing slash is allowed | `http://127.0.0.1:11434` |
 | `AGNTI_MODEL_TIMEOUT_MS` | How long a reply may take, in milliseconds. | Whole number from 1000 to 300000 | `60000` |
 | `AGNTI_MODEL_MAX_TOKENS` | The most tokens the model may write in one answer. | Whole number from 16 to 4000 | `800` |
 | `AGNTI_CONTEXT_WORDS` | How many words of context are sent with a question. | Whole number from 100 to 3000 | `600` |
 
-An empty number or address falls back to its default; an empty `AGNTI_MODEL` leaves Chat off. A value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and its limit.
+An empty number or address falls back to its default; an empty `AGNTI_MODEL` leaves Chat off. A value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and why it was refused.
 
 ## Hosted models and paid models
 
 Paid and remote models are not switched on yet. They are **Planned**. Today Chat reaches only a model on the same machine, and a hosted model is never reached directly from Chat or a job.
 
-The gateway is built and tested, but it is not switched on yet. When it is switched on, a hosted model will be reached only through the gateway. Each job will get its own key with a budget. Before a request is forwarded, the gateway holds the worst case against that key's budget; after the reply it charges the real cost and releases the rest. A request that would pass the budget is refused. The gateway also checks the model, the request's size and the money, and refuses on any error.
+The gateway is built and tested, but it is not switched on yet. When it is switched on, a hosted model will be reached only through the gateway. Each job will get its own key with a budget. Before a request is forwarded, the gateway holds the worst case against that key's budget; after the reply it charges the real cost and releases the rest. When no cost can be read, it charges the whole hold. If the real cost is above the hold, the key is closed. A request that would pass the budget is refused. The gateway also checks the model, the request's size and the money, and refuses on any error.
 
 Anything sent to a hosted model leaves the machine. Do not send records or text you would not share with that provider.
 
@@ -66,7 +66,7 @@ To add an engine, add one row to the profiles table in `packages/engines/src/pro
 
 ## Roles and models
 
-The Guard role pulls backups, checks the other two roles and sends alerts. It runs no agents and no models. The gateway belongs to the Workshop role and is not switched on yet. Roles are described on `/run/roles/`.
+The Guard role is **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models. The gateway belongs to the Workshop role and is not switched on yet. Roles are described on `/run/roles/`.
 
 ## Model rules
 
@@ -74,7 +74,7 @@ A rule names a model for some jobs, one sentence per line (a full stop at the en
 The first match wins.
 A rule only picks among the allowed models; it can narrow the list, never add to it.
 If the model a rule names is not allowed, the rule changes nothing.
-Set `AGNTI_MODEL_RULES` to the path of the rules file. At start the server reads the file and parses its rules for the helper link's job dispatch. If the file is missing or has a line that is not a rule, the server prints `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reads the file when called and reports whether it is set, the rules and any errors, including a file it cannot read, a file over 16 KB, or a line that is not a rule. See [Configuration](/run/configuration/).
+Set `AGNTI_MODEL_RULES` to the path of the rules file. At start the server reads the file and parses its rules for the helper link's job dispatch. If the file cannot be read or has a line that is not a rule, the server prints `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reads the file when called and reports whether it is set, the rules and any errors, including a file it cannot read, a file over 16 KB, or a line that is not a rule. See [Configuration](/run/configuration/).
 
 ## Choosing a model
 
@@ -96,4 +96,4 @@ Hosted models and the gateway are not switched on yet. The programs AGNTI borrow
 - `packages/engines/src/profiles.ts`
 - `apps/gateway/README.md`
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 24th of December 2026.*

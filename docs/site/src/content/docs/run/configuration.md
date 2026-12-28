@@ -11,7 +11,7 @@ The Record role reads its settings from the environment when it starts. Nothing 
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
-| `AGNTI_DATA_DIR` | folder path | none | Yes | Where the record and the sign-in code live. The server refuses to start without it and asks for a folder outside every repository. |
+| `AGNTI_DATA_DIR` | folder path | none | Yes | Where the record and the sign-in code live. The server refuses to start without it, or when the folder is inside a repository. |
 | `AGNTI_HOST` | address | `127.0.0.1` | No | The address the server listens on. The default serves this machine only. |
 | `AGNTI_PORT` | number | `4317` | No | The port the server listens on. AGNTI does not check it; a bad value stops the server with Node's own error. |
 | `AGNTI_SECURE` | `1` or unset | unset (off) | No | Set to `1` when the server is reached over HTTPS: the session cookie gets the Secure flag. Any other value leaves it off. |
@@ -21,21 +21,21 @@ The Record role reads its settings from the environment when it starts. Nothing 
 
 ## Chat
 
-Chat is built and on when `AGNTI_MODEL` is set. The server reads the chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in and the same-origin check. The Chat screen calls it and shows the answer. The model must run on the same machine as the server, so `AGNTI_MODEL_URL` must point at this machine. Paid and remote models are **Planned**. When `AGNTI_MODEL` is empty or missing, chat is off and the other chat settings are not read.
+Chat is built and on when `AGNTI_MODEL` names a model. The server reads the chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls it and shows the answer. The model must run on the same machine as the server, so `AGNTI_MODEL_URL` must point at this machine. Paid and remote models are **Planned**. When `AGNTI_MODEL` is empty or missing, chat is off and the other chat settings are not read.
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
 | `AGNTI_MODEL` | model name | empty (chat off) | No | Names the chat model. Setting it turns chat on. |
-| `AGNTI_MODEL_URL` | web address (`http://` only) | `http://127.0.0.1:11434` | No | Address of the model on this machine. It must start with `http://`, name one of the hosts `127.0.0.1`, `localhost` or `[::1]`, and include a port from 1 to 65535. It must carry no user, password, path, query or fragment. The server stores the origin without a trailing slash. |
+| `AGNTI_MODEL_URL` | web address (`http://` only) | `http://127.0.0.1:11434` | No | Address of the model on this machine. It must start with `http://`, name one of the hosts `127.0.0.1`, `localhost` or `[::1]`, and include a port from 1 to 65535. It must carry no user, password, path (a single trailing slash is allowed), query or fragment. The server stores the origin without a trailing slash. |
 | `AGNTI_MODEL_TIMEOUT_MS` | whole number (milliseconds) | `60000` | No | How long a request to the model may take, from 1000 to 300000. |
 | `AGNTI_MODEL_MAX_TOKENS` | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
 | `AGNTI_CONTEXT_WORDS` | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
 
-For the number settings, a missing or empty value falls back to the default. `AGNTI_PORT` is not checked by AGNTI: a value that is not a usable port stops the server at start with Node's own error, not a plain message. For the chat settings, a wrong value does not stop the server: Chat stays off and the Chat screen shows why.
+For the number settings, a missing or empty value falls back to the default. `AGNTI_PORT` is not checked by AGNTI: a value that is not a usable port stops the server at start with Node's own error, not a plain message. For the chat settings, a wrong value does not stop the server: Chat stays off and the Chat screen names the setting and why it was refused.
 
 ## Model rules
 
-`AGNTI_MODEL_RULES` is the path of a model rules file. It is optional. At start the server reads the file once and parses its rules for the helper link's job dispatch. If the file is missing or a line is not a rule, the server prints one line `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reports whether a rules file is set, its rules and any errors. See [Models and providers](/run/models/).
+`AGNTI_MODEL_RULES` is the path of a model rules file. It is optional. At start the server reads the file once and parses its rules for the helper link's job dispatch. If the file cannot be read or a line is not a rule, the server prints one line `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reports whether a rules file is set, its rules and any errors. See [Models and providers](/run/models/).
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
@@ -63,7 +63,7 @@ The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_
 
 ## Push
 
-Push is on when `AGNTI_PUSH_URL` is set. The server reads the push setting once at start. It sends a push when starting a job creates a spend approval, when the helper link's tick finishes a job, and when that tick fails a job. A push is sent without holding up the request that caused it.
+Push is on when `AGNTI_PUSH_URL` is set to a valid address. The server reads the push setting once at start. It sends a push when starting a job creates a spend approval, when the helper link's tick finishes a job as passed, and when that tick finishes a job as failed. A push is sent without holding up the request that caused it.
 
 A push carries only a fixed title and a fixed line, `Open AGNTI to see it.` The titles sent today are `A spend needs your yes`, `A job finished` and `A job failed`. It never carries a job's title, ask, verdict or spend, or anything from the record. A title for the morning brief, `Your morning brief is ready`, exists in the code but nothing sends it yet (**Planned**).
 
@@ -75,21 +75,22 @@ When `AGNTI_PUSH_URL` is wrong, the server prints one line `push off: <reason>` 
 
 ## When a setting is wrong
 
-For these, the server refuses to start and prints one plain message:
+For these, the server refuses to start:
 
 - Missing `AGNTI_DATA_DIR`: the server prints a message asking for a folder outside every repository and exits with status 1.
+- A data folder inside a repository: the server refuses to start and says the data folder must be outside any repository.
 - An `AGNTI_ORIGINS` entry that is not a URL, or not exactly an `https://` origin: the server shows the bad entry and stops.
 
-A bad `AGNTI_MODEL_URL`, or a chat number out of range, does not stop the server. The server keeps running, Chat stays off, and the Chat screen names the setting, its limit and the value it received. See [Using Chat](/use/chat/).
+A bad `AGNTI_MODEL_URL`, or a chat number out of range, does not stop the server. The server keeps running, Chat stays off, and the Chat screen names the setting, why it was refused and the value it received. See [Using Chat](/use/chat/).
 
 A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <reason>` and keeps running with push off.
 
 ## What is on today
 
-- The Record role serves the built app, the record and, when `AGNTI_MODEL` is set, chat. It sends push notices when `AGNTI_PUSH_URL` is set. It reads these settings once at start, so changing them needs a restart.
+- The Record role serves the built app, the record and, when `AGNTI_MODEL` names a model, chat. It sends push notices when `AGNTI_PUSH_URL` is set to a valid address. It reads these settings once at start, so changing them needs a restart.
 - The model gateway runs on the Workshop role. It is built and not switched on. See `/run/gateway/` and `/run/models/`.
 - The Workshop helper is built and unit-tested against a stand-in, not switched on; its privileged steps are under review. The sandbox is built and unit-tested against a stand-in, not yet run on an actual machine. The workshop probe suite is written and has not run.
-- The Guard role pulls backups, checks the other two roles and sends alerts. It runs no agents and no models. See `/run/roles/`.
+- The Guard role is **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models. See `/run/roles/`.
 
 ## Where this is in the code
 
@@ -100,4 +101,4 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 - `apps/server/src/jobs/link.ts` reads and checks the helper link settings.
 - `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, and sends push notices.
 
-<!-- checked against the code: 17th December -->
+*Checked against the code on the 24th of December 2026.*

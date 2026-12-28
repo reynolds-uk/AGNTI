@@ -15,11 +15,11 @@ The table lists the boundaries from the security policy. The state column says w
 |---|---|---|
 | A separate user for jobs, which owns nothing | An agent reading the owner's files | built, unit-tested against a stand-in, not switched on |
 | A sandbox on files and network | Writing outside the job's folder; reaching anything except the local model gateway and the local search service | built, unit-tested against a stand-in, not switched on |
-| A firewall, on a Mac | Traffic the sandbox missed | checked by the helper before a job; the rules are the machine's |
+| A firewall, on a Mac | Traffic the sandbox missed | built, not switched on; the helper checks it before a job and the rules are the machine's |
 | A spending key per job, held outside the sandbox | Spending past the job's budget; using a model that was not allowed | in the code, not switched on |
 | A lease | A job running on after the program that started it has stopped | built, unit-tested against a stand-in, not switched on |
 | A verified stop | Processes that escape when a job is stopped | built, unit-tested against a stand-in, not switched on |
-| Checks run outside the agent | An agent passing its own work | built, not switched on |
+| Checks run outside the agent | An agent passing its own work | **Planned** |
 | Test files the agent cannot change | An agent editing the tests | built, not switched on |
 | No route from the machine that runs jobs to the machine that holds the record | A job reaching the owner's data, even if everything else fails | **Planned** |
 
@@ -31,9 +31,9 @@ The helper README describes the checks made before a job starts, the job user, t
 
 The job's authority decides what an engine may do. When an engine asks for permission, AGNTI checks the request against that authority and answers either "allow once" or "reject". AGNTI never answers "always". Each request is decided on its own, so one approval never widens what comes next.
 
-For an engine that speaks the Agent Client Protocol (ACP), the request arrives as `session/request_permission` over standard input and output. An engine that does not speak ACP can run in one-shot mode. One-shot mode has no session and no live permission requests, so the sandbox and the job user still limit what the engine can reach. See [How AGNTI runs an engine](/reference/engines/) for the protocol messages.
+For an engine that speaks the Agent Client Protocol (ACP), the request arrives as `session/request_permission` over standard input and output. See [How AGNTI runs an engine](/reference/engines/) for the protocol messages.
 
-When work is stopped, AGNTI first sends `session/cancel` to the engine, then the helper performs its verified stop. The verified stop kills every process of the job user, ends the user's launchd session and deletes the job's `home/`, then checks that no process is left, no socket is open, no file lies outside the job folder and `home/` is gone. A check that cannot run counts as **not** stopped. This must hold within 10 s.
+When work is stopped, AGNTI first sends `session/cancel` to the engine, then the helper performs its verified stop. The verified stop kills every process of the job user, ends the user's launchd session and deletes the job's `home/` and `work/`, then checks that no process is left, no socket is open, no file lies outside the job folder and `home/` and `work/` are gone. A check that cannot run counts as **not** stopped. This must hold within 10 s.
 
 ## What is not a boundary
 
@@ -42,7 +42,6 @@ When work is stopped, AGNTI first sends `session/cancel` to the engine, then the
 - **Dependencies.** Every borrowed program is pinned. None is trusted.
 - **Hosted models.** Anything sent to a hosted model leaves your machine. Vendor names are listed on the [third-party](/reference/third-party/) page.
 - **Subscription plans.** The spending key cannot cap them. **Planned:** their use is shown beside the money.
-- **The web reader.** It runs outside the sandbox, so research jobs are limited to public material.
 
 ## Reporting a problem
 
@@ -58,4 +57,12 @@ AGNTI is run by one person and comes with no support. You will get a reply, but 
 - `packages/isolation/README.md`
 - `apps/gateway/README.md`
 
-<!-- checked against the code: 17th December -->
+## Not yet
+
+These parts of the security design are **Planned** and not in the code today:
+
+- **Checks run outside the agent.** `packages/checks` is empty; nothing is built there yet.
+- **One-shot mode** for an engine that does not speak ACP. It has no session and no live permission requests, so the sandbox and the job user would still limit what the engine can reach.
+- **The web reader.** It will run outside the sandbox, so research jobs will be limited to public material.
+
+*Checked against the code on the 24th of December 2026.*

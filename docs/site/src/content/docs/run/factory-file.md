@@ -19,7 +19,7 @@ The full list of server settings is on [Configuration](/run/configuration/).
 
 ## What the route answers
 
-`GET /api/factory` is behind sign-in like every other `/api/` route.
+`GET /api/factory` is behind sign-in.
 
 - When the setting is unset or empty, it answers `{ "on": false }`.
 - When the setting is set, it reads the file on each request. A good file answers `{ "on": true, "status": { … } }` with only the fields described below.
@@ -74,4 +74,4 @@ The output is written through a temporary file in the same folder and renamed in
 
 The app screen that shows this status is [Being built](/use/factory/).
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 24th of December 2026.*

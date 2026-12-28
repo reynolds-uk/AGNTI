@@ -84,4 +84,4 @@ On success it prints `restored, check ok` and exits with code 0. If the backup o
 
 On a Mac, `deploy/record/agnti-backup.plist.example` is a launchd user agent example that runs this same backup command at 02:30 each night. AGNTI does not install it for you: copy, edit and load it yourself. See [Nightly backup](/run/nightly-backup/) for the steps.
 
-<!-- checked against the code: 18th December -->
+*Checked against the code on the 24th of December 2026.*
