@@ -24,6 +24,8 @@ export const WORK_OFFLINE_TITLE = "You're offline";
 export const WORK_OFFLINE_BODY = "Jobs can't be reloaded until you're back online.";
 export const WORK_OFFLINE_WHY = "You're offline";
 export const WORK_RETRY_LABEL = "Try again";
+export const WORK_ERROR_REASON = "The Record machine did not answer.";
+export const WORK_BAD_DATA_REASON = "The jobs reply from the Record machine could not be read.";
 
 export const WORK_EMPTY: Record<Filter, { title: string; body: string }> = {
   running: {
@@ -57,9 +59,86 @@ export type WorkSurfaceState =
   | { kind: "one"; filter: Filter; rows: JobRow[]; approvals: Approval[] }
   | { kind: "many"; filter: Filter; rows: JobRow[]; approvals: Approval[] };
 
+type AnyRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is AnyRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function nullableText(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function numberOf(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function isFilter(value: unknown): value is Filter {
+  return value === "running" || value === "needs-you" || value === "finished";
+}
+
+function safeJob(value: unknown): JobRow | null {
+  if (!isRecord(value)) return null;
+  return {
+    id: textOf(value.id),
+    title: textOf(value.title),
+    lane: value.lane === "build" ? "build" : "research",
+    status: typeof value.status === "string" ? (value.status as JobRow["status"]) : ("" as JobRow["status"]),
+    spentPence: numberOf(value.spentPence),
+    budgetPence: numberOf(value.budgetPence),
+    model: nullableText(value.model),
+    lastStep: nullableText(value.lastStep),
+    verdict: nullableText(value.verdict),
+    createdAt: textOf(value.createdAt),
+    startedAt: nullableText(value.startedAt),
+    endedAt: nullableText(value.endedAt),
+  };
+}
+
+function jobRows(value: unknown): JobRow[] {
+  if (!Array.isArray(value)) return [];
+  const rows: JobRow[] = [];
+  for (const entry of value) {
+    const row = safeJob(entry);
+    if (row !== null) rows.push(row);
+  }
+  return rows;
+}
+
+function safeApproval(value: unknown): Approval | null {
+  if (!isRecord(value)) return null;
+  return {
+    id: textOf(value.id),
+    jobId: textOf(value.jobId),
+    jobTitle: textOf(value.jobTitle),
+    amountPence: numberOf(value.amountPence),
+    reason: textOf(value.reason),
+    createdAt: textOf(value.createdAt),
+    expiresAt: textOf(value.expiresAt),
+  };
+}
+
+function approvalRows(value: unknown): Approval[] {
+  if (!Array.isArray(value)) return [];
+  const rows: Approval[] = [];
+  for (const entry of value) {
+    const row = safeApproval(entry);
+    if (row !== null) rows.push(row);
+  }
+  return rows;
+}
+
 /** Which designed state the Work surface is in for any input. Offline wins over all else. */
 export function workSurface(input: WorkSurfaceInput): WorkSurfaceState {
-  if (!input.online) {
+  const value: unknown = input;
+  if (!isRecord(value)) {
+    throw new TypeError("work surface input must be an object");
+  }
+  if (value.online !== true) {
     return {
       kind: "offline",
       title: WORK_OFFLINE_TITLE,
@@ -67,65 +146,95 @@ export function workSurface(input: WorkSurfaceInput): WorkSurfaceState {
       why: WORK_OFFLINE_WHY,
     };
   }
-  if (input.error !== null) {
-    return { kind: "error", title: WORK_ERROR_TITLE, reason: input.error };
+  if (value.error !== null && value.error !== undefined) {
+    const reason = typeof value.error === "string" && value.error.length > 0
+      ? value.error
+      : WORK_ERROR_REASON;
+    return { kind: "error", title: WORK_ERROR_TITLE, reason };
   }
-  if (input.loading || input.jobs === null || input.approvals === null) {
+  if (
+    Boolean(value.loading) ||
+    value.jobs === null ||
+    value.jobs === undefined ||
+    value.approvals === null ||
+    value.approvals === undefined
+  ) {
     return { kind: "loading", label: WORK_LOADING_LABEL };
   }
-  const rows = visible(input.jobs, input.filter);
-  const approvals = input.filter === "needs-you" ? input.approvals.slice() : [];
+  if (!Array.isArray(value.jobs) || !Array.isArray(value.approvals)) {
+    return { kind: "error", title: WORK_ERROR_TITLE, reason: WORK_BAD_DATA_REASON };
+  }
+  const filter: Filter = isFilter(value.filter) ? value.filter : "running";
+  const jobs = jobRows(value.jobs);
+  const allApprovals = approvalRows(value.approvals);
+  const rows = visible(jobs, filter);
+  const approvals = filter === "needs-you" ? allApprovals.slice() : [];
   const count = rows.length + approvals.length;
   if (count === 0) {
-    const words = WORK_EMPTY[input.filter];
+    const words = WORK_EMPTY[filter];
     return {
       kind: "empty",
-      filter: input.filter,
+      filter,
       title: words.title,
       body: words.body,
       action: WORK_EMPTY_ACTION,
     };
   }
-  const view = { filter: input.filter, rows, approvals };
+  const view = { filter, rows, approvals };
   return count === 1 ? { kind: "one", ...view } : { kind: "many", ...view };
 }
 
 /** What the live region says when the Work surface changes state. Errors are alerts. */
 export function workAnnouncement(state: WorkSurfaceState): string {
-  switch (state.kind) {
+  const value: unknown = state;
+  if (!isRecord(value)) return "";
+  switch (value.kind) {
     case "loading":
-      return state.label;
+      return typeof value.label === "string" && value.label.length > 0
+        ? value.label
+        : WORK_LOADING_LABEL;
     case "offline":
       return "You're offline.";
     case "empty":
-      return `${state.title}.`;
+      return typeof value.title === "string" && value.title.length > 0
+        ? `${value.title}.`
+        : "";
     case "one":
     case "many":
       return "Jobs loaded.";
     case "error":
+      return "";
+    default:
       return "";
   }
 }
 
 /** queued, running and stopping count as running; passed, failed and stopped as finished. */
 export function inFilter(j: JobRow, f: Filter): boolean {
+  if (!isRecord(j)) return false;
+  const status = j.status;
   if (f === "running") {
-    return j.status === "queued" || j.status === "running" || j.status === "stopping";
+    return status === "queued" || status === "running" || status === "stopping";
   }
   if (f === "finished") {
-    return j.status === "passed" || j.status === "failed" || j.status === "stopped";
+    return status === "passed" || status === "failed" || status === "stopped";
   }
-  return j.status === "needs-you";
+  if (f === "needs-you") return status === "needs-you";
+  return false;
 }
 
-function timeOf(iso: string | null, fallback: string): number {
-  const t = Date.parse(iso ?? fallback);
+function timeOf(iso: unknown, fallback: unknown): number {
+  if (iso === null || iso === undefined) {
+    const t = typeof fallback === "string" ? Date.parse(fallback) : Number.NaN;
+    return Number.isNaN(t) ? 0 : t;
+  }
+  const t = typeof iso === "string" ? Date.parse(iso) : Number.NaN;
   return Number.isNaN(t) ? 0 : t;
 }
 
 /** Running: oldest started first. Needs you: oldest first. Finished: newest ended first. */
 export function visible(jobs: JobRow[], f: Filter): JobRow[] {
-  const rows = jobs.filter((j) => inFilter(j, f));
+  const rows = jobRows(jobs).filter((j) => inFilter(j, f));
   if (f === "running") {
     return rows.sort(
       (a, b) =>
@@ -139,16 +248,19 @@ export function visible(jobs: JobRow[], f: Filter): JobRow[] {
         Date.parse(a.createdAt) - Date.parse(b.createdAt),
     );
   }
-  return rows.sort(
-    (a, b) =>
-      timeOf(b.endedAt, b.createdAt) - timeOf(a.endedAt, a.createdAt) ||
-      timeOf(b.createdAt, b.createdAt) - timeOf(a.createdAt, a.createdAt),
-  );
+  if (f === "finished") {
+    return rows.sort(
+      (a, b) =>
+        timeOf(b.endedAt, b.createdAt) - timeOf(a.endedAt, a.createdAt) ||
+        timeOf(b.createdAt, b.createdAt) - timeOf(a.createdAt, a.createdAt),
+    );
+  }
+  return [];
 }
 
 export function counts(jobs: JobRow[]): Record<Filter, number> {
   const out: Record<Filter, number> = { running: 0, "needs-you": 0, finished: 0 };
-  for (const j of jobs) {
+  for (const j of jobRows(jobs)) {
     if (inFilter(j, "running")) out.running++;
     else if (inFilter(j, "needs-you")) out["needs-you"]++;
     else out.finished++;
@@ -158,13 +270,15 @@ export function counts(jobs: JobRow[]): Record<Filter, number> {
 
 /** Pence spent today (jobs whose startedAt is today in local time). */
 export function spentToday(jobs: JobRow[], now: Date): number {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) return 0;
   const y = now.getFullYear();
   const m = now.getMonth();
   const d = now.getDate();
   let total = 0;
-  for (const j of jobs) {
+  for (const j of jobRows(jobs)) {
     if (j.startedAt === null) continue;
     const t = new Date(j.startedAt);
+    if (Number.isNaN(t.getTime())) continue;
     if (t.getFullYear() === y && t.getMonth() === m && t.getDate() === d) {
       total += j.spentPence;
     }
