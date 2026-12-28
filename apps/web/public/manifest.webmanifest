@@ -1,0 +1,18 @@
+{
+  "name": "AGNTI",
+  "short_name": "AGNTI",
+  "description": "A private record of your projects, notes, decisions and jobs.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAFAFA",
+  "theme_color": "#FAFAFA",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

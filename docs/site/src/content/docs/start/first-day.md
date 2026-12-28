@@ -27,7 +27,7 @@ Open the HTTPS address in your phone's browser and sign in with the code from `s
 
 What you should see: you land on **Today**, the first tab. On a phone the morning brief is at the top and what needs you is below it. The tabs sit in a bar at the bottom: **Today**, **Chat**, **Projects** and **Work**.
 
-Use your browser's menu to add AGNTI to your home screen, then open it from there like any other app. Adding to the home screen is your phone browser's own feature; AGNTI cannot do it for you.
+Use your browser's menu to add AGNTI to your home screen, then open it from there like any other app. On an iPhone, open AGNTI in Safari, tap the Share button, then choose **Add to Home Screen**. On Android, open AGNTI in Chrome, tap the three-dot menu, then choose **Add to Home screen** (it may say **Install app**). Adding to the home screen is your phone browser's own feature; AGNTI cannot do it for you.
 
 If it goes wrong: the page does not load in the phone's browser. Check the HTTPS proxy, that `AGNTI_ORIGINS` names the exact `https://` address you opened, that the server listens on an address the proxy can reach, and that the Mac's firewall allows the connection.
 
@@ -71,4 +71,4 @@ What you should see: the sheet says **Face ID is set up. Approving a spend on th
 
 If it goes wrong: the button is disabled and the sheet says **This browser can't use Face ID, so approvals here go through without it.**, or saving fails with **Could not add this Face ID**. The usual cause of a failed save is that the page is not served over HTTPS at an origin listed in `AGNTI_ORIGINS`. Set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, restart the server, and try again. If the button is disabled, this browser on this phone cannot use Face ID at all.
 
-*Checked against the code on the 20th of December 2026.*
+*Checked against the code on the 24th of December 2026.*
