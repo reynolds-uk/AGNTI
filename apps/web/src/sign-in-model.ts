@@ -5,6 +5,13 @@ export const TOO_MANY_LINE = "Too many tries. Wait a minute, then try again.";
 export const UNREACHABLE_LINE = "Can't reach your AGNTI. Check you're on your private network.";
 export const OTHER_LINE = "Sign-in didn't work. Try again.";
 
+export const SIGN_IN_LOADING_LABEL = "Signing in";
+export const SIGN_IN_OFFLINE_TITLE = "You're offline";
+export const SIGN_IN_OFFLINE_BODY = "Sign-in can't be tried until you're back online.";
+export const SIGN_IN_OFFLINE_WHY = "You're offline";
+export const SIGN_IN_BUSY_WHY = "Signing in. Wait for this try to finish.";
+export const SIGN_IN_EMPTY_WHY = "Enter the sign-in code first.";
+
 export type SignInFailureKind = "wrong-code" | "too-many" | "unreachable" | "other";
 
 export interface SignInFailure {
@@ -23,6 +30,7 @@ export interface SignInReply {
 export interface SignInEntry {
   code: string;
   busy: boolean;
+  online?: boolean;
 }
 
 /** The server only asks for a minute; a longer wait is not a real wait and is ignored like zero. */
@@ -111,11 +119,61 @@ export function signInFailure(error: unknown): SignInFailure {
 }
 
 export function signInButtonDisabled(entry: SignInEntry): boolean {
-  return entry.busy || entry.code.trim() === "";
+  return entry.online === false || entry.busy || entry.code.trim() === "";
 }
 
 export function signInDisabledReason(entry: SignInEntry): string | null {
-  if (entry.busy) return "Signing in. Wait for this try to finish.";
-  if (entry.code.trim() === "") return "Enter the sign-in code first.";
+  if (entry.online === false) return SIGN_IN_OFFLINE_WHY;
+  if (entry.busy) return SIGN_IN_BUSY_WHY;
+  if (entry.code.trim() === "") return SIGN_IN_EMPTY_WHY;
   return null;
+}
+
+export interface SignInSurfaceInput {
+  online: boolean;
+  code: string;
+  busy: boolean;
+  failure: SignInFailure | null;
+}
+
+export type SignInSurfaceState =
+  | { kind: "offline"; title: string; body: string; why: string }
+  | { kind: "loading"; label: string; why: string }
+  | { kind: "error"; failure: SignInFailure; why: string | null }
+  | { kind: "empty"; why: string }
+  | { kind: "ready"; why: null };
+
+/** Which designed state the sign-in screen is in for any input. */
+export function signInSurface(input: SignInSurfaceInput): SignInSurfaceState {
+  if (!input.online) {
+    return {
+      kind: "offline",
+      title: SIGN_IN_OFFLINE_TITLE,
+      body: SIGN_IN_OFFLINE_BODY,
+      why: SIGN_IN_OFFLINE_WHY,
+    };
+  }
+  if (input.busy) {
+    return { kind: "loading", label: SIGN_IN_LOADING_LABEL, why: SIGN_IN_BUSY_WHY };
+  }
+  const why = signInDisabledReason({ code: input.code, busy: false, online: true });
+  if (input.failure !== null) {
+    return { kind: "error", failure: input.failure, why };
+  }
+  if (why !== null) return { kind: "empty", why };
+  return { kind: "ready", why: null };
+}
+
+/** The short announcement for the screen's live region when its state changes. */
+export function signInAnnouncement(state: SignInSurfaceState): string {
+  switch (state.kind) {
+    case "loading":
+      return state.label;
+    case "offline":
+      return `${state.title}.`;
+    case "error":
+    case "empty":
+    case "ready":
+      return "";
+  }
 }

@@ -33,7 +33,7 @@ The server allows 5 sign-in tries in any minute, counting right and wrong tries 
 
 ## When the server asks you to sign in again
 
-When the server asks you to sign in again, the app goes to the sign-in screen. Type the code from `sign-in-code.txt` there. The screen has one field for the code; after a correct code the app returns to what you were doing.
+When the server asks you to sign in again, the app goes to the sign-in screen. Type the code from `sign-in-code.txt` there. The screen has one **Sign-in code** field and one **Sign in** button. While a try is in flight the button waits, and the screen announces `Signing in` to screen readers. After a correct code the app returns to what you were doing.
 
 ## What the sign-in screen says when it fails
 
@@ -44,7 +44,7 @@ When a sign-in try does not work, the screen says why and what to do next. The m
 - `Can't reach your AGNTI. Check you're on your private network.` The browser could not reach the server. Check that you are on the private network and the Record machine is running, then try again.
 - `Sign-in didn't work. Try again.` The server gave some other answer, such as a server error. Try again; if it keeps happening, check the server log on the Record machine.
 
-The **Sign in** button is disabled while the field is empty and while a try is in flight. Hover it, or use a screen reader, to hear why it is disabled.
+The **Sign in** button is disabled while the field is empty, while a try is in flight, and while the device is offline. Hover it, or use a screen reader, to hear why it is disabled. When the device is offline, the screen says `You're offline. Sign-in can't be tried until you're back online.`, the button gives `You're offline` as the reason, and `You're offline` is announced to screen readers.
 
 ## Setting up Face ID
 
@@ -65,4 +65,4 @@ To set up Face ID for approvals, open the account sheet with the account button 
 - `apps/web/src/passkey-setup.tsx`
 - `apps/web/src/passkey-api.ts`
 
-*Checked against the code on the 20th of December 2026.*
+*Checked against the code on the 23rd of December 2026.*
