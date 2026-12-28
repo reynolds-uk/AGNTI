@@ -13,11 +13,11 @@ AGNTI is a self-hosted app for people who run several projects. It keeps your re
 |---|---|
 | Understand what AGNTI is | [Introduction](/start/introduction/) and [Key concepts](/start/concepts/) |
 | Use it | [Using Chat](/use/chat/) and [Using the Record](/use/record/) |
-| Run it | [Gateway and spending caps](/run/gateway/) |
+| Run it | [Gateway and spending caps](/run/gateway/) and [Connect another factory](/run/another-factory/) |
 | Build on it | [Architecture](/build/architecture/) and [Contributing](/build/contributing/) |
 
 ## For agents
 
 Every page is also published as Markdown at the same address ending `.md`. [`/llms.txt`](/llms.txt) lists them all, and [`/llms-full.txt`](/llms-full.txt) holds every page in one file.
 
-<!-- checked against the code: 17th December -->
+<!-- checked against the code: 27th December 2026 -->

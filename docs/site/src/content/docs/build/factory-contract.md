@@ -126,13 +126,15 @@ One server can speak to several factories at once: a second machine, a virtual m
 ```
 
 - A factory's name is its folder's name: small letters, digits and hyphens, at most 41 characters, not starting with a hyphen. A link, a file, or a folder with any other kind of name is passed over. At most 20 factories are listed, in name order; `more` counts the rest.
-- These are the same places `tools/factory-reference.mjs --dir <folder>` and `tools/factory-conformance.mjs --dir <folder>` use, so either can be pointed at one factory's folder as it is.
+- `tools/factory-reference.mjs --dir <folder>` runs one factory and `tools/factory-conformance.mjs --dir <folder>` checks one; both read task files from a `tasks/` folder inside that folder, while the server keeps a factory's task files in `inbox/`.
 - At a desk, `node tools/factory-conformance.mjs --all <factories folder> [--json]` checks each factory folder in name order under its own heading, notes the links, files, badly named folders and folders beyond the twentieth that the server passes over, ends with one line counting the sound ones and the ones with faults, exits 1 if any has a fault, gives the same as data with `--json`, never follows a link and only reads.
 - The factory set by `AGNTI_FACTORY_FILE`, `AGNTI_FACTORY_INBOX` and `AGNTI_FACTORY_CHANGES` is still there. Its name is `factory` and it is always first. While any of those three is set, a folder named `factory` inside the factories folder gives way to it.
 - `GET /api/factories`, signed in only, lists every factory: `{ "factories": [{ "name": …, "on": …, "loop": …, "updatedAt": …, "running": …, "waiting": …, "needsYou": … }], "more": 0, "problem": null }`. A factory whose status file cannot be read has `problem` in place of the numbers. `problem` at the top says, in plain words, why the factories folder itself could not be used.
 - Every factory route takes `?factory=<name>`: `GET /api/factory`, the task routes, the change routes and the mark route. The name is checked against the rule and looked up in the list before any path is used; a name that is not listed answers 404, "no such factory". **With no name a route speaks to the first factory, exactly as it did when there was only one.**
 - Each factory's inbox is checked as the single inbox is: a real folder, not a link, owned by the server's user. Everything else about tasks, status, changes and marks is as written above, for each factory on its own.
 - The factories folder itself should be writable only by whoever runs the server: anyone who can make a folder there adds a factory to the list.
+
+To set one up step by step, read [Connect another factory](/run/another-factory/).
 
 ## A reference factory
 
@@ -160,4 +162,4 @@ For each task file that is not held and not already passed, it makes a temporary
 - Applying changes: AGNTI does not apply `<task>.diff` files or edit task files; a person applies them in chain order.
 - Contacting the factory: nothing is sent over the network; files are copied by the desk or a person.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

@@ -94,7 +94,7 @@ The key file holds only the key, is owned by the service user and has mode 600. 
 
 `AGNTI_FACTORY_CHANGES` is the absolute path of a folder on the Record machine that holds the changes waiting to be applied, one `<task>.diff` each. It is optional and lives in the service's environment file; it cannot be changed in the app. The server never writes to it. When it is unset or empty, `GET /api/factory/changes/<task>` answers 409 with "Reviewing changes is not set up."
 
-`AGNTI_FACTORIES` is the absolute path of a folder on the Record machine that holds one folder for each further factory. It is optional and lives in the service's environment file; it cannot be changed in the app. Each folder inside it whose name is small letters, digits and hyphens (at most 41 characters, not starting with a hyphen) is one factory, with its parts in fixed places: `factory-status.json`, `inbox/` and `changes/`. Links, files and folders with other names are passed over; at most 20 factories are listed. `GET /api/factories` lists them, and every factory route takes `?factory=<name>` to speak to one of them. See [More than one factory](/build/factory-contract/#more-than-one-factory).
+`AGNTI_FACTORIES` is the absolute path of a folder on the Record machine that holds one folder for each further factory. It is optional and lives in the service's environment file; it cannot be changed in the app. Each folder inside it whose name is small letters, digits and hyphens (at most 41 characters, not starting with a hyphen) is one factory, with its parts in fixed places: `factory-status.json`, `inbox/` and `changes/`. Links, files and folders with other names are passed over; at most 20 factories are listed. `GET /api/factories` lists them, and every factory route takes `?factory=<name>` to speak to one of them. See [Connect another factory](/run/another-factory/) and [More than one factory](/build/factory-contract/#more-than-one-factory).
 
 `POST /api/factory/tasks`, behind sign-in, writes one `TA-<yyyymmdd>-<3 digits>-<slug>.md` file exclusively (never over an existing file, mode 644). `GET /api/factory/tasks` lists the `TA-` files with their name, title, when written and whether they are held. Holding renames one to `HOLD-<name>` and releasing renames it back; nothing is ever deleted. See [The factory status file](/run/factory-file/#queuing-a-task-for-the-factory) for the task file shape and what is refused.
 
@@ -195,4 +195,4 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 - Linux isolation and built-in checks: **Planned**.
 - The Guard role: **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
