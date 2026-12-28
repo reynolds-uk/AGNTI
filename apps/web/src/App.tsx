@@ -1,6 +1,6 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
-import { useEffect, useState } from "react";
-import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight } from "lucide-react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
 import { SignIn } from "./screens/SignIn.tsx";
@@ -11,11 +11,22 @@ import { Work } from "./screens/Work.tsx";
 import { SearchPanel } from "./screens/Search.tsx";
 import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
-import { Button, IconButton, ListGroup, ListRow, Segmented, SkeletonRows, ErrorState, useShowSkeleton, OfflineBanner, cx, useDesk, useOnline } from "./ui.tsx";
+import { Button, IconButton, ListGroup, ListRow, Segmented, SkeletonRows, ErrorState, useShowSkeleton, cx, useDesk } from "./ui.tsx";
 import { Sheet } from "./overlays.tsx";
 import { PasskeySetupSheet } from "./passkey-setup.tsx";
 import { addPasskey } from "./passkey-api.ts";
-import { clock } from "./dates.ts";
+import {
+  initialOnline,
+  onBrowserOffline,
+  onBrowserOnline,
+  onCallFailed,
+  onCallSucceeded,
+  onlineDeadline,
+  onlineLine,
+  onlinePhase,
+  settleOnline,
+} from "./online-model.ts";
+import type { OnlinePhase } from "./online-model.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
 import { ModelRules } from "./rules.tsx";
@@ -93,6 +104,24 @@ function useAbout(active: boolean): { reply: AboutReply | null; loading: boolean
   return { reply, loading, error };
 }
 
+/** One calm line for the whole app, in a live region that is always present. */
+function ConnectionLine({ phase }: { phase: OnlinePhase }) {
+  const words = onlineLine(phase);
+  return (
+    <div role="status" aria-live="polite" aria-atomic="true">
+      {words !== null && (
+        <p className={cx(
+          "flex items-center gap-2 border-b border-border px-gutter py-2 text-sm",
+          phase === "offline" ? "bg-surface-selected text-text-secondary" : "bg-ok-bg text-ok",
+        )}>
+          {phase === "offline" && <CloudOff aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />}
+          <span>{words}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>(tabFromPath);
@@ -103,12 +132,13 @@ export function App() {
   const [searching, setSearching] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [lastSeen, setLastSeen] = useState(() => clock(new Date()));
+  const [net, setNet] = useState(() => initialOnline(typeof navigator === "undefined" || navigator.onLine !== false));
   const desk = useDesk();
   const typing = useTyping() && !desk;
   const scrolled = useScrolled();
   const scrolledTitle = useScrolled(40);
-  const online = useOnline();
+  const phase = onlinePhase(net, Date.now());
+  const online = phase !== "offline";
   const factory = useFactory(account || beingBuilt);
   const factorySkeleton = useShowSkeleton(account && factory.loading && factory.reply === null && factory.error === null);
   const builtLine = factoryEntryLine(factory.reply);
@@ -118,7 +148,44 @@ export function App() {
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
   useEffect(() => followSystem(), []);
-  useEffect(() => { if (online) setLastSeen(clock(new Date())); }, [online, tab]);
+  useEffect(() => {
+    const up = () => setNet((s) => onBrowserOnline(s, Date.now()));
+    const down = () => setNet((s) => onBrowserOffline(s, Date.now()));
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  // Layout effect: installed before screens' own effect fetches start.
+  useLayoutEffect(() => {
+    if (typeof window === "undefined" || typeof window.fetch !== "function") return;
+    const original = window.fetch;
+    const report = (ok: boolean) => {
+      const at = Date.now();
+      setNet((s) => (ok ? onCallSucceeded(s, at) : onCallFailed(s, at)));
+    };
+    const watched: typeof fetch = async (input, init) => {
+      try {
+        const response = await original.call(window, input, init);
+        report(true);
+        return response;
+      } catch (error) {
+        report(false);
+        throw error;
+      }
+    };
+    window.fetch = watched;
+    return () => {
+      if (window.fetch === watched) window.fetch = original;
+    };
+  }, []);
+  useEffect(() => {
+    const deadline = onlineDeadline(net, Date.now());
+    if (deadline === null) return;
+    const timer = window.setTimeout(() => {
+      setNet((current) => settleOnline(current, Math.max(Date.now(), deadline)));
+    }, Math.max(0, deadline - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [net]);
   useEffect(() => {
     const back = () => setTab(tabFromPath());
     window.addEventListener("popstate", back);
@@ -230,7 +297,7 @@ export function App() {
             </>
           )}
         </header>
-        {!online && <OfflineBanner since={lastSeen} />}
+        <ConnectionLine phase={phase} />
 
         <div className="lg:flex">
           <div className="min-w-0 flex-1">

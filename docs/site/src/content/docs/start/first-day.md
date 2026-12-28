@@ -17,7 +17,7 @@ By default the server listens on the Record machine only and speaks HTTP. To ope
 
 Open the HTTPS address in your phone's browser and sign in with the code from `sign-in-code.txt`; see [Signing in](/use/sign-in/).
 
-What you should see: you land on **Today**, the first tab. On a phone the morning brief is at the top and what needs you is below it. The tabs sit in a bar at the bottom: **Today**, **Chat**, **Projects** and **Work**.
+What you should see: you land on **Today**, the first tab. On a phone the morning brief is at the top and what needs you is below it. The tabs sit in a bar at the bottom: **Today**, **Chat**, **Projects** and **Work**. If the connection drops, a line at the top of the app says "You're offline. What you see may be out of date.", and says "Back online." when the connection returns.
 
 Use your browser's menu to add AGNTI to your home screen, then open it from there like any other app. On an iPhone, open AGNTI in Safari, tap the Share button, then choose **Add to Home Screen**. On Android, open AGNTI in Chrome, tap the three-dot menu, then choose **Add to Home screen** (it may say **Install app**). Adding to the home screen is your phone browser's own feature; AGNTI cannot do it for you.
 
