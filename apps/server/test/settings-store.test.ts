@@ -1,4 +1,5 @@
 // Editable settings and why each is safe to change while the server runs:
+// - AGNTI_MODEL: only picks another model the model server already lists.
 // - AGNTI_CONTEXT_WORDS: only limits how many words of the record a chat request includes.
 // - AGNTI_MODEL_MAX_TOKENS: only caps the reply size a chat request asks the model for.
 // - AGNTI_MODEL_TIMEOUT_MS: only stops a slow model reply sooner or later.
@@ -194,19 +195,28 @@ test("effectiveSetting prefers the app value, then the environment, then the def
   }
 });
 
-test("the editable registry list is small and every entry has a range and unit", () => {
+test("the editable registry list is small: the four numbers and the model choice", () => {
   const editable = SETTINGS.filter((setting) => setting.editable);
-  assert.ok(editable.length >= 4 && editable.length <= 8, `editable count ${editable.length}`);
-  assert.deepEqual(editable.map((setting) => setting.name).sort(), EDITABLE.map((item) => item.name).sort());
+  assert.ok(editable.length >= 5 && editable.length <= 8, `editable count ${editable.length}`);
+  assert.deepEqual(
+    editable.map((setting) => setting.name).sort(),
+    [...EDITABLE.map((item) => item.name), "AGNTI_MODEL"].sort(),
+  );
   for (const setting of editable) {
     assert.equal(setting.livesIn, "app", setting.name);
     assert.equal(setting.needsRestart, false, setting.name);
     assert.equal(setting.secret, false, setting.name);
-    assert.equal(setting.type, "number", setting.name);
-    assert.equal(typeof setting.min, "number", setting.name);
-    assert.equal(typeof setting.max, "number", setting.name);
-    assert.equal(typeof setting.unit, "string", setting.name);
     assert.ok(setting.group !== "sign-in" && setting.group !== "workshop", setting.name);
+    if (setting.name === "AGNTI_MODEL") {
+      assert.equal(setting.type, "choice", setting.name);
+      assert.equal(setting.group, "chat");
+      assert.ok(Array.isArray(setting.choices), setting.name);
+    } else {
+      assert.equal(setting.type, "number", setting.name);
+      assert.equal(typeof setting.min, "number", setting.name);
+      assert.equal(typeof setting.max, "number", setting.name);
+      assert.equal(typeof setting.unit, "string", setting.name);
+    }
   }
 });
 
@@ -303,7 +313,9 @@ test("an out of range change is refused with a plain reason and changes nothing"
   try {
     server = await startServer({ dataDir: t.data, port: 0, now: () => NOW });
     const cookie = await signIn(server.url, t.data);
-    for (const definition of SETTINGS.filter((setting) => setting.editable)) {
+    for (const definition of SETTINGS.filter(
+      (setting) => setting.editable && setting.type === "number",
+    )) {
       const below = definition.min! - 1;
       const above = definition.max! + 1;
       for (const value of [String(below), String(above)]) {

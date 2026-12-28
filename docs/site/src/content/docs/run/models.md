@@ -26,13 +26,13 @@ Nothing leaves the machine on this path: the address must be local, no key is ne
 
 ### Chat settings
 
-Settings come from the service environment, except that three numbers can also be changed in the app and kept in the record. A kept app value wins over the environment, then the default. None comes from the repository. The full list of settings is on `/run/configuration/`.
+Settings come from the service environment, except that the model and three numbers can also be changed in the app and kept in the record. A kept app value wins over the environment, then the default. None comes from the repository. The full list of settings is on `/run/configuration/`.
 
 | Setting | What it is | Limit | Default |
 |---|---|---|---|
-| `AGNTI_MODEL` | The model's name, as the model server knows it. Chat is off when this is empty or unset. | Any name | None |
+| `AGNTI_MODEL` | The model's name, as the model server knows it. Chat is off when this is empty or unset. Can be changed in the app. | Any model the model server lists, plus the current value | None |
 | `AGNTI_MODEL_URL` | Where the model server listens. It must be `http` on this machine, with a port and no path, query, fragment, user or password. | `127.0.0.1`, `localhost` or `[::1]`; port 1 to 65535; a single trailing slash is allowed | `http://127.0.0.1:11434` |
-| `AGNTI_MODEL_KEY_PATH` | The absolute path of a plain file that holds the model key. Read at each server start and when an editable chat setting changes in the app; its surrounding white space is removed. | Owned by the service user, readable only by its owner (mode 600 or stricter), and not a symbolic link, missing, empty, over 16 KB or more than one line. The key is never put in the environment, a command line or a log. | None |
+| `AGNTI_MODEL_KEY_PATH` | The absolute path of a plain file that holds the model key. Read at each server start, when an editable chat setting changes in the app and when the model list is asked for; its surrounding white space is removed. | Owned by the service user, readable only by its owner (mode 600 or stricter), and not a symbolic link, missing, empty, over 16 KB or more than one line. The key is never put in the environment, a command line or a log. | None |
 | `AGNTI_MODEL_HEADERS` | Extra headers sent to the model, as `Name: value` pairs separated by semicolons. | Up to 20 headers. `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused, and names or values with line breaks are refused. | None |
 | `AGNTI_MODEL_TIMEOUT_MS` | How long a reply may take, in milliseconds. Can be changed in the app. | Whole number from 1000 to 300000 | `60000` |
 | `AGNTI_MODEL_MAX_TOKENS` | The most tokens the model may write in one answer. Can be changed in the app. | Whole number from 16 to 4000 | `800` |
@@ -40,9 +40,11 @@ Settings come from the service environment, except that three numbers can also b
 
 An empty number or address falls back to its default; an empty `AGNTI_MODEL` leaves Chat off. A value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and why it was refused. A change to an editable chat setting in the app is read at once and applies to the next chat.
 
+To switch the chat model, open System, choose **Edit** beside `AGNTI_MODEL`, and pick one of the models the model server lists at that moment, with the current model kept among the choices. If the model server does not answer, the change is refused with `The model server did not answer, so the model cannot be changed now.` and nothing changes. The chosen model is kept in the app and takes effect on the next question without a restart, while **Back to default** puts it back to the configuration file value.
+
 ### Keys and extra headers
 
-When `AGNTI_MODEL_KEY_PATH` is set, the server reads the file when it starts and when an editable chat setting changes in the app, trims space and line endings around the key, and sends `Authorization: Bearer <key>` to the model. A missing, empty, symbolic-link, non-plain, wrongly owned, group- or world-readable, oversized or multi-line file makes Chat stay off with a plain message that does not print the key. The key is not kept anywhere else and never appears in an error, a log line, `GET /api/about` or `GET /api/system`.
+When `AGNTI_MODEL_KEY_PATH` is set, the server reads the file when it starts, when an editable chat setting changes in the app and when the model list is asked for, trims space and line endings around the key, and sends `Authorization: Bearer <key>` to the model. A missing, empty, symbolic-link, non-plain, wrongly owned, group- or world-readable, oversized or multi-line file makes Chat stay off with a plain message that does not print the key. The key is not kept anywhere else and never appears in an error, a log line, `GET /api/about` or `GET /api/system`.
 
 `AGNTI_MODEL_HEADERS` adds headers some providers require. Each pair is `Name: value`, and pairs are separated by `;`. The server sets `Content-Type` itself; an extra header named `Authorization`, `Content-Type`, `Host` or `Content-Length` is refused at start, as is a name or value with a line break.
 

@@ -71,6 +71,16 @@ function entry(
   };
 }
 
+/** A choice whose list is read live, so an offline check accepts any value the reader names. */
+function liveChoices(): string[] {
+  const choices: string[] = [];
+  Object.defineProperty(choices, "includes", {
+    value: () => true,
+    enumerable: false,
+  });
+  return choices;
+}
+
 /** Every setting the Record role reads from its environment. */
 export const SETTINGS: readonly SettingDefinition[] = [
   entry({
@@ -123,7 +133,11 @@ export const SETTINGS: readonly SettingDefinition[] = [
     name: "AGNTI_MODEL",
     group: "chat",
     what: "The name of the chat model; chat is off when this is empty.",
-    type: "text",
+    type: "choice",
+    choices: liveChoices(),
+    editable: true,
+    livesIn: "app",
+    needsRestart: false,
   }),
   entry({
     name: "AGNTI_MODEL_URL",

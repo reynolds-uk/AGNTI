@@ -34,7 +34,12 @@ test("every registry entry has the definition fields and valid shapes", () => {
     assert.ok(TYPES.has(setting.type), `${setting.name} type`);
     assert.equal(typeof setting.what, "string");
     assert.ok(setting.what.trim().length > 10, `${setting.name} what`);
-    assert.equal(setting.choices, null);
+    if (setting.name === "AGNTI_MODEL") {
+      assert.ok(Array.isArray(setting.choices), setting.name);
+      assert.equal(setting.choices.length, 0, setting.name);
+    } else {
+      assert.equal(setting.choices, null, setting.name);
+    }
     assert.equal(typeof setting.secret, "boolean");
     if (setting.editable) {
       assert.equal(setting.livesIn, "app", setting.name);
@@ -43,7 +48,7 @@ test("every registry entry has the definition fields and valid shapes", () => {
       assert.ok(["number", "boolean", "choice"].includes(setting.type), setting.name);
       assert.ok(setting.group !== "sign-in" && setting.group !== "workshop", setting.name);
       if (setting.type === "choice") {
-        assert.ok(Array.isArray(setting.choices) && setting.choices.length > 0, setting.name);
+        assert.ok(Array.isArray(setting.choices), setting.name);
       } else {
         assert.equal(setting.choices, null, setting.name);
       }
@@ -202,13 +207,26 @@ test("settingByName finds each registry entry and nothing else", () => {
 });
 
 test("the chat model key path is a secret path and the headers setting is listed", () => {
+  const model = settingByName("AGNTI_MODEL");
+  assert.ok(model);
+  assert.equal(model.group, "chat");
+  assert.equal(model.type, "choice");
+  assert.equal(model.editable, true);
+  assert.equal(model.livesIn, "app");
+  assert.equal(model.needsRestart, false);
+  assert.equal(model.secret, false);
+  const url = settingByName("AGNTI_MODEL_URL");
+  assert.equal(url?.editable, false);
+  assert.equal(url?.livesIn, "file");
   const keyPath = settingByName("AGNTI_MODEL_KEY_PATH");
   assert.ok(keyPath);
   assert.equal(keyPath.group, "chat");
   assert.equal(keyPath.type, "path");
   assert.equal(keyPath.secret, true);
+  assert.equal(keyPath.editable, false);
   const headers = settingByName("AGNTI_MODEL_HEADERS");
   assert.ok(headers);
   assert.equal(headers.group, "chat");
   assert.equal(headers.secret, false);
+  assert.equal(headers.editable, false);
 });

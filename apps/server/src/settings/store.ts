@@ -195,6 +195,39 @@ export function settingsWithStore(
   });
 }
 
+/** The live choices for a choice setting: the list given, plus the current value when it is missing. */
+export function choicesWithCurrent(
+  listed: readonly string[],
+  current: string | null | undefined,
+): string[] {
+  const choices: string[] = [];
+  for (const name of listed) {
+    if (typeof name === "string" && name !== "" && !choices.includes(name)) choices.push(name);
+  }
+  if (typeof current === "string" && current !== "" && !choices.includes(current)) {
+    choices.push(current);
+  }
+  return choices;
+}
+
+/** One setting with its live choices filled in, or unchanged when it is not a live choice. */
+export function withChoices(
+  setting: Setting | null,
+  listed: readonly string[] | null | undefined,
+): Setting | null {
+  if (setting === null || listed === undefined || listed === null) return setting;
+  if (setting.type !== "choice") return setting;
+  return { ...setting, choices: choicesWithCurrent(listed, setting.value) };
+}
+
+/** Every setting, with live choices filled in for the names given. */
+export function settingsWithChoices(
+  settings: readonly Setting[],
+  listedByName: ReadonlyMap<string, readonly string[]>,
+): Setting[] {
+  return settings.map((setting) => withChoices(setting, listedByName.get(setting.name)) ?? setting);
+}
+
 /** One setting with its current value from the app, else the environment. */
 export function settingWithStore(
   name: string,

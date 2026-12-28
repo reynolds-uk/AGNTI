@@ -9,7 +9,9 @@ import { RecordStore } from "../record/record.ts";
 import type { Kind } from "../record/record.ts";
 import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState } from "../chat/route.ts";
+import { modelListSettings } from "../chat/settings.ts";
 import { chatSuggestions } from "../chat/suggestions.ts";
+import { listModels } from "../model/list.ts";
 import { JobStore } from "../jobs/jobs.ts";
 import type { JobFilter } from "../jobs/jobs.ts";
 import { ApprovalStore } from "../jobs/approvals.ts";
@@ -52,7 +54,9 @@ import {
   deactivateSettingsDb,
   effectiveSetting,
   settingWithStore,
+  settingsWithChoices,
   settingsWithStore,
+  withChoices,
 } from "../settings/store.ts";
 import { buildStatus } from "../settings/status.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
@@ -189,6 +193,15 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     const fresh = createChatState(process.env);
     chat.settings = fresh.settings;
     chat.offReason = fresh.offReason;
+  };
+  const modelChoices = async (): Promise<string[]> => {
+    const settings = modelListSettings(process.env);
+    if (settings === null) return [];
+    try {
+      return await listModels(settings);
+    } catch {
+      return [];
+    }
   };
   // Read the model rules once at start. A missing or bad file leaves rules off.
   const rulesFile = opts.rulesFile ?? null;
@@ -537,21 +550,27 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/system" && method === "GET") {
+      const effectiveModel = effectiveSetting("AGNTI_MODEL", store.db, process.env);
       const status = await buildStatus({
         release,
         startedAt,
         db: store.db,
         chat: { settings: chat.settings },
         chatModelName: chat.settings?.model
-          ?? (typeof process.env.AGNTI_MODEL === "string" && process.env.AGNTI_MODEL.trim() !== ""
-            ? process.env.AGNTI_MODEL.trim()
+          ?? (typeof effectiveModel === "string" && effectiveModel.trim() !== ""
+            ? effectiveModel.trim()
             : null),
         link: opts.link ?? null,
         jobs,
         noticesConfigured: pushSend !== null,
         factoryFile: opts.factoryFile ?? null,
       });
-      return send(res, 200, { status, settings: settingsWithStore(settingsStore, process.env) });
+      const listedModels = await modelChoices();
+      const settings = settingsWithChoices(
+        settingsWithStore(settingsStore, process.env),
+        new Map([["AGNTI_MODEL", listedModels]]),
+      );
+      return send(res, 200, { status, settings });
     }
 
     const systemSetting = path.match(/^\/api\/system\/settings\/([^/]+)$/);
@@ -572,17 +591,34 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         const keys = onlyKeys(body, ["value"]);
         if (keys) return send(res, 400, { error: keys });
         if (typeof body.value !== "string") return send(res, 400, { error: "value must be text" });
-        const checked = checkSettingValue(definition, body.value);
+        let listedModels: string[] | null = null;
+        if (name === "AGNTI_MODEL") {
+          listedModels = await modelChoices();
+          if (listedModels.length === 0) {
+            return send(res, 400, {
+              error: "The model server did not answer, so the model cannot be changed now.",
+            });
+          }
+        }
+        const checked = name === "AGNTI_MODEL"
+          ? checkSettingValue({ ...definition, choices: listedModels ?? [] }, body.value)
+          : checkSettingValue(definition, body.value);
         if (!checked.ok) return send(res, 400, { error: checked.error });
         settingsStore.set(name, checked.value);
         console.log(`setting changed: ${name}`);
         if (definition.group === "chat") refreshChat();
-        return send(res, 200, settingWithStore(name, settingsStore, process.env));
+        const changed = settingWithStore(name, settingsStore, process.env);
+        return send(res, 200, name === "AGNTI_MODEL" ? withChoices(changed, listedModels) : changed);
       }
       settingsStore.delete(name);
       console.log(`setting reset: ${name}`);
       if (definition.group === "chat") refreshChat();
-      return send(res, 200, settingWithStore(name, settingsStore, process.env));
+      const reset = settingWithStore(name, settingsStore, process.env);
+      if (name === "AGNTI_MODEL") {
+        const listedModels = await modelChoices();
+        return send(res, 200, withChoices(reset, listedModels));
+      }
+      return send(res, 200, reset);
     }
 
     if (path === "/api/packs" && method === "GET") {

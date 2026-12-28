@@ -6,6 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { appSetting, effectiveSetting } from "../settings/store.ts";
+import type { ModelSettings } from "../model/client.ts";
 
 export interface ChatSettings {
   baseUrl: string;
@@ -212,12 +213,35 @@ function editableRaw(
   return effectiveSetting(key, db, env as Record<string, string | undefined>);
 }
 
+/** The model server's connection settings even while no model is named; null when unusable. */
+export function modelListSettings(env: unknown): ModelSettings | null {
+  try {
+    const settings: ModelSettings = {
+      baseUrl: localBaseUrl(readSetting(env, "AGNTI_MODEL_URL")),
+      model: "",
+      timeoutMs: DEFAULT_TIMEOUT_MS,
+      maxTokens: DEFAULT_MAX_TOKENS,
+    };
+    const keyPath = settingText(readSetting(env, "AGNTI_MODEL_KEY_PATH"), "AGNTI_MODEL_KEY_PATH");
+    const headers = readModelHeaders(readSetting(env, "AGNTI_MODEL_HEADERS"));
+    if (keyPath) settings.apiKey = readModelKey(keyPath);
+    if (headers !== undefined) settings.headers = headers;
+    return settings;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Reads the chat settings from the environment and any value kept in the app.
  * null means chat is off (no model named). Throws Error with a plain message when a setting is wrong.
  */
 export function chatSettings(env: unknown, db?: DatabaseSync | null): ChatSettings | null {
-  const model = settingText(readSetting(env, "AGNTI_MODEL"), "AGNTI_MODEL");
+  const keptModel = appSetting("AGNTI_MODEL", db);
+  const model = settingText(
+    keptModel !== null ? keptModel : readSetting(env, "AGNTI_MODEL"),
+    "AGNTI_MODEL",
+  );
   if (!model) return null;
   const keyPath = settingText(readSetting(env, "AGNTI_MODEL_KEY_PATH"), "AGNTI_MODEL_KEY_PATH");
   const headers = readModelHeaders(readSetting(env, "AGNTI_MODEL_HEADERS"));
