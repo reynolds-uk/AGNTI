@@ -19,6 +19,7 @@ AGNTI is in development. This page says what a person can do today, one journey 
 ## Ask
 
 - **Ask your record a question.** When `AGNTI_MODEL` names a model on the same machine and the chat settings are valid, leave the kind unset and press **Ask**. The server chooses items that bear on the question within a word budget, leaves out taken-back, superseded and confidential items, and streams the answer from the local model. The question and answer are not kept in the record. See [Using Chat](/use/chat/).
+- **Ask inside a project.** On a project's page choose **Ask** to open Chat with that project chosen; the answer and its sources come from that project alone, confidential items are still never sent, and what you keep from Chat goes into that project. Choose **Ask the whole record** beside the project line to ask the whole record again. See [Using Chat](/use/chat/).
 - **See where an answer came from.** An answer cites its sources with numbered tags and lists the sources it actually used. A number outside the items offered is never used or shown, a question with no matching items sends none, and a model that is unreachable, too slow or gives nonsense shows a plain error and saves nothing. See [Using Chat](/use/chat/).
 - **Copy an answer and keep the conversation on this device.** **Copy answer** copies the answer as plain text with its sources. Chat keeps the conversation in this browser (the last 50 entries), clears it with **New conversation** or sign-out, and offers up to four questions built from the record without a model. See [Using Chat](/use/chat/).
 - **Say an answer was wrong, or keep an item.** **This was wrong** keeps a short feedback note with the start of your question for the miss list, up to 100 notes a day. Choosing a kind and pressing **Keep** keeps what you typed in the record with **Undo** for five minutes. See [The miss list](/run/miss-list/).
@@ -62,7 +63,6 @@ Delegate and Build need a Workshop that is switched on. With the helper link set
 ## Not yet
 
 - **Applying or pushing a waiting change from the app** is **Not yet**: nothing in the app or the desk tools applies or pushes a change; a person applies changes, and a mark is advice only.
-- **Choosing a project in Chat** is **Planned**: Chat does not offer a project; **Add a note** sends its chosen project.
 - **Loading a pack from a screen or over the network**, and reloading a pack folder automatically, are **Planned**. The command on the Record machine is the only loader.
 - **Paid and remote models** are **Planned**. Chat reaches only a model address on the same machine; a local bridge can forward to a hosted provider, but models on other machines, paid routing through the gateway, and subscription use shown beside the money are **Planned**. Choosing a model for each question is **Planned**.
 - **The morning brief with a model and its phone notice** are not wired into the running server: Today serves the brief built from the record, and nothing sends a brief notice.

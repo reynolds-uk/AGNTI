@@ -78,6 +78,6 @@ test("a fact from the sheet is checked and sent as kind fact the way Chat sends 
   const capture = source("capture.tsx");
   assert.match(capture, /const reply = await api\.save\(current\.body\.text, current\.body\.kind, current\.body\.confidential === true\);/);
   const chat = source("screens/Chat.tsx");
-  assert.match(chat, /const r = await api\.save\(words, k\);/);
+  assert.match(chat, /const r = await keepRecord\(words, k, project\?\.id \?\? null\);/);
   assert.match(capture, /const current = checkCapture\(draft, undefined, confidential\);/);
 });

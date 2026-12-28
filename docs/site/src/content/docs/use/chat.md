@@ -41,7 +41,7 @@ These are the chat settings:
 
 `AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS` and `AGNTI_CONTEXT_WORDS` can also be changed in the app's settings. See [Configuration](/run/configuration/) for how settings are given to the server.
 
-The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button, and when answers are off it shows the reason in a status line. When online and no chat model is set or the model cannot be reached, one calm line above the composer says **No chat model is answering. Check System.** with **System** linking to the System screen. Asking with no kind is then disabled with those same words, while keeping a note with a kind still works. The suggested questions are not shown while no model is answering. `POST` takes a question and a conversation id, and sends the reply as newline-delimited JSON: the sources it may cite, then pieces of the answer, then the numbers used, or an error.
+The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button, and when answers are off it shows the reason in a status line. When online and no chat model is set or the model cannot be reached, one calm line above the composer says **No chat model is answering. Check System.** with **System** linking to the System screen. Asking with no kind is then disabled with those same words, while keeping a note with a kind still works. The suggested questions are not shown while no model is answering. `POST` takes a question and a conversation id, and a project's number as `projectId` when one is chosen, and sends the reply as newline-delimited JSON: the sources it may cite, then pieces of the answer, then the numbers used, or an error.
 
 To ask a question:
 
@@ -64,6 +64,16 @@ What the screen shows:
 - When the device is offline, an answer that already has its words stays readable and **Copy answer** still works; its **This was wrong** button is disabled with the reason **You're offline**. An answer that is not yet finished, empty or in error says **You're offline** and its **Try again** button is disabled with that reason.
 
 An answer is not kept in your record. Only what you choose to keep with a kind is saved in your record.
+
+## Ask inside one project
+
+From a project's page, choose **Ask** (its accessible name is **Ask about this project**). Chat opens with that project chosen, and a line above the composer says **Asking in <project name>**.
+
+While a project is chosen, the answer and its sources come from that project alone. Confidential items are still never sent.
+
+To go back to the whole record, choose the clear control beside the project line, whose accessible name is **Ask the whole record**. The project line is cleared and the next question is asked across the whole record. If an answer given inside a project has no sources, a quiet **Ask the whole record** button under it clears the project and puts the same question back in the box, ready to send; it does not send by itself.
+
+When a project is chosen, what you keep from Chat is saved in that project: the confirmation line says **Kept in <project name>** and **Undo** works as before. If the project is gone when you press **Keep**, the words stay in the box, the server's words `no such project` are shown, and the project line is cleared, so nothing is lost.
 
 ## Copy an answer
 

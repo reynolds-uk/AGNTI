@@ -2,6 +2,7 @@
 // No React here, so it can be tested on its own.
 import type { Item, Kind } from "./api.ts";
 import type { AnswerSource } from "./answer.tsx";
+import { signedOut } from "./signed-out.ts";
 
 export interface Reply {
   text: string;
@@ -19,6 +20,8 @@ export interface Said {
   item?: Item;
   undoUntil?: number;
   answer?: Reply;
+  /** True when the answer was asked while a project was chosen in Chat. */
+  askedInProject?: boolean;
 }
 
 export interface ChatProject {
@@ -110,7 +113,64 @@ function isSaid(value: unknown): value is Said {
     && (value.state === "sending" || value.state === "kept" || value.state === "failed" || value.state === "undone")
     && (value.item === undefined || isItem(value.item))
     && (value.undoUntil === undefined || isNumber(value.undoUntil))
-    && (value.answer === undefined || isReply(value.answer));
+    && (value.answer === undefined || isReply(value.answer))
+    && (value.askedInProject === undefined || typeof value.askedInProject === "boolean");
+}
+
+export interface KeptReply {
+  item: Item;
+  undoUntil: string;
+}
+
+/** The body Keep sends: projectId only when a project is chosen. */
+export function keepRecordBody(text: string, kind: Kind, projectId: number | null = null): { text: string; kind: Kind; projectId?: number } {
+  return projectId === null ? { text, kind } : { text, kind, projectId };
+}
+
+function isKeptReply(value: unknown): value is KeptReply {
+  return isObject(value)
+    && isItem(value.item)
+    && typeof value.undoUntil === "string";
+}
+
+/** POST /api/records with the words and kind, and projectId when a project is chosen. */
+export async function keepRecord(
+  text: string,
+  kind: Kind,
+  projectId: number | null = null,
+  fetchFn: typeof fetch = fetch,
+): Promise<KeptReply> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new Error("You're offline. Try again when you're back online.");
+  }
+  let res: Response;
+  try {
+    res = await fetchFn("/api/records", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
+      body: JSON.stringify(keepRecordBody(text, kind, projectId)),
+    });
+  } catch {
+    throw new Error("Can't reach AGNTI. Check you're on your private network and try again.");
+  }
+  let data: unknown = null;
+  let parsed = false;
+  try {
+    data = await res.json();
+    parsed = true;
+  } catch {
+    parsed = false;
+  }
+  if (!res.ok) {
+    if (res.status === 401) signedOut();
+    const message = parsed && isObject(data) && typeof data.error === "string" && data.error.trim() !== ""
+      ? data.error
+      : `Something went wrong (${res.status}).`;
+    throw new Error(message);
+  }
+  if (!parsed || !isKeptReply(data)) throw new Error("The reply could not be read.");
+  return data;
 }
 
 function isSnapshot(value: unknown): value is { said: unknown[]; conversationId: string; offWords: string | null; project?: unknown } {

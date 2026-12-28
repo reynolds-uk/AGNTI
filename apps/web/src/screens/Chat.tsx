@@ -11,12 +11,14 @@ import type { ChatStatus } from "../chat-status.ts";
 import {
   CHAT_COMPOSER_HINT,
   CHAT_WHOLE_RECORD_LABEL,
+  chatKeptLine,
   chatProjectLine,
+  chatWholeRecordOfferShown,
   composerOpen,
   isNoSuchProject,
 } from "../chat-composer-model.ts";
 import { Answer } from "../answer.tsx";
-import { chatStore } from "../chat-store.ts";
+import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
 import { AnswerActions, answerActionsShown, SendButton, toAnswerSource } from "./chat-parts.tsx";
 import { Button, Empty, ErrorState, ListGroup, ListRow, Page, Segmented, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
@@ -290,20 +292,27 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   };
 
   const send = async (words: string, k: Kind, key: number): Promise<void> => {
+    const project = chatStore.get().project;
     try {
-      const r = await api.save(words, k);
+      const r = await keepRecord(words, k, project?.id ?? null);
       patch(key, { state: "kept", item: r.item, undoUntil: Date.parse(r.undoUntil) });
       setToast({
         id: key,
-        text: `Kept as a ${KIND_LABEL[k].toLowerCase()}`,
+        text: chatKeptLine(KIND_LABEL[k], project?.name),
         onUndo: async () => { if (!(await undo(key, r.item.id))) throw new Error("Not taken back"); },
       });
     } catch (err) {
       patch(key, { state: "failed" });
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      const message = (err as Error).message;
+      if (isNoSuchProject("refused", message)) {
+        chatStore.set((snap) => ({ ...snap, project: null }));
+        setText(words);
+        box.current?.focus();
+      }
       setToast({
         id: key,
-        text: `Not kept: ${(err as Error).message}`,
+        text: `Not kept: ${message}`,
         error: true,
         onRetry: () => { setToast(null); patch(key, { state: "sending" }); void send(words, k, key); },
       });
@@ -360,6 +369,12 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     box.current?.focus();
   };
 
+  const askWholeRecord = (question: string) => {
+    chatStore.set((snap) => ({ ...snap, project: null }));
+    setText(question);
+    box.current?.focus();
+  };
+
   const openCapture = () => {
     // Open the same Add a note sheet as the app's own control.
     const control = document.querySelector<HTMLButtonElement>(`button[aria-label="${FRAME_ADD_NOTE_LABEL}"]`);
@@ -373,7 +388,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     // Asked words stay in the conversation without being kept; the store keeps a placeholder kind.
     const next: Said & { asked?: boolean } = chosen
       ? { key, text: words, kind: chosen, state: "sending" }
-      : { key, text: words, kind: "note", state: "kept", asked: true, answer: { text: "", sources: [], used: [], writing: true, error: null } };
+      : { key, text: words, kind: "note", state: "kept", asked: true, askedInProject: chatStore.get().project !== null, answer: { text: "", sources: [], used: [], writing: true, error: null } };
     // Shown at once (rule 10); the server's answer follows.
     chatStore.set((s) => ({ ...s, said: [...s.said, next] }));
     if (chosen) void send(words, chosen, key);
@@ -472,6 +487,11 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
                       used={numbered?.used ?? s.answer.used}
                       about={s.text}
                     />
+                  )}
+                  {chatWholeRecordOfferShown({ askedInProject: s.askedInProject === true, answer: s.answer }) && (
+                    <div className="mt-1">
+                      <Button look="quiet" onClick={() => askWholeRecord(s.text)}>{CHAT_WHOLE_RECORD_LABEL}</Button>
+                    </div>
                   )}
                 </div>
               </div>

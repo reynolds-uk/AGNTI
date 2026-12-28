@@ -18,6 +18,36 @@ export function composerOpen({ focused, text, kind }: ComposerOpenInput): boolea
   return typeof text === "string" && text.trim() !== "";
 }
 
+/** The line that confirms a kept item: names the project when kept in one. */
+export function chatKeptLine(kindLabel: string, projectName?: string | null): string {
+  const clean = typeof projectName === "string" ? projectName.trim() : "";
+  return clean === "" ? `Kept as a ${kindLabel.toLowerCase()}` : `Kept in ${clean}`;
+}
+
+export interface WholeRecordOfferInput {
+  askedInProject?: boolean;
+  answer?: {
+    text: string;
+    sources: readonly { n: number }[];
+    used: readonly number[];
+    writing: boolean;
+    error: string | null;
+  } | null;
+}
+
+/** True when a finished answer given inside a project used no sources. */
+export function chatWholeRecordOfferShown(input: WholeRecordOfferInput): boolean {
+  const answer = input.answer;
+  if (input.askedInProject !== true || !answer) return false;
+  if (answer.writing || answer.error !== null || answer.text.trim() === "") return false;
+  const wanted = new Set(answer.used);
+  const seen = new Set<number>();
+  for (const source of answer.sources) {
+    if (wanted.has(source.n)) seen.add(source.n);
+  }
+  return seen.size === 0;
+}
+
 /** The quiet line above the composer while a question is asked inside one project. */
 export function chatProjectLine(name: string): string {
   const clean = typeof name === "string" ? name.trim() : "";

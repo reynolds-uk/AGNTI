@@ -25,7 +25,7 @@ A source is where an item came from: a conversation, file, web page, pack, job o
 
 ## Project
 
-A project groups items and jobs under a name and either **Work** or **Personal**; its name is 1 to 80 characters after trimming and must be unique. The Projects screen shows each project's counts, a project's page shows its due promises, recent items and jobs, search can be narrowed to one project, and **Add a note** saves under the **Project** chosen or **No project**.
+A project groups items and jobs under a name and either **Work** or **Personal**; its name is 1 to 80 characters after trimming and must be unique. The Projects screen shows each project's counts, a project's page shows its due promises, recent items and jobs, search can be narrowed to one project, and **Add a note** saves under the **Project** chosen or **No project**. A project's page has **Ask** to open Chat inside that project; the answer and its sources come from that project alone, and what you keep from Chat goes into that project.
 
 ## Pack
 
@@ -92,7 +92,6 @@ The factory is the loop described by the JSON status file named by `AGNTI_FACTOR
 - **The morning brief with a model and its phone notice.** Today serves the brief built from the record; the model-written headline and the brief notice are not wired into the running server.
 - **Loading a pack from the app or over the network.** **Planned**; reloading a pack folder automatically is **Planned**. The command on the Record machine is the only loader.
 - **Starting a job from a worker profile or sending it to a named worker.** **Planned**; a job has no worker field yet. Editing model rules or worker profiles from the app is not available; change the file or folder on the Record machine.
-- **Choosing a project in Chat.** **Planned**; Chat does not offer a project, while **Add a note** sends its chosen project.
 - **Built-in checks.** **Planned**; `packages/checks` is empty so far.
 - **The Guard role.** **Planned** and not switched on yet; it will pull backups, check the other two roles and send alerts.
 - **Backups, restore and export are commands on the Record machine only.** No screen runs them, and AGNTI does not install a service for you.
