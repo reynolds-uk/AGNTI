@@ -3,6 +3,7 @@
 // item with `--as notes`, plus record.json with every item and every field.
 // Reads the record only and never changes it. Opens no network connection.
 import {
+  linkSync,
   mkdirSync,
   readdirSync,
   rmSync,
@@ -77,7 +78,8 @@ export function safeFileStem(name: string): string {
   }
   stem = stem.replace(/^[.\s]+/, "").replace(/[.\s]+$/, "");
   if (stem === "") stem = "project";
-  if (RESERVED_STEM.test(stem)) stem = `_${stem}`;
+  const base = stem.split(".")[0].replace(/[.\s]+$/u, "");
+  if (RESERVED_STEM.test(base)) stem = `_${stem}`;
   stem = truncateUtf8(stem, MAX_STEM_BYTES).replace(/[.\s]+$/, "");
   return stem === "" ? "project" : stem;
 }
@@ -154,42 +156,89 @@ function isDatabase(value: unknown): value is DatabaseSync {
 }
 
 function recordDatabase(store: RecordStore | DatabaseSync | unknown): DatabaseSync {
-  if (isDatabase(store)) return store;
-  if (store !== null && typeof store === "object" && "db" in store) {
-    const db = (store as { db?: unknown }).db;
-    if (isDatabase(db)) return db;
+  try {
+    if (isDatabase(store)) return store;
+    if (store !== null && typeof store === "object" && "db" in store) {
+      const db = (store as { db?: unknown }).db;
+      if (isDatabase(db)) return db;
+    }
+  } catch {
+    throw new Error("The record is not open.");
   }
   throw new Error("The record is not open.");
+}
+
+type DbControl = {
+  exec: (sql: string) => void;
+  isTransaction?: boolean;
+};
+
+function dbControl(db: DatabaseSync): DbControl | null {
+  try {
+    const candidate = db as unknown as { exec?: unknown; isTransaction?: unknown };
+    return typeof candidate.exec === "function" ? candidate as unknown as DbControl : null;
+  } catch {
+    return null;
+  }
 }
 
 function nullableText(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value);
 }
 
+function safeText(value: unknown, fallback = ""): string {
+  const text = nullableText(value);
+  return text === null ? fallback : text;
+}
+
+function safeNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : fallback;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  if (typeof value === "bigint") {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
+  }
+  if (typeof value === "string" && value.trim() !== "") {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
+  }
+  return fallback;
+}
+
+function nullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const number = safeNumber(value, Number.NaN);
+  return Number.isNaN(number) ? null : number;
+}
+
 function rowToItem(r: Row): Item {
+  if (r === null || typeof r !== "object") throw new Error("The record row is not readable.");
+  const kind = (safeText(r.kind) || "note") as Item["kind"];
+  const origin = (safeText(r.origin) || "said") as Item["origin"];
+  const sourceKind = (safeText(r.source_kind) || "conversation") as Item["source"]["kind"];
   return {
-    id: Number(r.id),
-    projectId: r.project_id == null ? null : Number(r.project_id),
-    kind: r.kind as Item["kind"],
-    text: String(r.text),
-    origin: r.origin as Item["origin"],
+    id: safeNumber(r.id),
+    projectId: nullableNumber(r.project_id),
+    kind,
+    text: safeText(r.text),
+    origin,
     passage: nullableText(r.passage),
     eventDate: nullableText(r.event_date),
-    validFrom: String(r.valid_from),
+    validFrom: safeText(r.valid_from),
     validUntil: nullableText(r.valid_until),
     lastChecked: nullableText(r.last_checked),
-    importedAt: String(r.imported_at),
-    supersededBy: r.superseded_by == null ? null : Number(r.superseded_by),
-    confidential: Number(r.confidential) === 1,
+    importedAt: safeText(r.imported_at),
+    supersededBy: nullableNumber(r.superseded_by),
+    confidential: safeNumber(r.confidential) === 1,
     retractedAt: nullableText(r.retracted_at),
     source: {
-      id: Number(r.source_id),
-      kind: r.source_kind as Item["source"]["kind"],
+      id: safeNumber(r.source_id),
+      kind: sourceKind,
       title: nullableText(r.source_title) ?? "",
       locator: nullableText(r.source_locator),
       contentHash: nullableText(r.source_hash),
       sourceDate: nullableText(r.source_date),
-      importedAt: String(r.source_imported_at),
+      importedAt: safeText(r.source_imported_at),
     },
   };
 }
@@ -222,7 +271,7 @@ function clip(value: string, max: number): string {
 }
 
 function renderItem(item: Item, byId: Map<number, Item>): string {
-  const said = item.eventDate ?? item.validFrom;
+  const said = oneLine(plainDate(item.eventDate ?? item.validFrom));
   const superseded = item.supersededBy !== null;
   const undone = item.retractedAt !== null;
   const status = superseded && undone
@@ -232,29 +281,32 @@ function renderItem(item: Item, byId: Map<number, Item>): string {
       : undone
         ? "undone"
         : "current";
+  const kind = oneLine(item.kind);
+  const origin = oneLine(item.origin);
+  const sourceKind = oneLine(item.source.kind);
   const lines: string[] = [];
-  lines.push(`## ${item.kind} — said ${plainDate(said)} — ${oneLine(item.source.title)} — ${status}`);
+  lines.push(`## ${kind} — said ${said} — ${oneLine(item.source.title)} — ${status}`);
   lines.push("");
-  lines.push(`Kind: ${item.kind}`);
-  lines.push(`Said: ${plainDate(said)}`);
+  lines.push(`Kind: ${kind}`);
+  lines.push(`Said: ${said}`);
   const locator = item.source.locator ? `, ${oneLine(item.source.locator)}` : "";
-  lines.push(`Source: ${oneLine(item.source.title)} (${item.source.kind}, #${item.source.id}${locator})`);
-  lines.push(`Origin: ${item.origin}`);
+  lines.push(`Source: ${oneLine(item.source.title)} (${sourceKind}, #${item.source.id}${locator})`);
+  lines.push(`Origin: ${origin}`);
 
   if (!superseded && !undone) lines.push("Status: current");
   if (superseded) {
     lines.push("Status: superseded");
     const next = byId.get(item.supersededBy as number);
-    const what = next ? ` (${next.kind}: ${clip(oneLine(next.text), 80)})` : "";
+    const what = next ? ` (${oneLine(next.kind)}: ${clip(oneLine(next.text), 80)})` : "";
     lines.push(`Superseded by: item ${item.supersededBy}${what}`);
   }
   if (undone) {
     lines.push("Status: undone");
-    lines.push(`Undone: ${plainDate(item.retractedAt)}`);
+    lines.push(`Undone: ${oneLine(plainDate(item.retractedAt))}`);
   }
   if (item.passage !== null) lines.push(`Passage: ${oneLine(item.passage)}`);
   lines.push("");
-  const textLines = item.text.split(/\r?\n/);
+  const textLines = item.text.split(/\r\n|[\r\n\u0085\u2028\u2029]/);
   if (superseded || undone) {
     // Not current: keep the text readable but out of the pack's list items.
     for (const line of textLines) lines.push(`> ${line}`);
@@ -267,7 +319,13 @@ function renderItem(item: Item, byId: Map<number, Item>): string {
 }
 
 function renderProject(project: ProjectRow, items: Item[], byId: Map<number, Item>): string {
-  const lines = [`# ${project.name}`, "", `Life: ${project.life}`, `Items: ${items.length}`, ""];
+  const lines = [
+    `# ${oneLine(project.name)}`,
+    "",
+    `Life: ${oneLine(project.life)}`,
+    `Items: ${items.length}`,
+    "",
+  ];
   if (items.length === 0) {
     lines.push("No items in this project.");
     return lines.join("\n") + "\n";
@@ -403,6 +461,26 @@ function checkTarget(folder: string): boolean {
   return true;
 }
 
+let partNumber = 0;
+
+function writeNewOutput(folder: string, relative: string, content: string): void {
+  const part = join(folder, `.agnti-part-${++partNumber}`);
+  try {
+    writeFileSync(part, content, {
+      encoding: "utf8",
+      mode: 0o600,
+      flag: "wx",
+    });
+    linkSync(part, join(folder, relative));
+  } finally {
+    try {
+      unlinkSync(part);
+    } catch {
+      // The part was never made, or has already been linked and removed.
+    }
+  }
+}
+
 export function exportAll(
   store: RecordStore | DatabaseSync,
   dir: string,
@@ -421,17 +499,47 @@ export function exportAll(
   let items: Item[];
   let confidentialLeftOut: number;
   let schema: number;
+  const control = dbControl(db);
+  let inRead = false;
   try {
-    schema = Number((db.prepare("PRAGMA user_version").get() as Row).user_version);
+    if (control && control.isTransaction === false) {
+      control.exec("BEGIN DEFERRED");
+      inRead = true;
+    }
+    const schemaRow = db.prepare("PRAGMA user_version").get() as Row | undefined;
+    schema = safeNumber(schemaRow?.user_version);
     projects = (db.prepare("SELECT id, name, life FROM projects ORDER BY id ASC").all() as Row[])
-      .map((row) => ({ id: Number(row.id), name: String(row.name), life: String(row.life) }));
+      .map((row) => {
+        if (row === null || typeof row !== "object") {
+          throw new Error("The project row is not readable.");
+        }
+        return {
+          id: safeNumber(row.id),
+          name: safeText(row.name),
+          life: safeText(row.life) || "work",
+        };
+      });
     const where = includeConfidential ? "" : " WHERE r.confidential = 0";
     items = (db.prepare(`${SELECT_ITEMS}${where} ORDER BY r.id ASC`).all() as Row[])
       .map(rowToItem);
-    confidentialLeftOut = includeConfidential
-      ? 0
-      : Number((db.prepare("SELECT COUNT(*) AS n FROM records WHERE confidential = 1").get() as Row).n);
+    if (includeConfidential) {
+      confidentialLeftOut = 0;
+    } else {
+      const countRow = db.prepare("SELECT COUNT(*) AS n FROM records WHERE confidential = 1").get() as Row | undefined;
+      confidentialLeftOut = safeNumber(countRow?.n);
+    }
+    if (inRead) {
+      control!.exec("COMMIT");
+      inRead = false;
+    }
   } catch {
+    if (inRead) {
+      try {
+        control!.exec("ROLLBACK");
+      } catch {
+        // The read has already failed.
+      }
+    }
     throw new Error("The record could not be read.");
   }
 
@@ -467,10 +575,10 @@ export function exportAll(
     content: `${JSON.stringify({ format: EXPORT_FORMAT, schema, items }, null, 2)}\n`,
   });
 
-  const created = !existed;
-  if (created) {
+  let created = false;
+  if (!existed) {
     try {
-      mkdirSync(folder, { recursive: true, mode: 0o700 });
+      created = mkdirSync(folder, { recursive: true, mode: 0o700 }) !== undefined;
     } catch {
       throw new Error("The export folder cannot be written.");
     }
@@ -484,11 +592,7 @@ export function exportAll(
       madeFolders.push(name);
     }
     for (const output of outputs) {
-      writeFileSync(join(folder, output.path), output.content, {
-        encoding: "utf8",
-        mode: 0o600,
-        flag: "wx",
-      });
+      writeNewOutput(folder, output.path, output.content);
       written.push(output.path);
     }
   } catch (error) {
