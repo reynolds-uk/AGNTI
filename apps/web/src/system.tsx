@@ -183,7 +183,9 @@ function SetupChecklist({ items }: { items: readonly SetupItem[] }) {
                 <span className="break-words text-md text-text">{item.title}</span>
                 <span className="break-words text-sm text-text-secondary">{item.stateWords}</span>
               </span>
-              <span className="block break-words text-sm text-text-secondary">{item.nextStep}</span>
+              {!item.done && (
+                <span className="block break-words text-sm text-text-secondary">{item.nextStep}</span>
+              )}
               <a href={item.docsHref}
                 className="mt-1 inline-flex min-h-tap items-center text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
                 {item.docsLabel}

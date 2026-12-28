@@ -30,13 +30,14 @@ function setupItem(
   docsHref: string,
   docsLabel: string,
 ): SetupItem {
+  const done = state === "done";
   return {
     key,
     title,
     state,
     stateWords: setupStateWords(state),
-    nextStep,
-    done: state === "done",
+    nextStep: done ? "" : nextStep,
+    done,
     docsHref,
     docsLabel,
   };
@@ -61,7 +62,7 @@ function passkeyFact(facts: FirstDayFacts | null | undefined): boolean | null {
 export function systemChecklist(status: SystemStatus, firstDayFacts?: FirstDayFacts | null): SetupItem[] {
   const recordState: SetupState = status.record === "ok" ? "done" : "todo";
   const recordStep = recordState === "done"
-    ? "Nothing to do."
+    ? ""
     : "Open the record and fix the problem it reports.";
 
   const chatName = status.chatModel.name === null ? "" : status.chatModel.name.trim();
@@ -72,7 +73,7 @@ export function systemChecklist(status: SystemStatus, firstDayFacts?: FirstDayFa
     chatStep = "Name the chat model in the settings.";
   } else if (status.chatModel.reachable === true) {
     chatState = "done";
-    chatStep = "Nothing to do.";
+    chatStep = "";
   } else if (status.chatModel.reachable === false) {
     chatState = "todo";
     chatStep = "Start the chat model and check that it answers.";
@@ -88,7 +89,7 @@ export function systemChecklist(status: SystemStatus, firstDayFacts?: FirstDayFa
     backupStep = "Make a backup of the record.";
   } else if (readableDate(status.lastBackup)) {
     backupState = "done";
-    backupStep = "Nothing to do.";
+    backupStep = "";
   } else {
     backupState = "unknown";
     backupStep = "Make a backup of the record.";
@@ -96,12 +97,12 @@ export function systemChecklist(status: SystemStatus, firstDayFacts?: FirstDayFa
 
   const noticesState: SetupState = status.notices.configured ? "done" : "todo";
   const noticesStep = noticesState === "done"
-    ? "Nothing to do."
+    ? ""
     : "Set where phone notices are sent.";
 
   const passkeyKnown = passkeyFact(firstDayFacts);
   const passkeyState: SetupState = passkeyKnown === true ? "done" : passkeyKnown === false ? "todo" : "unknown";
-  const passkeyStep = passkeyState === "done" ? "Nothing to do." : "Add a passkey in Account.";
+  const passkeyStep = passkeyState === "done" ? "" : "Add a passkey in Account.";
 
   let workerState: SetupState;
   let workerStep: string;
@@ -110,7 +111,7 @@ export function systemChecklist(status: SystemStatus, firstDayFacts?: FirstDayFa
     workerStep = "Connect the Workshop helper.";
   } else if (status.workshop.reachable === true) {
     workerState = "done";
-    workerStep = "Nothing to do.";
+    workerStep = "";
   } else if (status.workshop.reachable === false) {
     workerState = "todo";
     workerStep = "Start the Workshop helper and check that it answers.";
@@ -119,7 +120,7 @@ export function systemChecklist(status: SystemStatus, firstDayFacts?: FirstDayFa
     workerStep = "Check that the Workshop helper is answering.";
   }
 
-  return [
+  const items = [
     setupItem("record", "The record is sound", recordState, recordStep, "/use/record/", "Read about the record"),
     setupItem("chat", "A chat model answers", chatState, chatStep, "/use/chat/", "Read about chat"),
     setupItem("backup", "A backup has been made", backupState, backupStep, "/run/backups/", "How to make a backup"),
@@ -127,4 +128,7 @@ export function systemChecklist(status: SystemStatus, firstDayFacts?: FirstDayFa
     setupItem("passkey", "A passkey is added", passkeyState, passkeyStep, "/use/sign-in/", "How Face ID and Touch ID are set up"),
     setupItem("worker", "A worker is connected", workerState, workerStep, "/run/helper-link/", "How the Workshop helper is set up"),
   ];
+  const open = items.filter((item) => !item.done);
+  const done = items.filter((item) => item.done);
+  return [...open, ...done];
 }

@@ -465,22 +465,23 @@ test("the checklist has all six set-up steps with a next step and a docs link", 
     lastBackup: new Date(2026, 11, 24, 4, 15).toISOString(),
   }));
   assert.deepEqual(items.map((item) => item.key), [
-    "record", "chat", "backup", "notices", "passkey", "worker",
+    "passkey", "record", "chat", "backup", "notices", "worker",
   ]);
   assert.deepEqual(items.map((item) => item.title), [
+    "A passkey is added",
     "The record is sound",
     "A chat model answers",
     "A backup has been made",
     "A phone can get notices",
-    "A passkey is added",
     "A worker is connected",
   ]);
   assert.deepEqual(items.map((item) => item.state), [
-    "done", "done", "done", "done", "unknown", "done",
+    "unknown", "done", "done", "done", "done", "done",
   ]);
   assert.equal(items.find((item) => item.key === "passkey")?.stateWords, "Not known");
   for (const item of items) {
-    assert.ok(item.nextStep.trim().length > 0, item.key);
+    if (item.done) assert.equal(item.nextStep, "", item.key);
+    else assert.ok(item.nextStep.trim().length > 0, item.key);
     assert.equal(item.done, item.state === "done", item.key);
     assert.match(item.docsHref, /^\/[a-z-]+\/[a-z-]+\/$/, item.key);
     assert.ok(item.docsLabel.trim().length > 0, item.key);
@@ -510,7 +511,7 @@ test("the checklist's passkey line reads the first-day reply, or stays unknown w
   const passkeyDone = done.find((item) => item.key === "passkey");
   assert.equal(passkeyDone?.state, "done");
   assert.equal(passkeyDone?.stateWords, "Done");
-  assert.equal(passkeyDone?.nextStep, "Nothing to do.");
+  assert.equal(passkeyDone?.nextStep, "");
   assert.equal(passkeyDone?.done, true);
 
   const notDone = systemChecklist(status(), { hasAddedNotes: true, hasPasskey: false });
