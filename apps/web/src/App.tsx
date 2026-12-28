@@ -170,7 +170,7 @@ export function App() {
       {/* B8: the side bar, desk only. A 64 px rail from 1024 to 1279 px. */}
       <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col border-r border-border bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
         <div className="flex h-top-bar items-center px-4">
-          <span className="text-md font-semibold tracking-[0.04em]"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
+          <span className="text-md font-semibold tracking-wider"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
         </div>
         <nav className="flex flex-col gap-1 px-2">
           {TABS.map(({ id, label, icon: Icon }) => {
@@ -255,7 +255,7 @@ export function App() {
                   className={cx("relative flex h-full w-full flex-col items-center justify-center gap-1 text-xs active:text-text-secondary",
                     on ? "text-text" : "text-text-tertiary")}>
                   {on && <span aria-hidden className="absolute top-0 h-0.5 w-4 rounded-pill bg-accent" />}
-                  <Icon aria-hidden className="size-[22px]" strokeWidth={on ? 2 : 1.75} />
+                  <Icon aria-hidden className="size-5" strokeWidth={on ? 2 : 1.75} />
                   {label}
                 </button>
               </li>
