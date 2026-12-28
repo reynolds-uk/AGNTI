@@ -205,6 +205,46 @@ test("--no-demo leaves only the sample pack's project", async () => {
     const schedulesResponse = await fetch(`${running.url}/api/schedules`, { headers: { cookie } });
     assert.equal(schedulesResponse.status, 200);
     assert.deepEqual((await schedulesResponse.json()).schedules, []);
+    const factoryResponse = await fetch(`${running.url}/api/factory`, { headers: { cookie } });
+    assert.equal(factoryResponse.status, 200);
+    assert.deepEqual(await factoryResponse.json(), { on: false });
+  } finally {
+    if (running) await running.stop();
+  }
+});
+
+test("the demo starts with a made-up factory, three changes to review and an empty inbox", async () => {
+  let running = null;
+  try {
+    running = await startTryIt();
+    const cookie = await signIn(running.url, running.code);
+    const get = async (path) => {
+      const response = await fetch(`${running.url}${path}`, { headers: { cookie } });
+      assert.equal(response.status, 200, path);
+      return response.json();
+    };
+
+    const body = await get("/api/factory");
+    assert.equal(body.on, true);
+    assert.equal(body.problem, undefined);
+    assert.equal(body.status.loop, "running");
+    assert.equal(body.status.running.length, 1);
+    assert.equal(body.status.queue.tasks.length, 4);
+    assert.equal(body.status.recent.length, 6);
+    assert.equal(body.status.recent.filter((item) => !item.passed).length, 1);
+    assert.equal(body.status.needsYou.length, 1);
+    assert.equal(body.status.waiting.total, 3);
+    assert.equal(body.status.waiting.changes.length, 3);
+
+    for (const change of body.status.waiting.changes) {
+      assert.match(change.task, /^TA-/);
+      const reviewed = await get(`/api/factory/changes/${change.task}`);
+      assert.equal(reviewed.task, change.task);
+      assert.ok(reviewed.diff.files.length > 0);
+    }
+
+    const { tasks } = await get("/api/factory/tasks");
+    assert.deepEqual(tasks, []);
   } finally {
     if (running) await running.stop();
   }

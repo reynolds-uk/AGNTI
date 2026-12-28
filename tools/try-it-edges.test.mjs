@@ -378,6 +378,7 @@ test("the printed lines hold no path of the home folder", async (t) => {
   assert.equal(lines[2], "Ctrl-C stops it and removes the folder");
   assert.equal(lines[3], "Things to try");
   assert.deepEqual(lines.slice(4), thingsToTry().map((line) => `- ${line}`));
+  assert.ok(lines.includes("- Open the account sheet, then Being built, to see a made-up factory and read a waiting change."));
   const home = homedir();
   for (const line of lines) {
     assert.equal(line.includes(home), false, `home folder path in: ${line}`);

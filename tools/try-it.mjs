@@ -11,6 +11,7 @@
 // the server and removes the folder.
 import { quietNode } from "../apps/server/src/quiet-node.ts";
 import { demoData } from "./try-it-demo.mjs";
+import { writeDemoFactory } from "./try-it-factory.mjs";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -124,11 +125,11 @@ export function thingsToTry() {
     "/today: promises due now and what changed since you last looked",
     "/projects: three projects with different amounts; open one for its items",
     "/system: the machine's state and the setting changed in the app",
-    "/gallery: every screen in every state with made-up data",
-    "/work: the one schedule and any jobs",
+    "/gallery: every screen in every state with made-up data; /work: the one schedule and any jobs",
     "Press ⌘K or Ctrl+K for the command palette; search cedar and open a result",
     "Press n on a desk or use Add a note to keep a short note",
     "Press ? on a desk for the keyboard shortcuts",
+    "Open the account sheet, then Being built, to see a made-up factory and read a waiting change.",
   ];
 }
 
@@ -277,13 +278,16 @@ export async function startTryIt(options = {}) {
   const now = () => clock ?? new Date().toISOString();
   const setClock = (value) => { clock = value; };
   let running = null;
+  let factory = null;
   try {
     // With the demo week, the sample pack reads as loaded a few days before it
     // so the changes in the last two days belong to the made-up week.
     const packAt = new Date(Date.now() - (demo ? 4 * 24 * 60 * 60 * 1000 : 0)).toISOString();
     loadSamplePack(dataDir, packDir, () => packAt);
+    if (demo) factory = writeDemoFactory(dataDir, new Date());
+    const serverEnv = factory ? { ...env, ...factory.env } : env;
     const hadCode = existsSync(codePath);
-    const pending = guardPort(withCleanEnv(env, () =>
+    const pending = guardPort(withCleanEnv(serverEnv, () =>
       startServer({
         dataDir,
         staticDir: webDist,
@@ -296,7 +300,9 @@ export async function startTryIt(options = {}) {
         push: { send: () => {} },
         rulesFile: null,
         workersDir: null,
-        factoryFile: null,
+        factoryFile: factory ? factory.file : null,
+        factoryInbox: factory ? factory.inbox : null,
+        factoryChanges: factory ? factory.changes : null,
         release: null,
         now,
       }),
@@ -313,7 +319,7 @@ export async function startTryIt(options = {}) {
         log(...args);
       };
       try {
-        await withCleanEnvAsync(env, () => seedDemo(running, code, setClock));
+        await withCleanEnvAsync(serverEnv, () => seedDemo(running, code, setClock));
       } finally {
         console.log = log;
       }
@@ -339,6 +345,9 @@ export async function startTryIt(options = {}) {
       codePath,
       code,
       madeCode,
+      factoryFile: factory ? factory.file : null,
+      factoryInbox: factory ? factory.inbox : null,
+      factoryChanges: factory ? factory.changes : null,
     };
   } catch (error) {
     if (running) {

@@ -106,6 +106,10 @@ test("thingsToTry is at most eight short lines and every address is one the app 
   const lines = thingsToTry();
   assert.ok(Array.isArray(lines));
   assert.ok(lines.length > 0 && lines.length <= 8, `${lines.length} lines`);
+  assert.ok(
+    lines.includes("Open the account sheet, then Being built, to see a made-up factory and read a waiting change."),
+    "names the made-up factory",
+  );
   for (const line of lines) {
     assert.equal(typeof line, "string");
     assert.ok(line.trim().length > 0 && line.length <= 100, `short line: ${line}`);
