@@ -68,6 +68,7 @@ export interface SearchResult {
   saidAt: string;
   dateWords: string;
   dateLine: string;
+  quietLine: string;
   label: string;
 }
 
@@ -116,6 +117,7 @@ export function resultView(hit: Hit, now: Date = new Date(), query = ""): Search
   const kindLabel = resultKindWords(item);
   const dateWords = validDate ? recentDay(at, now) : "";
   const dateLine = dateWords === "" ? "" : `Imported ${dateWords}`;
+  const quietLine = [sourceTitle, dateLine].filter((part) => part.trim() !== "").join(" · ");
   return {
     id: item.id,
     kind: item.kind,
@@ -127,6 +129,7 @@ export function resultView(hit: Hit, now: Date = new Date(), query = ""): Search
     saidAt: validDate ? when(at) : "not known",
     dateWords,
     dateLine,
+    quietLine,
     label: [kindLabel, dateLine, text, sourceTitle].filter((part) => part !== "").join(", "),
   };
 }

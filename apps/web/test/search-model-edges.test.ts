@@ -417,6 +417,7 @@ test("a result with a wrong field has no date line or marked words", () => {
     match: "exact",
   } as unknown as Hit, new Date(2026, 11, 16, 12, 0));
   assert.equal(view.dateLine, "");
+  assert.equal(view.quietLine, "");
   assert.deepEqual(view.textParts, []);
   assert.deepEqual(view.sourceParts, []);
   assert.equal(view.label, "Note");

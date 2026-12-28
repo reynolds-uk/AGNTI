@@ -61,6 +61,45 @@ test("a result shows its kind, words, source title and when it was said", () => 
   assert.equal(view.saidAt, "15th December, 14:32");
 });
 
+test("a result's quiet line joins its source and date only when both are shown", () => {
+  const now = new Date(2026, 11, 20, 12, 0);
+  const both = resultView(hit({
+    source: { title: "Kitchen refit", locator: null, kind: "conversation" },
+    importedAt: new Date(2026, 11, 20, 9, 0).toISOString(),
+  }), now);
+  assert.equal(both.quietLine, "Kitchen refit · Imported today");
+  assert.equal(
+    both.label,
+    "Note, Imported today, The roof budget is two thousand pounds., Kitchen refit",
+  );
+
+  const dateOnly = resultView(hit({
+    source: { title: "", locator: null, kind: "conversation" },
+    importedAt: new Date(2026, 11, 20, 9, 0).toISOString(),
+  }), now);
+  assert.equal(dateOnly.quietLine, "Imported today");
+  assert.equal(dateOnly.quietLine.includes("·"), false);
+
+  const blankSource = resultView(hit({
+    source: { title: "   ", locator: null, kind: "conversation" },
+    importedAt: new Date(2026, 11, 20, 9, 0).toISOString(),
+  }), now);
+  assert.equal(blankSource.quietLine, "Imported today");
+
+  const sourceOnly = resultView(hit({
+    source: { title: "Kitchen refit", locator: null, kind: "conversation" },
+    importedAt: "not a date",
+  }), now);
+  assert.equal(sourceOnly.quietLine, "Kitchen refit");
+  assert.equal(sourceOnly.quietLine.includes("·"), false);
+
+  const neither = resultView(hit({
+    source: { title: "", locator: null, kind: "conversation" },
+    importedAt: "not a date",
+  }), now);
+  assert.equal(neither.quietLine, "");
+});
+
 test("matching query words are marked in the result words and source title", () => {
   const state = searchReducer(
     searchReducer(initialSearchState(), { type: "query", value: "roof quote" }),
