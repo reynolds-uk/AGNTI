@@ -124,13 +124,13 @@ function loadSamplePack(dataDir, packDir, now = () => new Date().toISOString()) 
 // something that is missing.
 export function thingsToTry() {
   return [
+    'On a project\'s page, open an item, tap "Correct", set "Project" to Holiday plans, then "Save"',
+    'Account sheet, open "Marked wrong", then tap "Settled" on a note',
+    'Use "Add a note" or press n on a desk; pick "Note", set "Confidential" to "On", then "Save"',
+    'On a project\'s page, tap "Rename", type a new name, then "Save"',
+    'On a desk, press ⌘K or Ctrl+K for the command palette; type a project\'s name and pick "Project:"',
     "/today: promises due now and what changed since you last looked",
     "/projects: four projects with different amounts; open one for its items",
-    '/system: the machine\'s state and "Settings"; "Edit" one setting, "Save", then "Back to default"',
-    "/gallery: every screen in every state with made-up data",
-    '/work: open the schedule under "Schedules" to read "What it does", "Rule" and "Next start"',
-    'Use "Add a note" or press n on a desk; pick "Note", "Decision", "Fact" or "Promise", then "Save"',
-    'On a desk, press ⌘K or Ctrl+K for the command palette; type a note and choose "Add a note"',
     'Account sheet, "Factory", then open a change under "Waiting to be applied" for "Review a change"',
   ];
 }

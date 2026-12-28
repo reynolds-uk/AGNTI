@@ -136,7 +136,7 @@ test("thingsToTry is at most eight short lines and every address is one the app 
   const paths = addresses.map((match) => match.trim());
   assert.deepEqual(
     [...paths].sort(),
-    ["/gallery", "/projects", "/system", "/today", "/work"],
+    ["/projects", "/today"],
   );
   for (const path of paths) {
     assert.notEqual(routeFromAddress(path).kind, "not-found", path);
@@ -153,6 +153,9 @@ test("thingsToTry names keys and controls that exist in the code", () => {
   assert.ok(text.includes("command palette"));
   assert.ok(text.includes(CAPTURE_KEY) && text.includes("Add a note"));
   assert.equal(PALETTE_CAPTURE_COMMAND.label, "Add a note");
-  assert.ok(text.includes('"Settings"') && text.includes('"Schedules"'));
+  assert.ok(text.includes('"Correct"') && text.includes('"Project"'));
+  assert.ok(text.includes('"Marked wrong"') && text.includes('"Settled"'));
+  assert.ok(text.includes('"Confidential"') && text.includes('"On"'));
+  assert.ok(text.includes('"Rename"') && text.includes('"Project:"'));
   assert.ok(text.includes('"Waiting to be applied"') && text.includes('"Review a change"'));
 });
