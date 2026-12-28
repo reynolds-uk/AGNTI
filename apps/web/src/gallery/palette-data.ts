@@ -61,6 +61,28 @@ const TWO_FACTORIES: Reply = {
   },
 };
 
+const ONE_JOB_NEEDS_YOU: Reply = {
+  status: 200,
+  body: {
+    jobs: [
+      {
+        id: "job-bathroom-tiles",
+        title: "Order the bathroom tiles",
+        lane: "build",
+        status: "needs-you",
+        spentPence: 0,
+        budgetPence: 6400,
+        model: "small model",
+        lastStep: "Waiting for your yes to pay the tile shop",
+        verdict: null,
+        createdAt: "2026-12-26T07:15:00.000Z",
+        startedAt: "2026-12-26T07:20:00.000Z",
+        endedAt: null,
+      },
+    ],
+  },
+};
+
 const TWO_PROJECTS: Reply = {
   status: 200,
   body: {
@@ -117,6 +139,15 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/factory": FACTORY_SET_UP,
       "GET /api/factories": TWO_FACTORIES,
+    },
+    query: "",
+  },
+  {
+    surface: "The command palette",
+    state: "A job needs you",
+    note: "The palette opened with one job waiting for an answer, so it comes before the screens.",
+    replies: {
+      "GET /api/jobs?filter=needs-you": ONE_JOB_NEEDS_YOU,
     },
     query: "",
   },

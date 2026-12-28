@@ -26,6 +26,7 @@ const STATE_NAMES = [
   "A word that finds nothing",
   "Factory set up",
   "Two factories set up",
+  "A job needs you",
   "A project found by name",
   "A very long word",
 ];
@@ -36,7 +37,7 @@ function stateNamed(name: string): GalleryState {
   return found;
 }
 
-test("the palette gallery lists its eight named states with one lead", () => {
+test("the palette gallery lists its nine named states with one lead", () => {
   assert.equal(states.every((state) => state.surface === "The command palette"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   assert.equal(new Set(states.map((state) => state.state)).size, states.length);

@@ -150,7 +150,7 @@ test("the palette asks for its factory list once when it opens and passes it to 
   assert.match(palette, /paletteFactoriesLoader\(\)/);
   assert.match(palette, /usePaletteFactories\(open\)/);
   assert.match(palette, /paletteFactories\.load\(\)/);
-  assert.match(palette, /\(\) => \(\{ factory: factoryReady, factories, settings \}\)/);
+  assert.match(palette, /\(\) => \(\{ factory: factoryReady, factories, settings, needsYou \}\)/);
   assert.doesNotMatch(palette, /setInterval|setTimeout/);
 
   const app = source("App.tsx");

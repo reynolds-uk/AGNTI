@@ -62,7 +62,7 @@ import {
 import { FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
 import { settingHref, systemSectionHref } from "./system-hub-model.ts";
 import type { SystemDoorKey } from "./system-hub-model.ts";
-import { parseWorkFocus } from "./work-focus-model.ts";
+import { parseWorkFocus, workJobAddress } from "./work-focus-model.ts";
 import type { WorkFocus } from "./work-focus-model.ts";
 import { ScreenGuard } from "./screen-guard.tsx";
 import { AccountSheet } from "./account-sheet.tsx";
@@ -436,6 +436,11 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (row.id === "shortcuts") { setShortcuts(true); return; }
     setAccountRow(row.id);
   };
+  const openWorkJob = (id: string) => {
+    pushAddress(workJobAddress(id));
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.scrollTo(0, 0);
+  };
   const runPalette = (action: PaletteAction) => {
     setPalette(false);
     setAccount(false);
@@ -452,6 +457,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (action.type === "setting") { openSystem("settings", action.name); return; }
     if (action.type === "factory") { openFactoryFor(action.name); return; }
     if (action.type === "project") { openProject(action.id); return; }
+    if (action.type === "job") { openWorkJob(action.id); return; }
     if (action.type === "shortcuts") { setShortcuts(true); return; }
     if (action.type === "capture") { openCapture(); return; }
     if (action.type === "gallery") {

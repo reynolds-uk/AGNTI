@@ -16,15 +16,23 @@ import {
   paletteAnnouncement,
   paletteKey,
   paletteNeedsSettings,
+  paletteNeedsYouLoader,
   paletteProjectsLoader,
   paletteRows,
 } from "./palette-model.ts";
-import type { PaletteAction, PaletteProject, PaletteRow, PaletteState } from "./palette-model.ts";
+import type {
+  PaletteAction,
+  PaletteNeedsYouJob,
+  PaletteProject,
+  PaletteRow,
+  PaletteState,
+} from "./palette-model.ts";
 import { paletteFactoriesLoader } from "./palette-settings-model.ts";
 import { usePaletteSettings } from "./system-hooks.ts";
 
 const paletteFactories = paletteFactoriesLoader();
 const paletteProjects = paletteProjectsLoader();
+const paletteNeedsYou = paletteNeedsYouLoader();
 
 /** Loads the factory list once when the palette opens and keeps it while the app is open. */
 function usePaletteFactories(active: boolean): readonly FactoryChoice[] {
@@ -58,6 +66,22 @@ function usePaletteProjects(active: boolean): readonly PaletteProject[] {
   return projects;
 }
 
+/** Loads the jobs that need an answer once when the palette opens and keeps them while the app is open. */
+function usePaletteNeedsYou(active: boolean): readonly PaletteNeedsYouJob[] {
+  const [jobs, setJobs] = useState<readonly PaletteNeedsYouJob[]>([]);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    void paletteNeedsYou.load().then((next) => {
+      if (live) setJobs(next);
+    });
+    return () => {
+      live = false;
+    };
+  }, [active]);
+  return jobs;
+}
+
 function paletteStart(initialQuery?: string): PaletteState {
   if (initialQuery === undefined) return initialPaletteState();
   return changePaletteQuery(initialPaletteState(), initialQuery);
@@ -83,8 +107,12 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
   const factoryReady = factory.error === null && factoryEntryLine(factory.reply) !== null;
   const factories = usePaletteFactories(open);
   const projects = usePaletteProjects(open);
+  const needsYou = usePaletteNeedsYou(open);
   const settings = usePaletteSettings(open && paletteNeedsSettings(state.query));
-  const baseOptions = useMemo(() => ({ factory: factoryReady, factories, settings }), [factoryReady, factories, settings]);
+  const baseOptions = useMemo(
+    () => ({ factory: factoryReady, factories, settings, needsYou }),
+    [factoryReady, factories, settings, needsYou],
+  );
   const options = useMemo(() => ({ ...baseOptions, projects }), [baseOptions, projects]);
   const rows = useMemo(() => paletteRows(state.query, options), [state.query, options]);
   const active = clampPaletteActive(state.active, rows.length);

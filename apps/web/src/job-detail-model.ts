@@ -324,7 +324,7 @@ function verdictSentence(j: JobDetailInput, status: string): string {
       const amount = waitingApprovalAmount(j.approvals);
       return amount !== null
         ? `It asks for an answer to spend ${money(amount)}.`
-        : "It asks for an answer before it goes on.";
+        : JOB_NEEDS_YOU_LINE;
     }
     case "running": {
       const lastStep = cleanSentence(j.lastStep);
@@ -380,6 +380,14 @@ export function verdictCard(j: JobDetailInput, now: Date): VerdictCard {
 }
 
 export const jobVerdict = verdictCard;
+
+/** The plain line Work shows for a job that is waiting for an answer. */
+export const JOB_NEEDS_YOU_LINE = "It asks for an answer before it goes on.";
+export const JOB_NEEDS_YOU_SENTENCE = JOB_NEEDS_YOU_LINE;
+export const JOB_NEEDS_YOU_WORDS = JOB_NEEDS_YOU_LINE;
+export function jobNeedsYouLine(): string {
+  return JOB_NEEDS_YOU_LINE;
+}
 
 export const JOB_DETAIL_TITLE = "Job";
 export const JOB_DETAIL_LOADING_LABEL = "Loading steps";
