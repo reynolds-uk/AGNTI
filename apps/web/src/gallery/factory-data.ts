@@ -39,6 +39,12 @@ interface FactoryStatus {
   usage?: { week: number; month: number };
   waiting?: FactoryWaiting;
   passesAllTime?: number;
+  idleSince?: string;
+  needsYou?: {
+    task: string;
+    reason: "failed-every-try" | "refused-when-joined" | "stopped-by-the-time-limit" | "held";
+    at: string;
+  }[];
 }
 
 interface FactoryWaitingChange {
@@ -235,6 +241,29 @@ const IDLE: FactoryStatus = {
   heatStopsToday: 0,
   usage: { week: 18, month: 9 },
   passesAllTime: 4,
+};
+
+const NEEDS_YOU: FactoryStatus = {
+  updatedAt: minutesAgo(5),
+  loop: "running",
+  today: { passed: 3, failed: 4 },
+  tasks: [
+    { id: "joinery-invoice", title: "Send the deposit invoice for the joinery job", state: "failed" },
+    { id: "hall-plaster", title: "Patch the plaster in the hallway", state: "failed" },
+    { id: "roof-survey", title: "Check the roof measurements against the plan", state: "failed" },
+    { id: "family-week", title: "Lay out the family week around the school break", state: "held" },
+  ],
+  needsYou: [
+    { task: "family-week", reason: "held", at: minutesAgo(8) },
+    { task: "roof-survey", reason: "stopped-by-the-time-limit", at: minutesAgo(12) },
+    { task: "hall-plaster", reason: "refused-when-joined", at: minutesAgo(16) },
+    { task: "joinery-invoice", reason: "failed-every-try", at: minutesAgo(20) },
+  ],
+};
+
+const RUN_DRY: FactoryStatus = {
+  ...IDLE,
+  idleSince: "05:24",
 };
 
 const TWO_FAILURES: FactoryStatus = {
@@ -490,6 +519,24 @@ export const states: GalleryState[] = [
     note: "Nothing is running or waiting, so the first line says the factory is idle.",
     replies: {
       "GET /api/factory": factoryReply(IDLE),
+      "GET /api/factory/tasks": inboxReply([]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Needs you",
+    note: "Four tasks need a person and the top of the sheet says so.",
+    replies: {
+      "GET /api/factory": factoryReply(NEEDS_YOU),
+      "GET /api/factory/tasks": inboxReply([]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Run dry",
+    note: "Nothing needs a person and the factory has been idle since 05:24.",
+    replies: {
+      "GET /api/factory": factoryReply(RUN_DRY),
       "GET /api/factory/tasks": inboxReply([]),
     },
   },

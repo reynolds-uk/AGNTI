@@ -21,6 +21,7 @@ import type {
   FactoryTask,
 } from "../src/factory-model.ts";
 import { checkFactoryTask, previewTaskFile, taskErrorsFromServer } from "../src/factory-task-model.ts";
+import { idleSinceWords, needsFromReply } from "../src/factory-needs-model.ts";
 
 type GalleryState = (typeof states)[number];
 type Replies = GalleryState["replies"];
@@ -35,6 +36,8 @@ const EXPECTED: Record<string, string> = {
   Working: "many",
   "Changes waiting": "many",
   Idle: "many",
+  "Needs you": "many",
+  "Run dry": "many",
   "Two failures with reasons": "many",
   "Inbox not set up": "many",
   "New task: preview": "new-task",
@@ -54,12 +57,25 @@ const OPTIONAL_STATUS_FIELDS = [
   "usage",
   "waiting",
   "passesAllTime",
+  "idleSince",
+  "needsYou",
 ];
 const TODAY_FIELDS = ["passed", "failed"];
 const TASK_FIELDS = ["id", "title", "state"];
 const INBOX_TASK_FIELDS = ["name", "title", "writtenAt", "held"];
 const LOOPS = ["running", "paused", "stopped"];
 const TASK_STATES = ["waiting", "running", "passed", "failed", "held"];
+const NEED_REASONS = ["failed-every-try", "refused-when-joined", "stopped-by-the-time-limit", "held"];
+const CLOCK_TIME = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
+
+function isReadableTime(value: unknown): boolean {
+  if (typeof value !== "string" || value.trim() === "" || value !== value.trim()) return false;
+  const parsed = Date.parse(value);
+  if (!Number.isNaN(parsed)) return true;
+  const match = CLOCK_TIME.exec(value);
+  if (match === null) return false;
+  return Number(match[1]) <= 23 && Number(match[2]) <= 59 && Number(match[3] ?? 0) <= 59;
+}
 
 function stateNamed(name: string): GalleryState {
   const found = states.find((item) => item.state === name);
@@ -298,6 +314,39 @@ test("the Idle state says nothing is waiting", async () => {
   assert.equal(surface.view.fresh.warning, false);
 });
 
+test("the Needs you state has four tasks, one of each reason, and leads with the count", async () => {
+  const state = stateNamed("Needs you");
+  const loaded = await read(state);
+  const status = statusOf(loaded, state.state);
+  assert.equal(status.needsYou?.length, 4);
+  assert.deepEqual(
+    [...new Set(status.needsYou?.map((entry) => entry.reason))].sort(),
+    [...NEED_REASONS].sort(),
+  );
+  const view = needsFromReply(loaded.reply);
+  assert.ok(view);
+  assert.equal(view.lead, "4 tasks will not run again by themselves.");
+  assert.equal(view.rows.length, 4);
+  assert.deepEqual(
+    [...new Set(view.rows.map((row) => row.reason))].sort(),
+    ["Did not fit with the others", "Failed every try", "Held", "Ran out of time"],
+  );
+  assert.equal(view.rows.every((row) => row.task.length > 0 && row.when.length > 0), true);
+});
+
+test("the Run dry state is idle with nothing needing a person", async () => {
+  const state = stateNamed("Run dry");
+  const loaded = await read(state);
+  const status = statusOf(loaded, state.state);
+  assert.equal(status.needsYou, undefined);
+  assert.equal(status.idleSince, "05:24");
+  const view = needsFromReply(loaded.reply);
+  assert.ok(view);
+  assert.equal(view.lead, idleSinceWords("05:24"));
+  assert.equal(view.lead, "Idle since 05:24. Nothing is waiting.");
+  assert.deepEqual(view.rows, []);
+});
+
 test("two failures show their reasons newest first", async () => {
   const state = stateNamed("Two failures with reasons");
   const loaded = await read(state);
@@ -516,6 +565,19 @@ function checkStatusReply(label: string, status: unknown): void {
   }
   if (record.heatStopsToday !== undefined) assert.equal(typeof record.heatStopsToday, "number", label);
   if (record.passesAllTime !== undefined) assert.equal(typeof record.passesAllTime, "number", label);
+  if (record.idleSince !== undefined) {
+    assert.equal(isReadableTime(record.idleSince), true, `${label} idleSince`);
+  }
+  if (record.needsYou !== undefined) {
+    assert.ok(Array.isArray(record.needsYou) && (record.needsYou as unknown[]).length <= 30, label);
+    for (const item of record.needsYou as Record<string, unknown>[]) {
+      exactKeys(item, ["task", "reason", "at"], label);
+      assert.equal(typeof item.task, "string", label);
+      assert.ok(typeof item.task === "string" && /^[A-Za-z0-9._-]{1,120}$/.test(item.task), label);
+      assert.ok(NEED_REASONS.includes(item.reason as string), label);
+      assert.equal(isReadableTime(item.at), true, `${label} needsYou at`);
+    }
+  }
 }
 
 test("every reply holds only fields its reader knows and every field it needs", () => {
@@ -609,6 +671,15 @@ test("every made-up date is relative to today and the words are plain British En
       for (const task of status.tasks as FactoryTask[]) {
         assert.doesNotMatch(task.title, /!/, `${state.state}: ${task.id}`);
         assert.doesNotMatch(task.id, /!/, state.state);
+      }
+      if (status.idleSince !== undefined) {
+        assert.equal(typeof status.idleSince, "string", state.state);
+        assert.equal(isReadableTime(status.idleSince), true, `${state.state}: idleSince`);
+      }
+      for (const entry of status.needsYou ?? []) {
+        assert.equal(Number.isFinite(Date.parse(entry.at)), true, state.state);
+        const age = Date.now() - Date.parse(entry.at);
+        assert.ok(age >= 0 && age < 24 * 60 * 60_000, `${state.state}: need age ${age}`);
       }
     }
   }

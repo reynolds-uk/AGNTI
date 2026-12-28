@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { getFactory, getFactoryTasks, holdFactoryTask, releaseFactoryTask } from "./factory-api.ts";
+import { FactoryNeeds } from "./factory-needs.tsx";
 import { FactoryWaiting } from "./factory-waiting.tsx";
 import {
   FACTORY_RELOAD_LABEL,
@@ -119,6 +120,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
 
   return (
     <>
+      <FactoryNeeds reply={reply} />
       <p role="status" className="sr-only">{surfaceAnnouncement(state)}</p>
       {state.kind === "loading" && <SkeletonRows rows={3} label={state.label} />}
       {state.kind === "error" && (

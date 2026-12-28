@@ -21,6 +21,8 @@ The **Being built** sheet is opened from the account sheet: the person button on
 
 Each group is named with its true count. A group with more than eight rows shows the first eight and a **Show all** button; **Waiting to be applied** shows the first twenty instead. If an older status file does not hold one of the optional fields, or the inbox route is not there, that part says **Not available yet** and the rest of the sheet still works.
 
+At the top of the sheet, when the status carries `needsYou`, one sentence counts the tasks that will not run again by themselves, for example **3 tasks will not run again by themselves.** Below it, a **Needs you** group lists the first ten tasks with their reason in plain words (**Failed every try**, **Did not fit with the others**, **Ran out of time** or **Held**) and when, and **Show all** opens the rest. When nothing needs a person and the status carries `idleSince`, that line says **Idle since 05:24. Nothing is waiting.** instead. When neither field is present, the sheet shows neither the sentence nor the group.
+
 While the status loads the sheet shows a skeleton sized like the list that will arrive. When there are no tasks, the summary stays and the sheet says **No tasks yet** with one sentence and a **Reload** button that reads the status file again.
 
 If the status cannot load, the sheet shows an error with the plain reason and **Try again**. When the device is offline, the sheet says **You're offline** and disabled actions carry that reason. On a phone the sheet leaves room for the safe area at the bottom.
@@ -78,7 +80,7 @@ The file holds one JSON object:
 - `loop` is `running`, `paused` or `stopped`.
 - `today.passed` and `today.failed` are whole numbers of zero or more.
 - `tasks` is a list of at most 200 tasks. Each task has an `id` that is text and not empty, a `title` of at most 120 characters, and a `state` of `waiting`, `running`, `passed`, `failed` or `held`.
-- `running`, `queue`, `recent`, `held`, `heatStopsToday`, `usage`, `waiting` and `passesAllTime` are optional. Their shapes are described in [The factory status file](/run/factory-file/); a malformed optional field is dropped on its own. The `waiting` field holds `total`, `files`, `added`, `removed` and at most 400 `changes` in chain order, each with `task`, `at`, `files`, `added`, `removed`, up to eight relative `paths` and `closed`.
+- `running`, `queue`, `recent`, `held`, `heatStopsToday`, `usage`, `waiting`, `passesAllTime`, `idleSince` and `needsYou` are optional. Their shapes are described in [The factory status file](/run/factory-file/); a malformed optional field is dropped on its own. The `waiting` field holds `total`, `files`, `added`, `removed` and at most 400 `changes` in chain order, each with `task`, `at`, `files`, `added`, `removed`, up to eight relative `paths` and `closed`. The `idleSince` field is a readable time, and `needsYou` holds at most 30 entries, each with `task`, `reason` (`failed-every-try`, `refused-when-joined`, `stopped-by-the-time-limit` or `held`) and `at`.
 
 Any other fields are dropped. The server never returns the file's path or its contents on error. See [The factory status file](/run/factory-file/) for how the file is checked and copied.
 
@@ -88,6 +90,8 @@ Any other fields are dropped. The server never returns the file's path or its co
 - `apps/server/src/factory/inbox.ts` writes, lists, holds and releases task files in the factory inbox.
 - `apps/web/src/factory-api.ts` reads `GET /api/factory` and calls the task routes.
 - `apps/web/src/factory-model.ts` holds the words, the date line, the counts, the task groups and the sheet's states.
+- `apps/web/src/factory-needs-model.ts` checks the `idleSince` and `needsYou` fields and writes the lead sentence and the **Needs you** rows.
+- `apps/web/src/factory-needs.tsx` shows the lead sentence and the **Needs you** group at the top of the sheet.
 - `apps/web/src/factory-task-model.ts` holds the New task form checks, the refusal field mapping and the task file preview.
 - `apps/web/src/factory-waiting-model.ts` checks the `waiting` field and writes its sentence and newest-first rows.
 - `apps/web/src/factory-waiting.tsx` shows the **Waiting to be applied** group.
