@@ -4,6 +4,7 @@ import { quietNode } from "../quiet-node.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { ReadAs } from "./from-folder.ts";
 
 quietNode();
 
@@ -11,7 +12,7 @@ const { assertOutsideRepository } = await import("../http/server.ts");
 const { leftOutLine, packFromFolder, scanNote } = await import("./from-folder.ts");
 
 const USAGE =
-  "usage: node apps/server/src/packs/from-folder-cli.ts --folder <path> [--project <name>] [--life work|personal] [--confidential] [--write]";
+  "usage: node apps/server/src/packs/from-folder-cli.ts --folder <path> [--project <name>] [--life work|personal] [--confidential] [--paragraphs] [--write]";
 
 export const HELP = [
   USAGE,
@@ -22,6 +23,7 @@ export const HELP = [
   "  --project <name>       the project to put the imported items in",
   "  --life work|personal   the life for the project (default personal)",
   "  --confidential         mark the imported items confidential",
+  "  --paragraphs           bring in paragraphs too, not only bullet points and numbered lines",
   "  --write                write pack.json; without it, print what would be written",
   "  --help                 print this help",
 ].join("\n");
@@ -31,6 +33,7 @@ export interface Options {
   project: string | null;
   life: "work" | "personal";
   confidential: boolean;
+  paragraphs: boolean;
   write: boolean;
   help: boolean;
 }
@@ -59,6 +62,7 @@ export function parseOptions(args: string[]): Options | null {
       project: null,
       life: "personal",
       confidential: false,
+      paragraphs: false,
       write: false,
       help: true,
     };
@@ -69,6 +73,7 @@ export function parseOptions(args: string[]): Options | null {
   let life: "work" | "personal" = "personal";
   let lifeGiven = false;
   let confidential = false;
+  let paragraphs = false;
   let write = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -76,6 +81,11 @@ export function parseOptions(args: string[]): Options | null {
     if (arg === "--confidential") {
       if (confidential) return null;
       confidential = true;
+      continue;
+    }
+    if (arg === "--paragraphs") {
+      if (paragraphs) return null;
+      paragraphs = true;
       continue;
     }
     if (arg === "--write") {
@@ -118,6 +128,7 @@ export function parseOptions(args: string[]): Options | null {
     project: project === undefined ? null : project,
     life,
     confidential,
+    paragraphs,
     write,
     help: false,
   };
@@ -148,7 +159,7 @@ function requireOutsideRepository(folder: string): void {
 }
 
 /** One line for each listed file that would lose lines when the pack is loaded. */
-function leftOutLines(folder: string, paths: string[]): string[] {
+function leftOutLines(folder: string, paths: string[], readAs: ReadAs): string[] {
   const lines: string[] = [];
   for (const path of paths) {
     let text: string;
@@ -157,8 +168,8 @@ function leftOutLines(folder: string, paths: string[]): string[] {
     } catch {
       continue;
     }
-    const note = scanNote(text);
-    const line = leftOutLine(path, note.items.length, note.leftOut);
+    const note = scanNote(text, "note", { paragraphs: readAs === "paragraphs" });
+    const line = leftOutLine(path, note.items.length, note.leftOut, readAs);
     if (line !== null) lines.push(line);
   }
   return lines;
@@ -186,6 +197,7 @@ function main(args: string[]): number {
       project: opts.project,
       life: opts.life,
       confidential: opts.confidential,
+      paragraphs: opts.paragraphs,
     });
 
     for (const file of result.skipped) {
@@ -212,7 +224,7 @@ function main(args: string[]): number {
       process.stdout.write(text);
     }
 
-    for (const line of leftOutLines(folder, result.manifest.files.map((file) => file.path))) {
+    for (const line of leftOutLines(folder, result.manifest.files.map((file) => file.path), result.manifest.readAs)) {
       console.error(line);
     }
 

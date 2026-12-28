@@ -49,8 +49,10 @@ test("the summary, each row and the reason are plain whole words", () => {
   assert.equal(M.fileWords(report("a.md", 0)), "There is nothing written in it.");
   assert.equal(M.fileWords(report("a.md", 1, { leftOut: 1, tooLong: 1, already: 1 })),
     "1 line left out, 1 note too long to keep, 1 note already in your record");
-  assert.match(M.leftOutWords(files)!, /not bullet points or numbered lines, such as headings and paragraphs/);
-  assert.match(M.leftOutWords([report("a.md", 0, { leftOut: 3 })])!, /Put a dash and a space/);
+  assert.match(M.leftOutWords(files)!, /^The lines left out are headings, tables, code or pictures\. Your files stay as they are\.$/);
+  assert.match(M.leftOutWords([report("a.md", 0, { leftOut: 3 })])!, /^There are only headings, tables, code or pictures here/);
+  assert.doesNotMatch(M.leftOutWords([report("a.md", 0, { leftOut: 1, tooLong: 1 })])!, /There are only/);
+  assert.match(M.BRING_IN_LINE, /Each paragraph, bullet point or numbered line becomes a note/);
   assert.equal(M.leftOutWords([report("a.md", 1)]), null);
   assert.equal(M.bringInLabel(1), "Bring in 1 note");
   assert.equal(M.savedWords(1, "Kitchen"), "1 note is in Kitchen.");

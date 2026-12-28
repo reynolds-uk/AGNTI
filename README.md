@@ -115,7 +115,7 @@ node apps/server/src/packs/cli.ts ~/notes ~/.agnti-data
 ```
 
 The first of these writes one file, `pack.json`, into the notes folder and changes none of your notes.
-Only bullet points and numbered lines become items. Headings and ordinary paragraphs are skipped without a warning, so compare the item count the commands print with what you expected.
+With these commands only bullet points and numbered lines become items. Add `--paragraphs` to the first one to bring in paragraphs too, as **Bring in notes** in the app does. Each command says how many lines it left out of each file.
 
 ## Docs
 

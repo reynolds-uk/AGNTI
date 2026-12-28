@@ -22,7 +22,7 @@ A pack folder holds `pack.json` and the Markdown files named in it. The manifest
 | `project` | no | A project name, 1 to 80 characters. When given, loaded items join that project, which is created if it does not exist. |
 | `life` | yes | `"work"` or `"personal"`. |
 | `confidential` | yes | `true` or `false`. Loaded items take this flag. |
-| `readAs` | no | If given, must be `"notes"`. Reads the files by the notes rules; any other value is refused. |
+| `readAs` | no | If given, must be `"notes"` or `"paragraphs"`. Reads the files by the notes rules, and with `"paragraphs"` their paragraphs too; any other value is refused. |
 | `files` | yes | A list of 1 to 500 file entries. |
 
 Each file entry has a `path` and a `kind`:
@@ -56,7 +56,7 @@ Without `readAs`, a list item starts with `- ` at the left edge of a line; a lin
 To write `pack.json` for an existing folder of Markdown notes, run:
 
 ```
-node apps/server/src/packs/from-folder-cli.ts --folder <notes folder> [--project <name>] [--life work|personal] [--confidential] [--write]
+node apps/server/src/packs/from-folder-cli.ts --folder <notes folder> [--project <name>] [--life work|personal] [--confidential] [--paragraphs] [--write]
 ```
 
 It reads local files only and changes no note. See [Bringing in a folder of notes](/run/notes-folder-import/).

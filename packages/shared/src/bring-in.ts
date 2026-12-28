@@ -15,7 +15,7 @@ export type BringInWhy = "kind" | "big" | "unreadable" | "tangled" | "same";
 export interface BringInFile {
   name: string;
   notes: number;
-  /** Lines with words in them that are not a bullet point or a numbered line. */
+  /** Lines with words in them that do not become notes: headings, tables, code and pictures on their own. */
   leftOut: number;
   /** Notes over the longest an item may be. */
   tooLong: number;

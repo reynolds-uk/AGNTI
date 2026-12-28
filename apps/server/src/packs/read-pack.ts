@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { hasWords, leftOutLine, scanNote } from "./from-folder.ts";
+import type { ReadAs } from "./from-folder.ts";
 
 export interface ReadItem { file: string; line: number; kind: string; text: string }
 export interface ReadPack {
@@ -13,8 +14,8 @@ export interface ReadPack {
   project: string | null;
   life: "work" | "personal";
   confidential: boolean;
-  /** "notes" when the files were read by the notes rules, null when read as written. */
-  readAs: "notes" | null;
+  /** "notes" or "paragraphs" when the files were read by the notes rules, null when read as written. */
+  readAs: ReadAs | null;
   /** leftOut counts the lines with words in them that became no part of an item. */
   files: { path: string; fingerprint: string; items: ReadItem[]; leftOut: number }[];
 }
@@ -39,8 +40,8 @@ interface PackManifest {
   project: string | null;
   life: "work" | "personal";
   confidential: boolean;
-  /** T82-01: "notes" when pack.json asks for the notes rules; null reads the files as written. */
-  readAs: "notes" | null;
+  /** T82-01: "notes" or "paragraphs" when pack.json asks for the notes rules; null reads the files as written. */
+  readAs: ReadAs | null;
   files: PackFileEntry[];
 }
 
@@ -95,10 +96,12 @@ function readManifest(dir: string): PackManifest {
     }
     project = obj.project;
   }
-  let readAs: "notes" | null = null;
+  let readAs: ReadAs | null = null;
   if (obj.readAs !== undefined) {
-    if (obj.readAs !== "notes") throw new Error('pack.json readAs must be "notes"');
-    readAs = "notes";
+    if (obj.readAs !== "notes" && obj.readAs !== "paragraphs") {
+      throw new Error('pack.json readAs must be "notes" or "paragraphs"');
+    }
+    readAs = obj.readAs;
   }
   if (!Array.isArray(obj.files)) {
     throw new Error("pack.json is missing files");
@@ -272,8 +275,8 @@ export function readPack(dir: string): ReadPack {
     // T82-01: notes written in another tool are read by the notes rules: a task box is
     // dropped, a wikilink and an embed read as plain words, "*" and "+" start an item too.
     // A pack without the key is read exactly as before, so a pack AGNTI wrote reads back the same.
-    if (manifest.readAs === "notes") {
-      const note = scanNote(text, entry.kind);
+    if (manifest.readAs !== null) {
+      const note = scanNote(text, entry.kind, { paragraphs: manifest.readAs === "paragraphs" });
       const items = note.items.map((item) => ({
         file: entry.path, line: item.line, kind: item.kind, text: item.text,
       }));

@@ -111,9 +111,9 @@ export const states: GalleryState[] = [
   {
     surface: SURFACE,
     state: "Nothing in them",
-    note: "The file has no bullet points or numbered lines, so the sheet says how to make them.",
-    files: named("Diary.md"),
-    replies: { "GET /api/projects": PROJECTS, "POST /api/bring-in/check": checked([file("Diary.md", 0, { leftOut: 42 })]) },
+    note: "The file holds only a heading and a table, so the sheet says that those do not become notes.",
+    files: named("Budget table.md"),
+    replies: { "GET /api/projects": PROJECTS, "POST /api/bring-in/check": checked([file("Budget table.md", 0, { leftOut: 42 })]) },
   },
   {
     surface: SURFACE,

@@ -12,6 +12,9 @@ export const MAX_PROJECT_CHARS = 80;
 
 export type Life = "work" | "personal";
 
+/** How notes from another tool are read: their list items, or their paragraphs as well. */
+export type ReadAs = "notes" | "paragraphs";
+
 export interface PackFileEntry {
   path: string;
   kind: "note";
@@ -23,8 +26,8 @@ export interface PackManifest {
   project?: string;
   life: Life;
   confidential: boolean;
-  /** T82-01: tells the loader these files are notes from another tool. */
-  readAs: "notes";
+  /** T82-01: tells the loader these files are notes from another tool; "paragraphs" reads their prose too. */
+  readAs: ReadAs;
   files: PackFileEntry[];
 }
 
@@ -44,6 +47,8 @@ export interface FromFolderOptions {
   project?: string | null;
   life: Life;
   confidential: boolean;
+  /** Read paragraphs as notes too. Off unless asked for. */
+  paragraphs?: boolean;
 }
 
 export interface NoteParts {
@@ -388,6 +393,10 @@ const LEFT_OUT_WHY = {
     one: "because it is not a bullet point or a numbered line",
     many: "because they are not bullet points or numbered lines",
   },
+  paragraphs: {
+    one: "because it is a heading, or part of a table, code or a picture",
+    many: "because they are headings, tables, code or pictures",
+  },
   written: {
     one: 'because it does not start with "- "',
     many: 'because they do not start with "- "',
@@ -399,11 +408,11 @@ export function leftOutLine(
   path: string,
   items: number,
   leftOut: number,
-  readAs: "notes" | null = "notes",
+  readAs: ReadAs | null = "notes",
 ): string | null {
   if (!(leftOut > 0)) return null;
   const name = path.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim();
-  const why = LEFT_OUT_WHY[readAs === "notes" ? "notes" : "written"];
+  const why = LEFT_OUT_WHY[readAs ?? "written"];
   return `${name}: ${items} ${items === 1 ? "item" : "items"}, ${leftOut} ${
     leftOut === 1 ? `line left out ${why.one}` : `lines left out ${why.many}`
   }`;
@@ -417,11 +426,46 @@ export function findListItems(text: string, kind = "note"): FoundItem[] {
   return scanNote(text, kind).items;
 }
 
+const QUOTE = /^ {0,3}(?:>[ \t]?)+/;
+const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+const LINK_ADDRESS = /^ {0,3}\[[^\]]+\]:[ \t]*<?[a-z][a-z0-9+.-]*:\/\//i;
+/** A one-line paragraph longer than this, with a rule straight under it, is a paragraph and not a title. */
+const TITLE_CHARS = 100;
+
+/** The words of a quoted line, without its marks or a callout's name. Other lines come back as they are. */
+function unquoted(line: string): string {
+  return QUOTE.test(line) ? line.replace(QUOTE, "").replace(/^\[![^\]]*\][+-]?[ \t]*/, "") : line;
+}
+
+/** The row of dashes under a table's first row. */
+function isTableRule(line: string): boolean {
+  return line.includes("|") && line.includes("-") && /^[ \t|:-]+$/.test(line);
+}
+
+/** A line that holds pictures and nothing else, whether or not they are links. */
+function isPictures(line: string): boolean {
+  if (!line.includes("![")) return false;
+  const rest = line.replace(/!\[\[[^\]]*\]\]/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[[ \t]*\]\([^)]*\)/g, "");
+  return !hasWords(rest);
+}
+
+/** A paragraph's wrapped lines as one, read by the same rules for links and marks as a list item. */
+function paragraphText(lines: string[]): string {
+  const joined = lines.join(" ");
+  // The rules look from each "[" to the end, so a long run of them is read line by line, as a list is.
+  const brackets = joined.split("[").length - 1;
+  return (brackets * joined.length <= 100_000 ? plainInline(joined) : lines.map(plainInline).join(" ")).trim();
+}
+
 /**
  * The same items, with a count of the lines left out: headings, paragraphs, quoted blocks and
  * lines inside a code block. Lines with no words in them, code fences and front matter are not counted.
+ *
+ * With `paragraphs`, each paragraph is an item too, its wrapped lines joined, and so are the words of a
+ * quoted block. Headings, tables, code, pictures on their own and link addresses are still left out.
+ * The list items are the same either way, so a file read both ways gives the same words for them.
  */
-export function scanNote(text: string, kind = "note"): ScannedNote {
+export function scanNote(text: string, kind = "note", { paragraphs = false }: { paragraphs?: boolean } = {}): ScannedNote {
   const source = safeNoteText(text).replace(/^\uFEFF/, "");
   const itemKind = typeof kind === "string" ? kind : "note";
   const parts = parseFrontMatter(source);
@@ -430,12 +474,69 @@ export function scanNote(text: string, kind = "note"): ScannedNote {
   let leftOut = 0;
   let current: { line: number; parts: string[] } | null = null;
   let fence: { char: string; length: number } | null = null;
+  let prose: { line: number; parts: string[] } | null = null;
+  let inTable = false;
+  let inQuote = false;
 
   const flush = () => {
+    if (prose !== null) {
+      const words = paragraphText(prose.parts);
+      if (hasWords(words)) items.push({ line: prose.line, kind: itemKind, text: words });
+      else leftOut += prose.parts.length;
+      prose = null;
+    }
     if (current === null) return;
     const joined = current.parts.join(" ").trim();
     if (joined !== "") items.push({ line: current.line, kind: itemKind, text: joined });
     current = null;
+  };
+
+  /** At an underline: one short line straight above it was a title, so it is left out. True when it was. */
+  const dropTitle = (longest: number): boolean => {
+    if (prose === null || prose.parts.length !== 1 || prose.parts[0].length > longest) return false;
+    leftOut += 1;
+    prose = null;
+    return true;
+  };
+
+  const readProse = (raw: string, at: number) => {
+    const quoted = QUOTE.test(raw);
+    let line = unquoted(raw);
+    if (quoted !== inQuote) {
+      flush();
+      inTable = false;
+      inQuote = quoted;
+    }
+    if (line.trim() === "") {
+      flush();
+      inTable = false;
+      return;
+    }
+    if (!hasWords(line)) {
+      if (!/^ {0,3}=+[ \t]*$/.test(line) || !dropTitle(Infinity)) flush();
+      return;
+    }
+    if (line.includes("|") && (inTable || /^[ \t]*\|/.test(line) || isTableRule(unquoted(lines[at + 1] ?? "")))) {
+      flush();
+      inTable = true;
+      leftOut += 1;
+      return;
+    }
+    inTable = false;
+    if (HEADING.test(line) || isPictures(line) || LINK_ADDRESS.test(line)) {
+      flush();
+      leftOut += 1;
+      return;
+    }
+    // A list inside a quoted block: each of its lines starts a note of its own.
+    const quotedItem = quoted ? /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[^\]]\][ \t]+)?(.*)$/.exec(line) : null;
+    if (quotedItem) {
+      flush();
+      line = quotedItem[1];
+    }
+    const words = line.replace(/^ {0,3}\[\^[^\]]+\]:/, "").replace(/\\$/, "").trim();
+    if (prose === null) prose = { line: at + 1, parts: [words] };
+    else prose.parts.push(words);
   };
 
   for (let i = parts.bodyStartLine - 1; i < lines.length; i++) {
@@ -453,7 +554,7 @@ export function scanNote(text: string, kind = "note"): ScannedNote {
     }
 
     if (/^[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line)) {
-      flush();
+      if (!/^ {0,3}-+[ \t]*$/.test(line) || !dropTitle(TITLE_CHARS)) flush();
       continue;
     }
 
@@ -476,6 +577,11 @@ export function scanNote(text: string, kind = "note"): ScannedNote {
       continue;
     }
 
+    if (paragraphs) {
+      if (current !== null) flush();
+      readProse(line, i);
+      continue;
+    }
     flush();
     if (hasWords(line)) leftOut += 1;
   }
@@ -534,6 +640,7 @@ export function packFromFolder(folder: string, options: FromFolderOptions): Pack
   let confidentialValue: unknown;
   let projectValue: unknown;
   let nameValue: unknown;
+  let paragraphsValue: unknown;
   try {
     if (Array.isArray(options)) throw new Error("the pack options must be an object");
     const opts = options as unknown as Record<string, unknown>;
@@ -543,6 +650,7 @@ export function packFromFolder(folder: string, options: FromFolderOptions): Pack
     confidentialValue = read("confidential");
     projectValue = read("project");
     nameValue = read("name");
+    paragraphsValue = read("paragraphs");
   } catch (error) {
     if (error instanceof Error && error.message === "the pack options must be an object") {
       throw error;
@@ -554,6 +662,9 @@ export function packFromFolder(folder: string, options: FromFolderOptions): Pack
   }
   if (typeof confidentialValue !== "boolean") {
     throw new Error("confidential must be true or false");
+  }
+  if (paragraphsValue !== undefined && typeof paragraphsValue !== "boolean") {
+    throw new Error("paragraphs must be true or false");
   }
   let project: string | null = null;
   if (projectValue !== undefined && projectValue !== null) {
@@ -660,7 +771,7 @@ export function packFromFolder(folder: string, options: FromFolderOptions): Pack
     ...(project === null ? {} : { project }),
     life: lifeValue as Life,
     confidential: confidentialValue,
-    readAs: "notes",
+    readAs: paragraphsValue === true ? "paragraphs" : "notes",
     files: entries,
   };
   return { manifest, skipped, bytes };

@@ -120,7 +120,7 @@ test("without the key an item AGNTI wrote reads back the same, marks and all", (
 test("any other value for the key is refused in plain words", (t) => {
   for (const bad of ["words", "", "Notes", true, 1, null, ["notes"]]) {
     const dir = writePack(t, "- One\n", { readAs: bad });
-    assert.throws(() => readPack(dir), { message: 'pack.json readAs must be "notes"' });
+    assert.throws(() => readPack(dir), { message: 'pack.json readAs must be "notes" or "paragraphs"' });
   }
 });
 
@@ -145,7 +145,7 @@ test("the check command says how to mend a wrong value", (t) => {
   const result = runPackCheckCli(dir);
   assert.equal(result.ready, false);
   assert.deepEqual(result.lines.slice(1), [
-    'problem: readAs must be "notes"; set "readAs" to "notes" in pack.json, or remove it to read the files as written',
+    'problem: readAs must be "notes" or "paragraphs"; set "readAs" to "notes" or "paragraphs" in pack.json, or remove it to read the files as written',
   ]);
 });
 

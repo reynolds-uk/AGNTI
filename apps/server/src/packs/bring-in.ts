@@ -1,5 +1,5 @@
 // Notes brought in from the screen. The words come in the request body; no name in it is ever opened
-// as a file. The Markdown is read by the same rules as a folder of notes (from-folder.ts).
+// as a file. The Markdown is read by the same rules as a folder of notes (from-folder.ts), with its paragraphs as well as its lists.
 import type { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { BRING_IN_LIMITS, fileLabel, isNotesFile } from "../../../../packages/shared/src/bring-in.ts";
@@ -72,9 +72,17 @@ export function tangled(text: string): boolean {
   return false;
 }
 
-/** The words the record already has from files of this name, taken-back notes aside. */
-function wordsFrom(db: DatabaseSync, label: string): Set<string> {
-  const sources = db.prepare("SELECT id FROM sources WHERE kind = 'file' AND title = ?").all(label) as Row[];
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/**
+ * The notes the record already has from files of this name or with exactly these words, taken-back ones
+ * aside. A file loaded with the folder command counts too: a pack keeps the fingerprint of a fingerprint.
+ */
+function wordsFrom(db: DatabaseSync, label: string, hash: string): Set<string> {
+  const sources = db.prepare(`
+    SELECT id FROM sources
+    WHERE (kind = 'file' AND (title = ? OR content_hash = ?)) OR (kind = 'pack' AND content_hash = ?)
+  `).all(label, hash, sha(hash)) as Row[];
   if (sources.length === 0) return new Set();
   const rows = db.prepare(
     `SELECT text FROM records WHERE retracted_at IS NULL AND source_id IN (${sources.map(() => "?").join(", ")})`,
@@ -82,16 +90,9 @@ function wordsFrom(db: DatabaseSync, label: string): Set<string> {
   return new Set(rows.map((row) => String(row.text)));
 }
 
-/** Whether a file with exactly these words, under any name, already gave notes that are still here. */
-function broughtBefore(db: DatabaseSync, hash: string): boolean {
-  return (db.prepare("SELECT id FROM sources WHERE kind = 'file' AND content_hash = ?").all(hash) as Row[])
-    .some((row) => db.prepare("SELECT 1 AS found FROM records WHERE source_id = ? AND retracted_at IS NULL LIMIT 1")
-      .get(Number(row.id)) !== undefined);
-}
-
 function readFiles(db: DatabaseSync, value: unknown): ReadFile[] {
-  const known = new Map<string, Set<string>>();
-  const hashes = new Set<string>();
+  // What this request brings in already, under each file name and under each file's own words.
+  const brought = new Map<string, string[]>();
   let total = 0;
   return sentFiles(value).map(({ name, text: raw }) => {
     const label = fileLabel(name);
@@ -101,12 +102,11 @@ function readFiles(db: DatabaseSync, value: unknown): ReadFile[] {
     if (!isNotesFile(label)) return whole("kind");
     if (Buffer.byteLength(raw) > BRING_IN_LIMITS.fileBytes) return whole("big");
     if (tangled(text)) return whole("tangled");
-    const hash = createHash("sha256").update(text).digest("hex");
-    if (text.trim() !== "" && (hashes.has(hash) || broughtBefore(db, hash))) return whole("same");
-    hashes.add(hash);
-    let before = known.get(label);
-    if (before === undefined) known.set(label, before = wordsFrom(db, label));
-    const note = scanNote(text);
+    const hash = sha(text);
+    const keys = [`name:${label}`, `words:${hash}`];
+    const before = wordsFrom(db, label, hash);
+    for (const key of keys) for (const words of brought.get(key) ?? []) before.add(words);
+    const note = scanNote(text, "note", { paragraphs: true });
     report.leftOut = note.leftOut;
     const notes: ReadFile["notes"] = [];
     for (const item of note.items) {
@@ -117,7 +117,8 @@ function readFiles(db: DatabaseSync, value: unknown): ReadFile[] {
       else notes.push({ line: item.line, text: words });
     }
     // Added after the file is read: the same words twice in one file are two notes, as they were written.
-    for (const item of notes) before.add(item.text);
+    for (const key of keys) brought.set(key, [...(brought.get(key) ?? []), ...notes.map((item) => item.text)]);
+    if (notes.length === 0 && report.already > 0 && report.tooLong === 0) return whole("same");
     report.notes = notes.length;
     total += notes.length;
     if (total > BRING_IN_LIMITS.notes) {

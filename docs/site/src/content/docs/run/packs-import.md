@@ -44,9 +44,9 @@ After it comes one line for each file that had lines left out, as `check` prints
 <path>: <items> items, <lines> lines left out because they do not start with "- "
 ```
 
-A heading, an ordinary paragraph and a line inside a code block are counted. Blank lines, lines with no words in them and front matter are not. With `readAs` set to `"notes"`, the reason is `because they are not bullet points or numbered lines`. When every file is unchanged, only the summary line is printed.
+A heading, an ordinary paragraph and a line inside a code block are counted. Blank lines, lines with no words in them and front matter are not. With `readAs` set to `"notes"`, the reason is `because they are not bullet points or numbered lines`; with `"paragraphs"`, it is `because they are headings, tables, code or pictures`. When every file is unchanged, only the summary line is printed.
 
-Unless `readAs` is set to `"notes"`, a list item starts with `- ` at the left edge of a line; a line indented by two or more spaces continues the item above, joined with a space. A front matter block at the top of a file, between `---` on the first line and `---` or `...` on a later line, is skipped, and so is a fenced code block opened by three backticks or three tildes at the left edge.
+Unless `readAs` is set, a list item starts with `- ` at the left edge of a line; a line indented by two or more spaces continues the item above, joined with a space. A front matter block at the top of a file, between `---` on the first line and `---` or `...` on a later line, is skipped, and so is a fenced code block opened by three backticks or three tildes at the left edge.
 
 On a load, the command never prints a note's text. Only the pack name, file names, counts and plain refusal messages appear.
 
@@ -99,9 +99,9 @@ If the command's arguments are wrong, it prints a usage line on standard error a
 | A file entry is not an object | Each file entry must be an object | Write each entry as `{"path": "notes.md", "kind": "note"}` |
 | A file entry has no path or a bad path | The path must be text that is not empty, ending in `.md`, at most 200 characters, with no leading `/`, no backslash, no `..`, no drive letter and no null character, and each file listed only once, even under another spelling | Fix the path in `pack.json`: keep it inside the pack folder and end it with `.md` |
 | A file entry has no kind or a bad kind | The kind must be `note`, `decision`, `fact` or `commitment` | Set the kind in `pack.json` to `note`, `decision`, `fact` or `commitment` |
-| `readAs` is wrong | `readAs must be "notes"` | Set `"readAs"` to `"notes"` in `pack.json`, or remove it to read the files as written |
+| `readAs` is wrong | `readAs must be "notes" or "paragraphs"` | Set `"readAs"` to `"notes"` or `"paragraphs"` in `pack.json`, or remove it to read the files as written |
 
-`readAs` is optional. With `"readAs": "notes"`, a list item starts with `- `, `* `, `+ ` or a number followed by `.` or `)` and a space or tab (up to nine digits), with any spaces or tabs before it; a line indented by two or more spaces or a tab that is not a new item continues the item above. A task box is dropped, an item left with no words is not kept, inline code is left as written, a wikilink reads as its page or its shown words and an embed reads as its file's name. Without it, only `- ` starts an item and task boxes, wikilinks and embeds are left in the words. Front matter and fenced code blocks are skipped either way.
+`readAs` is optional. `"paragraphs"` reads what `"notes"` reads and each paragraph as well; see [Bringing in a folder of notes](/run/notes-folder-import/). With `"readAs": "notes"`, a list item starts with `- `, `* `, `+ ` or a number followed by `.` or `)` and a space or tab (up to nine digits), with any spaces or tabs before it; a line indented by two or more spaces or a tab that is not a new item continues the item above. A task box is dropped, an item left with no words is not kept, inline code is left as written, a wikilink reads as its page or its shown words and an embed reads as its file's name. Without it, only `- ` starts an item and task boxes, wikilinks and embeds are left in the words. Front matter and fenced code blocks are skipped either way.
 
 ## Exporting a project as a pack
 

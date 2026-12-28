@@ -3,13 +3,15 @@ import { test } from "node:test";
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../src/index.ts";
 import { BRING_IN_LIMITS, fileLabel, isNotesFile } from "../../../packages/shared/src/bring-in.ts";
 import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
-import { scanNote } from "../src/packs/from-folder.ts";
+import { packFromFolder, scanNote } from "../src/packs/from-folder.ts";
+import { importPack } from "../src/packs/import.ts";
+import { readPack } from "../src/packs/read-pack.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const KITCHEN = "# Kitchen\n\nWe looked at three layouts.\n\n- Oak worktop, oiled twice a year\n- [ ] Ask [[Sam]] about the **sink**\n1. Measure the alcove\n";
@@ -47,16 +49,16 @@ test("the check says what would come in and saves nothing", async (t) => {
   const reply = await post("/api/bring-in/check", { files: [
     { name: "kitchen.md", text: KITCHEN },
     { name: "photo.jpg", text: "x" },
-    { name: "diary.txt", text: "Only sentences here." },
+    { name: "diary.txt", text: "Only sentences here,\r\non two lines.\r\n\r\nAnd another thought." },
   ] });
   assert.equal(reply.status, 200);
   assert.deepEqual(reply.body, {
     files: [
-      { name: "kitchen.md", notes: 3, leftOut: 2, tooLong: 0, already: 0, why: null },
+      { name: "kitchen.md", notes: 4, leftOut: 1, tooLong: 0, already: 0, why: null },
       { name: "photo.jpg", notes: 0, leftOut: 0, tooLong: 0, already: 0, why: "kind" },
-      { name: "diary.txt", notes: 0, leftOut: 1, tooLong: 0, already: 0, why: null },
+      { name: "diary.txt", notes: 2, leftOut: 0, tooLong: 0, already: 0, why: null },
     ],
-    notes: 3,
+    notes: 6,
   });
   assert.deepEqual([rows("records"), rows("sources"), rows("projects")], [0, 0, 0]);
 });
@@ -66,8 +68,9 @@ test("each note keeps its words by the folder's own rules, its file's name and i
   const reply = await post("/api/bring-in", into([{ name: "kitchen.md", text: KITCHEN }]));
   assert.equal(reply.status, 201);
   const items = server.store.listProjectItems(reply.body.projectId!).reverse();
-  assert.deepEqual(items.map((item) => item.text), scanNote(KITCHEN).items.map((item) => item.text));
+  assert.deepEqual(items.map((item) => item.text), scanNote(KITCHEN, "note", { paragraphs: true }).items.map((item) => item.text));
   assert.deepEqual(items.map((item) => [item.kind, item.source.kind, item.source.title, item.passage]), [
+    ["note", "file", "kitchen.md", "kitchen.md:3"],
     ["note", "file", "kitchen.md", "kitchen.md:5"],
     ["note", "file", "kitchen.md", "kitchen.md:6"],
     ["note", "file", "kitchen.md", "kitchen.md:7"],
@@ -87,7 +90,7 @@ test("the same request twice adds nothing twice, whatever the file is called the
   assert.equal((await post("/api/bring-in", into([{ name: "kitchen (1).md", text: KITCHEN }]))).body.files[0].why, "same");
   const twice = await post("/api/bring-in/check", { files: [{ name: "a.md", text: "- One" }, { name: "b.md", text: "- One" }] });
   assert.deepEqual(twice.body.files.map((file) => file.why), [null, "same"]);
-  assert.deepEqual([rows("records"), rows("sources"), rows("projects")], [3, 1, 1]);
+  assert.deepEqual([rows("records"), rows("sources"), rows("projects")], [4, 1, 1]);
 });
 
 test("a file with a line added brings in only the new note", async (t) => {
@@ -95,9 +98,51 @@ test("a file with a line added brings in only the new note", async (t) => {
   await post("/api/bring-in", into([{ name: "kitchen.md", text: KITCHEN }]));
   const more = await post("/api/bring-in", into([{ name: "kitchen.md", text: `${KITCHEN}2. Order the tap\n` }]));
   assert.equal(more.status, 201);
-  assert.deepEqual([more.body.notes, more.body.files[0].already], [1, 3]);
-  assert.equal(rows("records"), 4);
+  assert.deepEqual([more.body.notes, more.body.files[0].already], [1, 4]);
+  assert.equal(rows("records"), 5);
   assert.equal(server.store.search("tap").length, 1);
+});
+
+// A file brought in when only lists were read: its bullets are here, under this name or another.
+test("a file first brought in for its lists alone now brings in only its paragraphs, once", async (t) => {
+  for (const name of ["kitchen.md", "kitchen (1).md"]) {
+    const { server, post } = await start(t);
+    const { store } = server;
+    const project = store.addProject("House", "personal");
+    const sourceId = store.addSource({ kind: "file", title: "kitchen.md", content: KITCHEN });
+    for (const item of scanNote(KITCHEN).items) {
+      store.save({ kind: "note", text: item.text, origin: "said", sourceId, passage: `kitchen.md:${item.line}`, projectId: project });
+    }
+    const files = [{ name, text: KITCHEN }];
+    const check = await post("/api/bring-in/check", { files });
+    assert.deepEqual([check.body.notes, check.body.files[0].already, check.body.files[0].why], [1, 3, null], name);
+    const saved = await post("/api/bring-in", into(files));
+    assert.deepEqual(saved.body.files, check.body.files, "what was shown is what was kept");
+    assert.equal(store.get(saved.body.firstId!)?.text, "We looked at three layouts.");
+    assert.equal(store.getProject(project)?.total, 4);
+    assert.equal((await post("/api/bring-in", into(files))).body.files[0].why, "same");
+    assert.equal(store.getProject(project)?.total, 4);
+  }
+});
+
+test("a file loaded with the folder command is known too, whatever it was called", async (t) => {
+  const { root, server, post } = await start(t);
+  const folder = join(root, "notes");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "k.md"), KITCHEN);
+  const { manifest } = packFromFolder(folder, { life: "personal", confidential: false });
+  writeFileSync(join(folder, "pack.json"), JSON.stringify(manifest));
+  importPack(server.store, readPack(folder));
+  const reply = await post("/api/bring-in", into([{ name: "kitchen.md", text: KITCHEN }]));
+  assert.deepEqual([reply.body.notes, reply.body.files[0].already], [1, 3]);
+});
+
+test("the check and the save agree on a whole page of prose, and a paragraph too long is left out like any note", async (t) => {
+  const { post } = await start(t);
+  const files = [{ name: "page.md", text: `# House\n\nOne\nthought.\n\n${"long ".repeat(4_001)}\n\n| a | b |\n|---|---|\n| c | d |\n\n- A bullet\n` }];
+  const check = await post("/api/bring-in/check", { files });
+  assert.deepEqual(check.body.files, [{ name: "page.md", notes: 2, leftOut: 3, tooLong: 1, already: 0, why: null }]);
+  assert.deepEqual((await post("/api/bring-in", into(files))).body.files, check.body.files);
 });
 
 test("the same words twice in one file are two notes", async (t) => {
@@ -193,6 +238,9 @@ test("a line made to be slow to read is left out in no time", async (t) => {
   const began = performance.now();
   const reply = await post("/api/bring-in/check", { files: [{ name: "a.md", text: `- ${"[".repeat(1_000_000)}` }] });
   assert.equal(reply.body.files[0].why, "tangled");
+  // The same marks spread over the lines of one long paragraph, each line too short to be left out.
+  const spread = await post("/api/bring-in/check", { files: [{ name: "b.md", text: `${"[".repeat(140)}\n`.repeat(7_000) }] });
+  assert.equal(spread.status, 200);
   assert.ok(performance.now() - began < 5_000);
   const links = "- See [one](https://example.com/one) and [two](https://example.com/two)\n".repeat(12_000);
   assert.equal((await post("/api/bring-in/check", { files: [{ name: "links.md", text: links.slice(0, 300_000) }] })).body.files[0].why, null);

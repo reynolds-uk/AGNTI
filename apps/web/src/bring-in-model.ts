@@ -7,7 +7,7 @@ import { countWords } from "./count-words.ts";
 
 export { BRING_IN_TITLE } from "./start-words.ts";
 export const BRING_IN_LINE =
-  "Choose text or Markdown files. Each bullet point or numbered line becomes a note that names the file it came from.";
+  "Choose text or Markdown files. Each paragraph, bullet point or numbered line becomes a note that names the file it came from.";
 export const BRING_IN_NEXT_LINE = "You will see what comes in before anything is kept.";
 export const BRING_IN_DROP_LINE = "You can also drop files here.";
 export const BRING_IN_CHOOSE_LABEL = "Choose files";
@@ -145,11 +145,10 @@ export function fileWords(file: BringInFile): string | null {
 export function leftOutWords(reports: readonly BringInFile[]): string | null {
   const lines = reports.reduce((sum, file) => sum + file.leftOut, 0);
   if (lines === 0) return null;
-  const they = lines === 1 ? "The line left out is not a bullet point or a numbered line"
-    : "The lines left out are not bullet points or numbered lines";
-  return notesIn(reports) === 0
-    ? "AGNTI reads bullet points and numbered lines, and there are none here. Put a dash and a space before each line you want to keep, then choose the file again."
-    : `${they}, such as headings and paragraphs. Your files stay as they are.`;
+  return notesIn(reports) === 0 && reports.every((file) => file.tooLong === 0 && file.already === 0 && file.why !== "same")
+    ? "There are only headings, tables, code or pictures here, and those do not become notes."
+    : `${lines === 1 ? "The line left out is a heading, or part of a table, code or a picture"
+      : "The lines left out are headings, tables, code or pictures"}. Your files stay as they are.`;
 }
 
 export function bringInLabel(notes: number): string {

@@ -30,6 +30,6 @@ test("any other value is refused, once, in plain words", () => {
   for (const bad of ["words", "", "Notes", true, 1, null, ["notes"], {}]) {
     const result = checkPack(pack({ readAs: bad }));
     assert.equal(result.ok, false);
-    if (!result.ok) assert.deepEqual(result.errors, ['readAs must be "notes"']);
+    if (!result.ok) assert.deepEqual(result.errors, ['readAs must be "notes" or "paragraphs"']);
   }
 });
