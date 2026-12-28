@@ -456,7 +456,7 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
   );
 
   return (
-    <Sheet open={open} title="Being built" onClose={onClose} footer={footer}>
+    <Sheet open={open} title="Factory" onClose={onClose} footer={footer}>
       {open && (
         <BeingBuiltBody reply={reply} loading={loading} error={error} online={online}
           now={new Date()} onRetry={onRetry} inboxTasks={inboxTasks}

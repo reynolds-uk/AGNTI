@@ -104,7 +104,7 @@ For each task file that is not held and not already passed, it makes a temporary
 3. Set `AGNTI_FACTORY_INBOX` in the same file to the absolute path of the folder the new factory collects tasks from: an existing real folder (not a link) owned by the server's user.
 4. If the new factory writes different files or lines, change the desk tool or the reader code first; the code understands only Contract 1.
 5. Stop the old factory's loop so it stops updating the status file and writing changes. Leave its task files in place, since nothing is deleted.
-6. Restart the Record service, open `GET /api/factory` or the [Being built](/use/factory/) screen and check it answers with a status rather than a problem, then queue one task and check that a `TA-...md` file appears in the inbox.
+6. Restart the Record service, open `GET /api/factory` or the [Factory](/use/factory/) screen and check it answers with a status rather than a problem, then queue one task and check that a `TA-...md` file appears in the inbox.
 
 ## Not yet
 

@@ -1,4 +1,4 @@
-// The Factory has its own address: /factory opens the Being built sheet over Today.
+// The Factory has its own address: /factory opens the Factory sheet over Today.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

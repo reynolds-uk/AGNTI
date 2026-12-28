@@ -57,7 +57,7 @@ A model is the program Chat sends a question and items from the record to; it mu
 
 ## The factory
 
-The factory is the loop described by the JSON status file named by `AGNTI_FACTORY_FILE` on the Record machine; the account sheet shows it under **Being built**. The sheet shows what is **Running**, what is **Waiting to be applied** and what **Needs you**, and when `AGNTI_FACTORY_INBOX` is set you can add a task with **New task**.
+The factory is the loop described by the JSON status file named by `AGNTI_FACTORY_FILE` on the Record machine; the account sheet shows it under **Factory**. The **Factory** sheet shows what is **Running**, what is **Waiting to be applied** and what **Needs you**, and when `AGNTI_FACTORY_INBOX` is set you can add a task with **New task**.
 
 ## Where this is in the code
 

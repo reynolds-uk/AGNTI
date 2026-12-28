@@ -205,6 +205,6 @@ A request writes nothing and answers 400 with a plain reason when:
 
 When 20 `TA-` files are already waiting in the inbox (held files do not count), a new task is refused with 409 and nothing is written. The inbox keeps at most 999 task numbers per day; when they are used up a new task is refused with 409.
 
-The app screen that shows this status is [Being built](/use/factory/).
+The app screen that shows this status is [Factory](/use/factory/).
 
 *Checked against the code on the 26th of December 2026.*

@@ -95,8 +95,8 @@ export function AccountSheet({
             <ErrorState title="Couldn't load what's being built" reason={factory.error}
               onRetry={factory.onRetry} />
           ) : factory !== undefined && factory.line !== null ? (
-            <ListGroup label="Being built">
-              <ListRow title={wrapTitle("Being built")} line={wrapLine(factory.line)}
+            <ListGroup label="Factory">
+              <ListRow title={wrapTitle("Factory")} line={wrapLine(factory.line)}
                 onClick={openFactory}
                 trailing={<Trailing />} />
             </ListGroup>
