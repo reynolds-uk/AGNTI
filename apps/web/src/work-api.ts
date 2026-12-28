@@ -10,7 +10,25 @@ export type StartJobBody = {
 };
 
 export type ApprovalAnswer = 'approve' | 'decline';
+export type ApprovalState = 'waiting' | 'approved' | 'declined' | 'expired';
+export type ApprovalHow = 'session' | 'passkey';
 
+// One approval row as the server sends it on a job's detail.
+export type JobApproval = {
+  id: string;
+  jobId: string;
+  kind: 'spend';
+  amountPence: number;
+  reason: string;
+  state: ApprovalState;
+  createdAt: string;
+  expiresAt: string;
+  answeredAt: string | null;
+  answeredHow: ApprovalHow | null;
+};
+
+// GET /api/approvals adds the job's title. It lists waiting approvals only; the
+// screen ignores the kind, state, answeredAt and answeredHow the server also sends.
 export type Approval = {
   id: string;
   jobId: string;
@@ -23,10 +41,11 @@ export type Approval = {
 
 export type StartedJob = {
   job: Record<string, unknown>;
-  approvalId: string;
+  approvalId: string | null;
 };
 
 export type JobDetail = {
+  // The server also sends projectId and ask; the screen does not read them.
   job: {
     id: string;
     title: string;
@@ -41,7 +60,7 @@ export type JobDetail = {
     startedAt: string | null;
     endedAt: string | null;
   };
-  approvals: Approval[];
+  approvals: JobApproval[];
   steps?: { at: string; line: string }[];
 };
 
@@ -115,7 +134,11 @@ export async function startJob(
 ): Promise<StartedJob> {
   const res = await send(fetchFn, '/api/jobs', 'POST', body);
   const data = await readReply(res);
-  if (!isRecord(data) || !isRecord(data.job) || typeof data.approvalId !== 'string') {
+  if (
+    !isRecord(data) ||
+    !isRecord(data.job) ||
+    (data.approvalId !== null && typeof data.approvalId !== 'string')
+  ) {
     throw new Error(UNREADABLE);
   }
   return { job: data.job, approvalId: data.approvalId };

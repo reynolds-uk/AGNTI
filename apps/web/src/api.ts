@@ -9,6 +9,9 @@ onSignedOut(() => { chatStore.clear(); });
 
 export type Kind = "fact" | "decision" | "commitment" | "note";
 
+// The server also sends projectId, eventDate, validFrom, validUntil, lastChecked,
+// supersededBy and confidential on an item, and id, contentHash, sourceDate and
+// importedAt on its source; this app's screens do not read those.
 export interface Item {
   id: number;
   kind: Kind;
@@ -21,6 +24,7 @@ export interface Item {
 }
 
 export interface Hit { item: Item; match: "exact" | "words" }
+// The server also sends counts and total for a project; the screen ignores them.
 export interface Project { id: number; name: string; life: "work" | "personal" }
 
 export class ApiError extends Error {
@@ -59,7 +63,9 @@ export const api = {
   save: (text: string, kind: Kind) => call<{ item: Item; undoUntil: string }>("POST", "/api/records", { text, kind }),
   undo: (id: number) => call<{ undone: boolean }>("POST", `/api/records/${id}/undo`),
   search: (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${encodeURIComponent(q)}`),
+  // GET /api/jobs also sends projectId and ask on each job; the Work screen does not read them.
   jobs: (filter: Filter) => call<{ jobs: JobRow[] }>("GET", `/api/jobs?filter=${encodeURIComponent(filter)}`),
+  // GET /api/jobs/:id answers with the job, its approvals and its steps; api.job only reads job.
   job: (id: string) => call<{ job: JobRow }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
   projects: () => call<{ projects: Project[] }>("GET", "/api/projects"),
   addProject: (name: string, life: Project["life"] = "work") => call<{ id: number }>("POST", "/api/projects", { name, life }),
