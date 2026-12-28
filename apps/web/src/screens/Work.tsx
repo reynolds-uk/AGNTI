@@ -5,8 +5,8 @@ import type { LucideIcon } from "lucide-react";
 import { api } from "../api.ts";
 import { Button, Card, Empty, ErrorState, Page, SectionHeader, Segmented, SkeletonCard, StatusPill, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import type { Status } from "../ui.tsx";
-import { ApprovalCard, BudgetBar, JobCard } from "../work.tsx";
-import type { Approval, Job } from "../work.tsx";
+import { ApprovalCard, BudgetBar, JobCard, approvalFor } from "../work.tsx";
+import type { Job } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
 import { SchedulesSection } from "../schedules.tsx";
 import type { NewJobBody } from "../new-job-model.ts";
@@ -151,21 +151,6 @@ function FinishedDetailSheet({ row, open, onClose, now }: {
       {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
   );
-}
-
-function toApproval(a: ServerApproval, job: JobRow | undefined): Approval {
-  const asked = new Date(a.createdAt);
-  return {
-    id: a.id,
-    job: a.jobTitle,
-    askedAt: Number.isNaN(asked.getTime()) ? new Date(0) : asked,
-    question: `Spend up to ${money(a.amountPence)} on ${a.jobTitle}?`,
-    why: a.reason,
-    spent: job?.spentPence ?? 0,
-    asks: a.amountPence,
-    // Nothing is approved yet: one approval covers the whole budget, so the new limit is the amount asked.
-    limit: 0,
-  };
 }
 
 interface WorkLoaded {
@@ -510,7 +495,7 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
                         {fresh.has(`approval:${a.id}`) && (
                           <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
                         )}
-                        <ApprovalCard a={toApproval(a, jobs?.find((j) => j.id === a.jobId))}
+                        <ApprovalCard a={approvalFor(a, jobs?.find((j) => j.id === a.jobId)?.spentPence ?? 0)}
                           top={card.top} deadline={card.note} tone={card.tone} busy={busy}
                           disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}
                           onApprove={() => void answer(a.id, "approve")}
@@ -549,7 +534,7 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
         {surface.kind !== "offline" && <div className="mt-8"><SchedulesSection /></div>}
       </Page>
       <NewJobSheet open={newJobOpen && canAct} onClose={() => setNewJobOpen(false)} onStart={start} />
-      <JobDetailSheet key={selectedOther?.id ?? "none"} job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} now={now} />
+      <JobDetailSheet key={selectedOther?.id ?? "none"} job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} onAnswer={answer} answering={answering} now={now} />
       <FinishedDetailSheet row={selectedDone} open={selectedDone !== null} onClose={() => setSelectedId(null)} now={now} />
       <SpendSheet open={spendOpen} summary={spend} offlineNote={spendOfflineNote}
         onClose={() => setSpendOpen(false)}

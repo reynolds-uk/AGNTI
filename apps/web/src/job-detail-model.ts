@@ -1,4 +1,4 @@
-import { clock, money } from "./dates.ts";
+import { clock, money, shortDay } from "./dates.ts";
 import { durationWords } from "./duration-words.ts";
 import { STEPS_EMPTY_ACTION, STEPS_EMPTY_BODY, STEPS_EMPTY_TITLE, stepLines } from "./job-steps-model.ts";
 import type { Step, StepLine } from "./job-steps-model.ts";
@@ -92,13 +92,26 @@ function parseTimeOrNull(value: unknown): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
-function approvalLine(a: unknown): string {
+function waitingUntil(expiresAt: unknown, now: Date): string {
+  const expires = parseTimeOrNull(expiresAt);
+  const at = clock(new Date(expires ?? 0));
+  const nowValid = now instanceof Date && Number.isFinite(now.getTime());
+  if (expires === null || !nowValid) return `waiting until ${at}`;
+  const deadline = new Date(expires);
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((day(deadline) - day(now)) / 86_400_000);
+  if (days === 0) return `waiting until ${at}`;
+  if (days === 1) return `waiting until ${at} tomorrow`;
+  return `waiting until ${at} on ${shortDay(deadline, now)}`;
+}
+
+function approvalLine(a: unknown, now: Date): string {
   const rec = asRecord(a);
   if (!rec) return UNREADABLE_APPROVAL;
   const amount = money(pence(rec.amountPence));
   switch (rec.state) {
     case "waiting":
-      return `${amount} asked at ${clock(new Date(parseTime(rec.createdAt)))} · waiting until ${clock(new Date(parseTime(rec.expiresAt)))}`;
+      return `${amount} asked at ${clock(new Date(parseTime(rec.createdAt)))} · ${waitingUntil(rec.expiresAt, now)}`;
     case "approved": {
       const at = clock(new Date(parseTime(rec.answeredAt ?? rec.createdAt)));
       const how = rec.answeredHow === "passkey" ? " with Face ID" : "";
@@ -153,7 +166,7 @@ export function jobDetail(j: JobDetailInput, now: Date): JobDetail {
   const approvalLines = rawApprovals
     .map((a, index) => ({ a, index, at: parseTime(asRecord(a)?.createdAt) }))
     .sort((x, y) => x.at - y.at || x.index - y.index)
-    .map(({ a }) => approvalLine(a));
+    .map(({ a }) => approvalLine(a, now));
 
   const state = Object.hasOwn(STATES, status)
     ? STATES[status as JobDetailInput["status"]]
@@ -172,6 +185,55 @@ export function jobDetail(j: JobDetailInput, now: Date): JobDetail {
     spendLine,
     resultLines,
   };
+}
+
+export interface DetailApproval {
+  id: string;
+  jobTitle: string;
+  amountPence: number;
+  reason: string;
+  createdAt: string;
+  expiresAt: string;
+  spentPence: number;
+}
+
+export interface JobDetailApprovals {
+  cards: DetailApproval[];
+  lines: string[];
+}
+
+/** A waiting approval becomes a card only when the sheet can answer; everything else stays a quiet line. */
+export function jobDetailApprovals(
+  job: JobDetailInput,
+  approvals: unknown,
+  now: Date,
+  canAnswer: boolean,
+): JobDetailApprovals {
+  const raw = Array.isArray(approvals) ? approvals : [];
+  const ordered = raw
+    .map((a, index) => ({ a, index, at: parseTime(asRecord(a)?.createdAt) }))
+    .sort((x, y) => x.at - y.at || x.index - y.index);
+  const cards: DetailApproval[] = [];
+  const lines: string[] = [];
+  const jobTitle = typeof job === "object" && job !== null ? text(job.title) : "";
+  const spentPence = typeof job === "object" && job !== null ? pence(job.spentPence) : 0;
+  for (const { a } of ordered) {
+    const rec = asRecord(a);
+    if (canAnswer && rec && rec.state === "waiting" && typeof rec.id === "string" && rec.id.length > 0) {
+      cards.push({
+        id: rec.id,
+        jobTitle,
+        amountPence: pence(rec.amountPence),
+        reason: text(rec.reason),
+        createdAt: text(rec.createdAt),
+        expiresAt: text(rec.expiresAt),
+        spentPence,
+      });
+    } else {
+      lines.push(approvalLine(a, now));
+    }
+  }
+  return { cards, lines };
 }
 
 export type VerdictTone = "ok" | "danger" | "attention" | "accent" | "neutral";

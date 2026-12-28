@@ -115,6 +115,7 @@ export const entries = states.map((state) => ({
             onClose={() => {}}
             onStop={async () => {}}
             onRedirect={async () => {}}
+            onAnswer={async () => {}}
             now={GALLERY_NOW}
           />
         </AutoKeep>

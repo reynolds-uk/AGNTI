@@ -478,7 +478,7 @@ test("the waiting reply shows one waiting approval and needs you", async () => {
   assert.equal(surface.detail.canStop, true);
   assert.equal(surface.detail.canRedirect, false);
   assert.equal(surface.approvals.length, 1);
-  assert.match(surface.approvals[0], /^£35\.00 asked at \d{2}:\d{2} · waiting until \d{2}:\d{2}$/);
+  assert.match(surface.approvals[0], /^£35\.00 asked at \d{2}:\d{2} · waiting until \d{2}:\d{2} tomorrow$/);
 });
 
 test("the good verdict reads as a passed result with its result and reasons", async () => {

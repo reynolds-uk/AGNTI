@@ -14,6 +14,7 @@ import {
   JOB_DETAIL_SENT_WHY,
   JOB_DETAIL_STOPPING_WHY,
   jobDetailAnnouncement,
+  jobDetailApprovals,
   jobDetailSurface,
   verdictCard,
 } from "./job-detail-model.ts";
@@ -26,8 +27,9 @@ import type { ResultSource, ResultViewJob } from "./result-model.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { Button, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, Tag, cx, fieldBase, useOnline } from "./ui.tsx";
 import { getJob } from "./work-api.ts";
-import type { JobDetail as ApiJobDetail } from "./work-api.ts";
-import { BudgetBar } from "./work.tsx";
+import type { ApprovalAnswer, JobDetail as ApiJobDetail } from "./work-api.ts";
+import { ApprovalCard, BudgetBar, approvalFor } from "./work.tsx";
+import { approvalCard } from "./approval-model.ts";
 import { useLive, useLiveUpdated } from "./live.ts";
 import { useShownLoading } from "./use-shown-loading.ts";
 
@@ -124,12 +126,14 @@ function DetailSteps({ steps, now, fresh, onCheckAgain, folded }: {
   );
 }
 
-export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: {
+export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswer, answering = null, now }: {
   job: JobDetailInput | null;
   open: boolean;
   onClose: () => void;
   onStop: () => Promise<void>;
   onRedirect: (text: string) => Promise<void>;
+  onAnswer?: (id: string, answer: ApprovalAnswer) => void | Promise<void>;
+  answering?: { id: string; answer: ApprovalAnswer } | null;
   now: Date;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -297,6 +301,11 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
     setSent(false);
   };
 
+  const approvalView = surface.kind === "one" || surface.kind === "many"
+    ? jobDetailApprovals(detailJob, approvals, now, onAnswer !== undefined)
+    : { cards: [], lines: [] };
+  const approvalCount = approvalView.cards.length + approvalView.lines.length;
+
   return (
     <>
       <Sheet open={open} title="Job detail" onClose={onClose}
@@ -341,12 +350,40 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
               <ResultView job={resultJob} now={now} />
             </div>
           )}
-          {(surface.kind === "one" || surface.kind === "many") && surface.approvals.length > 0 && (
+          {(surface.kind === "one" || surface.kind === "many") && approvalCount > 0 && (
             <section aria-label="Approvals">
-              <SectionHeader title="Approvals" count={surface.approvals.length} />
-              <ul className="flex flex-col gap-1 break-words text-md text-text-secondary">
-                {surface.approvals.map((line, i) => <li key={i}>{line}</li>)}
-              </ul>
+              <SectionHeader title="Approvals" count={approvalCount} />
+              {approvalView.cards.length > 0 && (
+                <ul className="flex flex-col gap-3">
+                  {approvalView.cards.map((a) => {
+                    const busy = answering?.id === a.id
+                      ? (answering.answer === "approve" ? "approve" : "refuse")
+                      : undefined;
+                    const card = approvalCard({
+                      jobTitle: a.jobTitle,
+                      amountMinor: a.amountPence,
+                      reason: a.reason,
+                      askedAt: a.createdAt,
+                      expiresAt: a.expiresAt,
+                      state: "waiting",
+                    }, now);
+                    return (
+                      <li key={a.id}>
+                        <ApprovalCard a={approvalFor(a, a.spentPence)}
+                          top={card.top} deadline={card.note} tone={card.tone} busy={busy}
+                          disabled={!online} why={!online ? offlineWhy : undefined}
+                          onApprove={() => { void onAnswer?.(a.id, "approve"); }}
+                          onRefuse={() => { void onAnswer?.(a.id, "decline"); }} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {approvalView.lines.length > 0 && (
+                <ul className={cx("flex flex-col gap-1 break-words text-md text-text-secondary", approvalView.cards.length > 0 && "mt-2")}>
+                  {approvalView.lines.map((line, i) => <li key={i}>{line}</li>)}
+                </ul>
+              )}
             </section>
           )}
           {!ended && (detail.nowLine !== null || detail.timeLine !== null) && (

@@ -126,6 +126,28 @@ export interface Approval {
   limit: number;
 }
 
+/** One approval row as the screen draws it: the same words and amounts from Work and a job's detail. */
+export function approvalFor(a: {
+  id: string;
+  jobTitle: string;
+  amountPence: number;
+  reason: string;
+  createdAt: string;
+}, spentPence: number): Approval {
+  const asked = new Date(a.createdAt);
+  return {
+    id: a.id,
+    job: a.jobTitle,
+    askedAt: Number.isNaN(asked.getTime()) ? new Date(0) : asked,
+    question: `Spend up to ${money(a.amountPence)} on ${a.jobTitle}?`,
+    why: a.reason,
+    spent: spentPence,
+    asks: a.amountPence,
+    // Nothing is approved yet: one approval covers the whole budget, so the new limit is the amount asked.
+    limit: 0,
+  };
+}
+
 const APPROVAL_BUSY_WHY = "Wait for this answer to finish";
 
 export function ApprovalCard({ a, top, deadline, tone, onApprove, onRefuse, busy, disabled, why }: {
