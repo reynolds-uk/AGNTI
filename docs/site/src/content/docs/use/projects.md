@@ -20,7 +20,7 @@ The record stores the name, the part of life and the creation time. A record can
 ## Make a project
 
 1. Open the Projects screen.
-2. Choose **Add a project**. If there are no projects yet, the screen also offers this button.
+2. Open the add form. On a desk screen choose **Add project**; when there are no projects yet, the screen also offers **Add a project**. On a phone, the top bar has a plus button labelled **Add a project**.
 3. Type a name. The field is focused when the form opens.
 4. Choose **Work** or **Personal** under **Part of your life**. Work is chosen at first.
 5. Choose **Add project**.
@@ -32,11 +32,11 @@ The form follows these rules:
 | Name length | The name must be 1 to 80 characters. Spaces at the start and end are removed before the name is saved. |
 | Name required | The **Add project** button stays disabled while the name is empty. |
 | Unique name | Two projects cannot have the same name. The database enforces this. |
-| Part of life | The value is either Work or Personal. Anything else is refused. |
+| Part of life | The value is Work or Personal; the database refuses anything else. |
 | Offline | The button is disabled, and the screen says you are offline. |
 | Saving | The button shows that it is waiting. If saving fails, the error appears under the name field. |
 
-When the project is saved, the form closes and the list reloads. The name field is cleared. A project name can be up to 80 characters long.
+When the project is saved, the form closes and the list reloads. The name field is cleared.
 
 ## Before a typed name is discarded
 
@@ -54,11 +54,11 @@ If the name field is empty or holds only spaces, closing the form does not ask.
 
 Below the projects, the Projects screen has a **Packs** section. It lists the packs that are loaded in the record, with each pack's name and its counts: how many items came from how many files, and when the pack was last loaded. It shows names and counts only, never the text of an item.
 
-When no pack is loaded, the section says that packs are loaded on the Record machine with a command. If the list of packs cannot be loaded, the section is not shown.
+When no pack is loaded, the section says that packs are loaded on the Record machine with a command, and links to how to load a pack. If the list of packs cannot be loaded, the section says **Couldn't load your packs**, gives the reason and offers **Try again**.
 
 ## What a project does not do yet
 
-These parts are **Planned**:
+These parts are **Planned** and not switched on yet:
 
 - renaming a project or changing whether it is Work or Personal;
 - removing a project;
@@ -70,10 +70,13 @@ Today, choosing a project row only marks it as selected on the list. It does not
 
 ## Where this is in the code
 
-- The Projects screen, its add form and the discard dialog: `apps/web/src/screens/Projects.tsx`
-- The projects table and its rules for name length, unique names and Work or Personal: `apps/server/src/record/schema.ts`
+- The Projects screen, its add form, the discard dialog and the Packs section: `apps/web/src/screens/Projects.tsx`
+- The button that opens the add form: `apps/web/src/App.tsx`
+- The rules for a project's name length and trimming: `apps/server/src/http/input-limits.ts`
+- The projects table and its rules for unique names, Work or Personal and creation time: `apps/server/src/record/schema.ts`
 - The Packs section wording and the summary line for each pack: `apps/web/src/packs-model.ts`
+- The list of loaded packs: `apps/server/src/packs/list.ts`
 
 See also [Concepts](/start/concepts/), [Using the record](/use/record/) and [Using Work](/use/work/).
 
-<!-- checked against the code: 18th December -->
+*Checked against the code on the 19th of December 2026.*

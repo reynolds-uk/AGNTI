@@ -14,7 +14,7 @@ Each item has:
 
 | Part | What it means |
 |---|---|
-| Kind | `fact`, `decision`, `commitment` or `note`. |
+| Kind | `fact`, `decision`, `commitment` (shown as **Promise**) or `note`. |
 | Words | The item's text, from 1 to 20,000 characters. |
 | Origin | `said` (you said it), `inferred` (worked out from something), or `checked` (checked against the source). |
 | Source | Where it came from: a `conversation`, `file`, `web`, `pack`, `job` or `person`, with a title, an optional locator and an optional date. |
@@ -34,15 +34,16 @@ In Chat, say what you want to keep, choose a kind, and press **Keep**.
 2. Choose its kind: fact, decision, promise or note.
 3. Press **Keep**.
 
-The item is saved at once with origin `said`, the current conversation as its
-source, and no passage. Its text can be up to 20,000 characters long. If saving fails, the item says so and offers to try again.
+The item is saved at once with origin `said`, a conversation source titled
+**Said in AGNTI**, and no passage. Its text can be up to 20,000 characters long.
+If saving fails, the item says so and offers to try again.
 
 After it is kept you get an Undo for five minutes. Undo takes the item back
 within that window. It keeps the item and marks it, and search leaves it out.
 Undoing it is refused once the window has passed. The database never deletes it.
 
-Saving an item with another origin, a passage, a chosen source or a project is
-in the record store but not in the screens yet. **Planned.**
+The record store accepts another origin, a passage, a chosen source or a
+project; these are not switched on yet in the screens. **Planned.**
 
 ## Find it again
 
@@ -56,7 +57,7 @@ newest first. Then it runs a full-text match, which finds other word forms and
 words in any order, ranked best first.
 
 The sheet says how many were found, such as **3 notes**. Each result shows its
-kind, its words, when it was said and its source title. While a search runs the
+kind, its words, when it was imported and its source title. While a search runs the
 sheet shows loading rows. If it fails, it says **Couldn't search your record**,
 gives the reason and offers **Try again**. If nothing matches, it says
 **Nothing found** and suggests trying fewer words or the words you used when you
@@ -66,13 +67,19 @@ The last search and its results stay in the search sheet for the rest of the
 browser session. Closing and reopening the sheet, or reloading the page, brings
 them back; closing the tab forgets them.
 
-What you type is treated as plain words, never as query syntax. A search can be up to 200 characters long, and up to sixteen different words are used. Superseded and confidential items are left out unless
-the search asks for them. Taken-back items are always left out. Limiting the
-search sheet to one project is not in the screens yet. **Planned.**
+What you type is treated as plain words, never as query syntax. The search
+address accepts up to 200 characters, and the full-text match uses up to sixteen
+different words. The record store leaves out superseded and confidential items
+unless asked; the search screen never asks for them. Taken-back items are always
+left out. Limiting the search sheet to one project is not switched on yet.
+**Planned.**
 
-The same search builds the context a model is given from your record, within a
-word budget from 50 to 2,000 words (600 when not given). Each line carries its source number so an answer can show its
-source. See [Using Chat](/use/chat/) and [Gateway and spending caps](/run/gateway/).
+The context a model is given is built by searching your record and keeping up to
+40 notes within a word budget. The default budget is 600 words. The setting
+`AGNTI_CONTEXT_WORDS` allows 100 to 3,000 words, and the builder clamps any
+request to between 50 and 4,000 words. The `GET /api/context` address accepts 50
+to 2,000 words (600 when not given). Each line carries its source number so an
+answer can show its source. See [Using Chat](/use/chat/) and [Gateway and spending caps](/run/gateway/).
 
 ## Replace, never delete
 
@@ -95,8 +102,8 @@ The database refuses, whoever asks:
 - an item marked `checked` without a passage.
 
 Replacing an item from the screens is not switched on yet. **Planned.** Today the
-record store and the server's record history address do it, and the database
-refuses anything else.
+record store's `supersede` does it; the server's record history address returns
+every version of an item, and the database refuses anything else.
 
 ## Projects
 
@@ -106,8 +113,8 @@ characters and a part of your life: **Work** or **Personal**. Names are unique.
 To add a project:
 
 1. Open **Projects**.
-2. Press **Add a project**.
-3. Type its name.
+2. Choose **Add project**, or **Add a project** when there are no projects yet.
+3. Type its name. Spaces at the start and end are removed before it is saved.
 4. Choose **Work** or **Personal**.
 5. Press **Add project**.
 
@@ -116,7 +123,8 @@ close the add sheet after typing a name, the app asks before discarding it.
 
 Items in the record store can belong to a project, and the store can limit a
 search to one project. Choosing a project when saving, and viewing a project's
-items from the Projects screen, are not in the screens yet. **Planned.**
+items from the Projects screen, are not switched on yet in the screens.
+**Planned.**
 
 ## Where this is in the code
 
@@ -124,6 +132,7 @@ items from the Projects screen, are not in the screens yet. **Planned.**
 - `apps/server/src/record/record.ts`
 - `apps/server/src/record/context.ts`
 - `apps/server/src/http/server.ts`
+- `apps/server/src/http/input-limits.ts`
 - `apps/server/README.md`
 - `apps/server/test/record.test.ts`
 - `apps/web/src/screens/Chat.tsx`
@@ -131,4 +140,4 @@ items from the Projects screen, are not in the screens yet. **Planned.**
 - `apps/web/src/search-model.ts`
 - `apps/web/src/screens/Projects.tsx`
 
-<!-- checked against the code: 18th December -->
+*Checked against the code on the 19th of December 2026.*
