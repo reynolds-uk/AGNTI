@@ -1,6 +1,8 @@
 // The sources beside a conversation in view: one row per cited item, with the words that identify it.
 // No React here, so it can be tested on its own.
 import type { Said } from "./chat-store.ts";
+import type { AnswerSource } from "./answer.tsx";
+import { splitCitations } from "./cite-split.ts";
 import { shortDay } from "./dates.ts";
 
 export const CHAT_SOURCES_TITLE = "Sources";
@@ -24,8 +26,16 @@ export interface ChatSourceRow {
   date: string;
 }
 
+export interface ChatNumberedAnswer {
+  text: string;
+  sources: AnswerSource[];
+  used: number[];
+}
+
 export interface ChatSourcesModel {
   rows: ChatSourceRow[];
+  /** Each answer's words and sources with its conversation-wide numbers, keyed by turn key. */
+  answers: Map<number, ChatNumberedAnswer>;
 }
 
 /** The plain word for a source's kind. */
@@ -33,35 +43,114 @@ export function sourceKindLabel(kind: string): string {
   return KIND_WORDS[kind] ?? "Source";
 }
 
-/** The source rows in view, oldest answer first, with one row for each item the answers used. */
+/** The local citation numbers an answer uses, in the order it first cites them. */
+function citedLocals(
+  text: string,
+  writing: boolean,
+  used: readonly number[],
+  sourcesByN: Map<number, AnswerSource>,
+): number[] {
+  const order: number[] = [];
+  const seen = new Set<number>();
+  const add = (n: number) => {
+    if (!Number.isSafeInteger(n) || n < 1 || seen.has(n) || !sourcesByN.has(n)) return;
+    seen.add(n);
+    order.push(n);
+  };
+  if (used.length > 0) {
+    for (const n of used) add(n);
+    return order;
+  }
+  // While an answer is still being written, its used list has not arrived yet.
+  if (writing && typeof text === "string") {
+    const highest = [...sourcesByN.keys()].reduce((max, n) => (n > max ? n : max), 0);
+    for (const part of splitCitations(text, highest)) {
+      if ("cite" in part) add(part.cite);
+    }
+  }
+  return order;
+}
+
+/** Rewrites an answer's local citation numbers to its conversation-wide numbers. */
+function renumberedText(text: string, numbers: Map<number, number>, highest: number): string {
+  let out = "";
+  for (const part of splitCitations(text, highest, { keepSpaceBefore: true })) {
+    if ("text" in part) {
+      out += part.text;
+      continue;
+    }
+    const n = numbers.get(part.cite);
+    if (n !== undefined) out += `[${n}]`;
+    else out = out.replace(/[ \t]+$/, "");
+  }
+  return out;
+}
+
+/** The source rows in view, oldest answer first, numbered once in the order each item is first cited. */
 export function chatSources(turns: readonly Said[] | null | undefined): ChatSourcesModel {
   const rows: ChatSourceRow[] = [];
-  const seen = new Set<number>();
-  if (!Array.isArray(turns)) return { rows };
+  const answers = new Map<number, ChatNumberedAnswer>();
+  const numberById = new Map<number, number>();
+  if (!Array.isArray(turns)) return { rows, answers };
   for (const turn of turns) {
     const answer = turn?.answer;
     if (!answer) continue;
-    const used = new Set(Array.isArray(answer.used) ? answer.used : []);
-    const listed = [...answer.sources]
-      .filter((source) => used.has(source.n))
-      .sort((a, b) => a.n - b.n);
-    for (const source of listed) {
-      if (seen.has(source.id)) continue;
-      seen.add(source.id);
-      rows.push({
-        id: source.id,
-        n: source.n,
-        kind: source.kind,
-        kindLabel: sourceKindLabel(source.kind),
-        name: source.source?.title ?? "",
-        date: shortDay(new Date(source.at)),
-      });
+    const sources: AnswerSource[] = Array.isArray(answer.sources) ? answer.sources : [];
+    const sourcesByN = new Map<number, AnswerSource>();
+    for (const source of sources) {
+      if (source && !sourcesByN.has(source.n)) sourcesByN.set(source.n, source);
     }
+    const usedLocals = Array.isArray(answer.used) ? answer.used : [];
+    const order = citedLocals(answer.text, answer.writing === true, usedLocals, sourcesByN);
+    const localToGlobal = new Map<number, number>();
+    for (const local of order) {
+      const source = sourcesByN.get(local)!;
+      let n = numberById.get(source.id);
+      if (n === undefined) {
+        n = rows.length + 1;
+        numberById.set(source.id, n);
+        rows.push({
+          id: source.id,
+          n,
+          kind: source.kind,
+          kindLabel: sourceKindLabel(source.kind),
+          name: source.source?.title ?? "",
+          date: shortDay(new Date(source.at)),
+        });
+      }
+      localToGlobal.set(local, n);
+    }
+
+    const used: number[] = [];
+    const seenUsed = new Set<number>();
+    for (const local of usedLocals) {
+      const n = localToGlobal.get(local);
+      if (n === undefined || seenUsed.has(n)) continue;
+      seenUsed.add(n);
+      used.push(n);
+    }
+
+    const outSources: AnswerSource[] = [];
+    const seenSources = new Set<number>();
+    for (const source of sources) {
+      const n = localToGlobal.get(source.n);
+      if (n === undefined || seenSources.has(n)) continue;
+      seenSources.add(n);
+      outSources.push({ ...source, n });
+    }
+
+    const highest = sources.reduce((max, source) => (source.n > max ? source.n : max), 0);
+    answers.set(turn.key, {
+      text: renumberedText(typeof answer.text === "string" ? answer.text : "", localToGlobal, highest),
+      sources: outSources,
+      used,
+    });
   }
-  return { rows };
+  rows.sort((a, b) => a.n - b.n);
+  return { rows, answers };
 }
 
-/** The item a citation mark in one turn points at, or null when the number is not a used source. */
+/** The item a local citation mark in one turn points at, or null when the number is not a used source. */
 export function sourceIdFor(turn: Said | null | undefined, cite: number): number | null {
   const answer = turn?.answer;
   if (!answer || !Number.isSafeInteger(cite) || cite < 1) return null;

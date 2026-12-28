@@ -209,9 +209,9 @@ const LONG_THREAD: ChatTurn[] = [
     state: "kept",
     asked: true,
     answer: {
-      text: "Keep Wednesday morning for the boiler service, ring the builder on Thursday, and take the library books back on Friday.",
-      sources: [],
-      used: [],
+      text: "Keep Wednesday morning for the boiler service [1], ring the builder on Thursday, and take the library books back on Friday.",
+      sources: [FAMILY_SOURCE],
+      used: [1],
       writing: false,
       error: null,
     },

@@ -42,7 +42,6 @@ import {
   CHAT_SOURCES_OPEN_LABEL,
   chatSources,
   readSourcesClosed,
-  sourceIdFor,
   writeSourcesClosed,
 } from "../chat-sources-model.ts";
 
@@ -482,6 +481,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
       {items.map((s) => {
         const asked = isAsked(s);
         const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
+        const numbered = s.answer ? sources.answers.get(s.key) : undefined;
         return (
           <li key={s.key} className="flex min-w-0 flex-col">
             <div className="flex w-full flex-col items-end">
@@ -514,24 +514,24 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
               <div className="chat-answer">
                 <div className="mt-2 w-full min-w-0">
                   <Answer
-                    text={s.answer.text}
-                    sources={s.answer.sources}
-                    used={s.answer.used}
+                    text={numbered?.text ?? s.answer.text}
+                    sources={numbered?.sources ?? s.answer.sources}
+                    used={numbered?.used ?? s.answer.used}
                     writing={s.answer.writing}
                     error={s.answer.error}
                     onRetry={() => void ask(s.key, s.text)}
                     onCite={(cite) => {
                       if (!sourcesOpen) return;
-                      const id = sourceIdFor(s, cite);
+                      const id = sources.rows.find((row) => row.n === cite)?.id ?? null;
                       if (id !== null) setSelectedSource(id);
                     }}
                     about={s.text}
                   />
                   {answerActionsShown(online, s.answer) && (
                     <AnswerActions
-                      text={s.answer.text}
-                      sources={s.answer.sources}
-                      used={s.answer.used}
+                      text={numbered?.text ?? s.answer.text}
+                      sources={numbered?.sources ?? s.answer.sources}
+                      used={numbered?.used ?? s.answer.used}
                       about={s.text}
                     />
                   )}

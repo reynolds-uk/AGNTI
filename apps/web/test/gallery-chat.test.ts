@@ -681,7 +681,15 @@ test("Chat's desk gallery has the sources panel rows for the three-source answer
 
   const long = chatSources(conversations["A long thread"] ?? []).rows;
   assert.deepEqual(long.map((row) => row.id), [101, 102, 103, 104]);
+  assert.deepEqual(long.map((row) => row.n), [1, 2, 3, 4]);
+  assert.equal(new Set(long.map((row) => row.n)).size, long.length);
   assert.equal(long.every((row) => row.kindLabel.length > 0 && row.name.length > 0 && row.date.length > 0), true);
+  const appearances = new Map<number, number>();
+  for (const turn of conversations["A long thread"] ?? []) {
+    const ids = new Set(turn.answer?.sources.map((source) => source.id) ?? []);
+    for (const id of ids) appearances.set(id, (appearances.get(id) ?? 0) + 1);
+  }
+  assert.equal([...appearances.values()].filter((count) => count === 2).length, 1);
 
   const entries = readFileSync(fileURLToPath(new URL("../src/gallery/chat-entries.tsx", import.meta.url)), "utf8");
   assert.match(entries, /state\.state === "Answer with three sources"/);
