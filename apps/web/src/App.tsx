@@ -11,7 +11,7 @@ import { Work } from "./screens/Work.tsx";
 import { SearchPanel } from "./screens/Search.tsx";
 import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
-import { Button, IconButton, ListGroup, ListRow, Segmented, SkeletonRows, useShowSkeleton, OfflineBanner, cx, useDesk, useOnline } from "./ui.tsx";
+import { Button, IconButton, ListGroup, ListRow, Segmented, SkeletonRows, ErrorState, useShowSkeleton, OfflineBanner, cx, useDesk, useOnline } from "./ui.tsx";
 import { Sheet } from "./overlays.tsx";
 import { PasskeySetupSheet } from "./passkey-setup.tsx";
 import { addPasskey } from "./passkey-api.ts";
@@ -19,6 +19,8 @@ import { clock } from "./dates.ts";
 import { nextTab } from "./keys.ts";
 import { ModelRules } from "./rules.tsx";
 import { Workers } from "./workers.tsx";
+import { BeingBuiltSheet, useFactory } from "./factory.tsx";
+import { factoryEntryLine } from "./factory-model.ts";
 
 export type Tab = "today" | "chat" | "projects" | "work";
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
@@ -72,6 +74,7 @@ export function App() {
   const [theme, setTheme] = useState<ThemeChoice>(readChoice);
   const [account, setAccount] = useState(false);
   const [passkeySetup, setPasskeySetup] = useState(false);
+  const [beingBuilt, setBeingBuilt] = useState(false);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
   const [lastSeen, setLastSeen] = useState(() => clock(new Date()));
@@ -80,6 +83,9 @@ export function App() {
   const scrolled = useScrolled();
   const scrolledTitle = useScrolled(40);
   const online = useOnline();
+  const factory = useFactory(account || beingBuilt);
+  const factorySkeleton = useShowSkeleton(account && factory.loading && factory.reply === null && factory.error === null);
+  const builtLine = factoryEntryLine(factory.reply);
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
   useEffect(() => followSystem(), []);
@@ -237,6 +243,24 @@ export function App() {
                   trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
               </ListGroup>
             </div>
+            {factory.error !== null ? (
+              <div className="mt-4">
+                <ErrorState title="Couldn't load what's being built" reason={factory.error}
+                  onRetry={() => { void factory.reload(); }} />
+              </div>
+            ) : builtLine !== null ? (
+              <div className="mt-4">
+                <ListGroup label="Being built">
+                  <ListRow title="Being built" line={builtLine}
+                    onClick={() => { setAccount(false); setBeingBuilt(true); }}
+                    trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                </ListGroup>
+              </div>
+            ) : factorySkeleton ? (
+              <div className="mt-4">
+                <SkeletonRows rows={1} label="Checking what's being built" />
+              </div>
+            ) : null}
             <div className="mt-4">
               <ModelRules />
             </div>
@@ -246,6 +270,9 @@ export function App() {
           </Sheet>
           <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
             onAdd={async (name) => { await addPasskey(name); }} />
+          <BeingBuiltSheet open={beingBuilt} reply={factory.reply} loading={factory.loading}
+            error={factory.error} onClose={() => setBeingBuilt(false)}
+            onRetry={() => { void factory.reload(); }} />
         </>
       )}
     </div>
