@@ -10,6 +10,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -183,6 +184,7 @@ export const states: GalleryState[] = [
   {
     surface: "Factory",
     state: "A run with failures",
+    lead: true,
     note: "A fresh run with two failed tasks and the rest of the work around them.",
     replies: {
       "GET /api/factory": factoryReply(FAILED_RUN),

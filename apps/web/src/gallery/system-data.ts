@@ -10,6 +10,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -479,6 +480,7 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "Two problems",
+    lead: true,
     note: "The chat model is not reachable and no backup has been made yet.",
     replies: {
       "GET /api/system": systemReply(

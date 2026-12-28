@@ -9,6 +9,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -59,6 +60,7 @@ export const states: GalleryState[] = [
   {
     surface: "Brief",
     state: "A long brief",
+    lead: true,
     note: "Many lines across two sections, with a stale note.",
     replies: {
       "GET /api/brief": {

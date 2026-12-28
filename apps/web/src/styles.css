@@ -134,6 +134,39 @@
     button:focus-visible + .tooltip { opacity: 1; transition-delay: 500ms; }
   }
 
+  /* T51: the overview sheet is a grid of lead states, scaled down to phone or desk frames. */
+  .gallery-overview-grid {
+    display: grid;
+    gap: var(--gutter);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @media (min-width: 64rem) {
+    .gallery-overview-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .gallery-overview-grid-desk { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .gallery-overview-shot {
+    position: relative; display: block; width: 100%; aspect-ratio: 9 / 19;
+    overflow: hidden; border: 1px solid var(--border);
+    border-radius: var(--radius-card); background: var(--canvas);
+  }
+  .gallery-overview-shot-desk { aspect-ratio: 3 / 2; }
+  .gallery-overview-frame {
+    position: absolute; top: 0; left: 0; border: 0;
+    transform-origin: top left; background: var(--canvas);
+  }
+  .gallery-overview-shot .gallery-overview-frame { width: 400px; height: 844px; }
+  .gallery-overview-shot-desk .gallery-overview-frame { width: 1200px; height: 800px; }
+  .gallery-overview-print { display: none; }
+
+  @media print {
+    .gallery-chrome, .gallery-overview-actions { display: none !important; }
+    .gallery-overview-grid, .gallery-overview-grid-desk {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--gutter);
+    }
+    .gallery-overview-tile { break-inside: avoid; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .tooltip { transition-property: opacity; }
     .pulse, .skeleton::after { animation: none; }

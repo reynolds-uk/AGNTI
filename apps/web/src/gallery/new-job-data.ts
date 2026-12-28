@@ -13,6 +13,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -191,6 +192,7 @@ export const states: GalleryState[] = [
   {
     surface: "New job sheet",
     state: "Filled in and ready",
+    lead: true,
     note: "A filled-in job about the oak flooring for a small building firm.",
     replies: {
       "POST /api/jobs": {

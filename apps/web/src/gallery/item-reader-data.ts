@@ -10,6 +10,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -219,6 +220,7 @@ export const states: GalleryState[] = [
   {
     surface: "Item reader",
     state: "A long source",
+    lead: true,
     note: "A fact from a long pack file, with a long source title, locator and passage.",
     replies: {
       "GET /api/records/303": itemReply(LONG_SOURCE_ITEM, { project: ROOF_PROJECT }),

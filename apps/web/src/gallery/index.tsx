@@ -15,6 +15,8 @@ import {
   readGalleryAddress,
 } from "./address-model.ts";
 import type { GalleryAddress, GalleryTheme, GalleryView, GalleryWidth } from "./address-model.ts";
+import { Overview } from "./overview.tsx";
+import type { OverviewTile } from "./overview-model.ts";
 import {
   PICKER_NEXT_LABEL,
   PICKER_PREVIOUS_LABEL,
@@ -34,6 +36,7 @@ interface IndexedEntry {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
   render: () => ReactNode;
 }
@@ -80,6 +83,7 @@ const THEMES = [
 ];
 
 const VIEWS = [
+  { value: "overview" as const, label: "Overview" },
   { value: "one" as const, label: "One state" },
   { value: "all" as const, label: "All states" },
 ];
@@ -98,7 +102,7 @@ function documentTheme(): GalleryTheme {
 function readWindowAddress(): GalleryAddress {
   return readGalleryAddress(
     typeof window === "undefined" ? "" : window.location.search,
-    { view: "one", theme: documentTheme(), width: "phone" },
+    { view: "overview", theme: documentTheme(), width: "phone" },
   );
 }
 
@@ -161,6 +165,10 @@ export function Gallery() {
 
   const chooseView = (next: GalleryView) => {
     update({ view: next, width: next === "all" ? "phone" : resolved.width });
+  };
+
+  const openOverviewTile = (tile: OverviewTile) => {
+    update({ surface: tile.surface, state: tile.state, view: "all", width: "phone" });
   };
 
   const chooseWidth = (next: GalleryWidth) => update({ width: next });
@@ -244,7 +252,7 @@ export function Gallery() {
 
   return (
     <div className="min-h-full bg-canvas text-text">
-      <header className="sticky top-0 z-10 border-b border-border bg-canvas">
+      <header className="sticky top-0 z-10 border-b border-border bg-canvas gallery-chrome">
         <div className="flex min-h-top-bar items-center px-gutter py-2">
           <div className="min-w-0">
             <h1 className="text-lg">Gallery</h1>
@@ -277,7 +285,7 @@ export function Gallery() {
 
       <div className="lg:flex">
         <aside aria-label="Surfaces and states"
-          className="hidden shrink-0 flex-col gap-4 border-r border-border px-4 py-6 lg:flex lg:w-side-bar">
+          className="hidden shrink-0 flex-col gap-4 border-r border-border px-4 py-6 lg:flex lg:w-side-bar gallery-chrome">
           <div>
             <SectionHeader title="Surfaces" />
             {surfaceRows}
@@ -289,9 +297,9 @@ export function Gallery() {
         </aside>
 
         <main className="min-w-0 flex-1 px-gutter pb-8 pt-4 lg:px-8 lg:pt-6">
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="gallery-chrome flex flex-wrap items-center gap-4">
             <Segmented label="View" value={resolved.view} onChange={chooseView} options={VIEWS} />
-            {resolved.view === "one" && (
+            {resolved.view !== "all" && (
               <Segmented label="Width" value={resolved.width} onChange={chooseWidth} options={WIDTHS} />
             )}
             <Segmented label="Theme" value={resolved.theme} onChange={pickTheme} options={THEMES} />
@@ -301,7 +309,10 @@ export function Gallery() {
             {pickerAnnouncement(walk.current)}
           </p>
 
-          {surface && resolved.view === "all" ? (
+          {resolved.view === "overview" ? (
+            <Overview surfaces={SURFACES} theme={resolved.theme} width={resolved.width}
+              onOpen={openOverviewTile} />
+          ) : surface && resolved.view === "all" ? (
             <>
               <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-lg">{surface.name}</h2>

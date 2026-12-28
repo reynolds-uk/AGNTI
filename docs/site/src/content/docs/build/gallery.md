@@ -9,9 +9,11 @@ The gallery shows every surface in every designed state. It draws the real compo
 
 ## Open it
 
-Start the web app and go to `/gallery`. The page works signed in or signed out. While it is open, the app makes no call to the server, and leaving the page puts the real `fetch` back.
+Start the web app and go to `/gallery`. The gallery opens on the overview sheet. The page works signed in or signed out. While it is open, the app makes no call to the server, and leaving the page puts the real `fetch` back.
 
 ## Views
+
+Overview: the page draws every surface once, in its lead state (the busiest or most telling one), as a scaled-down phone frame with the surface's name under it. The frames load as they scroll into view, and choosing one opens that surface's states. Width changes the frames between phone and desk, and Theme changes the whole sheet between Light and Dark. Print prints the sheet four to a row with the gallery controls left off.
 
 One state at a time: choose a surface and state from the lists or the phone pickers, or use the left and right arrow keys. Previous and next step across every state in order. Width changes between phone and desk, and Theme changes between Light and Dark.
 
@@ -27,10 +29,10 @@ The address always carries what is shown, so it can be copied, linked and reload
 
 - `surface` is the surface name, such as `Today` or `Job detail`.
 - `state` is the state name, such as `Quiet day`.
-- `view` is `one` or `all`.
+- `view` is `overview`, `one` or `all`. With no `view` word, the gallery opens on the overview sheet.
 - `theme` is `light` or `dark`.
 - `width` is `phone` or `desk`. `view=all` always uses phone width.
-- Add `bare=1` to draw only that one state with no gallery chrome, as the All states frames do.
+- Add `bare=1` to draw only that one state with no gallery chrome, as the overview and All states frames do.
 
 A missing word is filled in with the first state and the usual defaults. An unknown surface or state shows a plain Not found message with a link back to the gallery.
 
@@ -39,7 +41,7 @@ A missing word is filled in with the first state and the usual defaults. An unkn
 A surface has two files in `apps/web/src/gallery/`, and the page finds every `*-entries.tsx` file there.
 
 1. Put `<surface>-data.ts` beside the others. Define `GalleryReply`, `Reply` and `GalleryState` in that file and export `const states: GalleryState[]`.
-2. A `GalleryState` has `surface`, `state`, an optional `note`, and `replies`.
+2. A `GalleryState` has `surface`, `state`, an optional `note`, an optional `lead` and `replies`. Mark exactly one state per surface with `lead: true`: the overview draws that state for the surface.
 3. Each key of `replies` is a method, a space and a path prefix, such as `"GET /api/today"`. The longest matching key wins.
 4. Each reply is `{ status, body }`, `{ fail: true }` for a failed network call, or `{ wait: true }` for a call that never answers.
 5. Put `<surface>-entries.tsx` beside the data file and export `const entries`, one item per state.

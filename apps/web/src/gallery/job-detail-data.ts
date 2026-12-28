@@ -9,6 +9,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -206,6 +207,7 @@ export const states: GalleryState[] = [
   {
     surface: "Job detail",
     state: "Finished, long result",
+    lead: true,
     note: "A passed job with a long result, a list, a code block and the sources it rests on.",
     replies: {
       "GET /api/jobs/job-garden-room": {

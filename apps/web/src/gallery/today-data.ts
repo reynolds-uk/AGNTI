@@ -10,6 +10,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -647,6 +648,7 @@ export const states: GalleryState[] = [
   {
     surface: "Today",
     state: "Busy day",
+    lead: true,
     note: "Three jobs need your yes, two jobs are stuck and five promises are due, one overdue.",
     replies: {
       "GET /api/today": todayReply(BUSY_TODAY),

@@ -17,6 +17,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -75,6 +76,7 @@ export const states: GalleryState[] = [
   {
     surface: "Shortcuts",
     state: "Many",
+    lead: true,
     note: "The full list of shortcuts a small building firm uses on a desk.",
     replies: {
       [SHORTCUTS_KEY]: shortcutsReply(SHORTCUTS),
@@ -115,6 +117,7 @@ export const states: GalleryState[] = [
   {
     surface: "This was wrong",
     state: "Sent",
+    lead: true,
     note: "The note has been sent and kept in the record.",
     replies: {
       [FEEDBACK_KEY]: feedbackSentReply(42),
@@ -139,6 +142,7 @@ export const states: GalleryState[] = [
   {
     surface: "Account",
     state: "With version",
+    lead: true,
     note: "The account sheet with the release and record schema from the Record machine.",
     replies: {
       [ABOUT_KEY]: { status: 200, body: { release: RELEASE, schema: 9 } },

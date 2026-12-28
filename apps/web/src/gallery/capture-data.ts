@@ -13,6 +13,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -137,6 +138,7 @@ export const states: GalleryState[] = [
   {
     surface: "Add a note",
     state: "Saved with Undo",
+    lead: true,
     note: "The note is saved, with a quiet Saved to Kitchen refit line and Undo for ten seconds.",
     replies: {
       "GET /api/projects": PROJECTS_REPLY,

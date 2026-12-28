@@ -12,6 +12,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -304,6 +305,7 @@ export const states: GalleryState[] = [
   {
     surface: "Schedules",
     state: "Several",
+    lead: true,
     note: "Four active schedules, one paused, and two ended kept apart.",
     replies: {
       "GET /api/schedules": schedulesReply([
@@ -371,6 +373,7 @@ export const states: GalleryState[] = [
   {
     surface: "Model rules",
     state: "Several",
+    lead: true,
     note: "Three rules for research, build and any job, with the fallback line.",
     replies: {
       "GET /api/rules": rulesReply(THREE_RULES),
@@ -427,6 +430,7 @@ export const states: GalleryState[] = [
   {
     surface: "Workers",
     state: "Several",
+    lead: true,
     note: "Five workers across research and build, with different models and limits.",
     replies: {
       "GET /api/workers": workersReply([

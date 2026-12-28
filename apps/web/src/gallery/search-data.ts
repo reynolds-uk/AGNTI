@@ -11,6 +11,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -281,6 +282,7 @@ export const states: GalleryState[] = [
   {
     surface: "Search",
     state: "Twenty results",
+    lead: true,
     note: "Twenty results of every kind across the building firm's projects and the family's week.",
     replies: {
       "GET /api/search": hitsReply(TWENTY_RESULTS),

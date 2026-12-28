@@ -1,5 +1,5 @@
 // The gallery address: what is shown, read from and written to the query words.
-export type GalleryView = "one" | "all";
+export type GalleryView = "overview" | "one" | "all";
 export type GalleryTheme = "light" | "dark";
 export type GalleryWidth = "phone" | "desk";
 
@@ -53,8 +53,8 @@ function readTheme(value: string | null, fallback: GalleryTheme | undefined): Ga
 }
 
 function readView(value: string | null, fallback: GalleryView | undefined): GalleryView {
-  if (value === "all" || value === "one") return value;
-  return fallback === "all" ? "all" : "one";
+  if (value === "all" || value === "one" || value === "overview") return value;
+  return fallback === "all" || fallback === "overview" ? fallback : "one";
 }
 
 function readWidth(value: string | null, fallback: GalleryWidth | undefined): GalleryWidth {
@@ -68,7 +68,13 @@ function word(value: string | null): string {
 
 function canonicalAddress(address: GalleryAddress): GalleryAddress {
   const bare = address.bare === true;
-  const view = bare ? "one" : address.view === "all" ? "all" : "one";
+  const view = bare
+    ? "one"
+    : address.view === "all"
+      ? "all"
+      : address.view === "overview"
+        ? "overview"
+        : "one";
   const width = view === "all" ? "phone" : address.width === "desk" ? "desk" : "phone";
   const theme = address.theme === "dark" ? "dark" : "light";
   return { surface: address.surface, state: address.state, view, theme, width, bare };

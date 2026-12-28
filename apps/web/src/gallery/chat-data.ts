@@ -14,6 +14,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -380,6 +381,7 @@ export const states: GalleryState[] = [
   {
     surface: SURFACE,
     state: "A long thread",
+    lead: true,
     note: "Six exchanges back and forth, with the newest one at the bottom and their sources beside them on a desk.",
     replies: {
       "GET /api/chat": chatOn(),

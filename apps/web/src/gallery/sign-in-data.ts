@@ -12,6 +12,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -253,6 +254,7 @@ export const states: GalleryState[] = [
   {
     surface: SURFACE,
     state: "Passkey setup offered",
+    lead: true,
     note: "Face ID is available on the tablet used for the family's week, with a name ready to save.",
     replies: {
       "POST /api/passkeys/options": options("family-week"),

@@ -10,6 +10,7 @@ interface GalleryState {
   surface: string;
   state: string;
   note?: string;
+  lead?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -348,6 +349,7 @@ export const states: GalleryState[] = [
   {
     surface: "Work",
     state: "A full day",
+    lead: true,
     note: "Four things need you: two approvals and two stuck jobs. Three jobs are running, seven are finished and one of those stopped.",
     replies: {
       "GET /api/jobs?filter=running": jobsReply(FULL_DAY_RUNNING),
