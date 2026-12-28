@@ -194,3 +194,89 @@ export function nextTab(prev: string | null, key: string, at: number, prevAt: nu
   const tab = match.id === "today" || match.id === "chat" || match.id === "projects" || match.id === "work" ? match.id : null;
   return { tab, pending: match.pending };
 }
+
+export interface ShortcutsSurfaceInput {
+  online: boolean;
+  loading: boolean;
+  error: string | null;
+  shortcuts: readonly Shortcut[] | null;
+}
+
+export interface ShortcutRow {
+  id: ShortcutId;
+  keys: string;
+  description: string;
+}
+
+export type ShortcutsSurfaceState =
+  | { kind: "offline"; title: string; body: string; why: string }
+  | { kind: "loading"; label: string; rows: number }
+  | { kind: "error"; title: string; reason: string }
+  | { kind: "empty"; title: string; body: string; action: string }
+  | { kind: "one"; rows: ShortcutRow[] }
+  | { kind: "many"; rows: ShortcutRow[] };
+
+export const SHORTCUTS_LOADING_LABEL = "Loading keyboard shortcuts";
+export const SHORTCUTS_ERROR_TITLE = "Couldn't load keyboard shortcuts";
+export const SHORTCUTS_EMPTY_TITLE = "No keyboard shortcuts";
+export const SHORTCUTS_EMPTY_BODY = "Keyboard shortcuts show up here when they are set up.";
+export const SHORTCUTS_EMPTY_ACTION = "Close";
+export const SHORTCUTS_OFFLINE_TITLE = "You're offline";
+export const SHORTCUTS_OFFLINE_BODY = "Keyboard shortcuts can't be reloaded until you're back online.";
+export const SHORTCUTS_OFFLINE_WHY = "You're offline";
+export const SHORTCUTS_RETRY_LABEL = "Try again";
+
+export function shortcutRows(shortcuts: readonly Shortcut[]): ShortcutRow[] {
+  return shortcuts.map((shortcut) => ({
+    id: shortcut.id,
+    keys: shortcutKeys(shortcut),
+    description: shortcut.description,
+  }));
+}
+
+/** Which designed state the keyboard shortcuts sheet is in for any input. Offline wins over all else. */
+export function shortcutsSurface(input: ShortcutsSurfaceInput): ShortcutsSurfaceState {
+  if (!input.online) {
+    return {
+      kind: "offline",
+      title: SHORTCUTS_OFFLINE_TITLE,
+      body: SHORTCUTS_OFFLINE_BODY,
+      why: SHORTCUTS_OFFLINE_WHY,
+    };
+  }
+  if (input.error !== null) {
+    return { kind: "error", title: SHORTCUTS_ERROR_TITLE, reason: input.error };
+  }
+  if (input.loading || input.shortcuts === null) {
+    const rows = input.shortcuts === null ? SHORTCUTS.length : input.shortcuts.length;
+    return { kind: "loading", label: SHORTCUTS_LOADING_LABEL, rows };
+  }
+  const rows = shortcutRows(input.shortcuts);
+  if (rows.length === 0) {
+    return {
+      kind: "empty",
+      title: SHORTCUTS_EMPTY_TITLE,
+      body: SHORTCUTS_EMPTY_BODY,
+      action: SHORTCUTS_EMPTY_ACTION,
+    };
+  }
+  if (rows.length === 1) return { kind: "one", rows };
+  return { kind: "many", rows };
+}
+
+/** What the live region says when the shortcuts sheet changes state. Errors are alerts. */
+export function shortcutsAnnouncement(state: ShortcutsSurfaceState): string {
+  switch (state.kind) {
+    case "loading":
+      return state.label;
+    case "offline":
+      return `${state.title}.`;
+    case "empty":
+      return `${state.title}.`;
+    case "one":
+    case "many":
+      return "Keyboard shortcuts loaded.";
+    case "error":
+      return "";
+  }
+}
