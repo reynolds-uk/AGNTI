@@ -37,6 +37,10 @@ test("every registry entry has the definition fields and valid shapes", () => {
     if (setting.name === "AGNTI_MODEL") {
       assert.ok(Array.isArray(setting.choices), setting.name);
       assert.equal(setting.choices.length, 0, setting.name);
+    } else if (setting.type === "choice" && setting.editable) {
+      assert.ok(Array.isArray(setting.choices), setting.name);
+      assert.ok(setting.choices.length > 0, setting.name);
+      assert.ok(setting.choices.includes(setting.default ?? ""), setting.name);
     } else {
       assert.equal(setting.choices, null, setting.name);
     }
@@ -204,6 +208,36 @@ test("settingByName finds each registry entry and nothing else", () => {
   }
   assert.equal(settingByName("AGNTI_NOT_A_SETTING"), undefined);
   assert.equal(relative(ROOT, REGISTRY_FILE).includes("settings/registry.ts"), true);
+});
+
+test("the four notice settings are editable, on by default and choose quiet hours", () => {
+  const booleans = [
+    ["AGNTI_NOTICE_JOB_FINISHED", "job finished"],
+    ["AGNTI_NOTICE_APPROVAL", "job needs your yes"],
+    ["AGNTI_NOTICE_BRIEF", "morning brief is ready"],
+  ] as const;
+  for (const [name, words] of booleans) {
+    const setting = settingByName(name);
+    assert.ok(setting, name);
+    assert.equal(setting.group, "notices", name);
+    assert.equal(setting.type, "boolean", name);
+    assert.equal(setting.default, "true", name);
+    assert.equal(setting.editable, true, name);
+    assert.equal(setting.livesIn, "app", name);
+    assert.equal(setting.needsRestart, false, name);
+    assert.equal(setting.secret, false, name);
+    assert.equal(setting.what.toLowerCase().includes(words), true, name);
+  }
+  const quiet = settingByName("AGNTI_NOTICE_QUIET_HOURS");
+  assert.ok(quiet);
+  assert.equal(quiet.group, "notices");
+  assert.equal(quiet.type, "choice");
+  assert.equal(quiet.default, "none");
+  assert.equal(quiet.editable, true);
+  assert.equal(quiet.livesIn, "app");
+  assert.equal(quiet.needsRestart, false);
+  assert.deepEqual(quiet.choices, ["none", "22:00-07:00", "20:00-08:00"]);
+  assert.match(quiet.what, /record's own time/);
 });
 
 test("the chat model key path is a secret path and the headers setting is listed", () => {

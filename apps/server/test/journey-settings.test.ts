@@ -283,6 +283,56 @@ test("a value out of range is refused in plain words and nothing changes", async
   }
 });
 
+test("the notice settings can be changed in the app and bad values are refused", async () => {
+  const restoreEnv = withEnv();
+  const t = tmp("notices");
+  let server: Running | null = null;
+  try {
+    server = await startServer({ dataDir: t.data, port: 0, now: () => NOW });
+    const cookie = await signIn(server.url, t.data);
+
+    for (const [name, value] of [
+      ["AGNTI_NOTICE_JOB_FINISHED", "false"],
+      ["AGNTI_NOTICE_APPROVAL", "false"],
+      ["AGNTI_NOTICE_BRIEF", "false"],
+      ["AGNTI_NOTICE_QUIET_HOURS", "20:00-08:00"],
+    ] as const) {
+      const put = await call(server.url, "PUT", `/api/system/settings/${name}`, cookie, { value });
+      assert.equal(put.status, 200, name);
+      assert.equal(put.body.name, name);
+      assert.equal(put.body.value, value);
+      assert.equal(put.body.editable, true);
+      assert.equal(put.body.livesIn, "app");
+    }
+
+    for (const [name, value] of [
+      ["AGNTI_NOTICE_APPROVAL", "yes"],
+      ["AGNTI_NOTICE_QUIET_HOURS", "21:00-07:00"],
+      ["AGNTI_NOTICE_BRIEF", ""],
+    ] as const) {
+      const refused = await call(server.url, "PUT", `/api/system/settings/${name}`, cookie, { value });
+      assert.equal(refused.status, 400, name);
+      assert.equal(typeof refused.body.error, "string", name);
+    }
+
+    const settings = await getSettings(server.url, cookie);
+    assert.equal(settings.AGNTI_NOTICE_JOB_FINISHED.value, "false");
+    assert.equal(settings.AGNTI_NOTICE_APPROVAL.value, "false");
+    assert.equal(settings.AGNTI_NOTICE_BRIEF.value, "false");
+    assert.equal(settings.AGNTI_NOTICE_QUIET_HOURS.value, "20:00-08:00");
+
+    const del = await call(server.url, "DELETE", "/api/system/settings/AGNTI_NOTICE_QUIET_HOURS", cookie);
+    assert.equal(del.status, 200);
+    assert.equal(del.body.value, null);
+    assert.equal(del.body.isSet, false);
+    assert.equal(del.body.default, "none");
+  } finally {
+    if (server) await server.close();
+    restoreEnv();
+    t.done();
+  }
+});
+
 test("a changed setting is still there after the server stops and starts on the same record", async () => {
   const restoreEnv = withEnv();
   const t = tmp("restart");

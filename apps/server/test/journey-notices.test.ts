@@ -245,6 +245,71 @@ test("a job that needs a yes sends one fixed phone notice and answering it sends
   });
 });
 
+test("a notice switched off in the app is not sent, logs only its kind, and the approval still shows", async () => {
+  const dir = tempDir();
+  let server: Awaited<ReturnType<typeof startServer>> | null = null;
+  const lines: string[] = [];
+  const originalLog = console.log;
+  await withPushEnv(PUSH_URL, async () => {
+    const push = capturePush(PUSH_URL);
+    try {
+      server = await startServer({
+        dataDir: join(dir, "data"),
+        port: 0,
+        now: () => "2026-12-25T09:00:00.000Z",
+      });
+      const cookie = await signIn(server.url, join(dir, "data"));
+      const off = await fetch(`${server.url}/api/system/settings/AGNTI_NOTICE_APPROVAL`, {
+        method: "PUT",
+        headers: { ...H, cookie },
+        body: JSON.stringify({ value: "false" }),
+      });
+      assert.equal(off.status, 200);
+      assert.equal(((await off.json()) as { value: string }).value, "false");
+
+      console.log = (...parts: unknown[]) => {
+        lines.push(parts.map((part) => String(part)).join(" "));
+      };
+      const started = await fetch(`${server.url}/api/jobs`, {
+        method: "POST",
+        headers: { ...H, cookie },
+        body: JSON.stringify({
+          title: "Garden room cladding quote",
+          lane: "research",
+          ask: "Find three suppliers for the cladding.",
+          budgetPence: 120,
+        }),
+      });
+      assert.equal(started.status, 201);
+      const startedBody = (await started.json()) as { approvalId: string | null };
+      assert.ok(startedBody.approvalId);
+
+      await waitFor(
+        async () => (lines.some((line) => line.includes("notice not sent: approval")) ? true : null),
+        1000,
+        "the suppressed notice log line",
+      );
+      assert.equal(push.sent.length, 0);
+      const noticeLines = lines.filter((line) => line.includes("notice not sent:"));
+      assert.equal(noticeLines.length, 1);
+      assert.match(noticeLines[0], /approval/);
+      assert.equal(noticeLines[0].includes("A spend needs your yes"), false);
+      assert.equal(noticeLines[0].includes(PUSH_BODY), false);
+
+      const waiting = await fetch(`${server.url}/api/approvals`, { headers: { cookie } });
+      assert.equal(waiting.status, 200);
+      const approvals = ((await waiting.json()) as { approvals: { id: string }[] }).approvals;
+      assert.equal(approvals.length, 1);
+      assert.equal(approvals[0].id, startedBody.approvalId);
+    } finally {
+      console.log = originalLog;
+      if (server) await server.close();
+      push.restore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 for (const [mode, expectedTitle] of [
   ["passed", "A job finished"],
   ["failed", "A job failed"],

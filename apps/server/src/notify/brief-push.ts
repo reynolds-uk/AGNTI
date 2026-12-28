@@ -1,4 +1,6 @@
 import type { Brief } from '../brief/morning.ts';
+import { gateNotice } from './notice-rules.ts';
+import type { NoticeGateOptions } from './notice-rules.ts';
 
 export function briefPushText(b: Brief): { title: string; body: string } {
   const title = 'Your morning brief';
@@ -43,12 +45,15 @@ export type BriefPush = (notice: BriefNotice) => void | Promise<unknown>;
 export async function sendBriefPush(
   push: BriefPush | null | undefined,
   brief: Brief,
+  options: NoticeGateOptions = {},
 ): Promise<boolean> {
   if (typeof push !== 'function') return false;
-  try {
-    await push(briefPushText(brief));
-    return true;
-  } catch {
-    return false;
-  }
+  return gateNotice('brief', options, async () => {
+    try {
+      await push(briefPushText(brief));
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }

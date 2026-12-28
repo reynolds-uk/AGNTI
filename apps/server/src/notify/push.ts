@@ -1,7 +1,8 @@
+import { gateNotice } from "./notice-rules.ts";
+import type { NoticeGateOptions, NoticeKind } from "./notice-rules.ts";
+
 const PUSH_BODY = "Open AGNTI to see it.";
 const PUSH_TIMEOUT_MS = 5000;
-
-type NoticeKind = "approval" | "job-finished" | "job-failed" | "brief";
 
 const TITLES: Record<NoticeKind, string> = {
   approval: "A spend needs your yes",
@@ -55,6 +56,7 @@ export async function pushNotice(
   s: { url: string },
   what: NoticeKind,
   fetchFn: typeof fetch = fetch,
+  options: NoticeGateOptions = {},
 ): Promise<boolean> {
   const title =
     typeof what === "string" && Object.hasOwn(TITLES, what)
@@ -71,30 +73,35 @@ export async function pushNotice(
   }
   if (settings === null) return false;
   if (typeof fetchFn !== "function") return false;
+  const target = settings.url;
 
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      reject(new Error("push timed out"));
-    }, PUSH_TIMEOUT_MS);
-  });
+  const send = async (): Promise<boolean> => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error("push timed out"));
+      }, PUSH_TIMEOUT_MS);
+    });
 
-  try {
-    const response = await Promise.race([
-      fetchFn(settings.url, {
-        method: "POST",
-        headers: { Title: title },
-        body: PUSH_BODY,
-        signal: controller.signal,
-      }),
-      timeout,
-    ]);
-    return Boolean(response && response.ok === true);
-  } catch {
-    return false;
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
+    try {
+      const response = await Promise.race([
+        fetchFn(target, {
+          method: "POST",
+          headers: { Title: title },
+          body: PUSH_BODY,
+          signal: controller.signal,
+        }),
+        timeout,
+      ]);
+      return Boolean(response && response.ok === true);
+    } catch {
+      return false;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  };
+
+  return gateNotice(what as NoticeKind, options, send);
 }

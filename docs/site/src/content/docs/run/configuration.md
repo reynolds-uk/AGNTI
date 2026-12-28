@@ -21,7 +21,7 @@ From a terminal, the same setting list the System screen shows can be listed, ex
 
 `GET /api/system`, behind sign-in, reports the server's status and the same list of settings in one place. Each setting gives its name, group, type, what it does, default, current value, whether it is set, whether it is secret, whether it is editable, where it lives (`file` or `app`) and whether it needs a restart. A secret setting, such as the path in `AGNTI_HELPER_TOKEN_PATH`, never sends its value: `value` is `null` and `isSet` says whether one is set.
 
-Some settings are safe to change while the server runs. They are marked `editable: true` and `livesIn: "app"`: `AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS`, `AGNTI_CONTEXT_WORDS` and `AGNTI_JOB_TIME_LIMIT_S`. `PUT /api/system/settings/<name>` with a JSON body `{ "value": "..." }`, behind sign-in and the app's same-origin check, checks the value against the setting's type and limits, keeps it in the record's `settings` table and answers the changed setting. `AGNTI_MODEL` is a choice whose choices are the model server's list at the time of asking, plus the current value; a `PUT` accepts only a model in that list, and an empty list answers 400 with `The model server did not answer, so the model cannot be changed now.` `DELETE /api/system/settings/<name>` removes the kept value, putting the setting back to its environment value or default. A bad value answers 400 with a plain reason and changes nothing; a setting that is not editable answers 403; an unknown name answers 404; without sign-in the route answers 401. Each change is written to the server's log as one line with the setting's name and never its value. Code reads an editable setting as the app's kept value if there is one, else the environment's value, else its default. `AGNTI_MODEL_URL`, `AGNTI_MODEL_KEY_PATH` and `AGNTI_MODEL_HEADERS` stay in the service's environment file and changing them needs a restart; all other settings do too.
+Some settings are safe to change while the server runs. They are marked `editable: true` and `livesIn: "app"`: `AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS`, `AGNTI_CONTEXT_WORDS`, `AGNTI_JOB_TIME_LIMIT_S`, `AGNTI_NOTICE_JOB_FINISHED`, `AGNTI_NOTICE_APPROVAL`, `AGNTI_NOTICE_BRIEF` and `AGNTI_NOTICE_QUIET_HOURS`. `PUT /api/system/settings/<name>` with a JSON body `{ "value": "..." }`, behind sign-in and the app's same-origin check, checks the value against the setting's type and limits, keeps it in the record's `settings` table and answers the changed setting. `AGNTI_MODEL` is a choice whose choices are the model server's list at the time of asking, plus the current value; a `PUT` accepts only a model in that list, and an empty list answers 400 with `The model server did not answer, so the model cannot be changed now.` `AGNTI_NOTICE_QUIET_HOURS` is a choice of `none`, `22:00-07:00` or `20:00-08:00`. `DELETE /api/system/settings/<name>` removes the kept value, putting the setting back to its environment value or default. A bad value answers 400 with a plain reason and changes nothing; a setting that is not editable answers 403; an unknown name answers 404; without sign-in the route answers 401. Each change is written to the server's log as one line with the setting's name and never its value. Code reads an editable setting as the app's kept value if there is one, else the environment's value, else its default. `AGNTI_MODEL_URL`, `AGNTI_MODEL_KEY_PATH` and `AGNTI_MODEL_HEADERS` stay in the service's environment file and changing them needs a restart; all other settings do too.
 
 ## Server
 
@@ -100,9 +100,22 @@ A push carries a fixed title and the fixed body line `Open AGNTI to see it.` The
 
 When `AGNTI_PUSH_URL` is wrong, the server prints one line `push off: <reason>` and keeps running with push off.
 
+The answer is then checked against four editable notice settings kept in the app under the **notices** group, on by default except quiet hours:
+
+- `AGNTI_NOTICE_JOB_FINISHED`, on by default, allows a notice when a job finished or failed.
+- `AGNTI_NOTICE_APPROVAL`, on by default, allows a notice when a job needs your yes.
+- `AGNTI_NOTICE_BRIEF`, on by default, allows a notice when the morning brief is ready.
+- `AGNTI_NOTICE_QUIET_HOURS` chooses when notices are held in the record's own time: `none` (the default), `22:00-07:00` or `20:00-08:00`.
+
+A notice switched off or inside quiet hours is not sent, and the server writes one log line `notice not sent: <kind> (<reason>)` with the notice's kind and never its words. An approval asked during quiet hours is still shown in the app; its notice is held until quiet hours end and sent then only if that approval is still waiting.
+
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
 | `AGNTI_PUSH_URL` | web address (`https://` only) | empty (push off) | No | Address of the push service: one `https://` address with a single topic path of 8 to 64 letters, digits, `_` or `-`. No user or password, no other path, no query or fragment, and no spaces or other whitespace. |
+| `AGNTI_NOTICE_JOB_FINISHED` | `true` or `false` | `true` | No | Sends a phone notice when a job finished or failed. Editable in the app. |
+| `AGNTI_NOTICE_APPROVAL` | `true` or `false` | `true` | No | Sends a phone notice when a job needs your yes. Editable in the app. |
+| `AGNTI_NOTICE_BRIEF` | `true` or `false` | `true` | No | Sends a phone notice when the morning brief is ready. Editable in the app. |
+| `AGNTI_NOTICE_QUIET_HOURS` | choice: `none`, `22:00-07:00` or `20:00-08:00` | `none` | No | Holds phone notices during these hours in the record's own time. Editable in the app. |
 
 ## When a setting is wrong
 
@@ -136,6 +149,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 - `apps/server/src/settings/status.ts` builds the status report and the short reachability checks for the System route.
 - `apps/server/src/chat/settings.ts` reads and checks the chat settings; an empty `AGNTI_MODEL` returns no settings and chat stays off.
 - `apps/server/src/notify/push.ts` reads and checks the push setting and sends a fixed-title push notice.
+- `apps/server/src/notify/notice-rules.ts` asks the editable notice settings first and holds an approval notice through quiet hours until they end if it is still waiting.
 - `apps/server/src/factory/status.ts` reads and checks the factory status file without writing it or revealing its path.
 - `apps/server/src/jobs/link.ts` reads and checks the helper link settings.
 - `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, reports `/api/system` and changes editable settings, and sends push notices.
@@ -143,7 +157,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 ## Not yet
 
 - Paid and remote model addresses: **Planned**. Chat still reaches only a local model.
-- The morning brief's phone notice: **Planned**. The code builds a morning brief notice titled `Your morning brief`, and `push.ts` has a `Your morning brief is ready` title, but nothing sends a brief notice yet.
+- The morning brief's phone notice: **Planned**. The code builds a morning brief notice titled `Your morning brief` and its sender asks `AGNTI_NOTICE_BRIEF`, and `push.ts` has a `Your morning brief is ready` title, but nothing schedules or sends a brief phone notice yet.
 - The Workshop helper and sandbox are built and tested against a stand-in, and the gateway is built and tested; none of them is switched on yet. The helper's privileged steps are under review. Its engine runner runs one job kind today, research from files the owner supplied, through one engine adapter; other engines and build jobs are **Planned**. The workshop probe suite is written and has not run, and the sandbox has not yet run on an actual machine.
 - Linux isolation and built-in checks: **Planned**.
 - The Guard role: **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models.

@@ -33,6 +33,15 @@ If the folder cannot be read or a profile cannot be loaded, the account sheet sh
 
 When push is set up on the Record machine with `AGNTI_PUSH_URL`, the server sends one phone notice: when a job started with `POST /api/jobs` needs your yes (`A spend needs your yes`), and when the helper link's tick finishes a job as passed (`A job finished`) or failed (`A job failed`). A job started by a schedule does not send an approval notice. Each notice carries one of those fixed titles and the fixed line `Open AGNTI to see it.`; it never includes a job's title, ask, result or verdict, note text, money or anything else from the record. Push is off when `AGNTI_PUSH_URL` is unset or empty.
 
+Four editable settings under **Phone notices** on the System screen choose which notices reach your phone and when. All four are kept in the app and take effect on the next notice:
+
+- `AGNTI_NOTICE_JOB_FINISHED`, on by default, sends a phone notice when a job finished or failed.
+- `AGNTI_NOTICE_APPROVAL`, on by default, sends a phone notice when a job needs your yes.
+- `AGNTI_NOTICE_BRIEF`, on by default, sends a phone notice when the morning brief is ready.
+- `AGNTI_NOTICE_QUIET_HOURS` chooses when notices are held in the record's own time: `none` (the default), `22:00-07:00` or `20:00-08:00`.
+
+A notice switched off, or one inside quiet hours, is not sent. The server writes one line to its log with the notice's kind and why it was not sent, and never the notice's words. An approval asked during quiet hours is still shown in the app; its notice is sent when quiet hours end only if the approval is still waiting. A job or brief notice inside quiet hours is not sent later.
+
 On an iPhone or iPad, notices only arrive after AGNTI is on the home screen. In the account sheet, the quiet row **Put AGNTI on your home screen** opens the three steps for an iPhone, iPad or Android phone, so it opens like an app and can send you notices. AGNTI hides the row when it is already open from the home screen or when the browser can install it with one tap, and it never opens a pop-up on its own.
 
 ## Test a notice
@@ -41,7 +50,7 @@ In the account sheet, **Notices** opens a sheet titled **Notices** that says **P
 
 ## Not yet
 
-- Per-phone registration, choosing which notices arrive, quiet hours and a notices-off setting: **Planned**. There is no such setting today.
-- The morning brief's phone notice: **Planned**. The code builds a brief title and text, but the running server never sends a brief notice.
+- Per-phone registration: **Planned**. There is no such setting today.
+- The morning brief's phone notice: **Planned**. The code builds a brief title and text and its sender asks `AGNTI_NOTICE_BRIEF`, but the running server never sends a brief notice.
 
 *Checked against the code on the 25th of December 2026.*

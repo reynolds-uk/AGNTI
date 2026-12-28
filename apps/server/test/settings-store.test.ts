@@ -4,6 +4,7 @@
 // - AGNTI_MODEL_MAX_TOKENS: only caps the reply size a chat request asks the model for.
 // - AGNTI_MODEL_TIMEOUT_MS: only stops a slow model reply sooner or later.
 // - AGNTI_JOB_TIME_LIMIT_S: only bounds a job's run time when it is dispatched.
+// - AGNTI_NOTICE_*: only choose which phone notices are sent and when they are held.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -195,12 +196,18 @@ test("effectiveSetting prefers the app value, then the environment, then the def
   }
 });
 
-test("the editable registry list is small: the four numbers and the model choice", () => {
+test("the editable registry list is small: the numbers, the model choice and the notice settings", () => {
   const editable = SETTINGS.filter((setting) => setting.editable);
-  assert.ok(editable.length >= 5 && editable.length <= 8, `editable count ${editable.length}`);
+  assert.ok(editable.length >= 9 && editable.length <= 12, `editable count ${editable.length}`);
+  const noticeNames = [
+    "AGNTI_NOTICE_JOB_FINISHED",
+    "AGNTI_NOTICE_APPROVAL",
+    "AGNTI_NOTICE_BRIEF",
+    "AGNTI_NOTICE_QUIET_HOURS",
+  ];
   assert.deepEqual(
     editable.map((setting) => setting.name).sort(),
-    [...EDITABLE.map((item) => item.name), "AGNTI_MODEL"].sort(),
+    [...EDITABLE.map((item) => item.name), "AGNTI_MODEL", ...noticeNames].sort(),
   );
   for (const setting of editable) {
     assert.equal(setting.livesIn, "app", setting.name);
@@ -211,6 +218,14 @@ test("the editable registry list is small: the four numbers and the model choice
       assert.equal(setting.type, "choice", setting.name);
       assert.equal(setting.group, "chat");
       assert.ok(Array.isArray(setting.choices), setting.name);
+    } else if (setting.group === "notices") {
+      assert.ok(["boolean", "choice"].includes(setting.type), setting.name);
+      if (setting.type === "boolean") {
+        assert.equal(setting.default, "true", setting.name);
+      } else {
+        assert.deepEqual(setting.choices, ["none", "22:00-07:00", "20:00-08:00"], setting.name);
+        assert.equal(setting.default, "none", setting.name);
+      }
     } else {
       assert.equal(setting.type, "number", setting.name);
       assert.equal(typeof setting.min, "number", setting.name);
