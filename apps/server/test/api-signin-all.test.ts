@@ -30,6 +30,7 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "POST", path: "/api/chat", body: { message: "hello" } },
   { method: "POST", path: "/api/feedback", body: { kind: "screen", note: "not saved" } },
   { method: "GET", path: "/api/feedback" },
+  { method: "POST", path: "/api/feedback/1/close" },
   { method: "GET", path: "/api/jobs" },
   { method: "GET", path: "/api/spend" },
   { method: "POST", path: "/api/jobs", body: {} },

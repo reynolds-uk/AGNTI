@@ -745,6 +745,20 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, 200, { open: feedback.open() });
     }
 
+    // T77-01: a "This was wrong" note is settled. It is kept and marked with the time, never
+    // removed; settling it twice changes nothing and answers the same.
+    const settle = path.match(/^\/api\/feedback\/(\d+)\/close$/);
+    if (settle && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
+      const id = Number(settle[1]);
+      const note = feedback.get(id);
+      if (!note) return send(res, 404, { error: "no such note" });
+      const closed = note.closedAt !== null ? note : feedback.close(id);
+      return send(res, 200, { closed: true, closedAt: closed?.closedAt ?? null });
+    }
+
     if (path === "/api/jobs" && method === "GET") {
       const filter = url.searchParams.get("filter") ?? "running";
       if (filter !== "running" && filter !== "needs-you" && filter !== "finished") {
