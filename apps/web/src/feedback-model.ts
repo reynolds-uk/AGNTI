@@ -6,8 +6,17 @@ const KINDS: FeedbackKind[] = ["answer", "job", "screen"];
 
 export function checkFeedback(f: { kind: string; about: string; note: string }):
   { ok: true; body: FeedbackBody } | { ok: false; error: string } {
+  if (f === null || typeof f !== "object" || Array.isArray(f)) {
+    return { ok: false, error: "Pick answer, job or screen." };
+  }
   if (!KINDS.includes(f.kind as FeedbackKind)) {
     return { ok: false, error: "Pick answer, job or screen." };
+  }
+  if (f.about === undefined || f.note === undefined) {
+    throw new TypeError("about and note must be text.");
+  }
+  if (typeof f.about !== "string" || typeof f.note !== "string") {
+    return { ok: false, error: "Enter the about and note as text." };
   }
 
   const about = f.about.trim();
@@ -68,17 +77,27 @@ export type FeedbackSurfaceState =
 
 /** Which designed state the "This was wrong" button and note are in for any input. Offline wins. */
 export function feedbackSurface(input: FeedbackSurfaceInput): FeedbackSurfaceState {
-  if (!input.online) {
+  const raw: Partial<FeedbackSurfaceInput> =
+    input !== null && typeof input === "object" && !Array.isArray(input) ? input : {};
+  const online = raw.online === true;
+  const open = raw.open === true;
+  const waiting = raw.waiting === true;
+  const sent = raw.sent === true;
+  const hasError = raw.error !== null && raw.error !== undefined;
+  const error = typeof raw.error === "string" ? raw.error.trim() : "";
+  const note = typeof raw.note === "string" ? raw.note.trim() : "";
+
+  if (!online) {
     return {
       kind: "offline",
       title: FEEDBACK_OFFLINE_TITLE,
       body: FEEDBACK_OFFLINE_BODY,
       why: FEEDBACK_OFFLINE_WHY,
-      open: input.open,
-      sent: input.sent,
+      open,
+      sent,
     };
   }
-  if (input.waiting) {
+  if (waiting) {
     return {
       kind: "loading",
       label: FEEDBACK_SENDING_LABEL,
@@ -86,15 +105,15 @@ export function feedbackSurface(input: FeedbackSurfaceInput): FeedbackSurfaceSta
       open: true,
     };
   }
-  if (input.sent) {
+  if (sent) {
     return {
       kind: "sent",
       status: FEEDBACK_SENT_STATUS,
       why: FEEDBACK_SENT_WHY,
     };
   }
-  if (input.error !== null) {
-    const reason = input.error.trim() === "" ? FEEDBACK_ERROR_FALLBACK : input.error.trim();
+  if (hasError) {
+    const reason = error === "" ? FEEDBACK_ERROR_FALLBACK : error;
     return {
       kind: "error",
       title: FEEDBACK_ERROR_TITLE,
@@ -103,10 +122,9 @@ export function feedbackSurface(input: FeedbackSurfaceInput): FeedbackSurfaceSta
       open: true,
     };
   }
-  if (!input.open) {
+  if (!open) {
     return { kind: "empty", open: false, hint: null };
   }
-  const note = input.note.trim();
   if (note === "") {
     return { kind: "empty", open: true, hint: FEEDBACK_EMPTY_HINT };
   }
@@ -115,16 +133,18 @@ export function feedbackSurface(input: FeedbackSurfaceInput): FeedbackSurfaceSta
 
 /** What the live region says when the feedback surface changes state. Errors are alerts. */
 export function feedbackAnnouncement(state: FeedbackSurfaceState): string {
+  if (state === null || typeof state !== "object") return "";
   switch (state.kind) {
     case "loading":
-      return state.label;
+      return typeof state.label === "string" ? state.label : "";
     case "offline":
-      return state.sent ? FEEDBACK_SENT_STATUS : "You're offline.";
+      return state.sent === true ? FEEDBACK_SENT_STATUS : "You're offline.";
     case "sent":
-      return state.status;
+      return typeof state.status === "string" ? state.status : "";
     case "error":
     case "empty":
     case "one":
+    default:
       return "";
   }
 }

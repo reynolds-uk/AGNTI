@@ -4,6 +4,7 @@ const IPHONE_OR_IPAD = /\b(?:iPhone|iPad)\b(?!\s+OS\b)/i;
 const MAC = /\bMacintosh\b/i;
 
 export function deviceWords(userAgent: string): string {
+  if (typeof userAgent !== "string") return "your device's sign-in";
   if (IPHONE_OR_IPAD.test(userAgent)) return "Face ID";
   if (MAC.test(userAgent)) return "Touch ID";
   return "your device's sign-in";
@@ -23,11 +24,13 @@ export const PASSKEY_RETRY_LABEL = "Try again";
 
 /** Why a name for this phone is refused, or null when it can be saved. */
 export function passkeyNameError(name: string): string | null {
+  if (typeof name !== "string") return PASSKEY_NAME_ERROR;
   const trimmed = name.trim();
   return trimmed.length >= 1 && trimmed.length <= 40 ? null : PASSKEY_NAME_ERROR;
 }
 
 export function passkeyTitle(words: string): string {
+  if (typeof words !== "string" || words.length === 0) return "";
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 
@@ -106,15 +109,21 @@ export type PasskeySurfaceState =
 
 /** Which designed state the passkey setup sheet is in for any input. Offline wins over all else. */
 export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState {
-  const words = deviceWords(input.userAgent);
+  const raw: Partial<PasskeySurfaceInput> =
+    input !== null && typeof input === "object" && !Array.isArray(input) ? input : {};
+  const userAgent = typeof raw.userAgent === "string" ? raw.userAgent : "";
+  const name = typeof raw.name === "string" ? raw.name : "";
+  const words = deviceWords(userAgent);
   const titled = passkeyTitle(words);
   const title = `${titled} for approvals`;
   const status = `Approving a spend will ask for ${words} on this phone.`;
   const action = `Set up ${words}`;
   const setup = `Set up ${words}`;
-  const nameError = passkeyNameError(input.name);
+  const nameError = passkeyNameError(name);
+  const hasFailure = raw.failure !== null && raw.failure !== undefined;
+  const failure = typeof raw.failure === "string" ? raw.failure.trim() : "";
 
-  if (!input.online) {
+  if (raw.online !== true) {
     return {
       kind: "offline",
       title: PASSKEY_OFFLINE_TITLE,
@@ -126,7 +135,7 @@ export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState 
       setup,
     };
   }
-  if (input.saving) {
+  if (raw.saving === true) {
     return {
       kind: "loading",
       phase: "saving",
@@ -138,7 +147,7 @@ export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState 
       status,
     };
   }
-  if (input.checking) {
+  if (raw.checking === true) {
     return {
       kind: "loading",
       phase: "checking",
@@ -150,8 +159,8 @@ export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState 
       status,
     };
   }
-  if (input.failure !== null) {
-    const reason = input.failure.trim() === "" ? `Could not add ${words}.` : input.failure.trim();
+  if (hasFailure) {
+    const reason = failure === "" ? `Could not add ${words}.` : failure;
     return {
       kind: "error",
       title: `Couldn't set up ${words}`,
@@ -165,7 +174,7 @@ export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState 
       canSubmit: nameError === null,
     };
   }
-  if (input.done) {
+  if (raw.done === true) {
     return {
       kind: "done",
       title,
@@ -175,7 +184,7 @@ export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState 
       titled,
     };
   }
-  if (!input.available) {
+  if (raw.available !== true) {
     return {
       kind: "empty",
       title: `Can't use ${words}`,
@@ -201,17 +210,19 @@ export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState 
 
 /** What the live region says when the passkey setup sheet changes state. Errors are alerts. */
 export function passkeyAnnouncement(state: PasskeySurfaceState): string {
+  if (state === null || typeof state !== "object") return "";
   switch (state.kind) {
     case "loading":
-      return state.label;
+      return typeof state.label === "string" ? state.label : "";
     case "offline":
       return "You're offline.";
     case "empty":
-      return `${state.title}.`;
+      return typeof state.title === "string" && state.title !== "" ? `${state.title}.` : "";
     case "done":
-      return state.status;
+      return typeof state.status === "string" ? state.status : "";
     case "error":
     case "ready":
+    default:
       return "";
   }
 }
