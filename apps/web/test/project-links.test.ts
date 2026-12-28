@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { itemReaderView } from "../src/item-reader-model.ts";
 import type { ReadItemData } from "../src/item-reader-model.ts";
 import {
+  PROJECT_PAGE_FIND_ARIA_LABEL,
   PROJECT_PAGE_FIND_LABEL,
   readProjectPageId,
   readProjectPageLink,
@@ -102,11 +103,13 @@ test("App reads the old project link, opens the same page and replaces it with t
 });
 
 test("a project's page has a quiet Find in this project action that opens Search with the project chosen", () => {
-  assert.equal(PROJECT_PAGE_FIND_LABEL, "Find in this project");
+  assert.equal(PROJECT_PAGE_FIND_LABEL, "Find");
+  assert.equal(PROJECT_PAGE_FIND_ARIA_LABEL, "Find in this project");
   const page = source("project-page.tsx");
   assert.match(page, /onFind\?: \(project: \{ id: number; name: string \}\) => void;/);
   assert.match(page, /<Button look="quiet" icon=\{Search\} onClick=\{\(\) => onFind\?\.\(project\)\}/);
   assert.match(page, /PROJECT_PAGE_FIND_LABEL/);
+  assert.match(page, /label=\{PROJECT_PAGE_FIND_ARIA_LABEL\}/);
 
   const search = source("screens/Search.tsx");
   assert.match(search, /project\?: \{ id: number; name: string \} \| null;/);

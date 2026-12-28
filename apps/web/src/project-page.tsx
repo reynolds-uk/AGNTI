@@ -1,11 +1,11 @@
 // One project's own page: its name and life, what is due, what changed and what is running.
-// Design: one primary action, Ask about this project; Find in this project, New job for this project, Add a note to this project and the back control are quiet.
-// Design: on a phone the quiet actions share a wrapping row under the primary one, each at least 44 px high.
+// Design: one primary action, Ask; Find, New job, Add a note, Rename and the back control are quiet.
+// Design: every action shares one wrapping row, each at least 44 px high.
 // Design: Due, Recent and Jobs each show their true count, cap at five rows and offer Show all.
 // Design: long project and row titles wrap to two lines; every date goes through dates.ts.
 // Design: saving a note to the project reads the page again without leaving it.
 import { useEffect, useState } from "react";
-import { ChevronLeft, MessageSquare, Pencil, Plus, Search } from "lucide-react";
+import { ChevronLeft, MessageSquare, Plus, Search } from "lucide-react";
 import { ChevronRight } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
 import { JobDetailSheet } from "./job-detail.tsx";
@@ -20,7 +20,6 @@ import { passkeysAvailable } from "./passkey.ts";
 import {
   Button,
   ErrorState,
-  IconButton,
   ListGroup,
   ListRow,
   Page,
@@ -31,14 +30,18 @@ import {
   useOnline,
 } from "./ui.tsx";
 import {
+  PROJECT_PAGE_ADD_NOTE_ARIA_LABEL,
   PROJECT_PAGE_ADD_NOTE_LABEL,
+  PROJECT_PAGE_ASK_ARIA_LABEL,
   PROJECT_PAGE_ASK_LABEL,
   PROJECT_PAGE_BACK_ARIA_LABEL,
   PROJECT_PAGE_BACK_LABEL,
   PROJECT_PAGE_EMPTY_BODY,
   PROJECT_PAGE_EMPTY_TITLE,
+  PROJECT_PAGE_FIND_ARIA_LABEL,
   PROJECT_PAGE_FIND_LABEL,
   PROJECT_PAGE_LOADING_LABEL,
+  PROJECT_PAGE_NEW_JOB_ARIA_LABEL,
   PROJECT_PAGE_NEW_JOB_LABEL,
   PROJECT_PAGE_OFFLINE_WHY,
   PROJECT_PAGE_OPEN_ITEM_LABEL,
@@ -345,29 +348,31 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
   );
 
   const actions = (project: { id: number; name: string }) => (
-    <div className="mb-6 flex flex-col items-start gap-2 lg:flex-row lg:flex-wrap lg:items-center">
-      <div className="flex items-center gap-2">
-        <Button icon={MessageSquare} onClick={() => onAsk?.(askAboutProjectPrompt(project.name))}
-          disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
-          {PROJECT_PAGE_ASK_LABEL}
-        </Button>
-        <IconButton icon={Pencil} label={PROJECT_RENAME_LABEL}
-          onClick={() => { setRenamedNotice(""); setRenameOpen(true); }} />
-      </div>
-      <div className="flex max-w-full flex-wrap items-center gap-2">
-        <Button look="quiet" icon={Plus} onClick={() => onNewJob?.(project.name)}
-          disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
-          {PROJECT_PAGE_NEW_JOB_LABEL}
-        </Button>
-        <Button look="quiet" icon={Plus} onClick={() => onAddNote?.(project)}
-          disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
-          {PROJECT_PAGE_ADD_NOTE_LABEL}
-        </Button>
-        <Button look="quiet" icon={Search} onClick={() => onFind?.(project)}
-          disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
-          {PROJECT_PAGE_FIND_LABEL}
-        </Button>
-      </div>
+    <div className="mb-6 flex flex-wrap items-center gap-x-1 gap-y-2">
+      <Button icon={MessageSquare} label={PROJECT_PAGE_ASK_ARIA_LABEL}
+        onClick={() => onAsk?.(askAboutProjectPrompt(project.name))}
+        disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+        {PROJECT_PAGE_ASK_LABEL}
+      </Button>
+      <Button look="quiet" icon={Plus} label={PROJECT_PAGE_NEW_JOB_ARIA_LABEL}
+        onClick={() => onNewJob?.(project.name)}
+        disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+        {PROJECT_PAGE_NEW_JOB_LABEL}
+      </Button>
+      <Button look="quiet" icon={Plus} label={PROJECT_PAGE_ADD_NOTE_ARIA_LABEL}
+        onClick={() => onAddNote?.(project)}
+        disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+        {PROJECT_PAGE_ADD_NOTE_LABEL}
+      </Button>
+      <Button look="quiet" icon={Search} onClick={() => onFind?.(project)}
+        label={PROJECT_PAGE_FIND_ARIA_LABEL}
+        disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+        {PROJECT_PAGE_FIND_LABEL}
+      </Button>
+      <Button look="quiet" label={PROJECT_RENAME_LABEL}
+        onClick={() => { setRenamedNotice(""); setRenameOpen(true); }}>
+        {PROJECT_RENAME_LABEL}
+      </Button>
     </div>
   );
 

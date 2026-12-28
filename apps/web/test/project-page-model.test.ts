@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
+  PROJECT_PAGE_ADD_NOTE_ARIA_LABEL,
   PROJECT_PAGE_ADD_NOTE_LABEL,
+  PROJECT_PAGE_ASK_ARIA_LABEL,
   PROJECT_PAGE_ASK_LABEL,
   PROJECT_PAGE_BACK_ARIA_LABEL,
   PROJECT_PAGE_BACK_LABEL,
@@ -11,9 +14,11 @@ import {
   PROJECT_PAGE_EMPTY_TITLE,
   PROJECT_PAGE_ERROR_REASON,
   PROJECT_PAGE_ERROR_TITLE,
+  PROJECT_PAGE_FIND_ARIA_LABEL,
   PROJECT_PAGE_FIND_LABEL,
   PROJECT_PAGE_JOBS_TITLE,
   PROJECT_PAGE_LOADING_LABEL,
+  PROJECT_PAGE_NEW_JOB_ARIA_LABEL,
   PROJECT_PAGE_NEW_JOB_LABEL,
   PROJECT_PAGE_OFFLINE_BODY,
   PROJECT_PAGE_OFFLINE_WHY,
@@ -319,10 +324,10 @@ test("a good reply parses, a broken one is refused, and the ask words and addres
   assert.equal(parseProjectPageReply(null), null);
   assert.equal(parseProjectPageReply({ project: { id: 0, name: "" } }), null);
 
-  assert.equal(PROJECT_PAGE_ASK_LABEL, "Ask about this project");
-  assert.equal(PROJECT_PAGE_NEW_JOB_LABEL, "New job for this project");
-  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Add a note to this project");
-  assert.equal(PROJECT_PAGE_FIND_LABEL, "Find in this project");
+  assert.equal(PROJECT_PAGE_ASK_LABEL, "Ask");
+  assert.equal(PROJECT_PAGE_NEW_JOB_LABEL, "New job");
+  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Add a note");
+  assert.equal(PROJECT_PAGE_FIND_LABEL, "Find");
   assert.equal(PROJECT_PAGE_BACK_LABEL, "Projects");
   assert.equal(PROJECT_PAGE_BACK_ARIA_LABEL, "Back to Projects");
   assert.equal(askAboutProjectPrompt("Kitchen refit"), "About Kitchen refit: ");
@@ -339,4 +344,35 @@ test("a good reply parses, a broken one is refused, and the ask words and addres
   assert.equal(readProjectPageLink("/projects", "?project=0"), null);
   assert.equal(readProjectPageLink("/projects", "?project=abc"), null);
   assert.equal(readProjectPageLink("/chat", "?project=7"), null);
+});
+
+test("the project page actions show short words with full accessible names in one wrapping row", () => {
+  assert.equal(PROJECT_PAGE_ASK_LABEL, "Ask");
+  assert.equal(PROJECT_PAGE_NEW_JOB_LABEL, "New job");
+  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Add a note");
+  assert.equal(PROJECT_PAGE_FIND_LABEL, "Find");
+  assert.equal(PROJECT_PAGE_ASK_ARIA_LABEL, "Ask about this project");
+  assert.equal(PROJECT_PAGE_NEW_JOB_ARIA_LABEL, "New job for this project");
+  assert.equal(PROJECT_PAGE_ADD_NOTE_ARIA_LABEL, "Add a note to this project");
+  assert.equal(PROJECT_PAGE_FIND_ARIA_LABEL, "Find in this project");
+
+  const page = readFileSync(new URL("../src/project-page.tsx", import.meta.url), "utf8");
+  for (const name of [
+    "PROJECT_PAGE_ASK_LABEL",
+    "PROJECT_PAGE_NEW_JOB_LABEL",
+    "PROJECT_PAGE_ADD_NOTE_LABEL",
+    "PROJECT_PAGE_FIND_LABEL",
+    "PROJECT_PAGE_ASK_ARIA_LABEL",
+    "PROJECT_PAGE_NEW_JOB_ARIA_LABEL",
+    "PROJECT_PAGE_ADD_NOTE_ARIA_LABEL",
+    "PROJECT_PAGE_FIND_ARIA_LABEL",
+  ]) {
+    assert.ok(page.includes(name), `project-page.tsx uses ${name}`);
+  }
+
+  const row = /const actions = [\s\S]*?<div className="([^"]+)">/.exec(page);
+  assert.ok(row, "the actions wrapper exists");
+  const classes = (row[1] ?? "").split(/\s+/).filter(Boolean);
+  assert.ok(classes.includes("flex-wrap"), "the actions wrapper wraps");
+  assert.ok(!classes.includes("flex-col"), "the actions wrapper is not a column");
 });
