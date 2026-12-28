@@ -15,6 +15,8 @@ Start the web app and go to `/gallery`. The gallery opens on the overview sheet.
 
 Overview: the page draws every surface once, in its lead state (the busiest or most telling one), as a scaled-down phone frame with the surface's name under it. The frames load as they scroll into view, and choosing one opens that surface's states. Width changes the frames between phone and desk, and Theme changes the whole sheet between Light and Dark. Print prints the sheet four to a row with the gallery controls left off.
 
+Each thumbnail is a frame the gallery writes itself, with no address of its own, so the app's "nobody may frame this" header stays as strict as it is. The frame's name carries the state it draws. The same goes for the frames in All states.
+
 One state at a time: choose a surface and state from the lists or the phone pickers, or use the left and right arrow keys. Previous and next step across every state in order. Width changes between phone and desk, and Theme changes between Light and Dark.
 
 All states: choose a surface and the page draws all of its states in a grid, each at phone width under its state name and note. Each state is drawn in its own same-origin frame with its own made-up replies, so one state's network never mixes with another's.

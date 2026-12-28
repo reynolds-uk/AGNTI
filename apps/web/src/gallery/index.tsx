@@ -6,6 +6,13 @@ import { Button, ListGroup, ListRow, SectionHeader, Segmented, cx, fieldBase } f
 import { applyChoice } from "../theme.ts";
 import { isTypingTarget } from "../keys.ts";
 import { installFakeFetch } from "./fake-fetch.ts";
+import {
+  FRAME_ASSET_SELECTOR,
+  collectFrameAssets,
+  galleryFrameAddress,
+  galleryFrameDocument,
+  galleryFrameName,
+} from "./frame-doc-model.ts";
 import type { Reply } from "./fake-fetch.ts";
 import {
   GALLERY_BACK_LABEL,
@@ -100,10 +107,11 @@ function documentTheme(): GalleryTheme {
 }
 
 function readWindowAddress(): GalleryAddress {
-  return readGalleryAddress(
-    typeof window === "undefined" ? "" : window.location.search,
-    { view: "overview", theme: documentTheme(), width: "phone" },
-  );
+  const defaults = { view: "overview", theme: documentTheme(), width: "phone" } as const;
+  if (typeof window === "undefined") return readGalleryAddress("", defaults);
+  // Inside one of the gallery's own frames the state comes from the frame's name: the frame has no address.
+  return galleryFrameAddress(window.name, window.location.protocol, defaults)
+    ?? readGalleryAddress(window.location.search, defaults);
 }
 
 export function Gallery() {
@@ -115,6 +123,9 @@ export function Gallery() {
     : undefined;
   const entry = surface?.entries.find((item) => item.state === resolved.state);
   const walk = pickerNeighbours(ITEMS, resolved);
+  const frameDocument = typeof document === "undefined"
+    ? ""
+    : galleryFrameDocument(collectFrameAssets(document.querySelectorAll(FRAME_ASSET_SELECTOR)), resolved.theme);
 
   useEffect(() => {
     const onPop = () => setAddress(readWindowAddress());
@@ -130,10 +141,10 @@ export function Gallery() {
     ? galleryHref(place.address, typeof window === "undefined" ? undefined : window.location.pathname)
     : null;
   useEffect(() => {
-    if (canonicalHref === null) return;
+    if (canonicalHref === null || resolved.bare) return;
     const current = `${window.location.pathname}${window.location.search}`;
     if (current !== canonicalHref) window.history.replaceState(null, "", canonicalHref);
-  }, [canonicalHref]);
+  }, [canonicalHref, resolved.bare]);
 
   useLayoutEffect(() => {
     if (!entry) return;
@@ -329,7 +340,11 @@ export function Gallery() {
                     </div>
                     <iframe
                       title={`${surface.name}: ${item.state}`}
-                      src={galleryHref({ ...resolved, state: item.state, view: "one", width: "phone", bare: true })}
+                      key={`${item.state}:${resolved.theme}`}
+                      name={galleryFrameName(
+                        galleryHref({ ...resolved, state: item.state, view: "one", width: "phone", bare: true }),
+                      )}
+                      srcDoc={frameDocument}
                       className="h-[70dvh] w-full rounded-card border border-border bg-canvas"
                     />
                   </article>

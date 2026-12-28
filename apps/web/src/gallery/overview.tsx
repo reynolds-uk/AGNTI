@@ -3,6 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { Button, cx } from "../ui.tsx";
 import type { GalleryTheme, GalleryWidth } from "./address-model.ts";
 import {
+  FRAME_ASSET_SELECTOR,
+  collectFrameAssets,
+  galleryFrameDocument,
+  galleryFrameName,
+} from "./frame-doc-model.ts";
+import {
   OVERVIEW_EMPTY,
   OVERVIEW_PRINT_LABEL,
   OVERVIEW_TITLE,
@@ -22,6 +28,9 @@ function OverviewFrame({ tile, theme, width, load }: {
   const boxRef = useRef<HTMLSpanElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [seen, setSeen] = useState(false);
+  const frameDocument = typeof document === "undefined"
+    ? ""
+    : galleryFrameDocument(collectFrameAssets(document.querySelectorAll(FRAME_ASSET_SELECTOR)), theme);
 
   useEffect(() => {
     if (seen) return;
@@ -70,9 +79,11 @@ function OverviewFrame({ tile, theme, width, load }: {
     <span ref={boxRef} className={cx("gallery-overview-shot block", width === "desk" && "gallery-overview-shot-desk")}>
       {seen ? (
         <iframe
+          key={`${tile.surface}:${tile.state}:${theme}:${width}`}
           ref={frameRef}
           title={`${tile.surface}: ${tile.state}`}
-          src={overviewFrameHref(tile, { theme, width })}
+          name={galleryFrameName(overviewFrameHref(tile, { theme, width }))}
+          srcDoc={frameDocument}
           loading="lazy"
           className="gallery-overview-frame"
         />

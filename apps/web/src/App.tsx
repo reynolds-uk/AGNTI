@@ -36,6 +36,7 @@ import {
   settleOnline,
 } from "./online-model.ts";
 import { FRAME_COUNTS_REFRESH_MS, frameCounts, frameMap, frameModel, accountSheetRows } from "./frame-model.ts";
+import { galleryFrameStartPath } from "./gallery-frame-name.ts";
 import type { AccountRowId, FrameAccountRow, FrameConnection, FrameDestination, FrameLayout, FrameNavItem, FrameTabCounts, Tab } from "./frame-model.ts";
 import { getToday } from "./today-api.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
@@ -484,9 +485,12 @@ function ConnectionLine({ connection }: { connection: FrameConnection }) {
 
 export function App() {
   const installHint = useInstallHint();
-  const [path, setPath] = useState(() => window.location.pathname);
+  // Inside one of the gallery's own frames there is no address: the frame's name says it is the gallery.
+  const startPath = () =>
+    galleryFrameStartPath(window.name, window.location.protocol, window.location.pathname);
+  const [path, setPath] = useState(startPath);
   useEffect(() => {
-    const on = () => setPath(window.location.pathname);
+    const on = () => setPath(startPath());
     window.addEventListener("popstate", on);
     return () => window.removeEventListener("popstate", on);
   }, []);
