@@ -67,7 +67,7 @@ chmod 700 ~/.agnti-data
 This creates the folder and lets only your user read and write it. The record, the sign-in code and saved sign-ins live here.
 
 What you should see: both commands print nothing and return to the prompt. `ls -ld ~/.agnti-data` starts with `drwx------` and shows your user as the owner.
-If it goes wrong: the server stops with `the data folder must be outside any repository`. Your folder is inside a git working copy; choose a folder outside every repository and run the two commands there.
+If it goes wrong: the server stops with an error saying the data folder must be outside any repository. Your folder is inside a git working copy; choose a folder outside every repository and run the two commands there.
 
 ## 6. Start the server
 
@@ -106,7 +106,7 @@ The file holds one line: 20 letters and digits in four groups of five, separated
 Type the code into the **Sign-in code** field on the sign-in screen and choose **Sign in**. Your session lasts 12 hours on that device.
 
 What you should see: after a correct code you land on **Today**, the sign-in screen closes, and the tab bar shows **Today**, **Chat**, **Projects** and **Work**.
-If it goes wrong: the field shows `that code is not right`, or after five wrong tries it says `too many tries; wait a minute`. Check the code with `cat ~/.agnti-data/sign-in-code.txt` again and type it carefully; after five wrong tries wait a minute before trying again. If you changed the file, restart the server, because it reads the code once at start.
+If it goes wrong: a wrong code shows `That code isn't right. Check it and try again.`, and a 6th try in the same minute shows `Too many tries. Wait a minute, then try again.` Check the code with `cat ~/.agnti-data/sign-in-code.txt` again and type it carefully; wait a minute before trying again after five tries. If you changed the file, restart the server, because it reads the code once at start.
 
 ## 8. Optional settings
 
@@ -132,4 +132,4 @@ If it goes wrong: the service does not start. Read `record.err.log` in the data 
 - [Configuration](/run/configuration/) for every setting the server reads.
 - [Using Chat](/use/chat/) to use the app.
 
-<!-- checked against the code: 18th December -->
+*Checked against the code on the 23rd of December 2026.*

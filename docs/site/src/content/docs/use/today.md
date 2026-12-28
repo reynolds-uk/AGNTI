@@ -16,7 +16,7 @@ The brief is built from the record when Today loads, not by a model. It lists:
 - jobs run by a schedule in the last day;
 - promises due today or overdue.
 
-Each section shows up to five lines, then a line saying how many more. If the brief cannot load, the card says **The brief did not load** and has **Try again**; the rest of the screen still works. **Not switched on yet:** the line `Written over 12 hours ago`; the server dates each brief with the time it loaded, so the line does not show.
+Each section shows up to five lines, then `and <n> more`. When the brief is more than 12 hours old, the card adds `Written over 12 hours ago`; the server dates each brief with the time it loaded, so a fresh brief does not show it. If the brief cannot load, the card says **The brief did not load** and has **Try again**; the rest of the screen still works.
 
 ## What needs you
 

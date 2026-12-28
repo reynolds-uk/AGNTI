@@ -37,7 +37,7 @@ A good request gets `201` with `{"schedule": ...}`. The title is 1 to 120 charac
 
 ## On the Work screen
 
-The schedules are at the bottom of the Work screen, under the jobs. **Add a schedule** opens a form with **Title**, **Kind of work** (`Research` or `Build`), **What to do**, **Budget in pounds** and **Rule**. A priced schedule shows a line such as `Up to £12.00 in December, if every run spends its budget`.
+The schedules are at the bottom of the Work screen, under the jobs. **Add a schedule** opens a form with **Title**, **Kind of work** (`Research` or `Build`), **What to do**, **Budget in pounds** and **Rule**. With a budget above £0 and a valid rule, the form shows a live estimate such as `Up to £12.00 in December, if every run spends its budget`; saved schedules do not show this line.
 
 Each active schedule shows its rule and, unless it is paused, when it runs next. It has **Pause** or **Resume**, and **End**. **End** asks first. After you end a schedule, it moves under **Ended** and stays there after the screen reloads.
 

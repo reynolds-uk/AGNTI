@@ -15,31 +15,42 @@ Run this on the Record machine from the repository root:
 node apps/server/src/record/feedback-cli.ts --data <folder> [--since YYYY-MM-DD] [--out <file>]
 ```
 
-`<folder>` is the data folder that holds `record.sqlite`. It is required. The other options are optional:
+`<folder>` is the data folder that holds `record.sqlite`. It is required. Each option accepts either `--option value` or `--option=value`, and no option may be repeated:
 
 | Option | What it does |
 |---|---|
 | `--data <folder>` | The data folder to read. The command never changes it. |
-| `--since YYYY-MM-DD` | Leaves out misses made before that day, in UTC. The date must be a real calendar day. |
-| `--out <file>` | Also writes the same Markdown to this file. |
+| `--since YYYY-MM-DD` | Leaves out misses made before that day, in UTC; `--since` keeps misses from that day onward. The date must be a real calendar day. |
+| `--out <file>` | Also writes the same Markdown to this file. The file must not already exist: if it does, the command prints `The output file already exists.` and exits with code 1; if the file cannot be written, it prints `The output file could not be written.` and exits with code 1. In either case it prints no Markdown to standard output. |
 
-Unknown options, a missing value or a date that is not `YYYY-MM-DD` print the usage line and exit with code 1.
+Unknown options, a missing or empty value, a repeated option, no `--data`, or a date that is not `YYYY-MM-DD` print the usage line on standard error and exit with code 1:
+
+```
+usage: node apps/server/src/record/feedback-cli.ts --data <folder> [--since YYYY-MM-DD] [--out <file>]
+```
 
 ## What it prints
 
-The command prints one Markdown page to standard output, newest miss first. Each miss has a heading with its date written as words, such as `the 5th of December`, then:
+The command prints one Markdown page to standard output, starting with `# Miss list`, with each miss under a heading such as `## the 5th of December` (the UTC date in words), newest miss first. Each miss has:
 
-- its kind: `answer`, `job` or `screen`;
-- **What was asked**: the question or subject kept with the miss, or the job's ask when the record has a matching job;
-- **What was answered**: the answer, cut at 400 characters, or the job's verdict when the record has one; `(not recorded)` when the record does not know it;
-- **Note**, only when the owner left one;
-- **Model**, only when the record knows which model answered.
+- `- Kind:`, one of `answer`, `job` or `screen`;
+- `- What was asked:`, the question or subject kept with the miss, or `(not recorded)` when there is none;
+- `- What was answered:`, the answer cut at 400 characters, or `(not recorded)` when the record does not know it;
+- `- Note:`, only when the owner left one;
+- `- Model:`, only when the record knows which model answered.
 
-A record with no misses prints `No misses are recorded.` and exits with code 0.
+For a `job` miss, the record also looks for a matching job, by id or title, and fills in its ask, its verdict or last step, and its model when the miss has none of its own. Whitespace in each line is folded to single spaces and Markdown characters are escaped, so the record's own words show as text and cannot change the page's layout. The 400-character cut counts whole characters, so an emoji at the boundary is not split.
+
+A record with no misses prints `No misses are recorded.` under `# Miss list` and exits with code 0.
 
 ## Errors and keeping paths private
 
-A missing data folder prints `The data folder does not exist.` on standard error and exits with code 1. A folder without `record.sqlite` prints `There is no record in that folder.` and exits with code 1. A record that cannot be read prints `The record could not be read.` and exits with code 1.
+On standard error, with exit code 1:
+
+- `The data folder does not exist.` when the folder is missing or is not a folder;
+- `There is no record in that folder.` when it holds no `record.sqlite` file;
+- `That record does not keep feedback.` when the record has no feedback table;
+- `The record could not be read.` when the record cannot be opened or read.
 
 The command never prints the data folder's path, the sign-in code or any token. Its error messages name the problem in plain words only.
 
@@ -48,5 +59,6 @@ The command never prints the data folder's path, the sign-in code or any token. 
 - `apps/server/src/record/feedback-cli.ts`
 - `apps/server/src/record/feedback.ts`
 - `apps/server/test/feedback-cli.test.ts`
+- `apps/server/test/feedback-cli-edges.test.ts`
 
 *Checked against the code on the 23rd of December 2026.*

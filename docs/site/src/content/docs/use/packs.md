@@ -77,7 +77,7 @@ It exits with 0 on success and 1 with a plain message on any error. Errors inclu
 ### What the load writes
 
 - If the manifest names a `project`, the load uses that project, creating it with the manifest's `life` if no project has that name. Otherwise the items have no project.
-- Each file becomes a source of kind `pack` with the title `<pack name>/<file path>` and the file's fingerprint as its content hash. No locator is set.
+- Each file becomes a source of kind `pack` with the title `<pack name>/<file path>`, identified by a hash of the file's fingerprint. No locator is set.
 - Each list item becomes an ordinary record item with the file's `kind`, the manifest's `confidential` flag, and origin `said`. Its passage is `<file path>:<line>`, so it keeps the file and line it came from.
 - The whole load runs in one transaction. If it fails, no part of that run is written.
 
@@ -85,10 +85,10 @@ The load is safe to run again. A file whose content fingerprint and title match 
 
 The command uses only local files and opens no network connection. See [Security](/reference/security/) for the repository's security model.
 
-The repository's invented sample pack is `packs/sample/`. You can try the command with it:
+The repository's invented sample pack is `packs/sample/`. To try the command with it, copy that folder outside the repository first, then point the command at the copy:
 
 ```
-node apps/server/src/packs/cli.ts packs/sample <data folder>
+node apps/server/src/packs/cli.ts <copied pack folder> <data folder>
 ```
 
 ## Using a loaded pack
@@ -107,7 +107,7 @@ To check a pack folder without loading it, run:
 node apps/server/src/packs/cli.ts check <pack folder>
 ```
 
-The command checks `pack.json` and reads the pack files. It prints the same count line and then either `ready to load` or a `problem:` line. It exits with 0 when the pack is ready and 1 otherwise. It does not open the record.
+The command checks `pack.json` and reads the pack files. It prints `pack <name>: <files> files, <items> items` and then either `ready to load` or one or more `problem:` lines. It exits with 0 when the pack is ready and 1 otherwise. It does not open the record.
 
 ## Exporting a project as a pack
 
@@ -148,4 +148,4 @@ Until then, the command above is the only way to load a pack.
 - `apps/web/src/packs-model.ts` holds the pack section and sheet wording and the row summary.
 - `docs/PACKS.md` is the shorter developer note about packs.
 
-<!-- checked against the code: 18th December -->
+*Checked against the code on the 23rd of December 2026.*
