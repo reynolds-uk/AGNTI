@@ -88,8 +88,14 @@ function BeingBuiltBody({ reply, loading, error, onRetry }: {
   return (
     <div className="flex flex-col gap-4 pt-1">
       <div className="flex flex-col gap-1">
+        {view.fresh.warning ? (
+          <p role="status" className="rounded-inner bg-attention-bg px-2 py-1 text-sm text-attention">
+            {view.fresh.words}
+          </p>
+        ) : (
+          <p className="text-sm text-text-secondary">{view.fresh.words}</p>
+        )}
         <p className="text-md text-text">{view.loopWords}</p>
-        <p className="text-sm text-text-secondary">{view.updated}</p>
         <p className="text-sm text-text-secondary">{view.today.words}</p>
       </div>
       {view.groups.length === 0 ? (

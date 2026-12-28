@@ -11,7 +11,7 @@ The factory writes a small status file of what it is building. When `AGNTI_FACTO
 
 The **Being built** sheet is opened from the account sheet: the person button on a phone, or **Account** in the side bar on a desk. It shows:
 
-- when the status was last updated, through the app's date words; if the update is over a day old, it also says **over a day old**;
+- how fresh the copied-in status file is, worked out from its `updatedAt` when the sheet opens and again each time it reloads: **Updated just now** under two minutes, **Updated 14 minutes ago** under an hour, **Updated 3 hours ago** under a day, and **Updated on the 18th** once it is a day old or more (older dates are written through the app's date words, for example **Updated on 18th November**). Once the update is older than 60 minutes, the line uses the warning treatment and adds **This may be out of date.** If `updatedAt` is missing, cannot be read, or is more than 5 minutes in the future, the line says **Updated time unknown** with the warning treatment. There is no timer: the age is worked out when the sheet opens and on each reload;
 - the loop's state: **The loop is running**, **The loop is paused** or **The loop is stopped**;
 - today's counts, for example **Today: 12 passed, 3 failed**;
 - the tasks grouped by state, with **Running** first, then **Waiting**, **Failed**, **Held** and **Passed**. Empty groups are left out. Each task shows its title, its id and a status pill. When there are no tasks it says **No tasks yet.**

@@ -1,5 +1,5 @@
 // The words and grouping for the read-only factory status shown in the account sheet.
-import { when } from "./dates.ts";
+import { shortDay, when } from "./dates.ts";
 
 export type FactoryLoop = "running" | "paused" | "stopped";
 export type FactoryTaskState = "waiting" | "running" | "passed" | "failed" | "held";
@@ -41,7 +41,13 @@ const LOOP_WORDS: Record<FactoryLoop, string> = {
 export const FACTORY_PROBLEM_CHECK =
   "Check AGNTI_FACTORY_FILE on the Record machine: it should be an absolute path to a readable factory status file under 256 KB, holding valid JSON.";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+const JUST_NOW_MS = 2 * MINUTE_MS;
+const STALE_AFTER_MS = 60 * MINUTE_MS;
+const FUTURE_ALLOWED_MS = 5 * MINUTE_MS;
 
 export function loopWords(loop: FactoryLoop): string {
   return LOOP_WORDS[loop];
@@ -64,6 +70,43 @@ export function todayWords(today: { passed: number; failed: number }): string {
   return `Today: ${today.passed} passed, ${today.failed} failed`;
 }
 
+export interface FactoryFreshness {
+  words: string;
+  warning: boolean;
+}
+
+/** How fresh the copied-in factory status file is, worked out at the given moment. */
+export function freshness(updatedAt: string | null | undefined, now: Date): FactoryFreshness {
+  if (typeof updatedAt !== "string" || updatedAt.trim() === "") {
+    return { words: "Updated time unknown", warning: true };
+  }
+  const date = new Date(updatedAt);
+  const updated = date.getTime();
+  if (Number.isNaN(updated)) {
+    return { words: "Updated time unknown", warning: true };
+  }
+  const age = now.getTime() - updated;
+  if (age < -FUTURE_ALLOWED_MS) {
+    return { words: "Updated time unknown", warning: true };
+  }
+  const elapsed = Math.max(0, age);
+  let line: string;
+  if (elapsed < JUST_NOW_MS) {
+    line = "Updated just now";
+  } else if (elapsed < STALE_AFTER_MS) {
+    line = `Updated ${Math.floor(elapsed / MINUTE_MS)} minutes ago`;
+  } else if (elapsed < DAY_MS) {
+    const hours = Math.floor(elapsed / HOUR_MS);
+    line = `Updated ${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  } else {
+    line = `Updated on ${shortDay(date, now)}`;
+  }
+  if (elapsed > STALE_AFTER_MS) {
+    return { words: `${line}. This may be out of date.`, warning: true };
+  }
+  return { words: line, warning: false };
+}
+
 export interface FactoryGroup {
   state: FactoryTaskState;
   title: string;
@@ -73,6 +116,7 @@ export interface FactoryGroup {
 export interface FactoryView {
   updated: string;
   old: boolean;
+  fresh: FactoryFreshness;
   loop: FactoryLoop;
   loopWords: string;
   today: { passed: number; failed: number; words: string };
@@ -93,6 +137,7 @@ export function factoryView(status: FactoryStatus, now: Date): FactoryView {
   return {
     updated: updatedWords(status.updatedAt, now),
     old: isOverADayOld(status.updatedAt, now),
+    fresh: freshness(status.updatedAt, now),
     loop: status.loop,
     loopWords: loopWords(status.loop),
     today: {
