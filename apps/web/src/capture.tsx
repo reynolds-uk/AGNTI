@@ -118,7 +118,7 @@ export async function saveCaptureBody(current: { body: CaptureBody }): Promise<{
   return saveWithProject(current.body);
 }
 
-/** One quiet switch with its plain explanation, under the project choice on Add a note and Share to AGNTI. */
+/** One quiet confidential choice with its plain explanation, under the project choice on Add a note and Share to AGNTI. */
 export function ConfidentialSwitch({ checked, onChange, disabled = false }: {
   checked: boolean;
   onChange: (next: boolean) => void;
@@ -127,33 +127,24 @@ export function ConfidentialSwitch({ checked, onChange, disabled = false }: {
   const hintId = useId();
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex min-h-tap items-center justify-between gap-3">
-        <span className="text-sm font-medium text-text">{CAPTURE_CONFIDENTIAL_LABEL}</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={checked}
-          aria-label={CAPTURE_CONFIDENTIAL_LABEL}
-          aria-describedby={hintId}
-          disabled={disabled}
-          onClick={() => onChange(!checked)}
-          className={cx(
-            "relative inline-flex min-h-tap min-w-tap shrink-0 items-center rounded-pill border px-1",
-            "transition-colors duration-fast ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-            "disabled:cursor-not-allowed",
-            disabled
-              ? "border-border bg-surface-selected"
-              : checked
-                ? "border-action bg-action enabled:hover:bg-action-hover enabled:active:bg-action-pressed"
-                : "border-border-control bg-surface enabled:hover:bg-surface-hover enabled:active:bg-surface-selected",
-          )}>
-          <span aria-hidden className={cx(
-            "block size-5 rounded-pill transition-transform duration-fast ease-out",
-            checked ? "translate-x-4" : "translate-x-0",
-            disabled ? "bg-text-disabled" : checked ? "bg-action-text" : "bg-text-tertiary",
-          )} />
-        </button>
-      </div>
+      <span className="text-sm font-medium text-text">{CAPTURE_CONFIDENTIAL_LABEL}</span>
+      <fieldset
+        disabled={disabled}
+        aria-disabled={disabled || undefined}
+        aria-describedby={hintId}
+        className={cx(
+          "m-0 min-w-0 border-0 p-0",
+          disabled && "[&_button]:cursor-not-allowed [&_button]:text-text-disabled",
+        )}>
+        <Segmented
+          label={CAPTURE_CONFIDENTIAL_LABEL}
+          value={checked ? "on" : "off"}
+          onChange={(value: "off" | "on") => { if (!disabled) onChange(value === "on"); }}
+          options={[
+            { value: "off", label: "Off" },
+            { value: "on", label: "On" },
+          ]} />
+      </fieldset>
       <p id={hintId} className="break-words text-sm text-text-secondary">{CAPTURE_CONFIDENTIAL_LINE}</p>
     </div>
   );

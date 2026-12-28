@@ -216,8 +216,10 @@ test("the sheets put the switch under the project choice and the saved line open
   assert.match(capture, /const \[confidential, setConfidential\] = useState\(false\);/);
   assert.match(capture, /if \(!open\) return;\s*setConfidential\(false\);/);
   assert.match(capture, /confidential: confidential === true,[\s\S]*?setConfidential\(false\);/);
-  assert.match(capture, /role="switch"/);
-  assert.match(capture, /aria-checked=\{checked\}/);
+  assert.doesNotMatch(capture, /role="switch"/);
+  assert.match(capture, /<Segmented[\s\S]*?label=\{CAPTURE_CONFIDENTIAL_LABEL\}[\s\S]*?value=\{checked \? "on" : "off"\}[\s\S]*?options=\{\[[\s\S]*?\{ value: "off", label: "Off" \}[\s\S]*?\{ value: "on", label: "On" \}/);
+  assert.match(capture, /disabled=\{disabled\}/);
+  assert.match(capture, /if \(!disabled\) onChange\(value === "on"\)/);
   assert.match(capture, /CAPTURE_CONFIDENTIAL_LABEL/);
   assert.match(capture, /CAPTURE_CONFIDENTIAL_LINE/);
   assert.match(capture, /CAPTURE_CONFIDENTIAL_DRAFT_LINE/);
