@@ -1,0 +1,299 @@
+// Chat in every state, with made-up data relative to today.
+import type { Item } from "../api.ts";
+import type { AnswerSource } from "../answer.tsx";
+import type { Said } from "../chat-store.ts";
+
+interface GalleryReply {
+  status: number;
+  body: unknown;
+}
+
+type Reply = GalleryReply | { fail: true } | { wait: true };
+
+interface GalleryState {
+  surface: string;
+  state: string;
+  note?: string;
+  replies: Record<string, Reply>;
+}
+
+export type ChatTurn = Said & { asked?: boolean };
+
+const SURFACE = "Chat";
+const MODEL = "local model";
+const LOADED_AT = new Date();
+const NOW_MS = LOADED_AT.getTime();
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+function hoursAgo(hours: number): string {
+  return new Date(NOW_MS - hours * HOUR_MS).toISOString();
+}
+
+function daysAgo(days: number): string {
+  return new Date(NOW_MS - days * DAY_MS).toISOString();
+}
+
+function chatOn(): Reply {
+  return { status: 200, body: { on: true, model: MODEL } };
+}
+
+const THREE_SOURCES: AnswerSource[] = [
+  {
+    n: 1,
+    id: 101,
+    kind: "decision",
+    text: "Accept the roof quote from the joinery firm for the full repair.",
+    origin: "said",
+    source: { title: "Roof repair", locator: null, kind: "conversation" },
+    passage: null,
+    at: daysAgo(2),
+  },
+  {
+    n: 2,
+    id: 102,
+    kind: "fact",
+    text: "The roof quote includes the scaffold hire for two days.",
+    origin: "inferred",
+    source: { title: "Roof repair quotes", locator: "quotes.md, line 4", kind: "pack" },
+    passage: "Scaffold hire is included for two working days.",
+    at: daysAgo(5),
+  },
+  {
+    n: 3,
+    id: 103,
+    kind: "note",
+    text: "The roof quote does not include clearing the gutter.",
+    origin: "checked",
+    source: { title: "Roof repair notes", locator: "page 2", kind: "document" },
+    passage: "Gutter clearance is priced separately.",
+    at: hoursAgo(26),
+  },
+];
+
+const THREE_SOURCE_ANSWER =
+  "The joinery firm's quote is the one to accept [1]. It includes the scaffold hire for two days [2], but it leaves the gutter clearance out [3]. Ask them to add the gutter to the quote before the work starts.";
+
+const FAMILY_SOURCE: AnswerSource = {
+  n: 1,
+  id: 104,
+  kind: "commitment",
+  text: "Keep Wednesday morning free for the boiler service.",
+  origin: "said",
+  source: { title: "Family week", locator: null, kind: "conversation" },
+  passage: null,
+  at: hoursAgo(20),
+};
+
+const LONG_ANSWER = [
+  "Here is a simple plan for the family's week, with the boiler visit on Wednesday as the fixed point [1]:",
+  "",
+  "- Monday: put the recycling out and check the bus times.",
+  "- Tuesday: collect the shopping after work and pack the school bags.",
+  "- Wednesday: stay in for the boiler service between 08:00 and 12:00.",
+  "- Thursday: ring the builder about the garden room quote.",
+  "- Friday: take the library books back before tea.",
+  "",
+  "A small checklist can be copied into a note:",
+  "",
+  "```",
+  "Boiler visit: Wednesday morning",
+  "School bags: Tuesday evening",
+  "Library books: Friday [1]",
+  "```",
+  "",
+  "The builder's quote for the garden room is still open, so ring on Thursday to confirm the start date.",
+].join("\n");
+
+const KEPT_ID = 501;
+const KEPT_TEXT = "Ring the builder on Thursday about the garden room quote.";
+const KEPT_UNDO_MS = NOW_MS + 4 * MINUTE_MS;
+
+const KEPT_ITEM: Item = {
+  id: KEPT_ID,
+  kind: "note",
+  text: KEPT_TEXT,
+  origin: "said",
+  passage: null,
+  importedAt: hoursAgo(0.05),
+  retractedAt: null,
+  source: { title: "Said in AGNTI", locator: null, kind: "conversation" },
+};
+
+/** The made-up conversation kept on the device in each state, oldest turn first. */
+export const conversations: Record<string, ChatTurn[]> = {
+  "New conversation": [],
+  "Answer on its way": [
+    {
+      key: 1,
+      text: "When is the boiler service booked for?",
+      kind: "note",
+      state: "kept",
+      asked: true,
+      answer: { text: "", sources: [], used: [], writing: true, error: null },
+    },
+  ],
+  "Answer with three sources": [
+    {
+      key: 1,
+      text: "What did we decide about the roof quote?",
+      kind: "note",
+      state: "kept",
+      asked: true,
+      answer: {
+        text: THREE_SOURCE_ANSWER,
+        sources: THREE_SOURCES,
+        used: [1, 2, 3],
+        writing: false,
+        error: null,
+      },
+    },
+  ],
+  "Long answer with list and code": [
+    {
+      key: 1,
+      text: "Can you put together a simple plan for the family's week around the boiler visit?",
+      kind: "note",
+      state: "kept",
+      asked: true,
+      answer: {
+        text: LONG_ANSWER,
+        sources: [FAMILY_SOURCE],
+        used: [1],
+        writing: false,
+        error: null,
+      },
+    },
+  ],
+  "Answer marked unsupported": [
+    {
+      key: 1,
+      text: "Did we agree to replace the kitchen worktop this month?",
+      kind: "note",
+      state: "kept",
+      asked: true,
+      answer: {
+        text: "",
+        sources: [],
+        used: [],
+        writing: false,
+        error: "This answer is not supported by the notes in your record.",
+      },
+    },
+  ],
+  "Model not reachable": [
+    {
+      key: 1,
+      text: "What did the electrician say about the hallway sockets?",
+      kind: "note",
+      state: "kept",
+      asked: true,
+      answer: {
+        text: "",
+        sources: [],
+        used: [],
+        writing: false,
+        error: "The model is not running.",
+      },
+    },
+  ],
+  "Note kept with Undo": [
+    {
+      key: 1,
+      text: KEPT_TEXT,
+      kind: "note",
+      state: "kept",
+      item: KEPT_ITEM,
+      undoUntil: KEPT_UNDO_MS,
+    },
+  ],
+  Offline: [],
+};
+
+export const states: GalleryState[] = [
+  {
+    surface: SURFACE,
+    state: "New conversation",
+    note: "A new conversation with nothing said yet, ready for a first question or note.",
+    replies: {
+      "GET /api/chat": chatOn(),
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Answer on its way",
+    note: "A question sent, with the answer still being written and Stop ready.",
+    replies: {
+      "GET /api/chat": chatOn(),
+      "POST /api/chat": { wait: true },
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Answer with three sources",
+    note: "A finished answer about the roof quote that cites three notes from the record.",
+    replies: {
+      "GET /api/chat": chatOn(),
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Long answer with list and code",
+    note: "A longer answer about the family's week with a list and a code block.",
+    replies: {
+      "GET /api/chat": chatOn(),
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Answer marked unsupported",
+    note: "An answer the check marked as unsupported, with its plain reason and Try again.",
+    replies: {
+      "GET /api/chat": chatOn(),
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Model not reachable",
+    note: "A question whose answer stopped because the model on this machine is not running.",
+    replies: {
+      "GET /api/chat": chatOn(),
+      "POST /api/chat": {
+        status: 200,
+        body: {
+          type: "error",
+          kind: "unreachable",
+          message: "The model is not running.",
+        },
+      },
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Note kept with Undo",
+    note: "A note kept in the record, with Undo ready for the next few minutes.",
+    replies: {
+      "GET /api/chat": chatOn(),
+      "POST /api/records": {
+        status: 201,
+        body: {
+          item: KEPT_ITEM,
+          undoUntil: new Date(KEPT_UNDO_MS).toISOString(),
+        },
+      },
+      "POST /api/records/501/undo": {
+        status: 200,
+        body: { undone: true },
+      },
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Offline",
+    note: "The Chat screen with no connection, keeping what is typed in the box.",
+    replies: {
+      "GET /api/chat": { fail: true },
+    },
+  },
+];
