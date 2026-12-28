@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkNewJob } from "../src/new-job-model.ts";
+import { checkNewJob, newJobCapLine } from "../src/new-job-model.ts";
 
 const good = { title: "Check the plan", ask: "Summarise the open questions.", lane: "research" as const, pounds: "12.5" };
 
@@ -39,6 +39,17 @@ test("amounts outside £0 to £50 or with too many decimals are refused", () => 
     assert.equal(result.ok, false, pounds);
     if (!result.ok) assert.equal(result.errors.pounds, "Enter an amount from £0 to £50.", pounds);
   }
+});
+
+test("the spend cap is written in plain money", () => {
+  assert.equal(newJobCapLine(""), "It may spend up to £0.00.");
+  assert.equal(newJobCapLine("0"), "It may spend up to £0.00.");
+  assert.equal(newJobCapLine("12.5"), "It may spend up to £12.50.");
+  assert.equal(newJobCapLine(" 50 "), "It may spend up to £50.00.");
+  for (const bad of ["50.01", "-1", "abc"]) {
+    assert.equal(newJobCapLine(bad), null, bad);
+  }
+  assert.equal(newJobCapLine(12 as unknown as string), null);
 });
 
 test("text errors are reported", () => {

@@ -14,6 +14,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   NEW_JOB_EMPTY_BODY,
   NEW_JOB_EMPTY_TITLE,
@@ -168,6 +169,37 @@ test("money accepts only valid pounds and pence and says why otherwise", () => {
   const checked = checkNewJob({ ...good, pounds: "50.01" });
   assert.equal(checked.ok, false);
   if (!checked.ok) assert.equal(checked.errors.pounds, POUNDS_ERROR);
+});
+
+function sourceOf(name: string): string {
+  return readFileSync(new URL(`../src/${name}.tsx`, import.meta.url), "utf8");
+}
+
+test("the new job sheet lists its design fixes at the top in at most eight lines", () => {
+  const lines = sourceOf("new-job").split("\n").slice(0, 12).filter((line) => line.startsWith("// Design:"));
+  assert.ok(lines.length >= 1);
+  assert.ok(lines.length <= 8);
+});
+
+test("the offline state is one quiet row rather than a large card with its own button", () => {
+  const source = sourceOf("new-job");
+  assert.doesNotMatch(source, /<Empty\b/);
+  assert.match(source, /\{state\.kind === "offline" && \([\s\S]*?<ListGroup label="New job">[\s\S]*?<ListRow[\s\S]*?line=\{state\.body\}/);
+  assert.match(source, /className="line-clamp-2 whitespace-normal break-words"/);
+});
+
+test("the kind of work has a visible label above its options", () => {
+  const source = sourceOf("new-job");
+  assert.match(source, />Kind of work<\/span>/);
+  assert.match(source, /<Segmented label="Kind of work"/);
+});
+
+test("the spend cap shows in plain money under its field and there is one primary button", () => {
+  const source = sourceOf("new-job");
+  assert.match(source, /newJobCapLine\(pounds\)/);
+  assert.match(source, /\{capLine && <p className="text-md text-text-secondary">\{capLine\}<\/p>\}/);
+  assert.match(source, /<Button wide waiting=\{starting\} disabled=\{state\.kind === "offline"\}/);
+  assert.doesNotMatch(source, /<Button look="primary"/);
 });
 
 test("the surface does not change the form it is given", () => {

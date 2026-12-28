@@ -1,12 +1,18 @@
 // The New job sheet: a title, what to do, the kind of work, and how much it may spend.
+// Design: the sheet opens with one plain line saying what to do, then the fields in order.
+// Design: kind of work has a visible label, so Research and Build say what they choose between.
+// Design: the spend cap is shown in plain money under its field, so the figure says what it measures.
+// Design: offline is one quiet row rather than a large card, with no icon above it, and Start job stays the only primary button.
+// Design: the offline row title wraps to two lines rather than being cut.
 import { useEffect, useId, useState } from "react";
-import { CircleAlert, CloudOff } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { Sheet } from "./overlays.tsx";
-import { Button, Empty, ErrorState, Field, Segmented, cx, fieldBase, useOnline } from "./ui.tsx";
+import { Button, ErrorState, Field, ListGroup, ListRow, Segmented, cx, fieldBase, useOnline } from "./ui.tsx";
 import {
   NEW_JOB_ERROR_REASON,
   checkNewJob,
   newJobAnnouncement,
+  newJobCapLine,
   newJobSurface,
   poundsError,
 } from "./new-job-model.ts";
@@ -29,6 +35,7 @@ export function NewJobSheet({ open, onClose, onStart }: {
   const online = useOnline();
   const state = newJobSurface({ online, starting: waiting, failure, form: { title, ask, lane, pounds } });
   const starting = state.kind === "loading";
+  const capLine = newJobCapLine(pounds);
 
   const clear = () => {
     setTitle("");
@@ -120,13 +127,18 @@ export function NewJobSheet({ open, onClose, onStart }: {
       }>
       <p role="status" className="sr-only">{newJobAnnouncement(state)}</p>
       {state.kind === "offline" && (
-        <Empty icon={CloudOff} title={state.title}>{state.body}</Empty>
+        <ListGroup label="New job">
+          <ListRow
+            title={<span className="line-clamp-2 whitespace-normal break-words">{state.title}</span>}
+            line={state.body} />
+        </ListGroup>
       )}
       {state.kind !== "offline" && (
         <div className="flex flex-col gap-4">
           {state.kind === "error" && (
             <ErrorState title={state.title} reason={state.reason} onRetry={() => { void submit(); }} />
           )}
+          <p className="text-md text-text-secondary">Write what to do, pick the kind of work and set the most it may spend.</p>
           <Field label="Title" value={title} disabled={starting}
             onChange={(e) => { setTitle(e.target.value); clearError("title"); edited(); }}
             error={errors.title} />
@@ -143,12 +155,18 @@ export function NewJobSheet({ open, onClose, onStart }: {
               </p>
             )}
           </div>
-          <Segmented label="Kind of work" value={lane}
-            onChange={(v) => { if (starting) return; setLane(v); edited(); }}
-            options={[{ value: "research", label: "Research" }, { value: "build", label: "Build" }]} />
-          <Field label="Most it may spend (£)" hint="Anything above £0 asks for your yes first."
-            inputMode="decimal" enterKeyHint="done" value={pounds} disabled={starting}
-            onChange={(e) => changePounds(e.target.value)} onBlur={blurPounds} error={errors.pounds} />
+          <div className="flex flex-col">
+            <span aria-hidden className="text-sm mb-2 font-medium text-text">Kind of work</span>
+            <Segmented label="Kind of work" value={lane}
+              onChange={(v) => { if (starting) return; setLane(v); edited(); }}
+              options={[{ value: "research", label: "Research" }, { value: "build", label: "Build" }]} />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Field label="Most it may spend (£)" hint="Anything above £0 asks for your yes first."
+              inputMode="decimal" enterKeyHint="done" value={pounds} disabled={starting}
+              onChange={(e) => changePounds(e.target.value)} onBlur={blurPounds} error={errors.pounds} />
+            {capLine && <p className="text-md text-text-secondary">{capLine}</p>}
+          </div>
         </div>
       )}
     </Sheet>

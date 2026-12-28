@@ -27,6 +27,8 @@ type Reply = Replies[string];
 const REQUIRED_STATES = [
   "Empty",
   "Filled in and ready",
+  "Long titles",
+  "One item",
   "Title of only spaces",
   "Budget over the limit",
   "Sending",
@@ -37,6 +39,8 @@ const REQUIRED_STATES = [
 const EXPECTED_KINDS: Record<string, NewJobSurfaceState["kind"]> = {
   Empty: "empty",
   "Filled in and ready": "ready",
+  "Long titles": "ready",
+  "One item": "ready",
   "Title of only spaces": "empty",
   "Budget over the limit": "empty",
   Sending: "loading",
@@ -127,7 +131,7 @@ async function surfaceFor(state: GalleryState): Promise<NewJobSurfaceState> {
   }
 }
 
-test("the new-job gallery lists the seven named states with plain notes and reply keys", () => {
+test("the new-job gallery lists the named states with plain notes and reply keys", () => {
   assert.ok(states.length >= REQUIRED_STATES.length);
   assert.equal(states.every((state) => state.surface === "New job sheet"), true);
   const names = states.map((state) => state.state);
@@ -277,6 +281,32 @@ test("the refused forms give their plain reasons and the ready, sending, error a
   assert.equal(offline.title, NEW_JOB_OFFLINE_TITLE);
   assert.equal(offline.body, NEW_JOB_OFFLINE_BODY);
   assert.equal(offline.why, NEW_JOB_OFFLINE_WHY);
+});
+
+test("the gallery has a long-titles state and a single-item state", () => {
+  const long = stateNamed("Long titles");
+  const longForm = formFor(long);
+  assert.ok(longForm.title.length > 60);
+  assert.ok(longForm.ask.length > 60);
+  assert.equal(checkNewJob(longForm).ok, true);
+  const longReply = long.replies["POST /api/jobs"];
+  assert.ok("status" in longReply && longReply.status === 201);
+  if (!("status" in longReply)) throw new Error("expected a reply");
+  const longJob = (longReply.body as { job: { title: string; ask: string } }).job;
+  assert.equal(longJob.title, longForm.title);
+  assert.equal(longJob.ask, longForm.ask);
+
+  const one = stateNamed("One item");
+  const oneForm = formFor(one);
+  assert.equal(oneForm.lane, "research");
+  assert.equal(oneForm.pounds, "0");
+  assert.equal(checkNewJob(oneForm).ok, true);
+  const oneReply = one.replies["POST /api/jobs"];
+  assert.ok("status" in oneReply && oneReply.status === 201);
+  if (!("status" in oneReply)) throw new Error("expected a reply");
+  const body = oneReply.body as { job: { title: string; status: string }; approvalId: string | null };
+  assert.equal(body.job.status, "queued");
+  assert.equal(body.approvalId, null);
 });
 
 test("the ready reply carries a made-up job with today's date and believable words", () => {

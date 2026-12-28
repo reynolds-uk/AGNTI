@@ -75,6 +75,20 @@ const READY_FORM: NewJobForm = {
   pounds: "18",
 };
 
+const LONG_TITLE_FORM: NewJobForm = {
+  title: "Compare three quotes for repairing the garden wall, replacing the gate and repainting the shed",
+  ask: "Read the three quotes for the garden wall and gate, list what each one leaves out, and say which one is the best value for the work.",
+  lane: "build",
+  pounds: "35",
+};
+
+const ONE_ITEM_FORM: NewJobForm = {
+  title: "Check the plan",
+  ask: "Summarise the open questions.",
+  lane: "research",
+  pounds: "0",
+};
+
 const SPACES_TITLE_FORM: NewJobForm = {
   title: "   ",
   ask: "Write a short note to the joiners about the Tuesday site visit.",
@@ -114,6 +128,8 @@ const OFFLINE_FORM: NewJobForm = {
 export const forms: Record<string, NewJobForm> = {
   Empty: EMPTY_FORM,
   "Filled in and ready": READY_FORM,
+  "Long titles": LONG_TITLE_FORM,
+  "One item": ONE_ITEM_FORM,
   "Title of only spaces": SPACES_TITLE_FORM,
   "Budget over the limit": OVER_LIMIT_FORM,
   Sending: SENDING_FORM,
@@ -150,6 +166,48 @@ export const states: GalleryState[] = [
             waitsForYes: true,
           }),
           approvalId: "job-oak-flooring-spend",
+        },
+      },
+    },
+  },
+  {
+    surface: "New job sheet",
+    state: "Long titles",
+    note: "A job with a long title and a long ask, so the text wraps without being cut.",
+    replies: {
+      "POST /api/jobs": {
+        status: 201,
+        body: {
+          job: madeUpJob({
+            id: "job-long-title",
+            title: LONG_TITLE_FORM.title,
+            lane: LONG_TITLE_FORM.lane,
+            ask: LONG_TITLE_FORM.ask,
+            budgetPence: 3500,
+            waitsForYes: true,
+          }),
+          approvalId: "job-long-title-spend",
+        },
+      },
+    },
+  },
+  {
+    surface: "New job sheet",
+    state: "One item",
+    note: "One short ask with the default research kind and no spend.",
+    replies: {
+      "POST /api/jobs": {
+        status: 201,
+        body: {
+          job: madeUpJob({
+            id: "job-one-item",
+            title: ONE_ITEM_FORM.title,
+            lane: ONE_ITEM_FORM.lane,
+            ask: ONE_ITEM_FORM.ask,
+            budgetPence: 0,
+            waitsForYes: false,
+          }),
+          approvalId: null,
         },
       },
     },
