@@ -190,7 +190,7 @@ test("the number that is saved and the range check do not change", () => {
   assert.equal(checkSettingValue(timeout, "300001").ok, false);
   assert.equal(
     settingRangeWords(timeout),
-    "A number from 1,000 to 300,000, in milliseconds",
+    "From 1,000 to 300,000 milliseconds (1 second to 5 minutes)",
   );
 });
 

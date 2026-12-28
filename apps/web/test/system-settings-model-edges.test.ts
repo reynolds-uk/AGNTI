@@ -274,11 +274,11 @@ test("a number at each end of its range is accepted and just outside is refused"
   assert.deepEqual(checkSettingValue(item, " 3000 "), { ok: true, value: "3000" });
   const low = checkSettingValue(item, "99");
   assert.equal(low.ok, false);
-  if (!low.ok) assert.match(low.reason, /100.*3000/);
+  if (!low.ok) assert.match(low.reason, /100.*3,000/);
   const high = checkSettingValue(item, "3001");
   assert.equal(high.ok, false);
-  if (!high.ok) assert.match(high.reason, /100.*3000/);
-  assert.equal(settingRangeWords(item), "A number from 100 to 3,000, in words");
+  if (!high.ok) assert.match(high.reason, /100.*3,000/);
+  assert.equal(settingRangeWords(item), "From 100 to 3,000 words");
 });
 
 test("the two-part control counts only editable app settings under Change here", () => {

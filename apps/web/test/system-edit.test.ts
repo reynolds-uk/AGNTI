@@ -112,7 +112,7 @@ test("a number that is not a whole number or is out of range is refused with a p
   assert.equal(low.ok, false);
   if (!low.ok) {
     assert.match(low.reason, /100/);
-    assert.match(low.reason, /3000/);
+    assert.match(low.reason, /3,000/);
     assert.equal(low.reason, settingCheckReason(setting(), "99"));
   }
   const high = checkSettingValue(setting(), "3001");
@@ -211,7 +211,7 @@ test("the pure edit model moves resting to editing and checks the value as it ch
   if (out.kind !== "checking") throw new Error("expected checking");
   assert.equal(out.value, "99999");
   assert.match(out.reason, /100/);
-  assert.match(out.reason, /3000/);
+  assert.match(out.reason, /3,000/);
   assert.equal(settingEditReason(out), out.reason);
 
   const back = changeSettingEdit(out, "1200");
@@ -364,7 +364,7 @@ test("the reducer follows the same resting, editing, checking, saving, saved and
 test("the range hint and file note carry plain words", () => {
   assert.equal(
     settingRangeWords(setting()),
-    "A number from 100 to 3,000, in words",
+    "From 100 to 3,000 words",
   );
   assert.equal(
     settingRangeWords(setting({
@@ -373,15 +373,15 @@ test("the range hint and file note carry plain words", () => {
       unit: "ms",
       default: "60000",
     })),
-    "A number from 1,000 to 300,000, in milliseconds",
+    "From 1,000 to 300,000 milliseconds (1 second to 5 minutes)",
   );
   assert.equal(
     settingRangeWords(setting({ max: null })),
-    "A number of 100 or more, in words",
+    "At least 100 words",
   );
   assert.equal(
     settingRangeWords(setting({ min: null, max: 50 })),
-    "A number up to 50, in words",
+    "At most 50 words",
   );
   assert.equal(
     settingRangeWords(setting({ min: null, max: null, unit: null })),

@@ -1,4 +1,5 @@
 // The setting schema, checking and edit state for one setting.
+import { timeWords } from "./dates.ts";
 import type { Setting, SettingGroup } from "./system-model.ts";
 
 export const SYSTEM_GROUPS: readonly { group: SettingGroup; title: string }[] = [
@@ -117,13 +118,76 @@ function failedCheck(reason: string): SettingCheckFailed {
   return { ok: false, reason, error: reason };
 }
 
-function numberWords(setting: Setting): string {
-  if (setting.min !== null && setting.max !== null) {
-    return `Enter a whole number from ${setting.min} to ${setting.max}.`;
+const SETTING_UNIT_WORDS: Record<string, string> = {
+  ms: "milliseconds",
+  millisecond: "milliseconds",
+  milliseconds: "milliseconds",
+  s: "seconds",
+  second: "seconds",
+  seconds: "seconds",
+  words: "words",
+  tokens: "tokens",
+  jobs: "jobs",
+};
+
+/** The plain unit word for a setting's unit, or the unit as sent. */
+export function settingUnitWords(unit: string | null): string {
+  if (unit === null) return "";
+  const text = unit.trim();
+  if (text === "") return "";
+  return SETTING_UNIT_WORDS[text] ?? SETTING_UNIT_WORDS[text.toLowerCase()] ?? text;
+}
+
+/** Digits with thousands commas for plain reading, leaving other text as it is. */
+export function groupedDigits(raw: string): string {
+  const text = raw.trim();
+  if (!/^-?\d+$/.test(text)) return text;
+  const negative = text.startsWith("-");
+  const digits = (negative ? text.slice(1) : text).replace(/^0+(?=\d)/, "");
+  return `${negative ? "-" : ""}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+}
+
+function rangeTimeWords(setting: Setting, value: number): string {
+  const unit = settingUnitWords(setting.unit).toLowerCase();
+  if (unit === "seconds") return timeWords(value * 1000);
+  if (unit === "milliseconds") return timeWords(value);
+  return "";
+}
+
+/** A number setting's range in plain words, naming the unit as the thing counted. */
+export function settingRangePhrase(setting: Setting): string {
+  const unit = settingUnitWords(setting.unit);
+  const min = setting.min === null ? null : groupedDigits(String(setting.min));
+  const max = setting.max === null ? null : groupedDigits(String(setting.max));
+  if (min !== null && max !== null) {
+    if (unit === "") return `A whole number from ${min} to ${max}`;
+    const base = `From ${min} to ${max} ${unit}`;
+    if (setting.min === null || setting.max === null) return base;
+    const low = rangeTimeWords(setting, setting.min);
+    const high = rangeTimeWords(setting, setting.max);
+    return low !== "" && high !== "" ? `${base} (${low} to ${high})` : base;
   }
-  if (setting.min !== null) return `Enter a whole number of ${setting.min} or more.`;
-  if (setting.max !== null) return `Enter a whole number of ${setting.max} or less.`;
-  return "Enter a whole number.";
+  if (min !== null) return unit === "" ? `At least ${min}` : `At least ${min} ${unit}`;
+  if (max !== null) return unit === "" ? `At most ${max}` : `At most ${max} ${unit}`;
+  return unit === "" ? "" : `A whole number, in ${unit}`;
+}
+
+function numberWords(setting: Setting): string {
+  const phrase = settingRangePhrase(setting);
+  if (phrase === "") return "Enter a whole number.";
+  if (phrase.startsWith("A whole number")) {
+    return `Enter ${phrase[0].toLowerCase()}${phrase.slice(1)}.`;
+  }
+  if (phrase.startsWith("From ")) {
+    return `Enter a whole number from ${phrase.slice("From ".length)}.`;
+  }
+  if (phrase.startsWith("At least ")) {
+    return `Enter a whole number of at least ${phrase.slice("At least ".length)}.`;
+  }
+  if (phrase.startsWith("At most ")) {
+    return `Enter a whole number of at most ${phrase.slice("At most ".length)}.`;
+  }
+  return `Enter ${phrase[0].toLowerCase()}${phrase.slice(1)}.`;
 }
 
 function booleanCanonical(value: string | null): string | null {

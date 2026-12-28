@@ -115,7 +115,7 @@ test("a number without a unit is grouped and a unit the registry does not send i
     value: "1250",
   });
   assert.equal(settingValueWords(unknown), "1,250 widgets");
-  assert.equal(settingRangeWords(unknown), "A number from 100 to 3,000, in widgets");
+  assert.equal(settingRangeWords(unknown), "From 100 to 3,000 widgets");
 });
 
 test("a switch reads On or Off and a choice reads as its words", () => {
@@ -263,7 +263,7 @@ test("the number field hint names the unit and the range", () => {
   });
   assert.equal(
     settingRangeWords(timeout),
-    "A number from 1,000 to 300,000, in milliseconds",
+    "From 1,000 to 300,000 milliseconds (1 second to 5 minutes)",
   );
   const noUnit = setting({
     min: null,
@@ -271,5 +271,8 @@ test("the number field hint names the unit and the range", () => {
     unit: null,
   });
   assert.equal(settingRangeWords(noUnit), null);
-  assert.equal(settingRangeWords(setting({ unit: null })), "A number from 100 to 3,000");
+  assert.equal(
+    settingRangeWords(setting({ unit: null })),
+    "A whole number from 100 to 3,000",
+  );
 });

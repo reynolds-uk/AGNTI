@@ -3,7 +3,10 @@ import { timeWords } from "./dates.ts";
 import type { Setting, SettingView, SystemSettingGroup } from "./system-model.ts";
 import {
   checkSettingValue,
+  groupedDigits,
   settingDiffersFromDefault,
+  settingRangePhrase,
+  settingUnitWords,
 } from "./setting-edit-model.ts";
 export {
   SYSTEM_GROUPS,
@@ -95,33 +98,6 @@ export {
   settingFileHelp,
 } from "./setting-file-words.ts";
 export type { SettingFileHelp } from "./setting-file-words.ts";
-
-const SETTING_UNIT_WORDS: Record<string, string> = {
-  ms: "milliseconds",
-  millisecond: "milliseconds",
-  milliseconds: "milliseconds",
-  s: "seconds",
-  second: "seconds",
-  seconds: "seconds",
-  words: "words",
-  tokens: "tokens",
-  jobs: "jobs",
-};
-
-function settingUnitWords(unit: string | null): string {
-  if (unit === null) return "";
-  const text = unit.trim();
-  if (text === "") return "";
-  return SETTING_UNIT_WORDS[text] ?? SETTING_UNIT_WORDS[text.toLowerCase()] ?? text;
-}
-
-function groupedDigits(raw: string): string {
-  const text = raw.trim();
-  if (!/^-?\d+$/.test(text)) return text;
-  const negative = text.startsWith("-");
-  const digits = (negative ? text.slice(1) : text).replace(/^0+(?=\d)/, "");
-  return `${negative ? "-" : ""}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
-}
 
 function settingOnWords(raw: string | null): string {
   const text = (raw ?? "").trim().toLowerCase();
@@ -380,17 +356,7 @@ export function settingCheckReason(setting: Setting, raw: unknown): string | nul
 /** A short line for a number field saying its unit and range. */
 export function settingRangeWords(setting: Setting): string | null {
   if (setting.type !== "number") return null;
-  const unit = settingUnitWords(setting.unit);
-  const inUnit = unit === "" ? "" : `, in ${unit}`;
-  if (setting.min !== null && setting.max !== null) {
-    return `A number from ${groupedDigits(String(setting.min))} to ${groupedDigits(String(setting.max))}${inUnit}`;
-  }
-  if (setting.min !== null) {
-    return `A number of ${groupedDigits(String(setting.min))} or more${inUnit}`;
-  }
-  if (setting.max !== null) {
-    return `A number up to ${groupedDigits(String(setting.max))}${inUnit}`;
-  }
-  return unit === "" ? null : `A number, in ${unit}`;
+  const phrase = settingRangePhrase(setting);
+  return phrase === "" ? null : phrase;
 }
 
