@@ -44,6 +44,7 @@ import { isOfflineFailure, staleWords } from "../last-good-model.ts";
 import type { LastGoodEntry } from "../last-good-model.ts";
 import { workFocus } from "../work-focus-model.ts";
 import type { WorkFocus } from "../work-focus-model.ts";
+import { useShownLoading } from "../use-shown-loading.ts";
 
 const EMPTY_ICONS: Record<Filter, LucideIcon> = {
   running: Briefcase,
@@ -286,13 +287,14 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
   const approvals = stale !== null ? stale.data.waiting : live.data?.waiting ?? null;
   const loadError = live.error;
   const loading = live.loading;
+  const shownLoading = useShownLoading(loading);
   const canAct = online && !offlineNow;
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
   const fresh = new Set<string>(stale === null ? live.newKeys : []);
   const now = new Date();
   const surface = workSurface({
     online: stale !== null ? true : online,
-    loading: stale !== null ? false : loading,
+    loading: stale !== null ? false : loading || shownLoading,
     error: stale !== null ? null : loadError,
     jobs,
     approvals,
@@ -441,10 +443,12 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
             {surface.body}
           </Empty>
         )}
-        {surface.kind === "loading" && (
+        {surface.kind === "loading" && shownLoading && (
           <div aria-busy="true" className="flex flex-col gap-3">
             <span className="sr-only">{surface.label}</span>
-            {Array.from({ length: 3 }, (_, i) => <SkeletonCard key={i} />)}
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
           </div>
         )}
         {surface.kind === "error" && (
