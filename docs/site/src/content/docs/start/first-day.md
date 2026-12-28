@@ -71,4 +71,4 @@ What you should see: the sheet says **Face ID is set up. Approving a spend on th
 
 If it goes wrong: the button is disabled and the sheet says **This browser can't use Face ID, so approvals here go through without it.**, or saving fails with **Could not add this Face ID**. The usual cause of a failed save is that the page is not served over HTTPS at an origin listed in `AGNTI_ORIGINS`. Set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, restart the server, and try again. If the button is disabled, this browser on this phone cannot use Face ID at all.
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 20th of December 2026.*

@@ -18,4 +18,4 @@ On a desk, press `?` to open the **Keyboard shortcuts** sheet. The sheet lists e
 
 The `?` shortcut does nothing while you are typing in a field or an editable element.
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 20th of December 2026.*

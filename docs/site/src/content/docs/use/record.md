@@ -146,4 +146,4 @@ items from the Projects screen, are not switched on yet in the screens.
 - `apps/web/src/search-model.ts`
 - `apps/web/src/screens/Projects.tsx`
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 20th of December 2026.*

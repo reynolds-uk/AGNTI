@@ -29,4 +29,4 @@ The workers are read from the folder whose path is in `AGNTI_WORKERS` on the Rec
 
 If a worker profile has a problem, the account sheet shows the problem. In that case nothing from that profile is used.
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 20th of December 2026.*

@@ -56,4 +56,4 @@ Any other fields are dropped. The server never returns the file's path or its co
 - `apps/web/src/factory.tsx` shows the read-only **Being built** sheet.
 - `apps/web/src/App.tsx` shows the **Being built** entry in the account sheet.
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 20th of December 2026.*

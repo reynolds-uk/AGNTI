@@ -65,4 +65,4 @@ To set up Face ID for approvals, open the account sheet with the account button 
 - `apps/web/src/passkey-setup.tsx`
 - `apps/web/src/passkey-api.ts`
 
-<!-- checked against the code: 19th December -->
+*Checked against the code on the 20th of December 2026.*
