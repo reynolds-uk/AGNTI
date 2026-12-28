@@ -103,6 +103,8 @@ const SESSION_HOURS = 12;
 const MAX_BODY = 64 * 1024;
 const CHAT_MAX_BODY = 16 * 1024;
 const KINDS = new Set(["fact", "decision", "commitment", "note"]);
+/** The most current items a project panel loads at once. */
+const PROJECT_ITEMS_LIMIT = 200;
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -707,7 +709,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       }
       const project = id === null ? null : store.getProject(id);
       if (!project) return send(res, 404, { error: "no such project" });
-      return send(res, 200, { project, items: store.listProjectItems(project.id) });
+      return send(res, 200, {
+        project,
+        items: store.listProjectItems(project.id, { limit: PROJECT_ITEMS_LIMIT }),
+      });
     }
 
     if (path === "/api/search" && method === "GET") {

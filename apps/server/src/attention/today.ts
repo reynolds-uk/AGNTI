@@ -108,6 +108,9 @@ export function attention(
         AND superseded_by IS NULL
         AND retracted_at IS NULL
         AND confidential = 0
+      ORDER BY CASE WHEN julianday(imported_at) IS NULL THEN 1 ELSE 0 END,
+               julianday(imported_at) DESC, id DESC
+      LIMIT 10
     `)
     .all() as Row[];
 
@@ -121,15 +124,8 @@ export function attention(
         id: Number(r.id),
         text,
         due: dueDate(text, saved),
-        orderMs: savedIsTime ? savedMs : Number.NEGATIVE_INFINITY,
       };
     })
-    .sort((a, b) => {
-      if (a.orderMs !== b.orderMs) return a.orderMs < b.orderMs ? 1 : -1;
-      return b.id - a.id;
-    })
-    .slice(0, 10)
-    .map((c) => ({ id: c.id, text: c.text, due: c.due }))
     .sort((a, b) => {
       if (a.due === null && b.due === null) return 0;
       if (a.due === null) return 1;

@@ -91,7 +91,12 @@ export interface ProjectSummary {
 export interface ProjectItemOptions {
   includeSuperseded?: boolean;
   includeConfidential?: boolean;
+  /** At most this many items; all current items when absent. */
+  limit?: number;
 }
+
+/** The most projects one list call returns. */
+export const PROJECTS_LIMIT = 200;
 
 export interface RecordOptions {
   /** A file path, or ":memory:" for tests. */
@@ -176,6 +181,8 @@ export function toFtsQuery(text: string, join: "AND" | "OR"): string | null {
 }
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+/** Full-text ranking looks at a bounded pool of the newest matches, not a whole huge record. */
+const FTS_CANDIDATES = 5000;
 
 export class RecordStore {
   readonly db: DatabaseSync;
@@ -351,8 +358,47 @@ export class RecordStore {
   }
 
   /** Projects with counts of their current items (not taken back, superseded or confidential). */
-  listProjectSummaries(): ProjectSummary[] {
-    return this.projectSummaries("", []);
+  listProjectSummaries(limit = PROJECTS_LIMIT): ProjectSummary[] {
+    const max = typeof limit === "number" && Number.isFinite(limit)
+      ? Math.min(Math.max(Math.trunc(limit), 1), PROJECTS_LIMIT)
+      : PROJECTS_LIMIT;
+    const projects = this.db.prepare(
+      "SELECT id, name, life FROM projects ORDER BY name LIMIT ?",
+    ).all(max) as Row[];
+    // One sequential pass over current records is faster than joining every
+    // record to a project row, and the index cannot help with the filters.
+    const grouped = this.db.prepare(`
+      SELECT project_id, kind, COUNT(*) AS n
+      FROM records NOT INDEXED
+      WHERE project_id IS NOT NULL
+        AND retracted_at IS NULL
+        AND superseded_by IS NULL
+        AND confidential = 0
+      GROUP BY project_id, kind
+    `).all() as Row[];
+    const byProject = new Map<number, ProjectCounts>();
+    for (const row of grouped) {
+      const pid = Number(row.project_id);
+      let counts = byProject.get(pid);
+      if (!counts) {
+        counts = { fact: 0, decision: 0, commitment: 0, note: 0 };
+        byProject.set(pid, counts);
+      }
+      const kind = String(row.kind);
+      if (kind === "fact" || kind === "decision" || kind === "commitment" || kind === "note") {
+        counts[kind] = Number(row.n);
+      }
+    }
+    return projects.map((r) => {
+      const counts = byProject.get(Number(r.id)) ?? { fact: 0, decision: 0, commitment: 0, note: 0 };
+      return {
+        id: Number(r.id),
+        name: String(r.name),
+        life: r.life as Life,
+        counts,
+        total: counts.fact + counts.decision + counts.commitment + counts.note,
+      };
+    });
   }
 
   /** One project with its current item counts, or null when no project has that number. */
@@ -368,9 +414,15 @@ export class RecordStore {
     const args: (string | number)[] = [projectId];
     if (!o.includeSuperseded) where.push("r.superseded_by IS NULL");
     if (!o.includeConfidential) where.push("r.confidential = 0");
-    return (this.db.prepare(
-      `${SELECT_ITEM} WHERE ${where.join(" AND ")} ORDER BY r.imported_at DESC, r.id DESC`,
-    ).all(...args) as Row[]).map(toItem);
+    const limit = typeof o.limit === "number" && Number.isFinite(o.limit)
+      ? Math.max(Math.trunc(o.limit), 1)
+      : null;
+    const sql = `${SELECT_ITEM} WHERE ${where.join(" AND ")} ORDER BY r.imported_at DESC, r.id DESC` +
+      (limit === null ? "" : " LIMIT ?");
+    const rows = (limit === null
+      ? this.db.prepare(sql).all(...args)
+      : this.db.prepare(sql).all(...args, limit)) as Row[];
+    return rows.map(toItem);
   }
 
   /** Records that the item was checked against its source again. */
@@ -410,6 +462,26 @@ export class RecordStore {
     return out;
   }
 
+  /** Loads items for a short, ordered list of ids, keeping the same order. */
+  private itemsInOrder(ids: number[]): Item[] {
+    if (ids.length === 0) return [];
+    const placeholders = ids.map(() => "?").join(", ");
+    const rows = this.db.prepare(
+      `${SELECT_ITEM} WHERE r.id IN (${placeholders})`,
+    ).all(...ids) as Row[];
+    const byId = new Map<number, Item>();
+    for (const row of rows) {
+      const item = toItem(row);
+      byId.set(item.id, item);
+    }
+    const out: Item[] = [];
+    for (const id of ids) {
+      const item = byId.get(id);
+      if (item) out.push(item);
+    }
+    return out;
+  }
+
   /** Finds items: the exact words first, then full-text, best first. */
   search(query: string, opts: SearchOptions = {}): Hit[] {
     const o = opts && typeof opts === "object" ? opts : {};
@@ -430,9 +502,8 @@ export class RecordStore {
 
     const hits: Hit[] = [];
     const seen = new Set<number>();
-    const take = (rows: Row[], match: Hit["match"]) => {
-      for (const r of rows) {
-        const item = toItem(r);
+    const take = (items: Item[], match: Hit["match"]) => {
+      for (const item of items) {
         if (seen.has(item.id) || hits.length >= limit) continue;
         seen.add(item.id);
         hits.push({ item, match });
@@ -441,25 +512,38 @@ export class RecordStore {
 
     const phrase = typeof query === "string" ? query.trim() : "";
     if (phrase.length >= 2) {
-      // The id tie-break keeps same-millisecond saves newest first.
-      take(this.db.prepare(
-        `${SELECT_ITEM} WHERE r.text LIKE ? ESCAPE '\\' COLLATE NOCASE${filter} ORDER BY r.imported_at DESC, r.id DESC LIMIT ?`,
-      ).all(`%${escapeLike(phrase)}%`, ...args, limit) as Row[], "exact");
+      // Find ids first: ordering on the table scan avoids joining sources and
+      // loading every row just to keep the newest few. NOT INDEXED stops the
+      // planner looking up each row through the partial index for a full scan.
+      const rows = this.db.prepare(
+        `SELECT r.id AS id FROM records r NOT INDEXED
+         WHERE r.text LIKE ? ESCAPE '\\' COLLATE NOCASE${filter}
+         ORDER BY r.imported_at DESC, r.id DESC LIMIT ?`,
+      ).all(`%${escapeLike(phrase)}%`, ...args, limit) as Row[];
+      take(this.itemsInOrder(rows.map((r) => Number(r.id))), "exact");
     }
 
     const ftsStmt = this.db.prepare(
-      `${SELECT_ITEM} JOIN records_fts f ON f.rowid = r.id
-       WHERE records_fts MATCH ?${filter} ORDER BY bm25(records_fts) ASC, r.id DESC LIMIT ?`,
+      `SELECT f.rowid AS id FROM records_fts f JOIN records r ON r.id = f.rowid
+       WHERE f.rowid IN (
+         SELECT rowid FROM records_fts
+         WHERE records_fts MATCH ? ORDER BY rowid DESC LIMIT ?
+       )${filter}
+       ORDER BY bm25(records_fts) ASC, f.rowid DESC LIMIT ?`,
     );
     const allWords = toFtsQuery(query, "AND");
     if (allWords && hits.length < limit) {
-      take(ftsStmt.all(allWords, ...args, limit) as Row[], "words");
+      const rows = ftsStmt.all(allWords, FTS_CANDIDATES, ...args, limit) as Row[];
+      take(this.itemsInOrder(rows.map((r) => Number(r.id))), "words");
     }
     // Any-word matching is a fallback for when all the words together find nothing,
     // so a set of word forms still matches while a two-word search narrows.
     if (hits.length === 0) {
       const anyWord = toFtsQuery(query, "OR");
-      if (anyWord) take(ftsStmt.all(anyWord, ...args, limit) as Row[], "words");
+      if (anyWord) {
+        const rows = ftsStmt.all(anyWord, FTS_CANDIDATES, ...args, limit) as Row[];
+        take(this.itemsInOrder(rows.map((r) => Number(r.id))), "words");
+      }
     }
     return hits;
   }
