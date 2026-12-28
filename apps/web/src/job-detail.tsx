@@ -15,15 +15,16 @@ import {
   JOB_DETAIL_STOPPING_WHY,
   jobDetailAnnouncement,
   jobDetailSurface,
+  verdictCard,
 } from "./job-detail-model.ts";
-import type { JobDetailInput } from "./job-detail-model.ts";
+import type { JobDetailInput, VerdictCard, VerdictTone } from "./job-detail-model.ts";
 import { stepLines } from "./job-steps-model.ts";
 import { stepsSurface } from "./job-steps-model.ts";
 import type { Step } from "./job-steps-model.ts";
 import { ResultView } from "./result-view.tsx";
 import type { ResultSource, ResultViewJob } from "./result-model.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
-import { Button, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, StatusPill, Tag, cx, fieldBase, useOnline } from "./ui.tsx";
+import { Button, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, Tag, cx, fieldBase, useOnline } from "./ui.tsx";
 import { getJob } from "./work-api.ts";
 import type { JobDetail as ApiJobDetail } from "./work-api.ts";
 import { BudgetBar } from "./work.tsx";
@@ -38,10 +39,32 @@ type LiveJobDetail = ApiJobDetail & {
     result?: string | null;
     output?: string | null;
     answer?: string | null;
+    worker?: string | null;
     sources?: ResultSource[] | null;
   };
   sources?: ResultSource[] | null;
 };
+
+const VERDICT_TONE: Record<VerdictTone, { card: string; heading: string }> = {
+  ok: { card: "border-ok bg-ok-bg", heading: "text-ok" },
+  danger: { card: "border-danger bg-danger-bg", heading: "text-danger" },
+  attention: { card: "border-attention bg-attention-bg", heading: "text-attention" },
+  accent: { card: "border-accent bg-accent-bg", heading: "text-accent" },
+  neutral: { card: "border-border-strong bg-surface-selected", heading: "text-text-secondary" },
+};
+
+function JobVerdictCard({ card }: { card: VerdictCard }) {
+  const look = VERDICT_TONE[card.tone] ?? VERDICT_TONE.neutral;
+  return (
+    <section aria-label="Verdict" className={cx("flex flex-col gap-1 rounded-card border p-4", look.card)}>
+      <h3 className={cx("text-md font-medium", look.heading)}>{card.heading}</h3>
+      <p className="text-md text-text">{card.sentence}</p>
+      {card.facts.length > 0 && (
+        <p className="text-sm text-text-secondary">{card.facts.join(" · ")}</p>
+      )}
+    </section>
+  );
+}
 
 function DetailSteps({ steps, now, fresh, onCheckAgain, folded }: {
   steps: Step[];
@@ -188,6 +211,8 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
     budgetPence: freshJob.budgetPence,
     startedAt: freshJob.startedAt,
     endedAt: freshJob.endedAt,
+    worker: freshJob.worker ?? baseJob.worker,
+    model: freshJob.model ?? baseJob.model,
     verdict: freshJob.verdict,
     ask: freshJob.ask ?? baseJob.ask,
     projectId: freshJob.projectId ?? baseJob.projectId,
@@ -209,6 +234,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
     now,
   });
   const detail = surface.detail;
+  const verdict = verdictCard(detailJob, now);
   const ended = detailJob.status === "passed" || detailJob.status === "failed" || detailJob.status === "stopped";
   const resultJob: ResultViewJob & { projectId?: number | null; projectName?: string | null } = {
     title: detailJob.title,
@@ -290,12 +316,12 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
         <div className="flex flex-col gap-4 pt-2">
           <p role="status" className="sr-only">{jobDetailAnnouncement(surface)}</p>
           <header className="flex flex-col gap-2">
-            <span className="w-fit"><StatusPill status={detailJob.status} /></span>
             <h3 className="line-clamp-2 whitespace-normal break-words text-lg font-medium text-text">{detail.title}</h3>
             {updated !== null && (
               <span className="text-sm text-text-tertiary">{updated}</span>
             )}
           </header>
+          <JobVerdictCard card={verdict} />
           {surface.kind === "offline" && (
             <ListGroup label="Job detail">
               <ListRow
@@ -310,7 +336,11 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
           {surface.kind === "error" && (
             <ErrorState title={surface.title} reason={surface.reason} onRetry={retry} />
           )}
-          {ended && <ResultView job={resultJob} now={now} />}
+          {ended && (
+            <div className="contents [&>section>div:first-of-type]:hidden">
+              <ResultView job={resultJob} now={now} />
+            </div>
+          )}
           {(surface.kind === "one" || surface.kind === "many") && surface.approvals.length > 0 && (
             <section aria-label="Approvals">
               <SectionHeader title="Approvals" count={surface.approvals.length} />

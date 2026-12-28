@@ -11,6 +11,7 @@ import {
   JOB_DETAIL_OFFLINE_TITLE,
   JOB_DETAIL_OFFLINE_WHY,
   jobDetailSurface,
+  verdictCard,
 } from "../src/job-detail-model.ts";
 import type {
   JobApproval as ModelApproval,
@@ -238,6 +239,7 @@ function surfaceInput(read: ReadResult): JobDetailSurfaceInput {
     budgetPence: read.job.budgetPence,
     startedAt: read.job.startedAt,
     endedAt: read.job.endedAt,
+    model: read.job.model,
     verdict: read.job.verdict,
   } as JobDetailInput & { id: string };
   const readable = successBody(read.reply) !== null;
@@ -396,6 +398,35 @@ test("each state's replies pass through getJob and the model to its named state"
     const surface = jobDetailSurface(surfaceInput(read));
     assert.equal(surface.kind, EXPECTED_KINDS[state.state], state.state);
   }
+});
+
+test("every job detail state still draws one verdict card with its new shape", async () => {
+  for (const state of states) {
+    const read = await readViaApi(state);
+    const input = surfaceInput(read);
+    const card = verdictCard(input.job, input.now);
+    assert.ok(card.heading.length > 0, state.state);
+    assert.match(card.sentence, /^[A-Z][^.!?]*\.$/, state.state);
+    assert.ok(["ok", "danger", "attention", "accent", "neutral"].includes(card.tone), state.state);
+    assert.ok(Array.isArray(card.facts), state.state);
+    assert.equal(card.facts.some((fact) => /NaN|undefined/.test(fact)), false, state.state);
+  }
+
+  const running = await readViaApi(stateNamed("Running with eight steps"));
+  const runningCard = verdictCard(surfaceInput(running).job, NOW);
+  assert.equal(runningCard.heading, "Running");
+  assert.ok(runningCard.facts.includes("Running for 48 minutes"));
+  assert.ok(runningCard.facts.includes("Spent £6.20 of £45.00"));
+  assert.ok(runningCard.facts.includes("local model"));
+
+  const plainFailure = await readViaApi(stateNamed("Failed with a plain reason"));
+  const failedCard = verdictCard(surfaceInput(plainFailure).job, NOW);
+  assert.equal(failedCard.heading, "Failed");
+  assert.equal(failedCard.sentence, "The workshop could not be reached.");
+  assert.deepEqual(failedCard.facts, [
+    "Spent £0.00 of £8.00",
+    "Took 5 minutes",
+  ]);
 });
 
 test("the loading reply stays pending in getJob and gives the loading state", async () => {

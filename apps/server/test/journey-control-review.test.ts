@@ -10,7 +10,7 @@ import type { JobRunner } from "../../helper/src/api.ts";
 import { dryRunner } from "../../helper/src/dry-runner.ts";
 import type { LinkSettings } from "../src/jobs/link.ts";
 import { JobStore } from "../src/jobs/jobs.ts";
-import { jobDetail as webJobDetail } from "../../web/src/job-detail-model.ts";
+import { jobDetail as webJobDetail, verdictCard } from "../../web/src/job-detail-model.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 // Built at run time so no secret-looking value sits in the file.
@@ -416,7 +416,8 @@ test("review: a finished job's detail shows its steps in order, verdict, whole-p
     assert.deepEqual(helper.started, [job.id]);
 
     // The web app's job detail model reads this exact reply.
-    const model = webJobDetail({ ...detailed.job, approvals: detailed.approvals }, new Date());
+    const at = new Date("2026-12-25T09:05:00.000Z");
+    const model = webJobDetail({ ...detailed.job, approvals: detailed.approvals }, at);
     assert.equal(model.title, "Research suppliers");
     assert.equal(model.state, "Passed");
     assert.ok(model.lines.includes("Spent £0.37 of £1.20"));
@@ -424,6 +425,10 @@ test("review: a finished job's detail shows its steps in order, verdict, whole-p
     assert.match(model.approvalLines[0], /^£1\.20 approved at /);
     assert.equal(model.canStop, false);
     assert.equal(model.canRedirect, false);
+    const card = verdictCard({ ...detailed.job, approvals: detailed.approvals }, at);
+    assert.equal(card.heading, "Passed");
+    assert.equal(card.sentence, "Every check passed.");
+    assert.ok(card.facts.includes("Spent £0.37 of £1.20"));
 
     // The finished job's detail cannot be read while signed out.
     const signedOut = await fetch(`${s.url}/api/jobs/${encodeURIComponent(job.id)}`);

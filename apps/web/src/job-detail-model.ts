@@ -26,6 +26,8 @@ export interface JobDetailInput {
   budgetPence: number;
   startedAt: string | null;
   endedAt: string | null;
+  worker?: string | null;
+  model?: string | null;
   approvals?: JobApproval[];
   verdict?: string | null;
   ask?: string | null;
@@ -171,6 +173,126 @@ export function jobDetail(j: JobDetailInput, now: Date): JobDetail {
     resultLines,
   };
 }
+
+export type VerdictTone = "ok" | "danger" | "attention" | "accent" | "neutral";
+
+export interface VerdictCard {
+  heading: string;
+  sentence: string;
+  facts: string[];
+  tone: VerdictTone;
+}
+
+function cleanSentence(value: unknown): string {
+  const line = text(value).replace(/\s+/g, " ").trim();
+  if (line === "") return "";
+  return /[.!?]$/.test(line) ? line : `${line}.`;
+}
+
+function waitingApprovalAmount(approvals: unknown): number | null {
+  if (!Array.isArray(approvals)) return null;
+  for (const entry of approvals) {
+    const rec = asRecord(entry);
+    if (rec && rec.state === "waiting") {
+      const amount = pence(rec.amountPence);
+      return amount > 0 ? amount : null;
+    }
+  }
+  return null;
+}
+
+function verdictHeading(status: string): string {
+  switch (status) {
+    case "queued": return "Waiting";
+    case "running": return "Running";
+    case "needs-you": return "Needs your yes";
+    case "stopping": return "Stopping";
+    case "passed": return "Passed";
+    case "failed": return "Failed";
+    case "stopped": return "Stopped";
+    default: return "Status not known";
+  }
+}
+
+function verdictTone(status: string): VerdictTone {
+  switch (status) {
+    case "passed": return "ok";
+    case "failed": return "danger";
+    case "needs-you": return "attention";
+    case "running": return "accent";
+    default: return "neutral";
+  }
+}
+
+function verdictSentence(j: JobDetailInput, status: string): string {
+  const verdict = cleanSentence(j.verdict);
+  switch (status) {
+    case "passed":
+      return "Every check passed.";
+    case "failed":
+      return verdict !== "" ? verdict : "It did not finish and gave no reason.";
+    case "stopped":
+      return verdict !== "" ? verdict : "You ended it before it finished.";
+    case "needs-you": {
+      const amount = waitingApprovalAmount(j.approvals);
+      return amount !== null
+        ? `It asks for an answer to spend ${money(amount)}.`
+        : "It asks for an answer before it goes on.";
+    }
+    case "running": {
+      const lastStep = cleanSentence(j.lastStep);
+      return lastStep !== "" ? lastStep : "Work is under way.";
+    }
+    case "queued":
+      return "It starts when a workshop is free.";
+    case "stopping":
+      return "It is finishing the step it is on.";
+    default:
+      return "The job's outcome is unclear.";
+  }
+}
+
+function verdictFacts(j: JobDetailInput, status: string, now: Date): string[] {
+  const facts: string[] = [];
+  const spent = Math.max(0, pence(j.spentPence));
+  const budget = Math.max(0, pence(j.budgetPence));
+  if (spent > 0 || budget > 0) {
+    facts.push(
+      budget > 0
+        ? `Spent ${money(spent)} of ${money(budget)}`
+        : `Spent ${money(spent)}`,
+    );
+  }
+  const started = parseTimeOrNull(j.startedAt);
+  if (started !== null) {
+    const ended = parseTimeOrNull(j.endedAt);
+    if (ended !== null) {
+      facts.push(`Took ${durationWords(ended - started)}`);
+    } else if (status !== "passed" && status !== "failed" && status !== "stopped") {
+      const nowMs = now instanceof Date && Number.isFinite(now.getTime()) ? now.getTime() : started;
+      facts.push(`Running for ${durationWords(nowMs - started)}`);
+    }
+  }
+  const worker = text(j.worker).trim() || text(j.model).trim();
+  if (worker !== "") facts.push(worker);
+  return facts;
+}
+
+/** The one verdict card for a job's detail: what happened, why, and the facts that matter. */
+export function verdictCard(j: JobDetailInput, now: Date): VerdictCard {
+  if (typeof j !== "object" || j === null || Array.isArray(j)) {
+    throw new TypeError("job must be an object");
+  }
+  const status = typeof j.status === "string" && Object.hasOwn(STATES, j.status) ? j.status : "";
+  return {
+    heading: verdictHeading(status),
+    sentence: verdictSentence(j, status),
+    facts: verdictFacts(j, status, now),
+    tone: verdictTone(status),
+  };
+}
+
+export const jobVerdict = verdictCard;
 
 export const JOB_DETAIL_LOADING_LABEL = "Loading steps";
 export const JOB_DETAIL_ERROR_TITLE = "Couldn't load the steps";
