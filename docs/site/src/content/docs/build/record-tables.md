@@ -107,7 +107,7 @@ An approval is a spend that needs the owner's yes. It is answered once and never
 
 ### `passkeys`
 
-A passkey is a way for the owner to approve something without a password. A passkey is retired, never deleted. No server route uses this table yet (**Planned:** Face ID approvals).
+A passkey is a saved Face ID the owner can use to approve a spend. A passkey is retired, never deleted. The Face ID approval routes use this table.
 
 | Column | Meaning |
 |---|---|
@@ -235,4 +235,4 @@ Every table except `records_fts`, which is virtual, is `STRICT`.
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/steps.ts`
 
-<!-- checked against the code: 17th December -->
+*Checked against the code on the 19th of December 2026.*
