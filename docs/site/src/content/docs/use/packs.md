@@ -18,7 +18,7 @@ A pack folder holds `pack.json` and the Markdown files named in it. The manifest
 | Field | Required | What it says |
 |---|---|---|
 | `packVersion` | yes | Must be `1`. |
-| `name` | yes | The pack's name, 1 to 80 characters, not only spaces. |
+| `name` | yes | The pack's name, 1 to 80 characters, not only spaces. A load refuses a name holding a line break, a tab or another control character. |
 | `project` | no | A project name, 1 to 80 characters. When given, loaded items join that project, which is created if it does not exist. |
 | `life` | yes | `"work"` or `"personal"`. |
 | `confidential` | yes | `true` or `false`. Loaded items take this flag. |

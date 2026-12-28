@@ -151,7 +151,7 @@ The form follows these rules:
 
 | Rule | What happens |
 |---|---|
-| Name length | The name must be 1 to 80 characters. Spaces at the start and end are removed before the name is saved. An empty name or a name over 80 characters is refused with 400 and `Name must be 1 to 80 characters`. |
+| Name length | The name must be 1 to 80 characters. Spaces at the start and end are removed before the name is saved. An empty name or a name over 80 characters is refused with 400 and `Name must be 1 to 80 characters`. So is a shorter name made of so many joined emoji that it is over the 200 code points the record can hold. |
 | Name required | The form's **Add project** button stays disabled while the name is empty or only spaces, with **Enter a name first** as the reason. |
 | Unique name | Two projects cannot have the same name, after spaces are removed. The server refuses a duplicate with 409 and `A project with that name already exists.` |
 | Part of life | The choice is **Work** or **Personal**, sent as `work` or `personal`. The server refuses any other value with 400 and `life must be work or personal`, and the database refuses anything else. |

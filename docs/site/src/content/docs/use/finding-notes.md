@@ -47,7 +47,7 @@ The notes start under the heading `Notes from the owner's record, each with its 
 
 The default budget is 600 words. The setting `AGNTI_CONTEXT_WORDS` allows 100 to 3000 words, and the builder itself clamps any request to between 50 and 4000 words.
 
-The running server has `GET /api/context?q=...`, behind sign-in, which returns the note pack and its sources for a query. It also accepts an optional `words` parameter from 50 to 2000; with no `words` it uses the setting's budget, 600 by default. See [Using Chat](/use/chat/) for what the model is told to do with the notes and how answers cite them.
+The running server has `GET /api/context?q=...`, behind sign-in, which returns the note pack and its sources for a query. It also accepts an optional `words` parameter from 50 to 2000; with no `words` it uses the setting's budget, 600 by default. An optional `project`, a project's number, narrows the notes to that project; it is refused with 400 when it is not a project number and 404 when there is no such project. See [Using Chat](/use/chat/) for what the model is told to do with the notes and how answers cite them.
 
 ## Narrowing in the Search sheet
 

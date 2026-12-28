@@ -68,7 +68,7 @@ If the command's arguments are wrong, it prints a usage line on standard error a
 
 | What was refused | Rule it broke | What to do |
 |---|---|---|
-| The pack folder or data folder sits inside a repository | Packs and the record must stay outside every repository | Move that folder outside any repository and run again |
+| The pack folder or data folder sits inside a repository, or is a link that leads into one | Packs and the record must stay outside every repository | Move that folder outside any repository and run again |
 | The pack folder cannot be read | The pack folder must exist and be readable | Check the pack folder exists and can be read |
 | `pack.json` is missing or cannot be read | A pack needs a readable `pack.json` in its folder | Put a readable `pack.json` in the pack folder and run again |
 | `pack.json` is not valid JSON | The manifest must be valid JSON | Fix the JSON syntax (check commas, quotes and brackets) |
