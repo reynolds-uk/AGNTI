@@ -103,8 +103,8 @@ function openItem(id: number) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-function openWork(go: TodayLine["go"]) {
-  openPath(go === "approval" ? "/work?filter=needs-you" : "/work");
+function openLine(line: TodayLine) {
+  openPath(line.address ?? "/work");
 }
 
 function errorReason(cause: unknown, fallback: string): string {
@@ -730,7 +730,7 @@ export function Today() {
                               offline={!canAct}
                               onOpen={() => {
                                 if (line.promiseId !== undefined) setPromiseMenu(line);
-                                else openWork(line.go);
+                                else openLine(line);
                               }}
                               onDone={() => { void markDone(line); }} />
                           ))}

@@ -39,6 +39,7 @@ import { SessionFile } from "./sessions.ts";
 import { listPacks } from "../packs/list.ts";
 import { pushNotice, pushSettings } from "../notify/push.ts";
 import { sendTestNotice } from "../notify/test-notice.ts";
+import { workApprovalAddress, workJobAddress } from "../../../web/src/work-focus-model.ts";
 import { jobDetail } from "./job-routes.ts";
 import { activitySince } from "../attention/activity.ts";
 import { markPromiseDone, movePromiseDue, promiseBriefBody, promiseTodayBody } from "../record/promise-actions.ts";
@@ -95,7 +96,7 @@ export interface ServerOptions {
   /** When given, the runner ticks against the Workshop helper at this link. */
   link?: LinkSettings | null;
   /** When given, notices go to this sender instead of AGNTI_PUSH_URL (used by tests). */
-  push?: { send: (what: PushNotice) => void | Promise<unknown> };
+  push?: { send: (what: PushNotice, open?: string) => void | Promise<unknown> };
   /** Path to a model rules file. Optional: a missing or bad file leaves rules off. */
   rulesFile?: string | null;
   /** Folder of worker profiles, one JSON file each. Optional: unset leaves workers off. */
@@ -230,19 +231,29 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   }
   // T14-24: read push settings once, when the server starts. A bad setting keeps push off.
   let pushConfig: { url: string } | null = null;
-  let pushSend: ((what: PushNotice) => unknown) | null = opts.push?.send ?? null;
+  const suppliedPush = opts.push?.send ?? null;
+  let pushSend: ((what: PushNotice, open?: string) => unknown) | null = suppliedPush === null
+    ? null
+    : (what, open) => suppliedPush(what, open);
   try {
     const settings = pushSettings(process.env);
     pushConfig = settings;
-    if (!pushSend && settings) pushSend = (what) => pushNotice(settings, what);
+    if (!pushSend && settings) {
+      pushSend = (what, open) => pushNotice(
+        settings,
+        what,
+        fetch,
+        open === undefined ? {} : { open },
+      );
+    }
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
     console.error(`push off: ${reason}`);
   }
-  const notify = (what: PushNotice): void => {
+  const notify = (what: PushNotice, open?: string): void => {
     if (!pushSend) return;
     try {
-      const pending = pushSend(what);
+      const pending = pushSend(what, open);
       if (pending && typeof (pending as Promise<unknown>).then === "function") {
         void Promise.resolve(pending).catch(() => {});
       }
@@ -317,8 +328,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             ...jobsForLink,
             finish(id: string, status: "passed" | "failed" | "stopped", verdict: string | null) {
               jobsForLink.finish(id, status, verdict);
-              if (status === "passed") notify("job-finished");
-              else if (status === "failed") notify("job-failed");
+              if (status === "passed") notify("job-finished", workJobAddress(id));
+              else if (status === "failed") notify("job-failed", workJobAddress(id));
             },
           };
           const lines = await tick(
@@ -714,7 +725,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const checked = checkStart(body);
       if (!checked.ok) return send(res, 400, { error: checked.error });
       const result = startJob(jobs, approvals, checked.input, new Date(now()));
-      if (result.approvalId) notify("approval");
+      if (result.approvalId) notify("approval", workApprovalAddress(result.approvalId));
       return send(res, 201, result);
     }
 

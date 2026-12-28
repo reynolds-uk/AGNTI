@@ -36,6 +36,7 @@ type Sent = {
   url: string;
   method: string;
   title: string | null;
+  click: string | null;
   body: string;
   headerNames: string[];
   raw: string;
@@ -53,6 +54,7 @@ function capturePush(pushUrl: string) {
         url,
         method: init?.method ?? "GET",
         title: headers.title ?? null,
+        click: headers.click ?? null,
         body,
         headerNames: Object.keys(headers),
         raw: JSON.stringify({ url, headers, body }),
@@ -174,12 +176,21 @@ function linkFor(url: string, helperTokenPath: string): LinkSettings {
   };
 }
 
-function assertPlainNotice(sent: Sent, title: string, hidden: readonly string[]): void {
+function assertPlainNotice(sent: Sent, title: string, hidden: readonly string[], open?: string): void {
   assert.equal(sent.url, PUSH_URL);
   assert.equal(sent.method, "POST");
   assert.equal(sent.title, title);
   assert.equal(sent.body, PUSH_BODY);
-  assert.deepEqual(sent.headerNames, ["title"]);
+  if (open === undefined) {
+    assert.equal(sent.click, null);
+    assert.deepEqual(sent.headerNames, ["title"]);
+  } else {
+    assert.equal(sent.click, open);
+    assert.equal(sent.headerNames.includes("title"), true);
+    assert.equal(sent.headerNames.includes("click"), true);
+    assert.equal(sent.headerNames.length, 2);
+    assert.equal(sent.headerNames.includes("x-agnti-open"), false);
+  }
   assert.equal(/!/.test(`${sent.title} ${sent.body}`), false);
   assert.equal(/[\r\n]/.test(`${sent.title ?? ""}${sent.body}`), false);
   for (const word of hidden) {
@@ -227,7 +238,7 @@ test("a job that needs a yes sends one fixed phone notice and answering it sends
         "£",
         "Spend up to",
         "private",
-      ]);
+      ], `/work?approval=${encodeURIComponent(startedBody.approvalId)}`);
 
       const answered = await fetch(`${server.url}/api/approvals/${encodeURIComponent(startedBody.approvalId)}`, {
         method: "POST",
@@ -378,7 +389,7 @@ for (const [mode, expectedTitle] of [
           "500",
           "passed",
           "done",
-        ]);
+        ], `/work?job=${encodeURIComponent(startedBody.job.id)}`);
       } finally {
         if (server) await server.close();
         push.restore();
@@ -481,10 +492,12 @@ test("with no push address set, no notice is sent and a signed-out phone cannot 
 test("the screens a notice would open exist in the web app", () => {
   const app = readFileSync(new URL("../../web/src/App.tsx", import.meta.url), "utf8");
   const today = readFileSync(new URL("../../web/src/screens/Today.tsx", import.meta.url), "utf8");
+  const focus = readFileSync(new URL("../../web/src/work-focus-model.ts", import.meta.url), "utf8");
   assert.match(app, /id:\s*"today"/);
   assert.match(app, /id:\s*"work"/);
-  assert.match(today, /"\/work\?filter=needs-you"/);
-  assert.match(today, /"\/work"/);
+  assert.match(today, /openPath\(line\.address \?\? "\/work"\)/);
+  assert.match(focus, /\/work\?\$\{WORK_FOCUS_APPROVAL_PARAM\}/);
+  assert.match(focus, /\/work\?\$\{WORK_FOCUS_JOB_PARAM\}/);
 });
 
 // Flagged: the morning brief is not sent as a phone notice: nothing in apps/server/src/http/server.ts calls briefPushText or briefDue, and pushNotice's brief title "Your morning brief is ready" does not match briefPushText's "Your morning brief".
@@ -514,8 +527,7 @@ test.skip("the morning brief sends one phone notice", async () => {
   });
 });
 
-// Flagged: pushNotice sends only a Title header and the fixed body "Open AGNTI to see it." with no tap address, so the address a tap opens cannot be pinned or checked against the web app's screens.
-test.skip("each notice carries the address of the screen a tap opens", async () => {
+test("each notice carries the address of the screen a tap opens", async () => {
   const dir = tempDir();
   let server: Awaited<ReturnType<typeof startServer>> | null = null;
   await withPushEnv(PUSH_URL, async () => {
@@ -534,8 +546,11 @@ test.skip("each notice carries the address of the screen a tap opens", async () 
         }),
       });
       assert.equal(started.status, 201);
+      const startedBody = (await started.json()) as { job: { id: string }; approvalId: string | null };
+      assert.ok(startedBody.approvalId);
       await waitFor(async () => (push.sent.length >= 1 ? true : null), 1000, "the approval notice");
-      assert.equal(push.sent[0].raw.includes("/work?filter=needs-you"), true);
+      assert.equal(push.sent[0].click, `/work?approval=${encodeURIComponent(startedBody.approvalId)}`);
+      assert.equal(push.sent[0].raw.includes("/work?filter=needs-you"), false);
     } finally {
       if (server) await server.close();
       push.restore();

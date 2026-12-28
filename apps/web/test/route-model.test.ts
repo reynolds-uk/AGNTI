@@ -11,6 +11,7 @@ import {
   routeFromPath,
   routeTab,
 } from "../src/route-model.ts";
+import { workApprovalAddress, workJobAddress } from "../src/work-focus-model.ts";
 
 test("every known address opens its screen and special paths allow a trailing slash", () => {
   assert.deepEqual(routeFromAddress("/"), { kind: "tab", tab: "today", path: "/" });
@@ -53,6 +54,32 @@ test("an address the app does not know is not found, never Today pretending", ()
   }
   for (const value of [null, undefined, 42, {}]) {
     assert.equal(routeFromAddress(value).kind, "not-found");
+  }
+});
+
+test("an address naming a waiting approval or a job opens Work with its focus", () => {
+  for (const path of [
+    workApprovalAddress("approval-1"),
+    workJobAddress("job-1"),
+    workApprovalAddress("a b/ç"),
+    workJobAddress("job/one two"),
+  ]) {
+    assert.deepEqual(routeFromAddress(path), { kind: "tab", tab: "work", path });
+    assert.equal(routeFromPath(path).kind, "tab");
+    assert.equal(isKnownAddress(path), true);
+    assert.equal(routeTab(routeFromAddress(path)), "work");
+  }
+  for (const path of [
+    "/work?approval=",
+    "/work?job=",
+    "/work?approval=a&job=b",
+    "/work?approval=a&approval=b",
+    "/work?approval=a&extra=1",
+    "/work?approval=a#top",
+    "/work?filter=needs-you",
+  ]) {
+    assert.equal(routeFromAddress(path).kind, "not-found", path);
+    assert.equal(isKnownAddress(path), false, path);
   }
 });
 

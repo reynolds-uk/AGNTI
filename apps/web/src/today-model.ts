@@ -1,6 +1,7 @@
 import { clock, money, shortDay } from "./dates.ts";
 import type { Brief } from "./brief-model.ts";
 import type { FirstDayRow } from "./first-day-model.ts";
+import { workApprovalAddress, workJobAddress } from "./work-focus-model.ts";
 
 export const TODAY_LOADING_LABEL = "Loading Today";
 export const TODAY_ERROR_TITLE = "Couldn't load Today";
@@ -101,6 +102,8 @@ export interface TodayLine {
   dueGroup?: TodayPromiseGroup;
   /** The promise's record number, so Today can act on it. */
   promiseId?: number;
+  /** The Work address this row opens, when it names one approval or job. */
+  address?: string;
 }
 
 export interface TodayGroup {
@@ -319,6 +322,7 @@ export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): T
     const title = blankTo(approval.jobTitle, "A job");
     const figure = money(approval.amountPence);
     const by = clock(new Date(approval.expires));
+    const approvalAddress = approval.id === "" ? undefined : workApprovalAddress(approval.id);
     lines.push({
       key: `approval:${approval.id}`,
       group: "yes",
@@ -327,6 +331,7 @@ export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): T
       go: "approval",
       figure,
       detail: `By ${by}`,
+      ...(approvalAddress === undefined ? {} : { address: approvalAddress }),
     });
   }
 
@@ -335,13 +340,16 @@ export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): T
     const title = blankTo(textOf(own(entry, "title")), "A job");
     const duration = runFor(numberOf(own(entry, "minutes")));
     const detail = `Running for ${duration}`;
+    const id = idOf(own(entry, "id"));
+    const jobAddress = id === "" ? undefined : workJobAddress(id);
     lines.push({
-      key: `stuck-${idOf(own(entry, "id"))}`,
+      key: `stuck-${id}`,
       group: "stuck",
       title,
       words: `${title} · ${detail}`,
       go: "work",
       detail,
+      ...(jobAddress === undefined ? {} : { address: jobAddress }),
     });
   }
 

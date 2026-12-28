@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Briefcase, CircleCheck, CloudOff, Hand, Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "../api.ts";
-import { Button, Card, Empty, ErrorState, Page, SectionHeader, Segmented, SkeletonCard, StatusPill, Tag, useDesk, useOnline } from "../ui.tsx";
+import { Button, Card, Empty, ErrorState, Page, SectionHeader, Segmented, SkeletonCard, StatusPill, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import type { Status } from "../ui.tsx";
 import { ApprovalCard, BudgetBar, JobCard } from "../work.tsx";
 import type { Approval, Job } from "../work.tsx";
@@ -42,6 +42,8 @@ import { useLive, useLiveUpdated } from "../live.ts";
 import { keepLastGood, readLastGood } from "../last-good.ts";
 import { isOfflineFailure, staleWords } from "../last-good-model.ts";
 import type { LastGoodEntry } from "../last-good-model.ts";
+import { workFocus } from "../work-focus-model.ts";
+import type { WorkFocus } from "../work-focus-model.ts";
 
 const EMPTY_ICONS: Record<Filter, LucideIcon> = {
   running: Briefcase,
@@ -94,12 +96,12 @@ function toResult(j: JobRow, now: Date) {
   return { card, reasons };
 }
 
-function FinishedJobCard({ row, now, onOpen }: { row: JobRow; now: Date; onOpen: () => void }) {
+function FinishedJobCard({ row, now, onOpen, current }: { row: JobRow; now: Date; onOpen: () => void; current?: boolean }) {
   const result = toResult(row, now);
   if (!result) return null;
   const { card } = result;
   return (
-    <Card label={card.title}
+    <Card label={card.title} current={current}
       className="relative transition-colors duration-fast ease-out has-[button:hover]:border-border-strong has-[button:active]:bg-surface-hover">
       <StatusPill status={BADGE_STATUS[card.badge]} />
       <button type="button" onClick={onOpen}
@@ -191,9 +193,14 @@ function initialWorkFilter(): Filter {
   return keptWork(entry.data)?.filter ?? "running";
 }
 
-export function Work() {
+export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
   const [filter, setFilter] = useState<Filter>(initialWorkFilter);
   const opened = useRef(false);
+  const focusRef = useRef<WorkFocus | null>(focus);
+  focusRef.current = focus;
+  const appliedFocus = useRef<string | null>(null);
+  const targetCardRef = useRef<HTMLElement | null>(null);
+  const shownFocus = useRef<string | null>(null);
   const [newJobOpen, setNewJobOpen] = useState(false);
   const [answering, setAnswering] = useState<{ id: string; answer: ApprovalAnswer } | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -225,7 +232,23 @@ export function Work() {
         if (!opened.current) {
           opened.current = true;
           setFilter(openingFilter(rows, waiting));
-          chosen = openingFilter(rows, waiting);
+          const opening = openingFilter(rows, waiting);
+          const focused = workFocus({ focus: focusRef.current, jobs: rows, approvals: waiting });
+          if (focused.kind === "target" && focusRef.current !== null) {
+            chosen = focused.filter;
+            appliedFocus.current = focusRef.current.address;
+            if (chosen !== opening) setFilter(chosen);
+          } else {
+            chosen = opening;
+          }
+        } else {
+          const focused = workFocus({ focus: focusRef.current, jobs: rows, approvals: waiting });
+          if (focused.kind === "target" && focusRef.current !== null
+            && appliedFocus.current !== focusRef.current.address) {
+            appliedFocus.current = focusRef.current.address;
+            chosen = focused.filter;
+            setFilter(chosen);
+          }
         }
         setOfflineFailure(false);
         const kept = keepLastGood("work", { rows, waiting, filter: chosen });
@@ -275,6 +298,33 @@ export function Work() {
     approvals,
     filter,
   });
+  const focusState = workFocus({ focus, jobs, approvals });
+  const targetKey = focusState.kind === "target" ? focusState.card.key : null;
+  const focusAddress = focus?.address ?? null;
+  const focusFilter = focusState.kind === "target" ? focusState.filter : null;
+
+  useEffect(() => {
+    if (focusAddress === null) {
+      appliedFocus.current = null;
+      return;
+    }
+    if (focusState.kind !== "target" || focusFilter === null) return;
+    if (appliedFocus.current === focusAddress) return;
+    appliedFocus.current = focusAddress;
+    opened.current = true;
+    setFilter(focusFilter);
+  }, [focusAddress, focusFilter, focusState.kind]);
+
+  useEffect(() => {
+    if (focusState.kind !== "target" || focusFilter === null) return;
+    if (filter !== focusFilter) return;
+    if (shownFocus.current === focusState.focus.address) return;
+    const card = targetCardRef.current;
+    if (card === null) return;
+    shownFocus.current = focusState.focus.address;
+    if (typeof card.scrollIntoView === "function") card.scrollIntoView({ block: "center" });
+    if (typeof card.focus === "function") card.focus({ preventScroll: true });
+  }, [focusState.kind, targetKey, focusFilter, focusAddress, filter, surface.kind]);
   const selected = selectedId === null || surface.kind === "offline"
     ? null
     : jobs?.find((j) => j.id === selectedId) ?? null;
@@ -376,6 +426,12 @@ export function Work() {
             </p>
           )}
         </div>
+        {focusState.kind === "gone"
+          && surface.kind !== "offline"
+          && surface.kind !== "loading"
+          && surface.kind !== "error" && (
+          <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{focusState.line}</p>
+        )}
         {surface.kind === "offline" && (
           <Empty icon={CloudOff} title={surface.title}
             action={<Button look="secondary" disabled why={surface.why}>
@@ -420,8 +476,13 @@ export function Work() {
                       state: "waiting",
                     }, now);
                     const expired = card.approveLabel === null;
+                    const target = targetKey === `approval:${a.id}`;
                     return (
-                      <li key={a.id} className="relative flex flex-col gap-1">
+                      <li key={a.id} ref={target ? (el) => { targetCardRef.current = el; } : undefined}
+                        tabIndex={target ? -1 : undefined}
+                        aria-current={target ? "true" : undefined}
+                        className={cx("relative flex flex-col gap-1 rounded-card",
+                          target && "ring-2 ring-accent ring-offset-2 ring-offset-canvas")}>
                         {fresh.has(`approval:${a.id}`) && (
                           <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
                         )}
@@ -444,16 +505,20 @@ export function Work() {
                   <SectionHeader title={WORK_GROUP_STUCK} count={surface.rows.length} />
                 )}
                 <ul className="flex flex-col gap-3" aria-label={rowsLabel}>
-                  {surface.rows.map((j) => (
-                    <li key={j.id} className="relative">
-                      {fresh.has(`job:${j.id}`) && (
-                        <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
-                      )}
-                      {surface.filter === "finished"
-                        ? <FinishedJobCard row={j} now={now} onOpen={() => setSelectedId(j.id)} />
-                        : <JobCard job={toJob(j)} onOpen={() => setSelectedId(j.id)} />}
-                    </li>
-                  ))}
+                  {surface.rows.map((j) => {
+                    const target = targetKey === `job:${j.id}`;
+                    return (
+                      <li key={j.id} ref={target ? (el) => { targetCardRef.current = el; } : undefined}
+                        tabIndex={target ? -1 : undefined} className="relative">
+                        {fresh.has(`job:${j.id}`) && (
+                          <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
+                        )}
+                        {surface.filter === "finished"
+                          ? <FinishedJobCard row={j} now={now} current={target} onOpen={() => setSelectedId(j.id)} />
+                          : <JobCard job={toJob(j)} current={target} onOpen={() => setSelectedId(j.id)} />}
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             )}

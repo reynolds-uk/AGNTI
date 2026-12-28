@@ -67,6 +67,8 @@ import {
   useAccountAttention,
 } from "./lazy.tsx";
 import { NOT_FOUND_ACTION_LABEL, NOT_FOUND_BODY, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
+import { parseWorkFocus } from "./work-focus-model.ts";
+import type { WorkFocus } from "./work-focus-model.ts";
 import { ScreenGuard } from "./screen-guard.tsx";
 
 export type { Tab } from "./frame-model.ts";
@@ -517,6 +519,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [beingBuilt, setBeingBuilt] = useState(false);
   const [searching, setSearching] = useState(false);
   const [itemId, setItemId] = useState<number | null>(() => readItemId(window.location.search));
+  const [workFocus, setWorkFocus] = useState<WorkFocus | null>(() =>
+    parseWorkFocus(`${window.location.pathname}${window.location.search}`));
   const [shortcuts, setShortcuts] = useState(false);
   const [palette, setPalette] = useState(false);
   const [newJob, setNewJob] = useState(false);
@@ -600,6 +604,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       setShare(nextShare);
       setUnknown(nextProject === null && nextRoute.kind === "not-found");
       setItemId(readItemId(window.location.search));
+      setWorkFocus(parseWorkFocus(`${window.location.pathname}${window.location.search}`));
       setSystemOpen(nextRoute.kind === "system");
     };
     window.addEventListener("popstate", back);
@@ -694,6 +699,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setShare(null);
     setUnknown(false);
     setItemId(null);
+    setWorkFocus(null);
     setSystemOpen(false);
     setAccountRow(null);
     setSearching(false);
@@ -712,6 +718,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setShare(null);
     setUnknown(false);
     setItemId(null);
+    setWorkFocus(null);
     setSystemOpen(false);
     setAccountRow(null);
     setSearching(false);
@@ -738,6 +745,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setAccount(false);
     setAccountRow(null);
     setItemId(null);
+    setWorkFocus(null);
     setUnknown(false);
     window.history.pushState(null, "", "/system");
     setSystemOpen(true);
@@ -987,7 +995,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                 ) : (
                   <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} /></ScreenGuard>
                 ))}
-                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}><Work key={workVersion} /></ScreenGuard>}
+                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}><Work key={workVersion} focus={workFocus} /></ScreenGuard>}
               </>
             )}
           </div>

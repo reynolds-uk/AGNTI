@@ -52,11 +52,24 @@ export function pushSettings(
   return { url: raw };
 }
 
+export interface PushNoticeOptions extends NoticeGateOptions {
+  /** The app path a tap opens. Omitted when the notice names no screen. */
+  open?: string | null;
+}
+
+function openPath(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  if (value.length < 2 || value.length > 512) return null;
+  if (!value.startsWith("/work?") || /[\s\r\n]/.test(value)) return null;
+  return value;
+}
+
 export async function pushNotice(
   s: { url: string },
   what: NoticeKind,
   fetchFn: typeof fetch = fetch,
-  options: NoticeGateOptions = {},
+  options: PushNoticeOptions = {},
+  open?: string | null,
 ): Promise<boolean> {
   const title =
     typeof what === "string" && Object.hasOwn(TITLES, what)
@@ -74,6 +87,15 @@ export async function pushNotice(
   if (settings === null) return false;
   if (typeof fetchFn !== "function") return false;
   const target = settings.url;
+  let targetOpen: string | null = null;
+  try {
+    const value = open ?? (options !== null && typeof options === "object"
+      ? ((options as PushNoticeOptions).open)
+      : null);
+    targetOpen = openPath(value);
+  } catch {
+    targetOpen = null;
+  }
 
   const send = async (): Promise<boolean> => {
     const controller = new AbortController();
@@ -86,10 +108,12 @@ export async function pushNotice(
     });
 
     try {
+      const headers: Record<string, string> = { Title: title };
+      if (targetOpen !== null) headers.Click = targetOpen;
       const response = await Promise.race([
         fetchFn(target, {
           method: "POST",
-          headers: { Title: title },
+          headers,
           body: PUSH_BODY,
           signal: controller.signal,
         }),

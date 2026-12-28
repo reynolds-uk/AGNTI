@@ -1,5 +1,6 @@
 // The app's address rule: every known address names the screen it opens, and anything else is not found.
 import type { Tab } from "./frame-model.ts";
+import { parseWorkFocus } from "./work-focus-model.ts";
 
 export type Route =
   | { kind: "tab"; tab: Tab; path: string }
@@ -31,6 +32,9 @@ export function routeFromAddress(address: unknown): Route {
   if (typeof address !== "string") return { kind: "not-found", path: "" };
   if (Object.hasOwn(TAB_ROUTES, address)) {
     return { kind: "tab", tab: TAB_ROUTES[address], path: address };
+  }
+  if (parseWorkFocus(address) !== null) {
+    return { kind: "tab", tab: "work", path: address };
   }
   if (address === SHARE_PATH || address === `${SHARE_PATH}/`) return { kind: "share", path: address };
   if (address === SYSTEM_PATH || address === `${SYSTEM_PATH}/`) return { kind: "system", path: address };
