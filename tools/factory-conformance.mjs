@@ -3,6 +3,7 @@
 // Reads local files only and opens no network connection.
 //
 //   node tools/factory-conformance.mjs --dir <folder> [--json]
+//   node tools/factory-conformance.mjs --all <factories folder> [--json]
 
 import {
   closeSync,
@@ -27,6 +28,7 @@ import {
   MAX_NOTE,
 } from "../apps/server/src/factory/marks.ts";
 import { readFactoryStatus } from "../apps/server/src/factory/status.ts";
+import { FACTORY_NAME, MAX_FACTORIES } from "../apps/server/src/factory/places.ts";
 import { parseChain } from "./factory-status.mjs";
 
 const KEY_LINE = new RegExp(
@@ -487,7 +489,7 @@ function checkContent(root) {
 }
 
 function parseArgs(argv) {
-  const args = { dir: null, json: false };
+  const args = { dir: null, all: null, json: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--json") args.json = true;
@@ -497,9 +499,16 @@ function parseArgs(argv) {
       args.dir = value;
       i++;
     } else if (arg.startsWith("--dir=")) args.dir = arg.slice("--dir=".length);
+    else if (arg === "--all") {
+      const value = argv[i + 1];
+      if (value === undefined) return null;
+      args.all = value;
+      i++;
+    } else if (arg.startsWith("--all=")) args.all = arg.slice("--all=".length);
     else return null;
   }
-  return args.dir ? args : null;
+  if ((args.dir === null) === (args.all === null)) return null;
+  return args;
 }
 
 function evaluate(root) {
@@ -519,12 +528,130 @@ function evaluate(root) {
   return { rules, failed, notes };
 }
 
+function summaryFor(failed) {
+  return failed === 0
+    ? "Conforms to contract 1"
+    : `Does not conform to contract 1: ${failed} ${failed === 1 ? "rule" : "rules"} failed`;
+}
+
+function resultPayload(result) {
+  return {
+    conforms: result.failed === 0,
+    failed: result.failed,
+    summary: summaryFor(result.failed),
+    notes: result.notes,
+    rules: result.rules.map((item) => ({
+      rule: item.rule,
+      ok: item.problems.length === 0,
+      message: item.problems.length === 0 ? "ok" : item.problems.join("; "),
+      notes: item.notes,
+    })),
+  };
+}
+
+function writePlainResult(result) {
+  for (const item of result.rules) {
+    const detail = item.problems.length === 0 ? "ok" : item.problems.join("; ");
+    process.stdout.write(`${item.rule}: ${detail}\n`);
+  }
+  for (const note of result.notes) process.stdout.write(`note: ${note}\n`);
+  process.stdout.write(`${summaryFor(result.failed)}\n`);
+}
+
+function runAll(folder, json) {
+  let info;
+  try {
+    info = lstatSync(folder);
+  } catch {
+    process.stderr.write(`factory-conformance: the folder could not be read: ${folder}\n`);
+    return 2;
+  }
+  if (info.isSymbolicLink()) {
+    process.stderr.write(`factory-conformance: the folder is a link: ${folder}\n`);
+    return 2;
+  }
+  if (!info.isDirectory()) {
+    process.stderr.write(`factory-conformance: not a folder: ${folder}\n`);
+    return 2;
+  }
+  let entries;
+  try {
+    entries = readdirSync(folder, { withFileTypes: true });
+  } catch {
+    process.stderr.write(`factory-conformance: the folder could not be read: ${folder}\n`);
+    return 2;
+  }
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const names = [];
+  const notes = [];
+  for (const entry of entries) {
+    const full = join(folder, entry.name);
+    let entryInfo;
+    try {
+      entryInfo = lstatSync(full);
+    } catch {
+      notes.push(`${oneLine(entry.name)}: passed over: could not be read`);
+      continue;
+    }
+    if (entryInfo.isSymbolicLink()) {
+      notes.push(`${oneLine(entry.name)}: passed over: is a link`);
+      continue;
+    }
+    if (entryInfo.isFile()) {
+      notes.push(`${oneLine(entry.name)}: passed over: is a file`);
+      continue;
+    }
+    if (!entryInfo.isDirectory()) {
+      notes.push(`${oneLine(entry.name)}: passed over: is not a folder`);
+      continue;
+    }
+    if (!FACTORY_NAME.test(entry.name)) {
+      notes.push(`${oneLine(entry.name)}: passed over: name does not fit the rule`);
+      continue;
+    }
+    names.push(entry.name);
+  }
+  const checkedNames = names.slice(0, MAX_FACTORIES);
+  for (const name of names.slice(MAX_FACTORIES)) {
+    notes.push(`${oneLine(name)}: passed over: beyond the twentieth`);
+  }
+  const root = resolve(folder);
+  const results = checkedNames.map((name) => ({
+    name,
+    ...evaluate(join(root, name)),
+  }));
+  const sound = results.filter((item) => item.failed === 0).length;
+  const faults = results.length - sound;
+  const summary = `Factories checked: ${sound} sound, ${faults} with faults`;
+
+  if (json) {
+    const payload = {
+      contract: 1,
+      factories: results.map((item) => ({ name: item.name, ...resultPayload(item) })),
+      notes,
+      sound,
+      faults,
+      summary,
+    };
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+  } else {
+    for (const note of notes) process.stdout.write(`note: ${note}\n`);
+    for (const item of results) {
+      process.stdout.write(`== ${item.name} ==\n`);
+      writePlainResult(item);
+    }
+    process.stdout.write(`${summary}\n`);
+  }
+  return faults === 0 ? 0 : 1;
+}
+
 function main(argv) {
   const args = parseArgs(argv);
   if (args === null) {
-    process.stderr.write("factory-conformance: --dir <folder> is required\n");
+    process.stderr.write("factory-conformance: --dir <folder> or --all <factories folder> is required\n");
     return 2;
   }
+  if (args.all !== null) return runAll(args.all, args.json);
   let info;
   try {
     info = statSync(args.dir);
@@ -538,35 +665,18 @@ function main(argv) {
   }
 
   const root = resolve(args.dir);
-  const { rules, failed, notes } = evaluate(root);
-  const summary = failed === 0
-    ? "Conforms to contract 1"
-    : `Does not conform to contract 1: ${failed} ${failed === 1 ? "rule" : "rules"} failed`;
+  const result = evaluate(root);
 
   if (args.json) {
     const payload = {
       contract: 1,
-      conforms: failed === 0,
-      failed,
-      summary,
-      notes,
-      rules: rules.map((item) => ({
-        rule: item.rule,
-        ok: item.problems.length === 0,
-        message: item.problems.length === 0 ? "ok" : item.problems.join("; "),
-        notes: item.notes,
-      })),
+      ...resultPayload(result),
     };
     process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
   } else {
-    for (const item of rules) {
-      const detail = item.problems.length === 0 ? "ok" : item.problems.join("; ");
-      process.stdout.write(`${item.rule}: ${detail}\n`);
-    }
-    for (const note of notes) process.stdout.write(`note: ${note}\n`);
-    process.stdout.write(`${summary}\n`);
+    writePlainResult(result);
   }
-  return failed === 0 ? 0 : 1;
+  return result.failed === 0 ? 0 : 1;
 }
 
 const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);

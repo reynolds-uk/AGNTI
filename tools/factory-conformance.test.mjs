@@ -1,9 +1,9 @@
 // Tests for the tool that checks whether a factory folder keeps Contract 1.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -46,6 +46,10 @@ function runConformance(dir, extra = []) {
   return spawnSync(process.execPath, [CONFORMANCE, "--dir", dir, ...extra], { encoding: "utf8" });
 }
 
+function runConformanceAll(dir, extra = []) {
+  return spawnSync(process.execPath, [CONFORMANCE, "--all", dir, ...extra], { encoding: "utf8" });
+}
+
 function ruleLine(output, rule) {
   return output.split(/\r?\n/).find((line) => line.startsWith(`${rule}:`)) ?? "";
 }
@@ -62,9 +66,7 @@ function writeMarks(dir, text) {
   writeFileSync(join(dir, "tasks", "review-marks.json"), text);
 }
 
-function makeConforming() {
-  const temp = mkdtempSync(join(tmpdir(), "agnti-factory-conformance-"));
-  const dir = join(temp, "factory");
+function fillConforming(dir, ledgerDir) {
   const tasks = join(dir, "tasks");
   const changes = join(dir, "changes");
   mkdirSync(tasks, { recursive: true });
@@ -75,7 +77,7 @@ function makeConforming() {
   writeFileSync(join(changes, DIFF_NAME), diffText());
   writeFileSync(join(changes, "order.txt"), ORDER);
 
-  const ledger = join(temp, "ledger.txt");
+  const ledger = join(ledgerDir, `${basename(dir)}-ledger.txt`);
   const header = "time|task|model|result|model seconds|tokens|reason|run folder";
   writeFileSync(ledger, [
     header,
@@ -87,6 +89,12 @@ function makeConforming() {
     "--loop", "paused",
   ], { encoding: "utf8" });
   assert.equal(built.status, 0, built.stderr);
+}
+
+function makeConforming() {
+  const temp = mkdtempSync(join(tmpdir(), "agnti-factory-conformance-"));
+  const dir = join(temp, "factory");
+  fillConforming(dir, temp);
   return { temp, dir };
 }
 
@@ -415,6 +423,160 @@ test("checking the marks file leaves the folder and the file unchanged", () => {
     const result = runConformance(dir);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readFileSync(join(dir, "tasks", "review-marks.json"), "utf8"), before);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("--all checks every factory folder in name order and counts the sound and faulty ones", () => {
+  const temp = mkdtempSync(join(tmpdir(), "agnti-factory-conformance-all-"));
+  const factories = join(temp, "factories");
+  mkdirSync(factories);
+  try {
+    for (const name of ["desk-two", "cloud-runner", "alpha"]) {
+      fillConforming(join(factories, name), temp);
+    }
+    writeFileSync(join(factories, "cloud-runner", "factory-status.json"), "{}");
+
+    const result = runConformanceAll(factories);
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stderr, "");
+    const alpha = result.stdout.indexOf("== alpha ==");
+    const cloud = result.stdout.indexOf("== cloud-runner ==");
+    const desk = result.stdout.indexOf("== desk-two ==");
+    assert.ok(alpha !== -1 && cloud > alpha && desk > cloud, result.stdout);
+    assert.match(result.stdout, /== alpha ==\nstatus file: ok\n/);
+    assert.match(result.stdout, /== cloud-runner ==\nstatus file: (?!ok)\S/);
+    assert.match(result.stdout, /== cloud-runner ==[\s\S]*Does not conform to contract 1: 1 rule failed/);
+    assert.equal(result.stdout.trim().split(/\r?\n/).at(-1), "Factories checked: 2 sound, 1 with faults");
+
+    const jsonResult = runConformanceAll(factories, ["--json"]);
+    assert.equal(jsonResult.status, 1, jsonResult.stderr);
+    const report = JSON.parse(jsonResult.stdout);
+    assert.equal(report.contract, 1);
+    assert.deepEqual(report.factories.map((item) => item.name), ["alpha", "cloud-runner", "desk-two"]);
+    assert.equal(report.sound, 2);
+    assert.equal(report.faults, 1);
+    assert.equal(report.summary, "Factories checked: 2 sound, 1 with faults");
+    assert.deepEqual(report.notes, []);
+    for (const factory of report.factories) {
+      assert.equal(factory.rules.length, 7);
+      assert.equal(factory.conforms, factory.failed === 0);
+    }
+    assert.equal(report.factories.find((item) => item.name === "cloud-runner").failed, 1);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("--all exits 0 when every checked factory is sound", () => {
+  const temp = mkdtempSync(join(tmpdir(), "agnti-factory-conformance-all-"));
+  const factories = join(temp, "factories");
+  mkdirSync(factories);
+  try {
+    fillConforming(join(factories, "alpha"), temp);
+    fillConforming(join(factories, "beta"), temp);
+    const result = runConformanceAll(factories);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.includes("note:"), false);
+    assert.equal(result.stdout.trim().split(/\r?\n/).at(-1), "Factories checked: 2 sound, 0 with faults");
+    const jsonResult = runConformanceAll(factories, ["--json"]);
+    assert.equal(jsonResult.status, 0, jsonResult.stderr);
+    const report = JSON.parse(jsonResult.stdout);
+    assert.equal(report.sound, 2);
+    assert.equal(report.faults, 0);
+    assert.deepEqual(report.factories.map((item) => item.name), ["alpha", "beta"]);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("--all notes links, files and badly named folders without following links", () => {
+  const temp = mkdtempSync(join(tmpdir(), "agnti-factory-conformance-all-"));
+  const factories = join(temp, "factories");
+  mkdirSync(factories);
+  const longName = "a".repeat(42);
+  try {
+    fillConforming(join(factories, "alpha"), temp);
+    const outside = join(temp, "broken");
+    mkdirSync(outside);
+    symlinkSync(outside, join(factories, "linked"));
+    writeFileSync(join(factories, "notes.txt"), "a plain file\n");
+    mkdirSync(join(factories, "Bad_Name"));
+    mkdirSync(join(factories, "-leading"));
+    mkdirSync(join(factories, longName));
+
+    const result = runConformanceAll(factories);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.stderr, "");
+    const notes = result.stdout.split(/\r?\n/).filter((line) => line.startsWith("note: "));
+    for (const expected of [
+      "note: linked: passed over: is a link",
+      "note: notes.txt: passed over: is a file",
+      "note: Bad_Name: passed over: name does not fit the rule",
+      "note: -leading: passed over: name does not fit the rule",
+      `note: ${longName}: passed over: name does not fit the rule`,
+    ]) {
+      assert.ok(notes.includes(expected), `${expected}\n${result.stdout}`);
+    }
+    assert.equal(result.stdout.includes("== linked =="), false);
+    assert.equal(result.stdout.includes("== broken =="), false);
+    assert.ok(result.stdout.includes("== alpha ==\n"));
+    assert.equal(result.stdout.trim().split(/\r?\n/).at(-1), "Factories checked: 1 sound, 0 with faults");
+
+    const jsonResult = runConformanceAll(factories, ["--json"]);
+    assert.equal(jsonResult.status, 0, jsonResult.stderr);
+    const report = JSON.parse(jsonResult.stdout);
+    assert.deepEqual(report.factories.map((item) => item.name), ["alpha"]);
+    assert.equal(report.faults, 0);
+    assert.ok(report.notes.includes("linked: passed over: is a link"));
+    assert.ok(report.notes.includes("notes.txt: passed over: is a file"));
+    assert.ok(report.notes.includes("Bad_Name: passed over: name does not fit the rule"));
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("--all refuses a linked factories folder without following it", () => {
+  const temp = mkdtempSync(join(tmpdir(), "agnti-factory-conformance-all-"));
+  const real = join(temp, "real-factories");
+  mkdirSync(real);
+  try {
+    fillConforming(join(real, "alpha"), temp);
+    const link = join(temp, "linked-factories");
+    symlinkSync(real, link);
+    const result = runConformanceAll(link);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /link/);
+    assert.equal(result.stderr.includes("== alpha =="), false);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("--all notes a factory beyond the twentieth instead of checking it", () => {
+  const temp = mkdtempSync(join(tmpdir(), "agnti-factory-conformance-all-"));
+  const factories = join(temp, "factories");
+  mkdirSync(factories);
+  try {
+    const names = Array.from({ length: 21 }, (_, i) => `factory-${String(i + 1).padStart(2, "0")}`);
+    fillConforming(join(factories, names[0]), temp);
+    for (const name of names.slice(1)) {
+      cpSync(join(factories, names[0]), join(factories, name), { recursive: true });
+    }
+    const result = runConformanceAll(factories);
+    assert.equal(result.status, 0, result.stderr);
+    const headings = result.stdout.split(/\r?\n/).filter((line) => line.startsWith("== "));
+    assert.equal(headings.length, 20);
+    assert.equal(headings.includes("== factory-21 =="), false);
+    assert.match(result.stdout, /^note: factory-21: passed over: beyond the twentieth$/m);
+    assert.equal(result.stdout.trim().split(/\r?\n/).at(-1), "Factories checked: 20 sound, 0 with faults");
+    const report = JSON.parse(runConformanceAll(factories, ["--json"]).stdout);
+    assert.equal(report.factories.length, 20);
+    assert.equal(report.sound, 20);
+    assert.equal(report.faults, 0);
+    assert.ok(report.notes.includes("factory-21: passed over: beyond the twentieth"));
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
