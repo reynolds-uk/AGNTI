@@ -145,8 +145,7 @@ function assertPlainText(result) {
   assert.ok(!/\b(?:TypeError|ReferenceError|SyntaxError)\b/.test(result.stdout + result.stderr));
 }
 
-// Flagged: mcp-check follows a redirect and sends the key on to the new address instead of refusing the redirect.
-test("a redirect is refused and the key is not sent on to where it points", { skip: "Flagged: mcp-check follows a redirect and sends the key on to the new address instead of refusing the redirect" }, async (t) => {
+test("a redirect is refused and the key is not sent on to where it points", async (t) => {
   const dir = tempFolder(t);
   const keyFile = keyFileIn(dir);
   let leaked = false;
@@ -165,8 +164,7 @@ test("a redirect is refused and the key is not sent on to where it points", { sk
   assertNoKey(result);
 });
 
-// Flagged: mcp-check reads an answer of 10 MB into memory and treats it as good instead of refusing a reply over a size cap.
-test("a 10 MB reply is refused instead of being read and accepted", { skip: "Flagged: mcp-check reads an answer of 10 MB into memory and treats it as good instead of refusing a reply over a size cap" }, async (t) => {
+test("a 10 MB reply is refused instead of being read and accepted", async (t) => {
   const dir = tempFolder(t);
   const keyFile = keyFileIn(dir);
   const port = await serve(t, (req, res, body) => {
@@ -356,8 +354,7 @@ test("a path already ending in /mcp is not given a second /mcp", async (t) => {
   }
 });
 
-// Flagged: mcp-check leaves a trailing slash after /mcp in the request path instead of trimming it to /mcp, so the Record answers 404 for an address ending in /mcp/.
-test("an address ending in /mcp/ is trimmed to /mcp", { skip: "Flagged: mcp-check leaves a trailing slash after /mcp in the request path instead of trimming it to /mcp, so the Record answers 404 for an address ending in /mcp/" }, async (t) => {
+test("an address ending in /mcp/ is trimmed to /mcp", async (t) => {
   const dir = tempFolder(t);
   const keyFile = keyFileIn(dir);
   const seen = [];
@@ -372,8 +369,7 @@ test("an address ending in /mcp/ is trimmed to /mcp", { skip: "Flagged: mcp-chec
   assertNoKey(result);
 });
 
-// Flagged: mcp-check follows a symbolic link for the key file instead of refusing it, while the Record requires a plain file.
-test("a key file that is a symbolic link is refused", { skip: "Flagged: mcp-check follows a symbolic link for the key file instead of refusing it, while the Record requires a plain file" }, async (t) => {
+test("a key file that is a symbolic link is refused", async (t) => {
   const dir = tempFolder(t);
   const real = keyFileIn(dir, `${key}\n`, "real", 0o600);
   const link = join(dir, "key-link");
@@ -406,8 +402,7 @@ test("an empty key file is refused with a plain message", async (t) => {
   assert.match(result.stderr, /^mcp-check: the key file is empty:/);
 });
 
-// Flagged: mcp-check reads a 5 MB key file and tries to send it instead of refusing a key file over the size cap.
-test("a 5 MB key file is refused as too large without being sent", { skip: "Flagged: mcp-check reads a 5 MB key file and tries to send it instead of refusing a key file over the size cap" }, async (t) => {
+test("a 5 MB key file is refused as too large without being sent", async (t) => {
   const dir = tempFolder(t);
   const big = "k".repeat(5 * 1024 * 1024);
   const keyFile = keyFileIn(dir, big, "big", 0o600);
@@ -436,8 +431,7 @@ test("a key file with a trailing line break is read as the same key", async (t) 
   }
 });
 
-// Flagged: mcp-check accepts a key file with mode 644 and says nothing about it, while the Record requires mode 600 or stricter.
-test("a key file with mode 644 is refused and the mode is said", { skip: "Flagged: mcp-check accepts a key file with mode 644 and says nothing about it, while the Record requires mode 600 or stricter" }, async (t) => {
+test("a key file with mode 644 is refused and the mode is said", async (t) => {
   const dir = tempFolder(t);
   const keyFile = keyFileIn(dir, `${key}\n`, "open", 0o644);
   const port = await serve(t, (req, res, body) => respondWithAnswer(req, res, body));

@@ -5,7 +5,7 @@
 //   node tools/mcp-check.mjs --url <the Record's address> --key-file <path>
 //   node tools/mcp-check.mjs --help
 
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -59,10 +59,23 @@ function parseArgs(argv) {
   return args;
 }
 
+// T99-01: the key file is held to the rules the Record holds it to, before it is read: a plain
+// file (never a link), small enough to be a key, and readable only by its owner.
+const MAX_KEY_FILE_BYTES = 4096;
+const MAX_REPLY_BYTES = 1024 * 1024;
+
 function readKey(path) {
   let text;
   try {
-    text = readFileSync(resolve(path), "utf8");
+    const at = resolve(path);
+    const info = lstatSync(at);
+    if (info.isSymbolicLink()) return { error: `the key file must be a plain file, not a link: ${path}` };
+    if (!info.isFile()) return { error: `the key file must be a plain file: ${path}` };
+    if (info.size > MAX_KEY_FILE_BYTES) return { error: `the key file is too large to be a key: ${path}` };
+    if (process.platform !== "win32" && (info.mode & 0o077) !== 0) {
+      return { error: `the key file must be readable only by its owner, with mode 600 or stricter: ${path}` };
+    }
+    text = readFileSync(at, "utf8");
   } catch {
     return { error: `the key file could not be read: ${path}` };
   }
@@ -87,7 +100,7 @@ function targetFor(address) {
   url.search = "";
   url.hash = "";
   const path = url.pathname.replace(/\/+$/, "");
-  if (!path.endsWith("/mcp")) url.pathname = `${path}/mcp`;
+  url.pathname = path.endsWith("/mcp") ? path : `${path}/mcp`;
   return { url: url.toString() };
 }
 
@@ -123,8 +136,15 @@ async function send(target, { body, headers = {}, key = null, origin }) {
       headers: all,
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
+      // T99-01: a redirect is never followed, so the key is never sent on to another address.
+      redirect: "manual",
     });
-    const text = await res.text();
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      return { error: "The address answered with a redirect. It was not followed, so the key went nowhere else; give the address the Record really answers at." };
+    }
+    const text = await readCapped(res);
+    if (text === null) return { error: "The address answered with more than 1 MB, which no proper answer needs. It was not read." };
     let json = null;
     try {
       json = text === "" ? null : JSON.parse(text);
@@ -135,6 +155,30 @@ async function send(target, { body, headers = {}, key = null, origin }) {
   } catch (error) {
     return { error: reachText(error) };
   }
+}
+
+// Reads a reply's words up to the cap; null when there are more.
+async function readCapped(res) {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_REPLY_BYTES) {
+    await res.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_REPLY_BYTES) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(value);
+  }
+  return Buffer.concat(parts).toString("utf8");
 }
 
 function stopFor(reply) {
