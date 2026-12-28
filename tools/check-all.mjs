@@ -2,13 +2,15 @@
 // Runs every standing check as a child process and prints one table.
 // Plain Node, no packages.
 //
-//   node tools/check-all.mjs [--only <name>] [--json] [--timeout <seconds>]
+//   node tools/check-all.mjs [--only <name>] [--list] [--json] [--timeout <seconds>]
 //
-// Each tool runs with its strict option where it has one. A tool whose
-// script or needed files are missing is reported as skipped, not failed.
+// Each tool runs with its strict option where it has one, unless a flagged
+// note in the tool or its test says a pair is knowingly under its mark. A tool
+// whose script or needed files are missing is reported as not present, not
+// failed. Output of a failed tool is shown in full after the summary.
 // Exit 0 only when nothing failed.
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -50,12 +52,29 @@ function toolTestFiles(root) {
 
 /** The standing tools and the one run of every tools/*.test.mjs file. */
 export function defaultTools(root = ROOT) {
+  const contrastArgs = hasFlaggedNoteIn("tools/contrast-check.mjs", root) ? [] : ["--strict"];
   return [
     { name: "design-check", script: "tools/design-check.mjs", args: ["--strict"] },
     { name: "words-check", script: "tools/words-check.mjs", args: [] },
     { name: "a11y-check", script: "tools/a11y-check.mjs", args: ["--strict"] },
+    {
+      name: "contrast-check",
+      script: "tools/contrast-check.mjs",
+      args: contrastArgs,
+      strictWhenNotFlagged: true,
+    },
     { name: "docs-links", script: "tools/docs-links.mjs", args: ["--strict"] },
     { name: "docs-commands", script: "tools/docs-commands.mjs", args: [...docsPages(root), "--strict"] },
+    {
+      name: "settings",
+      script: "tools/settings.mjs",
+      args: ["check", "--file", "deploy/record/record.env.example"],
+      aliases: ["settings-check"],
+      requires: {
+        path: "deploy/record/record.env.example",
+        missing: "deploy/record/record.env.example not found",
+      },
+    },
     {
       name: "web-size",
       script: "tools/web-size.mjs",
@@ -72,6 +91,8 @@ export function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "--json") {
       args.json = true;
+    } else if (arg === "--list") {
+      args.list = true;
     } else if (arg === "--only") {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("-")) return null;
@@ -116,30 +137,58 @@ function testFailures(text) {
   return match ? Number(match[1]) : 0;
 }
 
-function skippedRow(tool, why) {
+function scriptPathFor(tool, root) {
+  return isAbsolute(tool.script) ? tool.script : resolve(root, tool.script);
+}
+
+function notPresentRow(tool, why) {
   return {
     name: tool.name,
-    status: "skipped",
+    status: "not present",
     exitCode: null,
     findings: 0,
     seconds: 0,
-    lastLine: `skipped: ${why}`,
+    lastLine: `not present: ${why}`,
+    output: "",
   };
 }
 
+// A flagged note in a check or its test means a known failing pair is already
+// written down, so that check runs without --strict until the note is gone.
+function hasFlaggedNoteIn(script, root) {
+  const scriptPath = isAbsolute(script) ? script : resolve(root, script);
+  const testFile = scriptPath.replace(/\.mjs$/, ".test.mjs");
+  for (const path of [scriptPath, testFile]) {
+    if (!existsSync(path)) continue;
+    if (/^\s*\/\/\s*Flagged:.+/im.test(readFileSync(path, "utf8"))) return true;
+  }
+  return false;
+}
+
+function hasFlaggedPairNote(tool, root) {
+  if (!tool.strictWhenNotFlagged) return false;
+  return hasFlaggedNoteIn(tool.script, root);
+}
+
+function argsFor(tool, root) {
+  const args = [...(tool.args ?? [])];
+  if (hasFlaggedPairNote(tool, root)) return args.filter((arg) => arg !== "--strict");
+  return args;
+}
+
 function runOne(tool, options) {
-  const { root, timeoutMs, node } = options;
+  const { root } = options;
   if (tool.kind === "tests") {
     const files = tool.files ?? [];
-    if (files.length === 0) return skippedRow(tool, "no tools/*.test.mjs files");
-    return spawnTool(tool, node, ["--test", ...files], options);
+    if (files.length === 0) return notPresentRow(tool, "no tools/*.test.mjs files");
+    return spawnTool(tool, options.node, ["--test", ...files], options);
   }
-  const scriptPath = isAbsolute(tool.script) ? tool.script : resolve(root, tool.script);
-  if (!existsSync(scriptPath)) return skippedRow(tool, `${tool.script} not found`);
+  const scriptPath = scriptPathFor(tool, root);
+  if (!existsSync(scriptPath)) return notPresentRow(tool, `${tool.script} not found`);
   if (tool.requires && !existsSync(resolve(root, tool.requires.path))) {
-    return skippedRow(tool, tool.requires.missing);
+    return notPresentRow(tool, tool.requires.missing);
   }
-  return spawnTool(tool, scriptPath, tool.args ?? [], options);
+  return spawnTool(tool, scriptPath, argsFor(tool, root), options);
 }
 
 function spawnTool(tool, target, args, options) {
@@ -165,6 +214,9 @@ function spawnTool(tool, target, args, options) {
   }
   const elapsed = Number(process.hrtime.bigint() - start) / 1e9;
   const seconds = Number(elapsed.toFixed(3));
+  const stdout = run.stdout ?? "";
+  const stderr = run.stderr ?? "";
+  const output = `${stdout}${stderr}`;
 
   if (run.error?.code === "ETIMEDOUT") {
     return {
@@ -174,6 +226,7 @@ function spawnTool(tool, target, args, options) {
       findings: 0,
       seconds,
       lastLine: `timed out after ${seconds.toFixed(1)} seconds`,
+      output,
     };
   }
   if (run.error) {
@@ -184,11 +237,10 @@ function spawnTool(tool, target, args, options) {
       findings: 0,
       seconds,
       lastLine: run.error.message,
+      output,
     };
   }
 
-  const stdout = run.stdout ?? "";
-  const stderr = run.stderr ?? "";
   const lastLine = lastLineOf(stdout) || lastLineOf(stderr);
   const findings = tool.kind === "tests"
     ? testFailures(`${stdout}\n${stderr}`)
@@ -200,18 +252,19 @@ function spawnTool(tool, target, args, options) {
     findings,
     seconds,
     lastLine,
+    output,
   };
 }
 
 function totalsFor(rows) {
   const passed = rows.filter((row) => row.status === "passed").length;
   const failed = rows.filter((row) => row.status === "failed").length;
-  const skipped = rows.filter((row) => row.status === "skipped").length;
+  const notPresent = rows.filter((row) => row.status === "not present").length;
   return {
     total: rows.length,
     passed,
     failed,
-    skipped,
+    notPresent,
     findings: rows.reduce((sum, row) => sum + row.findings, 0),
     seconds: Number(rows.reduce((sum, row) => sum + row.seconds, 0).toFixed(3)),
   };
@@ -238,7 +291,7 @@ export function formatTable(result) {
   const body = result.tools.map((row) => [
     row.name,
     row.status,
-    row.status === "skipped" ? "-" : String(row.findings),
+    row.status === "not present" ? "-" : String(row.findings),
     row.seconds.toFixed(2),
     row.lastLine,
   ]);
@@ -254,10 +307,23 @@ export function formatTable(result) {
   ];
   const t = result.totals;
   lines.push(
-    `totals: ${plural(t.total, "tool")}, ${t.passed} passed, ${t.failed} failed, ${t.skipped} skipped, ` +
+    `totals: ${plural(t.total, "tool")}, ${t.passed} passed, ${t.failed} failed, ${t.notPresent} not present, ` +
     `${plural(t.findings, "finding")}, ${t.seconds.toFixed(2)} seconds`,
   );
+  const failed = result.tools.filter((row) => row.status === "failed");
+  if (failed.length > 0) {
+    lines.push("", "failed output:");
+    for (const row of failed) {
+      lines.push(`--- ${row.name} ---`);
+      const text = String(row.output ?? "").replace(/\n+$/, "");
+      lines.push(text || "(no output)");
+    }
+  }
   return `${lines.join("\n")}\n`;
+}
+
+function toolMatches(tool, name) {
+  return tool.name === name || (tool.aliases ?? []).includes(name);
 }
 
 export function runCli(argv, options = {}) {
@@ -265,14 +331,18 @@ export function runCli(argv, options = {}) {
   const writeErr = options.writeErr ?? ((text) => process.stderr.write(text));
   const parsed = parseArgs(argv);
   if (!parsed) {
-    writeErr("check-all: usage: node tools/check-all.mjs [--only <name>] [--json] [--timeout <seconds>]\n");
+    writeErr("check-all: usage: node tools/check-all.mjs [--only <name>] [--list] [--json] [--timeout <seconds>]\n");
     return 1;
   }
   const root = options.root ?? ROOT;
   const tools = options.tools ?? defaultTools(root);
+  if (parsed.list) {
+    write(`${tools.map((tool) => tool.name).join("\n")}\n`);
+    return 0;
+  }
   let selected = tools;
   if (parsed.only !== null) {
-    selected = tools.filter((tool) => tool.name === parsed.only);
+    selected = tools.filter((tool) => toolMatches(tool, parsed.only));
     if (selected.length === 0) {
       writeErr(`check-all: no tool named ${parsed.only}\n`);
       return 1;

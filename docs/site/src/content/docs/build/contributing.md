@@ -30,6 +30,14 @@ The private list lives outside the repository. Put one name per line. The checks
 
 ## Run the checks and tests
 
+The standing checks run in one command from the repository root:
+
+```
+node tools/check-all.mjs
+```
+
+It runs the design, words, accessibility, contrast, docs, settings, web-size and tool tests checks, prints one line for each with its status and seconds, and exits 1 if any failed. Add `--list` to see every check name or `--only <name>` to run one. See [Checks](/build/checks/) for what each one guards.
+
 Run these commands in order from the repository root. Every command must exit 0 before you consider the change complete.
 
 ```
@@ -99,4 +107,4 @@ Report a security problem privately, not in a public issue or change. Read [Secu
 
 The rules for agents and people are in `AGENTS.md` at the repository root. Read it first, then the files it points to.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*

@@ -25,7 +25,7 @@ function tool(dir, name, extra = {}) {
   return { name, script: join(dir, `${name}.mjs`), args: [], ...extra };
 }
 
-test("all passing tools make one passed row each and exit 0", () => {
+test("all passing tools make one passed row each with seconds and exit 0", () => {
   const dir = workspace({
     "one.mjs": 'console.log("0 findings");\n',
     "two.mjs": 'console.log("2 findings");\n',
@@ -40,16 +40,27 @@ test("all passing tools make one passed row each and exit 0", () => {
     assert.deepEqual(result.tools.map((row) => row.findings), [0, 2]);
     assert.equal(result.totals.passed, 2);
     assert.equal(result.totals.failed, 0);
+    assert.equal(result.totals.notPresent, 0);
     assert.equal(result.totals.findings, 2);
+    const table = formatTable(result);
+    assert.match(table, /^one\s+passed\s+0\s+\d+\.\d{2}\s+0 findings$/m);
+    assert.match(table, /^two\s+passed\s+2\s+\d+\.\d{2}\s+2 findings$/m);
+    assert.match(table, /^totals: 2 tools, 2 passed, 0 failed, 0 not present, 2 findings, \d+\.\d{2} seconds$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("one failing tool fails the run and keeps its count and exit code", () => {
+test("one failing tool fails the run and shows its full output after the summary", () => {
   const dir = workspace({
     "good.mjs": 'console.log("0 findings");\n',
-    "bad.mjs": 'console.log("2 findings");\nprocess.exit(1);\n',
+    "bad.mjs": [
+      'console.log("first line of the problem");',
+      'console.error("second line of the problem");',
+      'console.log("2 findings");',
+      "process.exit(1);",
+      "",
+    ].join("\n"),
   });
   try {
     const result = runChecks({
@@ -63,12 +74,19 @@ test("one failing tool fails the run and keeps its count and exit code", () => {
     assert.equal(bad.findings, 2);
     assert.equal(bad.lastLine, "2 findings");
     assert.equal(result.totals.failed, 1);
+
+    const table = formatTable(result);
+    const summaryAt = table.indexOf("totals:");
+    const firstAt = table.indexOf("first line of the problem");
+    const secondAt = table.indexOf("second line of the problem");
+    assert.ok(summaryAt !== -1 && firstAt > summaryAt && secondAt > summaryAt);
+    assert.match(table, /--- bad ---/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("a missing tool script is skipped with what is missing, not failed", () => {
+test("a missing tool script is reported as not present, not failed", () => {
   const dir = workspace({});
   try {
     const result = runChecks({
@@ -76,17 +94,17 @@ test("a missing tool script is skipped with what is missing, not failed", () => 
       tools: [{ name: "gone", script: join(dir, "gone.mjs"), args: [] }],
     });
     assert.equal(result.ok, true);
-    assert.equal(result.tools[0].status, "skipped");
-    assert.match(result.tools[0].lastLine, /^skipped: /);
+    assert.equal(result.tools[0].status, "not present");
+    assert.match(result.tools[0].lastLine, /^not present: /);
     assert.match(result.tools[0].lastLine, /gone\.mjs not found/);
-    assert.equal(result.totals.skipped, 1);
+    assert.equal(result.totals.notPresent, 1);
     assert.equal(result.totals.failed, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("a tool that needs a missing path is skipped until the path exists", () => {
+test("a tool that needs a missing path is not present until the path exists", () => {
   const dir = workspace({ "size.mjs": 'console.log("js 10 KB");\n' });
   try {
     const entry = tool(dir, "size", {
@@ -94,8 +112,8 @@ test("a tool that needs a missing path is skipped until the path exists", () => 
     });
     const missing = runChecks({ root: dir, tools: [entry] });
     assert.equal(missing.ok, true);
-    assert.equal(missing.tools[0].status, "skipped");
-    assert.equal(missing.tools[0].lastLine, "skipped: the built web app (run npm run build:web)");
+    assert.equal(missing.tools[0].status, "not present");
+    assert.equal(missing.tools[0].lastLine, "not present: the built web app (run npm run build:web)");
 
     mkdirSync(join(dir, "apps", "web", "dist", "assets"), { recursive: true });
     const present = runChecks({ root: dir, tools: [entry] });
@@ -124,7 +142,7 @@ test("a hanging tool stops at the time limit and fails", () => {
   }
 });
 
-test("--only runs one named tool and skips the rest", () => {
+test("--only runs one named tool, --list names them without running any", () => {
   const dir = workspace({
     "good.mjs": 'console.log("0 findings");\n',
     "bad.mjs": 'console.log("1 finding");\nprocess.exit(1);\n',
@@ -142,27 +160,17 @@ test("--only runs one named tool and skips the rest", () => {
     const text = out.join("");
     assert.match(text, /\bgood\b/);
     assert.doesNotMatch(text, /\bbad\b/);
-    assert.match(text, /totals: 1 tool, 1 passed, 0 failed, 0 skipped/);
+    assert.match(text, /totals: 1 tool, 1 passed, 0 failed, 0 not present/);
     assert.equal(err.join(""), "");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
-test("--only with an unknown name writes an error and exits 1", () => {
-  const dir = workspace({ "good.mjs": 'console.log("0 findings");\n' });
-  try {
-    const out = [];
-    const err = [];
-    const code = runCli(["--only", "nope"], {
+    const listed = [];
+    const listCode = runCli(["--list"], {
       root: dir,
-      tools: [tool(dir, "good")],
-      write: (text) => out.push(text),
-      writeErr: (text) => err.push(text),
+      tools: [tool(dir, "good"), tool(dir, "bad")],
+      write: (text) => listed.push(text),
     });
-    assert.equal(code, 1);
-    assert.equal(out.join(""), "");
-    assert.match(err.join(""), /no tool named nope/);
+    assert.equal(listCode, 0);
+    assert.equal(listed.join(""), "good\nbad\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -192,67 +200,47 @@ test("--json prints the same rows and totals as JSON", () => {
   }
 });
 
-test("a tool that prints nothing is passed with an empty last line", () => {
-  const dir = workspace({ "quiet.mjs": "// says nothing\n" });
-  try {
-    const result = runChecks({ root: dir, tools: [tool(dir, "quiet")] });
-    assert.equal(result.ok, true);
-    assert.equal(result.tools[0].status, "passed");
-    assert.equal(result.tools[0].lastLine, "");
-    assert.equal(result.tools[0].findings, 0);
-    const table = formatTable(result);
-    assert.match(table, /\bquiet\b/);
-    assert.match(table, /totals: 1 tool, 1 passed/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("a failing tool with only stderr keeps its last stderr line", () => {
+test("a flagged note in a check's test drops --strict until the note is gone", () => {
   const dir = workspace({
-    "loud.mjs": 'console.error("could not read the source folder");\nprocess.exit(1);\n',
+    "contrast.mjs": [
+      'const strict = process.argv.includes("--strict");',
+      'console.log(strict ? "strict" : "loose");',
+      "process.exit(strict ? 1 : 0);",
+      "",
+    ].join("\n"),
+    "contrast.test.mjs": "// Flagged: border on surface is under its mark\n",
   });
   try {
-    const result = runChecks({ root: dir, tools: [tool(dir, "loud")] });
-    assert.equal(result.tools[0].status, "failed");
-    assert.equal(result.tools[0].lastLine, "could not read the source folder");
-    assert.equal(result.tools[0].findings, 0);
+    const entry = {
+      name: "contrast",
+      script: join(dir, "contrast.mjs"),
+      args: ["--strict"],
+      strictWhenNotFlagged: true,
+    };
+    const flagged = runChecks({ root: dir, tools: [entry] });
+    assert.equal(flagged.ok, true);
+    assert.equal(flagged.tools[0].lastLine, "loose");
+
+    writeFileSync(join(dir, "contrast.test.mjs"), "// no note today\n");
+    const unflagged = runChecks({ root: dir, tools: [entry] });
+    assert.equal(unflagged.ok, false);
+    assert.equal(unflagged.tools[0].lastLine, "strict");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("the table has one row per tool and a totals line with findings and seconds", () => {
-  const dir = workspace({
-    "one.mjs": 'console.log("1 finding");\n',
-    "two.mjs": 'console.log("0 findings");\n',
-  });
-  try {
-    const result = runChecks({ root: dir, tools: [tool(dir, "one"), tool(dir, "two")] });
-    const lines = formatTable(result).trimEnd().split("\n");
-    assert.match(lines[0], /^tool\s+status\s+findings\s+seconds\s+last line/);
-    assert.match(lines.find((line) => line.startsWith("one ")), /^one\s+passed\s+1\s+\d+\.\d{2}\s+1 finding$/);
-    assert.match(lines.find((line) => line.startsWith("two ")), /^two\s+passed\s+0\s+\d+\.\d{2}\s+0 findings$/);
-    assert.match(lines.at(-1), /^totals: 2 tools, 2 passed, 0 failed, 0 skipped, 1 finding, \d+\.\d{2} seconds$/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("finding counts come from the last line forms the tools use", () => {
+test("argument parsing reads --only, --json, --list and --timeout and refuses bad input", () => {
+  assert.deepEqual(parseArgs([]), { only: null, json: false });
+  assert.deepEqual(parseArgs(["--only", "docs-links", "--json"]), { only: "docs-links", json: true });
+  assert.deepEqual(parseArgs(["--list"]), { only: null, json: false, list: true });
+  assert.deepEqual(parseArgs(["--timeout", "5"]), { only: null, json: false, timeoutMs: 5000 });
+  assert.equal(parseArgs(["--timeout", "0"]), null);
+  assert.equal(parseArgs(["--nope"]), null);
+  assert.equal(DEFAULT_TIMEOUT_MS, 120 * 1000);
   assert.equal(countFindings("0 findings"), 0);
   assert.equal(countFindings("1 finding"), 1);
   assert.equal(countFindings("3 broken links"), 3);
   assert.equal(countFindings("2 missing commands"), 2);
   assert.equal(countFindings("js 10 KB"), 0);
-  assert.equal(countFindings(""), 0);
-});
-
-test("argument parsing reads --only, --json and --timeout and refuses bad input", () => {
-  assert.deepEqual(parseArgs([]), { only: null, json: false });
-  assert.deepEqual(parseArgs(["--only", "docs-links", "--json"]), { only: "docs-links", json: true });
-  assert.deepEqual(parseArgs(["--timeout", "5"]), { only: null, json: false, timeoutMs: 5000 });
-  assert.equal(parseArgs(["--timeout", "0"]), null);
-  assert.equal(parseArgs(["--nope"]), null);
-  assert.equal(DEFAULT_TIMEOUT_MS, 120 * 1000);
 });

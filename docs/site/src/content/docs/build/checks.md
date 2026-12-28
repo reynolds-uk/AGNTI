@@ -1,6 +1,6 @@
 ---
 title: Checks
-description: One command for the design, words, accessibility, docs, size and tool tests.
+description: One command for the design, words, accessibility, contrast, docs, settings, size and tool checks.
 sidebar:
   order: 7
 ---
@@ -13,21 +13,23 @@ Several tools check the repository without needing a server. Run them all with o
 node tools/check-all.mjs
 ```
 
-It runs each tool as a child process with its strict option where it has one, collects the exit code, last line and finding count, and prints one table. The last line gives the totals. It exits 0 only when nothing failed.
+It runs each check as a child process with its strict option where it has one, collects the exit code, last line and finding count, and prints one line per check with its name, status and seconds, then a last line with the totals. It exits 1 if any check failed. When a check fails, its full output is printed after the summary.
 
-| Tool | What it checks |
+| Check | What it guards |
 |---|---|
 | `design-check` | Design-system rules in the web app's `.tsx` files, with `--strict` |
 | `words-check` | Banned or mismatched words in the web app's text |
 | `a11y-check` | Accessibility rules in the web app's `.tsx` files, with `--strict` |
+| `contrast-check` | Colour contrast in `apps/web/src/tokens.css` for both themes; it runs without `--strict` while `tools/contrast-check.test.mjs` carries a `// Flagged:` note for a pair under its mark, and with `--strict` otherwise |
 | `docs-links` | Links between docs pages that lead nowhere, with `--strict` |
 | `docs-commands` | Commands in docs code blocks that name a missing npm script or path, with `--strict` |
+| `settings` | The settings check against `deploy/record/record.env.example`, so every setting in the example is valid |
 | `web-size` | The built web app's JavaScript size against its baseline |
 | `tools-tests` | Every `tools/*.test.mjs` file, run with `node --test` |
 
-A tool that needs something that is not there is reported as `skipped: <what is missing>`, not as a failure. For example, `web-size` is skipped until `npm run build:web` has made the built web app. A missing tool script is also skipped. A tool that runs past the time limit of 120 seconds is failed.
+A check whose script or needed file is missing is reported as `not present: <what is missing>`, not as a failure. For example, `web-size` is not present until `npm run build:web` has made `apps/web/dist`. A tool that runs past the time limit of 120 seconds is failed.
 
-Colour contrast is checked on its own by `contrast-check`:
+Colour contrast can also be run on its own:
 
 ```
 node tools/contrast-check.mjs
@@ -35,7 +37,13 @@ node tools/contrast-check.mjs
 
 It reads `apps/web/src/tokens.css` and prints the WCAG contrast ratio for each colour pair the design system uses, in both the light and dark themes, with the mark it needs. Add `--strict` to exit 1 when any pair is under its mark.
 
-To run one tool only:
+To list the check names:
+
+```
+node tools/check-all.mjs --list
+```
+
+To run one check only:
 
 ```
 node tools/check-all.mjs --only docs-links
