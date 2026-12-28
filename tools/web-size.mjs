@@ -7,16 +7,18 @@
 // Exits 0 while the JavaScript stays within 120% of the baseline, else 1.
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const KINDS = ["js", "css", "woff2"];
+const GALLERY = /^gallery[-.]/;
 
 /** Sum a file (and any files below a folder) into its kind. */
 function add(s, file, kind) {
   const bytes = readFileSync(file);
-  s[kind].raw += bytes.length;
-  s[kind].gzip += gzipSync(bytes).length;
+  const bucket = GALLERY.test(basename(file)) ? s.gallery : s[kind];
+  bucket.raw += bytes.length;
+  bucket.gzip += gzipSync(bytes).length;
 }
 
 function walk(s, dir) {
@@ -28,10 +30,11 @@ function walk(s, dir) {
   }
 }
 
-/** Sizes of .js, .css and .woff2 files in dir, in bytes, raw and gzip. */
+/** Sizes of .js, .css and .woff2 files in dir, with gallery chunks kept apart. */
 export function sizes(dir) {
   const s = {};
   for (const k of KINDS) s[k] = { raw: 0, gzip: 0 };
+  s.gallery = { raw: 0, gzip: 0 };
   walk(s, dir);
   return s;
 }
@@ -46,6 +49,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!existsSync(dir)) { console.log("build the app first: npm run build:web"); process.exit(2); }
   const s = sizes(dir);
   for (const k of KINDS) console.log(`${k} ${(s[k].raw / 1000).toFixed(1)} KB (gzip ${(s[k].gzip / 1000).toFixed(1)} KB)`);
+  console.log(`gallery ${(s.gallery.raw / 1000).toFixed(1)} KB (gzip ${(s.gallery.gzip / 1000).toFixed(1)} KB)`);
   console.log(`js vs A1 (235 KB): ${((s.js.raw / 1000) - 235).toFixed(1)} KB`);
   process.exit(verdict(s, 235));
 }

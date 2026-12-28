@@ -1,6 +1,6 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { ComponentType, FormEvent } from "react";
 import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
@@ -43,7 +43,6 @@ import { factoryEntryLine } from "./factory-model.ts";
 import { getAbout } from "./about-api.ts";
 import { aboutLine } from "./about-model.ts";
 import type { AboutReply } from "./about-model.ts";
-import { Gallery } from "./gallery/index.tsx";
 
 export type { Tab } from "./frame-model.ts";
 
@@ -225,7 +224,7 @@ export function App() {
     share: null,
     galleryAddress: path,
   });
-  if (frame.kind === "gallery") return <Gallery />;
+  if (frame.kind === "gallery") return <GalleryRoute />;
   return <MainApp path={path} />;
 }
 
@@ -394,7 +393,7 @@ function MainApp({ path }: { path: string }) {
   };
 
   const frame = frameModel({ signedIn, tab, phase, toast, share, galleryAddress: path });
-  if (frame.kind === "gallery") return <Gallery />;
+  if (frame.kind === "gallery") return <GalleryRoute />;
   if (frame.kind === "loading") return <ShellLoading label={frame.label} />;
   if (frame.kind === "sign-in") return <SignIn onDone={() => setSignedIn(true)} />;
 
@@ -580,6 +579,37 @@ function MainApp({ path }: { path: string }) {
       <Toast toast={frame.toast.visible ? toast : null} onGone={() => setToast(null)} />
     </div>
   );
+}
+
+/** Loads the gallery only when it is opened, so its made-up data never weighs on the app. */
+function GalleryRoute() {
+  const [Gallery, setGallery] = useState<ComponentType | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    setError(null);
+    import("./gallery/index.tsx")
+      .then((module) => {
+        if (live) setGallery(() => module.Gallery);
+      })
+      .catch((cause) => {
+        if (live) setError(cause instanceof Error && cause.message ? cause.message : "The gallery could not be loaded.");
+      });
+    return () => { live = false; };
+  }, [attempt]);
+
+  if (Gallery !== null) return <Gallery />;
+  if (error !== null) {
+    return (
+      <Page title="Gallery">
+        <ErrorState title="Couldn't load the gallery" reason={error}
+          onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />
+      </Page>
+    );
+  }
+  return <ShellLoading label="Loading the gallery" />;
 }
 
 /** Before the session answers: the shell's shape, not a blank page (B15). */
