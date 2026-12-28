@@ -1,0 +1,210 @@
+// Notes brought in from the screen. The words come in the request body; no name in it is ever opened
+// as a file. The Markdown is read by the same rules as a folder of notes (from-folder.ts).
+import type { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
+import { BRING_IN_LIMITS, fileLabel, isNotesFile } from "../../../../packages/shared/src/bring-in.ts";
+import type { BringInFile, BringInWhy } from "../../../../packages/shared/src/bring-in.ts";
+import { projectName } from "../http/input-limits.ts";
+import { withoutNull } from "../record/record.ts";
+import type { Life, RecordStore } from "../record/record.ts";
+import { scanNote } from "./from-folder.ts";
+
+/** Room for the words at their limit, written as JSON. */
+export const BRING_IN_MAX_BODY = 12 * 1024 * 1024;
+export const BRING_IN_TOO_LARGE = "Those files are too much to bring in at once. Choose fewer and bring in the rest afterwards.";
+export const BRING_IN_NOT_SAVED = "The notes could not be saved, so nothing was added.";
+
+type Row = Record<string, unknown>;
+type Reply = { status: number; body: object };
+
+class Refused extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+interface ReadFile {
+  label: string;
+  /** The words as sent, whose fingerprint marks the source. */
+  text: string;
+  notes: { line: number; text: string }[];
+  report: BringInFile;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const count = (n: number) => n.toLocaleString("en-GB");
+
+function sentFiles(value: unknown): { name: string; text: string }[] {
+  if (!Array.isArray(value) || value.length === 0) throw new Refused(400, "Choose at least one file.");
+  if (value.length > BRING_IN_LIMITS.files) {
+    throw new Refused(413, `Up to ${count(BRING_IN_LIMITS.files)} files come in at a time. Choose fewer and bring in the rest afterwards.`);
+  }
+  let bytes = 0;
+  return value.map((file) => {
+    if (!isObject(file) || typeof file.name !== "string" || typeof file.text !== "string"
+      || Object.keys(file).length !== 2) {
+      throw new Refused(400, "Each file needs its name and its words, and nothing else.");
+    }
+    bytes += Buffer.byteLength(file.text);
+    if (bytes > BRING_IN_LIMITS.bytes) throw new Refused(413, BRING_IN_TOO_LARGE);
+    return { name: file.name, text: file.text };
+  });
+}
+
+/**
+ * Whether reading a file would hold the server up. The reading rules look from each "[" to the end of
+ * its line, so a line with thousands of them costs far more than its length. No real note comes near this.
+ */
+export function tangled(text: string): boolean {
+  let work = 0;
+  for (const line of text.split("\n")) {
+    let brackets = 0;
+    for (let at = line.indexOf("["); at !== -1; at = line.indexOf("[", at + 1)) brackets++;
+    // An ordinary line, even one full of links, costs too little to count.
+    const cost = brackets * line.length;
+    if (cost > 20_000) work += cost;
+    if (work > 20_000_000) return true;
+  }
+  return false;
+}
+
+/** The words the record already has from files of this name, taken-back notes aside. */
+function wordsFrom(db: DatabaseSync, label: string): Set<string> {
+  const sources = db.prepare("SELECT id FROM sources WHERE kind = 'file' AND title = ?").all(label) as Row[];
+  if (sources.length === 0) return new Set();
+  const rows = db.prepare(
+    `SELECT text FROM records WHERE retracted_at IS NULL AND source_id IN (${sources.map(() => "?").join(", ")})`,
+  ).all(...sources.map((row) => Number(row.id))) as Row[];
+  return new Set(rows.map((row) => String(row.text)));
+}
+
+/** Whether a file with exactly these words, under any name, already gave notes that are still here. */
+function broughtBefore(db: DatabaseSync, hash: string): boolean {
+  return (db.prepare("SELECT id FROM sources WHERE kind = 'file' AND content_hash = ?").all(hash) as Row[])
+    .some((row) => db.prepare("SELECT 1 AS found FROM records WHERE source_id = ? AND retracted_at IS NULL LIMIT 1")
+      .get(Number(row.id)) !== undefined);
+}
+
+function readFiles(db: DatabaseSync, value: unknown): ReadFile[] {
+  const known = new Map<string, Set<string>>();
+  const hashes = new Set<string>();
+  let total = 0;
+  return sentFiles(value).map(({ name, text: raw }) => {
+    const label = fileLabel(name);
+    const text = withoutNull(raw);
+    const report: BringInFile = { name: label, notes: 0, leftOut: 0, tooLong: 0, already: 0, why: null };
+    const whole = (why: BringInWhy): ReadFile => ({ label, text, notes: [], report: { ...report, why } });
+    if (!isNotesFile(label)) return whole("kind");
+    if (Buffer.byteLength(raw) > BRING_IN_LIMITS.fileBytes) return whole("big");
+    if (tangled(text)) return whole("tangled");
+    const hash = createHash("sha256").update(text).digest("hex");
+    if (text.trim() !== "" && (hashes.has(hash) || broughtBefore(db, hash))) return whole("same");
+    hashes.add(hash);
+    let before = known.get(label);
+    if (before === undefined) known.set(label, before = wordsFrom(db, label));
+    const note = scanNote(text);
+    report.leftOut = note.leftOut;
+    const notes: ReadFile["notes"] = [];
+    for (const item of note.items) {
+      const words = item.text.trim();
+      if (words === "") continue;
+      if (words.length > BRING_IN_LIMITS.noteCharacters) report.tooLong++;
+      else if (before.has(words)) report.already++;
+      else notes.push({ line: item.line, text: words });
+    }
+    // Added after the file is read: the same words twice in one file are two notes, as they were written.
+    for (const item of notes) before.add(item.text);
+    report.notes = notes.length;
+    total += notes.length;
+    if (total > BRING_IN_LIMITS.notes) {
+      throw new Refused(413, `Those files hold more than ${count(BRING_IN_LIMITS.notes)} notes, which is the most that comes in at a time. Choose fewer files.`);
+    }
+    return { label, text, notes, report };
+  });
+}
+
+const reports = (files: ReadFile[]) => ({
+  files: files.map((file) => file.report),
+  notes: files.reduce((sum, file) => sum + file.notes.length, 0),
+});
+
+/** What would come in, file by file. Nothing is saved. */
+export function checkNotes(store: RecordStore, body: Record<string, unknown>): Reply {
+  try {
+    return { status: 200, body: reports(readFiles(store.db, body.files)) };
+  } catch (error) {
+    if (error instanceof Refused) return { status: error.status, body: { error: error.message } };
+    throw error;
+  }
+}
+
+/** The project the notes go to: one that is there, by its number, or a name for a new one. */
+function chosenProject(store: RecordStore, body: Record<string, unknown>): { id: number | null; name: string; life: Life } {
+  if ((body.projectId === undefined) === (body.projectName === undefined)) {
+    throw new Refused(400, "Choose one project for the notes.");
+  }
+  if (body.projectId !== undefined) {
+    const project = typeof body.projectId === "number" ? store.getProject(body.projectId) : null;
+    if (project === null) throw new Refused(404, "That project is no longer there. Choose another.");
+    return project;
+  }
+  const name = projectName(body.projectName);
+  if (!name.ok) throw new Refused(400, name.error);
+  if (body.life !== "work" && body.life !== "personal") throw new Refused(400, "life must be work or personal");
+  // A name that is taken means that project, so the same request sent twice still adds nothing twice.
+  return store.listProjects().find((project) => project.name === name.value)
+    ?? { id: null, name: name.value, life: body.life };
+}
+
+/** Saves the notes, all of them or none, each with its file's name and line. */
+export function bringInNotes(store: RecordStore, body: Record<string, unknown>): Reply {
+  const { db } = store;
+  let open = false;
+  try {
+    // A plain yes or no, so a slip can never save a confidential note as open.
+    if (typeof body.confidential !== "boolean") throw new Refused(400, "confidential must be true or false");
+    db.exec("BEGIN IMMEDIATE");
+    open = true;
+    const project = chosenProject(store, body);
+    const files = readFiles(db, body.files);
+    const read = reports(files);
+    let projectId = project.id;
+    let firstId: number | null = null;
+    for (const file of files) {
+      if (file.notes.length === 0) continue;
+      projectId ??= store.addProject(project.name, project.life);
+      const sourceId = store.addSource({ kind: "file", title: file.label, content: file.text });
+      for (const note of file.notes) {
+        const item = store.save({
+          kind: "note",
+          text: note.text,
+          origin: "said",
+          sourceId,
+          passage: `${file.label}:${note.line}`,
+          projectId,
+          confidential: body.confidential,
+        });
+        firstId ??= item.id;
+      }
+    }
+    db.exec("COMMIT");
+    return {
+      status: read.notes > 0 ? 201 : 200,
+      body: { ...read, projectId, projectName: project.name, firstId },
+    };
+  } catch (error) {
+    if (open) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        // The plain reply below still stands.
+      }
+    }
+    if (error instanceof Refused) return { status: error.status, body: { error: error.message } };
+    return { status: 500, body: { error: BRING_IN_NOT_SAVED } };
+  }
+}

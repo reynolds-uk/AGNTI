@@ -1,7 +1,7 @@
 // T87-13: a second reader of the web app's calls to the server in api.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { api, ApiError, API_TIMEOUT_MS } from "../src/api.ts";
+import { api, ApiError, API_TIMEOUT_MS, BRING_IN_TIMEOUT_MS } from "../src/api.ts";
 import type { Item, Project } from "../src/api.ts";
 import type { Filter, JobRow } from "../src/work-model.ts";
 import { onSignedOut } from "../src/signed-out.ts";
@@ -75,6 +75,8 @@ function successFor(url: string, method: string): Response {
   if (url.startsWith("/api/jobs/")) return jsonResponse({ job: job({ id: "job-1" }) });
   if (url === "/api/projects" && method === "POST") return jsonResponse({ id: 7 }, 201);
   if (url === "/api/projects") return jsonResponse({ projects: [project()] });
+  if (url === "/api/bring-in/check") return jsonResponse({ files: [], notes: 0 });
+  if (url === "/api/bring-in") return jsonResponse({ files: [], notes: 0, projectId: 7, projectName: "Kitchen", firstId: null }, 201);
   if (url.startsWith("/api/sample")) return jsonResponse({ items: 30, projectId: 7 }, 201);
   if (url.startsWith("/api/projects/")) return jsonResponse({ id: 7, name: "Pantry" });
   throw new Error(`unexpected request ${method} ${url}`);
@@ -93,6 +95,8 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "projects", run: () => api.projects() },
     { name: "addProject", run: () => api.addProject("Kitchen") },
     { name: "renameProject", run: () => api.renameProject(7, "Pantry") },
+    { name: "checkNotes", run: () => api.checkNotes([{ name: "a.md", text: "- One" }]) },
+    { name: "bringIn", run: () => api.bringIn({ files: [], confidential: false, projectId: 7 }) },
     { name: "loadSample", run: () => api.loadSample() },
     { name: "takeOutSample", run: () => api.takeOutSample() },
   ];
@@ -126,6 +130,8 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "GET /api/projects",
     "POST /api/projects",
     "PUT /api/projects/7",
+    "POST /api/bring-in/check",
+    "POST /api/bring-in",
     "POST /api/sample",
     "POST /api/sample/take-out",
   ]);
@@ -174,7 +180,9 @@ test("hostile ids and query words stay encoded inside the segment or query they 
     if (url.startsWith("/api/jobs?filter=")) return jsonResponse({ jobs: [] });
     if (url.startsWith("/api/jobs/")) return jsonResponse({ job: job() });
     if (url.endsWith("/undo")) return jsonResponse({ undone: true });
-    if (url.startsWith("/api/sample")) return jsonResponse({ items: 30, projectId: 7 }, 201);
+    if (url === "/api/bring-in/check") return jsonResponse({ files: [], notes: 0 });
+  if (url === "/api/bring-in") return jsonResponse({ files: [], notes: 0, projectId: 7, projectName: "Kitchen", firstId: null }, 201);
+  if (url.startsWith("/api/sample")) return jsonResponse({ items: 30, projectId: 7 }, 201);
   if (url.startsWith("/api/projects/")) return jsonResponse({ id: 7, name: "Pantry" });
     throw new Error(`unexpected ${method} ${url}`);
   }) as typeof fetch;
@@ -467,7 +475,7 @@ test("a reply that never arrives or never finishes stops at the time limit for e
           assert.equal(error instanceof ApiError, false, entry.name);
           return true;
         });
-        t.mock.timers.tick(API_TIMEOUT_MS);
+        t.mock.timers.tick(["checkNotes", "bringIn"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : API_TIMEOUT_MS);
         await rejection;
         assert.equal(calls, before + 1, entry.name);
       }

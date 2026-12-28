@@ -8,8 +8,9 @@
 // Design: list rows carry no leading folder icon; the group heading already says what the list is.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileUp } from "lucide-react";
 import { api } from "../api.ts";
+import { BRING_IN_TITLE } from "../start-words.ts";
 import { signedOut } from "../signed-out.ts";
 import { Page, Button, ErrorState, Field, ListGroup, ListRow, SectionHeader, Segmented, SkeletonRows, Tag, useOnline } from "../ui.tsx";
 import { Sheet, Dialog } from "../overlays.tsx";
@@ -100,11 +101,15 @@ async function fetchProject(id: number): Promise<{ project: ProjectSummary; item
   return data as { project: ProjectSummary; items: ProjectItem[] };
 }
 
-export function Projects({ adding, onAdding, onOpenProject }: {
+export function Projects({ adding, onAdding, onOpenProject, onBringIn, refreshKey = 0 }: {
   adding: boolean;
   onAdding: (open: boolean) => void;
   /** When given, choosing a project opens its own page at /projects/<id>. */
   onOpenProject?: (id: number) => void;
+  /** Opens the Bring in notes sheet. */
+  onBringIn?: () => void;
+  /** Changes when notes were kept or brought in, so the counts are read again. */
+  refreshKey?: number;
 }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [projectsLoading, setProjectsLoading] = useState(true);
@@ -169,7 +174,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
       })
       .finally(() => setProjectsLoading(false));
   };
-  useEffect(() => { void load(); }, [online]);
+  useEffect(() => { void load(); }, [online, refreshKey]);
 
   const loadPacks = useCallback(() => {
     setPacksError(null);
@@ -359,6 +364,10 @@ export function Projects({ adding, onAdding, onOpenProject }: {
               </ListGroup>
             </section>
           ))}
+          <div>
+            <Button look="secondary" icon={FileUp} onClick={onBringIn} disabled={!canAct}
+              why={canAct ? undefined : PROJECTS_OFFLINE_WHY}>{BRING_IN_TITLE}</Button>
+          </div>
         </div>
       )}
       {projectsState.kind !== "offline" && (

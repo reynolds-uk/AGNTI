@@ -34,6 +34,9 @@ has not been taken back with Undo, is not superseded and is not confidential. A
 replacement saved by supersede stays in the old item's project unless another
 project is given.
 
+Under the projects, **Bring in notes** opens the sheet that [brings in notes you
+already have](/use/bring-in-notes/).
+
 While the projects load, the screen shows loading rows after a short moment. If they cannot
 load, it says **Couldn't load your projects**, gives the reason and offers **Try
 again**. When there are no projects yet, it says **No projects yet** and that the
@@ -84,7 +87,8 @@ The page shows the counts line, such as `4 items: 1 fact, 1 decision, 1 promise,
 1 note`, listing only kinds that have items in the order fact, decision, promise,
 note. When the project has nothing yet, the counts line says `No items yet.` and
 the page says **Nothing here yet** and that items, promises due and jobs for this
-project show here when added.
+project show here when added. A row under it, **Bring in notes**, opens that
+sheet with this project already chosen.
 
 The sample project's page also has a card that says everything in it is made up,
 with **Take it out**; see [The sample pack](/use/packs/#the-sample-pack).

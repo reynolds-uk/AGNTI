@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ErrorState, Page, SkeletonRows, useShowSkeleton } from "./ui.tsx";
 import { replaceAddress } from "./address.ts";
 import { Sheet } from "./overlays.tsx";
+import { BRING_IN_TITLE } from "./start-words.ts";
 import { ITEM_READER_TITLE, itemAddress } from "./item-reader-model.ts";
 import type { PaletteAction } from "./palette-model.ts";
 import type { AttentionState } from "./system-pulse-model.ts";
@@ -17,6 +18,7 @@ const loadWorkers = () => import("./workers.tsx");
 const loadSchedules = () => import("./schedules.tsx");
 const loadNoticeTest = () => import("./notice-test.tsx");
 const loadPasskeySetup = () => import("./passkey-setup.tsx");
+const loadBringIn = () => import("./bring-in.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
 type LazyState<M> =
@@ -239,6 +241,28 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
       {state.status === "error"
         ? <LoadFailed what="the device set-up" onRetry={retry} />
         : <Loading label="Loading the device set-up" rows={2} />}
+    </Sheet>
+  );
+}
+
+/** Bringing in notes loads only when it is opened. */
+export function BringInSheet({ open, onClose, projectId, onSaved }: {
+  open: boolean;
+  onClose: () => void;
+  projectId?: number | null;
+  onSaved?: () => void;
+}) {
+  const { state, retry } = useLazyModule(loadBringIn, open);
+  if (state.status === "ready") {
+    const Component = state.module.BringInSheet;
+    return <Component open={open} onClose={onClose} projectId={projectId} onSaved={onSaved} />;
+  }
+  if (!open) return null;
+  return (
+    <Sheet open title={BRING_IN_TITLE} onClose={onClose}>
+      {state.status === "error"
+        ? <LoadFailed what="bringing in notes" onRetry={retry} />
+        : <Loading label="Loading bringing in notes" rows={2} />}
     </Sheet>
   );
 }

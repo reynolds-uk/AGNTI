@@ -104,8 +104,8 @@ You can try again as soon as the model server is running. The address cannot be 
 
 ## Bring your notes in
 
-You can type notes into the app, and **Look around with the sample** on Today loads a made-up project that you can take out again.
-A folder of files is loaded with commands. The folder must be outside every git repository.
+You can type notes into the app. **Bring in notes** on Projects takes text and Markdown files, and **Look around with the sample** on Today loads a made-up project that you can take out again.
+A whole folder of files is loaded with commands. The folder must be outside every git repository.
 These three commands load a folder of Markdown notes. Replace `~/notes` with your folder:
 
 ```

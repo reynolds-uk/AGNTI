@@ -1,0 +1,60 @@
+---
+title: Bringing in notes
+description: Choose text or Markdown files on a phone or a desk, see what comes in, and keep it.
+sidebar:
+  order: 6
+---
+
+**Bring in notes** takes notes you already have, as text or Markdown files, into the record. Open it from the **Projects** screen, or from the page of a project with nothing in it, which chooses that project for you.
+
+1. Press **Choose files** and pick one or more files. On a phone they come from its files; on a desk you can also drop them on the app while the sheet is open.
+2. Read what would come in. Nothing is kept yet. The sheet says how many notes come from how many files, such as `23 notes from 3 files`, and lists each file with its count, the lines left out, and why a whole file stays out.
+3. Choose where they go: a project you have, or a new one with a name and **Work** or **Personal**. One file offers its own name for the project. A project keeps the part of life it has.
+4. Turn on **Confidential** if they are. Search, lists and answers leave confidential notes out.
+5. Press **Bring in 23 notes**. When they are in, **See them** opens the project. For confidential notes **Open the first one** opens that note, because a project's list does not show them.
+
+## What becomes a note
+
+Each bullet point or numbered line becomes one note, read by the same rules as [a folder of notes](/run/notes-folder-import/): a line indented under it continues it, a task box is dropped, and links and emphasis read as their words. Headings, paragraphs and code are left out and counted. If a file has no such lines, the sheet says to put a dash and a space before each line you want to keep. Your files are not changed.
+
+Each note keeps the file's name as its source, and the line it came from. A file's name is only a label: anything before its last slash is dropped, and it is never opened as a file on the server.
+
+Bringing the same file in twice adds nothing twice, even under another name. If a file has changed, only the notes that are new in it come in; notes no longer in the file stay in the record.
+
+## Limits
+
+| Limit | What happens past it |
+|---|---|
+| Files ending in `.md`, `.markdown` or `.txt` | Any other file is left out. |
+| 200 files at a time | The sheet says how many you chose and asks for fewer. |
+| 1 MB a file | That file is left out. |
+| 5 MB together | The sheet asks for fewer. |
+| 5,000 notes at a time | The server refuses and nothing is kept. |
+| 20,000 characters a note | That note is left out and counted. |
+
+A file that is not readable text, or has lines too long and tangled to read, is left out. The server checks every limit again. For more than this, use [a folder of notes](/run/notes-folder-import/).
+
+There is no single step that takes back everything one file brought in.
+
+## Where the words go
+
+The files are read on your device and their words are sent to your own server, once to count and once to keep. They are not written to the browser's storage, and they are gone from the page when the sheet closes. No model is involved.
+
+## What the server answers
+
+Both addresses need sign-in and take JSON.
+
+| Address | What it does |
+|---|---|
+| `POST /api/bring-in/check` | Takes `files`, a list of `{ name, text }`. Answers with each file's `notes`, `leftOut`, `tooLong` and `already` counts and `why` it is left out, and the total. Saves nothing. |
+| `POST /api/bring-in` | Takes `files`, `confidential`, and either `projectId` or `projectName` with `life`. Saves every note or none, and adds the project and the first note's number to the same answer. A `projectName` that is taken means that project. |
+
+A request with any other field is refused. Too much in one request is refused with 413.
+
+## Where this is in the code
+
+- `apps/web/src/bring-in.tsx` is the sheet, and `apps/web/src/bring-in-model.ts` its words and rules.
+- `apps/server/src/packs/bring-in.ts` checks and saves; it reads Markdown with `apps/server/src/packs/from-folder.ts`.
+- `packages/shared/src/bring-in.ts` holds the limits and the rule for file names, for both.
+
+*Checked against the code on the 28th of December 2026.*

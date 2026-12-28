@@ -40,6 +40,7 @@ import { parseRules } from "../../../../packages/shared/src/model-rules.ts";
 import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
 import { SessionFile } from "./sessions.ts";
 import { RequestCounts } from "./request-counts.ts";
+import { BRING_IN_MAX_BODY, BRING_IN_TOO_LARGE, bringInNotes, checkNotes } from "../packs/bring-in.ts";
 import { holdsSample, loadSample, packsInUse, takeOutSample } from "../packs/sample.ts";
 import { pushNotice, pushSettings } from "../notify/push.ts";
 import { sendTestNotice } from "../notify/test-notice.ts";
@@ -805,6 +806,23 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const keys = onlyKeys(body, []);
       if (keys) return send(res, 400, { error: keys });
       const result = path === "/api/sample" ? loadSample(store) : takeOutSample(store);
+      return send(res, result.status, result.body);
+    }
+
+    // Notes brought in from the screen: first what would come in, then the same files to keep. The words
+    // are in the body, and a file's name there is a label that is never opened.
+    if ((path === "/api/bring-in/check" || path === "/api/bring-in") && method === "POST") {
+      const check = path === "/api/bring-in/check";
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(req, BRING_IN_MAX_BODY);
+      } catch (e) {
+        if (e instanceof Error && e.message === "too large") return send(res, 413, { error: BRING_IN_TOO_LARGE });
+        throw e;
+      }
+      const keys = onlyKeys(body, check ? ["files"] : ["files", "projectId", "projectName", "life", "confidential"]);
+      if (keys) return send(res, 400, { error: keys });
+      const result = check ? checkNotes(store, body) : bringInNotes(store, body);
       return send(res, result.status, result.body);
     }
 

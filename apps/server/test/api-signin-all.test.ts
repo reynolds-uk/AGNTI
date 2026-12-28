@@ -27,6 +27,8 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "GET", path: "/api/packs" },
   { method: "POST", path: "/api/sample" },
   { method: "POST", path: "/api/sample/take-out" },
+  { method: "POST", path: "/api/bring-in/check", body: { files: [{ name: "a.md", text: "- not read" }] } },
+  { method: "POST", path: "/api/bring-in", body: { files: [{ name: "a.md", text: "- not saved" }], projectName: "A", life: "work", confidential: false } },
   { method: "GET", path: "/api/chat" },
   { method: "GET", path: "/api/chat/suggestions" },
   { method: "POST", path: "/api/chat", body: { message: "hello" } },

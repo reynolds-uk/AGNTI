@@ -52,6 +52,7 @@ import { rememberChosenFactory } from "./factories-model.ts";
 import { factoryEntryLine } from "./factory-model.ts";
 
 import {
+  BringInSheet,
   Gallery,
   ItemReader,
   Palette,
@@ -152,6 +153,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [newJob, setNewJob] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [captureProject, setCaptureProject] = useState<CaptureProject | null>(null);
+  const [bringIn, setBringIn] = useState<{ projectId: number | null } | null>(null);
   const [projectRefresh, setProjectRefresh] = useState(0);
   const [searchVersion, setSearchVersion] = useState(0);
   const [workVersion, setWorkVersion] = useState(0);
@@ -177,12 +179,18 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const counts = useFrameCounts(signedIn === true);
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
   const openCapture = (project: CaptureProject | null = null) => {
+    setBringIn(null);
     setCaptureProject(project);
     setCaptureOpen(true);
   };
   const closeCapture = () => {
     setCaptureOpen(false);
     setCaptureProject(null);
+    setBringIn(null);
+  };
+  const openBringIn = (into: number | null = null) => {
+    closeCapture();
+    setBringIn({ projectId: into });
   };
   const openSearch = (project: { id: number; name: string } | null = null) => {
     setSearchProject(project);
@@ -706,12 +714,13 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                         setNewJob(true);
                       }}
                       onAddNote={(project) => openCapture(project)}
+                      onBringIn={(project) => openBringIn(project.id)}
                       onFind={(project) => openSearch(project)}
                       onOpenItem={openItem}
                     />
                   </ScreenGuard>
                 ) : (
-                  <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} /></ScreenGuard>
+                  <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} onBringIn={() => openBringIn()} refreshKey={projectRefresh} /></ScreenGuard>
                 ))}
                 {frame.content.tab === "work" && <ScreenGuard onToday={goToday}><Work key={workVersion} focus={workFocus} /></ScreenGuard>}
               </>
@@ -780,6 +789,10 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             <CaptureSheet open={captureOpen} project={captureProject} onClose={closeCapture}
               onSaved={() => setProjectRefresh((n) => n + 1)}
               onUndone={() => setProjectRefresh((n) => n + 1)} />
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <BringInSheet open={bringIn !== null} projectId={bringIn?.projectId ?? null} onClose={() => setBringIn(null)}
+              onSaved={() => setProjectRefresh((n) => n + 1)} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <ItemReader open={itemId !== null} id={itemId} onClose={closeItem} />

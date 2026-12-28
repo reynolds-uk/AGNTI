@@ -6,7 +6,7 @@
 // Design: saving a note to the project reads the page again without leaving it.
 import { useEffect, useState } from "react";
 import { ChevronLeft, MessageSquare, Plus, Search } from "lucide-react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileUp } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
 import { JobDetailSheet } from "./job-detail.tsx";
 import { Toast } from "./overlays.tsx";
@@ -63,6 +63,7 @@ import type {
 } from "./project-page-model.ts";
 import type { ProjectItem } from "./projects-model.ts";
 import type { JobRow } from "./work-model.ts";
+import { BRING_IN_TITLE } from "./start-words.ts";
 import { SampleNotice } from "./sample.tsx";
 import { SAMPLE_TAKEN_OUT, holdsSample } from "./sample-model.ts";
 import { ProjectRenameSheet } from "./project-rename.tsx";
@@ -79,6 +80,8 @@ export interface ProjectPageProps {
   onAsk?: (project: { id: number; name: string }) => void;
   onNewJob?: (projectName: string) => void;
   onAddNote?: (project: { id: number; name: string }) => void;
+  /** Opens the Bring in notes sheet with this project already chosen. */
+  onBringIn?: (project: { id: number; name: string }) => void;
   onFind?: (project: { id: number; name: string }) => void;
   /** Opens an item from a Due or Recent row in the item reader. */
   onOpenItem?: (id: number) => void;
@@ -105,7 +108,7 @@ function itemList(data: unknown): ProjectItem[] | null {
   return data.items as ProjectItem[];
 }
 
-export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, onOpenItem, onOpenJob, refreshKey = 0, now }: ProjectPageProps) {
+export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn, onFind, onOpenItem, onOpenJob, refreshKey = 0, now }: ProjectPageProps) {
   const online = useOnline();
   const [reply, setReply] = useState<unknown>(null);
   const [fetching, setFetching] = useState(true);
@@ -473,6 +476,9 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
       {state.kind === "empty" && (
         <ListGroup label="Project">
           <ListRow title={PROJECT_PAGE_EMPTY_TITLE} line={PROJECT_PAGE_EMPTY_BODY} />
+          <ListRow title={BRING_IN_TITLE} leading={<FileUp aria-hidden className="size-5" strokeWidth={1.75} />}
+            onClick={canAct ? () => onBringIn?.(state.project) : undefined}
+            trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
         </ListGroup>
       )}
       {(state.kind === "one" || state.kind === "many") && (

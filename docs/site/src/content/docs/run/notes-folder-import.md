@@ -5,6 +5,8 @@ sidebar:
   order: 15
 ---
 
+For a few files, use [Bring in notes](/use/bring-in-notes/) in the app instead. It reads them by the same rules and needs no command.
+
 If your notes are already a folder of Markdown files, this command can write one `pack.json` there so the pack loader can bring them in. It reads local files only, changes no notes and uses no network.
 
 Two things to know before you start. Only bullet points and numbered lines become items: headings, ordinary paragraphs, quoted blocks and code blocks are left out, and each command says how many lines it left out of each file. And the notes folder must be outside every git repository: if your notes are kept in one, copy the folder out first.

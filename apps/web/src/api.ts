@@ -7,6 +7,7 @@ import { clearCaptureKept } from "./capture-model.ts";
 import { recentSearchStore } from "./search-filters-model.ts";
 import { searchStore } from "./search-model.ts";
 import type { Filter, JobRow } from "./work-model.ts";
+import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
 
 // The conversation stays on this device, but never past a sign-out.
 onSignedOut(() => { chatStore.clear(); });
@@ -31,6 +32,17 @@ export interface Hit { item: Item; match: "exact" | "words" }
 // The server also sends counts and total for a project; the screen ignores them.
 export interface Project { id: number; name: string; life: "work" | "personal" }
 
+export interface NotesFile { name: string; text: string }
+export type BringInBody = { files: NotesFile[]; confidential: boolean }
+  & ({ projectId: number } | { projectName: string; life: Project["life"] });
+export interface BringInReply {
+  files: BringInFile[];
+  notes: number;
+  projectId: number | null;
+  projectName: string;
+  firstId: number | null;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   constructor(message: string, status: number) {
@@ -40,6 +52,8 @@ export class ApiError extends Error {
 }
 
 export const API_TIMEOUT_MS = 15_000;
+/** Several megabytes of notes from a phone may take longer to send than any other call. */
+export const BRING_IN_TIMEOUT_MS = 120_000;
 
 const UNREADABLE = "The reply could not be read.";
 const OFFLINE = "You're offline. Try again when you're back online.";
@@ -180,6 +194,23 @@ function isAddProjectReply(value: unknown): value is { id: number } {
   return isRecord(value) && isFiniteNumber(value, "id");
 }
 
+function isBringInFile(value: unknown): value is BringInFile {
+  return isRecord(value) && isText(value, "name") && isFiniteNumber(value, "notes")
+    && isFiniteNumber(value, "leftOut") && isFiniteNumber(value, "tooLong")
+    && isFiniteNumber(value, "already") && isNullableText(value, "why");
+}
+
+function isCheckNotesReply(value: unknown): value is { files: BringInFile[]; notes: number } & AnyRecord {
+  return isRecord(value) && isFiniteNumber(value, "notes")
+    && own(value, "files") && Array.isArray(value.files) && value.files.every(isBringInFile);
+}
+
+function isBringInReply(value: unknown): value is BringInReply {
+  return isRecord(value) && isCheckNotesReply(value) && isText(value, "projectName")
+    && (value.projectId === null || isFiniteNumber(value, "projectId"))
+    && (value.firstId === null || isFiniteNumber(value, "firstId"));
+}
+
 function isLoadSampleReply(value: unknown): value is { items: number; projectId: number | null } {
   return isRecord(value) && isFiniteNumber(value, "items")
     && (value.projectId === null || isFiniteNumber(value, "projectId"));
@@ -275,10 +306,11 @@ async function call<T>(
   path: string,
   body: unknown,
   check: (value: unknown) => value is T,
+  timeoutMs: number = API_TIMEOUT_MS,
 ): Promise<T> {
   activeCalls += 1;
   try {
-    return await request(method, path, body, check);
+    return await request(method, path, body, check, timeoutMs);
   } finally {
     activeCalls -= 1;
     if (activeCalls === 0) signedOutNotified = false;
@@ -290,6 +322,7 @@ async function request<T>(
   path: string,
   body: unknown,
   check: (value: unknown) => value is T,
+  timeoutMs: number,
 ): Promise<T> {
   if (isOffline()) throw new Error(OFFLINE);
 
@@ -301,7 +334,7 @@ async function request<T>(
       timedOut = true;
       controller.abort();
       reject(new Error(TIMED_OUT));
-    }, API_TIMEOUT_MS);
+    }, timeoutMs);
   });
 
   const run = async (): Promise<{ response: Response; payload: unknown; parsed: boolean }> => {
@@ -386,6 +419,10 @@ export const api = {
   addProject: async (name: string, life: Project["life"] = "work") => call<{ id: number }>("POST", "/api/projects", { name, life }, isAddProjectReply),
   renameProject: async (id: number, name: string) =>
     call<{ id: number; name: string }>("PUT", `/api/projects/${pathPart(id)}`, { name }, isRenameProjectReply),
+  // The words of the chosen files, sent to your own server twice: once to see what comes in, once to keep it.
+  checkNotes: async (files: NotesFile[]) =>
+    call<{ files: BringInFile[]; notes: number }>("POST", "/api/bring-in/check", { files }, isCheckNotesReply, BRING_IN_TIMEOUT_MS),
+  bringIn: async (body: BringInBody) => call<BringInReply>("POST", "/api/bring-in", body, isBringInReply, BRING_IN_TIMEOUT_MS),
   // The sample is always the one that ships with AGNTI, so neither call names anything.
   loadSample: async () => call<{ items: number; projectId: number | null }>("POST", "/api/sample", {}, isLoadSampleReply),
   takeOutSample: async () => call<{ items: number }>("POST", "/api/sample/take-out", {}, isTakeOutSampleReply),

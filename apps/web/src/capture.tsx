@@ -22,6 +22,7 @@ import {
   Segmented,
   cx,
   fieldBase,
+  useDesk,
   useOnline,
 } from "./ui.tsx";
 import {
@@ -175,6 +176,8 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
   const textBelow = `${textId}-below`;
   const projectId = useId();
   const online = useOnline();
+  // Side by side at a desk panel's foot, two full-width buttons pushed Save out of the panel.
+  const desk = useDesk();
   const checked = checkCapture(draft);
   const state = captureSurface({ online, draft, saving: waiting, failure, saved });
   const dueLine = draft.kind === "promise" ? captureDueLine(draft.due) : null;
@@ -326,7 +329,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
         <>
           <Button
             look="primary"
-            wide
+            wide={!desk}
             waiting={waiting}
             disabled={!canSave}
             why={why}
@@ -336,7 +339,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
           </Button>
           <Button
             look="secondary"
-            wide
+            wide={!desk}
             onClick={close}
             disabled={waiting}
             why={waiting ? CAPTURE_SAVING_WHY : undefined}>
