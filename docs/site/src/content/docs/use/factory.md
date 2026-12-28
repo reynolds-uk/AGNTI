@@ -14,9 +14,11 @@ The **Being built** sheet is opened from the account sheet: the person button on
 - how fresh the copied-in status file is, worked out from its `updatedAt` when the sheet opens and again each time it reloads: **Updated just now** under two minutes, **Updated 14 minutes ago** under an hour, **Updated 3 hours ago** under a day, and **Updated on the 18th** once it is a day old or more (older dates are written through the app's date words, for example **Updated on 18th November**). Once the update is older than 60 minutes, the line uses the warning treatment and adds **This may be out of date.** If `updatedAt` is missing, cannot be read, or is more than 5 minutes in the future, the line says **Updated time unknown** with the warning treatment. There is no timer: the age is worked out when the sheet opens and on each reload;
 - the loop's state: **The loop is running**, **The loop is paused** or **The loop is stopped**;
 - today's counts, for example **Today: 12 passed, 3 failed**;
-- the tasks grouped by state, with **Running** first, then **Waiting**, **Failed**, **Held** and **Passed**. Empty groups are left out. Each task shows its title, its id and a status pill. When there are no tasks it says **No tasks yet.**
+- the tasks grouped by state, with **Running** first, then **Waiting**, **Failed**, **Held** and **Passed**. Empty groups are left out. Each task shows its title, its id and a status pill.
 
-The sheet has nothing to change the factory. While the status loads it shows a skeleton, and if it cannot load it shows an error with **Try again**.
+The sheet has nothing to change the factory. While the status loads it shows a skeleton sized like the list that will arrive. When there are no tasks, the summary stays and the sheet says **No tasks yet** with one sentence and a **Reload** button that reads the status file again. A single task and many tasks both show their groups in the same list.
+
+If the status cannot load, the sheet shows an error with the plain reason and **Try again**. When the device is offline, the sheet says **You're offline** and its **Reload** button is disabled with that reason. On a phone the sheet leaves room for the safe area at the bottom. Pressing **Reload** or **Try again** shows the loading skeleton again while the request is answered.
 
 ## When the factory is off or has a problem
 
@@ -52,8 +54,8 @@ Any other fields are dropped. The server never returns the file's path or its co
 
 - `apps/server/src/factory/status.ts` reads and checks the status file for `GET /api/factory`.
 - `apps/web/src/factory-api.ts` reads `GET /api/factory`.
-- `apps/web/src/factory-model.ts` holds the words, the date line, the counts and the task grouping.
+- `apps/web/src/factory-model.ts` holds the words, the date line, the counts, the task grouping and the sheet's states.
 - `apps/web/src/factory.tsx` shows the read-only **Being built** sheet.
 - `apps/web/src/App.tsx` shows the **Being built** entry in the account sheet.
 
-*Checked against the code on the 20th of December 2026.*
+*Checked against the code on the 23rd of December 2026.*

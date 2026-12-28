@@ -1,18 +1,24 @@
 // The read-only "Being built" sheet: what the factory is building, from /api/factory.
 import { useCallback, useEffect, useState } from "react";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, CloudOff, ListChecks } from "lucide-react";
 import { getFactory } from "./factory-api.ts";
-import { factoryDisplay } from "./factory-model.ts";
-import type { FactoryReply, FactoryTaskState } from "./factory-model.ts";
+import {
+  FACTORY_RELOAD_LABEL,
+  factorySurface,
+  surfaceAnnouncement,
+} from "./factory-model.ts";
+import type { FactoryReply, FactoryTaskState, FactoryView } from "./factory-model.ts";
 import { Sheet } from "./overlays.tsx";
 import {
+  Button,
+  Empty,
   ErrorState,
   ListGroup,
   ListRow,
   SectionHeader,
   SkeletonRows,
   StatusPill,
-  useShowSkeleton,
+  useOnline,
 } from "./ui.tsx";
 import type { Status } from "./ui.tsx";
 
@@ -56,52 +62,88 @@ const TASK_PILL: Record<FactoryTaskState, Status> = {
   passed: "passed",
 };
 
-function BeingBuiltBody({ reply, loading, error, onRetry }: {
+function StatusSummary({ view }: { view: FactoryView }) {
+  return (
+    <div className="flex flex-col gap-1">
+      {view.fresh.warning ? (
+        <p role="status" className="rounded-inner bg-attention-bg px-2 py-1 text-md text-attention">
+          {view.fresh.words}
+        </p>
+      ) : (
+        <p className="text-md text-text-secondary">{view.fresh.words}</p>
+      )}
+      <p className="text-md text-text">{view.loopWords}</p>
+      <p className="text-md text-text-secondary">{view.today.words}</p>
+    </div>
+  );
+}
+
+function BeingBuiltBody({ reply, loading, error, online, now, onRetry }: {
   reply: FactoryReply | null;
   loading: boolean;
   error: string | null;
+  online: boolean;
+  now: Date;
   onRetry: () => void;
 }) {
-  const skeleton = useShowSkeleton(reply === null && error === null && loading);
-  if (error !== null) {
-    return <ErrorState title="Couldn't load what's being built" reason={error} onRetry={onRetry} />;
+  const state = factorySurface({ online, loading, error, reply, now });
+  const live = <p role="status" className="sr-only">{surfaceAnnouncement(state)}</p>;
+
+  if (state.kind === "loading") {
+    return <>{live}<SkeletonRows rows={3} label={state.label} /></>;
   }
-  if (reply === null) {
-    return skeleton ? <SkeletonRows rows={3} label="Loading what's being built" /> : null;
+  if (state.kind === "error") {
+    return <>{live}<ErrorState title={state.title} reason={state.reason} onRetry={onRetry} /></>;
   }
-  const display = factoryDisplay(reply, new Date());
-  if (display.kind === "off") {
-    return <p className="text-md text-text-secondary">The factory is off.</p>;
-  }
-  if (display.kind === "problem") {
+  if (state.kind === "offline") {
     return (
-      <div role="alert" className="flex flex-col gap-2 rounded-card border border-danger bg-danger-bg p-4 text-sm text-danger">
-        <p className="flex items-center gap-1">
-          <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-          <span>{display.problem}</span>
-        </p>
-        <p>{display.check}</p>
-      </div>
+      <>
+        {live}
+        <Empty icon={CloudOff} title={state.title}
+          action={<Button look="secondary" disabled why={state.why}>{FACTORY_RELOAD_LABEL}</Button>}>
+          {state.body}
+        </Empty>
+      </>
     );
   }
-  const view = display.view;
-  return (
-    <div className="flex flex-col gap-4 pt-1">
-      <div className="flex flex-col gap-1">
-        {view.fresh.warning ? (
-          <p role="status" className="rounded-inner bg-attention-bg px-2 py-1 text-sm text-attention">
-            {view.fresh.words}
+  if (state.kind === "off") {
+    return <>{live}<p className="text-md text-text-secondary">{state.words}</p></>;
+  }
+  if (state.kind === "problem") {
+    return (
+      <>
+        {live}
+        <div role="alert" className="flex flex-col gap-2 rounded-card border border-danger bg-danger-bg p-4 text-md text-danger">
+          <p className="flex items-center gap-1">
+            <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+            <span>{state.problem}</span>
           </p>
-        ) : (
-          <p className="text-sm text-text-secondary">{view.fresh.words}</p>
-        )}
-        <p className="text-md text-text">{view.loopWords}</p>
-        <p className="text-sm text-text-secondary">{view.today.words}</p>
-      </div>
-      {view.groups.length === 0 ? (
-        <p className="text-sm text-text-secondary">No tasks yet.</p>
-      ) : (
-        view.groups.map((group) => (
+          <p>{state.check}</p>
+        </div>
+      </>
+    );
+  }
+  if (state.kind === "empty") {
+    return (
+      <>
+        {live}
+        <div className="flex flex-col gap-4 pt-1">
+          <StatusSummary view={state.view} />
+          <Empty icon={ListChecks} title={state.title}
+            action={<Button look="secondary" onClick={onRetry} waiting={loading}>{FACTORY_RELOAD_LABEL}</Button>}>
+            {state.body}
+          </Empty>
+        </div>
+      </>
+    );
+  }
+  const view = state.view;
+  return (
+    <>
+      {live}
+      <div className="flex flex-col gap-4 pt-1">
+        <StatusSummary view={view} />
+        {view.groups.map((group) => (
           <section key={group.state} className="flex flex-col">
             <SectionHeader title={group.title} count={group.tasks.length} />
             <ListGroup label={group.title}>
@@ -111,9 +153,9 @@ function BeingBuiltBody({ reply, loading, error, onRetry }: {
               ))}
             </ListGroup>
           </section>
-        ))
-      )}
-    </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -125,9 +167,14 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
   onClose: () => void;
   onRetry: () => void;
 }) {
+  const online = useOnline();
   return (
     <Sheet open={open} title="Being built" onClose={onClose}>
-      {open && <BeingBuiltBody reply={reply} loading={loading} error={error} onRetry={onRetry} />}
+      {open && (
+        <BeingBuiltBody reply={reply} loading={loading} error={error} online={online}
+          now={new Date()} onRetry={onRetry} />
+      )}
+      {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
   );
 }

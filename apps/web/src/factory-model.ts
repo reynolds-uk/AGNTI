@@ -171,3 +171,80 @@ export function factoryEntryLine(reply: FactoryReply | null): string | null {
   if ("problem" in reply) return "There is a problem with the factory file";
   return loopWords(reply.status.loop);
 }
+
+export const FACTORY_LOADING_LABEL = "Loading what's being built";
+export const FACTORY_ERROR_TITLE = "Couldn't load what's being built";
+export const FACTORY_EMPTY_TITLE = "No tasks yet";
+export const FACTORY_EMPTY_BODY = "The status file does not list any tasks yet.";
+export const FACTORY_OFFLINE_TITLE = "You're offline";
+export const FACTORY_OFFLINE_BODY = "What's being built can't be reloaded until you're back online.";
+export const FACTORY_OFFLINE_WHY = "You're offline";
+export const FACTORY_OFF_WORDS = "The factory is off.";
+export const FACTORY_RELOAD_LABEL = "Reload";
+
+export interface FactorySurfaceInput {
+  online: boolean;
+  loading: boolean;
+  error: string | null;
+  reply: FactoryReply | null;
+  now: Date;
+}
+
+export type FactorySurfaceState =
+  | { kind: "offline"; title: string; body: string; why: string }
+  | { kind: "loading"; label: string }
+  | { kind: "error"; title: string; reason: string }
+  | { kind: "off"; words: string }
+  | { kind: "problem"; problem: string; check: string }
+  | { kind: "empty"; view: FactoryView; title: string; body: string }
+  | { kind: "one"; view: FactoryView }
+  | { kind: "many"; view: FactoryView };
+
+/** Which designed state the read-only "Being built" sheet is in for any input. */
+export function factorySurface(input: FactorySurfaceInput): FactorySurfaceState {
+  if (!input.online) {
+    return {
+      kind: "offline",
+      title: FACTORY_OFFLINE_TITLE,
+      body: FACTORY_OFFLINE_BODY,
+      why: FACTORY_OFFLINE_WHY,
+    };
+  }
+  if (input.error !== null) {
+    return { kind: "error", title: FACTORY_ERROR_TITLE, reason: input.error };
+  }
+  if (input.loading || input.reply === null) {
+    return { kind: "loading", label: FACTORY_LOADING_LABEL };
+  }
+  const reply = input.reply;
+  if (!reply.on) return { kind: "off", words: FACTORY_OFF_WORDS };
+  if ("problem" in reply) {
+    return { kind: "problem", problem: reply.problem, check: FACTORY_PROBLEM_CHECK };
+  }
+  const view = factoryView(reply.status, input.now);
+  const count = reply.status.tasks.length;
+  if (count === 0) {
+    return { kind: "empty", view, title: FACTORY_EMPTY_TITLE, body: FACTORY_EMPTY_BODY };
+  }
+  if (count === 1) return { kind: "one", view };
+  return { kind: "many", view };
+}
+
+/** The short announcement for the sheet's live region when its state changes. */
+export function surfaceAnnouncement(state: FactorySurfaceState): string {
+  switch (state.kind) {
+    case "loading":
+      return state.label;
+    case "offline":
+      return "You're offline.";
+    case "off":
+      return state.words;
+    case "empty":
+    case "one":
+    case "many":
+      return "What's being built loaded.";
+    case "error":
+    case "problem":
+      return "";
+  }
+}
