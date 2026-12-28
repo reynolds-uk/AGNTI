@@ -32,6 +32,7 @@ const ALL_ROWS: FirstDayRow[] = [
     go: "passkey",
     done: false,
     next: false,
+    optional: true,
   },
 ];
 

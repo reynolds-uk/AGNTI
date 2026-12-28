@@ -3,6 +3,7 @@ import { Check, ChevronRight } from "lucide-react";
 import type { ActivityRow } from "../activity-model.ts";
 import type { Brief } from "../brief-model.ts";
 import { BRIEF_STALE_NOTE, briefView } from "../brief-model.ts";
+import { FIRST_DAY_OPTIONAL_LABEL } from "../first-day-model.ts";
 import type { FirstDayRow } from "../first-day-model.ts";
 import { PROMISE_OFFLINE_WHY, PROMISE_WORKING_WHY, promiseDoneLabel } from "../promise-actions-model.ts";
 import type { TodayGroup, TodayLine } from "../today-model.ts";
@@ -12,9 +13,10 @@ import { Card, SectionHeader, Tag, cx } from "../ui.tsx";
 
 export function FirstDayRowView({ row, onOpen }: { row: FirstDayRow; onOpen: () => void }) {
   const status = row.done ? "done" : row.next ? "next step" : null;
-  const label = status === null ? row.title : `${row.title}, ${status}`;
+  const optional = row.optional === true;
+  const label = `${row.title}${status === null ? "" : `, ${status}`}${optional ? `, ${FIRST_DAY_OPTIONAL_LABEL.toLowerCase()}` : ""}`;
   return (
-    <li className="list-row">
+    <li className={cx("list-row", optional && "mt-2")}>
       <button type="button" onClick={onOpen} aria-label={label}
         className={cx(
           "relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left",
@@ -33,6 +35,9 @@ export function FirstDayRowView({ row, onOpen }: { row: FirstDayRow; onOpen: () 
           "min-w-0 flex-1 break-words text-md",
           row.done ? "text-text-secondary" : "text-text",
         )}>{row.title}</span>
+        {optional && (
+          <span className="shrink-0 text-xs text-text-tertiary">{FIRST_DAY_OPTIONAL_LABEL}</span>
+        )}
         {row.done ? (
           <Check aria-hidden className="size-4 shrink-0 text-ok" strokeWidth={2} />
         ) : (

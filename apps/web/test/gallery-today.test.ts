@@ -565,6 +565,7 @@ test("the first day nothing-done state is empty and shows Start here with no ste
   assert.equal(surface.startHereRows[0]?.go, "capture");
   assert.equal(surface.startHereRows[0]?.done, false);
   assert.equal(surface.startHereRows[0]?.next, true);
+  assert.equal(surface.startHereRows[3]?.optional, true);
   assert.equal(surface.startHereRows.filter((row) => row.next).length, 1);
   assert.equal(loaded.firstDay?.progress, "0 of 3 done");
   assert.equal(loaded.firstDay?.finished, false);

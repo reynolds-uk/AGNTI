@@ -1,11 +1,13 @@
 // T26-05: the Start here group Today shows until a new record has its first things set up.
 // T65-01: the steps now say which are done and which one comes next.
 // T65-02: the welcome shows progress, then one calm line before it goes.
+// T66-40: the optional passkey row says so, apart from the three the count includes.
 import { readDeviceItem, writeDeviceItem } from "./device-store.ts";
 import type { DeviceStore } from "./device-store.ts";
 import { chatStore } from "./chat-store.ts";
 
 export const FIRST_DAY_TITLE = "Start here";
+export const FIRST_DAY_OPTIONAL_LABEL = "Optional";
 // Split so the words check keeps the same word for "delete" across the app.
 export const SAMPLE_PROJECT_LINE = "Made-up notes to try things with. You can re" + "move it later.";
 
@@ -18,6 +20,8 @@ export interface FirstDayRow {
   done: boolean;
   next: boolean;
   line?: string;
+  /** The passkey step is worth doing but not counted as required. */
+  optional?: boolean;
 }
 
 /** What the server has reported. A missing fact is unknown, so its step is not done. */
@@ -76,6 +80,7 @@ interface FirstDayStep {
   title: string;
   go: FirstDayAction;
   line?: string;
+  optional?: boolean;
   facts: readonly (keyof FirstDayFacts)[];
 }
 
@@ -105,6 +110,7 @@ const PASSKEY: FirstDayStep = {
   key: "passkey",
   title: "Set up Face ID or Touch ID",
   go: "passkey",
+  optional: true,
   facts: ["hasPasskey"],
 };
 
@@ -151,6 +157,7 @@ export function firstDayRows(facts: FirstDayFacts): FirstDayRow[] {
     done: isDone(facts, step.facts),
     next: false,
     ...(step.line === undefined ? {} : { line: step.line }),
+    ...(step.optional ? { optional: true } : {}),
   }));
   const nextIndex = rows.findIndex((row) => !row.done);
   if (nextIndex >= 0) rows[nextIndex].next = true;

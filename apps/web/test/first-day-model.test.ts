@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FIRST_DAY_TITLE, SAMPLE_PROJECT_LINE, firstDayFinished, firstDayRows } from "../src/first-day-model.ts";
+import {
+  FIRST_DAY_OPTIONAL_LABEL,
+  FIRST_DAY_TITLE,
+  SAMPLE_PROJECT_LINE,
+  firstDayFinished,
+  firstDayProgress,
+  firstDayRows,
+} from "../src/first-day-model.ts";
 
 const ORDER = [
   "Add your first note",
@@ -85,7 +92,21 @@ test("the older passkey row keeps its words", () => {
     go: "passkey",
     done: false,
     next: false,
+    optional: true,
   });
+});
+
+test("the fourth row is marked optional while the progress counts the three", () => {
+  const facts = { hasNotes: true, hasPacks: true, hasQuestions: false, hasPasskey: false };
+  const rows = firstDayRows(facts);
+  assert.equal(rows.length, 4);
+  assert.equal(FIRST_DAY_OPTIONAL_LABEL, "Optional");
+  assert.deepEqual(rows.map((row) => row.optional === true), [false, false, false, true]);
+  assert.equal(firstDayProgress(facts), "2 of 3 done");
+  const doneOptional = firstDayRows({ ...facts, hasPasskey: true });
+  assert.equal(doneOptional[3]?.done, true);
+  assert.equal(doneOptional[3]?.optional, true);
+  assert.equal(firstDayProgress({ ...facts, hasPasskey: true }), "2 of 3 done");
 });
 
 test("a caller passing only the pack fact still sees the original single row", () => {
