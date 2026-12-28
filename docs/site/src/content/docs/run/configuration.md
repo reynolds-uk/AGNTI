@@ -111,7 +111,7 @@ AGNTI can offer the record, read-only, to another AI app through the Model Conte
 | Setting | Label | Type | Default | Required | What it does |
 |---|---|---|---|---|---|
 | `AGNTI_MCP` | Other apps may read the record | `on` or `off` | `off` | No | Turns the address on. With anything but `on`, `/mcp` answers `404`. |
-| `AGNTI_MCP_KEY_PATH` | Key file for other apps | absolute file path, secret | none (the address stays off) | Yes, when `AGNTI_MCP` is `on` | Path of a private file holding the key an app must send as `Authorization: Bearer …`: one line, at least 32 characters, no spaces. The file must be a plain file owned by the service user with mode 600. Read once at start. |
+| `AGNTI_MCP_KEY_PATH` | Key file for other apps | absolute file path, secret | none (the address stays off) | Yes, when `AGNTI_MCP` is `on` | Path of a private file holding the key an app must send as `Authorization: Bearer …`: one line, at least 32 characters, no spaces, at most 4 KB. The file must be a plain file, not a link, owned by the service user, with mode 600 or stricter. Read once at start; a bad file leaves the address off with a plain reason. |
 | `AGNTI_MCP_OFFERS` | What other apps are offered | `work`, `personal` or `all` | `work` | No | Which projects may be read. An item in no project is offered only under `all`. |
 
 ## Helper link
@@ -132,7 +132,7 @@ The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_
 
 ## Push
 
-Push is on when `AGNTI_PUSH_URL` is set to a valid address. The server reads the push setting once at start. It sends a push when a job started with `POST /api/jobs` creates a spend approval, when the helper link's tick finishes a job as passed, and when that tick finishes a job as failed. A job started by a schedule does not send an approval notice. When both `AGNTI_FACTORY_FILE` and `AGNTI_PUSH_URL` are set, it also reads the factory status about once a minute and sends a notice when the factory has run out of work or more tasks need a person; the first reading only sets the starting point. A push is sent without holding up the request or tick that caused it.
+Push is on when `AGNTI_PUSH_URL` is set to a valid address. The server reads the push setting once at start. It sends a push when a job started with `POST /api/jobs` creates a spend approval, when the helper link's tick finishes a job as passed, and when that tick finishes a job as failed. A job started by a schedule does not send an approval notice. When phone notices are set up and a factory status file is set, by `AGNTI_FACTORY_FILE` or in a factory folder under `AGNTI_FACTORIES`, it also reads every factory's status about once a minute and sends a notice when a factory has run out of work or more tasks need a person; each factory's first reading only sets the starting point. A push is sent without holding up the request or tick that caused it.
 
 From seven in the morning on the Record machine's own clock, once a day, the server sends the fixed notice `Your morning brief is ready`, and only when the brief has something in it. The notice holds nothing from the record: no count and no title. A tap opens AGNTI, where Today shows the brief. It waits out quiet hours, is not sent after noon, and a restart never sends it twice. `AGNTI_NOTICE_BRIEF` switches it off, and it needs phone notices set up with `AGNTI_PUSH_URL`.
 
@@ -147,10 +147,10 @@ Each notice is then checked against five editable notice settings kept in the ap
 - `AGNTI_NOTICE_JOB_FINISHED`, on by default, allows a notice when a job finishes or fails.
 - `AGNTI_NOTICE_APPROVAL`, on by default, allows a notice when a job needs your yes.
 - `AGNTI_NOTICE_BRIEF`, on by default, allows a notice when the morning brief is ready. It needs `AGNTI_PUSH_URL` to be set.
-- `AGNTI_NOTICE_FACTORY`, on by default, allows a notice when the factory runs out of work or a task needs you. It needs `AGNTI_FACTORY_FILE` and `AGNTI_PUSH_URL` to be set.
+- `AGNTI_NOTICE_FACTORY`, on by default, allows a notice when the factory runs out of work or a task needs you. It needs `AGNTI_PUSH_URL` and a factory status file to be set.
 - `AGNTI_NOTICE_QUIET_HOURS` chooses when notices are held in the record's own time: `none` (the default), `22:00-07:00` or `20:00-08:00`.
 
-A notice switched off or inside quiet hours is not sent, and the server writes one log line `notice not sent: <kind> (<reason>)` with the notice's kind and never its words. An approval asked during quiet hours is still shown in the app; its notice is held until quiet hours end and sent then only if that approval is still waiting.
+A notice switched off or inside quiet hours is not sent. An approval asked during quiet hours is still shown in the app; its notice is held until quiet hours end and sent then only if that approval is still waiting. A job notice is not sent later, while a brief or factory notice waits and is sent on a later check if it still applies. When an approval or job notice is not sent, the server writes one log line `notice not sent: <kind> (<reason>)` with the notice's kind and never its words.
 
 | Setting | Label | Type | Default | Required | What it does |
 |---|---|---|---|---|---|
@@ -182,7 +182,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 
 ## What is on today
 
-- The Record role serves the built app, the record and, when `AGNTI_MODEL` names a model and the chat settings are valid, chat. It sends push notices when `AGNTI_PUSH_URL` is set to a valid address. It reads its settings from the environment at start; the editable ones can also be changed in the app and kept in the record. The model rules file is read again on each `GET /api/rules`, the worker profiles folder on each `GET /api/workers`, the factory status file on each `GET /api/factory`, and the factory inbox on each task route.
+- The Record role serves the built app, the record and, when `AGNTI_MODEL` names a model and the chat settings are valid, chat. It offers the record read-only at `POST /mcp` when `AGNTI_MCP` is `on` and the key file is good. It sends push notices when `AGNTI_PUSH_URL` is set to a valid address. It reads its settings from the environment at start; the editable ones can also be changed in the app and kept in the record. The model rules file is read again on each `GET /api/rules`, the worker profiles folder on each `GET /api/workers`, each factory's status file on each `GET /api/factory` request, its waiting changes on each change route, and the factory inbox on each task route.
 - The model gateway, the Workshop helper, its engine runner and the sandbox are built and tested, but not switched on yet. See [Not yet](#not-yet), `/run/gateway/` and `/run/models/`.
 
 ## Where this is in the code
@@ -207,4 +207,4 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 - Linux isolation and built-in checks: **Planned**.
 - The Guard role: **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

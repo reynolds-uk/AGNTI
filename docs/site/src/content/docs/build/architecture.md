@@ -13,7 +13,7 @@ AGNTI has three roles. Each role holds its own data and does its own work. They 
 
 | Role | Holds | Does |
 |---|---|---|
-| **Record** | The record database and the sign-in code, with saved sign-ins, in a data folder that must sit outside every repository; the built web app from `apps/web/dist` | Serves the app and its API as one Node process. Saves, supersedes and searches items with their sources, keeps Undo for five minutes, builds context packs, keeps jobs, approvals, schedules and passkeys, builds the brief, reads model rules, worker profiles and the factory status file, answers chat messages when `AGNTI_MODEL` is set, sends push notices when `AGNTI_PUSH_URL` is set, and ticks the runner to the helper when the helper link is set. Plain software: no model saves or finds anything. |
+| **Record** | The record database and the sign-in code, with saved sign-ins, in a data folder that must sit outside every repository; the built web app from `apps/web/dist` | Serves the app and its API as one Node process. Saves, supersedes and searches items with their sources, keeps Undo for five minutes, builds context packs, keeps jobs, approvals, schedules, passkeys and settings changed in the app, builds the brief, reads model rules, worker profiles and each factory's status file and keeps its tasks and change marks, answers chat messages when `AGNTI_MODEL` is set, sends push notices when `AGNTI_PUSH_URL` is set, offers the record read-only to other AI apps at `POST /mcp` when `AGNTI_MCP` is on with a good key file, and ticks the runner to the helper when the helper link is set. Plain software: no model saves or finds anything. |
 | **Workshop** | The manifest of each job it runs, a small pool of job users, leases, job folders, the helper door, the model gateway and, **Planned**, the built-in checks (not switched on yet) | Starts jobs inside the sandbox as a job user, keeps the lease as a hard time limit, masks evidence, then stops the job and proves it stopped. Its helper door has a dry runner and an engine runner. The engine runner is built and tested for one job kind (research from files the owner supplied) through one engine adapter; it is not switched on yet, and other engines and build jobs are **Planned** and not switched on yet. Runs the gateway (built, not switched on yet) and, **Planned**, built-in checks in a second sandbox (not switched on yet). Every step that needs root goes through one program, `agnti-priv`, which checks each call against its own root-owned config; it is under review. |
 | **Guard** | Backups | Pulls backups from the other two roles, checks their health and sends alerts (**Planned; not switched on yet**). Runs no agents and no models. |
 
@@ -22,7 +22,7 @@ AGNTI has three roles. Each role holds its own data and does its own work. They 
 | Folder | What it holds | Which role runs it |
 |---|---|---|
 | `apps/web` | The wrapper: screens, components, design tokens and the API client | Record, in the browser |
-| `apps/server` | The Record process: HTTP server, API, SQLite record, context builder, chat answers when `AGNTI_MODEL` is set, today, brief, jobs, approvals, schedules, passkeys, packs, model rules, worker profiles, factory status, push notices, the backup and restore commands and the helper link | Record |
+| `apps/server` | The Record process: HTTP server, API, SQLite record, context builder, chat answers when `AGNTI_MODEL` is set, today, brief, jobs, approvals, schedules, passkeys, packs, model rules, worker profiles, factory status, inbox, changes and factories, settings changed in the app, other AI apps at `POST /mcp` when switched on, push notices, the backup and restore commands and the helper link | Record |
 | `apps/helper` | The Workshop process: preflight checks, job user pool, dry runner and engine runner, leases, verified stop, recovery of jobs left prepared, the helper door, and `agnti-priv` (`apps/helper/priv`), the one program it may run as root | Workshop (built, unit-tested against a stand-in for the operating system; not switched on yet; privileged steps under review) |
 | `apps/gateway` | The model gateway: jobs door, admin door, per-job keys, price table and adapters | Workshop (built, not switched on yet) |
 | `packages/shared` | The job manifest, its schema and validator, the job stages, approvals, model rules, schedules and their cost, due dates, worker profiles, and the Project Pack, build and research checks | Shared by every part |
@@ -110,6 +110,14 @@ Today, Chat does two things. If you pick a kind, it keeps what you type in the r
 - `apps/server/src/jobs/expire.ts`
 - `apps/server/src/jobs/link.ts`
 - `apps/server/src/jobs/runner-adapter.ts`
+- `apps/server/src/mcp/gate.ts`
+- `apps/server/src/mcp/protocol.ts`
+- `apps/server/src/mcp/tools.ts`
+- `apps/server/src/settings/registry.ts`
+- `apps/server/src/settings/store.ts`
+- `apps/server/src/settings/status.ts`
+- `apps/server/src/settings/parts.ts`
+- `apps/server/src/settings/diagnostics.ts`
 - `apps/server/src/packs/cli.ts`
 - `apps/server/src/model/client.ts`
 - `apps/helper/src/index.ts`
@@ -167,12 +175,14 @@ Today, Chat does two things. If you pick a kind, it keeps what you type in the r
 - `auth/`: passkeys in the record (retired, never deleted), with challenges and CBOR verification.
 - `brief/`: the morning brief, built from the record and served at `/api/brief`; the Today screen shows it. From seven in the morning on the Record machine's own clock, once a day, when the brief has something in it, the fixed notice `Your morning brief is ready` is sent when phone notices are set up (`AGNTI_PUSH_URL`) and switched on (`AGNTI_NOTICE_BRIEF`); it holds nothing from the record and a tap opens AGNTI, where Today shows the brief. It waits out quiet hours, is not sent after noon, and a restart never sends it twice.
 - `chat/`: chat answers: settings read at start, the prompt, route, citations, streamed events and recent turns; also the check command and the ten-question set.
-- `factory/`: reads the factory status file named by `AGNTI_FACTORY_FILE` on each request; served at `/api/factory`; read-only. The plain-file join with the factory is [The factory contract](/build/factory-contract/).
-- `http/`: the server shell, sign-ins kept on disk and the route handlers for chat, records, jobs, approvals, passkeys, schedules, rules, workers, today, brief and factory. The routes are wired in `server.ts`; `stage4-routes.ts` holds some of them as plain functions for tests. The server counts its own finished requests in memory for the last hour and answers `GET /api/system/requests` with how many there were, how many failed and the slowest one. The counter keeps only the time, status and duration in twelve five-minute steps; it never keeps an address's query, a body or a header, and it is lost on restart.
+- `factory/`: the factory status file (`status.ts`, read on each request and served at `/api/factory`), the inbox of queued tasks (`inbox.ts`), waiting changes and their marks (`changes.ts`, `marks.ts`), every factory folder (`places.ts`) and the watch that sends factory notices (`watch.ts`, `watch-run.ts`, `watch-all.ts`). The server never writes the status file or the changes folder; it writes task files and `review-marks.json` in each factory's inbox. The plain-file join with the factory is [The factory contract](/build/factory-contract/).
+- `http/`: the server shell, sign-ins kept on disk and the route handlers for chat, records, jobs, approvals, passkeys, schedules, rules, workers, today, brief, factory, settings and system, and `/mcp` for other AI apps. The routes are wired in `server.ts`; `stage4-routes.ts` holds some of them as plain functions for tests. The server counts its own finished requests in memory for the last hour and answers `GET /api/system/requests` with how many there were, how many failed and the slowest one. The counter keeps only the time, status and duration in twelve five-minute steps; it never keeps an address's query, a body or a header, and it is lost on restart.
 - `jobs/`: jobs in the record, approvals and their expiry, budgets, profiles, schedules, steps, the runner and its helper link client, the first-job command, and the runner tick. The scheduler, approval expiry and helper link run in the server on timers.
-- `model/`: a small client for a local chat model, using Node's own fetch and AbortController.
+- `mcp/`: the record offered read-only to other AI apps through the Model Context Protocol at `POST /mcp`, off unless `AGNTI_MCP` is `on` and `AGNTI_MCP_KEY_PATH` names a good key file. `gate.ts` reads the key file once, checks the `Authorization: Bearer` key, refuses web-page origins, counts calls a minute and counts reads a day; `protocol.ts` answers the protocol's requests and older handshakes; `tools.ts` lists the four read-only tools and runs them, never offering confidential items, items taken back or older versions of corrected items.
+- `model/`: a small client for a local chat model, using Node's own fetch and AbortController, and the list of models the model server offers for the chat model choice.
 - `notify/`: push notices for approvals, finished or failed jobs, the morning brief and the factory. The brief's notice is the fixed `Your morning brief is ready`, with nothing from the record; `brief-push.ts` builds a brief push text with counts, which is still called by nothing.
 - `packs/`: Project Packs: reading a pack folder, importing into the record, exporting a project and listing packs.
-- `record/`: the record's tables, items, context pack, feedback and integrity. `backup.ts` and `backup-cli.ts` make the backup and its command, `restore-cli.ts` restores a backup, and `health.ts` is **Planned: not yet wired, not switched on yet.**
+- `record/`: the record's tables, items, context pack, feedback and integrity. `backup.ts` and `backup-cli.ts` make the backup and its command, `restore-cli.ts` restores a backup, and `health.ts` checks the record's tables, schema and integrity for the System status and at start.
+- `settings/`: the one list of every setting (`registry.ts`), values changed in the app (`store.ts`), the System status report and reachability checks (`status.ts`), how the parts are put together (`parts.ts`) and the plain diagnostics summary (`diagnostics.ts`).
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
