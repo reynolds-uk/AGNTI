@@ -208,16 +208,14 @@ test("a search query of 100,000 characters is refused and the server stays up", 
   });
 });
 
-// Flagged: RecordStore.search in apps/server/src/record/record.ts passes a query of 100,000 characters straight into a SQL LIKE pattern, so the database throws its "LIKE or GLOB pattern too complex" error instead of returning no hits or a plain refusal.
-test("the record store handles a query of 100,000 characters without throwing a database error", { skip: "Flagged: RecordStore.search in apps/server/src/record/record.ts passes a query of 100,000 characters straight into a SQL LIKE pattern, so the database throws its \"LIKE or GLOB pattern too complex\" error instead of returning no hits or a plain refusal." }, (t) => {
+test("the record store handles a query of 100,000 characters without throwing a database error", (t) => {
   const record = openStore(t);
   const { source } = seedStore(record);
   note(record, source, "The roof plan is ready.");
   assert.deepEqual(record.search("a".repeat(100_000)), []);
 });
 
-// Flagged: RecordStore.search in apps/server/src/record/record.ts keeps null characters in the query, so the SQLite binding cuts the LIKE pattern at the first null and a query that starts with two nulls matches every current item as exact through both the store and GET /api/search.
-test("a query with null characters never matches every item as exact", { skip: "Flagged: RecordStore.search in apps/server/src/record/record.ts keeps null characters in the query, so the SQLite binding cuts the LIKE pattern at the first null and a query that starts with two nulls matches every current item as exact through both the store and GET /api/search." }, async (t) => {
+test("a query with null characters never matches every item as exact", async (t) => {
   const record = openStore(t);
   const { source } = seedStore(record);
   note(record, source, "The roof plan is ready.");
@@ -441,8 +439,7 @@ test("confidential items stay out of ordinary search unless the store caller ask
   );
 });
 
-// Flagged: RecordStore.search in apps/server/src/record/record.ts treats any truthy includeConfidential or includeSuperseded value as a yes, so a wrong-type value such as the string "false" reveals confidential items and replaced versions instead of keeping them hidden.
-test("wrong-type include flags do not reveal confidential or replaced items", { skip: "Flagged: RecordStore.search in apps/server/src/record/record.ts treats any truthy includeConfidential or includeSuperseded value as a yes, so a wrong-type value such as the string \"false\" reveals confidential items and replaced versions instead of keeping them hidden." }, (t) => {
+test("wrong-type include flags do not reveal confidential or replaced items", (t) => {
   const record = openStore(t);
   const { source } = seedStore(record, "baseline roof note");
   note(record, source, "confidential roof code", { confidential: true });
@@ -454,7 +451,12 @@ test("wrong-type include flags do not reveal confidential or replaced items", { 
     sourceId: source,
   });
 
-  assert.deepEqual(record.search("confidential roof", { includeConfidential: "false" as never }), []);
+  // The baseline note also holds the word "roof", so the search may find it; what it must never
+  // find is the confidential one.
+  const found = record.search("confidential roof", { includeConfidential: "false" as never });
+  assert.equal(found.some((hit) => hit.item.confidential), false);
+  assert.equal(found.some((hit) => hit.item.text.includes("code")), false);
+  assert.equal(record.search("confidential roof", { includeConfidential: true }).some((hit) => hit.item.confidential), true);
   assert.deepEqual(
     record.search("roof plan", { includeSuperseded: "false" as never }).map((hit) => hit.item.id),
     [current.id],

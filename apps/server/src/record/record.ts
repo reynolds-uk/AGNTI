@@ -192,6 +192,9 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 /** Full-text ranking looks at a bounded pool of the newest matches, not a whole huge record. */
 const FTS_CANDIDATES = 5000;
 
+// T98-01: the longest phrase the exact pass of a search will try, in characters.
+const MAX_EXACT_PHRASE = 1000;
+
 export class RecordStore {
   readonly db: DatabaseSync;
   private readonly now: () => string;
@@ -435,8 +438,10 @@ export class RecordStore {
     const o = opts && typeof opts === "object" ? opts : {};
     const where = ["r.project_id = ?", "r.retracted_at IS NULL"];
     const args: (string | number)[] = [projectId];
-    if (!o.includeSuperseded) where.push("r.superseded_by IS NULL");
-    if (!o.includeConfidential) where.push("r.confidential = 0");
+    // T98-01: only a real `true` asks for the hidden; a wrong-type value such as the text "false"
+    // is not a yes.
+    if (o.includeSuperseded !== true) where.push("r.superseded_by IS NULL");
+    if (o.includeConfidential !== true) where.push("r.confidential = 0");
     const limit = typeof o.limit === "number" && Number.isFinite(o.limit)
       ? Math.max(Math.trunc(o.limit), 1)
       : null;
@@ -514,8 +519,10 @@ export class RecordStore {
     const where: string[] = [];
     const args: (string | number)[] = [];
     where.push("r.retracted_at IS NULL");
-    if (!o.includeSuperseded) where.push("r.superseded_by IS NULL");
-    if (!o.includeConfidential) where.push("r.confidential = 0");
+    // T98-01: only a real `true` asks for the hidden; a wrong-type value such as the text "false"
+    // is not a yes.
+    if (o.includeSuperseded !== true) where.push("r.superseded_by IS NULL");
+    if (o.includeConfidential !== true) where.push("r.confidential = 0");
     if (o.projectId != null) {
       if (!isId(o.projectId)) return [];
       where.push("r.project_id = ?");
@@ -533,8 +540,12 @@ export class RecordStore {
       }
     };
 
-    const phrase = typeof query === "string" ? query.trim() : "";
-    if (phrase.length >= 2) {
+    // T98-01: null characters are taken out before anything is matched (one database build cuts a
+    // pattern at the first null, which made a query of nulls match everything), and a phrase too
+    // long to be a real question skips the exact pass, whose pattern the database would refuse.
+    const cleaned = typeof query === "string" ? query.replace(/\u0000/g, "") : "";
+    const phrase = cleaned.trim();
+    if (phrase.length >= 2 && phrase.length <= MAX_EXACT_PHRASE) {
       // Find ids first: ordering on the table scan avoids joining sources and
       // loading every row just to keep the newest few. NOT INDEXED stops the
       // planner looking up each row through the partial index for a full scan.
@@ -554,7 +565,7 @@ export class RecordStore {
        )${filter}
        ORDER BY bm25(records_fts) ASC, f.rowid DESC LIMIT ?`,
     );
-    const allWords = toFtsQuery(query, "AND");
+    const allWords = toFtsQuery(cleaned, "AND");
     if (allWords && hits.length < limit) {
       const rows = ftsStmt.all(allWords, FTS_CANDIDATES, ...args, limit) as Row[];
       take(this.itemsInOrder(rows.map((r) => Number(r.id))), "words");
@@ -562,7 +573,7 @@ export class RecordStore {
     // Any-word matching is a fallback for when all the words together find nothing,
     // so a set of word forms still matches while a two-word search narrows.
     if (hits.length === 0) {
-      const anyWord = toFtsQuery(query, "OR");
+      const anyWord = toFtsQuery(cleaned, "OR");
       if (anyWord) {
         const rows = ftsStmt.all(anyWord, FTS_CANDIDATES, ...args, limit) as Row[];
         take(this.itemsInOrder(rows.map((r) => Number(r.id))), "words");
