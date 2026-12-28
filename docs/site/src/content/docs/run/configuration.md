@@ -92,11 +92,14 @@ The key file holds only the key, is owned by the service user and has mode 600. 
 
 `AGNTI_FACTORY_INBOX` is the absolute path of a folder on the Record machine where tasks queued for the factory wait. It is optional and lives in the service's environment file; it cannot be changed in the app. When it is unset or empty, queuing is off and `GET /api/factory/tasks`, `POST /api/factory/tasks`, `POST /api/factory/tasks/<name>/hold` and `POST /api/factory/tasks/<name>/release` all answer 409 with `The factory inbox is not set up.` The folder must exist, must be a real folder rather than a link, and must be owned by the server's user; otherwise the same 409 answer is given and the reason is written to the server's log.
 
+`AGNTI_FACTORY_CHANGES` is the absolute path of a folder on the Record machine that holds the changes waiting to be applied, one `<task>.diff` each. It is optional and lives in the service's environment file; it cannot be changed in the app. The server never writes to it. When it is unset or empty, `GET /api/factory/changes/<task>` answers 409 with "Reviewing changes is not set up."
+
 `POST /api/factory/tasks`, behind sign-in, writes one `TA-<yyyymmdd>-<3 digits>-<slug>.md` file exclusively (never over an existing file, mode 644). `GET /api/factory/tasks` lists the `TA-` files with their name, title, when written and whether they are held. Holding renames one to `HOLD-<name>` and releasing renames it back; nothing is ever deleted. See [The factory status file](/run/factory-file/#queuing-a-task-for-the-factory) for the task file shape and what is refused.
 
 | Setting | Label | Type | Default | Required | What it does |
 |---|---|---|---|---|---|
 | `AGNTI_FACTORY_INBOX` | Factory inbox folder | absolute folder path | empty (queuing off) | No | Folder where tasks queued through `POST /api/factory/tasks` wait for the factory to collect them. |
+| `AGNTI_FACTORY_CHANGES` | Factory changes folder | absolute folder path | empty (reviewing off) | No | Folder of changes waiting to be applied, one `<task>.diff` each. The server only reads it, one change at a time, for `GET /api/factory/changes/<task>`. |
 
 ## Helper link
 

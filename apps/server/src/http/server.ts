@@ -50,6 +50,7 @@ import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
 import { createFactoryWatch } from "../factory/watch-run.ts";
+import { changesSetting, readFactoryChange } from "../factory/changes.ts";
 import { noticeDecision } from "../notify/notice-rules.ts";
 import {
   holdTask,
@@ -109,6 +110,8 @@ export interface ServerOptions {
   factoryFile?: string | null;
   /** Folder for task files queued for the factory. Optional: unset comes from AGNTI_FACTORY_INBOX. */
   factoryInbox?: string | null;
+  /** Folder of waiting changes, one `<task>.diff` each, read only. Optional: unset comes from AGNTI_FACTORY_CHANGES. */
+  factoryChanges?: string | null;
   /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
   release?: string | null;
   /** Milliseconds between checks for due schedules. Default 60000. */
@@ -800,6 +803,22 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/factory" && method === "GET") {
       return send(res, 200, readFactoryStatus(opts.factoryFile ?? null));
+    }
+
+    // T63-04: one waiting change, read for the review screen. Read-only.
+    const factoryChange = path.match(/^\/api\/factory\/changes\/([^/]+)$/);
+    if (factoryChange && method === "GET") {
+      const folder = changesSetting(opts);
+      if (folder === null) return send(res, 409, { error: "Reviewing changes is not set up." });
+      let name: string;
+      try {
+        name = decodeURIComponent(factoryChange[1]);
+      } catch {
+        return send(res, 404, { error: "no such change" });
+      }
+      const change = readFactoryChange(folder, name);
+      if (!change.found) return send(res, 404, { error: "no such change" });
+      return send(res, 200, { task: change.task, tooLarge: change.tooLarge, diff: change.diff });
     }
 
     if (path === "/api/factory/tasks") {

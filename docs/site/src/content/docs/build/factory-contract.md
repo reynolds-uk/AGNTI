@@ -7,7 +7,7 @@ sidebar:
 
 AGNTI's build is done by a factory, and the join between them is plain files in one shared folder on the Record machine. Any side can be replaced as long as it reads and writes these files. This is Contract 1, written against the code in `main`.
 
-There are three things: tasks in, status out and changes out. The Record server writes tasks into the inbox and reads the status file. It never runs factory code, never connects to the factory over the network and never applies a change. The factory reads tasks, writes changes and has its status file built by the desk tool `tools/factory-status.mjs`. The desk or a person copies files between machines.
+There are three things: tasks in, status out and changes out. The Record server writes tasks into the inbox and reads the status file. It never runs factory code, never connects to the factory over the network and never applies a change. When a folder of changes is set (`AGNTI_FACTORY_CHANGES`), it reads one change at a time so a person can review it; it never writes there. The factory reads tasks, writes changes and has its status file built by the desk tool `tools/factory-status.mjs`. The desk or a person copies files between machines.
 
 ## Tasks in
 
@@ -77,7 +77,7 @@ The ledger and task rules behind the desk tool are on [The factory status file](
 
 ## Changes out
 
-**Who writes it.** The factory, which writes a folder of diffs and an order file. **Who reads it.** The desk tool `tools/factory-status.mjs`, when given both `--patches <folder>` and `--chain <file>`, counts them into `waiting`; a person reads and applies them. AGNTI never applies a diff.
+**Who writes it.** The factory, which writes a folder of diffs and an order file. **Who reads it.** The desk tool `tools/factory-status.mjs`, when given both `--patches <folder>` and `--chain <file>`, counts them into `waiting`; a person reads and applies them. The Record server reads one `<task>.diff` at a time for the review screen (`GET /api/factory/changes/<task>`: the name is letters, digits and hyphens only; a link is refused; at most 512 KB is read). AGNTI never applies a diff.
 
 The folder holds one `<task>.diff` per passed task, in unified diff form (file headers such as `---` and `+++`, then hunks). The order file has one line per change in the order the changes build on each other, like `20:03 chain + <task> (<short id>, full check passed)`. Only lines shaped `<time> chain + <task>` count; a chain entry whose diff file is missing or unreadable is skipped. A rename counts as one file, and a binary file as one file with no lines.
 

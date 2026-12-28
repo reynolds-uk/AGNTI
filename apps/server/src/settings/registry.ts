@@ -243,6 +243,13 @@ export const SETTINGS: readonly SettingDefinition[] = [
     type: "path",
   }),
   entry({
+    name: "AGNTI_FACTORY_CHANGES",
+    label: "Factory changes folder",
+    group: "other",
+    what: "The folder of changes waiting to be applied, read so you can review them.",
+    type: "path",
+  }),
+  entry({
     name: "AGNTI_HELPER_URL",
     label: "Workshop address",
     group: "workshop",
