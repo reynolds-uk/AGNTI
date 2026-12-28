@@ -28,7 +28,7 @@ import { Challenges } from "../auth/challenges.ts";
 import { PasskeyStore } from "../auth/passkeys.ts";
 import { answerWithPasskey, approvalOptions, register, registrationOptions } from "./passkey-routes.ts";
 import type { PasskeyDeps } from "./passkey-routes.ts";
-import { checkStart, startJob } from "../jobs/start.ts";
+import { checkStart, MAX_WAITING, startJob } from "../jobs/start.ts";
 import { readToken } from "../jobs/link.ts";
 import type { LinkSettings } from "../jobs/link.ts";
 import { tick } from "../jobs/runner.ts";
@@ -763,7 +763,17 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const body = await readJson(req);
       const checked = checkStart(body);
       if (!checked.ok) return send(res, 400, { error: checked.error });
-      const result = startJob(jobs, approvals, checked.input, new Date(now()));
+      let result: ReturnType<typeof startJob>;
+      try {
+        result = startJob(jobs, approvals, checked.input, new Date(now()));
+      } catch (e) {
+        // T75-05: too many jobs waiting is the person's to fix, not a fault here, so it is
+        // answered with the reason in plain words and not as "something went wrong".
+        if (e instanceof Error && e.message.startsWith(`${MAX_WAITING} jobs are already waiting`)) {
+          return send(res, 400, { error: e.message });
+        }
+        throw e;
+      }
       if (result.approvalId) notify("approval", workApprovalAddress(result.approvalId));
       return send(res, 201, result);
     }

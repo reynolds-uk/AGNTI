@@ -439,7 +439,7 @@ test("the Work calls: jobs, approvals, stop, redirect and every refusal", async 
     }
     await rejectsWith(
       startJob({ title: "One more check", lane: "research", ask: "Wait.", budgetPence: 0 }),
-      "something went wrong",
+      "20 jobs are already waiting. Let some finish or stop them first.",
     );
 
     assert.ok(web.requests.every((path) => path.startsWith("/api/")));

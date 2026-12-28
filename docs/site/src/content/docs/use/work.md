@@ -56,8 +56,7 @@ with the job and `approvalId`: `null` when the budget is 0, otherwise the
 approval's id. A bad request gets `400` with the reason it was refused.
 
 At most 20 jobs may be waiting at once: jobs that are `queued` or `needs-you`.
-A 21st waiting job is refused and nothing is saved; see **Not yet** for the
-reply it gives today.
+The 21st waiting job is refused with `400` and the words "20 jobs are already waiting. Let some finish or stop them first.", which New job shows.
 
 The Work screen has a **New job** button. It opens the **New job** sheet on a
 short list of starters: **Research from my notes**, **Summarise a project**,
@@ -259,9 +258,6 @@ schedule?** that says **It will not run again. It stays in the record.** with
 
 ## Not yet
 
-- `POST /api/jobs` for a 21st waiting job: the job is refused and nothing is
-  saved, but today the reply is `500` with `something went wrong` rather than
-  `400` with `20 jobs are already waiting. Let some finish or stop them first.`
 - A monthly limit setting: no setting sets a monthly limit today, and
   `GET /api/spend` always sends `ceilingPence: null`, so the line under Work's
   title shows today's and this month's spending without a limit. The screen's
