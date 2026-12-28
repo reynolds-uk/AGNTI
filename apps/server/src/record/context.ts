@@ -4,6 +4,11 @@
 import type { RecordStore, Item, SearchOptions } from "./record.ts";
 import { isFramingWord, questionWords, wordForms } from "../chat/question-words.ts";
 
+const KINDS = new Set<Item["kind"]>(["fact", "decision", "commitment", "note"]);
+const ORIGINS = new Set<Item["origin"]>(["said", "inferred", "checked"]);
+// A note's text is at most this many characters, so a longer search word cannot match.
+const MAX_RECORD_TEXT = 20_000;
+
 export interface ContextSource {
   n: number;
   id: number;
@@ -28,8 +33,72 @@ export const CONTEXT_HEADER =
 
 const countWords = (s: string) => (s.match(/\S+/g) ?? []).length;
 
+function wholeNumber(value: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof value === "number" && !Number.isNaN(value) ? Math.trunc(value) : fallback;
+  return Math.min(Math.max(n, min), max);
+}
+
+function own(value: unknown, key: string): unknown {
+  try {
+    if (typeof value !== "object" || value === null) return undefined;
+    return Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+interface SafeItem {
+  id: number;
+  kind: Item["kind"];
+  text: string;
+  origin: Item["origin"];
+  passage: string | null;
+  source: { title: string; locator: string | null; kind: string };
+}
+
+function readItem(value: unknown): SafeItem | null {
+  const id = own(value, "id");
+  const kind = own(value, "kind");
+  const text = own(value, "text");
+  const origin = own(value, "origin");
+  const passage = own(value, "passage");
+  const source = own(value, "source");
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) return null;
+  if (typeof kind !== "string" || !KINDS.has(kind as Item["kind"])) return null;
+  if (typeof text !== "string" || text.length === 0) return null;
+  if (typeof origin !== "string" || !ORIGINS.has(origin as Item["origin"])) return null;
+  const title = own(source, "title");
+  const locator = own(source, "locator");
+  const sourceKind = own(source, "kind");
+  if (typeof title !== "string" || typeof sourceKind !== "string") return null;
+  return {
+    id,
+    kind: kind as Item["kind"],
+    text,
+    origin: origin as Item["origin"],
+    passage: typeof passage === "string" ? passage : null,
+    source: {
+      title,
+      locator: typeof locator === "string" ? locator : null,
+      kind: sourceKind,
+    },
+  };
+}
+
+function readHits(value: unknown): unknown[] {
+  try {
+    if (!Array.isArray(value)) return [];
+    const out: unknown[] = [];
+    const length = Math.min(value.length, 1000);
+    for (let i = 0; i < length; i++) out.push(own(value, String(i)));
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 interface Candidate {
-  item: Item;
+  item: SafeItem;
   score: number;
   substantive: number;
   exact: number;
@@ -42,8 +111,8 @@ export function buildContext(
   store: RecordStore, query: string, opts: { words?: number } & SearchOptions = {},
 ): ContextPack {
   const { words: wordBudget, limit: hitLimit, ...searchOpts } = opts;
-  const budget = Math.min(Math.max(wordBudget ?? 600, 50), 4000);
-  const maxHits = Math.min(Math.max(hitLimit ?? 40, 1), 200);
+  const budget = wholeNumber(wordBudget, 600, 50, 4000);
+  const maxHits = wholeNumber(hitLimit, 40, 1, 200);
   const wanted = questionWords(query);
   const hasSubject = wanted.some((word) => !isFramingWord(word));
   const candidates = new Map<number, Candidate>();
@@ -51,21 +120,25 @@ export function buildContext(
   for (const word of wanted) {
     const variants = wordForms(word);
     if (variants.length === 0) continue;
+    const searchText = variants.join(" ");
+    if (searchText.length > MAX_RECORD_TEXT) continue;
     const framing = isFramingWord(word);
-    const hits = store.search(variants.join(" "), { ...searchOpts, limit: 200 });
+    const hits = readHits(store.search(searchText, { ...searchOpts, limit: 200 }));
     for (let rank = 0; rank < hits.length; rank++) {
       const hit = hits[rank];
-      let c = candidates.get(hit.item.id);
+      const item = readItem(own(hit, "item"));
+      if (!item) continue;
+      let c = candidates.get(item.id);
       if (!c) {
         c = {
-          item: hit.item, score: 0, substantive: 0, exact: 0,
+          item, score: 0, substantive: 0, exact: 0,
           rankSum: 0, bestRank: rank, order: order++,
         };
-        candidates.set(hit.item.id, c);
+        candidates.set(item.id, c);
       }
       c.score += 1;
       if (!framing) c.substantive += 1;
-      if (hit.match === "exact") c.exact += 1;
+      if (own(hit, "match") === "exact") c.exact += 1;
       c.rankSum += rank;
       if (rank < c.bestRank) c.bestRank = rank;
     }
