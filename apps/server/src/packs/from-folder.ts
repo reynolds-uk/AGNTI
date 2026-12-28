@@ -1,6 +1,6 @@
 // Turns an existing folder of Markdown notes into a Project Pack manifest.
 // Reads local files only and changes none of them.
-import { lstatSync, readdirSync, statSync } from "node:fs";
+import { closeSync, lstatSync, openSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 export const MAX_FILES = 500;
@@ -56,6 +56,30 @@ export interface FoundItem {
   line: number;
   kind: string;
   text: string;
+}
+
+function safeNoteText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function ownValue(
+  record: Record<string, string | string[]>,
+  key: string,
+): string | string[] | undefined {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
+function setOwnValue(
+  record: Record<string, string | string[]>,
+  key: string,
+  value: string | string[],
+): void {
+  Object.defineProperty(record, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
 }
 
 function clipName(text: string, max: number): string {
@@ -137,14 +161,15 @@ function splitTagList(value: string | string[] | undefined): string[] {
  * is skipped from the body; tags and aliases are returned when present.
  */
 export function parseFrontMatter(text: string): NoteParts {
-  const lines = text.split(/\r?\n/);
+  const source = safeNoteText(text);
+  const lines = source.split(/\r?\n/);
   const first = (lines[0] ?? "").replace(/^\uFEFF/, "").trim();
   if (first !== "---") {
     return {
       properties: {},
       tags: [],
       aliases: [],
-      body: text,
+      body: source,
       bodyStartLine: 1,
     };
   }
@@ -162,7 +187,7 @@ export function parseFrontMatter(text: string): NoteParts {
       properties: {},
       tags: [],
       aliases: [],
-      body: text,
+      body: source,
       bodyStartLine: 1,
     };
   }
@@ -176,32 +201,37 @@ export function parseFrontMatter(text: string): NoteParts {
     const listItem = /^\s*-\s*(.*)$/.exec(line);
     if (listItem && currentKey !== null) {
       const value = unquote(listItem[1]);
-      const existing = properties[currentKey];
+      const existing = ownValue(properties, currentKey);
       if (Array.isArray(existing)) existing.push(value);
-      else if (existing === undefined || existing === "") properties[currentKey] = [value];
-      else properties[currentKey] = [existing, value];
+      else if (existing === undefined || existing === "") {
+        setOwnValue(properties, currentKey, [value]);
+      } else {
+        setOwnValue(properties, currentKey, [existing, value]);
+      }
       continue;
     }
 
-    const pair = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
+    const pair = /^([\p{L}\p{M}\p{N}_-]+)\s*:\s*(.*)$/u.exec(line);
     if (pair) {
       const key = pair[1];
       const raw = pair[2].trim();
       currentKey = key;
       if (raw === "") {
-        properties[key] = [];
+        setOwnValue(properties, key, []);
       } else if (raw.startsWith("[") && raw.endsWith("]")) {
-        properties[key] = parseInlineList(raw.slice(1, -1));
+        setOwnValue(properties, key, parseInlineList(raw.slice(1, -1)));
       } else {
-        properties[key] = unquote(raw);
+        setOwnValue(properties, key, unquote(raw));
       }
       continue;
     }
     currentKey = null;
   }
 
-  const tags = splitTagList(properties.tags);
-  const aliases = splitAliases(properties.aliases ?? properties.alias);
+  const tags = splitTagList(ownValue(properties, "tags"));
+  const aliases = splitAliases(
+    ownValue(properties, "aliases") ?? ownValue(properties, "alias"),
+  );
   const body = lines.slice(end + 1).join("\n");
   return {
     properties,
@@ -326,8 +356,10 @@ export function tagsFromNote(text: string): string[] {
  * callout lines are never scanned. Task boxes become plain items.
  */
 export function findListItems(text: string, kind = "note"): FoundItem[] {
-  const parts = parseFrontMatter(text);
-  const lines = text.split(/\r?\n/);
+  const source = safeNoteText(text);
+  const itemKind = typeof kind === "string" ? kind : "note";
+  const parts = parseFrontMatter(source);
+  const lines = source.split(/\r?\n/);
   const items: FoundItem[] = [];
   let current: { line: number; parts: string[] } | null = null;
   let fence: { char: string; length: number } | null = null;
@@ -335,7 +367,7 @@ export function findListItems(text: string, kind = "note"): FoundItem[] {
   const flush = () => {
     if (current === null) return;
     const joined = current.parts.join(" ").trim();
-    if (joined !== "") items.push({ line: current.line, kind, text: joined });
+    if (joined !== "") items.push({ line: current.line, kind: itemKind, text: joined });
     current = null;
   };
 
@@ -387,7 +419,7 @@ function expectedText(value: unknown, field: string, max: number): string {
   return value;
 }
 
-function folderName(root: string, chosen: string | undefined): string {
+function folderName(root: string, chosen: unknown): string {
   if (chosen !== undefined) {
     const text = expectedText(chosen, "pack name", MAX_NAME_CHARS).trim();
     if (text === "") throw new Error("pack name must not be empty");
@@ -420,30 +452,52 @@ export function packFromFolder(folder: string, options: FromFolderOptions): Pack
     throw new Error("the notes folder path must be text");
   }
   if (folder.includes("\0")) throw new Error("the notes folder path is not valid");
-  if (options === null || typeof options !== "object" || Array.isArray(options)) {
+  if (options === null || typeof options !== "object") {
     throw new Error("the pack options must be an object");
   }
-  if (options.life !== "work" && options.life !== "personal") {
+  let lifeValue: unknown;
+  let confidentialValue: unknown;
+  let projectValue: unknown;
+  let nameValue: unknown;
+  try {
+    if (Array.isArray(options)) throw new Error("the pack options must be an object");
+    const opts = options as unknown as Record<string, unknown>;
+    const read = (key: string): unknown =>
+      Object.prototype.hasOwnProperty.call(opts, key) ? opts[key] : undefined;
+    lifeValue = read("life");
+    confidentialValue = read("confidential");
+    projectValue = read("project");
+    nameValue = read("name");
+  } catch (error) {
+    if (error instanceof Error && error.message === "the pack options must be an object") {
+      throw error;
+    }
+    throw new Error("the pack options cannot be read");
+  }
+  if (lifeValue !== "work" && lifeValue !== "personal") {
     throw new Error('life must be "work" or "personal"');
   }
-  if (typeof options.confidential !== "boolean") {
+  if (typeof confidentialValue !== "boolean") {
     throw new Error("confidential must be true or false");
   }
   let project: string | null = null;
-  if (options.project !== undefined && options.project !== null) {
-    project = expectedText(options.project, "project", MAX_PROJECT_CHARS);
+  if (projectValue !== undefined && projectValue !== null) {
+    project = expectedText(projectValue, "project", MAX_PROJECT_CHARS);
   }
 
   const root = resolve(folder);
   let rootInfo;
   try {
-    rootInfo = statSync(root);
+    rootInfo = lstatSync(root);
   } catch {
     throw new Error("the notes folder cannot be read");
   }
+  if (rootInfo.isSymbolicLink()) {
+    throw new Error("the notes folder is a symbolic link");
+  }
   if (!rootInfo.isDirectory()) throw new Error("the notes folder is not a folder");
 
-  const name = folderName(root, options.name);
+  const name = folderName(root, nameValue);
   const entries: PackFileEntry[] = [];
   const skipped: SkippedFile[] = [];
   let bytes = 0;
@@ -502,6 +556,17 @@ export function packFromFolder(folder: string, options: FromFolderOptions): Pack
         skipped.push({ path: relative, reason: "over the 20 MB pack limit" });
         continue;
       }
+      try {
+        const handle = openSync(full, "r");
+        try {
+          closeSync(handle);
+        } catch {
+          // The file was opened for reading; closing is all that is left.
+        }
+      } catch {
+        skipped.push({ path: relative, reason: "cannot be read" });
+        continue;
+      }
 
       entries.push({ path: relative, kind: "note" });
       bytes += info.size;
@@ -518,8 +583,8 @@ export function packFromFolder(folder: string, options: FromFolderOptions): Pack
     packVersion: 1,
     name,
     ...(project === null ? {} : { project }),
-    life: options.life,
-    confidential: options.confidential,
+    life: lifeValue as Life,
+    confidential: confidentialValue,
     files: entries,
   };
   return { manifest, skipped, bytes };
