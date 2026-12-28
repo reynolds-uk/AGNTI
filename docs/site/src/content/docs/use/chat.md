@@ -60,7 +60,7 @@ Press **New conversation** above the conversation to clear what is on screen. It
 
 If the browser storage is missing, full or refuses access, Chat still works and simply does not keep the conversation. An answer that was still being written when the app closed shows as an error with **Try again** when you come back.
 
-Under a finished answer, **This was wrong** keeps a note in your record (up to 500 characters), with the first 120 characters of your question; it changes nothing else. At most 100 such notes are kept a day; after that, a new note is refused. The note is kept on the Record machine only, for the owner's own list of misses.
+Under a finished answer, **This was wrong** keeps a note in your record (up to 500 characters), with the first 120 characters of your question; it changes nothing else. At most 100 such notes are kept a day; after that, a new note is refused. The note is kept on the Record machine only, for [the miss list](/run/miss-list/), which prints it as Markdown on the Record machine.
 
 When the screen cannot get an answer, it uses these words:
 
@@ -141,4 +141,4 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/server/src/chat/turns.ts`
 - `apps/server/src/model/client.ts`
 
-*Checked against the code on the 20th of December 2026.*
+*Checked against the code on the 23rd of December 2026.*
