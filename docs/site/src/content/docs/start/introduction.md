@@ -62,6 +62,7 @@ These parts are **Planned** or built but not switched on yet:
 
 | If you want to | Read |
 |---|---|
+| See what you can do today, by journey | [What works today](/start/what-works-today/) |
 | Learn the words AGNTI uses | [Key concepts](/start/concepts/) |
 | See the borrowed parts and how they fit together | [How AGNTI fits together](/start/how-it-fits/) |
 | Use Chat, and see what it does not do yet | [Using Chat](/use/chat/) |
@@ -89,4 +90,4 @@ For the repository's own documents, see [Developing](/reference/developing/), [S
 - `deploy/README.md`
 - `docs/site/README.md`
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*
