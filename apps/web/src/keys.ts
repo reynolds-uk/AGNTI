@@ -40,20 +40,33 @@ export function actionFor(id: ShortcutId): ShortcutAction {
     case "projects": return { type: "tab", tab: "projects" };
     case "work": return { type: "tab", tab: "work" };
     case "shortcuts": return { type: "shortcuts" };
-    default: {
-      const unhandled: never = id;
-      return unhandled;
-    }
+    default:
+      throw new TypeError(`Unknown shortcut: ${String(id)}`);
   }
 }
 
 function stepKeys(step: KeyStep): string {
+  if (typeof step !== "object" || step === null || Array.isArray(step)) {
+    throw new TypeError("A shortcut step must be an object.");
+  }
+  if (typeof step.key !== "string" || step.key.length === 0) {
+    throw new TypeError("A shortcut step key must be a non-empty string.");
+  }
+  if (step.mod !== undefined && typeof step.mod !== "boolean") {
+    throw new TypeError("A shortcut step modifier must be a boolean.");
+  }
   const key = step.key.length === 1 ? step.key.toUpperCase() : step.key;
   return step.mod ? `⌘${key} or Ctrl+${key}` : key;
 }
 
 /** The keys of one shortcut as shown in the sheet and the docs. */
 export function shortcutKeys(shortcut: Shortcut): string {
+  if (typeof shortcut !== "object" || shortcut === null || Array.isArray(shortcut)) {
+    throw new TypeError("A shortcut must be an object.");
+  }
+  if (!Array.isArray(shortcut.steps)) {
+    throw new TypeError("A shortcut needs a list of steps.");
+  }
   return shortcut.steps.map(stepKeys).join(" then ");
 }
 
@@ -71,7 +84,11 @@ export function isTypingTarget(target: unknown): boolean {
   if (typeof node.closest === "function" && node.closest("input, textarea, select, [contenteditable]")) return true;
   const tag = typeof node.tagName === "string" ? node.tagName.toUpperCase() : "";
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  return node.isContentEditable === true || node.contentEditable === "true" || node.contentEditable === "";
+  const editable = typeof node.contentEditable === "string" ? node.contentEditable.toLowerCase() : null;
+  return node.isContentEditable === true ||
+    editable === "true" ||
+    editable === "plaintext-only" ||
+    editable === "";
 }
 
 export interface KeyPress {
@@ -100,6 +117,33 @@ export function matchShortcut(
   prevAt: number,
   context: ShortcutContext = {},
 ): ShortcutMatch {
+  if (prev !== null && typeof prev !== "string") {
+    throw new TypeError("The pending key must be a string or null.");
+  }
+  if (typeof press !== "object" || press === null || Array.isArray(press)) {
+    throw new TypeError("A key press must be an object.");
+  }
+  if (typeof press.key !== "string") {
+    throw new TypeError("A key press needs a string key.");
+  }
+  if (press.mod !== undefined && typeof press.mod !== "boolean") {
+    throw new TypeError("The modifier flag must be a boolean.");
+  }
+  if (press.alt !== undefined && typeof press.alt !== "boolean") {
+    throw new TypeError("The alt flag must be a boolean.");
+  }
+  if (typeof at !== "number" || !Number.isFinite(at) || typeof prevAt !== "number" || !Number.isFinite(prevAt)) {
+    throw new TypeError("Key times must be finite numbers.");
+  }
+  if (typeof context !== "object" || context === null || Array.isArray(context)) {
+    throw new TypeError("The shortcut context must be an object.");
+  }
+  if (context.desk !== undefined && typeof context.desk !== "boolean") {
+    throw new TypeError("The desk flag must be a boolean.");
+  }
+  if (context.typing !== undefined && typeof context.typing !== "boolean") {
+    throw new TypeError("The typing flag must be a boolean.");
+  }
   const desk = context.desk ?? true;
   const typing = context.typing ?? false;
   if (press.alt) return { id: null, pending: null };
@@ -123,6 +167,7 @@ export function matchShortcut(
       if (!first.mod && !second.mod &&
           first.key.toLowerCase() === prev.toLowerCase() &&
           second.key.toLowerCase() === k &&
+          at >= prevAt &&
           at - prevAt <= SEQUENCE_MS) {
         return { id: shortcut.id, pending: null };
       }
