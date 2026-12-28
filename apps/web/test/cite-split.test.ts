@@ -3,26 +3,28 @@ import assert from "node:assert/strict";
 import { splitCitations } from "../src/cite-split.ts";
 
 test("splits text and citation numbers", () => {
+  const wj = "\u2060";
   assert.deepEqual(splitCitations("Yes [1]. And [2, 3].", 3), [
-    { text: "Yes" },
+    { text: `Yes${wj}` },
     { cite: 1 },
-    { text: ". And" },
+    { text: `${wj}. And${wj}` },
     { cite: 2 },
+    { text: wj },
     { cite: 3 },
-    { text: "." },
+    { text: `${wj}.` },
   ]);
 });
 
 test("adjacent citations stay separate", () => {
-  assert.deepEqual(splitCitations("[1][2]", 2), [{ cite: 1 }, { cite: 2 }]);
+  assert.deepEqual(splitCitations("[1][2]", 2), [{ cite: 1 }, { text: "\u2060" }, { cite: 2 }]);
 });
 
 test("drops an out-of-range number and the space before an empty bracket", () => {
   assert.deepEqual(splitCitations("Yes [9].", 3), [{ text: "Yes." }]);
   assert.deepEqual(splitCitations("Yes [2, 9].", 3), [
-    { text: "Yes" },
+    { text: "Yes\u2060" },
     { cite: 2 },
-    { text: "." },
+    { text: "\u2060." },
   ]);
 });
 

@@ -14,20 +14,24 @@ function source(name: string): string {
 
 // Fault: citation marks left a space before the word and before following punctuation; they now attach to the word and punctuation.
 test("a citation mark sits against its word and before punctuation with no space around it", () => {
+  const wj = "\u2060";
   assert.deepEqual(
     splitCitations("The quote is the one to accept [1]. It includes [2], but [3] .", 3),
     [
-      { text: "The quote is the one to accept" },
+      { text: `The quote is the one to accept${wj}` },
       { cite: 1 },
-      { text: ". It includes" },
+      { text: `${wj}. It includes${wj}` },
       { cite: 2 },
-      { text: ", but" },
+      { text: `${wj}, but${wj}` },
       { cite: 3 },
-      { text: "." },
+      { text: `${wj}.` },
     ],
   );
   assert.equal(
-    splitCitations("Yes [1].", 1).map((part) => ("text" in part ? part.text : `[${part.cite}]`)).join(""),
+    splitCitations("Yes [1].", 1)
+      .map((part) => ("text" in part ? part.text : `[${part.cite}]`))
+      .join("")
+      .replaceAll(wj, ""),
     "Yes[1].",
   );
 });

@@ -217,6 +217,9 @@
 .answer-action:enabled:active { background: var(--surface-selected); }
 .answer-action:disabled,
 .answer-action[aria-disabled='true'] { color: var(--text-disabled); cursor: not-allowed; }
+/* T66-18: a long last word still wraps inside a narrow phone instead of pushing sideways. */
+.chat-answer p,
+.chat-answer li { overflow-wrap: anywhere; }
 @media (min-width: 64rem) and (hover: hover) {
   .answer-action { color: var(--text-tertiary); }
   .chat-answer:hover .answer-action,

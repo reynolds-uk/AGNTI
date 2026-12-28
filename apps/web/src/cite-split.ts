@@ -13,6 +13,32 @@ const PUNCTUATION = new Set([".", ",", ";", ":", "!", "?", ")"]);
 const CODE_FENCE = /^\s*```/;
 const BULLET = /^\s*[-*]\s+/;
 const NUMBERED = /^\s*\d+[.)]\s+/;
+// T66-18: no line break between a word, its source mark and the punctuation after it.
+const WORD_JOINER = "\u2060";
+
+function keepTogether(parts: Part[]): Part[] {
+  const glued: Part[] = [];
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index]!;
+    if ("cite" in part) {
+      const previous = glued[glued.length - 1];
+      if (previous && "cite" in previous) glued.push({ text: WORD_JOINER });
+      glued.push(part);
+      continue;
+    }
+    let text = part.text;
+    const next = parts[index + 1];
+    const previous = parts[index - 1];
+    if (next && "cite" in next && text !== "" && !/\s$/.test(text)) {
+      text += WORD_JOINER;
+    }
+    if (previous && "cite" in previous && text !== "" && !/^[\r\n]/.test(text)) {
+      text = WORD_JOINER + text;
+    }
+    glued.push({ text });
+  }
+  return glued;
+}
 
 export interface SplitOptions {
   /** Keep the space before a citation as written, for copying plain text. */
@@ -81,7 +107,7 @@ export function splitCitations(answer: string, count: number, options: SplitOpti
   }
 
   flush();
-  return parts;
+  return keepSpaceBefore ? parts : keepTogether(parts);
 }
 
 /** Break an answer into readable paragraphs, list items and fenced code blocks. */

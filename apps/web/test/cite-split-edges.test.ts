@@ -23,7 +23,7 @@ test("a count of zero removes the citation and its preceding space", () => {
 });
 
 test("accepts whitespace inside the brackets", () => {
-  assert.deepEqual(splitCitations("[ 1 , 2 ]", 3), [{ cite: 1 }, { cite: 2 }]);
+  assert.deepEqual(splitCitations("[ 1 , 2 ]", 3), [{ cite: 1 }, { text: "\u2060" }, { cite: 2 }]);
 });
 
 test("parses a leading zero as the citation number", () => {
@@ -43,31 +43,37 @@ test("leaves an unclosed bracket as text", () => {
 });
 
 test("keeps repeated citations as separate parts", () => {
+  const wj = "\u2060";
   assert.deepEqual(splitCitations("[1][1][1]", 3), [
     { cite: 1 },
+    { text: wj },
     { cite: 1 },
+    { text: wj },
     { cite: 1 },
   ]);
 });
 
 test("keeps out-of-order citations in the order given", () => {
+  const wj = "\u2060";
   assert.deepEqual(splitCitations("[3][1][2]", 3), [
     { cite: 3 },
+    { text: wj },
     { cite: 1 },
+    { text: wj },
     { cite: 2 },
   ]);
 });
 
 test("handles spaces quotes emoji and non-English letters", () => {
   assert.deepEqual(splitCitations('He said "hi" \u{1F600} caf\u00e9 [1]', 3), [
-    { text: 'He said "hi" \u{1F600} caf\u00e9' },
+    { text: 'He said "hi" \u{1F600} caf\u00e9\u2060' },
     { cite: 1 },
   ]);
 });
 
 test("handles very long input", () => {
   const long = "a".repeat(10000);
-  assert.deepEqual(splitCitations(long + " [1]", 3), [{ text: long }, { cite: 1 }]);
+  assert.deepEqual(splitCitations(long + " [1]", 3), [{ text: long + "\u2060" }, { cite: 1 }]);
 });
 
 test("returns the same parts when called twice with the same input", () => {
