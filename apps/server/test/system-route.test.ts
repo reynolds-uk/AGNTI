@@ -201,8 +201,8 @@ test("GET /api/system answers the exact Status and Setting shapes", async () => 
     assert.equal(reply.status.startedAt, now);
 
     const expectedSettingKeys = [
-      "choices", "default", "editable", "group", "isSet", "livesIn", "max", "min",
-      "name", "needsRestart", "secret", "type", "unit", "value", "what",
+      "choices", "default", "editable", "group", "isSet", "label", "livesIn",
+      "max", "min", "name", "needsRestart", "secret", "type", "unit", "value", "what",
     ];
     assert.equal(reply.settings.length, SETTINGS.length);
     assert.deepEqual(

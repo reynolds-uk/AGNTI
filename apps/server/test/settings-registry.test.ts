@@ -14,7 +14,7 @@ const CONFIG_PAGE = join(ROOT, "docs/site/src/content/docs/run/configuration.md"
 const REGISTRY_FILE = fileURLToPath(new URL("../src/settings/registry.ts", import.meta.url));
 
 const DEFINITION_KEYS = [
-  "name", "group", "what", "type", "choices", "min", "max", "unit",
+  "name", "label", "group", "what", "type", "choices", "min", "max", "unit",
   "default", "secret", "livesIn", "editable", "needsRestart",
 ];
 const SETTING_KEYS = [...DEFINITION_KEYS, "value", "isSet"].sort();

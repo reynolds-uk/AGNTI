@@ -7,9 +7,9 @@
 //   node tools/settings.mjs check [--file <path>]
 //   node tools/settings.mjs diagnostics
 //
-// list prints every setting in its group with its type, default and one line
-// on what it does. explain prints one setting in full with an example line for
-// the configuration file. check reads the settings file (or the environment's
+// list prints every setting in its group with its plain label, name, type,
+// default and one line on what it does. explain prints one setting in full,
+// starting with its plain label, with an example line for the configuration file. check reads the settings file (or the environment's
 // AGNTI_ names) and exits 1 when anything is wrong. diagnostics prints the
 // plain-text bug-report summary from the environment. A secret's value is never
 // printed; only whether it is set.
@@ -71,7 +71,7 @@ export function listSettings() {
     lines.push(entry.title);
     for (const setting of entry.settings) {
       lines.push(
-        `  ${setting.name}  ${setting.type}  default: ${defaultWords(setting.default)}  - ${setting.what}`,
+        `  ${setting.label}  ${setting.name}  ${setting.type}  default: ${defaultWords(setting.default)}  - ${setting.what}`,
       );
     }
   }
@@ -85,6 +85,7 @@ export function listSettingsJson() {
       rows.push({
         group: setting.group,
         name: setting.name,
+        label: setting.label,
         type: setting.type,
         default: setting.default,
         what: setting.what,
@@ -142,6 +143,7 @@ export function explainSetting(name) {
   const setting = settingByName(name);
   if (!setting) return null;
   const lines = [
+    setting.label,
     setting.name,
     `  group: ${groupTitle(setting.group)} (${setting.group})`,
     `  type: ${setting.type}`,

@@ -44,8 +44,9 @@ test("list prints every setting in groups with its type, default and what it doe
     assert.match(result.stdout, new RegExp(`^${title}$`, "m"));
   }
   for (const setting of SETTINGS) {
-    const line = result.stdout.split("\n").find((entry) => entry.trimStart().startsWith(`${setting.name}  `));
+    const line = result.stdout.split("\n").find((entry) => entry.trimStart().startsWith(`${setting.label}  ${setting.name}  `));
     assert.ok(line, `${setting.name} is listed`);
+    assert.ok(line.indexOf(setting.label) < line.indexOf(setting.name), `${setting.name} label comes first`);
     assert.ok(line.includes(setting.type), `${setting.name} type`);
     assert.ok(line.includes(`default: ${setting.default ?? "none"}`), `${setting.name} default`);
     assert.ok(line.includes(setting.what), `${setting.name} what`);
@@ -59,9 +60,10 @@ test("list --json prints the same rows as JSON", () => {
   assert.equal(Array.isArray(rows), true);
   assert.equal(rows.length, SETTINGS.length);
   for (const row of rows) {
-    assert.deepEqual(Object.keys(row).sort(), ["default", "group", "name", "type", "what"]);
+    assert.deepEqual(Object.keys(row).sort(), ["default", "group", "label", "name", "type", "what"]);
     const definition = SETTINGS.find((setting) => setting.name === row.name);
     assert.ok(definition, row.name);
+    assert.equal(row.label, definition.label);
     assert.equal(row.group, definition.group);
     assert.equal(row.type, definition.type);
     assert.equal(row.default, definition.default);
@@ -69,9 +71,11 @@ test("list --json prints the same rows as JSON", () => {
   }
 });
 
-test("explain prints one setting in full with an example line", () => {
+test("explain prints one setting in full with its label first and an example line", () => {
   const result = run(["explain", "AGNTI_PORT"]);
   assert.equal(result.status, 0, result.stderr);
+  const lines = result.stdout.split("\n");
+  assert.equal(lines[0], "Port");
   assert.match(result.stdout, /^AGNTI_PORT$/m);
   assert.match(result.stdout, /type: number/);
   assert.match(result.stdout, /default: 4317/);

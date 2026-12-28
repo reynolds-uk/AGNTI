@@ -15,25 +15,25 @@ The Record role reads its settings from the environment when it starts, and an e
 
 From a terminal, the same setting list the System screen shows can be listed, explained and checked:
 
-`list` prints every setting in groups with its name, type, default and one line on what it does; `list --json` prints the same rows as JSON. `explain <NAME>` prints one setting in full, including its limits, whether it needs a restart and an example line for the configuration file. `check` reads the environment, or a file of `NAME=value` lines with `--file <path>`, and reports unknown names with the nearest known name suggested, values of the wrong type or out of range, and settings that are required together. It exits 1 when anything is wrong. A secret's value is never printed, only `set` or `not set`.
+`list` prints every setting in groups with its plain label, name, type, default and one line on what it does; `list --json` prints the same rows as JSON. `explain <NAME>` prints one setting in full, starting with its plain label, including its name, limits, whether it needs a restart and an example line for the configuration file. `check` reads the environment, or a file of `NAME=value` lines with `--file <path>`, and reports unknown names with the nearest known name suggested, values of the wrong type or out of range, and settings that are required together. It exits 1 when anything is wrong. A secret's value is never printed, only `set` or `not set`.
 
 ## Seeing the settings in the running server
 
-`GET /api/system`, behind sign-in, reports the server's status and the same list of settings in one place. Each setting gives its name, group, type, what it does, default, current value, whether it is set, whether it is secret, whether it is editable, where it lives (`file` or `app`) and whether it needs a restart. A secret setting, such as the path in `AGNTI_HELPER_TOKEN_PATH`, never sends its value: `value` is `null` and `isSet` says whether one is set.
+`GET /api/system`, behind sign-in, reports the server's status and the same list of settings in one place. Each setting gives its plain label, name, group, type, what it does, default, current value, whether it is set, whether it is secret, whether it is editable, where it lives (`file` or `app`) and whether it needs a restart. A secret setting, such as the path in `AGNTI_HELPER_TOKEN_PATH`, never sends its value: `value` is `null` and `isSet` says whether one is set.
 
 Some settings are safe to change while the server runs. They are marked `editable: true` and `livesIn: "app"`: `AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS`, `AGNTI_CONTEXT_WORDS`, `AGNTI_JOB_TIME_LIMIT_S`, `AGNTI_NOTICE_JOB_FINISHED`, `AGNTI_NOTICE_APPROVAL`, `AGNTI_NOTICE_BRIEF` and `AGNTI_NOTICE_QUIET_HOURS`. `PUT /api/system/settings/<name>` with a JSON body `{ "value": "..." }`, behind sign-in and the app's same-origin check, checks the value against the setting's type and limits, keeps it in the record's `settings` table and answers the changed setting. `AGNTI_MODEL` is a choice whose choices on `GET /api/system` are the models the model server lists at the time of asking plus the current value; a `PUT` accepts only a model the server lists, and an empty list answers 400 with `The model server did not answer, so the model cannot be changed now.` `AGNTI_NOTICE_QUIET_HOURS` is a choice of `none`, `22:00-07:00` or `20:00-08:00`. `DELETE /api/system/settings/<name>` removes the kept value, putting the setting back to its environment value or default. A bad value answers 400 with a plain reason and changes nothing; a setting that is not editable answers 403; an unknown name answers 404; without sign-in the route answers 401. Each change is written to the server's log as one line with the setting's name and never its value. Code reads an editable setting as the app's kept value if there is one, else the environment's value, else its default. `AGNTI_MODEL_URL`, `AGNTI_MODEL_KEY_PATH` and `AGNTI_MODEL_HEADERS` stay in the service's environment file and changing them needs a restart; all other settings do too.
 
 ## Server
 
-| Setting | Type | Default | Required | What it does |
-|---|---|---|---|---|
-| `AGNTI_DATA_DIR` | folder path | none | Yes | Where the record and the sign-in code live. Created when it does not exist. The server refuses to start without it, when the path is a file, when the folder cannot be written, or when the folder is inside a repository. |
-| `AGNTI_HOST` | address | `127.0.0.1` | No | The address the server listens on. The default serves this machine only. |
-| `AGNTI_PORT` | number | `4317` | No | The port the server listens on: a whole number from 1 to 65535, or 0 to pick a free port. A missing or empty value uses 4317. A wrong value, or a port already in use, stops the server with a plain message saying what to do. |
-| `AGNTI_SECURE` | `1` or unset | unset (off) | No | Set to `1` when the server is reached over HTTPS: the session cookie gets the Secure flag. Any other value leaves it off. |
-| `AGNTI_ORIGINS` | comma-separated list of origins | empty | No | Extra origins allowed to make changes, used when a proxy rewrites the Host header. Each entry is trimmed, empty entries are dropped, and each remaining entry must be exactly `https://host[:port]` with no path, query or fragment. |
-| `AGNTI_RP_ID` | host name | first allowed origin's host name, else `localhost` | No | Relying party id for Face ID approvals. When empty it is treated as unset, so the default applies. See [Approvals](/use/approvals/). |
-| `AGNTI_RELEASE` | text: up to 40 letters, digits, `.`, `-` or `_` | empty (not set) | No | The release name shown in the account sheet. Unset or not of that form means no release is known; a wrong form is not an error at start. `GET /api/about`, behind sign-in, answers `release` and the record's `schema` number. |
+| Setting | Label | Type | Default | Required | What it does |
+|---|---|---|---|---|---|
+| `AGNTI_DATA_DIR` | Record folder | folder path | none | Yes | Where the record and the sign-in code live. Created when it does not exist. The server refuses to start without it, when the path is a file, when the folder cannot be written, or when the folder is inside a repository. |
+| `AGNTI_HOST` | Listening address | address | `127.0.0.1` | No | The address the server listens on. The default serves this machine only. |
+| `AGNTI_PORT` | Port | number | `4317` | No | The port the server listens on: a whole number from 1 to 65535, or 0 to pick a free port. A missing or empty value uses 4317. A wrong value, or a port already in use, stops the server with a plain message saying what to do. |
+| `AGNTI_SECURE` | Secure connection only | `1` or unset | unset (off) | No | Set to `1` when the server is reached over HTTPS: the session cookie gets the Secure flag. Any other value leaves it off. |
+| `AGNTI_ORIGINS` | Extra allowed addresses | comma-separated list of origins | empty | No | Extra origins allowed to make changes, used when a proxy rewrites the Host header. Each entry is trimmed, empty entries are dropped, and each remaining entry must be exactly `https://host[:port]` with no path, query or fragment. |
+| `AGNTI_RP_ID` | Site name for Face ID | host name | first allowed origin's host name, else `localhost` | No | Relying party id for Face ID approvals. When empty it is treated as unset, so the default applies. See [Approvals](/use/approvals/). |
+| `AGNTI_RELEASE` | Release name | text: up to 40 letters, digits, `.`, `-` or `_` | empty (not set) | No | The release name shown in the account sheet. Unset or not of that form means no release is known; a wrong form is not an error at start. `GET /api/about`, behind sign-in, answers `release` and the record's `schema` number. |
 
 When the built web app's folder (`apps/web/dist`) is missing, the server still starts and prints one line saying the pages are not there. Requests for pages answer `The app is not built. Run: npm run build:web`.
 
@@ -41,15 +41,15 @@ When the built web app's folder (`apps/web/dist`) is missing, the server still s
 
 Chat is built and on when `AGNTI_MODEL` names a model and the other chat settings are valid. The server reads the chat settings when it starts and again when an editable chat setting is changed in the app. It serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls it and shows the answer. The model address must point at this machine, so `AGNTI_MODEL_URL` must name a local address. When `AGNTI_MODEL` is empty or missing, Chat is off; its other chat settings are not checked at start, though the System screen reads them to list models for the choice.
 
-| Setting | Type | Default | Required | What it does |
-|---|---|---|---|---|
-| `AGNTI_MODEL` | model name (choice) | empty (chat off) | No | Names the chat model. Setting it turns chat on when the other chat settings are valid. Can also be changed in the app to a model the model server lists at the time of asking; the current value stays among the choices, and an empty list refuses the change with `The model server did not answer, so the model cannot be changed now.` |
-| `AGNTI_MODEL_URL` | web address (`http://` only) | `http://127.0.0.1:11434` | No | Address of the model on this machine. It must start with `http://`, name one of the hosts `127.0.0.1`, `localhost` or `[::1]`, and include a port from 1 to 65535. It must carry no user, password, path (a single trailing slash is allowed), query or fragment. The server stores the origin without a trailing slash. |
-| `AGNTI_MODEL_KEY_PATH` | file path, secret | none (no key) | No | Absolute path of a plain file owned by the service user that holds the model key. Read at each server start, when an editable chat setting changes in the app and when the model list is asked for, with surrounding white space removed; the key is sent as `Authorization: Bearer <key>`. The file must be readable only by its owner (mode 600 or stricter), not a symbolic link, not missing, empty, over 16 KB or more than one line; otherwise Chat stays off with a plain message that does not print the key or its path. |
-| `AGNTI_MODEL_HEADERS` | list of `Name: value` pairs | empty | No | Extra headers sent to the model, separated by `;`, up to 20. `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused when the settings are read, and names or values with line breaks are refused. |
-| `AGNTI_MODEL_TIMEOUT_MS` | whole number (milliseconds) | `60000` | No | How long a request to the model may take, from 1000 to 300000. |
-| `AGNTI_MODEL_MAX_TOKENS` | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
-| `AGNTI_CONTEXT_WORDS` | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
+| Setting | Label | Type | Default | Required | What it does |
+|---|---|---|---|---|---|
+| `AGNTI_MODEL` | Chat model | model name (choice) | empty (chat off) | No | Names the chat model. Setting it turns chat on when the other chat settings are valid. Can also be changed in the app to a model the model server lists at the time of asking; the current value stays among the choices, and an empty list refuses the change with `The model server did not answer, so the model cannot be changed now.` |
+| `AGNTI_MODEL_URL` | Chat model address | web address (`http://` only) | `http://127.0.0.1:11434` | No | Address of the model on this machine. It must start with `http://`, name one of the hosts `127.0.0.1`, `localhost` or `[::1]`, and include a port from 1 to 65535. It must carry no user, password, path (a single trailing slash is allowed), query or fragment. The server stores the origin without a trailing slash. |
+| `AGNTI_MODEL_KEY_PATH` | Chat model key file | file path, secret | none (no key) | No | Absolute path of a plain file owned by the service user that holds the model key. Read at each server start, when an editable chat setting changes in the app and when the model list is asked for, with surrounding white space removed; the key is sent as `Authorization: Bearer <key>`. The file must be readable only by its owner (mode 600 or stricter), not a symbolic link, not missing, empty, over 16 KB or more than one line; otherwise Chat stays off with a plain message that does not print the key or its path. |
+| `AGNTI_MODEL_HEADERS` | Extra chat model headers | list of `Name: value` pairs | empty | No | Extra headers sent to the model, separated by `;`, up to 20. `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused when the settings are read, and names or values with line breaks are refused. |
+| `AGNTI_MODEL_TIMEOUT_MS` | Answer time limit | whole number (milliseconds) | `60000` | No | How long a request to the model may take, from 1000 to 300000. |
+| `AGNTI_MODEL_MAX_TOKENS` | Answer length limit | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
+| `AGNTI_CONTEXT_WORDS` | Record words sent with a question | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
 
 For the chat number settings, a missing or empty value falls back to the default. At start, a wrong chat setting does not stop the server when `AGNTI_MODEL` names a model: the server prints one line `chat off: <reason>`, keeps running with Chat off, and the Chat screen shows the plain reason it was refused. The key never appears in an error, a log line, `GET /api/about` or `GET /api/system`. The model, timeout, reply size and context words can also be changed in the app while it runs and take effect on the next chat. The job time limit, `AGNTI_JOB_TIME_LIMIT_S`, is also editable and is read when a job is dispatched.
 
@@ -68,25 +68,25 @@ The key file holds only the key, is owned by the service user and has mode 600. 
 
 `AGNTI_MODEL_RULES` is the path of a model rules file. It is optional. The setting is read at start. At start the server reads the file once and parses its rules for the helper link's job dispatch; it does not check the 16 KB limit there. If the file cannot be read or a line is not a rule, the server prints one line `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reads the file on each call and reports whether a rules file is set, its rules and any errors, including a file over 16 KB. See [Models and providers](/run/models/).
 
-| Setting | Type | Default | Required | What it does |
-|---|---|---|---|---|
-| `AGNTI_MODEL_RULES` | file path | none (rules off) | No | Path of the model rules file, read at start for job dispatch and on each `GET /api/rules`. |
+| Setting | Label | Type | Default | Required | What it does |
+|---|---|---|---|---|---|
+| `AGNTI_MODEL_RULES` | Model rules file | file path | none (rules off) | No | Path of the model rules file, read at start for job dispatch and on each `GET /api/rules`. |
 
 ## Workers
 
 `AGNTI_WORKERS` is the folder that holds worker profiles, one JSON file each. It is optional. Only files ending `.json` directly in the folder are read. When set, `GET /api/workers` reads the folder on each call and reports `set: true`, the profiles and any errors; the response never includes the folder's path. When it is unset, the route reports `set: false`, no profiles and no errors.
 
-| Setting | Type | Default | Required | What it does |
-|---|---|---|---|---|
-| `AGNTI_WORKERS` | folder path | none | No | Folder of worker profiles, one JSON file each. |
+| Setting | Label | Type | Default | Required | What it does |
+|---|---|---|---|---|---|
+| `AGNTI_WORKERS` | Worker profiles folder | folder path | none | No | Folder of worker profiles, one JSON file each. |
 
 ## Factory status
 
 `AGNTI_FACTORY_FILE` is the absolute path of a factory status file on the Record machine. It is optional. When it is set, `GET /api/factory`, behind sign-in, reads the file on each request and reports the status, dropping any other fields. When the file is missing, not absolute, not a regular file, over 256 KB, not valid UTF-8 or JSON, or the wrong shape, the route reports a plain problem message instead of the status. The server never writes the file, and the path never appears in a reply or a log. See [The factory status file](/run/factory-file/).
 
-| Setting | Type | Default | Required | What it does |
-|---|---|---|---|---|
-| `AGNTI_FACTORY_FILE` | absolute file path | empty (off) | No | Absolute path of the JSON file the desk copies onto the Record machine, read on each request. When unset or empty, `GET /api/factory` answers `{ "on": false }`. |
+| Setting | Label | Type | Default | Required | What it does |
+|---|---|---|---|---|---|
+| `AGNTI_FACTORY_FILE` | Factory status file | absolute file path | empty (off) | No | Absolute path of the JSON file the desk copies onto the Record machine, read on each request. When unset or empty, `GET /api/factory` answers `{ "on": false }`. |
 
 ## Factory inbox
 
@@ -94,13 +94,25 @@ The key file holds only the key, is owned by the service user and has mode 600. 
 
 `POST /api/factory/tasks`, behind sign-in, writes one `TA-<yyyymmdd>-<3 digits>-<slug>.md` file exclusively (never over an existing file, mode 644). `GET /api/factory/tasks` lists the `TA-` files with their name, title, when written and whether they are held. Holding renames one to `HOLD-<name>` and releasing renames it back; nothing is ever deleted. See [The factory status file](/run/factory-file/#queuing-a-task-for-the-factory) for the task file shape and what is refused.
 
-| Setting | Type | Default | Required | What it does |
-|---|---|---|---|---|
-| `AGNTI_FACTORY_INBOX` | absolute folder path | empty (queuing off) | No | Folder where tasks queued through `POST /api/factory/tasks` wait for the factory to collect them. |
+| Setting | Label | Type | Default | Required | What it does |
+|---|---|---|---|---|---|
+| `AGNTI_FACTORY_INBOX` | Factory inbox folder | absolute folder path | empty (queuing off) | No | Folder where tasks queued through `POST /api/factory/tasks` wait for the factory to collect them. |
 
 ## Helper link
 
 The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_PATH`, `AGNTI_HELPER_EVERY_MS`, `AGNTI_HELPER_MAX_RUNNING`, `AGNTI_ENGINE_RESEARCH`, `AGNTI_ENGINE_BUILD`, `AGNTI_ENGINE_VERSION`, `AGNTI_JOB_MODELS` and `AGNTI_JOB_TIME_LIMIT_S`. The link is off when `AGNTI_HELPER_URL` is unset or empty. Otherwise all of them and the token file are checked at start; a wrong value keeps the link off and prints one line `helper link off: <message>`, and the server keeps running. See [The helper link](/run/helper-link/) for each setting, its type, default and limits.
+
+| Setting | Label | Type | Default | Required | What it does |
+|---|---|---|---|---|---|
+| `AGNTI_HELPER_URL` | Workshop address | web address | empty (link off) | No | Address of the helper's door; the link is off when this is empty. |
+| `AGNTI_HELPER_TOKEN_PATH` | Workshop key file | absolute file path, secret | none | Yes, when `AGNTI_HELPER_URL` is set | Path of the private token file, read once at start. |
+| `AGNTI_HELPER_EVERY_MS` | How often jobs are checked | whole number (milliseconds) | `5000` | No | How often the runner ticks, from 1000 to 60000. |
+| `AGNTI_HELPER_MAX_RUNNING` | Jobs at once | whole number | `1` | No | The most jobs sent to the helper at once, from 1 to 4. |
+| `AGNTI_ENGINE_RESEARCH` | Research engine | adapter name | none | Yes, when `AGNTI_HELPER_URL` is set | Adapter for research jobs. |
+| `AGNTI_ENGINE_BUILD` | Build engine | adapter name | none | Yes, when `AGNTI_HELPER_URL` is set | Adapter for build jobs. |
+| `AGNTI_ENGINE_VERSION` | Engine version | version | none | Yes, when `AGNTI_HELPER_URL` is set | Adapter version in the form `d.d.d`. |
+| `AGNTI_JOB_MODELS` | Models jobs may use | comma-separated list | none | Yes, when `AGNTI_HELPER_URL` is set | Model names allowed for jobs. |
+| `AGNTI_JOB_TIME_LIMIT_S` | Job time limit | whole number (seconds) | `1800` | No | How many seconds a job may take, from 60 to 7200. Editable in the app. |
 
 ## Push
 
@@ -121,13 +133,13 @@ Each notice is then checked against four editable notice settings kept in the ap
 
 A notice switched off or inside quiet hours is not sent, and the server writes one log line `notice not sent: <kind> (<reason>)` with the notice's kind and never its words. An approval asked during quiet hours is still shown in the app; its notice is held until quiet hours end and sent then only if that approval is still waiting.
 
-| Setting | Type | Default | Required | What it does |
-|---|---|---|---|---|
-| `AGNTI_PUSH_URL` | web address (`https://` only) | empty (push off) | No | Address of the push service: one `https://` address with a single topic path of 8 to 64 letters, digits, `_` or `-`. No user or password, no other path, no query or fragment, and no spaces or other whitespace. |
-| `AGNTI_NOTICE_JOB_FINISHED` | `true` or `false` | `true` | No | Sends a phone notice when a job finishes or fails. Editable in the app. |
-| `AGNTI_NOTICE_APPROVAL` | `true` or `false` | `true` | No | Sends a phone notice when a job needs your yes. Editable in the app. |
-| `AGNTI_NOTICE_BRIEF` | `true` or `false` | `true` | No | Sends a phone notice when the morning brief is ready. Editable in the app. |
-| `AGNTI_NOTICE_QUIET_HOURS` | choice: `none`, `22:00-07:00` or `20:00-08:00` | `none` | No | Holds phone notices during these hours in the record's own time. Editable in the app. |
+| Setting | Label | Type | Default | Required | What it does |
+|---|---|---|---|---|---|
+| `AGNTI_PUSH_URL` | Notice address | web address (`https://` only) | empty (push off) | No | Address of the push service: one `https://` address with a single topic path of 8 to 64 letters, digits, `_` or `-`. No user or password, no other path, no query or fragment, and no spaces or other whitespace. |
+| `AGNTI_NOTICE_JOB_FINISHED` | When a job finishes | `true` or `false` | `true` | No | Sends a phone notice when a job finishes or fails. Editable in the app. |
+| `AGNTI_NOTICE_APPROVAL` | When a job needs your yes | `true` or `false` | `true` | No | Sends a phone notice when a job needs your yes. Editable in the app. |
+| `AGNTI_NOTICE_BRIEF` | When the morning brief is ready | `true` or `false` | `true` | No | Sends a phone notice when the morning brief is ready. Editable in the app. |
+| `AGNTI_NOTICE_QUIET_HOURS` | Quiet hours | choice: `none`, `22:00-07:00` or `20:00-08:00` | `none` | No | Holds phone notices during these hours in the record's own time. Editable in the app. |
 
 ## When a setting is wrong
 
@@ -156,7 +168,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 ## Where this is in the code
 
 - `apps/server/src/main.ts` reads the server settings from the environment, checks the data folder and port, and starts the server with plain messages on failure.
-- `apps/server/src/settings/registry.ts` is the one list of every setting, with its group, type, plain description, limits and default.
+- `apps/server/src/settings/registry.ts` is the one list of every setting, with its plain label, group, type, plain description, limits and default.
 - `apps/server/src/settings/store.ts` keeps changed editable settings in the record's `settings` table and reads them as app value, then environment value, then default.
 - `apps/server/src/settings/status.ts` builds the status report and the short reachability checks for the System route.
 - `apps/server/src/chat/settings.ts` reads and checks the chat settings; an empty `AGNTI_MODEL` returns no settings and chat stays off.
