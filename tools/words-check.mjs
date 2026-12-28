@@ -166,7 +166,7 @@ function readQuoted(text, i) {
 
 function precedingKey(text, at) {
   const prefix = text.slice(Math.max(0, at - 160), at);
-  const prop = /([A-Za-z_$][\w$-]*)\s*:\s*$/.exec(prefix);
+  const prop = /["']?([A-Za-z_$][\w$-]*)["']?\s*:\s*$/.exec(prefix);
   if (prop) return { type: "key", name: prop[1] };
   const decl = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*$/.exec(prefix);
   if (decl) return { type: "const", name: decl[1] };
@@ -210,6 +210,7 @@ class Collector {
   }
 
   addMaybe(value, index, context) {
+    if (context && (/^(?:data-)?test-?id$/i.test(context.name) || /(?:^|_)test_?id$/i.test(context.name))) return;
     let role = "text";
     let visible = false;
     if (context) {
@@ -227,86 +228,86 @@ class Collector {
     this.add(value, index, role);
   }
 
-  scanTs() {
+  scanCodeRange(start, end, emit, jsxRole, inheritedContextAt = null) {
     const text = this.text;
-    const n = text.length;
-    const scan = (start, end) => {
-      let j = start;
-      while (j < end) {
-        const c = text[j];
-        if (c === "/" && text[j + 1] === "/") {
-          const nl = text.indexOf("\n", j + 2);
-          j = nl === -1 ? end : nl + 1;
-          continue;
-        }
-        if (c === "/" && text[j + 1] === "*") {
-          const close = text.indexOf("*/", j + 2);
-          j = close === -1 ? end : close + 2;
-          continue;
-        }
-        if (c === "'" || c === '"') {
-          const q = readQuoted(text, j);
-          const context = precedingKey(text, j);
-          this.addMaybe(q.value, q.contentAt, context);
-          j = q.end;
-          continue;
-        }
-        if (c === "`") {
-          let k = j + 1;
-          let chunkStart = k;
-          let chunk = "";
-          while (k < end) {
-            if (text[k] === "\\" && k + 1 < end) {
-              const next = text[k + 1];
-              chunk += next === "n" ? "\n" : next === "t" ? "\t" : next;
-              k += 2;
-              continue;
-            }
-            if (text[k] === "`") {
-              if (chunk !== "") this.addMaybe(chunk, chunkStart, precedingKey(text, j));
-              k++;
-              break;
-            }
-            if (text[k] === "$" && text[k + 1] === "{") {
-              if (chunk !== "") this.addMaybe(chunk, chunkStart, precedingKey(text, j));
-              chunk = "";
-              let depth = 1;
-              k += 2;
-              while (k < end && depth > 0) {
-                if (text[k] === "'" || text[k] === '"') {
-                  k = readQuoted(text, k).end;
-                  continue;
-                }
-                if (text[k] === "`") {
-                  let m = k + 1;
-                  while (m < end && text[m] !== "`") {
-                    if (text[m] === "\\") m += 2;
-                    else m++;
-                  }
-                  k = m < end ? m + 1 : m;
-                  continue;
-                }
-                if (text[k] === "{") depth++;
-                else if (text[k] === "}") depth--;
-                k++;
-              }
-              chunkStart = k;
-              continue;
-            }
-            chunk += text[k];
-            k++;
-          }
-          j = k;
-          continue;
-        }
-        if (c === "/" && isRegexStart(text, j)) {
-          j = skipRegex(text, j);
-          continue;
-        }
-        j++;
+    let i = start;
+    while (i < end) {
+      const c = text[i];
+      if (c === "/" && text[i + 1] === "/") {
+        const nl = text.indexOf("\n", i + 2);
+        i = nl === -1 ? end : nl + 1;
+        continue;
       }
+      if (c === "/" && text[i + 1] === "*") {
+        const close = text.indexOf("*/", i + 2);
+        i = close === -1 ? end : close + 2;
+        continue;
+      }
+      if (c === "'" || c === '"') {
+        const q = readQuoted(text, i);
+        emit(q.value, q.contentAt, inheritedContextAt ?? i);
+        i = q.end;
+        continue;
+      }
+      if (c === "`") {
+        i = this.scanTemplate(i, end, emit, jsxRole, inheritedContextAt ?? i);
+        continue;
+      }
+      if (c === "/" && isRegexStart(text, i)) {
+        i = skipRegex(text, i);
+        continue;
+      }
+      if (c === "<" && this.isJSXStart(i)) {
+        const after = this.parseJsx(i, jsxRole);
+        i = after > i ? after : i + 1;
+        continue;
+      }
+      i++;
+    }
+  }
+
+  scanTemplate(start, end, emit, jsxRole, contextAt) {
+    const text = this.text;
+    let i = start + 1;
+    let chunkStart = i;
+    let chunk = "";
+    const flush = () => {
+      if (chunk !== "") emit(chunk, chunkStart, contextAt);
+      chunk = "";
     };
-    scan(0, n);
+    while (i < end) {
+      if (text[i] === "\\" && i + 1 < end) {
+        const next = text[i + 1];
+        chunk += next === "n" ? "\n" : next === "t" ? "\t" : next;
+        i += 2;
+        continue;
+      }
+      if (text[i] === "`") {
+        flush();
+        return i + 1;
+      }
+      if (text[i] === "$" && text[i + 1] === "{") {
+        flush();
+        const innerStart = i + 2;
+        const after = this.findBraceEnd(innerStart);
+        const innerEnd = Math.max(innerStart, after - 1);
+        this.scanCodeRange(innerStart, innerEnd, emit, jsxRole, contextAt);
+        i = after > i ? after : i + 2;
+        chunkStart = i;
+        continue;
+      }
+      chunk += text[i];
+      i++;
+    }
+    flush();
+    return i;
+  }
+
+  scanTs() {
+    const emit = (value, at, contextAt) => {
+      this.addMaybe(value, at, precedingKey(this.text, contextAt));
+    };
+    this.scanCodeRange(0, this.text.length, emit, "text");
   }
 
   isJSXStart(i) {
@@ -348,77 +349,8 @@ class Collector {
   }
 
   scanJsxExpression(raw, base, role) {
-    const text = raw;
-    const n = text.length;
-    let i = 0;
-    while (i < n) {
-      const c = text[i];
-      if (c === "/" && text[i + 1] === "/") {
-        const nl = text.indexOf("\n", i + 2);
-        i = nl === -1 ? n : nl + 1;
-        continue;
-      }
-      if (c === "/" && text[i + 1] === "*") {
-        const close = text.indexOf("*/", i + 2);
-        i = close === -1 ? n : close + 2;
-        continue;
-      }
-      if (c === "'" || c === '"') {
-        const q = readQuoted(text, i);
-        this.add(q.value, base + q.contentAt, role);
-        i = q.end;
-        continue;
-      }
-      if (c === "`") {
-        let j = i + 1;
-        let chunkStart = j;
-        let chunk = "";
-        while (j < n) {
-          if (text[j] === "\\" && j + 1 < n) {
-            const next = text[j + 1];
-            chunk += next === "n" ? "\n" : next === "t" ? "\t" : next;
-            j += 2;
-            continue;
-          }
-          if (text[j] === "`") {
-            if (chunk !== "") this.add(chunk, base + chunkStart, role);
-            j++;
-            break;
-          }
-          if (text[j] === "$" && text[j + 1] === "{") {
-            if (chunk !== "") this.add(chunk, base + chunkStart, role);
-            chunk = "";
-            let depth = 1;
-            j += 2;
-            while (j < n && depth > 0) {
-              if (text[j] === "'" || text[j] === '"') {
-                j = readQuoted(text, j).end;
-                continue;
-              }
-              if (text[j] === "`") {
-                let k = j + 1;
-                while (k < n && text[k] !== "`") {
-                  if (text[k] === "\\") k += 2;
-                  else k++;
-                }
-                j = k < n ? k + 1 : k;
-                continue;
-              }
-              if (text[j] === "{") depth++;
-              else if (text[j] === "}") depth--;
-              j++;
-            }
-            chunkStart = j;
-            continue;
-          }
-          chunk += text[j];
-          j++;
-        }
-        i = j;
-        continue;
-      }
-      i++;
-    }
+    const emit = (value, at) => this.add(value, at, role);
+    this.scanCodeRange(base, base + raw.length, emit, role);
   }
 
   parseJsx(i, parentRole) {
@@ -587,83 +519,18 @@ class Collector {
   }
 
   scanTsx() {
-    const text = this.text;
-    const n = text.length;
-    let i = 0;
-    while (i < n) {
-      const c = text[i];
-      if (c === "/" && text[i + 1] === "/") {
-        const nl = text.indexOf("\n", i + 2);
-        i = nl === -1 ? n : nl + 1;
-        continue;
-      }
-      if (c === "/" && text[i + 1] === "*") {
-        const close = text.indexOf("*/", i + 2);
-        i = close === -1 ? n : close + 2;
-        continue;
-      }
-      if (c === "'" || c === '"') {
-        const q = readQuoted(text, i);
-        const ctx = precedingKey(text, i);
-        this.addMaybe(q.value, q.contentAt, ctx);
-        i = q.end;
-        continue;
-      }
-      if (c === "`") {
-        let j = i + 1;
-        let chunkStart = j;
-        let chunk = "";
-        while (j < n) {
-          if (text[j] === "\\" && j + 1 < n) {
-            const next = text[j + 1];
-            chunk += next === "n" ? "\n" : next === "t" ? "\t" : next;
-            j += 2;
-            continue;
-          }
-          if (text[j] === "`") {
-            if (chunk !== "") this.addMaybe(chunk, chunkStart, precedingKey(text, i));
-            j++;
-            i = j;
-            break;
-          }
-          if (text[j] === "$" && text[j + 1] === "{") {
-            if (chunk !== "") this.addMaybe(chunk, chunkStart, precedingKey(text, i));
-            chunk = "";
-            let depth = 1;
-            j += 2;
-            while (j < n && depth > 0) {
-              if (text[j] === "'" || text[j] === '"') {
-                j = readQuoted(text, j).end;
-                continue;
-              }
-              if (text[j] === "{") depth++;
-              else if (text[j] === "}") depth--;
-              j++;
-            }
-            chunkStart = j;
-            continue;
-          }
-          chunk += text[j];
-          j++;
-        }
-        if (j >= n) break;
-        continue;
-      }
-      if (c === "/" && isRegexStart(text, i)) {
-        i = skipRegex(text, i);
-        continue;
-      }
-      if (c === "<" && this.isJSXStart(i)) {
-        i = this.parseJsx(i, "text");
-        continue;
-      }
-      i++;
-    }
+    const emit = (value, at, contextAt) => {
+      this.addMaybe(value, at, precedingKey(this.text, contextAt));
+    };
+    this.scanCodeRange(0, this.text.length, emit, "text");
   }
 }
 
 function hasReasonAfter(text, end) {
-  const rest = text.slice(end).trim();
+  let rest = text.slice(end).trim();
+  if (rest === "") return false;
+  const sentenceEnd = rest.search(/[.!?](?:\s|$)/);
+  if (sentenceEnd !== -1) rest = rest.slice(0, sentenceEnd).trimEnd();
   if (rest === "") return false;
   const clean = rest.replace(/^[,.;:!?—\-–)\s]+/, "");
   if (clean === "") return false;
@@ -677,10 +544,10 @@ function hasReasonAfter(text, end) {
 }
 
 function titleCaseWords(text) {
-  let cleaned = text.replace(/\b(?:AGNTI|Face ID|Touch ID)\b/g, " ");
-  for (const name of NAMES) {
-    if (name.includes(" ")) continue;
-    cleaned = cleaned.replace(new RegExp(`\\b${name}\\b`, "gi"), " ");
+  let cleaned = text;
+  for (const name of ["AGNTI", ...NAMES]) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    cleaned = cleaned.replace(new RegExp(`\\b${escaped}\\b`, "gi"), " ");
   }
   const words = cleaned.match(/[A-Za-z]+(?:['’][a-z]+)?/g) ?? [];
   return words.filter((w) => /^[A-Z][a-z]+(?:['’][a-z]+)?$/.test(w));
@@ -763,7 +630,7 @@ function checkFolder(src) {
   if (triple !== single) {
     const wrong = triple > single ? "…" : "...";
     const right = triple > single ? "..." : "…";
-    const re = triple > single ? /…/g : /\.{3}/g;
+    const re = triple > single ? /…/ : /\.{3}/;
     for (const seg of segments) {
       if (!re.test(seg.text)) continue;
       report(seg, "ellipsis", `use "${right}" not "${wrong}" in "${snippet(seg.text)}"`);

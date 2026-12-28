@@ -217,6 +217,18 @@ function stringSegments(text, base) {
   return out;
 }
 
+function lastVariant(token) {
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < token.length; i++) {
+    const c = token[i];
+    if (c === "[") depth++;
+    else if (c === "]") depth = Math.max(0, depth - 1);
+    else if (c === ":" && depth === 0) start = i + 1;
+  }
+  return token.slice(start);
+}
+
 function checkClassSegment(text, base, report) {
   for (const match of text.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) {
     report(base + match.index, "colour", `raw colour ${match[0]} in a class`);
@@ -227,15 +239,16 @@ function checkClassSegment(text, base, report) {
       report(base + match.index, "arbitrary", `arbitrary value ${match[0]} with px, rem, em or %`);
     }
     const innerName = inner.trim().toLowerCase().replace(/^#.*$/, "");
-    if (innerName && NAMED_COLOURS.has(innerName)) {
-      report(base + match.index, "colour", `named colour ${inner.trim()} in a class`);
+    const namedPart = innerName.includes(":") ? innerName.slice(innerName.lastIndexOf(":") + 1) : innerName;
+    if (namedPart && NAMED_COLOURS.has(namedPart)) {
+      report(base + match.index, "colour", `named colour ${namedPart} in a class`);
     }
   }
   const tokenPattern = /\S+/g;
   for (const match of text.matchAll(tokenPattern)) {
     const token = match[0];
     const at = base + match.index;
-    const baseToken = token.replace(/^!/, "").replace(/!$/, "").split(":").pop().replace(/^\*:/, "");
+    const baseToken = lastVariant(token).replace(/^\*:/, "").replace(/^!/, "").replace(/!$/, "");
     if (!baseToken) continue;
     const withoutOpacity = baseToken.split("/")[0];
     const utility = COLOUR_UTILITIES.exec(withoutOpacity);
@@ -614,6 +627,8 @@ class DesignParser {
         }
       }
       if (attr.name === "style") {
+        const emptyStyle = attr.kind === "expr" && /^\s*(?:undefined|null|false)\s*$/.test(attr.exprRaw);
+        if (emptyStyle) continue;
         const doubleBrace = attr.kind === "expr" && /^\s*\{/.test(attr.exprRaw);
         if (doubleBrace) {
           this.report(attr.nameAt, "inline-style", "inline style={{ on an element");
