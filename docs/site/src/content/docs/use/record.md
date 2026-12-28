@@ -317,26 +317,41 @@ Choosing a project opens its own page at `/projects/<id>`. The page shows its
 name, **Work** or **Personal**, when it last changed, its counts by kind, and
 up to three groups, each showing five rows at first:
 
-- **Due**: promises with a due day, earliest first, marked **Overdue** when
-  past.
+- **Due**: promises with a due day, earliest first. Each row shows the
+  promise's words and `Due today` or `Due <day>`, such as `Due the 17th`; a late
+  promise also carries an **Overdue** tag.
 - **Recent**: current items, newest first, with their kind, `Added <day>` and
   source title.
-- **Jobs**: running and waiting jobs, with status and lane.
+- **Jobs**: running and waiting jobs, with the job's title, its status as a tag
+  and its kind, **Build** or **Research**.
 
 A group with more than five rows offers **Show all**, which loads up to 200
-current items for Recent, and **Show fewer** once opened. The page has **Ask
-about this project** (opens Chat with `About <project name>: ` in the composer,
-not sent), **New job for this project** (opens the New job sheet on the
-**Summarise a project** starter filled with the project's name) and **Projects**
-(whose accessible name is **Back to Projects**). The rows on the page are not controls; items open from Search, Chat
-answers and item references, and jobs open from Work. See [Using
-Projects](/use/projects/).
+current items for Recent, and **Show fewer** once opened. Each row opens what
+it shows: a **Due** or **Recent** row opens that item in the item reader, and a
+**Jobs** row opens that job's detail. Closing the reader or the job's detail
+returns to the project's page.
+
+Under the title is one wrapping row of actions. Their visible words are
+**Ask**, **New job**, **Add a note**, **Find** and **Rename**; the first four
+keep their fuller words as accessible names: **Ask about this project**, **New
+job for this project**, **Add a note to this project** and **Find in this
+project**. **Ask** opens Chat inside that project, and the answer and its
+sources come from that project alone; the line above the composer says `Asking
+in <project name>`, and **Ask the whole record** clears the project. **New job**
+opens the New job sheet on the **Summarise a project** starter filled with the
+project's name. **Add a note** opens that sheet with this project chosen.
+**Find** opens Search narrowed to this project. **Rename** opens the **Rename
+project** sheet to change the name, from 1 to 80 characters. **Projects**
+(whose accessible name is **Back to Projects**) returns to the Projects list.
+See [Using Projects](/use/projects/).
 
 Items in the record store can belong to a project, and the store can limit a
 search to one project. The **Add a note** sheet and the share screen remember
 the last project chosen on this device and send the chosen project when
-saving; Chat has no project picker. **New job for this project** opens the New
-job sheet for that project, but the job is saved with no project. **Planned.**
+saving. Chat asks inside a project when **Ask** opens it from that project's
+page, what you keep there is saved in that project, and **Ask the whole
+record** returns to the whole record. **New job** opens the New job sheet for
+that project, but the job is saved with no project. **Planned.**
 
 ## Where this is in the code
 

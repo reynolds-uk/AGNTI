@@ -17,8 +17,9 @@ it was created.
 The record stores the name, the part of life and the creation time. A record can
 point at a project: **Add a note** offers a **Project** choice and saves the
 note to the chosen project, with **No project** keeping it on its own. An item
-is moved to another project from the item reader's **Correct** sheet. A job has
-a project field in the record, but no screen or command sets it yet.
+is moved to another project from the item reader's **Correct** sheet; a promise
+is not moved. A job has a project field in the record, but no screen or command
+sets it yet.
 
 On the Projects screen, projects are grouped under **Work** and **Personal**
 headings, each with its count of projects. Each row shows the project's name and
@@ -47,28 +48,35 @@ under the title, a small **Projects** control with a left chevron returns to the
 Projects list; its accessible name is **Back to Projects**. The control stays
 there while the page loads, when it cannot load and when you are offline. The
 page has the project's name as its title, then its part of life and when it
-last changed, such as `Work · Last changed today`. Beside the title is a quiet
-**Rename** icon button whose accessible name is **Rename**. It has four
-actions:
+last changed, such as `Work · Last changed today`. Under the title, one wrapping
+row holds five actions. Their visible words are **Ask**, **New job**, **Add a
+note**, **Find** and **Rename**. **Ask** is the primary action; the other four
+are quiet. The first four keep their fuller words as their accessible names:
 
-- **Ask about this project** opens Chat with `About <project name>: ` in the
-  composer, not yet sent.
-- **New job for this project** opens the **New job** sheet on the **Summarise a
-  project** starter, filled with the project's name.
-- **Add a note to this project** opens the **Add a note** sheet with this
-  project already chosen. If a draft is already being written for another
-  project, the sheet keeps that draft and says which project it is for, so you
-  can choose. When the note is saved, the page reads again and its list and
-  counts show it without leaving the page.
-- **Find in this project** opens Search with this project's chip already
-  chosen and the search box focused. The first search is narrowed to the
-  project; clearing the chip widens it to every project. Closing Search returns
-  to the project's page.
+- **Ask** (accessible name **Ask about this project**) opens Chat inside this
+  project. The line above the composer says `Asking in <project name>`, and the
+  answer and its sources come from this project alone. The clear control beside
+  that line, **Ask the whole record**, returns to the whole record.
+- **New job** (accessible name **New job for this project**) opens the **New
+  job** sheet on the **Summarise a project** starter, filled with the project's
+  name.
+- **Add a note** (accessible name **Add a note to this project**) opens the
+  **Add a note** sheet with this project already chosen. If a draft is already
+  being written for another project, the sheet keeps that draft and says which
+  project it is for, so you can choose. When the note is saved, the page reads
+  again and its list and counts show it without leaving the page.
+- **Find** (accessible name **Find in this project**) opens Search with this
+  project's chip already chosen and the search box focused. The first search is
+  narrowed to the project; clearing the chip widens it to every project.
+  Closing Search returns to the project's page.
+- **Rename** opens the **Rename project** sheet; its visible word and accessible
+  name are both **Rename**.
 
-**Find in this project**, **New job for this project** and **Add a note to this
-project** are quiet actions; on a phone they sit on one row when they fit, each
-at least 44 px high. When offline all four actions are disabled with **You're
-offline** as the reason.
+The actions share one wrapping row, each at least 44 px high. When offline
+**Ask**, **New job**, **Add a note** and **Find** are
+disabled with **You're offline** as the reason. **Rename** stays available, and
+its sheet says **A project can't be renamed until you're back online.** with
+**Save** disabled.
 
 The page shows the counts line, such as `4 items: 1 fact, 1 decision, 1 promise,
 1 note`, listing only kinds that have items in the order fact, decision, promise,
@@ -80,13 +88,13 @@ Otherwise the page has up to three groups, each with its true count and at most
 five rows at first:
 
 - **Due**: the project's promises with a due day, earliest first. A row shows
-  the promise's words and `Due today`, `Due ...` or `Overdue · due ...`; an
-  overdue row also carries an **Overdue** tag.
+  the promise's words and `Due today` or `Due <day>`, such as `Due the 17th`; a
+  late promise also carries an **Overdue** tag.
 - **Recent**: the project's current items, newest first. A row shows the item's
   words and its kind, date as `Added <day>` and source title. **Show all** loads
   up to 200 current items and **Show fewer** folds them back.
-- **Jobs**: the project's running and waiting jobs, with the job's title, status
-  and lane.
+- **Jobs**: the project's running and waiting jobs, with the job's title, its
+  status as a tag and its kind, **Build** or **Research**.
 
 When a group has more than five rows it has **Show all**, and **Show fewer**
 once opened. Each row opens what it shows: a **Due** or **Recent** row opens
@@ -98,7 +106,7 @@ job's detail returns to the project's page at the scroll position you left.
 ## Rename a project
 
 1. Open the project's own page.
-2. Choose the **Rename** icon beside its title. The sheet is titled **Rename
+2. In the row under the title, choose **Rename**. The sheet is titled **Rename
    project** and has a **Name** field filled with the current name, plus
    **Save** and **Cancel**.
 3. Type a new name and choose **Save**.
