@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-The ten-question test is a way to check that Chat answers from your own record. You write a small set of questions about your own projects, run them against a copy of your record, and read the answers together with the record sources that Chat used.
+The ten-question test is a way to check that Chat answers from your own record. You write a small set of questions about your own projects, run them against a copy of your record, and read the answers together with the record sources used for them.
 
 The questions file and the answers stay **outside the repository**: the command refuses a questions file, data folder or out file folder inside a repository, so your record and your questions are never added to the project files.
 
@@ -21,7 +21,7 @@ node apps/server/src/chat/question-set.ts <questions file> <data folder> <out fi
 - `<data folder>` is a folder holding `record.sqlite`, the record to ask about.
 - `<out file>` is the file where the answers are written.
 
-The three paths must be outside the repository. The out file must not exist yet: the command refuses to overwrite it. Chat must be on, which means the setting `AGNTI_MODEL` must name a local model; see [Models and providers](/run/models/).
+The three paths must be outside the repository. The out file must not exist yet: the command refuses to overwrite it. Chat must be on: the setting `AGNTI_MODEL` must name a local model and the other chat settings must be valid; see [Models and providers](/run/models/).
 
 The command prints counts only:
 
@@ -29,7 +29,7 @@ The command prints counts only:
 asked 10, answered 10, failed 0, report in <out file>
 ```
 
-`asked` is the number of questions, `answered` is the number the model replied to and `failed` is the number the model did not answer. The answers themselves are not printed: the command writes them to the out file for you to read. The out file is a Markdown report with one section for each question, holding the question, the answer, the record sources that were sent with it, and the time taken in milliseconds.
+`asked` is the number of questions, `answered` is the number the model replied to and `failed` is the number the model did not answer. The answers themselves are not printed: the command writes them to the out file for you to read. The out file is a Markdown report with one section for each question, holding the question, the answer, the record sources for the notes sent with it, and the time taken in milliseconds.
 
 ## The questions file
 
@@ -58,4 +58,4 @@ What did we decide to do about the broken fence?
 
 Use your own questions and your own record. Keep the questions file, the data folder and the answers outside the repository, and delete them when you are done if they contain anything private.
 
-<!-- checked against the code: 17th December -->
+*Checked against the code on the 19th of December 2026.*
