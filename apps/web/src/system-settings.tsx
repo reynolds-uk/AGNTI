@@ -1,7 +1,9 @@
 // The System screen's settings list: every setting, grouped, searchable and editable where it lives.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { ChevronDown, CircleAlert } from "lucide-react";
+import { COPY_WORDS_MS, copyAnnouncement, copyLabel, copyStateAfter } from "./copy-model.ts";
+import type { CopyState } from "./copy-model.ts";
 import { deleteSetting, putSetting } from "./system-api.ts";
 import {
   SETTING_BUSY_WHY,
@@ -35,9 +37,11 @@ import type {
 } from "./system-model.ts";
 import {
   SETTING_CHOICE_LABEL,
+  SETTING_HOW_LABEL,
   initialSettingChoice,
   settingCanChangeHere,
   settingChoiceOptions,
+  settingFileHelp,
   settingGroupsToShow,
   settingRowHeading,
   settingRowLines,
@@ -48,6 +52,7 @@ import {
   Field,
   SectionHeader,
   Segmented,
+  cx,
 } from "./ui.tsx";
 
 function reasonWords(cause: unknown): string {
@@ -59,12 +64,48 @@ function isOn(value: string): boolean {
   return text === "true" || text === "1" || text === "on";
 }
 
-function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEditState }) {
+function SettingFileCopy({ text }: { text: string }) {
+  const [state, setState] = useState<CopyState>("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const copy = async () => {
+    if (timer.current) clearTimeout(timer.current);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    setState(copyStateAfter(ok));
+    timer.current = setTimeout(() => setState("idle"), COPY_WORDS_MS);
+  };
+
+  return (
+    <>
+      <Button look="quiet" onClick={() => void copy()}>{copyLabel(state)}</Button>
+      <span role="status" className="sr-only">{copyAnnouncement(state)}</span>
+    </>
+  );
+}
+
+function SettingItem({ view, preview, previewHow }: {
+  view: SettingView;
+  preview?: SettingEditState;
+  previewHow?: boolean;
+}) {
   const source = view.setting;
   const [edit, setEdit] = useState<SettingEditState>(() => preview ?? restingSettingEdit(source));
+  const [howOpen, setHowOpen] = useState(previewHow === true);
+  const howId = useId();
   const sourceKey = `${source.name}|${source.label ?? ""}|${source.value ?? ""}|${source.isSet}|${source.default ?? ""}|${source.editable}|${source.needsRestart}`;
   const lastSourceKey = useRef(sourceKey);
   const lastPreview = useRef(preview);
+  const lastPreviewHow = useRef(previewHow);
   const editorRef = useRef<HTMLDivElement>(null);
   const editRef = useRef<HTMLSpanElement>(null);
   const wasEditing = useRef(edit.kind === "editing" || edit.kind === "checking" || edit.kind === "refused");
@@ -80,6 +121,13 @@ function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEd
       setEdit(restingSettingEdit(source));
     }
   }, [preview, source, sourceKey]);
+
+  useEffect(() => {
+    if (previewHow !== lastPreviewHow.current) {
+      lastPreviewHow.current = previewHow;
+      if (previewHow !== undefined) setHowOpen(previewHow);
+    }
+  }, [previewHow]);
 
   const editing = edit.kind === "editing" || edit.kind === "checking" || edit.kind === "refused";
   const saving = edit.kind === "saving";
@@ -102,6 +150,7 @@ function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEd
   const heading = settingRowHeading(current);
   const lines = settingRowLines(current);
   const canChange = settingCanChangeHere(current);
+  const fileHelp = current.livesIn === "file" ? settingFileHelp(current) : null;
 
   const focusEdit = () => {
     requestAnimationFrame(() => {
@@ -234,6 +283,35 @@ function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEd
         {lines.note !== null && (
           <p className="break-words text-sm text-text-tertiary">{lines.note}</p>
         )}
+        {fileHelp !== null && (
+          <div className="flex min-w-0 flex-col gap-1">
+            <button
+              type="button"
+              aria-expanded={howOpen}
+              aria-controls={howId}
+              onClick={() => setHowOpen((value) => !value)}
+              className={cx(
+                "inline-flex min-h-tap self-start items-center rounded-control px-2 -mx-2 text-sm font-medium",
+                "text-text-secondary transition-colors duration-fast ease-out",
+                "enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
+                "disabled:cursor-not-allowed disabled:text-text-disabled",
+                "focus-visible:-outline-offset-2",
+              )}
+            >
+              {SETTING_HOW_LABEL}
+            </button>
+            {howOpen && (
+              <div id={howId}
+                className="flex min-w-0 w-full flex-col gap-1 rounded-control border border-border bg-surface px-3 py-2">
+                <div className="flex min-w-0 items-start gap-2">
+                  <code className="min-w-0 flex-1 break-all font-mono text-sm text-text">{fileHelp.line}</code>
+                  <SettingFileCopy text={fileHelp.line} />
+                </div>
+                <p className="break-words text-sm text-text-secondary">{fileHelp.sentence}</p>
+              </div>
+            )}
+          </div>
+        )}
         {canChange && (
           <>
             <p role="status" className="sr-only">{settingEditAnnouncement(edit)}</p>
@@ -300,6 +378,7 @@ function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEd
 export interface SettingPreview {
   name: string;
   state: SettingEditState;
+  howOpen?: boolean;
 }
 
 function SettingGroupCard({ group, previewEdit }: {
@@ -320,7 +399,8 @@ function SettingGroupCard({ group, previewEdit }: {
         <ul className="min-w-0 border-t border-border">
           {group.settings.map((setting) => (
             <SettingItem key={setting.name} view={setting}
-              preview={previewEdit?.name === setting.name ? previewEdit.state : undefined} />
+              preview={previewEdit?.name === setting.name ? previewEdit.state : undefined}
+              previewHow={previewEdit?.name === setting.name ? previewEdit.howOpen : undefined} />
           ))}
         </ul>
       </details>

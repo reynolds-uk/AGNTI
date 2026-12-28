@@ -799,7 +799,7 @@ export const states: GalleryState[] = [
     surface: "System",
     state: "Settings",
     section: "settings",
-    note: "The settings page, with every group and each setting.",
+    note: "The settings page, with every group, each setting, and one configuration-file row showing how to change it.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),
     },

@@ -6,6 +6,7 @@ import { Page } from "../ui.tsx";
 import {
   changeSettingEdit,
   refusedSettingEdit,
+  restingSettingEdit,
   savedSettingEdit,
   settingSaveStart,
   startSettingEdit,
@@ -22,10 +23,16 @@ interface SystemProps {
   error: string | null;
 }
 
-function previewFor(state: SystemState): { name: string; state: SettingEditState } | undefined {
+function previewFor(state: SystemState): { name: string; state: SettingEditState; howOpen?: boolean } | undefined {
   const get = state.replies["GET /api/system"];
   if (!get || "wait" in get || "fail" in get || get.status >= 400) return undefined;
   const body = get.body as SystemReply;
+  if (state.state === "Settings") {
+    const fileSetting = body.settings.find((setting) => setting.livesIn === "file");
+    if (fileSetting) {
+      return { name: fileSetting.name, state: restingSettingEdit(fileSetting), howOpen: true };
+    }
+  }
   const source = body.settings.find((setting) => setting.editable && setting.type === "number")
     ?? body.settings.find((setting) => setting.editable);
   if (!source) return undefined;

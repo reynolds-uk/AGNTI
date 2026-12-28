@@ -18,6 +18,7 @@ import {
   isSetting,
   isSystemReply,
   refusedSettingEdit,
+  restingSettingEdit,
   savedSettingEdit,
   settingSaveStart,
   startSettingEdit,
@@ -135,10 +136,18 @@ async function surfaceFor(state: GalleryState): Promise<SystemSurfaceState> {
   });
 }
 
-function previewFor(state: GalleryState): SettingEditState | undefined {
+function previewFor(
+  state: GalleryState,
+): { name: string; state: SettingEditState; howOpen?: boolean } | undefined {
   const get = state.replies["GET /api/system"];
   if (!get || "wait" in get || "fail" in get || get.status >= 400) return undefined;
   const body = get.body as SystemReply;
+  if (state.state === "Settings") {
+    const fileSetting = body.settings.find((setting) => setting.livesIn === "file");
+    if (fileSetting) {
+      return { name: fileSetting.name, state: restingSettingEdit(fileSetting), howOpen: true };
+    }
+  }
   const source = body.settings.find((setting) => setting.editable && setting.type === "number")
     ?? body.settings.find((setting) => setting.editable);
   if (!source) return undefined;
@@ -620,4 +629,17 @@ test("the workers detail state has two workers and one not reachable", async () 
       ["build-2", "not reachable", "attention"],
     ],
   );
+});
+
+test("the Settings gallery state opens how to change one configuration-file setting", () => {
+  const state = stateNamed("Settings");
+  const preview = previewFor(state);
+  assert.ok(preview);
+  assert.equal(preview.howOpen, true);
+  assert.equal(preview.state.kind, "resting");
+  const get = state.replies["GET /api/system"];
+  assert.ok(get && !("wait" in get) && !("fail" in get) && get.status < 400);
+  const settings = (get.body as SystemReply).settings;
+  const chosen = settings.find((setting) => setting.name === preview.name);
+  assert.equal(chosen?.livesIn, "file");
 });
