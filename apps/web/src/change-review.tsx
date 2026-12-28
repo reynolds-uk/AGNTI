@@ -1,6 +1,6 @@
 // The review screen: one waiting change, its files and their lines, drawn
 // from the change-review model with a fold for every file.
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
   REVIEW_MARKS,
   REVIEW_NOTE_COUNT_FROM,
@@ -9,6 +9,7 @@ import {
   changeNote,
   changeSummary,
   markLine,
+  pathParts,
   reviewNote,
   reviewNoteCount,
   reviewNoteRows,
@@ -16,6 +17,15 @@ import {
 } from "./change-review-model.ts";
 import type { ParsedDiff, ReviewFile, ReviewMark } from "./change-review-model.ts";
 import { Button, cx, fieldBase } from "./ui.tsx";
+
+function PathText({ text }: { text: string }) {
+  return pathParts(text).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
 
 function FileBlock({ file }: { file: ReviewFile }) {
   const [open, setOpen] = useState(file.open);
@@ -36,12 +46,14 @@ function FileBlock({ file }: { file: ReviewFile }) {
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           {file.folder && (
-            <span className="block break-all font-mono text-xs text-text-secondary">{file.folder}</span>
+            <span className="block break-words font-mono text-xs text-text-secondary">
+              <PathText text={file.folder} />
+            </span>
           )}
           <span className="block break-words text-md font-medium text-text">{file.name}</span>
           {file.label && (
-            <span className="inline-block max-w-full self-start break-all rounded-pill bg-surface-selected px-2 py-1 text-xs text-text-secondary">
-              {file.label}
+            <span className="inline-block max-w-full self-start break-words rounded-pill bg-surface-selected px-2 py-1 text-xs text-text-secondary">
+              <PathText text={file.label} />
             </span>
           )}
         </span>

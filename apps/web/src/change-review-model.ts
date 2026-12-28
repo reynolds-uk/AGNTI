@@ -70,10 +70,25 @@ export function changeSummary(diff: ParsedDiff): string {
   return `${count(diff.files.length, "file", "files")} changed: ${added} added, ${removed} ${REMOVED}.`;
 }
 
-function pathParts(path: string): { name: string; folder: string } {
+function splitPath(path: string): { name: string; folder: string } {
   const at = path.lastIndexOf("/");
   if (at === -1) return { name: path, folder: "" };
   return { name: path.slice(at + 1), folder: path.slice(0, at) };
+}
+
+/** Cuts a folder after each slash so a long path can wrap between its parts. */
+export function pathParts(folder: string): string[] {
+  if (folder === "") return [];
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < folder.length; i++) {
+    if (folder[i] === "/") {
+      parts.push(folder.slice(start, i + 1));
+      start = i + 1;
+    }
+  }
+  if (start < folder.length) parts.push(folder.slice(start));
+  return parts;
 }
 
 function fileLabel(file: DiffFile): string | null {
@@ -139,7 +154,7 @@ function lineCount(file: DiffFile): number {
 /** One entry per file, in the order given. */
 export function changeFiles(diff: ParsedDiff): ReviewFile[] {
   return diff.files.map((file) => {
-    const { name, folder } = pathParts(file.path);
+    const { name, folder } = splitPath(file.path);
     return {
       name,
       folder,

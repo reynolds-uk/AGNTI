@@ -10,6 +10,7 @@ import {
   hunkHeading,
   markLine,
   normalizeReviewMark,
+  pathParts,
   reviewMarkSend,
   reviewNote,
   reviewNoteCount,
@@ -235,6 +236,21 @@ test("a cut whole change gives its note, and an uncut one gives none", () => {
     "This change is too large to show whole. What follows is the first part.",
   );
   assert.equal(changeNote(diff({ cut: false, files: [file()] })), null);
+});
+
+// Fault: change-review.tsx drew the folder with break-all, so a long path broke inside a word.
+test("path parts cut a folder after each slash and keep every slash", () => {
+  assert.deepEqual(pathParts("a/b/c"), ["a/", "b/", "c"]);
+  assert.deepEqual(pathParts(""), []);
+  assert.deepEqual(pathParts("README.md"), ["README.md"]);
+  assert.deepEqual(pathParts("a//b"), ["a/", "/", "b"]);
+  assert.deepEqual(pathParts("///"), ["/", "/", "/"]);
+  const longPart = "x".repeat(300);
+  assert.deepEqual(pathParts(longPart), [longPart]);
+  assert.deepEqual(pathParts(`a/${longPart}/b`), ["a/", `${longPart}/`, "b"]);
+  for (const folder of ["a/b/c", "", "README.md", "a//b", "///", `a/${longPart}/b`]) {
+    assert.equal(pathParts(folder).join(""), folder);
+  }
 });
 
 test("there are exactly three marks with their words and meaning lines", () => {

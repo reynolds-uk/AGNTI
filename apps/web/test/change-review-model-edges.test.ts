@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   REVIEW_MARKS,
   REVIEW_NOTE_LIMIT,
@@ -287,6 +289,11 @@ test("a note of 2,000 characters is cut at 500 and keeps the field at three rows
     mark: null,
     note: "a".repeat(500),
   });
+});
+
+test("the review screen wraps paths with wbr and no break-all", () => {
+  const review = readFileSync(fileURLToPath(new URL("../src/change-review.tsx", import.meta.url)), "utf8");
+  assert.doesNotMatch(review, /break-all/);
 });
 
 test("a mark changed twice moves to the second mark or clears when chosen again", () => {
