@@ -45,7 +45,7 @@ Restoring a record removes any old marker in the data folder, so a restore never
 - the path does not end in `.sqlite` (`The backup path must end in .sqlite.`);
 - the folder does not exist (`The backup folder does not exist.`);
 - the file already exists (`The backup file already exists. A backup is never overwritten.`);
-- the folder is inside a git repository (`The backup folder must not be inside a git repository.`). It checks the folder and every parent for `.git`, so a copy of the record is never committed with project files.
+- the folder is inside a git repository (`The backup folder must not be inside a git repository.`). It checks the folder and every parent for `.git`, both as written and as resolved, so a link that points into a repository is refused too and a copy of the record is never committed with project files.
 
 Through the command, the generated path is always absolute and ends in `.sqlite`. The command refuses, changes nothing and exits with code 1 when:
 
@@ -53,7 +53,7 @@ Through the command, the generated path is always absolute and ends in `.sqlite`
 - the backup folder is missing;
 - the free space in the backup folder is less than twice the size of the record file (`not enough free space for a backup`);
 - a backup file with that minute's name already exists;
-- the backup folder, or any parent, holds `.git`.
+- the backup folder, or any parent, holds `.git`; a link that points into a repository is refused too.
 
 With a different number of arguments it prints the usage line to standard error and exits with code 2.
 
@@ -92,4 +92,4 @@ On success it prints `restored, check ok` and exits with code 0. If the backup o
 
 On a Mac, `deploy/record/agnti-backup.plist.example` is a launchd user agent example that runs this same backup command at 02:30 each night. AGNTI does not install it for you: copy, edit and load it yourself. See [Nightly backup](/run/nightly-backup/) for the steps.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

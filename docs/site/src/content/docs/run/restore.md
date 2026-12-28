@@ -26,7 +26,7 @@ Stop the server before restoring. The command refuses if `<data folder>/record.s
 - the backup path does not end in `.sqlite` (`The backup file must end in .sqlite.`);
 - the backup does not exist or is not a file (`The backup file does not exist.`);
 - the data folder does not exist or is not a folder (`The data folder does not exist.`);
-- the data folder or any parent holds `.git` (`The data folder must be outside every repository.`). A data folder inside a repository would put the restored record among project files.
+- the data folder or any parent holds `.git` (`The data folder must be outside every repository.`). A data folder inside a repository would put the restored record among project files, and a link that points into a repository is refused too.
 - `<data folder>/record.sqlite-wal` exists (`Stop the server first.`). The server must not be running while its record is replaced.
 
 Before touching the data folder it opens the backup read-only and runs `checkRecord` from `apps/server/src/record/integrity.ts` on it. The check tests SQLite integrity, foreign keys, that the schema version is the one this code expects, and that every expected table is present. If the backup cannot be opened or fails the check, nothing in the data folder is changed: the command prints `check FAILED: <n> problem(s)` and exits with code 1.
@@ -62,4 +62,4 @@ The backup command writes `<backup folder>/record-YYYYMMDD-HHMM.sqlite` and chec
 
 Remove the scratch folder when you are done. The restore command only reads the backup, so the backup and your live data folder stay as they were.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

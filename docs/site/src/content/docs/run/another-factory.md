@@ -72,4 +72,4 @@ The server reads the folder names in the factories folder on each request and ne
 - **Applying changes.** AGNTI does not apply `<task>.diff` files or edit task files; a person applies them in chain order.
 - **Contacting the factory.** Nothing is sent over the network; files are copied by the desk or a person.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
