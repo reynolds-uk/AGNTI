@@ -2,6 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { dueDate } from "../../../../packages/shared/src/due.ts";
 import type { RecordStore } from "../record/record.ts";
+import { activePromiseActions } from "../record/promise-actions.ts";
 
 export interface ChatSuggestion {
   /** The question put in the composer and sent. */
@@ -47,14 +48,22 @@ export function suggestionTitle(value: unknown, max = CHAT_SUGGESTION_TITLE_MAX)
 /**
  * T84-01: an item's own words inside a question, set apart in quotation marks so the question
  * reads as a sentence ("Why did we decide "Use a quartz worktop"?"). The words' own last full
- * stop is left off, and a quotation mark inside them becomes a single one.
+ * stop is left off. A run of quotation marks inside them becomes one single mark; a mark at the
+ * very start or end is dropped.
  */
 export function quotedWords(title: string): string {
   const plain = plainText(title);
   if (plain === "") return "";
   const trimmed = plain.endsWith("…") ? plain : plain.replace(/[.!?;:,]+$/u, "").trimEnd();
   if (trimmed === "") return "";
-  return `"${trimmed.replace(/["“”]/gu, "'")}"`;
+  let words = trimmed.replace(/["'“”‘’]+/gu, "'");
+  while (words.length > 1 && words.startsWith("'") && words.endsWith("'")) {
+    words = words.slice(1, -1).trim();
+  }
+  if (words.startsWith("'") && !words.slice(1).includes("'")) words = words.slice(1).trim();
+  if (words.endsWith("'") && !words.slice(0, -1).includes("'")) words = words.slice(0, -1).trim();
+  if (words === "" || words === "'") return "";
+  return `"${words}"`;
 }
 
 /** The project to narrow to, or null for the whole record. Anything but a project number is null. */
@@ -79,15 +88,18 @@ function pickPromise(
       AND confidential = 0
       AND (? IS NULL OR project_id = ?)
   `).all(projectId, projectId) as Row[];
+  const actions = activePromiseActions(db);
   const promises: { id: number; text: string; due: string | null; savedMs: number }[] = [];
   for (const row of rows) {
+    const id = Number(row.id);
+    if (actions.get(id)?.done) continue;
     const text = plainText(row.text);
     if (text === "") continue;
     const savedMs = timeMs(row.imported_at);
     const finiteSaved = Number.isFinite(savedMs) ? savedMs : Number.NEGATIVE_INFINITY;
     const base = new Date(Number.isFinite(savedMs) ? savedMs : now.getTime());
     promises.push({
-      id: Number(row.id),
+      id,
       text,
       due: dueDate(text, base),
       savedMs: finiteSaved,
@@ -223,7 +235,10 @@ export function chatSuggestions(
   const project = recentProject(db, only);
   if (project) {
     const title = suggestionTitle(project.name);
-    if (title !== "") out.push({ text: `Where did we get to on ${title}?`, about: title });
+    if (title !== "") {
+      const shown = title.replace(/[.!?]+$/u, "").trimEnd();
+      if (shown !== "") out.push({ text: `Where did we get to on ${shown}?`, about: title });
+    }
   }
 
   const decision = newestDecision(db, only);

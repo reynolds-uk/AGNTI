@@ -91,8 +91,8 @@ test("quotedWords returns empty or one pair of straight quotes for every awkward
   assert.equal(quotedWords("  \n\t  "), "");
 });
 
-// Flagged: quotedWords turns two quotation marks in a row into two single quotation marks in a row.
-test("no offered question holds two quotation marks in a row", { skip: "Flagged: quotedWords turns two quotation marks in a row into two single quotation marks in a row." }, () => {
+// Fault: quotedWords turns two quotation marks in a row into two single quotation marks in a row.
+test("no offered question holds two quotation marks in a row", () => {
   for (const title of ['""', "''", "“”", 'Use "" here']) {
     const got = quotedWords(title);
     if (got === "") continue;
@@ -144,8 +144,8 @@ test("every offered question is one of at most four, has words, and names a titl
   });
 });
 
-// Flagged: a project name ending in a full stop leaves the full stop just before the question mark.
-test("no offered question has a full stop just before its closing mark", { skip: "Flagged: a project name ending in a full stop leaves the full stop just before the question mark." }, async () => {
+// Fault: a project name ending in a full stop leaves the full stop just before the question mark.
+test("no offered question has a full stop just before its closing mark", async () => {
   await withServer(async ({ server, cookie, at }) => {
     at(BASE);
     const project = server.store.addProject("Kitchen.", "work");
@@ -199,8 +199,8 @@ test("odd project queries never answer with another project's questions", async 
   });
 });
 
-// Flagged: a promise marked done is still offered as still to do.
-test("a project whose only promise is marked done no longer offers it as still to do", { skip: "Flagged: a promise marked done is still offered as still to do." }, async () => {
+// Fault: a promise marked done is still offered as still to do.
+test("a project whose only promise is marked done no longer offers it as still to do", async () => {
   await withServer(async ({ server, cookie, at }) => {
     const store = server.store;
     at(BASE);
@@ -283,8 +283,8 @@ test("a project name holding a quotation mark still gives one question", async (
   });
 });
 
-// Flagged: a project name holding a question mark leaves two question marks at the end of the Where did we get to on line.
-test("a project name holding a question mark still gives one question", { skip: "Flagged: a project name holding a question mark leaves two question marks at the end of the Where did we get to on line." }, async () => {
+// Fault: a project name holding a question mark leaves two question marks at the end of the Where did we get to on line.
+test("a project name holding a question mark still gives one question", async () => {
   await withServer(async ({ server, cookie, at }) => {
     at(BASE);
     const project = server.store.addProject("Is the snug done?", "work");
