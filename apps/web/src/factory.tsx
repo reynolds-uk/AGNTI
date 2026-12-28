@@ -31,6 +31,7 @@ import type {
   FactoryView,
 } from "./factory-model.ts";
 import { useLive } from "./live.ts";
+import { useShownLoading } from "./use-shown-loading.ts";
 import { Sheet } from "./overlays.tsx";
 import { NewTaskSheet } from "./factory-task.tsx";
 import { INBOX_UNSET_WORDS, NEW_TASK_LABEL, SENT_TO_INBOX_WORDS } from "./factory-task-model.ts";
@@ -113,7 +114,8 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
   onHold: (name: string) => void;
   onRelease: (name: string) => void;
 }) {
-  const state = factorySurface({ online, loading, error, reply, now });
+  const shownLoading = useShownLoading(loading);
+  const state = factorySurface({ online, loading: loading || shownLoading, error, reply, now });
   const view = state.kind === "empty" || state.kind === "one" || state.kind === "many" ? state.view : null;
   const status = reply !== null && reply.on && "status" in reply ? reply.status : null;
   const [shown, setShown] = useState<Record<string, boolean>>({});
@@ -134,7 +136,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
     <>
       <FactoryNeeds reply={reply} />
       <p role="status" className="sr-only">{surfaceAnnouncement(state)}</p>
-      {state.kind === "loading" && <SkeletonRows rows={3} label={state.label} />}
+      {state.kind === "loading" && shownLoading && <SkeletonRows rows={3} label={state.label} />}
       {state.kind === "error" && (
         <ErrorState title={state.title} reason={state.reason} onRetry={onRetry} />
       )}
