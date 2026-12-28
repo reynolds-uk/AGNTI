@@ -48,4 +48,21 @@ node tools/check-all.mjs --timeout 30
 - `tools-tests` uses the Node test runner and reports any failing tests.
 - The repository checks in [Testing](/build/testing/), `node tools/checks/run.mjs --all`, print `FAIL  path:line  what` per problem and `N problem(s).`, or `checks: passed`.
 
+## The glossary
+
+The glossary gives one chosen word for each thing a person meets on screen, and lists the words not to use instead. `tools/glossary-check.mjs` reads the same visible text as `words-check` and prints a line for each wrong word with its file, line, the word found and the word to use, then a count line such as `2 findings in 1 file`. It exits 0; with `--strict` it exits 1 when there is a finding, and with `--json` it prints the findings as JSON. The tool reports only for now and is not part of the standing check.
+
+| Thing | The word | Not these, in words shown on a screen |
+|---|---|---|
+| A piece of work a worker does | job | task (except in the Factory screen's files, where a factory task is the right word), run (as a noun), mission, ticket |
+| Who does a job | worker | agent, bot, assistant |
+| One thing in the record | item | entry, document, memory (as a countable thing), node |
+| Everything the person has kept | record | database, vault, knowledge base, memory (as the store) |
+| A group of items | project | workspace, folder, space, collection |
+| A set of items brought in together | pack | bundle, import (as a noun) |
+| A job asking before it spends or acts | approval | permission request, authorisation, sign-off |
+| A job that starts by itself at set times | schedule | cron, routine, automation, recurring job |
+| The morning summary | brief | digest, summary (as the name of that thing), report |
+| What answers in Chat | model | LLM, AI model, engine (on a screen) |
+
 *Checked against the code on the 26th of December 2026.*
