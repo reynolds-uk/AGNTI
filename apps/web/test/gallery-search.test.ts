@@ -34,6 +34,7 @@ const STATE_NAMES = [
   "Nothing found",
   "One result",
   "Twenty results",
+  "Long titles",
   "Query past the limit",
   "Error",
   "Offline",
@@ -45,6 +46,7 @@ const EXPECTED_KINDS: Record<string, SearchSurfaceState["kind"]> = {
   "Nothing found": "empty",
   "One result": "one",
   "Twenty results": "many",
+  "Long titles": "many",
   "Query past the limit": "error",
   Error: "error",
   Offline: "offline",
@@ -159,7 +161,7 @@ async function surfaceFor(state: GalleryState): Promise<SearchSurfaceState> {
   return searchSurface({ online: true, state: search, now: NOW });
 }
 
-test("the search gallery lists the eight named states with plain notes and reply keys", () => {
+test("the search gallery lists the nine named states with plain notes and reply keys", () => {
   assert.equal(states.every((state) => state.surface === "Search"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -261,6 +263,44 @@ test("twenty results read every kind with dates and projects and reach the many 
     assert.ok(result.dateWords.length > 0, result.text);
     assert.ok(result.kindWords.length > 0, result.text);
   }
+});
+
+test("the gallery has a long titles state and a single item state", async () => {
+  const long = stateNamed("Long titles");
+  const readLong = await readSearch(queries[long.state] ?? "", long.replies);
+  assert.equal(readLong.error, null);
+  const hits = readLong.hits ?? [];
+  assert.ok(hits.length >= 2);
+  assert.equal(hits.some((hit) => hit.item.text.length > 60), true);
+  assert.equal(hits.some((hit) => hit.item.source.title.length > 60), true);
+
+  const single = stateNamed("One result");
+  const readSingle = await readSearch(queries[single.state] ?? "", single.replies);
+  assert.equal(readSingle.error, null);
+  assert.equal(readSingle.hits?.length, 1);
+});
+
+test("results are grouped by kind with true counts and matching words marked", async () => {
+  const state = stateNamed("Twenty results");
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.equal(
+    surface.groups.reduce((total, group) => total + group.results.length, 0),
+    surface.results.length,
+  );
+  for (const group of surface.groups) {
+    assert.equal(group.count, group.results.length);
+    assert.equal(group.results.every((result) => result.kindWords === group.title), true);
+  }
+  assert.deepEqual(
+    surface.groups.map((group) => group.title).sort(),
+    [...new Set(surface.results.map((result) => result.kindWords))].sort(),
+  );
+  assert.equal(
+    surface.groups.some((group) => group.results.some((result) => result.textParts.some((part) => part.match))),
+    true,
+  );
 });
 
 test("a query past the limit is refused with plain server words and clipped by the reducer", async () => {

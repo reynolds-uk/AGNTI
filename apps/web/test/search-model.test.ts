@@ -8,7 +8,9 @@ import {
   foundWords,
   initialSearchState,
   kindWords,
+  markWords,
   resultView,
+  searchGroups,
   searchReducer,
   searchView,
 } from "../src/search-model.ts";
@@ -54,7 +56,60 @@ test("a result shows its kind, words, source title and when it was said", () => 
   assert.equal(view.kindWords, "Decision");
   assert.equal(view.text, "Use the cheaper roof quote.");
   assert.equal(view.sourceTitle, "Roof conversation");
+  assert.equal(view.dateLine, "Imported the 15th");
   assert.equal(view.saidAt, "15th December, 14:32");
+});
+
+test("matching query words are marked in the result words and source title", () => {
+  const state = searchReducer(
+    searchReducer(initialSearchState(), { type: "query", value: "roof quote" }),
+    { type: "found", hits: [hit({
+      text: "The roof quote includes two new quotes for the roof.",
+      source: { title: "Roof repair quote", locator: null, kind: "conversation" },
+      importedAt: new Date(2026, 11, 16, 9, 0).toISOString(),
+    })] },
+  );
+  const view = searchView(state, new Date(2026, 11, 16, 12, 0));
+  assert.equal(view.kind, "found");
+  if (view.kind !== "found") return;
+  const result = view.results[0];
+  assert.ok(result);
+  assert.equal(result.textParts.map((part) => part.text).join(""), result.text);
+  assert.deepEqual(
+    result.textParts.filter((part) => part.match).map((part) => part.text),
+    ["roof", "quote", "quotes", "roof"],
+  );
+  assert.deepEqual(
+    result.sourceParts.filter((part) => part.match).map((part) => part.text),
+    ["Roof", "quote"],
+  );
+  assert.deepEqual(markWords("The roof, the roof!", ""), [{ text: "The roof, the roof!", match: false }]);
+});
+
+test("results are grouped by kind in first-seen order with true counts", () => {
+  const state = searchReducer(initialSearchState(), {
+    type: "found",
+    hits: [
+      hit({ id: 1, kind: "decision" }),
+      hit({ id: 2, kind: "note" }),
+      hit({ id: 3, kind: "decision" }),
+      hit({ id: 4, kind: "fact" }),
+    ],
+  });
+  const view = searchView(state, new Date(2026, 11, 16, 12, 0));
+  assert.equal(view.kind, "found");
+  if (view.kind !== "found") return;
+  assert.deepEqual(view.groups.map((group) => [group.title, group.count]), [
+    ["Decision", 2],
+    ["Note", 1],
+    ["Fact", 1],
+  ]);
+  assert.deepEqual(view.groups.map((group) => group.results.map((result) => result.id)), [
+    [1, 3],
+    [2],
+    [4],
+  ]);
+  assert.equal(searchGroups([]).length, 0);
 });
 
 test("each kind has its plain word", () => {

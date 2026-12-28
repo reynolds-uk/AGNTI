@@ -9,6 +9,7 @@ import {
   foundWords,
   initialSearchState,
   kindWords,
+  markWords,
   resultView,
   searchReducer,
   searchStore,
@@ -388,6 +389,37 @@ test("storage read failures, invalid json and throwing writes are contained", ()
   cyclic.self = cyclic;
   const capture = createSearchStore(fakeStorage());
   assert.doesNotThrow(() => capture.save("roof", cyclic as unknown as Hit[]));
+});
+
+test("marking matches keeps punctuation, emoji and non-English letters and ignores wrong types", () => {
+  const text = "Le café 🏠 has a roof and a roofline, with quotes.";
+  const parts = markWords(text, "roof quote");
+  assert.equal(parts.map((part) => part.text).join(""), text);
+  assert.deepEqual(
+    parts.filter((part) => part.match).map((part) => part.text),
+    ["roof", "roofline", "quotes"],
+  );
+  assert.deepEqual(markWords("", "roof"), []);
+  assert.deepEqual(markWords("Roof", "!!!"), [{ text: "Roof", match: false }]);
+  assert.deepEqual(markWords("Roof", null as unknown as string), [{ text: "Roof", match: false }]);
+  assert.deepEqual(markWords(null as unknown as string, "roof"), []);
+});
+
+test("a result with a wrong field has no date line or marked words", () => {
+  const view = resultView({
+    item: {
+      id: 5,
+      kind: "mystery",
+      text: null,
+      importedAt: "not a date",
+      source: null,
+    },
+    match: "exact",
+  } as unknown as Hit, new Date(2026, 11, 16, 12, 0));
+  assert.equal(view.dateLine, "");
+  assert.deepEqual(view.textParts, []);
+  assert.deepEqual(view.sourceParts, []);
+  assert.equal(view.label, "Note");
 });
 
 test("a working browser session is used by the default store", async () => {

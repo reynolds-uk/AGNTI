@@ -4,8 +4,7 @@ import type { Hit, Kind } from "./api.ts";
 
 export const SEARCH_ERROR_TITLE = "Couldn't search your record";
 export const SEARCH_EMPTY_TITLE = "Nothing found";
-export const SEARCH_EMPTY_BODY =
-  "Try fewer words, or the words you used when you said it. You can ask in Chat instead.";
+export const SEARCH_EMPTY_BODY = "Try fewer words, or ask in Chat.";
 export const SEARCH_LOADING_LABEL = "Searching your record";
 export const SEARCH_OFFLINE_TITLE = "You're offline";
 export const SEARCH_OFFLINE_BODY =
@@ -30,14 +29,43 @@ export function foundWords(count: number): string {
   return `${n} ${n === 1 ? "note" : "notes"}`;
 }
 
+export interface TextPart {
+  text: string;
+  match: boolean;
+}
+
+/** Splits words into plain and matching parts for the query's words. */
+export function markWords(text: string, query: string): TextPart[] {
+  const source = typeof text === "string" ? text : "";
+  if (source === "") return [];
+  const entered = typeof query === "string" ? query : "";
+  const terms = [...new Set(entered.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 16);
+  if (terms.length === 0) return [{ text: source, match: false }];
+  const parts: TextPart[] = [];
+  let at = 0;
+  for (const word of source.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const token = word[0].toLowerCase();
+    if (!terms.some((term) => token.startsWith(term))) continue;
+    const start = word.index ?? 0;
+    if (start > at) parts.push({ text: source.slice(at, start), match: false });
+    parts.push({ text: word[0], match: true });
+    at = start + word[0].length;
+  }
+  if (at < source.length) parts.push({ text: source.slice(at), match: false });
+  return parts.length > 0 ? parts : [{ text: source, match: false }];
+}
+
 export interface SearchResult {
   id: number;
   kind: Kind;
   kindWords: string;
   text: string;
+  textParts: TextPart[];
   sourceTitle: string;
+  sourceParts: TextPart[];
   saidAt: string;
   dateWords: string;
+  dateLine: string;
   label: string;
 }
 
@@ -76,7 +104,7 @@ function resultKindWords(item: Hit["item"]): string {
 }
 
 /** What one result row shows: its kind, words, date, where it came from, and its screen-reader name. */
-export function resultView(hit: Hit, now: Date = new Date()): SearchResult {
+export function resultView(hit: Hit, now: Date = new Date(), query = ""): SearchResult {
   const item = hit.item;
   const rawDate = item.importedAt;
   const at = typeof rawDate === "string" ? new Date(rawDate) : new Date(NaN);
@@ -85,16 +113,46 @@ export function resultView(hit: Hit, now: Date = new Date()): SearchResult {
   const sourceTitle = typeof item.source?.title === "string" ? item.source.title : "";
   const kindLabel = resultKindWords(item);
   const dateWords = validDate ? recentDay(at, now) : "";
+  const dateLine = dateWords === "" ? "" : `Imported ${dateWords}`;
   return {
     id: item.id,
     kind: item.kind,
     kindWords: kindLabel,
     text,
+    textParts: markWords(text, query),
     sourceTitle,
+    sourceParts: markWords(sourceTitle, query),
     saidAt: validDate ? when(at) : "not known",
     dateWords,
-    label: [kindLabel, dateWords, text, sourceTitle].filter((part) => part !== "").join(", "),
+    dateLine,
+    label: [kindLabel, dateLine, text, sourceTitle].filter((part) => part !== "").join(", "),
   };
+}
+
+export interface SearchGroup {
+  key: string;
+  title: string;
+  count: number;
+  results: SearchResult[];
+}
+
+/** Results grouped by the kind word they show, in first-seen order, each with its true count. */
+export function searchGroups(results: readonly SearchResult[]): SearchGroup[] {
+  const order: string[] = [];
+  const byTitle = new Map<string, SearchResult[]>();
+  for (const result of results) {
+    const title = result.kindWords;
+    const found = byTitle.get(title);
+    if (found) found.push(result);
+    else {
+      byTitle.set(title, [result]);
+      order.push(title);
+    }
+  }
+  return order.map((title) => {
+    const rows = byTitle.get(title) ?? [];
+    return { key: title, title, count: rows.length, results: rows };
+  });
 }
 
 export interface LastSearch {
@@ -148,17 +206,19 @@ export type SearchView =
   | { kind: "loading" }
   | { kind: "error"; title: string; reason: string }
   | { kind: "empty"; title: string; body: string }
-  | { kind: "found"; count: string; results: SearchResult[] };
+  | { kind: "found"; count: string; results: SearchResult[]; groups: SearchGroup[] };
 
 export function searchView(state: SearchState, now: Date = new Date()): SearchView {
   if (state.loading) return { kind: "loading" };
   if (state.error !== null) return { kind: "error", title: SEARCH_ERROR_TITLE, reason: state.error };
   if (state.hits === null) return { kind: "idle" };
   if (state.hits.length === 0) return { kind: "empty", title: SEARCH_EMPTY_TITLE, body: SEARCH_EMPTY_BODY };
+  const results = state.hits.map((hit) => resultView(hit, now, state.query));
   return {
     kind: "found",
-    count: foundWords(state.hits.length),
-    results: state.hits.map((hit) => resultView(hit, now)),
+    count: foundWords(results.length),
+    results,
+    groups: searchGroups(results),
   };
 }
 
@@ -174,8 +234,8 @@ export type SearchSurfaceState =
   | { kind: "loading"; label: string }
   | { kind: "error"; title: string; reason: string }
   | { kind: "empty"; title: string; body: string }
-  | { kind: "one"; count: string; results: SearchResult[] }
-  | { kind: "many"; count: string; results: SearchResult[] };
+  | { kind: "one"; count: string; results: SearchResult[]; groups: SearchGroup[] }
+  | { kind: "many"; count: string; results: SearchResult[]; groups: SearchGroup[] };
 
 /** Which designed state the Search surface is in for any online setting and search state. */
 export function searchSurface(input: SearchSurfaceInput): SearchSurfaceState {
@@ -199,8 +259,8 @@ export function searchSurface(input: SearchSurfaceInput): SearchSurfaceState {
       return { kind: "empty", title: view.title, body: view.body };
     case "found":
       return view.results.length === 1
-        ? { kind: "one", count: view.count, results: view.results }
-        : { kind: "many", count: view.count, results: view.results };
+        ? { kind: "one", count: view.count, results: view.results, groups: view.groups }
+        : { kind: "many", count: view.count, results: view.results, groups: view.groups };
   }
 }
 

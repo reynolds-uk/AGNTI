@@ -79,7 +79,7 @@ test("a row's screen-reader name includes its kind and date", () => {
     importedAt: new Date(2026, 11, 16, 9, 0).toISOString(),
     source: { title: "Roof conversation", locator: null, kind: "conversation" },
   }), now);
-  assert.equal(view.label, "Decision, today, The roof budget is two thousand pounds., Roof conversation");
+  assert.equal(view.label, "Decision, Imported today, The roof budget is two thousand pounds., Roof conversation");
 });
 
 test("results stay in the server's order", () => {

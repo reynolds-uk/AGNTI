@@ -240,7 +240,7 @@ test("a result keeps quotes, emoji and non-English letters in its text, source a
   }), now);
   assert.equal(view.text, text);
   assert.equal(view.sourceTitle, sourceTitle);
-  assert.equal(view.label, `Decision, today, ${text}, ${sourceTitle}`);
+  assert.equal(view.label, `Decision, Imported today, ${text}, ${sourceTitle}`);
 });
 
 test("calling resultView twice gives equal rows and leaves the hit unchanged", () => {
@@ -370,7 +370,7 @@ test("a row label includes kind, date, text and source and skips missing parts",
     importedAt: new Date(2026, 11, 16, 9, 0).toISOString(),
     source: { title: "Roof conversation", locator: null, kind: "conversation" },
   }), now);
-  assert.equal(full.label, "Decision, today, Use the cheaper quote., Roof conversation");
+  assert.equal(full.label, "Decision, Imported today, Use the cheaper quote., Roof conversation");
 
   const noDate = resultView(hit({
     text: "Use the cheaper quote.",
@@ -384,7 +384,7 @@ test("a row label includes kind, date, text and source and skips missing parts",
     importedAt: new Date(2026, 11, 16, 9, 0).toISOString(),
     source: { title: "", locator: null, kind: "conversation" },
   }), now);
-  assert.equal(bare.label, "Note, today");
+  assert.equal(bare.label, "Note, Imported today");
 });
 
 test("storage failures on read, save and clear are caught", () => {

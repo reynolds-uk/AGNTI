@@ -14,6 +14,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   SEARCH_BLANK_WHY,
   SEARCH_EMPTY_BODY,
@@ -166,6 +167,21 @@ test("Find has a plain reason when blank or offline and no reason when ready", (
   assert.equal(searchFindReason(blank, false), SEARCH_OFFLINE_WHY);
   assert.equal(searchFindReason(asked, false), SEARCH_OFFLINE_WHY);
   assert.equal(searchFindReason(asked, true), null);
+});
+
+test("the search sheet groups rows, marks words, wraps titles and has one primary button", () => {
+  const source = readFileSync(new URL("../src/screens/Search.tsx", import.meta.url), "utf8");
+  const design = source.split("\n").slice(0, 12).filter((line) => line.startsWith("// Design:"));
+  assert.ok(design.length >= 1);
+  assert.ok(design.length <= 8);
+  assert.doesNotMatch(source, /<Empty\b/);
+  assert.match(source, /<SectionHeader title=\{group\.title\} count=\{group\.count\} \/>/);
+  assert.equal((source.match(/look="primary"/g) ?? []).length, 1);
+  assert.match(source, /line-clamp-2 whitespace-normal break-words/);
+  assert.match(source, /<mark\b/);
+  assert.match(source, /ArrowDown/);
+  assert.match(source, /\{surface\.kind === "empty" && \([\s\S]*?<ListGroup[\s\S]*?<ListRow/);
+  assert.match(source, /\{surface\.kind === "offline" && \([\s\S]*?<ListGroup[\s\S]*?<ListRow/);
 });
 
 test("the live region announces loading, found counts, empty and offline, leaving errors to alerts", () => {

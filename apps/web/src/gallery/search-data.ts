@@ -137,6 +137,32 @@ const ONE_RESULT: Hit = spoken(
   "exact",
 );
 
+const LONG_TITLES: Hit[] = [
+  spoken(
+    93,
+    "decision",
+    "Accept the lower quote for the long-life oak floor throughout the hallway, the stairs, the landing and the kitchen.",
+    "Hall, stairs, landing, kitchen and downstairs cloakroom refit for the whole house",
+    daysAgo(1),
+    "exact",
+  ),
+  filed(
+    92,
+    "commitment",
+    "Send the revised quote for the roof repair to the joinery firm before Friday so they can order the scaffold for the full week.",
+    "Roof repair",
+    "roof-repair-quotes-and-measurements-for-the-full-house.md",
+    daysAgo(2),
+  ),
+  checked(
+    91,
+    "note",
+    "The bathroom quote for the upstairs tiles needs two more boxes because the wall is wider than the plan showed.",
+    "Bathroom refit and upstairs family bathroom notes for the whole house",
+    daysAgo(3),
+  ),
+];
+
 const TWENTY_RESULTS: Hit[] = [
   spoken(220, "commitment", "Send the kitchen quote to the customer by Friday.", "Kitchen refit", hoursAgo(2), "exact"),
   filed(219, "decision", "Accept the lower quote for the bathroom tiles.", "Bathroom refit", "tiles.md", hoursAgo(5)),
@@ -169,6 +195,7 @@ export const queries: Record<string, string> = {
   "Nothing found": "underfloor heating quote",
   "One result": "roof quote",
   "Twenty results": "quote",
+  "Long titles": "quote",
   "Query past the limit": PAST_LIMIT_QUERY,
   Error: "boiler service",
   Offline: "boiler service",
@@ -213,6 +240,14 @@ export const states: GalleryState[] = [
     note: "Twenty results of every kind across the building firm's projects and the family's week.",
     replies: {
       "GET /api/search": hitsReply(TWENTY_RESULTS),
+    },
+  },
+  {
+    surface: "Search",
+    state: "Long titles",
+    note: "Three results with long words and long source titles that wrap to two lines.",
+    replies: {
+      "GET /api/search": hitsReply(LONG_TITLES),
     },
   },
   {

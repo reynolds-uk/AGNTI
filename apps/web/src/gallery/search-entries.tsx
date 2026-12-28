@@ -12,6 +12,7 @@ const SHOULD_SUBMIT = new Set([
   "Nothing found",
   "One result",
   "Twenty results",
+  "Long titles",
   "Query past the limit",
   "Error",
 ]);
