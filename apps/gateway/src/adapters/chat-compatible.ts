@@ -12,7 +12,12 @@ export interface Upstream {
   /** Read from a file only the gateway's own user can read. Empty for a local model. */
   apiKey?: string;
   timeoutMs?: number;
+  /** Ask a thinking model to answer without thinking first. Set by the machine's owner, never by a job. */
+  noThinking?: boolean;
 }
+
+/** The field this route takes for "do not think first". A model that does not think ignores it. */
+export const NO_THINKING = { reasoning_effort: "none" } as const;
 
 /** A local model can take minutes over one prompt (181 s and 263 s were measured). The job's own time limit still ends it. */
 export const UPSTREAM_TIMEOUT_MS = 600_000;

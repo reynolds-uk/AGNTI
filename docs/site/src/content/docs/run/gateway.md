@@ -26,6 +26,7 @@ The gateway reads these settings from the environment when it starts. Both the a
 | `AGNTI_GW_UPSTREAM` | Base address of the model server | Required |
 | `AGNTI_GW_UPSTREAM_KEY` | Path to a file holding the model provider key | Optional; none for a local model |
 | `AGNTI_GW_ADMIN_TOKEN` | Path to a file holding the admin token (`agnti-priv` keeps its own root-only copy to mint keys) | Required |
+| `AGNTI_GW_THINKING` | `off` asks every model to answer without thinking first. A model on your own machine can use its whole reply on thinking and answer nothing | Optional; left out, nothing is asked |
 | `AGNTI_GW_PORT` | Port for the jobs' door | `4320` |
 | `AGNTI_GW_ADMIN_PORT` | Port for the helper's admin door | `4321` |
 

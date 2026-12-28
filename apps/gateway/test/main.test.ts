@@ -165,6 +165,21 @@ for (const name of ["AGNTI_GW_PRICES", "AGNTI_GW_UPSTREAM", "AGNTI_GW_ADMIN_TOKE
   });
 }
 
+test("a value of AGNTI_GW_THINKING other than off exits 1 and says so", { timeout: 15_000 }, async () => {
+  const f = await fixture();
+  let child: ChildProcess | undefined;
+  try {
+    let stderr = "";
+    child = spawn(process.execPath, [MAIN], { env: { ...f.env, AGNTI_GW_THINKING: "low" }, stdio: ["ignore", "pipe", "pipe"] });
+    child.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
+    assert.equal((await waitForExit(child, 5000)).code, 1);
+    assert.match(stderr, /AGNTI_GW_THINKING/);
+  } finally {
+    await stop(child);
+    f.cleanup();
+  }
+});
+
 test("starts, prints the jobs address, keeps the admin token out of output, and exits 0 on SIGTERM", { timeout: 15_000 }, async () => {
   const f = await fixture();
   let child: ChildProcess | undefined;

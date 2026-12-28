@@ -9,7 +9,7 @@ import { Keys } from "./keys.ts";
 import type { KeySpec, KeyState } from "./keys.ts";
 import { cost } from "./prices.ts";
 import type { PriceTable } from "./prices.ts";
-import { forward, usageOf } from "./adapters/chat-compatible.ts";
+import { forward, NO_THINKING, usageOf } from "./adapters/chat-compatible.ts";
 import type { Upstream } from "./adapters/chat-compatible.ts";
 import { dropOffer, dropToolCalls, logWord, usesTools } from "./tools.ts";
 
@@ -173,6 +173,7 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       delete out.max_completion_tokens;
       delete out.stream_options;
       if (stream) out.stream_options = { include_usage: true };
+      if (o.upstream.noThinking) Object.assign(out, NO_THINKING);
       const offer = key.tools ? undefined : dropOffer(out);
 
       // Worst case: every byte of the request as sent a token, plus the most it may write.
