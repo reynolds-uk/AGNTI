@@ -10,17 +10,23 @@ export type ChatStatus =
   | { on: "unknown"; reason: string };
 
 const UNKNOWN_REASON = "Could not check whether chat is on.";
+const SAID_KINDS = new Set(["fact", "decision", "commitment", "note"]);
+const SAID_STATES = new Set(["sending", "kept", "failed", "undone"]);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function hasOwn(value: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(value, key);
+}
+
 function parseStatus(value: unknown): ChatStatus | null {
-  if (!isObject(value)) return null;
-  if (value.on === true && typeof value.model === "string") {
+  if (!isObject(value) || !hasOwn(value, "on")) return null;
+  if (value.on === true && hasOwn(value, "model") && typeof value.model === "string") {
     return { on: true, model: value.model };
   }
-  if (value.on === false && typeof value.reason === "string") {
+  if (value.on === false && hasOwn(value, "reason") && typeof value.reason === "string") {
     return { on: false, reason: value.reason };
   }
   return null;
@@ -44,7 +50,11 @@ export async function fetchChatStatus(fetchFn: typeof fetch = fetch): Promise<Ch
 
 /** null when chat is on; otherwise the words to show. */
 export function chatStatusLine(s: ChatStatus): string | null {
-  return s.on === true ? null : s.reason;
+  const value: unknown = s;
+  if (!isObject(value)) return null;
+  if (hasOwn(value, "on") && value.on === true) return null;
+  const reason = hasOwn(value, "reason") ? value.reason : undefined;
+  return typeof reason === "string" ? reason : null;
 }
 
 export const CHAT_LOADING_LABEL = "Loading chat";
@@ -60,6 +70,10 @@ export const CHAT_OFFLINE_BODY = "What you type stays here until you're back onl
 export const CHAT_OFFLINE_WHY = "You're offline";
 export const CHAT_BLANK_ASK_WHY = "Type a question to ask";
 export const CHAT_BLANK_KEEP_WHY = "Type something to keep";
+export const CHAT_ASK_LIMIT = 2000;
+export const CHAT_KEEP_LIMIT = 20000;
+export const CHAT_ASK_TOO_LONG_WHY = "Keep the question to 2,000 characters";
+export const CHAT_KEEP_TOO_LONG_WHY = "Keep the message to 20,000 characters";
 export const CHAT_RETRY_LABEL = "Try again";
 
 export interface ChatSurfaceInput {
@@ -78,41 +92,89 @@ export type ChatSurfaceState =
   | { kind: "one"; said: Said[]; line: string | null }
   | { kind: "many"; said: Said[]; line: string | null };
 
-function cleanLine(text: string | null): string | null {
-  return text !== null && text.length > 0 ? text : null;
+function cleanLine(text: unknown): string | null {
+  return typeof text === "string" && text.trim().length > 0 ? text : null;
 }
 
-function statusLine(input: ChatSurfaceInput): string | null {
-  if (input.offWords !== undefined && input.offWords !== null) {
-    return cleanLine(input.offWords);
+function safeStatus(value: unknown): ChatStatus | null {
+  if (value === null || value === undefined) return null;
+  if (!isObject(value)) return { on: "unknown", reason: "" };
+  if (!hasOwn(value, "on")) return { on: "unknown", reason: "" };
+  if (value.on === true) {
+    const model = hasOwn(value, "model") ? value.model : undefined;
+    return typeof model === "string"
+      ? { on: true, model }
+      : { on: "unknown", reason: "" };
   }
-  return input.status === null ? null : cleanLine(chatStatusLine(input.status));
+  if (value.on === false) {
+    const reason = hasOwn(value, "reason") ? value.reason : undefined;
+    return typeof reason === "string"
+      ? { on: false, reason }
+      : { on: "unknown", reason: "" };
+  }
+  if (value.on === "unknown") {
+    const reason = hasOwn(value, "reason") ? value.reason : undefined;
+    return { on: "unknown", reason: typeof reason === "string" ? reason : "" };
+  }
+  return { on: "unknown", reason: "" };
+}
+
+function statusLine(offWords: unknown, status: ChatStatus): string | null {
+  if (offWords !== undefined && offWords !== null) {
+    return cleanLine(offWords);
+  }
+  return cleanLine(chatStatusLine(status));
+}
+
+function safeSaid(value: unknown): Said | null {
+  if (!isObject(value)) return null;
+  if (typeof value.key !== "number" || !Number.isFinite(value.key)) return null;
+  if (typeof value.text !== "string") return null;
+  if (typeof value.kind !== "string" || !SAID_KINDS.has(value.kind)) return null;
+  if (typeof value.state !== "string" || !SAID_STATES.has(value.state)) return null;
+  return value as unknown as Said;
+}
+
+function saidList(value: unknown): Said[] {
+  if (!Array.isArray(value)) return [];
+  const out: Said[] = [];
+  for (const entry of value) {
+    const safe = safeSaid(entry);
+    if (safe !== null) out.push(safe);
+  }
+  return out;
 }
 
 /** Which designed state the Chat surface is in for any online setting, status check and list of turns. */
 export function chatSurface(input: ChatSurfaceInput): ChatSurfaceState {
-  if (!input.online) {
+  const value: unknown = input;
+  if (!isObject(value)) {
+    return { kind: "error", title: CHAT_ERROR_TITLE, reason: CHAT_ERROR_REASON, said: [] };
+  }
+  const said = saidList(value.said);
+  if (value.online !== true) {
     return {
       kind: "offline",
       title: CHAT_OFFLINE_TITLE,
       body: CHAT_OFFLINE_BODY,
       why: CHAT_OFFLINE_WHY,
-      said: input.said,
+      said,
     };
   }
-  if (input.status === null) {
+  const status = safeStatus(value.status);
+  if (status === null) {
     return {
       kind: "loading",
       label: CHAT_LOADING_LABEL,
-      rows: Math.max(1, Math.min(input.said.length, 3)),
+      rows: Math.max(1, Math.min(said.length, 3)),
     };
   }
-  if (input.status.on === "unknown") {
-    const reason = input.status.reason.length > 0 ? input.status.reason : CHAT_ERROR_REASON;
-    return { kind: "error", title: CHAT_ERROR_TITLE, reason, said: input.said };
+  if (status.on === "unknown") {
+    const reason = cleanLine(status.reason) ?? CHAT_ERROR_REASON;
+    return { kind: "error", title: CHAT_ERROR_TITLE, reason, said };
   }
-  const line = statusLine(input);
-  if (input.said.length === 0) {
+  const line = statusLine(value.offWords, status);
+  if (said.length === 0) {
     return {
       kind: "empty",
       title: CHAT_EMPTY_TITLE,
@@ -121,32 +183,46 @@ export function chatSurface(input: ChatSurfaceInput): ChatSurfaceState {
       line,
     };
   }
-  if (input.said.length === 1) {
-    return { kind: "one", said: input.said, line };
+  if (said.length === 1) {
+    return { kind: "one", said, line };
   }
-  return { kind: "many", said: input.said, line };
+  return { kind: "many", said, line };
 }
 
 /** Why Send is disabled, or null when it can send. */
 export function chatSendWhy(online: boolean, text: string, kind: Kind | null): string | null {
-  if (!online) return CHAT_OFFLINE_WHY;
-  if (text.trim() === "") return kind === null ? CHAT_BLANK_ASK_WHY : CHAT_BLANK_KEEP_WHY;
-  return null;
+  if (online !== true) return CHAT_OFFLINE_WHY;
+  const words = typeof text === "string" ? text.trim() : "";
+  if (words.length === 0) {
+    return kind == null ? CHAT_BLANK_ASK_WHY : CHAT_BLANK_KEEP_WHY;
+  }
+  if (kind == null) {
+    return words.length > CHAT_ASK_LIMIT ? CHAT_ASK_TOO_LONG_WHY : null;
+  }
+  return [...words].length > CHAT_KEEP_LIMIT ? CHAT_KEEP_TOO_LONG_WHY : null;
 }
 
 /** What the live region says when the Chat surface changes state. Errors are alerts. */
 export function chatAnnouncement(state: ChatSurfaceState): string {
-  switch (state.kind) {
+  const value: unknown = state;
+  if (!isObject(value)) return "";
+  switch (value.kind) {
     case "loading":
-      return state.label;
+      return cleanLine(value.label) ?? CHAT_LOADING_LABEL;
     case "offline":
       return "You're offline.";
-    case "empty":
-      return state.line === null ? "No turns yet." : `No turns yet. ${state.line}`;
+    case "empty": {
+      const line = cleanLine(value.line);
+      return line === null ? "No turns yet." : `No turns yet. ${line}`;
+    }
     case "one":
-    case "many":
-      return state.line === null ? "Conversation loaded." : `Conversation loaded. ${state.line}`;
+    case "many": {
+      const line = cleanLine(value.line);
+      return line === null ? "Conversation loaded." : `Conversation loaded. ${line}`;
+    }
     case "error":
+      return "";
+    default:
       return "";
   }
 }
