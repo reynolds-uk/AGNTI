@@ -1,0 +1,51 @@
+// The app's address rule: every known address names the screen it opens, and anything else is not found.
+import type { Tab } from "./frame-model.ts";
+
+export type Route =
+  | { kind: "tab"; tab: Tab; path: string }
+  | { kind: "share"; path: string }
+  | { kind: "system"; path: string }
+  | { kind: "gallery"; path: string }
+  | { kind: "not-found"; path: string };
+
+export type AppRoute = Route;
+
+export const TODAY_PATH = "/today";
+export const SHARE_PATH = "/share";
+export const SYSTEM_PATH = "/system";
+export const GALLERY_PATH = "/gallery";
+export const NOT_FOUND_TITLE = "There is nothing at this address";
+export const NOT_FOUND_BODY = "Check the address, or go back to Today.";
+export const NOT_FOUND_ACTION_LABEL = "Go to Today";
+
+const TAB_ROUTES: Readonly<Record<string, Tab>> = {
+  "/": "today",
+  "/today": "today",
+  "/chat": "chat",
+  "/projects": "projects",
+  "/work": "work",
+};
+
+/** The route a pathname asks for, without reading the window. */
+export function routeFromAddress(address: unknown): Route {
+  if (typeof address !== "string") return { kind: "not-found", path: "" };
+  if (Object.hasOwn(TAB_ROUTES, address)) {
+    return { kind: "tab", tab: TAB_ROUTES[address], path: address };
+  }
+  if (address === SHARE_PATH || address === `${SHARE_PATH}/`) return { kind: "share", path: address };
+  if (address === SYSTEM_PATH || address === `${SYSTEM_PATH}/`) return { kind: "system", path: address };
+  if (address === GALLERY_PATH || address === `${GALLERY_PATH}/`) return { kind: "gallery", path: address };
+  return { kind: "not-found", path: address };
+}
+
+export const routeFromPath = routeFromAddress;
+
+/** True when the address names a screen the app knows. */
+export function isKnownAddress(address: unknown): boolean {
+  return routeFromAddress(address).kind !== "not-found";
+}
+
+/** The tab the frame marks current for a route. The not-found page sits under the frame's Today fallback. */
+export function routeTab(route: Route): Tab {
+  return route.kind === "tab" ? route.tab : "today";
+}

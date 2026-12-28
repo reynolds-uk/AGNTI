@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  NOT_FOUND_ACTION_LABEL,
+  NOT_FOUND_BODY,
+  NOT_FOUND_TITLE,
+  isKnownAddress,
+  routeFromAddress,
+  routeFromPath,
+  routeTab,
+} from "../src/route-model.ts";
+
+test("every known address opens its screen and special paths allow a trailing slash", () => {
+  assert.deepEqual(routeFromAddress("/"), { kind: "tab", tab: "today", path: "/" });
+  assert.deepEqual(routeFromAddress("/today"), { kind: "tab", tab: "today", path: "/today" });
+  assert.deepEqual(routeFromAddress("/chat"), { kind: "tab", tab: "chat", path: "/chat" });
+  assert.deepEqual(routeFromAddress("/projects"), { kind: "tab", tab: "projects", path: "/projects" });
+  assert.deepEqual(routeFromAddress("/work"), { kind: "tab", tab: "work", path: "/work" });
+  for (const path of ["/share", "/share/"]) {
+    assert.deepEqual(routeFromAddress(path), { kind: "share", path });
+  }
+  for (const path of ["/system", "/system/"]) {
+    assert.deepEqual(routeFromAddress(path), { kind: "system", path });
+  }
+  for (const path of ["/gallery", "/gallery/"]) {
+    assert.deepEqual(routeFromAddress(path), { kind: "gallery", path });
+  }
+  assert.equal(routeFromAddress, routeFromPath);
+  assert.equal(isKnownAddress("/chat"), true);
+  assert.equal(routeTab({ kind: "tab", tab: "work", path: "/work" }), "work");
+  assert.equal(routeTab({ kind: "not-found", path: "/nowhere" }), "today");
+});
+
+test("an address the app does not know is not found, never Today pretending", () => {
+  const unknown = [
+    "/nowhere",
+    "/chat/",
+    "/Chat",
+    "/PROJECTS",
+    "/work?filter=needs-you",
+    "/projects/1",
+    "/gallery?from=chat",
+    "//chat",
+    "",
+  ];
+  for (const address of unknown) {
+    const route = routeFromAddress(address);
+    assert.equal(route.kind, "not-found", address);
+    assert.equal(isKnownAddress(address), false, address);
+    if (route.kind === "not-found") assert.equal(route.path, address);
+  }
+  for (const value of [null, undefined, 42, {}]) {
+    assert.equal(routeFromAddress(value).kind, "not-found");
+  }
+});
+
+test("the not-found page says the plain words and App uses the exported routing function", () => {
+  assert.equal(NOT_FOUND_TITLE, "There is nothing at this address");
+  assert.equal(NOT_FOUND_ACTION_LABEL, "Go to Today");
+  assert.match(NOT_FOUND_BODY, /^[A-Z].*\.$/);
+  assert.doesNotMatch(NOT_FOUND_TITLE + NOT_FOUND_BODY, /!/);
+
+  const app = readFileSync(fileURLToPath(new URL("../src/App.tsx", import.meta.url)), "utf8");
+  assert.match(app, /import \{[^}]*routeFromPath[^}]*\} from "\.\/route-model\.ts";/);
+  assert.match(app, /export \{ routeFromPath \};/);
+  assert.match(app, /export function NotFoundScreen/);
+  assert.match(app, /<Page title=\{NOT_FOUND_TITLE\}>/);
+  assert.match(app, /\{NOT_FOUND_BODY\}/);
+  assert.match(app, /\{NOT_FOUND_ACTION_LABEL\}/);
+  assert.match(app, /\{unknown \? \(\s*<NotFoundScreen onToday=\{goToday\} \/>/);
+  assert.doesNotMatch(app, /tabFromPath/);
+});

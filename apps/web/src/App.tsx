@@ -1,6 +1,6 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ComponentType, FormEvent } from "react";
+import type { ComponentType, FormEvent, ReactNode } from "react";
 import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
@@ -34,7 +34,7 @@ import {
   onlinePhase,
   settleOnline,
 } from "./online-model.ts";
-import { FRAME_COUNTS_REFRESH_MS, frameCounts, frameModel, tabFromAddress } from "./frame-model.ts";
+import { FRAME_COUNTS_REFRESH_MS, frameCounts, frameModel } from "./frame-model.ts";
 import type { FrameConnection, FrameNavItem, FrameTabCounts, Tab } from "./frame-model.ts";
 import { getToday } from "./today-api.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
@@ -53,8 +53,11 @@ import { getAbout } from "./about-api.ts";
 import { aboutLine } from "./about-model.ts";
 import type { AboutReply } from "./about-model.ts";
 import { System, useAccountAttention } from "./system.tsx";
+import { NOT_FOUND_ACTION_LABEL, NOT_FOUND_BODY, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
+import { ScreenGuard } from "./screen-guard.tsx";
 
 export type { Tab } from "./frame-model.ts";
+export { routeFromPath };
 
 const TAB_ICONS: { id: Tab; icon: LucideIcon }[] = [
   { id: "today", icon: Sun },
@@ -138,9 +141,11 @@ export function FrameSideNav({ items, onGo }: {
 }
 
 /** The app frame with both navigation bars, for the gallery. */
-export function FramePreview({ counts = null, tab = "work" }: {
+export function FramePreview({ counts = null, tab = "work", title, children }: {
   counts?: FrameTabCounts | null;
   tab?: Tab;
+  title?: string;
+  children?: ReactNode;
 }) {
   const frame = frameModel({
     signedIn: true,
@@ -164,13 +169,29 @@ export function FramePreview({ counts = null, tab = "work" }: {
       </aside>
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex min-h-top-bar items-center border-b border-border bg-canvas px-gutter">
-          <h1 className="truncate text-lg lg:text-sm lg:font-medium">{frame.title}</h1>
+          <h1 className="truncate text-lg lg:text-sm lg:font-medium">{title ?? frame.title}</h1>
         </header>
-        <main id="main-content" tabIndex={-1} className="px-gutter pb-24 pt-6 focus:outline-none lg:pb-10 lg:pt-10">
-          <p className="text-md text-text-secondary">The app frame around every screen.</p>
-        </main>
+        {children !== undefined ? children : (
+          <main id="main-content" tabIndex={-1} className="px-gutter pb-24 pt-6 focus:outline-none lg:pb-10 lg:pt-10">
+            <p className="text-md text-text-secondary">The app frame around every screen.</p>
+          </main>
+        )}
       </div>
     </div>
+  );
+}
+
+/** The page an address the app does not know shows inside the frame. */
+export function NotFoundScreen({ onToday }: { onToday: () => void }) {
+  return (
+    <Page title={NOT_FOUND_TITLE}>
+      <div className="rounded-card border border-border bg-surface p-6">
+        <p className="text-md text-text-secondary">{NOT_FOUND_BODY}</p>
+        <div className="mt-4">
+          <Button onClick={onToday}>{NOT_FOUND_ACTION_LABEL}</Button>
+        </div>
+      </div>
+    </Page>
   );
 }
 
@@ -182,12 +203,10 @@ const THEMES = [
   { value: "dark" as const, label: "Dark", icon: Moon },
 ];
 
-const tabFromPath = (pathname = window.location.pathname): Tab => tabFromAddress(pathname);
-
-const isSharePath = (): boolean => window.location.pathname === "/share" || window.location.pathname === "/share/";
-
-const readShareRoute = (): ShareState | null =>
-  isSharePath() ? shareState(shareWordsFromSearch(window.location.search)) : null;
+const readShareRoute = (pathname = window.location.pathname): ShareState | null =>
+  routeFromPath(pathname).kind === "share"
+    ? shareState(shareWordsFromSearch(window.location.search))
+    : null;
 
 type SavedNote = { item: Item; undoUntil: string };
 
@@ -379,7 +398,7 @@ export function App() {
   }, []);
   const frame = frameModel({
     signedIn: null,
-    tab: tabFromPath(path),
+    tab: routeTab(routeFromPath(path)),
     phase: "online",
     toast: null,
     share: null,
@@ -391,12 +410,13 @@ export function App() {
 
 function MainApp({ path }: { path: string }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<Tab>(() => tabFromPath(path));
-  const [share, setShare] = useState<ShareState | null>(() => readShareRoute());
+  const [tab, setTab] = useState<Tab>(() => routeTab(routeFromPath(path)));
+  const [share, setShare] = useState<ShareState | null>(() => readShareRoute(path));
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [theme, setTheme] = useState<ThemeChoice>(readChoice);
   const [account, setAccount] = useState(false);
-  const [systemOpen, setSystemOpen] = useState(() => window.location.pathname === "/system" || window.location.pathname === "/system/");
+  const [systemOpen, setSystemOpen] = useState(() => routeFromPath(path).kind === "system");
+  const [unknown, setUnknown] = useState(() => routeFromPath(path).kind === "not-found");
   const [passkeySetup, setPasskeySetup] = useState(false);
   const [beingBuilt, setBeingBuilt] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -470,13 +490,15 @@ function MainApp({ path }: { path: string }) {
     const back = () => {
       const previous = view.current;
       if (previous.share === null) scrollByTab.current[previous.tab] = window.scrollY;
-      const nextTab = tabFromPath();
+      const nextRoute = routeFromPath(window.location.pathname);
+      const nextTab = routeTab(nextRoute);
       const nextShare = readShareRoute();
       if (nextShare === null) restoreScroll.current = scrollByTab.current[nextTab] ?? 0;
       setTab(nextTab);
       setShare(nextShare);
+      setUnknown(nextRoute.kind === "not-found");
       setItemId(readItemId(window.location.search));
-      setSystemOpen(window.location.pathname === "/system" || window.location.pathname === "/system/");
+      setSystemOpen(nextRoute.kind === "system");
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
@@ -495,6 +517,7 @@ function MainApp({ path }: { path: string }) {
     restoreScroll.current = scrollByTab.current[next] ?? 0;
     setTab(next);
     setShare(null);
+    setUnknown(false);
     setItemId(null);
     setSystemOpen(false);
     setSearching(false);
@@ -502,9 +525,21 @@ function MainApp({ path }: { path: string }) {
     if (push) window.history.pushState(null, "", `/${next}`);
   };
   const go = (t: Tab) => moveToTab(t, true);
+  const goToday = () => {
+    setAccount(false);
+    setBeingBuilt(false);
+    setPasskeySetup(false);
+    setShortcuts(false);
+    setPalette(false);
+    setNewJob(false);
+    setSearching(false);
+    setAdding(false);
+    moveToTab("today", true);
+  };
   const openSystem = () => {
     setAccount(false);
     setItemId(null);
+    setUnknown(false);
     window.history.pushState(null, "", "/system");
     setSystemOpen(true);
   };
@@ -682,7 +717,7 @@ function MainApp({ path }: { path: string }) {
           scrolled || desk ? "border-border" : "border-transparent")}>
           <div className="flex h-top-bar min-w-0 flex-1 items-center">
             <span className={cx("text-lg truncate lg:text-sm lg:font-medium transition-opacity duration-fast",
-              desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{systemOpen ? "System" : frame.title}</span>
+              desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{unknown ? NOT_FOUND_TITLE : systemOpen ? "System" : frame.title}</span>
           </div>
           {desk ? (
             <>
@@ -714,82 +749,102 @@ function MainApp({ path }: { path: string }) {
 
         <div className="lg:flex">
           <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
-            {systemOpen ? (
-              <System />
+            {unknown ? (
+              <NotFoundScreen onToday={goToday} />
+            ) : systemOpen ? (
+              <ScreenGuard onToday={goToday}><System /></ScreenGuard>
             ) : frame.content.kind === "share" ? (
-              <ShareNote state={frame.content.state} online={frame.online} offlineWhy={frame.offlineWhy} onKept={keepShared} />
+              <ScreenGuard onToday={goToday}>
+                <ShareNote state={frame.content.state} online={frame.online} offlineWhy={frame.offlineWhy} onKept={keepShared} />
+              </ScreenGuard>
             ) : (
               <>
-                {frame.content.tab === "today" && <Today />}
-                {frame.content.tab === "chat" && <Chat />}
-                {frame.content.tab === "projects" && <Projects adding={adding} onAdding={setAdding} />}
-                {frame.content.tab === "work" && <Work key={workVersion} />}
+                {frame.content.tab === "today" && <ScreenGuard onToday={goToday}><Today /></ScreenGuard>}
+                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat /></ScreenGuard>}
+                {frame.content.tab === "projects" && <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} /></ScreenGuard>}
+                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}><Work key={workVersion} /></ScreenGuard>}
               </>
             )}
           </div>
-          <SearchPanel key={searchVersion} open={searching} onClose={() => setSearching(false)} />
+          <ScreenGuard onToday={goToday}>
+            <SearchPanel key={searchVersion} open={searching} onClose={() => setSearching(false)} />
+          </ScreenGuard>
         </div>
       </div>
 
       {/* B10: the account sheet: the person button on a phone, Account in the side bar on a desk. */}
       {(
         <>
-          <Sheet open={account} title="Account" onClose={() => setAccount(false)}
-            footer={<Button look="secondary" icon={LogOut} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} wide>{frame.signOut.label}</Button>}>
-            <p className="text-sm mb-2 font-medium">Theme</p>
-            <Segmented label="Theme" value={theme} onChange={pickTheme}
-              options={THEMES.map(({ value, label }) => ({ value, label }))} />
-            {versionLine !== null ? (
-              <p className="mt-3 text-sm text-text-secondary">{versionLine}</p>
-            ) : aboutSkeleton ? (
-              <div className="mt-3">
-                <SkeletonRows rows={1} label="Checking the version" />
-              </div>
-            ) : null}
-            <div className="mt-4">
-              <ListGroup>
-                <ListRow title="System"
-                  onClick={openSystem}
-                  trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
-                <ListRow title="Face ID for approvals"
-                  onClick={() => { setAccount(false); setPasskeySetup(true); }}
-                  trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
-              </ListGroup>
-            </div>
-            {factory.error !== null ? (
+          <ScreenGuard onToday={goToday}>
+            <Sheet open={account} title="Account" onClose={() => setAccount(false)}
+              footer={<Button look="secondary" icon={LogOut} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} wide>{frame.signOut.label}</Button>}>
+              <p className="text-sm mb-2 font-medium">Theme</p>
+              <Segmented label="Theme" value={theme} onChange={pickTheme}
+                options={THEMES.map(({ value, label }) => ({ value, label }))} />
+              {versionLine !== null ? (
+                <p className="mt-3 text-sm text-text-secondary">{versionLine}</p>
+              ) : aboutSkeleton ? (
+                <div className="mt-3">
+                  <SkeletonRows rows={1} label="Checking the version" />
+                </div>
+              ) : null}
               <div className="mt-4">
-                <ErrorState title="Couldn't load what's being built" reason={factory.error}
-                  onRetry={() => { void factory.reload(); }} />
-              </div>
-            ) : builtLine !== null ? (
-              <div className="mt-4">
-                <ListGroup label="Being built">
-                  <ListRow title="Being built" line={builtLine}
-                    onClick={() => { setAccount(false); setBeingBuilt(true); }}
+                <ListGroup>
+                  <ListRow title="System"
+                    onClick={openSystem}
+                    trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                  <ListRow title="Face ID for approvals"
+                    onClick={() => { setAccount(false); setPasskeySetup(true); }}
                     trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
                 </ListGroup>
               </div>
-            ) : factorySkeleton ? (
+              {factory.error !== null ? (
+                <div className="mt-4">
+                  <ErrorState title="Couldn't load what's being built" reason={factory.error}
+                    onRetry={() => { void factory.reload(); }} />
+                </div>
+              ) : builtLine !== null ? (
+                <div className="mt-4">
+                  <ListGroup label="Being built">
+                    <ListRow title="Being built" line={builtLine}
+                      onClick={() => { setAccount(false); setBeingBuilt(true); }}
+                      trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                  </ListGroup>
+                </div>
+              ) : factorySkeleton ? (
+                <div className="mt-4">
+                  <SkeletonRows rows={1} label="Checking what's being built" />
+                </div>
+              ) : null}
               <div className="mt-4">
-                <SkeletonRows rows={1} label="Checking what's being built" />
+                <ModelRules />
               </div>
-            ) : null}
-            <div className="mt-4">
-              <ModelRules />
-            </div>
-            <div className="mt-4">
-              <Workers />
-            </div>
-          </Sheet>
-          <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
-            onAdd={async (name) => { await addPasskey(name); }} />
-          <BeingBuiltSheet open={beingBuilt} reply={factory.reply} loading={factory.loading}
-            error={factory.error} onClose={() => setBeingBuilt(false)}
-            onRetry={() => { void factory.reload(); }} />
-          <ShortcutsSheet open={shortcuts} onClose={() => setShortcuts(false)} />
-          <NewJobSheet open={newJob} onClose={() => setNewJob(false)} onStart={startNewJob} />
-          <ItemReader open={itemId !== null} id={itemId} onClose={closeItem} />
-          <Palette open={palette} onClose={() => setPalette(false)} onRun={runPalette} />
+              <div className="mt-4">
+                <Workers />
+              </div>
+            </Sheet>
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
+              onAdd={async (name) => { await addPasskey(name); }} />
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <BeingBuiltSheet open={beingBuilt} reply={factory.reply} loading={factory.loading}
+              error={factory.error} onClose={() => setBeingBuilt(false)}
+              onRetry={() => { void factory.reload(); }} />
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <ShortcutsSheet open={shortcuts} onClose={() => setShortcuts(false)} />
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <NewJobSheet open={newJob} onClose={() => setNewJob(false)} onStart={startNewJob} />
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <ItemReader open={itemId !== null} id={itemId} onClose={closeItem} />
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <Palette open={palette} onClose={() => setPalette(false)} onRun={runPalette} />
+          </ScreenGuard>
         </>
       )}
       <Toast toast={frame.toast.visible ? toast : null} onGone={() => setToast(null)} />
