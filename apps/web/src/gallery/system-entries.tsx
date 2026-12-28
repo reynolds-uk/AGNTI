@@ -110,7 +110,8 @@ export const entries = states.map((state) => ({
       <>
         <SystemPage reply={props.reply} loading={props.loading} error={props.error}
           onRetry={() => {}} previewEdit={previewFor(state)}
-          lastCheckedAt={props.reply !== null ? Date.now() : null} />
+          lastCheckedAt={props.reply !== null ? Date.now() : null}
+          section={state.section} />
         <SyncOnline online={props.online} />
       </>
     );

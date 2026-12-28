@@ -16,6 +16,7 @@ import {
   systemSurface,
 } from "../src/system-model.ts";
 import type { SystemReply, SystemSurfaceState } from "../src/system-model.ts";
+import { systemHub } from "../src/system-hub-model.ts";
 
 type GalleryState = (typeof states)[number];
 type Reply = GalleryState["replies"][string];
@@ -34,6 +35,12 @@ const EXPECTED: Record<string, SystemSurfaceState["kind"]> = {
   "Workshop not set up": "ready",
   "Chat model unreachable": "ready",
   "Record problem": "ready",
+  "Overview, needs a look": "ready",
+  "Set-up checklist": "ready",
+  Settings: "ready",
+  Status: "ready",
+  Workers: "ready",
+  "How this is put together": "ready",
   Error: "error",
   Offline: "offline",
 };
@@ -288,4 +295,64 @@ test("every state through the model ends at the kind its name says", async () =>
     const surface = await surfaceFor(state);
     assert.equal(surface.kind, EXPECTED[state.state], state.state);
   }
+});
+
+test("the overview needs-a-look state shows a chat model and a worker to look at with two steps left", async () => {
+  const state = stateNamed("Overview, needs a look");
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const chat = surface.view.rows.find((row) => row.key === "chat-model");
+  assert.equal(chat?.value, "not reachable");
+  assert.equal(chat?.tone, "attention");
+  assert.deepEqual(
+    surface.view.workers.map((worker) => [worker.name, worker.tone]),
+    [["research-1", "good"], ["build-2", "attention"]],
+  );
+  const checklist = surface.view.checklist;
+  assert.deepEqual(
+    checklist.filter((step) => step.state === "todo").map((step) => step.key),
+    ["chat", "notices"],
+  );
+  const hub = systemHub(surface.view);
+  assert.equal(hub.needs.some((need) => need.title === "Chat model"), false);
+  assert.equal(hub.needs.some((need) => need.title === "build-2"), true);
+  assert.equal(hub.doors[0].key, "setup");
+});
+
+test("each detail state passes its own section and has the reply its page needs", async () => {
+  const details: Record<string, string> = {
+    "Set-up checklist": "setup",
+    Settings: "settings",
+    Status: "health",
+    Workers: "workers",
+    "How this is put together": "parts",
+  };
+  const seen = new Set<string>();
+  for (const [name, section] of Object.entries(details)) {
+    const state = stateNamed(name);
+    assert.equal(state.section, section, name);
+    assert.equal(seen.has(state.section ?? ""), false, `${name}: repeated section`);
+    seen.add(state.section ?? "");
+    assert.ok("GET /api/system" in state.replies, name);
+    const reply = state.replies["GET /api/system"];
+    assert.ok(reply && !("fail" in reply) && !("wait" in reply) && reply.status < 400, name);
+    const surface = await surfaceFor(state);
+    assert.equal(surface.kind, "ready", name);
+  }
+  assert.equal(seen.size, Object.keys(details).length);
+});
+
+test("the workers detail state has two workers and one not reachable", async () => {
+  const state = stateNamed("Workers");
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  assert.deepEqual(
+    surface.view.workers.map((worker) => [worker.name, worker.value, worker.tone]),
+    [
+      ["research-1", "reachable", "good"],
+      ["build-2", "not reachable", "attention"],
+    ],
+  );
 });

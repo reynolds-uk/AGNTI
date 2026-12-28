@@ -1,4 +1,6 @@
 // The System screen in every state, with made-up status and settings.
+import type { SystemSection } from "../system-hub-model.ts";
+
 interface GalleryReply {
   status: number;
   body: unknown;
@@ -11,6 +13,7 @@ interface GalleryState {
   state: string;
   note?: string;
   lead?: boolean;
+  section?: SystemSection;
   replies: Record<string, Reply>;
 }
 
@@ -598,6 +601,77 @@ export const states: GalleryState[] = [
         }),
         HELPERS_ON,
       ),
+    },
+  },
+  {
+    surface: "System",
+    state: "Overview, needs a look",
+    note: "The chat model is not answering and one worker cannot be reached, with two set-up steps still to do.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({
+          chatModel: { name: "qwen-local", reachable: false },
+          notices: { configured: false, devices: 0 },
+          workers: [
+            { name: "research-1", kinds: ["research"], reachable: true, checkedAt: hoursAgo(0) },
+            { name: "build-2", kinds: ["build"], reachable: false, checkedAt: hoursAgo(0) },
+          ],
+        }),
+        HELPERS_ON,
+      ),
+    },
+  },
+  {
+    surface: "System",
+    state: "Set-up checklist",
+    section: "setup",
+    note: "The set-up checklist page, with every step and the next thing to do.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Settings",
+    section: "settings",
+    note: "The settings page, with every group and each setting.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Status",
+    section: "health",
+    note: "The status page, with every row of the check.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Workers",
+    section: "workers",
+    note: "The workers page, with two workers and one of them not reachable.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({
+          workers: [
+            { name: "research-1", kinds: ["research"], reachable: true, checkedAt: hoursAgo(0) },
+            { name: "build-2", kinds: ["build"], reachable: false, checkedAt: hoursAgo(0) },
+          ],
+        }),
+        HELPERS_ON,
+      ),
+    },
+  },
+  {
+    surface: "System",
+    state: "How this is put together",
+    section: "parts",
+    note: "The page saying how the machine is put together, part by part.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
     },
   },
   {
