@@ -92,18 +92,13 @@ test("a name holding a space or a null character is refused", (t) => {
   }
 });
 
-// Flagged: readFactoryChange looks the change up with lstatSync, so on a filesystem that ignores letter case it reads a file whose name differs only in letter case and returns it under the requested task name instead of { found: false }.
-test(
-  "a name that differs only in letter case from an existing file is refused",
-  {
-    skip: "Flagged: readFactoryChange looks the change up with lstatSync, so on a filesystem that ignores letter case it reads a file whose name differs only in letter case and returns it under the requested task name instead of { found: false }.",
-  },
-  (t) => {
-    const { folder } = tempFolder(t);
-    writeFileSync(join(folder, "T90-01-Notes.diff"), SMALL);
-    assert.deepEqual(readFactoryChange(folder, "t90-01-notes"), { found: false });
-  },
-);
+// T63-08: a change is read only under the exact name it has, also on a disk that ignores letter case.
+test("a name that differs only in letter case from an existing file is refused", (t) => {
+  const { folder } = tempFolder(t);
+  writeFileSync(join(folder, "T90-01-Notes.diff"), SMALL);
+  assert.deepEqual(readFactoryChange(folder, "t90-01-notes"), { found: false });
+  assert.equal(readFactoryChange(folder, "T90-01-Notes").found, true);
+});
 
 test("a change that is a link to a file inside the folder is refused", (t) => {
   const { folder } = tempFolder(t);

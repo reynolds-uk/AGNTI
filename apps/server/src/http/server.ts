@@ -50,7 +50,8 @@ import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
 import { createFactoryWatch } from "../factory/watch-run.ts";
-import { changesSetting, readFactoryChange } from "../factory/changes.ts";
+import { changesSetting, hasFactoryChange, readFactoryChange } from "../factory/changes.ts";
+import { listMarks, markFor, setMark } from "../factory/marks.ts";
 import { noticeDecision } from "../notify/notice-rules.ts";
 import {
   holdTask,
@@ -825,7 +826,41 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       }
       const change = readFactoryChange(folder, name);
       if (!change.found) return send(res, 404, { error: "no such change" });
-      return send(res, 200, { task: change.task, tooLarge: change.tooLarge, diff: change.diff });
+      // T63-08: the mark kept for this change, if marks are kept here; never a reason to fail.
+      const marked = markFor(inboxSetting(opts), change.task);
+      return send(res, 200, {
+        task: change.task,
+        tooLarge: change.tooLarge,
+        diff: change.diff,
+        mark: marked?.mark ?? null,
+        note: marked?.note ?? "",
+        markedAt: marked?.markedAt ?? null,
+      });
+    }
+
+    // T63-08: the marks kept on waiting changes. The list is read-only.
+    if (path === "/api/factory/changes" && method === "GET") {
+      if (changesSetting(opts) === null) return send(res, 409, { error: "Reviewing changes is not set up." });
+      return send(res, 200, listMarks(inboxSetting(opts)));
+    }
+
+    // T63-08: keep, change or clear one mark. Writes one file in the factory inbox and nothing else.
+    const factoryMark = path.match(/^\/api\/factory\/changes\/([^/]+)\/mark$/);
+    if (factoryMark && method === "PUT") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, ["mark", "note"]);
+      if (keys) return send(res, 400, { error: keys });
+      const folder = changesSetting(opts);
+      if (folder === null) return send(res, 409, { error: "Reviewing changes is not set up." });
+      let name: string;
+      try {
+        name = decodeURIComponent(factoryMark[1]);
+      } catch {
+        return send(res, 404, { error: "no such change" });
+      }
+      if (!hasFactoryChange(folder, name)) return send(res, 404, { error: "no such change" });
+      const result = setMark(inboxSetting(opts), name, body, now());
+      return send(res, result.status, result.body);
     }
 
     if (path === "/api/factory/tasks") {

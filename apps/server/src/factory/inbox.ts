@@ -84,7 +84,7 @@ function own(record: Record<string, unknown>, key: string): unknown {
   }
 }
 
-type InboxCheck =
+export type InboxCheck =
   | { ok: true; dir: string }
   | { ok: false; unset: true }
   | { ok: false; unset: false; reason: string };
@@ -93,7 +93,8 @@ function inboxFail(reason: string): InboxCheck {
   return { ok: false, unset: false, reason };
 }
 
-function checkInbox(setting: string | null): InboxCheck {
+/** The inbox folder, checked: set, absolute, a real folder of this user. Also used for the marks file. */
+export function checkInbox(setting: string | null): InboxCheck {
   const raw = typeof setting === "string" ? setting.trim() : "";
   if (raw === "") return { ok: false, unset: true };
   if (!isAbsolute(raw)) return inboxFail("the factory inbox path must be absolute");

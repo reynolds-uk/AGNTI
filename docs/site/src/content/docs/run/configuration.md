@@ -98,7 +98,7 @@ The key file holds only the key, is owned by the service user and has mode 600. 
 
 | Setting | Label | Type | Default | Required | What it does |
 |---|---|---|---|---|---|
-| `AGNTI_FACTORY_INBOX` | Factory inbox folder | absolute folder path | empty (queuing off) | No | Folder where tasks queued through `POST /api/factory/tasks` wait for the factory to collect them. |
+| `AGNTI_FACTORY_INBOX` | Factory inbox folder | absolute folder path | empty (queuing off) | No | Folder where tasks queued through `POST /api/factory/tasks` wait for the factory to collect them. The marks put on waiting changes are kept there too, in `review-marks.json`. |
 | `AGNTI_FACTORY_CHANGES` | Factory changes folder | absolute folder path | empty (reviewing off) | No | Folder of changes waiting to be applied, one `<task>.diff` each. The server only reads it, one change at a time, for `GET /api/factory/changes/<task>`. |
 
 ## Helper link

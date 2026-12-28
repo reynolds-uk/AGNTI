@@ -7,7 +7,7 @@ sidebar:
 
 AGNTI's build is done by a factory, and the join between them is plain files in one shared folder on the Record machine. Any side can be replaced as long as it reads and writes these files. This is Contract 1, written against the code in `main`.
 
-There are three things: tasks in, status out and changes out. The Record server writes tasks into the inbox and reads the status file. It never runs factory code, never connects to the factory over the network and never applies a change. When a folder of changes is set (`AGNTI_FACTORY_CHANGES`), it reads one change at a time so a person can review it; it never writes there. The factory reads tasks, writes changes and has its status file built by the desk tool `tools/factory-status.mjs`. The desk or a person copies files between machines.
+There are four things: tasks in, status out, changes out and marks in. The Record server writes tasks into the inbox, keeps the marks file there and reads the status file. It never runs factory code, never connects to the factory over the network and never applies a change. When a folder of changes is set (`AGNTI_FACTORY_CHANGES`), it reads one change at a time so a person can review it; it never writes there. The factory reads tasks, writes changes and has its status file built by the desk tool `tools/factory-status.mjs`. The desk or a person copies files between machines.
 
 ## Tasks in
 
@@ -87,6 +87,26 @@ For each counted diff the tool writes one entry in `waiting`: it counts the file
 
 **What a reader ignores.** Chain lines that do not match the shape, chain entries with no diff file, and diff lines outside a hunk that are not file headers (they add no counts).
 
+## Marks in
+
+A person reading a waiting change can put one of three marks on it, with a short note. The server keeps them in one file in the inbox folder, `review-marks.json`, for the factory side to read; the factory never writes it.
+
+```json
+{
+  "version": 1,
+  "marks": {
+    "T90-01-notes": { "mark": "looks-right", "note": "", "at": "2026-12-26T21:30:00.000Z" }
+  }
+}
+```
+
+- `mark` is `looks-right`, `set-aside`, `needs-a-reader`, or `null` when only a note is kept. `note` is at most 500 characters. `at` is the server's own time when the mark was last set.
+- The names are task names as in **Changes out**, sorted, so the same marks always give the same file. A mark can only be put on a change that is in the changes folder at that moment, under its exact name.
+- The file is written whole under a temporary name and then renamed, so a reader never sees half of it. At most 1,000 marks are kept; the oldest makes room for a new one.
+- A mark is advice to whoever applies changes. Nothing in AGNTI applies, holds or deletes a change because of one.
+- Routes, signed in only: `PUT /api/factory/changes/<task>/mark` with `{ "mark": …, "note": … }` keeps, changes or clears a mark (a `null` mark with an empty note clears it); `GET /api/factory/changes` lists every mark; `GET /api/factory/changes/<task>` carries that change's `mark`, `note` and `markedAt`.
+- Keeping marks needs both `AGNTI_FACTORY_CHANGES` and `AGNTI_FACTORY_INBOX`. Without the inbox the routes answer 409, "Keeping marks is not set up.", and a change is still read. If `review-marks.json` is not exactly what the server writes (another shape, a link, over 512 KB), the server leaves it alone and answers 409.
+
 ## A reference factory
 
 `tools/factory-reference.mjs` is a small second factory that keeps the same contract, so anyone can see how little a factory has to do and swap their own in:
@@ -108,7 +128,7 @@ For each task file that is not held and not already passed, it makes a temporary
 
 ## Not yet
 
-- Review marks coming back in: the server reads no reviewer's pass or hold per change, and any such field in the status file is dropped. The only marker is `waiting[].closed`, which the desk tool sets from the changed paths.
+- Marks on screen: the server keeps marks (see **Marks in**), but the **Review a change** sheet does not yet send or show them. Any pass or hold field in the status file itself is dropped; the only marker there is `waiting[].closed`, which the desk tool sets from the changed paths.
 - Applying changes: AGNTI does not apply `<task>.diff` files or edit task files; a person applies them in chain order.
 - Contacting the factory: nothing is sent over the network; files are copied by the desk or a person.
 

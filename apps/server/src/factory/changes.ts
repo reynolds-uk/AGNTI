@@ -1,7 +1,7 @@
 // T63-04: reads one waiting change for the review screen. Read-only: nothing here writes,
 // applies or deletes. The name is checked before any path is built, links are refused,
 // and no path or error text ever leaves in an answer.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { parseDiff } from "./parse-diff.ts";
 import type { ParsedDiff } from "./parse-diff.ts";
@@ -21,6 +21,19 @@ export function changesSetting(opts: { factoryChanges?: string | null }): string
   return typeof raw === "string" && raw.trim() !== "" ? raw.trim() : null;
 }
 
+/**
+ * True when the folder lists exactly this file name. On a disk that ignores the case of letters
+ * (the usual kind on a Mac) a file can be opened under a name that differs only in case; a change
+ * is only ever read, or marked, under the name it really has.
+ */
+function listedExactly(folder: string, name: string): boolean {
+  try {
+    return readdirSync(folder).includes(name);
+  } catch {
+    return false;
+  }
+}
+
 /** Reads `<folder>/<task>.diff` and nothing else. Never throws. */
 export function readFactoryChange(folder: string | null, task: unknown): ChangeRead {
   if (typeof folder !== "string" || folder === "" || !isAbsolute(folder)) return { found: false };
@@ -31,6 +44,7 @@ export function readFactoryChange(folder: string | null, task: unknown): ChangeR
   try {
     const info = lstatSync(file);
     if (info.isSymbolicLink() || !info.isFile()) return { found: false };
+    if (!listedExactly(folder, `${task}.diff`)) return { found: false };
     fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     const opened = fstatSync(fd);
     if (!opened.isFile()) return { found: false };
@@ -57,5 +71,17 @@ export function readFactoryChange(folder: string | null, task: unknown): ChangeR
         // Nothing to do: the answer is already decided.
       }
     }
+  }
+}
+
+/** True when `<folder>/<task>.diff` is there as a plain file (never a link). Never throws. */
+export function hasFactoryChange(folder: string | null, task: unknown): boolean {
+  if (typeof folder !== "string" || folder === "" || !isAbsolute(folder)) return false;
+  if (typeof task !== "string" || !CHANGE_NAME.test(task)) return false;
+  try {
+    const info = lstatSync(join(folder, `${task}.diff`));
+    return info.isFile() && !info.isSymbolicLink() && listedExactly(folder, `${task}.diff`);
+  } catch {
+    return false;
   }
 }

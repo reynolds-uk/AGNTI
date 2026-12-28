@@ -143,7 +143,7 @@ test("the route: signed in only, not set up says so, a bad name and a missing ch
   const good = await fetch(`${server.url}/api/factory/changes/T90-01-notes`, { headers: { ...H, cookie } });
   assert.equal(good.status, 200);
   const body = await good.json() as { task: string; tooLarge: boolean; diff: { files: { path: string }[]; added: number } };
-  assert.deepEqual(Object.keys(body).sort(), ["diff", "task", "tooLarge"]);
+  assert.deepEqual(Object.keys(body).sort(), ["diff", "mark", "markedAt", "note", "task", "tooLarge"]);
   assert.equal(body.task, "T90-01-notes");
   assert.equal(body.diff.files[0].path, "docs/notes.md");
   assert.doesNotMatch(JSON.stringify(body), new RegExp(folder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
