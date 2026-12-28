@@ -5,7 +5,17 @@ sidebar:
   order: 4
 ---
 
+```
+node tools/settings.mjs list
+node tools/settings.mjs explain AGNTI_DATA_DIR
+node tools/settings.mjs check --file deploy/record/record.env.example
+```
+
 The Record role reads its settings from the environment when it starts. Nothing in the repository holds them. Every setting is plain text; the tables give the type the server expects and the limits it checks.
+
+From a terminal, the same setting list the System screen shows can be listed, explained and checked:
+
+`list` prints every setting in groups with its name, type, default and one line on what it does; `list --json` prints the same rows as JSON. `explain <NAME>` prints one setting in full, including its limits, whether it needs a restart and an example line for the configuration file. `check` reads the environment, or a file of `NAME=value` lines with `--file <path>`, and reports unknown names with the nearest known name suggested, values of the wrong type or out of range, and settings that are required together. It exits 1 when anything is wrong. A secret's value is never printed, only `set` or `not set`.
 
 ## Seeing the settings in the running server
 
