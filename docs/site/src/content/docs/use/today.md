@@ -35,8 +35,12 @@ A promise's date is worked out from the day it was saved, not the day Today is o
 
 While the brief or the lines load the screen shows a skeleton at once. If the lines cannot load it shows **Couldn't load Today** with **Try again**. When there are no lines it says **Nothing needs you** and offers **Open Work**. When you are offline the screen says **You're offline**, and its **Try again** button is disabled with **You're offline** as the reason.
 
+## Since you last looked
+
+Today ends with a **Since you last looked** group showing up to five things that changed since you were last on Today, each with its time, and **Show all** opens the rest in a sheet. The time you last looked is kept on this device and moves on only when you leave Today; without it, Today looks back 24 hours. When nothing changed the group is not drawn.
+
 ## Schedules and model rules
 
 Schedules are at the bottom of the Work screen, under the jobs. Model rules are in the account sheet (see [Rules and workers](/use/settings/)).
 
-*Checked against the code on the 23rd of December 2026.*
+*Checked against the code on the 25th of December 2026.*

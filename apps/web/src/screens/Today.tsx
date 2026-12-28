@@ -1,12 +1,21 @@
-// What needs you, laid out by what it asks of you: the brief, then groups for approvals, stuck jobs and promises.
-import { useEffect, useState } from "react";
+// What needs you, laid out by what it asks of you: the brief, then groups for approvals, stuck jobs and promises, then what changed while you were away.
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight, CloudOff, Sun } from "lucide-react";
 import { api } from "../api.ts";
 import type { JobRow } from "../work-model.ts";
 import { listApprovals } from "../work-api.ts";
 import type { Approval as ServerApproval } from "../work-api.ts";
-import { getBrief, getToday } from "../today-api.ts";
-import type { Today as TodayData } from "../today-api.ts";
+import { getActivity, getBrief, getToday } from "../today-api.ts";
+import type { ActivityEvent, Today as TodayData } from "../today-api.ts";
+import {
+  ACTIVITY_GROUP_TITLE,
+  ACTIVITY_SHOW_ALL,
+  activityGroup,
+  activityRows,
+  readLastLooked,
+  writeLastLooked,
+} from "../activity-model.ts";
+import type { ActivityRow } from "../activity-model.ts";
 import type { Brief } from "../brief-model.ts";
 import { BriefCard } from "../brief.tsx";
 import {
@@ -23,6 +32,7 @@ import { FIRST_DAY_TITLE, firstDayRows } from "../first-day-model.ts";
 import type { FirstDayRow } from "../first-day-model.ts";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
+import { Sheet } from "../overlays.tsx";
 import { Page, Button, Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
 import { longDay } from "../dates.ts";
 
@@ -36,6 +46,31 @@ function openPath(path: string) {
 
 function openWork(go: TodayLine["go"]) {
   openPath(go === "approval" ? "/work?filter=needs-you" : "/work");
+}
+
+function ActivityRowView({ row, onOpen }: { row: ActivityRow; onOpen?: () => void }) {
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-md text-text">{row.title}</span>
+        <span className="mt-0.5 block text-sm text-text-secondary">{row.detail}</span>
+      </span>
+      {row.opens !== null && (
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+      )}
+    </>
+  );
+  const look = "relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left";
+  return (
+    <li className="list-row">
+      {onOpen ? (
+        <button type="button" onClick={onOpen}
+          className={cx(look, "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2")}>
+          {body}
+        </button>
+      ) : <div className={look}>{body}</div>}
+    </li>
+  );
 }
 
 function TodayRow({ line, onOpen }: { line: TodayLine; onOpen: () => void }) {
@@ -76,6 +111,11 @@ export function Today() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [packCount, setPackCount] = useState<number | null>(null);
   const [passkeySetup, setPasskeySetup] = useState(false);
+  const [activity, setActivity] = useState<ActivityEvent[]>([]);
+  const [activityOpen, setActivityOpen] = useState(false);
+  // Read once when Today opens; only leaving Today moves the time on.
+  const lastLooked = useRef<string | null>(null);
+  if (lastLooked.current === null) lastLooked.current = readLastLooked();
   const online = useOnline();
   const loading = (approvals === null || jobs === null || today === null) && !loadError;
 
@@ -100,6 +140,12 @@ export function Today() {
   };
   useEffect(() => { void loadBrief(); }, []);
   useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    void getActivity(fetch, lastLooked.current)
+      .then((reply) => setActivity(Array.isArray(reply.events) ? reply.events : []))
+      .catch(() => setActivity([]));
+  }, []);
+  useEffect(() => () => writeLastLooked(), []);
   useEffect(() => {
     let live = true;
     void getPacks()
@@ -147,6 +193,7 @@ export function Today() {
   const groups = surface.kind === "one" || surface.kind === "many"
     ? todayGroups(surface.lines)
     : [];
+  const activitySection = surface.kind === "offline" ? null : activityGroup(activity);
   const groupTitles = groups.map((group) => group.title);
   const emptyWelcome = surface.kind === "empty" && surface.startHereRows.length > 0;
   const showStartHere = surface.kind !== "offline" && surface.kind !== "error" && surface.startHereRows.length > 0;
@@ -199,6 +246,22 @@ export function Today() {
                 ))}
               </div>
             )}
+            {activitySection !== null && (
+              <section aria-label={activitySection.title} className="mt-6">
+                <SectionHeader title={activitySection.title} />
+                <ListGroup label={activitySection.title}>
+                  {activitySection.rows.map((row) => (
+                    <ActivityRowView key={row.key} row={row}
+                      onOpen={row.opens === null ? undefined : () => openPath(row.opens as string)} />
+                  ))}
+                </ListGroup>
+                {activitySection.more > 0 && (
+                  <div className="mt-2 flex justify-end">
+                    <Button look="quiet" onClick={() => setActivityOpen(true)}>{ACTIVITY_SHOW_ALL}</Button>
+                  </div>
+                )}
+              </section>
+            )}
             {showStartHere && (
               <section aria-label={FIRST_DAY_TITLE} className={emptyWelcome ? undefined : "mt-8"}>
                 <SectionHeader title={FIRST_DAY_TITLE} />
@@ -216,6 +279,14 @@ export function Today() {
       )}
       <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
         onAdd={async (name) => { await addPasskey(name); }} />
+      <Sheet open={activityOpen} title={ACTIVITY_GROUP_TITLE} onClose={() => setActivityOpen(false)}>
+        <ListGroup label={ACTIVITY_GROUP_TITLE}>
+          {activityRows(activity).map((row) => (
+            <ActivityRowView key={row.key} row={row}
+              onOpen={row.opens === null ? undefined : () => { setActivityOpen(false); openPath(row.opens as string); }} />
+          ))}
+        </ListGroup>
+      </Sheet>
     </Page>
   );
 }

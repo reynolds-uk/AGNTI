@@ -98,6 +98,14 @@ interface PackSummary {
   lastImported: string;
 }
 
+interface ActivityEvent {
+  at: string;
+  kind: "added" | "imported" | "job-finished" | "job-stopped" | "approval-asked" | "backup";
+  title: string;
+  project: string | null;
+  opens: string | null;
+}
+
 const LOADED_AT = new Date();
 const NOW_MS = LOADED_AT.getTime();
 const HOUR_MS = 60 * 60_000;
@@ -144,6 +152,10 @@ function jobsReply(jobs: JobRow[]): Reply {
 
 function packsReply(packs: PackSummary[]): Reply {
   return { status: 200, body: { packs } };
+}
+
+function activityReply(events: ActivityEvent[]): Reply {
+  return { status: 200, body: { events } };
 }
 
 function errorReply(message: string): Reply {
@@ -468,6 +480,65 @@ const BUSY_PACKS: PackSummary[] = [
   },
 ];
 
+const BACK_AFTER_TWO_DAYS_EVENTS: ActivityEvent[] = [
+  {
+    at: minutesAgo(30),
+    kind: "imported",
+    title: "Building quotes pack",
+    project: null,
+    opens: "/projects",
+  },
+  {
+    at: minutesAgo(95),
+    kind: "job-finished",
+    title: "Price the oak flooring for the hallway",
+    project: "Quotes",
+    opens: "/work",
+  },
+  {
+    at: minutesAgo(140),
+    kind: "added",
+    title: "The timber yard delivers on Thursday",
+    project: "Garden room",
+    opens: "/projects",
+  },
+  {
+    at: daysAgo(1),
+    kind: "approval-asked",
+    title: "Order the bathroom tiles",
+    project: "Bathroom",
+    opens: "/work?filter=needs-you",
+  },
+  {
+    at: daysAgo(1),
+    kind: "job-stopped",
+    title: "Draft a reply to the window supplier",
+    project: "Quotes",
+    opens: "/work",
+  },
+  {
+    at: daysAgo(2),
+    kind: "added",
+    title: "Book the surveyor for Monday",
+    project: "Garden room",
+    opens: "/projects",
+  },
+  {
+    at: daysAgo(2),
+    kind: "imported",
+    title: "Family week pack",
+    project: null,
+    opens: "/projects",
+  },
+  {
+    at: daysAgo(2),
+    kind: "backup",
+    title: "A backup was made",
+    project: null,
+    opens: "/system",
+  },
+];
+
 const SERVER_ERROR = "The Record machine did not answer.";
 
 export const states: GalleryState[] = [
@@ -482,6 +553,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=running": { wait: true },
       "GET /api/jobs?filter=needs-you": { wait: true },
       "GET /api/jobs?filter=finished": { wait: true },
+      "GET /api/activity": { wait: true },
       "GET /api/packs": { wait: true },
     },
   },
@@ -496,6 +568,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=running": jobsReply([]),
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply([]),
     },
   },
@@ -513,6 +586,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=running": jobsReply([]),
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
     },
   },
@@ -527,7 +601,23 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=running": jobsReply(BUSY_RUNNING),
       "GET /api/jobs?filter=needs-you": jobsReply(BUSY_NEEDS_YOU),
       "GET /api/jobs?filter=finished": jobsReply(BUSY_FINISHED),
+      "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(BUSY_PACKS),
+    },
+  },
+  {
+    surface: "Today",
+    state: "Back after two days",
+    note: "Eight things changed while you were away, so five show with Show all for the rest.",
+    replies: {
+      "GET /api/today": todayReply(EMPTY_TODAY),
+      "GET /api/brief": briefReply(EMPTY_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply(BACK_AFTER_TWO_DAYS_EVENTS),
+      "GET /api/packs": packsReply(QUIET_PACKS),
     },
   },
   {
@@ -541,6 +631,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=running": jobsReply([]),
       "GET /api/jobs?filter=needs-you": jobsReply([]),
       "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
     },
   },
@@ -555,6 +646,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=running": errorReply(SERVER_ERROR),
       "GET /api/jobs?filter=needs-you": errorReply(SERVER_ERROR),
       "GET /api/jobs?filter=finished": errorReply(SERVER_ERROR),
+      "GET /api/activity": errorReply(SERVER_ERROR),
       "GET /api/packs": errorReply(SERVER_ERROR),
     },
   },
@@ -569,6 +661,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=running": { fail: true },
       "GET /api/jobs?filter=needs-you": { fail: true },
       "GET /api/jobs?filter=finished": { fail: true },
+      "GET /api/activity": { fail: true },
       "GET /api/packs": { fail: true },
     },
   },

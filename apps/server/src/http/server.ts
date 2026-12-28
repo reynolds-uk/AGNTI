@@ -35,6 +35,7 @@ import { SessionFile } from "./sessions.ts";
 import { listPacks } from "../packs/list.ts";
 import { pushNotice, pushSettings } from "../notify/push.ts";
 import { jobDetail } from "./job-routes.ts";
+import { activitySince } from "../attention/activity.ts";
 import { briefBody, todayBody } from "./today-routes.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedule-routes.ts";
 import { rulesBody } from "./rules-routes.ts";
@@ -626,6 +627,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (path === "/api/today" && method === "GET") {
       const result = todayBody(store.db, new Date(now()));
       return send(res, result.status, result.body);
+    }
+
+    if (path === "/api/activity" && method === "GET") {
+      // The server does not yet record when a backup was made, so no backup time is known here.
+      return send(res, 200, { events: activitySince(store.db, url.searchParams.get("since"), now(), null) });
     }
 
     if (path === "/api/brief" && method === "GET") {

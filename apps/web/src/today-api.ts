@@ -42,6 +42,26 @@ export type Today = {
   commitments: TodayCommitment[];
 };
 
+export type ActivityKind =
+  | "added"
+  | "imported"
+  | "job-finished"
+  | "job-stopped"
+  | "approval-asked"
+  | "backup";
+
+export type ActivityEvent = {
+  at: string;
+  kind: ActivityKind;
+  title: string;
+  project: string | null;
+  opens: string | null;
+};
+
+export type Activity = {
+  events: ActivityEvent[];
+};
+
 const UNREADABLE = 'The reply could not be read.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -103,4 +123,13 @@ export async function getBrief(fetchFn: FetchLike = fetch): Promise<Brief> {
   const res = await send(fetchFn, '/api/brief', 'GET');
   const data = await readReply(res);
   return data as Brief;
+}
+
+export async function getActivity(fetchFn: FetchLike = fetch, since: string | null = null): Promise<Activity> {
+  const path = since === null
+    ? '/api/activity'
+    : `/api/activity?since=${encodeURIComponent(since)}`;
+  const res = await send(fetchFn, path, 'GET');
+  const data = await readReply(res);
+  return data as Activity;
 }

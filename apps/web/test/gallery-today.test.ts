@@ -5,8 +5,9 @@ import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { api } from "../src/api.ts";
 import { listApprovals } from "../src/work-api.ts";
 import type { Approval } from "../src/work-api.ts";
-import { getBrief, getToday } from "../src/today-api.ts";
-import type { FetchLike, Today as TodayData } from "../src/today-api.ts";
+import { getActivity, getBrief, getToday } from "../src/today-api.ts";
+import type { ActivityEvent, FetchLike, Today as TodayData } from "../src/today-api.ts";
+import { ACTIVITY_GROUP_TITLE, ACTIVITY_SHOW_ALL, activityGroup, activityRows } from "../src/activity-model.ts";
 import { getPacks } from "../src/packs-api.ts";
 import type { PackSummary } from "../src/packs-model.ts";
 import { firstDayRows } from "../src/first-day-model.ts";
@@ -30,7 +31,10 @@ type GalleryState = (typeof states)[number];
 type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
-const STATE_NAMES = ["Loading", "First day", "Quiet day", "Busy day", "Only promises", "Error", "Offline"];
+const STATE_NAMES = [
+  "Loading", "First day", "Quiet day", "Busy day", "Back after two days",
+  "Only promises", "Error", "Offline",
+];
 
 const REPLY_KEYS = [
   "GET /api/today",
@@ -39,6 +43,7 @@ const REPLY_KEYS = [
   "GET /api/jobs?filter=running",
   "GET /api/jobs?filter=needs-you",
   "GET /api/jobs?filter=finished",
+  "GET /api/activity",
   "GET /api/packs",
 ];
 
@@ -82,6 +87,7 @@ interface Loaded {
   today: TodayData | null;
   approvals: Approval[] | null;
   jobs: JobRow[] | null;
+  activity: ActivityEvent[] | null;
   packs: PackSummary[] | null;
 }
 
@@ -133,6 +139,7 @@ async function loadFromReplies(replies: Replies): Promise<Loaded> {
   let brief: Brief | null = null;
   let briefError: string | null = null;
   let briefLoading = true;
+  let activity: ActivityEvent[] | null = null;
   let packs: PackSummary[] | null = null;
 
   try {
@@ -163,6 +170,14 @@ async function loadFromReplies(replies: Replies): Promise<Loaded> {
         error = messageOf(cause);
       });
 
+    const loadActivity = getActivity(reads)
+      .then((reply) => {
+        activity = reply.events;
+      })
+      .catch(() => {
+        // The screen leaves the group out when activity cannot be read.
+      });
+
     const loadPacks = getPacks(reads)
       .then((list) => {
         packs = list;
@@ -171,7 +186,7 @@ async function loadFromReplies(replies: Replies): Promise<Loaded> {
         // The real screen leaves the count unknown when packs fail, so it stays omitted.
       });
 
-    await Promise.all([loadBrief, load, loadPacks]);
+    await Promise.all([loadBrief, load, loadActivity, loadPacks]);
   } finally {
     globalThis.fetch = original;
   }
@@ -208,6 +223,7 @@ async function loadFromReplies(replies: Replies): Promise<Loaded> {
     today,
     approvals,
     jobs,
+    activity,
     packs,
   };
 }
@@ -350,6 +366,27 @@ function validateJobs(body: unknown, label: string): void {
   }
 }
 
+const ACTIVITY_KINDS = [
+  "added", "imported", "job-finished", "job-stopped", "approval-asked", "backup",
+];
+
+function validateActivity(body: unknown, label: string): void {
+  exactKeys(body, ["events"], label);
+  const events = (body as { events: unknown }).events;
+  assert.ok(Array.isArray(events), label);
+  for (const value of events) {
+    exactKeys(value, ["at", "kind", "title", "project", "opens"], label);
+    const entry = value as Record<string, unknown>;
+    assert.ok(Number.isFinite(Date.parse(entry.at as string)), label);
+    assert.ok(ACTIVITY_KINDS.includes(entry.kind as string), label);
+    assert.equal(typeof entry.title, "string", label);
+    assert.ok((entry.title as string).length > 0, label);
+    assert.ok(isNullableString(entry.project), label);
+    assert.ok(isNullableString(entry.opens), label);
+    assert.doesNotMatch(entry.title as string, /!/, label);
+  }
+}
+
 function validatePacks(body: unknown, label: string): void {
   exactKeys(body, PACKS_FIELDS, label);
   const packs = (body as { packs: unknown }).packs;
@@ -367,7 +404,7 @@ function validatePacks(body: unknown, label: string): void {
 }
 
 test("the today gallery lists the seven named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 7);
+  assert.equal(states.length, 8);
   assert.equal(states.every((state) => state.surface === "Today"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -501,6 +538,28 @@ test("an only-promises day shows no approvals or stuck group and one overdue pro
   assert.equal(surfaceFromLoaded(loaded).kind, "many");
 });
 
+test("back after two days shows five changes with plain times and Show all for the rest", async () => {
+  const state = stateNamed("Back after two days");
+  const loaded = await loadFromReplies(state.replies);
+  assert.equal(loaded.error, null);
+  assert.deepEqual(loaded.lines, []);
+  assert.equal(loaded.activity?.length, 8);
+
+  const group = activityGroup(loaded.activity ?? []);
+  assert.ok(group !== null);
+  assert.equal(group.title, ACTIVITY_GROUP_TITLE);
+  assert.equal(group.rows.length, 5);
+  assert.equal(group.total, 8);
+  assert.equal(group.more, 3);
+  assert.equal(ACTIVITY_SHOW_ALL, "Show all");
+  for (const row of group.rows) {
+    assert.match(row.detail, /\b\d{1,2}:\d{2}\b/, row.detail);
+    assert.ok(row.words.startsWith(row.title));
+  }
+  assert.equal(activityRows(loaded.activity ?? []).length, 8);
+  assert.equal(activityGroup([]), null);
+});
+
 test("the error replies reach the error state with plain server words", async () => {
   const state = stateNamed("Error");
   for (const reply of Object.values(state.replies)) {
@@ -577,6 +636,9 @@ test("every reply holds only fields its reader knows and every field it needs", 
         case "GET /api/jobs?filter=needs-you":
         case "GET /api/jobs?filter=finished":
           validateJobs(reply.body, label);
+          break;
+        case "GET /api/activity":
+          validateActivity(reply.body, label);
           break;
         case "GET /api/packs":
           validatePacks(reply.body, label);
