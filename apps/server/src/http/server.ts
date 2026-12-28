@@ -49,6 +49,8 @@ import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedu
 import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
+import { createFactoryWatch } from "../factory/watch-run.ts";
+import { noticeDecision } from "../notify/notice-rules.ts";
 import {
   holdTask,
   inboxSetting,
@@ -74,7 +76,7 @@ import { diagnosticsSummary } from "../settings/diagnostics.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
 import { projectPage } from "../record/project-page.ts";
 
-type PushNotice = "approval" | "job-finished" | "job-failed";
+type PushNotice = "approval" | "job-finished" | "job-failed" | "factory-idle" | "factory-needs-you";
 
 export interface ServerOptions {
   /** Where the database and the sign-in code live. Must be outside any repository. */
@@ -111,6 +113,8 @@ export interface ServerOptions {
   release?: string | null;
   /** Milliseconds between checks for due schedules. Default 60000. */
   scheduleEveryMs?: number;
+  /** Milliseconds between readings of the factory status for phone notices. Default 60000. */
+  factoryWatchEveryMs?: number;
 }
 
 /** Each allowed origin must be exactly an https origin: scheme, host, optional port; nothing else. */
@@ -131,6 +135,8 @@ export interface Running {
   requestCounts: RequestCounts;
   /** Expires any due spend approvals now and returns the ids that expired. */
   expireNow(): string[];
+  /** Reads the factory status once and sends any phone notice that is due. Returns the kinds sent. */
+  factoryTick(): string[];
   close(): Promise<void>;
 }
 
@@ -284,6 +290,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let linkTimer: ReturnType<typeof setInterval> | undefined;
   let approvalTimer: ReturnType<typeof setInterval> | undefined;
   let scheduleTimer: ReturnType<typeof setInterval> | undefined;
+  let factoryTimer: ReturnType<typeof setInterval> | undefined;
   let linkInFlight: Promise<void> | null = null;
   let linkStopping = false;
   let scheduleStopping = false;
@@ -1131,12 +1138,30 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       expireNow();
       approvalTimer = setInterval(expireNow, 60_000);
       scheduleTimer = setInterval(runSchedules, opts.scheduleEveryMs ?? 60_000);
+      // T53-13: the factory watch. Off unless a factory file is set and phone notices are set up.
+      const factoryWatch = opts.factoryFile && pushSend
+        ? createFactoryWatch({
+          read: () => readFactoryStatus(opts.factoryFile ?? null),
+          gate: (kind) => {
+            const decision = noticeDecision(kind, new Date(now()));
+            if (decision.action === "send") return "send";
+            return decision.reason === "quiet-hours" ? "wait" : "drop";
+          },
+          send: (kind) => notify(kind),
+        })
+        : null;
+      const factoryTick = (): string[] => (factoryWatch === null ? [] : factoryWatch.tick());
+      if (factoryWatch !== null) {
+        factoryTick();
+        factoryTimer = setInterval(factoryTick, opts.factoryWatchEveryMs ?? 60_000);
+      }
       if (opts.link) startLink(opts.link);
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
       ok({
         server, store, requestCounts, url: `http://${opts.host ?? "127.0.0.1"}:${port}`,
         expireNow,
+        factoryTick,
         close: () => new Promise<void>((done) => {
           linkStopping = true;
           scheduleStopping = true;
@@ -1151,6 +1176,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           if (scheduleTimer !== undefined) {
             clearInterval(scheduleTimer);
             scheduleTimer = undefined;
+          }
+          if (factoryTimer !== undefined) {
+            clearInterval(factoryTimer);
+            factoryTimer = undefined;
           }
           const finish = () => {
             deactivateSettingsDb(store.db);

@@ -6,7 +6,13 @@ import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { effectiveSetting } from "../settings/store.ts";
 
-export type NoticeKind = "approval" | "job-finished" | "job-failed" | "brief";
+export type NoticeKind =
+  | "approval"
+  | "job-finished"
+  | "job-failed"
+  | "brief"
+  | "factory-idle"
+  | "factory-needs-you";
 
 /** The registry setting that switches each kind of notice on or off. */
 export const NOTICE_SETTINGS: Record<NoticeKind, string> = {
@@ -14,6 +20,8 @@ export const NOTICE_SETTINGS: Record<NoticeKind, string> = {
   "job-finished": "AGNTI_NOTICE_JOB_FINISHED",
   "job-failed": "AGNTI_NOTICE_JOB_FINISHED",
   brief: "AGNTI_NOTICE_BRIEF",
+  "factory-idle": "AGNTI_NOTICE_FACTORY",
+  "factory-needs-you": "AGNTI_NOTICE_FACTORY",
 };
 
 export const QUIET_HOURS_SETTING = "AGNTI_NOTICE_QUIET_HOURS";

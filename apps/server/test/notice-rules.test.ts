@@ -86,7 +86,7 @@ test("each notice switch is on by default and turns off only its own kinds", () 
   const db = noticeDb();
   try {
     const settings = new SettingsStore(db, () => "2026-12-25T12:00:00.000Z");
-    for (const kind of ["approval", "job-finished", "job-failed", "brief"] as NoticeKind[]) {
+    for (const kind of ["approval", "job-finished", "job-failed", "brief", "factory-idle", "factory-needs-you"] as NoticeKind[]) {
       assert.equal(noticeSettingEnabled(kind, { db, env: {} }), true, kind);
     }
     assert.equal(quietHoursSetting({ db, env: {} }), null);
@@ -121,6 +121,8 @@ test("a switched-off notice is not sent and logs one line with its kind, never i
     ["job-finished", "AGNTI_NOTICE_JOB_FINISHED"],
     ["job-failed", "AGNTI_NOTICE_JOB_FINISHED"],
     ["brief", "AGNTI_NOTICE_BRIEF"],
+    ["factory-idle", "AGNTI_NOTICE_FACTORY"],
+    ["factory-needs-you", "AGNTI_NOTICE_FACTORY"],
   ] as const;
   for (const [kind, setting] of cases) {
     const db = noticeDb();

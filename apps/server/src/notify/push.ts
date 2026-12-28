@@ -9,6 +9,8 @@ const TITLES: Record<NoticeKind, string> = {
   "job-finished": "A job finished",
   "job-failed": "A job failed",
   brief: "Your morning brief is ready",
+  "factory-idle": "The factory has run out of work",
+  "factory-needs-you": "The factory needs you",
 };
 
 function invalid(): Error {

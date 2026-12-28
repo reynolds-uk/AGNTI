@@ -203,6 +203,7 @@ test("the editable registry list is small: the numbers, the model choice and the
     "AGNTI_NOTICE_JOB_FINISHED",
     "AGNTI_NOTICE_APPROVAL",
     "AGNTI_NOTICE_BRIEF",
+    "AGNTI_NOTICE_FACTORY",
     "AGNTI_NOTICE_QUIET_HOURS",
   ];
   assert.deepEqual(

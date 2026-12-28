@@ -129,6 +129,7 @@ Each notice is then checked against four editable notice settings kept in the ap
 - `AGNTI_NOTICE_JOB_FINISHED`, on by default, allows a notice when a job finishes or fails.
 - `AGNTI_NOTICE_APPROVAL`, on by default, allows a notice when a job needs your yes.
 - `AGNTI_NOTICE_BRIEF`, on by default, allows a notice when the morning brief is ready.
+- `AGNTI_NOTICE_FACTORY`, on by default, allows a notice when the factory runs out of work or a task needs you. It needs `AGNTI_FACTORY_FILE` and `AGNTI_PUSH_URL` to be set.
 - `AGNTI_NOTICE_QUIET_HOURS` chooses when notices are held in the record's own time: `none` (the default), `22:00-07:00` or `20:00-08:00`.
 
 A notice switched off or inside quiet hours is not sent, and the server writes one log line `notice not sent: <kind> (<reason>)` with the notice's kind and never its words. An approval asked during quiet hours is still shown in the app; its notice is held until quiet hours end and sent then only if that approval is still waiting.
@@ -139,6 +140,7 @@ A notice switched off or inside quiet hours is not sent, and the server writes o
 | `AGNTI_NOTICE_JOB_FINISHED` | When a job finishes | `true` or `false` | `true` | No | Sends a phone notice when a job finishes or fails. Editable in the app. |
 | `AGNTI_NOTICE_APPROVAL` | When a job needs your yes | `true` or `false` | `true` | No | Sends a phone notice when a job needs your yes. Editable in the app. |
 | `AGNTI_NOTICE_BRIEF` | When the morning brief is ready | `true` or `false` | `true` | No | Sends a phone notice when the morning brief is ready. Editable in the app. |
+| `AGNTI_NOTICE_FACTORY` | When the factory needs you | `true` or `false` | `true` | No | Sends a phone notice when the factory runs out of work or a task needs you. Editable in the app. |
 | `AGNTI_NOTICE_QUIET_HOURS` | Quiet hours | choice: `none`, `22:00-07:00` or `20:00-08:00` | `none` | No | Holds phone notices during these hours in the record's own time. Editable in the app. |
 
 ## When a setting is wrong

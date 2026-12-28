@@ -362,6 +362,17 @@ export const SETTINGS: readonly SettingDefinition[] = [
     needsRestart: false,
   }),
   entry({
+    name: "AGNTI_NOTICE_FACTORY",
+    label: "When the factory needs you",
+    group: "notices",
+    what: "Sends a phone notice when the factory runs out of work or a task needs you.",
+    type: "boolean",
+    default: "true",
+    editable: true,
+    livesIn: "app",
+    needsRestart: false,
+  }),
+  entry({
     name: "AGNTI_NOTICE_QUIET_HOURS",
     label: "Quiet hours",
     group: "notices",

@@ -99,4 +99,8 @@ Any other fields are dropped. The server never returns the file's path or its co
 - `apps/web/src/factory-task.tsx` shows the **New task** sheet.
 - `apps/web/src/App.tsx` shows the **Being built** entry in the account sheet.
 
+## A notice on your phone
+
+When phone notices are set up and a factory status file is set, AGNTI sends a notice when the factory runs out of work, and when the number of tasks that will not run again by themselves goes up. The notice is a fixed title and nothing else: no task name and no count leaves the machine. It is not sent twice for the same state, it waits for quiet hours to end, and it can be switched off in **System**, **Settings**: **When the factory needs you**.
+
 *Checked against the code on the 26th of December 2026.*

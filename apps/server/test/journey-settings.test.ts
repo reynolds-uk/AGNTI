@@ -295,6 +295,7 @@ test("the notice settings can be changed in the app and bad values are refused",
       ["AGNTI_NOTICE_JOB_FINISHED", "false"],
       ["AGNTI_NOTICE_APPROVAL", "false"],
       ["AGNTI_NOTICE_BRIEF", "false"],
+      ["AGNTI_NOTICE_FACTORY", "false"],
       ["AGNTI_NOTICE_QUIET_HOURS", "20:00-08:00"],
     ] as const) {
       const put = await call(server.url, "PUT", `/api/system/settings/${name}`, cookie, { value });
@@ -319,6 +320,7 @@ test("the notice settings can be changed in the app and bad values are refused",
     assert.equal(settings.AGNTI_NOTICE_JOB_FINISHED.value, "false");
     assert.equal(settings.AGNTI_NOTICE_APPROVAL.value, "false");
     assert.equal(settings.AGNTI_NOTICE_BRIEF.value, "false");
+    assert.equal(settings.AGNTI_NOTICE_FACTORY.value, "false");
     assert.equal(settings.AGNTI_NOTICE_QUIET_HOURS.value, "20:00-08:00");
 
     const del = await call(server.url, "DELETE", "/api/system/settings/AGNTI_NOTICE_QUIET_HOURS", cookie);

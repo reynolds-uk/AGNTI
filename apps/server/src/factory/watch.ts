@@ -11,6 +11,9 @@ export interface WatchNotice {
   body: string;
 }
 
+/** The kind of a notice: all that may leave the machine with a phone notice. */
+export type WatchNoticeKind = "factory-idle" | "factory-needs-you";
+
 export interface WatchResult {
   notices: WatchNotice[];
   lastTold: WatchLastTold | null;
@@ -38,6 +41,10 @@ function isLater(current: string, previous: string): boolean {
   const previousTime = Date.parse(previous);
   if (!Number.isNaN(currentTime) && !Number.isNaN(previousTime)) return currentTime > previousTime;
   return current !== previous;
+}
+
+export function watchNoticeKind(notice: WatchNotice): WatchNoticeKind {
+  return notice.title === IDLE_TITLE ? "factory-idle" : "factory-needs-you";
 }
 
 function needsBody(count: number): string {

@@ -215,6 +215,7 @@ test("the four notice settings are editable, on by default and choose quiet hour
     ["AGNTI_NOTICE_JOB_FINISHED", "job finishes or fails"],
     ["AGNTI_NOTICE_APPROVAL", "job needs your yes"],
     ["AGNTI_NOTICE_BRIEF", "morning brief is ready"],
+    ["AGNTI_NOTICE_FACTORY", "factory runs out of work"],
   ] as const;
   for (const [name, words] of booleans) {
     const setting = settingByName(name);
