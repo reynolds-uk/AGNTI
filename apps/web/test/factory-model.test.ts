@@ -4,7 +4,9 @@ import {
   FACTORY_PROBLEM_CHECK,
   factoryDisplay,
   factoryEntryLine,
+  factoryParts,
   GROUP_LIMIT,
+  MISSING_DETAILS_WORDS,
   NOT_AVAILABLE_YET,
   doingWords,
   factoryView,
@@ -300,7 +302,7 @@ test("the status view carries lanes, the queue, newest recent results, held task
   assert.match(view.usageLine, /Heat stops today: 1/);
 });
 
-test("missing optional fields show as not available yet and never throw", () => {
+test("missing optional fields leave the parts out and flag the details line", () => {
   const view = factoryView(status(), at(HOUR));
   assert.equal(view.running, null);
   assert.equal(view.waiting, null);
@@ -308,8 +310,54 @@ test("missing optional fields show as not available yet and never throw", () => 
   assert.equal(view.held, null);
   assert.equal(view.heatStopsToday, null);
   assert.equal(view.usage, null);
-  assert.match(view.usageLine, /Not available yet/);
+  assert.equal(view.usageLine, "");
+  assert.equal(view.doing, "Idle: nothing is waiting.");
+  assert.equal(view.today.words, "Today: 12 passed, 3 failed");
+  assert.deepEqual(factoryParts(view), { parts: [], missing: true });
+  assert.equal(MISSING_DETAILS_WORDS, "Some details are not in the factory's status file yet.");
   assert.equal(NOT_AVAILABLE_YET, "Not available yet");
+});
+
+test("a full status draws every part and needs no details line", () => {
+  const view = factoryView(status({
+    running: [{ lane: 1, task: "r1", seconds: 10 }],
+    queue: { tasks: [{ id: "w1", title: "Wait one" }], rest: 1 },
+    recent: [{ task: "f1", passed: true, when: "2026-12-18T19:10:00Z" }],
+    held: [{ id: "h1", title: "Hold one" }],
+    usage: { week: 42, month: 17 },
+    heatStopsToday: 1,
+  }), at(HOUR));
+  assert.deepEqual(factoryParts(view), {
+    parts: ["running", "waiting", "recent", "held", "usage"],
+    missing: false,
+  });
+});
+
+test("each part can be drawn alone while the missing details line is flagged", () => {
+  const cases: Array<[string, Partial<FactoryStatus>, string]> = [
+    ["running", { running: [{ lane: 1, task: "r1", seconds: 10 }] }, "running"],
+    ["waiting", { queue: { tasks: [], rest: 0 } }, "waiting"],
+    ["recent", { recent: [] }, "recent"],
+    ["held", { held: [] }, "held"],
+    ["usage", { usage: { week: 42, month: 17 } }, "usage"],
+    ["heat", { heatStopsToday: 1 }, "usage"],
+  ];
+  for (const [name, field, expected] of cases) {
+    const view = factoryView(status(field), at(HOUR));
+    assert.deepEqual(factoryParts(view), { parts: [expected], missing: true }, name);
+  }
+
+  const usageOnly = factoryView(status({ usage: { week: 42, month: 17 } }), at(HOUR));
+  assert.match(usageOnly.usageLine, /Heat stops: Not available yet/);
+  const heatOnly = factoryView(status({ heatStopsToday: 1 }), at(HOUR));
+  assert.match(heatOnly.usageLine, /Usage: Not available yet/);
+});
+
+test("a sent inbox task draws its part even when the status field is absent", () => {
+  const view = factoryView(status(), at(HOUR));
+  assert.deepEqual(factoryParts(view, 1, 0), { parts: ["waiting"], missing: true });
+  assert.deepEqual(factoryParts(view, 0, 1), { parts: ["held"], missing: true });
+  assert.deepEqual(factoryParts(view, 1, 1), { parts: ["waiting", "held"], missing: true });
 });
 
 test("sent inbox tasks show while not collected, and drop out once the status knows them", () => {

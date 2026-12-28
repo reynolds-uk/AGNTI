@@ -89,6 +89,7 @@ export const FACTORY_PROBLEM_CHECK =
   "Check AGNTI_FACTORY_FILE on the Record machine: it should be an absolute path to a readable factory status file under 256 KB, holding valid JSON.";
 
 export const NOT_AVAILABLE_YET = "Not available yet";
+export const MISSING_DETAILS_WORDS = "Some details are not in the factory's status file yet.";
 export const GROUP_LIMIT = 8;
 
 const MINUTE_MS = 60 * 1000;
@@ -282,6 +283,7 @@ function newestFirst(items: FactoryRecent[]): FactoryRecent[] {
 }
 
 export function usageWords(usage: FactoryUsage | undefined, heatStopsToday: number | undefined): string {
+  if (usage === undefined && heatStopsToday === undefined) return "";
   const usagePart = usage !== undefined
     ? `Usage this week ${usage.week}%, this month ${usage.month}%`
     : `Usage: ${NOT_AVAILABLE_YET}`;
@@ -289,6 +291,30 @@ export function usageWords(usage: FactoryUsage | undefined, heatStopsToday: numb
     ? `Heat stops today: ${heatStopsToday}`
     : `Heat stops: ${NOT_AVAILABLE_YET}`;
   return `${usagePart} · ${heatPart}`;
+}
+
+export type FactoryPart = "running" | "waiting" | "recent" | "held" | "usage";
+
+export interface FactoryParts {
+  parts: FactoryPart[];
+  missing: boolean;
+}
+
+/** Which parts of the status the sheet draws, and whether any status field is missing. */
+export function factoryParts(view: FactoryView, sentWaiting = 0, sentHeld = 0): FactoryParts {
+  const parts: FactoryPart[] = [];
+  if (view.running !== null) parts.push("running");
+  if (view.waiting !== null || sentWaiting > 0) parts.push("waiting");
+  if (view.recent !== null) parts.push("recent");
+  if (view.held !== null || sentHeld > 0) parts.push("held");
+  if (view.usage !== null || view.heatStopsToday !== null) parts.push("usage");
+  const missing = view.running === null
+    || view.waiting === null
+    || view.recent === null
+    || view.held === null
+    || view.usage === null
+    || view.heatStopsToday === null;
+  return { parts, missing };
 }
 
 export function factoryView(status: FactoryStatus, now: Date): FactoryView {

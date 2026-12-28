@@ -269,6 +269,18 @@ test("the factory surface lists its design fixes at the top in at most eight lin
   assert.ok(lines.length <= 8);
 });
 
+test("the factory surface lets the model choose its parts and draws one missing details line", () => {
+  assert.match(source, /factoryParts\(/);
+  assert.match(source, /hasPart\("running"\)/);
+  assert.match(source, /hasPart\("waiting"\)/);
+  assert.match(source, /hasPart\("recent"\)/);
+  assert.match(source, /hasPart\("held"\)/);
+  assert.match(source, /hasPart\("usage"\)/);
+  assert.match(source, /parts\.missing && <p[^>]*>\{MISSING_DETAILS_WORDS\}<\/p>/);
+  assert.match(source, /<StatusSummary view=\{view\} \/>/);
+  assert.doesNotMatch(source, />\{NOT_AVAILABLE_YET\}<\/p>/);
+});
+
 test("the factory surface wraps titles, uses quiet single-row empty and offline states and has one primary New task action", () => {
   assert.doesNotMatch(source, /<Empty\b/);
   assert.match(source, /className="line-clamp-2 whitespace-normal break-words"/);

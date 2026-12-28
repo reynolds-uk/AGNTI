@@ -4,7 +4,7 @@
 // Design: each group is named with its true count, capped at eight with Show all.
 // Design: recent results are newest first, and a failure shows its one plain reason.
 // Design: one primary action, New task, opens the sheet; everything else stays quiet.
-// Design: a missing field or inbox shows Not available yet in that part, never an error.
+// Design: a missing part is left out and one quiet line at the foot says so, never an error.
 // Design: a sent task appears under Waiting as sent, not yet collected, with Hold.
 import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
@@ -14,7 +14,9 @@ import { FactoryWaiting } from "./factory-waiting.tsx";
 import {
   FACTORY_RELOAD_LABEL,
   GROUP_LIMIT,
+  MISSING_DETAILS_WORDS,
   NOT_AVAILABLE_YET,
+  factoryParts,
   factorySurface,
   sentHeldTasks,
   sentWaitingTasks,
@@ -24,6 +26,7 @@ import {
 import type {
   FactoryInboxReply,
   FactoryInboxTask,
+  FactoryPart,
   FactoryReply,
   FactoryView,
 } from "./factory-model.ts";
@@ -122,6 +125,10 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
   const sentHeld = status === null
     ? inboxTasks.filter((task) => task.held)
     : sentHeldTasks(status, inboxTasks);
+  const parts = view === null
+    ? { parts: [] as FactoryPart[], missing: false }
+    : factoryParts(view, sentWaiting.length, sentHeld.length);
+  const hasPart = (kind: FactoryPart) => parts.parts.includes(kind);
 
   return (
     <>
@@ -207,119 +214,122 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
             </ListGroup>
           )}
 
-          <section className="flex flex-col">
-            <SectionHeader title="Running" count={view.running === null ? undefined : view.running.length} />
-            {view.running === null ? (
-              <p className="text-sm text-text-secondary">{NOT_AVAILABLE_YET}</p>
-            ) : visibleRows(view.running, shown.running === true).length > 0 && (
-              <ListGroup label="Running">
-                {visibleRows(view.running, shown.running === true).map((lane, index) => (
-                  <ListRow key={`${lane.lane}:${lane.task}:${index}`}
-                    title={wrapTitle(lane.title)}
-                    line={wrapLine(`${lane.task} · Lane ${lane.lane} · ${lane.duration}`)}
-                    trailing={<StatusPill status="running" />} />
-                ))}
-              </ListGroup>
-            )}
-            {view.running !== null && view.running.length > GROUP_LIMIT && shown.running !== true && (
-              <ShowAll onShow={() => show("running")} />
-            )}
-          </section>
-
-          <section className="flex flex-col">
-            <SectionHeader
-              title="Waiting"
-              count={view.waiting !== null
-                ? view.waiting.tasks.length + view.waiting.rest + sentWaiting.length
-                : sentWaiting.length > 0 ? sentWaiting.length : undefined} />
-            {view.waiting === null && <p className="text-sm text-text-secondary">{NOT_AVAILABLE_YET}</p>}
-            {(() => {
-              type WaitingItem = { kind: "queued"; id: string; title: string } | { kind: "sent"; task: FactoryInboxTask };
-              const items: WaitingItem[] = [];
-              if (view.waiting !== null) {
-                for (const task of view.waiting.tasks) items.push({ kind: "queued", ...task });
-              }
-              for (const task of sentWaiting) items.push({ kind: "sent", task });
-              const rows = visibleRows(items, shown.waiting === true);
-              if (rows.length === 0) return null;
-              return (
-                <ListGroup label="Waiting">
-                  {rows.map((item, index) => item.kind === "queued" ? (
-                    <ListRow key={`queued:${item.id}:${index}`} title={wrapTitle(item.title)} line={wrapLine(item.id)}
-                      trailing={<StatusPill status="queued" />} />
-                  ) : (
-                    <ListRow key={`sent:${item.task.name}`} title={wrapTitle(item.task.title.trim() || item.task.name)}
-                      line={wrapLine(`${item.task.name} · sent, not yet collected`)}
-                      trailing={<Button look="quiet" waiting={busyName === item.task.name}
-                        onClick={() => onHold(item.task.name)}>Hold</Button>} />
+          {hasPart("running") && (
+            <section className="flex flex-col">
+              <SectionHeader title="Running" count={view.running?.length} />
+              {visibleRows(view.running ?? [], shown.running === true).length > 0 && (
+                <ListGroup label="Running">
+                  {visibleRows(view.running ?? [], shown.running === true).map((lane, index) => (
+                    <ListRow key={`${lane.lane}:${lane.task}:${index}`}
+                      title={wrapTitle(lane.title)}
+                      line={wrapLine(`${lane.task} · Lane ${lane.lane} · ${lane.duration}`)}
+                      trailing={<StatusPill status="running" />} />
                   ))}
                 </ListGroup>
-              );
-            })()}
-            {view.waiting !== null && view.waiting.rest > 0 && (
-              <p className="text-sm mt-1 text-text-secondary">{view.waiting.rest} more waiting.</p>
-            )}
-            {(() => {
-              if (view.waiting === null) return sentWaiting.length > GROUP_LIMIT && shown.waiting !== true;
-              return view.waiting.tasks.length + sentWaiting.length > GROUP_LIMIT && shown.waiting !== true;
-            })() && <ShowAll onShow={() => show("waiting")} />}
-          </section>
+              )}
+              {(view.running?.length ?? 0) > GROUP_LIMIT && shown.running !== true && (
+                <ShowAll onShow={() => show("running")} />
+              )}
+            </section>
+          )}
 
-          <section className="flex flex-col">
-            <SectionHeader title="Recent" count={view.recent === null ? undefined : view.recent.length} />
-            {view.recent === null ? (
-              <p className="text-sm text-text-secondary">{NOT_AVAILABLE_YET}</p>
-            ) : visibleRows(view.recent, shown.recent === true).length > 0 && (
-              <ListGroup label="Recent">
-                {visibleRows(view.recent, shown.recent === true).map((item, index) => (
-                  <ListRow key={`${item.task}:${index}`} title={wrapTitle(item.title)}
-                    line={wrapLine(item.passed ? (item.when ? `Passed · ${item.when}` : "Passed") : item.reason)}
-                    trailing={<StatusPill status={item.passed ? "passed" : "failed"} />} />
-                ))}
-              </ListGroup>
-            )}
-            {view.recent !== null && view.recent.length > GROUP_LIMIT && shown.recent !== true && (
-              <ShowAll onShow={() => show("recent")} />
-            )}
-          </section>
+          {hasPart("waiting") && (
+            <section className="flex flex-col">
+              <SectionHeader
+                title="Waiting"
+                count={view.waiting !== null
+                  ? view.waiting.tasks.length + view.waiting.rest + sentWaiting.length
+                  : sentWaiting.length} />
+              {(() => {
+                type WaitingItem = { kind: "queued"; id: string; title: string } | { kind: "sent"; task: FactoryInboxTask };
+                const items: WaitingItem[] = [];
+                if (view.waiting !== null) {
+                  for (const task of view.waiting.tasks) items.push({ kind: "queued", ...task });
+                }
+                for (const task of sentWaiting) items.push({ kind: "sent", task });
+                const rows = visibleRows(items, shown.waiting === true);
+                if (rows.length === 0) return null;
+                return (
+                  <ListGroup label="Waiting">
+                    {rows.map((item, index) => item.kind === "queued" ? (
+                      <ListRow key={`queued:${item.id}:${index}`} title={wrapTitle(item.title)} line={wrapLine(item.id)}
+                        trailing={<StatusPill status="queued" />} />
+                    ) : (
+                      <ListRow key={`sent:${item.task.name}`} title={wrapTitle(item.task.title.trim() || item.task.name)}
+                        line={wrapLine(`${item.task.name} · sent, not yet collected`)}
+                        trailing={<Button look="quiet" waiting={busyName === item.task.name}
+                          onClick={() => onHold(item.task.name)}>Hold</Button>} />
+                    ))}
+                  </ListGroup>
+                );
+              })()}
+              {view.waiting !== null && view.waiting.rest > 0 && (
+                <p className="text-sm mt-1 text-text-secondary">{view.waiting.rest} more waiting.</p>
+              )}
+              {(() => {
+                if (view.waiting === null) return sentWaiting.length > GROUP_LIMIT && shown.waiting !== true;
+                return view.waiting.tasks.length + sentWaiting.length > GROUP_LIMIT && shown.waiting !== true;
+              })() && <ShowAll onShow={() => show("waiting")} />}
+            </section>
+          )}
 
-          <section className="flex flex-col">
-            <SectionHeader
-              title="Held"
-              count={view.held !== null
-                ? view.held.length + sentHeld.length
-                : sentHeld.length > 0 ? sentHeld.length : undefined} />
-            {view.held === null && <p className="text-sm text-text-secondary">{NOT_AVAILABLE_YET}</p>}
-            {(() => {
-              type HeldItem = { kind: "held"; id: string; title: string } | { kind: "sent"; task: FactoryInboxTask };
-              const items: HeldItem[] = [];
-              if (view.held !== null) {
-                for (const task of view.held) items.push({ kind: "held", ...task });
-              }
-              for (const task of sentHeld) items.push({ kind: "sent", task });
-              const rows = visibleRows(items, shown.held === true);
-              if (rows.length === 0) return null;
-              return (
-                <ListGroup label="Held">
-                  {rows.map((item, index) => item.kind === "held" ? (
-                    <ListRow key={`held:${item.id}:${index}`} title={wrapTitle(item.title)} line={wrapLine(item.id)}
-                      trailing={<StatusPill status="stopped" />} />
-                  ) : (
-                    <ListRow key={`sent-held:${item.task.name}`} title={wrapTitle(item.task.title.trim() || item.task.name)}
-                      line={wrapLine(`${item.task.name} · sent, not yet collected`)}
-                      trailing={<Button look="quiet" waiting={busyName === item.task.name}
-                        onClick={() => onRelease(item.task.name)}>Release</Button>} />
+          {hasPart("recent") && (
+            <section className="flex flex-col">
+              <SectionHeader title="Recent" count={view.recent?.length} />
+              {visibleRows(view.recent ?? [], shown.recent === true).length > 0 && (
+                <ListGroup label="Recent">
+                  {visibleRows(view.recent ?? [], shown.recent === true).map((item, index) => (
+                    <ListRow key={`${item.task}:${index}`} title={wrapTitle(item.title)}
+                      line={wrapLine(item.passed ? (item.when ? `Passed · ${item.when}` : "Passed") : item.reason)}
+                      trailing={<StatusPill status={item.passed ? "passed" : "failed"} />} />
                   ))}
                 </ListGroup>
-              );
-            })()}
-            {(() => {
-              if (view.held === null) return sentHeld.length > GROUP_LIMIT && shown.held !== true;
-              return view.held.length + sentHeld.length > GROUP_LIMIT && shown.held !== true;
-            })() && <ShowAll onShow={() => show("held")} />}
-          </section>
+              )}
+              {(view.recent?.length ?? 0) > GROUP_LIMIT && shown.recent !== true && (
+                <ShowAll onShow={() => show("recent")} />
+              )}
+            </section>
+          )}
 
-          <p className="text-sm text-text-secondary">{view.usageLine}</p>
+          {hasPart("held") && (
+            <section className="flex flex-col">
+              <SectionHeader
+                title="Held"
+                count={view.held !== null
+                  ? view.held.length + sentHeld.length
+                  : sentHeld.length} />
+              {(() => {
+                type HeldItem = { kind: "held"; id: string; title: string } | { kind: "sent"; task: FactoryInboxTask };
+                const items: HeldItem[] = [];
+                if (view.held !== null) {
+                  for (const task of view.held) items.push({ kind: "held", ...task });
+                }
+                for (const task of sentHeld) items.push({ kind: "sent", task });
+                const rows = visibleRows(items, shown.held === true);
+                if (rows.length === 0) return null;
+                return (
+                  <ListGroup label="Held">
+                    {rows.map((item, index) => item.kind === "held" ? (
+                      <ListRow key={`held:${item.id}:${index}`} title={wrapTitle(item.title)} line={wrapLine(item.id)}
+                        trailing={<StatusPill status="stopped" />} />
+                    ) : (
+                      <ListRow key={`sent-held:${item.task.name}`} title={wrapTitle(item.task.title.trim() || item.task.name)}
+                        line={wrapLine(`${item.task.name} · sent, not yet collected`)}
+                        trailing={<Button look="quiet" waiting={busyName === item.task.name}
+                          onClick={() => onRelease(item.task.name)}>Release</Button>} />
+                    ))}
+                  </ListGroup>
+                );
+              })()}
+              {(() => {
+                if (view.held === null) return sentHeld.length > GROUP_LIMIT && shown.held !== true;
+                return view.held.length + sentHeld.length > GROUP_LIMIT && shown.held !== true;
+              })() && <ShowAll onShow={() => show("held")} />}
+            </section>
+          )}
+
+          {hasPart("usage") && <p className="text-sm text-text-secondary">{view.usageLine}</p>}
+          {parts.missing && <p className="text-sm text-text-secondary">{MISSING_DETAILS_WORDS}</p>}
         </div>
       )}
     </>
