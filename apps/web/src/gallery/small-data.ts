@@ -1,11 +1,15 @@
 // Shortcuts, the "This was wrong" note and the account sheet in every state, with made-up data.
 //
-// The account sheet in App.tsx is left out of small-entries.tsx: App.tsx exports only App and the Tab
-// type, nothing that draws the account sheet, so its states are kept here for the about model tests
-// and are not drawn by the gallery.
+// The account sheet from account-sheet.tsx is drawn by small-entries.tsx for its own states:
+// Account, everything set up and Account, factory not set up. Account, passkey not set up and
+// Account, a new version waiting are left out because the account sheet's model has no passkey
+// status or waiting-version state, so it cannot truly be in them.
 
 import { SHORTCUTS } from "../keys.ts";
 import type { Shortcut } from "../keys.ts";
+import type { AccountRowId } from "../frame-model.ts";
+import type { FactoryReply } from "../factory-model.ts";
+import type { ThemeChoice } from "../theme.ts";
 
 interface GalleryReply {
   status: number;
@@ -14,12 +18,22 @@ interface GalleryReply {
 
 type Reply = GalleryReply | { fail: true } | { wait: true };
 
+interface GalleryAccount {
+  open?: boolean;
+  desk?: boolean;
+  install?: boolean;
+  row?: AccountRowId | null;
+  factory?: FactoryReply | null;
+  theme?: ThemeChoice;
+}
+
 interface GalleryState {
   surface: string;
   state: string;
   note?: string;
   lead?: boolean;
   replies: Record<string, Reply>;
+  account?: GalleryAccount;
 }
 
 const RELEASE = "2026.12.20";
@@ -200,6 +214,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { wait: true },
     },
+    account: { open: false, row: "appearance", theme: "light" },
   },
   {
     surface: "Account",
@@ -209,6 +224,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { status: 200, body: { release: RELEASE, schema: 9 } },
     },
+    account: { open: false, row: "appearance", theme: "light" },
   },
   {
     surface: "Account",
@@ -217,6 +233,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { status: 200, body: { release: null, schema: 9 } },
     },
+    account: { open: false, row: "appearance", theme: "light" },
   },
   {
     surface: "Account",
@@ -225,6 +242,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { status: 200, body: { release: LONG_RELEASE, schema: 9 } },
     },
+    account: { open: false, row: "appearance", theme: "light" },
   },
   {
     surface: "Account",
@@ -233,6 +251,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: { status: 200, body: { release: RELEASE, schema: Number.MAX_SAFE_INTEGER } },
     },
+    account: { open: false, row: "appearance", theme: "light" },
   },
   {
     surface: "Account",
@@ -241,6 +260,7 @@ export const states: GalleryState[] = [
     replies: {
       [ABOUT_KEY]: errorReply(500, "The version could not be loaded."),
     },
+    account: { open: false, row: "appearance", theme: "light" },
   },
   {
     surface: "Account",
@@ -248,6 +268,47 @@ export const states: GalleryState[] = [
     note: "The account sheet with no connection, so no version line shows.",
     replies: {
       [ABOUT_KEY]: { fail: true },
+    },
+    account: { open: false, row: "appearance", theme: "light" },
+  },
+  {
+    surface: "Account",
+    state: "Everything set up",
+    note: "The account sheet with every row, the version known and the factory running.",
+    replies: {
+      [ABOUT_KEY]: { status: 200, body: { release: RELEASE, schema: 10 } },
+    },
+    account: {
+      open: true,
+      row: null,
+      desk: true,
+      install: true,
+      theme: "system",
+      factory: {
+        on: true,
+        status: {
+          updatedAt: "2026-12-20T12:00:00.000Z",
+          loop: "running",
+          today: { passed: 7, failed: 0 },
+          tasks: [],
+        },
+      },
+    },
+  },
+  {
+    surface: "Account",
+    state: "Factory not set up",
+    note: "The account sheet with every row and no factory entry because the factory is off.",
+    replies: {
+      [ABOUT_KEY]: { status: 200, body: { release: RELEASE, schema: 11 } },
+    },
+    account: {
+      open: true,
+      row: null,
+      desk: true,
+      install: true,
+      theme: "system",
+      factory: { on: false },
     },
   },
 ];

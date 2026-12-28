@@ -1,7 +1,7 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Sun, MessageSquare, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff } from "lucide-react";
+import { MessageSquare, Search, Plus, User, CloudOff } from "lucide-react";
 import { api } from "./api.ts";
 import { pushAddress, replaceAddress } from "./address.ts";
 import type { Item } from "./api.ts";
@@ -16,8 +16,8 @@ import { SearchPanel } from "./screens/Search.tsx";
 import { readItemId } from "./item-reader-model.ts";
 import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
-import { Button, IconButton, ListGroup, ListRow, Segmented, SkeletonRows, Empty, ErrorState, Page, fieldBase, useShowSkeleton, cx, useDesk } from "./ui.tsx";
-import { Sheet, Toast } from "./overlays.tsx";
+import { Button, IconButton, Empty, ErrorState, Page, fieldBase, useShowSkeleton, cx, useDesk } from "./ui.tsx";
+import { Toast } from "./overlays.tsx";
 import type { ToastMessage } from "./overlays.tsx";
 import { chatStore } from "./chat-store.ts";
 import type { Said } from "./chat-store.ts";
@@ -47,22 +47,16 @@ import { NewJobSheet } from "./new-job.tsx";
 import type { NewJobBody } from "./new-job-model.ts";
 import { CaptureSheet } from "./capture.tsx";
 import { startJob } from "./work-api.ts";
-import { deviceWords, passkeyTitle } from "./device-words.ts";
 import { BeingBuiltSheet, useFactory } from "./factory.tsx";
 import { factoryEntryLine } from "./factory-model.ts";
 
-import { aboutLine } from "./about-model.ts";
 import {
   Gallery,
   ItemReader,
-  ModelRules,
-  NoticeTest,
   Palette,
   PasskeySetupSheet,
-  SchedulesSection,
   ShellLoading,
   System,
-  Workers,
   closeItem,
   useAccountAttention,
 } from "./lazy.tsx";
@@ -70,6 +64,7 @@ import { FACTORY_PATH, NOT_FOUND_ACTION_LABEL, NOT_FOUND_BODY, NOT_FOUND_TITLE, 
 import { parseWorkFocus } from "./work-focus-model.ts";
 import type { WorkFocus } from "./work-focus-model.ts";
 import { ScreenGuard } from "./screen-guard.tsx";
+import { AccountSheet } from "./account-sheet.tsx";
 import { useAbout, useFrameCounts, useScrolled, useTyping, setFieldValue } from "./frame-hooks.ts";
 
 export type { Tab } from "./frame-model.ts";
@@ -179,12 +174,6 @@ export function NotFoundScreen({ onToday }: { onToday: () => void }) {
 }
 
 export const FrameNavPreview = FramePreview;
-
-const THEMES = [
-  { value: "system" as const, label: "System", icon: Monitor },
-  { value: "light" as const, label: "Light", icon: Sun },
-  { value: "dark" as const, label: "Dark", icon: Moon },
-];
 
 const readShareRoute = (pathname = window.location.pathname): ShareState | null =>
   routeFromPath(pathname).kind === "share"
@@ -349,7 +338,6 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const factorySkeleton = useShowSkeleton(account && factory.loading && factory.reply === null && factory.error === null);
   const builtLine = factoryEntryLine(factory.reply);
   const about = useAbout(account || accountRow === "appearance");
-  const versionLine = aboutLine(about.reply);
   const aboutSkeleton = useShowSkeleton((account || accountRow === "appearance") && about.loading && about.reply === null && about.error === null);
   const statusAttention = useAccountAttention(signedIn === true && !systemOpen);
   const counts = useFrameCounts(signedIn === true);
@@ -836,102 +824,34 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       {(
         <>
           <ScreenGuard onToday={goToday}>
-            <Sheet open={account} title="Account" onClose={() => setAccount(false)}>
-              <div className="flex flex-col gap-4">
-                <ListGroup label="Account">
-                  {accountRowsForView.map((row) => (
-                    <ListRow key={row.id} title={row.title} line={row.line}
-                      onClick={() => openAccountRow(row)}
-                      trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
-                  ))}
-                </ListGroup>
-                {factory.error !== null ? (
-                  <ErrorState title="Couldn't load what's being built" reason={factory.error}
-                    onRetry={() => { void factory.reload(); }} />
-                ) : builtLine !== null ? (
-                  <ListGroup label="Being built">
-                    <ListRow title="Being built" line={builtLine}
-                      onClick={openFactory}
-                      trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
-                  </ListGroup>
-                ) : factorySkeleton ? (
-                  <SkeletonRows rows={1} label="Checking what's being built" />
-                ) : null}
-              </div>
-              {account && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
-            </Sheet>
+            <AccountSheet
+              title="Account"
+              open={account}
+              onClose={() => setAccount(false)}
+              rows={accountRowsForView}
+              row={accountRow}
+              onRow={openAccountRow}
+              onCloseRow={() => setAccountRow(null)}
+              about={about.reply}
+              aboutSkeleton={aboutSkeleton}
+              theme={theme}
+              onTheme={pickTheme}
+              factory={{
+                error: factory.error,
+                line: builtLine !== null ? builtLine : null,
+                skeleton: factorySkeleton,
+                onRetry: () => { void factory.reload(); },
+                onOpen: openFactory,
+              }}
+              device={{
+                userAgent,
+                onPasskeySetup: () => { setAccountRow(null); setPasskeySetup(true); },
+                onSignOut: () => { void signOut(); },
+                signOutDisabled: frame.signOut.disabled,
+                signOutWhy: frame.signOut.why ?? null,
+              }}
+            />
           </ScreenGuard>
-          {accountRow === "appearance" && (
-            <ScreenGuard onToday={goToday}>
-              <Sheet open title="Appearance" onClose={() => setAccountRow(null)}>
-                <div className="flex flex-col gap-4">
-                  <div>
-                    <p className="mb-2 text-sm font-medium text-text">Theme</p>
-                    <Segmented label="Theme" value={theme} onChange={pickTheme}
-                      options={THEMES.map(({ value, label }) => ({ value, label }))} />
-                  </div>
-                  {versionLine !== null ? (
-                    <p className="break-words text-sm text-text-secondary">{versionLine}</p>
-                  ) : aboutSkeleton ? (
-                    <SkeletonRows rows={1} label="Checking the version" />
-                  ) : null}
-                </div>
-                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
-              </Sheet>
-            </ScreenGuard>
-          )}
-          {accountRow === "notices" && (
-            <ScreenGuard onToday={goToday}>
-              <Sheet open title="Notices" onClose={() => setAccountRow(null)}>
-                <div className="flex flex-col gap-2">
-                  <p className="break-words text-md text-text-secondary">Phone notices are sent when a job needs your yes or finishes.</p>
-                  <NoticeTest />
-                </div>
-                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
-              </Sheet>
-            </ScreenGuard>
-          )}
-          {accountRow === "schedules" && (
-            <ScreenGuard onToday={goToday}>
-              <Sheet open title="Schedules" onClose={() => setAccountRow(null)}>
-                <SchedulesSection />
-                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
-              </Sheet>
-            </ScreenGuard>
-          )}
-          {accountRow === "model-rules" && (
-            <ScreenGuard onToday={goToday}>
-              <Sheet open title="Model rules" onClose={() => setAccountRow(null)}>
-                <ModelRules />
-                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
-              </Sheet>
-            </ScreenGuard>
-          )}
-          {accountRow === "workers" && (
-            <ScreenGuard onToday={goToday}>
-              <Sheet open title="Workers" onClose={() => setAccountRow(null)}>
-                <Workers />
-                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
-              </Sheet>
-            </ScreenGuard>
-          )}
-          {accountRow === "device" && (
-            <ScreenGuard onToday={goToday}>
-              <Sheet open title="This device and sign out" onClose={() => setAccountRow(null)}>
-                <div className="flex flex-col gap-4">
-                  <ListGroup label="This device">
-                    <ListRow
-                      title={`${passkeyTitle(deviceWords(userAgent))} for approvals`}
-                      line="Set up the device's own sign-in so approving a spend asks for it."
-                      onClick={() => { setAccountRow(null); setPasskeySetup(true); }}
-                      trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
-                  </ListGroup>
-                  <Button look="secondary" icon={LogOut} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} wide>{frame.signOut.label}</Button>
-                </div>
-                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
-              </Sheet>
-            </ScreenGuard>
-          )}
           <ScreenGuard onToday={goToday}>
             <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
               onAdd={async (name) => {

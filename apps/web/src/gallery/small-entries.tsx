@@ -1,9 +1,13 @@
-// The keyboard shortcuts sheet and the "This was wrong" note in every state, drawn from the real components.
-// The account sheet from App.tsx is left out: App.tsx exports nothing that draws it (see small-data.ts).
+// The keyboard shortcuts sheet, the "This was wrong" note and the account sheet in every state, drawn from the real components.
+// The account sheet is drawn with Account, everything set up and Account, factory not set up; Account, passkey not set up
+// and Account, a new version waiting are left out because the account sheet's model has no passkey status or waiting-version state.
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { ShortcutsSheet } from "../shortcuts-sheet.tsx";
 import { WrongButton } from "../feedback-button.tsx";
+import { AccountSheet } from "../account-sheet.tsx";
+import { accountSheetRows } from "../frame-model.ts";
+import { factoryEntryLine } from "../factory-model.ts";
 import type { Shortcut } from "../keys.ts";
 import {
   FEEDBACK_BUTTON_LABEL,
@@ -141,11 +145,56 @@ function SyncOnline({ online }: { online: boolean }) {
   return null;
 }
 
-const drawn = states.filter((state) => state.surface !== "Account");
+function aboutFor(state: SmallState): { about: unknown; aboutSkeleton: boolean } {
+  const reply = state.replies["GET /api/about"];
+  if (!reply) return { about: null, aboutSkeleton: false };
+  if ("wait" in reply) return { about: null, aboutSkeleton: true };
+  if ("fail" in reply || reply.status >= 400) return { about: null, aboutSkeleton: false };
+  return { about: reply.body, aboutSkeleton: false };
+}
 
-export const entries = drawn.map((state) => ({
+function AccountPreview({ state }: { state: SmallState }) {
+  const account = state.account ?? {};
+  const { about, aboutSkeleton } = aboutFor(state);
+  const factoryReply = account.factory ?? null;
+  const rows = accountSheetRows({ desk: account.desk === true, install: account.install === true });
+  return (
+    <AccountSheet
+      title="Account"
+      open={account.open === true}
+      onClose={() => {}}
+      rows={rows}
+      row={account.row ?? null}
+      onRow={() => {}}
+      onCloseRow={() => {}}
+      about={about}
+      aboutSkeleton={aboutSkeleton}
+      theme={account.theme ?? "light"}
+      onTheme={() => {}}
+      factory={{
+        error: null,
+        line: factoryEntryLine(factoryReply),
+        skeleton: false,
+        onRetry: () => {},
+        onOpen: () => {},
+      }}
+      device={{
+        userAgent: "",
+        onPasskeySetup: () => {},
+        onSignOut: () => {},
+        signOutDisabled: false,
+        signOutWhy: null,
+      }}
+    />
+  );
+}
+
+export const entries = states.map((state) => ({
   ...state,
   render: (): ReactNode => {
+    if (state.surface === "Account") {
+      return <AccountPreview state={state} />;
+    }
     if (state.surface === "Shortcuts") {
       const props = shortcutsProps(state);
       return (

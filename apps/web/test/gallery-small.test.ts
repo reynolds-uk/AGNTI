@@ -72,6 +72,8 @@ const EXPECTED_ACCOUNT: Record<string, "loading" | "one" | "error" | "offline"> 
   "Large schema": "one",
   "Without version": "error",
   Offline: "offline",
+  "Everything set up": "one",
+  "Factory not set up": "one",
 };
 
 function stateNamed(surface: string, name: string): GalleryState {
@@ -487,7 +489,7 @@ test("each account state's reply passes through getAbout and aboutLine to its na
   assert.equal(aboutLine(largeSchema), "Version 2026.12.20, record schema 9007199254740991");
 });
 
-// Many items cannot happen for This was wrong (one optional note, not a list); the account sheet's version is one line, so an empty or many-item version state cannot happen there, and the account sheet itself is not drawn by the gallery. Signed out, nothing found and something waiting for a yes cannot happen on these surfaces: a 401 signs out and leaves for the sign in screen, none has search, and none has approvals. A very large number cannot happen on Shortcuts or This was wrong because no number is shown; the account version line covers it with Large schema.
+// Many items cannot happen for This was wrong (one optional note, not a list); the account sheet's version is one line, so an empty or many-item version state cannot happen there. Signed out, nothing found and something waiting for a yes cannot happen on these surfaces: a 401 signs out and leaves for the sign in screen, none has search, and none has approvals. A very large number cannot happen on Shortcuts or This was wrong because no number is shown; the account version line covers it with Large schema.
 test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", async () => {
   for (const surface of ["Shortcuts", "This was wrong", "Account"]) {
     const group = statesFor(surface);
@@ -524,7 +526,7 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
   const specials: [string, string[]][] = [
     ["Shortcuts", ["Long descriptions"]],
     ["This was wrong", ["Closed", "Empty", "Long note"]],
-    ["Account", ["Loading", "No version set", "Long release", "Large schema", "Offline"]],
+    ["Account", ["Loading", "No version set", "Long release", "Large schema", "Offline", "Everything set up", "Factory not set up"]],
   ];
   for (const [surface, names] of specials) {
     for (const name of names) {
@@ -571,17 +573,55 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
   assert.equal(new Set(pictures).size, states.length);
 });
 
-test("the entries file draws the real shortcuts sheet and feedback button and leaves the account sheet out", () => {
+test("the entries file draws the real shortcuts sheet, feedback button and account sheet", () => {
   const path = fileURLToPath(new URL("../src/gallery/small-entries.tsx", import.meta.url));
   const source = readFileSync(path, "utf8");
   assert.match(source, /export const entries/);
   assert.match(source, /from "\.\.\/shortcuts-sheet\.tsx"/);
   assert.match(source, /from "\.\.\/feedback-button\.tsx"/);
+  assert.match(source, /from "\.\.\/account-sheet\.tsx"/);
   assert.match(source, /<ShortcutsSheet/);
   assert.match(source, /<WrongButton/);
-  assert.match(source, /state\.surface !== "Account"/);
+  assert.match(source, /<AccountSheet/);
+  assert.doesNotMatch(source, /state\.surface !== "Account"/);
   assert.doesNotMatch(source, /from "\.\/brief-data\.ts"/);
   assert.doesNotMatch(source, /from "\.\/projects-data\.ts"/);
+});
+
+// Account, passkey not set up and Account, a new version waiting are left out: the account sheet's
+// model has no passkey status or waiting-version flag, so it cannot truly be in either state.
+test("the account sheet is drawn by its real component in every state its model can be in", () => {
+  const names = statesFor("Account").map((state) => state.state);
+  for (const name of [
+    "Loading",
+    "With version",
+    "No version set",
+    "Long release",
+    "Large schema",
+    "Without version",
+    "Offline",
+    "Everything set up",
+    "Factory not set up",
+  ]) {
+    assert.ok(names.includes(name), name);
+  }
+  assert.equal(names.includes("Passkey not set up"), false);
+  assert.equal(names.includes("A new version waiting"), false);
+
+  const sheetPath = fileURLToPath(new URL("../src/account-sheet.tsx", import.meta.url));
+  const sheet = readFileSync(sheetPath, "utf8");
+  assert.match(sheet, /export function AccountSheet/);
+  assert.match(sheet, /rows: readonly FrameAccountRow\[\]/);
+  assert.match(sheet, /about: unknown/);
+  assert.match(sheet, /theme: ThemeChoice/);
+  assert.match(sheet, /open: boolean/);
+  assert.match(sheet, /onClose: \(\) => void/);
+  assert.doesNotMatch(sheet, /from "[^"]*gallery/);
+  assert.doesNotMatch(sheet, /from "[^"]*App\.tsx"/);
+
+  const app = readFileSync(fileURLToPath(new URL("../src/App.tsx", import.meta.url)), "utf8");
+  assert.match(app, /from "\.\/account-sheet\.tsx"/);
+  assert.match(app, /<AccountSheet\b/);
 });
 
 test("the shortcuts sheet groups rows with true counts and draws empty and offline as quiet rows", () => {

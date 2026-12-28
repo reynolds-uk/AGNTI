@@ -39,7 +39,7 @@ test("the palette has Open the factory only when the factory is set up", () => {
 });
 
 test("App opens the factory at /factory through the address helper and closes back", () => {
-  const app = source("App.tsx");
+  const app = [source("App.tsx"), source("account-sheet.tsx")].join("\n");
   assert.match(app, /import \{[^}]*FACTORY_PATH[^}]*\} from "\.\/route-model\.ts";/);
   assert.match(app, /useState\(\(\) => routeFromPath\(path\)\.kind === "factory"\)/);
   assert.match(app, /pushAddress\(FACTORY_PATH\)/);
@@ -62,7 +62,7 @@ test("App opens the factory at /factory through the address helper and closes ba
 
 test("the palette reads the same factory reply condition as the account sheet", () => {
   const palette = source("palette.tsx");
-  const app = source("App.tsx");
+  const app = [source("App.tsx"), source("account-sheet.tsx")].join("\n");
   assert.match(palette, /useFactory\(open\)/);
   assert.match(palette, /factory\.error === null && factoryEntryLine\(factory\.reply\) !== null/);
   assert.match(palette, /paletteRows\(state\.query, options\)/);
