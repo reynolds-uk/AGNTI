@@ -5,6 +5,7 @@ import { decide, decideStrict } from "./permissions.ts";
 import { answerText, stepLine } from "./protocol.ts";
 import type {
   InitializeResult,
+  SessionNewParams,
   SessionNewResult,
   SessionPromptResult,
   SessionRequestPermissionParams,
@@ -147,7 +148,11 @@ export class AcpSession {
       throw new Error(`unsupported protocol version: ${version}`);
     }
 
-    const created = await this.request("session/new", { cwd, mcpServers: [] });
+    // Review 18th December, 19:30 (route (a)): the engine is to offer the model no tools. No MCP servers, and an
+    // empty extension selection. Both are written here and nowhere else: no caller can pass them, and nothing a job
+    // supplies reaches this message but the folder it works in.
+    const params: SessionNewParams = { cwd, mcpServers: [], _meta: { enabledExtensions: [] } };
+    const created = await this.request("session/new", params);
     if (!isRecord(created) || typeof (created as Partial<SessionNewResult>).sessionId !== "string") {
       throw new Error("session/new returned no sessionId");
     }

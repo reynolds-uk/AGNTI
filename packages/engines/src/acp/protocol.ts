@@ -23,9 +23,17 @@ export interface InitializeResult {
   agentCapabilities?: object;
 }
 
+/**
+ * What AGNTI sends to open a session. Both lists are always empty, and the types allow nothing else:
+ * no MCP server is handed to the engine, and no extension of the engine's own is switched on.
+ * `_meta.enabledExtensions` is Goose 1.63.0's name for the session's extensions: a list the client sends is
+ * the whole session, so an empty one starts none, whatever the engine's own config or defaults say.
+ * An engine that does not know the name ignores it (`_meta` is the protocol's place for such fields).
+ */
 export interface SessionNewParams {
   cwd: string;
   mcpServers: [];
+  _meta: { enabledExtensions: [] };
 }
 
 export interface SessionNewResult {

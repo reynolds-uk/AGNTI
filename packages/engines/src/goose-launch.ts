@@ -42,7 +42,13 @@ export function gooseAcpArgv(o: GooseLaunch): string[] {
     // Review 09:20 (J3-a): telemetry off, by Goose 1.63's own name (found in the program by Hardware's R2 check).
     // The sandbox holds every host but the gateway door anyway; this keeps Goose from trying.
     "GOOSE_TELEMETRY_OFF=1",
+    // Review 18th December, 19:30 (route (a)): no automatic session naming, so no second model request per prompt.
+    // The value is the word true, not 1: Goose 1.63.0 reads this name as a boolean, and its own reader turns 1
+    // into a number, which is then not a boolean and leaves naming on (config/base.rs, parse_env_value).
+    "GOOSE_DISABLE_SESSION_NAMING=true",
     'OPENAI_API_KEY="$AGNTI_GATEWAY_KEY"',
   ];
+  // Route (a), the tools: this line names no extension and passes no flag after `acp`. The session itself is
+  // opened with every extension off, in acp/client.ts (session/new), which is where Goose 1.63.0 takes it.
   return ["/bin/sh", "-c", `${settings.join(" ")} exec ${acp.map(quote).join(" ")}`];
 }
