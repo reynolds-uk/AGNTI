@@ -109,7 +109,7 @@ function LoadedItem({ view, stale }: { view: ItemReaderView; stale: boolean }) {
     view.validUntilLine,
   ].filter((line): line is string => line !== null);
   return (
-    <article aria-label={view.label} className="flex max-w-reading flex-col gap-4 pt-1">
+    <article aria-label={view.label} className="flex min-w-0 max-w-reading flex-col gap-4 pt-1">
       <header className="flex flex-wrap items-center gap-2">
         <Tag>{view.kindWords}</Tag>
         {view.confidential && <Tag>{ITEM_READER_CONFIDENTIAL_LABEL}</Tag>}
@@ -123,8 +123,8 @@ function LoadedItem({ view, stale }: { view: ItemReaderView; stale: boolean }) {
         <p className="flex flex-wrap items-center gap-2 text-md text-text-secondary">
           <span>{ITEM_READER_PROJECT_LABEL}</span>
           <a href={view.project.href}
-            className="inline-flex min-h-tap items-center rounded-control font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
-            {view.project.name}
+            className="inline-flex min-h-tap min-w-tap max-w-full items-center rounded-control font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
+            <span className="min-w-0 break-words">{view.project.name}</span>
           </a>
         </p>
       )}
@@ -292,6 +292,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
         )}
         {surface.kind === "one" && <LoadedItem view={surface.view} stale={stale !== null} />}
       </div>
+      {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
   );
 }

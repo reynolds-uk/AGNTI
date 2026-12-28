@@ -76,14 +76,14 @@ function FilterChip({ label, count, pressed, onSelect }: {
   return (
     <button type="button" aria-pressed={pressed} disabled={off} onClick={onSelect}
       className={cx(
-        "inline-flex h-tap items-center gap-2 rounded-pill border px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
+        "inline-flex min-h-tap min-w-tap max-w-full items-center gap-2 rounded-pill border px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
         pressed
           ? "border-border-strong bg-surface-selected text-text"
           : "border-border bg-surface text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
         "disabled:cursor-not-allowed disabled:border-border disabled:text-text-disabled",
       )}>
-      <span>{label}</span>
-      <span className="font-mono tabular text-xs text-text-tertiary">{count}</span>
+      <span className="min-w-0 truncate">{label}</span>
+      <span className="shrink-0 font-mono tabular text-xs text-text-tertiary">{count}</span>
     </button>
   );
 }
@@ -96,7 +96,7 @@ function ResultRow({ result, firstRef, onOpen }: {
   return (
     <li className="list-row">
       <button ref={firstRef} type="button" aria-label={result.label} onClick={() => onOpen(result.id)}
-        className="flex min-h-14 w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+        className="flex min-h-tap w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
         <span className="min-w-0 flex-1">
           <span className="block line-clamp-2 whitespace-normal break-words text-md text-text">
             <Marked parts={result.textParts} />
@@ -204,7 +204,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
   return (
     <Sheet open={open} title="Find in your record" onClose={onClose}>
       <form onSubmit={find} onKeyDown={jumpToFirst} role="search" className="mb-4 flex gap-2">
-        <div className="relative flex-1">
+        <div className="relative min-w-0 flex-1">
           <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-tertiary" strokeWidth={1.75} />
           <input type="search" aria-label="Find in your record" placeholder="What did I decide about…" value={state.query}
             onChange={(e) => dispatch({ type: "query", value: e.target.value })} enterKeyHint="search" autoFocus
