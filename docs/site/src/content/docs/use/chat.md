@@ -34,7 +34,7 @@ These are the chat settings:
 
 `AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS` and `AGNTI_CONTEXT_WORDS` can also be changed in the app's settings. See [Configuration](/run/configuration/) for how settings are given to the server.
 
-The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button, and when answers are off it shows the reason in a status line. When no chat model is set or the model cannot be reached, one calm line above the composer says **No chat model is answering. Check System.** with **System** linking to the System screen. Asking with no kind is then disabled with those same words, while keeping a note with a kind still works. `POST` takes a question and a conversation id, and sends the reply as newline-delimited JSON: the sources it may cite, then pieces of the answer, then the numbers used, or an error.
+The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button, and when answers are off it shows the reason in a status line. When online and no chat model is set or the model cannot be reached, one calm line above the composer says **No chat model is answering. Check System.** with **System** linking to the System screen. Asking with no kind is then disabled with those same words, while keeping a note with a kind still works. The suggested questions are not shown while no model is answering. `POST` takes a question and a conversation id, and sends the reply as newline-delimited JSON: the sources it may cite, then pieces of the answer, then the numbers used, or an error.
 
 To ask a question:
 
@@ -49,11 +49,12 @@ What the screen shows:
 - Your question appears in the list at once. It is not kept in your record.
 - The server searches your record for notes that bear on the question and gives those notes to the model. Nothing leaves this machine.
 - Before the first words arrive, the answer area shows a loading skeleton. The answer then fills in as pieces arrive. While an answer is coming, a **Stop** button sits beside **Ask** in the composer. Press **Stop** to stop the answer.
-- When the answer finishes, each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it also shows the source's title, kind and day. Under the answer, the sources it used are listed by number, sorted by number, and each opens its item.
-- On a desk, a **Sources** panel beside the conversation lists every source used by the answers in view, each with its number, kind, name and date; choosing one opens its item. **Close sources** hides the panel and **Show sources** brings it back; the choice is kept on this device. Pressing `s` focuses the panel while it is open.
+- Sources are numbered once for the whole conversation, in the order they are first cited from the oldest answer, and the same item keeps the same number in every answer.
+- When the answer finishes, each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it also shows the source's title, kind and day. Under the answer, the sources it used are listed as numbered chips, sorted by number, and each opens its item.
+- On a desk, a **Sources** panel beside the conversation lists every source used by the answers in view, once each, with its number, kind, name and date; choosing one opens its item. **Close sources** hides the panel and **Show sources** brings it back; the choice is kept on this device. Pressing `s` focuses the panel while it is open.
 - If the model sends back an empty answer, the answer area says **No answer came back** with one sentence and a **Try again** button.
 - On an error, the answer area shows **Couldn't get an answer**, the plain reason and a **Try again** button. When Chat itself is off, the answer is removed and the reason shows in the status line.
-- When the device is offline, an answer that already has its words stays readable and **Copy** still works; its **This was wrong** button is disabled with the reason **You're offline**. An answer that is not yet finished, empty or in error says **You're offline** and its **Try again** button is disabled with that reason.
+- When the device is offline, an answer that already has its words stays readable and **Copy answer** still works; its **This was wrong** button is disabled with the reason **You're offline**. An answer that is not yet finished, empty or in error says **You're offline** and its **Try again** button is disabled with that reason.
 
 An answer is not kept in your record. Only what you choose to keep with a kind is saved in your record.
 
@@ -74,13 +75,13 @@ An empty Chat starts from what the record holds. The server serves `GET /api/cha
 
 Confidential items are never used. A project with only confidential items, and a source whose items are all confidential, are left out too. An empty record gives an empty list. A title that is too long is cut cleanly to at most 60 characters.
 
-Under one line, **Ask about your record**, the screen shows these as tappable rows. Tapping a row sends its question as a question. While the questions load the screen shows a skeleton; if they cannot load it says **Couldn't load questions from your record.** with **Try again**. When the record holds nothing you added, the screen says **There is nothing to answer from yet.** and offers **Add your first note**, which opens the add a note sheet, and **Load the sample project**, which opens the page on loading packs. The suggested questions are not shown in this state, and asking is still allowed.
+Under one line, **Ask about your record**, the screen shows these as tappable rows. Tapping a row sends its question as a question. While the questions load the screen shows a skeleton; if they cannot load it says **Couldn't load questions from your record.** with **Try again**. When there are no questions to offer, as on an empty record, the screen says **There is nothing to answer from yet.** and offers **Add your first note**, which opens the add a note sheet, and **Load the sample project**, which opens the page on loading packs. The suggested questions are not shown in this state, and asking is still allowed. On an empty record with no chat model, both this message and the model line show.
 
 ## The conversation on this device
 
 Chat keeps what you said and what was answered in this browser on this device, so closing the tab or the app and opening it again shows the same conversation. The stored conversation stays in this browser. At most the last 50 entries are kept; older ones drop off first.
 
-With no turns yet, the screen offers the questions from your record described above when the record has items, and the two empty-record rows when it holds nothing you added.
+With no turns yet, the screen offers the questions from your record described above when there are any, and the two empty-record rows when there are none.
 
 Press **New conversation** above the conversation to clear what is on screen. It is disabled with the reason **No turns to clear** while the list is empty. Items already kept in your record are not touched; only the on-screen conversation is cleared. Signing out also clears it, so the next person on the device does not see it.
 
@@ -92,7 +93,7 @@ If the browser storage is missing, full or refuses access, Chat still works and 
 
 Under a finished answer, **This was wrong** opens a note form. It has a field labelled **What was wrong? (optional)** with the hint **Add a note, or send it with no note.**, and **Send** and **Cancel** buttons. The note can be up to 500 characters. The first 120 characters of your question are kept with it, and it changes nothing else. When it is sent, the screen says **Thanks. It is kept in your record.**
 
-At most 100 such notes are kept a day; after that, a new note is refused with `100 notes today is the limit`. The note is kept on the Record machine only, for [the miss list](/run/miss-list/), which prints it as Markdown on the Record machine.
+At most 100 such notes are kept in 24 hours; after that, a new note is refused with `100 notes today is the limit`. The note is kept on the Record machine only, for [the miss list](/run/miss-list/), which prints it as Markdown on the Record machine.
 
 ## Keep a note in your record
 
@@ -163,4 +164,4 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/server/src/chat/turns.ts`
 - `apps/server/src/model/client.ts`
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 26th of December 2026 (evening).*

@@ -20,15 +20,16 @@ includes the waiting approvals. The lists read again by themselves as described
 under [Keeping screens fresh](/use/today/): at once, then every 30 seconds while
 open and visible. Rows new since the previous read carry a **New** tag.
 
-While the jobs load the Work screen shows a skeleton at once. If they cannot load
-it shows **Couldn't load jobs** with **Try again**. When the selected filter has
+While the jobs load the Work screen shows a skeleton. If they cannot load it
+shows **Couldn't load jobs** with **Try again**. When the selected filter has
 nothing it shows **Nothing running**, **Nothing waits on you** or **Nothing
 finished yet** with **New job** as the next step. On a desk screen, once the lists
-have loaded, it also shows **Spent today** with the total spent by jobs that
-started today. When you are offline, **New job** is disabled. With no saved copy
-the screen says **You're offline**, and its **Try again** button is disabled with
-**You're offline** as the reason; the job lists and schedules are hidden. With a
-saved copy, Work shows it under `As of <time>. You are offline.`
+have loaded, it also shows **Spent today** and an amount such as `£4.25`: the
+total spent so far by jobs that started today. Each unfinished job card shows a
+spend bar reading `£x of £y`. When you are offline, **New job** is disabled. With
+no saved copy the screen says **You're offline**, and its **Try again** button is
+disabled with **You're offline** as the reason; the job lists and schedules are
+hidden. With a saved copy, Work shows it under `As of <time>. You are offline.`
 
 ## Start a job
 
@@ -44,7 +45,8 @@ with the job and `approvalId`: `null` when the budget is 0, otherwise the
 approval's id. A bad request gets `400` with the reason it was refused.
 
 At most 20 jobs may be waiting at once: jobs that are `queued` or `needs-you`.
-A 21st waiting job is refused.
+A 21st waiting job is refused and nothing is saved; see **Not yet** for the
+reply it gives today.
 
 The Work screen has a **New job** button. It opens the **New job** sheet on a
 short list of starters: **Research from my notes**, **Summarise a project**,
@@ -113,16 +115,18 @@ If the approval was already answered, or the record has already marked it
 expired, the answer gets `409` with `this was already answered`.
 
 On the Work screen, the **Needs you** filter lists the waiting approvals under
-**Approvals** above the jobs. Each approval card shows the job's title, the
+**Approvals** above the jobs. Each approval card has a **Needs you** pill, the
+job's title and the time it was asked (`HH:MM`) on its top line; then the
 question `Spend up to £X.XX on <job>?`, the reason, and the lines **Spent so
-far**, **Asks for** and **New limit**. A reason longer than 160 characters has
-**More** and **Less** to show the rest or fold it away. The line under the card
-shows when it must be answered by as `Answer by HH:MM`. Once that time has
-passed, that line says `Expired. Nothing was spent.` **Approve** sends the answer
-`approve` and **Refuse** sends `decline`; the Approve button carries the amount,
-such as `Approve £5.00`. While an answer is being sent the buttons show it is
-busy; once it is accepted the screen reloads the jobs and the approvals. If the
-answer fails, a toast shows the error's words.
+far**, **Asks for** and **New limit** (the amount asked, since nothing is
+approved yet). A reason longer than 160 characters has **More** and **Less** to
+show the rest or fold it away. The line under the card shows when it must be
+answered by as `Answer by HH:MM`. Once that time has passed, that line says
+`Expired. Nothing was spent.` **Approve** carries the amount, such as
+`Approve £5.00`, and sends the answer `approve`; **Refuse** sends `decline`.
+While an answer is being sent the buttons show it is busy; once it is accepted
+the screen reloads the jobs and the approvals. If the answer fails, a toast
+shows the error's words.
 
 ## Stop a job
 
@@ -134,11 +138,19 @@ spent. A finished job gets `409` with `already finished`, and an unknown job
 gets `404` with `no such job`.
 
 On the Work screen, pressing a job card opens its detail sheet. The sheet shows
-the job's status as a pill (**Queued**, **Running**, **Needs you** or
-**Stopping**) and its title. Its **Progress** section shows `Now: <last step>`
-while it is running and has one, and `Running for ...` when it has a start time
-and no end time, or `Took ...` when it has both. Its **Spend** section shows
-`Spent £x of £y` and a progress bar for its share of the budget.
+the job's title and a verdict card: a heading naming the state (**Waiting**,
+**Running**, **Needs your yes**, **Stopping**, **Passed**, **Failed** or
+**Stopped**), one sentence saying what is happening or why, and a quiet facts
+line with what is known: `Spent £x of £y` (or `Spent £x` when there is no
+budget), `Running for ...` or `Took ...`, and the worker or model name. A running
+job's sentence uses its last step when it has one; a waiting job says what it
+asks to spend, such as `It asks for an answer to spend £35.00.`; a passed job
+says `Every check passed.`; and a failed or stopped job uses its verdict words.
+
+For a job that is not finished, its **Progress** section shows `Now: <last
+step>` while it is running and has one, and `Running for ...` when it has a start
+time and no end time, or `Took ...` when it has both. Its **Spend** section shows
+a progress bar and `£x of £y`, its share of the budget.
 
 While the job is queued, running or waiting for you, the sheet has a **Stop**
 button. **Stop** opens a confirmation titled **Stop this job?** that says **What
@@ -164,8 +176,8 @@ The instruction is checked before the job is looked up:
 - an empty instruction gets `400` with `Write what the job should do instead.`;
 - an instruction over 2000 characters after trimming gets `400` with
   `Keep it under 2000 characters.`;
-- an instruction with hidden control characters, other than tab and newline,
-  gets `400` with `Remove the hidden characters.`
+- an instruction with hidden control characters, other than tab, newline and
+  carriage return, gets `400` with `Remove the hidden characters.`
 
 With a good instruction, an unknown job gets `404` with `no such job`. The job
 must be `running`. Any other status gets `409` with
@@ -183,8 +195,9 @@ sheet titled **Redirect** with a text area labelled **What should it do
 instead?**, which takes at most 2000 characters, and a **Send** button. **Send**
 sends `POST /api/jobs/:id/redirect` with the instruction, with the same sign-out
 and error handling as the other Work calls. While it is being sent the button
-shows it is busy, then it says **Sent** and the sheet closes. If the server says
-you are no longer signed in, the app signs you out as it does elsewhere. If the
+shows it is busy, then it says **Sent** and the sheet closes after a moment. If
+the server says you are no longer signed in, the app signs you out as it does
+elsewhere. If the
 redirect fails, the sheet stays open and shows the error's words. When offline,
 **Send** is disabled with **You're offline** as the reason and the sheet says
 **The instruction can't be sent until you're back online.**
@@ -207,9 +220,11 @@ reasons joined by `; ` gives one reason for each part. All the reasons are
 shown. A job with no verdict shows no reasons.
 
 The detail sheet for a job that is not finished lists its approvals, oldest
-first: asked with the amount and time, approved (with Face ID when answered that
-way), declined, or ran out of time. It also lists its steps, newest first, up to
-50 with a line for any earlier steps.
+first: a waiting one as `£x.xx asked at HH:MM · waiting until HH:MM`, an
+approved one as `£x.xx approved at HH:MM` with `with Face ID` when answered that
+way, a declined one as `£x.xx declined at HH:MM`, and an expired one as
+`£x.xx ran out of time at HH:MM`. It also lists its steps, newest first, up to
+50, each with its time, and a line for any earlier steps.
 
 ## Schedules
 
@@ -224,9 +239,10 @@ under **Ended**.
 
 ## Not yet
 
-- `POST /api/jobs` returning `20 jobs are already waiting. Let some finish or
-  stop them first.` for a 21st waiting job: today it answers `500` with
-  `something went wrong`.
+- `POST /api/jobs` for a 21st waiting job: the job is refused and nothing is
+  saved, but today the reply is `500` with `something went wrong` rather than a
+  plain `400` such as `20 jobs are already waiting. Let some finish or stop them
+  first.`
 - Running a job on the workshop machine. The helper, sandbox and gateway are
   built but not switched on.
 
@@ -261,4 +277,4 @@ under **Ended**.
 - `apps/server/test/start-waiting-limit.test.ts`
 - `apps/server/test/approvals.test.ts`
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 26th of December 2026 (evening).*
