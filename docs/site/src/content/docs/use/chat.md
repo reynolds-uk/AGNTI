@@ -46,6 +46,12 @@ What the screen shows:
 
 An answer is not kept in your record. Only what you choose to keep with a kind is saved in your record.
 
+## Copy an answer
+
+Each finished answer has a **Copy answer** button. It copies plain text: the words as shown, with each citation marker written as `[1]`, `[2]` and so on, followed by a blank line and a `Sources:` list with each used source's title on its own line, sorted by number.
+
+After a copy the button says **Copied** for 2 seconds. If the browser refuses, it says **Couldn't copy** and nothing else changes. There is no Copy button while an answer is still arriving or when it shows an error.
+
 ## The conversation on this device
 
 Chat keeps what you said and what was answered in this browser on this device, so closing the tab or the app and opening it again shows the same conversation. It is never sent anywhere new. At most the last 50 entries are kept; older ones drop off first.
@@ -135,4 +141,4 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/server/src/chat/turns.ts`
 - `apps/server/src/model/client.ts`
 
-<!-- checked against the code: 18th December -->
+<!-- checked against the code: 19th December -->

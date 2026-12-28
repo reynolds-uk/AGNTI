@@ -1,11 +1,13 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
-import { CircleAlert, LoaderCircle } from "lucide-react";
+import { Check, CircleAlert, Copy, LoaderCircle } from "lucide-react";
 import { Sources } from "./overlays.tsx";
 import type { SourceInfo } from "./overlays.tsx";
-import { Button, Tag } from "./ui.tsx";
+import { Button, IconButton, Tag } from "./ui.tsx";
 import { splitCitations } from "./cite-split.ts";
 import { answerView } from "./answer-state.ts";
+import { answerPlainText, COPY_WORDS_MS, copyLabel, copyStateAfter } from "./copy-model.ts";
+import type { CopyState } from "./copy-model.ts";
 import { shortDay } from "./dates.ts";
 import { WrongButton } from "./feedback-button.tsx";
 
@@ -40,6 +42,34 @@ function sourceInfo(s: AnswerSource): SourceInfo {
     at: new Date(s.at),
     passage: s.passage,
   };
+}
+
+function CopyButton({ text, sources, used }: { text: string; sources: AnswerSource[]; used: number[] }) {
+  const [state, setState] = useState<CopyState>("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const copy = async () => {
+    if (timer.current) clearTimeout(timer.current);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(answerPlainText({ text, sources, used }));
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    setState(copyStateAfter(ok));
+    timer.current = setTimeout(() => setState("idle"), COPY_WORDS_MS);
+  };
+
+  const label = state === "idle" ? "Copy answer" : copyLabel(state);
+
+  return (
+    <IconButton icon={state === "copied" ? Check : Copy} label={label} onClick={() => void copy()} />
+  );
 }
 
 export function Answer({ text, sources, used, writing, error, onStop, onRetry, about }: {
@@ -95,9 +125,10 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, a
       {view.kind === "done" && shown.length > 0 && (
         <div ref={sourcesList}><Sources items={shown} /></div>
       )}
-      {view.kind === "done" && about && (
-        <div className="mt-2">
-          <WrongButton kind="answer" about={about.slice(0, 120)} />
+      {view.kind === "done" && (
+        <div className="mt-2 flex flex-wrap items-start gap-2">
+          <CopyButton text={text} sources={sources} used={used} />
+          {about && <WrongButton kind="answer" about={about.slice(0, 120)} />}
         </div>
       )}
       {(view.kind === "error" || view.kind === "empty") && (

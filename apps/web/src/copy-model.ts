@@ -1,0 +1,45 @@
+// T26-03: the plain text of an answer for the Copy button, and the button's words.
+
+import { splitCitations } from "./cite-split.ts";
+import type { AnswerSource } from "./answer.tsx";
+
+export type CopyState = "idle" | "copied" | "failed";
+
+/** How long the button says Copied or Couldn't copy before returning to Copy answer. */
+export const COPY_WORDS_MS = 2000;
+
+export function copyStateAfter(ok: boolean): CopyState {
+  return ok ? "copied" : "failed";
+}
+
+export function copyLabel(state: CopyState): string {
+  if (state === "copied") return "Copied";
+  if (state === "failed") return "Couldn't copy";
+  return "Copy answer";
+}
+
+export interface CopyAnswer {
+  text: string;
+  sources: AnswerSource[];
+  used: number[];
+}
+
+/** The answer as plain text: the words as shown, each citation as [n], then the used sources by number. */
+export function answerPlainText(a: CopyAnswer): string {
+  if (!a.text.trim()) return "";
+  const byNumber = new Map(a.sources.map((s) => [s.n, s]));
+  const words = splitCitations(a.text, a.sources.length).map((part) => {
+    if ("text" in part) return part.text;
+    return byNumber.has(part.cite) ? `[${part.cite}]` : "";
+  }).join("");
+  const used = new Set(a.used);
+  const lines = a.sources
+    .filter((s) => used.has(s.n))
+    .sort((x, y) => x.n - y.n)
+    .map((s) => {
+      const title = s.source.title.replace(/\s+/g, " ").trim();
+      return title ? `[${s.n}] ${title}` : `[${s.n}]`;
+    });
+  if (lines.length === 0) return words;
+  return `${words}\n\nSources:\n${lines.join("\n")}`;
+}
