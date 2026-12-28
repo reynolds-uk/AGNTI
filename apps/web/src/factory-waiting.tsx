@@ -3,18 +3,20 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { WAITING_ROW_LIMIT, waitingFromReply } from "./factory-waiting-model.ts";
+import type { FactoryWaitingMark } from "./factory-waiting-model.ts";
 import type { FactoryReply } from "./factory-model.ts";
 import { Button, ListGroup, SectionHeader, Tag } from "./ui.tsx";
 
-export function FactoryWaiting({ reply, onOpen, focusTask = null, onFocused }: {
+export function FactoryWaiting({ reply, marks = null, onOpen, focusTask = null, onFocused }: {
   reply: FactoryReply | null;
+  marks?: readonly FactoryWaitingMark[] | null;
   onOpen?: (task: string) => void;
   focusTask?: string | null;
   onFocused?: () => void;
 }) {
   const [showAll, setShowAll] = useState(false);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
-  const view = waitingFromReply(reply);
+  const view = waitingFromReply(reply, marks);
 
   useEffect(() => {
     if (focusTask === null) return;
@@ -46,7 +48,8 @@ export function FactoryWaiting({ reply, onOpen, focusTask = null, onFocused }: {
                   <span className="block truncate text-md text-text">{row.task}</span>
                   <span className="block text-sm text-text-secondary">{row.when} · {row.counts}</span>
                 </span>
-                {row.closed && <Tag>Needs a reader</Tag>}
+                {row.badge !== null && <Tag>{row.badge}</Tag>}
+                {row.closed && row.badge !== "Needs a reader" && <Tag>Needs a reader</Tag>}
                 <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
               </button>
             </li>

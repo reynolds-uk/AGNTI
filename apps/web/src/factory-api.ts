@@ -16,7 +16,8 @@ import type {
 } from "./factory-model.ts";
 import type { FactoryTaskBody } from "./factory-task-model.ts";
 import { parseIdleSince, parseNeedsYou } from "./factory-needs-model.ts";
-import { parseWaiting } from "./factory-waiting-model.ts";
+import { parseFactoryMarks, parseWaiting } from "./factory-waiting-model.ts";
+import type { FactoryWaitingMark } from "./factory-waiting-model.ts";
 import { REVIEW_NOTE_LIMIT, normalizeReviewMark } from "./change-review-model.ts";
 import type { DiffFile, DiffHunk, DiffLine, ParsedDiff, ReviewMark } from "./change-review-model.ts";
 
@@ -536,6 +537,39 @@ export async function getFactoryChange(
     note: change.note,
     markedAt: change.markedAt,
   };
+}
+
+export type FactoryMarksReply =
+  | { kind: "ok"; marks: FactoryWaitingMark[] }
+  | { kind: "unset" }
+  | { kind: "not-set-up" }
+  | { kind: "offline" }
+  | { kind: "failed"; reason: string };
+
+/** Reads every mark kept on waiting changes, or a plain state when they cannot be read. */
+export async function getFactoryMarks(fetchFn: FetchLike = fetch): Promise<FactoryMarksReply> {
+  let res: Response;
+  try {
+    res = await fetchFn("/api/factory/changes", { method: "GET", credentials: "same-origin" });
+  } catch {
+    return { kind: "offline" };
+  }
+  if (res.status === 409) return { kind: "not-set-up" };
+  if (res.status === 401) {
+    signedOut();
+    throw new Error(await serverError(res));
+  }
+  if (!res.ok) return { kind: "failed", reason: await serverError(res) };
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    return { kind: "failed", reason: UNREADABLE };
+  }
+  const parsed = parseFactoryMarks(data);
+  if (parsed === null) return { kind: "failed", reason: UNREADABLE };
+  if (!parsed.kept) return { kind: "unset" };
+  return { kind: "ok", marks: parsed.marks };
 }
 
 export type FactoryMarkReply =

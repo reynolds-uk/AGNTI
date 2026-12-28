@@ -2,12 +2,15 @@
 // newest-first rows for the **Waiting to be applied** group.
 import { when } from "./dates.ts";
 import type { FactoryReply } from "./factory-model.ts";
+import { REVIEW_MARKS, REVIEW_NOTE_LIMIT, normalizeReviewMark } from "./change-review-model.ts";
+import type { ReviewMark } from "./change-review-model.ts";
 
 export const MAX_WAITING = 400;
 export const MAX_PATHS = 8;
 export const MAX_TASK_ID = 160;
 export const MAX_WHEN = 40;
 export const MAX_PATH = 200;
+export const MAX_MARKS = 1000;
 export const WAITING_ROW_LIMIT = 20;
 
 export interface FactoryWaitingChange {
@@ -34,6 +37,26 @@ export interface FactoryWaitingRow {
   counts: string;
   paths: string[];
   closed: boolean;
+  mark: ReviewMark | null;
+  badge: string | null;
+}
+
+export interface FactoryWaitingMark {
+  task: string;
+  mark: ReviewMark | null;
+  note: string;
+  markedAt: string;
+}
+
+export interface FactoryMarks {
+  kept: boolean;
+  marks: FactoryWaitingMark[];
+}
+
+export interface FactoryWaitingMarksCount {
+  looksRight: number;
+  setAside: number;
+  notRead: number;
 }
 
 export interface FactoryWaitingView {
@@ -106,6 +129,89 @@ export function parseWaiting(value: unknown): FactoryWaiting | null {
 
 export const checkWaiting = parseWaiting;
 
+function isMarkedAt(value: unknown): value is string {
+  return typeof value === "string"
+    && value.length > 0
+    && value.length <= MAX_WHEN
+    && Number.isFinite(Date.parse(value));
+}
+
+function checkWaitingMark(value: unknown): FactoryWaitingMark | null {
+  if (!isRecord(value)) return null;
+  const { task, mark, note, markedAt } = value;
+  if (!isText(task, MAX_TASK_ID)) return null;
+  if (mark !== null && normalizeReviewMark(mark) === null) return null;
+  if (typeof note !== "string" || note.length > REVIEW_NOTE_LIMIT) return null;
+  if (!isMarkedAt(markedAt)) return null;
+  return {
+    task,
+    mark: mark === null ? null : normalizeReviewMark(mark),
+    note,
+    markedAt,
+  };
+}
+
+/** Checks the marks list reply, or returns null when it is malformed. */
+export function parseFactoryMarks(value: unknown): FactoryMarks | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.kept !== "boolean") return null;
+  if (!Array.isArray(value.marks) || value.marks.length > MAX_MARKS) return null;
+  if (!value.kept) return { kept: false, marks: [] };
+  const marks: FactoryWaitingMark[] = [];
+  const seen = new Set<string>();
+  for (const item of value.marks) {
+    const mark = checkWaitingMark(item);
+    if (mark === null) return null;
+    if (seen.has(mark.task)) return null;
+    seen.add(mark.task);
+    marks.push(mark);
+  }
+  return { kept: true, marks };
+}
+
+const MARK_LABELS = new Map(REVIEW_MARKS.map((option) => [option.id, option.label]));
+
+/** The small badge on a waiting change row, or null when it has no mark or note. */
+export function waitingMarkBadge(mark: ReviewMark | null, note = ""): string | null {
+  if (mark !== null) return MARK_LABELS.get(mark) ?? null;
+  return note.trim() === "" ? null : "Note";
+}
+
+export const markBadge = waitingMarkBadge;
+
+/** The first line of the waiting list when its marks are readable. */
+export function waitingMarksWords(total: number, looksRight: number, setAside: number): string {
+  const safeTotal = Number.isFinite(total) ? Math.max(0, Math.trunc(total)) : 0;
+  const safeLook = Number.isFinite(looksRight) ? Math.min(safeTotal, Math.max(0, Math.trunc(looksRight))) : 0;
+  const safeSet = Number.isFinite(setAside)
+    ? Math.min(safeTotal - safeLook, Math.max(0, Math.trunc(setAside)))
+    : 0;
+  const notRead = Math.max(0, safeTotal - safeLook - safeSet);
+  const changeWord = safeTotal === 1 ? "change" : "changes";
+  const lookWord = safeLook === 1 ? "looks right" : "look right";
+  return `${formatCount(safeTotal)} ${changeWord} waiting: ${formatCount(safeLook)} ${lookWord}, ${formatCount(safeSet)} set aside, ${formatCount(notRead)} not read`;
+}
+
+export const waitingCountWords = waitingMarksWords;
+
+function marksByTask(marks: readonly FactoryWaitingMark[] | null | undefined): Map<string, FactoryWaitingMark> | null {
+  if (marks === null || marks === undefined) return null;
+  const byTask = new Map<string, FactoryWaitingMark>();
+  for (const mark of marks) {
+    if (!isRecord(mark)) continue;
+    if (typeof mark.task !== "string") continue;
+    if (mark.mark !== null && normalizeReviewMark(mark.mark) === null) continue;
+    if (typeof mark.note !== "string") continue;
+    byTask.set(mark.task, {
+      task: mark.task,
+      mark: mark.mark === null ? null : normalizeReviewMark(mark.mark),
+      note: mark.note,
+      markedAt: typeof mark.markedAt === "string" ? mark.markedAt : "",
+    });
+  }
+  return byTask;
+}
+
 /** A whole number with thousands separators. */
 export function formatCount(value: number): string {
   if (typeof value !== "number" || !Number.isFinite(value)) return "0";
@@ -156,11 +262,40 @@ function newestFirst(changes: readonly FactoryWaitingChange[]): FactoryWaitingCh
   return kept.map((entry) => entry.change);
 }
 
+/** The per-mark counts for the waiting changes, ignoring marks for changes no longer waiting. */
+export function waitingMarksCount(
+  total: number,
+  changes: readonly FactoryWaitingChange[],
+  marks: readonly FactoryWaitingMark[] | null | undefined,
+): FactoryWaitingMarksCount {
+  const byTask = marksByTask(marks);
+  if (byTask === null) return { looksRight: 0, setAside: 0, notRead: 0 };
+  const waiting = new Set(changes.map((change) => change.task));
+  let looksRight = 0;
+  let setAside = 0;
+  for (const [task, mark] of byTask) {
+    if (!waiting.has(task)) continue;
+    if (mark.mark === "looks-right") looksRight += 1;
+    else if (mark.mark === "set-aside") setAside += 1;
+  }
+  const safeTotal = Number.isFinite(total) ? Math.max(0, Math.trunc(total)) : 0;
+  const safeLook = Math.min(safeTotal, looksRight);
+  const safeSet = Math.min(safeTotal - safeLook, setAside);
+  return { looksRight: safeLook, setAside: safeSet, notRead: Math.max(0, safeTotal - safeLook - safeSet) };
+}
+
 /** The waiting field as the screen shows it, or null when there is nothing valid to show. */
-export function waitingView(value: unknown): FactoryWaitingView | null {
+export function waitingView(
+  value: unknown,
+  marks: readonly FactoryWaitingMark[] | null | undefined = null,
+): FactoryWaitingView | null {
   const waiting = parseWaiting(value);
   if (waiting === null) return null;
-  const words = waitingWords(waiting.total, waiting.files);
+  const byTask = marksByTask(marks);
+  const counts = byTask === null ? null : waitingMarksCount(waiting.total, waiting.changes, marks);
+  const words = counts === null
+    ? waitingWords(waiting.total, waiting.files)
+    : waitingMarksWords(waiting.total, counts.looksRight, counts.setAside);
   return {
     total: waiting.total,
     files: waiting.files,
@@ -168,18 +303,27 @@ export function waitingView(value: unknown): FactoryWaitingView | null {
     removed: waiting.removed,
     words,
     sentence: words,
-    rows: newestFirst(waiting.changes).map((change) => ({
-      task: change.task,
-      when: readableWhen(change.at),
-      counts: changeCounts(change.files, change.added, change.removed),
-      paths: [...change.paths],
-      closed: change.closed,
-    })),
+    rows: newestFirst(waiting.changes).map((change) => {
+      const kept = byTask?.get(change.task);
+      const mark = kept?.mark ?? null;
+      return {
+        task: change.task,
+        when: readableWhen(change.at),
+        counts: changeCounts(change.files, change.added, change.removed),
+        paths: [...change.paths],
+        closed: change.closed,
+        mark,
+        badge: byTask === null ? null : waitingMarkBadge(mark, kept?.note ?? ""),
+      };
+    }),
   };
 }
 
 /** The waiting view carried by a factory reply, when its status has a valid field. */
-export function waitingFromReply(reply: FactoryReply | null): FactoryWaitingView | null {
+export function waitingFromReply(
+  reply: FactoryReply | null,
+  marks: readonly FactoryWaitingMark[] | null | undefined = null,
+): FactoryWaitingView | null {
   if (reply === null || !reply.on || !("status" in reply)) return null;
-  return waitingView((reply.status as { waiting?: unknown }).waiting);
+  return waitingView((reply.status as { waiting?: unknown }).waiting, marks);
 }

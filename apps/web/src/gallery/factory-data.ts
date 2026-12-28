@@ -607,6 +607,23 @@ const WAITING_CHANGES: FactoryWaiting = {
   changes: WAITING_CHANGE_LIST,
 };
 
+const WAITING_MARKS_REPLY: Reply = {
+  status: 200,
+  body: {
+    kept: true,
+    marks: [
+      { task: "quote-kitchen", mark: "looks-right", note: "", markedAt: minutesAgo(100) },
+      { task: "quote-bathroom", mark: "looks-right", note: "", markedAt: minutesAgo(92) },
+      { task: "leaking-tap", mark: "looks-right", note: "The tap still drips after a turn.", markedAt: minutesAgo(60) },
+      { task: "tile-delivery", mark: "looks-right", note: "", markedAt: minutesAgo(30) },
+      { task: "roof-scaffold", mark: "looks-right", note: "", markedAt: minutesAgo(4) },
+      { task: "boiler-service", mark: "set-aside", note: "After the winter check.", markedAt: minutesAgo(15) },
+      { task: "hall-plaster", mark: "needs-a-reader", note: "", markedAt: minutesAgo(24) },
+      { task: "family-week", mark: null, note: "Wait for the kitchen measurements.", markedAt: minutesAgo(58) },
+    ],
+  },
+};
+
 const ROOF_SURVEY_CHANGE_DIFF = {
   files: [
     {
@@ -748,10 +765,11 @@ export const states: GalleryState[] = [
   {
     surface: "Factory",
     state: "Changes waiting",
-    note: "Twelve changes built by the factory are waiting to be applied, two of them needing a reader.",
+    note: "Twelve changes built by the factory are waiting to be applied, with marks, a note and two closed places.",
     replies: {
       "GET /api/factory": factoryReply({ ...WORKING, waiting: WAITING_CHANGES }),
       "GET /api/factory/tasks": inboxReply([]),
+      "GET /api/factory/changes": WAITING_MARKS_REPLY,
     },
   },
   {

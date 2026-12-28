@@ -179,8 +179,9 @@ test("the factory gallery lists the named states with plain notes and reply keys
     } else {
       const changeKeys = keys.filter((key) => key.startsWith("GET /api/factory/changes/"));
       assert.equal(changeKeys.length <= 1, true, state.state);
+      assert.equal(keys.filter((key) => key === "GET /api/factory/changes").length <= 1, true, state.state);
       assert.deepEqual(
-        keys.filter((key) => !key.startsWith("GET /api/factory/changes/")).sort(),
+        keys.filter((key) => key !== "GET /api/factory/changes" && !key.startsWith("GET /api/factory/changes/")).sort(),
         ["GET /api/factory", "GET /api/factory/tasks"],
         state.state,
       );
@@ -302,7 +303,7 @@ test("the Working state reads the lanes, queue, recent, held and usage fields", 
   assert.equal(inbox.tasks[0].held, false);
 });
 
-test("the Changes waiting state carries twelve changes, two of them closed", async () => {
+test("the Changes waiting state carries twelve changes, two of them closed, with a mix of marks", async () => {
   const state = stateNamed("Changes waiting");
   const loaded = await read(state);
   const status = statusOf(loaded, state.state);
@@ -310,6 +311,15 @@ test("the Changes waiting state carries twelve changes, two of them closed", asy
   assert.equal(status.waiting?.changes.length, 12);
   assert.equal(status.waiting?.changes.filter((change) => change.closed).length, 2);
   assert.equal(status.waiting?.files, status.waiting?.changes.reduce((total, change) => total + change.files, 0));
+
+  const marks = state.replies["GET /api/factory/changes"];
+  assert.ok(marks && "status" in marks && marks.status === 200);
+  const body = marks.body as { kept: boolean; marks: { mark: string | null }[] };
+  assert.equal(body.kept, true);
+  assert.deepEqual(
+    [...new Set(body.marks.map((entry) => entry.mark ?? "note"))].sort(),
+    ["looks-right", "needs-a-reader", "note", "set-aside"],
+  );
 
   const surface = await surfaceFor(state);
   assert.equal(surface.kind, "many");
@@ -740,6 +750,29 @@ test("every reply holds only fields its reader knows and every field it needs", 
         exactKeys(body.task, INBOX_TASK_FIELDS, label);
         continue;
       }
+      if (key === "GET /api/factory/changes") {
+        assert.equal(reply.status, 200, label);
+        exactKeys(body, ["kept", "marks"], label);
+        assert.equal(typeof body.kept, "boolean", label);
+        assert.ok(Array.isArray(body.marks) && (body.marks as unknown[]).length <= 1000, label);
+        if (body.kept === false) {
+          assert.deepEqual(body.marks, [], label);
+          continue;
+        }
+        for (const value of body.marks as Record<string, unknown>[]) {
+          exactKeys(value, ["task", "mark", "note", "markedAt"], label);
+          assert.equal(typeof value.task, "string", label);
+          assert.equal(
+            value.mark === null || ["looks-right", "set-aside", "needs-a-reader"].includes(value.mark as string),
+            true,
+            label,
+          );
+          assert.equal(typeof value.note, "string", label);
+          assert.equal(typeof value.markedAt, "string", label);
+          assert.ok(Number.isFinite(Date.parse(value.markedAt as string)), label);
+        }
+        continue;
+      }
       if (key.startsWith("GET /api/factory/changes/")) {
         assert.equal(reply.status, 200, label);
         exactKeys(body, ["task", "tooLarge", "diff"], label);
@@ -795,6 +828,13 @@ test("every made-up date is an ISO string near the 20th of December 2026 and the
       if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
       const label = `${state.state}: ${key}`;
       const body = reply.body as Record<string, unknown>;
+      if (Array.isArray(body.marks)) {
+        for (const value of body.marks as Record<string, unknown>[]) {
+          checkIso(value.markedAt, `${label}: mark markedAt`);
+          assert.doesNotMatch(String(value.note), /!/, label);
+        }
+        continue;
+      }
       if (Array.isArray(body.tasks)) {
         for (const value of body.tasks as Record<string, unknown>[]) {
           checkIso(value.writtenAt, `${label}: inbox writtenAt`);

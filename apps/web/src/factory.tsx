@@ -8,9 +8,10 @@
 // Design: a sent task appears under Waiting as sent, not yet collected, with Hold.
 import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
-import { getFactory, getFactoryTasks, holdFactoryTask, releaseFactoryTask } from "./factory-api.ts";
+import { getFactory, getFactoryMarks, getFactoryTasks, holdFactoryTask, releaseFactoryTask } from "./factory-api.ts";
 import { FactoryNeeds } from "./factory-needs.tsx";
 import { FactoryWaiting } from "./factory-waiting.tsx";
+import type { FactoryWaitingMark } from "./factory-waiting-model.ts";
 import { ChangeOpenSheet } from "./change-open.tsx";
 import {
   FACTORY_RELOAD_LABEL,
@@ -99,8 +100,9 @@ function ShowAll({ onShow }: { onShow: () => void }) {
   );
 }
 
-function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTasks, inboxUnset, inboxUnavailable, notice, actionError, busyName, onHold, onRelease, onOpenChange, focusTask, onFocused }: {
+function BeingBuiltBody({ reply, marks, loading, error, online, now, onRetry, inboxTasks, inboxUnset, inboxUnavailable, notice, actionError, busyName, onHold, onRelease, onOpenChange, focusTask, onFocused }: {
   reply: FactoryReply | null;
+  marks: readonly FactoryWaitingMark[] | null;
   loading: boolean;
   error: string | null;
   online: boolean;
@@ -207,7 +209,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
       {view !== null && (
         <div className="flex flex-col gap-4 pt-1">
           <StatusSummary view={view} />
-          <FactoryWaiting reply={reply} onOpen={onOpenChange} focusTask={focusTask} onFocused={onFocused} />
+          <FactoryWaiting reply={reply} marks={marks} onOpen={onOpenChange} focusTask={focusTask} onFocused={onFocused} />
           {(inboxUnset || inboxUnavailable) && (
             <p className="text-sm text-text-secondary">
               {inboxUnset ? INBOX_UNSET_WORDS : `Inbox: ${NOT_AVAILABLE_YET}.`}
@@ -358,6 +360,8 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
   const [sentTasks, setSentTasks] = useState<FactoryInboxTask[]>([]);
   const [changeTask, setChangeTask] = useState<string | null>(null);
   const [focusTask, setFocusTask] = useState<string | null>(null);
+  const [marks, setMarks] = useState<FactoryWaitingMark[] | null>(null);
+  const [marksReload, setMarksReload] = useState(0);
 
   const inboxLive = useLive<FactoryInboxReply>({
     read: getFactoryTasks,
@@ -375,8 +379,23 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
       setSentTasks([]);
       setChangeTask(null);
       setFocusTask(null);
+      setMarks(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void getFactoryMarks()
+      .then((result) => {
+        if (!live) return;
+        setMarks(result.kind === "ok" ? result.marks : null);
+      })
+      .catch(() => {
+        if (live) setMarks(null);
+      });
+    return () => { live = false; };
+  }, [open, marksReload]);
 
   const baseTasks = inboxLive.data?.kind === "ok" ? inboxLive.data.tasks : [];
   const inboxTasks: FactoryInboxTask[] = [];
@@ -435,6 +454,7 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
         onClose={() => {
           setFocusTask(changeTask);
           setChangeTask(null);
+          setMarksReload((count) => count + 1);
         }} />
     );
   }
@@ -458,7 +478,7 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
   return (
     <Sheet open={open} title="Factory" onClose={onClose} footer={footer}>
       {open && (
-        <BeingBuiltBody reply={reply} loading={loading} error={error} online={online}
+        <BeingBuiltBody reply={reply} marks={marks} loading={loading} error={error} online={online}
           now={new Date()} onRetry={onRetry} inboxTasks={inboxTasks}
           inboxUnset={inboxUnset} inboxUnavailable={inboxUnavailable}
           notice={notice} actionError={actionError} busyName={busyName}
