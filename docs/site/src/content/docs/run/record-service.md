@@ -52,8 +52,9 @@ example keeps the logs in the data folder.
 ```
 
 `AGNTI_DATA_DIR` must be a folder outside every repository. Create it before
-you load the file so launchd can write the log files there. The server also
-creates the folder at start if it is missing.
+you load the file with `mkdir -p` and `chmod 700` so launchd can write the log
+files there and only you can read them. The server also creates the folder at
+start if it is missing, with mode 700.
 
 ## Load it
 

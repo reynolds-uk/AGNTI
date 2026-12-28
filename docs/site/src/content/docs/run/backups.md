@@ -15,7 +15,7 @@ Run this from the repository root on the Record machine:
 node apps/server/src/record/backup-cli.ts <data folder> <backup folder>
 ```
 
-`<data folder>` is the folder that holds `record.sqlite`. `<backup folder>` is where the new backup file goes. The command needs exactly these two arguments; with a different number it prints `usage: node apps/server/src/record/backup-cli.ts <data folder> <backup folder>` and exits with code 1.
+`<data folder>` is the folder that holds `record.sqlite`. `<backup folder>` is where the new backup file goes. With `--help` or `-h` the command prints help and exits with code 0. With a different number of arguments it prints `usage: node apps/server/src/record/backup-cli.ts <data folder> <backup folder>` to standard error and exits with code 2.
 
 ## What it checks first
 
@@ -42,12 +42,13 @@ The copy goes in the backup folder as `record-YYYYMMDD-HHMM.sqlite`. If the chec
 
 Through the command, the generated path is always absolute and ends in `.sqlite`. The command refuses, changes nothing and exits with code 1 when:
 
-- the arguments are wrong (it prints the usage line);
 - the data folder or its `record.sqlite` is missing;
 - the backup folder is missing;
 - the free space in the backup folder is less than twice the size of the record file (`not enough free space for a backup`);
 - a backup file with that minute's name already exists;
 - the backup folder, or any parent, holds `.git`.
+
+With a different number of arguments it prints the usage line to standard error and exits with code 2.
 
 ## What you see when it worked
 
@@ -65,7 +66,7 @@ If the copy was written but its check failed, it prints:
 backed up: record-YYYYMMDD-HHMM.sqlite, <n> KB, check FAILED: <n> problem(s)
 ```
 
-and exits with code 1. On any error it prints the plain-words error message to standard error, with the data folder and backup folder paths replaced by `<folder>`, and exits with code 1.
+and exits with code 1. On any other error it prints the plain-words error message to standard error, with the data folder and backup folder paths replaced by `<folder>`, and exits with code 1.
 
 ## Test your backup
 
@@ -78,7 +79,7 @@ node apps/server/src/record/restore-cli.ts <backup file> "$scratch"
 
 Point the command at the backup and at `"$scratch"`, never at your live data folder. The restore command opens the backup read-only, checks it, copies it to `"$scratch/record.sqlite"` with owner read and write only (`600`), and checks the restored copy again. It leaves the backup and the live record unchanged. Because the scratch folder has no old record, it renames nothing.
 
-On success it prints `restored, check ok` and exits with code 0. If the backup or restored copy fails its check, it prints `check FAILED: <n> problem(s)` and exits with code 1. Remove the scratch folder with `rm -rf "$scratch"` when you no longer need it.
+On success it prints `restored, check ok` and exits with code 0. If the backup or restored copy fails its check, it prints `check FAILED: <n> problem(s)` and exits with code 1. With a different number of arguments the restore command prints its usage line to standard error and exits with code 2. Remove the scratch folder with `rm -rf "$scratch"` when you no longer need it.
 
 ## Running it nightly
 

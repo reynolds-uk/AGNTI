@@ -1,50 +1,48 @@
 ---
 title: Models and providers
-description: Which models AGNTI can use, how Chat reaches a local model, and how a job will reach a model.
+description: Which models AGNTI can use, how Chat reaches a local model, and what is not switched on yet.
 sidebar:
   order: 2
 ---
 
-AGNTI uses a model in two places: in Chat and inside a job. This page explains what each path expects, what leaves the machine and what is switched on today.
+AGNTI uses a model in Chat today. Jobs that use a model through the gateway are not switched on yet. This page explains what Chat expects, what leaves the machine and what is not switched on yet.
 
 ## Two ways a model is used
-
-Chat answers a question from your record. When jobs are switched on, an engine does the job's work.
 
 | Use | Part of the code that reaches the model | Switched on today |
 |---|---|---|
 | Chat | The chat route in `apps/server/src/chat/route.ts`, the settings in `apps/server/src/chat/settings.ts` and the client in `apps/server/src/model/client.ts` | Yes, when the setting `AGNTI_MODEL` names a model. Chat is off while no model is named. |
-| Jobs | The gateway in `apps/gateway/` | No. The gateway is built and tested, but not switched on yet. |
+| Jobs | The gateway in `apps/gateway/` | No. The gateway is built and tested, but not switched on. |
 
-For Chat, the server reads its settings once at start. It serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls that route and shows the answer.
+The server reads the chat settings when it starts and again when an editable chat setting changes in the app. It serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls that route and shows the answer.
 
 Chat is described on `/use/chat/` and in `docs/CHAT.md`. Jobs and engines are described on `/build/architecture/` and in `docs/ENGINES.md`.
 
 ## Local models
 
-Chat reaches a model only on the same machine. The address must point at this machine, so it is `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path (`/v1/chat/completions`). Chat streams the reply; the install doctor and the ten-question test ask for one whole reply. Once the model has answered the request, 30 seconds with no data also stops the reply.
+Chat reaches a model only on the same machine. The address must point at this machine, so it is `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path (`/v1/chat/completions`). Chat streams the reply; the install doctor and the ten-question test ask for one whole reply. Once the model has responded, 30 seconds with no data also stops the reply.
 
 Nothing leaves the machine on this path: the address must be local, no key is needed, and the model runs here, so no money is spent.
 
 ### Chat settings
 
-Settings come from the environment, never from the repository. The full list of settings is on `/run/configuration/`.
+Settings come from the service environment, except that three numbers can also be changed in the app and kept in the record. A kept app value wins over the environment, then the default. None comes from the repository. The full list of settings is on `/run/configuration/`.
 
 | Setting | What it is | Limit | Default |
 |---|---|---|---|
 | `AGNTI_MODEL` | The model's name, as the model server knows it. Chat is off when this is empty or unset. | Any name | None |
 | `AGNTI_MODEL_URL` | Where the model server listens. It must be `http` on this machine, with a port and no path, query, fragment, user or password. | `127.0.0.1`, `localhost` or `[::1]`; port 1 to 65535; a single trailing slash is allowed | `http://127.0.0.1:11434` |
-| `AGNTI_MODEL_KEY_PATH` | The absolute path of a plain file that holds the model key. Read at each server start; its surrounding white space is removed. | The file must be readable only by its owner (mode 600 or stricter) and not a symbolic link. The key is never put in the environment, a command line or a log. | None |
+| `AGNTI_MODEL_KEY_PATH` | The absolute path of a plain file that holds the model key. Read at each server start and when an editable chat setting changes in the app; its surrounding white space is removed. | Owned by the service user, readable only by its owner (mode 600 or stricter), and not a symbolic link, missing, empty, over 16 KB or more than one line. The key is never put in the environment, a command line or a log. | None |
 | `AGNTI_MODEL_HEADERS` | Extra headers sent to the model, as `Name: value` pairs separated by semicolons. | Up to 20 headers. `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused, and names or values with line breaks are refused. | None |
-| `AGNTI_MODEL_TIMEOUT_MS` | How long a reply may take, in milliseconds. | Whole number from 1000 to 300000 | `60000` |
-| `AGNTI_MODEL_MAX_TOKENS` | The most tokens the model may write in one answer. | Whole number from 16 to 4000 | `800` |
-| `AGNTI_CONTEXT_WORDS` | How many words of context are sent with a question. | Whole number from 100 to 3000 | `600` |
+| `AGNTI_MODEL_TIMEOUT_MS` | How long a reply may take, in milliseconds. Can be changed in the app. | Whole number from 1000 to 300000 | `60000` |
+| `AGNTI_MODEL_MAX_TOKENS` | The most tokens the model may write in one answer. Can be changed in the app. | Whole number from 16 to 4000 | `800` |
+| `AGNTI_CONTEXT_WORDS` | How many words of context are sent with a question. Can be changed in the app. | Whole number from 100 to 3000 | `600` |
 
-An empty number or address falls back to its default; an empty `AGNTI_MODEL` leaves Chat off. A value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and why it was refused.
+An empty number or address falls back to its default; an empty `AGNTI_MODEL` leaves Chat off. A value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and why it was refused. A change to an editable chat setting in the app is read at once and applies to the next chat.
 
 ### Keys and extra headers
 
-When `AGNTI_MODEL_KEY_PATH` is set, the server reads the file when it starts, trims space and line endings around the key, and sends `Authorization: Bearer <key>` to the model. A missing, empty, symbolic-link, non-plain or group- or world-readable file makes Chat stay off with a plain message that does not print the key. The key is not kept anywhere else and never appears in an error, a log line, `GET /api/about` or `GET /api/system`.
+When `AGNTI_MODEL_KEY_PATH` is set, the server reads the file when it starts and when an editable chat setting changes in the app, trims space and line endings around the key, and sends `Authorization: Bearer <key>` to the model. A missing, empty, symbolic-link, non-plain, wrongly owned, group- or world-readable, oversized or multi-line file makes Chat stay off with a plain message that does not print the key. The key is not kept anywhere else and never appears in an error, a log line, `GET /api/about` or `GET /api/system`.
 
 `AGNTI_MODEL_HEADERS` adds headers some providers require. Each pair is `Name: value`, and pairs are separated by `;`. The server sets `Content-Type` itself; an extra header named `Authorization`, `Content-Type`, `Host` or `Content-Length` is refused at start, as is a name or value with a line break.
 
@@ -60,51 +58,23 @@ AGNTI_MODEL_HEADERS=X-Example-Project: demo-project; X-Example-Region: eu-west
 
 Put the key alone in `/Users/example/.agnti/model-key` with mode 600. The address must still be a local address as described above. A hosted model sees whatever Chat sends it: the question, the words chosen from your record and the source list. Do not send a hosted model records or text you would not share with that provider.
 
-## Hosted models and paid models
-
-Paid and remote addresses are not switched on yet. They are **Planned**. Today Chat reaches only a model at a local address, though that model may be a local bridge to a hosted provider with a key and extra headers as described above. A job reaches a hosted model only through the gateway, which is not switched on yet.
-
-The gateway is built and tested, but it is not switched on yet. When it is switched on, a hosted model will be reached only through the gateway. Each job will get its own key with a budget. Before a request is forwarded, the gateway holds the worst case against that key's budget; after the reply it charges the real cost and releases the rest. When no cost can be read, it charges the whole hold. If the real cost is above the hold, the key is closed. A request that would pass the budget is refused. The gateway also checks the model, the request's size and the money, and refuses on any error.
-
-Anything sent to a hosted model leaves the machine. A hosted model sees whatever Chat sends it: the question, the words chosen from your record and the source list. Do not send records or text you would not share with that provider.
-
-Subscription plans cannot be capped. Showing their use beside the money is **Planned** and not switched on yet. A model priced at zero has only the per-request token limit; its cost does not count against the key's budget.
-
-Read more on `/run/gateway/`.
-
-## Engines, jobs and isolation
-
-The parts that run a job are built and tested, but not switched on yet:
-
-- The helper is built and unit-tested against a stand-in for a Mac. Its privileged steps are under review. The workshop probe suite is written and has not run.
-- The sandbox is built and unit-tested against a stand-in. It has not yet run on a Mac.
-- The gateway is built and tested. It belongs to the Workshop role and is not switched on yet.
-
-An engine is a program that does a job's work, such as one that speaks the Agent Client Protocol (ACP). Running an engine is not switched on yet. When it is switched on, AGNTI starts the engine for one job inside the sandbox, as the job user, with a capped key that can only do what the job allows. AGNTI stops it when the job ends. The engine does not run as the service user and does not hold a provider key.
-
-To add an engine, add one row to the profiles table in `packages/engines/src/profiles.ts`. A profile holds the adapter name, the ACP arguments (or `null` when the engine has no ACP), the one-shot arguments and the version command. The helper requires the engine binary to be an absolute path. Pin its version exactly, and add the tests that cover its start, permissions, result and stop. An engine that speaks ACP uses the protocol messages. One-shot mode for an engine without ACP is **Planned** and not switched on yet. The full steps are in `docs/ENGINES.md`.
-
-## Roles and models
-
-The Guard role is **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models. The gateway belongs to the Workshop role and is not switched on yet. Roles are described on `/run/roles/`.
-
 ## Model rules
 
 A rule names a model for some jobs, one sentence per line (a full stop at the end is allowed), such as `research jobs under £2 use <model>` or `any jobs use <model>`. Blank lines and lines starting with `#` are ignored. The model name may use letters, digits and `. _ : / -`, up to 80 characters.
 The first match wins.
 A rule only picks among the allowed models; it can narrow the list, never add to it.
 If the model a rule names is not allowed, the rule changes nothing.
-Set `AGNTI_MODEL_RULES` to the path of the rules file. At start the server reads the file and parses its rules for the helper link's job dispatch. If the file cannot be read or has a line that is not a rule, the server prints `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reads the file when called and reports whether it is set, the rules and any errors, including a file it cannot read, a file over 16 KB, or a line that is not a rule. See [Configuration](/run/configuration/).
+Set `AGNTI_MODEL_RULES` to the path of the rules file. At start the server reads the file and parses its rules for the helper link's job dispatch; it does not apply the 16 KB limit there. If the file cannot be read or has a line that is not a rule, the server prints `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reads the file when called and reports whether it is set, the rules and any errors, including a file it cannot read, a file over 16 KB, or a line that is not a rule. See [Configuration](/run/configuration/).
 
 ## Choosing a model
 
-| What to weigh | What to ask |
+| What to weigh | What to know today |
 |---|---|
-| Where the data goes | Will the work stay on this machine with a local model, or leave it for a hosted model through the gateway? |
-| Cost | A local model costs nothing to run here. A hosted model will be charged per token against the job's budget. |
-| Speed | How fast the local server answers, or how long a hosted provider takes, against the job's time limit. |
+| Where the data goes | Chat reaches only a model on this machine, so nothing leaves it. |
+| Cost | A local model costs nothing to run here. |
+| Speed | How fast the local server answers. |
 
-Hosted models and the gateway are not switched on yet. The programs AGNTI borrows, and their licences, are listed on `/reference/third-party/`.
+Hosted models and the gateway are not switched on yet; see [Not yet](#not-yet). The programs AGNTI borrows, and their licences, are listed on `/reference/third-party/`.
 
 ## Where this is in the code
 
@@ -113,7 +83,19 @@ Hosted models and the gateway are not switched on yet. The programs AGNTI borrow
 - `apps/server/src/chat/route.ts`
 - `apps/server/src/chat/settings.ts`
 - `apps/server/src/model/client.ts`
+- `apps/server/src/settings/registry.ts`
+- `apps/server/src/settings/store.ts`
+- `apps/server/src/http/rules-routes.ts`
 - `packages/engines/src/profiles.ts`
 - `apps/gateway/README.md`
+
+## Not yet
+
+- **Paid and remote models**: **Planned**. Chat reaches only a model at a local address, though that model may be a local bridge to a hosted provider with a key and extra headers as described above. Anything sent to a hosted model leaves the machine. A hosted model sees whatever Chat sends it: the question, the words chosen from your record and the source list. Do not send it records or text you would not share with that provider. Read more on `/run/gateway/`.
+- **The gateway**: built and tested, not switched on. It belongs to the Workshop role. When switched on, a job will reach a hosted model only through the gateway. Each job will get its own key with a budget. Before a request is forwarded, the gateway holds the worst case against that key's budget; after the reply it charges the real cost and releases the rest. When no cost can be read, it charges the whole hold. If the real cost is above the hold, the key is closed. A request that would pass the budget is refused. The gateway also checks the model, the request's size and the money, and refuses on any error.
+- **Subscription plans**: cannot be capped. Showing their use beside the money is **Planned**. A model priced at zero has only the per-request token limit; its cost does not count against the key's budget.
+- **The helper, sandbox, engine runner and running an engine**: built and tested, not switched on. The helper is built and unit-tested against a stand-in for a Mac; its privileged steps are under review and the workshop probe suite is written and has not run. The sandbox is built and unit-tested against a stand-in and has not yet run on a Mac. Running an engine is not switched on yet. When it is switched on, AGNTI will start the engine for one job inside the sandbox, as the job user, with a capped key that can do only what the job allows, and stop it when the job ends. The engine will not run as the service user or hold a provider key. The engine runner runs one job kind, research from files the owner supplied, through one engine adapter; other engines and build jobs are **Planned**. One-shot mode for an engine without ACP is **Planned**.
+- **Adding an engine**: add one row to the profiles table in `packages/engines/src/profiles.ts`. A profile holds the adapter name, the ACP arguments (or `null` when the engine has no ACP), the one-shot arguments and the version command. The helper requires the engine binary to be an absolute path. Pin its version exactly, and add the tests that cover its start, permissions, result and stop. An engine that speaks ACP uses the protocol messages. The full steps are in `docs/ENGINES.md`.
+- **The Guard role**: **Planned** and not switched on. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models. Roles are described on `/run/roles/`.
 
 *Checked against the code on the 24th of December 2026.*

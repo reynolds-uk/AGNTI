@@ -21,7 +21,7 @@ AGNTI_DATA_DIR=<data folder> node apps/server/src/record/export-all-cli.ts --to 
 
 Add `--as notes` to write one folder per project (and one `no-project` folder for items in no project), with one Markdown file per item. Drop the resulting folder into a notes app such as Obsidian and open it as a vault; each item is its own note.
 
-Every note starts with a YAML front-matter block holding `kind`, `said` (an ISO date), `project`, `source` (the source's title or address), `status` (`current`, `superseded` or `undone`) and `agnti-id`. The item's text follows unchanged. File names take the first words of the text and end with the item's id so they stay short, safe on every system and distinct. A superseded note has a `[[wikilink]]` to the note that replaced it, and that newer note links back; links to confidential items left out of the export are omitted. `record.json` is written in the export folder.
+Every note starts with a YAML front-matter block holding `kind`, `said` (the date it was said, as ISO text), `project`, `source` (the source's title), `status` (`current`, `superseded` or `undone`) and `agnti-id`. The item's text follows unchanged. File names take the first words of the text and end with the item's id so they stay short, safe on every system and distinct. A superseded note has a `[[wikilink]]` to the note that replaced it, and that newer note links back; links to confidential items left out of the export are omitted. `record.json` is written in the export folder.
 
 ## What the folder holds
 
