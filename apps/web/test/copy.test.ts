@@ -4,9 +4,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
-
-// Loaded at run time so the test stays free of installed packages in the static import graph.
-const {
+import {
   COPIED_LABEL,
   COPY_DONE_MS,
   COPY_FAILED_LABEL,
@@ -15,7 +13,7 @@ const {
   copyAnnouncement,
   copyLabel,
   copyText,
-} = await import("../src/copy.ts");
+} from "../src/copy-words.ts";
 
 async function withClipboard<T>(value: unknown, run: () => Promise<T>): Promise<T> {
   const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
@@ -88,10 +86,10 @@ function sourceFiles(dir: string): string[] {
   return files;
 }
 
-test("only copy.ts names navigator.clipboard", () => {
+test("only copy-words.ts names navigator.clipboard", () => {
   const src = fileURLToPath(new URL("../src/", import.meta.url));
   const offenders = sourceFiles(src)
-    .filter((file) => relative(src, file) !== "copy.ts")
+    .filter((file) => relative(src, file) !== "copy-words.ts")
     .filter((file) => readFileSync(file, "utf8").includes("navigator.clipboard"))
     .map((file) => relative(src, file));
   assert.deepEqual(offenders, []);
