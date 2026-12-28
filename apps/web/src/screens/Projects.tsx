@@ -46,7 +46,7 @@ async function fetchProject(id: number): Promise<{ project: ProjectSummary; item
       && typeof (data as { error?: unknown }).error === "string"
       && (data as { error: string }).error.length > 0
       ? (data as { error: string }).error
-      : `Something went wrong (${res.status}).`;
+      : `The project could not be loaded (${res.status}).`;
     throw new Error(reason);
   }
   if (!data || typeof data !== "object" || !("project" in data) || !("items" in data)
