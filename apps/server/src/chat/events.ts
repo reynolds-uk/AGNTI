@@ -6,14 +6,9 @@ export type ChatEvent =
   | { type: "done"; used: number[] }
   | { type: "error"; kind: "off" | "unreachable" | "timeout" | "refused" | "bad-reply" | "busy"; message: string };
 
-// One line: the event as JSON, then a newline. JSON.stringify escapes newlines
-// and quotes inside strings, so a line never holds a raw newline of its own.
-export function encodeEvent(e: ChatEvent): string {
-  return JSON.stringify(e) + "\n";
-}
+type ErrorKind = Extract<ChatEvent, { type: "error" }>["kind"];
 
-// Plain words for the screen, one per error kind.
-export const ERROR_WORDS: Record<Extract<ChatEvent, { type: "error" }>["kind"], string> = {
+const WORDS: Record<ErrorKind, string> = {
   off: "Chat is not set up on this machine yet.",
   unreachable: "The model is not running.",
   timeout: "The model took too long to answer.",
@@ -21,3 +16,80 @@ export const ERROR_WORDS: Record<Extract<ChatEvent, { type: "error" }>["kind"], 
   "bad-reply": "The model's answer could not be read.",
   busy: "Another answer is still being written. Try again in a moment.",
 };
+
+// Plain words for the screen, one per error kind. No prototype names are words.
+export const ERROR_WORDS: Record<ErrorKind, string> = Object.freeze(
+  Object.assign(Object.create(null) as Record<ErrorKind, string>, WORDS),
+);
+
+function field(obj: Record<string, unknown>, key: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: obj[key] };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function cleanEvent(input: unknown): ChatEvent | null {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
+  const obj = input as Record<string, unknown>;
+  const type = field(obj, "type");
+  if (!type.ok || typeof type.value !== "string") return null;
+  switch (type.value) {
+    case "sources": {
+      const sources = field(obj, "sources");
+      if (!sources.ok || !Array.isArray(sources.value)) return null;
+      const copy: unknown[] = [];
+      for (let i = 0; i < sources.value.length; i++) copy.push(sources.value[i]);
+      return { type: "sources", sources: copy };
+    }
+    case "delta": {
+      const text = field(obj, "text");
+      if (!text.ok || typeof text.value !== "string") return null;
+      return { type: "delta", text: text.value };
+    }
+    case "done": {
+      const used = field(obj, "used");
+      if (!used.ok || !Array.isArray(used.value)) return null;
+      const copy: number[] = [];
+      for (let i = 0; i < used.value.length; i++) {
+        const n = used.value[i];
+        if (typeof n !== "number" || !Number.isFinite(n)) return null;
+        copy.push(n);
+      }
+      return { type: "done", used: copy };
+    }
+    case "error": {
+      const kind = field(obj, "kind");
+      const message = field(obj, "message");
+      if (!kind.ok || !message.ok) return null;
+      if (typeof kind.value !== "string" || !Object.hasOwn(ERROR_WORDS, kind.value)) return null;
+      if (typeof message.value !== "string") return null;
+      return { type: "error", kind: kind.value as ErrorKind, message: message.value };
+    }
+    default:
+      return null;
+  }
+}
+
+const FALLBACK_LINE = JSON.stringify({
+  type: "error",
+  kind: "bad-reply",
+  message: ERROR_WORDS["bad-reply"],
+}) + "\n";
+
+// One line: the event as JSON, then a newline. JSON.stringify escapes newlines
+// and quotes inside strings, so a line never holds a raw newline of its own.
+// Bad input or data JSON cannot hold becomes the plain bad-reply error event.
+export function encodeEvent(e: ChatEvent): string {
+  try {
+    const clean = cleanEvent(e);
+    if (clean !== null) {
+      const line = JSON.stringify(clean);
+      if (typeof line === "string") return line + "\n";
+    }
+  } catch {
+    // Hostile getters, revoked proxies, cycles or big integers fall through.
+  }
+  return FALLBACK_LINE;
+}
