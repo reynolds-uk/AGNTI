@@ -48,6 +48,31 @@ function runMain(env: Record<string, string>, args: string[] = []) {
   return { child, exited, output: () => out, errors: () => err, isClosed: () => closed };
 }
 
+function stripRuntimeWarnings(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const kept: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\(node:\d+\) \w*Warning: /.test(lines[i])) {
+      if (lines[i + 1]?.startsWith("(Use ")) i++;
+      continue;
+    }
+    kept.push(lines[i]);
+  }
+  return kept.join("\n");
+}
+
+test("runtime warning lines are removed from captured error output and other text is unchanged", () => {
+  const warned = [
+    "(node:1234) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
+    "(Use `node --trace-warnings ...` to show where the warning was created)",
+    "Error: real reason",
+    "",
+  ].join("\n");
+  assert.equal(stripRuntimeWarnings(warned), "Error: real reason\n");
+  const plain = "Error: real reason\n";
+  assert.equal(stripRuntimeWarnings(plain), plain);
+});
+
 function completeLines(text: string, closed: boolean): string[] {
   const lines = text.split(/\r?\n/);
   const last = lines.pop() ?? "";
@@ -387,7 +412,7 @@ test("--check prints the same block, exits 0 and does not listen or make a folde
   });
   assert.equal(result.error, undefined);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stderr, "");
+  assert.equal(stripRuntimeWarnings(result.stderr), "");
   const lines = result.stdout.split("\n").filter(Boolean);
   assert.equal(lines.length, 6);
   assert.equal(lines[0], "Version: 2026.12.25");
@@ -409,7 +434,7 @@ test("--check exits 1 with the reason first when the data folder is not set", { 
   });
   assert.equal(result.error, undefined);
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr.split(/\r?\n/)[0] ?? "", /Set AGNTI_DATA_DIR to a folder outside every repository/);
+  assert.match(stripRuntimeWarnings(result.stderr).split(/\r?\n/)[0] ?? "", /Set AGNTI_DATA_DIR to a folder outside every repository/);
   assert.equal(result.stdout.split(/\r?\n/)[0], `Version: ${PACKAGE_VERSION}`);
   assert.equal(result.stdout.includes("AGNTI is running at"), false);
   assert.match(result.stdout, /^Record: has a problem /m);
@@ -433,7 +458,7 @@ test("--check exits 1 with the reason first for a record from a newer version", 
   });
   assert.equal(checked.error, undefined);
   assert.equal(checked.status, 1, checked.stderr);
-  assert.match(checked.stderr.split(/\r?\n/)[0] ?? "", /newer AGNTI \(schema 999/);
+  assert.match(stripRuntimeWarnings(checked.stderr).split(/\r?\n/)[0] ?? "", /newer AGNTI \(schema 999/);
   assert.match(checked.stdout, /^Record: has a problem /m);
   assertNoStack(checked.stderr);
 });
@@ -455,7 +480,7 @@ test("--check exits 1 with the reason first when the port is in use", { timeout:
   });
   assert.equal(result.error, undefined);
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr.split(/\r?\n/)[0] ?? "", /already in use/);
+  assert.match(stripRuntimeWarnings(result.stderr).split(/\r?\n/)[0] ?? "", /already in use/);
   assert.match(result.stderr, /AGNTI_PORT to a free port/);
   assert.equal(result.stdout.includes("AGNTI is running at"), false);
   assertNoStack(result.stderr);
