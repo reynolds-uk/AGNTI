@@ -20,11 +20,12 @@ On Today, a brief section that repeats a group shown below is left out of the br
 
 ## What needs you
 
-The rest of the screen has up to five groups, in this order, each with its count and only drawn when it has a line:
+The rest of the screen has up to six groups, in this order, each with its count and only drawn when it has a line:
 
 - **Needs your yes**: approvals waiting for your answer, soonest to expire first. Each shows the job's title, the amount as a figure, such as `£64.00`, and `By 14:00`.
 - **Stuck**: jobs that have run for more than 90 minutes, longest first, with `Running for 2 hours`.
 - **Due**: promises due today or overdue, earliest due day first. An overdue promise shows an **Overdue** tag; the detail says `Due today` or `Due ...`.
+- **Factory**: when the factory is set up, one row saying `3 tasks need you` (or `1 task needs you`) when tasks will not run again by themselves, or `The factory has run out of work` with `Since 11:00` when it is idle, which opens `/factory`; it is not shown on an empty record or when the status cannot be read.
 - **Coming up**: promises due in the next seven days, earliest first, with `Due ...`.
 - **No date**: promises with no due day, each with `No due day`. This group starts folded, with **Show** and **Hide**.
 

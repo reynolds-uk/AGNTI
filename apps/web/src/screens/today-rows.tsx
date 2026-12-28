@@ -7,6 +7,7 @@ import type { FirstDayRow } from "../first-day-model.ts";
 import { PROMISE_OFFLINE_WHY, PROMISE_WORKING_WHY, promiseDoneLabel } from "../promise-actions-model.ts";
 import type { TodayGroup, TodayLine } from "../today-model.ts";
 import { TODAY_GROUP_HIDE, TODAY_GROUP_SHOW } from "../today-model.ts";
+import type { TodayFactoryRow } from "../today-factory-model.ts";
 import { Card, SectionHeader, Tag, cx } from "../ui.tsx";
 
 export function FirstDayRowView({ row, onOpen }: { row: FirstDayRow; onOpen: () => void }) {
@@ -64,6 +65,26 @@ export function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNe
           {body}
         </button>
       ) : <div className={cx("min-h-tap", look)}>{body}</div>}
+    </li>
+  );
+}
+
+export function FactoryRowView({ row, onOpen }: { row: TodayFactoryRow; onOpen: () => void }) {
+  return (
+    <li className="list-row">
+      <button type="button" onClick={onOpen}
+        className={cx(
+          "relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left",
+          "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
+        )}>
+        <span className="min-w-0 flex-1">
+          <span className="block line-clamp-2 break-words text-md text-text">{row.title}</span>
+          {row.detail && (
+            <span className="mt-0.5 block break-words text-sm text-text-secondary">{row.detail}</span>
+          )}
+        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+      </button>
     </li>
   );
 }

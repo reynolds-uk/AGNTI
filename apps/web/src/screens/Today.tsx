@@ -1,5 +1,5 @@
 // What needs you, laid out by what it asks of you: the brief, then groups for approvals, stuck jobs and promises, then what changed while you were away.
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { CloudOff, Sun } from "lucide-react";
 import { api } from "../api.ts";
 import { pushAddress } from "../address.ts";
@@ -8,6 +8,9 @@ import { listApprovals } from "../work-api.ts";
 import type { Approval as ServerApproval } from "../work-api.ts";
 import { getActivity, getBrief, getToday, markPromiseDone, movePromiseDue } from "../today-api.ts";
 import type { ActivityEvent, PromiseActionReply, Today as TodayData } from "../today-api.ts";
+import { useFactory } from "../factory.tsx";
+import { FACTORY_PATH } from "../route-model.ts";
+import { TODAY_FACTORY_GROUP, todayFactoryRow } from "../today-factory-model.ts";
 import {
   ACTIVITY_GROUP_TITLE,
   ACTIVITY_SHOW_ALL,
@@ -73,7 +76,7 @@ import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
 import { Sheet } from "../overlays.tsx";
 import { Page, Button, Empty, ErrorState, Field, ListGroup, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
-import { ActivityRowView, CachedBriefCard, FirstDayRowView, PromiseGroupHeader, TodayRow } from "./today-rows.tsx";
+import { ActivityRowView, CachedBriefCard, FactoryRowView, FirstDayRowView, PromiseGroupHeader, TodayRow } from "./today-rows.tsx";
 import { longDay } from "../dates.ts";
 import { useLive, useLiveUpdated } from "../live.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
@@ -220,6 +223,7 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("today"));
   const [offlineFailure, setOfflineFailure] = useState(false);
   const online = useOnline();
+  const factory = useFactory(true);
 
   const live = useLive<TodayLoaded>({
     online,
@@ -543,6 +547,18 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   const emptyWelcome = surface.kind === "empty" && surface.startHereRows.length > 0;
   const showStartHere = surface.kind !== "offline" && surface.kind !== "error"
     && firstDayState !== "hidden" && startHereRows.length > 0;
+  const factoryRow = surface.kind === "one" || surface.kind === "many"
+    ? todayFactoryRow(factory.reply)
+    : null;
+  const factorySection = factoryRow === null ? null : (
+    <section aria-label={TODAY_FACTORY_GROUP}>
+      <SectionHeader title={TODAY_FACTORY_GROUP} count={1} />
+      <ListGroup label={TODAY_FACTORY_GROUP}>
+        <FactoryRowView row={factoryRow} onOpen={() => openPath(FACTORY_PATH)} />
+      </ListGroup>
+    </section>
+  );
+  const factoryAt = groups.findIndex((group) => group.id === "coming-up" || group.id === "no-date");
 
   return (
     <Page title="Today" line={(
@@ -606,32 +622,36 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
             )}
             {(surface.kind === "one" || surface.kind === "many") && (
               <div className="flex flex-col gap-6">
-                {groups.map((group) => {
+                {groups.map((group, index) => {
                   const open = !group.folded || openGroups.has(group.id);
                   return (
-                    <section key={group.id} aria-label={group.title}>
-                      {group.folded ? (
-                        <PromiseGroupHeader group={group} open={open} onToggle={() => toggleGroup(group.id)} />
-                      ) : (
-                        <SectionHeader title={group.title} count={group.lines.length} />
-                      )}
-                      {open && (
-                        <ListGroup label={group.title}>
-                          {group.lines.map((line) => (
-                            <TodayRow key={line.key} line={line} isNew={fresh.has(line.key)}
-                              busy={line.promiseId !== undefined && promiseBusy === line.promiseId}
-                              offline={!canAct}
-                              onOpen={() => {
-                                if (line.promiseId !== undefined) setPromiseMenu(line);
-                                else openLine(line);
-                              }}
-                              onDone={() => { void markDone(line); }} />
-                          ))}
-                        </ListGroup>
-                      )}
-                    </section>
+                    <Fragment key={group.id}>
+                      {factorySection !== null && index === (factoryAt === -1 ? groups.length : factoryAt) && factorySection}
+                      <section aria-label={group.title}>
+                        {group.folded ? (
+                          <PromiseGroupHeader group={group} open={open} onToggle={() => toggleGroup(group.id)} />
+                        ) : (
+                          <SectionHeader title={group.title} count={group.lines.length} />
+                        )}
+                        {open && (
+                          <ListGroup label={group.title}>
+                            {group.lines.map((line) => (
+                              <TodayRow key={line.key} line={line} isNew={fresh.has(line.key)}
+                                busy={line.promiseId !== undefined && promiseBusy === line.promiseId}
+                                offline={!canAct}
+                                onOpen={() => {
+                                  if (line.promiseId !== undefined) setPromiseMenu(line);
+                                  else openLine(line);
+                                }}
+                                onDone={() => { void markDone(line); }} />
+                            ))}
+                          </ListGroup>
+                        )}
+                      </section>
+                    </Fragment>
                   );
                 })}
+                {factorySection !== null && factoryAt === -1 && factorySection}
               </div>
             )}
             {activitySection !== null && (

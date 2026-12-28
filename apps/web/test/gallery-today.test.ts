@@ -41,6 +41,7 @@ const STATE_NAMES = [
   "First day, one step done",
   "First day, all done",
   "Nothing needs you", "Quiet day", "Waiting for your yes",
+  "The factory needs you",
   "Just marked one done", "Busy day", "Long titles", "Large amounts",
   "Back after two days", "Only promises", "Brief did not load", "Error", "Offline",
 ];
@@ -53,6 +54,7 @@ const EXPECTED_KINDS: Record<string, TodaySurfaceState["kind"]> = {
   "Nothing needs you": "empty",
   "Quiet day": "one",
   "Waiting for your yes": "one",
+  "The factory needs you": "one",
   "Just marked one done": "one",
   "Busy day": "many",
   "Long titles": "many",
@@ -73,6 +75,7 @@ const REPLY_KEYS = [
   "GET /api/jobs?filter=finished",
   "GET /api/activity",
   "GET /api/packs",
+  "GET /api/factory",
 ];
 
 const DONE_ACTION_KEY = "POST /api/records/611/done";
@@ -446,6 +449,42 @@ function validateActivity(body: unknown, label: string): void {
   }
 }
 
+
+function validateFactory(body: unknown, label: string): void {
+  assert.ok(typeof body === "object" && body !== null && !Array.isArray(body), label);
+  const entry = body as Record<string, unknown>;
+  assert.equal(typeof entry.on, "boolean", label);
+  if (entry.on === false) {
+    exactKeys(entry, ["on"], label);
+    return;
+  }
+  if ("problem" in entry) {
+    exactKeys(entry, ["on", "problem"], label);
+    assert.equal(typeof entry.problem, "string", label);
+    return;
+  }
+  exactKeys(entry, ["on", "status"], label);
+  const status = entry.status as Record<string, unknown>;
+  assert.ok(typeof status === "object" && status !== null && !Array.isArray(status), label);
+  exactKeys(status, ["updatedAt", "loop", "today", "tasks", "needsYou"], label);
+  assert.equal(typeof status.updatedAt, "string", label);
+  assert.ok(["running", "paused", "stopped"].includes(status.loop as string), label);
+  const today = status.today as Record<string, unknown>;
+  assert.ok(typeof today === "object" && today !== null && !Array.isArray(today), label);
+  exactKeys(today, ["passed", "failed"], label);
+  assert.equal(typeof today.passed, "number", label);
+  assert.equal(typeof today.failed, "number", label);
+  assert.ok(Array.isArray(status.tasks), label);
+  assert.ok(Array.isArray(status.needsYou), label);
+  for (const need of status.needsYou as unknown[]) {
+    exactKeys(need, ["task", "reason", "at"], label);
+    const entryNeed = need as Record<string, unknown>;
+    assert.equal(typeof entryNeed.task, "string", label);
+    assert.equal(typeof entryNeed.reason, "string", label);
+    assert.equal(typeof entryNeed.at, "string", label);
+  }
+}
+
 function validatePacks(body: unknown, label: string): void {
   exactKeys(body, PACKS_FIELDS, label);
   const packs = (body as { packs: unknown }).packs;
@@ -463,7 +502,7 @@ function validatePacks(body: unknown, label: string): void {
 }
 
 test("the today gallery lists the named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 16);
+  assert.equal(states.length, 17);
   assert.equal(states.every((state) => state.surface === "Today"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -877,6 +916,9 @@ test("every reply holds only fields its reader knows and every field it needs", 
         case "GET /api/packs":
           validatePacks(reply.body, label);
           break;
+        case "GET /api/factory":
+          validateFactory(reply.body, label);
+          break;
         case DONE_ACTION_KEY: {
           exactKeys(reply.body, ACTION_FIELDS, label);
           const body = reply.body as Record<string, unknown>;
@@ -913,6 +955,7 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
   for (const special of [
     "Nothing needs you",
     "Waiting for your yes",
+    "The factory needs you",
     "Just marked one done",
     "Long titles",
     "Large amounts",

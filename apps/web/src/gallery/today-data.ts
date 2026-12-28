@@ -770,6 +770,25 @@ const LARGE_AMOUNTS_BRIEF: Brief = {
 
 const SERVER_ERROR = "The Record machine did not answer.";
 
+const FACTORY_OFF: Reply = { status: 200, body: { on: false } };
+const FACTORY_NEEDS_YOU: Reply = {
+  status: 200,
+  body: {
+    on: true,
+    status: {
+      updatedAt: "2026-12-26T07:58:00.000Z",
+      loop: "running",
+      today: { passed: 4, failed: 1 },
+      tasks: [],
+      needsYou: [
+        { task: "T53-01", reason: "failed-every-try", at: "2026-12-26T07:40:00.000Z" },
+        { task: "T53-02", reason: "held", at: "2026-12-26T07:45:00.000Z" },
+        { task: "T53-03", reason: "stopped-by-the-time-limit", at: "2026-12-26T07:50:00.000Z" },
+      ],
+    },
+  },
+};
+
 export const states: GalleryState[] = [
   {
     surface: "Today",
@@ -784,6 +803,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": { wait: true },
       "GET /api/activity": { wait: true },
       "GET /api/packs": { wait: true },
+      "GET /api/factory": { wait: true },
     },
   },
   {
@@ -799,6 +819,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply([]),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -814,6 +835,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(ONE_STEP_PACKS),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -830,6 +852,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(BUSY_PACKS),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -845,6 +868,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -863,6 +887,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -878,6 +903,26 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
+      "GET /api/factory": FACTORY_OFF,
+    },
+  },
+  {
+    surface: "Today",
+    state: "The factory needs you",
+    note: "Three factory tasks need you, shown in a Factory group on Today.",
+    replies: {
+      "GET /api/today": todayReply({
+        ...EMPTY_TODAY,
+        commitments: [QUIET_PROMISE],
+      }),
+      "GET /api/brief": briefReply(QUIET_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
+      "GET /api/packs": packsReply(QUIET_PACKS),
+      "GET /api/factory": FACTORY_NEEDS_YOU,
     },
   },
   {
@@ -896,6 +941,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply(DONE_ACTIVITY_EVENTS),
       "GET /api/packs": packsReply(QUIET_PACKS),
+      "GET /api/factory": FACTORY_OFF,
       "POST /api/records/611/done": DONE_ACTION_REPLY,
     },
   },
@@ -913,6 +959,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply(BUSY_FINISHED),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(BUSY_PACKS),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -928,6 +975,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -943,6 +991,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -958,6 +1007,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply(BACK_AFTER_TWO_DAYS_EVENTS),
       "GET /api/packs": packsReply(QUIET_PACKS),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -973,6 +1023,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -991,6 +1042,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
+      "GET /api/factory": FACTORY_OFF,
     },
   },
   {
@@ -1006,6 +1058,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": errorReply(SERVER_ERROR),
       "GET /api/activity": errorReply(SERVER_ERROR),
       "GET /api/packs": errorReply(SERVER_ERROR),
+      "GET /api/factory": errorReply(SERVER_ERROR),
     },
   },
   {
@@ -1021,6 +1074,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": { fail: true },
       "GET /api/activity": { fail: true },
       "GET /api/packs": { fail: true },
+      "GET /api/factory": { fail: true },
     },
   },
 ];

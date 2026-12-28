@@ -129,17 +129,38 @@ function readableWhen(at: string): string {
   return when(new Date(ms));
 }
 
+function taskCountWords(count: number): string {
+  return `${count} ${count === 1 ? "task" : "tasks"}`;
+}
+
 /** One sentence for the tasks that will not run again by themselves. */
 export function needsYouWords(count: number): string {
-  const taskWord = count === 1 ? "task" : "tasks";
   const itself = count === 1 ? "itself" : "themselves";
-  return `${count} ${taskWord} will not run again by ${itself}.`;
+  return `${taskCountWords(count)} will not run again by ${itself}.`;
+}
+
+/** The shorter count Today shows in its one quiet Factory row. */
+export function needsYouTodayWords(count: number): string {
+  const verb = count === 1 ? "needs" : "need";
+  return `${taskCountWords(count)} ${verb} you`;
+}
+
+/** The readable time a factory has been idle since, shared by the sheet and Today. */
+export function idleSinceTime(idleSince: string): string {
+  return readableWhen(idleSince);
 }
 
 /** One sentence for a factory that is idle and has nothing needing a person. */
 export function idleSinceWords(idleSince: string): string {
-  return `Idle since ${readableWhen(idleSince)}. Nothing is waiting.`;
+  return `Idle since ${idleSinceTime(idleSince)}. Nothing is waiting.`;
 }
+
+/** The quiet detail under Today's row when the factory is idle. */
+export function idleSinceDetail(idleSince: string): string {
+  return `Since ${idleSinceTime(idleSince)}`;
+}
+
+export const FACTORY_OUT_OF_WORK_WORDS = "The factory has run out of work";
 
 export const idleWords = idleSinceWords;
 
