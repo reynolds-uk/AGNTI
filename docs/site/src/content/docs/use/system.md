@@ -7,11 +7,11 @@ sidebar:
 
 The System screen opens on an overview and has doors to the detail. The overview shows one sentence summing the machine up, **Needs a look** when something was working and is not, then the doors: **Set-up checklist**, **Settings**, **Status**, **Workers** and **How this is put together**, each with its own icon and one line saying where it stands. Each door opens its own page with **System** as the way back. Nothing is said twice: a step that was never set up is counted under the checklist only, and a worker that cannot be reached is named once.
 
-The detail pages hold what AGNTI is using right now: the set-up checklist, every setting, the record's health, which chat model answers, whether the Workshop is on, when the last backup was, and the pieces System is put together from. Settings kept in the app can be changed there; settings kept in the configuration file are shown read-only.
+Each door holds one part of what AGNTI is using right now: **Set-up checklist** the six set-up steps, **Settings** every setting, **Status** the status rows, **Requests** and **Copy diagnostics**, **Workers** the worker profiles, and **How this is put together** the pieces System is made from. Settings kept in the app can be changed there; settings kept in the configuration file are shown read-only.
 
 ## Open it
 
-Open the account sheet: the person button on a phone, or **Account** in the side bar on a desk. Choose **System**. The screen has its own address, `/system`, and each door has its own: `/system?show=setup`, `/system?show=settings`, `/system?show=health`, `/system?show=workers` and `/system?show=parts`. **Refresh** reads the status and settings again. When the status has a known problem, the Account control shows a small attention dot and says **Something needs a look** to screen readers; choosing it from another screen opens System. The status for that dot is read at most once a minute and never holds up a screen.
+Open the account sheet: the person button labelled **Account and theme** on a phone, or **Account** in the side bar on a desk. Choose **System**; on a desk, **System** is also in the side bar. The screen has its own address, `/system`, and each door has its own: `/system?show=setup`, `/system?show=settings`, `/system?show=health`, `/system?show=workers` and `/system?show=parts`. On the overview, **Refresh** reads the status and settings again. When the status has a known problem, the Account control shows a small attention dot and says **Something needs a look** to screen readers; choosing it from another screen opens System. The status for that dot is read at most once a minute and never holds up a screen.
 
 ## The overview
 
@@ -50,18 +50,13 @@ At the foot of the **Status** page, under everything else, sits **Copy diagnosti
 
 ## Settings
 
-The **Settings** page lists every setting under its group, in this fixed order for any group that has settings: **Record**, **Chat**, **Jobs**, **Workshop**, **Phone notices**, **Sign-in**, **Limits** and **Other**. A group with no settings is left out. Each group can be opened or closed. Each row shows:
+The **Settings** page lists every setting under its group, in this fixed order for any group that has settings: **Record**, **Chat**, **Jobs**, **Workshop**, **Phone notices**, **Sign-in**, **Limits** and **Other**. A group with no settings is left out. At the top are two choices, **Change here** and **All**, each showing its count. **Change here** shows only the settings that can be changed in the app and leaves out any group with none; **All** shows every setting. It starts on **Change here** when at least one setting can be changed in the app, otherwise on **All**. Each group can be opened or closed, and the search box filters inside whichever choice is open; a search with no matches says **No settings match that search.**
 
-- the setting's name and what it does;
-- its value, or `not set (default: ...)` when it is unset and has a default, `not set` when it is unset with no default, or `empty` when it is set to an empty value;
-- `kept secret: set` or `kept secret: not set` for a secret setting, whose value is never sent to the browser;
-- `changed here` for a setting kept in the app, or `Set in the configuration file.` for one kept in the file, with no edit control.
-
-The search box filters the settings by the words in their name and description. A search with no matches says **No settings match that search.**
+Each row titles the setting with its plain name and, when the server sends one, shows the `AGNTI_...` name beneath it in small mono text; without a plain name the variable name is the title. It also shows what the setting does and its value, or `not set (default: ...)`, `not set` or `empty`, or `kept secret: set` / `kept secret: not set` for a secret, whose value is never sent to the browser. A setting kept in the configuration file has one quiet line, **Set in the configuration file.** or **Set in the configuration file. Restart to apply.**, and no edit control. A setting kept in the app shows **Edit**; when its value differs from the default it says **Changed from the default.** and shows **Back to default**.
 
 ## Change a setting
 
-An editable setting shows **Edit**: choose it to open a field for a number with its unit and range, an On/Off control, or a list of choices, then **Save** or **Cancel**. The value is checked in the app as you type and nothing is sent while it is out of range, while a server refusal shows its plain words and keeps the saved value in the row. **Back to default** appears when the value differs from the default, **Saved.** appears and is announced to assistive technology, and a setting that needs a restart says **Takes effect after a restart.** `AGNTI_MODEL` offers the models the model server lists plus the current value; if it does not answer, the change is refused with **The model server did not answer, so the model cannot be changed now.**
+An editable setting shows **Edit**: choose it to open a field for a number with its unit and range, an On/Off control, or a list of choices, then **Save** or **Cancel**. The value is checked in the app as you type and nothing is sent while it is out of range, while a server refusal shows its plain words and keeps the saved value in the row. **Back to default** appears when the value differs from the default, and **Saved.** appears and is announced to assistive technology. `AGNTI_MODEL` offers the models the model server lists plus the current value; if it does not answer, the change is refused with **The model server did not answer, so the model cannot be changed now.**
 
 ## States
 
@@ -83,4 +78,4 @@ While the reply is on its way, the screen shows a loading skeleton of five rows.
 - `apps/web/src/frame-model.ts` and `apps/web/src/App.tsx` show the Account attention dot and open it from the frame.
 - `apps/web/src/gallery/system-data.ts` and `apps/web/src/gallery/system-entries.tsx` show it in the gallery in every state, including all well, two problems, a half-done checklist, editing and saving a setting.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 26th of December 2026 (evening).*

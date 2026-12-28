@@ -9,9 +9,11 @@ The account sheet shows the model rules and the workers, both read-only. It also
 
 ## Settings on System
 
-The **Settings** page opens with a **Change here** / **All** control, each choice showing its count. **Change here** shows only the settings that can be changed in the app, leaving out any group with none to change; **All** shows every setting. It starts on **Change here** whenever at least one setting can be changed in the app, otherwise on **All**, and the search box filters inside whichever choice is open.
+The **Settings** page opens with a two-part control labelled **Which settings to show**: **Change here** and **All**, each choice showing its count in parentheses. **Change here** shows only the settings that can be changed in the app, leaving out any group with none to change; **All** shows every setting. It starts on **Change here** whenever at least one setting can be changed in the app, otherwise on **All**, and the search box filters inside whichever choice is open, in the setting's name, title or description. A search with no matches says **No settings match that search.**
 
-Each row titles the setting with its plain name and, when the server sends one, shows the `AGNTI_...` variable name beneath it in small mono text; without a plain name the variable name is the title. A setting kept in the configuration file has one quiet line: **Set in the configuration file.**, or **Set in the configuration file. Restart to apply.** when a restart is needed. A setting that can be changed in the app has **Edit** and no line about where it lives; when its value differs from the default it says **Changed from the default.** beside **Back to default**.
+Each row titles the setting with its plain name and, when the server sends one, shows the `AGNTI_...` variable name beneath it in small mono text; without a plain name the variable name is the title. A setting kept in the configuration file has one quiet line: **Set in the configuration file.**, or **Set in the configuration file. Restart to apply.** when a restart is needed, and no edit control. A setting that can be changed in the app has **Edit** and no line about where it lives; when its value differs from the default it says **Changed from the default.** and shows **Back to default**.
+
+These settings can be changed in the app: **Chat model** (`AGNTI_MODEL`), **Answer time limit** (`AGNTI_MODEL_TIMEOUT_MS`), **Answer length limit** (`AGNTI_MODEL_MAX_TOKENS`), **Record words sent with a question** (`AGNTI_CONTEXT_WORDS`), **Job time limit** (`AGNTI_JOB_TIME_LIMIT_S`), **When a job finishes** (`AGNTI_NOTICE_JOB_FINISHED`), **When a job needs your yes** (`AGNTI_NOTICE_APPROVAL`), **When the morning brief is ready** (`AGNTI_NOTICE_BRIEF`), **When the factory needs you** (`AGNTI_NOTICE_FACTORY`) and **Quiet hours** (`AGNTI_NOTICE_QUIET_HOURS`). Every other setting lives in the configuration file on the Record machine and is shown read-only.
 
 ## Face ID and Touch ID
 
@@ -37,16 +39,17 @@ If the folder cannot be read or a profile cannot be loaded, the account sheet sh
 
 ## Phone notices
 
-When push is set up on the Record machine with `AGNTI_PUSH_URL`, the server sends one phone notice: when a job started with `POST /api/jobs` needs your yes (`A spend needs your yes`), and when the helper link's tick finishes a job as passed (`A job finished`) or failed (`A job failed`). A job started by a schedule does not send an approval notice. Each notice carries one of those fixed titles and the fixed line `Open AGNTI to see it.`; it never includes a job's title, ask, result or verdict, note text, money or anything else from the record. Push is off when `AGNTI_PUSH_URL` is unset or empty.
+When push is set up on the Record machine with `AGNTI_PUSH_URL`, the server sends one phone notice: when a job started with `POST /api/jobs` needs your yes (`A spend needs your yes`), and when the helper link's tick finishes a job as passed (`A job finished`) or failed (`A job failed`). A job started by a schedule does not send an approval notice. When a factory status file is also set, it sends a notice when the factory runs out of work or a task needs you; see [Being built](/use/factory/). Each notice carries one of its fixed titles and the fixed line `Open AGNTI to see it.`; it never includes a job's title, ask, result or verdict, note text, money or anything else from the record. Push is off when `AGNTI_PUSH_URL` is unset, empty or not a valid https address with one topic path.
 
-Four editable settings under **Phone notices** on the System screen choose which notices reach your phone and when. All four are kept in the app and read when a notice is considered:
+Five editable settings under **Phone notices** on the System screen choose which notices reach your phone and when. All five are kept in the app and read when a notice is considered:
 
 - `AGNTI_NOTICE_JOB_FINISHED`, on by default, allows a phone notice when a job finished or failed.
 - `AGNTI_NOTICE_APPROVAL`, on by default, allows a phone notice when a job needs your yes.
 - `AGNTI_NOTICE_BRIEF`, on by default, is kept for the morning brief's phone notice; nothing sends one yet.
+- `AGNTI_NOTICE_FACTORY`, on by default, allows a phone notice when the factory runs out of work or a task needs you.
 - `AGNTI_NOTICE_QUIET_HOURS` chooses when notices are held in the record's own time: `none` (the default), `22:00-07:00` or `20:00-08:00`.
 
-A notice switched off is not sent. A notice inside quiet hours is not sent then: an approval asked then is still shown in the app, and its notice is sent when quiet hours end only if the approval is still waiting; a job or brief notice is not sent later. When a notice is not sent, the server writes one line to its log with the notice's kind and why, and never the notice's words.
+A notice switched off is not sent. A notice inside quiet hours is not sent then: an approval asked then is still shown in the app, and its notice is sent when quiet hours end only if the approval is still waiting; a job or brief notice is not sent later, while a factory notice waits and is sent on a later check if it still applies. When a notice is not sent, the server writes one line to its log with the notice's kind and why, and never the notice's words.
 
 On an iPhone or iPad, notices only arrive after AGNTI is on the home screen. In the account sheet, the quiet row **Put AGNTI on your home screen** opens a sheet that explains how to add it: three steps on an iPhone, iPad or Android phone, or an **Install AGNTI** button when the browser can install it with one tap. AGNTI hides the row when it is already open from the home screen or on a desk with no install offer, and it never opens a pop-up on its own.
 
@@ -59,4 +62,4 @@ In the account sheet, **Notices** opens a sheet titled **Notices** that says **P
 - Per-phone registration: **Planned**. There is no such setting today.
 - The morning brief's phone notice: **Planned**. The code builds a brief title and text and its sender asks `AGNTI_NOTICE_BRIEF`, but the running server never sends a brief notice.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 26th of December 2026 (evening).*
