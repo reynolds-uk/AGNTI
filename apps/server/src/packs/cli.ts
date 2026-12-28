@@ -2,8 +2,8 @@
 // Also checks a pack before loading it, and writes a project back out as a pack.
 // Reads local files and writes the local record. Opens no network connection.
 import { quietNode } from "../quiet-node.ts";
-import { mkdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 quietNode();
@@ -32,13 +32,38 @@ function ownValue(map: Record<string, string>, key: string): string | undefined 
   return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
 
+// The folder as it really is, with every link followed. The end of a path that is not there yet is
+// left out: what matters is where the part that is there would put it.
+function realFolder(dir: string): string {
+  let at = dir;
+  for (;;) {
+    try {
+      return realpathSync(at);
+    } catch {
+      const up = dirname(at);
+      if (up === at) return dir;
+      at = up;
+    }
+  }
+}
+
+// T99-04: a folder is judged as written and as it really is, so a link that sits outside every
+// repository and leads into one is refused too.
 function requireOutsideRepository(dir: string, which: string): void {
   try {
     assertOutsideRepository(dir);
+    assertOutsideRepository(realFolder(dir));
   } catch {
     throw new PackRefusal(
       `the ${which} is inside a repository; move the ${which} outside any repository and run again`,
     );
+  }
+}
+
+// An empty path would mean the folder the command is run from, which nobody asked for.
+function requireNamed(folder: string, which: string): void {
+  if (folder.trim() === "") {
+    throw new PackRefusal(`no ${which} was given; name the ${which} and run again`);
   }
 }
 
@@ -271,6 +296,7 @@ export function runPackCli(packFolder: string, dataFolder: string): string {
     if (typeof dataFolder !== "string") {
       throw new PackRefusal("the data folder path must be text; check the data folder and run again");
     }
+    requireNamed(dataFolder, "data folder");
     const packDir = resolve(packFolder);
     const dataDir = resolve(dataFolder);
 
@@ -323,6 +349,8 @@ export function runPackExportCli(
     throw new Error("includeConfidential must be true or false");
   }
 
+  requireNamed(outFolder, "out folder");
+  requireNamed(dataFolder, "data folder");
   const outDir = resolve(outFolder);
   const dataDir = resolve(dataFolder);
 
@@ -377,8 +405,13 @@ function mainError(error: unknown): string {
 
 function main(args: string[]): number {
   if (args.includes("--help") || args.includes("-h")) {
-    console.log(USAGE_HELP);
-    return 0;
+    if (args.length === 1) {
+      console.log(USAGE_HELP);
+      return 0;
+    }
+    // Beside other words it is a mistake, never the name of a folder.
+    console.error(args[0] === "check" ? USAGE_CHECK : args[0] === "export" ? USAGE_EXPORT : USAGE_LOAD);
+    return 2;
   }
 
   if (args[0] === "check") {

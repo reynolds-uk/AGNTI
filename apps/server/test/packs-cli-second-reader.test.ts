@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -16,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runPackCli, runPackExportCli } from "../src/packs/cli.ts";
 import { RecordStore } from "../src/record/record.ts";
 import { runCli, type CliRun } from "./run-cli.ts";
 
@@ -114,21 +116,20 @@ test("missing, doubled, unknown and empty-word arguments print usage and exit 2"
   assert.equal(existsSync(out), false);
 });
 
-// Flagged: main() in apps/server/src/packs/cli.ts honours --help or -h anywhere in the arguments, so extra arguments print all usages and exit 0.
-test(
-  "a help flag among other arguments is still a wrong argument count",
-  { skip: "Flagged: main() in apps/server/src/packs/cli.ts checks --help and -h anywhere, so extra arguments print all usages and exit 0 instead of usage 2" },
-  (t) => {
-    const root = makeDir(t, "agnti-pack-sr-help-");
-    const pack = join(root, "pack");
-    const data = join(root, "data");
-    makePack(pack);
+// Fault: a help flag beside other words printed every usage and exited 0.
+test("a help flag among other arguments is still a wrong argument count", (t) => {
+  const root = makeDir(t, "agnti-pack-sr-help-");
+  const pack = join(root, "pack");
+  const data = join(root, "data");
+  makePack(pack);
 
-    assertUsage(runCli(CLI, ["--help", pack, data]), root);
-    assertUsage(runCli(CLI, ["check", "-h"]), root);
-    assert.equal(existsSync(data), false);
-  },
-);
+  assertUsage(runCli(CLI, ["--help", pack, data]), root);
+  assertUsage(runCli(CLI, ["check", "-h"]), root);
+  assert.equal(existsSync(data), false);
+
+  assertUsage(runIn(root, [pack, "-h"]), root);
+  assert.deepEqual(readdirSync(root), ["pack"], "a help flag never became a folder");
+});
 
 test("an empty pack folder path is refused plainly and opens no record", (t) => {
   const root = makeDir(t, "agnti-pack-sr-empty-pack-");
@@ -147,21 +148,24 @@ test("an empty pack folder path is refused plainly and opens no record", (t) => 
   assert.match(checked.stdout, /pack file|no readable pack\.json/);
 });
 
-// Flagged: runPackCli in apps/server/src/packs/cli.ts resolves an empty data folder to the current working directory and writes record.sqlite there.
-test(
-  "an empty data folder path never writes a record into the current folder",
-  { skip: "Flagged: runPackCli in apps/server/src/packs/cli.ts resolves an empty data folder path to the current working directory and writes record.sqlite there instead of refusing it" },
-  (t) => {
-    const root = makeDir(t, "agnti-pack-sr-empty-data-");
-    const pack = join(root, "pack");
-    makePack(pack);
+// Fault: an empty data folder path meant the current folder, and the record was written there.
+test("an empty data folder path never writes a record into the current folder", (t) => {
+  const root = makeDir(t, "agnti-pack-sr-empty-data-");
+  const pack = join(root, "pack");
+  makePack(pack);
 
-    const result = runIn(root, [pack, ""]);
-    assert.equal(result.status, 1, result.stderr);
-    assertNoLeak(result, root);
-    assert.equal(existsSync(join(root, "record.sqlite")), false);
-  },
-);
+  const result = runIn(root, [pack, ""]);
+  assert.equal(result.status, 1, result.stderr);
+  assertNoLeak(result, root);
+  assert.equal(existsSync(join(root, "record.sqlite")), false);
+  assert.equal(result.stderr, "refused: no data folder was given; name the data folder and run again\n");
+
+  const out = join(root, "out");
+  assert.throws(() => runPackCli(pack, "  "), /no data folder was given/);
+  assert.throws(() => runPackExportCli("Second Reader Pack", out, "", false), /no data folder was given/);
+  assert.throws(() => runPackExportCli("Second Reader Pack", "", join(root, "data"), false), /no out folder was given/);
+  assert.deepEqual(readdirSync(root), ["pack"], "nothing was written");
+});
 
 test("a relative pack folder beginning with a dash loads and checks plainly", (t) => {
   const root = makeDir(t, "agnti-pack-sr-dash-");
@@ -227,52 +231,51 @@ test("a data folder that is a symbolic link to a file is refused plainly", (t) =
   assert.equal(readFileSync(target, "utf8"), "not a folder\n");
 });
 
-// Flagged: requireOutsideRepository in apps/server/src/packs/cli.ts checks the unresolved data folder path, so a directory link into a repository is followed.
-test(
-  "a data folder that links into a repository writes no record through the link",
-  { skip: "Flagged: runPackCli in apps/server/src/packs/cli.ts checks the repository only on the unresolved data folder path and follows a directory link into a repository, writing record.sqlite there" },
-  (t) => {
-    const root = makeDir(t, "agnti-pack-sr-data-link-repo-");
-    const pack = join(root, "pack");
-    const repo = join(root, "repo");
-    const inside = join(repo, "inside-data");
-    const link = join(root, "data-link");
-    makePack(pack);
-    mkdirSync(join(repo, ".git"), { recursive: true });
-    mkdirSync(inside);
-    symlinkSync(inside, link, "dir");
+// Fault: only the link's own path was checked, so a data folder link into a repository was followed.
+test("a data folder that links into a repository writes no record through the link", (t) => {
+  const root = makeDir(t, "agnti-pack-sr-data-link-repo-");
+  const pack = join(root, "pack");
+  const repo = join(root, "repo");
+  const inside = join(repo, "inside-data");
+  const link = join(root, "data-link");
+  makePack(pack);
+  mkdirSync(join(repo, ".git"), { recursive: true });
+  mkdirSync(inside);
+  symlinkSync(inside, link, "dir");
 
-    const result = runLoad(pack, link);
-    assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /^refused: the data folder is inside a repository/);
-    assertNoLeak(result, root);
-    assert.equal(existsSync(join(inside, "record.sqlite")), false);
-  },
-);
+  const result = runLoad(pack, link);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /^refused: the data folder is inside a repository/);
+  assertNoLeak(result, root);
+  assert.equal(existsSync(join(inside, "record.sqlite")), false);
 
-// Flagged: requireOutsideRepository in apps/server/src/packs/cli.ts checks the unresolved pack folder path, so a pack link into a repository is read.
-test(
-  "a pack folder that links into a repository is refused",
-  { skip: "Flagged: runPackCheckCli and runPackCli in apps/server/src/packs/cli.ts check the repository only on the unresolved pack folder path and read files through a link into a repository" },
-  (t) => {
-    const root = makeDir(t, "agnti-pack-sr-pack-link-repo-");
-    const repo = join(root, "repo");
-    const inside = join(repo, "inside-pack");
-    const link = join(root, "pack-link");
-    const data = join(root, "data");
-    makePack(inside, {}, { "notes.md": "- A made-up note kept in the repository.\n" });
-    mkdirSync(join(repo, ".git"), { recursive: true });
-    symlinkSync(inside, link, "dir");
+  // A folder that is not there yet, under the link, would be made inside the repository.
+  assert.throws(
+    () => runPackCli(pack, join(link, "new", "data")),
+    /^Error: refused: the data folder is inside a repository/,
+  );
+  assert.deepEqual(readdirSync(inside), []);
+});
 
-    const checked = runCli(CLI, ["check", link]);
-    assert.equal(checked.status, 1, checked.stderr);
-    assert.match(checked.stdout, /the pack folder is inside a repository/);
-    const loaded = runLoad(link, data);
-    assert.equal(loaded.status, 1, loaded.stderr);
-    assert.match(loaded.stderr, /^refused: the pack folder is inside a repository/);
-    assert.equal(existsSync(data), false);
-  },
-);
+// Fault: only the link's own path was checked, so a pack folder link into a repository was read.
+test("a pack folder that links into a repository is refused", (t) => {
+  const root = makeDir(t, "agnti-pack-sr-pack-link-repo-");
+  const repo = join(root, "repo");
+  const inside = join(repo, "inside-pack");
+  const link = join(root, "pack-link");
+  const data = join(root, "data");
+  makePack(inside, {}, { "notes.md": "- A made-up note kept in the repository.\n" });
+  mkdirSync(join(repo, ".git"), { recursive: true });
+  symlinkSync(inside, link, "dir");
+
+  const checked = runCli(CLI, ["check", link]);
+  assert.equal(checked.status, 1, checked.stderr);
+  assert.match(checked.stdout, /the pack folder is inside a repository/);
+  const loaded = runLoad(link, data);
+  assert.equal(loaded.status, 1, loaded.stderr);
+  assert.match(loaded.stderr, /^refused: the pack folder is inside a repository/);
+  assert.equal(existsSync(data), false);
+});
 
 test("loading a pack whose folder is the data folder succeeds and repeats cleanly", (t) => {
   const root = makeDir(t, "agnti-pack-sr-same-folder-");
