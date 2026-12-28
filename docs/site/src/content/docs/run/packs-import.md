@@ -23,7 +23,7 @@ To check a pack without loading it, run:
 node apps/server/src/packs/cli.ts check <pack folder>
 ```
 
-The check command does not open or create the record. It prints the pack line, then either `ready to load` or one `problem:` line for each problem, and exits with status 0 when the pack is ready or 1 when it is refused.
+The check command does not open or create the record. It prints `pack <name>: <files> files, <items> items`, then either `ready to load` or one `problem:` line for each problem, and exits with status 0 when the pack is ready or 1 when it is refused.
 
 ## What the lines mean
 
@@ -50,9 +50,9 @@ The whole load runs in one transaction. If loading fails, the record keeps nothi
 
 ## When a pack is refused
 
-A refused load prints one line on standard error starting with `refused:`, writes nothing to the record, and exits with status 1. Each line names the rule that was broken and what to do. The `check` command reports the same explanation on a `problem:` line and exits with status 1 without touching the record.
+A refused load prints one line on standard error starting with `refused:`, writes nothing to the record, and exits with status 1. The line names the rule that was broken and what to do. The `check` command reports the same explanation on a `problem:` line and exits with status 1 without touching the record.
 
-If the command's arguments are wrong, it prints a usage line on standard error and exits with status 1.
+If the command's arguments are wrong, it prints a usage line on standard error and exits with status 2. `--help` or `-h` prints the three usage lines on standard output and exits 0.
 
 ### Folders and files
 
@@ -105,4 +105,4 @@ It writes `pack.json` and one Markdown file for each kind into the output folder
 - `apps/server/src/packs/export.ts` writes a project back out as a pack folder.
 - `docs/site/src/content/docs/use/packs.md` explains what a knowledge pack is and how one is used.
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

@@ -5,7 +5,7 @@ sidebar:
   order: 15
 ---
 
-If your notes are already a folder of Markdown files, this command writes one `pack.json` there so the pack loader can bring them in. It reads local files only, changes no notes and uses no network.
+If your notes are already a folder of Markdown files, this command can write one `pack.json` there so the pack loader can bring them in. It reads local files only, changes no notes and uses no network.
 
 ## Write the manifest
 
@@ -15,27 +15,33 @@ Run this on the Record machine:
 node apps/server/src/packs/from-folder-cli.ts --folder <notes folder> [--project <name>] [--life work|personal] [--confidential] [--write]
 ```
 
-`--folder` is required; `--life` defaults to `personal`. Without `--write`, it only prints the `pack.json` it would write. With `--write`, it writes `pack.json` with owner-only permissions and refuses if one already exists. It never changes a note.
+`--folder` is required; `--life` defaults to `personal`. `--project` puts the imported items in that project and `--confidential` marks them confidential. Without `--write`, it writes nothing: it prints the `pack.json` it would write and the two `next:` commands. With `--write`, it writes `pack.json` with owner-only permissions and refuses if one already exists. It never changes a note.
 
-Hidden folders such as `.obsidian` and `.trash` are left out, and links are never followed. Up to 500 Markdown files are listed, each at most 1 MB and 20 MB in all; files left out are listed with the reason.
+Hidden files and folders such as `.obsidian` and `.trash` are left out, and symbolic links are skipped and listed rather than followed. Up to 500 Markdown files are listed, each at most 1 MB and 20 MB in all. Files left out because of a link, an invalid path, unreadable contents or a size or count limit are listed as `left out <path>: <reason>`. A folder with no Markdown files is refused.
 
 ## Check and load
 
-Add `--write`, then run the two commands it prints:
+Run it with `--write`, then run the two commands it prints:
 
 ```
 node apps/server/src/packs/cli.ts check <notes folder>
 node apps/server/src/packs/cli.ts <notes folder> <data folder>
 ```
 
-The first checks the pack without touching the record. The second loads it into `<data folder>`. Rerunning skips unchanged files.
+The first checks the pack without touching the record. The second creates `<data folder>` if it is missing and loads the pack into it. Rerunning skips unchanged files.
 
 ## What the notes may hold
 
-Front matter is skipped, and its `tags` and `aliases` are read when there is a place for them. Wikilinks keep their shown words, embeds keep their file's name, and tags, callouts and task boxes are understood. Code blocks are never scanned for items.
+Each Markdown file in the folder is listed with kind `note`, so every loaded item is a note. The loader reads a line that starts with `- ` at the left edge as an item; a line indented by two or more spaces continues the item above, joined with a space. Any other line ends the item and is not read. Front matter and code blocks get no special handling: a line such as `- garden` inside them is read as an item too.
 
 ## What it never touches
 
-The tool only adds `pack.json` when missing. It never edits, moves or deletes your notes, and never overwrites an existing manifest.
+The tool only adds `pack.json` when it is missing and `--write` is given. It never edits, moves or deletes your notes, and never overwrites an existing manifest.
 
 See [Loading a knowledge pack](/run/packs-import/) for the pack format and refusals.
+
+## Not yet
+
+The pack loader does not yet skip front matter or code blocks, strip task boxes or callout markers, turn wikilinks and embeds into plain words, or read tags and aliases from front matter.
+
+*Checked against the code on the 26th of December 2026.*
