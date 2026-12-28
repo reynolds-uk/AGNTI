@@ -44,6 +44,10 @@ function projectIdOf(hit: Hit): number | null {
   }
 }
 
+function isProjectId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
 /** The distinct project numbers in the hits, in first-seen order. */
 export function projectIdsIn(hits: readonly Hit[]): number[] {
   const out: number[] = [];
@@ -224,10 +228,11 @@ export function toggleKindFilter(selection: SearchFilterSelection, kind: Kind): 
   };
 }
 
+/** Adds or removes one project; anything but a positive whole number changes nothing and is never kept. */
 export function toggleProjectFilter(selection: SearchFilterSelection, id: number): SearchFilterSelection {
-  const projects = new Set(selection.projects);
+  const projects = new Set(selection.projects.filter(isProjectId));
   if (projects.has(id)) projects.delete(id);
-  else projects.add(id);
+  else if (isProjectId(id)) projects.add(id);
   return {
     kinds: [...selection.kinds],
     projects: [...projects],

@@ -339,10 +339,8 @@ test("contradicting, unknown and wrong-typed filters never lose the plain words 
   assert.equal(narrowedWords({ kinds: [], projects: [9] }), "Narrowed to project 9");
 });
 
-// Flagged: search-filters-model's toggleProjectFilter adds invalid project ids, which then narrow away every result without selecting any project.
-test("toggleProjectFilter only ever keeps positive whole project ids", {
-  skip: "Flagged: search-filters-model's toggleProjectFilter adds invalid project ids, which then narrow away every result without selecting any project",
-}, () => {
+// Fault: search-filters-model's toggleProjectFilter adds invalid project ids, which then narrow away every result without selecting any project.
+test("toggleProjectFilter only ever keeps positive whole project ids", () => {
   const before: SearchFilterSelection = { kinds: ["decision"], projects: [5] };
   for (const bad of [0, -3, 1.5, NaN, Infinity, "7/../x", "7%2F2", "..", null, undefined]) {
     const next = toggleProjectFilter(before, bad as unknown as number);
@@ -371,10 +369,8 @@ test("a confidential hit never shows its words in a result or its label", {
   assert.equal(JSON.stringify(screen).includes(hiddenPassage), false);
 });
 
-// Flagged: search-model's search store writes a confidential item's words into sessionStorage and restores them.
-test("a confidential hit is never written to session storage or restored", {
-  skip: "Flagged: search-model's search store writes a confidential item's words into sessionStorage and restores them",
-}, () => {
+// Fault: search-model's search store writes a confidential item's words into sessionStorage and restores them.
+test("a confidential hit is never written to session storage or restored", () => {
   const hidden = "The roof quote is private and should not leave.";
   const hiddenPassage = "A private passage from the call.";
   const privateHit: Hit = {
@@ -388,6 +384,26 @@ test("a confidential hit is never written to session storage or restored", {
   assert.equal(raw.includes(hidden), false);
   assert.equal(raw.includes(hiddenPassage), false);
   assert.equal(JSON.stringify(store.read()).includes(hidden), false);
+});
+
+// Fault: leaving a confidential result out must not make the kept search say nothing was found, or hide the others.
+test("the kept search holds the other results, and nothing at all when every result is confidential", () => {
+  const open = hit({ id: 45, text: "The roof is slate." });
+  const secret = hit({ id: 44, text: "A private figure.", confidential: true });
+  const storage = fakeStorage();
+  const store = createSearchStore(storage);
+
+  store.save("roof", [secret, open]);
+  assert.deepEqual(store.read(), { query: "roof", hits: [open] });
+  store.save("roof", [secret]);
+  assert.equal(store.read(), null);
+  store.save("roof", []);
+  assert.deepEqual(store.read(), { query: "roof", hits: [] });
+
+  // What an older version left behind is taken out of the browser when it is read.
+  storage.entries.set("agnti.search.v1", JSON.stringify({ query: "roof", hits: [secret, open] }));
+  assert.equal(store.read(), null);
+  assert.equal(storage.entries.has("agnti.search.v1"), false);
 });
 
 test("a project named like a command keeps its own row and runs its own action", () => {

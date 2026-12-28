@@ -436,7 +436,20 @@ function isLastSearch(value: unknown): value is LastSearch {
     && value.hits.every(isHit);
 }
 
+function isConfidentialHit(hit: Hit): boolean {
+  return (hit?.item as { confidential?: unknown } | undefined)?.confidential === true;
+}
+
+/** Keeps the last search for this visit. A confidential item's words are never written: that result is left out. */
 export function createSearchStore(storage: SearchStorage | null) {
+  const clear = (): void => {
+    if (!storage) return;
+    try {
+      storage.removeItem(KEY);
+    } catch {
+      // no storage
+    }
+  };
   return {
     read(): LastSearch | null {
       if (!storage) return null;
@@ -444,7 +457,13 @@ export function createSearchStore(storage: SearchStorage | null) {
         const raw = storage.getItem(KEY);
         if (raw === null) return null;
         const parsed: unknown = JSON.parse(raw);
-        return isLastSearch(parsed) ? { query: parsed.query, hits: parsed.hits } : null;
+        if (!isLastSearch(parsed)) return null;
+        // An older version of the app wrote this one: take it out of the browser instead of showing it.
+        if (parsed.hits.some(isConfidentialHit)) {
+          clear();
+          return null;
+        }
+        return { query: parsed.query, hits: parsed.hits };
       } catch {
         return null;
       }
@@ -452,19 +471,18 @@ export function createSearchStore(storage: SearchStorage | null) {
     save(query: string, hits: Hit[]): void {
       if (!storage) return;
       try {
-        storage.setItem(KEY, JSON.stringify({ query, hits }));
+        const open = hits.filter((hit) => !isConfidentialHit(hit));
+        // With every result left out, an empty list would say "Nothing found", which is not true.
+        if (open.length === 0 && hits.length > 0) {
+          clear();
+          return;
+        }
+        storage.setItem(KEY, JSON.stringify({ query, hits: open }));
       } catch {
         // A full or blocked session store must not break search.
       }
     },
-    clear(): void {
-      if (!storage) return;
-      try {
-        storage.removeItem(KEY);
-      } catch {
-        // no storage
-      }
-    },
+    clear,
   };
 }
 
