@@ -15,9 +15,12 @@ function invalid(): Error {
 }
 
 export function pushSettings(
-  env: Record<string, string | undefined>,
+  env: Record<string, string | undefined> | null | undefined,
 ): { url: string } | null {
-  const raw = env.AGNTI_PUSH_URL;
+  if (env === null || env === undefined || typeof env !== "object") return null;
+  const raw = Object.hasOwn(env, "AGNTI_PUSH_URL")
+    ? env.AGNTI_PUSH_URL
+    : undefined;
   if (raw === undefined || raw === "") return null;
   if (typeof raw !== "string" || /\s/.test(raw)) throw invalid();
 
@@ -29,6 +32,7 @@ export function pushSettings(
   }
 
   if (parsed.protocol !== "https:") throw invalid();
+  if (!/^https:\/\//i.test(raw)) throw invalid();
   if (parsed.username !== "" || parsed.password !== "" || raw.includes("@")) {
     throw invalid();
   }
@@ -40,6 +44,8 @@ export function pushSettings(
   ) {
     throw invalid();
   }
+  const pathStart = raw.indexOf("/", "https://".length);
+  if (pathStart < 0 || raw.slice(pathStart) !== parsed.pathname) throw invalid();
   if (!/^\/[A-Za-z0-9_-]{8,64}$/.test(parsed.pathname)) throw invalid();
 
   return { url: raw };
@@ -50,8 +56,21 @@ export async function pushNotice(
   what: NoticeKind,
   fetchFn: typeof fetch = fetch,
 ): Promise<boolean> {
-  const title = TITLES[what];
-  if (!title) return false;
+  const title =
+    typeof what === "string" && Object.hasOwn(TITLES, what)
+      ? TITLES[what as NoticeKind]
+      : undefined;
+  if (title === undefined) return false;
+
+  let settings: { url: string } | null = null;
+  try {
+    if (s === null || typeof s !== "object") return false;
+    settings = pushSettings({ AGNTI_PUSH_URL: s.url });
+  } catch {
+    return false;
+  }
+  if (settings === null) return false;
+  if (typeof fetchFn !== "function") return false;
 
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -64,7 +83,7 @@ export async function pushNotice(
 
   try {
     const response = await Promise.race([
-      fetchFn(s.url, {
+      fetchFn(settings.url, {
         method: "POST",
         headers: { Title: title },
         body: PUSH_BODY,
