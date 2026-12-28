@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-AGNTI is in development. The Record role can be run today. The Workshop role is built and unit-tested against a stand-in for the operating system, but it is not switched on yet. This page explains how the parts in the repository fit together today, and marks anything not built or not switched on yet as **Planned** or says so in words.
+AGNTI is in development. The Record role can be run today. The Workshop role is built and unit-tested against a stand-in for the operating system, but it is not switched on yet. This page explains how the parts in the repository fit together today, and marks anything not built or not switched on yet as **Planned** or says so in words. For what each part depends on and how to replace it, see [Swapping a part](/build/swapping-a-part/).
 
 ## Three roles
 
