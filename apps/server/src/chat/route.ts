@@ -75,21 +75,55 @@ function writeEvent(res: ServerResponse, event: Parameters<typeof encodeEvent>[0
   if (!res.destroyed && !res.writableEnded) res.write(encodeEvent(event));
 }
 
+/** Reads one own property without following the prototype or letting a hostile getter throw. */
+function own(value: unknown, key: string): unknown {
+  try {
+    if (typeof value !== "object" || value === null) return undefined;
+    if (!Object.hasOwn(value, key)) return undefined;
+    return (value as Record<string, unknown>)[key];
+  } catch {
+    return undefined;
+  }
+}
+
+/** The keys of a plain body object, or null when the body is not one or cannot be read. */
+function bodyKeys(value: unknown): string[] | null {
+  try {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    return Object.keys(value);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Answers one chat request. Validation failures are HTTP 400 JSON; once a chat starts,
  * events are newline-delimited JSON: sources, delta..., then done or error.
  */
 export async function handleChat(
   deps: ChatDeps,
-  body: Record<string, unknown>,
+  body: unknown,
   res: ServerResponse,
 ): Promise<void> {
-  const trimmed = typeof body.question === "string" ? body.question.trim() : "";
+  const keys = bodyKeys(body);
+  if (keys === null) {
+    jsonError(res, 400, "send a JSON object");
+    return;
+  }
+  for (const key of keys) {
+    if (key !== "question" && key !== "conversationId") {
+      jsonError(res, 400, "unexpected field");
+      return;
+    }
+  }
+  const rawQuestion = own(body, "question");
+  const trimmed = typeof rawQuestion === "string" ? rawQuestion.trim() : "";
   if (trimmed.length < 1 || trimmed.length > MAX_QUESTION) {
     jsonError(res, 400, `question must be 1 to ${MAX_QUESTION} characters`);
     return;
   }
-  const conversationId = typeof body.conversationId === "string" ? body.conversationId : "";
+  const rawConversationId = own(body, "conversationId");
+  const conversationId = typeof rawConversationId === "string" ? rawConversationId : "";
   if (!CONVERSATION_ID.test(conversationId)) {
     jsonError(res, 400, "conversationId must be 1 to 64 letters, digits or dashes");
     return;
