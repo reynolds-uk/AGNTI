@@ -68,11 +68,15 @@ export function Toast({ toast, onGone, above }: { toast: ToastMessage | null; on
 
 // ---------------------------------------------------------------- B10 sheet / side panel
 
+/** True inside a desk side panel, where another sheet covers that panel rather than being squeezed into it. */
+const InPanel = createContext(false);
+
 /** A sheet from the bottom on a phone; a side panel beside the list on desk. */
 export function Sheet({ open, title, onClose, children, footer }: {
   open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode;
 }) {
   const desk = useDesk();
+  const inPanel = useContext(InPanel);
   const ref = useRef<HTMLDialogElement>(null);
   const asideRef = useRef<HTMLElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -120,9 +124,14 @@ export function Sheet({ open, title, onClose, children, footer }: {
   if (desk) {
     if (!open) return null;
     return (
-      <aside ref={asideRef} aria-label={title} className="sticky top-top-bar flex max-h-[calc(100dvh-var(--spacing-top-bar))] w-detail-pane shrink-0 flex-col self-start border-l border-border bg-surface">
+      <aside ref={asideRef} aria-label={title} className={cx(
+        "flex max-h-[calc(100dvh-var(--spacing-top-bar))] w-detail-pane shrink-0 flex-col border-l border-border bg-surface",
+        inPanel ? "absolute -left-px top-0 z-10 min-h-full" : "sticky top-top-bar self-start",
+      )}>
         {head}
-        <div className="flex-1 overflow-y-auto px-4 pb-4">{children}</div>
+        <InPanel.Provider value={true}>
+          <div className="flex-1 overflow-y-auto px-4 pb-4">{children}</div>
+        </InPanel.Provider>
         {footer && <div className="flex justify-end gap-2 border-t border-border p-4">{footer}</div>}
       </aside>
     );

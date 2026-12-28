@@ -270,7 +270,7 @@ test("records, search, projects and packs: the web app's calls agree with the se
     assert.ok(packHit.item.source.title.startsWith("Field Handbook/"));
     const packView = resultView(packHit, modelNow);
     assert.equal(packView.kindWords, "Field Handbook");
-    assert.equal(packView.sourceTitle, packHit.item.source.title);
+    assert.equal(packView.sourceTitle, packHit.item.source.title.split("/").at(-1), "a row names the file, beside the pack's name");
 
     const savedSearch = createSearchStore(null);
     assert.equal(savedSearch.read(), null);

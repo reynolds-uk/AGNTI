@@ -40,7 +40,7 @@ test("a pack item shows its pack's name", () => {
     source: { title: "Garden Room/notes.md", locator: null, kind: "pack" },
   }), now);
   assert.equal(view.kindWords, "Garden Room");
-  assert.equal(view.sourceTitle, "Garden Room/notes.md");
+  assert.equal(view.sourceTitle, "notes.md");
 });
 
 test("an unknown kind is shown as Note", () => {

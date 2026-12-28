@@ -8,6 +8,7 @@ import { recentSearchStore } from "./search-filters-model.ts";
 import { searchStore } from "./search-model.ts";
 import type { Filter, JobRow } from "./work-model.ts";
 import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
+import { recordChanged } from "./record-changed.ts";
 
 // The conversation stays on this device, but never past a sign-out.
 onSignedOut(() => { chatStore.clear(); });
@@ -310,7 +311,9 @@ async function call<T>(
 ): Promise<T> {
   activeCalls += 1;
   try {
-    return await request(method, path, body, check, timeoutMs);
+    const reply = await request(method, path, body, check, timeoutMs);
+    if (method !== "GET") recordChanged();
+    return reply;
   } finally {
     activeCalls -= 1;
     if (activeCalls === 0) signedOutNotified = false;

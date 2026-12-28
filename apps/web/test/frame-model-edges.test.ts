@@ -524,8 +524,8 @@ test("counts take the shapes Today and Work return and leave zero tabs absent", 
       { id: 4, due: null },
     ],
   };
-  assert.deepEqual(frameCounts(today, now), { today: 2, work: 3 });
-  assert.deepEqual(frameCounts({ today, now }), { today: 2, work: 3 });
+  assert.deepEqual(frameCounts(today, now), { today: 2, work: 2 });
+  assert.deepEqual(frameCounts({ today, now }), { today: 2, work: 2 });
   assert.deepEqual(frameCounts({
     today,
     work: {
@@ -545,7 +545,7 @@ test("counts take the shapes Today and Work return and leave zero tabs absent", 
     now,
   ), {
     today: 2,
-    work: 3,
+    work: 2,
   });
 
   assert.deepEqual(frameCounts(today, { jobs: [], approvals: [] }, now), { today: 2 });

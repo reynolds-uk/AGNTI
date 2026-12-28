@@ -92,6 +92,29 @@ test("taking it out leaves the project, keeps what the person added, and empties
   assert.deepEqual(await call("POST", "/api/sample/take-out", {}), { status: 200, body: { items: 0 } });
 });
 
+test("the emptied sample project leaves the list, and gives its name up", async (t) => {
+  const { call } = await start(t);
+  const names = async () => ((await call("GET", "/api/projects")).body.projects as { name: string; id: number }[]);
+  const { body } = await call("POST", "/api/sample", {});
+  assert.deepEqual((await names()).map((p) => p.name), ["Garden room"]);
+  await call("POST", "/api/sample/take-out", {});
+  assert.deepEqual(await names(), []);
+
+  const made = await call("POST", "/api/projects", { name: "Garden room", life: "work" });
+  assert.equal(made.status, 201);
+  assert.notEqual(made.body.id, body.projectId);
+  assert.deepEqual((await names()).map((p) => [p.id, p.name]), [[made.body.id, "Garden room"]]);
+  assert.equal((await call("POST", "/api/projects", { name: "Garden room", life: "work" })).status, 409);
+});
+
+test("a sample project with a confidential note of the person's own stays in the list", async (t) => {
+  const { call } = await start(t);
+  const { body } = await call("POST", "/api/sample", {});
+  assert.equal((await call("POST", "/api/records", { text: "Kept private.", projectId: body.projectId, confidential: true })).status, 201);
+  await call("POST", "/api/sample/take-out", {});
+  assert.equal(((await call("GET", "/api/projects")).body.projects as unknown[]).length, 1);
+});
+
 test("a sample that was taken out can be loaded again, once", async (t) => {
   const store = memory(t);
   assert.equal(sampleState(store.db), "none");

@@ -2,6 +2,7 @@
 // No React here, so it can be tested on its own.
 import type { Item, Kind } from "./api.ts";
 import type { AnswerSource } from "./answer.tsx";
+import { recordChanged } from "./record-changed.ts";
 import { signedOut } from "./signed-out.ts";
 
 export interface Reply {
@@ -169,6 +170,7 @@ export async function keepRecord(
       : `Something went wrong (${res.status}).`;
     throw new Error(message);
   }
+  recordChanged();
   if (!parsed || !isKeptReply(data)) throw new Error("The reply could not be read.");
   return data;
 }

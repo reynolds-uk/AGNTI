@@ -1,3 +1,4 @@
+import { recordChanged } from './record-changed.ts';
 import { signedOut } from './signed-out.ts';
 import type { Brief } from './brief-model.ts';
 import { getFactories, getFactory } from './factory-api.ts';
@@ -105,6 +106,7 @@ async function send(
   if (!res.ok) {
     throw new Error(await serverError(res));
   }
+  if (method !== 'GET') recordChanged();
   return res;
 }
 

@@ -663,7 +663,7 @@ test("a pack whose name contains a slash shows its whole name in search results"
       for (const hit of packHits) {
         const view = resultView(hit, now);
         assert.equal(view.kindWords, "Q1/2026 Plan");
-        assert.equal(view.sourceTitle, hit.item.source.title);
+        assert.equal(view.sourceTitle, hit.item.source.title.split("/").at(-1));
       }
     } finally {
       web.restore();

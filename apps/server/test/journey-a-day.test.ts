@@ -580,7 +580,8 @@ test("(5) a job started with a spend cap asks for a yes, and Today and Work show
     assert.equal(work.approvals.length, 1);
     assert.equal(work.approvals[0].jobTitle, JOB_TITLE);
     assert.equal(work.approvals[0].amountPence, BUDGET_PENCE);
-    assert.ok(work.rows.some((row) => row.id === jobId && row.status === "needs-you"));
+    assert.equal(work.approvals[0].jobId, jobId);
+    assert.equal(work.rows.some((row) => row.id === jobId), false, "the job is shown once, as its approval");
   }
   assert.equal(decisionId > 0, true);
   assert.equal(noteRoofId > 0, true);

@@ -152,14 +152,15 @@ test("two or more items are the many-items state in visible order", () => {
   assert.deepEqual(state.rows.map((row) => row.id), ["queued", "early", "late"]);
 
   const waitingJob = job({ id: "wait-job", status: "needs-you" });
+  const other = job({ id: "other-job", status: "needs-you" });
   const both = workSurface(input({
     filter: "needs-you",
-    jobs: [waitingJob],
+    jobs: [waitingJob, other],
     approvals: [approval({ id: "a1", jobId: "wait-job" })],
   }));
   assert.equal(both.kind, "many");
   if (both.kind !== "many") throw new Error("expected many");
-  assert.equal(both.rows.length, 1);
+  assert.deepEqual(both.rows.map((row) => row.id), ["other-job"], "a job shown as an approval is not shown again");
   assert.equal(both.approvals.length, 1);
 });
 
@@ -238,6 +239,7 @@ test("the live region announces loading, loaded, empty and offline, leaving erro
 test("a state never changes its input and carries no empty words", () => {
   const jobs = [
     job({ id: "wait-job", status: "needs-you", title: "Find suppliers" }),
+    job({ id: "other-job", status: "needs-you", title: "Compare prices" }),
     running("run-1"),
   ];
   const approvals = [approval({ id: "a1", jobId: "wait-job" })];

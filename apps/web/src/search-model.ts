@@ -86,6 +86,16 @@ function pathFromPassage(passage: unknown): string | null {
   return passage.slice(0, at);
 }
 
+/** Where a row says an item came from. A pack's item names its file: the pack's own name can be a whole sentence. */
+export function sourceWords(source: unknown): string {
+  if (typeof source !== "object" || source === null) return "";
+  const { kind, title } = source as { kind?: unknown; title?: unknown };
+  if (typeof title !== "string") return "";
+  if (kind !== "pack") return title;
+  const file = title.slice(title.lastIndexOf("/") + 1).trim();
+  return file === "" ? title : file;
+}
+
 /** The kind word a row shows: a pack item shows its pack's name instead. */
 function resultKindWords(item: Hit["item"]): string {
   const source = item.source;
@@ -116,7 +126,7 @@ export function resultView(hit: Hit, now: Date = new Date(), query = ""): Search
   const at = typeof rawDate === "string" ? new Date(rawDate) : new Date(NaN);
   const validDate = !Number.isNaN(at.getTime());
   const text = typeof item.text === "string" ? item.text : "";
-  const sourceTitle = typeof item.source?.title === "string" ? item.source.title : "";
+  const sourceTitle = sourceWords(item.source);
   const kindLabel = resultKindWords(item);
   const dateWords = validDate ? recentDay(at, now) : "";
   const dateLine = dateWords === "" ? "" : `Imported ${dateWords}`;

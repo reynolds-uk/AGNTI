@@ -63,6 +63,7 @@ import {
 } from "./capture-model.ts";
 import type { CaptureBody, CaptureDraft, CaptureKind, CaptureProject, CaptureSaved } from "./capture-model.ts";
 import { ADDABLE_KINDS } from "./kinds.ts";
+import { recordChanged } from "./record-changed.ts";
 
 function firstDraft(seed?: CaptureDraft, project: CaptureProject | null = null): CaptureDraft {
   if (seed !== undefined) return normalizeCaptureDraft(seed);
@@ -97,6 +98,7 @@ async function saveWithProject(body: CaptureBody): Promise<{ item: { id: number 
   }
   if (res.status === 401) signedOut();
   if (!res.ok) throw new Error(await responseReason(res));
+  recordChanged();
   let data: unknown;
   try { data = await res.json(); } catch { throw new Error(CAPTURE_ERROR_REASON); }
   if (typeof data !== "object" || data === null || Array.isArray(data)) {

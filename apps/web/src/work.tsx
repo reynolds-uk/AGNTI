@@ -156,9 +156,9 @@ export function approvalFor(a: {
 
 const APPROVAL_BUSY_WHY = "Wait for this answer to finish";
 
-export function ApprovalCard({ a, top, deadline, tone, onApprove, onRefuse, busy, disabled, why }: {
+export function ApprovalCard({ a, top, deadline, tone, onApprove, onRefuse, onOpen, busy, disabled, why }: {
   a: Approval; top: ApprovalTopRow; deadline: string; tone: ApprovalTone;
-  onApprove: () => void; onRefuse: () => void; busy?: "approve" | "refuse";
+  onApprove: () => void; onRefuse: () => void; onOpen?: () => void; busy?: "approve" | "refuse";
   disabled?: boolean; why?: string;
 }) {
   const [more, setMore] = useState(false);
@@ -204,6 +204,7 @@ export function ApprovalCard({ a, top, deadline, tone, onApprove, onRefuse, busy
           why={approveWhy}>Approve {money(a.asks)}</Button>
         <Button look="secondary" onClick={onRefuse} waiting={busy === "refuse"} disabled={disabled === true || busy === "approve"}
           why={refuseWhy}>Refuse</Button>
+        {onOpen !== undefined && <Button look="quiet" onClick={onOpen}>See the job</Button>}
       </div>
     </section>
   );

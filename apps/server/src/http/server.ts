@@ -41,7 +41,7 @@ import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
 import { SessionFile } from "./sessions.ts";
 import { RequestCounts } from "./request-counts.ts";
 import { BRING_IN_MAX_BODY, BRING_IN_TOO_LARGE, bringInNotes, checkNotes } from "../packs/bring-in.ts";
-import { holdsSample, loadSample, packsInUse, takeOutSample } from "../packs/sample.ts";
+import { emptiedBySample, holdsSample, loadSample, packsInUse, takeOutSample } from "../packs/sample.ts";
 import { pushNotice, pushSettings } from "../notify/push.ts";
 import { sendTestNotice } from "../notify/test-notice.ts";
 import { workApprovalAddress, workJobAddress } from "../../../web/src/work-focus-model.ts";
@@ -1221,7 +1221,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/projects" && method === "GET") {
-      return send(res, 200, { projects: store.listProjectSummaries() });
+      const emptied = emptiedBySample(store.db);
+      return send(res, 200, { projects: store.listProjectSummaries().filter((project) => !emptied.has(project.id)) });
     }
     if (path === "/api/projects" && method === "POST") {
       const body = await readJson(req);
@@ -1233,10 +1234,13 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return send(res, 400, { error: "life must be work or personal" });
       }
       const duplicate = "A project with that name already exists.";
-      if (store.listProjects().some((project) => project.name === name.value)) {
+      const taken = store.listProjects().find((project) => project.name === name.value);
+      if (taken !== undefined && !emptiedBySample(store.db).has(taken.id)) {
         return send(res, 409, { error: duplicate });
       }
       try {
+        // The sample's emptied project is not in any list, so it gives its name up to one the person makes.
+        if (taken !== undefined) store.renameProject(taken.id, `${taken.name.slice(0, 60)} (sample ${taken.id})`);
         const id = store.addProject(name.value, body.life === "personal" ? "personal" : "work");
         return send(res, 201, { id });
       } catch (e) {

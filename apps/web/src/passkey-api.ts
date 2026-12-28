@@ -8,6 +8,7 @@ import {
   registrationJson,
 } from "./passkey.ts";
 import { signedOut } from "./signed-out.ts";
+import { recordChanged } from "./record-changed.ts";
 
 export type PasskeyDeps = {
   fetchFn: typeof fetch;
@@ -44,6 +45,7 @@ async function post<T>(
         : `request failed (${response.status})`;
     throw new Error(words);
   }
+  recordChanged();
   return data as T;
 }
 

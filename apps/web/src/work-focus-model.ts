@@ -84,6 +84,14 @@ function jobFor(id: string, jobs: readonly JobRow[]): JobRow | null {
   return null;
 }
 
+function approvalOf(jobId: string, approvals: readonly Approval[] | null | undefined): string | null {
+  if (!Array.isArray(approvals)) return null;
+  for (const entry of approvals) {
+    if (recordId(entry) !== null && (entry as Approval).jobId === jobId) return recordId(entry);
+  }
+  return null;
+}
+
 function filterForJob(job: JobRow): Filter | null {
   if (inFilter(job, "running")) return "running";
   if (inFilter(job, "needs-you")) return "needs-you";
@@ -122,6 +130,17 @@ export function workFocus(input: WorkFocusInput): WorkFocusState {
     const filter = job === null ? null : filterForJob(job);
     if (job === null || filter === null) {
       return { kind: "gone", focus, filter: null, card: null, line: WORK_FOCUS_GONE_LINE };
+    }
+    // A job whose question waits as an approval is shown as that approval, and nowhere else.
+    const asking = filter === "needs-you" ? approvalOf(focus.id, input.approvals) : null;
+    if (asking !== null) {
+      return {
+        kind: "target",
+        focus,
+        filter,
+        card: { kind: "approval", id: asking, key: `approval:${asking}` },
+        line: null,
+      };
     }
     return {
       kind: "target",

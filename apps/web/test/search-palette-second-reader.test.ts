@@ -142,7 +142,7 @@ test("a pack name holding a slash is read from the passage and falls back to the
     passage: "notes.md:12",
   }), NOW);
   assert.equal(withPassage.kindWords, "Garden / Room");
-  assert.equal(withPassage.sourceTitle, title);
+  assert.equal(withPassage.sourceTitle, title.slice(title.lastIndexOf("/") + 1));
 
   const badCount = resultView(hit({
     source: { title, locator: null, kind: "pack" },

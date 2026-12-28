@@ -1,7 +1,7 @@
 // The Projects screen: the list of projects with their counts, and one project's items.
 import { recentDay } from "./dates.ts";
 import { countWords } from "./count-words.ts";
-import { kindWords } from "./search-model.ts";
+import { kindWords, sourceWords } from "./search-model.ts";
 import type { Kind } from "./api.ts";
 
 export type ProjectCounts = {
@@ -242,8 +242,7 @@ export function projectItemView(item: ProjectItem, now: Date): ProjectItemView {
   const kindLabel = kindWords(kind);
   const dateWords = validDate && validNow ? recentDay(at, now) : "";
   const dateLine = dateWords === "" ? "" : `Added ${dateWords}`;
-  const source = isRecord(item.source) ? item.source : null;
-  const sourceTitle = textOf(source?.title);
+  const sourceTitle = sourceWords(item.source);
   const text = textOf(item.text);
   return {
     id: typeof item.id === "number" && Number.isFinite(item.id) ? item.id : 0,

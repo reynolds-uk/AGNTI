@@ -1,4 +1,5 @@
 import { signedOut } from './signed-out.ts';
+import { recordChanged } from './record-changed.ts';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -104,6 +105,7 @@ async function send(
   if (!res.ok) {
     throw new Error(await serverError(res));
   }
+  if (method !== 'GET') recordChanged();
   return res;
 }
 

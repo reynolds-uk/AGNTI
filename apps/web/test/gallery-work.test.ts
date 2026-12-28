@@ -76,14 +76,14 @@ const EXPECTED_KINDS: Record<string, WorkSurfaceState["kind"]> = {
   "Nothing waits on you": "empty",
   "Nothing finished yet": "empty",
   "One job running": "one",
-  "Waiting for your yes": "many",
+  "Waiting for your yes": "one",
   "A job over its budget": "one",
   "Spending, no limit": "one",
   "Spending, near the limit": "one",
   "Many jobs": "many",
   "Finished jobs": "many",
-  "Long titles": "many",
-  "Large amounts": "many",
+  "Long titles": "one",
+  "Large amounts": "one",
   "A full day": "many",
   Error: "error",
   Offline: "offline",
@@ -282,7 +282,7 @@ test("a full day has two approvals, three running jobs, six verdicts and one sto
   assert.equal(stopped[0].verdict, null);
 
   assert.deepEqual(counts(loaded.jobs), { running: 3, "needs-you": 2, finished: 7 });
-  assert.equal(needsYouCount(loaded.jobs, loaded.approvals), 4);
+  assert.equal(needsYouCount(loaded.jobs, loaded.approvals), 2, "each waiting job counts once");
   assert.ok(spentToday(loaded.jobs, NOW) > 0);
 
   const surface = await surfaceFor(stateNamed("A full day"));
@@ -290,8 +290,7 @@ test("a full day has two approvals, three running jobs, six verdicts and one sto
   if (surface.kind !== "many") throw new Error("expected many");
   assert.equal(surface.filter, "needs-you");
   assert.equal(surface.approvals.length, 2);
-  assert.equal(surface.rows.length, 2);
-  assert.equal(surface.approvals.length + surface.rows.length, 4);
+  assert.equal(surface.rows.length, 0, "both jobs are shown as the approvals they ask for");
   assert.equal(surface.filter, openingFilter(loaded.jobs, loaded.approvals));
 
   const runningSurface = workSurface({

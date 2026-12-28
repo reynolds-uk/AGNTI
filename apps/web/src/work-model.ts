@@ -25,7 +25,7 @@ export const WORK_FILTER_LABELS: Record<Filter, string> = {
 };
 
 export const WORK_GROUP_APPROVALS = "Approvals";
-export const WORK_GROUP_STUCK = "Stuck jobs";
+export const WORK_GROUP_JOBS = "Jobs that need you";
 
 /** The three filter labels. Counts use non-breaking spaces so a label never wraps. */
 export function filterOptions(total: Record<Filter, number> | null): { value: Filter; label: string }[] {
@@ -188,7 +188,7 @@ export function workSurface(input: WorkSurfaceInput): WorkSurfaceState {
   const filter: Filter = isFilter(value.filter) ? value.filter : "running";
   const jobs = jobRows(value.jobs);
   const allApprovals = approvalRows(value.approvals);
-  const rows = visible(jobs, filter);
+  const rows = visible(filter === "needs-you" ? jobsNotAsking(jobs, allApprovals) : jobs, filter);
   const approvals = filter === "needs-you" ? allApprovals.slice() : [];
   const count = rows.length + approvals.length;
   if (count === 0) {
@@ -289,9 +289,15 @@ export function counts(jobs: JobRow[]): Record<Filter, number> {
   return out;
 }
 
-/** Everything waiting on the owner: approvals plus stuck jobs. */
+/** The jobs whose question is not already on the list as an approval, so one job is never shown twice. */
+export function jobsNotAsking(jobs: JobRow[], approvals: Approval[]): JobRow[] {
+  const asking = new Set(approvalRows(approvals).map((a) => a.jobId));
+  return jobRows(jobs).filter((j) => !asking.has(j.id));
+}
+
+/** Everything waiting on the owner, each once: approvals, and jobs that need the owner without one. */
 export function needsYouCount(jobs: JobRow[], approvals: Approval[] = []): number {
-  return counts(jobs)["needs-you"] + approvalRows(approvals).length;
+  return counts(jobsNotAsking(jobs, approvals))["needs-you"] + approvalRows(approvals).length;
 }
 
 /** The filter Work opens on when its first load settles. */

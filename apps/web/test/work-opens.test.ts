@@ -6,7 +6,7 @@ import {
   WORK_EMPTY_ACTION,
   WORK_FILTER_LABELS,
   WORK_GROUP_APPROVALS,
-  WORK_GROUP_STUCK,
+  WORK_GROUP_JOBS,
   counts,
   filterOptions,
   jobTimeWords,
@@ -71,16 +71,16 @@ test("Work opens on Needs you when anything needs the owner, otherwise on Runnin
   assert.equal(openingFilter([], null), "running");
 });
 
-test("Needs you counts the approvals and stuck jobs that the list shows", () => {
+test("Needs you counts each waiting job once, as an approval or as a job", () => {
   const jobs = [
     job({ id: "stuck-1", status: "needs-you" }),
     job({ id: "stuck-2", status: "needs-you" }),
     job({ id: "running", status: "running", startedAt: "2026-12-24T08:00:00.000Z" }),
     job({ id: "finished", status: "passed", endedAt: "2026-12-24T08:30:00.000Z" }),
   ];
-  const approvals = [approval("a1", "stuck-1"), approval("a2", "stuck-2")];
+  const approvals = [approval("a1", "stuck-1")];
 
-  assert.equal(needsYouCount(jobs, approvals), 4);
+  assert.equal(needsYouCount(jobs, approvals), 2);
   assert.equal(counts(jobs)["needs-you"], 2);
 
   const surface = workSurface({
@@ -93,8 +93,8 @@ test("Needs you counts the approvals and stuck jobs that the list shows", () => 
   });
   assert.equal(surface.kind, "many");
   if (surface.kind !== "many") throw new Error("expected many");
-  assert.equal(surface.approvals.length, 2);
-  assert.equal(surface.rows.length, 2);
+  assert.equal(surface.approvals.length, 1);
+  assert.deepEqual(surface.rows.map((row) => row.id), ["stuck-2"]);
   assert.equal(surface.approvals.length + surface.rows.length, needsYouCount(jobs, approvals));
 
   const onlyApproval = workSurface({
@@ -135,12 +135,12 @@ test("the three filter labels use non-breaking spaces so they never wrap at 320 
   assert.match(source, /<Segmented label="Show" small value=\{filter\} onChange=\{pickFilter\} options=\{options\} \/>/);
 });
 
-test("Needs you draws approvals and stuck jobs under their own named headings", () => {
+test("Needs you draws approvals and the other waiting jobs under their own named headings", () => {
   assert.equal(WORK_GROUP_APPROVALS, "Approvals");
-  assert.equal(WORK_GROUP_STUCK, "Stuck jobs");
+  assert.equal(WORK_GROUP_JOBS, "Jobs that need you");
   const source = sourceOf("../src/screens/Work.tsx");
   assert.match(source, /<SectionHeader title=\{WORK_GROUP_APPROVALS\} count=\{surface\.approvals\.length\} \/>/);
-  assert.match(source, /<SectionHeader title=\{WORK_GROUP_STUCK\} count=\{surface\.rows\.length\} \/>/);
+  assert.match(source, /<SectionHeader title=\{WORK_GROUP_JOBS\} count=\{surface\.rows\.length\} \/>/);
 });
 
 test("a running job card says what its time is", () => {
@@ -175,8 +175,8 @@ test("the empty schedules row says No schedules yet and offers a quiet Add", () 
   assert.match(source, /SCHEDULE_EMPTY_ADD/);
 });
 
-test("the gallery Work states agree on their numbers and one has four things needing the owner", () => {
-  let fourStates = 0;
+test("the gallery Work states agree on their numbers and one has two jobs asking for a yes", () => {
+  let fullDays = 0;
   for (const state of states) {
     const replies = Object.entries(state.replies);
     const running = replies.find(([key]) => key === "GET /api/jobs?filter=running")?.[1];
@@ -195,10 +195,10 @@ test("the gallery Work states agree on their numbers and one has four things nee
     ];
     const approvals = (waiting.body as { approvals: Approval[] }).approvals;
     const need = needsYouCount(jobs, approvals);
-    if (need === 4) {
-      fourStates++;
-      assert.equal(state.state, "A full day");
-      assert.match(state.note ?? "", /Four things need you: two approvals and two stuck jobs\./);
+    if (state.state === "A full day") {
+      assert.equal(need, 2);
+      fullDays++;
+      assert.match(state.note ?? "", /Two things need you: two jobs that each ask for your yes\./);
       assert.equal(openingFilter(jobs, approvals), "needs-you");
       assert.equal(counts(jobs).running, 3);
       assert.equal(counts(jobs).finished, 7);
@@ -217,7 +217,7 @@ test("the gallery Work states agree on their numbers and one has four things nee
       assert.equal(openingFilter(jobs, approvals), "running");
     }
   }
-  assert.equal(fourStates, 1);
+  assert.equal(fullDays, 1);
   assert.equal(WORK_EMPTY_ACTION, "New job");
 });
 

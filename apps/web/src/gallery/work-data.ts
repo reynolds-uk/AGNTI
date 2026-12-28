@@ -873,7 +873,7 @@ export const states: GalleryState[] = [
     surface: "Work",
     state: "A full day",
     lead: true,
-    note: "Four things need you: two approvals and two stuck jobs. Three jobs are running, seven are finished and one of those stopped.",
+    note: "Two things need you: two jobs that each ask for your yes. Three jobs are running, seven are finished and one of those stopped.",
     replies: {
       "GET /api/jobs?filter=running": jobsReply(FULL_DAY_RUNNING),
       "GET /api/jobs?filter=needs-you": jobsReply(FULL_DAY_WAITING),

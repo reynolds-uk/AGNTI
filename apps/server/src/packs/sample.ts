@@ -53,6 +53,18 @@ export function holdsSample(db: DatabaseSync, projectId: number): boolean {
   return currentItems(db).some((item) => item.projectId === projectId);
 }
 
+/** The projects that held the sample and have held nothing since it was taken out: no item, no job. */
+export function emptiedBySample(db: DatabaseSync): Set<number> {
+  return new Set((db.prepare(`
+    SELECT DISTINCT r.project_id AS id
+    FROM records r JOIN sources s ON s.id = r.source_id
+    WHERE ${FROM_SAMPLE} AND r.project_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM records x
+                      WHERE x.project_id = r.project_id AND x.retracted_at IS NULL AND x.superseded_by IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.project_id = r.project_id)
+  `).all(PREFIX) as Row[]).map((row) => Number(row.id)));
+}
+
 /** The packs in the record, without the sample once it is taken out. */
 export function packsInUse(store: RecordStore): PackSummary[] {
   return listPacks(store).filter((pack) => pack.name !== SAMPLE_NAME || pack.items > 0);

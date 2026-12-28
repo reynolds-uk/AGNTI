@@ -1,6 +1,7 @@
 // Reads one item whole from the Record machine: GET /api/records/<id>.
 import { ApiError } from "./api.ts";
 import type { Kind } from "./api.ts";
+import { recordChanged } from "./record-changed.ts";
 import { signedOut } from "./signed-out.ts";
 import { parseItemHistoryReply } from "./item-history-model.ts";
 import type {
@@ -253,6 +254,7 @@ export async function replaceItem(
   if (!res.ok) {
     throw new ApiError(await serverError(res), res.status);
   }
+  recordChanged();
   let data: unknown;
   try {
     data = await res.json();

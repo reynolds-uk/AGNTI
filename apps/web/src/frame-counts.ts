@@ -192,7 +192,8 @@ export function frameCounts(input: unknown, ...args: unknown[]): FrameTabCounts 
   } else {
     const needsYou = arrayField(workSource, "needsYou") ?? arrayField(todaySource, "needsYou");
     if (needsYou !== null) {
-      waiting = (recordCount(needsYou) ?? 0) + (recordCount(approvalList) ?? 0);
+      // Today lists a job that asks for a yes in both lists, so the longer list is the number of things waiting.
+      waiting = Math.max(recordCount(needsYou) ?? 0, recordCount(approvalList) ?? 0);
     } else {
       const stuck = arrayField(workSource, "stuck") ?? arrayField(todaySource, "stuck");
       if (stuck !== null) {

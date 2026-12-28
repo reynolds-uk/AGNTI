@@ -57,6 +57,7 @@ import {
   resultView,
 } from "./result-model.ts";
 import type { ResultAnswerSource, ResultRestart, ResultTone, ResultViewJob } from "./result-model.ts";
+import { recordChanged } from "./record-changed.ts";
 
 const TONE_CLASS: Record<ResultTone, string> = {
   ok: "border-ok bg-ok-bg text-ok",
@@ -134,6 +135,7 @@ async function saveResultNote(
     throw new Error(await responseError(res));
   }
   if (!res.ok) throw new Error(await responseError(res));
+  recordChanged();
   let data: unknown;
   try {
     data = await res.json();
@@ -164,6 +166,7 @@ async function undoResultNote(id: number): Promise<void> {
     throw new Error(await responseError(res));
   }
   if (!res.ok) throw new Error(await responseError(res));
+  recordChanged();
   let data: unknown;
   try {
     data = await res.json();

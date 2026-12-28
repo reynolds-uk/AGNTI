@@ -211,3 +211,15 @@ test("the Work screen opens on the focused segment, marks once, scrolls and focu
   assert.match(app, /<Work key=\{workVersion\} focus=\{workFocus\} \/>/);
   assert.match(today, /openPath\(line\.address \?\? "\/work"\)/);
 });
+
+test("a job that asks for a yes is found at its approval, the one place it is shown", () => {
+  const state = workFocusFromAddress(
+    "/work?job=ask",
+    [{ id: "ask", status: "needs-you" }] as never,
+    [{ id: "a1", jobId: "ask" }] as never,
+  );
+  assert.equal(state.kind, "target");
+  assert.deepEqual(state.card, { kind: "approval", id: "a1", key: "approval:a1" });
+  const alone = workFocusFromAddress("/work?job=ask", [{ id: "ask", status: "needs-you" }] as never, []);
+  assert.deepEqual(alone.card, { kind: "job", id: "ask", key: "job:ask" });
+});

@@ -281,7 +281,8 @@ test("counts come from waiting approvals and jobs, promises due today and overdu
       { id: 5, due: "not a date" },
     ],
   }, now);
-  assert.deepEqual(counts, { today: 2, work: 3 });
+  // Today lists a job that asks for a yes under both names, so the longer list is what waits.
+  assert.deepEqual(counts, { today: 2, work: 2 });
 
   const work = frameCounts({
     jobs: [
@@ -366,4 +367,24 @@ test("every screen header carries the title, one small updated line and at most 
   assert.equal(appFrame(frameModel(input({ updated: "   " }))).header.updated, null);
   assert.equal(appFrame(frameModel(input({ updated: 42 as unknown as string }))).header.updated, null);
   assert.equal(appFrame(frameModel(input({ updated: null }))).header.updated, null);
+});
+
+test("the tabs' counts are read again after every change the server accepts, whichever file sends it", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const src = new URL("../src/", import.meta.url);
+  const hooks = readFileSync(new URL("frame-hooks.ts", src), "utf8");
+  assert.match(hooks, /window\.addEventListener\(RECORD_CHANGED, onChange\)/);
+  assert.match(hooks, /window\.removeEventListener\(RECORD_CHANGED, onChange\)/);
+  // These send something that changes neither count: a question, a mark on an answer, a setting, a schedule, a factory task.
+  const noCount = new Set(["chat-stream.ts", "factory-api.ts", "feedback-api.ts", "notice-test.tsx", "profiles-api.ts",
+    "rules-api.ts", "schedules-api.ts", "system-api.ts"]);
+  const senders = readdirSync(src, { recursive: true }).map(String)
+    .filter((name) => /\.tsx?$/.test(name) && !name.startsWith("gallery") && !noCount.has(name))
+    .filter((name) => {
+      const words = readFileSync(new URL(name, src), "utf8");
+      return /\b(fetch|fetchFn)\(/.test(words) && /method: "POST"|method === 'POST'|^\s*method,$/m.test(words);
+    });
+  assert.deepEqual(senders.sort(), ["api.ts", "capture.tsx", "chat-store.ts", "item-api.ts",
+    "passkey-api.ts", "result-view.tsx", "today-api.ts", "work-api.ts"]);
+  for (const name of senders) assert.match(readFileSync(new URL(name, src), "utf8"), /recordChanged\(\);/, name);
 });

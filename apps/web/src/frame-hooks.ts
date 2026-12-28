@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FRAME_COUNTS_REFRESH_MS, frameCounts, pageTitle } from "./frame-model.ts";
 import type { FrameTabCounts, PageTitleScreen } from "./frame-model.ts";
+import { RECORD_CHANGED } from "./record-changed.ts";
 import { getToday } from "./today-api.ts";
 import { getAbout } from "./about-api.ts";
 import type { AboutReply } from "./about-model.ts";
@@ -48,9 +49,11 @@ export function useFrameCounts(active: boolean): FrameTabCounts {
     }
     let live = true;
     let inFlight = false;
+    let again = false;
     const read = () => {
       if (inFlight) return;
       inFlight = true;
+      again = false;
       void getToday()
         .then((today) => {
           if (live) setCounts(frameCounts(today, new Date()));
@@ -60,10 +63,17 @@ export function useFrameCounts(active: boolean): FrameTabCounts {
         })
         .finally(() => {
           inFlight = false;
+          if (live && again) read();
         });
+    };
+    // A change made while the counts are being read may not be in that reply, so they are read once more.
+    const onChange = () => {
+      again = true;
+      read();
     };
     read();
     const timer = window.setInterval(read, FRAME_COUNTS_REFRESH_MS);
+    window.addEventListener(RECORD_CHANGED, onChange);
     const onReturn = () => {
       if (document.visibilityState !== "hidden") read();
     };
@@ -74,6 +84,7 @@ export function useFrameCounts(active: boolean): FrameTabCounts {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("focus", onReturn);
+      window.removeEventListener(RECORD_CHANGED, onChange);
     };
   }, [active]);
   return counts;

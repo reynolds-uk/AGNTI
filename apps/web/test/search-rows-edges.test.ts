@@ -343,7 +343,7 @@ test("a pack result shows its pack name and falls back safely for an unusable ti
     source: { title: "Garden Room/notes.md", locator: null, kind: "pack" },
   }), now);
   assert.equal(packed.kindWords, "Garden Room");
-  assert.equal(packed.sourceTitle, "Garden Room/notes.md");
+  assert.equal(packed.sourceTitle, "notes.md");
 
   const noSlash = resultView(hit({
     source: { title: "Garden Room", locator: null, kind: "pack" },

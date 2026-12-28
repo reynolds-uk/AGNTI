@@ -100,7 +100,7 @@ The command uses only local files and opens no network connection. See [Security
 
 **Look around with the sample**, on Today, in an empty Chat and on an empty Projects screen, loads the invented sample pack that ships with AGNTI and opens its project, **Garden room**, with 30 made-up items. If you already have a project of that name, the items join it. Doing it again adds nothing.
 
-The project's page says **This is the sample project. Everything in it is made up.** and has **Take it out**, which asks first. The sample's items are then taken back, as with Undo but with no time limit: they are kept in the record, marked, and no longer show in lists, search, answers or **Packs**. A mark you made on one of its promises goes with it. Anything you added or corrected yourself stays, and so does the project, now empty; rename it to use it for something of your own. The sample can be loaded again afterwards.
+The project's page says **This is the sample project. Everything in it is made up.** and has **Take it out**, which asks first. The sample's items are then taken back, as with Undo but with no time limit: they are kept in the record, marked, and no longer show in lists, search, answers or **Packs**. A mark you made on one of its promises goes with it. Anything you added or corrected yourself stays, and so does the project while it holds anything of yours; once it is empty it leaves your list of projects. The sample can be loaded again afterwards.
 
 The server does this at `POST /api/sample` and `POST /api/sample/take-out`. Both need sign-in and an empty body, so a request cannot name a folder or another pack. If the `packs/sample` folder did not come with your copy, the screen says so and nothing else is affected.
 

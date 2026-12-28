@@ -147,7 +147,10 @@ function jobLine(title: string, statusText: string, verdictText: string): string
   if (/^failed(?:\s*[:\-]\s*)/i.test(reason)) {
     reason = reason.replace(/^failed(?:\s*[:\-]\s*)/i, '').trim();
   }
-  return reason ? `${title}: failed, ${reason}` : `${title}: failed`;
+  // A job the owner refused or stopped did not fail: Work calls it stopped, and so does the brief.
+  const word = status === 'stopped' ? 'stopped' : 'failed';
+  reason = reason.replace(/^Not approved/, 'not approved');
+  return reason ? `${title}: ${word}, ${reason}` : `${title}: ${word}`;
 }
 
 export function morningBrief(i: BriefInput): Brief {

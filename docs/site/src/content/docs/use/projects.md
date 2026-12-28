@@ -176,7 +176,7 @@ with `sign in first` and saves nothing.
 
 | Address | What it answers |
 |---|---|
-| `GET /api/projects` | The projects in name order, each with its `id`, `name`, `life`, `counts` of current items by kind and `total`. |
+| `GET /api/projects` | The projects in name order, each with its `id`, `name`, `life`, `counts` of current items by kind and `total`. The project the sample left empty is not among them. |
 | `GET /api/projects/:id` | One project's page: the project with its counts, its promises with a due day that are not marked done, earliest first, the five newest current items, its running and waiting jobs, and `lastChanged`. `sample` is `true` while the project holds the sample. |
 | `GET /api/projects/:id/items` | One project with its counts and up to 200 of its current items, newest first, each with its source. |
 | `POST /api/projects` | Makes a project from a name and `work` or `personal`, and returns `201` with its `id`. |

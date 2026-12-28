@@ -31,7 +31,8 @@ import {
   workSurface,
   WORK_ERROR_REASON,
   WORK_GROUP_APPROVALS,
-  WORK_GROUP_STUCK,
+  WORK_GROUP_JOBS,
+  needsYouCount,
   WORK_OFFLINE_WHY,
   WORK_RETRY_LABEL,
 } from "../work-model.ts";
@@ -393,11 +394,11 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
 
   const waiting = approvals ?? [];
   const base = jobs === null ? null : counts(jobs);
-  const total = base === null ? null : { ...base, "needs-you": base["needs-you"] + waiting.length };
+  const total = base === null || jobs === null ? null : { ...base, "needs-you": needsYouCount(jobs, waiting) };
   const options = filterOptions(total);
   const rowsLabel = surface.kind === "one" || surface.kind === "many"
     ? surface.filter === "needs-you"
-      ? WORK_GROUP_STUCK
+      ? WORK_GROUP_JOBS
       : surface.filter === "finished" ? "Finished jobs" : "Running jobs"
     : "Jobs";
 
@@ -494,7 +495,8 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
                           top={card.top} deadline={card.note} tone={card.tone} busy={busy}
                           disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}
                           onApprove={() => void answer(a.id, "approve")}
-                          onRefuse={() => void answer(a.id, "decline")} />
+                          onRefuse={() => void answer(a.id, "decline")}
+                          onOpen={jobs?.some((j) => j.id === a.jobId) ? () => setSelectedId(a.jobId) : undefined} />
                       </li>
                     );
                   })}
@@ -504,7 +506,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
             {surface.rows.length > 0 && (
               <section aria-label={rowsLabel}>
                 {surface.filter === "needs-you" && (
-                  <SectionHeader title={WORK_GROUP_STUCK} count={surface.rows.length} />
+                  <SectionHeader title={WORK_GROUP_JOBS} count={surface.rows.length} />
                 )}
                 <ul className="flex flex-col gap-3" aria-label={rowsLabel}>
                   {surface.rows.map((j) => {
