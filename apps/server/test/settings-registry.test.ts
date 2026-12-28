@@ -212,7 +212,7 @@ test("settingByName finds each registry entry and nothing else", () => {
 
 test("the four notice settings are editable, on by default and choose quiet hours", () => {
   const booleans = [
-    ["AGNTI_NOTICE_JOB_FINISHED", "job finished"],
+    ["AGNTI_NOTICE_JOB_FINISHED", "job finishes or fails"],
     ["AGNTI_NOTICE_APPROVAL", "job needs your yes"],
     ["AGNTI_NOTICE_BRIEF", "morning brief is ready"],
   ] as const;

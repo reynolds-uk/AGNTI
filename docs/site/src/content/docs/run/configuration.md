@@ -114,7 +114,7 @@ When `AGNTI_PUSH_URL` is wrong, the server prints one line `push off: <reason>` 
 
 Each notice is then checked against four editable notice settings kept in the app under the **notices** group; the first three are on by default and quiet hours defaults to `none`:
 
-- `AGNTI_NOTICE_JOB_FINISHED`, on by default, allows a notice when a job finished or failed.
+- `AGNTI_NOTICE_JOB_FINISHED`, on by default, allows a notice when a job finishes or fails.
 - `AGNTI_NOTICE_APPROVAL`, on by default, allows a notice when a job needs your yes.
 - `AGNTI_NOTICE_BRIEF`, on by default, allows a notice when the morning brief is ready.
 - `AGNTI_NOTICE_QUIET_HOURS` chooses when notices are held in the record's own time: `none` (the default), `22:00-07:00` or `20:00-08:00`.
@@ -124,7 +124,7 @@ A notice switched off or inside quiet hours is not sent, and the server writes o
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
 | `AGNTI_PUSH_URL` | web address (`https://` only) | empty (push off) | No | Address of the push service: one `https://` address with a single topic path of 8 to 64 letters, digits, `_` or `-`. No user or password, no other path, no query or fragment, and no spaces or other whitespace. |
-| `AGNTI_NOTICE_JOB_FINISHED` | `true` or `false` | `true` | No | Sends a phone notice when a job finished or failed. Editable in the app. |
+| `AGNTI_NOTICE_JOB_FINISHED` | `true` or `false` | `true` | No | Sends a phone notice when a job finishes or fails. Editable in the app. |
 | `AGNTI_NOTICE_APPROVAL` | `true` or `false` | `true` | No | Sends a phone notice when a job needs your yes. Editable in the app. |
 | `AGNTI_NOTICE_BRIEF` | `true` or `false` | `true` | No | Sends a phone notice when the morning brief is ready. Editable in the app. |
 | `AGNTI_NOTICE_QUIET_HOURS` | choice: `none`, `22:00-07:00` or `20:00-08:00` | `none` | No | Holds phone notices during these hours in the record's own time. Editable in the app. |

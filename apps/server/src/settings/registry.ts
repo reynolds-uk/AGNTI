@@ -86,7 +86,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_DATA_DIR",
     group: "record",
-    what: "The folder that holds the record and the sign-in code.",
+    what: "The folder that holds your record and sign-in code.",
     type: "path",
   }),
   entry({
@@ -99,7 +99,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_PORT",
     group: "record",
-    what: "The network port the server listens on.",
+    what: "The network port number the server listens on.",
     type: "number",
     min: 1,
     max: 65535,
@@ -108,13 +108,13 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_SECURE",
     group: "sign-in",
-    what: "Keeps the sign-in cookie to encrypted connections only.",
+    what: "Only sends your sign-in over a secure connection.",
     type: "boolean",
   }),
   entry({
     name: "AGNTI_ORIGINS",
     group: "sign-in",
-    what: "The extra web addresses allowed to make changes when a proxy rewrites the server's own address.",
+    what: "Extra web addresses allowed to make changes through a proxy.",
     type: "list",
   }),
   entry({
@@ -132,7 +132,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_MODEL",
     group: "chat",
-    what: "The name of the chat model; chat is off when this is empty.",
+    what: "The chat model to use, or empty to turn chat off.",
     type: "choice",
     choices: liveChoices(),
     editable: true,
@@ -149,14 +149,14 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_MODEL_KEY_PATH",
     group: "chat",
-    what: "The path of the private file that holds the chat model's key.",
+    what: "The path of the private file that lets the server use the chat model.",
     type: "path",
     secret: true,
   }),
   entry({
     name: "AGNTI_MODEL_HEADERS",
     group: "chat",
-    what: "Extra headers sent to the chat model, as Name: value pairs separated by semicolons.",
+    what: "Extra header lines sent to the chat model as Name: value pairs separated by semicolons.",
     type: "list",
   }),
   entry({
@@ -201,13 +201,13 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_MODEL_RULES",
     group: "jobs",
-    what: "The path of the file that says which model job types should use.",
+    what: "The path of the file that says which model each job type should use.",
     type: "path",
   }),
   entry({
     name: "AGNTI_WORKERS",
     group: "jobs",
-    what: "The folder that holds the worker profiles, one JSON file per worker. For example, research-1.json holds {\"profileVersion\":1,\"id\":\"research-1\",\"role\":\"Researcher\",\"lane\":\"research\",\"adapter\":\"local-worker\",\"model\":null,\"budgetPence\":250,\"timeLimitSeconds\":300,\"mayAskFor\":[\"more-time\",\"a-decision\"]}.",
+    what: "The folder that holds the worker profiles, one file per worker.",
     type: "path",
   }),
   entry({
@@ -231,7 +231,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_HELPER_TOKEN_PATH",
     group: "workshop",
-    what: "The path of the private file that holds the key the server uses to reach the Workshop helper.",
+    what: "The path of the private file that lets the server reach the Workshop helper.",
     type: "path",
     secret: true,
   }),
@@ -258,19 +258,19 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_ENGINE_RESEARCH",
     group: "workshop",
-    what: "The engine adapter used for research jobs.",
+    what: "The engine that runs research jobs.",
     type: "text",
   }),
   entry({
     name: "AGNTI_ENGINE_BUILD",
     group: "workshop",
-    what: "The engine adapter used for build jobs.",
+    what: "The engine that runs build jobs.",
     type: "text",
   }),
   entry({
     name: "AGNTI_ENGINE_VERSION",
     group: "workshop",
-    what: "The version of the engine adapter that jobs ask for.",
+    what: "The version of the engine that jobs ask for.",
     type: "text",
   }),
   entry({
@@ -301,7 +301,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_NOTICE_JOB_FINISHED",
     group: "notices",
-    what: "Sends a phone notice when a job finished or failed.",
+    what: "Sends a phone notice when a job finishes or fails.",
     type: "boolean",
     default: "true",
     editable: true,
@@ -331,7 +331,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_NOTICE_QUIET_HOURS",
     group: "notices",
-    what: "The hours when phone notices are held, in the record's own time; none sends them at any hour.",
+    what: "The hours when phone notices are held, in the record's own time.",
     type: "choice",
     choices: ["none", "22:00-07:00", "20:00-08:00"],
     default: "none",
