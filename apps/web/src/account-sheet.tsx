@@ -52,6 +52,15 @@ const Trailing = (): ReactNode => (
   <ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />
 );
 
+function wrapTitle(text: string) {
+  return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
+}
+
+function wrapLine(text: string | undefined) {
+  if (!text) return undefined;
+  return <span className="break-words">{text}</span>;
+}
+
 export function AccountSheet({
   title = "Account",
   open,
@@ -77,7 +86,7 @@ export function AccountSheet({
         <div className="flex flex-col gap-4">
           <ListGroup label="Account">
             {rows.map((item) => (
-              <ListRow key={item.id} title={item.title} line={item.line}
+              <ListRow key={item.id} title={wrapTitle(item.title)} line={wrapLine(item.line)}
                 onClick={() => onRow(item)}
                 trailing={<Trailing />} />
             ))}
@@ -87,7 +96,7 @@ export function AccountSheet({
               onRetry={factory.onRetry} />
           ) : factory !== undefined && factory.line !== null ? (
             <ListGroup label="Being built">
-              <ListRow title="Being built" line={factory.line}
+              <ListRow title={wrapTitle("Being built")} line={wrapLine(factory.line)}
                 onClick={openFactory}
                 trailing={<Trailing />} />
             </ListGroup>
@@ -146,8 +155,8 @@ export function AccountSheet({
           <div className="flex flex-col gap-4">
             <ListGroup label="This device">
               <ListRow
-                title={`${passkeyTitle(deviceWords(device?.userAgent ?? ""))} for approvals`}
-                line="Set up the device's own sign-in so approving a spend asks for it."
+                title={wrapTitle(`${passkeyTitle(deviceWords(device?.userAgent ?? ""))} for approvals`)}
+                line={wrapLine("Set up the device's own sign-in so approving a spend asks for it.")}
                 onClick={() => device?.onPasskeySetup()}
                 trailing={<Trailing />} />
             </ListGroup>

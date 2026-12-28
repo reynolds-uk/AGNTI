@@ -120,6 +120,7 @@ export function ChangeOpenSheet({ open, task, onClose }: {
           <ChangeReview task={shown.task} diff={shown.diff} />
         )}
       </div>
+      {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
   );
 }
