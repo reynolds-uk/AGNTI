@@ -54,6 +54,20 @@ Do not loosen a check to make a test pass.
 
 A test that runs a command-line file uses `apps/server/test/run-cli.ts`, which runs it with `--no-warnings=ExperimentalWarning` so Node's SQLite experimental warning does not pollute the error output that tests check is empty.
 
+## Tests and the date
+
+A test passes in its own clock. When a test needs a date or time, pass it in or start its own server with a clock, never read today's date from the machine.
+
+To find tests that pass only on the day they were written, run any test command as if the clock were some days ahead:
+
+```
+node tools/as-if-later.mjs --days 1,7,370 -- node --test tools/example.test.mjs
+```
+
+The default days are 1, 7 and 370. The tool runs the command once with no shift, then again for each number of days with the `as-if-later-shim.mjs` shim loaded. It names the tests that fail only when the clock is ahead and exits 1 if there are any, or prints `No test depends on the date.` and exits 0 when there are none. A command that already fails with no shift exits 2.
+
+One known limit: a test that starts a child process with a cleaned environment does not carry the shift into the child.
+
 ## A `Fault:` comment
 
 When a test finds a fault, mark it with one comment line starting `// Fault:` above the test. The comment records what is broken and why the test is written to show it. A fault is found and written down, not hidden or skipped. Leave the comment in place until the fault is fixed, so the next reader knows the test is deliberate.
