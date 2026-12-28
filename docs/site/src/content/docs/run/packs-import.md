@@ -38,6 +38,8 @@ pack <name>: <files> files, <items> items, <unchanged> unchanged
 - `<items>` is the number of list items added to the record in this run.
 - `<unchanged>` is the number of files skipped because the record already holds a source with the same pack name and path and the same contents.
 
+A list item starts with `- ` at the left edge of a line; a line indented by two or more spaces continues the item above, joined with a space. A front matter block at the top of a file, between `---` on the first line and `---` or `...` on a later line, is skipped, and so is a fenced code block opened by three backticks or three tildes at the left edge.
+
 On a load, the command never prints a note's text. Only the pack name, counts, and plain refusal messages appear.
 
 It is safe to run twice. A second load of an unchanged pack prints `0 files, 0 items` and the unchanged file count, for example:
@@ -75,8 +77,8 @@ If the command's arguments are wrong, it prints a usage line on standard error a
 | What was refused | Rule it broke | What to do |
 |---|---|---|
 | The manifest is not one JSON object | `pack.json` must hold one JSON object | Write `pack.json` as one JSON object with `packVersion`, `name`, `life`, `confidential` and `files` |
-| An unknown key appears | Only the allowed keys may appear | Remove the unknown key: `packVersion`, `name`, `project`, `life`, `confidential` and `files` are allowed at the top, and only `path` and `kind` on a file entry |
-| `packVersion` is missing or not 1 | The version must be 1 | Add `"packVersion": 1` to `pack.json` |
+| An unknown key appears | Only the allowed keys may appear | Remove the unknown key: `packVersion`, `name`, `project`, `life`, `confidential`, `readAs` and `files` are allowed at the top, and only `path` and `kind` on a file entry |
+| `packVersion` is missing or not 1 | The version must be 1 | Set `"packVersion": 1` in `pack.json` |
 | `name` is missing or wrong | The name must be text of 1 to 80 characters | Give the pack a name of 1 to 80 characters in `pack.json` |
 | `project` is wrong | The project, if given, must be text of 1 to 80 characters | Set `project` to text of 1 to 80 characters or remove it |
 | `life` is missing or wrong | Life must be `"work"` or `"personal"` | Set `life` to `"work"` or `"personal"` in `pack.json` |
@@ -85,6 +87,9 @@ If the command's arguments are wrong, it prints a usage line on standard error a
 | A file entry is not an object | Each file entry must be an object | Write each entry as `{"path": "notes.md", "kind": "note"}` |
 | A file entry has no path or a bad path | The path must be text that is not empty, ending in `.md`, at most 200 characters, with no leading `/`, no backslash, no `..`, and listed only once | Fix the path in `pack.json`: keep it inside the pack folder and end it with `.md` |
 | A file entry has no kind or a bad kind | The kind must be `note`, `decision`, `fact` or `commitment` | Set the kind in `pack.json` to `note`, `decision`, `fact` or `commitment` |
+| `readAs` is wrong | If given, `readAs` must be `"notes"` | Set `readAs` to `"notes"` in `pack.json`, or remove it to use the default reading |
+
+`readAs` is optional. With `"readAs": "notes"`, a list item starts with `- `, `* ` or `+ `, a task box is dropped, and wikilinks and embeds read as plain words. Without it, only `- ` starts an item and task boxes, wikilinks and embeds are left in the words. Front matter and fenced code blocks are skipped either way.
 
 ## Exporting a project as a pack
 
@@ -105,4 +110,4 @@ It writes `pack.json` and one Markdown file for each kind into the output folder
 - `apps/server/src/packs/export.ts` writes a project back out as a pack folder.
 - `docs/site/src/content/docs/use/packs.md` explains what a knowledge pack is and how one is used.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

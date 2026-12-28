@@ -48,7 +48,7 @@ The **Sign in** button is disabled while the field is empty, while a try is in f
 
 ## Setting up Face ID or Touch ID
 
-Open the account sheet with the person button labelled **Account and theme** at the top on a phone, or **Account** in the side bar on a desk, then choose the row for the device's own sign-in: **Face ID for approvals** on iPhone and iPad, **Touch ID for approvals** on a Mac, or **Your device's sign-in for approvals** anywhere else. The set-up sheet has the same title and uses the same name in the set-up button (**Set up Face ID**, **Set up Touch ID** or **Set up your device's sign-in**) and in its status lines, such as **Approving a spend will ask for Face ID on this phone.**
+Open the account sheet with the person button labelled **Account and theme** at the top on a phone, or **Account** in the side bar on a desk, then choose **This device and sign out** and the row for the device's own sign-in: **Face ID for approvals** on iPhone and iPad, **Touch ID for approvals** on a Mac, or **Your device's sign-in for approvals** anywhere else. The set-up sheet has the same title and uses the same name in the set-up button (**Set up Face ID**, **Set up Touch ID** or **Set up your device's sign-in**) and in its status lines, such as **Approving a spend will ask for Face ID on this phone.** On Today's **Start here** group, **Set up Face ID or Touch ID** is marked **Optional** and does not count towards the three; it ticks when `GET /api/first-day` reports that a passkey is set up.
 
 While it checks the browser the sheet shows loading rows labelled **Checking this browser**. Give this phone a name in **Name for this phone** (it starts as **This phone**). A name is 1 to 40 characters after trimming spaces; an empty name or one over 40 shows **Enter a name from 1 to 40 characters.** You can keep up to 10 set-ups.
 
@@ -71,4 +71,4 @@ When the browser cannot use the device's sign-in, the sheet shows **Can't use Fa
 - `apps/web/src/passkey-api.ts`
 - `apps/web/src/device-words.ts`
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
