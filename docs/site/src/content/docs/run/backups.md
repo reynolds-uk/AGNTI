@@ -27,8 +27,15 @@ node apps/server/src/record/backup-cli.ts <data folder> <backup folder>
 4. It opens the record in the data folder, copies it with `backupTo`, then closes the record. `backupTo(db, file)` in `apps/server/src/record/backup.ts` uses SQLite's `VACUUM INTO`, so the copy holds everything the record had at that moment, not a half-written file. It sets the copy's permissions to owner read and write only (`600`) and returns `{ bytes }`, the copy's size.
 5. It opens the copy read-only and runs `checkRecord` from `apps/server/src/record/integrity.ts`. The check tests SQLite integrity, foreign keys, that the schema version is the one this code expects, and that every expected table is present.
 6. It returns `{ file, bytes, ok, problems }`: the backup file, its size in bytes, and the check result and its problem list.
+7. When the check passed, it writes `<data folder>/backup-marker.json` with owner read and write only (`600`). The marker holds the time of the backup, the backup file's name (not its full path) and its size in bytes. A backup that fails its check writes no marker and leaves an older marker alone.
 
 The copy goes in the backup folder as `record-YYYYMMDD-HHMM.sqlite`. If the check fails, the copy is left in the backup folder and the command exits with code 1.
+
+## The marker and the System screen
+
+The marker lives beside the record in the data folder, as `backup-marker.json`. The server reads it for the **Last backup** row on the System screen. With a valid marker, the row shows when that backup was made in the app's date words, such as `yesterday at 04:15`. When there is no marker, or it cannot be read or parsed, or its time is in the future, the server knows of no backup and the row shows `none yet`. Reading the marker never makes the server fail, and `/api/health` does not change.
+
+Restoring a record removes any old marker in the data folder, so a restore never looks like a new backup. The next successful backup writes a new marker.
 
 ## What it refuses
 
@@ -85,4 +92,4 @@ On success it prints `restored, check ok` and exits with code 0. If the backup o
 
 On a Mac, `deploy/record/agnti-backup.plist.example` is a launchd user agent example that runs this same backup command at 02:30 each night. AGNTI does not install it for you: copy, edit and load it yourself. See [Nightly backup](/run/nightly-backup/) for the steps.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*

@@ -5,6 +5,7 @@ import { statfsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { writeBackupMarker } from "./backup-marker.ts";
 
 quietNode();
 
@@ -127,6 +128,10 @@ export function backupRecord(
     checked = checkRecord(copy);
   } finally {
     copy.close();
+  }
+
+  if (checked.ok) {
+    writeBackupMarker(dataFolder, { time: when.toISOString(), file: basename(file), bytes });
   }
 
   return { file, bytes, ok: checked.ok, problems: checked.problems };

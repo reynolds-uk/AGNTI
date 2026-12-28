@@ -18,6 +18,7 @@ quietNode();
 
 const { DatabaseSync } = await import("node:sqlite");
 const { checkRecord } = await import("./integrity.ts");
+const { backupMarkerPath } = await import("./backup-marker.ts");
 
 type Db = InstanceType<typeof DatabaseSync>;
 
@@ -185,6 +186,12 @@ export function restoreRecord(
       throw new Error("A record appeared in the data folder while restoring.");
     }
     throw new Error("The restored record could not be written.");
+  }
+
+  try {
+    rmSync(backupMarkerPath(folder), { force: true });
+  } catch {
+    // A marker that cannot be removed does not undo the restored record.
   }
 
   const secondCheck = checkFile(dataFile);

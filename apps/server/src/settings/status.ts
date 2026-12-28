@@ -3,6 +3,8 @@
 // Anything that cannot be known cheaply is null, never an error.
 
 import type { DatabaseSync } from "node:sqlite";
+import { dirname } from "node:path";
+import { readBackupMarker } from "../record/backup-marker.ts";
 import { recordHealth } from "../record/health.ts";
 import type { ChatSettings } from "../chat/settings.ts";
 import type { LinkSettings } from "../jobs/link.ts";
@@ -46,6 +48,8 @@ export interface StatusInput {
   jobs: { list(filter: "running"): { status: string }[] };
   noticesConfigured: boolean;
   factoryFile: string | null;
+  /** The data folder holding the record and its backup marker; when omitted it is read from the record or AGNTI_DATA_DIR. */
+  dataDir?: string | null;
   /** Workers to report; when omitted they are read from the workers folder. */
   workers?: readonly WorkerProbeInput[] | null;
   /** The workers folder; when omitted AGNTI_WORKERS from the environment is used. */
@@ -146,11 +150,34 @@ function workerProbes(input: StatusInput): WorkerProbeInput[] {
   }));
 }
 
+function backupDataFolder(input: StatusInput): string | null {
+  if (typeof input.dataDir === "string" && input.dataDir.trim() !== "") {
+    return input.dataDir.trim();
+  }
+  try {
+    const rows = input.db.prepare("PRAGMA database_list").all() as {
+      name?: unknown;
+      file?: unknown;
+    }[];
+    const main = rows.find((row) => row.name === "main");
+    if (main && typeof main.file === "string" && main.file.trim() !== "") {
+      return dirname(main.file);
+    }
+  } catch {
+    // A record that cannot be asked has no known data folder.
+  }
+  const env = input.env ?? process.env;
+  const raw = env.AGNTI_DATA_DIR;
+  return typeof raw === "string" && raw.trim() !== "" ? raw.trim() : null;
+}
+
 export async function buildStatus(input: StatusInput): Promise<SystemStatus> {
   const health = recordHealth(input.db);
   const record: "ok" | "problem" = health.ok ? "ok" : "problem";
   const recordReason = health.ok ? null : (health.problems[0] ?? "the record has a problem");
   const clock = input.clock ?? Date.now;
+  const dataFolder = backupDataFolder(input);
+  const backup = dataFolder === null ? null : readBackupMarker(dataFolder, clock());
 
   const chatSettings = input.chat?.settings ?? null;
   const chatName = chatSettings?.model ?? input.chatModelName ?? null;
@@ -200,7 +227,7 @@ export async function buildStatus(input: StatusInput): Promise<SystemStatus> {
       running: workshopRunning,
     },
     notices: { configured: input.noticesConfigured, devices: 0 },
-    lastBackup: null,
+    lastBackup: backup === null ? null : backup.time,
     factory: { configured: factoryConfigured },
     workers,
     startedAt: input.startedAt,
