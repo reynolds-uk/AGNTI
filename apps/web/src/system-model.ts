@@ -23,6 +23,13 @@ export type SettingType =
 export type SettingLivesIn = "file" | "app";
 export type StatusTone = "good" | "attention" | "off" | "unknown";
 
+export interface SystemWorker {
+  name: string;
+  kinds: string[];
+  reachable: boolean | null;
+  checkedAt: string | null;
+}
+
 export interface SystemStatus {
   version: string | null;
   schema: number;
@@ -33,6 +40,7 @@ export interface SystemStatus {
   notices: { configured: boolean; devices: number };
   lastBackup: string | null;
   factory: { configured: boolean };
+  workers: SystemWorker[];
   startedAt: string;
 }
 
@@ -118,6 +126,15 @@ function stringList(value: unknown): value is string[] {
   return true;
 }
 
+function checkWorker(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (typeof field(value, "name") !== "string" || field(value, "name") === "") return false;
+  if (!stringList(field(value, "kinds"))) return false;
+  if (!nullableBoolean(field(value, "reachable"))) return false;
+  if (!nullableText(field(value, "checkedAt"))) return false;
+  return true;
+}
+
 function checkStatus(value: unknown): value is SystemStatus {
   if (!isRecord(value)) return false;
   const chatModel = field(value, "chatModel");
@@ -143,6 +160,11 @@ function checkStatus(value: unknown): value is SystemStatus {
   if (typeof devices !== "number" || !Number.isSafeInteger(devices) || devices < 0) return false;
   if (!nullableText(field(value, "lastBackup"))) return false;
   if (typeof field(factory, "configured") !== "boolean") return false;
+  const workers = field(value, "workers");
+  if (!Array.isArray(workers)) return false;
+  for (let i = 0; i < workers.length; i += 1) {
+    if (!checkWorker(workers[i])) return false;
+  }
   if (typeof field(value, "startedAt") !== "string") return false;
   return true;
 }
@@ -212,6 +234,15 @@ export const SYSTEM_OFFLINE_BODY = "The system can't be loaded until you're back
 export const SYSTEM_OFFLINE_WHY = "You're offline";
 export const SYSTEM_REFRESH_LABEL = "Refresh";
 export const SYSTEM_EMPTY_SEARCH = "No settings match that search.";
+export const SYSTEM_NO_WORKERS = "No worker connected. Jobs cannot run yet.";
+export const SYSTEM_WORKERS_DOCS_HREF = "/run/workers/";
+export const SYSTEM_WORKERS_DOCS_LABEL = "How workers are set up";
+export const SYSTEM_WORKERS_TITLE = "Workers";
+export const SYSTEM_WORKER_UNNAMED = "Unnamed worker";
+export const SYSTEM_WORKER_REACHABLE = "reachable";
+export const SYSTEM_WORKER_NOT_REACHABLE = "not reachable";
+export const SYSTEM_WORKER_NOT_CHECKED = "not checked";
+export const SYSTEM_WORKER_NO_KINDS = "no kinds set";
 
 export interface SystemStatusRow {
   key: string;
@@ -219,6 +250,17 @@ export interface SystemStatusRow {
   value: string;
   tone: StatusTone;
   detail?: string;
+}
+
+export interface SystemWorkerView {
+  key: string;
+  name: string;
+  kinds: string[];
+  kindsWords: string;
+  value: string;
+  tone: StatusTone;
+  detail?: string;
+  checkedAt: string | null;
 }
 
 export interface SettingView {
@@ -265,6 +307,7 @@ export interface SystemSummary {
 
 export interface SystemView {
   rows: SystemStatusRow[];
+  workers: SystemWorkerView[];
   groups: SystemSettingGroup[];
   summary: SystemSummary;
   checklist: SetupItem[];
@@ -279,6 +322,37 @@ function dateWords(value: string | null, now: Date): string | null {
   const time = clock(date);
   if (day === "" || time === "") return null;
   return `${day} at ${time}`;
+}
+
+function workersView(workers: readonly SystemWorker[], now: Date): SystemWorkerView[] {
+  return workers.map((worker, index) => {
+    const name = worker.name.trim() === "" ? SYSTEM_WORKER_UNNAMED : worker.name.trim();
+    const kinds = worker.kinds.map((kind) => kind.trim()).filter((kind) => kind !== "");
+    const value = worker.reachable === true
+      ? SYSTEM_WORKER_REACHABLE
+      : worker.reachable === false
+        ? SYSTEM_WORKER_NOT_REACHABLE
+        : SYSTEM_WORKER_NOT_CHECKED;
+    const tone: StatusTone = worker.reachable === true
+      ? "good"
+      : worker.reachable === false
+        ? "attention"
+        : "unknown";
+    const checked = dateWords(worker.checkedAt, now);
+    const parts: string[] = [];
+    parts.push(kinds.length > 0 ? `Kinds: ${kinds.join(", ")}` : `Kinds: ${SYSTEM_WORKER_NO_KINDS}`);
+    if (checked !== null) parts.push(`Checked ${checked}`);
+    return {
+      key: `worker:${name}:${index}`,
+      name,
+      kinds,
+      kindsWords: kinds.length > 0 ? kinds.join(", ") : SYSTEM_WORKER_NO_KINDS,
+      value,
+      tone,
+      detail: parts.join(". "),
+      checkedAt: worker.checkedAt,
+    };
+  });
 }
 
 function statusRows(status: SystemStatus, now: Date): SystemStatusRow[] {
@@ -585,6 +659,7 @@ export function systemView(reply: SystemReply, now: Date): SystemView {
   const rows = statusRows(reply.status, now);
   return {
     rows,
+    workers: workersView(reply.status.workers, now),
     summary: systemSummary(rows),
     checklist: systemChecklist(reply.status),
     groups,

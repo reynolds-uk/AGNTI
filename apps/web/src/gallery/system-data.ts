@@ -50,6 +50,13 @@ interface Setting {
   needsRestart: boolean;
 }
 
+interface WorkerStatus {
+  name: string;
+  kinds: string[];
+  reachable: boolean | null;
+  checkedAt: string | null;
+}
+
 interface SystemStatus {
   version: string | null;
   schema: number;
@@ -60,6 +67,7 @@ interface SystemStatus {
   notices: { configured: boolean; devices: number };
   lastBackup: string | null;
   factory: { configured: boolean };
+  workers: WorkerStatus[];
   startedAt: string;
 }
 
@@ -168,7 +176,7 @@ const BASE_SETTINGS: Setting[] = [
   setting({
     name: "AGNTI_WORKERS",
     group: "jobs",
-    what: "The folder that holds the worker profiles, one file per worker.",
+    what: "The folder that holds the worker profiles, one JSON file per worker. For example, research-1.json holds {\"profileVersion\":1,\"id\":\"research-1\",\"role\":\"Researcher\",\"lane\":\"research\",\"adapter\":\"local-worker\",\"model\":null,\"budgetPence\":250,\"timeLimitSeconds\":300,\"mayAskFor\":[\"more-time\",\"a-decision\"]}.",
     type: "path",
     value: "/srv/agnti/workers",
     isSet: true,
@@ -312,6 +320,21 @@ const HELPERS_OFF: Setting[] = [
   }),
 ];
 
+const DEFAULT_WORKERS: WorkerStatus[] = [
+  {
+    name: "research-1",
+    kinds: ["research"],
+    reachable: true,
+    checkedAt: hoursAgo(0),
+  },
+  {
+    name: "build-2",
+    kinds: ["build"],
+    reachable: true,
+    checkedAt: hoursAgo(0),
+  },
+];
+
 function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
   return {
     version: "2026.12.24",
@@ -323,6 +346,7 @@ function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
     notices: { configured: true, devices: 2 },
     lastBackup: hoursAgo(1),
     factory: { configured: true },
+    workers: DEFAULT_WORKERS.map((worker) => ({ ...worker, kinds: [...worker.kinds] })),
     startedAt: hoursAgo(6),
     ...overrides,
   };
@@ -437,6 +461,14 @@ export const states: GalleryState[] = [
         status: 400,
         body: { error: EDIT_REFUSAL },
       },
+    },
+  },
+  {
+    surface: "System",
+    state: "No workers connected",
+    note: "No worker profiles are set up, so the System screen says jobs cannot run yet.",
+    replies: {
+      "GET /api/system": systemReply(status({ workers: [] }), HELPERS_ON),
     },
   },
   {

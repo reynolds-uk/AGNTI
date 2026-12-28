@@ -14,7 +14,11 @@ import {
   SETTING_SAVE_LABEL,
   SETTING_SAVE_REFUSED_REASON,
   SYSTEM_EMPTY_SEARCH,
+  SYSTEM_NO_WORKERS,
   SYSTEM_REFRESH_LABEL,
+  SYSTEM_WORKERS_DOCS_HREF,
+  SYSTEM_WORKERS_DOCS_LABEL,
+  SYSTEM_WORKERS_TITLE,
   cancelSettingEdit,
   changeSettingEdit,
   filterSystemGroups,
@@ -44,6 +48,7 @@ import type {
   SystemReply,
   SystemSettingGroup,
   SystemView,
+  SystemWorkerView,
 } from "./system-model.ts";
 import {
   CHECKED_TICK_MS,
@@ -687,6 +692,44 @@ function SettingsList({ view, previewEdit }: {
   );
 }
 
+function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
+  return (
+    <section className="flex flex-col">
+      <SectionHeader
+        title={SYSTEM_WORKERS_TITLE}
+        count={workers.length > 0 ? workers.length : undefined}
+      />
+      {workers.length === 0 ? (
+        <div className="rounded-card border border-border bg-surface px-4 py-3">
+          <p className="text-md text-text-secondary">{SYSTEM_NO_WORKERS}</p>
+          <a href={SYSTEM_WORKERS_DOCS_HREF}
+            className="mt-1 inline-flex min-h-tap items-center text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
+            {SYSTEM_WORKERS_DOCS_LABEL}
+          </a>
+        </div>
+      ) : (
+        <ul className="overflow-hidden rounded-card border border-border bg-surface">
+          {workers.map((worker) => (
+            <li key={worker.key}
+              className="flex items-start gap-3 border-t border-border px-4 py-3 first:border-t-0">
+              <span aria-hidden
+                className={cx("mt-2 size-2 shrink-0 rounded-pill", TONE_DOT[worker.tone])} />
+              <span className="sr-only">{TONE_WORDS[worker.tone]}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm text-text-secondary">{worker.name}</span>
+                <span className="block break-words text-md text-text">{worker.value}</span>
+                {worker.detail !== undefined && (
+                  <span className="block break-words text-sm text-text-tertiary">{worker.detail}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function ReadyContent({ view, onRefresh, previewEdit, lastCheckedAt, changedKeys }: {
   view: SystemView;
   onRefresh: () => void;
@@ -699,6 +742,7 @@ function ReadyContent({ view, onRefresh, previewEdit, lastCheckedAt, changedKeys
       <SummaryBlock view={view} lastCheckedAt={lastCheckedAt} onRefresh={onRefresh} />
       <SetupChecklist items={view.checklist} />
       <StatusRows view={view} changedKeys={changedKeys} />
+      <WorkersBlock workers={view.workers} />
       <SettingsList view={view} previewEdit={previewEdit} />
     </div>
   );

@@ -6,6 +6,14 @@ import type { DatabaseSync } from "node:sqlite";
 import { recordHealth } from "../record/health.ts";
 import type { ChatSettings } from "../chat/settings.ts";
 import type { LinkSettings } from "../jobs/link.ts";
+import { loadProfiles } from "../jobs/profiles.ts";
+
+export interface WorkerStatus {
+  name: string;
+  kinds: string[];
+  reachable: boolean | null;
+  checkedAt: string | null;
+}
 
 export interface SystemStatus {
   version: string | null;
@@ -17,7 +25,14 @@ export interface SystemStatus {
   notices: { configured: boolean; devices: number };
   lastBackup: string | null;
   factory: { configured: boolean };
+  workers: WorkerStatus[];
   startedAt: string;
+}
+
+export interface WorkerProbeInput {
+  name: string;
+  kinds: string[];
+  url?: string | null;
 }
 
 export interface StatusInput {
@@ -31,6 +46,12 @@ export interface StatusInput {
   jobs: { list(filter: "running"): { status: string }[] };
   noticesConfigured: boolean;
   factoryFile: string | null;
+  /** Workers to report; when omitted they are read from the workers folder. */
+  workers?: readonly WorkerProbeInput[] | null;
+  /** The workers folder; when omitted AGNTI_WORKERS from the environment is used. */
+  workersDir?: string | null;
+  env?: Record<string, string | undefined>;
+  clock?: () => number;
   fetchFn?: typeof fetch;
 }
 
@@ -50,15 +71,15 @@ export function clearReachabilityCache(): void {
 }
 
 /** Asks once whether an address answers, within two seconds; the answer is kept for 30 seconds. */
-export async function checkReachable(
+async function checkReachableAt(
   url: string,
   fetchFn: typeof fetch = fetch,
   clock: () => number = Date.now,
-): Promise<boolean> {
+): Promise<{ reachable: boolean; checkedAt: string }> {
   const cached = reachableCache.get(url);
   const now = clock();
   if (cached !== undefined && now - cached.at < REACHABLE_CACHE_MS) {
-    return cached.reachable;
+    return { reachable: cached.reachable, checkedAt: new Date(cached.at).toISOString() };
   }
 
   const controller = new AbortController();
@@ -93,31 +114,76 @@ export async function checkReachable(
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
-  reachableCache.set(url, { reachable, at: clock() });
-  return reachable;
+  const at = clock();
+  reachableCache.set(url, { reachable, at });
+  return { reachable, checkedAt: new Date(at).toISOString() };
+}
+
+export async function checkReachable(
+  url: string,
+  fetchFn: typeof fetch = fetch,
+  clock: () => number = Date.now,
+): Promise<boolean> {
+  return (await checkReachableAt(url, fetchFn, clock)).reachable;
+}
+
+function workerProbes(input: StatusInput): WorkerProbeInput[] {
+  if (Array.isArray(input.workers)) {
+    return input.workers.map((worker) => ({
+      name: worker.name,
+      kinds: [...worker.kinds],
+      url: worker.url ?? null,
+    }));
+  }
+  const env = input.env ?? process.env;
+  const rawDir = input.workersDir !== undefined ? input.workersDir : env.AGNTI_WORKERS;
+  if (typeof rawDir !== "string" || rawDir.trim() === "") return [];
+  const loaded = loadProfiles(rawDir.trim());
+  return loaded.profiles.map((profile) => ({
+    name: profile.id,
+    kinds: [profile.lane],
+    url: null,
+  }));
 }
 
 export async function buildStatus(input: StatusInput): Promise<SystemStatus> {
   const health = recordHealth(input.db);
   const record: "ok" | "problem" = health.ok ? "ok" : "problem";
   const recordReason = health.ok ? null : (health.problems[0] ?? "the record has a problem");
+  const clock = input.clock ?? Date.now;
 
   const chatSettings = input.chat?.settings ?? null;
   const chatName = chatSettings?.model ?? input.chatModelName ?? null;
   const chatReachable = chatSettings === null
     ? null
-    : await checkReachable(chatSettings.baseUrl, input.fetchFn);
+    : await checkReachable(chatSettings.baseUrl, input.fetchFn, clock);
 
   const link = input.link;
   const workshopConfigured = link !== null;
   const workshopReachable = link === null
     ? null
-    : await checkReachable(link.baseUrl, input.fetchFn);
+    : await checkReachable(link.baseUrl, input.fetchFn, clock);
   const workshopRunning = link === null
     ? null
     : input.jobs.list("running").filter(
       (job) => job.status === "running" || job.status === "stopping",
     ).length;
+
+  const workers = await Promise.all(workerProbes(input).map(async (probe): Promise<WorkerStatus> => {
+    const url = typeof probe.url === "string" && probe.url.trim() !== ""
+      ? probe.url.trim()
+      : link?.baseUrl ?? null;
+    if (url === null) {
+      return { name: probe.name, kinds: [...probe.kinds], reachable: false, checkedAt: null };
+    }
+    const checked = await checkReachableAt(url, input.fetchFn, clock);
+    return {
+      name: probe.name,
+      kinds: [...probe.kinds],
+      reachable: checked.reachable,
+      checkedAt: checked.checkedAt,
+    };
+  }));
 
   const factoryFile = input.factoryFile;
   const factoryConfigured = typeof factoryFile === "string" && factoryFile.trim() !== "";
@@ -136,6 +202,7 @@ export async function buildStatus(input: StatusInput): Promise<SystemStatus> {
     notices: { configured: input.noticesConfigured, devices: 0 },
     lastBackup: null,
     factory: { configured: factoryConfigured },
+    workers,
     startedAt: input.startedAt,
   };
 }

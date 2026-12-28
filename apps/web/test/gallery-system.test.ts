@@ -30,6 +30,7 @@ const EXPECTED: Record<string, SystemSurfaceState["kind"]> = {
   Saving: "ready",
   Saved: "ready",
   "Refused by the server": "ready",
+  "No workers connected": "ready",
   "Workshop not set up": "ready",
   "Chat model unreachable": "ready",
   "Record problem": "ready",
@@ -161,6 +162,10 @@ test("all well reaches ready with every status row and the grouped settings", as
   assert.equal(rows.get("workshop")?.tone, "good");
   assert.equal(rows.get("notices")?.value, "2 devices");
   assert.equal(rows.get("factory")?.value, "on");
+  assert.deepEqual(
+    surface.view.workers.map((worker) => [worker.name, worker.value, worker.tone]),
+    [["research-1", "reachable", "good"], ["build-2", "reachable", "good"]],
+  );
 
   const status = (state.replies["GET /api/system"] as { body: { status: { lastBackup: string } } }).body.status;
   const backupDate = new Date(Date.parse(status.lastBackup));
@@ -201,6 +206,13 @@ test("the half-done checklist shows three done, two not done and one not known",
   assert.equal(states.filter((state) => state === "unknown").length, 1);
   const passkey = surface.view.checklist.find((item) => item.key === "passkey");
   assert.equal(passkey?.stateWords, "Not known");
+});
+
+test("the no-workers reply reaches ready with the empty workers line", async () => {
+  const surface = await surfaceFor(stateNamed("No workers connected"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  assert.deepEqual(surface.view.workers, []);
 });
 
 test("the Workshop not set up reply reaches ready with the workshop off", async () => {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../src/index.ts";
@@ -70,6 +70,7 @@ type SystemReply = {
     notices: { configured: boolean; devices: number };
     lastBackup: string | null;
     factory: { configured: boolean };
+    workers: { name: string; kinds: string[]; reachable: boolean | null; checkedAt: string | null }[];
     startedAt: string;
   };
   settings: Array<Record<string, unknown> & { name: string; value: string | null; isSet: boolean; secret: boolean }>;
@@ -173,7 +174,7 @@ test("GET /api/system answers the exact Status and Setting shapes", async () => 
     assert.deepEqual(Object.keys(reply).sort(), ["settings", "status"]);
     assert.deepEqual(Object.keys(reply.status).sort(), [
       "chatModel", "factory", "lastBackup", "notices", "record", "recordReason",
-      "schema", "startedAt", "version", "workshop",
+      "schema", "startedAt", "version", "workers", "workshop",
     ]);
     assert.equal(reply.status.version, "2026.12.24");
     assert.equal(reply.status.schema, server.store.schemaVersion());
@@ -184,6 +185,7 @@ test("GET /api/system answers the exact Status and Setting shapes", async () => 
     assert.deepEqual(reply.status.notices, { configured: false, devices: 0 });
     assert.equal(reply.status.lastBackup, null);
     assert.deepEqual(reply.status.factory, { configured: false });
+    assert.deepEqual(reply.status.workers, []);
     assert.equal(reply.status.startedAt, now);
 
     const expectedSettingKeys = [
@@ -496,6 +498,103 @@ test("a damaged record is reported as a problem with a plain reason", async () =
     assert.equal(reply.status.record, "problem");
     assert.equal(typeof reply.status.recordReason, "string");
     assert.ok((reply.status.recordReason ?? "").length > 0);
+  } finally {
+    if (server) await server.close();
+    restoreEnv();
+    t.done();
+  }
+});
+
+test("two workers in the workers folder are listed with their kinds and one kept check", async () => {
+  clearReachabilityCache();
+  const helper = await startPlainServer((_req, res) => {
+    res.writeHead(401, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: "unauthorized" }));
+  });
+  const t = tmp("workers");
+  const folder = join(t.root, "workers");
+  mkdirSync(folder);
+  const profile = (id: string, lane: "research" | "build") => ({
+    profileVersion: 1,
+    id,
+    role: lane === "research" ? "Researcher" : "Builder",
+    lane,
+    adapter: "local-worker",
+    model: "model-a",
+    budgetPence: 250,
+    timeLimitSeconds: 300,
+    mayAskFor: ["more-time"],
+  });
+  writeFileSync(join(folder, "research-1.json"), JSON.stringify(profile("research-1", "research")));
+  writeFileSync(join(folder, "build-2.json"), JSON.stringify(profile("build-2", "build")));
+  const restoreEnv = withEnv({ AGNTI_WORKERS: folder });
+  let server: Running | null = null;
+  try {
+    const tokenPath = writeHelperToken(t.root);
+    server = await startServer({
+      dataDir: t.data,
+      port: 0,
+      link: helperLink(helper.url, tokenPath),
+    });
+    const cookie = await signIn(server.url, t.data);
+    const first = await getSystem(server.url, cookie);
+    assert.deepEqual(
+      first.status.workers.map((worker) => [worker.name, worker.kinds, worker.reachable]),
+      [
+        ["build-2", ["build"], true],
+        ["research-1", ["research"], true],
+      ],
+    );
+    for (const worker of first.status.workers) {
+      assert.equal(typeof worker.checkedAt, "string");
+      assert.equal(Number.isNaN(Date.parse(worker.checkedAt ?? "")), false);
+    }
+    const hits = helper.hits();
+    const second = await getSystem(server.url, cookie);
+    assert.deepEqual(second.status.workers, first.status.workers);
+    assert.equal(helper.hits(), hits);
+  } finally {
+    if (server) await server.close();
+    await helper.close();
+    restoreEnv();
+    t.done();
+  }
+});
+
+test("a configured worker is reported unreachable when the helper address is closed", async () => {
+  clearReachabilityCache();
+  const dead = await closedUrl();
+  const t = tmp("worker-closed");
+  const folder = join(t.root, "workers");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "research-1.json"), JSON.stringify({
+    profileVersion: 1,
+    id: "research-1",
+    role: "Researcher",
+    lane: "research",
+    adapter: "local-worker",
+    model: null,
+    budgetPence: 0,
+    timeLimitSeconds: 300,
+    mayAskFor: [],
+  }));
+  const restoreEnv = withEnv({ AGNTI_WORKERS: folder });
+  let server: Running | null = null;
+  try {
+    const tokenPath = writeHelperToken(t.root);
+    server = await startServer({
+      dataDir: t.data,
+      port: 0,
+      link: helperLink(dead, tokenPath),
+    });
+    const cookie = await signIn(server.url, t.data);
+    const reply = await getSystem(server.url, cookie);
+    assert.equal(reply.status.record, "ok");
+    assert.equal(reply.status.workers.length, 1);
+    assert.equal(reply.status.workers[0].name, "research-1");
+    assert.deepEqual(reply.status.workers[0].kinds, ["research"]);
+    assert.equal(reply.status.workers[0].reachable, false);
+    assert.equal(typeof reply.status.workers[0].checkedAt, "string");
   } finally {
     if (server) await server.close();
     restoreEnv();

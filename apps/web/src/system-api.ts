@@ -76,6 +76,12 @@ export async function getSystem(fetchFn: FetchLike = fetch): Promise<SystemReply
       notices: { configured: status.notices.configured, devices: status.notices.devices },
       lastBackup: status.lastBackup,
       factory: { configured: status.factory.configured },
+      workers: status.workers.map((worker) => ({
+        name: worker.name,
+        kinds: [...worker.kinds],
+        reachable: worker.reachable,
+        checkedAt: worker.checkedAt,
+      })),
       startedAt: status.startedAt,
     },
     settings,

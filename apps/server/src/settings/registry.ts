@@ -193,7 +193,7 @@ export const SETTINGS: readonly SettingDefinition[] = [
   entry({
     name: "AGNTI_WORKERS",
     group: "jobs",
-    what: "The folder that holds the worker profiles, one file per worker.",
+    what: "The folder that holds the worker profiles, one JSON file per worker. For example, research-1.json holds {\"profileVersion\":1,\"id\":\"research-1\",\"role\":\"Researcher\",\"lane\":\"research\",\"adapter\":\"local-worker\",\"model\":null,\"budgetPence\":250,\"timeLimitSeconds\":300,\"mayAskFor\":[\"more-time\",\"a-decision\"]}.",
     type: "path",
   }),
   entry({

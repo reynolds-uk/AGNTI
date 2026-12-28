@@ -5,10 +5,12 @@ import {
   SYSTEM_ERROR_TITLE,
   SYSTEM_GROUPS,
   SYSTEM_LOADING_LABEL,
+  SYSTEM_NO_WORKERS,
   SYSTEM_OFFLINE_BODY,
   SYSTEM_OFFLINE_TITLE,
   SYSTEM_OFFLINE_WHY,
   SYSTEM_REFRESH_LABEL,
+  SYSTEM_WORKERS_DOCS_HREF,
   filterSystemGroups,
   isSystemReply,
   systemAnnouncement,
@@ -42,6 +44,7 @@ function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
     notices: { configured: true, devices: 2 },
     lastBackup: null,
     factory: { configured: true },
+    workers: [],
     startedAt: "2026-12-24T08:00:00.000Z",
     ...overrides,
   };
@@ -154,7 +157,7 @@ test("getSystem drops extra fields from the reply and each setting", async () =>
   assert.deepEqual(Object.keys(reply).sort(), ["settings", "status"]);
   assert.deepEqual(Object.keys(reply.status).sort(), [
     "chatModel", "factory", "lastBackup", "notices", "record", "recordReason",
-    "schema", "startedAt", "version", "workshop",
+    "schema", "startedAt", "version", "workers", "workshop",
   ]);
   assert.deepEqual(Object.keys(reply.settings[0]).sort(), [
     "choices", "default", "editable", "group", "isSet", "livesIn", "max", "min",
@@ -196,6 +199,74 @@ test("getSystem propagates a failed network call and reads a pending one as pend
   await assert.rejects(getSystem(failed), TypeError);
   const waiting: FetchLike = () => new Promise<Response>(() => {});
   assert.equal(await outcome(getSystem(waiting)), "pending");
+});
+
+test("getSystem keeps each worker and drops extra worker fields", async () => {
+  const { fetchFn } = replyFetch({
+    status: status({
+      workers: [{
+        name: "research-1",
+        kinds: ["research"],
+        reachable: true,
+        checkedAt: "2026-12-24T08:00:00.000Z",
+        extra: "ignored",
+      } as never],
+    }),
+    settings: [],
+  });
+  const reply = await getSystem(fetchFn);
+  assert.deepEqual(reply.status.workers, [{
+    name: "research-1",
+    kinds: ["research"],
+    reachable: true,
+    checkedAt: "2026-12-24T08:00:00.000Z",
+  }]);
+});
+
+test("a malformed worker list is refused without throwing", () => {
+  for (const workers of [
+    null,
+    "none",
+    [null],
+    [{ name: "", kinds: [], reachable: true, checkedAt: null }],
+    [{ name: "w", kinds: "research", reachable: true, checkedAt: null }],
+    [{ name: "w", kinds: [2], reachable: true, checkedAt: null }],
+    [{ name: "w", kinds: [], reachable: "yes", checkedAt: null }],
+    [{ name: "w", kinds: [], reachable: true, checkedAt: 7 }],
+  ]) {
+    assert.equal(isSystemReply(replyOf({ status: status({ workers: workers as never }) })), false, JSON.stringify(workers));
+  }
+});
+
+test("systemView lists each worker with its tone and plain words", () => {
+  const now = new Date(2026, 11, 24, 10, 0);
+  const view = systemView(replyOf({
+    status: status({
+      workers: [
+        { name: "research-1", kinds: ["research"], reachable: true, checkedAt: new Date(2026, 11, 24, 9, 30).toISOString() },
+        { name: "build-2", kinds: ["build"], reachable: false, checkedAt: new Date(2026, 11, 24, 9, 31).toISOString() },
+        { name: "waiting-3", kinds: [], reachable: null, checkedAt: null },
+      ],
+    }),
+  }), now);
+  assert.equal(view.workers.length, 3);
+  assert.equal(view.workers[0].name, "research-1");
+  assert.equal(view.workers[0].value, "reachable");
+  assert.equal(view.workers[0].tone, "good");
+  assert.equal(view.workers[0].detail, "Kinds: research. Checked today at 09:30");
+  assert.equal(view.workers[1].name, "build-2");
+  assert.equal(view.workers[1].value, "not reachable");
+  assert.equal(view.workers[1].tone, "attention");
+  assert.equal(view.workers[2].value, "not checked");
+  assert.equal(view.workers[2].tone, "unknown");
+  assert.equal(view.workers[2].detail, "Kinds: no kinds set");
+});
+
+test("with no workers set the view is empty and the words name the next step", () => {
+  const view = systemView(replyOf(), new Date());
+  assert.deepEqual(view.workers, []);
+  assert.equal(SYSTEM_NO_WORKERS, "No worker connected. Jobs cannot run yet.");
+  assert.equal(SYSTEM_WORKERS_DOCS_HREF, "/run/workers/");
 });
 
 test("getSystem without a fetch function uses the global fetch each time", async () => {
