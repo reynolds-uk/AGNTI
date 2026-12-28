@@ -24,6 +24,14 @@ function isPack(value: unknown): value is PackSummary {
   );
 }
 
+function isPackList(value: unknown): value is PackSummary[] {
+  if (!Array.isArray(value)) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    if (!isPack(value[index])) return false;
+  }
+  return true;
+}
+
 async function serverError(res: Response): Promise<string> {
   let data: unknown;
   try {
@@ -60,8 +68,21 @@ async function readReply(res: Response): Promise<unknown> {
 export async function getPacks(fetchFn: FetchLike = fetch): Promise<PackSummary[]> {
   const res = await send(fetchFn, '/api/packs');
   const data = await readReply(res);
-  if (!isRecord(data) || !Array.isArray(data.packs) || !data.packs.every(isPack)) {
+  try {
+    if (!isRecord(data) || !isPackList(data.packs)) {
+      throw new Error(UNREADABLE);
+    }
+    const packs: PackSummary[] = [];
+    for (const pack of data.packs) {
+      packs.push({
+        name: pack.name,
+        files: pack.files,
+        items: pack.items,
+        lastImported: pack.lastImported,
+      });
+    }
+    return packs;
+  } catch {
     throw new Error(UNREADABLE);
   }
-  return data.packs;
 }
