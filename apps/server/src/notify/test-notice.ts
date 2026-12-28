@@ -25,11 +25,17 @@ function sendOne(url: string, fetchFn: typeof fetch): Promise<boolean> {
   });
 
   return Promise.race([
-    fetchFn(url, {
-      method: "POST",
-      headers: { Title: TEST_NOTICE_WORDS },
-      body: TEST_NOTICE_WORDS,
-      signal: controller.signal,
+    // T92-01: the call is made inside a promise, so a sender that throws at once is one failed
+    // send and not an error; and a redirect is an error, so the notice never goes on to another
+    // address than the one the phone registered.
+    new Promise<Response>((resolve) => {
+      resolve(fetchFn(url, {
+        method: "POST",
+        headers: { Title: TEST_NOTICE_WORDS },
+        body: TEST_NOTICE_WORDS,
+        signal: controller.signal,
+        redirect: "error",
+      }));
     }).then((response) => Boolean(response && response.ok === true)),
     timeout,
   ])

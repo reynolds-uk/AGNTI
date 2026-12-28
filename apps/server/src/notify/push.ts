@@ -120,6 +120,8 @@ export async function pushNotice(
           headers,
           body: PUSH_BODY,
           signal: controller.signal,
+          // T92-01: a redirect is an error, so a notice never goes on to another address.
+          redirect: "error",
         }),
         timeout,
       ]);

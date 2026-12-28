@@ -111,9 +111,10 @@ test("no notice of any kind carries record content or extra fields", async () =>
     assert.deepEqual(headerEntries(call.init), [["title", expectedTitle]], what);
     assert.equal(
       Object.keys(call.init).sort().join(","),
-      "body,headers,method,signal",
+      "body,headers,method,redirect,signal",
       what,
     );
+    assert.equal(call.init.redirect, "error", what);
 
     const sentText = JSON.stringify({
       url: call.url,
@@ -514,8 +515,7 @@ test("a quiet hours end inside the skipped spring-forward hour is not scheduled 
   });
 });
 
-// Flagged: sendTestNotice lets a sender that throws synchronously escape instead of counting a failure
-test("sendTestNotice counts a sender that throws synchronously as one failure", { skip: "Flagged: sendTestNotice lets a sender that throws synchronously escape instead of counting a failure" }, async (t) => {
+test("sendTestNotice counts a sender that throws synchronously as one failure", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let calls = 0;
   const throwsSync: typeof fetch = () => {
@@ -529,8 +529,7 @@ test("sendTestNotice counts a sender that throws synchronously as one failure", 
   assert.equal(calls, 1);
 });
 
-// Flagged: a redirect is followed because the push request leaves fetch's redirect mode at its default
-test("a push notice never sends anything to where a redirect points", { skip: "Flagged: a redirect is followed because the push request leaves fetch's redirect mode at its default" }, async () => {
+test("a push notice never sends anything to where a redirect points", async () => {
   const requests: string[] = [];
   const redirectingFetch: typeof fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -559,8 +558,7 @@ test("a push notice never sends anything to where a redirect points", { skip: "F
   assert.deepEqual(requests, [goodUrl]);
 });
 
-// Flagged: a redirect is followed because the test notice leaves fetch's redirect mode at its default
-test("a test notice never sends anything to where a redirect points", { skip: "Flagged: a redirect is followed because the test notice leaves fetch's redirect mode at its default" }, async () => {
+test("a test notice never sends anything to where a redirect points", async () => {
   const requests: string[] = [];
   const redirectingFetch: typeof fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;

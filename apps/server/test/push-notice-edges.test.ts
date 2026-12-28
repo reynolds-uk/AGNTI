@@ -463,8 +463,9 @@ test("a notice never carries note text, a job result or money from its surroundi
     assert.equal(call.init.body, body);
     assert.equal(
       Object.keys(call.init).sort().join(","),
-      "body,headers,method,signal",
+      "body,headers,method,redirect,signal",
     );
+    assert.equal(call.init.redirect, "error");
 
     const sent = JSON.stringify({
       url: call.url,
