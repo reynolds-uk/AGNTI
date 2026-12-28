@@ -1,4 +1,5 @@
 import type { WorkerProfile } from '../../../packages/shared/src/worker-profile.ts';
+import { money } from './dates.ts';
 
 type PlainRecord = Record<string, unknown>;
 
@@ -63,7 +64,7 @@ function rowFromProfile(p: PlainRecord): WorkerRow {
   const rawSeconds = own(p, 'timeLimitSeconds');
   const seconds = typeof rawSeconds === 'number' && Number.isFinite(rawSeconds) ? rawSeconds : 0;
   const minutes = Math.max(0, Math.round(seconds / 60));
-  const pounds = `£${(budget / 100).toFixed(2)}`;
+  const pounds = money(budget);
   return {
     key,
     title: roleTitle(own(p, 'role')),
