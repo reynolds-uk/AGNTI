@@ -25,18 +25,19 @@ export interface SignInEntry {
   busy: boolean;
 }
 
-function waitFromText(text: string | null | undefined): number | null {
-  if (!text) return null;
+/** The server only asks for a minute; a longer wait is not a real wait and is ignored like zero. */
+const MAX_WAIT_SECONDS = 60 * 60;
+
+function validWait(seconds: number): number | null {
+  return Number.isFinite(seconds) && seconds > 0 && seconds <= MAX_WAIT_SECONDS ? seconds : null;
+}
+
+function waitFromText(text: unknown): number | null {
+  if (typeof text !== "string" || !text) return null;
   const seconds = /\bwait(?:\s+for)?\s+(\d+)\s*(?:s|sec|secs|second|seconds)\b/i.exec(text);
-  if (seconds) {
-    const n = Number(seconds[1]);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  }
+  if (seconds) return validWait(Number(seconds[1]));
   const minutes = /\bwait(?:\s+for)?\s+(\d+)\s*(?:m|min|mins|minute|minutes)\b/i.exec(text);
-  if (minutes) {
-    const n = Number(minutes[1]);
-    return Number.isFinite(n) && n > 0 ? n * 60 : null;
-  }
+  if (minutes) return validWait(Number(minutes[1]) * 60);
   if (/\bwait(?:\s+for)?\s+a\s+(?:second|sec|s)\b/i.test(text)) return 1;
   if (/\bwait(?:\s+for)?\s+a\s+(?:minute|min|m)\b/i.test(text)) return 60;
   return null;
@@ -44,22 +45,17 @@ function waitFromText(text: string | null | undefined): number | null {
 
 function waitFromReply(reply: SignInReply): number | null {
   const raw = reply.retryAfter;
-  if (typeof raw === "number") {
-    return Number.isFinite(raw) && raw > 0 ? raw : null;
-  }
+  if (typeof raw === "number") return validWait(raw);
   if (typeof raw === "string") {
     const text = raw.trim();
-    if (/^\d+(?:\.\d+)?$/.test(text)) {
-      const n = Number(text);
-      return Number.isFinite(n) && n > 0 ? n : null;
-    }
+    if (/^\d+(?:\.\d+)?$/.test(text)) return validWait(Number(text));
     return waitFromText(text);
   }
   return null;
 }
 
 function waitWords(seconds: number | null): string {
-  if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) return "a minute";
+  if (seconds === null || validWait(seconds) === null) return "a minute";
   const whole = Math.ceil(seconds);
   if (whole === 60) return "a minute";
   if (whole % 60 === 0) {
@@ -74,6 +70,9 @@ export function tooManyWords(waitSeconds: number | null = null): string {
 }
 
 export function signInReplyFailure(reply: SignInReply): SignInFailure {
+  if (typeof reply !== "object" || reply === null) {
+    return { kind: "other", words: OTHER_LINE, clearCode: false };
+  }
   if (reply.status === 401) {
     return { kind: "wrong-code", words: WRONG_CODE_LINE, clearCode: true };
   }
