@@ -11,6 +11,14 @@ and a budget. The record keeps every job and never deletes it.
 Every route below needs your signed-in session. A request that changes something
 also needs the app's own header and a same-origin request.
 
+While the jobs load the Work screen shows a skeleton at once. If they cannot load
+it shows **Couldn't load jobs** with **Try again**. When the selected filter has
+nothing it shows **Nothing running**, **Nothing waits on you** or **Nothing
+finished yet** with **New job** as the next step. When you are offline the screen
+says **You're offline**, **New job** is disabled, and its **Try again** button is
+disabled with **You're offline** as the reason; the job lists and schedules are
+hidden.
+
 ## Today
 
 The Today screen shows up to seven lines, in this order:
@@ -219,4 +227,4 @@ listed under **Ended**.
 - `apps/server/test/start-waiting-limit.test.ts`
 - `apps/server/test/approvals.test.ts`
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 23rd of December 2026.*

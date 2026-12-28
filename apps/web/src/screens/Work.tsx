@@ -1,8 +1,9 @@
 // Jobs handed to agents (DS1 B18, B20): the record's real jobs, split by what they need.
 import { useEffect, useState } from "react";
-import { Briefcase, CircleCheck, Hand, Plus } from "lucide-react";
+import { Briefcase, CircleCheck, CloudOff, Hand, Plus } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { api } from "../api.ts";
-import { Button, Card, Page, Empty, ErrorState, Segmented, SkeletonCard, StatusPill, useDesk, useShowSkeleton } from "../ui.tsx";
+import { Button, Card, Page, Empty, ErrorState, Segmented, SkeletonCard, StatusPill, useDesk, useOnline } from "../ui.tsx";
 import type { Status } from "../ui.tsx";
 import { ApprovalCard, BudgetBar, JobCard } from "../work.tsx";
 import type { Approval, Job } from "../work.tsx";
@@ -21,7 +22,14 @@ import { resultCard } from "../result-model.ts";
 import type { ResultJob } from "../result-model.ts";
 import { Sheet, Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
-import { counts, spentToday, visible } from "../work-model.ts";
+import {
+  counts,
+  spentToday,
+  workAnnouncement,
+  workSurface,
+  WORK_OFFLINE_WHY,
+  WORK_RETRY_LABEL,
+} from "../work-model.ts";
 import type { Filter, JobRow } from "../work-model.ts";
 import { money } from "../dates.ts";
 import { approvalCard } from "../approval-model.ts";
@@ -31,10 +39,10 @@ const FILTERS = [
   { value: "needs-you" as const, label: "Needs you" },
   { value: "finished" as const, label: "Finished" },
 ];
-const EMPTY = {
-  running: { icon: Briefcase, title: "Nothing running", body: "Jobs you hand to agents show here, with their time, their spend so far, and Stop." },
-  "needs-you": { icon: Hand, title: "Nothing waits on you", body: "When a job asks to spend more or to send something, it waits here for your yes." },
-  finished: { icon: CircleCheck, title: "Nothing finished yet", body: "Finished jobs show here with their verdict and what they cost." },
+const EMPTY_ICONS: Record<Filter, LucideIcon> = {
+  running: Briefcase,
+  "needs-you": Hand,
+  finished: CircleCheck,
 };
 
 function toJob(j: JobRow): Job {
@@ -94,7 +102,7 @@ function FinishedJobCard({ row, now, onOpen }: { row: JobRow; now: Date; onOpen:
         className="mt-2 block w-full line-clamp-2 text-left text-md font-medium text-text after:absolute after:inset-0 after:content-['']">
         {card.title}
       </button>
-      <ul className="mt-2 flex flex-col gap-1 text-sm text-text-secondary">
+      <ul className="mt-2 flex flex-col gap-1 text-md text-text-secondary">
         {card.lines.map((line, i) => <li key={i}>{line}</li>)}
       </ul>
     </Card>
@@ -116,19 +124,20 @@ function FinishedDetailSheet({ row, open, onClose, now }: {
     <Sheet open={open} title={detail.title} onClose={onClose}>
       <div className="flex flex-col gap-3 pt-2">
         <span className="w-fit"><StatusPill status={BADGE_STATUS[card.badge]} /></span>
-        <ul className="flex flex-col gap-1 text-sm text-text-secondary">
+        <ul className="flex flex-col gap-1 text-md text-text-secondary">
           {detail.lines.map((line, i) => <li key={i}>{line}</li>)}
         </ul>
         <BudgetBar spent={row.spentPence} budget={row.budgetPence} />
         {reasons.length > 0 && (
           <div className="flex flex-col gap-1">
             <h3 className="text-sm font-medium text-text">Reasons</h3>
-            <ul className="flex flex-col gap-1 text-sm text-text-secondary">
+            <ul className="flex flex-col gap-1 text-md text-text-secondary">
               {reasons.map((reason, i) => <li key={i}>{reason}</li>)}
             </ul>
           </div>
         )}
       </div>
+      {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
   );
 }
@@ -157,9 +166,9 @@ export function Work() {
   const [answering, setAnswering] = useState<{ id: string; answer: ApprovalAnswer } | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const loading = jobs === null && !loadError;
-  const skeleton = useShowSkeleton(loading);
+  const loading = jobs === null || approvals === null;
   const desk = useDesk();
+  const online = useOnline();
 
   const load = () => {
     setLoadError(null);
@@ -174,17 +183,27 @@ export function Work() {
 
   const hasLive = jobs?.some((j) => j.status === "running" || j.status === "stopping") ?? false;
   useEffect(() => {
-    if (!hasLive) return;
+    if (!hasLive || !online) return;
     const t = setInterval(() => {
       if (document.visibilityState === "visible") void load();
     }, 10000);
     return () => clearInterval(t);
-  }, [hasLive]);
+  }, [hasLive, online]);
 
-  const selected = selectedId === null ? null : jobs?.find((j) => j.id === selectedId) ?? null;
+  useEffect(() => {
+    if (!online) {
+      setNewJobOpen(false);
+      setSelectedId(null);
+    }
+  }, [online]);
+
+  const now = new Date();
+  const surface = workSurface({ online, loading, error: loadError, jobs, approvals, filter });
+  const selected = selectedId === null || surface.kind === "offline"
+    ? null
+    : jobs?.find((j) => j.id === selectedId) ?? null;
   const selectedDone = selected !== null && isFinished(selected.status) ? selected : null;
   const selectedOther = selectedDone === null ? selected : null;
-  const now = new Date();
 
   const stop = async () => {
     if (selectedId === null) return;
@@ -246,80 +265,101 @@ export function Work() {
     }
   };
 
-  const rows = jobs === null ? null : visible(jobs, filter);
   const waiting = approvals ?? [];
-  const needsYou = filter === "needs-you" ? waiting : [];
   const base = jobs === null ? null : counts(jobs);
   const total = base === null ? null : { ...base, "needs-you": base["needs-you"] + waiting.length };
   const options = FILTERS.map((f) => ({
     value: f.value,
     label: total === null ? f.label : `${f.label} ${total[f.value]}`,
   }));
-  const e = EMPTY[filter];
+  const showSpent = desk && total !== null
+    && (surface.kind === "empty" || surface.kind === "one" || surface.kind === "many");
 
   return (
     <>
       <Page title="Work">
+        <p role="status" className="sr-only">{workAnnouncement(surface)}</p>
         <div className="mb-4 flex flex-col gap-3 lg:max-w-form">
           <div>
-            <Button icon={Plus} onClick={() => setNewJobOpen(true)}>New job</Button>
+            <Button icon={Plus} onClick={() => setNewJobOpen(true)}
+              disabled={!online} why={!online ? WORK_OFFLINE_WHY : undefined}>New job</Button>
           </div>
           <Segmented label="Show" value={filter} onChange={setFilter} options={options} />
-          {desk && total !== null && (
+          {showSpent && (
             <p className="text-sm mt-2 text-text-secondary">
-              Spent today <span className="font-mono tabular text-text">{money(spentToday(jobs ?? [], new Date()))}</span>
+              Spent today <span className="font-mono tabular text-text">{money(spentToday(jobs ?? [], now))}</span>
             </p>
           )}
         </div>
-        {skeleton && (
+        {surface.kind === "offline" && (
+          <Empty icon={CloudOff} title={surface.title}
+            action={<Button look="secondary" disabled why={surface.why}>
+              {WORK_RETRY_LABEL}
+              <span className="sr-only">{". "}{surface.why}</span>
+            </Button>}>
+            {surface.body}
+          </Empty>
+        )}
+        {surface.kind === "loading" && (
           <div aria-busy="true" className="flex flex-col gap-3">
-            <span className="sr-only">Loading jobs</span>
+            <span className="sr-only">{surface.label}</span>
             {Array.from({ length: 3 }, (_, i) => <SkeletonCard key={i} />)}
           </div>
         )}
-        {loadError && <ErrorState title="Couldn't load jobs" reason={loadError} onRetry={() => void load()} />}
-        {!loadError && rows?.length === 0 && needsYou.length === 0 && <Empty icon={e.icon} title={e.title}>{e.body}</Empty>}
-        {!loadError && needsYou.length > 0 && (
-          <ul className="mb-6 flex flex-col gap-3" aria-label="Waiting for your yes">
-            {needsYou.map((a) => {
-              const busy = answering?.id === a.id
-                ? (answering.answer === "approve" ? "approve" : "refuse")
-                : undefined;
-              const card = approvalCard({
-                jobTitle: a.jobTitle,
-                amountMinor: a.amountPence,
-                reason: a.reason,
-                expiresAt: a.expiresAt,
-                state: "waiting",
-              }, now);
-              const expired = card.approveLabel === null;
-              return (
-                <li key={a.id} className="flex flex-col gap-1">
-                  <ApprovalCard a={toApproval(a, jobs?.find((j) => j.id === a.jobId))} busy={busy}
-                    onApprove={() => void answer(a.id, "approve")}
-                    onRefuse={() => void answer(a.id, "decline")} />
-                  <p className={expired ? "px-1 text-sm text-danger" : "px-1 text-sm text-text-secondary"}>
-                    {card.note}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
+        {surface.kind === "error" && (
+          <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
         )}
-        {!loadError && rows && rows.length > 0 && (
-          <ul className="flex flex-col gap-3" aria-label="Jobs">
-            {rows.map((j) => (
-              <li key={j.id}>
-                {filter === "finished"
-                  ? <FinishedJobCard row={j} now={now} onOpen={() => setSelectedId(j.id)} />
-                  : <JobCard job={toJob(j)} onOpen={() => setSelectedId(j.id)} />}
-              </li>
-            ))}
-          </ul>
+        {surface.kind === "empty" && (
+          <Empty icon={EMPTY_ICONS[surface.filter]} title={surface.title}
+            action={<Button look="secondary" icon={Plus} onClick={() => setNewJobOpen(true)}>{surface.action}</Button>}>
+            {surface.body}
+          </Empty>
         )}
-        <div className="mt-8"><SchedulesSection /></div>
+        {(surface.kind === "one" || surface.kind === "many") && (
+          <>
+            {surface.approvals.length > 0 && (
+              <ul className="mb-6 flex flex-col gap-3" aria-label="Waiting for your yes">
+                {surface.approvals.map((a) => {
+                  const busy = answering?.id === a.id
+                    ? (answering.answer === "approve" ? "approve" : "refuse")
+                    : undefined;
+                  const card = approvalCard({
+                    jobTitle: a.jobTitle,
+                    amountMinor: a.amountPence,
+                    reason: a.reason,
+                    expiresAt: a.expiresAt,
+                    state: "waiting",
+                  }, now);
+                  const expired = card.approveLabel === null;
+                  return (
+                    <li key={a.id} className="flex flex-col gap-1">
+                      <ApprovalCard a={toApproval(a, jobs?.find((j) => j.id === a.jobId))} busy={busy}
+                        onApprove={() => void answer(a.id, "approve")}
+                        onRefuse={() => void answer(a.id, "decline")} />
+                      <p className={expired ? "px-1 text-md text-danger" : "px-1 text-md text-text-secondary"}>
+                        {card.note}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {surface.rows.length > 0 && (
+              <ul className="flex flex-col gap-3" aria-label="Jobs">
+                {surface.rows.map((j) => (
+                  <li key={j.id}>
+                    {surface.filter === "finished"
+                      ? <FinishedJobCard row={j} now={now} onOpen={() => setSelectedId(j.id)} />
+                      : <JobCard job={toJob(j)} onOpen={() => setSelectedId(j.id)} />}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        {surface.kind !== "offline" && <div className="mt-8"><SchedulesSection /></div>}
       </Page>
-      <NewJobSheet open={newJobOpen} onClose={() => setNewJobOpen(false)} onStart={start} />
+      <NewJobSheet open={newJobOpen && online} onClose={() => setNewJobOpen(false)} onStart={start} />
       <JobDetailSheet job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} now={now} />
       <FinishedDetailSheet row={selectedDone} open={selectedDone !== null} onClose={() => setSelectedId(null)} now={now} />
       <Toast toast={toast} onGone={() => setToast(null)} />

@@ -31,6 +31,16 @@ function useTick(on: boolean): number {
   return now;
 }
 
+const BUDGET_WIDTHS = [
+  "w-0", "w-1/12", "w-2/12", "w-3/12", "w-4/12", "w-5/12", "w-6/12",
+  "w-7/12", "w-8/12", "w-9/12", "w-10/12", "w-11/12", "w-full",
+];
+
+function budgetWidth(share: number): string {
+  const step = Number.isFinite(share) ? Math.round(Math.min(1, Math.max(0, share)) * 12) : 0;
+  return BUDGET_WIDTHS[step];
+}
+
 export function BudgetBar({ spent, budget, model }: { spent: number; budget: number; model?: string }) {
   const share = budget > 0 ? Math.min(1, spent / budget) : 1;
   const fill = share >= 1 ? "bg-danger" : share > 0.8 ? "bg-attention" : "bg-text";
@@ -38,10 +48,10 @@ export function BudgetBar({ spent, budget, model }: { spent: number; budget: num
     <div>
       <div className="h-1 overflow-hidden rounded-pill bg-surface-selected" role="meter" aria-label="Spend"
         aria-valuemin={0} aria-valuemax={budget} aria-valuenow={spent} aria-valuetext={`${money(spent)} of ${money(budget)}`}>
-        <div className={cx("h-full rounded-pill", fill)} style={{ width: `${share * 100}%` }} />
+        <div className={cx("h-full rounded-pill", fill, budgetWidth(share))} />
       </div>
       <div className="mt-1 flex items-center justify-between gap-2">
-        <span className="text-sm font-mono tabular text-text-secondary">{money(spent)} of {money(budget)}</span>
+        <span className="text-md font-mono tabular text-text-secondary">{money(spent)} of {money(budget)}</span>
         {model && <span className="text-xs truncate text-text-tertiary">{model}</span>}
       </div>
     </div>
@@ -77,19 +87,20 @@ export function JobCard({ job, onOpen, onStop, onRedirect, current, compact }: {
         )}
         {!done && !compact && <div className="mt-3"><BudgetBar spent={job.spent} budget={job.budget} model={job.model} /></div>}
         {job.status === "running" && job.lastStep && !compact && (
-          <p className="text-sm mt-2 truncate text-text-secondary">{job.lastStep}</p>
+          <p className="text-md mt-2 truncate text-text-secondary">{job.lastStep}</p>
         )}
         {done && (
           <div className="mt-2 flex items-start gap-3">
-            {job.verdict && <p className="text-sm min-w-0 flex-1 text-text-secondary">{job.verdict}</p>}
-            <span className="text-sm ml-auto font-mono tabular text-text-secondary">{money(job.spent)}</span>
+            {job.verdict && <p className="text-md min-w-0 flex-1 text-text-secondary">{job.verdict}</p>}
+            <span className="text-md ml-auto font-mono tabular text-text-secondary">{money(job.spent)}</span>
           </div>
         )}
       </Card>
       {/* Actions sit outside the pressable card, so a button is never inside a button. */}
       {actions && (
         <div className="relative z-10 grid grid-cols-2 gap-2 rounded-b-card border border-t-0 border-border bg-surface px-4 pb-4 pt-3 lg:flex lg:justify-end lg:px-5">
-          {onRedirect && <Button look="secondary" onClick={onRedirect} disabled={job.status === "stopping"}>Redirect</Button>}
+          {onRedirect && <Button look="secondary" onClick={onRedirect} disabled={job.status === "stopping"}
+            why={job.status === "stopping" ? "The job is stopping" : undefined}>Redirect</Button>}
           {onStop && <Button look="danger-quiet" onClick={onStop} waiting={job.status === "stopping"}>Stop job</Button>}
         </div>
       )}
@@ -109,10 +120,15 @@ export interface Approval {
   limit: number;
 }
 
-export function ApprovalCard({ a, onApprove, onRefuse, busy }: {
+const APPROVAL_BUSY_WHY = "Wait for this answer to finish";
+
+export function ApprovalCard({ a, onApprove, onRefuse, busy, disabled, why }: {
   a: Approval; onApprove: () => void; onRefuse: () => void; busy?: "approve" | "refuse";
+  disabled?: boolean; why?: string;
 }) {
   const [more, setMore] = useState(false);
+  const approveWhy = disabled ? why : busy === "refuse" ? APPROVAL_BUSY_WHY : undefined;
+  const refuseWhy = disabled ? why : busy === "approve" ? APPROVAL_BUSY_WHY : undefined;
   return (
     <section aria-label={a.question} className="approval relative overflow-hidden rounded-card border bg-surface p-4 lg:p-5">
       <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-attention-bg" />
@@ -122,20 +138,33 @@ export function ApprovalCard({ a, onApprove, onRefuse, busy }: {
         <span className="text-sm ml-auto font-mono tabular text-text-tertiary">{clock(a.askedAt)}</span>
       </div>
       <p className="mt-3 text-md font-medium text-text">{a.question}</p>
-      <p className={cx("text-sm mt-1 text-text-secondary", !more && "line-clamp-3")}>{a.why}</p>
+      <p className={cx("text-md mt-1 text-text-secondary", !more && "line-clamp-3")}>{a.why}</p>
       {a.why.length > 160 && (
-        <button type="button" onClick={() => setMore(!more)} className="text-sm -mx-2 min-h-tap px-2 text-accent">
+        <button type="button" onClick={() => setMore(!more)} aria-expanded={more}
+          aria-label={more ? "Show less of the reason" : "Show more of the reason"}
+          className="text-md -mx-2 inline-flex min-h-tap min-w-tap items-center justify-center px-2 text-accent transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
           {more ? "Less" : "More"}
         </button>
       )}
-      <dl className="text-sm mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-        <dt className="text-text-secondary">Spent so far</dt><dd className="text-right font-mono tabular text-text">{money(a.spent)}</dd>
-        <dt className="text-text-secondary">Asks for</dt><dd className="text-right font-mono tabular text-text">{money(a.asks)}</dd>
-        <dt className="text-text-secondary">New limit</dt><dd className="text-right font-mono tabular text-text">{money(a.limit + a.asks)}</dd>
+      <dl className="text-md mt-3 flex flex-col gap-y-1">
+        <div className="flex items-baseline justify-between gap-4">
+          <dt className="text-text-secondary">Spent so far</dt>
+          <dd className="text-right font-mono tabular text-text">{money(a.spent)}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4">
+          <dt className="text-text-secondary">Asks for</dt>
+          <dd className="text-right font-mono tabular text-text">{money(a.asks)}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4">
+          <dt className="text-text-secondary">New limit</dt>
+          <dd className="text-right font-mono tabular text-text">{money(a.limit + a.asks)}</dd>
+        </div>
       </dl>
-      <div className="mt-4 flex flex-col gap-2 lg:flex-row-reverse lg:justify-start lg:[&>button]:w-auto">
-        <Button onClick={onApprove} waiting={busy === "approve"} disabled={busy === "refuse"} wide>Approve {money(a.asks)}</Button>
-        <Button look="secondary" onClick={onRefuse} waiting={busy === "refuse"} disabled={busy === "approve"} wide>Refuse</Button>
+      <div className="mt-4 grid grid-cols-1 gap-2 lg:flex lg:flex-row-reverse lg:justify-start">
+        <Button onClick={onApprove} waiting={busy === "approve"} disabled={disabled === true || busy === "refuse"}
+          why={approveWhy}>Approve {money(a.asks)}</Button>
+        <Button look="secondary" onClick={onRefuse} waiting={busy === "refuse"} disabled={disabled === true || busy === "approve"}
+          why={refuseWhy}>Refuse</Button>
       </div>
     </section>
   );
