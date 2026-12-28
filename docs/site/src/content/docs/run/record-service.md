@@ -118,4 +118,4 @@ Replace the label in the check and stop commands if you changed the `Label` in
 your copy. This stops the Record until you load the file again or sign in
 again.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

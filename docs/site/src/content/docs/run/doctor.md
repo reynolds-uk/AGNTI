@@ -86,4 +86,4 @@ Those lines start with `ok:` because they are suggestions, not failures. The las
 - `apps/server/src/model/client.ts` sends the local model check's one test request.
 - `apps/server/src/jobs/link.ts` reads and checks the helper link settings and token file.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

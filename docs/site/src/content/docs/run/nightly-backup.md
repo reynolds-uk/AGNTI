@@ -77,4 +77,4 @@ The job writes its output to `backup.log` in the backup folder. Each run adds on
 
 Old backups are not removed, so the backup folder grows with each run. Clear out old files yourself when you no longer need them.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
