@@ -1,3 +1,4 @@
+import type { GivenNote } from './job-notes-model.ts';
 import { signedOut } from './signed-out.ts';
 import { recordChanged } from './record-changed.ts';
 
@@ -8,6 +9,9 @@ export type StartJobBody = {
   lane: string;
   ask: string;
   budgetPence: number;
+  // A research job is given notes from the record by number, once the person has said they are public.
+  items?: number[];
+  itemsPublic?: true;
 };
 
 export type ApprovalAnswer = 'approve' | 'decline';
@@ -63,6 +67,9 @@ export type JobDetail = {
   };
   approvals: JobApproval[];
   steps?: { at: string; line: string }[];
+  // Only a job that was given notes has these two: what it was given, and the item its answer was kept as.
+  given?: GivenNote[];
+  answerItemId?: number | null;
 };
 
 const UNREADABLE = 'The reply could not be read.';

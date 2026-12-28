@@ -7,6 +7,7 @@ import * as capture from "../src/gallery/capture-data.ts";
 import * as changeOpen from "../src/gallery/change-open-data.ts";
 import * as changeReview from "../src/gallery/change-review-data.ts";
 import * as chat from "../src/gallery/chat-data.ts";
+import * as chooseNotes from "../src/gallery/choose-notes-data.ts";
 import * as factory from "../src/gallery/factory-data.ts";
 import * as frame from "../src/gallery/frame-data.ts";
 import * as guard from "../src/gallery/guard-data.ts";
@@ -51,6 +52,7 @@ const DATA_SETS: readonly (readonly DataState[])[] = [
   changeOpen.states,
   changeReview.states,
   chat.states,
+  chooseNotes.states,
   factory.states,
   frame.states,
   guard.states,

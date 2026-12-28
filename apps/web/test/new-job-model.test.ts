@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { checkNewJob, newJobCapLine } from "../src/new-job-model.ts";
 
-const good = { title: "Check the plan", ask: "Summarise the open questions.", lane: "research" as const, pounds: "12.5" };
+const good = { title: "Check the plan", ask: "Summarise the open questions.", lane: "build" as const, pounds: "12.5" };
 
 test("a good form becomes the request body", () => {
   const result = checkNewJob({ ...good, title: "  Check the plan  ", ask: "  Summarise the open questions.  " });
@@ -10,7 +10,7 @@ test("a good form becomes the request body", () => {
   if (!result.ok) return;
   assert.deepEqual(result.body, {
     title: "Check the plan",
-    lane: "research",
+    lane: "build",
     ask: "Summarise the open questions.",
     budgetPence: 1250,
   });

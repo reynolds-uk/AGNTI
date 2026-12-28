@@ -1,4 +1,5 @@
 // The starters the New job sheet opens on: plain data for a few good places to begin.
+// Research reads the notes the person chooses and spends nothing, so every research starter has a cap of 0.
 import { money } from "./dates.ts";
 import type { NewJobForm } from "./new-job-model.ts";
 
@@ -21,17 +22,17 @@ export const JOB_STARTERS: readonly JobStarter[] = [
   {
     id: "research-notes",
     name: "Research from my notes",
-    comesBack: "A short brief with a source for each point.",
+    comesBack: "A short answer with a source for each point.",
     lane: "research",
-    pounds: "2.00",
-    ask: "Read my notes about ___ and set out what they say, with a source for each point.",
+    pounds: "0",
+    ask: "What do my notes say about ___?",
   },
   {
     id: "summarise-project",
     name: "Summarise a project",
     comesBack: "A short summary of a project and what is still open.",
     lane: "research",
-    pounds: "1.50",
+    pounds: "0",
     ask: "Summarise the project ___ in a few lines and list what is still open.",
   },
   {
@@ -39,7 +40,7 @@ export const JOB_STARTERS: readonly JobStarter[] = [
     name: "Compare options",
     comesBack: "The options side by side, with costs and trade-offs.",
     lane: "research",
-    pounds: "2.50",
+    pounds: "0",
     ask: "Compare ___ and set out the cost, the pros and the cons of each option.",
   },
   {
@@ -55,7 +56,7 @@ export const JOB_STARTERS: readonly JobStarter[] = [
     name: "Check a document against my notes",
     comesBack: "The places where a document and your notes differ.",
     lane: "research",
-    pounds: "3.00",
+    pounds: "0",
     ask: "Check the document ___ against my notes and list every place they differ.",
   },
 ];
@@ -65,9 +66,10 @@ function penceFromPounds(pounds: string): number {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
-/** The starter's cap in plain money and what it means: "stops at £2.00". */
+/** The starter's cap in plain money and what it means: "stops at £2.00", or "spends nothing" at 0. */
 export function starterCapWords(starter: Pick<JobStarter, "pounds">): string {
-  return `stops at ${money(penceFromPounds(starter.pounds))}`;
+  const pence = penceFromPounds(starter.pounds);
+  return pence === 0 ? "spends nothing" : `stops at ${money(pence)}`;
 }
 
 /** The short line under a starter's name: what comes back, its kind and its cap. */
@@ -82,25 +84,36 @@ export interface StarterFill {
   blank: { start: number; end: number };
 }
 
+/** The blank in an ask, ready to type over; with no blank, null. */
+export function blankIn(ask: string): { start: number; end: number } | null {
+  const at = ask.indexOf(STARTER_BLANK);
+  return at === -1 ? null : { start: at, end: at + STARTER_BLANK.length };
+}
+
 /** The form a starter fills in, and the blank in its ask. */
 export function starterFill(starter: JobStarter): StarterFill {
-  const at = starter.ask.indexOf(STARTER_BLANK);
   return {
     form: {
-      title: starter.name,
+      // A research job takes its title from the question, so a list of jobs says what each one asked.
+      title: starter.lane === "research" ? "" : starter.name,
       ask: starter.ask,
       lane: starter.lane,
       pounds: starter.pounds,
     },
-    blank: at === -1
-      ? { start: 0, end: 0 }
-      : { start: at, end: at + STARTER_BLANK.length },
+    blank: blankIn(starter.ask) ?? { start: 0, end: 0 },
   };
 }
 
 /** Just the form a starter fills in. */
 export function starterForm(starter: JobStarter): NewJobForm {
   return starterFill(starter).form;
+}
+
+/** The form a new job opened from a project's page starts with: the project summary, with the name in its blank. */
+export function projectSummaryForm(projectName: string): NewJobForm {
+  const starter = JOB_STARTERS.find((item) => item.id === "summarise-project") ?? JOB_STARTERS[0];
+  const form = starterForm(starter);
+  return { ...form, ask: form.ask.replace(STARTER_BLANK, () => projectName) };
 }
 
 export const STARTERS_LINE = "Pick a starter to fill in the form. You can change anything before you start.";

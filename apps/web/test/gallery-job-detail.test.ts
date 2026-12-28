@@ -18,8 +18,10 @@ import type {
   JobDetailInput,
   JobDetailSurfaceInput,
 } from "../src/job-detail-model.ts";
-import { resultCard } from "../src/result-model.ts";
-import type { ResultJob } from "../src/result-model.ts";
+import { NOTE_GONE, NOTE_NOT_CURRENT } from "../src/job-notes-model.ts";
+import type { GivenNote } from "../src/job-notes-model.ts";
+import { RESULT_ANSWER_GONE, resultCard, resultView } from "../src/result-model.ts";
+import type { ResultJob, ResultViewJob } from "../src/result-model.ts";
 
 type State = (typeof states)[number];
 type Reply = State["replies"][string];
@@ -59,6 +61,10 @@ const STATE_NAMES = [
   "Large amounts",
   "Error",
   "Offline",
+  "Reading your notes",
+  "Answer kept in the record",
+  "Answer taken back",
+  "Notes changed before it was sent",
 ];
 
 const NOW = new Date("2026-12-20T09:10:00.000Z");
@@ -81,6 +87,10 @@ const EXPECTED_KINDS: Record<string, string> = {
   "Large amounts": "many",
   Error: "error",
   Offline: "offline",
+  "Reading your notes": "many",
+  "Answer kept in the record": "many",
+  "Answer taken back": "many",
+  "Notes changed before it was sent": "one",
 };
 
 const JOB_KEYS = [
@@ -272,7 +282,7 @@ function resultFor(read: ReadResult) {
   }, NOW);
 }
 
-test("the job detail surface lists all seventeen made-up states", () => {
+test("the job detail surface lists all twenty-one made-up states", () => {
   assert.equal(states.every((item) => item.surface === "Job detail"), true);
   assert.deepEqual(states.map((item) => item.state), STATE_NAMES);
   for (const state of states) {
@@ -314,7 +324,7 @@ test("every reply has exactly the fields work-api reads and the result fields th
     assert.ok(topKeys.includes("job"), state.state);
     assert.ok(topKeys.includes("steps"), state.state);
     for (const key of topKeys) {
-      assert.ok(["approvals", "job", "steps", "sources"].includes(key), `${state.state}: ${key}`);
+      assert.ok(["approvals", "job", "steps", "sources", "given", "answerItemId"].includes(key), `${state.state}: ${key}`);
     }
 
     const job = body.job as Record<string, unknown>;
@@ -354,7 +364,7 @@ test("every reply has exactly the fields work-api reads and the result fields th
       assert.ok((value.line as string).trim().length > 0, state.state);
     }
   }
-  assert.equal(successes, 14);
+  assert.equal(successes, 18);
 });
 
 test("every made-up date is an ISO string near the 20th of December 2026", () => {
@@ -427,6 +437,29 @@ test("every job detail state still draws one verdict card with its new shape", a
     "Spent £0.00 of £8.00",
     "Took 5 minutes",
   ]);
+});
+
+test("a job given notes lists them, shows its kept answer and never offers to keep it again", () => {
+  const body = (name: string) => successBody(jobReply(stateNamed(name)).reply) as unknown as {
+    job: ResultViewJob; given: GivenNote[]; answerItemId: number | null;
+  };
+  const viewOf = (name: string) => {
+    const { job, given, answerItemId } = body(name);
+    return resultView({ ...job, given, answerItemId }, NOW);
+  };
+  assert.equal(viewOf("Reading your notes"), null);
+  const kept = viewOf("Answer kept in the record");
+  assert.equal(kept?.canKeep, false);
+  assert.equal(kept?.keptItemId, 430);
+  assert.deepEqual(kept?.quotes.map((quote) => [quote.n, quote.itemId]), [[1, 412], [2, 398], [3, 371]]);
+  assert.doesNotMatch(kept?.resultText ?? "", /Sources:/);
+  const gone = viewOf("Answer taken back");
+  assert.equal(gone?.canKeep, false);
+  assert.equal(gone?.keptItemId, null);
+  assert.equal(gone?.emptyLine, RESULT_ANSWER_GONE);
+  const notSent = viewOf("Notes changed before it was sent");
+  assert.equal(notSent?.leadLine, "Not sent: item 398 has been replaced by a newer version: choose the current one.");
+  assert.deepEqual(notSent?.restart?.notes?.map((note) => note.problem), [null, NOTE_NOT_CURRENT, NOTE_GONE]);
 });
 
 test("the loading reply stays pending in getJob and gives the loading state", async () => {

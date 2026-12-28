@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { forms, starts, states } from "../src/gallery/new-job-data.ts";
+import { readFileSync } from "node:fs";
+import { againStates, forms, presses, starts, states } from "../src/gallery/new-job-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import {
   NEW_JOB_EMPTY_BODY,
@@ -13,10 +14,12 @@ import {
   NEW_JOB_OFFLINE_TITLE,
   NEW_JOB_OFFLINE_WHY,
   POUNDS_ERROR,
+  QUESTION_BLANK,
   checkNewJob,
   newJobSurface,
 } from "../src/new-job-model.ts";
 import type { NewJobForm, NewJobSurfaceState } from "../src/new-job-model.ts";
+import { NOTES_MISSING } from "../src/job-notes-model.ts";
 import { startJob } from "../src/work-api.ts";
 import type { FetchLike, StartJobBody } from "../src/work-api.ts";
 import { JOB_STARTERS, starterForm } from "../src/job-starters.ts";
@@ -30,6 +33,15 @@ const REQUIRED_STATES = [
   "Starter chosen",
   "Empty",
   "Filled in and ready",
+  "Notes chosen, not said public",
+  "Refused, not said public",
+  "Refused, no notes",
+  "Notes changed, switch off again",
+  "Ten notes chosen",
+  "Question over the limit",
+  "Refused, a note was replaced",
+  "Started again",
+  "Build job with a spend cap",
   "Long titles",
   "Title over the limit",
   "One item",
@@ -43,7 +55,17 @@ const REQUIRED_STATES = [
 
 const EXPECTED_KINDS: Record<string, NewJobSurfaceState["kind"]> = {
   "Choosing a starter": "empty",
-  "Starter chosen": "ready",
+  // Research can't start without notes, and the starter's question still has its blank.
+  "Starter chosen": "empty",
+  "Notes chosen, not said public": "empty",
+  "Refused, not said public": "empty",
+  "Refused, no notes": "empty",
+  "Notes changed, switch off again": "empty",
+  "Ten notes chosen": "empty",
+  "Question over the limit": "empty",
+  "Refused, a note was replaced": "error",
+  "Started again": "empty",
+  "Build job with a spend cap": "ready",
   Empty: "empty",
   "Filled in and ready": "ready",
   "Long titles": "ready",
@@ -86,6 +108,12 @@ function formFor(state: GalleryState): NewJobForm {
   return form;
 }
 
+/** The form after the gallery's own presses: the only way it can say the notes are public. */
+function pressedForm(state: GalleryState): NewJobForm {
+  const list = presses[state.state] ?? [];
+  return { ...formFor(state), notesPublic: list.length > 0 && list[list.length - 1] === "say-public" };
+}
+
 function standIn(replies: Replies): FetchLike {
   return (url, init) => fetchFromGallery(replies, url, init);
 }
@@ -100,7 +128,7 @@ function exactKeys(value: unknown, expected: string[], label: string): void {
 }
 
 function requestBody(form: NewJobForm): StartJobBody {
-  const checked = checkNewJob(form);
+  const checked = checkNewJob({ ...form, notesPublic: true });
   if (checked.ok) return checked.body;
   return {
     title: form.title.trim() || "A draft title",
@@ -118,7 +146,9 @@ async function outcome(promise: Promise<unknown>): Promise<string> {
 }
 
 async function surfaceFor(state: GalleryState): Promise<NewJobSurfaceState> {
-  const form = formFor(state);
+  const form = pressedForm(state);
+  const failure = starts[state.state]?.failure;
+  if (failure) return newJobSurface({ online: true, starting: false, failure, form });
   const reply = state.replies["POST /api/jobs"];
   if (!reply) throw new Error(`missing reply: ${state.state}`);
   if (Object.values(state.replies).some((item) => "fail" in item)) {
@@ -151,7 +181,15 @@ test("the new-job gallery lists the named states with plain notes and reply keys
     assert.ok(typeof state.note === "string" && state.note.length > 0, state.state);
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
     assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
-    assert.deepEqual(Object.keys(state.replies), ["POST /api/jobs"], state.state);
+    assert.deepEqual(
+      // The whole notes behind the rows, by number, come with the search that finds them.
+      Object.keys(state.replies).filter((key) => !key.startsWith("GET /api/records/")),
+      formFor(state).lane === "research" && (formFor(state).notes?.length ?? 0) > 0
+        || ["Starter chosen", "Refused, no notes"].includes(state.state)
+        ? ["POST /api/jobs", "GET /api/search"]
+        : ["POST /api/jobs"],
+      state.state,
+    );
     const form = formFor(state);
     assert.equal(typeof form.title, "string", state.state);
     assert.equal(typeof form.ask, "string", state.state);
@@ -164,6 +202,10 @@ test("every reply has only the fields the start-job reader knows and the fields 
   for (const state of states) {
     for (const [key, reply] of Object.entries(state.replies)) {
       const label = `${state.state}: ${key}`;
+      if (key === "GET /api/search" || key.startsWith("GET /api/records/")) {
+        assert.equal("status" in reply && reply.status, 200, label);
+        continue;
+      }
       if ("wait" in reply || "fail" in reply) continue;
       assert.equal(typeof reply.status, "number", label);
       if (reply.status >= 400) {
@@ -281,7 +323,7 @@ test("the refused forms give their plain reasons and the ready, sending, error a
   if (!("status" in overReply)) throw new Error("expected a reply");
   assert.deepEqual(overReply.body, { error: POUNDS_ERROR });
 
-  const readyForm = formFor(stateNamed("Filled in and ready"));
+  const readyForm = pressedForm(stateNamed("Filled in and ready"));
   const readyCheck = checkNewJob(readyForm);
   assert.equal(readyCheck.ok, true);
   const ready = await surfaceFor(stateNamed("Filled in and ready"));
@@ -339,6 +381,11 @@ test("every gallery state starts on the step its name needs with its own values 
     assert.equal(checked.ok, false, name);
     if (!checked.ok) assert.deepEqual(starts[name]?.errors, checked.errors, name);
   }
+  for (const name of ["Refused, not said public", "Refused, no notes"]) {
+    const checked = checkNewJob(formFor(stateNamed(name)));
+    assert.equal(checked.ok, false, name);
+    if (!checked.ok) assert.deepEqual(starts[name]?.errors, checked.errors, name);
+  }
   for (const name of ["Filled in and ready", "Long titles", "One item"]) {
     assert.equal(starts[name]?.errors, undefined, name);
   }
@@ -360,14 +407,9 @@ test("the gallery opens on the starters and has a chosen starter that fills the 
 
   const chosen = stateNamed("Starter chosen");
   assert.deepEqual(formFor(chosen), starterForm(JOB_STARTERS[0]));
-  assert.equal(checkNewJob(formFor(chosen)).ok, true);
-  const reply = chosen.replies["POST /api/jobs"];
-  assert.ok("status" in reply && reply.status === 201);
-  if (!("status" in reply)) throw new Error("expected a reply");
-  const job = (reply.body as { job: { title: string; ask: string; budgetPence: number } }).job;
-  assert.equal(job.title, starterForm(JOB_STARTERS[0]).title);
-  assert.equal(job.ask, starterForm(JOB_STARTERS[0]).ask);
-  assert.equal(job.budgetPence, 200);
+  const checked = checkNewJob(formFor(chosen));
+  assert.equal(checked.ok, false);
+  if (!checked.ok) assert.deepEqual(checked.errors, { ask: QUESTION_BLANK, notes: NOTES_MISSING });
 });
 
 test("the gallery has a long-titles state and a single-item state", () => {
@@ -387,7 +429,8 @@ test("the gallery has a long-titles state and a single-item state", () => {
   const oneForm = formFor(one);
   assert.equal(oneForm.lane, "research");
   assert.equal(oneForm.pounds, "0");
-  assert.equal(checkNewJob(oneForm).ok, true);
+  assert.equal(oneForm.notes?.length, 1);
+  assert.equal(checkNewJob(pressedForm(one)).ok, true);
   const oneReply = one.replies["POST /api/jobs"];
   assert.ok("status" in oneReply && oneReply.status === 201);
   if (!("status" in oneReply)) throw new Error("expected a reply");
@@ -396,8 +439,22 @@ test("the gallery has a long-titles state and a single-item state", () => {
   assert.equal(body.approvalId, null);
 });
 
-test("the ready reply carries a made-up job dated near the 20th of December 2026 and believable words", () => {
-  const state = stateNamed("Filled in and ready");
+test("no gallery state opens with the switch on: a picture of it on is made by pressing it", () => {
+  for (const state of states) {
+    assert.equal("notesPublic" in formFor(state), false, state.state);
+    assert.equal("notesPublic" in (starts[state.state]?.form ?? {}), false, state.state);
+    const notes = formFor(state).notes ?? [];
+    if (notes.length > 0) assert.equal(checkNewJob(formFor(state)).ok, false, `${state.state} must wait for the press`);
+  }
+  assert.deepEqual(presses["Filled in and ready"], ["say-public"]);
+  for (const name of Object.keys(presses)) assert.ok(states.some((state) => state.state === name), name);
+  for (const name of againStates) assert.ok(states.some((state) => state.state === name), name);
+  const entries = readFileSync(new URL("../src/gallery/new-job-entries.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(entries, /notesPublic|saidPublic/);
+});
+
+test("the build reply carries a made-up job dated near the 20th of December 2026 and believable words", () => {
+  const state = stateNamed("Build job with a spend cap");
   const reply = state.replies["POST /api/jobs"];
   assert.ok("status" in reply && reply.status === 201);
   if (!("status" in reply)) throw new Error("expected a reply");
@@ -420,7 +477,7 @@ test("the ready reply carries a made-up job dated near the 20th of December 2026
   };
   assert.equal(body.approvalId, `${body.job.id}-spend`);
   assert.equal(body.job.status, "needs-you");
-  assert.equal(body.job.lane, "research");
+  assert.equal(body.job.lane, "build");
   assert.equal(body.job.budgetPence, 1800);
   assert.equal(body.job.spentPence, 0);
   assert.equal(body.job.lastStep, "Waiting for your yes to spend");
@@ -487,7 +544,6 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
   }
 
   for (const state of states) {
-    assert.deepEqual(Object.keys(state.replies), ["POST /api/jobs"], state.state);
     assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
   }

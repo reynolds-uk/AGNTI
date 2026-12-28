@@ -6,6 +6,7 @@
 // Design: only one primary action shows at a time: the Stop dialog, the Redirect sheet or the detail footer, never two together.
 // Design: the spend figure sits under its Spend heading and the progress bar is labelled, so every figure says what it measures.
 // Design: the verdict card says only what the job needs or how it ended; time sits in Progress, spend and the model in Spend, each once.
+// Design: a finished job's result waits for the job to be read, so an answer already kept is never offered to be kept again.
 import { useEffect, useId, useState } from "react";
 import { ListChecks } from "lucide-react";
 import {
@@ -23,14 +24,18 @@ import {
   verdictCard,
 } from "./job-detail-model.ts";
 import type { JobDetailInput, VerdictCard, VerdictTone } from "./job-detail-model.ts";
+import { GivenNotes } from "./job-notes.tsx";
+import { givenNotes } from "./job-notes-model.ts";
 import { stepLines } from "./job-steps-model.ts";
 import { stepsSurface } from "./job-steps-model.ts";
 import type { Step } from "./job-steps-model.ts";
 import { ResultView } from "./result-view.tsx";
-import type { ResultSource, ResultViewJob } from "./result-model.ts";
+import { NewJobSheet } from "./new-job.tsx";
+import { resultView } from "./result-model.ts";
+import type { ResultRestart, ResultSource, ResultViewJob } from "./result-model.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { Button, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, Tag, cx, fieldBase, useOnline } from "./ui.tsx";
-import { getJob } from "./work-api.ts";
+import { getJob, startJob } from "./work-api.ts";
 import type { ApprovalAnswer, JobDetail as ApiJobDetail } from "./work-api.ts";
 import { ApprovalCard, BudgetBar, approvalFor } from "./work.tsx";
 import { approvalCard } from "./approval-model.ts";
@@ -156,6 +161,9 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
   const [redirecting, setRedirecting] = useState(false);
   const [redirectError, setRedirectError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [restart, setRestart] = useState<ResultRestart | null>(null);
+  const [restartOpen, setRestartOpen] = useState(false);
+  const [startedAgain, setStartedAgain] = useState(false);
   const redirectId = useId();
   const online = useOnline();
   const workshopSetUp = useWorkshopSetUp(open && online && job?.status === "queued");
@@ -191,6 +199,8 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
       setRedirectError(null);
       setRedirecting(false);
       setSent(false);
+      setRestartOpen(false);
+      setStartedAgain(false);
     }
   }, [open]);
 
@@ -238,6 +248,8 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
     output: freshJob.output ?? baseJob.output,
     answer: freshJob.answer ?? baseJob.answer,
     sources: topSources ?? freshSources ?? baseJob.sources,
+    given: givenNotes(live.data?.given),
+    answerItemId: live.data?.answerItemId ?? null,
   };
   const approvals = live.data?.approvals ?? null;
   const steps = live.data?.steps ?? null;
@@ -271,6 +283,8 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
     ask: detailJob.ask ?? null,
     projectId: detailJob.projectId ?? null,
     projectName: detailJob.projectName ?? null,
+    given: detailJob.given ?? null,
+    answerItemId: detailJob.answerItemId ?? null,
   };
   const hasFooter = !redirectOpen && !confirming && (detail.canStop || detail.canRedirect || busy);
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
@@ -362,9 +376,14 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
           {surface.kind === "error" && (
             <ErrorState title={surface.title} reason={surface.reason} onRetry={retry} />
           )}
-          {ended && (
+          {ended && live.data !== null && (
             <div className="contents [&>section>div:first-of-type]:hidden [&>section>p:last-of-type]:hidden">
-              <ResultView job={resultJob} now={now} />
+              <ResultView job={resultJob} now={now} startedAgain={startedAgain}
+                onStartAgain={(values) => {
+                  setRestart(values);
+                  setStartedAgain(false);
+                  setRestartOpen(true);
+                }} />
             </div>
           )}
           {(surface.kind === "one" || surface.kind === "many") && approvalCount > 0 && (
@@ -403,6 +422,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
               )}
             </section>
           )}
+          {detailJob.given && <GivenNotes given={detailJob.given} quotes={resultView(resultJob, now)?.quotes} />}
           {(detail.nowLine !== null || detail.timeLine !== null) && (
             <section aria-label="Progress">
               <SectionHeader title="Progress" />
@@ -440,6 +460,13 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
           {redirectError && <p role="alert" className="break-words text-md text-danger">{redirectError}</p>}
         </div>
       </Sheet>
+      <NewJobSheet again open={restartOpen} onClose={() => setRestartOpen(false)}
+        initial={restart === null ? undefined : { step: "edit", form: restart }}
+        onStart={async (body) => {
+          await startJob(body);
+          setRestartOpen(false);
+          setStartedAgain(true);
+        }} />
     </>
   );
 }

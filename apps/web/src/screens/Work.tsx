@@ -5,7 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { api } from "../api.ts";
 import { Button, Card, Empty, ErrorState, Page, SectionHeader, Segmented, SkeletonCard, StatusPill, Tag, cx, useOnline } from "../ui.tsx";
 import type { Status } from "../ui.tsx";
-import { ApprovalCard, BudgetBar, JobCard, approvalFor } from "../work.tsx";
+import { ApprovalCard, JobCard, approvalFor } from "../work.tsx";
 import type { Job } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
 import { SchedulesSection } from "../schedules.tsx";
@@ -17,10 +17,9 @@ import type { FlowState } from "../approve-flow.ts";
 import { approveWithPasskey } from "../passkey-api.ts";
 import { passkeysAvailable } from "../passkey.ts";
 import { JobDetailSheet } from "../job-detail.tsx";
-import { jobDetail } from "../job-detail-model.ts";
 import { resultCard } from "../result-model.ts";
 import type { ResultJob } from "../result-model.ts";
-import { Sheet, Toast } from "../overlays.tsx";
+import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import {
   counts,
@@ -91,7 +90,7 @@ function isFinished(status: JobRow["status"]): status is ResultJob["status"] {
 function toResult(j: JobRow, now: Date) {
   if (!isFinished(j.status)) return null;
   const reasons = j.verdict ? j.verdict.split("; ").filter((reason) => reason.length > 0) : [];
-  const card = resultCard({
+  return resultCard({
     title: j.title,
     lane: j.lane,
     status: j.status,
@@ -101,13 +100,11 @@ function toResult(j: JobRow, now: Date) {
     endedAt: j.endedAt,
     reasons,
   }, now);
-  return { card, reasons };
 }
 
 function FinishedJobCard({ row, now, onOpen, current }: { row: JobRow; now: Date; onOpen: () => void; current?: boolean }) {
-  const result = toResult(row, now);
-  if (!result) return null;
-  const { card } = result;
+  const card = toResult(row, now);
+  if (!card) return null;
   return (
     <Card label={card.title} current={current}
       className="relative transition-colors duration-fast ease-out has-[button:hover]:border-border-strong has-[button:active]:bg-surface-hover">
@@ -120,39 +117,6 @@ function FinishedJobCard({ row, now, onOpen, current }: { row: JobRow; now: Date
         {card.lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}
       </ul>
     </Card>
-  );
-}
-
-function FinishedDetailSheet({ row, open, onClose, now }: {
-  row: JobRow | null;
-  open: boolean;
-  onClose: () => void;
-  now: Date;
-}) {
-  if (!row) return null;
-  const result = toResult(row, now);
-  if (!result) return null;
-  const detail = jobDetail(row, now);
-  const { card, reasons } = result;
-  return (
-    <Sheet open={open} title={detail.title} onClose={onClose}>
-      <div className="flex flex-col gap-3 pt-2">
-        <span className="w-fit"><StatusPill status={BADGE_STATUS[card.badge]} /></span>
-        <ul className="flex flex-col gap-1 text-md text-text-secondary">
-          {detail.lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}
-        </ul>
-        <BudgetBar spent={row.spentPence} budget={row.budgetPence} />
-        {reasons.length > 0 && (
-          <div className="flex flex-col gap-1">
-            <h3 className="text-sm font-medium text-text">Reasons</h3>
-            <ul className="flex flex-col gap-1 text-md text-text-secondary">
-              {reasons.map((reason, i) => <li key={i} className="break-words">{reason}</li>)}
-            </ul>
-          </div>
-        )}
-      </div>
-      {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
-    </Sheet>
   );
 }
 
@@ -329,8 +293,6 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   const selected = selectedId === null || surface.kind === "offline"
     ? null
     : jobs?.find((j) => j.id === selectedId) ?? null;
-  const selectedDone = selected !== null && isFinished(selected.status) ? selected : null;
-  const selectedOther = selectedDone === null ? selected : null;
 
   // A panel already open may be put away behind a newer one, so asking for it again shows it.
   const openJob = (id: string) => { setSelectedId(id); frontPanel("job"); };
@@ -409,7 +371,8 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
     : "Jobs";
 
   return (
-    <>
+    // On a desk an open sheet stands beside the page, not under it.
+    <div className="lg:flex [&>main]:min-w-0">
       <Page title="Work" line={(
         updated === null ? undefined : <span className="text-text-tertiary">{updated}</span>
       )}>
@@ -538,12 +501,11 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
       </Page>
       <div ref={setBeside} className="contents" />
       <NewJobSheet open={newJobOpen && canAct} onClose={() => setNewJobOpen(false)} onStart={start} />
-      <JobDetailSheet key={selectedOther?.id ?? "none"} job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} onAnswer={answer} answering={answering} now={now} />
-      <FinishedDetailSheet row={selectedDone} open={selectedDone !== null} onClose={() => setSelectedId(null)} now={now} />
+      <JobDetailSheet key={selected?.id ?? "none"} job={selected} open={selected !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} onAnswer={answer} answering={answering} now={now} />
       <SpendSheet open={spendOpen} summary={spend} offlineNote={spendOfflineNote}
         onClose={() => setSpendOpen(false)}
         onOpenJob={(id) => { setSpendOpen(false); openJob(id); }} />
       <Toast toast={toast} onGone={() => setToast(null)} />
-    </>
+    </div>
   );
 }

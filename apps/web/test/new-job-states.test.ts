@@ -36,7 +36,7 @@ import type { NewJobForm, NewJobSurfaceInput } from "../src/new-job-model.ts";
 const good: NewJobForm = {
   title: "Check the plan",
   ask: "Summarise the open questions.",
-  lane: "research",
+  lane: "build",
   pounds: "12.5",
 };
 
@@ -81,9 +81,9 @@ test("a failed start is the error state with the plain reason or its fallback", 
 
 test("an incomplete or invalid form is the empty state with one sentence and a next step", () => {
   const cases: NewJobForm[] = [
-    { title: "", ask: "", lane: "research", pounds: "" },
+    { title: "", ask: "", lane: "build", pounds: "" },
     { title: "Only a title", ask: "  ", lane: "build", pounds: "0" },
-    { title: "Bad money", ask: "Do the work.", lane: "research", pounds: "50.01" },
+    { title: "Bad money", ask: "Do the work.", lane: "build", pounds: "50.01" },
   ];
   for (const form of cases) {
     const state = newJobSurface(input({ form }));
@@ -104,7 +104,7 @@ test("a valid form is the ready state with the body sent to the Record", () => {
     kind: "ready",
     body: {
       title: "Check the plan",
-      lane: "research",
+      lane: "build",
       ask: "Summarise the open questions.",
       budgetPence: 1250,
     },
@@ -122,7 +122,7 @@ test("offline wins over every other state and says so with the button's disabled
   const cases: Partial<NewJobSurfaceInput>[] = [
     { starting: true },
     { failure: "Network is down." },
-    { form: { title: "", ask: "", lane: "research", pounds: "" } },
+    { form: { title: "", ask: "", lane: "build", pounds: "" } },
     { form: good },
   ];
   for (const change of cases) {
@@ -145,7 +145,7 @@ test("loading moves to each other state and back", () => {
 
   const cases: Array<[string, Partial<NewJobSurfaceInput>, string]> = [
     ["error", { starting: false, failure: "Network is down." }, "error"],
-    ["empty", { starting: false, form: { title: "", ask: "", lane: "research", pounds: "" } }, "empty"],
+    ["empty", { starting: false, form: { title: "", ask: "", lane: "build", pounds: "" } }, "empty"],
     ["ready", { starting: false, form: good }, "ready"],
     ["offline", { starting: false, online: false }, "offline"],
   ];

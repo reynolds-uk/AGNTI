@@ -51,7 +51,9 @@ note. The note has origin `said`, the source **Said in AGNTI** and the job's
 project when it has one. After saving it says **Kept in the record in
 <project>.** or **Kept in the record.** and offers **Undo**; taking it back says
 **Taken back. It is no longer a current note.** The record store's five-minute
-Undo window applies.
+Undo window applies. A research job that was given notes keeps its own checked
+answer when it passes, so its sheet says **Kept in the record.** with **Open**
+and does not offer this.
 
 The record store accepts another origin, a passage or a chosen source; the
 screens do not send these. **Planned.**

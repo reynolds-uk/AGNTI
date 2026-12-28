@@ -21,6 +21,7 @@ const DEFERRED = [
   "./passkey-setup.tsx",
   "./marked-wrong.tsx",
   "./bring-in.tsx",
+  "./choose-notes.tsx",
 ];
 
 function stripComments(text: string): string {
@@ -122,12 +123,19 @@ test("each deferred screen and sheet shows a skeleton while loading and a plain 
     "PasskeySetupSheet",
     "MarkedWrong",
     "BringInSheet",
+    "ChooseNotesSheet",
   ]) {
     const body = exportedSource(lazy, name);
     assert.match(body, /useLazyModule\(/, name);
     assert.match(body, /LoadFailed\b/, name);
     assert.match(body, /<Loading\b|<ShellLoading\b/, name);
   }
+});
+
+test("the New job sheet reaches Choose notes only through lazy.tsx", () => {
+  const sheet = staticSpecifiers(source("new-job.tsx"));
+  assert.ok(sheet.includes("./lazy.tsx"));
+  assert.equal(sheet.includes("./choose-notes.tsx"), false);
 });
 
 test("sheets and the palette wait for their open flag before fetching", () => {
@@ -137,6 +145,8 @@ test("sheets and the palette wait for their open flag before fetching", () => {
   assert.match(exportedSource(lazy, "PasskeySetupSheet"), /useLazyModule\(loadPasskeySetup, open\)/);
   assert.match(exportedSource(lazy, "BringInSheet"), /useLazyModule\(loadBringIn, open\)/);
   assert.match(exportedSource(lazy, "BringInSheet"), /if \(!open\) return null;/);
+  assert.match(exportedSource(lazy, "ChooseNotesSheet"), /useLazyModule\(loadChooseNotes, open\)/);
+  assert.match(exportedSource(lazy, "ChooseNotesSheet"), /if \(!open\) return null;/);
   assert.match(exportedSource(lazy, "Palette"), /if \(!open\) return null;/);
   assert.match(exportedSource(lazy, "ItemReader"), /if \(!open\) return null;/);
   assert.match(exportedSource(lazy, "PasskeySetupSheet"), /if \(!open\) return null;/);

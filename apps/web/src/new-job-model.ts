@@ -1,19 +1,31 @@
 // The New job sheet's form: what it accepts, and how it turns into the body sent to the Record.
+// Research reads notes the person chose and spends nothing; without notes it cannot run, so it is refused here.
+import { capitalFirst } from "./capital-first.ts";
 import { money } from "./dates.ts";
+import { NOTES_NOT_PUBLIC, notesProblem } from "./job-notes-model.ts";
+import type { ChosenNote } from "./job-notes-model.ts";
+import { STARTER_BLANK } from "./job-starters.ts";
 
 export interface NewJobForm {
   title: string;
   ask: string;
   lane: "research" | "build";
   pounds: string;
+  /** Research only: the notes the job is given to read. */
+  notes?: readonly ChosenNote[];
+  /** Research only: the person said these notes are public. */
+  notesPublic?: boolean;
 }
 
-export type NewJobErrors = Partial<Record<"title" | "ask" | "pounds", string>>;
+export type NewJobErrors = Partial<Record<"title" | "ask" | "pounds" | "notes" | "notesPublic", string>>;
 
-/** Where the New job sheet starts when the gallery opens it on a given step and form. */
+/**
+ * Where the New job sheet starts: a job started again, one from a project's page, or a gallery state.
+ * It has no way to say the notes are public: only the person's own press on the switch does that.
+ */
 export interface NewJobStart {
   step: "choose" | "edit";
-  form: NewJobForm;
+  form: Omit<NewJobForm, "notesPublic">;
   errors?: NewJobErrors;
   failure?: string | null;
   waiting?: boolean;
@@ -24,8 +36,17 @@ export type NewJobBody = {
   lane: "research" | "build";
   ask: string;
   budgetPence: number;
+  items?: number[];
+  itemsPublic?: true;
 };
 
+/** The Workshop reads one line of a question, up to this many characters. */
+export const MAX_QUESTION = 500;
+const MAX_TITLE = 120;
+
+export const QUESTION_MISSING = "Write your question.";
+export const QUESTION_BLANK = "Fill in the blank in your question.";
+export const QUESTION_ONE_LINE = "Keep the question to one line of 500 characters.";
 export const POUNDS_ERROR = "Enter an amount from £0 to £50.";
 
 function penceFromPounds(text: string): number | null {
@@ -61,6 +82,58 @@ function safeForm(value: unknown): NewJobForm {
     ask: typeof value.ask === "string" ? value.ask : "",
     lane: value.lane === "build" ? "build" : "research",
     pounds: typeof value.pounds === "string" ? value.pounds : "",
+    notes: Array.isArray(value.notes) ? value.notes as ChosenNote[] : [],
+    notesPublic: value.notesPublic === true,
+  };
+}
+
+/** What a typed or pasted question becomes: one line, with nothing dropped but the line breaks. */
+export function questionLine(text: string): string {
+  return text.replace(/[^\S\r\n]*[\r\n]+[^\S\r\n]*/g, " ");
+}
+
+/** "430 of 500" once a question is getting long, or null. */
+export function questionCount(text: string): string | null {
+  const length = text.trim().length;
+  return length < MAX_QUESTION - 100 ? null : `${length} of ${MAX_QUESTION}`;
+}
+
+/** The title a job takes from its question when the person gives it none: the question, cut at a word. */
+export function titleFromQuestion(question: string): string {
+  if (question.length <= MAX_TITLE) return question;
+  const cut = question.slice(0, MAX_TITLE - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > MAX_TITLE / 2 ? cut.slice(0, space) : cut).replace(/[\uD800-\uDBFF]$/, "")}…`;
+}
+
+function questionError(ask: string): string | undefined {
+  if (ask.length === 0) return QUESTION_MISSING;
+  if (/[\r\n]/.test(ask) || ask.length > MAX_QUESTION) return QUESTION_ONE_LINE;
+  return ask.includes(STARTER_BLANK) ? QUESTION_BLANK : undefined;
+}
+
+/** A research job: one question, 1 to 10 notes the person says are public, and nothing to spend. */
+function checkResearch(f: NewJobForm, title: string, ask: string):
+  { ok: true; body: NewJobBody } | { ok: false; errors: NewJobErrors } {
+  const errors: NewJobErrors = {};
+  const notes = f.notes ?? [];
+  if (title.length > MAX_TITLE) errors.title = "Keep the title under 120 characters.";
+  const askError = questionError(ask);
+  if (askError) errors.ask = askError;
+  const notesError = notesProblem(notes);
+  if (notesError) errors.notes = notesError;
+  if (notes.length > 0 && f.notesPublic !== true) errors.notesPublic = NOTES_NOT_PUBLIC;
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    body: {
+      title: title === "" ? titleFromQuestion(ask) : title,
+      lane: "research",
+      ask,
+      budgetPence: 0,
+      items: notes.map((note) => note.id),
+      itemsPublic: true,
+    },
   };
 }
 
@@ -68,18 +141,18 @@ export function checkNewJob(f: NewJobForm): { ok: true; body: NewJobBody } | { o
   const errors: NewJobErrors = {};
   const title = f.title.trim();
   const ask = f.ask.trim();
+  const budgetPence = penceFromPounds(f.pounds);
+  if (f.lane !== "build") return checkResearch(f, title, ask);
 
   if (title.length === 0) errors.title = "Give it a short title.";
-  else if (title.length > 120) errors.title = "Keep the title under 120 characters.";
+  else if (title.length > MAX_TITLE) errors.title = "Keep the title under 120 characters.";
 
   if (ask.length === 0 || ask.length > 4000) errors.ask = "Say what the job should do.";
 
-  const budgetPence = penceFromPounds(f.pounds);
   if (budgetPence === null) errors.pounds = POUNDS_ERROR;
 
   if (Object.keys(errors).length > 0 || budgetPence === null) return { ok: false, errors };
-  const lane: NewJobBody["lane"] = f.lane === "build" ? "build" : "research";
-  return { ok: true, body: { title, lane, ask, budgetPence } };
+  return { ok: true, body: { title, lane: "build", ask, budgetPence } };
 }
 
 /** The spend cap in plain money and what it means, or null while the amount is not valid pounds. */
@@ -88,6 +161,14 @@ export function newJobCapLine(text: string): string | null {
   if (pence === null) return null;
   return `Stops at ${money(pence)}.`;
 }
+
+export const RESEARCH_LINE = "The checked answer is kept in your record.";
+export const RESEARCH_AGAIN_LINE = "The question and the notes are the same as before. Change anything you like.";
+export const BUILD_LINE = "Write what to do and set the most it may spend.";
+export const BUILD_AGAIN_LINE = "Change anything before you start it again.";
+export const QUESTION_LABEL = "Your question";
+export const ASK_LABEL = "What to do";
+export const TITLE_HINT = "Leave it blank to use your question.";
 
 export const NEW_JOB_EMPTY_TITLE = "Nothing to start yet";
 export const NEW_JOB_EMPTY_BODY = "Give the job a title and say what to do.";
@@ -130,7 +211,7 @@ export function newJobSurface(input: NewJobSurfaceInput): NewJobSurfaceState {
   if (value.failure !== null && value.failure !== undefined) {
     const reason =
       typeof value.failure === "string" && value.failure.trim() !== ""
-        ? value.failure.trim()
+        ? capitalFirst(value.failure.trim())
         : NEW_JOB_ERROR_REASON;
     return { kind: "error", title: NEW_JOB_ERROR_TITLE, reason };
   }

@@ -39,6 +39,7 @@ import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
 import type { PaletteAction } from "./palette-model.ts";
 import { searchStore } from "./search-model.ts";
+import { projectSummaryForm } from "./job-starters.ts";
 import { NewJobSheet } from "./new-job.tsx";
 import type { NewJobBody } from "./new-job-model.ts";
 import { CaptureSheet } from "./capture.tsx";
@@ -75,7 +76,7 @@ import { ConnectionLine, NotFoundScreen } from "./frame-parts.tsx";
 import type { StartGo } from "./start-rows.tsx";
 import { ShareNote } from "./share-note.tsx";
 import type { SavedNote } from "./share-note.tsx";
-import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping, setFieldValue } from "./frame-hooks.ts";
+import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping } from "./frame-hooks.ts";
 import { frontPanel, usePanelRoom } from "./panel-room.ts";
 import { chatStore } from "./chat-store.ts";
 
@@ -316,49 +317,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     };
   }, [tab, chatFocus]);
   // A new job opened from a project page starts from the project summary starter, filled with its name.
-  useEffect(() => {
-    if (!newJob && newJobFor !== null) {
-      setNewJobFor(null);
-      return;
-    }
-    if (!newJob || newJobFor === null) return;
-    let live = true;
-    let frame = 0;
-    let tries = 0;
-    let stage = 0;
-    const fill = () => {
-      if (!live) return;
-      if (stage === 0) {
-        const button = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
-          .find((item) => (item.textContent ?? "").includes("Summarise a project"));
-        if (button) {
-          button.click();
-          stage = 1;
-          tries = 0;
-        }
-      } else {
-        const sheet = Array.from(document.querySelectorAll<HTMLElement>("dialog[open], aside"))
-          .find((item) => (item.textContent ?? "").includes("What to do"));
-        const title = sheet?.querySelector<HTMLInputElement>("input");
-        const ask = sheet?.querySelector<HTMLTextAreaElement>("textarea");
-        if (title && ask) {
-          setFieldValue(title, `Summarise ${newJobFor}`);
-          setFieldValue(ask, `Summarise the project ${newJobFor} in a few lines and list what is still open.`);
-          setNewJobFor(null);
-          return;
-        }
-      }
-      if (tries < 120) {
-        tries += 1;
-        frame = requestAnimationFrame(fill);
-      }
-    };
-    frame = requestAnimationFrame(fill);
-    return () => {
-      live = false;
-      cancelAnimationFrame(frame);
-    };
-  }, [newJob, newJobFor]);
+  useEffect(() => { if (!newJob) setNewJobFor(null); }, [newJob]);
   const moveToTab = (next: Tab, push: boolean) => {
     const current = view.current;
     if (current.share === null) scrollByTab.current[current.tab] = window.scrollY;
@@ -797,7 +756,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             <ShortcutsSheet open={shortcuts} onClose={() => setShortcuts(false)} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
-            <NewJobSheet open={newJob} onClose={() => setNewJob(false)} onStart={startNewJob} />
+            <NewJobSheet open={newJob} onClose={() => setNewJob(false)} onStart={startNewJob}
+              initial={newJobFor === null ? undefined : { step: "edit", form: projectSummaryForm(newJobFor) }} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <CaptureSheet open={captureOpen} project={captureProject} onClose={closeCapture}

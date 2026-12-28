@@ -45,7 +45,8 @@ function budgetWidth(share: number): string {
 }
 
 export function BudgetBar({ spent, budget, model }: { spent: number; budget: number; model?: string }) {
-  const share = budget > 0 ? Math.min(1, spent / budget) : 1;
+  // A job that may spend nothing and spent nothing has an empty bar, not a full red one.
+  const share = budget > 0 ? Math.min(1, spent / budget) : spent > 0 ? 1 : 0;
   const fill = share >= 1 ? "bg-danger" : share > 0.8 ? "bg-attention" : "bg-text";
   return (
     <div>

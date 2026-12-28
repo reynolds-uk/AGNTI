@@ -52,7 +52,7 @@ function SourceDetail({ source }: { source: AnswerSource }) {
   return (
     <span className="flex min-w-0 flex-col gap-1 break-words">
       <span className="text-sm font-medium text-text">{source.source.title}</span>
-      <span className="text-sm text-text-secondary">{kind} · {date}</span>
+      <span className="text-sm text-text-secondary">{date === "" ? kind : <>{kind} · {date}</>}</span>
       {source.source.locator && <span className="text-sm text-text-secondary">{source.source.locator}</span>}
       {source.passage && (
         <span className="text-sm mt-2 border-l-2 border-border-strong pl-3 text-text-secondary">{source.passage}</span>
@@ -88,6 +88,7 @@ function InlineText({ text, sources, onCite }: { text: string; sources: AnswerSo
       <Fragment key={key}>
         <button type="button"
           aria-label={`Source ${part.cite}: ${kind}, ${source.source.title}, ${date}`}
+          {...(date === "" ? { "aria-label": `Source ${part.cite}: ${kind}, ${source.source.title}` } : {})}
           onClickCapture={(e) => { e.preventDefault(); e.stopPropagation(); onCite?.(part.cite); openItem(source.id); }}
           onFocus={() => show(id)} onClick={() => show(id)}
           className="relative -my-4 inline-flex min-h-tap items-center justify-center align-super rounded-inner font-mono text-xs leading-none text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:inset-y-0 before:content-['']">

@@ -56,7 +56,7 @@ test("the sheet draws the line before the starters and the form, and the cards r
   const line = sheet.indexOf("{workshopLine}");
   assert.ok(line > 0);
   assert.ok(line < sheet.indexOf("Pick a starter to fill in the form."));
-  assert.ok(line < sheet.indexOf("Write what to do, pick the kind of work"));
+  assert.ok(line < sheet.indexOf("Kind of work</span>"));
   assert.match(sheet, /newJobWorkshopLine\(useWorkshopSetUp\(open && online\)\)/);
 
   const work = source("screens/Work.tsx");

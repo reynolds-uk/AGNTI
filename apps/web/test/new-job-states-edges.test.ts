@@ -21,9 +21,12 @@ import type { NewJobForm, NewJobSurfaceInput, NewJobSurfaceState } from "../src/
 const good: NewJobForm = {
   title: "Check the plan",
   ask: "Summarise the open questions.",
-  lane: "research",
+  lane: "build",
   pounds: "12.5",
 };
+
+// Research needs a note and the person's word before it can start, so a lane that falls back to it is given both.
+const note = { id: 12, title: "The boiler was fitted in 2014.", kindWords: "Fact", chars: 30, problem: null };
 
 function input(overrides: Partial<NewJobSurfaceInput> = {}): NewJobSurfaceInput {
   return {
@@ -36,7 +39,7 @@ function input(overrides: Partial<NewJobSurfaceInput> = {}): NewJobSurfaceInput 
 }
 
 test("an empty form is refused with plain reasons and draws the empty state", () => {
-  const empty: NewJobForm = { title: "", ask: "", lane: "research", pounds: "" };
+  const empty: NewJobForm = { title: "", ask: "", lane: "build", pounds: "" };
   assert.deepEqual(checkNewJob(empty), {
     ok: false,
     errors: {
@@ -115,18 +118,18 @@ test("wrong types and wrong shapes for the form are refused with a plain TypeErr
 
 test("missing form fields are refused and an unknown lane falls back to research", () => {
   assert.throws(
-    () => checkNewJob({ title: "Check", ask: "Do it", lane: "research" } as unknown as NewJobForm),
+    () => checkNewJob({ title: "Check", ask: "Do it", lane: "build" } as unknown as NewJobForm),
     TypeError,
   );
   assert.throws(
-    () => checkNewJob({ ask: "Do it", lane: "research", pounds: "1" } as unknown as NewJobForm),
+    () => checkNewJob({ ask: "Do it", lane: "build", pounds: "1" } as unknown as NewJobForm),
     TypeError,
   );
   assert.throws(
-    () => checkNewJob({ title: "Check", lane: "research", pounds: "1" } as unknown as NewJobForm),
+    () => checkNewJob({ title: "Check", lane: "build", pounds: "1" } as unknown as NewJobForm),
     TypeError,
   );
-  const noLane = checkNewJob({ title: "Check", ask: "Do it", pounds: "1" } as unknown as NewJobForm);
+  const noLane = checkNewJob({ title: "Check", ask: "Do it", pounds: "1", notes: [note], notesPublic: true } as unknown as NewJobForm);
   assert.equal(noLane.ok, true);
   if (noLane.ok) assert.equal(noLane.body.lane, "research");
   assert.equal(checkNewJob({ ...good, lane: "build" }).ok, true);
@@ -139,7 +142,7 @@ test("quotes, emoji and non-English letters are kept in the title, ask and refus
     ok: true,
     body: {
       title: `"Plan" — 'Q3' 🚀 東京`,
-      lane: "research",
+      lane: "build",
       ask: "Résumé, naïve café — こんにちは 👍🏽",
       budgetPence: 1250,
     },
@@ -225,10 +228,10 @@ test("names such as toString and __proto__ stay as plain text or fall back safel
   const names = ["toString", "__proto__", "constructor", "hasOwnProperty", "valueOf"];
   for (const name of names) {
     const lane = name as unknown as NewJobForm["lane"];
-    const checked = checkNewJob({ ...good, lane });
+    const checked = checkNewJob({ ...good, lane, notes: [note], notesPublic: true });
     assert.equal(checked.ok, true, name);
     if (checked.ok) assert.equal(checked.body.lane, "research", name);
-    const state = newJobSurface(input({ form: { ...good, lane } }));
+    const state = newJobSurface(input({ form: { ...good, lane, notes: [note], notesPublic: true } }));
     assert.equal(state.kind, "ready", name);
     if (state.kind === "ready") assert.equal(state.body.lane, "research", name);
     assert.equal(newJobAnnouncement({ kind: name } as unknown as NewJobSurfaceState), "", name);
@@ -300,7 +303,7 @@ test("a server refusal is the error state with its plain reason and no live anno
 test("an offline surface wins over every other state and announces that it is offline", () => {
   const forms: NewJobForm[] = [
     good,
-    { title: "", ask: "", lane: "research", pounds: "" },
+    { title: "", ask: "", lane: "build", pounds: "" },
   ];
   for (const form of forms) {
     for (const extra of [
@@ -432,7 +435,7 @@ test("a valid form becomes the ready body with its lane and trimmed text", () =>
     kind: "ready",
     body: {
       title: "Check the plan",
-      lane: "research",
+      lane: "build",
       ask: "Summarise the open questions.",
       budgetPence: 1250,
     },

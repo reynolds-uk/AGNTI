@@ -43,13 +43,13 @@ If it goes wrong: the answer area says **Couldn't get an answer** with `The mode
 
 Nothing runs a job today. The part that runs jobs is built and is not switched on, so the job you start here is written down and then waits. This step shows where jobs will appear; skip it if you only want what works now.
 
-Open **Work** and press **New job**. With no workshop set up, the sheet first says **Nothing is switched on to run jobs yet.** and that the job will wait. Under that is a list of starters; choose **Start from nothing** at the bottom. Give it a title such as "Plan the spring planting", write what to do, choose **Research** under **Kind of work**, and set **Most it may spend (£)** to `0`. Press **Start job**.
+Open **Work** and press **New job**. With no workshop set up, the sheet first says **Nothing is switched on to run jobs yet.** and that the job will wait. Under that is a list of starters; choose **Research from my notes**. Fill in the blank in the question, for example: "What do my notes say about tomatoes?" Press **Choose notes**, search for "tomatoes", tick the decision you kept in step 1 and press **Done**. A job may read public notes only, so if you are happy for that note to be public, set **These notes are public** to **On**. Press **Start job**.
 
 What you should see: the sheet closes, a toast says **The job is written down and waiting.**, and Work switches to **Running**. Your job card shows **Queued** with the **research** lane, a budget bar reading £0.00 of £0.00 and the line **It is waiting because nothing is switched on to run jobs yet.** A budget of £0 spends nothing, so it does not ask for approval and does not wait under **Needs you**.
 
 Press the job card to open its detail sheet, titled with the job's title. The job stays **Queued**. The sheet shows a card headed **Waiting** with the same line. A workshop is the part that runs jobs, and none is switched on yet, so the job will not start; see [The helper link](/run/helper-link/). The sheet also has a **Steps** section, which says **No steps yet** when there are no steps, and a **Spend** section with a budget bar reading £0.00 of £0.00. The **Steps** section lists any steps newest first, up to 50, with a line for any earlier steps. See [Work](/use/work/).
 
-If it goes wrong: **Start job** leaves the sheet open and shows the reason under the field or in an error at the top of the sheet. The title and what to do are required, and the amount must be a number from £0 to £50 (write `0`, not `£0`; an empty amount counts as `0`). Fix the field and press **Start job** again.
+If it goes wrong: **Start job** leaves the sheet open and shows the reason under the field or in an error at the top of the sheet. The question, at least one note and your word that the notes are public are all needed. The title may be blank. Put right what it names and press **Start job** again.
 
 ## 4. Sign in on your phone and add it to the home screen
 

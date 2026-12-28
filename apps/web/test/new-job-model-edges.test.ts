@@ -6,7 +6,7 @@ import type { NewJobForm } from "../src/new-job-model.ts";
 const good: NewJobForm = {
   title: "Check the plan",
   ask: "Summarise the open questions.",
-  lane: "research",
+  lane: "build",
   pounds: "12.5",
 };
 
@@ -83,7 +83,7 @@ test("quotes, emoji and non-English letters are kept in title and ask", () => {
     ok: true,
     body: {
       title: `"Plan" — 'Q3' 🚀 東京`,
-      lane: "research",
+      lane: "build",
       ask: "Résumé, naïve café — こんにちは 👍🏽",
       budgetPence: 1250,
     },

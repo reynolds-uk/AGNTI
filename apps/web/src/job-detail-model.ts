@@ -1,7 +1,9 @@
+import { capitalFirst } from "./capital-first.ts";
 import { clock, money, shortDay } from "./dates.ts";
 import { durationWords } from "./duration-words.ts";
 import { STEPS_EMPTY_ACTION, STEPS_EMPTY_BODY, STEPS_EMPTY_TITLE, stepLines } from "./job-steps-model.ts";
 import type { Step, StepLine } from "./job-steps-model.ts";
+import type { GivenNote } from "./job-notes-model.ts";
 import type { ResultSource } from "./result-model.ts";
 import { queuedWorkshopLine } from "./workshop-model.ts";
 
@@ -38,6 +40,8 @@ export interface JobDetailInput {
   output?: string | null;
   answer?: string | null;
   sources?: ResultSource[] | null;
+  given?: GivenNote[] | null;
+  answerItemId?: number | null;
 }
 
 export interface JobDetail {
@@ -278,7 +282,7 @@ export interface VerdictCard {
 }
 
 function cleanSentence(value: unknown): string {
-  const line = text(value).replace(/\s+/g, " ").trim();
+  const line = capitalFirst(text(value).replace(/\s+/g, " ").trim());
   if (line === "") return "";
   return /[.!?]$/.test(line) ? line : `${line}.`;
 }

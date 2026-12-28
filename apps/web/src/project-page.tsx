@@ -455,7 +455,8 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
     !canAct && group.key === "recent" && allRecent === null && group.count > group.lines.length;
 
   return (
-    <>
+    // On a desk an open job stands beside the page, not under it.
+    <div className="lg:flex [&>main]:min-w-0">
     <Page title={state.header.name} line={`${state.header.lifeWords} · ${state.header.lastChangedLine}`}>
       {topLine(true)}
       <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
@@ -524,6 +525,6 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
       answering={answering}
       now={anchor} />
     <Toast toast={toast} onGone={() => setToast(null)} />
-    </>
+    </div>
   );
 }

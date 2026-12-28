@@ -1,3 +1,5 @@
+import { givenStates } from "./job-given-data.ts";
+
 interface GalleryReply {
   status: number;
   body: unknown;
@@ -636,4 +638,5 @@ export const states: GalleryState[] = [
       "GET /api/jobs/job-half-term": { fail: true },
     },
   },
+  ...givenStates,
 ];

@@ -5,6 +5,7 @@ import { replaceAddress } from "./address.ts";
 import { Sheet } from "./overlays.tsx";
 import { BRING_IN_TITLE } from "./start-words.ts";
 import { ITEM_READER_TITLE, itemAddress } from "./item-reader-model.ts";
+import type { ChosenNote } from "./job-notes-model.ts";
 import type { PaletteAction } from "./palette-model.ts";
 import type { AttentionState } from "./system-pulse-model.ts";
 import type { AccountAttention } from "./account-attention-model.ts";
@@ -19,6 +20,7 @@ const loadSchedules = () => import("./schedules.tsx");
 const loadNoticeTest = () => import("./notice-test.tsx");
 const loadPasskeySetup = () => import("./passkey-setup.tsx");
 const loadBringIn = () => import("./bring-in.tsx");
+const loadChooseNotes = () => import("./choose-notes.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
 type LazyState<M> =
@@ -263,6 +265,29 @@ export function BringInSheet({ open, onClose, projectId, onSaved }: {
       {state.status === "error"
         ? <LoadFailed what="bringing in notes" onRetry={retry} />
         : <Loading label="Loading bringing in notes" rows={2} />}
+    </Sheet>
+  );
+}
+
+/** The sheet that chooses the notes a job may read loads the first time it is opened. */
+export function ChooseNotesSheet({ open, chosen, onAdd, onTakeOut, onClose }: {
+  open: boolean;
+  chosen: readonly ChosenNote[];
+  onAdd: (note: ChosenNote) => void;
+  onTakeOut: (id: number) => void;
+  onClose: () => void;
+}) {
+  const { state, retry } = useLazyModule(loadChooseNotes, open);
+  if (state.status === "ready") {
+    const Component = state.module.ChooseNotesSheet;
+    return <Component open={open} chosen={chosen} onAdd={onAdd} onTakeOut={onTakeOut} onClose={onClose} />;
+  }
+  if (!open) return null;
+  return (
+    <Sheet open title="Choose notes" onClose={onClose}>
+      {state.status === "error"
+        ? <LoadFailed what="the notes to choose from" onRetry={retry} />
+        : <Loading label="Loading the notes to choose from" rows={3} />}
     </Sheet>
   );
 }

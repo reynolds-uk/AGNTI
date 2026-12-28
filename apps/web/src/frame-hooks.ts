@@ -110,12 +110,3 @@ export function useAbout(active: boolean): { reply: AboutReply | null; loading: 
   }, [active]);
   return { reply, loading, error };
 }
-
-/** Sets a controlled field's value through React's own listener, for a screen opened with words ready. */
-export function setFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-  if (setter) setter.call(el, value);
-  else el.value = value;
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-}

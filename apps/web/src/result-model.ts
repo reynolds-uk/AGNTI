@@ -1,6 +1,12 @@
 import { duration, money, shortDay } from "./dates.ts";
 import { countWords } from "./count-words.ts";
+import { capitalFirst } from "./capital-first.ts";
 import { answerBlocks } from "./cite-split.ts";
+import { givenNotes, notesFromGiven } from "./job-notes-model.ts";
+import type { ChosenNote, GivenNote } from "./job-notes-model.ts";
+import { readJobAnswer } from "./job-answer-model.ts";
+import type { AnswerQuote } from "./job-answer-model.ts";
+import { titleFromQuestion } from "./new-job-model.ts";
 
 export interface ResultJob {
   title: string;
@@ -102,6 +108,8 @@ export interface ResultRestart {
   ask: string;
   lane: "research" | "build";
   pounds: string;
+  /** The notes the job was given, for a job that was given some. The person's word about them is never carried. */
+  notes?: ChosenNote[];
 }
 
 export interface ResultViewJob {
@@ -120,6 +128,10 @@ export interface ResultViewJob {
   ask?: string | null;
   projectId?: number | null;
   projectName?: string | null;
+  /** What the job was given to read; absent for a job that was given nothing. */
+  given?: GivenNote[] | null;
+  /** The item its checked answer was kept as. */
+  answerItemId?: number | null;
 }
 
 export interface ResultView {
@@ -137,6 +149,14 @@ export interface ResultView {
   sources: ResultSourceView[];
   keepText: string;
   canKeep: boolean;
+  /** The item that already holds this answer, or null. */
+  keptItemId: number | null;
+  /** The job was given notes, so the sheet lists those and not "What it used". */
+  wasGiven: boolean;
+  /** What the answer quotes from each note it was given. */
+  quotes: AnswerQuote[];
+  /** What to say when there is no answer to show. */
+  emptyLine: string;
   spendLine: string;
   restart: ResultRestart | null;
 }
@@ -144,6 +164,8 @@ export interface ResultView {
 export const RESULT_WHAT_IT_USED = "What it used";
 export const RESULT_NO_SOURCES = "No sources were kept for this result.";
 export const RESULT_EMPTY_TEXT = "No result text was kept.";
+export const RESULT_ANSWER_GONE = "The answer was taken back, so it is not shown here.";
+export const RESULT_NO_ANSWER = "No answer was kept.";
 export const RESULT_KEEP_LABEL = "Keep in my record";
 export const RESULT_KEEPING_LABEL = "Keeping in the record";
 export const RESULT_KEEPING_WHY = "Keeping the result in the record. Wait for it to finish.";
@@ -151,6 +173,7 @@ export const RESULT_KEEP_ERROR_TITLE = "Couldn't keep it in the record";
 export const RESULT_KEEP_ERROR_REASON = "The result could not be saved. Try again.";
 export const RESULT_KEEP_RETRY_LABEL = "Try again";
 export const RESULT_KEPT_WORD = "Kept in the record";
+export const RESULT_OPEN_KEPT_LABEL = "Open";
 export const RESULT_UNDO_LABEL = "Undo";
 export const RESULT_UNDOING_LABEL = "Taking it back";
 export const RESULT_UNDOING_WHY = "Taking the note back. Wait for it to finish.";
@@ -190,7 +213,7 @@ function oneLine(value: string): string {
 }
 
 function sentence(value: string): string {
-  const line = oneLine(value);
+  const line = capitalFirst(oneLine(value));
   if (line === "") return "";
   return /[.!?]$/.test(line) ? line : `${line}.`;
 }
@@ -267,6 +290,22 @@ function resultSources(value: unknown, now: Date): ResultSourceView[] {
     .map((entry) => entry.item);
 }
 
+/** The sources of a job that was given notes: each number in its answer, with the note it stands for and the quote. */
+function quotedSources(quotes: AnswerQuote[], given: GivenNote[]): ResultSource[] {
+  return quotes.map((quote) => {
+    const note = given.find((item) => item.id === quote.itemId);
+    const name = note?.name ?? "";
+    return {
+      n: quote.n,
+      id: quote.itemId,
+      kind: note?.kind ?? "note",
+      text: quote.quote,
+      source: { title: note?.title ?? name, locator: name, kind: "conversation" },
+      passage: quote.quote,
+    };
+  });
+}
+
 /** "312 words · 2 minutes to read", or null when there are no words. */
 export function resultMeasure(text: unknown): string | null {
   const words = typeof text === "string" ? text.trim() : "";
@@ -296,7 +335,7 @@ export function keepResultLine(projectName: unknown): string {
   return name === "" ? `${RESULT_KEPT_WORD}.` : `${RESULT_KEPT_WORD} in ${name}.`;
 }
 
-/** The form for "Start again": the job's title, ask, lane and cap in pounds, ready to edit. */
+/** The form for "Start again": the job's title, ask, lane, cap in pounds and notes, ready to edit. */
 export function resultRestart(job: ResultViewJob): ResultRestart | null {
   if (job.status !== "failed" && job.status !== "stopped") return null;
   const title = typeof job.title === "string" ? job.title.trim() : "";
@@ -304,11 +343,14 @@ export function resultRestart(job: ResultViewJob): ResultRestart | null {
   const budget = typeof job.budgetPence === "number" && Number.isFinite(job.budgetPence)
     ? Math.max(0, Math.round(job.budgetPence))
     : 0;
+  const given = givenNotes(job.given);
   return {
-    title,
+    // A title that was only the question is left blank again, so it follows the question if that is changed.
+    title: given !== null && title === titleFromQuestion(ask) ? "" : title,
     ask,
     lane: job.lane === "build" ? "build" : "research",
     pounds: String(budget / 100),
+    ...(given === null ? {} : { notes: notesFromGiven(given) }),
   };
 }
 
@@ -332,15 +374,19 @@ export function resultView(job: ResultViewJob, now: Date = new Date()): ResultVi
   const leadLine = reasonLine ?? verdictLine;
 
   const explicit = resultText(job.result) || resultText(job.output) || resultText(job.answer);
+  const given = givenNotes(job.given);
+  const keptItemId = status === "passed" ? validId(job.answerItemId) : null;
   let body = "";
   if (explicit !== "") {
     body = status !== "passed" && reasonLine !== null && sameWords(explicit, reasonLine) ? "" : explicit;
-  } else if (status === "passed") {
+  } else if (status === "passed" && given === null) {
     body = verdict;
   }
+  const answer = given === null ? { text: body, quotes: [] } : readJobAnswer(body, given);
+  body = answer.text;
   const blocks = answerBlocks(body);
   const measure = resultMeasure(body);
-  const sources = resultSources(job.sources, now);
+  const sources = resultSources(given === null ? job.sources : quotedSources(answer.quotes, given), now);
   const keepText = resultNoteText(body !== "" ? body : verdict);
   const spent = typeof job.spentPence === "number" && Number.isFinite(job.spentPence) ? job.spentPence : 0;
   const budget = typeof job.budgetPence === "number" && Number.isFinite(job.budgetPence) ? job.budgetPence : 0;
@@ -358,7 +404,12 @@ export function resultView(job: ResultViewJob, now: Date = new Date()): ResultVi
     emptyResult: body === "",
     sources,
     keepText,
-    canKeep: keepText.length > 0,
+    // A job that was given notes keeps its own answer when it passes, so keeping it by hand is never offered.
+    canKeep: given === null && keptItemId === null && keepText.length > 0,
+    keptItemId,
+    wasGiven: given !== null,
+    quotes: answer.quotes,
+    emptyLine: given === null ? RESULT_EMPTY_TEXT : status === "passed" ? RESULT_ANSWER_GONE : RESULT_NO_ANSWER,
     spendLine: `Spent ${money(spent)} of ${money(budget)}`,
     restart: resultRestart(job),
   };

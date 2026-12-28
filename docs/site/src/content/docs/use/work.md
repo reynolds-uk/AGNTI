@@ -63,8 +63,8 @@ are each refused with `400` and the item's number. When the job passes, its
 checked answer is kept in the record as an item whose source is the job, and
 the job's detail sends the answer's words in `job.result`, what the job was
 given in `given` and the kept item's number in `answerItemId`. A failed job
-keeps no answer. Choosing items in the **New job** sheet is **Planned**; see
-[Jobs](/build/jobs/#a-job-that-is-given-items).
+keeps no answer. The **New job** sheet makes this kind of job for you, as
+described below; see also [Jobs](/build/jobs/#a-job-that-is-given-items).
 
 At most 20 jobs may be waiting at once: jobs that are `queued` or `needs-you`.
 The 21st waiting job is refused with `400` and the words "20 jobs are already waiting. Let some finish or stop them first.", which New job shows.
@@ -73,9 +73,11 @@ The Work screen has a **New job** button. It opens the **New job** sheet on a
 short list of starters: **Research from my notes**, **Summarise a project**,
 **Compare options**, **Draft a reply** and **Check a document against my
 notes**. Each starter says what comes back, its kind of work and its spend cap
-in plain money, such as `stops at £2.00`. Choosing one fills in the form and
-puts the cursor in the blank in **What to do**. Everything stays editable.
-**Start from nothing** is the quiet last row and opens an empty form.
+in plain money, such as `stops at £1.00`, or `spends nothing` for research.
+Choosing one fills in the form and puts the cursor in its blank. Everything
+stays editable. **Start from nothing** is the quiet last row and opens an empty
+form. **New job** on a project's page opens the form as **Summarise a project**
+with the project's name in the blank.
 
 When no workshop is set up, the sheet says so before anything else: **Nothing is
 switched on to run jobs yet. You can write a job down here, and it will wait
@@ -83,11 +85,46 @@ until a workshop, the part of AGNTI that runs jobs, is connected.** The app read
 this from the same status the System screen shows. If that status cannot be read,
 the line is left out.
 
-The form takes the job's **Title**, **What to do**, its **Kind of work**
-(**Research** or **Build**) and **Most it may spend (£)**, with the hint
-**Anything above £0 asks for your yes first.** While the amount is valid, a
-line under it says what the cap means, such as **Stops at £2.00.** **Start job**
-sends `POST /api/jobs` and reloads the screen.
+The form starts with the **Kind of work**, **Research** or **Build**. What
+follows depends on it. **Start job** sends `POST /api/jobs` and reloads the
+screen. If something is missing, nothing is sent: the reason shows beside each
+part to put right and the first of them takes the focus.
+
+### Research from your notes
+
+Research reads notes you choose, and nothing else. It is three steps:
+
+1. **Your question**: one line of at most 500 characters. Enter goes on to the
+   next step. From 400 characters a figure such as `430 of 500` shows its length.
+2. **Notes to read**: **Choose notes** opens a sheet with a search over your
+   record. Tick up to 10 notes, decisions, facts or promises, then **Done**.
+   Confidential notes are never listed. A note over 20,000 characters says **Too
+   long for a job to read.** and can't be ticked. Back in the form each chosen
+   note shows its first line, its kind and its item number. Pressing it shows
+   the whole note in place, and the button beside it takes it out.
+3. **These notes are public**: **Off** or **On**. It appears once a note is
+   chosen. It is off every time the sheet opens, and goes off again whenever the
+   chosen notes or the kind of work change. Only your press turns it on. A job may
+   read public notes only, and nothing confidential is ever sent. The record can't
+   tell which notes are public, so this is your word for it.
+
+**Title** may be left blank: the job then takes your question as its title. A
+research job spends nothing, so there is no amount to fill in.
+
+Research without notes can't run, because searching the web is not built. The
+sheet says so and does not start it: **Choose at least one note. Research can't
+search the web yet.**
+
+What you type and choose here is never kept in the browser. Closing the sheet
+clears it.
+
+### Build
+
+Build takes **What to do**, a **Title** and **Most it may spend (£)**, with the
+hint **Anything above £0 asks for your yes first.** While the amount is valid, a
+line under it says what the cap means, such as **Stops at £2.00.**
+
+### After Start job
 
 - With a budget of 0, the job is saved as `queued`, the screen switches to
   **Running** and a toast says **Started**, or **The job is written down and
@@ -179,7 +216,12 @@ or `It asks for an answer before it goes on.`; a queued job says `It starts when
 a workshop is free.`, or `It is waiting because nothing is switched on to run
 jobs yet.` when no workshop is set up, which its card on Work says too; a stopping job says `It is finishing the step it is on.`;
 a passed job says `Every check passed.`; and a failed or stopped job uses its
-verdict words.
+verdict words, starting with a capital letter.
+
+A job that was given notes lists them under **What it was given**: each note's
+first line, its kind and the file name it travelled under, such as `item-12.md`.
+Pressing a note opens it. A note that has since been taken back or replaced says
+**No longer current.** One that can't be shown says **No longer readable**.
 
 For a job that is not finished, the sheet shows its time under **Progress** and
 its spending under **Spend**, once each. **Progress** shows `Running for ...`
@@ -260,13 +302,29 @@ has both a start and an end time; `Cost £x of £y`; and `Finished ...` with the
 day it finished when it has an end time. When a job has no start or end time,
 the matching line is left out.
 
-Pressing a finished job's card opens its detail sheet. The sheet shows the job's
-badge, `Took ...` when it has both a start and an end time, `Spent £x of £y`, a
-progress bar for its share of the budget, and its reasons. The reasons are the
-job's verdict split on `; `, with empty parts left out: a verdict of
-`Not approved` gives one reason, `Not approved`, and a verdict with several
-reasons joined by `; ` gives one reason for each part. All the reasons are
-shown. A job with no verdict shows no reasons.
+Pressing a finished job's card opens the same detail sheet as any other job. The
+verdict card says how it ended, with every reason from its verdict. Under it are
+the result's words with **Copy** and **This was wrong**, then `Took ...`, its
+steps folded away, and its spending. The result shows once the job has been read
+from the record; if it can't be read, the sheet offers **Try again**.
+
+For a job that was given notes and passed:
+
+- the sheet shows the checked answer. Each number in it is a source: pressing the
+  number opens that note, and **What it was given** shows the words quoted from
+  each one;
+- the answer is already in your record, so the sheet says **Kept in the record.**
+  with **Open**, and does not offer to keep it again;
+- if you have since taken that answer back, the sheet says so and does not show
+  its words.
+
+A job that failed or was stopped keeps no answer. For any other finished job,
+**Keep in my record** saves the result as a note, with **Undo**.
+
+**Start again** on a failed or stopped job opens the form with the same values.
+For research it brings the same question and the same notes, with **These notes
+are public** off. A note that can no longer be sent says so and has to be taken
+out first.
 
 ## Schedules
 
@@ -288,6 +346,8 @@ schedule?** that says **It will not run again. It stays in the record.** with
   title shows today's and this month's spending without a limit. The screen's
   code can show a limit, with a warning colour from 80% and a danger colour at
   the limit, but the running server never sends one.
+- Research on the web, and a build job that runs. The one engine runner in the
+  code reads notes you choose.
 - Running a job on the workshop machine. The helper, its engine runner, the
   sandbox and the gateway are built but not switched on, so no real engine job
   runs today.
@@ -315,6 +375,12 @@ schedule?** that says **It will not run again. It stays in the record.** with
 - `apps/web/src/job-starters.ts`
 - `apps/web/src/new-job.tsx`
 - `apps/web/src/new-job-model.ts`
+- `apps/web/src/job-notes.tsx`
+- `apps/web/src/job-notes-model.ts`
+- `apps/web/src/choose-notes.tsx`
+- `apps/web/src/choose-notes-model.ts`
+- `apps/web/src/job-answer-model.ts`
+- `apps/web/src/result-view.tsx`
 - `apps/web/src/work.tsx`
 - `apps/web/src/workshop-model.ts`
 - `apps/web/src/workshop-hook.ts`

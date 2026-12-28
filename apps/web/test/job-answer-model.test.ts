@@ -1,0 +1,95 @@
+// A checked answer's numbers lead back to the notes: read from the text exactly as the Workshop's software writes it.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { filesAnswerText } from "../../../packages/engines/src/files-research.ts";
+import { readJobAnswer } from "../src/job-answer-model.ts";
+import { RESULT_ANSWER_GONE, RESULT_NO_ANSWER, resultRestart, resultView } from "../src/result-model.ts";
+import type { ResultViewJob } from "../src/result-model.ts";
+import type { GivenNote } from "../src/job-notes-model.ts";
+
+const given: GivenNote[] = [
+  { id: 12, name: "item-12.md", kind: "fact", title: "The boiler was fitted in 2014.", current: true },
+  { id: 15, name: "item-15.md", kind: "note", title: "The engineer's visit.", current: false },
+];
+
+const written = filesAnswerText({
+  resultVersion: 1,
+  answer: "It is old and leaks.",
+  claims: [{ text: "It is from 2014", sources: [1] }, { text: "It leaks", sources: [1, 2] }],
+  sources: [
+    { n: 1, url: "file:item-12.md", title: "item-12.md", retrievedAt: "2026-12-20T09:00:00.000Z", quote: "fitted in 2014" },
+    { n: 2, url: "file:item-15.md", title: "item-15.md", retrievedAt: "2026-12-20T09:00:00.000Z", quote: "it \"drips\",\n2. he said" },
+  ],
+});
+
+test("the answer the Workshop's own writer makes is taken apart into its words and its quotes", () => {
+  const read = readJobAnswer(written, given);
+  assert.equal(read.text, "It is old and leaks.\n\n- It is from 2014 [1]\n- It leaks [1, 2]");
+  assert.deepEqual(read.quotes, [
+    { n: 1, itemId: 12, quote: "fitted in 2014" },
+    { n: 2, itemId: 15, quote: "it \"drips\",\n2. he said" },
+  ]);
+});
+
+test("a sources list that can't be read whole leaves the text exactly as it came", () => {
+  for (const text of [
+    "No sources here.",
+    "Sources:\n1. item-12.md: \"x\"",
+    "Words\n\nSources:\n",
+    "Words\n\nSources:\n1. item-99.md: \"a note this job was not given\"",
+    "Words\n\nSources:\n1. item-12.md: \"x\"\nand more",
+    "Words\n\nSources:\n1. item-12.md: \"x\"\n1. item-15.md: \"the same number twice\"",
+    "Words\n\nSources:\n1. other.md: \"x\"",
+  ]) {
+    assert.deepEqual(readJobAnswer(text, given), { text, quotes: [] }, text);
+  }
+});
+
+function job(over: Partial<ResultViewJob> = {}): ResultViewJob {
+  return {
+    title: "What about the boiler?", ask: "What about the boiler?", lane: "research", status: "passed",
+    verdict: null, spentPence: 0, budgetPence: 0, given, answerItemId: 57, result: written, ...over,
+  };
+}
+
+test("a passed job that was given notes shows its answer, where it is kept, and no offer to keep it again", () => {
+  const view = resultView(job());
+  assert.equal(view?.canKeep, false);
+  assert.equal(view?.keptItemId, 57);
+  assert.equal(view?.wasGiven, true);
+  assert.deepEqual(view?.sources.map((source) => [source.n, source.id, source.title, source.passage]), [
+    [1, 12, "The boiler was fitted in 2014.", "fitted in 2014"],
+    [2, 15, "The engineer's visit.", "it \"drips\",\n2. he said"],
+  ]);
+  assert.equal(view?.restart, null);
+});
+
+test("an answer taken back, and a job that did not pass, show no words and never the verdict in their place", () => {
+  const gone = resultView(job({ answerItemId: null, result: undefined, verdict: "all good" }));
+  assert.equal(gone?.resultText, "");
+  assert.equal(gone?.emptyLine, RESULT_ANSWER_GONE);
+  assert.equal(gone?.canKeep, false);
+  const failed = resultView(job({ status: "failed", answerItemId: null, result: undefined, verdict: "source 1 quote does not appear" }));
+  assert.equal(failed?.leadLine, "Source 1 quote does not appear.");
+  assert.equal(failed?.emptyLine, RESULT_NO_ANSWER);
+  assert.equal(failed?.canKeep, false);
+  assert.equal(failed?.keptItemId, null);
+  // An item number on a job that did not pass is not believed.
+  assert.equal(resultView(job({ status: "failed" }))?.keptItemId, null);
+});
+
+test("a job that was given nothing is shown as before", () => {
+  const view = resultView(job({ given: undefined, answerItemId: undefined, result: "Two suppliers." }));
+  assert.equal(view?.wasGiven, false);
+  assert.equal(view?.canKeep, true);
+  assert.equal(view?.keptItemId, null);
+});
+
+test("Start again brings the question, the notes and £0, and a title that was only the question stays blank", () => {
+  const again = resultRestart(job({ status: "stopped" }));
+  assert.equal(again?.title, "");
+  assert.equal(again?.pounds, "0");
+  assert.deepEqual(again?.notes?.map((note) => note.id), [12, 15]);
+  assert.equal("notesPublic" in (again ?? {}), false);
+  assert.equal(resultRestart(job({ status: "stopped", title: "Boiler" }))?.title, "Boiler");
+});

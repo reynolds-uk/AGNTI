@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 
 const FILES = [
   "new-job.tsx",
+  "job-notes.tsx",
+  "choose-notes.tsx",
   "result-view.tsx",
   "palette.tsx",
   "feedback-button.tsx",
