@@ -36,6 +36,6 @@ export function quietNode(): void {
   } as typeof process.emitWarning;
 }
 
-// Install on load so that a static import of node:sqlite later in the same
-// command file cannot print the warning before the command calls quietNode().
+// Install on load so a command that awaits its imports after this one runs
+// keeps node:sqlite's warning quiet.
 quietNode();

@@ -3,12 +3,15 @@
 import { quietNode } from "../quiet-node.ts";
 import { statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import { listMisses } from "./feedback.ts";
-import type { Miss } from "./feedback.ts";
 
 quietNode();
+
+const { DatabaseSync } = await import("node:sqlite");
+const { listMisses } = await import("./feedback.ts");
+
+type Db = InstanceType<typeof DatabaseSync>;
+type Miss = import("./feedback.ts").Miss;
 
 const USAGE =
   "usage: node apps/server/src/record/feedback-cli.ts --data <folder> [--since YYYY-MM-DD] [--out <file>]";
@@ -142,7 +145,7 @@ function main(args: string[]): number {
     return 1;
   }
 
-  let db: DatabaseSync | null = null;
+  let db: Db | null = null;
   let text: string;
   try {
     db = new DatabaseSync(recordFile, { readOnly: true });

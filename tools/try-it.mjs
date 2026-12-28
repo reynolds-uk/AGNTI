@@ -12,13 +12,14 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { startServer } from "../apps/server/src/http/server.ts";
-import { RecordStore } from "../apps/server/src/record/record.ts";
-import { importPack } from "../apps/server/src/packs/import.ts";
-import { readPack } from "../apps/server/src/packs/read-pack.ts";
-import { chatSettings } from "../apps/server/src/chat/settings.ts";
 
 quietNode();
+
+const { startServer } = await import("../apps/server/src/http/server.ts");
+const { RecordStore } = await import("../apps/server/src/record/record.ts");
+const { importPack } = await import("../apps/server/src/packs/import.ts");
+const { readPack } = await import("../apps/server/src/packs/read-pack.ts");
+const { chatSettings } = await import("../apps/server/src/chat/settings.ts");
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 // Internal overrides for the edge tests; neither is a user option.

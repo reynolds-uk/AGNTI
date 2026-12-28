@@ -10,11 +10,14 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import { checkRecord } from "./integrity.ts";
 
 quietNode();
+
+const { DatabaseSync } = await import("node:sqlite");
+const { checkRecord } = await import("./integrity.ts");
+
+type Db = InstanceType<typeof DatabaseSync>;
 
 function keptName(now: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -41,7 +44,7 @@ function insideGitFolder(folder: string): boolean {
 }
 
 function checkFile(file: string): { ok: boolean; problems: string[] } {
-  let db: DatabaseSync | null = null;
+  let db: Db | null = null;
   try {
     db = new DatabaseSync(file, { readOnly: true });
     return checkRecord(db);

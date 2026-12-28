@@ -5,14 +5,17 @@ import { quietNode } from "../quiet-node.ts";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkPack } from "../../../../packages/shared/src/pack.ts";
-import { assertOutsideRepository } from "../http/server.ts";
-import { RecordStore } from "../record/record.ts";
-import { exportPack } from "./export.ts";
-import { importPack } from "./import.ts";
-import { readPack } from "./read-pack.ts";
 
 quietNode();
+
+const { checkPack } = await import("../../../../packages/shared/src/pack.ts");
+const { assertOutsideRepository } = await import("../http/server.ts");
+const { RecordStore } = await import("../record/record.ts");
+const { exportPack } = await import("./export.ts");
+const { importPack } = await import("./import.ts");
+const { readPack } = await import("./read-pack.ts");
+
+type Store = InstanceType<typeof RecordStore>;
 
 class PackRefusal extends Error {
   constructor(message: string) {
@@ -281,7 +284,7 @@ export function runPackCli(packFolder: string, dataFolder: string): string {
     } catch {
       throw new PackRefusal("the data folder cannot be created; check the data folder path and run again");
     }
-    let store: RecordStore;
+    let store: Store;
     try {
       store = new RecordStore({ path: join(dataDir, "record.sqlite") });
     } catch {
@@ -328,7 +331,7 @@ export function runPackExportCli(
   } catch {
     throw new Error("the data folder cannot be created; check the data folder path and run again");
   }
-  let store: RecordStore;
+  let store: Store;
   try {
     store = new RecordStore({ path: join(dataDir, "record.sqlite") });
   } catch {

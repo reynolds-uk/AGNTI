@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -253,4 +253,23 @@ test("another warning still prints", () => {
   assert.equal(result.stderr.includes("SQLite is an experimental feature"), false, result.stderr);
   assert.match(result.stderr, /ExperimentalWarning: another feature is experimental/);
   assert.match(result.stderr, /DeprecationWarning: plain deprecation/);
+});
+
+// Fault: the SQLite warning was printed before quiet-node installed its filter.
+test("a script that statically imports quiet-node first hides only the SQLite warning", (t) => {
+  const root = tempRoot(t);
+  const script = join(root, "warn.mjs");
+  writeFileSync(
+    script,
+    [
+      `import ${JSON.stringify(QUIET_NODE)};`,
+      "process.emitWarning('SQLite is an experimental feature and might change at any time', 'ExperimentalWarning');",
+      "process.emitWarning('another feature is experimental', 'ExperimentalWarning');",
+    ].join("\n") + "\n",
+    "utf8",
+  );
+  const result = runNode([script], {}, "the static warning script");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr.includes("SQLite is an experimental feature"), false, result.stderr);
+  assert.match(result.stderr, /ExperimentalWarning: another feature is experimental/);
 });
