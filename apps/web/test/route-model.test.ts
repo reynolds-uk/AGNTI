@@ -111,12 +111,13 @@ test("the not-found page says the plain words and App uses the exported routing 
   assert.doesNotMatch(NOT_FOUND_TITLE + NOT_FOUND_BODY, /!/);
 
   const app = readFileSync(fileURLToPath(new URL("../src/App.tsx", import.meta.url)), "utf8");
+  const parts = readFileSync(fileURLToPath(new URL("../src/frame-parts.tsx", import.meta.url)), "utf8");
   assert.match(app, /import \{[^}]*routeFromPath[^}]*\} from "\.\/route-model\.ts";/);
   assert.match(app, /export \{ routeFromPath \};/);
-  assert.match(app, /export function NotFoundScreen/);
-  assert.match(app, /<Page title=\{NOT_FOUND_TITLE\}>/);
-  assert.match(app, /\{NOT_FOUND_BODY\}/);
-  assert.match(app, /\{NOT_FOUND_ACTION_LABEL\}/);
+  assert.match(parts, /export function NotFoundScreen/);
+  assert.match(parts, /<Page title=\{NOT_FOUND_TITLE\}>/);
+  assert.match(parts, /\{NOT_FOUND_BODY\}/);
+  assert.match(parts, /\{NOT_FOUND_ACTION_LABEL\}/);
   assert.match(app, /\{unknown \? \(\s*<NotFoundScreen onToday=\{goToday\} \/>/);
   assert.doesNotMatch(app, /tabFromPath/);
 });

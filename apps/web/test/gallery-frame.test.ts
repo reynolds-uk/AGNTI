@@ -285,7 +285,7 @@ test("the entries file draws the real app frame and its own states on phone and 
   const path = fileURLToPath(new URL("../src/gallery/frame-entries.tsx", import.meta.url));
   const source = readFileSync(path, "utf8");
   assert.match(source, /export const entries/);
-  assert.match(source, /from "\.\.\/App\.tsx"/);
+  assert.match(source, /from "\.\.\/frame-preview\.tsx"/);
   assert.match(source, /<FramePreview\b/);
   assert.match(source, /counts=\{countsFor\(state\)\}/);
   assert.match(source, /from "\.\/frame-data\.ts"/);

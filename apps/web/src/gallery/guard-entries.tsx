@@ -1,6 +1,7 @@
 // When something breaks: both states drawn from the real screen guard and the real unknown-address page.
 import type { ReactNode } from "react";
-import { FramePreview, NotFoundScreen } from "../App.tsx";
+import { FramePreview } from "../frame-preview.tsx";
+import { NotFoundScreen } from "../frame-parts.tsx";
 import { NOT_FOUND_TITLE } from "../route-model.ts";
 import { ScreenGuard } from "../screen-guard.tsx";
 import { states } from "./guard-data.ts";

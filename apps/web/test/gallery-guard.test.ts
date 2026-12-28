@@ -37,7 +37,8 @@ test("the guard entries draw the real guard and unknown-address page inside the 
   assert.match(entries, /export const entries/);
   assert.match(entries, /from "\.\/guard-data\.ts"/);
   assert.match(entries, /from "\.\.\/screen-guard\.tsx"/);
-  assert.match(entries, /import \{ FramePreview, NotFoundScreen \} from "\.\.\/App\.tsx"/);
+  assert.match(entries, /import \{ FramePreview \} from "\.\.\/frame-preview\.tsx"/);
+  assert.match(entries, /import \{ NotFoundScreen \} from "\.\.\/frame-parts\.tsx"/);
   assert.match(entries, /import \{ NOT_FOUND_TITLE \} from "\.\.\/route-model\.ts"/);
   assert.match(entries, /function BrokenScreen\(\): ReactNode \{\s*throw new Error/);
   assert.match(entries, /<ScreenGuard onToday=\{\(\) => undefined\}>/);

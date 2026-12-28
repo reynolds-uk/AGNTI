@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { CloudOff } from "lucide-react";
-import { FramePreview } from "../App.tsx";
+import { FramePreview } from "../frame-preview.tsx";
 import { SignIn } from "../screens/SignIn.tsx";
 import { ShellLoading } from "../lazy.tsx";
 import { ErrorState } from "../ui.tsx";
