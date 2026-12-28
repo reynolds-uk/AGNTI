@@ -21,14 +21,14 @@ function openRecord(t: { after: (fn: () => void) => void }): RecordStore {
   return store;
 }
 
-test("the sample pack passes checkPack, reads 6 items and imports", (t) => {
+test("the sample pack passes checkPack, reads 30 items and imports", (t) => {
   const manifest: unknown = JSON.parse(readFileSync(join(dir, "pack.json"), "utf8"));
   const checked = checkPack(manifest);
   assert.equal(checked.ok, true);
 
   const pack = readPack(dir);
   const items = pack.files.flatMap((file) => file.items);
-  assert.equal(items.length, 6);
+  assert.equal(items.length, 30);
 
   const store = openRecord(t);
   importPack(store, pack);

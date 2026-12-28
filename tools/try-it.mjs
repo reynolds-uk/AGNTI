@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // Tries AGNTI on one machine with an invented record. No packages, no network.
 //
-//   node tools/try-it.mjs [--port <n>] [--model-url <address> --model <name>
-//                          [--model-key-file <path>] [--model-header "<Name: value>"]...]
+//   node tools/try-it.mjs [--port <n>] [--no-demo]
+//                          [--model-url <address> --model <name>
+//                           [--model-key-file <path>] [--model-header "<Name: value>"]...]
 //
 // It makes a fresh folder under the system temp folder, loads the sample pack
-// from packs/sample into a new record there, and starts the Record role on
-// 127.0.0.1. Ctrl-C stops the server and removes the folder.
+// from packs/sample into a new record there, adds the made-up demo week unless
+// --no-demo is given, and starts the Record role on 127.0.0.1. Ctrl-C stops
+// the server and removes the folder.
 import { quietNode } from "../apps/server/src/quiet-node.ts";
+import { demoData } from "./try-it-demo.mjs";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -92,6 +95,64 @@ function loadSamplePack(dataDir, packDir) {
   }
 }
 
+// The demo is made through the same HTTP routes the web app calls, after
+// signing in with the code the trial printed to the temporary folder.
+async function seedDemo(url, code, setClock) {
+  const demo = demoData();
+  const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
+  const session = await fetch(`${url}/api/session`, {
+    method: "POST",
+    headers: H,
+    body: JSON.stringify({ code }),
+  });
+  if (session.status !== 200) {
+    await session.body?.cancel();
+    throw new Error("the demo could not sign in");
+  }
+  const cookie = (session.headers.get("set-cookie") ?? "").split(";")[0];
+  if (!cookie) throw new Error("the demo could not sign in");
+  const post = async (path, body) => {
+    const response = await fetch(`${url}${path}`, {
+      method: "POST",
+      headers: { ...H, Origin: url, cookie },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      let reason = "";
+      try {
+        const data = await response.json();
+        if (data && typeof data.error === "string") reason = data.error;
+      } catch {
+        // The status is enough to report.
+      }
+      throw new Error(reason ? `the demo could not be saved: ${reason}` : "the demo could not be saved");
+    }
+    return response.json();
+  };
+
+  const projects = new Map();
+  for (const project of demo.projects) {
+    const saved = await post("/api/projects", { name: project.name, life: project.life });
+    projects.set(project.name, saved.id);
+    for (const item of project.items) {
+      await post("/api/records", { kind: item.kind, text: item.text, projectId: saved.id });
+    }
+  }
+  try {
+    for (const promise of demo.promises) {
+      setClock(promise.savedOn !== demo.today ? `${promise.savedOn}T12:00:00.000Z` : null);
+      await post("/api/records", {
+        kind: "commitment",
+        text: promise.text,
+        projectId: projects.get(promise.project),
+      });
+    }
+  } finally {
+    setClock(null);
+  }
+  await post("/api/schedules", demo.schedule);
+}
+
 // A busy port must never reach startServer: its listen error has no handler and
 // would crash with a stack trace instead of a plain message.
 function portBusy(port) {
@@ -134,9 +195,13 @@ export async function startTryIt(options = {}) {
   const env = modelEnv(options);
   const webDist = options.webDist ?? WEB_DIST;
   const packDir = options.packDir ?? SAMPLE_PACK;
+  const demo = options.demo !== false;
   if (port !== 0 && (await portBusy(port))) throw new Error(`port ${port} is already in use`);
   const dataDir = mkdtempSync(join(tmpdir(), "agnti-try-it-"));
   const codePath = join(dataDir, "sign-in-code.txt");
+  let clock = null;
+  const now = () => clock ?? new Date().toISOString();
+  const setClock = (value) => { clock = value; };
   let running = null;
   try {
     loadSamplePack(dataDir, packDir);
@@ -156,11 +221,16 @@ export async function startTryIt(options = {}) {
         workersDir: null,
         factoryFile: null,
         release: null,
+        now,
       }),
     ));
     running = await pending;
     const madeCode = !hadCode && existsSync(codePath);
     const code = madeCode ? readFileSync(codePath, "utf8").trim() : null;
+    if (demo) {
+      if (!code) throw new Error("the demo needs the sign-in code in the temporary folder");
+      await seedDemo(running.url, code, setClock);
+    }
     let stopping = null;
     const stop = () => {
       if (!stopping) {
@@ -209,6 +279,7 @@ function parsePort(raw) {
 function parseArgs(argv) {
   const options = {
     port: DEFAULT_PORT,
+    demo: true,
     model: "",
     modelUrl: "",
     modelKeyFile: "",
@@ -224,6 +295,10 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") {
       options.help = true;
+    } else if (arg === "--demo") {
+      options.demo = true;
+    } else if (arg === "--no-demo") {
+      options.demo = false;
     } else if (arg === "--port") {
       options.port = parsePort(take(i, arg));
       i++;
@@ -267,9 +342,11 @@ function parseArgs(argv) {
 }
 
 const USAGE = [
-  "usage: node tools/try-it.mjs [--port <n>] [--model-url <address> --model <name>]",
+  "usage: node tools/try-it.mjs [--port <n>] [--no-demo]",
+  "       [--model-url <address> --model <name>]",
   '       [--model-key-file <path>] [--model-header "<Name: value>"]...',
   "",
+  "The demo week is added by default; --no-demo leaves only the sample pack.",
   "Build the web app first with: npm run build:web",
 ].join("\n");
 
@@ -295,6 +372,7 @@ async function main() {
   try {
     running = await startTryIt({
       port: options.port,
+      demo: options.demo,
       model: options.model,
       modelUrl: options.modelUrl,
       modelKeyFile: options.modelKeyFile,
@@ -309,6 +387,7 @@ async function main() {
   if (running.madeCode && running.code) console.log(`Sign in with code: ${running.code}`);
   else console.log("Sign in with the code in the temporary folder");
   console.log("Ctrl-C stops it and removes the folder");
+  console.log(`The gallery, every screen in every state with made-up data: ${running.url}/gallery`);
 
   let stopping = false;
   const finish = () => {

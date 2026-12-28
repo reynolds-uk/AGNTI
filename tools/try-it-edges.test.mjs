@@ -99,7 +99,7 @@ function gitStatus() {
   }
 }
 
-// Starts the command, waits for it to be serving, then sends Ctrl-C after its three lines.
+// Starts the command, waits for it to be serving, then sends Ctrl-C after its four lines.
 function startCli(args, tmp, extraEnv = {}) {
   return new Promise((ok, fail) => {
     const child = spawn(process.execPath, [TOOL, ...args], {
@@ -141,7 +141,8 @@ function startCli(args, tmp, extraEnv = {}) {
       const lines = completeLines(stdout);
       return lines.some((line) => /^Open http:\/\/127\.0\.0\.1:\d+$/.test(line))
         && lines.some((line) => /^Sign in with (?:code: |the code in the temporary folder)/.test(line))
-        && lines.some((line) => line === "Ctrl-C stops it and removes the folder");
+        && lines.some((line) => line === "Ctrl-C stops it and removes the folder")
+        && lines.some((line) => /^The gallery, every screen in every state with made-up data: http:\/\/127\.0\.0\.1:\d+\/gallery$/.test(line));
     };
     const finish = (status, signal) => {
       closed = true;
@@ -363,17 +364,21 @@ test("nothing is written inside the repository", async (t) => {
 });
 
 // Fault: the fallback sign-in line printed a path, which could sit inside the home folder.
-test("the three printed lines hold no path of the home folder", async (t) => {
+test("the four printed lines hold no path of the home folder", async (t) => {
   const tmp = isolated(t);
   const web = isolated(t);
   const port = await freePort();
   const result = await startCli(["--port", String(port)], tmp, { TRY_IT_WEB_DIST: web });
   assert.equal(result.status, 0, result.stderr);
   const lines = result.stdout.split("\n").filter(Boolean);
-  assert.equal(lines.length, 3);
+  assert.equal(lines.length, 4);
   assert.equal(lines[0], `Open http://127.0.0.1:${port}`);
   assert.match(lines[1], /^Sign in with code: [A-Z0-9-]+$/);
   assert.equal(lines[2], "Ctrl-C stops it and removes the folder");
+  assert.equal(
+    lines[3],
+    `The gallery, every screen in every state with made-up data: http://127.0.0.1:${port}/gallery`,
+  );
   const home = homedir();
   for (const line of lines) {
     assert.equal(line.includes(home), false, `home folder path in: ${line}`);
@@ -402,6 +407,6 @@ test("a local model address is accepted", async (t) => {
     { TRY_IT_WEB_DIST: web },
   );
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.split("\n").filter(Boolean).length, 3);
+  assert.equal(result.stdout.split("\n").filter(Boolean).length, 4);
   assert.deepEqual(readdirSync(tmp), []);
 });

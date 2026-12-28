@@ -6,6 +6,8 @@
   "confidential": false,
   "files": [
     { "path": "decisions.md", "kind": "decision" },
-    { "path": "facts.md", "kind": "fact" }
+    { "path": "facts.md", "kind": "fact" },
+    { "path": "promises.md", "kind": "commitment" },
+    { "path": "notes.md", "kind": "note" }
   ]
 }

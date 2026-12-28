@@ -241,7 +241,7 @@ test("projects journey: counts, items newest first with sources, project search,
     const packFolder = join(dir.root, "sample-pack");
     cpSync(SAMPLE_PACK, packFolder, { recursive: true });
     const loaded = runPackCli(packFolder, dir.data);
-    assert.equal(loaded, "pack Sample garden project: 2 files, 6 items, 0 unchanged");
+    assert.equal(loaded, "pack Sample garden project: 4 files, 30 items, 0 unchanged");
 
     const afterPackList = await call<{ projects: Project[] }>("/api/projects");
     assert.equal(afterPackList.status, 200);
@@ -250,19 +250,19 @@ test("projects journey: counts, items newest first with sources, project search,
       (project) => project.id === garden.body.id,
     )!;
     assert.deepEqual(gardenAfterPack.counts, {
-      fact: 4,
-      decision: 4,
-      commitment: 1,
-      note: 1,
+      fact: 9,
+      decision: 9,
+      commitment: 7,
+      note: 9,
     });
-    assert.equal(gardenAfterPack.total, 10);
+    assert.equal(gardenAfterPack.total, 34);
 
     const afterPack = await call<{ project: Project; items: Item[] }>(
       `/api/projects/${garden.body.id}/items`,
     );
     assert.equal(afterPack.status, 200);
     const packItems = afterPack.body.items.filter((item) => item.source.kind === "pack");
-    assert.equal(packItems.length, 6);
+    assert.equal(packItems.length, 30);
     for (const item of packItems) {
       assert.equal(item.projectId, garden.body.id);
       if (item.kind === "fact") {
@@ -271,6 +271,12 @@ test("projects journey: counts, items newest first with sources, project search,
       } else if (item.kind === "decision") {
         assert.equal(item.source.title, "Sample garden project/decisions.md");
         assert.match(item.passage ?? "", /^decisions\.md:\d+$/);
+      } else if (item.kind === "commitment") {
+        assert.equal(item.source.title, "Sample garden project/promises.md");
+        assert.match(item.passage ?? "", /^promises\.md:\d+$/);
+      } else if (item.kind === "note") {
+        assert.equal(item.source.title, "Sample garden project/notes.md");
+        assert.match(item.passage ?? "", /^notes\.md:\d+$/);
       } else {
         assert.fail(`unexpected pack item kind: ${item.kind}`);
       }

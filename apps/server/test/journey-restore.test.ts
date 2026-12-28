@@ -166,7 +166,7 @@ function seedRecord(dataDir: string, rulesFile: string): number[] {
   const packFolder = join(dataDir, "..", "sample-pack");
   cpSync(SAMPLE_PACK, packFolder, { recursive: true });
   const loaded = runPackCli(packFolder, dataDir);
-  assert.match(loaded, /^pack Sample garden project: 2 files, \d+ items, 0 unchanged$/);
+  assert.match(loaded, /^pack Sample garden project: 4 files, 30 items, 0 unchanged$/);
 
   writeFileSync(rulesFile, "research jobs under £2 use local/model\nany jobs use fallback/model\n");
 

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { startTryIt, WEB_DIST } from "./try-it.mjs";
+import { demoData } from "./try-it-demo.mjs";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const TOOL = fileURLToPath(new URL("./try-it.mjs", import.meta.url));
@@ -80,7 +81,7 @@ test("the trial starts on 127.0.0.1 with the sample pack, a sign-in code and no 
     const { packs } = await packsResponse.json();
     assert.deepEqual(
       packs.map((pack) => ({ name: pack.name, files: pack.files, items: pack.items })),
-      [{ name: "Sample garden project", files: 2, items: 6 }],
+      [{ name: "Sample garden project", files: 4, items: 30 }],
     );
 
     const searchResponse = await fetch(`${running.url}/api/search?q=cedar`, { headers: { cookie } });
@@ -100,6 +101,72 @@ test("the trial starts on 127.0.0.1 with the sample pack, a sign-in code and no 
     if (running) await running.stop();
     if (inherited === undefined) delete process.env.AGNTI_MODEL;
     else process.env.AGNTI_MODEL = inherited;
+  }
+});
+
+test("by default the demo leaves three projects, three promises and one schedule", async () => {
+  let running = null;
+  try {
+    running = await startTryIt();
+    const cookie = await signIn(running.url, running.code);
+    const get = async (path) => {
+      const response = await fetch(`${running.url}${path}`, { headers: { cookie } });
+      assert.equal(response.status, 200, path);
+      return response.json();
+    };
+
+    const { projects } = await get("/api/projects");
+    assert.equal(projects.length, 3);
+    assert.deepEqual(
+      projects.map((project) => project.name).sort(),
+      ["Building firm's week", "Family's week", "Garden room"],
+    );
+
+    let promises = 0;
+    for (const project of projects.filter((entry) => entry.name !== "Garden room")) {
+      const { items } = await get(`/api/projects/${project.id}/items`);
+      const kinds = new Set(items.map((item) => item.kind));
+      assert.deepEqual([...kinds].sort(), ["commitment", "decision", "fact", "note"]);
+      assert.ok(items.length >= 18 && items.length <= 23, `${project.name}: ${items.length} items`);
+      promises += items.filter((item) => item.kind === "commitment").length;
+    }
+    assert.equal(promises, 3);
+
+    const { commitments } = await get("/api/today");
+    const dated = commitments
+      .filter((commitment) => commitment.due !== null)
+      .map((commitment) => commitment.due)
+      .sort();
+    const demo = demoData();
+    assert.deepEqual(dated, demo.promises.map((promise) => promise.due).sort());
+    assert.equal(dated[0] < demo.today, true, "one promise is overdue");
+    assert.equal(dated.includes(demo.today), true, "one promise is due today");
+    assert.equal(dated[2] > demo.today, true, "one promise is due next week");
+
+    const { schedules } = await get("/api/schedules");
+    assert.equal(schedules.length, 1);
+  } finally {
+    if (running) await running.stop();
+  }
+});
+
+test("--no-demo leaves only the sample pack's project", async () => {
+  let running = null;
+  try {
+    running = await startTryIt({ demo: false });
+    const cookie = await signIn(running.url, running.code);
+    const projectsResponse = await fetch(`${running.url}/api/projects`, { headers: { cookie } });
+    assert.equal(projectsResponse.status, 200);
+    const { projects } = await projectsResponse.json();
+    assert.deepEqual(
+      projects.map((project) => project.name),
+      ["Garden room"],
+    );
+    const schedulesResponse = await fetch(`${running.url}/api/schedules`, { headers: { cookie } });
+    assert.equal(schedulesResponse.status, 200);
+    assert.deepEqual((await schedulesResponse.json()).schedules, []);
+  } finally {
+    if (running) await running.stop();
   }
 });
 

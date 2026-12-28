@@ -143,7 +143,7 @@ function startTryItCommand(web: string, tmp: string, port: number) {
     };
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString("utf8");
-      if (stdout.split("\n").filter(Boolean).length >= 3) void stop();
+      if (stdout.split("\n").filter(Boolean).length >= 4) void stop();
     });
     child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
     child.on("error", (error) => { failOnce(error); });
@@ -232,7 +232,7 @@ test("the try-it command prints no experimental warning", async (t) => {
   const port = await freePort();
   const result = await startTryItCommand(web, tmp, port);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.split("\n").filter(Boolean).length, 3);
+  assert.equal(result.stdout.split("\n").filter(Boolean).length, 4);
   assertNoExperimentalWarning(result.stderr);
   assert.equal(result.stderr, "");
   assert.deepEqual(readdirSync(tmp), []);
