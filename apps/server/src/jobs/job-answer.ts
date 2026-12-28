@@ -16,6 +16,7 @@ import type { JobStore } from "./jobs.ts";
 export const MAX_ANSWER_CHARS = 20_000;
 
 export const ANSWER_EMPTY = "the workshop sent no answer to keep";
+export const ANSWER_OVERSPENT = "the workshop says the job spent more than it was allowed";
 export const ANSWER_TOO_LONG = "the answer is longer than the record keeps (20,000 characters)";
 
 /** Control characters other than tab, newline and return; an answer is plain text. */
@@ -54,6 +55,7 @@ export function keepAnswer(record: RecordStore, jobs: JobStore, jobId: string, o
   const already = answerIdOf(record.db, jobId);
   if (already !== null) return already;
 
+  if (job.spentPence > job.budgetPence) throw new Error(ANSWER_OVERSPENT);
   if (typeof output !== "string") throw new Error(ANSWER_EMPTY);
   const text = withoutNull(output).replace(CONTROL, "").trim();
   if (text.length === 0) throw new Error(ANSWER_EMPTY);

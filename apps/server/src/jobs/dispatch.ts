@@ -67,6 +67,7 @@ export class Dispatch {
   private readonly baseUrl: string;
   private readonly token: string;
   private readonly timeoutMs: number;
+  private readonly stopTimeoutMs: number;
   private readonly fetchFn: typeof fetch;
 
   constructor(
@@ -80,6 +81,9 @@ export class Dispatch {
       throw new RangeError("helper timeout must be a positive number of milliseconds");
     }
     this.timeoutMs = timeoutMs;
+    // The helper answers a stop only once its verified stop has run: up to 10 s for the engine to end, then up to
+    // 17 s for agnti-priv, then 2 s more. Ten seconds here would call a good stop a failure.
+    this.stopTimeoutMs = options.timeoutMs ?? 60_000;
     this.fetchFn = fetchFn;
   }
 
@@ -142,8 +146,9 @@ export class Dispatch {
     method: string,
     path: string,
     payload?: unknown,
+    timeoutMs: number = this.timeoutMs,
   ): Promise<{ status: number; text: string }> {
-    const signal = AbortSignal.timeout(this.timeoutMs);
+    const signal = AbortSignal.timeout(timeoutMs);
     const headers: Record<string, string> = { Authorization: `Bearer ${this.token}` };
     let body: string | undefined;
     if (payload !== undefined) {
@@ -162,7 +167,7 @@ export class Dispatch {
       });
     } catch (err) {
       if (signal.aborted || isTimeoutError(err)) {
-        throw this.fail("timeout", `helper did not answer within ${this.timeoutMs} ms`);
+        throw this.fail("timeout", `helper did not answer within ${timeoutMs} ms`);
       }
       throw this.fail("unreachable", "helper is unreachable");
     }
@@ -172,7 +177,7 @@ export class Dispatch {
       text = await res.text();
     } catch (err) {
       if (signal.aborted || isTimeoutError(err)) {
-        throw this.fail("timeout", `helper did not answer within ${this.timeoutMs} ms`);
+        throw this.fail("timeout", `helper did not answer within ${timeoutMs} ms`);
       }
       throw this.fail("unreachable", "helper connection was lost");
     }
@@ -261,6 +266,8 @@ export class Dispatch {
     const { status, text } = await this.request(
       "POST",
       `/v1/jobs/${encodeURIComponent(jobId)}/stop`,
+      undefined,
+      this.stopTimeoutMs,
     );
     if (status < 200 || status >= 300) throw this.statusError(status, text);
   }

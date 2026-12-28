@@ -57,6 +57,13 @@ function wasRejected(e: unknown): boolean {
   return typeof e === "object" && e !== null && (e as { kind?: unknown }).kind === "rejected";
 }
 
+/** What the workshop calls a step is its own text: one plain line, never long, or null when nothing is left of it. */
+function plainStep(line: string | null): string | null {
+  if (typeof line !== "string") return null;
+  const plain = [...line.replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]+/g, " ").trim()].slice(0, 200).join("").trim();
+  return plain === "" ? null : plain;
+}
+
 export async function tick(
   jobs: RunnerJobs,
   d: RunnerDispatch,
@@ -81,7 +88,9 @@ export async function tick(
         await d.stop(current.id);
         stopped = true;
       } catch (e) {
-        failed(current.id, e);
+        const reason = `the stop was not verified: ${messageOf(e)}`;
+        jobs.finish(current.id, "failed", reason);
+        lines.push(`${current.id}: failed: ${reason}`);
       }
       if (stopped) {
         jobs.finish(current.id, "stopped", null);
@@ -99,9 +108,10 @@ export async function tick(
     }
 
     // The workshop reports an empty line until a job's first step; that is no step, not a blank one.
-    if (typeof s.lastStep === "string" && s.lastStep.trim() !== "") {
-      jobs.step(current.id, s.lastStep);
-      lines.push(`${current.id}: step: ${s.lastStep}`);
+    const step = plainStep(s.lastStep);
+    if (step !== null) {
+      jobs.step(current.id, step);
+      lines.push(`${current.id}: step: ${step}`);
     }
 
     if (s.state === "running") {
@@ -117,7 +127,12 @@ export async function tick(
       continue;
     }
 
-    if (r) {
+    if (r && (!Number.isSafeInteger(r.pence) || r.pence < 0)) {
+      // A spend that cannot be read is an error, never 0; and it must not stop the tick for every other job.
+      const reason = "the workshop sent a spend that cannot be read";
+      jobs.finish(current.id, "failed", reason);
+      lines.push(`${current.id}: failed: ${reason}`);
+    } else if (r) {
       jobs.spend(current.id, r.pence);
       // Passed means the workshop's state and its verdict both say so, exactly. Anything else is failed.
       const passed = s.state === "passed" && r.verdict === "passed";
@@ -141,8 +156,10 @@ export async function tick(
       jobs.finish(current.id, status, verdict);
       lines.push(`${current.id}: ${status}`);
     } else {
-      jobs.finish(current.id, s.state, null);
-      lines.push(`${current.id}: ${s.state}`);
+      // Passed needs a result that says so too: a state alone is not a check.
+      const status = s.state === "passed" ? "failed" : s.state;
+      jobs.finish(current.id, status, s.state === "passed" ? "the workshop said passed but sent no result" : null);
+      lines.push(`${current.id}: ${status}`);
     }
   }
 
