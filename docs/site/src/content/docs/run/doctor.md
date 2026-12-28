@@ -1,0 +1,55 @@
+---
+title: The install doctor
+description: Checking a machine before asking for help with a first install
+sidebar:
+  order: 11
+---
+
+The install doctor checks the things a new person most often gets wrong before they ask for help. Run it from the repository root on the Record machine:
+
+```
+npm run doctor
+```
+
+Pass the data folder as an argument, or set `AGNTI_DATA_DIR`:
+
+```
+npm run doctor -- <data folder>
+```
+
+It prints one `ok:` or `problem:` line for each check. A `problem:` line says what to do next. The command exits 0 when every check is `ok:` and 1 when any check is a `problem:`.
+
+The doctor never prints a setting's value, a secret, a file's content or the sign-in code. It reads the record read-only and never creates or changes it.
+
+## What it checks
+
+| Check | An `ok:` line means | A `problem:` line means and its fix |
+|---|---|---|
+| Node version | The running Node version meets `engines.node` in `package.json` (22.18 or newer). | The Node version is too old. Install a newer Node version and run the doctor again. |
+| `node_modules` | The folder exists. | The folder is missing. Run `npm ci`. |
+| Web build | The built web app in `apps/web/dist` exists. | The built app is missing. Run `npm run build:web`. |
+| Data folder set | A data folder was passed as an argument or `AGNTI_DATA_DIR` is set and not empty. | The data folder is not set. Pass it as an argument or set `AGNTI_DATA_DIR` to a folder outside every repository. |
+| Data folder exists | The data folder exists and is a folder. | It is missing or is a file. Create the folder with `mkdir -p` and run `chmod 700` on it. |
+| Data folder outside git | No folder at or above the data folder holds `.git`. | The data folder is inside a git repository. Choose a folder outside every repository; the server refuses to start otherwise. |
+| Data folder mode | The data folder's mode is exactly `700`, so other users cannot read it. | The folder is not private to your user. Run `chmod 700` on the data folder. |
+| Record soundness | `record.sqlite` is absent (it will be created on first start), or it opens read-only and passes the soundness check in `apps/server/src/record/integrity.ts`. | The record could not be opened or failed the soundness check, such as a schema version this code does not know, a failed integrity check, a broken foreign key, or a missing table. Back up the data folder before starting the server; restore from a backup if needed. |
+| Port | The chosen port (`AGNTI_PORT`, default `4317`) is free on `127.0.0.1`, or it is already held by an AGNTI server answering on `/api/health`. | Another program holds the port, or the port setting is not a whole number from 1 to 65535. Stop the other program or set `AGNTI_PORT` to a free port. |
+| Chat settings | The chat settings parse, or chat is off and the line says `AGNTI_MODEL` is not set. | Chat is off because one of its settings is wrong. The line names the setting without showing its value. Fix it or unset `AGNTI_MODEL` to leave chat off; see [Configuration](/run/configuration/) for the limits. |
+
+When the data folder is not set, the checks that need it are skipped and only the `data folder is not set` line is shown.
+
+## What each fix does
+
+- `mkdir -p` creates the data folder if it is missing; `chmod 700` makes it readable and writable by your user only.
+- A data folder inside a repository is refused because the record and the sign-in code would land in the project files. Move it outside every repository.
+- If the record fails its soundness check, do not start the server on it. Make a copy first, and see [Backups](/run/backups/) and [Restore](/run/restore/).
+- If the port is held by another program, leave that program running on another port or set `AGNTI_PORT` to a free port before starting AGNTI.
+- Chat is optional. With `AGNTI_MODEL` unset, chat stays off and the server runs normally. A bad chat setting keeps chat off and the Chat screen says why.
+
+## Where this is in the code
+
+- `tools/doctor.mjs` runs the checks and prints the lines.
+- `apps/server/src/record/integrity.ts` holds the record soundness check.
+- `apps/server/src/chat/settings.ts` reads and checks the chat settings.
+
+<!-- checked against the code: 18th December -->
