@@ -107,6 +107,8 @@ A person reading a waiting change can put one of three marks on it, with a short
 - Routes, signed in only: `PUT /api/factory/changes/<task>/mark` with `{ "mark": …, "note": … }` keeps, changes or clears a mark (a `null` mark with an empty note clears it); `GET /api/factory/changes` lists every mark; `GET /api/factory/changes/<task>` carries that change's `mark`, `note` and `markedAt`.
 - Keeping marks needs both `AGNTI_FACTORY_CHANGES` and `AGNTI_FACTORY_INBOX`. Without the inbox the routes answer 409, "Keeping marks is not set up.", and a change is still read. If `review-marks.json` is not exactly what the server writes (another shape, a link, over 512 KB), the server leaves it alone and answers 409.
 
+The desk tool `tools/factory-marks.mjs --dir <shared folder> [--only looks-right] [--json]` lists the waiting changes in `changes/order.txt` order with their marks in plain words and their notes, grouped under **Looks right**, **Not marked** and **Set aside or needs a reader**, counts each group on the last line, and counts marks for changes no longer waiting in one line. It reads the inbox's `review-marks.json`, never follows a link, reads at most 512 KB of it, writes and applies nothing, and if the marks file is not exactly the shape above it prints one line and exits 1 rather than guessing. `--only looks-right` prints just those task names, one a line, in order, `--json` gives the same as data, and `--help` prints how to use it.
+
 ## A reference factory
 
 `tools/factory-reference.mjs` is a small second factory that keeps the same contract, so anyone can see how little a factory has to do and swap their own in:
