@@ -113,8 +113,8 @@ test("escaping paths by absolute path, .., backslash, drive letter and null are 
   }
 });
 
-// Flagged: readPack resolves paths and checks only containment, so a manifest path that starts with "/", contains ".." or a backslash, or starts with a drive letter is accepted when it names a file inside the pack.
-test("paths with an absolute form, .., a backslash or a drive letter are refused even inside the pack", { skip: "Flagged: readPack resolves paths and checks only containment, so a manifest path that starts with \"/\", contains \"..\" or a backslash, or starts with a drive letter is accepted when it names a file inside the pack." }, (t) => {
+// Fault: readPack resolved paths and checked only containment, so a manifest path that starts with "/", contains ".." or a backslash, or starts with a drive letter was accepted when it named a file inside the pack.
+test("paths with an absolute form, .., a backslash or a drive letter are refused even inside the pack", (t) => {
   const base = makeDir(t);
 
   const make = (
@@ -178,8 +178,8 @@ test("a folder named with a .md ending is refused as not a regular file", (t) =>
   assert.throws(() => readPack(dir), /not a regular file: looks-like\.md/);
 });
 
-// Flagged: readPack keeps duplicates by raw path string, so notes.md and ./notes.md list the same file twice and both are read.
-test("the same file listed twice under two spellings is refused when read", { skip: "Flagged: readPack keeps duplicates by raw path string, so notes.md and ./notes.md list the same file twice and both are read." }, (t) => {
+// Fault: readPack kept duplicates by raw path string, so notes.md and ./notes.md listed the same file twice and both were read.
+test("the same file listed twice under two spellings is refused when read", (t) => {
   const dir = makeDir(t);
   writeFileSync(join(dir, "notes.md"), "- One item\n");
   writeManifest(dir, [
@@ -224,8 +224,8 @@ test("20,000 items in one file are all read and all imported", (t) => {
   assert.deepEqual({ ...row }, { text: "Item number 20000", passage: "many.md:20000" });
 });
 
-// Flagged: readPack reads pack.json whole with no size limit, so a 10 MB manifest is parsed and accepted.
-test("a pack.json of 10 MB is refused plainly when read", { skip: "Flagged: readPack reads pack.json whole with no size limit, so a 10 MB manifest is parsed and accepted." }, (t) => {
+// Fault: readPack read pack.json whole with no size limit, so a 10 MB manifest was parsed and accepted.
+test("a pack.json of 10 MB is refused plainly when read", (t) => {
   const dir = makeDir(t);
   writeFileSync(join(dir, "notes.md"), "- One item\n");
   const manifest = JSON.stringify({

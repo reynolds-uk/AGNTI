@@ -39,9 +39,20 @@ function isInside(dir: string, file: string): boolean {
 }
 
 function readManifest(dir: string): PackManifest {
+  const manifestPath = resolve(dir, "pack.json");
+  let manifestInfo;
+  try {
+    manifestInfo = lstatSync(manifestPath);
+  } catch {
+    throw new Error("the pack has no readable pack.json");
+  }
+  if (manifestInfo.size > ONE_MB) {
+    throw new Error("pack.json is not valid JSON: it is over 1 MB");
+  }
+
   let raw: string;
   try {
-    raw = readFileSync(resolve(dir, "pack.json"), "utf8");
+    raw = readFileSync(manifestPath, "utf8");
   } catch {
     throw new Error("the pack has no readable pack.json");
   }
@@ -179,12 +190,34 @@ export function readPack(dir: string): ReadPack {
 
   let total = 0;
   const files: ReadPack["files"] = [];
+  const seen = new Set<string>();
 
   for (const entry of manifest.files) {
-    const resolved = resolve(root, entry.path);
-    if (!isInside(root, resolved)) {
-      throw new Error(`pack file resolves outside the pack folder: ${entry.path}`);
+    const path = entry.path;
+    if (path.includes("\0")) {
+      throw new Error(`pack file path contains an invalid character: ${path}`);
     }
+    if (path.startsWith("/")) {
+      throw new Error(`pack file path must not start with "/": ${path}`);
+    }
+    if (path.includes("\\")) {
+      throw new Error(`pack file path must not contain "\\": ${path}`);
+    }
+    if (/^[A-Za-z]:/.test(path)) {
+      throw new Error(`pack file path must not start with a drive letter: ${path}`);
+    }
+    if (path.split("/").includes("..")) {
+      throw new Error(`pack file resolves outside the pack folder: ${path}`);
+    }
+
+    const resolved = resolve(root, path);
+    if (!isInside(root, resolved)) {
+      throw new Error(`pack file resolves outside the pack folder: ${path}`);
+    }
+    if (seen.has(resolved)) {
+      throw new Error(`pack file is listed more than once: ${path}`);
+    }
+    seen.add(resolved);
 
     let info;
     try {
