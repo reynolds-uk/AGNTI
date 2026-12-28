@@ -97,8 +97,8 @@ function lineAt(text: string, index: number): number {
 
 // Flagged: overlays.tsx fixed phone Sheet's body has only pb-4 and no env(safe-area-inset-bottom), so its bottom content can sit under the home bar; overlays.tsx is read-only here.
 test("raw controls on Today carry a 44 px tap size class", () => {
-  const file = "screens/Today.tsx";
-  const text = source(file);
+  const file = "screens/Today.tsx and screens/today-rows.tsx";
+  const text = [source("screens/Today.tsx"), source("screens/today-rows.tsx")].join("\n");
   const findings: string[] = [];
   let checked = 0;
 

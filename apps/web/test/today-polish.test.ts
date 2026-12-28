@@ -123,7 +123,7 @@ test("Today and the navigation count only promises due today or overdue", () => 
 });
 
 test("a promise row wraps its title, has one round tick control and no chevron or inline Later button", () => {
-  const today = source("screens/Today.tsx");
+  const today = [source("screens/Today.tsx"), source("screens/today-rows.tsx")].join("\n");
   const row = today.slice(today.indexOf("function TodayRow"), today.indexOf("function PromiseGroupHeader"));
   assert.match(row, /line-clamp-2/);
   assert.match(row, /promiseDoneLabel\(line\.title\)/);
