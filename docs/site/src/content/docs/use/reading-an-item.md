@@ -6,8 +6,8 @@ sidebar:
 ---
 
 Choosing a result in **Find in your record**, a citation or source chip in a Chat
-answer, or **Replaces** or **Replaced by** inside another item opens the item
-reader. It is a sheet from the bottom on a phone and a side panel on the right
+answer, **Replaces** or **Replaced by** inside another item, or a version in
+**Earlier versions** opens the item reader. It is a sheet from the bottom on a phone and a side panel on the right
 on a desk. While it loads, or when it cannot show an item, it is titled
 **Item**. Once an item is shown, the title is its kind in a word: **Note**,
 **Decision**, **Fact**, **Promise** or **Source**. An item of an unknown kind is
@@ -50,22 +50,77 @@ Below the words:
   came from and the date sit on one line separated by dots; the locator and
   the passage sit below it.
 
+When an item has more than one version, the reader shows **Earlier versions**.
+It starts closed; opening it asks `GET /api/records/<number>/history`, shows
+**Loading earlier versions** and then the count. Offline it says **You're offline**
+and **Earlier versions can't be loaded until you're back online.** If it fails
+it says **Couldn't load earlier versions**, gives the reason and offers
+**Try again**. Every version is listed newest first, showing its words on up to
+three lines, its kind when that differs from the current one, `until <day>` when
+it stopped being current, **This one** on the current version and
+**Confidential** when that version is confidential. Choosing a row opens that
+version.
+
 At the bottom, **Copy** copies the item's words. It changes to **Copied** for
-two seconds, or **Couldn't copy** if the browser refuses; a screen reader hears
-`Copied.` or `Couldn't copy.`. **This was wrong** opens a note form labelled
-**What was wrong? (optional)**, with **Send** and **Cancel**. The note can be up
-to 500 characters; when it is sent the line says **Thanks. It is kept in your
-record.** On a saved offline copy, **This was wrong** is disabled with the
-reason **You're offline**.
+two seconds, or **Could not copy** for four seconds if the browser refuses; a
+screen reader hears `Copied.` or `Could not copy.`. **This was wrong** opens a
+note form labelled **What was wrong? (optional)**, with **Send** and **Cancel**.
+The note can be up to 500 characters; when it is sent the line says
+**Thanks. It is kept in your record.** On a saved offline copy, **This was wrong**
+is disabled with the reason **You're offline**.
+
+Next to **Copy**, a current **Note**, **Decision** or **Fact** offers
+**Correct**. It is not offered for a **Promise**, a version that has been
+replaced or an item taken back; the reader says
+`A promise is changed with Done or a new due day`,
+`This version has been replaced: correct the newest one` or
+`This item was taken back`.
+
+**Correct** opens the sheet **Correct the item**. It holds the item's words in
+**Words**, a **Kind** choice of **Note**, **Decision** or **Fact**, and **Save**
+and **Cancel**. It says **The earlier version is kept.**, and for a confidential
+item it adds **The corrected item stays confidential.**. Save waits while
+nothing has changed, and the sheet says `Type the corrected words.`,
+`Keep the words under 20,000 characters.` or
+`Change the words or kind to save.` when it cannot save. Offline it says
+**You're offline** and
+`A correction can't be saved until you're back online. What you type stays here.`.
+While saving it says **Saving the correction** and
+`Saving the correction. Wait for it to finish.`. A failed save says
+**Couldn't save the correction** with the reason, or
+`The correction could not be saved. Try again.` when the reason is blank.
+
+The server refuses a promise with 400
+`a promise is not corrected: mark it done or move its due day`,
+a kind other than fact, decision or note with 400
+`kind must be fact, decision or note`, blank or overlong words with 400
+`Text must be 1 to 20,000 characters`, an unchanged item with 409
+`nothing was changed`, a version already replaced with 409
+`this item has already been replaced`, a taken-back item with 409
+`this item was taken back`, a missing number with 404 `no such record`, and a
+version replaced meanwhile with 409 `this item is no longer current`. Without a
+session it answers 401. Taking a corrected item back with Undo is refused with
+409 `a correction cannot be undone; correct it again`: a correction has no Undo.
+
+On save the corrected item replaces the old one, keeps its project, its event
+date and whether it is confidential, and names its source `Corrected in AGNTI`.
+The old version stays in the record under **Earlier versions**, and the reader
+opens the new version.
 
 ## Where this is in the code
 
 - `apps/web/src/item-reader.tsx` and `apps/web/src/item-reader-model.ts`: the
   reader, its states and words, and the address word `item`.
-- `apps/web/src/item-api.ts`: reads `GET /api/records/<id>`.
+- `apps/web/src/item-history-model.ts`: the **Earlier versions** section, its
+  rows and states.
+- `apps/web/src/item-correct.tsx` and `apps/web/src/item-correct-model.ts`:
+  **Correct**, its sheet, rules and words.
+- `apps/web/src/item-api.ts`: reads `GET /api/records/<id>` and its `/history`,
+  and sends `POST /api/records/<id>/replace`.
 - `apps/web/src/App.tsx`: opens the reader from the address.
-- `apps/server/src/record/read-item.ts` and `apps/server/src/http/server.ts`:
-  the whole item reply behind sign-in.
+- `apps/server/src/record/read-item.ts`, `apps/server/src/record/correct-item.ts`
+  and `apps/server/src/http/server.ts`: the whole item reply, correction checks
+  and routes behind sign-in.
 
 ## Not yet
 
@@ -76,4 +131,4 @@ reason **You're offline**.
 
 See also [Using the Record](/use/record/), [Finding notes for a question](/use/finding-notes/) and [Using Projects](/use/projects/).
 
-*Checked against the code on the 26th of December 2026 (evening).*
+*Checked against the code on the 27th of December 2026.*

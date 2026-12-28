@@ -193,21 +193,50 @@ The database refuses, whoever asks:
 
 **Correcting an item.** The server replaces an item with corrected words at
 `POST /api/records/<id>/replace`, signed in only, with `{ "text": …, "kind": … }`
-(`kind` is optional). The old item is kept and marked as replaced; the new one takes
-its place, keeps its project and the day it is about, and names the source
-"Corrected in AGNTI". `GET /api/records/<id>/history` returns every version, oldest
-first. The limits:
+(`kind` is optional). The old item is kept and marked as replaced; the new one
+takes its place, keeps its project, the day it is about and whether it is
+confidential, and names the source `Corrected in AGNTI`.
+`GET /api/records/<id>/history` returns every version, oldest first. The limits:
 
 - The words pass the same check as a new item's: 1 to 20,000 characters.
-- The kind may change between fact, decision and note. **A promise is not corrected:**
-  its due day is read from its words when it was saved, so it is changed with Done or
-  a new due day.
-- **A confidential item stays confidential.** A correction cannot change who may see it.
-- An item that was already replaced, or taken back, is not corrected (409). Correct the
-  newest version instead.
+- The kind may change between fact, decision and note.
+  **A promise is not corrected:** its due day is read from its words when it was
+  saved, so it is changed with Done or a new due day.
+- **A confidential item stays confidential.** A correction cannot change who may
+  see it.
+- An item that was already replaced, or taken back, is not corrected (409).
+  Correct the newest version instead.
 - **A correction is not taken back with Undo** (409); it is corrected again.
 
-The screens do not offer this yet. **Planned.** The database refuses anything else.
+From the item reader, **Correct** is offered for a current **Note**, **Decision**
+or **Fact**, and not for a **Promise**, a version that has been replaced or an
+item taken back. The reader gives the reason as
+`A promise is changed with Done or a new due day`,
+`This version has been replaced: correct the newest one` or
+`This item was taken back`. **Correct** opens **Correct the item**, with the
+item's words in **Words**, a **Kind** choice of **Note**, **Decision** or
+**Fact**, and **Save** and **Cancel**. The sheet says
+**The earlier version is kept.**, and for a confidential item
+**The corrected item stays confidential.**. Before saving it refuses blank words
+(`Type the corrected words.`), more than 20,000 characters
+(`Keep the words under 20,000 characters.`) and an unchanged draft
+(`Change the words or kind to save.`). Offline it says **You're offline** and
+`A correction can't be saved until you're back online. What you type stays here.`;
+while saving it says **Saving the correction**. A failed save says
+**Couldn't save the correction** with the reason. On save the reader opens the
+new version, and the old version stays under **Earlier versions**.
+
+The server refuses with plain words:
+
+- a promise: 400 `a promise is not corrected: mark it done or move its due day`;
+- a kind other than fact, decision or note: 400 `kind must be fact, decision or note`;
+- words that are blank or over 20,000 characters: 400 `Text must be 1 to 20,000 characters`;
+- a missing number: 404 `no such record`;
+- words and kind that did not change: 409 `nothing was changed`;
+- a version already replaced: 409 `this item has already been replaced`;
+- an item taken back: 409 `this item was taken back`;
+- a version replaced while the request was in flight: 409 `this item is no longer current`;
+- taking a correction back with Undo: 409 `a correction cannot be undone; correct it again`.
 
 ## Projects
 
@@ -261,6 +290,7 @@ with no project. **Planned.**
 - `apps/server/src/record/record.ts`
 - `apps/server/src/record/context.ts`
 - `apps/server/src/record/project-page.ts`
+- `apps/server/src/record/correct-item.ts`
 - `apps/server/src/http/server.ts`
 - `apps/server/src/http/input-limits.ts`
 - `apps/server/README.md`
@@ -275,5 +305,9 @@ with no project. **Planned.**
 - `apps/web/src/project-page.tsx`
 - `apps/web/src/project-page-model.ts`
 - `apps/web/src/result-view.tsx`
+- `apps/web/src/item-history-model.ts`
+- `apps/web/src/item-correct.tsx`
+- `apps/web/src/item-correct-model.ts`
+- `apps/web/src/item-api.ts`
 
-*Checked against the code on the 26th of December 2026 (evening).*
+*Checked against the code on the 27th of December 2026.*
