@@ -60,27 +60,39 @@ so a chosen chip can still be turned off. The chips stay on one line: when they
 do not fit, that row scrolls sideways inside the sheet, with no scroll bar
 drawn. The page itself never scrolls sideways.
 
-When the results span more than one project, one project control sits at the
-end of that row. Until a project is chosen it is a **Project** chip with a
-chevron. Choosing it opens the projects that have results in the search, each
+What narrows a search is always in view: a chosen project or kind comes first in
+the row of filters. When the results span more than one project, or a project is
+already chosen, one project control sits in that row. Until a project is chosen
+it is a **Project** chip with a chevron at the end of the row after the kind
+chips. Choosing it opens the projects that have results in the search, each
 with its count for the words typed, most results first: a menu beside the chip
 on a desk, a sheet from the bottom on a phone. Choosing a project closes the
 list, replaces any earlier choice, and the control then shows the project's
-name with a button labelled **Clear project**. The chosen project stays shown,
-and can still be cleared, whatever a filter or a later search does to the
-results. There is only one project chosen at a time.
+name with a button labelled **Clear project**. A chosen project control comes
+first in the row, and chosen kind chips come before the others. The chosen
+project stays shown, and can still be cleared, whatever a filter or a later
+search does to the results. There is only one project chosen at a time.
 
-Opening Search from a project's own page with **Find in this project** starts
-with that project's chip already chosen and the box focused. The first search
-asks `GET /api/search?q=&project=<id>`, so the results are narrowed to that
-project from the start. Clearing the chip widens the search to every project
-again, and closing Search returns to the project's page.
+Search also finds a project by its name. When what you typed is at least two
+letters and is part of a project's name, up to three matching projects show
+under **Projects** above the results, each with **Work** or **Personal** when
+known. Choosing one opens that project's page. A project already chosen as a
+filter is not offered again.
+
+Opening Search from a project's own page with **Find** (its accessible name is
+**Find in this project**) starts with that project's chip already chosen and the
+box focused. The first search asks `GET /api/search?q=<words>&project=<id>`, so
+the results are narrowed to that project from the start. Clearing the chip
+widens the search to every project again, and closing Search returns to the
+project's page.
 
 The count line above the results names results whatever kinds were found, such
-as **20 results** or **1 result**. When a filter leaves fewer results, it shows
-the narrowed count too, such as **5 of 20 results**; with no narrowing it shows
-just the total. Kinds and the project narrow together. Results with no project
-are left out while a project is chosen.
+as **20 results** or **1 result**. When something narrows the search, the line
+names it after the count, such as **2 of 20 results in Kitchen refit** or **5 of
+20 results in decisions**, and with both **2 of 20 results in Kitchen refit,
+decisions**. With no narrowing it shows just the total. Kinds and the project
+narrow together. Results with no project are left out while a project is
+chosen.
 
 The results stay grouped under their kind word (**Note**, **Decision**, **Fact**
 or **Promise**) or, for an item from a pack, the pack's name, each heading with
@@ -107,8 +119,9 @@ storage and fails quietly if storage is unavailable.
 - `apps/server/src/record/context.ts` chooses notes, writes the lines and enforces the word budget.
 - `apps/server/src/record/record.ts` searches the record and leaves out taken-back, replaced and confidential items by default.
 - `apps/server/src/http/server.ts` serves `GET /api/context` and `GET /api/search`.
-- `apps/web/src/screens/Search.tsx` draws the search sheet, its one filter row, recent searches and opening narrowed to a project.
+- `apps/web/src/screens/Search.tsx` draws the search sheet, its one filter row, recent searches, matching projects and opening narrowed to a project.
+- `apps/web/src/search-model.ts` holds search results, the group headings, the count words and matching projects.
 - `apps/web/src/search-filters-model.ts` holds the filter counts, project control, count line, narrowing and recent-search store.
-- `apps/web/src/project-page.tsx` has the **Find in this project** action and `apps/web/src/App.tsx` opens Search with that project chosen.
+- `apps/web/src/project-page.tsx` has the **Find** action (accessible name **Find in this project**) and `apps/web/src/App.tsx` opens Search with that project chosen.
 
 *Checked against the code on the 27th of December 2026.*
