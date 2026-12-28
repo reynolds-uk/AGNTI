@@ -1083,6 +1083,33 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       }
     }
 
+    // T72-01: rename a project. Only its name changes; its items keep it by its number.
+    const projectRename = path.match(/^\/api\/projects\/(\d+)$/);
+    if (projectRename && method === "PUT") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, ["name"]);
+      if (keys) return send(res, 400, { error: keys });
+      const name = projectName(body.name);
+      if (!name.ok) return send(res, 400, { error: name.error });
+      const id = Number(projectRename[1]);
+      const project = Number.isSafeInteger(id) && id >= 1 ? store.getProject(id) : null;
+      if (!project) return send(res, 404, { error: "no such project" });
+      const duplicate = "A project with that name already exists.";
+      if (project.name === name.value) return send(res, 200, { id: project.id, name: project.name });
+      if (store.listProjects().some((other) => other.id !== project.id && other.name === name.value)) {
+        return send(res, 409, { error: duplicate });
+      }
+      try {
+        if (!store.renameProject(project.id, name.value)) return send(res, 404, { error: "no such project" });
+        return send(res, 200, { id: project.id, name: name.value });
+      } catch (e) {
+        if (e instanceof Error && /UNIQUE constraint failed: projects\.name/.test(e.message)) {
+          return send(res, 409, { error: duplicate });
+        }
+        throw e;
+      }
+    }
+
     const projectOne = path.match(/^\/api\/projects\/([^/]+)(\/items)?$/);
     if (projectOne && method === "GET") {
       let id: number | null = null;

@@ -246,6 +246,18 @@ export class RecordStore {
     return Number(r.lastInsertRowid);
   }
 
+  /**
+   * T72-01: gives a project a new name. Its items, jobs and schedules name the project by its
+   * number, so nothing else changes. Returns false when there is no such project. A name
+   * another project already has is refused by the table itself (the name is unique).
+   */
+  renameProject(id: number, name: string): boolean {
+    if (!isId(id)) return false;
+    const text = requireText(name, "project name");
+    const r = this.db.prepare("UPDATE projects SET name = ? WHERE id = ?").run(text, id);
+    return Number(r.changes) > 0;
+  }
+
   addSource(s: SourceInput): number {
     if (!s || typeof s !== "object") throw new Error("source must be an object");
     const kind = requireEnum(s.kind, SOURCE_KINDS, "source kind");
