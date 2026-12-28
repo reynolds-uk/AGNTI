@@ -121,6 +121,10 @@ For now, outside changes are out of bounds in these four areas, because they hol
 
 For the roles and what each one may do, see [Roles](/run/roles/).
 
+## Report a bug
+
+On the System screen, use **Copy diagnostics**, then paste the copied text into a bug report. The summary carries the app version, the schema number, the Node version, the platform family, the status lines from the System screen and the settings you changed. Secrets show as `(set)`, and addresses, host names and home folders are left out. From a terminal on the Record machine, `node tools/settings.mjs diagnostics` prints the same summary from the environment.
+
 ## Report a security problem
 
 Report a security problem privately, not in a public issue or change. Read [Security](/reference/security/) and `docs/SECURITY.md` for how to make a private report and what to expect.

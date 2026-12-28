@@ -59,6 +59,7 @@ import {
   withChoices,
 } from "../settings/store.ts";
 import { buildStatus } from "../settings/status.ts";
+import { diagnosticsSummary } from "../settings/diagnostics.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed";
@@ -481,6 +482,24 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     res.end(req.method === "HEAD" ? undefined : data);
   };
 
+  const systemStatus = async () => {
+    const effectiveModel = effectiveSetting("AGNTI_MODEL", store.db, process.env);
+    return buildStatus({
+      release,
+      startedAt,
+      db: store.db,
+      chat: { settings: chat.settings },
+      chatModelName: chat.settings?.model
+        ?? (typeof effectiveModel === "string" && effectiveModel.trim() !== ""
+          ? effectiveModel.trim()
+          : null),
+      link: opts.link ?? null,
+      jobs,
+      noticesConfigured: pushSend !== null,
+      factoryFile: opts.factoryFile ?? null,
+    });
+  };
+
   const api = async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> => {
     const method = req.method ?? "GET";
     const path = url.pathname;
@@ -550,27 +569,19 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/system" && method === "GET") {
-      const effectiveModel = effectiveSetting("AGNTI_MODEL", store.db, process.env);
-      const status = await buildStatus({
-        release,
-        startedAt,
-        db: store.db,
-        chat: { settings: chat.settings },
-        chatModelName: chat.settings?.model
-          ?? (typeof effectiveModel === "string" && effectiveModel.trim() !== ""
-            ? effectiveModel.trim()
-            : null),
-        link: opts.link ?? null,
-        jobs,
-        noticesConfigured: pushSend !== null,
-        factoryFile: opts.factoryFile ?? null,
-      });
+      const status = await systemStatus();
       const listedModels = await modelChoices();
       const settings = settingsWithChoices(
         settingsWithStore(settingsStore, process.env),
         new Map([["AGNTI_MODEL", listedModels]]),
       );
       return send(res, 200, { status, settings });
+    }
+
+    if (path === "/api/system/diagnostics" && method === "GET") {
+      const status = await systemStatus();
+      const settings = settingsWithStore(settingsStore, process.env);
+      return send(res, 200, diagnosticsSummary({ status, settings }));
     }
 
     const systemSetting = path.match(/^\/api\/system\/settings\/([^/]+)$/);

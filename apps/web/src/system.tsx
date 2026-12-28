@@ -81,6 +81,7 @@ import {
   useOnline,
 } from "./ui.tsx";
 import { NoticeTest } from "./notice-test.tsx";
+import { Diagnostics } from "./diagnostics.tsx";
 
 const TONE_DOT: Record<StatusTone, string> = {
   good: "bg-ok-dot",
@@ -350,7 +351,8 @@ function SummaryBlock({ view, lastCheckedAt, onRefresh }: {
       <p className="text-xl font-medium text-text">{view.summary.sentence}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CheckedLine lastCheckedAt={lastCheckedAt} />
-        <span className="ml-auto">
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          <Diagnostics />
           <Button look="secondary" icon={RefreshCw} onClick={onRefresh}>
             {SYSTEM_REFRESH_LABEL}
           </Button>

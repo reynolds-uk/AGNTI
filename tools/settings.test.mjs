@@ -206,6 +206,41 @@ test("check reads the environment when --file is not given", () => {
   assert.match(bad.stdout, /AGNTI_PORT must be a whole number from 1 to 65535/);
 });
 
+test("diagnostics prints the bug-report summary from the environment without secrets", () => {
+  const hidden = "agk_" + "x".repeat(32);
+  const home = ["/" + "private", "folder"].join("-");
+  const result = run(["diagnostics"], {
+    env: cleanEnv({
+      HOME: home,
+      AGNTI_RELEASE: "2026.12.25",
+      AGNTI_DATA_DIR: `${home}/agnti-data`,
+      AGNTI_HELPER_TOKEN_PATH: `${home}/helper-key`,
+      AGNTI_MODEL_HEADERS: `Authorization: Bearer ${hidden}`,
+      AGNTI_HOST: "records.example.test",
+    }),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^AGNTI diagnostics\n/);
+  assert.match(result.stdout, /Version: 2026\.12\.25/);
+  assert.match(result.stdout, /Schema: not known/);
+  assert.match(result.stdout, new RegExp(`Node version: ${process.version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  assert.match(result.stdout, new RegExp(`Platform: ${process.platform}`));
+  assert.match(result.stdout, /Record: not known/);
+  assert.match(result.stdout, /AGNTI_DATA_DIR=~\/agnti-data/);
+  assert.match(result.stdout, /AGNTI_HELPER_TOKEN_PATH=\(set\)/);
+  assert.match(result.stdout, /AGNTI_MODEL_HEADERS=\(set\)/);
+  assert.match(result.stdout, /AGNTI_HOST=\(set\)/);
+  assert.equal(result.stdout.includes(hidden), false);
+  assert.equal(result.stdout.includes(home), false);
+  assert.equal(result.stdout.includes("records.example.test"), false);
+});
+
+test("diagnostics refuses extra arguments and the usage line names it", () => {
+  const result = run(["diagnostics", "extra"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /node tools\/settings\.mjs diagnostics/);
+});
+
 test("the configuration page opens with the three commands", () => {
   const text = readFileSync(CONFIG_PAGE, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
   assert.match(text, /^\s*```\nnode tools\/settings\.mjs list\nnode tools\/settings\.mjs explain AGNTI_DATA_DIR\nnode tools\/settings\.mjs check --file deploy\/record\/record\.env\.example\n```/);

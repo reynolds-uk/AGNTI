@@ -5,11 +5,13 @@
 //   node tools/settings.mjs list [--json]
 //   node tools/settings.mjs explain <NAME>
 //   node tools/settings.mjs check [--file <path>]
+//   node tools/settings.mjs diagnostics
 //
 // list prints every setting in its group with its type, default and one line
 // on what it does. explain prints one setting in full with an example line for
 // the configuration file. check reads the settings file (or the environment's
-// AGNTI_ names) and exits 1 when anything is wrong. A secret's value is never
+// AGNTI_ names) and exits 1 when anything is wrong. diagnostics prints the
+// plain-text bug-report summary from the environment. A secret's value is never
 // printed; only whether it is set.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -18,7 +20,8 @@ import { quietNode } from "../apps/server/src/quiet-node.ts";
 
 quietNode();
 
-const { SETTINGS, settingByName } = await import("../apps/server/src/settings/registry.ts");
+const { SETTINGS, settingByName, settingsFromEnv } = await import("../apps/server/src/settings/registry.ts");
+const { diagnosticsSummary } = await import("../apps/server/src/settings/diagnostics.ts");
 
 // The same group titles and order the System screen uses.
 const GROUPS = [
@@ -379,6 +382,10 @@ export function parseArgs(argv) {
     }
     return { command: "check", file };
   }
+  if (command === "diagnostics") {
+    if (rest.length !== 0) return null;
+    return { command: "diagnostics" };
+  }
   if (command === "--help" || command === "-h") return { command: "help" };
   return null;
 }
@@ -387,7 +394,24 @@ const USAGE = [
   "usage: node tools/settings.mjs list [--json]",
   "       node tools/settings.mjs explain <NAME>",
   "       node tools/settings.mjs check [--file <path>]",
+  "       node tools/settings.mjs diagnostics",
 ].join("\n");
+
+/** The diagnostics summary built from the environment, with no record or secret values. */
+export function diagnosticsFromEnv(env = process.env) {
+  const has = (name) => typeof env[name] === "string" && env[name].trim() !== "";
+  const status = {
+    version: has("AGNTI_RELEASE") ? env.AGNTI_RELEASE.trim() : null,
+    schema: null,
+    record: null,
+    chatModel: { name: has("AGNTI_MODEL") ? env.AGNTI_MODEL.trim() : null, reachable: null },
+    workshop: { configured: has("AGNTI_HELPER_URL"), reachable: null, running: null },
+    notices: { configured: has("AGNTI_PUSH_URL"), devices: 0 },
+    factory: { configured: has("AGNTI_FACTORY_FILE") },
+    startedAt: null,
+  };
+  return diagnosticsSummary({ status, settings: settingsFromEnv(env) });
+}
 
 export function runCli(argv, options = {}) {
   const write = options.write ?? ((text) => process.stdout.write(text));
@@ -412,6 +436,10 @@ export function runCli(argv, options = {}) {
       return 1;
     }
     write(text);
+    return 0;
+  }
+  if (parsed.command === "diagnostics") {
+    write(diagnosticsFromEnv(options.env ?? process.env));
     return 0;
   }
 
