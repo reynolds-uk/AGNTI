@@ -64,12 +64,16 @@ If the command's arguments are wrong, it prints a usage line on standard error a
 | The pack folder cannot be read | The pack folder must exist and be readable | Check the pack folder exists and can be read |
 | `pack.json` is missing or cannot be read | A pack needs a readable `pack.json` in its folder | Put a readable `pack.json` in the pack folder and run again |
 | `pack.json` is not valid JSON | The manifest must be valid JSON | Fix the JSON syntax (check commas, quotes and brackets) |
+| `pack.json` is over 1 MB | The manifest may be at most 1 MB | Shorten `pack.json` to 1 MB or less |
 | A listed file is missing | Every path in `pack.json` must name a file in the pack folder | Add that file to the pack folder or remove its entry from `pack.json` |
 | A listed path is a symbolic link | Links are not allowed inside a pack | Replace the link with a real file inside the pack folder |
 | A listed path is not a regular file | Every path must be a plain file | Use a plain `.md` file, not a folder |
 | A listed file cannot be read | Every listed file must be readable | Check the file is readable and inside the pack folder |
-| A listed file resolves outside the pack folder | Every file must stay inside the pack folder | Keep the file inside the pack folder and use a path without `..` in `pack.json` |
-| A file is over 1 MB | Each file may be at most 1 MB | Split it into files of 1 MB or less |
+| A listed file resolves outside the pack folder | Every file must stay inside the pack folder | Keep the file inside the pack folder with a path without `..` and no link on the way |
+| A listed path starts with a drive letter | Paths must be relative, without a drive letter | Use a path relative to the pack folder in `pack.json` |
+| A listed path contains a null character | A path must not contain an invalid character | Remove the invalid character from the path in `pack.json` |
+| A file is listed more than once | Each file may be listed only once, even under another spelling | Remove the repeated entry from `pack.json` |
+| A listed file is over 1 MB | Each listed file may be at most 1 MB | Split it into files of 1 MB or less |
 | The pack is over 20 MB in all | The whole pack may be at most 20 MB | Split it into smaller packs of 20 MB or less |
 
 ### The shape of `pack.json`
@@ -79,17 +83,17 @@ If the command's arguments are wrong, it prints a usage line on standard error a
 | The manifest is not one JSON object | `pack.json` must hold one JSON object | Write `pack.json` as one JSON object with `packVersion`, `name`, `life`, `confidential` and `files` |
 | An unknown key appears | Only the allowed keys may appear | Remove the unknown key: `packVersion`, `name`, `project`, `life`, `confidential`, `readAs` and `files` are allowed at the top, and only `path` and `kind` on a file entry |
 | `packVersion` is missing or not 1 | The version must be 1 | Set `"packVersion": 1` in `pack.json` |
-| `name` is missing or wrong | The name must be text of 1 to 80 characters | Give the pack a name of 1 to 80 characters in `pack.json` |
+| `name` is missing or wrong | The name must be text of 1 to 80 characters, not only spaces | Give the pack a name of 1 to 80 characters in `pack.json` |
 | `project` is wrong | The project, if given, must be text of 1 to 80 characters | Set `project` to text of 1 to 80 characters or remove it |
 | `life` is missing or wrong | Life must be `"work"` or `"personal"` | Set `life` to `"work"` or `"personal"` in `pack.json` |
 | `confidential` is missing or wrong | Confidential must be `true` or `false` | Add `"confidential": true` or `"confidential": false` to `pack.json`, or fix its value |
 | `files` is missing or wrong | Files must be a list of 1 to 500 entries | Add a `files` list with 1 to 500 entries to `pack.json` |
 | A file entry is not an object | Each file entry must be an object | Write each entry as `{"path": "notes.md", "kind": "note"}` |
-| A file entry has no path or a bad path | The path must be text that is not empty, ending in `.md`, at most 200 characters, with no leading `/`, no backslash, no `..`, and listed only once | Fix the path in `pack.json`: keep it inside the pack folder and end it with `.md` |
+| A file entry has no path or a bad path | The path must be text that is not empty, ending in `.md`, at most 200 characters, with no leading `/`, no backslash, no `..`, no drive letter and no null character, and each file listed only once, even under another spelling | Fix the path in `pack.json`: keep it inside the pack folder and end it with `.md` |
 | A file entry has no kind or a bad kind | The kind must be `note`, `decision`, `fact` or `commitment` | Set the kind in `pack.json` to `note`, `decision`, `fact` or `commitment` |
 | `readAs` is wrong | `readAs must be "notes"` | Set `"readAs"` to `"notes"` in `pack.json`, or remove it to read the files as written |
 
-`readAs` is optional. With `"readAs": "notes"`, a list item starts with `- `, `* ` or `+ `, a task box is dropped, an item left with no words is not kept, inline code is left as written, a wikilink reads as its page or its shown words and an embed reads as its file's name. Without it, only `- ` starts an item and task boxes, wikilinks and embeds are left in the words. Front matter and fenced code blocks are skipped either way.
+`readAs` is optional. With `"readAs": "notes"`, a list item starts with `- `, `* `, `+ ` or a number followed by `.` or `)` and a space or tab (up to nine digits), with any spaces or tabs before it; a line indented by two or more spaces or a tab that is not a new item continues the item above. A task box is dropped, an item left with no words is not kept, inline code is left as written, a wikilink reads as its page or its shown words and an embed reads as its file's name. Without it, only `- ` starts an item and task boxes, wikilinks and embeds are left in the words. Front matter and fenced code blocks are skipped either way.
 
 ## Exporting a project as a pack
 
@@ -110,4 +114,4 @@ It writes `pack.json` and one Markdown file for each kind into the output folder
 - `apps/server/src/packs/export.ts` writes a project back out as a pack folder.
 - `docs/site/src/content/docs/use/packs.md` explains what a knowledge pack is and how one is used.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

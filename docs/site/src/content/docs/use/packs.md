@@ -18,7 +18,7 @@ A pack folder holds `pack.json` and the Markdown files named in it. The manifest
 | Field | Required | What it says |
 |---|---|---|
 | `packVersion` | yes | Must be `1`. |
-| `name` | yes | The pack's name, 1 to 80 characters. |
+| `name` | yes | The pack's name, 1 to 80 characters, not only spaces. |
 | `project` | no | A project name, 1 to 80 characters. When given, loaded items join that project, which is created if it does not exist. |
 | `life` | yes | `"work"` or `"personal"`. |
 | `confidential` | yes | `true` or `false`. Loaded items take this flag. |
@@ -27,7 +27,7 @@ A pack folder holds `pack.json` and the Markdown files named in it. The manifest
 
 Each file entry has a `path` and a `kind`:
 
-- `path` ends with `.md`, is at most 200 characters, and must not start with `/`, contain a backslash, contain `..`, or appear twice.
+- `path` ends with `.md`, is at most 200 characters, and must not start with `/` or a drive letter, contain a backslash, `..` or a null character, or name the same file twice (even under another spelling).
 - `kind` is `note`, `decision`, `fact` or `commitment`.
 
 No other keys are allowed on the manifest or on a file entry.
@@ -51,7 +51,7 @@ And `notes.md`:
 - Use cedar cladding for the garden room.
 ```
 
-In a Markdown file, each list item starts with `- `. A line indented by two or more spaces continues the item above, joined with a space. Other lines end the current item; lines that do not start a list item are not loaded. With `"readAs": "notes"`, `* ` and `+ ` start an item too, a task box is dropped, a wikilink reads as its page or its shown words, an embed reads as its file's name, inline code stays as written, and an item left with no words is not kept. Without `readAs`, the file is read exactly as written. A file must be a regular file inside the pack folder: symbolic links are refused. Each file may be at most 1 MB, and the whole pack at most 20 MB.
+Without `readAs`, a list item starts with `- ` at the left edge of a line; a line indented by two or more spaces continues the item above, joined with a space. With `"readAs": "notes"`, an item starts with `- `, `* `, `+ ` or a number followed by `.` or `)` and a space or tab (up to nine digits), with any spaces or tabs before it, and a line indented by two or more spaces or a tab that is not a new item continues the item above. Any other line ends the current item and is not loaded. With `"readAs": "notes"` a task box is dropped, a wikilink reads as its page or its shown words, an embed reads as its file's name, inline code stays as written, and an item left with no words is not kept; without it, task boxes, wikilinks and embeds are left in the words. Front matter and fenced code blocks are skipped either way. A file must be a regular file inside the pack folder: symbolic links are refused. `pack.json` may be at most 1 MB. Each listed file may be at most 1 MB, and all listed files together at most 20 MB.
 
 To write `pack.json` for an existing folder of Markdown notes, run:
 
@@ -81,7 +81,7 @@ The command checks `pack.json`, reads the pack files, creates the data folder if
 pack <name>: <files> files, <items> items, <skipped> unchanged
 ```
 
-It exits with 0 on success and 1 with a plain message on any error. Errors include a missing or invalid manifest, a missing or unsafe file, a folder inside a git working copy, and a pack that is too large.
+It exits with 0 on success, 1 with a plain message on any error, and 2 with a usage line when the arguments are wrong. Errors include a missing or invalid manifest, a missing or unsafe file, a folder inside a git working copy, and a pack that is too large.
 
 ### What the load writes
 
@@ -116,7 +116,7 @@ To check a pack folder without loading it, run:
 node apps/server/src/packs/cli.ts check <pack folder>
 ```
 
-The command checks `pack.json` and reads the pack files. It prints `pack <name>: <files> files, <items> items` and then either `ready to load` or one or more `problem:` lines. It exits with 0 when the pack is ready and 1 otherwise. It does not open the record.
+The command checks `pack.json` and reads the pack files. It prints `pack <name>: <files> files, <items> items` and then either `ready to load` or one or more `problem:` lines. It exits with 0 when the pack is ready, 1 when it is refused, and 2 with a usage line when the arguments are wrong. It does not open or create the record.
 
 ## Exporting a project as a pack
 
@@ -134,7 +134,7 @@ The output folder and the data folder must sit outside a git working copy. If th
 project <project>: <files> files, <items> items written
 ```
 
-The file count includes `pack.json`. It exits with 0 on success and 1 with a plain message on any error.
+The file count includes `pack.json`. It exits with 0 on success, 1 with a plain message on any error, and 2 with a usage line when the arguments are wrong.
 
 ## Not yet
 
@@ -159,4 +159,4 @@ Until then, the load command above is the only way to load a pack.
 - `apps/web/src/packs-model.ts` holds the pack section and sheet wording and the row summary.
 - `docs/PACKS.md` is the shorter developer note about packs.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

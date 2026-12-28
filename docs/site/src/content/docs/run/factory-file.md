@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-The factory status file is a JSON file on the Record machine that shows what the factory loop is building today and what a person needs to run it: the running lanes, the queue, recent results, held tasks, heat stops, usage, the changes waiting to be applied, what needs a person, since when it has been idle, and the all-time pass count. The server only reads it. Setting `AGNTI_FACTORY_FILE` to its absolute path turns the feature on; leaving the setting unset or empty leaves it off.
+The factory status file is a JSON file on the Record machine that shows what the factory loop is building today and what a person needs to run it: the running lanes, the queue, recent results, held tasks, heat stops, usage, the changes waiting to be applied, what needs a person, since when it has been idle, and the all-time pass count. The server only reads it. Setting `AGNTI_FACTORY_FILE` to its absolute path turns the feature on; leaving the setting unset or empty leaves it off. A factory folder under `AGNTI_FACTORIES` has its own status file; see [Connect another factory](/run/another-factory/).
 
 The workshop machine never connects to the Record machine and never sends this file. The desk copies it into a folder on the Record machine, and the server reads it there. The file is never written by the server.
 
@@ -25,7 +25,7 @@ The full list of server settings is on [Configuration](/run/configuration/).
 
 `GET /api/factory` is behind sign-in.
 
-- When the setting is unset or empty, it answers `{ "on": false }`.
+- When the setting is unset or empty and no factory folder is set up, it answers `{ "on": false }`.
 - When the setting is set, it reads the file on each request. A good file answers `{ "on": true, "status": { … } }` with only the fields described below.
 - A path that is not absolute, a missing file, a path that is not a regular file, a file over 256 KB, invalid UTF-8 or JSON, or a wrong shape answers `{ "on": true, "problem": "<plain words>" }`. The reply never includes the file's content or path.
 
@@ -87,23 +87,23 @@ The file is a JSON object with these fields. `updatedAt`, `loop`, `today` and `t
 
 | Field | Type | What it holds |
 |---|---|---|
-| `updatedAt` | date and time text | When the desk last updated the file: a date and time the server can read, such as `2026-12-18T19:30:00Z`. The server accepts `YYYY-MM-DDTHH:MM` or `YYYY-MM-DDTHH:MM:SS` (optionally with a decimal fraction) followed by `Z` or `±HH:MM`, and refuses an impossible calendar date. |
+| `updatedAt` | date and time text | When the desk last updated the file: a date and time the server can read, such as `2026-12-18T19:30:00Z`. The server accepts text of at most 40 characters in the form `YYYY-MM-DDTHH:MM` or `YYYY-MM-DDTHH:MM:SS` (optionally with a decimal fraction) followed by `Z` or `±HH:MM`, and refuses an impossible calendar date. |
 | `loop` | one of `running`, `paused`, `stopped` | What the factory loop is doing. |
 | `today.passed` | whole number from 0 | How many tasks the file counts as passed today. |
 | `today.failed` | whole number from 0 | How many tasks the file counts as failed today. |
-| `tasks` | list of at most 200 tasks | The tasks the factory is showing. Each task has an `id` (text that is not empty and not only spaces), a `title` (text of at most 120 characters, which may be empty) and a `state` (one of `waiting`, `running`, `passed`, `failed`, `held`). |
+| `tasks` | list of at most 200 tasks | The tasks the factory is showing. Each task has an `id` (text that is not empty and not only spaces, of at most 160 characters), a `title` (text of at most 120 characters, which may be empty) and a `state` (one of `waiting`, `running`, `passed`, `failed`, `held`). |
 | `running` | list of at most 16 lanes | What is running now, one entry per lane in ledger order. Each has `lane` (a whole number from 1 to 16), `task` (the task id, text that is not empty or only spaces, of at most 160 characters) and `seconds` (how long it has been running: a whole number from 0 up to 30 days, 2592000). |
 | `queue` | object | Tasks waiting, in the order given. `tasks` is a list of at most 50 entries, each with `id` (text that is not empty or only spaces, of at most 160 characters) and `title` (text of at most 120 characters, which may be empty), and `rest` is a whole number from 0 counting the waiting tasks left out of the list. |
 | `recent` | list of at most 30 results | The last tried results in ledger order. Each has `task` (text that is not empty or only spaces, at most 160 characters), `passed` (`true` or `false`) and `when` (text of at most 40 characters). A failure also has `reason`: text of at most 160 characters, with any path under a home folder cut to its last two parts by the tool. |
 | `held` | list of at most 200 entries | Held tasks. Each entry has `id` and `title` in the same shape as `queue.tasks`. |
 | `heatStopsToday` | whole number from 0 | How many `HEAT` lines today's ledger holds. |
 | `usage` | object, optional | Percent of the week and of the month, each a number from 0 to 100, read from the last line of the file given with `--usage`. |
-| `waiting` | object, optional | Patches waiting to be applied, written only when the tool is given both `--patches` and `--chain`. `total` counts all waiting changes, and `files`, `added` and `removed` are their totals. `changes` is a list of at most 400 changes, in chain order; one bad entry or more than 400 drops the whole field. Each has `task` (text that is not empty or only spaces, at most 160 characters), `at` (text of at most 40 characters), `files`, `added`, `removed`, `paths` (at most eight relative paths, each of 1 to 200 characters, with no `..` part, control characters or leading or trailing spaces) and `closed` (`true` when a path is under `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth` or `tools/checks`, or is `package.json`). |
-| `idleSince` | time text, optional | The ledger time of the last counted result, written only when nothing is running and no task is waiting to run. A timestamp in the `updatedAt` form above, or a clock time `HH:MM` or `HH:MM:SS` with no surrounding spaces, such as `2026-12-18T19:30:00Z` or `21:07`. An unreadable time is dropped. |
-| `needsYou` | list of at most 30 entries, optional | Tasks that will not run again by themselves, newest first. Each has `task` (a plain file-safe name of letters, digits, dots, dashes and underscores, at most 120 characters, not `.` or `..`), `reason` (one of `failed-every-try`, `refused-when-joined`, `stopped-by-the-time-limit` or `held`) and `at` (a timestamp or clock time the server can read). An entry with a bad name, reason or time is dropped on its own; more than 30 entries drops the whole field. |
+| `waiting` | object, optional | Patches waiting to be applied, written only when the tool is given both `--patches` and `--chain`. `total`, `files`, `added` and `removed` are whole numbers from 0; `total` counts all waiting changes, and `files`, `added` and `removed` are their totals. `changes` is a list of at most 400 changes, in chain order; one bad entry or more than 400 drops the whole field. Each has `task` (text that is not empty or only spaces, at most 160 characters), `at` (text that is not empty or only spaces, at most 40 characters), `files`, `added`, `removed` (whole numbers from 0), `paths` (at most eight relative paths, each of 1 to 200 characters, not starting with `/`, a backslash or a drive letter, with no `..` part, control characters or leading or trailing spaces) and `closed` (`true` or `false`; `true` when a path is under `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth` or `tools/checks`, or is `package.json`). |
+| `idleSince` | time text, optional | The ledger time of the last counted result, written only when nothing is running and no task is waiting to run. A timestamp in the `updatedAt` form above (at most 40 characters), or a clock time `HH:MM` or `HH:MM:SS` with no surrounding spaces, such as `2026-12-18T19:30:00Z` or `21:07`. A value that is not a readable time is dropped, but text over 40 characters fails the whole file. |
+| `needsYou` | list of at most 30 entries, optional | Tasks that will not run again by themselves, newest first. Each has `task` (a plain file-safe name of letters, digits, dots, dashes and underscores, at most 120 characters, not `.` or `..`), `reason` (one of `failed-every-try`, `refused-when-joined`, `stopped-by-the-time-limit` or `held`) and `at` (a timestamp of at most 40 characters or a clock time the server can read). A bad entry is dropped on its own; more than 30 entries drops the whole field. |
 | `passesAllTime` | whole number from 0 | How many different tasks have a `PASS` line in the ledger. |
 
-Any other fields in the file are dropped: the route never reports them. A malformed optional field (the wrong type, wrong shape or over its limit) is dropped on its own without failing the whole file; the rest of the status is still reported. An older file without the optional fields still reads and reports just the fields it has.
+Any other fields in the file are dropped: the route never reports them. A malformed optional field (the wrong type, wrong shape or over its limit) is dropped on its own without failing the whole file. The one exception is `idleSince` text over 40 characters, which fails the whole file. Otherwise the rest of the status is still reported. An older file without the optional fields still reads and reports just the fields it has.
 
 ## What needs a person
 
@@ -169,7 +169,7 @@ A person can mark one waiting change `looks-right`, `set-aside` or `needs-a-read
 }
 ```
 
-`mark` is one of the three names or `null` when only a note is kept; `note` is text of at most 500 characters, trimmed, with line ends made plain and no other control characters; `at` is the server's own time when the mark was last kept. Names are waiting task names, sorted, at most 1,000 marks; when full, the oldest mark is dropped. A `null` mark with an empty note clears the entry. The server writes the whole file under a temporary name and renames it into place. A mark is advice only: nothing applies, holds or deletes a change because of it.
+`mark` is one of the three names or `null` when only a note is kept; `note` is text of at most 500 characters, trimmed, with line ends made plain and no control characters other than line ends and tabs; `at` is the server's own time when the mark was last kept. Names are waiting task names, sorted, at most 1,000 marks; when full, the oldest mark is dropped. A `null` mark with an empty note clears the entry. The server writes the whole file under a temporary name and renames it into place. A mark is advice only: nothing applies, holds or deletes a change because of it.
 
 Reading a waiting change and its marks needs `AGNTI_FACTORY_CHANGES`; keeping a mark also needs `AGNTI_FACTORY_INBOX`. Without `AGNTI_FACTORY_CHANGES` the routes answer 409 `Reviewing changes is not set up.` Without a usable `AGNTI_FACTORY_INBOX` folder, `PUT /api/factory/changes/<task>/mark` answers 409 `Keeping marks is not set up.`, while a waiting change still reads with a `null` mark and an empty note. When `review-marks.json` cannot be read (a link, not a plain file, over 512 KB or not the shape above), the put answers 409 `The marks file cannot be read. Nothing was changed.` and leaves the file alone, and the marks list answers `kept: false`. A mark can be put only on a change that is waiting, and a bad mark or note answers 400 with a plain reason.
 
@@ -177,18 +177,18 @@ At a desk, `node tools/factory-marks.mjs --dir <folder>` lists the waiting chang
 
 ## Queuing a task for the factory
 
-The Record machine can also write one task file into the factory inbox folder named by `AGNTI_FACTORY_INBOX`. The factory and the Record exchange plain files only: the server reads the status file and writes task files into this folder; it never runs factory code. When `AGNTI_FACTORY_INBOX` is unset or empty, queuing is off and every task route below answers 409 with `The factory inbox is not set up.` The folder must exist, be a real folder rather than a link, and be owned by the server's user; otherwise the same refusal is answered and the reason is written to the server's log. The setting lives in the service's environment file and is not editable in the app.
+The Record machine can also write one task file into the factory inbox folder named by `AGNTI_FACTORY_INBOX`. The factory and the Record exchange plain files only: the server reads the status file and writes task files into this folder; it never runs factory code. When `AGNTI_FACTORY_INBOX` is unset or empty and no factory folder is set up, queuing is off and every task route below answers 409 with `The factory inbox is not set up.` The folder must exist, be a real folder rather than a link, and be owned by the server's user; otherwise the same refusal is answered and the reason is written to the server's log. The setting lives in the service's environment file and is not editable in the app.
 
 ### Routes
 
 All task routes need sign-in, and the routes that change a task also need the app's same-origin header.
 
 - `POST /api/factory/tasks` takes `{ title, goal, doneLooksLike, mayTouch, doneWhen }` and writes one file named `TA-<yyyymmdd>-<3 digits>-<slug>.md`, exclusively so an existing file is never overwritten, with mode 644. The date is the server's UTC date. The number is the next three digits after the task files already in the inbox for that date. The slug comes from the title. It answers 201 with `{ "task": { name, title, writtenAt, held } }`. The done-list is the request's `doneLooksLike` items as a numbered list, and the goal is one paragraph.
-- `GET /api/factory/tasks` lists the inbox's `TA-` task files, including ones held under a `HOLD-` name, in name order. Each entry has `name` (the `TA-...md` name), `title`, `writtenAt` and `held`. It answers `{ "tasks": [ … ] }`.
+- `GET /api/factory/tasks` lists the inbox's `TA-` task files whose names match the rule below, including ones held under a `HOLD-` name, in name order; links and folders are skipped. Each entry has `name` (the `TA-...md` name), `title`, `writtenAt` and `held`. It answers `{ "tasks": [ … ] }`.
 - `POST /api/factory/tasks/<name>/hold` renames `TA-...md` to `HOLD-TA-...md` and answers 200 with `{ "task": { name, title, writtenAt, held: true } }`.
 - `POST /api/factory/tasks/<name>/release` renames `HOLD-TA-...md` back to `TA-...md` and answers 200 with `{ "task": { name, title, writtenAt, held: false } }`.
 
-A name is accepted by hold and release only when it matches `TA-<yyyymmdd>-<3 digits>-<slug>.md` exactly, with a real calendar date and a lower-case slug of letters, digits and single dashes. Holding a held task asks again with 409, releasing a task that is not held answers 409, and a missing task answers 404. Nothing is ever deleted.
+Hold and release, and the task list, accept a name only when it matches `TA-<yyyymmdd>-<3 digits>-<slug>.md` exactly, with a real calendar date and a lower-case slug of letters and digits with single dashes only between them (so it starts and ends with a letter or digit). Holding a held task asks again with 409, releasing a task that is not held answers 409, and a missing task answers 404. Nothing is ever deleted.
 
 ### The task file
 
@@ -217,14 +217,16 @@ The first line names the task id (`TA-<yyyymmdd>-<3 digits>`) and its title. Eac
 
 A request writes nothing and answers 400 with a plain reason when:
 
-- a `mayTouch` path is absolute, contains `..`, contains a backtick, a newline or anything outside letters, digits, `.`, `_`, `-`, `/` and `*`;
+- a `mayTouch` path is absolute, starts or ends with a space, contains `..`, contains a backtick, a newline or anything outside letters, digits, `.`, `_`, `-`, `/` and `*`;
 - a `mayTouch` path is under a closed place: `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth`, `apps/server/src/http/sessions.ts`, `tools/checks`, `package.json`, `packs` outside `packs/sample`, `apps/web/src/ui.tsx`, or a file named `overlays.tsx` or `tokens.css`;
+- `title`, `goal` or a `doneLooksLike` line contains two stars together or a backtick;
 - a `doneWhen` line is not one of `node --test <paths>`, `node tools/<name>.mjs [flags]`, `test -f <path>` or `grep -q <quoted words> <path>`, or contains `;`, `|`, `&`, `>`, `<`, `$`, a backtick or a newline;
-- there are more than 30 paths in `mayTouch`, more than 8 lines in `doneWhen`, or more than 6,000 characters in all;
+- there are more than 30 paths in `mayTouch`, more than 8 lines in `doneWhen`, more than 1,000 `doneLooksLike` lines, or more than 6,000 characters in all;
+- the request holds a field other than `title`, `goal`, `doneLooksLike`, `mayTouch` and `doneWhen`;
 - `title`, `goal`, `doneLooksLike`, `mayTouch` or `doneWhen` is missing, empty or not of the expected shape.
 
-When 20 `TA-` files are already waiting in the inbox (held files do not count), a new task is refused with 409 and nothing is written. The inbox keeps at most 999 task numbers per day; when they are used up a new task is refused with 409.
+When 20 valid waiting task files are already in the inbox (held files and files with other names do not count), a new task is refused with 409 and nothing is written. The inbox keeps at most 999 task numbers per day; when they are used up a new task is refused with 409.
 
 The app screen that shows this status is [Factory](/use/factory/).
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
