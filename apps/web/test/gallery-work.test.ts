@@ -1,0 +1,394 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { states } from "../src/gallery/work-data.ts";
+import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
+import { api } from "../src/api.ts";
+import { listApprovals } from "../src/work-api.ts";
+import type { FetchLike } from "../src/work-api.ts";
+import { listSchedules } from "../src/schedules-api.ts";
+import { counts, spentToday, workSurface } from "../src/work-model.ts";
+import type { JobRow, WorkSurfaceInput, WorkSurfaceState } from "../src/work-model.ts";
+import type { Approval } from "../src/work-api.ts";
+
+type GalleryState = (typeof states)[number];
+type Replies = GalleryState["replies"];
+type Reply = Replies[string];
+
+const JOB_FIELDS = [
+  "id",
+  "title",
+  "lane",
+  "status",
+  "spentPence",
+  "budgetPence",
+  "model",
+  "lastStep",
+  "verdict",
+  "createdAt",
+  "startedAt",
+  "endedAt",
+];
+
+const APPROVAL_FIELDS = [
+  "id",
+  "jobId",
+  "jobTitle",
+  "amountPence",
+  "reason",
+  "createdAt",
+  "expiresAt",
+];
+
+const SCHEDULE_FIELDS = [
+  "id",
+  "title",
+  "lane",
+  "ask",
+  "budgetPence",
+  "rule",
+  "nextRunAt",
+  "lastJobId",
+  "paused",
+  "createdAt",
+  "endedAt",
+];
+
+const EXPECTED_KINDS: Record<string, WorkSurfaceState["kind"]> = {
+  Loading: "loading",
+  "Nothing yet": "empty",
+  "One job running": "one",
+  "A full day": "many",
+  "A job over its budget": "one",
+  Error: "error",
+  Offline: "offline",
+};
+
+function stateNamed(name: string): GalleryState {
+  const found = states.find((item) => item.state === name);
+  if (!found) throw new Error(`missing work gallery state: ${name}`);
+  return found;
+}
+
+function standIn(replies: Replies): FetchLike {
+  return (url, init) => fetchFromGallery(replies, url, init);
+}
+
+async function outcome(promise: Promise<unknown>): Promise<string> {
+  return Promise.race([
+    promise.then(() => "settled", () => "rejected"),
+    Promise.resolve("pending"),
+  ]);
+}
+
+interface Loaded {
+  jobs: JobRow[] | null;
+  approvals: Approval[] | null;
+  error: string | null;
+}
+
+async function readState(replies: Replies): Promise<Loaded> {
+  const fetchFn = standIn(replies);
+  const original = globalThis.fetch;
+  globalThis.fetch = fetchFn as typeof fetch;
+  try {
+    const [running, needsYou, finished, waiting] = await Promise.all([
+      api.jobs("running"),
+      api.jobs("needs-you"),
+      api.jobs("finished"),
+      listApprovals(fetchFn),
+    ]);
+    await listSchedules(fetchFn);
+    return {
+      jobs: [...running.jobs, ...needsYou.jobs, ...finished.jobs],
+      approvals: waiting,
+      error: null,
+    };
+  } catch (error) {
+    return {
+      jobs: null,
+      approvals: null,
+      error: error instanceof Error && error.message ? error.message : "Unknown error.",
+    };
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+async function loadedFor(name: string): Promise<{ jobs: JobRow[]; approvals: Approval[] }> {
+  const loaded = await readState(stateNamed(name).replies);
+  assert.equal(loaded.error, null, name);
+  assert.ok(loaded.jobs !== null, name);
+  assert.ok(loaded.approvals !== null, name);
+  return { jobs: loaded.jobs, approvals: loaded.approvals };
+}
+
+async function surfaceFor(state: GalleryState): Promise<WorkSurfaceState> {
+  const replies = state.replies;
+  if (Object.values(replies).some((reply) => "wait" in reply)) {
+    return workSurface({
+      online: true,
+      loading: true,
+      error: null,
+      jobs: null,
+      approvals: null,
+      filter: "running",
+    });
+  }
+  const online = !Object.values(replies).some((reply) => "fail" in reply);
+  const loaded = await readState(replies);
+  const input: WorkSurfaceInput = {
+    online,
+    loading: false,
+    error: loaded.error,
+    jobs: loaded.jobs,
+    approvals: loaded.approvals,
+    filter: "running",
+  };
+  return workSurface(input);
+}
+
+function exactKeys(value: unknown, expected: string[], label: string): void {
+  assert.ok(typeof value === "object" && value !== null && !Array.isArray(value), label);
+  assert.deepEqual(
+    Object.keys(value as Record<string, unknown>).sort(),
+    [...expected].sort(),
+    label,
+  );
+}
+
+test("the work gallery lists the named states with plain notes and reply keys", () => {
+  assert.ok(states.length >= 7);
+  assert.equal(states.every((state) => state.surface === "Work"), true);
+  const names = states.map((state) => state.state);
+  for (const required of Object.keys(EXPECTED_KINDS)) {
+    assert.ok(names.includes(required), required);
+  }
+  for (const state of states) {
+    assert.ok(typeof state.note === "string" && state.note.length > 0, state.state);
+    assert.doesNotMatch(state.note ?? "", /!/, state.state);
+    const keys = Object.keys(state.replies);
+    assert.ok(keys.length >= 4, state.state);
+    for (const key of keys) {
+      assert.match(key, /^GET \/api\//, key);
+    }
+  }
+});
+
+test("the loading state leaves the readers waiting and the model loading", async () => {
+  const state = stateNamed("Loading");
+  for (const reply of Object.values(state.replies)) {
+    assert.equal("wait" in reply, true, state.state);
+  }
+
+  assert.equal(await outcome(listApprovals(standIn(state.replies))), "pending");
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "loading");
+  if (surface.kind !== "loading") throw new Error("expected loading");
+  assert.equal(surface.label, "Loading jobs");
+});
+
+test("nothing yet parses empty lists and reaches the empty state", async () => {
+  const loaded = await loadedFor("Nothing yet");
+  assert.deepEqual(loaded.jobs, []);
+  assert.deepEqual(loaded.approvals, []);
+
+  const surface = await surfaceFor(stateNamed("Nothing yet"));
+  assert.equal(surface.kind, "empty");
+  if (surface.kind !== "empty") throw new Error("expected empty");
+  assert.equal(surface.filter, "running");
+});
+
+test("one job running shows one running job with spend so far", async () => {
+  const loaded = await loadedFor("One job running");
+  assert.equal(loaded.jobs.length, 1);
+  const only = loaded.jobs[0];
+  assert.equal(only.status, "running");
+  assert.ok(only.spentPence > 0);
+  assert.ok(only.spentPence < only.budgetPence);
+  assert.ok(only.lastStep && only.lastStep.length > 0);
+  assert.deepEqual(loaded.approvals, []);
+
+  const surface = await surfaceFor(stateNamed("One job running"));
+  assert.equal(surface.kind, "one");
+  if (surface.kind !== "one") throw new Error("expected one");
+  assert.equal(surface.rows.length, 1);
+  assert.equal(surface.rows[0].id, only.id);
+  assert.ok(spentToday(loaded.jobs, new Date()) > 0);
+});
+
+test("a full day has two approvals, three running jobs, six verdicts and one stopped job", async () => {
+  const loaded = await loadedFor("A full day");
+  const running = loaded.jobs.filter((job) => job.status === "running");
+  const waiting = loaded.jobs.filter((job) => job.status === "needs-you");
+  const finished = loaded.jobs.filter((job) => job.status === "passed" || job.status === "failed");
+  const stopped = loaded.jobs.filter((job) => job.status === "stopped");
+
+  assert.equal(loaded.approvals.length, 2);
+  assert.equal(waiting.length, 2);
+  assert.equal(running.length, 3);
+  assert.equal(finished.length, 6);
+  assert.equal(stopped.length, 1);
+
+  for (const approval of loaded.approvals) {
+    assert.ok(approval.jobTitle.length > 0);
+    assert.ok(approval.amountPence > 0);
+    assert.ok(approval.reason.length > 0);
+    assert.ok(Date.parse(approval.expiresAt) > Date.now());
+    assert.ok(waiting.some((job) => job.id === approval.jobId));
+  }
+  for (const job of running) {
+    assert.ok(job.startedAt !== null);
+    assert.equal(job.endedAt, null);
+    assert.ok(job.spentPence > 0);
+    assert.ok(job.budgetPence > 0);
+    assert.ok(job.lastStep && job.lastStep.length > 0);
+  }
+  for (const job of finished) {
+    assert.ok(job.verdict && job.verdict.length > 0);
+    assert.ok(job.spentPence > 0);
+    assert.ok(job.budgetPence > 0);
+    assert.ok(job.startedAt !== null);
+    assert.ok(job.endedAt !== null);
+  }
+  assert.equal(stopped[0].endedAt !== null, true);
+  assert.equal(stopped[0].verdict, null);
+
+  assert.deepEqual(counts(loaded.jobs), { running: 3, "needs-you": 2, finished: 7 });
+  assert.ok(spentToday(loaded.jobs, new Date()) > 0);
+
+  const surface = await surfaceFor(stateNamed("A full day"));
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.equal(surface.rows.length, 3);
+
+  const waitingSurface = workSurface({
+    online: true,
+    loading: false,
+    error: null,
+    jobs: loaded.jobs,
+    approvals: loaded.approvals,
+    filter: "needs-you",
+  });
+  assert.equal(waitingSurface.kind, "many");
+  if (waitingSurface.kind !== "many") throw new Error("expected many");
+  assert.equal(waitingSurface.approvals.length, 2);
+  assert.equal(waitingSurface.rows.length, 2);
+});
+
+test("a job over its budget reaches the one state with spend above the limit", async () => {
+  const loaded = await loadedFor("A job over its budget");
+  assert.equal(loaded.jobs.length, 1);
+  const over = loaded.jobs[0];
+  assert.equal(over.status, "running");
+  assert.ok(over.budgetPence > 0);
+  assert.ok(over.spentPence > over.budgetPence);
+  assert.deepEqual(loaded.approvals, []);
+
+  const surface = await surfaceFor(stateNamed("A job over its budget"));
+  assert.equal(surface.kind, "one");
+  if (surface.kind !== "one") throw new Error("expected one");
+  assert.ok(surface.rows[0].spentPence > surface.rows[0].budgetPence);
+});
+
+test("the error replies reach the error state with plain server words", async () => {
+  const state = stateNamed("Error");
+  for (const reply of Object.values(state.replies)) {
+    assert.equal("status" in reply, true, state.state);
+    if (!("status" in reply)) throw new Error("expected a status reply");
+    assert.ok(reply.status >= 400);
+    exactKeys(reply.body, ["error"], `${state.state} error body`);
+    const words = (reply.body as { error: unknown }).error;
+    assert.equal(typeof words, "string");
+    assert.ok(typeof words === "string" && words.length > 0);
+  }
+
+  const loaded = await readState(state.replies);
+  assert.equal(loaded.jobs, null);
+  assert.equal(loaded.approvals, null);
+  assert.ok(typeof loaded.error === "string" && loaded.error.length > 0);
+  assert.doesNotMatch(loaded.error ?? "", /!/);
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "error");
+  if (surface.kind !== "error") throw new Error("expected error");
+  assert.equal(surface.reason, loaded.error);
+  assert.equal(surface.title, "Couldn't load jobs");
+});
+
+test("the offline replies fail and reach the offline state", async () => {
+  const state = stateNamed("Offline");
+  for (const reply of Object.values(state.replies)) {
+    assert.equal("fail" in reply, true, state.state);
+  }
+
+  const loaded = await readState(state.replies);
+  assert.equal(loaded.jobs, null);
+  assert.equal(loaded.approvals, null);
+  assert.ok(typeof loaded.error === "string" && loaded.error.length > 0);
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "offline");
+  if (surface.kind !== "offline") throw new Error("expected offline");
+  assert.equal(surface.why, "You're offline");
+  assert.match(surface.body, /online/);
+});
+
+test("every reply holds only fields its reader knows and every field it needs", () => {
+  for (const state of states) {
+    for (const [key, reply] of Object.entries(state.replies)) {
+      const label = `${state.state}: ${key}`;
+      if ("wait" in reply || "fail" in reply) continue;
+      assert.equal(typeof reply.status, "number", label);
+      if (reply.status >= 400) {
+        exactKeys(reply.body, ["error"], label);
+        assert.equal(typeof (reply.body as { error: unknown }).error, "string", label);
+        continue;
+      }
+      if (key.startsWith("GET /api/jobs?filter=")) {
+        exactKeys(reply.body, ["jobs"], label);
+        const jobs = (reply.body as { jobs: unknown }).jobs;
+        assert.ok(Array.isArray(jobs), label);
+        for (const job of jobs) exactKeys(job, JOB_FIELDS, label);
+      } else if (key === "GET /api/approvals") {
+        exactKeys(reply.body, ["approvals"], label);
+        const approvals = (reply.body as { approvals: unknown }).approvals;
+        assert.ok(Array.isArray(approvals), label);
+        for (const approval of approvals) exactKeys(approval, APPROVAL_FIELDS, label);
+      } else if (key === "GET /api/schedules") {
+        exactKeys(reply.body, ["schedules"], label);
+        const schedules = (reply.body as { schedules: unknown }).schedules;
+        assert.ok(Array.isArray(schedules), label);
+        for (const schedule of schedules) exactKeys(schedule, SCHEDULE_FIELDS, label);
+      } else {
+        assert.fail(`unexpected reply key: ${key}`);
+      }
+    }
+  }
+});
+
+test("every state passes through the readers and model to the state it is named for", async () => {
+  for (const state of states) {
+    assert.ok(Object.hasOwn(EXPECTED_KINDS, state.state), state.state);
+    const surface = await surfaceFor(state);
+    assert.equal(surface.kind, EXPECTED_KINDS[state.state], state.state);
+  }
+});
+
+test("every made-up job and approval carries valid dates and plain British words", async () => {
+  for (const name of ["One job running", "A full day", "A job over its budget"]) {
+    const loaded = await loadedFor(name);
+    for (const job of loaded.jobs) {
+      assert.ok(Number.isFinite(Date.parse(job.createdAt)), name);
+      if (job.startedAt !== null) assert.ok(Number.isFinite(Date.parse(job.startedAt)), name);
+      if (job.endedAt !== null) assert.ok(Number.isFinite(Date.parse(job.endedAt)), name);
+      assert.ok(job.title.length > 0);
+      assert.doesNotMatch(job.title, /!/);
+    }
+    for (const approval of loaded.approvals) {
+      assert.ok(Number.isFinite(Date.parse(approval.createdAt)), name);
+      assert.ok(Number.isFinite(Date.parse(approval.expiresAt)), name);
+      assert.doesNotMatch(approval.reason, /!/);
+    }
+  }
+});
