@@ -105,11 +105,11 @@ function FinishedJobCard({ row, now, onOpen, current }: { row: JobRow; now: Date
       className="relative transition-colors duration-fast ease-out has-[button:hover]:border-border-strong has-[button:active]:bg-surface-hover">
       <StatusPill status={BADGE_STATUS[card.badge]} />
       <button type="button" onClick={onOpen}
-        className="mt-2 block w-full line-clamp-2 text-left text-md font-medium text-text after:absolute after:inset-0 after:content-['']">
+        className="mt-2 block min-h-tap w-full line-clamp-2 break-words text-left text-md font-medium text-text after:absolute after:inset-0 after:content-['']">
         {card.title}
       </button>
       <ul className="mt-2 flex flex-col gap-1 text-md text-text-secondary">
-        {card.lines.map((line, i) => <li key={i}>{line}</li>)}
+        {card.lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}
       </ul>
     </Card>
   );
@@ -131,14 +131,14 @@ function FinishedDetailSheet({ row, open, onClose, now }: {
       <div className="flex flex-col gap-3 pt-2">
         <span className="w-fit"><StatusPill status={BADGE_STATUS[card.badge]} /></span>
         <ul className="flex flex-col gap-1 text-md text-text-secondary">
-          {detail.lines.map((line, i) => <li key={i}>{line}</li>)}
+          {detail.lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}
         </ul>
         <BudgetBar spent={row.spentPence} budget={row.budgetPence} />
         {reasons.length > 0 && (
           <div className="flex flex-col gap-1">
             <h3 className="text-sm font-medium text-text">Reasons</h3>
             <ul className="flex flex-col gap-1 text-md text-text-secondary">
-              {reasons.map((reason, i) => <li key={i}>{reason}</li>)}
+              {reasons.map((reason, i) => <li key={i} className="break-words">{reason}</li>)}
             </ul>
           </div>
         )}
@@ -412,7 +412,7 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
       )}>
         <p role="status" className="sr-only">{workAnnouncement(surface)}</p>
         {staleLineText !== null && (
-          <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
+          <p role="status" className="mb-4 break-words text-md lg:text-sm text-text-secondary">{staleLineText}</p>
         )}
         <div className="mb-4 flex flex-col gap-3 lg:max-w-form">
           <div>
@@ -490,7 +490,7 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
                           disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}
                           onApprove={() => void answer(a.id, "approve")}
                           onRefuse={() => void answer(a.id, "decline")} />
-                        <p className={expired ? "px-1 text-md text-danger" : "px-1 text-md text-text-secondary"}>
+                        <p className={expired ? "px-1 break-words text-md text-danger" : "px-1 break-words text-md text-text-secondary"}>
                           {card.note}
                         </p>
                       </li>

@@ -55,7 +55,7 @@ function DetailSteps({ steps, now, fresh, onCheckAgain, folded }: {
     <ListGroup label="Steps">
       <ListRow
         title={<span className="line-clamp-2 whitespace-normal break-words">{state.title}</span>}
-        line={state.body}
+        line={<span className="break-words">{state.body}</span>}
         leading={<ListChecks aria-hidden className="size-4" strokeWidth={1.75} />}
         trailing={onCheckAgain ? (
           <Button look="quiet" onClick={onCheckAgain}>{state.action}</Button>
@@ -70,7 +70,7 @@ function DetailSteps({ steps, now, fresh, onCheckAgain, folded }: {
             {item.time !== "" && (
               <span className="shrink-0 font-mono tabular text-sm text-text-secondary">{item.time}</span>
             )}
-            <span className={item.key === "earlier" ? "min-w-0 text-text-secondary" : "min-w-0 text-text"}>
+            <span className={item.key === "earlier" ? "min-w-0 break-words text-text-secondary" : "min-w-0 break-words text-text"}>
               {item.line}
             </span>
             {item.key !== "earlier" && fresh.has(mark) && (
@@ -297,7 +297,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
             <ListGroup label="Job detail">
               <ListRow
                 title={<span className="line-clamp-2 whitespace-normal break-words">{surface.title}</span>}
-                line={surface.body}
+                line={<span className="break-words">{surface.body}</span>}
                 trailing={<Button look="secondary" disabled why={surface.why}>
                   {JOB_DETAIL_RETRY_LABEL}<span className="sr-only">{". "}{surface.why}</span>
                 </Button>} />
@@ -311,7 +311,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
           {(surface.kind === "one" || surface.kind === "many") && surface.approvals.length > 0 && (
             <section aria-label="Approvals">
               <SectionHeader title="Approvals" count={surface.approvals.length} />
-              <ul className="flex flex-col gap-1 text-md text-text-secondary">
+              <ul className="flex flex-col gap-1 break-words text-md text-text-secondary">
                 {surface.approvals.map((line, i) => <li key={i}>{line}</li>)}
               </ul>
             </section>
@@ -319,7 +319,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
           {!ended && (detail.nowLine !== null || detail.timeLine !== null) && (
             <section aria-label="Progress">
               <SectionHeader title="Progress" />
-              <ul className="flex flex-col gap-1 text-md text-text-secondary">
+              <ul className="flex flex-col gap-1 break-words text-md text-text-secondary">
                 {detail.nowLine !== null && <li>{detail.nowLine}</li>}
                 {detail.timeLine !== null && <li>{detail.timeLine}</li>}
               </ul>
@@ -334,7 +334,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
               <BudgetBar spent={detailJob.spentPence} budget={detailJob.budgetPence} />
             </section>
           )}
-          {error && <p role="alert" className="text-md text-danger">{error}</p>}
+          {error && <p role="alert" className="break-words text-md text-danger">{error}</p>}
         </div>
         {open && !hasFooter && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
       </Sheet>
@@ -352,7 +352,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
             aria-describedby={redirecting || sent ? `${redirectId}-status` : undefined}
             className={cx(fieldBase, "min-h-28 py-2 border-border-control")} />
           {!online && <p role="status" className="text-md text-text-secondary">{JOB_DETAIL_SEND_OFFLINE_BODY}</p>}
-          {redirectError && <p role="alert" className="text-md text-danger">{redirectError}</p>}
+          {redirectError && <p role="alert" className="break-words text-md text-danger">{redirectError}</p>}
         </div>
       </Sheet>
     </>

@@ -53,7 +53,7 @@ export function BudgetBar({ spent, budget, model }: { spent: number; budget: num
       </div>
       <div className="mt-1 flex items-center justify-between gap-2">
         <span className="text-md font-mono tabular text-text-secondary">{money(spent)} of {money(budget)}</span>
-        {model && <span className="text-xs truncate text-text-tertiary">{model}</span>}
+        {model && <span className="min-w-0 truncate text-xs text-text-tertiary">{model}</span>}
       </div>
     </div>
   );
@@ -75,20 +75,20 @@ export function JobCard({ job, onOpen, onStop, onRedirect, current, compact }: {
           actions && "rounded-b-none")}>
         <div className="flex items-center gap-2">
           <StatusPill status={job.status} />
-          <span className="text-xs truncate text-text-tertiary">{job.lane}</span>
+          <span className="min-w-0 truncate text-xs text-text-tertiary">{job.lane}</span>
           {!done && (
-            <span className="text-sm ml-auto font-mono tabular whitespace-nowrap text-text-secondary">
+            <span className="text-sm ml-auto shrink-0 font-mono tabular whitespace-nowrap text-text-secondary">
               {jobTimeWords(job.status, elapsed)}
             </span>
           )}
         </div>
         {onOpen ? (
           <button type="button" onClick={onOpen}
-            className="mt-2 line-clamp-2 text-left text-md font-medium text-text after:absolute after:inset-0 after:content-['']">
+            className="mt-2 min-h-tap block w-full min-w-0 line-clamp-2 break-words text-left text-md font-medium text-text after:absolute after:inset-0 after:content-['']">
             {job.title}
           </button>
         ) : (
-          <p className="mt-2 line-clamp-2 text-md font-medium text-text">{job.title}</p>
+          <p className="mt-2 line-clamp-2 break-words text-md font-medium text-text">{job.title}</p>
         )}
         {!done && !compact && <div className="mt-3"><BudgetBar spent={job.spent} budget={job.budget} model={job.model} /></div>}
         {job.status === "running" && job.lastStep && !compact && (
@@ -96,8 +96,8 @@ export function JobCard({ job, onOpen, onStop, onRedirect, current, compact }: {
         )}
         {done && (
           <div className="mt-2 flex items-start gap-3">
-            {job.verdict && <p className="text-md min-w-0 flex-1 text-text-secondary">{job.verdict}</p>}
-            <span className="text-md ml-auto font-mono tabular text-text-secondary">{money(job.spent)}</span>
+            {job.verdict && <p className="text-md min-w-0 flex-1 break-words text-text-secondary">{job.verdict}</p>}
+            <span className="text-md ml-auto shrink-0 font-mono tabular text-text-secondary">{money(job.spent)}</span>
           </div>
         )}
       </Card>
@@ -139,11 +139,11 @@ export function ApprovalCard({ a, onApprove, onRefuse, busy, disabled, why }: {
       <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-attention-bg" />
       <div className="flex items-center gap-2">
         <StatusPill status="needs-you" />
-        <span className="text-sm truncate text-text-secondary">{a.job}</span>
-        <span className="text-sm ml-auto font-mono tabular text-text-tertiary">{clock(a.askedAt)}</span>
+        <span className="min-w-0 truncate text-sm text-text-secondary">{a.job}</span>
+        <span className="text-sm ml-auto shrink-0 font-mono tabular text-text-tertiary">{clock(a.askedAt)}</span>
       </div>
-      <p className="mt-3 text-md font-medium text-text">{a.question}</p>
-      <p className={cx("text-md mt-1 text-text-secondary", !more && "line-clamp-3")}>{a.why}</p>
+      <p className="mt-3 break-words text-md font-medium text-text">{a.question}</p>
+      <p className={cx("text-md mt-1 break-words text-text-secondary", !more && "line-clamp-3")}>{a.why}</p>
       {a.why.length > 160 && (
         <button type="button" onClick={() => setMore(!more)} aria-expanded={more}
           aria-label={more ? "Show less of the reason" : "Show more of the reason"}
