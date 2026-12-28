@@ -13,7 +13,7 @@ The **Record** role keeps the record, serves the app and answers Chat when a mod
 
 ## Record
 
-The record is the one place that keeps what you know, decided and promised, each item with its source. Plain software saves and finds it, and it never deletes an item: an item taken back with Undo within five minutes, or superseded by a newer one, is kept and left out as current.
+The record is the one place that keeps what you know, decided and promised, each item with its source. Plain software saves and finds it, and it never deletes an item: an item taken back with Undo within five minutes, or superseded by a newer one, is kept and left out as current; **Correct** in the item reader replaces a current **Note**, **Decision** or **Fact** with corrected words or kind, and **Earlier versions** shows what it said before.
 
 ## Item
 
@@ -25,7 +25,7 @@ A source is where an item came from: a conversation, file, web page, pack, job o
 
 ## Project
 
-A project groups items and jobs under a name and either **Work** or **Personal**; its name is 1 to 80 characters after trimming and must be unique. The Projects screen shows each project's counts, and a project's page shows its due promises, recent items and jobs; search can be narrowed to one project.
+A project groups items and jobs under a name and either **Work** or **Personal**; its name is 1 to 80 characters after trimming and must be unique. The Projects screen shows each project's counts, a project's page shows its due promises, recent items and jobs, search can be narrowed to one project, and **Add a note** saves under the **Project** chosen or **No project**.
 
 ## Pack
 
@@ -57,12 +57,13 @@ A model is the program Chat sends a question and items from the record to; it mu
 
 ## The factory
 
-The factory is the loop described by the JSON status file named by `AGNTI_FACTORY_FILE` on the Record machine; the account sheet shows it under **Factory**. The **Factory** sheet shows what is **Running**, what is **Waiting to be applied** and what **Needs you**, and when `AGNTI_FACTORY_INBOX` is set you can add a task with **New task**.
+The factory is the loop described by the JSON status file named by `AGNTI_FACTORY_FILE` on the Record machine; the account sheet shows it under **Factory**, and `AGNTI_FACTORIES` names a folder of further factories. The **Factory** sheet shows what is **Running**, what is **Waiting to be applied** and what **Needs you**, and when `AGNTI_FACTORY_INBOX` is set you can add a task with **New task**; with two or more factories, a picker under the sheet's title chooses one from a list labelled **Factories** and remembers the choice on this device, and `GET /api/factories` lists them.
 
 ## Where this is in the code
 
 - `apps/server/src/record/schema.ts`
 - `apps/server/src/record/record.ts`
+- `apps/server/src/record/correct-item.ts`
 - `apps/server/src/record/project-page.ts`
 - `apps/server/src/packs/cli.ts`
 - `apps/server/src/jobs/start.ts`
@@ -71,8 +72,12 @@ The factory is the loop described by the JSON status file named by `AGNTI_FACTOR
 - `apps/server/src/jobs/profiles.ts`
 - `apps/server/src/brief/from-record.ts`
 - `apps/server/src/factory/status.ts`
+- `apps/server/src/factory/places.ts`
 - `apps/server/src/chat/settings.ts`
 - `apps/web/src/system-model.ts`
+- `apps/web/src/item-correct-model.ts`
+- `apps/web/src/item-history-model.ts`
+- `apps/web/src/factory-picker.tsx`
 - `packages/shared/src/model-rules.ts`
 - `packages/shared/src/worker-profile.ts`
 - `packages/shared/src/schedule.ts`
@@ -87,9 +92,9 @@ The factory is the loop described by the JSON status file named by `AGNTI_FACTOR
 - **The morning brief with a model and its phone notice.** Today serves the brief built from the record; the model-written headline and the brief notice are not wired into the running server.
 - **Loading a pack from the app or over the network.** **Planned**; reloading a pack folder automatically is **Planned**. The command on the Record machine is the only loader.
 - **Starting a job from a worker profile or sending it to a named worker.** **Planned**; a job has no worker field yet. Editing model rules or worker profiles from the app is not available; change the file or folder on the Record machine.
-- **Replacing or superseding an item from the screens.** **Planned**; only the record store supersedes an item. Choosing a project on a new item is **Planned**.
+- **Choosing a project in Chat.** **Planned**; Chat does not offer a project, while **Add a note** sends its chosen project.
 - **Built-in checks.** **Planned**; `packages/checks` is empty so far.
 - **The Guard role.** **Planned** and not switched on yet; it will pull backups, check the other two roles and send alerts.
 - **Backups, restore and export are commands on the Record machine only.** No screen runs them, and AGNTI does not install a service for you.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

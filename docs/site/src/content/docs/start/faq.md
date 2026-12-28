@@ -73,4 +73,4 @@ Yes. Read [Developing](/reference/developing/) for what you need, the commands t
 - **Showing subscription use beside the money.** A spending key cannot cap subscription plans; showing their use beside the money is **Planned**.
 - **The Guard role.** **Planned** and not switched on yet; it will pull backups, check the other two roles and send alerts.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
