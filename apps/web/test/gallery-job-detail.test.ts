@@ -45,7 +45,9 @@ const STATE_NAMES = [
   "Just started",
   "One step",
   "Running with eight steps",
+  "Stopping",
   "Waiting for approval",
+  "Approvals answered",
   "Finished with a good verdict",
   "Finished, long result",
   "Kept in the record",
@@ -53,9 +55,32 @@ const STATE_NAMES = [
   "Stopped by the person",
   "Failed with a plain reason",
   "Long titles",
+  "Large amounts",
   "Error",
   "Offline",
 ];
+
+const NOW = new Date("2026-12-20T09:10:00.000Z");
+
+const EXPECTED_KINDS: Record<string, string> = {
+  Loading: "loading",
+  "Just started": "empty",
+  "One step": "one",
+  "Running with eight steps": "many",
+  Stopping: "many",
+  "Waiting for approval": "many",
+  "Approvals answered": "many",
+  "Finished with a good verdict": "many",
+  "Finished, long result": "many",
+  "Kept in the record": "many",
+  "Finished with a poor verdict": "many",
+  "Stopped by the person": "many",
+  "Failed with a plain reason": "one",
+  "Long titles": "many",
+  "Large amounts": "many",
+  Error: "error",
+  Offline: "offline",
+};
 
 const JOB_KEYS = [
   "id",
@@ -225,7 +250,7 @@ function surfaceInput(read: ReadResult): JobDetailSurfaceInput {
       ? (read.approvals as unknown as ModelApproval[])
       : null,
     steps: online && readable && !read.pending && read.error === null ? read.steps : null,
-    now: new Date(),
+    now: NOW,
   };
 }
 
@@ -242,15 +267,16 @@ function resultFor(read: ReadResult) {
     startedAt: read.job.startedAt,
     endedAt: read.job.endedAt,
     reasons,
-  }, new Date());
+  }, NOW);
 }
 
-test("the job detail surface lists all fourteen made-up states", () => {
+test("the job detail surface lists all seventeen made-up states", () => {
   assert.equal(states.every((item) => item.surface === "Job detail"), true);
   assert.deepEqual(states.map((item) => item.state), STATE_NAMES);
   for (const state of states) {
     assert.equal(typeof state.note, "string", state.state);
     assert.ok(state.note && state.note.length > 0, state.state);
+    assert.doesNotMatch(state.note ?? "", /!/, state.state);
   }
 });
 
@@ -326,58 +352,49 @@ test("every reply has exactly the fields work-api reads and the result fields th
       assert.ok((value.line as string).trim().length > 0, state.state);
     }
   }
-  assert.equal(successes, 11);
+  assert.equal(successes, 14);
 });
 
-test("every made-up date is worked out from today when the data loads", () => {
-  const today = Date.now();
-  const within = 2 * 24 * 60 * 60 * 1000;
+test("every made-up date is an ISO string near the 20th of December 2026", () => {
+  const from = Date.parse("2026-12-14T00:00:00.000Z");
+  const to = Date.parse("2026-12-27T00:00:00.000Z");
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+  const checkIso = (stamp: string, label: string) => {
+    assert.match(stamp, iso, label);
+    const time = Date.parse(stamp);
+    assert.equal(Number.isFinite(time), true, label);
+    assert.ok(time >= from && time <= to, `${label}: ${stamp} is not near the 20th of December 2026`);
+  };
   for (const state of states) {
     const { reply } = jobReply(state);
     const body = successBody(reply);
     if (!body) continue;
-    const stamps: Array<string | null> = [
-      body.job.createdAt,
-      body.job.startedAt,
-      body.job.endedAt,
+    const stamps: Array<[string | null, string]> = [
+      [body.job.createdAt, `${state.state}: job created`],
+      [body.job.startedAt, `${state.state}: job started`],
+      [body.job.endedAt, `${state.state}: job ended`],
     ];
     for (const approval of body.approvals) {
-      stamps.push(approval.createdAt, approval.expiresAt, approval.answeredAt);
+      stamps.push([approval.createdAt, `${state.state}: approval created`]);
+      stamps.push([approval.expiresAt, `${state.state}: approval expires`]);
+      stamps.push([approval.answeredAt, `${state.state}: approval answered`]);
     }
-    for (const step of body.steps) stamps.push(step.at);
+    for (const step of body.steps) stamps.push([step.at, `${state.state}: step`]);
     for (const source of (body.sources ?? []) as { at?: string | null }[]) {
-      if (typeof source.at === "string") stamps.push(source.at);
+      if (typeof source.at === "string") stamps.push([source.at, `${state.state}: source`]);
     }
-    for (const stamp of stamps) {
+    for (const [stamp, label] of stamps) {
       if (stamp === null) continue;
-      const time = Date.parse(stamp);
-      assert.equal(Number.isFinite(time), true, state.state);
-      assert.ok(Math.abs(today - time) < within, `${state.state}: ${stamp} is not near today`);
+      checkIso(stamp, label);
     }
   }
 });
 
 test("each state's replies pass through getJob and the model to its named state", async () => {
-  const expected: Record<string, string> = {
-    Loading: "loading",
-    "Just started": "empty",
-    "One step": "one",
-    "Running with eight steps": "many",
-    "Waiting for approval": "many",
-    "Finished with a good verdict": "many",
-    "Finished, long result": "many",
-    "Kept in the record": "many",
-    "Finished with a poor verdict": "many",
-    "Stopped by the person": "many",
-    "Failed with a plain reason": "one",
-    "Long titles": "many",
-    Error: "error",
-    Offline: "offline",
-  };
   for (const state of states) {
     const read = await readViaApi(state);
     const surface = jobDetailSurface(surfaceInput(read));
-    assert.equal(surface.kind, expected[state.state], state.state);
+    assert.equal(surface.kind, EXPECTED_KINDS[state.state], state.state);
   }
 });
 
@@ -516,6 +533,67 @@ test("the offline reply rejects getJob and gives the offline state", async () =>
   assert.equal(surface.title, JOB_DETAIL_OFFLINE_TITLE);
   assert.equal(surface.body, JOB_DETAIL_OFFLINE_BODY);
   assert.equal(surface.why, JOB_DETAIL_OFFLINE_WHY);
+});
+
+test("the gallery covers every kind of state, one lead, unique names and a different picture for every state", () => {
+  const names = states.map((state) => state.state);
+  assert.equal(new Set(names).size, names.length);
+
+  const leads = states.filter((state) => state.lead === true);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]?.state, "Finished, long result");
+
+  const kinds = new Set(Object.values(EXPECTED_KINDS));
+  for (const kind of ["loading", "empty", "one", "many", "error", "offline"]) {
+    assert.ok(kinds.has(kind), kind);
+  }
+
+  // Signed out and nothing found cannot happen on a job's detail: signing out leaves for the Sign in screen, and a job's detail has no search or not-found state.
+  for (const special of ["Stopping", "Waiting for approval", "Approvals answered", "Long titles", "Large amounts"]) {
+    assert.ok(names.includes(special), special);
+  }
+
+  const pictures = states.map((state) => JSON.stringify(
+    Object.entries(state.replies).sort(([a], [b]) => a.localeCompare(b)),
+  ));
+  assert.equal(new Set(pictures).size, states.length);
+});
+
+test("the stopping state shows the Stopping label and no stop or redirect control", async () => {
+  const read = await readViaApi(stateNamed("Stopping"));
+  assert.equal(read.job.status, "stopping");
+  const surface = jobDetailSurface(surfaceInput(read));
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.equal(surface.detail.state, "Stopping");
+  assert.equal(surface.detail.canStop, false);
+  assert.equal(surface.detail.canRedirect, false);
+});
+
+test("the answered approvals show approved with Face ID, declined and ran out of time", async () => {
+  const read = await readViaApi(stateNamed("Approvals answered"));
+  assert.deepEqual(read.approvals.map((approval) => approval.state).sort(), [
+    "approved",
+    "declined",
+    "expired",
+  ]);
+  const surface = jobDetailSurface(surfaceInput(read));
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.equal(surface.approvals.length, 3);
+  assert.ok(surface.approvals.some((line) => /^£9\.50 approved with Face ID at \d{2}:\d{2}$/.test(line)));
+  assert.ok(surface.approvals.some((line) => /^£4\.20 declined at \d{2}:\d{2}$/.test(line)));
+  assert.ok(surface.approvals.some((line) => /^£3\.00 ran out of time at \d{2}:\d{2}$/.test(line)));
+});
+
+test("the large amounts state shows a very large budget and spend in pounds", async () => {
+  const read = await readViaApi(stateNamed("Large amounts"));
+  assert.ok(read.job.budgetPence >= 20_000_000);
+  assert.ok(read.job.spentPence >= 10_000_000);
+  const surface = jobDetailSurface(surfaceInput(read));
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.ok(surface.detail.lines.includes("Spent £123456.78 of £250000.00"));
 });
 
 test("the gallery has a long-titles state and a single-item state", async () => {

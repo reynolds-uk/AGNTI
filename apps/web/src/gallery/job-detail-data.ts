@@ -13,14 +13,15 @@ interface GalleryState {
   replies: Record<string, Reply>;
 }
 
-const LOADED_AT = new Date();
+// Made-up dates sit near the 20th of December 2026, written as ISO strings.
+const NOW = new Date("2026-12-20T09:00:00.000Z");
 
 function minutesAgo(minutes: number): string {
-  return new Date(LOADED_AT.getTime() - minutes * 60_000).toISOString();
+  return new Date(NOW.getTime() - minutes * 60_000).toISOString();
 }
 
 function minutesAhead(minutes: number): string {
-  return new Date(LOADED_AT.getTime() + minutes * 60_000).toISOString();
+  return new Date(NOW.getTime() + minutes * 60_000).toISOString();
 }
 
 export const states: GalleryState[] = [
@@ -129,6 +130,37 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Job detail",
+    state: "Stopping",
+    note: "A job that is stopping after the step it is on.",
+    replies: {
+      "GET /api/jobs/job-stop-order": {
+        status: 200,
+        body: {
+          job: {
+            id: "job-stop-order",
+            title: "Order the replacement guttering",
+            lane: "build",
+            status: "stopping",
+            model: null,
+            budgetPence: 1800,
+            spentPence: 430,
+            lastStep: "Finishing the supplier check",
+            verdict: null,
+            createdAt: minutesAgo(28),
+            startedAt: minutesAgo(24),
+            endedAt: null,
+          },
+          approvals: [],
+          steps: [
+            { at: minutesAgo(24), line: "Started on the guttering order" },
+            { at: minutesAgo(12), line: "Finishing the supplier check" },
+          ],
+        },
+      },
+    },
+  },
+  {
+    surface: "Job detail",
     state: "Waiting for approval",
     note: "A job that needs your yes before it can spend on scaffold hire.",
     replies: {
@@ -166,6 +198,74 @@ export const states: GalleryState[] = [
           steps: [
             { at: minutesAgo(18), line: "Started on the roof repair quote" },
             { at: minutesAgo(11), line: "Compared two scaffold hire quotes" },
+          ],
+        },
+      },
+    },
+  },
+  {
+    surface: "Job detail",
+    state: "Approvals answered",
+    note: "A job whose approvals were approved, declined and timed out.",
+    replies: {
+      "GET /api/jobs/job-duckboards": {
+        status: 200,
+        body: {
+          job: {
+            id: "job-duckboards",
+            title: "Order the timber for the duckboards",
+            lane: "build",
+            status: "running",
+            model: null,
+            budgetPence: 2200,
+            spentPence: 380,
+            lastStep: "Checking the timber delivery",
+            verdict: null,
+            createdAt: minutesAgo(44),
+            startedAt: minutesAgo(40),
+            endedAt: null,
+          },
+          approvals: [
+            {
+              id: "approval-duckboards-1",
+              jobId: "job-duckboards",
+              kind: "spend",
+              amountPence: 950,
+              reason: "Spend up to £9.50 on: Order the timber for the duckboards",
+              state: "approved",
+              createdAt: minutesAgo(36),
+              expiresAt: minutesAgo(6),
+              answeredAt: minutesAgo(34),
+              answeredHow: "passkey",
+            },
+            {
+              id: "approval-duckboards-2",
+              jobId: "job-duckboards",
+              kind: "spend",
+              amountPence: 420,
+              reason: "Spend up to £4.20 on: Add the anti-slip strips",
+              state: "declined",
+              createdAt: minutesAgo(32),
+              expiresAt: minutesAgo(2),
+              answeredAt: minutesAgo(30),
+              answeredHow: null,
+            },
+            {
+              id: "approval-duckboards-3",
+              jobId: "job-duckboards",
+              kind: "spend",
+              amountPence: 300,
+              reason: "Spend up to £3.00 on: Buy the spare fixings",
+              state: "expired",
+              createdAt: minutesAgo(48),
+              expiresAt: minutesAgo(8),
+              answeredAt: null,
+              answeredHow: null,
+            },
+          ],
+          steps: [
+            { at: minutesAgo(40), line: "Started on the duckboard timber" },
+            { at: minutesAgo(14), line: "Checking the timber delivery" },
           ],
         },
       },
@@ -480,6 +580,38 @@ export const states: GalleryState[] = [
             { at: minutesAgo(44), line: "Read the measurements for the wall, the gate posts and the shed panels" },
             { at: minutesAgo(38), line: "Listed what each quote leaves out, including rubble removal and paint" },
             { at: minutesAgo(30), line: "Checking which quote includes removing the old gate posts and the broken panel" },
+          ],
+        },
+      },
+    },
+  },
+  {
+    surface: "Job detail",
+    state: "Large amounts",
+    note: "A running job with a very large budget and spend so far.",
+    replies: {
+      "GET /api/jobs/job-mill-order": {
+        status: 200,
+        body: {
+          job: {
+            id: "job-mill-order",
+            title: "Plan the mill floor and the new roof",
+            lane: "build",
+            status: "running",
+            model: null,
+            budgetPence: 25000000,
+            spentPence: 12345678,
+            lastStep: "Comparing the timber prices",
+            verdict: null,
+            createdAt: minutesAgo(58),
+            startedAt: minutesAgo(55),
+            endedAt: null,
+          },
+          approvals: [],
+          steps: [
+            { at: minutesAgo(55), line: "Started on the mill floor and roof plan" },
+            { at: minutesAgo(36), line: "Compared the timber prices" },
+            { at: minutesAgo(9), line: "Comparing the timber prices" },
           ],
         },
       },

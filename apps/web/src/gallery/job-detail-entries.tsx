@@ -6,7 +6,7 @@ import type { JobApproval, JobDetailInput } from "../job-detail-model.ts";
 import { RESULT_KEEP_LABEL } from "../result-model.ts";
 import { states } from "./job-detail-data.ts";
 
-const GALLERY_NOW = new Date();
+const GALLERY_NOW = new Date("2026-12-20T09:05:00.000Z");
 
 type JobDetailState = (typeof states)[number];
 
