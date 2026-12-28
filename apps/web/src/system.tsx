@@ -21,6 +21,7 @@ import type {
 } from "./system-model.ts";
 import { CHECKED_TICK_MS, checkedWords } from "./system-pulse-model.ts";
 import { pageVisible, useSystem } from "./system-hooks.ts";
+import { useShownLoading } from "./use-shown-loading.ts";
 
 export type { SystemLoad } from "./system-hooks.ts";
 export { useAccountAttention, useSystem } from "./system-hooks.ts";
@@ -275,11 +276,17 @@ export function SystemPage({
   const shown = section ?? ownSection;
   const open = onOpen ?? setOwnSection;
   const online = useOnline();
-  const state = systemSurface({ online, reply, loading, error, now: new Date() });
+  const shownLoading = useShownLoading(loading);
+  const state = systemSurface({ online, reply, loading: loading || shownLoading, error, now: new Date() });
   const live = <p role="status" className="sr-only">{systemAnnouncement(state)}</p>;
 
   if (state.kind === "loading") {
-    return <>{live}<SkeletonRows rows={5} label={state.label} /></>;
+    return (
+      <>
+        {live}
+        {shownLoading && <SkeletonRows rows={5} label={state.label} />}
+      </>
+    );
   }
   if (state.kind === "error") {
     return <>{live}<ErrorState title={state.title} reason={state.reason} onRetry={onRetry} /></>;
