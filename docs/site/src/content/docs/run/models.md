@@ -11,7 +11,7 @@ AGNTI uses a model in Chat today. Jobs that use a model through the gateway are 
 
 | Use | Part of the code that reaches the model | Switched on today |
 |---|---|---|
-| Chat | The chat route in `apps/server/src/chat/route.ts`, the settings in `apps/server/src/chat/settings.ts` and the client in `apps/server/src/model/client.ts` | Yes, when the setting `AGNTI_MODEL` names a model. Chat is off while no model is named. |
+| Chat | The chat route in `apps/server/src/chat/route.ts`, the settings in `apps/server/src/chat/settings.ts` and the client in `apps/server/src/model/client.ts` | Yes, when `AGNTI_MODEL` names a model and the other chat settings are valid. Chat is off while no model is named. |
 | Jobs | The gateway in `apps/gateway/` | No. The gateway is built and tested, but not switched on. |
 
 The server reads the chat settings when it starts and again when an editable chat setting changes in the app. It serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls that route and shows the answer.
@@ -20,7 +20,7 @@ Chat is described on `/use/chat/` and in `docs/CHAT.md`. Jobs and engines are de
 
 ## Local models
 
-Chat sends requests only to an address on the same machine: `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path (`/v1/chat/completions`). Chat streams the reply; the install doctor and the ten-question test ask for one whole reply. Once the model has responded, 30 seconds with no data also stops the reply.
+Chat sends requests only to an address on the same machine: `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path (`/v1/chat/completions`). It asks for the list of models at `/v1/models` on the same address with the same key and headers, and keeps the answer for 30 seconds; any failure gives an empty list. Chat streams the reply; the install doctor and the ten-question test ask for one whole reply. Once the model has responded, 30 seconds with no data also stops the reply.
 
 Chat needs no key file and no money is spent when the model runs on this machine. The server can also use a local bridge to a hosted provider, with a key file and extra headers as described below; the bridge forwards each request, so what Chat sends leaves the machine and the provider may charge for it.
 
@@ -30,9 +30,9 @@ Settings come from the service environment, except that the model and three numb
 
 | Setting | What it is | Limit | Default |
 |---|---|---|---|
-| `AGNTI_MODEL` | The model's name, as the model server knows it. Chat is off when this is empty or unset. Can be changed in the app. | A model the model server lists at the time of asking; the current value stays among the choices | None |
+| `AGNTI_MODEL` | The model's name, as the model server knows it. Chat is off when this is empty or unset. Can be changed in the app. | When changed in the app: a model the model server lists; the current value stays among the choices | None |
 | `AGNTI_MODEL_URL` | Where the model server listens. It must be `http` on this machine, with a port and no path, query, fragment, user or password. | `127.0.0.1`, `localhost` or `[::1]`; port 1 to 65535; a single trailing slash is allowed | `http://127.0.0.1:11434` |
-| `AGNTI_MODEL_KEY_PATH` | The absolute path of a plain file that holds the model key. Read at each server start, when an editable chat setting changes in the app and when the model list is asked for; its surrounding white space is removed. | Owned by the service user, readable only by its owner (mode 600 or stricter), and not a symbolic link, missing, empty, over 16 KB or more than one line. The key is never put in the environment, a command line or a log. | None |
+| `AGNTI_MODEL_KEY_PATH` | The absolute path of a plain file that holds the model key. Read at each server start when a model is named, when an editable chat setting changes in the app and when the model list is asked for; its surrounding white space is removed. | Owned by the service user, readable only by its owner (mode 600 or stricter), and not a symbolic link, missing, empty, over 16 KB or more than one line. The key is never put in the environment, a command line or a log. | None |
 | `AGNTI_MODEL_HEADERS` | Extra headers sent to the model, as `Name: value` pairs separated by semicolons. | Up to 20 headers. `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused, and names or values with line breaks are refused. | None |
 | `AGNTI_MODEL_TIMEOUT_MS` | How long a reply may take, in milliseconds. Can be changed in the app. | Whole number from 1000 to 300000 | `60000` |
 | `AGNTI_MODEL_MAX_TOKENS` | The most tokens the model may write in one answer. Can be changed in the app. | Whole number from 16 to 4000 | `800` |
@@ -40,11 +40,11 @@ Settings come from the service environment, except that the model and three numb
 
 An empty number or address falls back to its default; an empty `AGNTI_MODEL` leaves Chat off. When `AGNTI_MODEL` names a model, a value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and why it was refused. A change to an editable chat setting in the app is read at once and applies to the next chat.
 
-To switch the chat model, open System, choose **Edit** beside `AGNTI_MODEL`, and pick one of the models the model server lists at that moment; the current model also appears among the choices, and only a listed model is accepted. If the model server does not answer, or the list is empty, the change is refused with `The model server did not answer, so the model cannot be changed now.` and nothing changes. The chosen model is kept in the app and takes effect on the next question without a restart, while **Back to default** puts it back to the configuration file value.
+To switch the chat model, open System, choose **Edit** beside `AGNTI_MODEL`, and pick one of the models the model server lists (the list is kept for 30 seconds); the current model also appears among the choices, and only a listed model is accepted. If the model server does not answer, or the list is empty, the change is refused with `The model server did not answer, so the model cannot be changed now.` and nothing changes. The chosen model is kept in the app and takes effect on the next question without a restart, while **Back to default** puts it back to the configuration file value.
 
 ### Keys and extra headers
 
-When `AGNTI_MODEL_KEY_PATH` is set, the server reads the file when it starts, when an editable chat setting changes in the app and when the model list is asked for, trims space and line endings around the key, and sends `Authorization: Bearer <key>` to the model. A missing, empty, symbolic-link, non-plain, wrongly owned, group- or world-readable, oversized or multi-line file makes Chat stay off with a plain message that does not print the key. The key is not written anywhere else and never appears in an error, a log line, `GET /api/about` or `GET /api/system`.
+When `AGNTI_MODEL_KEY_PATH` is set, the server reads the file when it starts with a model named, when an editable chat setting changes in the app and when the model list is asked for, trims space and line endings around the key, and sends `Authorization: Bearer <key>` to the model. A relative path, or a missing, unreadable, empty, symbolic-link, non-plain, wrongly owned, group- or world-readable, oversized or multi-line file makes Chat stay off with a plain message that does not print the key. The key is not written anywhere else and never appears in an error, a log line, `GET /api/about` or `GET /api/system`.
 
 `AGNTI_MODEL_HEADERS` adds headers some providers require. Each pair is `Name: value`, and pairs are separated by `;`. The server sets `Content-Type` itself; an extra header named `Authorization`, `Content-Type`, `Host` or `Content-Length` is refused when the settings are read, as is a name or value with a line break.
 
@@ -85,6 +85,7 @@ A model at a remote address and the gateway are not switched on yet; a hosted mo
 - `apps/server/src/chat/route.ts`
 - `apps/server/src/chat/settings.ts`
 - `apps/server/src/model/client.ts`
+- `apps/server/src/model/list.ts`
 - `apps/server/src/settings/registry.ts`
 - `apps/server/src/settings/store.ts`
 - `apps/server/src/http/rules-routes.ts`
@@ -100,4 +101,4 @@ A model at a remote address and the gateway are not switched on yet; a hosted mo
 - **Adding an engine**: add one row to the profiles table in `packages/engines/src/profiles.ts`. A profile holds the adapter name, the ACP arguments (or `null` when the engine has no ACP), the one-shot arguments and the version command. The helper requires the engine binary to be an absolute path. Pin its version exactly, and add the tests that cover its start, permissions, result and stop. An engine that speaks ACP uses the protocol messages. The full steps are in `docs/ENGINES.md`.
 - **The Guard role**: **Planned** and not switched on. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models. Roles are described on `/run/roles/`.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

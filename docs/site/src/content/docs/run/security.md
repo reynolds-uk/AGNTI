@@ -35,12 +35,16 @@ For an engine that speaks the Agent Client Protocol (ACP), the request arrives a
 
 When work is stopped, AGNTI first sends `session/cancel` to the engine, then the helper performs its verified stop. The verified stop kills every process of the job user, ends the user's launchd session and deletes the job's `home/` and `work/`, then checks that no process is left, no socket is open, no file lies outside the job folder and `home/` and `work/` are gone. A check that cannot run counts as **not** stopped. This must hold within 10 s.
 
+## Guards on the Record
+
+Today the Record is the part that runs. A sign-in code makes a session that lasts 12 hours, and using it does not extend it; sign-in allows 5 tries a minute. Saved sessions in `sessions.json` hold only the sha256 hash of each token, mode 600, at most 20. Every `/api/` route except `GET /api/health` and `/api/session` refuses a caller with no session, and a change also needs the app's own header and a same-origin request. Replies carry a content security policy that allows scripts and connections only from this app, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin`; a request the HTTP parser refuses gets the same headers, fixed JSON words and a closed connection.
+
 ## What confidential means
 
 An item marked confidential stays out of everything that leaves the record by itself. The record store marks an item confidential when it is saved with `"confidential": true`, and loading a pack marks every item from it when the manifest says `confidential: true` (or the pack was written from a notes folder with `--confidential`). The **Add a note** sheet and the **Share to AGNTI** screen have a quiet **Confidential** switch under the project choice; it starts off each time and the draft on the device keeps the words only, never the switch.
 
-- The morning brief leaves it out, and so does the model input it gives. Today's lists leave it out; **Since you last looked** shows only **A confidential item** with no words, and it does not open.
-- Phone notices of every kind carry only fixed words and counts, never record text.
+- The morning brief leaves it out. Today's lists leave it out; **Since you last looked** shows only **A confidential item** with no words, and it does not open.
+- Phone notices of every kind carry only fixed words, never record text, and never follow a redirect.
 - Chat leaves it out of the notes it gives the model. Chat sends only to an address on this machine (`127.0.0.1`, `localhost` or `[::1]`); a local bridge can forward requests to a hosted provider, and confidential items are still left out.
 - A whole-record export leaves it out unless `--include-confidential` is given. A pack export leaves it out unless `--confidential` is given.
 - The server's own log output never includes it.
@@ -48,7 +52,7 @@ An item marked confidential stays out of everything that leaves the record by it
 
 ## Other AI apps
 
-With `AGNTI_MCP` set to `on` and a good key file at `AGNTI_MCP_KEY_PATH`, the Record offers its offered projects (Work projects by default), read-only, at `POST /mcp` to another AI app: it can search, read one item, list projects and see newest items, and nothing can be changed through it. Five rules guard it: it is off by default; the key comes from a key file of its own; the sign-in cookie is not accepted; no web page may call it; and confidential items, items taken back and older versions of corrected items are never offered. See [Let another AI app read your record](/run/other-ai-apps/).
+With `AGNTI_MCP` set to `on` and a good key file at `AGNTI_MCP_KEY_PATH` (a plain file owned by the service user, readable only by its owner, holding one line of at least 32 characters with no spaces), the Record offers its offered projects (Work projects by default), read-only, at `POST /mcp` to another AI app: it can search, read one item, list projects and see newest items, and nothing can be changed through it. It is off by default; the key comes from a key file of its own; the sign-in cookie is not accepted; a web page from another address may not call it; confidential items, items taken back and older versions of corrected items are never offered; and it answers only `POST` as JSON, at most 60 calls a minute. See [Let another AI app read your record](/run/other-ai-apps/).
 
 ## What is not a boundary
 
@@ -71,13 +75,18 @@ AGNTI is run by one person and comes with no support. You will get a reply, but 
 - `apps/helper/README.md`
 - `packages/isolation/README.md`
 - `apps/gateway/README.md`
+- `apps/server/src/http/server.ts`
+- `apps/server/src/http/sessions.ts`
+- `apps/server/src/notify/push.ts`
+- `apps/server/src/record/context.ts`
+- `apps/server/src/mcp/gate.ts`
 
 ## Not yet
 
 These parts of the security design are **Planned** and not in the code today:
 
-- **Checks run outside the agent.** `packages/checks` is empty; nothing is built there yet.
+- **Checks run outside the agent.** `packages/checks` holds only `part`; nothing is built there yet.
 - **One-shot mode** for an engine that does not speak ACP. It has no session and no live permission requests, so the sandbox and the job user would still limit what the engine can reach.
 - **The web reader.** It will run outside the sandbox, so research jobs will be limited to public material.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
