@@ -24,10 +24,6 @@ import { startServer } from "../src/index.ts";
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const NOW = "2026-12-27T10:00:00.000Z";
 const TEXT_LIMIT_WORDS = "Text must be 1 to 20,000 characters";
-const NULL_KIND_FLAG =
-  "Flagged: correctItem uses kind ?? old.kind, so a null kind is treated as no kind and accepted instead of refused with CORRECT_KIND_WORDS.";
-const BAD_TEXT_FLAG =
-  "Flagged: correctItem does not check text itself, so spaces are saved as a new version, blank and 100,000-character words return CORRECT_NOT_CURRENT after adding an orphan source, and wrong types are not refused as text.";
 
 function open(): RecordStore {
   return new RecordStore({ path: ":memory:", now: () => NOW });
@@ -123,8 +119,7 @@ test("the function refuses a wrong or missing project number without writing", (
   assert.equal(store.get(item.id)?.text, item.text);
 });
 
-// Flagged: correctItem uses kind ?? old.kind, so a null kind is treated as no kind and accepted instead of refused with CORRECT_KIND_WORDS.
-test("the function refuses a null kind instead of treating it as no kind", { skip: NULL_KIND_FLAG }, () => {
+test("the function refuses a null kind instead of treating it as no kind", () => {
   const store = open();
   const { item } = seed(store, { kind: "note", text: "We might use oak." });
   const result = correctItem(store, item.id, "We will use ash.", null as unknown as Kind);
@@ -149,8 +144,7 @@ test("the function refuses every other wrong kind and a missing kind keeps the o
   if (kept.status === 201) assert.equal(kept.body.item.kind, "note");
 });
 
-// Flagged: correctItem does not check text itself, so spaces are saved as a new version, blank and 100,000-character words return CORRECT_NOT_CURRENT after adding an orphan source, and wrong types are not refused as text.
-test("the function refuses blank, wrong-typed and 100,000-character words without writing", { skip: BAD_TEXT_FLAG }, () => {
+test("the function refuses blank, wrong-typed and 100,000-character words without writing", () => {
   const store = open();
   const { item } = seed(store, { text: "The gate is green." });
   const before = { records: count(store, "records"), sources: count(store, "sources") };

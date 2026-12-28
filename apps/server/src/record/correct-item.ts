@@ -14,6 +14,7 @@
 // saved, and its done and moved-day marks are kept against its number, so a replacement would
 // quietly move the day and lose the marks. A promise is changed with Done or a new due day.
 import type { Item, Kind, RecordStore } from "./record.ts";
+import { recordText } from "../http/input-limits.ts";
 
 export const CORRECT_KINDS: ReadonlySet<Kind> = new Set<Kind>(["fact", "decision", "note"]);
 export const CORRECT_KIND_WORDS = "kind must be fact, decision or note";
@@ -39,8 +40,8 @@ function isId(value: unknown): value is number {
 }
 
 /**
- * Replaces one current item with corrected words. `text` has already passed the same check as
- * a new item's words. `kind` is the new kind, or undefined to keep the old one. `projectId` is
+ * Replaces one current item with corrected words. `text` is checked with the same limits as a
+ * new item's words. `kind` is the new kind, or undefined to keep the old one. `projectId` is
  * the project to move the item to, or undefined to leave it where it is.
  */
 export function correctItem(
@@ -54,8 +55,11 @@ export function correctItem(
   const old = store.get(id);
   if (!old) return { status: 404, body: { error: CORRECT_NO_RECORD } };
   if (old.kind === "commitment") return { status: 400, body: { error: CORRECT_PROMISE } };
-  const newKind = kind ?? old.kind;
+  const newKind = kind === undefined ? old.kind : kind;
   if (!CORRECT_KINDS.has(newKind)) return { status: 400, body: { error: CORRECT_KIND_WORDS } };
+  const checked = recordText(text);
+  if (!checked.ok) return { status: 400, body: { error: checked.error } };
+  const newText = checked.value;
   if (projectId !== undefined && (!isId(projectId) || !store.getProject(projectId))) {
     return { status: 404, body: { error: CORRECT_NO_PROJECT } };
   }
@@ -69,7 +73,7 @@ export function correctItem(
       return { status: 400, body: { error: from.life === "personal" ? CORRECT_PERSONAL_ONLY : CORRECT_WORK_ONLY } };
     }
   }
-  if (text === old.text && newKind === old.kind && !moved) return { status: 409, body: { error: CORRECT_UNCHANGED } };
+  if (newText === old.text && newKind === old.kind && !moved) return { status: 409, body: { error: CORRECT_UNCHANGED } };
   try {
     const sourceId = store.addSource({
       kind: "conversation",
@@ -78,7 +82,7 @@ export function correctItem(
     });
     const item = store.supersede(id, {
       kind: newKind,
-      text,
+      text: newText,
       origin: "said",
       sourceId,
       eventDate: old.eventDate ?? undefined,
