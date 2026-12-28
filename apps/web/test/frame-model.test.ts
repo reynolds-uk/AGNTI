@@ -354,3 +354,16 @@ test("every frame carries the quiet Add a note control", () => {
   const offline = appFrame(frameModel(input({ phase: "offline" })));
   assert.deepEqual(offline.header.addNote, { label: FRAME_ADD_NOTE_LABEL });
 });
+
+test("every screen header carries the title, one small updated line and at most one action", () => {
+  for (const tab of ["today", "chat", "projects", "work"] as const) {
+    const view = appFrame(frameModel(input({ tab, updated: "  Updated just now  " })));
+    assert.equal(view.header.title, view.title);
+    assert.equal(view.header.updated, "Updated just now", tab);
+    assert.ok([view.header.phoneAction].filter((action) => action.kind !== "none").length <= 1, tab);
+    assert.ok([view.header.deskAction].filter((action) => action.kind !== "none").length <= 1, tab);
+  }
+  assert.equal(appFrame(frameModel(input({ updated: "   " }))).header.updated, null);
+  assert.equal(appFrame(frameModel(input({ updated: 42 as unknown as string }))).header.updated, null);
+  assert.equal(appFrame(frameModel(input({ updated: null }))).header.updated, null);
+});

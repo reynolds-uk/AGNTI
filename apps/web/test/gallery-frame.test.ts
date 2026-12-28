@@ -153,7 +153,7 @@ test("every frame state reaches its named count and badge through the frame mode
   }
 });
 
-test("the entries file draws the real app frame for every state and no other gallery data", () => {
+test("the entries file draws the real app frame on phone and desk under the map for every state", () => {
   const path = fileURLToPath(new URL("../src/gallery/frame-entries.tsx", import.meta.url));
   const source = readFileSync(path, "utf8");
   assert.match(source, /export const entries/);
@@ -161,6 +161,13 @@ test("the entries file draws the real app frame for every state and no other gal
   assert.match(source, /<FramePreview\b/);
   assert.match(source, /counts=\{countsFor\(state\)\}/);
   assert.match(source, /from "\.\/frame-data\.ts"/);
+  assert.match(source, /from "\.\.\/frame-model\.ts"/);
+  assert.match(source, /frameMap\("phone"\)/);
+  assert.match(source, /frameMap\("desk"\)/);
+  assert.match(source, /accountSheetRows\(/);
+  assert.match(source, /<FramePreview layout="phone"/);
+  assert.match(source, /<FramePreview layout="desk"/);
+  assert.match(source, /updated="Updated just now"/);
   assert.doesNotMatch(source, /from "\.\/(?!frame-data\.ts)[a-z-]+-data\.ts"/);
 });
 

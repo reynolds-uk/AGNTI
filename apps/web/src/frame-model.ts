@@ -30,6 +30,182 @@ export const FRAME_SHARE_TITLE = "Share to AGNTI";
 export const FRAME_BADGE_LIMIT = 9;
 export const FRAME_COUNTS_REFRESH_MS = 60_000;
 
+export const FRAME_SEARCH_NAV_LABEL = "Search";
+export const FRAME_SYSTEM_LABEL = "System";
+export const FRAME_SYSTEM_HREF = "/system";
+
+export type FrameLayout = "phone" | "desk";
+
+export type FrameDestinationId =
+  | Tab
+  | "search"
+  | "system"
+  | "add-note"
+  | "account";
+
+export interface FrameDestination {
+  id: FrameDestinationId;
+  label: string;
+  slot: "tab-bar" | "side-main" | "side-quiet" | "header-end" | "side-bottom";
+  /** True for the one control that comes last in reading order. */
+  last?: boolean;
+}
+
+export interface FrameNavGroup {
+  id: "main" | "quiet";
+  label: string;
+  items: FrameDestination[];
+}
+
+export interface FrameMapView {
+  layout: FrameLayout;
+  groups: FrameNavGroup[];
+  addNote: FrameDestination;
+  account: FrameDestination;
+  /** Every frame destination in reading order, with the Account control last. */
+  controls: FrameDestination[];
+}
+
+/** The quiet second group in the desk side navigation, after the four tabs. */
+export const FRAME_DESK_QUIET: readonly FrameDestination[] = [
+  { id: "search", label: FRAME_SEARCH_NAV_LABEL, slot: "side-quiet" },
+  { id: "system", label: FRAME_SYSTEM_LABEL, slot: "side-quiet" },
+];
+
+/** Where every frame destination lives, for a phone or a desk. */
+export function frameMap(layout: unknown = "phone"): FrameMapView {
+  const desk = layout === "desk";
+  const main: FrameDestination[] = FRAME_TABS.map(({ tab, label }) => ({
+    id: tab,
+    label,
+    slot: desk ? "side-main" : "tab-bar",
+  }));
+  const quiet: FrameDestination[] = desk
+    ? FRAME_DESK_QUIET.map((item) => ({ ...item }))
+    : [];
+  const groups: FrameNavGroup[] = [
+    { id: "main", label: "Main", items: main },
+    ...(desk ? [{ id: "quiet" as const, label: "More", items: quiet }] : []),
+  ];
+  const addNote: FrameDestination = {
+    id: "add-note",
+    label: FRAME_ADD_NOTE_LABEL,
+    slot: "header-end",
+  };
+  const account: FrameDestination = {
+    id: "account",
+    label: FRAME_ACCOUNT_LABEL,
+    slot: desk ? "side-bottom" : "header-end",
+    last: true,
+  };
+  return {
+    layout: desk ? "desk" : "phone",
+    groups,
+    addNote,
+    account,
+    controls: [...main, ...quiet, addNote, account],
+  };
+}
+
+export type AccountRowId =
+  | "appearance"
+  | "notices"
+  | "schedules"
+  | "model-rules"
+  | "workers"
+  | "system"
+  | "install"
+  | "shortcuts"
+  | "device";
+
+export interface FrameAccountRow {
+  id: AccountRowId;
+  title: string;
+  line: string;
+  /** Shown on a desk only. */
+  deskOnly: boolean;
+  /** Shown only when putting AGNTI on the home screen applies. */
+  needsInstall: boolean;
+}
+
+/** The Account sheet in one place: every row in reading order with what it is. */
+export const FRAME_ACCOUNT_ROWS: readonly FrameAccountRow[] = [
+  {
+    id: "appearance",
+    title: "Appearance",
+    line: "Light, dark or the system theme, and the running version.",
+    deskOnly: false,
+    needsInstall: false,
+  },
+  {
+    id: "notices",
+    title: "Notices",
+    line: "Send a test notice to your phone.",
+    deskOnly: false,
+    needsInstall: false,
+  },
+  {
+    id: "schedules",
+    title: "Schedules",
+    line: "Jobs that start by themselves at a set time.",
+    deskOnly: false,
+    needsInstall: false,
+  },
+  {
+    id: "model-rules",
+    title: "Model rules",
+    line: "Which model each job may use.",
+    deskOnly: false,
+    needsInstall: false,
+  },
+  {
+    id: "workers",
+    title: "Workers",
+    line: "Which workers a job can run as.",
+    deskOnly: false,
+    needsInstall: false,
+  },
+  {
+    id: "system",
+    title: "System",
+    line: "Status and settings for the Record machine.",
+    deskOnly: false,
+    needsInstall: false,
+  },
+  {
+    id: "install",
+    title: "Put AGNTI on your home screen",
+    line: "Open it like an app and get phone notices.",
+    deskOnly: false,
+    needsInstall: true,
+  },
+  {
+    id: "shortcuts",
+    title: "Shortcuts",
+    line: "Keys that move around the app on a desk.",
+    deskOnly: true,
+    needsInstall: false,
+  },
+  {
+    id: "device",
+    title: "This device and sign out",
+    line: "Set up Face ID or Touch ID, or sign out.",
+    deskOnly: false,
+    needsInstall: false,
+  },
+];
+
+/** The Account sheet's rows for this layout, in order, with the conditional rows applied. */
+export function accountSheetRows(input: unknown = {}): FrameAccountRow[] {
+  const desk = readField(input, "desk") === true;
+  const install = readField(input, "install") === true;
+  return FRAME_ACCOUNT_ROWS
+    .filter((row) => (!row.deskOnly || desk) && (!row.needsInstall || install))
+    .map((row) => ({ ...row }));
+}
+
+export const accountRows = accountSheetRows;
+
 /** The frame's toast input; a ToastMessage from overlays fits this shape. */
 export interface FrameToastMessage {
   id: number;
@@ -55,6 +231,8 @@ export interface FrameInput {
   tabCounts?: Partial<Record<Tab, number | null>> | null;
   navCounts?: Partial<Record<Tab, number | null>> | null;
   badgeCounts?: Partial<Record<Tab, number | null>> | null;
+  /** The small "Updated ..." line where a screen refreshes; null or omitted shows none. */
+  updated?: string | null;
 }
 
 export interface FrameNavItem {
@@ -117,8 +295,10 @@ export interface FrameAppView {
   nav: FrameNavItem[];
   header: {
     title: string;
+    updated: string | null;
     search: { label: string; hint: string };
     addNote: { label: string };
+    /** At most one action on the right for each layout; kind "none" means there is none. */
     phoneAction: FrameAction;
     deskAction: FrameAction;
     accountLabel: string;
@@ -169,6 +349,12 @@ function normalizeTab(value: unknown): Tab {
 
 function normalizePhase(value: unknown): OnlinePhase {
   return value === "online" || value === "back" || value === "offline" ? value : "offline";
+}
+
+function normalizeUpdated(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const line = value.trim();
+  return line === "" ? null : line;
 }
 
 /** The tab a path asks for, or Today for any other path. */
@@ -465,6 +651,7 @@ export function frameModel(input: FrameInput): FrameView {
   const offlineWhy = online ? null : FRAME_OFFLINE_WHY;
   const share = readShare(readField(input, "share"));
   const toast = toastView(readField(input, "toast"));
+  const updated = normalizeUpdated(readField(input, "updated"));
   const statusAttention = readField(input, "statusAttention") === true;
   const accountLabel = statusAttention
     ? `${FRAME_ACCOUNT_LABEL}. ${FRAME_ATTENTION_WORDS}`
@@ -520,6 +707,7 @@ export function frameModel(input: FrameInput): FrameView {
     nav,
     header: {
       title,
+      updated,
       search: { label: FRAME_SEARCH_LABEL, hint: FRAME_SEARCH_HINT },
       addNote: { label: FRAME_ADD_NOTE_LABEL },
       phoneAction,

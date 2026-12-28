@@ -1,7 +1,7 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentType, FormEvent, ReactNode } from "react";
-import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff } from "lucide-react";
+import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff, Settings } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
 import type { Item } from "./api.ts";
@@ -24,7 +24,7 @@ import { shareCheck, shareState, shareWordsFromSearch } from "./share-model.ts";
 import type { ShareState } from "./share-model.ts";
 import { PasskeySetupSheet } from "./passkey-setup.tsx";
 import { addPasskey } from "./passkey-api.ts";
-import { InstallHint, InstallHintSheet, useInstallHint } from "./install-hint.tsx";
+import { InstallHintSheet, useInstallHint } from "./install-hint.tsx";
 import type { InstallHintControl } from "./install-hint.tsx";
 import {
   initialOnline,
@@ -36,8 +36,8 @@ import {
   onlinePhase,
   settleOnline,
 } from "./online-model.ts";
-import { FRAME_COUNTS_REFRESH_MS, frameCounts, frameModel } from "./frame-model.ts";
-import type { FrameConnection, FrameNavItem, FrameTabCounts, Tab } from "./frame-model.ts";
+import { FRAME_COUNTS_REFRESH_MS, frameCounts, frameMap, frameModel, accountSheetRows } from "./frame-model.ts";
+import type { AccountRowId, FrameAccountRow, FrameConnection, FrameDestination, FrameLayout, FrameNavItem, FrameTabCounts, Tab } from "./frame-model.ts";
 import { getToday } from "./today-api.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
@@ -50,6 +50,9 @@ import { CaptureSheet } from "./capture.tsx";
 import { startJob } from "./work-api.ts";
 import { ModelRules } from "./rules.tsx";
 import { Workers } from "./workers.tsx";
+import { SchedulesSection } from "./schedules.tsx";
+import { NoticeTest } from "./notice-test.tsx";
+import { deviceWords, passkeyTitle } from "./device-words.ts";
 import { BeingBuiltSheet, useFactory } from "./factory.tsx";
 import { factoryEntryLine } from "./factory-model.ts";
 import { getAbout } from "./about-api.ts";
@@ -84,14 +87,18 @@ function NavBadge({ badge, className }: { badge: string; className?: string }) {
 }
 
 /** The phone tab bar, shared by the app and the gallery. */
-export function FrameTabs({ items, onGo, typing = false }: {
+export function FrameTabs({ items, onGo, typing = false, inline = false }: {
   items: readonly FrameNavItem[];
   onGo: (tab: Tab) => void;
   typing?: boolean;
+  inline?: boolean;
 }) {
   return (
-    <nav aria-label="Main" className={cx("tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-border bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg backdrop-saturate-[1.8] lg:hidden",
-      "transition-transform duration-base ease-out", typing && "translate-y-full")}>
+    <nav aria-label="Main" className={cx(
+      inline
+        ? "relative order-last border-t border-border bg-canvas"
+        : "tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-border bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg backdrop-saturate-[1.8] lg:hidden",
+      "transition-transform duration-base ease-out", !inline && typing && "translate-y-full")}>
       <ul className="mx-auto flex h-tab-bar max-w-reading gap-2 px-2">
         {items.map((item) => {
           const Icon = tabIcon(item.tab);
@@ -115,9 +122,11 @@ export function FrameTabs({ items, onGo, typing = false }: {
 }
 
 /** The side navigation list, shared by the app and the gallery. */
-export function FrameSideNav({ items, onGo }: {
+export function FrameSideNav({ items, onGo, quiet = [], onQuiet }: {
   items: readonly FrameNavItem[];
   onGo: (tab: Tab) => void;
+  quiet?: readonly FrameDestination[];
+  onQuiet?: (id: FrameDestination["id"]) => void;
 }) {
   return (
     <nav aria-label="Main">
@@ -139,15 +148,35 @@ export function FrameSideNav({ items, onGo }: {
           );
         })}
       </ul>
+      {quiet.length > 0 && (
+        <ul aria-label="More" className="mt-2 flex flex-col gap-2 border-t border-border px-2 pt-2">
+          {quiet.map((item) => {
+            const Icon = item.id === "search" ? Search : Settings;
+            return (
+              <li key={item.id}>
+                <button type="button" onClick={() => onQuiet?.(item.id)} title={item.label}
+                  className={cx("btn relative flex h-9 w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
+                    "justify-center xl:justify-start",
+                    "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
+                  <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+                  <span className="sr-only xl:not-sr-only">{item.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </nav>
   );
 }
 
 /** The app frame with both navigation bars, for the gallery. */
-export function FramePreview({ counts = null, tab = "work", title, children }: {
+export function FramePreview({ counts = null, tab = "work", title, updated = null, layout = "auto", children }: {
   counts?: FrameTabCounts | null;
   tab?: Tab;
   title?: string;
+  updated?: string | null;
+  layout?: FrameLayout | "auto";
   children?: ReactNode;
 }) {
   const frame = frameModel({
@@ -158,23 +187,59 @@ export function FramePreview({ counts = null, tab = "work", title, children }: {
     share: null,
     galleryAddress: `/${tab}`,
     counts,
+    updated,
   });
   if (frame.kind !== "app") return null;
   const stay = () => undefined;
+  const phone = layout === "phone";
+  const desk = layout === "desk";
+  const deskMap = frameMap("desk");
+  const quiet = deskMap.groups.find((group) => group.id === "quiet")?.items ?? [];
+  const heading = title ?? frame.title;
   return (
-    <div className="min-h-dvh bg-canvas text-text lg:flex">
-      <FrameTabs items={frame.nav} onGo={stay} />
-      <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col border-r border-border bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
-        <div className="flex h-top-bar items-center px-4">
-          <span className="text-md font-semibold tracking-wider"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
-        </div>
-        <FrameSideNav items={frame.nav} onGo={stay} />
-      </aside>
+    <div className={cx(
+      "min-h-dvh bg-canvas text-text",
+      desk && "flex",
+      phone && "flex flex-col",
+      layout === "auto" && "lg:flex",
+    )}>
+      {!desk && <FrameTabs items={frame.nav} onGo={stay} inline={layout !== "auto"} />}
+      {!phone && (
+        <aside aria-label="Main" className={cx(
+          "shrink-0 flex-col border-r border-border bg-canvas",
+          desk
+            ? "sticky top-0 flex h-dvh w-side-bar-rail"
+            : "sticky top-0 z-10 hidden h-dvh lg:flex lg:w-side-bar-rail xl:w-side-bar",
+        )}>
+          <div className="flex h-top-bar items-center px-4">
+            <span className="text-md font-semibold tracking-wider"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
+          </div>
+          <FrameSideNav items={frame.nav} onGo={stay} quiet={quiet} onQuiet={stay} />
+          <div className="mt-auto flex flex-col gap-2 p-2 pb-4">
+            <div className="flex justify-center xl:block">
+              <IconButton side="right" icon={User} label={frame.header.accountLabel} onClick={stay} />
+            </div>
+          </div>
+        </aside>
+      )}
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex min-h-top-bar items-center border-b border-border bg-canvas px-gutter">
-          <h1 className="truncate text-lg lg:text-sm lg:font-medium">{title ?? frame.title}</h1>
-          <div className="ml-auto">
-            <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => undefined} />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg lg:text-sm lg:font-medium">{heading}</h1>
+            {frame.header.updated !== null && (
+              <p className="truncate text-xs text-text-tertiary">{frame.header.updated}</p>
+            )}
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <IconButton icon={Plus} label={frame.header.addNote.label} onClick={stay} />
+            {phone && (
+              <button type="button" aria-label={frame.header.accountLabel} onClick={stay}
+                className="relative flex size-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
+                <span className="flex size-7 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
+                  <User aria-hidden className="size-4" strokeWidth={1.75} />
+                </span>
+              </button>
+            )}
           </div>
         </header>
         {children !== undefined ? children : (
@@ -422,6 +487,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [theme, setTheme] = useState<ThemeChoice>(readChoice);
   const [account, setAccount] = useState(false);
+  const [accountRow, setAccountRow] = useState<AccountRowId | null>(null);
   const [systemOpen, setSystemOpen] = useState(() => routeFromPath(path).kind === "system");
   const [unknown, setUnknown] = useState(() => routeFromPath(path).kind === "not-found");
   const [passkeySetup, setPasskeySetup] = useState(false);
@@ -447,11 +513,12 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const factory = useFactory(account || beingBuilt);
   const factorySkeleton = useShowSkeleton(account && factory.loading && factory.reply === null && factory.error === null);
   const builtLine = factoryEntryLine(factory.reply);
-  const about = useAbout(account);
+  const about = useAbout(account || accountRow === "appearance");
   const versionLine = aboutLine(about.reply);
-  const aboutSkeleton = useShowSkeleton(account && about.loading && about.reply === null && about.error === null);
+  const aboutSkeleton = useShowSkeleton((account || accountRow === "appearance") && about.loading && about.reply === null && about.error === null);
   const statusAttention = useAccountAttention(signedIn === true && !systemOpen);
   const counts = useFrameCounts(signedIn === true);
+  const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
   useEffect(() => followSystem(), []);
@@ -528,6 +595,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setUnknown(false);
     setItemId(null);
     setSystemOpen(false);
+    setAccountRow(null);
     setSearching(false);
     setAdding(false);
     setCaptureOpen(false);
@@ -537,6 +605,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const go = (t: Tab) => moveToTab(t, true);
   const goToday = () => {
     setAccount(false);
+    setAccountRow(null);
     setBeingBuilt(false);
     setPasskeySetup(false);
     installHint.closeSheet();
@@ -550,14 +619,23 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   };
   const openSystem = () => {
     setAccount(false);
+    setAccountRow(null);
     setItemId(null);
     setUnknown(false);
     window.history.pushState(null, "", "/system");
     setSystemOpen(true);
   };
+  const openAccountRow = (row: FrameAccountRow) => {
+    setAccount(false);
+    if (row.id === "system") { openSystem(); return; }
+    if (row.id === "install") { installHint.openSheet(); return; }
+    if (row.id === "shortcuts") { setShortcuts(true); return; }
+    setAccountRow(row.id);
+  };
   const runPalette = (action: PaletteAction) => {
     setPalette(false);
     setAccount(false);
+    setAccountRow(null);
     setShortcuts(false);
     setSearching(false);
     setNewJob(false);
@@ -673,6 +751,12 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
 
   const phoneAction = frame.header.phoneAction;
   const deskAction = frame.header.deskAction;
+  const quietNav = frameMap("desk").groups.find((group) => group.id === "quiet")?.items ?? [];
+  const accountRowsForView = accountSheetRows({ desk, install: installHint.state.visible });
+  const openQuiet = (id: FrameDestination["id"]) => {
+    if (id === "search") { setSearching(true); return; }
+    if (id === "system") openSystem();
+  };
   const openAccountControl = () => {
     if (frame.header.accountOpens === "system" && !systemOpen) openSystem();
     else setAccount(true);
@@ -697,13 +781,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
         <div className="flex h-top-bar items-center px-4">
           <span className="text-md font-semibold tracking-wider"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
         </div>
-        <FrameSideNav items={frame.nav} onGo={go} />
+        <FrameSideNav items={frame.nav} onGo={go} quiet={quietNav} onQuiet={openQuiet} />
         <div className="mt-auto flex flex-col gap-2 p-2 pb-4">
-          <div className="hidden xl:block"><Segmented label="Theme" small value={theme} onChange={pickTheme} options={THEMES} /></div>
-          <div className="xl:hidden flex justify-center">
-            <IconButton side="right" icon={THEMES.find((t) => t.value === theme)!.icon} label={`Theme: ${theme}. Change`}
-              onClick={() => pickTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system")} />
-          </div>
           <div className="hidden xl:block">
             <span className="relative inline-flex w-full">
               <Button look="quiet" icon={User} onClick={openAccountControl} label={frame.header.accountLabel} wide>Account</Button>
@@ -720,8 +799,6 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
               )}
             </span>
           </div>
-          <div className="hidden xl:block"><Button look="quiet" icon={LogOut} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} wide>{frame.signOut.label}</Button></div>
-          <div className="xl:hidden flex justify-center"><IconButton side="right" icon={LogOut} label={frame.signOut.label} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} /></div>
         </div>
       </aside>
 
@@ -730,18 +807,15 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
         <header className={cx("sticky top-0 z-10 flex items-center gap-2 pt-[env(safe-area-inset-top)] transition-[border-color] duration-fast",
           "border-b bg-canvas/85 pl-gutter pr-2 backdrop-blur-lg backdrop-saturate-[1.8] lg:bg-canvas lg:pr-gutter lg:backdrop-blur-none",
           scrolled || desk ? "border-border" : "border-transparent")}>
-          <div className="flex h-top-bar min-w-0 flex-1 items-center">
+          <div className="flex h-top-bar min-w-0 flex-1 items-center gap-2">
             <span className={cx("text-lg truncate lg:text-sm lg:font-medium transition-opacity duration-fast",
               desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{unknown ? NOT_FOUND_TITLE : systemOpen ? "System" : frame.title}</span>
+            {frame.header.updated !== null && (
+              <span className="truncate text-xs text-text-tertiary">{frame.header.updated}</span>
+            )}
           </div>
           {desk ? (
             <>
-              <button type="button" onClick={() => setSearching(true)}
-                className="btn relative flex h-9 w-60 items-center gap-2 rounded-control border border-border-control bg-surface px-3 text-sm text-text-tertiary transition-colors duration-fast hover:border-text-secondary active:bg-surface-hover">
-                <Search aria-hidden className="size-4" strokeWidth={1.75} />
-                <span className="flex-1 text-left">{frame.header.search.label}</span>
-                <kbd className="inline-flex h-5 items-center rounded-inner border border-border px-1 font-mono text-xs">{frame.header.search.hint}</kbd>
-              </button>
               {deskAction.kind === "add-project" && <Button look="secondary" icon={Plus} onClick={() => setAdding(true)} disabled={deskAction.disabled} why={deskAction.why ?? undefined}>{deskAction.label}</Button>}
               <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => setCaptureOpen(true)} />
             </>
@@ -793,56 +867,95 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       {(
         <>
           <ScreenGuard onToday={goToday}>
-            <Sheet open={account} title="Account" onClose={() => setAccount(false)}
-              footer={<Button look="secondary" icon={LogOut} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} wide>{frame.signOut.label}</Button>}>
-              <p className="text-sm mb-2 font-medium">Theme</p>
-              <Segmented label="Theme" value={theme} onChange={pickTheme}
-                options={THEMES.map(({ value, label }) => ({ value, label }))} />
-              {versionLine !== null ? (
-                <p className="mt-3 text-sm text-text-secondary">{versionLine}</p>
-              ) : aboutSkeleton ? (
-                <div className="mt-3">
-                  <SkeletonRows rows={1} label="Checking the version" />
-                </div>
-              ) : null}
-              <div className="mt-4">
-                <ListGroup>
-                  <ListRow title="System"
-                    onClick={openSystem}
-                    trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
-                  <ListRow title="Face ID for approvals"
-                    onClick={() => { setAccount(false); setPasskeySetup(true); }}
-                    trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
-                  <InstallHint control={installHint}
-                    onOpen={() => { setAccount(false); installHint.openSheet(); }} />
+            <Sheet open={account} title="Account" onClose={() => setAccount(false)}>
+              <div className="flex flex-col gap-4">
+                <ListGroup label="Account">
+                  {accountRowsForView.map((row) => (
+                    <ListRow key={row.id} title={row.title} line={row.line}
+                      onClick={() => openAccountRow(row)}
+                      trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                  ))}
                 </ListGroup>
-              </div>
-              {factory.error !== null ? (
-                <div className="mt-4">
+                {factory.error !== null ? (
                   <ErrorState title="Couldn't load what's being built" reason={factory.error}
                     onRetry={() => { void factory.reload(); }} />
-                </div>
-              ) : builtLine !== null ? (
-                <div className="mt-4">
+                ) : builtLine !== null ? (
                   <ListGroup label="Being built">
                     <ListRow title="Being built" line={builtLine}
                       onClick={() => { setAccount(false); setBeingBuilt(true); }}
                       trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
                   </ListGroup>
-                </div>
-              ) : factorySkeleton ? (
-                <div className="mt-4">
+                ) : factorySkeleton ? (
                   <SkeletonRows rows={1} label="Checking what's being built" />
-                </div>
-              ) : null}
-              <div className="mt-4">
-                <ModelRules />
-              </div>
-              <div className="mt-4">
-                <Workers />
+                ) : null}
               </div>
             </Sheet>
           </ScreenGuard>
+          {accountRow === "appearance" && (
+            <ScreenGuard onToday={goToday}>
+              <Sheet open title="Appearance" onClose={() => setAccountRow(null)}>
+                <div className="flex flex-col gap-4">
+                  <div>
+                    <p className="mb-2 text-sm font-medium text-text">Theme</p>
+                    <Segmented label="Theme" value={theme} onChange={pickTheme}
+                      options={THEMES.map(({ value, label }) => ({ value, label }))} />
+                  </div>
+                  {versionLine !== null ? (
+                    <p className="text-sm text-text-secondary">{versionLine}</p>
+                  ) : aboutSkeleton ? (
+                    <SkeletonRows rows={1} label="Checking the version" />
+                  ) : null}
+                </div>
+              </Sheet>
+            </ScreenGuard>
+          )}
+          {accountRow === "notices" && (
+            <ScreenGuard onToday={goToday}>
+              <Sheet open title="Notices" onClose={() => setAccountRow(null)}>
+                <div className="flex flex-col gap-2">
+                  <p className="text-md text-text-secondary">Phone notices are sent when a job needs your yes or finishes.</p>
+                  <NoticeTest />
+                </div>
+              </Sheet>
+            </ScreenGuard>
+          )}
+          {accountRow === "schedules" && (
+            <ScreenGuard onToday={goToday}>
+              <Sheet open title="Schedules" onClose={() => setAccountRow(null)}>
+                <SchedulesSection />
+              </Sheet>
+            </ScreenGuard>
+          )}
+          {accountRow === "model-rules" && (
+            <ScreenGuard onToday={goToday}>
+              <Sheet open title="Model rules" onClose={() => setAccountRow(null)}>
+                <ModelRules />
+              </Sheet>
+            </ScreenGuard>
+          )}
+          {accountRow === "workers" && (
+            <ScreenGuard onToday={goToday}>
+              <Sheet open title="Workers" onClose={() => setAccountRow(null)}>
+                <Workers />
+              </Sheet>
+            </ScreenGuard>
+          )}
+          {accountRow === "device" && (
+            <ScreenGuard onToday={goToday}>
+              <Sheet open title="This device and sign out" onClose={() => setAccountRow(null)}>
+                <div className="flex flex-col gap-4">
+                  <ListGroup label="This device">
+                    <ListRow
+                      title={`${passkeyTitle(deviceWords(userAgent))} for approvals`}
+                      line="Set up the device's own sign-in so approving a spend asks for it."
+                      onClick={() => { setAccountRow(null); setPasskeySetup(true); }}
+                      trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                  </ListGroup>
+                  <Button look="secondary" icon={LogOut} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} wide>{frame.signOut.label}</Button>
+                </div>
+              </Sheet>
+            </ScreenGuard>
+          )}
           <ScreenGuard onToday={goToday}>
             <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
               onAdd={async (name) => { await addPasskey(name); }} />
