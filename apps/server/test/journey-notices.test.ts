@@ -504,25 +504,41 @@ test("the screens a notice would open exist in the web app", () => {
   assert.match(focus, /\/work\?\$\{WORK_FOCUS_JOB_PARAM\}/);
 });
 
-// Flagged: the morning brief is not sent as a phone notice: nothing in apps/server/src/http/server.ts calls briefPushText or briefDue, and pushNotice's brief title "Your morning brief is ready" does not match briefPushText's "Your morning brief".
-test.skip("the morning brief sends one phone notice", async () => {
+test("the morning brief sends one phone notice", async () => {
   const dir = tempDir();
   let server: Awaited<ReturnType<typeof startServer>> | null = null;
   await withPushEnv(PUSH_URL, async () => {
     const push = capturePush(PUSH_URL);
     try {
+      const clock = { at: new Date(2031, 2, 4, 6, 30, 0) };
       server = await startServer({
         dataDir: join(dir, "data"),
         port: 0,
-        now: () => "2026-12-24T09:00:00.000Z",
+        now: () => clock.at.toISOString(),
       });
       const cookie = await signIn(server.url, join(dir, "data"));
+      const saved = await fetch(`${server.url}/api/records`, {
+        method: "POST",
+        headers: { ...H, cookie },
+        body: JSON.stringify({ kind: "commitment", text: "Pay the tiles today" }),
+      });
+      assert.equal(saved.status, 201);
       const brief = await fetch(`${server.url}/api/brief`, { headers: { cookie } });
       assert.equal(brief.status, 200);
-      await waitFor(async () => (push.sent.length >= 1 ? true : null), 10000, "the morning brief notice");
+      const briefBody = (await brief.json()) as { sections: { lines: string[] }[] };
+      assert.equal(
+        briefBody.sections.some((section) => section.lines.length > 0),
+        true,
+        "the brief has a line",
+      );
+
+      clock.at = new Date(2031, 2, 4, 7, 0, 0);
+      assert.equal(server.briefTick(), true);
       assert.equal(push.sent.length, 1);
       assert.equal(push.sent[0].title, "Your morning brief is ready");
       assert.equal(push.sent[0].body, PUSH_BODY);
+      assert.equal(server.briefTick(), false);
+      assert.equal(push.sent.length, 1);
     } finally {
       if (server) await server.close();
       push.restore();
@@ -598,4 +614,81 @@ test.skip("a signed-out phone or a removed registration gets no notice", async (
   });
 });
 
-// Flagged: the server has no quiet hours and no notices-off setting; a notice is sent whenever push is on (AGNTI_PUSH_URL is set at start).
+test("quiet hours hold the morning brief's phone notice until they end", async () => {
+  const dir = tempDir();
+  let server: Awaited<ReturnType<typeof startServer>> | null = null;
+  const sent: string[] = [];
+  try {
+    const clock = { at: new Date(2031, 2, 4, 6, 30, 0) };
+    server = await startServer({
+      dataDir: join(dir, "data"),
+      port: 0,
+      now: () => clock.at.toISOString(),
+      push: { send: (what) => { sent.push(what); } },
+    });
+    const cookie = await signIn(server.url, join(dir, "data"));
+    const saved = await fetch(`${server.url}/api/records`, {
+      method: "POST",
+      headers: { ...H, cookie },
+      body: JSON.stringify({ kind: "commitment", text: "Pay the tiles today" }),
+    });
+    assert.equal(saved.status, 201);
+    const quiet = await fetch(`${server.url}/api/system/settings/AGNTI_NOTICE_QUIET_HOURS`, {
+      method: "PUT",
+      headers: { ...H, cookie },
+      body: JSON.stringify({ value: "20:00-08:00" }),
+    });
+    assert.equal(quiet.status, 200);
+
+    clock.at = new Date(2031, 2, 4, 7, 0, 0);
+    assert.equal(server.briefTick(), false);
+    assert.equal(sent.length, 0);
+    clock.at = new Date(2031, 2, 4, 8, 0, 0);
+    assert.equal(server.briefTick(), true);
+    assert.deepEqual(sent, ["brief"]);
+  } finally {
+    if (server) await server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("with the morning brief's phone notice switched off nothing is sent all morning", async () => {
+  const dir = tempDir();
+  let server: Awaited<ReturnType<typeof startServer>> | null = null;
+  const sent: string[] = [];
+  try {
+    const clock = { at: new Date(2031, 2, 4, 6, 30, 0) };
+    server = await startServer({
+      dataDir: join(dir, "data"),
+      port: 0,
+      now: () => clock.at.toISOString(),
+      push: { send: (what) => { sent.push(what); } },
+    });
+    const cookie = await signIn(server.url, join(dir, "data"));
+    const saved = await fetch(`${server.url}/api/records`, {
+      method: "POST",
+      headers: { ...H, cookie },
+      body: JSON.stringify({ kind: "commitment", text: "Pay the tiles today" }),
+    });
+    assert.equal(saved.status, 201);
+    const off = await fetch(`${server.url}/api/system/settings/AGNTI_NOTICE_BRIEF`, {
+      method: "PUT",
+      headers: { ...H, cookie },
+      body: JSON.stringify({ value: "false" }),
+    });
+    assert.equal(off.status, 200);
+
+    for (const at of [
+      new Date(2031, 2, 4, 7, 0, 0),
+      new Date(2031, 2, 4, 9, 0, 0),
+      new Date(2031, 2, 4, 11, 59, 0),
+    ]) {
+      clock.at = at;
+      assert.equal(server.briefTick(), false, at.toISOString());
+      assert.equal(sent.length, 0);
+    }
+  } finally {
+    if (server) await server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
