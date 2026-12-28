@@ -29,12 +29,23 @@ import {
   Empty,
   ErrorState,
   Page,
+  SectionHeader,
   SkeletonRows,
   cx,
   useOnline,
 } from "./ui.tsx";
 import { SettingsList } from "./system-settings.tsx";
 import type { SettingPreview } from "./system-settings.tsx";
+import { COPY_WORDS_MS, copyAnnouncement, copyLabel, copyStateAfter } from "./copy-model.ts";
+import type { CopyState } from "./copy-model.ts";
+import {
+  RECORD_OUT_COMMAND,
+  RECORD_OUT_CONFIDENTIAL,
+  RECORD_OUT_DOCS_HREF,
+  RECORD_OUT_DOCS_LABEL,
+  RECORD_OUT_LEAD,
+  RECORD_OUT_TITLE,
+} from "./record-out-model.ts";
 
 export type { SettingPreview };
 import { NoticeTest } from "./notice-test.tsx";
@@ -185,6 +196,55 @@ function SetupChecklist({ items }: { items: readonly SetupItem[] }) {
   );
 }
 
+function RecordOutCopy({ text }: { text: string }) {
+  const [state, setState] = useState<CopyState>("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const copy = async () => {
+    if (timer.current) clearTimeout(timer.current);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    setState(copyStateAfter(ok));
+    timer.current = setTimeout(() => setState("idle"), COPY_WORDS_MS);
+  };
+
+  return (
+    <>
+      <Button look="quiet" onClick={() => void copy()}>{copyLabel(state)}</Button>
+      <span role="status" className="sr-only">{copyAnnouncement(state)}</span>
+    </>
+  );
+}
+
+function RecordOutBlock() {
+  return (
+    <section className="flex min-w-0 flex-col">
+      <SectionHeader title={RECORD_OUT_TITLE} />
+      <div className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface px-4 py-3">
+        <p className="break-words text-md text-text-secondary">{RECORD_OUT_LEAD}</p>
+        <div className="flex min-w-0 items-start gap-2">
+          <code className="min-w-0 flex-1 break-all font-mono text-sm text-text">{RECORD_OUT_COMMAND}</code>
+          <RecordOutCopy text={RECORD_OUT_COMMAND} />
+        </div>
+        <p className="break-words text-sm text-text-secondary">{RECORD_OUT_CONFIDENTIAL}</p>
+        <a href={RECORD_OUT_DOCS_HREF}
+          className="inline-flex min-h-tap items-center self-start text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
+          {RECORD_OUT_DOCS_LABEL}
+        </a>
+      </div>
+    </section>
+  );
+}
+
 function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
   return (
     <section className="flex flex-col">
@@ -253,6 +313,7 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
             </p>
             <Diagnostics />
           </section>
+          <RecordOutBlock />
         </>
       )}
       {section === "workers" && <WorkersBlock workers={view.workers} />}

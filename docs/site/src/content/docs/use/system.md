@@ -48,6 +48,8 @@ Beneath the status rows, the **Requests** block sums the server's last hour in o
 
 At the foot of the **Status** page, under everything else, sits **Copy diagnostics**, with one quiet line above it: **A summary with no secrets, to paste when asking for help.** The button copies a summary of the status and the settings that differ from their defaults, with secrets, addresses, host names and key-like values hidden, ready to paste into a bug report.
 
+Below that, at the very foot of the **Status** page, is a quiet block titled **Your record is yours to take**. It says the whole record comes out as plain files, or as notes, and that the command is run from the repository root on the machine that holds the record. It shows the exact command from [Taking everything out](/run/export/) with **Copy** beside it, and says that confidential items are left out unless the command asks for them with `--include-confidential`. A link below goes to that page. AGNTI does not run the export itself and the block sends no request to the server.
+
 ## Settings
 
 The **Settings** page lists every setting under its group, in this fixed order for any group that has settings: **Record**, **Chat**, **Jobs**, **Workshop**, **Phone notices**, **Sign-in**, **Limits** and **Other**. A group with no settings is left out. At the top are two choices, **Change here** and **All**, each showing its count. **Change here** shows only the settings that can be changed in the app and leaves out any group with none; **All** shows every setting. It starts on **Change here** when at least one setting can be changed in the app, otherwise on **All**. Each group can be opened or closed, and the search box filters inside whichever choice is open; a search with no matches says **No settings match that search.** Each setting also has its own address, such as `/system?show=settings&setting=AGNTI_NOTICE_QUIET_HOURS`, which opens **Settings** on that setting and briefly marks its row.
@@ -76,7 +78,8 @@ While the reply is on its way, the screen shows a loading skeleton of five rows.
 - `apps/web/src/system-parts-model.ts` checks the pieces System is put together from and gives their plain state words.
 - `apps/web/src/system-hub-model.ts` works out the overview: the sentence, what needs a look, the doors, each door's next-step line and the addresses of each page.
 - `apps/web/src/system-hub.tsx` draws the overview, its doors with their icons and the way back from a detail page.
-- `apps/web/src/system.tsx` draws the System overview and each detail page, with the settings edit controls and **Copy diagnostics** at the foot of **Status**.
+- `apps/web/src/record-out-model.ts` holds the words, the export command and the docs link for the quiet block at the foot of **Status**.
+- `apps/web/src/system.tsx` draws the System overview and each detail page, with the settings edit controls, **Copy diagnostics** and the record-out block at the foot of **Status**.
 - `apps/web/src/frame-model.ts` and `apps/web/src/App.tsx` show the Account attention dot and open it from the frame.
 - `apps/web/src/gallery/system-data.ts` and `apps/web/src/gallery/system-entries.tsx` show it in the gallery in every state, including all well, two problems, a half-done checklist, editing and saving a setting.
 
