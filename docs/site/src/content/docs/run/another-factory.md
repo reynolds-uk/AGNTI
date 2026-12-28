@@ -44,6 +44,12 @@ A factory is one folder that holds the parts of [the factory contract](/build/fa
 
 6. Sign in and open `GET /api/factories`. It answers `{ "factories": [...], "more": 0, "problem": null }`: one item per factory with its `name` and `on`; when `on` is true it has either `loop`, `updatedAt`, `running`, `waiting` and `needsYou`, or `problem` when its status file cannot be read. A factory folder without `factory-status.json` is still listed and has a problem. `problem` at the top says why the factories folder itself could not be used. Every factory route takes `?factory=<name>`, for example `GET /api/factory?factory=desk-two`; a name that is not listed answers 404, "no such factory", and with no name a route speaks to the first factory.
 
+## In the app
+
+With two or more factories, a picker sits under the **Factory** sheet's title showing the chosen factory's name and its one plain line. Choosing it opens a list labelled **Factories** with each factory's name and line and a tick on the chosen one. Choosing a factory remembers it on this device, and the sheet shows that factory's status, tasks, changes and marks. When the list leaves factories out, a quiet line under it says **1 more factory.** or **3 more factories.**
+
+The command palette has a **Factory: <name>** command for each factory, up to eight, with that factory's one plain line; choosing one opens `/factory` on that factory. On Today, the **Factory** row speaks for every factory: it names the one that needs you, has stopped or needs a look, and choosing it opens `/factory` on that factory. [Factory](/use/factory/) describes the screen.
+
 ## When the factory is on another machine
 
 AGNTI sends nothing over the network. The desk or a person copies the files between machines:
@@ -56,7 +62,7 @@ The server reads the folder names in the factories folder on each request and ne
 
 ## Not yet
 
-- **More than one factory on screen.** The server lists and speaks to every factory, but the Factory screen still shows only the first. Phone notices watch only the first factory.
+- **Phone notices.** A phone notice watches only the first factory.
 - **Pass or hold fields.** Any pass or hold field in the status file itself is dropped; the only marker there is `waiting[].closed`, which the desk tool sets from the changed paths.
 - **Applying changes.** AGNTI does not apply `<task>.diff` files or edit task files; a person applies them in chain order.
 - **Contacting the factory.** Nothing is sent over the network; files are copied by the desk or a person.
