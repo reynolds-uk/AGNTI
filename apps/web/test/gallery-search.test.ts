@@ -1,0 +1,391 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { states, queries } from "../src/gallery/search-data.ts";
+import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
+import { api } from "../src/api.ts";
+import type { Hit } from "../src/api.ts";
+import {
+  SEARCH_EMPTY_BODY,
+  SEARCH_EMPTY_TITLE,
+  SEARCH_ERROR_TITLE,
+  SEARCH_LOADING_LABEL,
+  SEARCH_OFFLINE_BODY,
+  SEARCH_OFFLINE_TITLE,
+  SEARCH_OFFLINE_WHY,
+  SEARCH_QUERY_MAX,
+  initialSearchState,
+  resultView,
+  searchReducer,
+  searchSurface,
+} from "../src/search-model.ts";
+import type { SearchSurfaceState } from "../src/search-model.ts";
+
+type GalleryState = (typeof states)[number];
+type Replies = GalleryState["replies"];
+type Reply = Replies[string];
+
+const SEARCH_KEY = "GET /api/search";
+const NOW = new Date();
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const STATE_NAMES = [
+  "Before typing",
+  "Searching",
+  "Nothing found",
+  "One result",
+  "Twenty results",
+  "Query past the limit",
+  "Error",
+  "Offline",
+];
+
+const EXPECTED_KINDS: Record<string, SearchSurfaceState["kind"]> = {
+  "Before typing": "idle",
+  Searching: "loading",
+  "Nothing found": "empty",
+  "One result": "one",
+  "Twenty results": "many",
+  "Query past the limit": "error",
+  Error: "error",
+  Offline: "offline",
+};
+
+const KINDS = ["fact", "decision", "commitment", "note"];
+const ORIGINS = ["said", "inferred", "checked"];
+const MATCHES = ["exact", "words"];
+const HIT_FIELDS = ["item", "match"];
+const ITEM_FIELDS = [
+  "id",
+  "kind",
+  "text",
+  "origin",
+  "passage",
+  "importedAt",
+  "retractedAt",
+  "source",
+];
+const SOURCE_FIELDS = ["title", "locator", "kind"];
+
+function stateNamed(name: string): GalleryState {
+  const found = states.find((item) => item.state === name);
+  if (!found) throw new Error(`missing search gallery state: ${name}`);
+  return found;
+}
+
+function standIn(replies: Replies): typeof fetch {
+  return ((input: RequestInfo | URL, init?: RequestInit) =>
+    fetchFromGallery(replies, input, init)) as typeof fetch;
+}
+
+function exactKeys(value: unknown, expected: string[], label: string): void {
+  assert.ok(typeof value === "object" && value !== null && !Array.isArray(value), label);
+  assert.deepEqual(
+    Object.keys(value as Record<string, unknown>).sort(),
+    [...expected].sort(),
+    label,
+  );
+}
+
+async function outcome(promise: Promise<unknown>): Promise<string> {
+  return Promise.race([
+    promise.then(() => "settled", () => "rejected"),
+    Promise.resolve("pending"),
+  ]);
+}
+
+async function readSearch(
+  query: string,
+  replies: Replies,
+): Promise<{ hits: Hit[] | null; error: string | null }> {
+  const original = globalThis.fetch;
+  globalThis.fetch = standIn(replies);
+  try {
+    const reply = await api.search(query);
+    return { hits: reply.hits, error: null };
+  } catch (error) {
+    return {
+      hits: null,
+      error: error instanceof Error && error.message ? error.message : "Unknown error.",
+    };
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+async function searchWaiting(query: string, replies: Replies): Promise<string> {
+  const originalFetch = globalThis.fetch;
+  const originalTimeout = globalThis.setTimeout;
+  globalThis.fetch = standIn(replies);
+  globalThis.setTimeout = (() => 0) as unknown as typeof setTimeout;
+  let call: Promise<unknown>;
+  try {
+    call = api.search(query);
+  } finally {
+    globalThis.setTimeout = originalTimeout;
+    globalThis.fetch = originalFetch;
+  }
+  return outcome(call);
+}
+
+async function surfaceFor(state: GalleryState): Promise<SearchSurfaceState> {
+  const reply = state.replies[SEARCH_KEY];
+  if (!reply) throw new Error(`missing search reply: ${state.state}`);
+  const query = queries[state.state];
+  if (query === undefined) throw new Error(`missing search query: ${state.state}`);
+
+  if ("wait" in reply) {
+    let search = searchReducer(initialSearchState(), { type: "query", value: query });
+    search = searchReducer(search, { type: "start" });
+    return searchSurface({ online: true, state: search, now: NOW });
+  }
+  if ("fail" in reply) {
+    const search = searchReducer(initialSearchState(), { type: "query", value: query });
+    return searchSurface({ online: false, state: search, now: NOW });
+  }
+
+  const read = await readSearch(query, state.replies);
+  if (query === "") {
+    if (read.error !== null) throw new Error(read.error);
+    return searchSurface({ online: true, state: initialSearchState(), now: NOW });
+  }
+
+  let search = searchReducer(initialSearchState(), { type: "query", value: query });
+  search = searchReducer(search, { type: "start" });
+  if (read.error !== null) {
+    search = searchReducer(search, { type: "failed", error: read.error });
+  } else {
+    search = searchReducer(search, { type: "found", hits: read.hits ?? [] });
+  }
+  return searchSurface({ online: true, state: search, now: NOW });
+}
+
+test("the search gallery lists the eight named states with plain notes and reply keys", () => {
+  assert.equal(states.every((state) => state.surface === "Search"), true);
+  assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
+  for (const state of states) {
+    assert.equal(typeof state.note, "string", state.state);
+    assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
+    assert.doesNotMatch(state.note ?? "", /!/, state.state);
+    assert.deepEqual(Object.keys(state.replies), [SEARCH_KEY], state.state);
+    assert.equal(typeof queries[state.state], "string", state.state);
+  }
+});
+
+test("before typing reads the empty reply and the model stays idle with a blank query", async () => {
+  const state = stateNamed("Before typing");
+  assert.equal(queries[state.state], "");
+  const read = await readSearch("", state.replies);
+  assert.equal(read.error, null);
+  assert.deepEqual(read.hits, []);
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "idle");
+});
+
+test("searching leaves the fetch and the api reader waiting and the model loading", async () => {
+  const state = stateNamed("Searching");
+  const reply = state.replies[SEARCH_KEY];
+  assert.ok(reply && "wait" in reply);
+  assert.equal(
+    await outcome(fetchFromGallery(state.replies, `/api/search?q=${encodeURIComponent(queries[state.state])}`, { method: "GET" })),
+    "pending",
+  );
+  assert.equal(await searchWaiting(queries[state.state], state.replies), "pending");
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "loading");
+  if (surface.kind !== "loading") throw new Error("expected loading");
+  assert.equal(surface.label, SEARCH_LOADING_LABEL);
+});
+
+test("nothing found reads no hits and reaches the empty state with Ask in Chat", async () => {
+  const state = stateNamed("Nothing found");
+  const read = await readSearch(queries[state.state], state.replies);
+  assert.equal(read.error, null);
+  assert.deepEqual(read.hits, []);
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "empty");
+  if (surface.kind !== "empty") throw new Error("expected empty");
+  assert.equal(surface.title, SEARCH_EMPTY_TITLE);
+  assert.equal(surface.body, SEARCH_EMPTY_BODY);
+  assert.match(surface.body, /Chat/);
+});
+
+test("one result reads its decision, date and source and reaches the one state", async () => {
+  const state = stateNamed("One result");
+  const read = await readSearch(queries[state.state], state.replies);
+  assert.equal(read.error, null);
+  assert.equal(read.hits?.length, 1);
+  const only = read.hits?.[0];
+  if (!only) throw new Error("expected one hit");
+  assert.equal(only.item.kind, "decision");
+  assert.equal(resultView(only, NOW).kindWords, "Decision");
+  assert.ok(resultView(only, NOW).dateWords.length > 0);
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "one");
+  if (surface.kind !== "one") throw new Error("expected one");
+  assert.equal(surface.count, "1 note");
+  assert.equal(surface.results.length, 1);
+  assert.equal(surface.results[0]?.kindWords, "Decision");
+  assert.equal(surface.results[0]?.sourceTitle, "Roof repair");
+  assert.ok(surface.results[0]?.dateWords.length);
+});
+
+test("twenty results read every kind with dates and projects and reach the many state", async () => {
+  const state = stateNamed("Twenty results");
+  const read = await readSearch(queries[state.state], state.replies);
+  assert.equal(read.error, null);
+  const hits = read.hits ?? [];
+  assert.equal(hits.length, 20);
+  assert.equal(new Set(hits.map((hit) => hit.item.id)).size, 20);
+  assert.deepEqual(
+    [...new Set(hits.map((hit) => hit.item.kind))].sort(),
+    [...KINDS].sort(),
+  );
+
+  const projects = new Set(hits.map((hit) => hit.item.source.title.split("/")[0]?.trim()));
+  assert.ok(projects.size >= 6, `expected varied projects, got ${projects.size}`);
+  assert.equal(projects.has(""), false);
+
+  const dates = new Set(hits.map((hit) => hit.item.importedAt));
+  assert.ok(dates.size >= 10, `expected varied dates, got ${dates.size}`);
+  for (const hit of hits) {
+    assert.ok(Number.isFinite(Date.parse(hit.item.importedAt)), hit.item.text);
+  }
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.equal(surface.count, "20 notes");
+  assert.equal(surface.results.length, 20);
+  for (const result of surface.results) {
+    assert.ok(result.dateWords.length > 0, result.text);
+    assert.ok(result.kindWords.length > 0, result.text);
+  }
+});
+
+test("a query past the limit is refused with plain server words and clipped by the reducer", async () => {
+  const state = stateNamed("Query past the limit");
+  const query = queries[state.state];
+  if (query === undefined) throw new Error("missing long query");
+  assert.ok([...query].length > SEARCH_QUERY_MAX);
+  const clipped = searchReducer(initialSearchState(), { type: "query", value: query });
+  assert.equal([...clipped.query].length, SEARCH_QUERY_MAX);
+
+  const read = await readSearch(query, state.replies);
+  assert.equal(read.hits, null);
+  assert.equal(read.error, "Search must be 200 characters or fewer");
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "error");
+  if (surface.kind !== "error") throw new Error("expected error");
+  assert.equal(surface.title, SEARCH_ERROR_TITLE);
+  assert.equal(surface.reason, "Search must be 200 characters or fewer");
+});
+
+test("the error reply is refused by the reader and reaches the error state with its reason", async () => {
+  const state = stateNamed("Error");
+  const reply = state.replies[SEARCH_KEY];
+  if (!reply || "wait" in reply || "fail" in reply) throw new Error("expected a status reply");
+  assert.ok(reply.status >= 400);
+  const body = reply.body as { error: string };
+  const read = await readSearch(queries[state.state], state.replies);
+  assert.equal(read.hits, null);
+  assert.equal(read.error, body.error);
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "error");
+  if (surface.kind !== "error") throw new Error("expected error");
+  assert.equal(surface.title, SEARCH_ERROR_TITLE);
+  assert.equal(surface.reason, body.error);
+  assert.doesNotMatch(surface.reason, /!/);
+});
+
+test("the offline reply fails at fetch and the reader and reaches the offline state", async () => {
+  const state = stateNamed("Offline");
+  const reply = state.replies[SEARCH_KEY];
+  assert.ok(reply && "fail" in reply);
+  await assert.rejects(
+    fetchFromGallery(state.replies, `/api/search?q=${encodeURIComponent(queries[state.state])}`, { method: "GET" }),
+    (error: unknown) => error instanceof TypeError && error.message === "Failed to fetch",
+  );
+  const read = await readSearch(queries[state.state], state.replies);
+  assert.equal(read.hits, null);
+  assert.ok(read.error && read.error.length > 0);
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "offline");
+  if (surface.kind !== "offline") throw new Error("expected offline");
+  assert.equal(surface.title, SEARCH_OFFLINE_TITLE);
+  assert.equal(surface.body, SEARCH_OFFLINE_BODY);
+  assert.equal(surface.why, SEARCH_OFFLINE_WHY);
+});
+
+test("every reply holds only fields its reader knows and every field it needs", () => {
+  for (const state of states) {
+    for (const [key, reply] of Object.entries(state.replies)) {
+      const label = `${state.state}: ${key}`;
+      assert.equal(key, SEARCH_KEY, label);
+      if ("wait" in reply || "fail" in reply) continue;
+      assert.equal(typeof reply.status, "number", label);
+      if (reply.status >= 400) {
+        exactKeys(reply.body, ["error"], label);
+        const reason = (reply.body as { error: unknown }).error;
+        assert.equal(typeof reason, "string", label);
+        assert.ok(typeof reason === "string" && reason.length > 0, label);
+        assert.doesNotMatch(String(reason), /!/, label);
+        continue;
+      }
+      assert.equal(reply.status, 200, label);
+      exactKeys(reply.body, ["hits"], label);
+      const hits = (reply.body as { hits: unknown }).hits;
+      assert.ok(Array.isArray(hits), label);
+      for (const value of hits) {
+        exactKeys(value, HIT_FIELDS, label);
+        const hit = value as Record<string, unknown>;
+        assert.ok(MATCHES.includes(hit.match as string), label);
+        exactKeys(hit.item, ITEM_FIELDS, label);
+        const item = hit.item as Record<string, unknown>;
+        assert.equal(typeof item.id, "number", label);
+        assert.ok(Number.isSafeInteger(item.id) && (item.id as number) > 0, label);
+        assert.ok(KINDS.includes(item.kind as string), label);
+        assert.equal(typeof item.text, "string", label);
+        assert.ok((item.text as string).length > 0, label);
+        assert.ok(ORIGINS.includes(item.origin as string), label);
+        assert.ok(item.passage === null || typeof item.passage === "string", label);
+        assert.equal(typeof item.importedAt, "string", label);
+        assert.ok(Number.isFinite(Date.parse(item.importedAt as string)), label);
+        assert.ok(item.retractedAt === null || typeof item.retractedAt === "string", label);
+        exactKeys(item.source, SOURCE_FIELDS, label);
+        const source = item.source as Record<string, unknown>;
+        assert.equal(typeof source.title, "string", label);
+        assert.ok((source.title as string).length > 0, label);
+        assert.ok(source.locator === null || typeof source.locator === "string", label);
+        assert.equal(typeof source.kind, "string", label);
+        assert.ok((source.kind as string).length > 0, label);
+      }
+    }
+  }
+});
+
+test("every state passes through the reader and model to the state it is named for", async () => {
+  for (const state of states) {
+    const expected = EXPECTED_KINDS[state.state];
+    assert.ok(expected, state.state);
+    const surface = await surfaceFor(state);
+    assert.equal(surface.kind, expected, state.state);
+  }
+});
+
+test("every made-up date is relative to today and the words are plain British English", () => {
+  const today = Date.now();
+  for (const state of states) {
+    const reply = state.replies[SEARCH_KEY];
+    if (!reply || "wait" in reply || "fail" in reply || reply.status >= 400) continue;
+    const hits = (reply.body as { hits: Hit[] }).hits;
+    for (const hit of hits) {
+      const time = Date.parse(hit.item.importedAt);
+      assert.equal(Number.isFinite(time), true, state.state);
+      assert.ok(Math.abs(today - time) < 60 * DAY_MS, `${state.state}: ${hit.item.text}`);
+      assert.doesNotMatch(hit.item.text, /!/, state.state);
+      assert.doesNotMatch(hit.item.source.title, /!/, state.state);
+    }
+  }
+});
