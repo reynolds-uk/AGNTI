@@ -15,6 +15,8 @@ export interface InputFile {
 export const MAX_FILES = 10;
 export const MAX_FILE_CHARS = 20_000;
 export const MAX_TOTAL_CHARS = 40_000;
+/** The fewest letters and digits in a quote, unless the whole file holds fewer. */
+export const MIN_QUOTE = 8;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
@@ -61,7 +63,7 @@ export function filesResearchPrompt(question: string, files: InputFile[], retrie
     "# Research from the files below",
     `Question: ${firstLine(question)}`,
     "Use only the files below. Do not use any tool, the web or anything you remember from elsewhere.",
-    "Every claim must name the files it rests on, by number. For each file you use, copy one short exact quote from it (under 300 characters, word for word).",
+    "Every claim must name the files it rests on, by number. For each file you use, copy one short exact quote from it (at least four words and under 300 characters, word for word). List each file once at most, and only files a claim names.",
     "Answer with JSON only, and nothing before or after it, in exactly this shape:",
     JSON.stringify({
       resultVersion: 1,
@@ -121,6 +123,11 @@ export function judgeFilesAnswer(text: string, files: InputFile[]): FilesVerdict
   for (const f of files) pages[`file:${f.name}`] = f.text;
   for (const s of result.sources) {
     if (!Object.hasOwn(pages, s.url)) reasons.push(`source ${s.n} names a file that was not supplied: ${s.url.slice(5)}`);
+  }
+  // A quote must show something: a space or a single letter is in every file. Letters and digits only are counted.
+  const solid = (t: string) => [...t.matchAll(/[\p{L}\p{N}]/gu)].length;
+  for (const s of result.sources) {
+    if (solid(s.quote) < Math.min(MIN_QUOTE, solid(pages[s.url] ?? "")) || solid(s.quote) === 0) reasons.push(`source ${s.n} quote is too short to show anything`);
   }
   const findings = checkSources(result, pages).filter((f) => !f.what.includes("has no fetched page"));
   for (const f of findings) if (f.level === "fail") reasons.push(f.what);
