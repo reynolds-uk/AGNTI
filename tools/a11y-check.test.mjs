@@ -236,6 +236,50 @@ test("a title on a non-control is allowed", () => {
   assert.match(run.stdout, /0 findings/);
 });
 
+test("a button whose aria-label differs from its visible text is reported", () => {
+  const run = runTool({ "LabelMismatch.tsx": source(`    <button type="button" aria-label="Dismiss" onClick={onAct}>Close</button>`) });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /LabelMismatch\.tsx:3:/);
+  assert.match(run.stdout, /aria-label "Dismiss" differs from its text "Close"/);
+  assert.match(run.stdout, /1 finding\b/);
+});
+
+test("a button whose aria-label matches its visible text is allowed", () => {
+  const run = runTool({ "LabelSame.tsx": source(`    <div>
+      <button type="button" aria-label="Save" onClick={onAct}>Save</button>
+      <button type="button" aria-label="Keep" onClick={onAct}><span>Keep</span></button>
+      <button type="button" aria-label="Try again" onClick={onAct}>
+        Try   again
+      </button>
+    </div>`) });
+  assert.equal(run.status, 0, run.stderr + run.stdout);
+  assert.match(run.stdout, /0 findings/);
+});
+
+test("an icon-only button with an aria-label is allowed", () => {
+  const run = runTool({ "IconOnly.tsx": source(`    <button type="button" aria-label="Close" onClick={onAct}><span aria-hidden /></button>`) });
+  assert.equal(run.status, 0, run.stderr + run.stdout);
+  assert.match(run.stdout, /0 findings/);
+});
+
+test("aria-label and visible text written as static string expressions are compared", () => {
+  const run = runTool({ "LabelExpr.tsx": source(`    <div>
+      <button type="button" aria-label={"Save"} onClick={onAct}>{"Save"}</button>
+      <button type="button" aria-label={"Dismiss"} onClick={onAct}>{"Close"}</button>
+    </div>`) });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /LabelExpr\.tsx:5:.*aria-label "Dismiss" differs from its text "Close"/);
+  assert.match(run.stdout, /1 finding\b/);
+});
+
+test("a Button component whose label differs from its text is reported too", () => {
+  const run = runTool({ "LabelButton.tsx": source(`    <Button label="Dismiss" onClick={onAct}>Close</Button>`) });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /LabelButton\.tsx:3:/);
+  assert.match(run.stdout, /aria-label "Dismiss" differs from its text "Close"/);
+  assert.match(run.stdout, /1 finding\b/);
+});
+
 test("several findings each get their own line and the count adds up", () => {
   const text = [
     "export function Many() {",

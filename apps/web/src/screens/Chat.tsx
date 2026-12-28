@@ -1,6 +1,6 @@
 // C3 by hand: what you say shows at once, is kept in the record, and can be taken back (DS1 B4, B12, B20).
 // Answers from a model arrive in order A3.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { ArrowUp, ChevronDown, CloudOff, MessageSquare, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
@@ -279,13 +279,13 @@ export function Chat() {
                 {!asked && s.state === "failed" && (
                   <Button look="quiet" icon={RotateCw} disabled={!online} why={offlineWhy}
                     onClick={() => { patch(s.key, { state: "sending" }); void send(s.text, s.kind, s.key); }}>
-                    Retry{offlineWhy && <span className="sr-only">{". "}{offlineWhy}</span>}
+                    Retry
                   </Button>
                 )}
                 {open && s.item && (
                   <Button look="quiet" waiting={undoing === s.key} disabled={!online} why={offlineWhy}
                     onClick={() => { void undo(s.key, s.item!.id); }}>
-                    Undo{offlineWhy && <span className="sr-only">{". "}{offlineWhy}</span>}
+                    Undo
                   </Button>
                 )}
               </div>
@@ -315,7 +315,7 @@ export function Chat() {
       <div className="mb-3 flex justify-end">
         <Button look="quiet" onClick={newConversation} disabled={said.length === 0}
           why={said.length === 0 ? CHAT_NEW_WHY : undefined}>
-          New conversation{said.length === 0 && <span className="sr-only">{". "}{CHAT_NEW_WHY}</span>}
+          New conversation
         </Button>
       </div>
       <p role="status" className="sr-only">{chatAnnouncement(surface)}</p>
@@ -364,7 +364,7 @@ export function Chat() {
             <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={KINDS} />
           </div>
           <div ref={kindMenu} className="kind-compact relative">
-            <button ref={kindTrigger} type="button" aria-label={`Kind: ${kindName}`} aria-haspopup="menu" aria-expanded={kindMenuOpen}
+            <button ref={kindTrigger} type="button" aria-haspopup="menu" aria-expanded={kindMenuOpen}
               onClick={() => setKindMenuOpen((open) => !open)} onMouseDown={(e) => e.preventDefault()}
               className="btn inline-flex h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm">
               {kindName}
@@ -403,15 +403,19 @@ export function Chat() {
 }
 
 function SendButton({ label, why, offline }: { label: "Ask" | "Keep"; why: string | null; offline: boolean }) {
+  const id = useId();
   const off = why !== null;
-  const name = off ? `${label}. ${why}` : label;
   return (
-    <button type="submit" aria-label={name} title={name} aria-disabled={off ? true : undefined}
-      onClick={off ? (e) => e.preventDefault() : undefined} onMouseDown={(e) => e.preventDefault()}
-      className={cx("btn relative flex size-tap shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out focus-visible:-outline-offset-2 lg:size-9",
-        off ? "cursor-not-allowed bg-surface-selected text-text-disabled"
-          : "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed")}>
-      {offline ? <CloudOff aria-hidden className="size-5" strokeWidth={2} /> : <ArrowUp aria-hidden className="size-5" strokeWidth={2} />}
-    </button>
+    <>
+      <button type="submit" aria-label={label} title={label} aria-describedby={off ? id : undefined}
+        aria-disabled={off ? true : undefined}
+        onClick={off ? (e) => e.preventDefault() : undefined} onMouseDown={(e) => e.preventDefault()}
+        className={cx("btn relative flex size-tap shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out focus-visible:-outline-offset-2 lg:size-9",
+          off ? "cursor-not-allowed bg-surface-selected text-text-disabled"
+            : "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed")}>
+        {offline ? <CloudOff aria-hidden className="size-5" strokeWidth={2} /> : <ArrowUp aria-hidden className="size-5" strokeWidth={2} />}
+      </button>
+      {off && why && <span id={id} className="sr-only">{why}</span>}
+    </>
   );
 }

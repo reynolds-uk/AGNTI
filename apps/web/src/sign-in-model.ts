@@ -5,6 +5,8 @@ export const TOO_MANY_LINE = "Too many tries. Wait a minute, then try again.";
 export const UNREACHABLE_LINE = "Can't reach your AGNTI. Check you're on your private network.";
 export const OTHER_LINE = "Sign-in didn't work. Try again.";
 
+export const SIGN_IN_BUTTON_LABEL = "Sign in";
+export const SIGN_IN_HINT_ID = "sign-in-hint";
 export const SIGN_IN_LOADING_LABEL = "Signing in";
 export const SIGN_IN_OFFLINE_TITLE = "You're offline";
 export const SIGN_IN_OFFLINE_BODY = "Sign-in can't be tried until you're back online.";
@@ -162,6 +164,26 @@ export function signInSurface(input: SignInSurfaceInput): SignInSurfaceState {
   }
   if (why !== null) return { kind: "empty", why };
   return { kind: "ready", why: null };
+}
+
+export interface SignInButtonView {
+  label: string;
+  hint: string | null;
+  describedBy: string | undefined;
+  waiting: boolean;
+  disabled: boolean;
+}
+
+/** The Sign in button's words, its hint while it cannot be used, and the tie between them. */
+export function signInButton(state: SignInSurfaceState): SignInButtonView {
+  const hint = state.kind === "ready" ? null : state.why;
+  return {
+    label: SIGN_IN_BUTTON_LABEL,
+    hint,
+    describedBy: hint === null ? undefined : SIGN_IN_HINT_ID,
+    waiting: state.kind === "loading",
+    disabled: hint !== null,
+  };
 }
 
 /** The short announcement for the screen's live region when its state changes. */

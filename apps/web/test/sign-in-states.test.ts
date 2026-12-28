@@ -14,10 +14,13 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   OTHER_LINE,
   SIGN_IN_BUSY_WHY,
+  SIGN_IN_BUTTON_LABEL,
   SIGN_IN_EMPTY_WHY,
+  SIGN_IN_HINT_ID,
   SIGN_IN_LOADING_LABEL,
   SIGN_IN_OFFLINE_BODY,
   SIGN_IN_OFFLINE_TITLE,
@@ -26,6 +29,7 @@ import {
   UNREACHABLE_LINE,
   WRONG_CODE_LINE,
   signInAnnouncement,
+  signInButton,
   signInButtonDisabled,
   signInDisabledReason,
   signInFailure,
@@ -191,4 +195,62 @@ test("the button helpers keep their existing reasons and add the offline one", (
   assert.equal(signInButtonDisabled({ code: "ABCDE", busy: false }), false);
   assert.equal(signInButtonDisabled({ code: "ABCDE", busy: false, online: true }), false);
   assert.equal(signInButtonDisabled({ code: "ABCDE", busy: false, online: false }), true);
+});
+
+test("the button names its visible words and ties the hint only while it cannot be used", () => {
+  assert.equal(SIGN_IN_BUTTON_LABEL, "Sign in");
+  assert.equal(SIGN_IN_HINT_ID, "sign-in-hint");
+
+  const ready = signInButton(signInSurface(input({ code: "ABCDE" })));
+  assert.deepEqual(ready, {
+    label: "Sign in",
+    hint: null,
+    describedBy: undefined,
+    waiting: false,
+    disabled: false,
+  });
+  assert.equal(ready.label.includes(SIGN_IN_EMPTY_WHY), false);
+
+  const empty = signInButton(signInSurface(input({ code: "" })));
+  assert.equal(empty.label, "Sign in");
+  assert.equal(empty.hint, "Enter the sign-in code first.");
+  assert.equal(empty.describedBy, "sign-in-hint");
+  assert.equal(empty.disabled, true);
+  assert.equal(empty.waiting, false);
+  assert.equal(empty.label.includes(empty.hint ?? ""), false);
+
+  const failedButTyped = signInButton(signInSurface(input({ code: "ABCDE", failure: TOO_MANY })));
+  assert.equal(failedButTyped.hint, null);
+  assert.equal(failedButTyped.describedBy, undefined);
+  assert.equal(failedButTyped.disabled, false);
+
+  const cleared = signInButton(signInSurface(input({ code: "", failure: WRONG })));
+  assert.equal(cleared.hint, "Enter the sign-in code first.");
+  assert.equal(cleared.describedBy, "sign-in-hint");
+  assert.equal(cleared.disabled, true);
+});
+
+test("the waiting and offline states keep the visible words and tie their own hint", () => {
+  const waiting = signInButton(signInSurface(input({ busy: true })));
+  assert.equal(waiting.label, "Sign in");
+  assert.equal(waiting.hint, SIGN_IN_BUSY_WHY);
+  assert.equal(waiting.describedBy, SIGN_IN_HINT_ID);
+  assert.equal(waiting.waiting, true);
+  assert.equal(waiting.disabled, true);
+
+  const offline = signInButton(signInSurface(input({ online: false })));
+  assert.equal(offline.label, "Sign in");
+  assert.equal(offline.hint, SIGN_IN_OFFLINE_WHY);
+  assert.equal(offline.describedBy, SIGN_IN_HINT_ID);
+  assert.equal(offline.waiting, false);
+  assert.equal(offline.disabled, true);
+});
+
+test("the sign-in screen draws the hint as its own line and keeps the button name to its words", () => {
+  const source = readFileSync(new URL("../src/screens/SignIn.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /aria-label="Enter the sign-in code first/);
+  assert.doesNotMatch(source, /aria-label=/);
+  assert.match(source, /aria-describedby=\{button\.describedBy\}/);
+  assert.match(source, /\{button\.hint && <p id=\{SIGN_IN_HINT_ID\}/);
+  assert.match(source, /\{button\.label\}/);
 });

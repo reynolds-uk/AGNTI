@@ -206,6 +206,16 @@ function staticAttrString(attr) {
   return null;
 }
 
+function staticLiteral(raw) {
+  const expr = normalizeExpr(raw ?? "");
+  if (expr === "") return "";
+  let match = /^"((?:\\.|[^"\\])*)"$/.exec(expr) || /^'((?:\\.|[^'\\])*)'$/.exec(expr);
+  if (match) return match[1].replace(/\\(.)/g, "$1");
+  match = /^`([^`$\\]*)`$/.exec(expr);
+  if (match) return match[1];
+  return null;
+}
+
 function staticAttrStrings(attr) {
   if (!attr || attr.kind === "flag") return [];
   if (attr.kind === "string") return [attr.valueText];
@@ -524,7 +534,7 @@ class A11yParser {
     i++;
     let tagName = "";
     const attrs = [];
-    const element = { start, tagName, attrs, parent, hasText: false, end: start };
+    const element = { start, tagName, attrs, parent, hasText: false, text: "", textStatic: true, end: start };
     let selfClosing = false;
     let open = false;
     if (text[i] === ">") {
@@ -594,12 +604,18 @@ class A11yParser {
     }
 
     let hasText = false;
+    let textContent = "";
+    let textStatic = true;
     if (!selfClosing && !VOID_TAGS.has(tagName) && open) {
       const children = this.scanChildren(i, tagName, element);
       i = children.end;
       hasText = children.hasText;
+      textContent = children.text;
+      textStatic = children.textStatic;
     }
     element.hasText = hasText;
+    element.text = textContent;
+    element.textStatic = textStatic;
     element.end = i;
     return element;
   }
@@ -608,6 +624,8 @@ class A11yParser {
     const text = this.text;
     const n = text.length;
     let hasText = false;
+    let textContent = "";
+    let textStatic = true;
     while (i < n) {
       if (text[i] === "<" && text[i + 1] === "/") {
         let j = i + 2;
@@ -617,7 +635,7 @@ class A11yParser {
         const closeName = text.slice(nameStart, j);
         const end = text.indexOf(">", j);
         i = end === -1 ? n : end + 1;
-        if (closeName === tagName) return { end: i, hasText };
+        if (closeName === tagName) return { end: i, hasText, text: textContent, textStatic };
         continue;
       }
       if (text[i] === "{") {
@@ -625,34 +643,44 @@ class A11yParser {
         const exprStart = i + 1;
         const after = this.scanCode(exprStart, "}", stats, parent);
         const exprEnd = after - 1;
+        const raw = text.slice(exprStart, Math.max(exprStart, exprEnd));
         this.expressions.push({
-          raw: text.slice(exprStart, Math.max(exprStart, exprEnd)),
+          raw,
           start: exprStart,
           parent,
         });
         if (expressionHasText(stats)) hasText = true;
+        const known = staticLiteral(raw);
+        if (known === null) textStatic = false;
+        else textContent += known;
         i = after;
         continue;
       }
       if (text[i] === "<" && (text[i + 1] === ">" || /[A-Za-z_$]/.test(text[i + 1] ?? ""))) {
         const child = this.parseJSX(i, parent);
         if (child.hasText) hasText = true;
+        textContent += child.text ?? "";
+        if (child.textStatic === false) textStatic = false;
         i = child.end;
         continue;
       }
       const next = text.slice(i).search(/[<{]/);
       if (next === -1) {
-        if (/\S/.test(text.slice(i))) hasText = true;
-        return { end: n, hasText };
+        const rest = text.slice(i);
+        if (/\S/.test(rest)) hasText = true;
+        textContent += rest;
+        return { end: n, hasText, text: textContent, textStatic };
       }
       if (next > 0) {
-        if (/\S/.test(text.slice(i, i + next))) hasText = true;
+        const chunk = text.slice(i, i + next);
+        if (/\S/.test(chunk)) hasText = true;
+        textContent += chunk;
         i += next;
       } else {
         i++;
       }
     }
-    return { end: i, hasText };
+    return { end: i, hasText, text: textContent, textStatic };
   }
 
   checkRules() {
@@ -789,6 +817,25 @@ class A11yParser {
             }
           }
         }
+      }
+    }
+
+    // A button with text must not announce a different name than the words on screen.
+    for (const element of elements) {
+      const isButton = element.tagName === "button" || element.tagName === "Button";
+      if (!isButton) continue;
+      const attr = attrNamed(element, "aria-label")
+        ?? (element.tagName === "Button" ? attrNamed(element, "label") : null);
+      if (!attr) continue;
+      const label = staticAttrString(attr);
+      if (label === null) continue;
+      const cleanLabel = label.replace(/\s+/g, " ").trim();
+      if (!cleanLabel) continue;
+      if (!element.textStatic) continue;
+      const cleanText = (element.text ?? "").replace(/\s+/g, " ").trim();
+      if (!cleanText) continue;
+      if (cleanLabel !== cleanText) {
+        this.report(attr.nameAt, "aria-label", `<${element.tagName}> aria-label "${cleanLabel}" differs from its text "${cleanText}"`);
       }
     }
 
