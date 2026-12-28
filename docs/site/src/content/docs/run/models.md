@@ -32,21 +32,41 @@ Settings come from the environment, never from the repository. The full list of 
 
 | Setting | What it is | Limit | Default |
 |---|---|---|---|
-| `AGNTI_MODEL` | The model's name, as the local server knows it. Chat is off when this is empty or unset. | Any name | None |
-| `AGNTI_MODEL_URL` | Where the local server listens. It must be `http` on this machine, with a port and no path, query, fragment, user or password. | `127.0.0.1`, `localhost` or `[::1]`; port 1 to 65535; a single trailing slash is allowed | `http://127.0.0.1:11434` |
+| `AGNTI_MODEL` | The model's name, as the model server knows it. Chat is off when this is empty or unset. | Any name | None |
+| `AGNTI_MODEL_URL` | Where the model server listens. It must be `http` on this machine, with a port and no path, query, fragment, user or password. | `127.0.0.1`, `localhost` or `[::1]`; port 1 to 65535; a single trailing slash is allowed | `http://127.0.0.1:11434` |
+| `AGNTI_MODEL_KEY_PATH` | The absolute path of a plain file that holds the model key. Read at each server start; its surrounding white space is removed. | The file must be readable only by its owner (mode 600 or stricter) and not a symbolic link. The key is never put in the environment, a command line or a log. | None |
+| `AGNTI_MODEL_HEADERS` | Extra headers sent to the model, as `Name: value` pairs separated by semicolons. | Up to 20 headers. `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused, and names or values with line breaks are refused. | None |
 | `AGNTI_MODEL_TIMEOUT_MS` | How long a reply may take, in milliseconds. | Whole number from 1000 to 300000 | `60000` |
 | `AGNTI_MODEL_MAX_TOKENS` | The most tokens the model may write in one answer. | Whole number from 16 to 4000 | `800` |
 | `AGNTI_CONTEXT_WORDS` | How many words of context are sent with a question. | Whole number from 100 to 3000 | `600` |
 
 An empty number or address falls back to its default; an empty `AGNTI_MODEL` leaves Chat off. A value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and why it was refused.
 
+### Keys and extra headers
+
+When `AGNTI_MODEL_KEY_PATH` is set, the server reads the file when it starts, trims space and line endings around the key, and sends `Authorization: Bearer <key>` to the model. A missing, empty, symbolic-link, non-plain or group- or world-readable file makes Chat stay off with a plain message that does not print the key. The key is not kept anywhere else and never appears in an error, a log line, `GET /api/about` or `GET /api/system`.
+
+`AGNTI_MODEL_HEADERS` adds headers some providers require. Each pair is `Name: value`, and pairs are separated by `;`. The server sets `Content-Type` itself; an extra header named `Authorization`, `Content-Type`, `Host` or `Content-Length` is refused at start, as is a name or value with a line break.
+
+A worked example for a hosted provider behind a local address, with made-up values:
+
+```
+# made-up example values
+AGNTI_MODEL=example-chat-model
+AGNTI_MODEL_URL=http://127.0.0.1:8787
+AGNTI_MODEL_KEY_PATH=/Users/example/.agnti/model-key
+AGNTI_MODEL_HEADERS=X-Example-Project: demo-project; X-Example-Region: eu-west
+```
+
+Put the key alone in `/Users/example/.agnti/model-key` with mode 600. The address must still be a local address as described above. A hosted model sees whatever Chat sends it: the question, the words chosen from your record and the source list. Do not send a hosted model records or text you would not share with that provider.
+
 ## Hosted models and paid models
 
-Paid and remote models are not switched on yet. They are **Planned**. Today Chat reaches only a model on the same machine, and a hosted model is never reached directly from Chat or a job.
+Paid and remote addresses are not switched on yet. They are **Planned**. Today Chat reaches only a model at a local address, though that model may be a local bridge to a hosted provider with a key and extra headers as described above. A job reaches a hosted model only through the gateway, which is not switched on yet.
 
 The gateway is built and tested, but it is not switched on yet. When it is switched on, a hosted model will be reached only through the gateway. Each job will get its own key with a budget. Before a request is forwarded, the gateway holds the worst case against that key's budget; after the reply it charges the real cost and releases the rest. When no cost can be read, it charges the whole hold. If the real cost is above the hold, the key is closed. A request that would pass the budget is refused. The gateway also checks the model, the request's size and the money, and refuses on any error.
 
-Anything sent to a hosted model leaves the machine. Do not send records or text you would not share with that provider.
+Anything sent to a hosted model leaves the machine. A hosted model sees whatever Chat sends it: the question, the words chosen from your record and the source list. Do not send records or text you would not share with that provider.
 
 Subscription plans cannot be capped. Showing their use beside the money is **Planned** and not switched on yet. A model priced at zero has only the per-request token limit; its cost does not count against the key's budget.
 

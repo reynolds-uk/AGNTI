@@ -3,6 +3,8 @@
 // Input is read defensively: wrong types, wrong shapes and throwing readers
 // become plain Errors instead of TypeErrors.
 import type { DatabaseSync } from "node:sqlite";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { appSetting, effectiveSetting } from "../settings/store.ts";
 
 export interface ChatSettings {
@@ -11,6 +13,10 @@ export interface ChatSettings {
   timeoutMs: number;
   maxTokens: number;
   contextWords: number;
+  /** Read from AGNTI_MODEL_KEY_PATH at start; never logged or kept elsewhere. */
+  apiKey?: string;
+  /** Extra request headers from AGNTI_MODEL_HEADERS, sent as given. */
+  headers?: Record<string, string>;
 }
 
 const DEFAULT_URL = "http://127.0.0.1:11434";
@@ -20,6 +26,10 @@ const DEFAULT_CONTEXT_WORDS = 600;
 
 /** The only hosts allowed: this machine, named three ways. */
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** Headers the client sets itself, so an extra header may never replace them. */
+const RESERVED_HEADERS = new Set(["authorization", "content-type", "host", "content-length"]);
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
 /** Reads one own setting from env; a wrong shape is nothing set and a throwing reader is a plain error. */
 function readSetting(env: unknown, key: string): unknown {
@@ -101,6 +111,94 @@ function localBaseUrl(raw: unknown): string {
   return url.origin;
 }
 
+/** Reads the key file at start. Plain file, owner-only, trimmed; never puts the key in an error. */
+function readModelKey(path: string): string {
+  if (!isAbsolute(path)) throw new Error("AGNTI_MODEL_KEY_PATH must be an absolute path");
+  const uid = typeof process.getuid === "function" ? process.getuid() : -1;
+  let info;
+  try {
+    info = lstatSync(path);
+  } catch (error) {
+    const code = String((error as { code?: unknown } | null)?.code ?? "");
+    if (code === "ENOENT") throw new Error("the model key file is missing; check AGNTI_MODEL_KEY_PATH");
+    throw new Error("the model key file cannot be read; check AGNTI_MODEL_KEY_PATH");
+  }
+  if (info.isSymbolicLink()) throw new Error("the model key file must be a plain file, not a symbolic link");
+  if (!info.isFile()) throw new Error("the model key file must be a plain file");
+  if (uid >= 0 && info.uid !== uid) throw new Error("the model key file must be owned by the service user");
+  if ((info.mode & 0o777 & ~0o600) !== 0) {
+    throw new Error("the model key file must be readable only by its owner, with mode 600 or stricter");
+  }
+  if ((info.mode & 0o400) === 0) throw new Error("the model key file is not readable by its owner");
+
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  } catch {
+    throw new Error("the model key file cannot be read; check AGNTI_MODEL_KEY_PATH");
+  }
+  let text: string;
+  try {
+    const opened = fstatSync(fd);
+    if (!opened.isFile()) throw new Error("the model key file must be a plain file");
+    if (uid >= 0 && opened.uid !== uid) throw new Error("the model key file must be owned by the service user");
+    if ((opened.mode & 0o777 & ~0o600) !== 0) {
+      throw new Error("the model key file must be readable only by its owner, with mode 600 or stricter");
+    }
+    if (opened.size > 16 * 1024) throw new Error("the model key file is too large");
+    text = readFileSync(fd, "utf8");
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("the model key file")) throw error;
+    throw new Error("the model key file cannot be read; check AGNTI_MODEL_KEY_PATH");
+  } finally {
+    closeSync(fd);
+  }
+  const key = text.trim();
+  if (!key) throw new Error("the model key file is empty");
+  if (/[\r\n\0]/.test(key)) throw new Error("the model key file must hold the key on one line");
+  return key;
+}
+
+/** Reads the extra headers: `Name: value` pairs separated by semicolons. */
+function readModelHeaders(raw: unknown): Record<string, string> | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "string") throw new Error("AGNTI_MODEL_HEADERS must be text");
+  if (/[\r\n]/.test(raw)) {
+    throw new Error("AGNTI_MODEL_HEADERS must not contain line breaks");
+  }
+  const text = raw.trim();
+  if (!text) return undefined;
+  const pieces = text.split(";");
+  if (pieces.length > 20) throw new Error("AGNTI_MODEL_HEADERS lists more than 20 headers");
+  const out: Record<string, string> = {};
+  let count = 0;
+  for (const piece of pieces) {
+    const part = piece.trim();
+    if (!part) continue;
+    const colon = part.indexOf(":");
+    if (colon < 0) throw new Error("AGNTI_MODEL_HEADERS must be Name: value pairs separated by semicolons");
+    const name = part.slice(0, colon).trim();
+    const value = part.slice(colon + 1).trim();
+    if (!name || !HEADER_NAME.test(name)) {
+      throw new Error("AGNTI_MODEL_HEADERS has an invalid header name");
+    }
+    if (RESERVED_HEADERS.has(name.toLowerCase())) {
+      throw new Error(`AGNTI_MODEL_HEADERS must not set ${name}; the client sets that header itself`);
+    }
+    if (/[\x00-\x08\x0a-\x1f\x7f]/.test(value)) {
+      throw new Error(`AGNTI_MODEL_HEADERS has an invalid value for ${name}`);
+    }
+    Object.defineProperty(out, name, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+    count += 1;
+  }
+  return count === 0 ? undefined : out;
+}
+
 /** A setting an editable value may override: the app's kept value, else the environment's, else the default. */
 function editableRaw(
   env: unknown,
@@ -121,11 +219,16 @@ function editableRaw(
 export function chatSettings(env: unknown, db?: DatabaseSync | null): ChatSettings | null {
   const model = settingText(readSetting(env, "AGNTI_MODEL"), "AGNTI_MODEL");
   if (!model) return null;
-  return {
+  const keyPath = settingText(readSetting(env, "AGNTI_MODEL_KEY_PATH"), "AGNTI_MODEL_KEY_PATH");
+  const headers = readModelHeaders(readSetting(env, "AGNTI_MODEL_HEADERS"));
+  const settings: ChatSettings = {
     baseUrl: localBaseUrl(readSetting(env, "AGNTI_MODEL_URL")),
     model,
     timeoutMs: whole(editableRaw(env, "AGNTI_MODEL_TIMEOUT_MS", db), "AGNTI_MODEL_TIMEOUT_MS", 1000, 300_000, DEFAULT_TIMEOUT_MS),
     maxTokens: whole(editableRaw(env, "AGNTI_MODEL_MAX_TOKENS", db), "AGNTI_MODEL_MAX_TOKENS", 16, 4000, DEFAULT_MAX_TOKENS),
     contextWords: whole(editableRaw(env, "AGNTI_CONTEXT_WORDS", db), "AGNTI_CONTEXT_WORDS", 100, 3000, DEFAULT_CONTEXT_WORDS),
   };
+  if (keyPath) settings.apiKey = readModelKey(keyPath);
+  if (headers !== undefined) settings.headers = headers;
+  return settings;
 }

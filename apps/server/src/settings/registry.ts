@@ -133,6 +133,19 @@ export const SETTINGS: readonly SettingDefinition[] = [
     default: "http://127.0.0.1:11434",
   }),
   entry({
+    name: "AGNTI_MODEL_KEY_PATH",
+    group: "chat",
+    what: "The path of the private file that holds the chat model's key.",
+    type: "path",
+    secret: true,
+  }),
+  entry({
+    name: "AGNTI_MODEL_HEADERS",
+    group: "chat",
+    what: "Extra headers sent to the chat model, as Name: value pairs separated by semicolons.",
+    type: "list",
+  }),
+  entry({
     name: "AGNTI_MODEL_TIMEOUT_MS",
     group: "chat",
     what: "How long, in milliseconds, a chat answer may take before it is stopped.",

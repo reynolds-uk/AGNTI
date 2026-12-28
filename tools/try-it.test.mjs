@@ -1,7 +1,8 @@
 // Tests for the one-command trial with an invented record.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -10,6 +11,41 @@ import { startTryIt, WEB_DIST } from "./try-it.mjs";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const TOOL = fileURLToPath(new URL("./try-it.mjs", import.meta.url));
+
+async function standInModel() {
+  const seen = [];
+  const server = createServer(async (req, res) => {
+    if (req.method === "GET") {
+      res.writeHead(200);
+      res.end("ok");
+      return;
+    }
+    for await (const _ of req) {
+      // Drain the body; the test records only the headers.
+    }
+    seen.push(req.headers);
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write(
+      `data: ${JSON.stringify({ choices: [{ delta: { content: "Cedar [1]." } }] })}\n\n`,
+    );
+    res.end("data: [DONE]\n\n");
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("server has no port");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    seen,
+    close: () =>
+      new Promise((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+        server.closeAllConnections();
+      }),
+  };
+}
 
 async function signIn(url, code) {
   const response = await fetch(`${url}/api/session`, {
@@ -76,6 +112,103 @@ test("a model on another machine is refused before any folder is made", async ()
     () => startTryIt({ model: "some-model" }),
     /both --model-url and --model/,
   );
+});
+
+test("the trial passes the key file and repeated headers through to the model", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agnti-try-it-key-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const fakeKey = "agk_" + "t".repeat(32);
+  const keyPath = join(root, "model-key");
+  writeFileSync(keyPath, `${fakeKey}\n`, { mode: 0o600 });
+  chmodSync(keyPath, 0o600);
+  const model = await standInModel();
+  let running = null;
+  try {
+    running = await startTryIt({
+      model: "example-chat-model",
+      modelUrl: model.url,
+      modelKeyFile: keyPath,
+      modelHeaders: ["X-Try-One: alpha", "X-Try-Two: beta"],
+    });
+    const cookie = await signIn(running.url, running.code);
+    const response = await fetch(`${running.url}/api/chat`, {
+      method: "POST",
+      headers: { ...H, cookie, Origin: running.url },
+      body: JSON.stringify({ question: "What about cedar?", conversationId: "try-key" }),
+    });
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    assert.match(text, /"type":"done"/);
+    assert.equal(model.seen.length, 1);
+    assert.equal(model.seen[0].authorization, `Bearer ${fakeKey}`);
+    assert.equal(model.seen[0]["x-try-one"], "alpha");
+    assert.equal(model.seen[0]["x-try-two"], "beta");
+  } finally {
+    if (running) await running.stop();
+    await model.close();
+  }
+});
+
+test("--model-key-file without --model-url is refused before a folder is made", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agnti-try-it-key-"));
+  const isolated = mkdtempSync(join(tmpdir(), "agnti-try-it-tmp-"));
+  t.after(() => {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(isolated, { recursive: true, force: true });
+  });
+  const keyPath = join(root, "model-key");
+  writeFileSync(keyPath, "agk_" + "q".repeat(32), { mode: 0o600 });
+  chmodSync(keyPath, 0o600);
+
+  const result = spawnSync(process.execPath, [TOOL, "--model-key-file", keyPath], {
+    encoding: "utf8",
+    env: { ...process.env, TMPDIR: isolated },
+    timeout: 30_000,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /--model-key-file needs --model-url/);
+  assert.deepEqual(readdirSync(isolated), []);
+
+  await assert.rejects(
+    () => startTryIt({ model: "example-chat-model", modelKeyFile: keyPath }),
+    /--model-key-file needs --model-url/,
+  );
+  await assert.rejects(
+    () => startTryIt({ modelKeyFile: keyPath }),
+    /--model-key-file needs --model-url/,
+  );
+});
+
+test("a reserved extra header is refused by the command before a folder is made", (t) => {
+  const isolated = mkdtempSync(join(tmpdir(), "agnti-try-it-tmp-"));
+  const web = mkdtempSync(join(tmpdir(), "agnti-try-it-web-"));
+  t.after(() => {
+    rmSync(isolated, { recursive: true, force: true });
+    rmSync(web, { recursive: true, force: true });
+  });
+  const result = spawnSync(
+    process.execPath,
+    [
+      TOOL,
+      "--model-url",
+      "http://127.0.0.1:11434",
+      "--model",
+      "example-chat-model",
+      "--model-header",
+      "Authorization: Bearer example",
+    ],
+    {
+      encoding: "utf8",
+      env: { ...process.env, TMPDIR: isolated, TRY_IT_WEB_DIST: web },
+      timeout: 30_000,
+    },
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /AGNTI_MODEL_HEADERS/);
+  assert.match(result.stderr, /must not set Authorization/);
+  assert.deepEqual(readdirSync(isolated), []);
 });
 
 test("the command asks for the web build when it is missing", { skip: existsSync(WEB_DIST) }, () => {

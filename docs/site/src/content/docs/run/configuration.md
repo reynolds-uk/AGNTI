@@ -29,17 +29,30 @@ When the built web app's folder (`apps/web/dist`) is missing, the server still s
 
 ## Chat
 
-Chat is built and on when `AGNTI_MODEL` names a model. The server reads the chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls it and shows the answer. The model must run on the same machine as the server, so `AGNTI_MODEL_URL` must point at this machine. Paid and remote models are **Planned**. When `AGNTI_MODEL` is empty or missing, chat is off and the other chat settings are not read.
+Chat is built and on when `AGNTI_MODEL` names a model. The server reads the chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls it and shows the answer. The model address must point at this machine, so `AGNTI_MODEL_URL` must name a local address. Paid and remote addresses are **Planned**. When `AGNTI_MODEL` is empty or missing, chat is off and the other chat settings are not read.
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
 | `AGNTI_MODEL` | model name | empty (chat off) | No | Names the chat model. Setting it turns chat on. |
 | `AGNTI_MODEL_URL` | web address (`http://` only) | `http://127.0.0.1:11434` | No | Address of the model on this machine. It must start with `http://`, name one of the hosts `127.0.0.1`, `localhost` or `[::1]`, and include a port from 1 to 65535. It must carry no user, password, path (a single trailing slash is allowed), query or fragment. The server stores the origin without a trailing slash. |
+| `AGNTI_MODEL_KEY_PATH` | file path, secret | none (no key) | No | Absolute path of a plain file that holds the model key. Read at each server start, with surrounding white space removed; the key is sent as `Authorization: Bearer <key>`. The file must be readable only by its owner (mode 600 or stricter), not a symbolic link, and not missing or empty; otherwise Chat stays off with a plain message that does not print the key. |
+| `AGNTI_MODEL_HEADERS` | list of `Name: value` pairs | empty | No | Extra headers sent to the model, separated by `;`, up to 20. `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused at start, and names or values with line breaks are refused. |
 | `AGNTI_MODEL_TIMEOUT_MS` | whole number (milliseconds) | `60000` | No | How long a request to the model may take, from 1000 to 300000. |
 | `AGNTI_MODEL_MAX_TOKENS` | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
 | `AGNTI_CONTEXT_WORDS` | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
 
-For the number settings, a missing or empty value falls back to the default. For the chat settings, a wrong value does not stop the server: the server prints one line `chat off: <reason>`, keeps running with Chat off, and the Chat screen names the setting and why it was refused. The chat limits, reply size and context words can also be changed in the app while it runs and take effect on the next chat.
+For the number settings, a missing or empty value falls back to the default. For the chat settings, a wrong value does not stop the server: the server prints one line `chat off: <reason>`, keeps running with Chat off, and the Chat screen names the setting and why it was refused. The key never appears in an error, a log line, `GET /api/about` or `GET /api/system`. The chat limits, reply size and context words can also be changed in the app while it runs and take effect on the next chat.
+
+A made-up example for a hosted provider behind a local address:
+
+```
+AGNTI_MODEL=example-chat-model
+AGNTI_MODEL_URL=http://127.0.0.1:8787
+AGNTI_MODEL_KEY_PATH=/Users/example/.agnti/model-key
+AGNTI_MODEL_HEADERS=X-Example-Project: demo-project; X-Example-Region: eu-west
+```
+
+The key file holds only the key and has mode 600. A hosted model sees whatever Chat sends it: the question, the words chosen from your record and the source list. Do not send a hosted model records or text you would not share with that provider. See [Models and providers](/run/models/).
 
 ## Model rules
 
@@ -95,7 +108,7 @@ For these, the server refuses to start:
 
 Each start failure prints one or two plain sentences saying what is wrong and what to do, with no stack trace. A value of a setting whose name holds `KEY`, `TOKEN`, `SECRET` or `PASSWORD` never appears in the message.
 
-A bad `AGNTI_MODEL_URL`, or a chat number out of range, does not stop the server. The server prints `chat off: <reason>` at start and keeps running, Chat stays off, and the Chat screen names the setting, why it was refused and the value it received. See [Using Chat](/use/chat/).
+A bad `AGNTI_MODEL_URL`, `AGNTI_MODEL_KEY_PATH`, `AGNTI_MODEL_HEADERS`, or a chat number out of range, does not stop the server. The server prints `chat off: <reason>` at start and keeps running, Chat stays off, and the Chat screen names the setting, why it was refused and the value it received. The key itself is never printed. See [Using Chat](/use/chat/).
 
 A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <reason>` and keeps running with push off.
 

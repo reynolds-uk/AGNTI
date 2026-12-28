@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Tries AGNTI on one machine with an invented record. No packages, no network.
 //
-//   node tools/try-it.mjs [--port <n>] [--model-url <address> --model <name>]
+//   node tools/try-it.mjs [--port <n>] [--model-url <address> --model <name>
+//                          [--model-key-file <path>] [--model-header "<Name: value>"]...]
 //
 // It makes a fresh folder under the system temp folder, loads the sample pack
 // from packs/sample into a new record there, and starts the Record role on
@@ -34,13 +35,27 @@ export const DEFAULT_PORT = 4517;
 function modelEnv(options) {
   const model = String(options.model ?? "").trim();
   const modelUrl = String(options.modelUrl ?? "").trim();
-  if (!model && !modelUrl) return {};
+  const modelKeyFile = String(options.modelKeyFile ?? "").trim();
+  const rawHeaders = options.modelHeaders ?? options.modelHeader ?? [];
+  const modelHeaders = (Array.isArray(rawHeaders) ? rawHeaders : [rawHeaders])
+    .map((value) => String(value ?? "").trim())
+    .filter((value) => value.length > 0);
+  if (!model && !modelUrl && !modelKeyFile && modelHeaders.length === 0) return {};
+  if (modelKeyFile && !modelUrl) {
+    throw new Error("--model-key-file needs --model-url");
+  }
+  if (modelHeaders.length > 0 && !modelUrl) {
+    throw new Error("--model-header needs --model-url");
+  }
   if (!model || !modelUrl) {
     throw new Error("pass both --model-url and --model to use a model on this machine");
   }
-  // The same check the server uses: the model must be on this machine.
-  chatSettings({ AGNTI_MODEL: model, AGNTI_MODEL_URL: modelUrl });
-  return { AGNTI_MODEL: model, AGNTI_MODEL_URL: modelUrl };
+  const env = { AGNTI_MODEL: model, AGNTI_MODEL_URL: modelUrl };
+  if (modelKeyFile) env.AGNTI_MODEL_KEY_PATH = modelKeyFile;
+  if (modelHeaders.length > 0) env.AGNTI_MODEL_HEADERS = modelHeaders.join("; ");
+  // The same check the server uses: the model must be on this machine and the key and headers valid.
+  chatSettings(env);
+  return env;
 }
 
 // Starts the server with only the settings this command chose: inherited
@@ -192,7 +207,14 @@ function parsePort(raw) {
 }
 
 function parseArgs(argv) {
-  const options = { port: DEFAULT_PORT, model: "", modelUrl: "", help: false };
+  const options = {
+    port: DEFAULT_PORT,
+    model: "",
+    modelUrl: "",
+    modelKeyFile: "",
+    modelHeaders: [],
+    help: false,
+  };
   const take = (i, flag) => {
     const value = argv[i + 1];
     if (value === undefined || value.startsWith("--")) throw new Error(`${flag} needs a value`);
@@ -217,11 +239,27 @@ function parseArgs(argv) {
       i++;
     } else if (arg.startsWith("--model=")) {
       options.model = arg.slice("--model=".length).trim();
+    } else if (arg === "--model-key-file") {
+      options.modelKeyFile = take(i, arg).trim();
+      i++;
+    } else if (arg.startsWith("--model-key-file=")) {
+      options.modelKeyFile = arg.slice("--model-key-file=".length).trim();
+    } else if (arg === "--model-header") {
+      options.modelHeaders.push(take(i, arg).trim());
+      i++;
+    } else if (arg.startsWith("--model-header=")) {
+      options.modelHeaders.push(arg.slice("--model-header=".length).trim());
     } else {
       throw new Error(`unknown option: ${arg}`);
     }
   }
   if (options.help) return options;
+  if (options.modelKeyFile && !options.modelUrl) {
+    throw new Error("--model-key-file needs --model-url");
+  }
+  if (options.modelHeaders.length > 0 && !options.modelUrl) {
+    throw new Error("--model-header needs --model-url");
+  }
   if (!options.model !== !options.modelUrl) {
     throw new Error("pass both --model-url and --model to use a model on this machine");
   }
@@ -230,6 +268,7 @@ function parseArgs(argv) {
 
 const USAGE = [
   "usage: node tools/try-it.mjs [--port <n>] [--model-url <address> --model <name>]",
+  '       [--model-key-file <path>] [--model-header "<Name: value>"]...',
   "",
   "Build the web app first with: npm run build:web",
 ].join("\n");
@@ -258,6 +297,8 @@ async function main() {
       port: options.port,
       model: options.model,
       modelUrl: options.modelUrl,
+      modelKeyFile: options.modelKeyFile,
+      modelHeaders: options.modelHeaders,
     });
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

@@ -200,3 +200,15 @@ test("settingByName finds each registry entry and nothing else", () => {
   assert.equal(settingByName("AGNTI_NOT_A_SETTING"), undefined);
   assert.equal(relative(ROOT, REGISTRY_FILE).includes("settings/registry.ts"), true);
 });
+
+test("the chat model key path is a secret path and the headers setting is listed", () => {
+  const keyPath = settingByName("AGNTI_MODEL_KEY_PATH");
+  assert.ok(keyPath);
+  assert.equal(keyPath.group, "chat");
+  assert.equal(keyPath.type, "path");
+  assert.equal(keyPath.secret, true);
+  const headers = settingByName("AGNTI_MODEL_HEADERS");
+  assert.ok(headers);
+  assert.equal(headers.group, "chat");
+  assert.equal(headers.secret, false);
+});

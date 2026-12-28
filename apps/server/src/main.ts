@@ -18,6 +18,8 @@
 //   AGNTI_WORKERS                folder of worker profiles, one JSON file each (optional)
 //   AGNTI_FACTORY_FILE           absolute path of the factory status file, read on each request (optional)
 //   AGNTI_RELEASE                release name shown in the account sheet, up to 40 letters, digits, dots, dashes or underscores (optional)
+//   AGNTI_MODEL_KEY_PATH         absolute path to the chat model key file, read once at start (optional)
+//   AGNTI_MODEL_HEADERS          extra headers sent to the chat model, Name: value pairs separated by semicolons (optional)
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accessSync, constants, existsSync, mkdirSync, statSync } from "node:fs";

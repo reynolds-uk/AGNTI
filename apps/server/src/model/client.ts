@@ -2,7 +2,19 @@
 // Nothing is logged here, and no copy of the messages is kept.
 
 export interface ChatMessage { role: "system" | "user" | "assistant"; content: string }
-export interface ModelSettings { baseUrl: string; model: string; timeoutMs: number; maxTokens: number; gapMs?: number }
+export interface ModelSettings {
+  baseUrl: string;
+  model: string;
+  timeoutMs: number;
+  maxTokens: number;
+  gapMs?: number;
+  /** Sent as `Authorization: Bearer <key>`; never logged or included in an error. */
+  apiKey?: string;
+  /** Alias for apiKey, accepted for direct callers. */
+  key?: string;
+  /** Extra headers sent as given, except the headers the client sets itself. */
+  headers?: Record<string, string>;
+}
 
 export class ModelError extends Error {
   kind: "unreachable" | "timeout" | "refused" | "bad-reply";
@@ -37,12 +49,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const RESERVED_HEADERS = new Set(["authorization", "content-type", "host", "content-length"]);
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
 interface OpenSettings {
   baseUrl: string;
   model: string;
   timeoutMs: number;
   maxTokens: number;
   gapMs: number;
+  apiKey: string;
+  headers: Array<[string, string]>;
 }
 
 /** Reads the settings safely; a missing or wrong-typed value is null, never a raw throw. */
@@ -61,10 +78,44 @@ function readSettings(s: unknown): OpenSettings | null {
     if (typeof maxTokens !== "number" || !Number.isFinite(maxTokens) || maxTokens < 0) return null;
     const gapMs = gapRaw === undefined || gapRaw === null ? 30000 : gapRaw;
     if (typeof gapMs !== "number" || !Number.isFinite(gapMs) || gapMs < 0) return null;
-    return { baseUrl, model, timeoutMs, maxTokens, gapMs };
+
+    const keyRaw = r.apiKey !== undefined ? r.apiKey : r.key;
+    if (keyRaw !== undefined && keyRaw !== null && typeof keyRaw !== "string") return null;
+    const apiKey = typeof keyRaw === "string" ? keyRaw : "";
+    if (apiKey !== "" && /[\r\n\0]/.test(apiKey)) return null;
+
+    const headersRaw = r.headers;
+    const headers: Array<[string, string]> = [];
+    if (headersRaw !== undefined && headersRaw !== null) {
+      if (typeof headersRaw !== "object" || Array.isArray(headersRaw)) return null;
+      for (const [name, value] of Object.entries(headersRaw as Record<string, unknown>)) {
+        if (typeof value !== "string") return null;
+        if (!HEADER_NAME.test(name)) return null;
+        if (RESERVED_HEADERS.has(name.toLowerCase())) return null;
+        if (/[\x00-\x08\x0a-\x1f\x7f]/.test(value)) return null;
+        headers.push([name, value]);
+      }
+    }
+    return { baseUrl, model, timeoutMs, maxTokens, gapMs, apiKey, headers };
   } catch {
     return null;
   }
+}
+
+/** Builds the request headers: Content-Type, any extra headers, then the key's Authorization. */
+function requestHeaders(settings: OpenSettings): Record<string, string> {
+  const out: Record<string, string> = { "Content-Type": "application/json" };
+  const set = (name: string, value: string) => {
+    Object.defineProperty(out, name, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  };
+  for (const [name, value] of settings.headers) set(name, value);
+  if (settings.apiKey !== "") set("Authorization", `Bearer ${settings.apiKey}`);
+  return out;
 }
 
 /** Reads an abort signal's state without letting a hostile getter throw. */
@@ -139,7 +190,7 @@ async function open(
     }, settings.timeoutMs);
     const res = await fetch(endpoint(settings.baseUrl), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: requestHeaders(settings),
       body: JSON.stringify({
         model: settings.model,
         messages,
