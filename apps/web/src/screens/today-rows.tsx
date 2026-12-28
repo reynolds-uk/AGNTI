@@ -31,13 +31,15 @@ export function FirstDayRowView({ row, onOpen }: { row: FirstDayRow; onOpen: () 
             row.next ? "bg-accent" : row.done ? "bg-ok-dot" : "bg-border-strong",
           )} />
         </span>
-        <span className={cx(
-          "min-w-0 flex-1 break-words text-md",
-          row.done ? "text-text-secondary" : "text-text",
-        )}>{row.title}</span>
-        {optional && (
-          <span className="shrink-0 text-xs text-text-tertiary">{FIRST_DAY_OPTIONAL_LABEL}</span>
-        )}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className={cx(
+            "break-words text-md",
+            row.done ? "text-text-secondary" : "text-text",
+          )}>{row.title}</span>
+          {optional && (
+            <span className="mt-0.5 block text-xs text-text-tertiary">{FIRST_DAY_OPTIONAL_LABEL}</span>
+          )}
+        </span>
         {row.done ? (
           <Check aria-hidden className="size-4 shrink-0 text-ok" strokeWidth={2} />
         ) : (
