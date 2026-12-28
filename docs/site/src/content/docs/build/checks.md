@@ -13,7 +13,7 @@ Several tools check the repository without needing a server. Run them all with o
 node tools/check-all.mjs
 ```
 
-It runs each check as a child process with its strict option where it has one, collects the exit code, last line and finding count, and prints one line per check with its name, status and seconds, then a last line with the totals. It exits 1 if any check failed. When a check fails, its full output is printed after the summary.
+It runs each check as a child process with its strict option where it has one, collects the exit code, last line and finding count, and prints one row per check with its name, status, findings, seconds and last line, then a last line with the totals. It exits 1 if any check failed. When a check fails, its full output is printed after the summary.
 
 | Check | What it guards |
 |---|---|
@@ -27,7 +27,7 @@ It runs each check as a child process with its strict option where it has one, c
 | `web-size` | The built web app's first-load JavaScript size against its budget (648.3 KB from 25th December 2026, with later and gallery chunks kept apart) |
 | `tools-tests` | Every `tools/*.test.mjs` file, run with `node --test` |
 
-A check whose script or needed file is missing is reported as `not present: <what is missing>`, not as a failure. For example, `web-size` is not present until `npm run build:web` has made `apps/web/dist`. A tool that runs past the time limit of 120 seconds is failed.
+A check whose script or needed file is missing is reported as `not present: <what is missing>`, not as a failure. For example, `web-size` is not present until `npm run build:web` has made `apps/web/dist`. A tool that runs past the time limit (120 seconds by default) is failed.
 
 Colour contrast can also be run on its own:
 
@@ -55,6 +55,12 @@ To print the same rows and totals as JSON:
 node tools/check-all.mjs --json
 ```
 
+To change the time limit for each tool:
+
+```
+node tools/check-all.mjs --timeout 30
+```
+
 The tool tests in `tools/*.test.mjs` are not part of `npm test`; the `tools-tests` row runs them. See [Testing](/build/testing/) for the rest of the test and check commands.
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

@@ -123,7 +123,7 @@ For the roles and what each one may do, see [Roles](/run/roles/).
 
 ## Report a bug
 
-On the System screen, use **Copy diagnostics**, then paste the copied text into a bug report. The summary carries the app version, the schema number, the Node version, the platform family, the status lines from the System screen and the settings you changed. Secrets show as `(set)`, and addresses, host names and home folders are left out. From a terminal on the Record machine, `node tools/settings.mjs diagnostics` prints the same summary from the environment.
+On the System screen, use **Copy diagnostics**, then paste the copied text into a bug report. The summary carries the app version, the schema number, the Node version, the platform family, the status lines from the System screen and the settings that differ from their default. Secrets, addresses, host names and key-like values show as `(set)`, and home folders show as `~`. From a terminal on the Record machine, `node tools/settings.mjs diagnostics` prints the same format from the environment alone, without reading the record.
 
 ## Report a security problem
 
@@ -139,4 +139,4 @@ Five real, small things to look at first:
 4. Add a plain-words case for a banned word or mismatched pair: look at `tools/words-check.test.mjs`.
 5. Clarify an example setting's comment or invented value: look at `deploy/record/record.env.example`.
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
