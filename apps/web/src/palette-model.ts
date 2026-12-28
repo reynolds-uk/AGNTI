@@ -1,0 +1,286 @@
+// The command palette's commands, ranking, rows and keys. No React here, so the rules can be tested on their own.
+import type { Tab } from "./frame-model.ts";
+
+export type PaletteCommandId =
+  | "today"
+  | "chat"
+  | "projects"
+  | "work"
+  | "new-job"
+  | "search"
+  | "account"
+  | "system"
+  | "shortcuts"
+  | "gallery";
+
+export type PaletteAction =
+  | { type: "tab"; tab: Tab }
+  | { type: "new-job" }
+  | { type: "search"; query: string }
+  | { type: "account" }
+  | { type: "system" }
+  | { type: "shortcuts" }
+  | { type: "gallery" };
+
+export interface PaletteCommand {
+  id: PaletteCommandId;
+  label: string;
+  detail: string;
+  keywords: readonly string[];
+  action: PaletteAction;
+}
+
+export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
+  {
+    id: "today",
+    label: "Today",
+    detail: "Screen",
+    keywords: ["today", "go to today", "home", "brief", "now", "day", "agenda", "overdue"],
+    action: { type: "tab", tab: "today" },
+  },
+  {
+    id: "chat",
+    label: "Chat",
+    detail: "Screen",
+    keywords: ["chat", "go to chat", "ask", "message", "messages", "conversation", "talk", "question"],
+    action: { type: "tab", tab: "chat" },
+  },
+  {
+    id: "projects",
+    label: "Projects",
+    detail: "Screen",
+    keywords: ["projects", "project", "go to projects", "packs", "folders", "folder", "notes", "knowledge"],
+    action: { type: "tab", tab: "projects" },
+  },
+  {
+    id: "work",
+    label: "Work",
+    detail: "Screen",
+    keywords: ["work", "go to work", "jobs", "job", "tasks", "approvals", "running", "schedules", "schedule"],
+    action: { type: "tab", tab: "work" },
+  },
+  {
+    id: "new-job",
+    label: "New job",
+    detail: "Start a job",
+    keywords: ["new job", "start a job", "start job", "job", "create", "run", "task", "hire", "research", "build"],
+    action: { type: "new-job" },
+  },
+  {
+    id: "search",
+    label: "Search",
+    detail: "Find in your record",
+    keywords: ["search", "find", "find in your record", "record", "look up", "lookup", "query"],
+    action: { type: "search", query: "" },
+  },
+  {
+    id: "account",
+    label: "Account",
+    detail: "Settings and theme",
+    keywords: ["account", "open account", "settings", "setting", "theme", "light", "dark", "profile", "sign out", "face id", "passkey", "preferences"],
+    action: { type: "account" },
+  },
+  {
+    id: "system",
+    label: "System",
+    detail: "Status and settings",
+    keywords: ["system", "open system", "status", "settings", "setting", "health", "workers", "worker", "model", "models", "checks"],
+    action: { type: "system" },
+  },
+  {
+    id: "shortcuts",
+    label: "Shortcuts",
+    detail: "Keyboard shortcuts",
+    keywords: ["shortcuts", "shortcut", "keyboard shortcuts", "keyboard", "keys", "key", "help", "cheat sheet"],
+    action: { type: "shortcuts" },
+  },
+  {
+    id: "gallery",
+    label: "Gallery",
+    detail: "Every screen's states",
+    keywords: ["gallery", "design", "screens", "states", "components", "showcase", "preview"],
+    action: { type: "gallery" },
+  },
+];
+
+export const PALETTE_QUERY_MAX = 200;
+export const PALETTE_SEARCH_ROW_ID = "search-record";
+export const PALETTE_SEARCH_DETAIL = "Search the record";
+
+export function paletteSearchLabel(query: string): string {
+  return `Search your record for '${normalizeQuery(query)}'`;
+}
+
+function normalizeQuery(query: unknown): string {
+  if (typeof query !== "string") return "";
+  const text = query.trim().replace(/\s+/g, " ");
+  return Array.from(text).slice(0, PALETTE_QUERY_MAX).join("");
+}
+
+function wordsOf(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function commandPhrases(command: PaletteCommand): string[] {
+  const phrases = [command.label, ...command.keywords];
+  return phrases.map((phrase) => wordsOf(phrase).join(" ")).filter((phrase) => phrase !== "");
+}
+
+function scoreCommand(command: PaletteCommand, queryTokens: readonly string[], normalizedQuery: string): number | null {
+  const labelWords = wordsOf(command.label);
+  const keywordWords = wordsOf(command.keywords.join(" "));
+  let score = 0;
+  for (const token of queryTokens) {
+    let best = 0;
+    for (const word of labelWords) {
+      if (word === token) best = Math.max(best, 100);
+      else if (word.startsWith(token)) best = Math.max(best, 70 + Math.min(token.length, 20));
+      else if (token.length >= 3 && word.includes(token)) best = Math.max(best, 40);
+    }
+    for (const word of keywordWords) {
+      if (word === token) best = Math.max(best, 55);
+      else if (word.startsWith(token)) best = Math.max(best, 35 + Math.min(token.length, 15));
+      else if (token.length >= 3 && word.includes(token)) best = Math.max(best, 20);
+    }
+    if (best === 0) return null;
+    score += best;
+  }
+  const label = wordsOf(command.label).join(" ");
+  const phrases = commandPhrases(command);
+  if (normalizedQuery === label) score += 1000;
+  else if (label.startsWith(normalizedQuery)) score += 300;
+  else if (phrases.includes(normalizedQuery)) score += 250;
+  else if (phrases.some((phrase) => phrase.startsWith(normalizedQuery))) score += 100;
+  return score;
+}
+
+/** Commands matching every word of the query in any order, best match first. */
+export function filterPalette(query: string): PaletteCommand[] {
+  const normalized = normalizeQuery(query);
+  if (normalized === "") return [...PALETTE_COMMANDS];
+  const tokens = [...new Set(wordsOf(normalized))];
+  if (tokens.length === 0) return [];
+  const ranked: { command: PaletteCommand; score: number; index: number }[] = [];
+  PALETTE_COMMANDS.forEach((command, index) => {
+    const score = scoreCommand(command, tokens, normalized);
+    if (score !== null) ranked.push({ command, score, index });
+  });
+  ranked.sort((a, b) => b.score - a.score || a.index - b.index);
+  return ranked.map((entry) => entry.command);
+}
+
+export interface PaletteRow {
+  id: string;
+  label: string;
+  detail: string;
+  action: PaletteAction;
+}
+
+function copyAction(action: PaletteAction): PaletteAction {
+  switch (action.type) {
+    case "tab": return { type: "tab", tab: action.tab };
+    case "new-job": return { type: "new-job" };
+    case "search": return { type: "search", query: action.query };
+    case "account": return { type: "account" };
+    case "system": return { type: "system" };
+    case "shortcuts": return { type: "shortcuts" };
+    case "gallery": return { type: "gallery" };
+  }
+}
+
+function commandRow(command: PaletteCommand): PaletteRow {
+  return {
+    id: command.id,
+    label: command.label,
+    detail: command.detail,
+    action: copyAction(command.action),
+  };
+}
+
+/** The rows to draw: matching commands, or one row that searches the record for the text. */
+export function paletteRows(query: string): PaletteRow[] {
+  const normalized = normalizeQuery(query);
+  if (normalized === "") return PALETTE_COMMANDS.map(commandRow);
+  const matches = filterPalette(normalized);
+  if (matches.length > 0) return matches.map(commandRow);
+  return [{
+    id: PALETTE_SEARCH_ROW_ID,
+    label: paletteSearchLabel(normalized),
+    detail: PALETTE_SEARCH_DETAIL,
+    action: { type: "search", query: normalized },
+  }];
+}
+
+export interface PaletteState {
+  query: string;
+  active: number;
+}
+
+export function initialPaletteState(): PaletteState {
+  return { query: "", active: 0 };
+}
+
+/** Change the typed text, keeping the raw spacing and capping it, and return to the first row. */
+export function changePaletteQuery(state: PaletteState, value: string): PaletteState {
+  const query = typeof value === "string" ? Array.from(value).slice(0, PALETTE_QUERY_MAX).join("") : "";
+  return {
+    query,
+    active: 0,
+  };
+}
+
+export function clampPaletteActive(active: number, count: number): number {
+  if (count <= 0 || !Number.isFinite(active) || active < 0) return 0;
+  const at = Math.trunc(active);
+  return at >= count ? count - 1 : at;
+}
+
+/** Move the active row, wrapping around the ends. */
+export function movePaletteActive(active: number, delta: number, count: number): number {
+  if (count <= 0) return 0;
+  const start = clampPaletteActive(active, count);
+  const step = Number.isFinite(delta) ? Math.trunc(delta) : 0;
+  return ((start + step) % count + count) % count;
+}
+
+export type PaletteKeyResult =
+  | { kind: "stay"; state: PaletteState }
+  | { kind: "run"; state: PaletteState; row: PaletteRow; action: PaletteAction }
+  | { kind: "close" };
+
+/** One key press on the palette: arrows move, Enter runs the active row, Esc closes. */
+export function paletteKey(state: PaletteState, key: string): PaletteKeyResult {
+  const rows = paletteRows(state.query);
+  const count = rows.length;
+  const active = clampPaletteActive(state.active, count);
+  const nextState = { query: state.query, active };
+  if (typeof key !== "string") return { kind: "stay", state: nextState };
+  switch (key) {
+    case "Escape":
+      return { kind: "close" };
+    case "ArrowDown":
+      return { kind: "stay", state: { query: nextState.query, active: movePaletteActive(active, 1, count) } };
+    case "ArrowUp":
+      return { kind: "stay", state: { query: nextState.query, active: movePaletteActive(active, -1, count) } };
+    case "Home":
+      return { kind: "stay", state: { query: nextState.query, active: 0 } };
+    case "End":
+      return { kind: "stay", state: { query: nextState.query, active: Math.max(0, count - 1) } };
+    case "Enter": {
+      const row = rows[active];
+      if (!row) return { kind: "stay", state: nextState };
+      return { kind: "run", state: nextState, row, action: row.action };
+    }
+    default:
+      return { kind: "stay", state: nextState };
+  }
+}
+
+/** What the live region says when the active row changes. */
+export function paletteAnnouncement(rows: readonly PaletteRow[], active: number): string {
+  const count = rows.length;
+  const at = clampPaletteActive(active, count);
+  const row = rows[at];
+  if (!row) return "";
+  return `${row.label}. ${at + 1} of ${count}.`;
+}

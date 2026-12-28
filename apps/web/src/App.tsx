@@ -37,6 +37,12 @@ import type { FrameConnection, FrameNavItem, FrameTabCounts, Tab } from "./frame
 import { getToday } from "./today-api.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
+import { Palette } from "./palette.tsx";
+import type { PaletteAction } from "./palette-model.ts";
+import { searchStore } from "./search-model.ts";
+import { NewJobSheet } from "./new-job.tsx";
+import type { NewJobBody } from "./new-job-model.ts";
+import { startJob } from "./work-api.ts";
 import { ModelRules } from "./rules.tsx";
 import { Workers } from "./workers.tsx";
 import { BeingBuiltSheet, useFactory } from "./factory.tsx";
@@ -393,6 +399,10 @@ function MainApp({ path }: { path: string }) {
   const [beingBuilt, setBeingBuilt] = useState(false);
   const [searching, setSearching] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [newJob, setNewJob] = useState(false);
+  const [searchVersion, setSearchVersion] = useState(0);
+  const [workVersion, setWorkVersion] = useState(0);
   const [adding, setAdding] = useState(false);
   const [net, setNet] = useState(() => initialOnline(typeof navigator === "undefined" || navigator.onLine !== false));
   const scrollByTab = useRef<Record<Tab, number>>({ today: 0, chat: 0, projects: 0, work: 0 });
@@ -492,6 +502,50 @@ function MainApp({ path }: { path: string }) {
     window.history.pushState(null, "", "/system");
     setSystemOpen(true);
   };
+  const runPalette = (action: PaletteAction) => {
+    setPalette(false);
+    setAccount(false);
+    setShortcuts(false);
+    setSearching(false);
+    setNewJob(false);
+    setAdding(false);
+    if (action.type === "tab") { go(action.tab); return; }
+    if (action.type === "new-job") { setNewJob(true); return; }
+    if (action.type === "account") { setAccount(true); return; }
+    if (action.type === "system") { openSystem(); return; }
+    if (action.type === "shortcuts") { setShortcuts(true); return; }
+    if (action.type === "gallery") {
+      window.history.pushState(null, "", "/gallery");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      return;
+    }
+    if (action.type === "search") {
+      if (action.query.trim() === "") { setSearching(true); return; }
+      if (!net) { setSearching(true); return; }
+      const query = action.query;
+      void api.search(query)
+        .then(({ hits }) => {
+          searchStore.save(query, hits);
+          setSearchVersion((n) => n + 1);
+          setSearching(true);
+        })
+        .catch((error) => {
+          setToast({
+            id: Date.now(),
+            text: `Couldn't search your record: ${error instanceof Error && error.message ? error.message : "the search did not run."}`,
+            error: true,
+          });
+        });
+    }
+  };
+  const startNewJob = async (body: NewJobBody) => {
+    const started = await startJob(body);
+    setNewJob(false);
+    const waitingForYes = Boolean(started.approvalId);
+    setWorkVersion((n) => n + 1);
+    moveToTab("work", true);
+    setToast({ id: Date.now(), text: waitingForYes ? "Waiting for your yes" : "Started" });
+  };
 
   // The keyboard shortcuts come from SHORTCUTS in keys.ts, so the sheet lists exactly what works.
   useEffect(() => {
@@ -511,7 +565,7 @@ function MainApp({ path }: { path: string }) {
       if (next.pending) prevAt = now;
       if (!next.id) return;
       const action = actionFor(next.id);
-      if (action.type === "search") { e.preventDefault(); setSearching(true); return; }
+      if (action.type === "search") { e.preventDefault(); setPalette(true); return; }
       if (action.type === "tab") { go(action.tab); return; }
       if (action.type === "shortcuts") setShortcuts(true);
     };
@@ -662,11 +716,11 @@ function MainApp({ path }: { path: string }) {
                 {frame.content.tab === "today" && <Today />}
                 {frame.content.tab === "chat" && <Chat />}
                 {frame.content.tab === "projects" && <Projects adding={adding} onAdding={setAdding} />}
-                {frame.content.tab === "work" && <Work />}
+                {frame.content.tab === "work" && <Work key={workVersion} />}
               </>
             )}
           </div>
-          <SearchPanel open={searching} onClose={() => setSearching(false)} />
+          <SearchPanel key={searchVersion} open={searching} onClose={() => setSearching(false)} />
         </div>
       </div>
 
@@ -726,6 +780,8 @@ function MainApp({ path }: { path: string }) {
             error={factory.error} onClose={() => setBeingBuilt(false)}
             onRetry={() => { void factory.reload(); }} />
           <ShortcutsSheet open={shortcuts} onClose={() => setShortcuts(false)} />
+          <NewJobSheet open={newJob} onClose={() => setNewJob(false)} onStart={startNewJob} />
+          <Palette open={palette} onClose={() => setPalette(false)} onRun={runPalette} />
         </>
       )}
       <Toast toast={frame.toast.visible ? toast : null} onGone={() => setToast(null)} />

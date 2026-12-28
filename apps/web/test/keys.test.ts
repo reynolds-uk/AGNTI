@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { actionFor, matchShortcut, nextTab } from "../src/keys.ts";
+import { SHORTCUTS, actionFor, matchShortcut, nextTab, shortcutKeys } from "../src/keys.ts";
 
 test("g then t gives today", () => {
   const first = nextTab(null, "g", 100, 0);
@@ -28,10 +28,19 @@ test("t alone gives nothing", () => {
   assert.deepEqual(nextTab(null, "t", 100, 0), { tab: null, pending: null });
 });
 
-test("modifier K opens search", () => {
+test("modifier K opens the command palette and the shortcut is listed", () => {
   assert.deepEqual(matchShortcut(null, { key: "k", mod: true }, 100, 0), { id: "search", pending: null });
   assert.deepEqual(matchShortcut(null, { key: "K", mod: true }, 100, 0), { id: "search", pending: null });
   assert.deepEqual(actionFor("search"), { type: "search" });
+  const listed = SHORTCUTS.find((shortcut) => shortcut.id === "search");
+  assert.ok(listed);
+  assert.equal(shortcutKeys(listed), "⌘K or Ctrl+K");
+  assert.equal(listed.description, "Open the command palette");
+  assert.equal(listed.deskOnly, undefined);
+  assert.deepEqual(
+    matchShortcut(null, { key: "k", mod: true }, 100, 0, { typing: true }),
+    { id: "search", pending: null },
+  );
 });
 
 test("modifier other keys do nothing", () => {

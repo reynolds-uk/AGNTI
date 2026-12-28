@@ -18,7 +18,7 @@ export interface Shortcut {
 }
 
 export const SHORTCUTS: readonly Shortcut[] = [
-  { id: "search", steps: [{ key: "k", mod: true }], description: "Find in your record" },
+  { id: "search", steps: [{ key: "k", mod: true }], description: "Open the command palette" },
   { id: "today", steps: [{ key: "g" }, { key: "t" }], description: "Go to today" },
   { id: "chat", steps: [{ key: "g" }, { key: "c" }], description: "Go to chat" },
   { id: "projects", steps: [{ key: "g" }, { key: "p" }], description: "Go to projects" },
