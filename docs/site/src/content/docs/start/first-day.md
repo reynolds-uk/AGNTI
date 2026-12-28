@@ -19,7 +19,7 @@ Open the HTTPS address in your phone's browser and sign in with the code from `s
 
 What you should see: you land on **Today**, the first tab. On a phone the morning brief is at the top and what needs you is below it. The tabs sit in a bar at the bottom: **Today**, **Chat**, **Projects** and **Work**. If the connection drops, a line at the top of the app says "You're offline. What you see may be out of date.", and says "Back online." when the connection returns.
 
-Use your browser's menu to add AGNTI to your home screen, then open it from there like any other app. On an iPhone, open AGNTI in Safari, tap the Share button, then choose **Add to Home Screen**. On Android, open AGNTI in Chrome, tap the three-dot menu, then choose **Add to Home screen** (it may say **Install app**). Adding to the home screen is your phone browser's own feature; AGNTI cannot do it for you.
+To add AGNTI to your home screen, open the account sheet with the person button and choose **Put AGNTI on your home screen** when the row shows; it gives the steps for your phone, or an **Install AGNTI** button when the browser offers one. You can also use your browser's own menu: on an iPhone, open AGNTI in Safari, tap the Share button, then choose **Add to Home Screen**; on Android, open AGNTI in Chrome, tap the three-dot menu, then choose **Add to Home screen** (it may say **Install app**). Adding to the home screen is your phone browser's own feature.
 
 Once it is on your home screen, on Android you can share a page or selected text to AGNTI from another app's share sheet; sharing to AGNTI is not yet on iPhone. What you share opens a note with the words filled in and the address it came from, and nothing is kept until you press **Keep**.
 
@@ -41,13 +41,13 @@ Answers need a local model on the Record machine, named by `AGNTI_MODEL`. AGNTI 
 
 Once it is set, open **Chat** and leave no kind chosen. On a narrow screen the **Kind** menu says **No kind (ask)**, and the arrow button is labelled **Ask**. Type a question, for example: "Where are we growing tomatoes this year?" Press **Ask**.
 
-What you should see: your question appears in the list, then the answer fills in as pieces arrive. While the first words are on their way the answer area shows a loading skeleton; while an answer is coming you can press **Stop**. Each citation in the text shows as a source tag with the item's kind and day, and pressing a tag opens its source card. When the answer finishes, the sources it used are listed underneath, sorted by number. An answer is not kept in your record. If no model is set, the screen says: "Chat is not set up on this machine yet."
+What you should see: your question appears in the list, then the answer fills in as pieces arrive. While the first words are on their way the answer area shows a loading skeleton; while an answer is coming you can press **Stop**. Each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it shows the item's kind and day. When the answer finishes, the sources it used are listed underneath, sorted by number. An answer is not kept in your record. If no model is set, the screen says: "Chat is not set up on this machine yet."
 
 If it goes wrong: the answer area says **Couldn't get an answer** with `The model is not running.` and offers **Try again**. If nothing answers at `AGNTI_MODEL_URL`, start your local model server; if you change the address, restart the server. If the screen names a refused setting, fix the setting it names and restart.
 
 ## 4. Start a £0 research job on Work
 
-Open **Work** and press **New job**. Give it a title such as "Plan the spring planting", write what to do, choose **Research** under **Kind of work**, and set **Most it may spend (£)** to `0`. Press **Start job**.
+Open **Work** and press **New job**. The sheet opens on a list of starters; choose **Start from nothing** at the bottom. Give it a title such as "Plan the spring planting", write what to do, choose **Research** under **Kind of work**, and set **Most it may spend (£)** to `0`. Press **Start job**.
 
 What you should see: the sheet closes, a toast says **Started**, and Work switches to **Running**. Your job card shows **Queued** with the **research** lane and a budget bar reading £0.00 of £0.00. A budget of £0 spends nothing, so it does not ask for approval and does not wait under **Needs you**.
 
@@ -68,6 +68,6 @@ If it goes wrong: the set-up button is disabled and the sheet says **This browse
 ## Not yet
 
 - The **Ask your first question** and **Set up Face ID or Touch ID** rows in **Start here** on Today are **Planned**. The rows exist in the app, but the server does not report whether the record holds notes or whether a passkey is set up, so Today never shows them; while no pack is loaded it shows only **Load the sample pack**.
-- Running a job on the Workshop machine is **Planned**. The helper link, helper, sandbox and gateway are built but not switched on; the helper's door runs against a stand-in and real engines are **Planned**. See [The helper link](/run/helper-link/).
+- Running a job on the Workshop machine is **Planned**. The helper link, helper, sandbox and gateway are built but not switched on; the helper's door runs against a stand-in, one research adapter for files the owner supplied is built but not switched on, and other real engines are **Planned**. See [The helper link](/run/helper-link/).
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
