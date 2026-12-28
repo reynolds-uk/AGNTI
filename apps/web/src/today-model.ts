@@ -4,6 +4,9 @@ import type { FirstDayRow } from "./first-day-model.ts";
 
 export const TODAY_LOADING_LABEL = "Loading Today";
 export const TODAY_ERROR_TITLE = "Couldn't load Today";
+export const TODAY_ERROR_REASON = "Today could not be loaded.";
+export const TODAY_BAD_DATA_REASON =
+  "The Today reply from the Record machine could not be read.";
 export const TODAY_EMPTY_TITLE = "Nothing needs you";
 export const TODAY_EMPTY_BODY =
   "When work finishes, waits for your yes, or a promise falls due, it shows here first.";
@@ -14,10 +17,44 @@ export const TODAY_OFFLINE_WHY = "You're offline";
 export const TODAY_RETRY_LABEL = "Try again";
 export const TODAY_BRIEF_LOADING_LABEL = "Loading the brief";
 export const TODAY_BRIEF_ERROR_TITLE = "The brief did not load";
+export const TODAY_BRIEF_ERROR_REASON = "The brief could not be loaded.";
+
+type AnyRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is AnyRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function own(record: AnyRecord, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function idOf(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+
+function numberOf(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function listOf(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function blankTo(text: string, fallback: string): string {
+  return text.trim() === "" ? fallback : text;
+}
 
 /** A stuck job's time in words: "1 minute", "45 minutes", "3 hours". */
 export function runFor(minutes: number): string {
-  const m = Math.max(0, Math.floor(minutes));
+  const value = typeof minutes === "number" && Number.isFinite(minutes) ? minutes : 0;
+  const m = Math.max(0, Math.floor(value));
   if (m < 120) return m === 1 ? "1 minute" : `${m} minutes`;
   return `${Math.floor(m / 60)} hours`;
 }
@@ -66,21 +103,31 @@ export type TodaySurfaceState =
   | { kind: "one"; lines: TodayLine[]; startHereRows: FirstDayRow[]; brief: TodayBriefState }
   | { kind: "many"; lines: TodayLine[]; startHereRows: FirstDayRow[]; brief: TodayBriefState };
 
-function todayBriefState(input: TodaySurfaceInput): TodayBriefState {
-  if (input.briefError !== null && input.briefError !== undefined) {
-    return { kind: "error", title: TODAY_BRIEF_ERROR_TITLE, reason: input.briefError };
+function todayBriefState(input: AnyRecord): TodayBriefState {
+  const briefError = own(input, "briefError");
+  if (briefError !== null && briefError !== undefined) {
+    const reason =
+      typeof briefError === "string" && briefError.trim().length > 0
+        ? briefError
+        : TODAY_BRIEF_ERROR_REASON;
+    return { kind: "error", title: TODAY_BRIEF_ERROR_TITLE, reason };
   }
-  if (input.briefLoading) return { kind: "loading", label: TODAY_BRIEF_LOADING_LABEL };
-  if (input.brief !== null && input.brief !== undefined) {
-    return { kind: "ready", brief: input.brief };
+  if (Boolean(own(input, "briefLoading"))) {
+    return { kind: "loading", label: TODAY_BRIEF_LOADING_LABEL };
+  }
+  const brief = own(input, "brief");
+  if (brief !== null && brief !== undefined) {
+    return { kind: "ready", brief: brief as Brief };
   }
   return { kind: "none" };
 }
 
 /** Which designed state the Today surface is in for any input. Offline wins over all else. */
 export function todaySurface(input: TodaySurfaceInput): TodaySurfaceState {
-  const startHereRows = input.startHereRows ?? [];
-  if (!input.online) {
+  const record: AnyRecord = isRecord(input) ? input : {};
+  const rawRows = own(record, "startHereRows");
+  const startHereRows = Array.isArray(rawRows) ? (rawRows as FirstDayRow[]) : [];
+  if (own(record, "online") !== true) {
     return {
       kind: "offline",
       title: TODAY_OFFLINE_TITLE,
@@ -88,14 +135,23 @@ export function todaySurface(input: TodaySurfaceInput): TodaySurfaceState {
       why: TODAY_OFFLINE_WHY,
     };
   }
-  const brief = todayBriefState(input);
-  if (input.error !== null) {
-    return { kind: "error", title: TODAY_ERROR_TITLE, reason: input.error, brief };
+  const brief = todayBriefState(record);
+  const error = own(record, "error");
+  if (error !== null && error !== undefined) {
+    const reason =
+      typeof error === "string" && error.trim().length > 0
+        ? error
+        : TODAY_ERROR_REASON;
+    return { kind: "error", title: TODAY_ERROR_TITLE, reason, brief };
   }
-  if (input.loading || input.lines === null) {
+  const rawLines = own(record, "lines");
+  if (Boolean(own(record, "loading")) || rawLines === null || rawLines === undefined) {
     return { kind: "loading", label: TODAY_LOADING_LABEL, startHereRows, brief };
   }
-  const lines = input.lines;
+  if (!Array.isArray(rawLines)) {
+    return { kind: "error", title: TODAY_ERROR_TITLE, reason: TODAY_BAD_DATA_REASON, brief };
+  }
+  const lines = rawLines as TodayLine[];
   if (lines.length === 0) {
     return {
       kind: "empty",
@@ -113,29 +169,42 @@ export function todaySurface(input: TodaySurfaceInput): TodaySurfaceState {
 
 /** What the live region says when the Today surface changes state. Errors are alerts. */
 export function todayAnnouncement(state: TodaySurfaceState): string {
-  switch (state.kind) {
-    case "loading":
-      return state.label;
+  const value: unknown = state;
+  if (!isRecord(value)) return "";
+  switch (own(value, "kind")) {
+    case "loading": {
+      const label = own(value, "label");
+      return typeof label === "string" && label.trim().length > 0
+        ? label
+        : TODAY_LOADING_LABEL;
+    }
     case "offline":
       return "You're offline.";
-    case "empty":
-      return "Nothing needs you.";
+    case "empty": {
+      const title = own(value, "title");
+      return typeof title === "string" && title.trim().length > 0
+        ? `${title}.`
+        : "";
+    }
     case "one":
     case "many":
       return "Today loaded.";
     case "error":
       return "";
+    default:
+      return "";
   }
 }
 
-function endedWithinDay(endedAt: string | null, nowMs: number): boolean {
-  if (endedAt === null) return false;
+function endedWithinDay(endedAt: unknown, nowMs: number): boolean {
+  if (typeof endedAt !== "string") return false;
   const ended = Date.parse(endedAt);
   if (Number.isNaN(ended)) return false;
   return ended >= nowMs - 24 * 60 * 60 * 1000 && ended <= nowMs;
 }
 
-function parseDue(due: string): Date | null {
+function parseDue(due: unknown): Date | null {
+  if (typeof due !== "string") return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
   if (!match) return null;
   const year = Number(match[1]);
@@ -157,71 +226,104 @@ function dateKey(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+interface SafeJob {
+  id: string;
+  title: string;
+  status: string;
+  endedAt: unknown;
+}
+
 export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
-  const nowMs = now.getTime();
   const limit = Number.isFinite(max) ? Math.max(0, Math.floor(max)) : 0;
   if (limit === 0) return [];
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return [];
 
+  const nowMs = now.getTime();
+  const record: AnyRecord = isRecord(i) ? i : {};
   const lines: Omit<TodayLine, "rank">[] = [];
 
-  const approvals = i.approvals
-    .map((approval) => ({ approval, expires: Date.parse(approval.expiresAt) }))
-    .filter(({ expires }) => !Number.isNaN(expires) && expires > nowMs)
-    .sort((a, b) => a.expires - b.expires);
+  const approvals: { id: string; jobTitle: string; amountPence: number; expires: number }[] = [];
+  for (const entry of listOf(own(record, "approvals"))) {
+    if (!isRecord(entry)) continue;
+    const expiresAt = textOf(own(entry, "expiresAt"));
+    const expires = Date.parse(expiresAt);
+    if (!Number.isFinite(expires) || expires <= nowMs) continue;
+    approvals.push({
+      id: idOf(own(entry, "id")),
+      jobTitle: textOf(own(entry, "jobTitle")),
+      amountPence: numberOf(own(entry, "amountPence")),
+      expires,
+    });
+  }
+  approvals.sort((a, b) => a.expires - b.expires);
 
-  for (const { approval } of approvals) {
+  for (const approval of approvals) {
+    const title = blankTo(approval.jobTitle, "a job");
     lines.push({
       key: `approval:${approval.id}`,
-      words: `Approve ${money(approval.amountPence)} for ${approval.jobTitle} by ${clock(new Date(approval.expiresAt))}`,
+      words: `Approve ${money(approval.amountPence)} for ${title} by ${clock(new Date(approval.expires))}`,
       go: "approval",
     });
   }
 
-  for (const job of i.stuck ?? []) {
+  for (const entry of listOf(own(record, "stuck"))) {
+    if (!isRecord(entry)) continue;
+    const title = blankTo(textOf(own(entry, "title")), "A job");
     lines.push({
-      key: `stuck-${job.id}`,
-      words: `${job.title} has run for ${runFor(job.minutes)}, longer than expected`,
+      key: `stuck-${idOf(own(entry, "id"))}`,
+      words: `${title} has run for ${runFor(numberOf(own(entry, "minutes")))}, longer than expected`,
       go: "work",
     });
   }
 
   const today = dateKey(now);
-  const commitments = i.commitments ?? [];
-  const dated: { commitment: { id: number; text: string; due: string }; due: Date }[] = [];
-  const undated: { id: number; text: string; due: string | null }[] = [];
+  const dated: { id: string; text: string; due: string; dueDate: Date }[] = [];
+  const undated: { id: string; text: string }[] = [];
 
-  for (const commitment of commitments) {
-    if (commitment.due === null) {
-      undated.push(commitment);
+  for (const entry of listOf(own(record, "commitments"))) {
+    if (!isRecord(entry)) continue;
+    const id = idOf(own(entry, "id"));
+    const text = textOf(own(entry, "text"));
+    const rawDue = own(entry, "due");
+    const due = typeof rawDue === "string" ? parseDue(rawDue) : null;
+    if (typeof rawDue !== "string" || due === null) {
+      undated.push({ id, text });
       continue;
     }
-    const due = parseDue(commitment.due);
-    if (due === null) {
-      undated.push(commitment);
-      continue;
-    }
-    dated.push({ commitment: { ...commitment, due: commitment.due }, due });
+    dated.push({ id, text, due: rawDue, dueDate: due });
   }
 
-  dated.sort((a, b) => a.commitment.due.localeCompare(b.commitment.due));
+  dated.sort((a, b) => a.due.localeCompare(b.due));
 
-  for (const { commitment, due } of dated) {
+  for (const commitment of dated) {
     let when: string;
     if (commitment.due < today) {
       when = "overdue";
     } else if (commitment.due === today) {
       when = "due today";
     } else {
-      when = `due ${longDay(due).slice(0, 3)} ${ordinal(due.getDate())}`;
+      when = `due ${longDay(commitment.dueDate).slice(0, 3)} ${ordinal(commitment.dueDate.getDate())}`;
     }
+    const text = blankTo(commitment.text, "A promise");
     lines.push({
       key: `commitment-${commitment.id}`,
-      words: `${commitment.text} · ${when}`,
+      words: `${text} · ${when}`,
       go: "work",
     });
   }
 
-  for (const job of i.jobs) {
+  const jobs: SafeJob[] = [];
+  for (const entry of listOf(own(record, "jobs"))) {
+    if (!isRecord(entry)) continue;
+    jobs.push({
+      id: idOf(own(entry, "id")),
+      title: blankTo(textOf(own(entry, "title")), "A job"),
+      status: textOf(own(entry, "status")),
+      endedAt: own(entry, "endedAt"),
+    });
+  }
+
+  for (const job of jobs) {
     if (job.status === "needs-you") {
       lines.push({
         key: `job:${job.id}`,
@@ -231,7 +333,7 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
     }
   }
 
-  for (const job of i.jobs) {
+  for (const job of jobs) {
     if (job.status === "failed" && endedWithinDay(job.endedAt, nowMs)) {
       lines.push({
         key: `job:${job.id}`,
@@ -241,7 +343,7 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
     }
   }
 
-  for (const job of i.jobs) {
+  for (const job of jobs) {
     if (job.status === "running") {
       lines.push({
         key: `job:${job.id}`,
@@ -251,7 +353,7 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
     }
   }
 
-  for (const job of i.jobs) {
+  for (const job of jobs) {
     if (job.status === "passed" && endedWithinDay(job.endedAt, nowMs)) {
       lines.push({
         key: `job:${job.id}`,
@@ -264,12 +366,20 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
   for (const commitment of undated) {
     lines.push({
       key: `commitment-${commitment.id}`,
-      words: commitment.text,
+      words: blankTo(commitment.text, "A promise"),
       go: "work",
     });
   }
 
-  return lines.slice(0, limit).map((line, index) => ({
+  const seen = new Set<string>();
+  const unique: Omit<TodayLine, "rank">[] = [];
+  for (const line of lines) {
+    if (seen.has(line.key)) continue;
+    seen.add(line.key);
+    unique.push(line);
+  }
+
+  return unique.slice(0, limit).map((line, index) => ({
     ...line,
     rank: index + 1,
   }));
