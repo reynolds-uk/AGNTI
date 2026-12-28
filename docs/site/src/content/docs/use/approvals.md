@@ -20,6 +20,7 @@ A spend request shows:
 - the reason, written on one line as `Spend up to £X.XX on: <job title>`;
 - its state: waiting, approved, declined or expired;
 - when it was made and when it expires;
+- on the Work screen, when it must be answered by, shown as `Answer by HH:MM` in the same words Today uses; once that time has passed the card says `Expired. Nothing was spent.`;
 - once answered, when it was answered and whether the answer came from a passkey or a signed-in session.
 
 The request uses pounds sterling (GBP). The reason is between 1 and 300 characters on one line.
@@ -55,7 +56,7 @@ The server answers the Face ID routes behind sign-in and the same header and ori
 
 The server setting `AGNTI_RP_ID` names the relying party id for Face ID, usually the record's host name. When it is unset, the server uses the host name of the first origin in `AGNTI_ORIGINS`, or `localhost` when no origin is set. The origins allowed to use Face ID are the same as `AGNTI_ORIGINS`.
 
-On the Work screen, **Approve** asks for Face ID when a Face ID is set up on the phone. When no Face ID is set up, and when you choose **Refuse**, the answer uses your signed-in session. While the answer is being asked or sent, the approval card's buttons show it is busy. Cancelling the Face ID prompt leaves the approval waiting. If Face ID or the answer fails, the error's words show in a toast.
+On the Work screen, **Approve** asks for Face ID when a Face ID is set up on the phone. When no Face ID is set up, and when you choose **Refuse**, the answer uses your signed-in session. Each waiting approval card shows when it must be answered by as `Answer by HH:MM`, and once that time has passed it says `Expired. Nothing was spent.` While the answer is being asked or sent, the approval card's buttons show it is busy. Cancelling the Face ID prompt leaves the approval waiting. If Face ID or the answer fails, the error's words show in a toast.
 
 ## Where this is in the code
 
@@ -70,4 +71,4 @@ On the Work screen, **Approve** asks for Face ID when a Face ID is set up on the
 - `packages/shared/src/approval.ts`
 - `apps/web/src/approve-flow.ts`
 
-<!-- checked against the code: 17th December -->
+<!-- checked against the code: 18th December -->

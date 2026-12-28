@@ -84,7 +84,9 @@ the answer gets `409` with `this was already answered`.
 
 On the Work screen, the **Needs you** tab lists the waiting approvals above
 the jobs. Each approval card asks whether to spend up to the amount on the job,
-shows the reason, and has **Approve** and **Refuse** buttons. **Approve** sends
+shows the reason, shows when it must be answered by as `Answer by HH:MM` in the
+same words Today uses, and has **Approve** and **Refuse** buttons. Once that
+time has passed the card says `Expired. Nothing was spent.` **Approve** sends
 the answer `approve` and **Refuse** sends `decline`. While an answer is being
 sent the buttons show it is busy; once it is accepted the screen reloads the
 jobs and the approvals. If the answer fails, a toast shows the error's words.
@@ -137,8 +139,10 @@ On the Work screen, a running job's detail sheet has a **Redirect** button. On a
 phone the detail sheet opens from the bottom of the screen. **Redirect** opens a
 small sheet with a text area labelled **What should it do instead?**, which
 takes at most 2000 characters, and a **Send** button. **Send** sends
-`POST /api/jobs/:id/redirect` with the instruction. While it is being sent the
-button shows it is waiting, then it says **Sent** and the sheet closes. If the
+`POST /api/jobs/:id/redirect` with the instruction, with the same sign-out and
+error handling as the other Work calls. While it is being sent the button shows
+it is busy, then it says **Sent** and the sheet closes. If the server says you
+are no longer signed in, the app signs you out as it does elsewhere. If the
 redirect fails, the sheet stays open and shows the error's words.
 
 ## Finished jobs
@@ -185,4 +189,4 @@ At the bottom of the Work screen, under the jobs, are your schedules: what runs 
 - `apps/server/test/start-waiting-limit.test.ts`
 - `apps/server/test/approvals.test.ts`
 
-<!-- checked against the code: 17th December -->
+<!-- checked against the code: 18th December -->

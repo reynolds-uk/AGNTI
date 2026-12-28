@@ -142,6 +142,14 @@ export async function stopJob(id: string, fetchFn: FetchLike = fetch): Promise<v
   await send(fetchFn, `/api/jobs/${encodeURIComponent(id)}/stop`, 'POST');
 }
 
+export async function redirectJob(
+  id: string,
+  instruction: string,
+  fetchFn: FetchLike = fetch,
+): Promise<void> {
+  await send(fetchFn, `/api/jobs/${encodeURIComponent(id)}/redirect`, 'POST', { instruction });
+}
+
 export async function getJob(id: string, fetchFn: FetchLike = fetch): Promise<JobDetail> {
   const res = await send(fetchFn, `/api/jobs/${encodeURIComponent(id)}`, 'GET');
   const data = await readReply(res);

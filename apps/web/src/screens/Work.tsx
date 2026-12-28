@@ -9,7 +9,7 @@ import type { Approval, Job } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
 import { SchedulesSection } from "../schedules.tsx";
 import type { NewJobBody } from "../new-job-model.ts";
-import { answerApproval, listApprovals, startJob, stopJob } from "../work-api.ts";
+import { answerApproval, listApprovals, redirectJob, startJob, stopJob } from "../work-api.ts";
 import type { Approval as ServerApproval, ApprovalAnswer } from "../work-api.ts";
 import { nextStep } from "../approve-flow.ts";
 import type { FlowState } from "../approve-flow.ts";
@@ -24,7 +24,7 @@ import type { ToastMessage } from "../overlays.tsx";
 import { counts, spentToday, visible } from "../work-model.ts";
 import type { Filter, JobRow } from "../work-model.ts";
 import { money } from "../dates.ts";
-import { signedOut } from "../signed-out.ts";
+import { approvalCard } from "../approval-model.ts";
 
 const FILTERS = [
   { value: "running" as const, label: "Running" },
@@ -196,17 +196,7 @@ export function Work() {
 
   const redirect = async (instruction: string) => {
     if (selectedId === null) return;
-    const res = await fetch(`/api/jobs/${encodeURIComponent(selectedId)}/redirect`, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
-      body: JSON.stringify({ instruction }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      if (res.status === 401) signedOut();
-      throw new Error(data.error ?? `Something went wrong (${res.status}).`);
-    }
+    await redirectJob(selectedId, instruction);
   };
 
   const start = async (body: NewJobBody) => {
@@ -295,11 +285,22 @@ export function Work() {
               const busy = answering?.id === a.id
                 ? (answering.answer === "approve" ? "approve" : "refuse")
                 : undefined;
+              const card = approvalCard({
+                jobTitle: a.jobTitle,
+                amountMinor: a.amountPence,
+                reason: a.reason,
+                expiresAt: a.expiresAt,
+                state: "waiting",
+              }, now);
+              const expired = card.approveLabel === null;
               return (
-                <li key={a.id}>
+                <li key={a.id} className="flex flex-col gap-1">
                   <ApprovalCard a={toApproval(a, jobs?.find((j) => j.id === a.jobId))} busy={busy}
                     onApprove={() => void answer(a.id, "approve")}
                     onRefuse={() => void answer(a.id, "decline")} />
+                  <p className={expired ? "px-1 text-sm text-danger" : "px-1 text-sm text-text-secondary"}>
+                    {card.note}
+                  </p>
                 </li>
               );
             })}
