@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { states } from "../src/gallery/item-reader-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { ApiError } from "../src/api.ts";
-import { getItem, getItemHistory, replaceItem } from "../src/item-api.ts";
+import { getItem, getItemHistory, markItemChecked, replaceItem } from "../src/item-api.ts";
 import {
   ITEM_HISTORY_ERROR_REASON,
   ITEM_HISTORY_ERROR_TITLE,
@@ -29,12 +29,16 @@ import {
   correctStartDraft,
 } from "../src/item-correct-model.ts";
 import {
+  ITEM_CHECKED_DONE_LINE,
   ITEM_READER_ERROR_REASON,
   ITEM_READER_ERROR_TITLE,
   ITEM_READER_LOADING_LABEL,
   ITEM_READER_NOT_FOUND_TITLE,
   ITEM_READER_OFFLINE_WHY,
+  checkedActionSurface,
   itemReaderSurface,
+  itemReaderView,
+  withCheckedReply,
 } from "../src/item-reader-model.ts";
 
 type GalleryState = (typeof states)[number];
@@ -63,6 +67,8 @@ const STATE_NAMES = [
   "A confidential correction",
   "Correct, another project chosen",
   "Earlier versions after a move",
+  "Just marked as checked",
+  "Checked refused",
 ];
 
 const EXPECTED_KINDS: Record<string, string> = {
@@ -88,6 +94,8 @@ const EXPECTED_KINDS: Record<string, string> = {
   "A confidential correction": "one",
   "Correct, another project chosen": "one",
   "Earlier versions after a move": "one",
+  "Just marked as checked": "one",
+  "Checked refused": "one",
 };
 
 const EXPECTED_REPLIES: Record<string, string> = {
@@ -113,6 +121,8 @@ const EXPECTED_REPLIES: Record<string, string> = {
   "A confidential correction": "GET /api/records/318",
   "Correct, another project chosen": "GET /api/records/319",
   "Earlier versions after a move": "GET /api/records/352",
+  "Just marked as checked": "GET /api/records/324",
+  "Checked refused": "GET /api/records/325",
 };
 
 const EXTRA_REPLIES: Record<string, string[]> = {
@@ -127,6 +137,8 @@ const EXTRA_REPLIES: Record<string, string[]> = {
   "A confidential correction": ["GET /api/projects"],
   "Correct, another project chosen": ["GET /api/projects"],
   "Earlier versions after a move": ["GET /api/records/352/history", "GET /api/projects"],
+  "Just marked as checked": ["POST /api/records/324/checked"],
+  "Checked refused": ["POST /api/records/325/checked"],
 };
 
 function stateNamed(name: string): GalleryState {
@@ -187,7 +199,7 @@ async function viewFor(name: string) {
   return surface.view;
 }
 
-test("the item reader gallery lists its twenty named states with plain notes and an item reply each", () => {
+test("the item reader gallery lists its twenty-four named states with plain notes and an item reply each", () => {
   assert.equal(states.every((state) => state.surface === "Item reader"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -489,6 +501,37 @@ test("the new item reader states show the versions list and the correction sheet
   assert.equal(afterMoveSurface.rows[1]?.projectLine, "In Kitchen then");
 });
 
+test("the checked states show the checked line after the reply and the server's refusal beside the actions", async () => {
+  const done = stateNamed("Just marked as checked");
+  const doneReply = done.replies["POST /api/records/324/checked"];
+  assert.ok(doneReply && "status" in doneReply);
+  assert.equal(doneReply.status, 200);
+  const before = await getItem(idFor(done), fetchFn(done));
+  const checked = await markItemChecked(idFor(done), fetchFn(done));
+  const after = withCheckedReply(before, checked);
+  const view = itemReaderView(after, NOW);
+  assert.equal(view.checkedLine, ITEM_CHECKED_DONE_LINE);
+  assert.equal(view.checkedLine, "Checked today");
+  assert.equal(after.item.text, before.item.text);
+  assert.equal(after.item.kind, before.item.kind);
+  assert.deepEqual(after.project, before.project);
+
+  const refused = stateNamed("Checked refused");
+  const refusedReply = refused.replies["POST /api/records/325/checked"];
+  assert.ok(refusedReply && "status" in refusedReply);
+  assert.equal(refusedReply.status, 409);
+  const words = (refusedReply.body as { error: string }).error;
+  await assert.rejects(
+    () => markItemChecked(idFor(refused), fetchFn(refused)),
+    (error: unknown) =>
+      error instanceof ApiError && error.status === 409 && error.message === words,
+  );
+  const refusedSurface = checkedActionSurface({ online: true, item: {}, failure: words });
+  assert.equal(refusedSurface.kind, "error");
+  if (refusedSurface.kind !== "error") throw new Error("expected error");
+  assert.equal(refusedSurface.reason, words);
+});
+
 test("the not-found reply is a plain 404 and every error reply has only error words", () => {
   const missing = stateNamed("Not found");
   const reply = missing.replies[itemKeyFor(missing)];
@@ -542,6 +585,8 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     "A confidential correction",
     "Correct, another project chosen",
     "Earlier versions after a move",
+    "Just marked as checked",
+    "Checked refused",
   ]) {
     assert.ok(names.includes(special), special);
   }
@@ -574,6 +619,8 @@ test("the entries draw the real reader and open the versions list and correction
   assert.match(entries, /state\.openHistory/);
   assert.match(entries, /state\.correctText/);
   assert.match(entries, /state\.correctProjectId/);
+  assert.match(entries, /state\.checked/);
+  assert.match(entries, /Mark as checked/);
   assert.match(entries, /querySelector\("select"\)/);
   assert.match(entries, /setNativeSelectValue/);
 
@@ -642,10 +689,15 @@ test("every made-up date is near the 20th of December 2026 and the words are pla
   };
 
   for (const state of states) {
-    for (const reply of Object.values(state.replies)) {
+    for (const [key, reply] of Object.entries(state.replies)) {
       if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
       const label = state.state;
       const value = reply.body as Record<string, unknown>;
+      if (/^POST \/api\/records\/\d+\/checked$/.test(key)) {
+        checkItem(value.item as CheckedItem, `${label}: checked item`);
+        assert.doesNotMatch(JSON.stringify(value), /[$€]/, `${label}: money in pounds`);
+        continue;
+      }
       if (Array.isArray(value.projects)) {
         for (const project of value.projects) {
           const entry = project as { id?: unknown; name?: unknown; life?: unknown };

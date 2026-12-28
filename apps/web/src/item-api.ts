@@ -169,6 +169,48 @@ export async function getItemHistory(
 export const getRecordHistory = getItemHistory;
 export const fetchItemHistory = getItemHistory;
 
+export interface CheckItemResult {
+  item: ItemData;
+}
+
+function isCheckItemReply(value: unknown): value is CheckItemResult {
+  return isRecord(value)
+    && isItem(value.item)
+    && typeof value.item.lastChecked === "string"
+    && Number.isFinite(Date.parse(value.item.lastChecked));
+}
+
+/** POST /api/records/<id>/checked and return the item with its new last checked day. */
+export async function markItemChecked(
+  id: number,
+  fetchFn: FetchLike = fetch,
+): Promise<CheckItemResult> {
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
+    throw new Error("Item number must be a whole number.");
+  }
+  const res = await fetchFn(`/api/records/${encodeURIComponent(String(id))}/checked`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  if (res.status === 401) {
+    signedOut();
+    throw new ApiError(await serverError(res), 401);
+  }
+  if (!res.ok) {
+    throw new ApiError(await serverError(res), res.status);
+  }
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(UNREADABLE);
+  }
+  if (!isCheckItemReply(data)) throw new Error(UNREADABLE);
+  return data;
+}
+
 export interface ReplaceItemResult {
   item: ItemData;
   replaced: number;

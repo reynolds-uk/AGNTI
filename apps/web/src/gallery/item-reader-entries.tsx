@@ -38,10 +38,11 @@ function PreparedReader({ state }: { state: ItemReaderState }) {
   const id = itemIdOf(state);
   const wantHistory = state.openHistory === true;
   const wantCorrect = state.correct !== undefined;
+  const wantChecked = state.checked !== undefined;
 
   useEffect(() => {
     const container = ref.current;
-    if (!container || (!wantHistory && !wantCorrect)) return;
+    if (!container || (!wantHistory && !wantCorrect && !wantChecked)) return;
     let frame = 0;
     let tries = 0;
     let cancelled = false;
@@ -101,6 +102,15 @@ function PreparedReader({ state }: { state: ItemReaderState }) {
         } else {
           return;
         }
+      } else if (wantChecked) {
+        if (stage !== 0) return;
+        const mark = Array.from(container.querySelectorAll("button"))
+          .find((button) => (button.textContent ?? "").trim() === "Mark as checked");
+        if (mark) {
+          mark.click();
+          stage = 1;
+          return;
+        }
       }
       if (tries < 300) frame = requestAnimationFrame(tick);
     };
@@ -109,7 +119,7 @@ function PreparedReader({ state }: { state: ItemReaderState }) {
       cancelled = true;
       cancelAnimationFrame(frame);
     };
-  }, [state, wantHistory, wantCorrect]);
+  }, [state, wantHistory, wantCorrect, wantChecked]);
 
   return (
     <div ref={ref}>

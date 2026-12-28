@@ -4,8 +4,8 @@ import type { JSX } from "react";
 import { ChevronDown, ChevronRight, CloudOff } from "lucide-react";
 import { ApiError, api } from "./api.ts";
 import { pushAddress, replaceAddress } from "./address.ts";
-import { getItem, getItemHistory, isReadItemReply } from "./item-api.ts";
-import type { ReadItemData } from "./item-api.ts";
+import { getItem, getItemHistory, isReadItemReply, markItemChecked } from "./item-api.ts";
+import type { CheckItemResult, ReadItemData } from "./item-api.ts";
 import { CorrectSheet } from "./item-correct.tsx";
 import { ITEM_CORRECT_HINT, ITEM_CORRECT_LABEL, correctionOffer } from "./item-correct-model.ts";
 import { keepLastGood, readLastGood } from "./last-good.ts";
@@ -20,6 +20,9 @@ import {
 } from "./item-history-model.ts";
 import type { ItemHistoryProject } from "./item-history-model.ts";
 import {
+  ITEM_CHECKED_DONE_ANNOUNCEMENT,
+  ITEM_CHECKED_ERROR_REASON,
+  ITEM_CHECKED_LABEL,
   ITEM_READER_CONFIDENTIAL_LABEL,
   ITEM_READER_ERROR_REASON,
   ITEM_READER_OFFLINE_WHY,
@@ -29,9 +32,11 @@ import {
   ITEM_READER_RETRY_LABEL,
   ITEM_READER_SOURCE_TITLE,
   ITEM_READER_TITLE,
+  checkedActionSurface,
   itemAddress,
   itemReaderAnnouncement,
   itemReaderSurface,
+  withCheckedReply,
 } from "./item-reader-model.ts";
 import type { ItemData, ItemReaderProjectView, ItemReaderView } from "./item-reader-model.ts";
 import { useCopyButton } from "./copy.ts";
@@ -265,19 +270,67 @@ function EarlierVersions({ view, online, now }: {
   );
 }
 
-function LoadedItem({ view, stale, online, now, onCorrected }: {
+function LoadedItem({ view, stale, online, now, onCorrected, onChecked }: {
   view: ItemReaderView;
   stale: boolean;
   online: boolean;
   now: Date;
   onCorrected: (id: number) => void;
+  onChecked: (reply: CheckItemResult) => void;
 }) {
   const [correcting, setCorrecting] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkFailure, setCheckFailure] = useState<string | null>(null);
+  const [marked, setMarked] = useState(false);
+  const sending = useRef(false);
+  const checkSeq = useRef(0);
   const offer = correctionOffer({
     kind: view.kind,
     supersededBy: view.supersededBy,
     retracted: view.retracted,
   });
+  const checkState = checkedActionSurface({
+    online: online && !stale,
+    item: { supersededBy: view.supersededBy, retracted: view.retracted },
+    waiting: checking,
+    failure: checkFailure,
+  });
+
+  useEffect(() => {
+    checkSeq.current++;
+    sending.current = false;
+    setChecking(false);
+    setCheckFailure(null);
+    setMarked(false);
+  }, [view.id]);
+
+  useEffect(() => () => { checkSeq.current++; }, []);
+
+  const markChecked = async () => {
+    if (sending.current || !online || stale) return;
+    sending.current = true;
+    setChecking(true);
+    setCheckFailure(null);
+    const seq = ++checkSeq.current;
+    try {
+      const reply = await markItemChecked(view.id);
+      if (checkSeq.current !== seq) return;
+      onChecked(reply);
+      setMarked(true);
+    } catch (error) {
+      if (checkSeq.current !== seq) return;
+      setCheckFailure(
+        error instanceof Error && error.message.trim() !== ""
+          ? error.message
+          : ITEM_CHECKED_ERROR_REASON,
+      );
+    } finally {
+      if (checkSeq.current === seq) {
+        sending.current = false;
+        setChecking(false);
+      }
+    }
+  };
   const extraDates = [
     view.eventDateLine,
     view.checkedLine,
@@ -329,6 +382,26 @@ function LoadedItem({ view, stale, online, now, onCorrected }: {
             {ITEM_CORRECT_LABEL}
           </Button>
         )}
+        {checkState.kind !== "not-offered" && (
+          <>
+            <Button
+              look="quiet"
+              waiting={checkState.kind === "waiting"}
+              disabled={checkState.kind === "offline" || checkState.kind === "waiting"}
+              why={checkState.kind === "offline" || checkState.kind === "waiting"
+                ? checkState.why
+                : undefined}
+              onClick={() => { void markChecked(); }}>
+              {checkState.kind === "waiting" ? checkState.label : ITEM_CHECKED_LABEL}
+              {(checkState.kind === "offline" || checkState.kind === "waiting") && (
+                <span className="sr-only">{". "}{checkState.why}</span>
+              )}
+            </Button>
+            <span role="status" className="sr-only">
+              {marked ? ITEM_CHECKED_DONE_ANNOUNCEMENT : ""}
+            </span>
+          </>
+        )}
         {stale ? (
           <Button look="quiet" disabled why={ITEM_READER_OFFLINE_WHY}>
             This was wrong
@@ -336,6 +409,9 @@ function LoadedItem({ view, stale, online, now, onCorrected }: {
           </Button>
         ) : (
           <WrongButton kind="screen" about={`Item ${view.id}`} />
+        )}
+        {checkState.kind === "error" && (
+          <p role="alert" className="text-sm text-text-secondary">{checkState.reason}</p>
         )}
       </div>
       {!offer.offered && (
@@ -480,6 +556,10 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
     openItem(newId);
   };
 
+  const handleChecked = (reply: CheckItemResult) => {
+    setData((previous) => (previous === null ? previous : withCheckedReply(previous, reply)));
+  };
+
   return (
     <Sheet open={open} title={sheetTitle} onClose={onClose}>
       <div className="flex flex-col gap-3">
@@ -509,7 +589,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
         )}
         {surface.kind === "one" && (
           <LoadedItem view={surface.view} stale={stale !== null} online={online} now={anchor}
-            onCorrected={handleCorrected} />
+            onCorrected={handleCorrected} onChecked={handleChecked} />
         )}
       </div>
       {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}

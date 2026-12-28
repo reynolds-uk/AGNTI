@@ -18,6 +18,7 @@ interface GalleryState {
   correct?: "open" | "edit" | "refuse" | "move";
   correctText?: string;
   correctProjectId?: number;
+  checked?: "done" | "refuse";
 }
 
 type Kind = "fact" | "decision" | "commitment" | "note";
@@ -446,6 +447,28 @@ const MOVED_NEW = noteItem({
 const MOVED_OLD_REF = refOf(MOVED_OLD);
 const MOVED_HISTORY = [MOVED_OLD, MOVED_NEW];
 
+const CHECKED_NOTE = noteItem({
+  id: 324,
+  text: "The oak bench is ready to collect from the timber yard on Friday morning.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Call with the joiner",
+  sourceLocator: "Phone call",
+});
+
+const CHECKED_REFUSED_FACT = noteItem({
+  id: 325,
+  kind: "fact",
+  text: "The porch door quote includes the frame and the fitting.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Porch quote",
+  sourceLocator: "Page 1",
+  origin: "checked",
+});
+
+const CHECKED_REFUSED_WORDS = "this item has already been replaced";
+
 function projectsReply(list: ItemProject[]): Reply {
   return { status: 200, body: { projects: list } };
 }
@@ -731,6 +754,32 @@ export const states: GalleryState[] = [
         body: { history: MOVED_HISTORY },
       },
       "GET /api/projects": projectsReply([KITCHEN_PROJECT, GARDEN_PROJECT]),
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Just marked as checked",
+    note: "A current item just marked as checked, with its Checked line reading Checked today.",
+    checked: "done",
+    replies: {
+      "GET /api/records/324": itemReply(CHECKED_NOTE, { project: GARDEN_PROJECT }),
+      "POST /api/records/324/checked": {
+        status: 200,
+        body: { item: { ...CHECKED_NOTE, lastChecked: LOADED_AT.toISOString() } },
+      },
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Checked refused",
+    note: "The server refused to mark an item as checked, with its plain words beside the actions.",
+    checked: "refuse",
+    replies: {
+      "GET /api/records/325": itemReply(CHECKED_REFUSED_FACT, { project: GARDEN_PROJECT }),
+      "POST /api/records/325/checked": {
+        status: 409,
+        body: { error: CHECKED_REFUSED_WORDS },
+      },
     },
   },
 ];

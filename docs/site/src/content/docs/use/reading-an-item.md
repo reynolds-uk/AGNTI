@@ -77,6 +77,12 @@ replaced or an item taken back; the reader says
 `This version has been replaced: correct the newest one` or
 `This item was taken back`.
 
+Next to **Copy**, a current item of any kind offers **Mark as checked**: choosing it
+tells the Record machine the item was read again against its source and still holds,
+so its **Checked** line reads **Checked today** while its words, kind, project and
+versions stay as they are. It is not offered for a version that has been replaced or
+for an item that was taken back.
+
 **Correct** opens the sheet **Correct the item**. It holds the item's words in
 **Words**, a **Kind** choice of **Note**, **Decision** or **Fact**, and **Save**
 and **Cancel**. It says **The earlier version is kept.**, and for a confidential
@@ -117,7 +123,7 @@ opens the new version.
 - `apps/web/src/item-correct.tsx` and `apps/web/src/item-correct-model.ts`:
   **Correct**, its sheet, rules and words.
 - `apps/web/src/item-api.ts`: reads `GET /api/records/<id>` and its `/history`,
-  and sends `POST /api/records/<id>/replace`.
+  and sends `POST /api/records/<id>/checked` and `POST /api/records/<id>/replace`.
 - `apps/web/src/App.tsx`: opens the reader from the address.
 - `apps/server/src/record/read-item.ts`, `apps/server/src/record/correct-item.ts`
   and `apps/server/src/http/server.ts`: the whole item reply, correction checks

@@ -70,6 +70,15 @@ export const ITEM_READER_OFFLINE_BODY =
   "The item can't be loaded until you're back online.";
 export const ITEM_READER_OFFLINE_WHY = "You're offline";
 export const ITEM_READER_RETRY_LABEL = "Try again";
+export const ITEM_CHECKED_LABEL = "Mark as checked";
+export const ITEM_CHECKED_WAITING_LABEL = "Marking as checked";
+export const ITEM_CHECKED_WAITING_WHY = "Marking as checked. Wait for it to finish.";
+export const ITEM_CHECKED_OFFLINE_WHY = "You're offline";
+export const ITEM_CHECKED_REPLACED_WHY = "This version has been replaced";
+export const ITEM_CHECKED_TAKEN_BACK_WHY = "This item was taken back";
+export const ITEM_CHECKED_ERROR_REASON = "The item could not be marked as checked. Try again.";
+export const ITEM_CHECKED_DONE_LINE = "Checked today";
+export const ITEM_CHECKED_DONE_ANNOUNCEMENT = "Marked as checked today.";
 export const ITEM_READER_REPLACED_BY_LABEL = "Replaced by";
 export const ITEM_READER_REPLACES_LABEL = "Replaces";
 export const ITEM_READER_SOURCE_TITLE = "Source";
@@ -289,6 +298,12 @@ function dateLineFor(raw: unknown, prefix: string): string | null {
   return `${prefix} ${day}`;
 }
 
+function checkedLineFor(raw: unknown, now: Date): string | null {
+  const at = safeDate(raw);
+  if (!at) return null;
+  return `Checked ${recentDay(at, now)}`;
+}
+
 /** The whole item laid out for reading: kind, plain date, project link, source and replacements. */
 export function itemReaderView(data: ReadItemData, now: Date = new Date()): ItemReaderView {
   const root: Record<string, unknown> = isRecord(data) ? (data as unknown as Record<string, unknown>) : {};
@@ -335,7 +350,7 @@ export function itemReaderView(data: ReadItemData, now: Date = new Date()): Item
     dateLine,
     savedAt,
     eventDateLine: dateLineFor(item.eventDate, "Event date"),
-    checkedLine: dateLineFor(item.lastChecked, "Checked"),
+    checkedLine: checkedLineFor(item.lastChecked, anchor),
     validUntilLine: dateLineFor(item.validUntil, "Valid until"),
     confidential,
     retracted,
@@ -347,6 +362,77 @@ export function itemReaderView(data: ReadItemData, now: Date = new Date()): Item
     copyText: text,
     label,
   };
+}
+
+export interface CheckableItem {
+  kind?: unknown;
+  supersededBy?: unknown;
+  retracted?: boolean;
+}
+
+export type CheckedOffer =
+  | { offered: true }
+  | { offered: false; why: string };
+
+/** Whether Mark as checked is offered for an item, and the quiet reason when it is not. */
+export function checkedOffer(item: CheckableItem): CheckedOffer {
+  if (item.supersededBy !== null && item.supersededBy !== undefined) {
+    return { offered: false, why: ITEM_CHECKED_REPLACED_WHY };
+  }
+  if (item.retracted === true) {
+    return { offered: false, why: ITEM_CHECKED_TAKEN_BACK_WHY };
+  }
+  return { offered: true };
+}
+
+export interface CheckedActionInput {
+  online?: boolean;
+  item?: CheckableItem;
+  waiting?: boolean;
+  failure?: string | null;
+}
+
+export type CheckedActionState =
+  | { kind: "not-offered"; why: string }
+  | { kind: "offline"; label: string; why: string }
+  | { kind: "waiting"; label: string; why: string }
+  | { kind: "error"; label: string; reason: string }
+  | { kind: "ready"; label: string };
+
+/** Which state the Mark as checked action is in for any input. */
+export function checkedActionSurface(input: CheckedActionInput): CheckedActionState {
+  const raw: Partial<CheckedActionInput> = isRecord(input)
+    ? input as Partial<CheckedActionInput>
+    : {};
+  const item: CheckableItem = isRecord(raw.item) ? raw.item as CheckableItem : {};
+  const offer = checkedOffer(item);
+  if (!offer.offered) return { kind: "not-offered", why: offer.why };
+  if (raw.online !== true) {
+    return { kind: "offline", label: ITEM_CHECKED_LABEL, why: ITEM_CHECKED_OFFLINE_WHY };
+  }
+  if (raw.waiting === true) {
+    return { kind: "waiting", label: ITEM_CHECKED_WAITING_LABEL, why: ITEM_CHECKED_WAITING_WHY };
+  }
+  const failure = textOf(raw.failure).trim();
+  if (raw.failure !== null && raw.failure !== undefined) {
+    return {
+      kind: "error",
+      label: ITEM_CHECKED_LABEL,
+      reason: failure === "" ? ITEM_CHECKED_ERROR_REASON : failure,
+    };
+  }
+  return { kind: "ready", label: ITEM_CHECKED_LABEL };
+}
+
+/** The item with only its last checked day taken from the server's reply. */
+export function withCheckedReply(data: ReadItemData, reply: unknown): ReadItemData {
+  if (!isRecord(data) || !isRecord(data.item)) return data;
+  if (!isRecord(reply) || !isRecord(reply.item)) return data;
+  const item = reply.item;
+  if (typeof item.id === "number" && item.id !== data.item.id) return data;
+  const lastChecked = item.lastChecked;
+  if (typeof lastChecked !== "string" || safeDate(lastChecked) === null) return data;
+  return { ...data, item: { ...data.item, lastChecked } };
 }
 
 export interface ItemReaderSurfaceInput {
