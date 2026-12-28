@@ -38,6 +38,23 @@ export function shortDay(d: Date, now = new Date()): string {
     ? `the ${ordinal(d.getDate())}` : dayMonth(d);
 }
 
+function sameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear()
+    && a.getMonth() === b.getMonth()
+    && a.getDate() === b.getDate();
+}
+
+/** A result's date in words: "today", "yesterday", "the 5th", "5th November" or "5th November 2025". */
+export function recentDay(d: Date, now = new Date()): string {
+  if (Number.isNaN(d.getTime())) return "";
+  if (sameDay(d, now)) return "today";
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (sameDay(d, yesterday)) return "yesterday";
+  if (d.getFullYear() !== now.getFullYear()) return `${dayMonth(d)} ${d.getFullYear()}`;
+  if (d.getMonth() !== now.getMonth()) return dayMonth(d);
+  return `the ${ordinal(d.getDate())}`;
+}
+
 /** "4m 12s", "1h 03m", "12s". */
 export function duration(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));

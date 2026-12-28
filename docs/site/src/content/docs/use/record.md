@@ -57,11 +57,17 @@ newest first. Then it runs a full-text match, which finds other word forms and
 words in any order, ranked best first.
 
 The sheet says how many were found, such as **3 notes**. Each result shows its
-kind, its words, when it was imported and its source title. While a search runs the
-sheet shows loading rows. If it fails, it says **Couldn't search your record**,
-gives the reason and offers **Try again**. If nothing matches, it says
-**Nothing found** and suggests trying fewer words or the words you used when you
-said it, or asking in Chat instead.
+kind in words, its words, its date and its source title. The kind reads **Note**,
+**Decision**, **Promise**, **Fact** or, for an item loaded from a pack, the
+pack's name. The date is when it was imported, written as **today**,
+**yesterday**, **the 5th** or **5th November**, with the year added when it is
+from another year. A result with no date shows no date. Results stay in the
+order the server returned them, and a screen reader reads each result's kind and
+date as part of its row name. While a search runs the sheet shows loading rows.
+If it fails, it says **Couldn't search your record**, gives the reason and
+offers **Try again**. If nothing matches, it says **Nothing found** and suggests
+trying fewer words or the words you used when you said it, or asking in Chat
+instead.
 
 The last search and its results stay in the search sheet for the rest of the
 browser session. Closing and reopening the sheet, or reloading the page, brings

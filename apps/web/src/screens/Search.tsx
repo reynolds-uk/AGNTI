@@ -51,10 +51,12 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
           <p role="status" className="mb-2 text-sm text-text-secondary">{view.count}</p>
           <ul className="flex flex-col gap-3" aria-label="Found">
             {view.results.map((result) => (
-              <li key={result.id} className="rounded-card border border-border bg-surface p-4">
+              <li key={result.id} aria-label={result.label} className="rounded-card border border-border bg-surface p-4">
                 <div className="mb-1 flex flex-wrap items-center gap-2">
                   <Tag>{result.kindWords}</Tag>
-                  <span className="font-mono tabular text-xs text-text-tertiary">{result.saidAt}</span>
+                  {result.dateWords !== "" && (
+                    <span className="text-xs text-text-tertiary">{result.dateWords}</span>
+                  )}
                 </div>
                 <p className="text-md">{result.text}</p>
                 <p className="mt-2 break-words text-sm text-text-secondary">{result.sourceTitle}</p>

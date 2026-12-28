@@ -1,5 +1,5 @@
 // The search sheet's words, view state and last search. No React here, so the rules can be tested on their own.
-import { when } from "./dates.ts";
+import { recentDay, when } from "./dates.ts";
 import type { Hit, Kind } from "./api.ts";
 
 export const SEARCH_ERROR_TITLE = "Couldn't search your record";
@@ -31,19 +31,39 @@ export interface SearchResult {
   text: string;
   sourceTitle: string;
   saidAt: string;
+  dateWords: string;
+  label: string;
 }
 
-/** What one result card shows: its kind, words, when it was said, and where it came from. */
-export function resultView(hit: Hit): SearchResult {
+/** The kind word a row shows: a pack item shows its pack's name instead. */
+function resultKindWords(item: Hit["item"]): string {
+  const source = item.source;
+  if (source && source.kind === "pack" && typeof source.title === "string") {
+    const cut = source.title.indexOf("/");
+    const name = (cut >= 0 ? source.title.slice(0, cut) : source.title).trim();
+    if (name !== "") return name;
+  }
+  return kindWords(item.kind);
+}
+
+/** What one result row shows: its kind, words, date, where it came from, and its screen-reader name. */
+export function resultView(hit: Hit, now: Date = new Date()): SearchResult {
   const item = hit.item;
   const at = new Date(item.importedAt);
+  const validDate = typeof item.importedAt === "string" && !Number.isNaN(at.getTime());
+  const text = typeof item.text === "string" ? item.text : "";
+  const sourceTitle = typeof item.source?.title === "string" ? item.source.title : "";
+  const kindLabel = resultKindWords(item);
+  const dateWords = validDate ? recentDay(at, now) : "";
   return {
     id: item.id,
     kind: item.kind,
-    kindWords: kindWords(item.kind),
-    text: typeof item.text === "string" ? item.text : "",
-    sourceTitle: typeof item.source?.title === "string" ? item.source.title : "",
-    saidAt: Number.isNaN(at.getTime()) ? "not known" : when(at),
+    kindWords: kindLabel,
+    text,
+    sourceTitle,
+    saidAt: validDate ? when(at) : "not known",
+    dateWords,
+    label: [kindLabel, dateWords, text, sourceTitle].filter((part) => part !== "").join(", "),
   };
 }
 
@@ -100,7 +120,7 @@ export type SearchView =
   | { kind: "empty"; title: string; body: string }
   | { kind: "found"; count: string; results: SearchResult[] };
 
-export function searchView(state: SearchState): SearchView {
+export function searchView(state: SearchState, now: Date = new Date()): SearchView {
   if (state.loading) return { kind: "loading" };
   if (state.error !== null) return { kind: "error", title: SEARCH_ERROR_TITLE, reason: state.error };
   if (state.hits === null) return { kind: "idle" };
@@ -108,7 +128,7 @@ export function searchView(state: SearchState): SearchView {
   return {
     kind: "found",
     count: foundWords(state.hits.length),
-    results: state.hits.map(resultView),
+    results: state.hits.map((hit) => resultView(hit, now)),
   };
 }
 

@@ -7,6 +7,7 @@ import {
   longDay,
   when,
   shortDay,
+  recentDay,
   duration,
   money,
 } from "../src/dates.ts";
@@ -50,6 +51,21 @@ test("shortDay names today and yesterday in this month", () => {
   assert.equal(shortDay(new Date(2026, 11, 16, 9, 0), now), "the 16th");
   assert.equal(shortDay(new Date(2026, 11, 15, 9, 0), now), "the 15th");
   assert.equal(shortDay(new Date(2026, 10, 12, 9, 0), now), "12th November");
+});
+
+test("recentDay names today, yesterday, this month, another month and another year", () => {
+  const now = new Date(2026, 11, 16, 12, 0);
+  assert.equal(recentDay(new Date(2026, 11, 16, 0, 5), now), "today");
+  assert.equal(recentDay(new Date(2026, 11, 15, 23, 59), now), "yesterday");
+  assert.equal(recentDay(new Date(2026, 11, 5, 9, 0), now), "the 5th");
+  assert.equal(recentDay(new Date(2026, 10, 5, 9, 0), now), "5th November");
+  assert.equal(recentDay(new Date(2025, 10, 5, 9, 0), now), "5th November 2025");
+});
+
+test("recentDay names yesterday across the new year and gives nothing for a bad date", () => {
+  const now = new Date(2026, 0, 1, 8, 0);
+  assert.equal(recentDay(new Date(2025, 11, 31, 23, 0), now), "yesterday");
+  assert.equal(recentDay(new Date("not a date"), now), "");
 });
 
 test("duration writes seconds, minutes and hours", () => {
