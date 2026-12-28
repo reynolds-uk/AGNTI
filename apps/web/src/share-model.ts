@@ -255,12 +255,13 @@ export function shareStartDraft(
   return state.kind === "ready" ? { ...draft, text: state.text } : draft;
 }
 
-/** Checks the shared draft the same way Add a note does and builds its request: the same text, kind and project. */
+/** Checks the shared draft the same way Add a note does and builds its request: the same text, kind, project and confidential switch. */
 export function shareRequestBody(
   draft: CaptureDraft,
   now: Date = new Date(),
+  confidential: boolean = false,
 ): ShareKeepReady | ShareKeepRefused {
-  const checked = checkCapture(draft, now);
+  const checked = checkCapture(draft, now, confidential);
   if (!checked.ok) return checked;
   return { ok: true, body: checked.body, request: captureRequestBody(checked.body) };
 }

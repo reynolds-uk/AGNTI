@@ -37,7 +37,7 @@ When work is stopped, AGNTI first sends `session/cancel` to the engine, then the
 
 ## What confidential means
 
-An item marked confidential stays out of everything that leaves the record by itself. The record store can mark an item confidential when it is saved, and loading a pack marks every item from it when the manifest says `confidential: true` (or the pack was written from a notes folder with `--confidential`). No screen or server route marks an item confidential yet.
+An item marked confidential stays out of everything that leaves the record by itself. The record store marks an item confidential when it is saved with `"confidential": true`, and loading a pack marks every item from it when the manifest says `confidential: true` (or the pack was written from a notes folder with `--confidential`). The **Add a note** sheet and the **Share to AGNTI** screen have a quiet **Confidential** switch under the project choice; it starts off each time and the draft on the device keeps the words only, never the switch.
 
 - The morning brief leaves it out, and so does the model input it gives. Today's lists leave it out; **Since you last looked** shows only **A confidential item** with no words, and it does not open.
 - Phone notices of every kind carry only fixed words and counts, never record text.
@@ -75,6 +75,5 @@ These parts of the security design are **Planned** and not in the code today:
 - **Checks run outside the agent.** `packages/checks` is empty; nothing is built there yet.
 - **One-shot mode** for an engine that does not speak ACP. It has no session and no live permission requests, so the sandbox and the job user would still limit what the engine can reach.
 - **The web reader.** It will run outside the sandbox, so research jobs will be limited to public material.
-- **Marking an item confidential** from a screen or over the server's record route.
 
 *Checked against the code on the 27th of December 2026.*

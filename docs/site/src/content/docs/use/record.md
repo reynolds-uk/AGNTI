@@ -21,7 +21,7 @@ Each item has:
 | Passage | The words in the source it came from. Required when the origin is `checked`. |
 | Dates | The source's own date, when it was imported, when the event happened, when it is valid from and until, and when it was last checked. |
 | Project | Optional. One of your projects, or none. |
-| Confidential | A flag that keeps the item out of ordinary search. |
+| Confidential | A flag that keeps the item out of model context, ordinary search, project counts and exports unless the export asks for it. |
 
 A source also keeps a fingerprint of its content (a 256-bit hash). The content
 itself is not stored. A source is never deleted.
@@ -63,8 +63,9 @@ the command palette with `⌘K` or `Ctrl+K` and type what you want to add to fin
 **Add a note**. The **Keyboard shortcuts** sheet also lists `N` for **Add a
 note**. On a phone `n` does nothing.
 
-The sheet has one text box labelled **Note** that grows as you type, a kind and
-a project. The hint says **Drafts stay on this device until you save.**
+The sheet has one text box labelled **Note** that grows as you type, a kind, a
+project and a quiet **Confidential** switch. The hint says **Drafts stay on
+this device until you save.**
 Chat and the **Add a note** sheet can each add a **Note**, a **Decision**, a
 **Fact** or a **Promise**.
 
@@ -74,11 +75,19 @@ Chat and the **Add a note** sheet can each add a **Note**, a **Decision**, a
    5th` or `by 15th December`, so the record works out when it falls due.
 3. Choose the project, or **No project**. The sheet starts on the last project
    used on this device and you can change it.
-4. Press **Save**, or press `⌘Enter` / `Ctrl+Enter`. **Cancel** closes the sheet.
+4. Turn on **Confidential** to keep the note private. The line under the switch
+   says **Never sent to a model. Left out of search and of exports unless you
+   ask for it.** The switch starts off every time the sheet opens, and the
+   draft kept on the device keeps the words only, never the switch; while it is
+   on the sheet says **The draft keeps the words, not this switch.**
+5. Press **Save**, or press `⌘Enter` / `Ctrl+Enter`. **Cancel** closes the sheet.
 
 After it is saved, a quiet line says **Saved to <project>** (or **Saved to your
-record** when no project is chosen) with **Undo** for ten seconds. The record
-store's own Undo window is still five minutes after the line goes.
+record** when no project is chosen) with **Undo** for ten seconds. When the
+note is confidential, the line says **Saved as confidential** and offers
+**Open it**, which opens the item reader, because search leaves confidential
+items out. The record store's own Undo window is still five minutes after the
+line goes.
 
 While you are offline the sheet says **You're offline** and **A note can't be
 saved until you're back online. What you type stays here.** What you type is
@@ -103,11 +112,14 @@ when one was shared.
    note.
 3. Choose the project, or **No project**. It starts on the last project used
    on this device.
-4. Press **Keep** to keep it, or **Don't keep** to leave without saving.
+4. Turn on **Confidential** if the item should stay private. The switch sits
+   under the project choice with the same words and the same meaning as in Add
+   a note, and starts off.
+5. Press **Keep** to keep it, or **Don't keep** to leave without saving.
 
 **Keep** is the full-width main button and **Don't keep** is the quiet button
 under it. What is kept goes through the same request as Add a note, so the
-chosen kind and project are saved with it, and its source is **Said in AGNTI**.
+chosen kind, project and confidential switch are saved with it, and its source is **Said in AGNTI**.
 After **Keep**, the screen says **Kept as a note in your record** or **Kept as
 a promise in <project>**, with **Undo** for ten seconds and **Open item** to
 open the item reader. Taking it back says **Taken back**; if taking it back

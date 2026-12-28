@@ -21,7 +21,7 @@ import {
   saveLastProject,
 } from "./capture-model.ts";
 import type { CaptureKind, CaptureProject } from "./capture-model.ts";
-import { saveCaptureBody } from "./capture.tsx";
+import { ConfidentialSwitch, saveCaptureBody } from "./capture.tsx";
 import { ADDABLE_KINDS } from "./kinds.ts";
 import {
   SHARE_DONT_KEEP_LABEL,
@@ -67,8 +67,10 @@ export function ShareNote({ state, online, offlineWhy, onDontKeep, onOpenItem }:
   const [kept, setKept] = useState<Kept | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [undoError, setUndoError] = useState<string | null>(null);
+  const [confidential, setConfidential] = useState(false);
   const textId = useId();
   const projectId = useId();
+  const requestFor = (on: boolean) => (on ? shareRequestBody(draft, undefined, true) : shareRequestBody(draft));
 
   useEffect(() => {
     if (state.kind !== "ready") return;
@@ -157,7 +159,7 @@ export function ShareNote({ state, online, offlineWhy, onDontKeep, onOpenItem }:
   }
 
   const check = shareCheck(draft.text);
-  const checked = shareRequestBody(draft);
+  const checked = requestFor(confidential);
   const dueLine = draft.kind === "promise" ? captureDueLine(draft.due) : null;
   const textError = draft.text.trim() !== "" && !checked.ok && checked.errors.text
     ? checked.errors.text
@@ -184,7 +186,7 @@ export function ShareNote({ state, online, offlineWhy, onDontKeep, onOpenItem }:
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || !online) return;
-    const keep = shareRequestBody(draft);
+    const keep = requestFor(confidential);
     if (!keep.ok) return;
     setBusy(true);
     setError(null);
@@ -274,6 +276,7 @@ export function ShareNote({ state, online, offlineWhy, onDontKeep, onOpenItem }:
             </p>
           )}
         </div>
+        <ConfidentialSwitch checked={confidential} onChange={setConfidential} disabled={busy} />
         {error !== null && <p role="alert" className="break-words text-md text-danger lg:text-sm">Couldn't keep the note: {error}</p>}
         <p role="status" className="sr-only">{busy ? "Keeping the note" : ""}</p>
         <div className="flex flex-col gap-2">

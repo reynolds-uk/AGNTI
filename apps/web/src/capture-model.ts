@@ -25,6 +25,8 @@ export interface CaptureBody {
   kind: Kind;
   projectId: number | null;
   projectName: string;
+  /** Only present when the note is marked confidential as it is saved. */
+  confidential?: boolean;
 }
 
 export interface CaptureDraftErrors {
@@ -38,6 +40,12 @@ export const CAPTURE_CANCEL_LABEL = "Cancel";
 export const CAPTURE_KIND_LABEL = "Kind";
 export const CAPTURE_TEXT_LABEL = "Note";
 export const CAPTURE_PROJECT_LABEL = "Project";
+export const CAPTURE_CONFIDENTIAL_LABEL = "Confidential";
+export const CAPTURE_CONFIDENTIAL_LINE =
+  "Never sent to a model. Left out of search and of exports unless you ask for it.";
+export const CAPTURE_CONFIDENTIAL_SAVED_LINE = "Saved as confidential";
+export const CAPTURE_CONFIDENTIAL_OPEN_LABEL = "Open it";
+export const CAPTURE_CONFIDENTIAL_DRAFT_LINE = "The draft keeps the words, not this switch.";
 export const CAPTURE_DUE_LABEL = "Due day";
 export const CAPTURE_NO_PROJECT_LABEL = "No project";
 export const CAPTURE_LOADING_PROJECTS_LABEL = "Loading projects";
@@ -189,6 +197,7 @@ function kindFor(kind: CaptureKind): Kind {
 export function checkCapture(
   draft: CaptureDraft,
   now: Date = new Date(),
+  confidential: boolean = false,
 ): { ok: true; body: CaptureBody } | { ok: false; errors: CaptureDraftErrors } {
   const safe = normalizeCaptureDraft(draft);
   const errors: CaptureDraftErrors = {};
@@ -206,26 +215,31 @@ export function checkCapture(
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
-  return {
-    ok: true,
-    body: {
-      text: captureRecordText(safe, now),
-      kind: kindFor(safe.kind),
-      projectId: safe.projectId,
-      projectName: safe.projectId === null ? "" : safe.projectName,
-    },
+  const body: CaptureBody = {
+    text: captureRecordText(safe, now),
+    kind: kindFor(safe.kind),
+    projectId: safe.projectId,
+    projectName: safe.projectId === null ? "" : safe.projectName,
   };
+  if (confidential === true) body.confidential = true;
+  return { ok: true, body };
 }
 
-/** The quiet words after a save: "Saved to Kitchen refit", or "Saved to your record" with no project. */
-export function savedToLine(projectName: unknown): string {
+/** The quiet words after a save: "Saved as confidential", "Saved to Kitchen refit", or "Saved to your record" with no project. */
+export function savedToLine(projectName: unknown, confidential: boolean = false): string {
+  if (confidential === true) return CAPTURE_CONFIDENTIAL_SAVED_LINE;
   const name = typeof projectName === "string" ? projectName.trim() : "";
   return name === "" ? "Saved to your record" : `Saved to ${name}`;
 }
 
-/** The body sent when saving: the note's words and kind, and its project when one is chosen. */
-export function captureRequestBody(body: CaptureBody): { text: string; kind: Kind; projectId?: number } {
-  const out: { text: string; kind: Kind; projectId?: number } = {
+/** The body sent when saving: the note's words and kind, its project when one is chosen, and confidential only when asked. */
+export function captureRequestBody(body: CaptureBody): {
+  text: string;
+  kind: Kind;
+  projectId?: number;
+  confidential?: boolean;
+} {
+  const out: { text: string; kind: Kind; projectId?: number; confidential?: boolean } = {
     text: typeof body?.text === "string" ? body.text : "",
     kind: body?.kind === "fact" || body?.kind === "decision"
       || body?.kind === "commitment" || body?.kind === "note" ? body.kind : "note",
@@ -233,6 +247,7 @@ export function captureRequestBody(body: CaptureBody): { text: string; kind: Kin
   if (typeof body?.projectId === "number" && Number.isSafeInteger(body.projectId) && body.projectId > 0) {
     out.projectId = body.projectId;
   }
+  if (body?.confidential === true) out.confidential = true;
   return out;
 }
 
@@ -248,6 +263,8 @@ export interface CaptureSaved {
   id: number;
   projectName: string;
   undo: boolean;
+  /** True when the saved item was marked confidential. */
+  confidential?: boolean;
 }
 
 export interface CaptureSurfaceInput {
@@ -301,7 +318,7 @@ export function captureSurface(input: CaptureSurfaceInput): CaptureSurfaceState 
     const projectName = textOf(raw.saved.projectName);
     return {
       kind: "saved",
-      line: savedToLine(projectName),
+      line: savedToLine(projectName, raw.saved.confidential === true),
       undo: raw.saved.undo === true,
       projectName,
     };

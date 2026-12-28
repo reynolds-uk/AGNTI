@@ -348,7 +348,13 @@ export const api = {
       clearLastGood();
     }
   },
-  save: async (text: string, kind: Kind) => call<{ item: Item; undoUntil: string }>("POST", "/api/records", { text, kind }, isSaveReply),
+  save: async (text: string, kind: Kind, confidential: boolean = false) =>
+    call<{ item: Item; undoUntil: string }>(
+      "POST",
+      "/api/records",
+      confidential ? { text, kind, confidential: true } : { text, kind },
+      isSaveReply,
+    ),
   undo: async (id: number) => call<{ undone: boolean }>("POST", `/api/records/${encodePart(String(id))}/undo`, undefined, isUndoReply),
   search: async (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${encodePart(q)}`, undefined, isSearchReply),
   // GET /api/jobs also sends projectId and ask on each job; the Work screen does not read them.

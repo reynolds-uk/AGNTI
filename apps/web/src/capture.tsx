@@ -10,6 +10,7 @@ import { useEffect, useId, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { CloudOff } from "lucide-react";
 import { api } from "./api.ts";
+import { openItem } from "./item-reader.tsx";
 import { signedOut } from "./signed-out.ts";
 import { Sheet } from "./overlays.tsx";
 import {
@@ -25,6 +26,10 @@ import {
 } from "./ui.tsx";
 import {
   CAPTURE_CANCEL_LABEL,
+  CAPTURE_CONFIDENTIAL_DRAFT_LINE,
+  CAPTURE_CONFIDENTIAL_LABEL,
+  CAPTURE_CONFIDENTIAL_LINE,
+  CAPTURE_CONFIDENTIAL_OPEN_LABEL,
   CAPTURE_DRAFT_HINT,
   CAPTURE_DUE_LABEL,
   CAPTURE_ERROR_REASON,
@@ -107,10 +112,51 @@ async function saveWithProject(body: CaptureBody): Promise<{ item: { id: number 
 
 export async function saveCaptureBody(current: { body: CaptureBody }): Promise<{ item: { id: number }; undoUntil: string }> {
   if (current.body.projectId === null) {
-    const reply = await api.save(current.body.text, current.body.kind);
+    const reply = await api.save(current.body.text, current.body.kind, current.body.confidential === true);
     return reply;
   }
   return saveWithProject(current.body);
+}
+
+/** One quiet switch with its plain explanation, under the project choice on Add a note and Share to AGNTI. */
+export function ConfidentialSwitch({ checked, onChange, disabled = false }: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  disabled?: boolean;
+}) {
+  const hintId = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex min-h-tap items-center justify-between gap-3">
+        <span className="text-sm font-medium text-text">{CAPTURE_CONFIDENTIAL_LABEL}</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-label={CAPTURE_CONFIDENTIAL_LABEL}
+          aria-describedby={hintId}
+          disabled={disabled}
+          onClick={() => onChange(!checked)}
+          className={cx(
+            "relative inline-flex min-h-tap min-w-tap shrink-0 items-center rounded-pill border px-1",
+            "transition-colors duration-fast ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            "disabled:cursor-not-allowed",
+            disabled
+              ? "border-border bg-surface-selected"
+              : checked
+                ? "border-action bg-action enabled:hover:bg-action-hover enabled:active:bg-action-pressed"
+                : "border-border-control bg-surface enabled:hover:bg-surface-hover enabled:active:bg-surface-selected",
+          )}>
+          <span aria-hidden className={cx(
+            "block size-5 rounded-pill transition-transform duration-fast ease-out",
+            checked ? "translate-x-4" : "translate-x-0",
+            disabled ? "bg-text-disabled" : checked ? "bg-action-text" : "bg-text-tertiary",
+          )} />
+        </button>
+      </div>
+      <p id={hintId} className="break-words text-sm text-text-secondary">{CAPTURE_CONFIDENTIAL_LINE}</p>
+    </div>
+  );
 }
 
 export function CaptureSheet({ open, onClose, initialDraft, project = null, onSaved, onUndone }: {
@@ -133,6 +179,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
   const [saved, setSaved] = useState<CaptureSaved | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [undoError, setUndoError] = useState<string | null>(null);
+  const [confidential, setConfidential] = useState(false);
   const textId = useId();
   const textBelow = `${textId}-below`;
   const projectId = useId();
@@ -161,6 +208,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
 
   useEffect(() => {
     if (!open) return;
+    setConfidential(false);
     if (initialDraft === undefined) {
       setDraft(firstDraft(undefined, project));
       setFailure(null);
@@ -205,7 +253,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
 
   const save = async () => {
     if (waiting || !online) return;
-    const current = checkCapture(draft);
+    const current = checkCapture(draft, undefined, confidential);
     if (!current.ok) return;
     setWaiting(true);
     setFailure(null);
@@ -224,7 +272,9 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
         id: reply.item.id,
         projectName: savedProject?.name ?? "",
         undo: true,
+        confidential: confidential === true,
       };
+      setConfidential(false);
       setSaved(result);
       onSaved?.(result);
     } catch (error) {
@@ -308,17 +358,31 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
           </ListGroup>
         )}
         {state.kind === "saved" && (
-          <div className="flex min-h-tap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2">
+          <div className="flex min-h-tap flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2">
             <span role="status" className="min-w-0 break-words text-md text-text-secondary">{state.line}</span>
-            {state.undo && (
-              <Button
-                look="quiet"
-                waiting={undoing}
-                disabled={undoing}
-                onClick={() => { void undo(); }}>
-                Undo
-              </Button>
-            )}
+            <div className="flex shrink-0 items-center gap-1">
+              {saved?.confidential === true && (
+                <Button
+                  look="quiet"
+                  onClick={() => {
+                    if (!saved) return;
+                    const id = saved.id;
+                    close();
+                    openItem(id);
+                  }}>
+                  {CAPTURE_CONFIDENTIAL_OPEN_LABEL}
+                </Button>
+              )}
+              {state.undo && (
+                <Button
+                  look="quiet"
+                  waiting={undoing}
+                  disabled={undoing}
+                  onClick={() => { void undo(); }}>
+                  Undo
+                </Button>
+              )}
+            </div>
           </div>
         )}
         {undoError !== null && (
@@ -391,6 +455,15 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
               <p role="status" className="mt-1 break-words text-sm text-text-secondary">
                 {projectsError ?? CAPTURE_LOADING_PROJECTS_LABEL}
               </p>
+            )}
+          </div>
+          <div className="flex flex-col gap-2">
+            <ConfidentialSwitch
+              checked={confidential}
+              onChange={setConfidential}
+              disabled={waiting} />
+            {keepOnDevice && confidential && (
+              <p className="break-words text-sm text-text-secondary">{CAPTURE_CONFIDENTIAL_DRAFT_LINE}</p>
             )}
           </div>
         </form>
