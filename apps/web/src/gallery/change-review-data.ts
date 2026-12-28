@@ -1,5 +1,5 @@
 // The review screen in every state, with made-up changes for a small building firm's quote app.
-import type { DiffFile, DiffHunk, DiffLine, ParsedDiff } from "../change-review-model.ts";
+import type { DiffFile, DiffHunk, DiffLine, ParsedDiff, ReviewMark } from "../change-review-model.ts";
 
 interface GalleryReply {
   status: number;
@@ -16,6 +16,10 @@ export interface GalleryState {
   replies: Record<string, Reply>;
   task: string;
   diff: ParsedDiff;
+  mark?: ReviewMark | null;
+  markNote?: string;
+  saving?: boolean;
+  problem?: string | null;
 }
 
 function line(
@@ -252,5 +256,65 @@ export const states: GalleryState[] = [
     replies: {},
     task: "no-change",
     diff: NOTHING,
+  },
+  {
+    surface: "Review a change",
+    state: "Marked looks right",
+    note: "The review screen with Looks right chosen and its meaning under the marks.",
+    replies: {},
+    task: "quote-total",
+    diff: SMALL_CHANGE,
+    mark: "looks-right",
+    markNote: "",
+    saving: false,
+    problem: null,
+  },
+  {
+    surface: "Review a change",
+    state: "Set aside, with a note",
+    note: "The review screen with Set aside chosen and a short note beside it.",
+    replies: {},
+    task: "quote-notes",
+    diff: NEW_AND_RENAMED,
+    mark: "set-aside",
+    markNote: "Hold this until the delivery charge is checked.",
+    saving: false,
+    problem: null,
+  },
+  {
+    surface: "Review a change",
+    state: "Needs a reader",
+    note: "The review screen with Needs a reader chosen for a change that touches a closed place.",
+    replies: {},
+    task: "rewrite-quote-import",
+    diff: TOO_LARGE,
+    mark: "needs-a-reader",
+    markNote: "",
+    saving: false,
+    problem: null,
+  },
+  {
+    surface: "Review a change",
+    state: "Saving a mark",
+    note: "The review screen while a mark is being saved, with the marks disabled and Saving shown.",
+    replies: {},
+    task: "quote-total",
+    diff: SMALL_CHANGE,
+    mark: "looks-right",
+    markNote: "The rounding matches the quote.",
+    saving: true,
+    problem: null,
+  },
+  {
+    surface: "Review a change",
+    state: "A mark could not be saved",
+    note: "The review screen after a mark could not be saved, with its calm problem line and Try again.",
+    replies: {},
+    task: "quote-total",
+    diff: SMALL_CHANGE,
+    mark: "needs-a-reader",
+    markNote: "Check the tax line before this is applied.",
+    saving: false,
+    problem: "The mark could not be saved.",
   },
 ];

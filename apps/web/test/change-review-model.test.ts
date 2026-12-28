@@ -1,6 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changeFiles, changeNote, changeSummary } from "../src/change-review-model.ts";
+import {
+  REVIEW_MARKS,
+  REVIEW_NOTE_COUNT_FROM,
+  REVIEW_NOTE_LIMIT,
+  changeFiles,
+  changeNote,
+  changeSummary,
+  markLine,
+  normalizeReviewMark,
+  reviewMarkSend,
+  reviewNote,
+  reviewNoteCount,
+  reviewNoteRows,
+  toggleReviewMark,
+} from "../src/change-review-model.ts";
 import type { DiffFile, DiffHunk, DiffLine, ParsedDiff } from "../src/change-review-model.ts";
 
 function line(
@@ -163,4 +177,60 @@ test("a cut whole change gives its note, and an uncut one gives none", () => {
     "This change is too large to show whole. What follows is the first part.",
   );
   assert.equal(changeNote(diff({ cut: false, files: [file()] })), null);
+});
+
+test("there are exactly three marks with their words and meaning lines", () => {
+  assert.deepEqual(REVIEW_MARKS, [
+    { id: "looks-right", label: "Looks right", line: "Ready to be applied when you say so." },
+    { id: "set-aside", label: "Set aside", line: "Not to be applied. It stays where it is." },
+    { id: "needs-a-reader", label: "Needs a reader", line: "Someone should read the code before this is applied." },
+  ]);
+  assert.equal(markLine("looks-right"), "Ready to be applied when you say so.");
+  assert.equal(markLine("set-aside"), "Not to be applied. It stays where it is.");
+  assert.equal(markLine("needs-a-reader"), "Someone should read the code before this is applied.");
+  assert.equal(markLine(null), null);
+  assert.equal(normalizeReviewMark("other"), null);
+  assert.equal(normalizeReviewMark("set-aside"), "set-aside");
+});
+
+test("choosing the chosen mark again gives null and choosing another keeps the new one", () => {
+  assert.equal(toggleReviewMark(null, "looks-right"), "looks-right");
+  assert.equal(toggleReviewMark("looks-right", "looks-right"), null);
+  assert.equal(toggleReviewMark("looks-right", "set-aside"), "set-aside");
+  assert.equal(toggleReviewMark("set-aside", "needs-a-reader"), "needs-a-reader");
+});
+
+test("the note is trimmed and cut at 500 characters", () => {
+  assert.equal(REVIEW_NOTE_LIMIT, 500);
+  assert.equal(reviewNote("  Check the rounding.  "), "Check the rounding.");
+  assert.equal(reviewNote("   "), "");
+  assert.equal(reviewNote("x".repeat(600)), "x".repeat(500));
+  assert.equal(reviewNote("y".repeat(500)).length, 500);
+  assert.equal(reviewNote(7), "");
+});
+
+test("a note alone with no mark is kept and sent with a null mark", () => {
+  assert.deepEqual(reviewMarkSend(null, "  Check the tax line.  "), {
+    mark: null,
+    note: "Check the tax line.",
+  });
+  assert.deepEqual(reviewMarkSend("needs-a-reader", "  "), {
+    mark: "needs-a-reader",
+    note: "",
+  });
+  assert.deepEqual(reviewMarkSend(null, ""), { mark: null, note: "" });
+  assert.deepEqual(reviewMarkSend("other" as never, "x".repeat(501)), {
+    mark: null,
+    note: "x".repeat(500),
+  });
+});
+
+test("the note field grows from one row to three and the count starts at 400", () => {
+  assert.equal(REVIEW_NOTE_COUNT_FROM, 400);
+  assert.equal(reviewNoteRows(""), 1);
+  assert.equal(reviewNoteRows("short"), 1);
+  assert.equal(reviewNoteRows("x".repeat(50)), 2);
+  assert.equal(reviewNoteRows("x".repeat(200)), 3);
+  assert.equal(reviewNoteRows("a\nb\nc\nd"), 3);
+  assert.equal(reviewNoteCount("x".repeat(420)), "420 of 500 characters");
 });

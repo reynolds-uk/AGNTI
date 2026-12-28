@@ -5,5 +5,15 @@ import { states } from "./change-review-data.ts";
 
 export const entries = states.map((state) => ({
   ...state,
-  render: (): ReactNode => <ChangeReview task={state.task} diff={state.diff} />,
+  render: (): ReactNode => (
+    <ChangeReview
+      task={state.task}
+      diff={state.diff}
+      mark={state.mark ?? null}
+      note={state.markNote ?? ""}
+      saving={state.saving ?? false}
+      problem={state.problem ?? null}
+      onMark={() => {}}
+    />
+  ),
 }));

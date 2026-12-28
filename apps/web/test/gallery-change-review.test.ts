@@ -15,6 +15,11 @@ const STATE_NAMES = [
   "Many files",
   "Too large to show whole",
   "Nothing to show",
+  "Marked looks right",
+  "Set aside, with a note",
+  "Needs a reader",
+  "Saving a mark",
+  "A mark could not be saved",
 ];
 
 function stateNamed(name: string): GalleryState {
@@ -23,7 +28,7 @@ function stateNamed(name: string): GalleryState {
   return found;
 }
 
-test("the review gallery lists its seven named states with one lead", () => {
+test("the review gallery lists its twelve named states with one lead", () => {
   assert.equal(states.every((state) => state.surface === "Review a change"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   assert.equal(new Set(states.map((state) => state.state)).size, states.length);
@@ -87,6 +92,25 @@ test("the made-up changes carry the folds, notes and labels the screen draws", (
   assert.equal(changeFiles(empty.diff).length, 0);
 });
 
+test("the review gallery carries the mark, note, saving and problem states", () => {
+  const looksRight = stateNamed("Marked looks right");
+  assert.equal(looksRight.mark, "looks-right");
+  assert.equal(looksRight.saving, false);
+
+  const setAside = stateNamed("Set aside, with a note");
+  assert.equal(setAside.mark, "set-aside");
+  assert.ok((setAside.markNote ?? "").trim().length > 0);
+
+  const reader = stateNamed("Needs a reader");
+  assert.equal(reader.mark, "needs-a-reader");
+
+  const saving = stateNamed("Saving a mark");
+  assert.equal(saving.saving, true);
+
+  const failed = stateNamed("A mark could not be saved");
+  assert.ok((failed.problem ?? "").trim().length > 0);
+});
+
 test("the entries draw the real review screen from the data", () => {
   const entries = readFileSync(
     fileURLToPath(new URL("../src/gallery/change-review-entries.tsx", import.meta.url)),
@@ -96,6 +120,11 @@ test("the entries draw the real review screen from the data", () => {
   assert.match(entries, /<ChangeReview\b/);
   assert.match(entries, /task=\{state\.task\}/);
   assert.match(entries, /diff=\{state\.diff\}/);
+  assert.match(entries, /mark=\{state\.mark \?\? null\}/);
+  assert.match(entries, /note=\{state\.markNote \?\? ""\}/);
+  assert.match(entries, /saving=\{state\.saving \?\? false\}/);
+  assert.match(entries, /problem=\{state\.problem \?\? null\}/);
+  assert.match(entries, /onMark=\{/);
 });
 
 test("the review screen folds files with a real button and shows quiet line tones", () => {
@@ -111,6 +140,9 @@ test("the review screen folds files with a real button and shows quiet line tone
   assert.match(component, /bg-ok-bg/);
   assert.match(component, /bg-danger-bg/);
   assert.match(component, /className="sr-only"/);
+  assert.match(component, /aria-label="Your mark"/);
+  assert.match(component, /sheet-foot/);
+  assert.match(component, /Add a note \(optional\)/);
   assert.doesNotMatch(component, /overflow-x-auto/);
 });
 

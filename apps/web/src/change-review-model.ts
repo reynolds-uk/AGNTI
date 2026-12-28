@@ -137,3 +137,71 @@ export function changeNote(diff: ParsedDiff): string | null {
   if (!diff.cut) return null;
   return "This change is too large to show whole. What follows is the first part.";
 }
+
+// ---------------------------------------------------------------- marks and note
+// What the owner can say about a waiting change, and what gets sent.
+
+export type ReviewMark = "looks-right" | "set-aside" | "needs-a-reader";
+
+export interface ReviewMarkOption {
+  id: ReviewMark;
+  label: string;
+  line: string;
+}
+
+export const REVIEW_MARKS: readonly ReviewMarkOption[] = [
+  { id: "looks-right", label: "Looks right", line: "Ready to be applied when you say so." },
+  { id: "set-aside", label: "Set aside", line: "Not to be applied. It stays where it is." },
+  { id: "needs-a-reader", label: "Needs a reader", line: "Someone should read the code before this is applied." },
+];
+
+export const REVIEW_NOTE_LIMIT = 500;
+export const REVIEW_NOTE_COUNT_FROM = 400;
+export const REVIEW_NOTE_MAX_ROWS = 3;
+
+/** The one line under the marks that says what the chosen mark means. */
+export function markLine(mark: ReviewMark | null): string | null {
+  if (mark === null) return null;
+  return REVIEW_MARKS.find((option) => option.id === mark)?.line ?? null;
+}
+
+/** A mark id if it is one of the three, otherwise null. */
+export function normalizeReviewMark(value: unknown): ReviewMark | null {
+  return REVIEW_MARKS.some((option) => option.id === value) ? value as ReviewMark : null;
+}
+
+/** Choosing the mark that is already chosen clears it. */
+export function toggleReviewMark(current: ReviewMark | null, chosen: ReviewMark): ReviewMark | null {
+  return normalizeReviewMark(current) === chosen ? null : chosen;
+}
+
+/** The note as it is sent: trimmed, and cut at 500 characters. */
+export function reviewNote(value: unknown): string {
+  const text = typeof value === "string" ? value : "";
+  return text.trim().slice(0, REVIEW_NOTE_LIMIT);
+}
+
+export interface ReviewMarkSend {
+  mark: ReviewMark | null;
+  note: string;
+}
+
+/** What the screen sends when a mark is chosen or the note is left. */
+export function reviewMarkSend(mark: ReviewMark | null, note: unknown): ReviewMarkSend {
+  return { mark: normalizeReviewMark(mark), note: reviewNote(note) };
+}
+
+/** The note field starts at one line and grows to three. */
+export function reviewNoteRows(value: unknown): number {
+  const text = typeof value === "string" ? value : "";
+  if (text === "") return 1;
+  const lines = text.split("\n").length;
+  const wrapped = Math.max(1, Math.ceil(text.length / 44));
+  return Math.max(1, Math.min(REVIEW_NOTE_MAX_ROWS, lines + wrapped - 1));
+}
+
+/** The quiet character count shown once a note reaches 400 characters. */
+export function reviewNoteCount(value: unknown): string {
+  const text = typeof value === "string" ? value : "";
+  return `${text.length} of ${REVIEW_NOTE_LIMIT} characters`;
+}

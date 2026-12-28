@@ -1,9 +1,21 @@
 // The review screen: one waiting change, its files and their lines, drawn
 // from the change-review model with a fold for every file.
-import { useId, useState } from "react";
-import { changeFiles, changeNote, changeSummary } from "./change-review-model.ts";
-import type { ParsedDiff, ReviewFile } from "./change-review-model.ts";
-import { cx } from "./ui.tsx";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  REVIEW_MARKS,
+  REVIEW_NOTE_COUNT_FROM,
+  REVIEW_NOTE_LIMIT,
+  changeFiles,
+  changeNote,
+  changeSummary,
+  markLine,
+  reviewNote,
+  reviewNoteCount,
+  reviewNoteRows,
+  toggleReviewMark,
+} from "./change-review-model.ts";
+import type { ParsedDiff, ReviewFile, ReviewMark } from "./change-review-model.ts";
+import { Button, cx, fieldBase } from "./ui.tsx";
 
 function FileBlock({ file }: { file: ReviewFile }) {
   const [open, setOpen] = useState(file.open);
@@ -80,9 +92,58 @@ function FileBlock({ file }: { file: ReviewFile }) {
   );
 }
 
-export function ChangeReview({ task, diff }: { task: string; diff: ParsedDiff }) {
+export function ChangeReview({
+  task,
+  diff,
+  mark = null,
+  note = "",
+  saving = false,
+  problem = null,
+  onMark,
+}: {
+  task: string;
+  diff: ParsedDiff;
+  mark?: ReviewMark | null;
+  note?: string;
+  saving?: boolean;
+  problem?: string | null;
+  onMark?: (mark: ReviewMark | null, note: string) => void;
+}) {
   const files = changeFiles(diff);
-  const note = changeNote(diff);
+  const changeText = changeNote(diff);
+  const noteId = useId();
+  const [draft, setDraft] = useState(note);
+  const sentNote = useRef(reviewNote(note));
+
+  useEffect(() => {
+    setDraft(note);
+    sentNote.current = reviewNote(note);
+  }, [note]);
+
+  const choose = (chosen: ReviewMark) => {
+    if (saving || !onMark) return;
+    const text = reviewNote(draft);
+    sentNote.current = text;
+    onMark(toggleReviewMark(mark, chosen), text);
+  };
+
+  const leaveNote = () => {
+    if (saving || !onMark) return;
+    const text = reviewNote(draft);
+    if (text === sentNote.current) return;
+    sentNote.current = text;
+    onMark(mark, text);
+  };
+
+  const retry = () => {
+    if (saving || !onMark) return;
+    const text = reviewNote(draft);
+    sentNote.current = text;
+    onMark(mark, text);
+  };
+
+  const chosenLine = markLine(mark);
+  const shownProblem = problem !== null && problem.trim() !== "" ? problem : null;
 
   return (
     <main className="mx-auto flex w-full max-w-reading flex-col gap-4 px-gutter py-6">
@@ -90,9 +151,9 @@ export function ChangeReview({ task, diff }: { task: string; diff: ParsedDiff })
         <h1 className="break-words text-xl text-text">{task}</h1>
         <p className="break-words text-md text-text-secondary">{changeSummary(diff)}</p>
       </header>
-      {note && (
+      {changeText && (
         <p className="break-words rounded-card border border-border bg-surface px-4 py-3 text-sm text-text-secondary">
-          {note}
+          {changeText}
         </p>
       )}
       {files.length > 0 && (
@@ -101,6 +162,68 @@ export function ChangeReview({ task, diff }: { task: string; diff: ParsedDiff })
             <FileBlock key={`${file.folder}/${file.name}:${index}`} file={file} />
           ))}
         </ul>
+      )}
+      {onMark && (
+        <footer className="sheet-foot sticky bottom-0 z-10 -mx-gutter mt-2 flex flex-col gap-3 border-t border-border bg-canvas px-gutter pt-3">
+          <div
+            role="radiogroup"
+            aria-label="Your mark"
+            className="grid grid-cols-3 gap-1 rounded-control bg-surface-selected p-0.5"
+          >
+            {REVIEW_MARKS.map((option) => {
+              const on = mark === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={saving}
+                  onClick={() => choose(option.id)}
+                  className={cx(
+                    "inline-flex min-h-tap w-full items-center justify-center rounded-inner px-2 text-center text-sm font-medium",
+                    "transition-colors duration-fast ease-out",
+                    "enabled:hover:bg-surface-hover enabled:active:bg-surface-selected",
+                    "disabled:cursor-not-allowed disabled:text-text-disabled",
+                    "focus-visible:-outline-offset-2",
+                    on ? "bg-surface text-text" : "text-text-secondary",
+                  )}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+          {saving ? (
+            <p role="status" className="text-sm text-text-secondary">Saving</p>
+          ) : chosenLine !== null ? (
+            <p className="text-sm text-text-secondary">{chosenLine}</p>
+          ) : null}
+          {shownProblem !== null && (
+            <div role="alert" className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-danger">
+              <span className="min-w-0 break-words">{shownProblem}</span>
+              <Button look="quiet" disabled={saving} onClick={retry}>Try again</Button>
+            </div>
+          )}
+          <div className="flex flex-col gap-1">
+            <label htmlFor={noteId} className="sr-only">Add a note (optional)</label>
+            <textarea
+              id={noteId}
+              value={draft}
+              rows={reviewNoteRows(draft)}
+              maxLength={REVIEW_NOTE_LIMIT}
+              disabled={saving}
+              autoComplete="off"
+              placeholder="Add a note (optional)"
+              onChange={(event) => setDraft(event.target.value)}
+              onBlur={leaveNote}
+              className={cx(fieldBase, "min-h-tap resize-none py-2")}
+            />
+            {draft.length >= REVIEW_NOTE_COUNT_FROM && (
+              <p className="tabular text-right text-xs text-text-tertiary">{reviewNoteCount(draft)}</p>
+            )}
+          </div>
+        </footer>
       )}
     </main>
   );
