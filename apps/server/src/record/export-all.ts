@@ -235,26 +235,34 @@ function renderItem(item: Item, byId: Map<number, Item>): string {
   const lines: string[] = [];
   lines.push(`## ${item.kind} — said ${plainDate(said)} — ${oneLine(item.source.title)} — ${status}`);
   lines.push("");
-  lines.push(`- Kind: ${item.kind}`);
-  lines.push(`- Said: ${plainDate(said)}`);
+  lines.push(`Kind: ${item.kind}`);
+  lines.push(`Said: ${plainDate(said)}`);
   const locator = item.source.locator ? `, ${oneLine(item.source.locator)}` : "";
-  lines.push(`- Source: ${oneLine(item.source.title)} (${item.source.kind}, #${item.source.id}${locator})`);
-  lines.push(`- Origin: ${item.origin}`);
+  lines.push(`Source: ${oneLine(item.source.title)} (${item.source.kind}, #${item.source.id}${locator})`);
+  lines.push(`Origin: ${item.origin}`);
 
-  if (!superseded && !undone) lines.push("- Status: current");
+  if (!superseded && !undone) lines.push("Status: current");
   if (superseded) {
-    lines.push("- Status: superseded");
+    lines.push("Status: superseded");
     const next = byId.get(item.supersededBy as number);
     const what = next ? ` (${next.kind}: ${clip(oneLine(next.text), 80)})` : "";
-    lines.push(`- Superseded by: item ${item.supersededBy}${what}`);
+    lines.push(`Superseded by: item ${item.supersededBy}${what}`);
   }
   if (undone) {
-    lines.push("- Status: undone");
-    lines.push(`- Undone: ${plainDate(item.retractedAt)}`);
+    lines.push("Status: undone");
+    lines.push(`Undone: ${plainDate(item.retractedAt)}`);
   }
-  if (item.passage !== null) lines.push(`- Passage: ${oneLine(item.passage)}`);
+  if (item.passage !== null) lines.push(`Passage: ${oneLine(item.passage)}`);
   lines.push("");
-  lines.push(item.text);
+  const textLines = item.text.split(/\r?\n/);
+  if (superseded || undone) {
+    // Not current: keep the text readable but out of the pack's list items.
+    for (const line of textLines) lines.push(`> ${line}`);
+  } else {
+    // Current: one pack list item, with continuation lines indented two spaces.
+    lines.push(`- ${textLines[0] ?? ""}`);
+    for (let i = 1; i < textLines.length; i++) lines.push(`  ${textLines[i]}`);
+  }
   return lines.join("\n");
 }
 

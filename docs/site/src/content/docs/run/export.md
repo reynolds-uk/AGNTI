@@ -25,7 +25,11 @@ Every note starts with a YAML front-matter block holding `kind`, `said` (an ISO 
 
 ## What the folder holds
 
-Each project gets a Markdown file named from the project name, with anything except letters, digits, spaces, dots, dashes and underscores replaced, and a suffix if two names would collide. Items in no project go to `no-project.md`. Each item sits under a heading with its kind and the date it was said in plain words, then its source, origin and whether it is current, superseded (with what replaced it) or undone. `record.json` holds the format number (`format`), the record schema number (`schema`) and every exported item with every field, dates as ISO text. Files have owner-only permissions.
+Each project gets a Markdown file named from the project name, with anything except letters, digits, spaces, dots, dashes and underscores replaced, and a suffix if two names would collide. Items in no project go to `no-project.md`. Each item sits under a heading with its kind and the date it was said in plain words, then its source, origin and whether it is current, superseded (with what replaced it) or undone. A current item's text is a list item (with continuation lines indented two spaces) so the page can be read back as a pack; a superseded or undone item's text is quoted. `record.json` holds the format number (`format`), the record schema number (`schema`) and every exported item with every field, dates as ISO text. Files have owner-only permissions.
+
+## What does not come back
+
+A pack gives every item one kind from its file entry and does not carry the date an item was said, its origin, its original source or the status of superseded and undone items.
 
 The command prints one `wrote <name>` line per file, then a totals line such as:
 
