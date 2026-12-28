@@ -41,6 +41,10 @@ function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function isKey(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+}
+
 function isKind(value: unknown): value is Kind {
   return typeof value === "string" && KINDS.has(value as Kind);
 }
@@ -93,7 +97,7 @@ function isItem(value: unknown): value is Item {
 
 function isSaid(value: unknown): value is Said {
   return isObject(value)
-    && isNumber(value.key)
+    && isKey(value.key)
     && typeof value.text === "string"
     && isKind(value.kind)
     && (value.state === "sending" || value.state === "kept" || value.state === "failed" || value.state === "undone")
@@ -207,8 +211,11 @@ export function createChatStore(storage: Pick<Storage, "getItem" | "setItem"> | 
       return () => { subscribers.delete(fn); };
     },
     nextKey(): number {
-      topKey += 1;
-      return topKey;
+      let key = topKey >= Number.MAX_SAFE_INTEGER ? 1 : topKey + 1;
+      const used = new Set(snapshot.said.map((s) => s.key));
+      while (used.has(key)) key = key >= Number.MAX_SAFE_INTEGER ? 1 : key + 1;
+      topKey = key;
+      return key;
     },
     controls,
   };
