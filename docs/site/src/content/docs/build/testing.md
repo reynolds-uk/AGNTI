@@ -20,12 +20,14 @@ npm test
 Run one test file:
 
 ```
-node --test path/to/file.test.ts
+node --test tools/web-size.test.mjs
 ```
 
 The full run covers the check tests in `tools/checks/test`, the package tests in `packages/*/test` and the app tests in `apps/*/test`. Each test has a time limit of 30 seconds.
 
 ## Run the repository checks
+
+See [Checks](/build/checks/) for the one command that runs the design, words, accessibility, docs and size tools and the tool tests in one table.
 
 Check every tracked file:
 
