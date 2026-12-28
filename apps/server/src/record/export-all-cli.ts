@@ -3,22 +3,28 @@
 import { quietNode } from "../quiet-node.ts";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import { exportAll } from "./export-all.ts";
 
 quietNode();
 
+const { DatabaseSync } = await import("node:sqlite");
+const { exportAll } = await import("./export-all.ts");
+
+type Db = InstanceType<typeof DatabaseSync>;
+
 const USAGE =
-  "usage: node apps/server/src/record/export-all-cli.ts --to <folder> [--include-confidential]";
+  "usage: node apps/server/src/record/export-all-cli.ts --to <folder> [--as notes] [--include-confidential]";
 
 export const HELP = [
   USAGE,
   "",
   "Writes one Markdown file per project (and one for items in no project),",
+  "or with --as notes one folder per project holding one Markdown note per item,",
   "plus record.json holding every item and every field.",
   "",
   "  --to <folder>           an empty folder, or one that does not exist yet",
+  "  --as notes              write one note per item, with YAML front matter",
+  "                          and wikilinks between superseded items",
   "  --include-confidential  also write items marked confidential",
   "  --help                  print this help",
   "",
@@ -27,21 +33,40 @@ export const HELP = [
 
 interface CliOptions {
   to: string;
+  as: "record" | "notes";
   includeConfidential: boolean;
   help: boolean;
 }
 
 function parseOptions(args: string[]): CliOptions | null {
   if (args.includes("--help") || args.includes("-h")) {
-    return { to: "", includeConfidential: false, help: true };
+    return { to: "", as: "record", includeConfidential: false, help: true };
   }
   let to: string | undefined;
+  let as: "record" | "notes" = "record";
+  let asSet = false;
   let includeConfidential = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--include-confidential") {
       if (includeConfidential) return null;
       includeConfidential = true;
+      continue;
+    }
+    if (arg === "--as") {
+      if (asSet) return null;
+      const value = args[++i];
+      if (value !== "record" && value !== "notes") return null;
+      as = value;
+      asSet = true;
+      continue;
+    }
+    if (arg.startsWith("--as=")) {
+      if (asSet) return null;
+      const value = arg.slice("--as=".length);
+      if (value !== "record" && value !== "notes") return null;
+      as = value;
+      asSet = true;
       continue;
     }
     if (arg === "--to") {
@@ -61,7 +86,7 @@ function parseOptions(args: string[]): CliOptions | null {
     return null;
   }
   if (to === undefined || to.trim() === "") return null;
-  return { to, includeConfidential, help: false };
+  return { to, as, includeConfidential, help: false };
 }
 
 function safeMessage(error: unknown, paths: string[]): string {
@@ -91,7 +116,7 @@ function main(args: string[]): number {
   }
   const dataDir = resolve(dataSetting);
   const target = resolve(opts.to);
-  let db: DatabaseSync | null = null;
+  let db: Db | null = null;
   try {
     let dataInfo;
     try {
@@ -111,7 +136,10 @@ function main(args: string[]): number {
     if (!recordInfo.isFile()) throw new Error("There is no record in that folder.");
 
     db = new DatabaseSync(recordFile, { readOnly: true });
-    const result = exportAll(db, target, { includeConfidential: opts.includeConfidential });
+    const result = exportAll(db, target, {
+      includeConfidential: opts.includeConfidential,
+      as: opts.as,
+    });
     for (const file of result.files) console.log(`wrote ${file}`);
     const leftOut = opts.includeConfidential
       ? ""

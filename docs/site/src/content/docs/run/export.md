@@ -5,17 +5,23 @@ sidebar:
   order: 14
 ---
 
-The export command writes the whole record as plain files: one Markdown page per project and one for items in no project, plus `record.json` holding every item with every field. It reads the record without changing it, writes local files only, and opens no network connection. AGNTI need not be running.
+The export command writes the whole record as plain files: one Markdown page per project and one for items in no project by default, or one note per item with `--as notes`, plus `record.json` holding every item with every field. It reads the record without changing it, writes local files only, and opens no network connection. AGNTI need not be running.
 
 ## The command
 
 Run this on the Record machine from the repository root:
 
 ```
-AGNTI_DATA_DIR=<data folder> node apps/server/src/record/export-all-cli.ts --to <folder> [--include-confidential]
+AGNTI_DATA_DIR=<data folder> node apps/server/src/record/export-all-cli.ts --to <folder> [--as notes] [--include-confidential]
 ```
 
 `<data folder>` holds `record.sqlite`; set it with `AGNTI_DATA_DIR`. `--to <folder>` is required: the folder must not exist or must be empty, and nothing is ever overwritten. `--include-confidential` also writes confidential items; without it they are left out and their count is printed. `--help` prints usage and exits 0.
+
+## Taking the record out as notes
+
+Add `--as notes` to write one folder per project (and one `no-project` folder for items in no project), with one Markdown file per item. Drop the resulting folder into a notes app such as Obsidian and open it as a vault; each item is its own note.
+
+Every note starts with a YAML front-matter block holding `kind`, `said` (an ISO date), `project`, `source` (the source's title or address), `status` (`current`, `superseded` or `undone`) and `agnti-id`. The item's text follows unchanged. File names take the first words of the text and end with the item's id so they stay short, safe on every system and distinct. A superseded note has a `[[wikilink]]` to the note that replaced it, and that newer note links back; links to confidential items left out of the export are omitted. `record.json` is written in the same folder as before.
 
 ## What the folder holds
 

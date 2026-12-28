@@ -1,5 +1,6 @@
 // Writes the whole record out as plain files: one Markdown page per project and one
-// for items in no project, plus record.json with every item and every field.
+// for items in no project by default, or one folder per project holding one note per
+// item with `--as notes`, plus record.json with every item and every field.
 // Reads the record only and never changes it. Opens no network connection.
 import {
   mkdirSync,
@@ -17,6 +18,8 @@ export const EXPORT_FORMAT = 1;
 
 export interface ExportAllOptions {
   includeConfidential?: boolean;
+  /** `record` is the default (one Markdown page per project); `notes` writes one note per item. */
+  as?: "record" | "notes";
 }
 
 export interface ExportAllResult {
@@ -36,6 +39,8 @@ const MONTHS = [
 ];
 
 const MAX_STEM_BYTES = 200;
+const NOTE_HEAD_BYTES = 100;
+const NOTE_WORDS = 5;
 const RESERVED_STEM = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 function ordinal(n: number): string {
@@ -75,6 +80,26 @@ export function safeFileStem(name: string): string {
   if (RESERVED_STEM.test(stem)) stem = `_${stem}`;
   stem = truncateUtf8(stem, MAX_STEM_BYTES).replace(/[.\s]+$/, "");
   return stem === "" ? "project" : stem;
+}
+
+/** The first words of an item's text, made safe and short, before its id is added. */
+export function noteStem(text: string, id: number): string {
+  const words = String(text ?? "").trim().split(/\s+/u).slice(0, NOTE_WORDS).join(" ");
+  let clean = "";
+  for (const ch of words) {
+    clean += /[\p{L}\p{N} ._-]/u.test(ch) ? ch : " ";
+  }
+  const head = clean.trim().replace(/[.\s]+/gu, "-").replace(/-+/gu, "-").replace(/^-|-$/gu, "");
+  return `${truncateUtf8(head, NOTE_HEAD_BYTES).replace(/-+$/u, "") || "item"}-${id}`;
+}
+
+const YAML_PLAIN_UNSAFE =
+  /[:#\[\]{},&*!|>'"%@`\\\r\n\t]|(?:^\s)|(?:\s$)|^---$|^\.\.\.$|^-[ \t]|^\?[ \t]|^(?:true|false|null|~|yes|no|on|off)$|^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/i;
+
+/** A string as a plain YAML scalar, or double-quoted when plain would be ambiguous. */
+function yamlScalar(value: string): string {
+  const text = String(value ?? "");
+  return text === "" || YAML_PLAIN_UNSAFE.test(text) ? JSON.stringify(text) : text;
 }
 
 function nameKey(stem: string): string {
@@ -229,6 +254,95 @@ function renderLoose(items: Item[], byId: Map<number, Item>): string {
   return lines.join("\n") + "\n";
 }
 
+interface Output {
+  path: string;
+  content: string;
+}
+
+interface NotesLayout {
+  outputs: Output[];
+  folders: string[];
+}
+
+function renderNote(
+  item: Item,
+  projectName: string,
+  noteNames: Map<number, string>,
+  previousOf: Map<number, number[]>,
+): string {
+  const said = item.eventDate ?? item.validFrom;
+  const status = item.supersededBy !== null
+    ? "superseded"
+    : item.retractedAt !== null
+      ? "undone"
+      : "current";
+  const lines = [
+    "---",
+    `kind: ${yamlScalar(item.kind)}`,
+    `said: ${said}`,
+    `project: ${yamlScalar(projectName)}`,
+    `source: ${yamlScalar(item.source.title)}`,
+    `status: ${status}`,
+    `agnti-id: ${item.id}`,
+    "---",
+    item.text,
+  ];
+  const links: string[] = [];
+  if (item.supersededBy !== null) {
+    const next = noteNames.get(item.supersededBy);
+    if (next) links.push(`Superseded by [[${next}.md]]`);
+  }
+  for (const prevId of previousOf.get(item.id) ?? []) {
+    const prev = noteNames.get(prevId);
+    if (prev) links.push(`Supersedes [[${prev}.md]]`);
+  }
+  if (links.length > 0) lines.push("", links.join("\n"));
+  return lines.join("\n");
+}
+
+/** One folder per project (plus no-project), with one Markdown note per item. */
+function notesLayout(
+  projects: ProjectRow[],
+  groups: Map<number | null, Item[]>,
+): NotesLayout {
+  const used = new Set<string>([nameKey("no-project"), nameKey("record.json")]);
+  const folderNames = new Map<number | null, string>();
+  for (const project of projects) {
+    folderNames.set(project.id, uniqueStem(safeFileStem(project.name), project.id, used));
+  }
+  folderNames.set(null, "no-project");
+
+  const noteNames = new Map<number, string>();
+  const previousOf = new Map<number, number[]>();
+  for (const items of groups.values()) {
+    const usedNotes = new Set<string>();
+    for (const item of items) {
+      noteNames.set(item.id, uniqueStem(noteStem(item.text, item.id), item.id, usedNotes));
+      if (item.supersededBy !== null) {
+        const list = previousOf.get(item.supersededBy) ?? [];
+        list.push(item.id);
+        previousOf.set(item.supersededBy, list);
+      }
+    }
+  }
+
+  const folders: string[] = [];
+  const outputs: Output[] = [];
+  const keys: (number | null)[] = [...projects.map((p) => p.id), null];
+  for (const key of keys) {
+    const folder = folderNames.get(key)!;
+    folders.push(folder);
+    const projectName = key === null ? "no-project" : projects.find((p) => p.id === key)!.name;
+    for (const item of groups.get(key) ?? []) {
+      outputs.push({
+        path: `${folder}/${noteNames.get(item.id)!}.md`,
+        content: renderNote(item, projectName, noteNames, previousOf),
+      });
+    }
+  }
+  return { outputs, folders };
+}
+
 function requireTarget(dir: unknown): string {
   if (typeof dir !== "string" || dir.trim() === "") {
     throw new Error("The export folder must be a folder path.");
@@ -263,6 +377,10 @@ export function exportAll(
   opts: ExportAllOptions = {},
 ): ExportAllResult {
   const includeConfidential = opts?.includeConfidential === true;
+  const as = opts?.as ?? "record";
+  if (as !== "record" && as !== "notes") {
+    throw new Error("The export shape must be record or notes.");
+  }
   const folder = requireTarget(dir);
   const existed = checkTarget(folder);
 
@@ -295,18 +413,26 @@ export function exportAll(
     groups.get(key)!.push(item);
   }
 
-  const used = new Set<string>([nameKey("no-project")]);
-  const outputs: { name: string; content: string }[] = [];
-  for (const project of projects) {
-    const stem = uniqueStem(safeFileStem(project.name), project.id, used);
-    outputs.push({
-      name: `${stem}.md`,
-      content: renderProject(project, groups.get(project.id) ?? [], byId),
-    });
+  let outputs: Output[];
+  let subfolders: string[] = [];
+  if (as === "notes") {
+    const layout = notesLayout(projects, groups);
+    outputs = layout.outputs;
+    subfolders = layout.folders;
+  } else {
+    const used = new Set<string>([nameKey("no-project")]);
+    outputs = [];
+    for (const project of projects) {
+      const stem = uniqueStem(safeFileStem(project.name), project.id, used);
+      outputs.push({
+        path: `${stem}.md`,
+        content: renderProject(project, groups.get(project.id) ?? [], byId),
+      });
+    }
+    outputs.push({ path: "no-project.md", content: renderLoose(groups.get(null) ?? [], byId) });
   }
-  outputs.push({ name: "no-project.md", content: renderLoose(groups.get(null) ?? [], byId) });
   outputs.push({
-    name: "record.json",
+    path: "record.json",
     content: `${JSON.stringify({ format: EXPORT_FORMAT, schema, items }, null, 2)}\n`,
   });
 
@@ -320,21 +446,33 @@ export function exportAll(
   }
 
   const written: string[] = [];
+  const madeFolders: string[] = [];
   try {
+    for (const name of subfolders) {
+      mkdirSync(join(folder, name), { mode: 0o700 });
+      madeFolders.push(name);
+    }
     for (const output of outputs) {
-      writeFileSync(join(folder, output.name), output.content, {
+      writeFileSync(join(folder, output.path), output.content, {
         encoding: "utf8",
         mode: 0o600,
         flag: "wx",
       });
-      written.push(output.name);
+      written.push(output.path);
     }
   } catch (error) {
-    for (const name of written) {
+    for (const path of written) {
       try {
-        unlinkSync(join(folder, name));
+        unlinkSync(join(folder, path));
       } catch {
         // Leave anything that cannot be removed for the owner to see.
+      }
+    }
+    for (const name of madeFolders.reverse()) {
+      try {
+        rmSync(join(folder, name), { recursive: true, force: true });
+      } catch {
+        // Nothing more can be done without hiding the original error.
       }
     }
     if (created) {
@@ -352,7 +490,7 @@ export function exportAll(
 
   return {
     folder,
-    files: outputs.map((output) => output.name),
+    files: outputs.map((output) => output.path),
     items: items.length,
     confidentialLeftOut,
     format: EXPORT_FORMAT,

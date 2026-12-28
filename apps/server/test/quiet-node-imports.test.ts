@@ -11,6 +11,7 @@ const QUIET_NODE = join(ROOT, "apps", "server", "src", "quiet-node.ts");
 const COMMAND_FILES = [
   join("apps", "server", "src", "record", "backup-cli.ts"),
   join("apps", "server", "src", "record", "restore-cli.ts"),
+  join("apps", "server", "src", "record", "export-all-cli.ts"),
   join("apps", "server", "src", "record", "feedback-cli.ts"),
   join("apps", "server", "src", "packs", "cli.ts"),
   join("tools", "try-it.mjs"),
