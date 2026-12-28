@@ -1,7 +1,7 @@
 // Tests for the tool that checks whether a factory folder keeps Contract 1.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -50,6 +50,18 @@ function ruleLine(output, rule) {
   return output.split(/\r?\n/).find((line) => line.startsWith(`${rule}:`)) ?? "";
 }
 
+function markEntry(mark, note = "", at = "2026-12-26T21:30:00.000Z") {
+  return { mark, note, at };
+}
+
+function marksText(marks) {
+  return `${JSON.stringify({ version: 1, marks }, null, 2)}\n`;
+}
+
+function writeMarks(dir, text) {
+  writeFileSync(join(dir, "tasks", "review-marks.json"), text);
+}
+
 function makeConforming() {
   const temp = mkdtempSync(join(tmpdir(), "agnti-factory-conformance-"));
   const dir = join(temp, "factory");
@@ -78,7 +90,7 @@ function makeConforming() {
   return { temp, dir };
 }
 
-test("a conforming folder reports six ok rules and exit 0", () => {
+test("a conforming folder reports seven ok rules and exit 0", () => {
   const { temp, dir } = makeConforming();
   try {
     const result = runConformance(dir);
@@ -86,7 +98,7 @@ test("a conforming folder reports six ok rules and exit 0", () => {
     assert.equal(result.stderr, "");
     const lines = result.stdout.trim().split(/\r?\n/);
     for (const rule of [
-      "status file", "task files", "diff files", "order file", "absolute paths", "key-looking lines",
+      "status file", "task files", "marks file", "diff files", "order file", "absolute paths", "key-looking lines",
     ]) {
       assert.equal(ruleLine(result.stdout, rule), `${rule}: ok`);
     }
@@ -98,8 +110,10 @@ test("a conforming folder reports six ok rules and exit 0", () => {
     assert.equal(report.contract, 1);
     assert.equal(report.conforms, true);
     assert.equal(report.failed, 0);
-    assert.equal(report.rules.length, 6);
+    assert.equal(report.rules.length, 7);
+    assert.deepEqual(report.notes, []);
     assert.ok(report.rules.every((item) => item.ok && item.message === "ok"));
+    assert.equal(report.rules.find((item) => item.rule === "marks file").ok, true);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
@@ -245,6 +259,162 @@ test("the ledger and status tool output in a conforming folder carry no outside 
     assert.equal(statusText.includes(dirname(dir)), false);
     const result = runConformance(dir);
     assert.equal(result.status, 0, result.stderr);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("a sound marks file passes the marks rule and a missing one is not a fault", () => {
+  const { temp, dir } = makeConforming();
+  try {
+    writeMarks(dir, marksText({
+      "T53-01-conforms": markEntry("looks-right", "x".repeat(500)),
+    }));
+    const result = runConformance(dir);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(ruleLine(result.stdout, "marks file"), "marks file: ok");
+    assert.equal(ruleLine(result.stdout, "task files"), "task files: ok");
+    assert.equal(ruleLine(result.stdout, "key-looking lines"), "key-looking lines: ok");
+    assert.equal(ruleLine(result.stdout, "absolute paths"), "absolute paths: ok");
+    const report = JSON.parse(runConformance(dir, ["--json"]).stdout);
+    assert.equal(report.conforms, true);
+    assert.equal(report.rules.find((item) => item.rule === "marks file").ok, true);
+    assert.deepEqual(report.notes, []);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+
+  const plain = makeConforming();
+  try {
+    const result = runConformance(plain.dir);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(ruleLine(result.stdout, "marks file"), "marks file: ok");
+  } finally {
+    rmSync(plain.temp, { recursive: true, force: true });
+  }
+});
+
+test("a mark for a change no longer in the changes folder is a note, not a fault", () => {
+  const { temp, dir } = makeConforming();
+  try {
+    writeMarks(dir, marksText({
+      "T53-01-conforms": markEntry("looks-right"),
+      "T53-99-gone": markEntry("set-aside", "applied already"),
+    }));
+    const result = runConformance(dir);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(ruleLine(result.stdout, "marks file"), "marks file: ok");
+    assert.match(result.stdout, /^note: .*T53-99-gone.*no change in the changes folder$/m);
+    assert.equal(result.stdout.trim().split(/\r?\n/).at(-1), "Conforms to contract 1");
+    const jsonResult = runConformance(dir, ["--json"]);
+    assert.equal(jsonResult.status, 0, jsonResult.stderr);
+    const report = JSON.parse(jsonResult.stdout);
+    assert.equal(report.conforms, true);
+    assert.equal(report.failed, 0);
+    assert.ok(report.notes.some((note) => note.includes("T53-99-gone")));
+    assert.equal(report.rules.find((item) => item.rule === "marks file").ok, true);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("a marks file that breaks the contract shape fails the marks rule with one plain line per fault", () => {
+  const task = "T53-01-conforms";
+  const sentinel = "do-not-print-this-text";
+  const many = {};
+  for (let i = 1; i <= 1001; i++) {
+    many[`T53-${String(i).padStart(3, "0")}-task`] = markEntry("looks-right");
+  }
+  const cases = [
+    { name: "not json", text: `{ ${sentinel}`, names: [] },
+    { name: "not an object", text: "[]", names: [] },
+    { name: "version", text: JSON.stringify({ version: 2, marks: {} }), names: [] },
+    { name: "extra top field", text: JSON.stringify({ version: 1, marks: {}, [sentinel]: true }), names: [] },
+    { name: "marks not an object", text: JSON.stringify({ version: 1, marks: [] }), names: [] },
+    { name: "too many marks", text: marksText(many), names: [] },
+    { name: "bad task name", text: marksText({ "not a task name": markEntry("looks-right") }), names: [] },
+    { name: "entry not an object", text: marksText({ [task]: sentinel }), names: [task] },
+    { name: "extra entry field", text: marksText({ [task]: { ...markEntry("looks-right"), extra: sentinel } }), names: [task] },
+    { name: "missing entry field", text: marksText({ [task]: { mark: "looks-right", note: "" } }), names: [task] },
+    { name: "bad mark", text: marksText({ [task]: markEntry(sentinel) }), names: [task] },
+    { name: "bad note type", text: marksText({ [task]: markEntry("looks-right", 42) }), names: [task] },
+    { name: "long note", text: marksText({ [task]: markEntry("looks-right", `${sentinel}${"x".repeat(500)}`) }), names: [task] },
+    { name: "bad at", text: marksText({ [task]: markEntry("looks-right", "", sentinel) }), names: [task] },
+    { name: "null mark with empty note", text: marksText({ [task]: markEntry(null, "") }), names: [task] },
+  ];
+  for (const item of cases) {
+    const { temp, dir } = makeConforming();
+    try {
+      writeMarks(dir, item.text);
+      const result = runConformance(dir);
+      assert.equal(result.status, 1, item.name);
+      const line = ruleLine(result.stdout, "marks file");
+      assert.ok(line.includes("tasks/review-marks.json"), `${item.name}: ${line}`);
+      assert.ok(!line.endsWith(": ok"), item.name);
+      assert.equal(line.split("\n").length, 1, item.name);
+      for (const name of item.names) assert.ok(line.includes(name), `${item.name}: ${line}`);
+      assert.equal(result.stdout.includes(sentinel), false, `${item.name} printed the file content`);
+      const jsonResult = runConformance(dir, ["--json"]);
+      assert.equal(jsonResult.status, 1, item.name);
+      const report = JSON.parse(jsonResult.stdout);
+      assert.equal(report.conforms, false, item.name);
+      const rule = report.rules.find((entry) => entry.rule === "marks file");
+      assert.equal(rule.ok, false, item.name);
+      assert.ok(rule.message.includes("tasks/review-marks.json"), `${item.name}: ${rule.message}`);
+      assert.equal(rule.message.includes(sentinel), false, item.name);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  }
+});
+
+test("a linked marks file is refused without following it to its target", () => {
+  const { temp, dir } = makeConforming();
+  try {
+    const outside = join(temp, "outside-marks.json");
+    writeFileSync(outside, marksText({
+      "T53-01-conforms": markEntry("looks-right", "outside-content-that-must-stay-unread"),
+    }));
+    symlinkSync(outside, join(dir, "tasks", "review-marks.json"));
+    const result = runConformance(dir);
+    assert.equal(result.status, 1);
+    const line = ruleLine(result.stdout, "marks file");
+    assert.ok(line.includes("tasks/review-marks.json"), line);
+    assert.match(line, /link|plain file/);
+    assert.equal(result.stdout.includes("outside-content-that-must-stay-unread"), false);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("a marks file over 512 KB is refused", () => {
+  const { temp, dir } = makeConforming();
+  try {
+    const text = marksText({ "T53-01-conforms": markEntry("looks-right") }) +
+      " ".repeat(512 * 1024);
+    writeMarks(dir, text);
+    const result = runConformance(dir);
+    assert.equal(result.status, 1);
+    const line = ruleLine(result.stdout, "marks file");
+    assert.ok(line.includes("tasks/review-marks.json"), line);
+    assert.match(line, /512 KB/);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("checking the marks file leaves the folder and the file unchanged", () => {
+  const { temp, dir } = makeConforming();
+  try {
+    const text = marksText({
+      "T53-01-conforms": markEntry("looks-right", "note kept"),
+      "T53-99-gone": markEntry("set-aside"),
+    });
+    writeMarks(dir, text);
+    const before = readFileSync(join(dir, "tasks", "review-marks.json"), "utf8");
+    const result = runConformance(dir);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(join(dir, "tasks", "review-marks.json"), "utf8"), before);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

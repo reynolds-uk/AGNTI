@@ -4,9 +4,28 @@
 //
 //   node tools/factory-conformance.mjs --dir <folder> [--json]
 
-import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CHANGE_NAME } from "../apps/server/src/factory/changes.ts";
+import {
+  MARKS,
+  MARKS_FILE,
+  MAX_MARKS,
+  MAX_MARKS_BYTES,
+  MAX_NOTE,
+} from "../apps/server/src/factory/marks.ts";
 import { readFactoryStatus } from "../apps/server/src/factory/status.ts";
 import { parseChain } from "./factory-status.mjs";
 
@@ -105,6 +124,7 @@ function checkTasks(root) {
   entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   for (const entry of entries) {
     if (!entry.isFile()) continue;
+    if (entry.name === MARKS_FILE) continue;
     if (entry.name === "README.md" || entry.name.startsWith("_")) continue;
     const file = join(folder, entry.name);
     const rel = relPath(root, file);
@@ -285,12 +305,156 @@ function isAllowedAbsolute(candidate, roots) {
   return roots.some((root) => value === root || value.startsWith(`${root}/`));
 }
 
+const MARKS_CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Marks, when present as <inbox>/review-marks.json, are checked for Contract 1's shape.
+// The file is a plain file of at most 512 KB, read once without following a link.
+function readMarksFile(file) {
+  let info;
+  try {
+    info = lstatSync(file);
+  } catch (error) {
+    if (error && typeof error === "object" && error.code === "ENOENT") return { missing: true };
+    return { problem: "could not be read" };
+  }
+  if (info.isSymbolicLink()) return { problem: "is a link, not a plain file" };
+  if (!info.isFile()) return { problem: "is not a plain file" };
+  if (info.size > MAX_MARKS_BYTES) return { problem: "is larger than 512 KB" };
+  let fd = null;
+  try {
+    fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    const opened = fstatSync(fd);
+    if (!opened.isFile()) return { problem: "is not a plain file" };
+    if (opened.size > MAX_MARKS_BYTES) return { problem: "is larger than 512 KB" };
+    const bytes = Buffer.alloc(opened.size);
+    let got = 0;
+    while (got < opened.size) {
+      const n = readSync(fd, bytes, got, opened.size - got, got);
+      if (n <= 0) break;
+      got += n;
+    }
+    return { text: new TextDecoder("utf-8").decode(bytes.subarray(0, got)) };
+  } catch {
+    return { problem: "could not be read" };
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd);
+      } catch {
+        // The answer is already decided.
+      }
+    }
+  }
+}
+
+function checkMarksText(root, rel, text) {
+  const problems = [];
+  const notes = [];
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { problems: [`${rel}: is not valid JSON`], notes };
+  }
+  if (!isRecord(data)) return { problems: [`${rel}: is not a JSON object`], notes };
+
+  if (Object.keys(data).some((key) => key !== "version" && key !== "marks")) {
+    problems.push(`${rel}: holds a field other than version and marks`);
+  }
+  if (data.version !== 1) problems.push(`${rel}: version must be 1`);
+  if (!isRecord(data.marks)) {
+    problems.push(`${rel}: marks must be an object`);
+    return { problems, notes };
+  }
+  const entries = Object.entries(data.marks);
+  if (entries.length > MAX_MARKS) {
+    problems.push(`${rel}: holds more than ${MAX_MARKS} marks`);
+    return { problems, notes };
+  }
+
+  const changes = join(root, "changes");
+  for (const [name, value] of entries) {
+    if (!CHANGE_NAME.test(name)) {
+      problems.push(`${rel}: a mark name is not a task name`);
+      continue;
+    }
+    if (!isRecord(value)) {
+      problems.push(`${rel}: mark ${name} is not an object`);
+      continue;
+    }
+    const keys = Object.keys(value);
+    if (
+      keys.length !== 3 ||
+      !keys.includes("mark") ||
+      !keys.includes("note") ||
+      !keys.includes("at")
+    ) {
+      problems.push(`${rel}: mark ${name} must have only mark, note and at`);
+      continue;
+    }
+    let ok = true;
+    const goodMark = value.mark === null ||
+      (typeof value.mark === "string" && MARKS.includes(value.mark));
+    if (!goodMark) {
+      problems.push(`${rel}: mark ${name}: mark must be looks-right, set-aside, needs-a-reader or null`);
+      ok = false;
+    }
+    const goodNote = typeof value.note === "string" &&
+      value.note.length <= MAX_NOTE && !MARKS_CONTROL.test(value.note);
+    if (!goodNote) {
+      problems.push(`${rel}: mark ${name}: note must be text of at most ${MAX_NOTE} characters`);
+      ok = false;
+    }
+    const goodAt = typeof value.at === "string" &&
+      value.at.length <= 40 && !Number.isNaN(Date.parse(value.at));
+    if (!goodAt) {
+      problems.push(`${rel}: mark ${name}: at must be a time`);
+      ok = false;
+    }
+    if (ok && value.mark === null && value.note === "") {
+      problems.push(`${rel}: mark ${name}: a null mark needs a note`);
+      ok = false;
+    }
+    if (ok && !isRegularFile(join(changes, `${name}.diff`))) {
+      notes.push(`${rel}: mark ${name} has no change in the changes folder`);
+    }
+  }
+  return { problems, notes };
+}
+
+function checkMarks(root) {
+  const folder = join(root, "tasks");
+  let folderInfo;
+  try {
+    folderInfo = lstatSync(folder);
+  } catch {
+    return { problems: [], notes: [] };
+  }
+  if (folderInfo.isSymbolicLink()) {
+    return { problems: [`${relPath(root, folder)}: is a link, not a plain folder`], notes: [] };
+  }
+  if (!folderInfo.isDirectory()) return { problems: [], notes: [] };
+
+  const file = join(folder, MARKS_FILE);
+  const rel = relPath(root, file);
+  const read = readMarksFile(file);
+  if (read.missing) return { problems: [], notes: [] };
+  if (read.problem !== undefined) return { problems: [`${rel}: ${read.problem}`], notes: [] };
+  return checkMarksText(root, rel, read.text);
+}
+
 function checkContent(root) {
   const absolute = [];
   const keys = [];
   const roots = allowedRoots(root);
+  const marksRel = relPath(root, join(root, "tasks", MARKS_FILE));
   for (const file of walkFiles(root)) {
     const rel = relPath(root, file);
+    if (rel === marksRel) continue;
     let text;
     try {
       text = readFileSync(file, "utf8");
@@ -340,16 +504,19 @@ function parseArgs(argv) {
 
 function evaluate(root) {
   const content = checkContent(root);
+  const marks = checkMarks(root);
   const rules = [
-    { rule: "status file", problems: checkStatus(root) },
-    { rule: "task files", problems: checkTasks(root) },
-    { rule: "diff files", problems: checkDiffs(root) },
-    { rule: "order file", problems: checkOrder(root) },
-    { rule: "absolute paths", problems: content.absolute },
-    { rule: "key-looking lines", problems: content.keys },
+    { rule: "status file", problems: checkStatus(root), notes: [] },
+    { rule: "task files", problems: checkTasks(root), notes: [] },
+    { rule: "marks file", problems: marks.problems, notes: marks.notes },
+    { rule: "diff files", problems: checkDiffs(root), notes: [] },
+    { rule: "order file", problems: checkOrder(root), notes: [] },
+    { rule: "absolute paths", problems: content.absolute, notes: [] },
+    { rule: "key-looking lines", problems: content.keys, notes: [] },
   ];
   const failed = rules.filter((item) => item.problems.length > 0).length;
-  return { rules, failed };
+  const notes = rules.flatMap((item) => item.notes);
+  return { rules, failed, notes };
 }
 
 function main(argv) {
@@ -371,7 +538,7 @@ function main(argv) {
   }
 
   const root = resolve(args.dir);
-  const { rules, failed } = evaluate(root);
+  const { rules, failed, notes } = evaluate(root);
   const summary = failed === 0
     ? "Conforms to contract 1"
     : `Does not conform to contract 1: ${failed} ${failed === 1 ? "rule" : "rules"} failed`;
@@ -382,10 +549,12 @@ function main(argv) {
       conforms: failed === 0,
       failed,
       summary,
+      notes,
       rules: rules.map((item) => ({
         rule: item.rule,
         ok: item.problems.length === 0,
         message: item.problems.length === 0 ? "ok" : item.problems.join("; "),
+        notes: item.notes,
       })),
     };
     process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
@@ -394,6 +563,7 @@ function main(argv) {
       const detail = item.problems.length === 0 ? "ok" : item.problems.join("; ");
       process.stdout.write(`${item.rule}: ${detail}\n`);
     }
+    for (const note of notes) process.stdout.write(`note: ${note}\n`);
     process.stdout.write(`${summary}\n`);
   }
   return failed === 0 ? 0 : 1;
