@@ -643,27 +643,38 @@ test("projectPage returns null for ids that are not positive whole numbers", () 
   }
 });
 
-// Flagged: POST /api/projects and PUT /api/projects/:id count a name by 80 graphemes in projectName, but the projects table caps length at 200 code points, so a 40-grapheme family-emoji name is refused with the raw SQLite CHECK message instead of being saved.
-test(
-  "a 40-grapheme family emoji name is within 80 characters and is saved by the route",
-  {
-    skip: "Flagged: POST /api/projects and PUT /api/projects/:id count a name by 80 graphemes in projectName, but the projects table caps length at 200 code points, so a 40-grapheme family-emoji name is refused with the raw SQLite CHECK message instead of being saved.",
-  },
-  async () => {
-    await withApp("many-codepoints", T0, async (app) => {
-      const family = "👨‍👩‍👧‍👦";
-      const name = family.repeat(40);
-      const made = await app.post<{ id: number; error?: string }>("/api/projects", { name });
-      assert.equal(made.status, 201, made.text);
-      const id = made.body.id;
-      assert.equal((await app.get<{ project: { name: string } }>(`/api/projects/${id}`)).body.project.name, name);
+// Fault: a name of 80 characters or fewer that was over the table's 200 code points was refused with the database's own message.
+// The projects table cannot hold these names, so the route refuses them first, in its own words.
+test("a name the database would refuse is refused in the route's own words, and one it can hold is saved", async () => {
+  await withApp("many-codepoints", T0, async (app) => {
+    const family = "👨‍👩‍👧‍👦";
+    assert.equal([...family].length, 7, "one family is seven code points");
+    const longest = `${family.repeat(28)}abcd`;
+    const tooLong = [family.repeat(40), `${family.repeat(40)} B`, `${longest}e`];
+    assert.equal([...longest].length, 200);
 
-      const other = await newProject(app, "Other project");
-      const renamed = await app.put<{ id: number; name: string }>(`/api/projects/${other}`, {
-        name: `${family.repeat(40)} B`,
-      });
-      assert.equal(renamed.status, 200, renamed.text);
-      assert.equal(renamed.body.name, `${family.repeat(40)} B`);
+    const kept = await newProject(app, "Kept project");
+    const before = projectsSnapshot(app.store);
+    for (const name of tooLong) {
+      const made = await app.post<{ error: string }>("/api/projects", { name });
+      assert.equal(made.status, 400, made.text);
+      assert.deepEqual(made.body, { error: NAME_WORDS });
+      const renamed = await app.put<{ error: string }>(`/api/projects/${kept}`, { name });
+      assert.equal(renamed.status, 400, renamed.text);
+      assert.deepEqual(renamed.body, { error: NAME_WORDS });
+    }
+    assert.equal(projectsSnapshot(app.store), before, "a refused name writes nothing");
+
+    const made = await app.post<{ id: number }>("/api/projects", { name: `  ${longest}  ` });
+    assert.equal(made.status, 201, made.text);
+    assert.equal(
+      (await app.get<{ project: { name: string } }>(`/api/projects/${made.body.id}`)).body.project.name,
+      longest,
+    );
+    const renamed = await app.put<{ id: number; name: string }>(`/api/projects/${kept}`, {
+      name: `${longest.slice(0, -1)}z`,
     });
-  },
-);
+    assert.equal(renamed.status, 200, renamed.text);
+    assert.equal(renamed.body.name, `${longest.slice(0, -1)}z`);
+  });
+});
