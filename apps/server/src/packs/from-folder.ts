@@ -461,6 +461,7 @@ function pathValidForPack(path: string): boolean {
     path.length <= MAX_PATH_CHARS &&
     path.endsWith(".md") &&
     !path.startsWith("/") &&
+    !/^[A-Za-z]:/.test(path) &&
     !path.includes("\\") &&
     !path.includes("..") &&
     !path.includes("\0")

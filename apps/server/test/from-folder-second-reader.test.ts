@@ -32,9 +32,6 @@ import {
 import { checkPack } from "../../../packages/shared/src/pack.ts";
 
 const CLI = fileURLToPath(new URL("../src/packs/from-folder-cli.ts", import.meta.url));
-const DRIVE_FLAG =
-  "Flagged: pathValidForPack in apps/server/src/packs/from-folder.ts accepts a path that starts with a drive letter such as C:note.md, so the written pack.json is refused by readPack's drive-letter rule.";
-
 function makeDir(t: TestContext, prefix = "agnti-from-folder-reader-"): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -427,8 +424,7 @@ test("the CLI refuses a pack.json that is a link and leaves its target untouched
   assert.equal(lstatSync(join(folder2, "pack.json")).isSymbolicLink(), true);
 });
 
-// Flagged: pathValidForPack in apps/server/src/packs/from-folder.ts accepts a path that starts with a drive letter such as C:note.md, so the written pack.json is refused by readPack's drive-letter rule.
-test("a note path starting with a drive letter is left out rather than written into an unloadable pack", { skip: DRIVE_FLAG }, (t) => {
+test("a note path starting with a drive letter is left out rather than written into an unloadable pack", (t) => {
   const root = makeDir(t);
   const folder = join(root, "Vault");
   writeAt(join(folder, "C:note.md"), "- Drive\n");
