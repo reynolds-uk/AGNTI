@@ -60,7 +60,7 @@ export function attention(
 
   const commitmentRows = db
     .prepare(`
-      SELECT id, text FROM records
+      SELECT id, text, imported_at FROM records
       WHERE kind = 'commitment'
         AND superseded_by IS NULL
         AND retracted_at IS NULL
@@ -74,10 +74,11 @@ export function attention(
   const commitments = commitmentRows
     .map((r) => {
       const text = String(r.text);
+      const saved = new Date(String(r.imported_at));
       return {
         id: Number(r.id),
         text,
-        due: dueDate(text, now),
+        due: dueDate(text, Number.isNaN(saved.getTime()) ? now : saved),
       };
     })
     .sort((a, b) => {
