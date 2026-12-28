@@ -123,8 +123,29 @@ export interface FactoryView {
   fresh: FactoryFreshness;
   loop: FactoryLoop;
   loopWords: string;
+  headline: string;
+  firstLine: string;
+  summary: string;
   today: { passed: number; failed: number; words: string };
   groups: FactoryGroup[];
+}
+
+/** Whether the loop is working and which task it is on. */
+export function headlineWords(status: FactoryStatus): string {
+  const running = status.tasks.filter((task) => task.state === "running");
+  const waiting = status.tasks.filter((task) => task.state === "waiting");
+  const onTask = running.length > 1
+    ? `${running[0].title} and ${running.length - 1} more`
+    : running[0]?.title;
+  if (status.loop === "running") {
+    if (onTask) return `The loop is running on ${onTask}`;
+    if (waiting.length > 0) return `The loop is running, next: ${waiting[0].title}`;
+    return "The loop is running on no task";
+  }
+  if (status.loop === "paused") {
+    return onTask ? `The loop is paused on ${onTask}` : "The loop is paused";
+  }
+  return onTask ? `The loop is stopped on ${onTask}` : "The loop is stopped";
 }
 
 export function taskGroups(tasks: FactoryTask[]): FactoryGroup[] {
@@ -138,12 +159,17 @@ export function taskGroups(tasks: FactoryTask[]): FactoryGroup[] {
 }
 
 export function factoryView(status: FactoryStatus, now: Date): FactoryView {
+  const fresh = freshness(status.updatedAt, now);
+  const headline = `${headlineWords(status)} · ${fresh.words}`;
   return {
     updated: updatedWords(status.updatedAt, now),
     old: isOverADayOld(status.updatedAt, now),
-    fresh: freshness(status.updatedAt, now),
+    fresh,
     loop: status.loop,
     loopWords: loopWords(status.loop),
+    headline,
+    firstLine: headline,
+    summary: headline,
     today: {
       passed: status.today.passed,
       failed: status.today.failed,

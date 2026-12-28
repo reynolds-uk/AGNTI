@@ -14,6 +14,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   FACTORY_EMPTY_BODY,
   FACTORY_EMPTY_TITLE,
@@ -24,6 +25,7 @@ import {
   FACTORY_OFFLINE_WHY,
   FACTORY_OFF_WORDS,
   factorySurface,
+  headlineWords,
   surfaceAnnouncement,
 } from "../src/factory-model.ts";
 import type {
@@ -205,4 +207,74 @@ test("the overview carries the freshness line, loop and today counts with the ta
   assert.match(state.view.fresh.words, /This may be out of date\./);
   assert.equal(state.view.loopWords, "The loop is paused");
   assert.equal(state.view.today.words, "Today: 4 passed, 1 failed");
+});
+
+test("the first line says whether the loop is working, what it is on and how old the news is", () => {
+  const running = task("r1", "running", "Order the wall tiles for the hallway");
+  const reply = { on: true as const, status: status([running]) };
+  const state = factorySurface(input({ reply }));
+
+  assert.equal(state.kind, "one");
+  if (state.kind !== "one") throw new Error("expected one");
+  assert.equal(
+    state.view.headline,
+    "The loop is running on Order the wall tiles for the hallway · Updated 1 hour ago",
+  );
+  assert.equal(state.view.firstLine, state.view.headline);
+  assert.equal(state.view.summary, state.view.headline);
+  assert.match(state.view.headline, /^The loop is running on Order the wall tiles/);
+  assert.match(state.view.headline, /· Updated 1 hour ago$/);
+});
+
+test("the headline names several running tasks, the next waiting task, or none", () => {
+  const first = task("r1", "running", "First task");
+  const second = task("r2", "running", "Second task");
+  assert.equal(headlineWords(status([first, second])), "The loop is running on First task and 1 more");
+
+  const waiting = task("w1", "waiting", "Waiting task");
+  assert.equal(headlineWords(status([waiting])), "The loop is running, next: Waiting task");
+  assert.equal(headlineWords(status([])), "The loop is running on no task");
+  assert.equal(
+    headlineWords(status([first], { loop: "paused" })),
+    "The loop is paused on First task",
+  );
+  assert.equal(headlineWords(status([], { loop: "stopped" })), "The loop is stopped");
+});
+
+test("group headings count exactly the rows they show", () => {
+  const tasks = [
+    task("p1", "passed"),
+    task("p2", "passed"),
+    task("f1", "failed"),
+    task("r1", "running"),
+  ];
+  const state = factorySurface(input({ reply: statusReply(tasks) }));
+
+  assert.equal(state.kind, "many");
+  if (state.kind !== "many") throw new Error("expected many");
+  for (const group of state.view.groups) {
+    assert.equal(group.tasks.length, tasks.filter((item) => item.state === group.state).length);
+  }
+  assert.equal(
+    state.view.groups.reduce((total, group) => total + group.tasks.length, 0),
+    tasks.length,
+  );
+});
+
+const source = readFileSync(new URL("../src/factory.tsx", import.meta.url), "utf8");
+
+test("the factory surface lists its design fixes at the top in at most eight lines", () => {
+  const lines = source.split("\n").slice(0, 12).filter((line) => line.startsWith("// Design:"));
+  assert.ok(lines.length >= 1);
+  assert.ok(lines.length <= 8);
+});
+
+test("the factory surface wraps titles, uses quiet single-row empty and offline states and has one quiet action", () => {
+  assert.doesNotMatch(source, /<Empty\b/);
+  assert.match(source, /className="line-clamp-2 whitespace-normal break-words"/);
+  assert.match(source, /<SectionHeader title=\{group\.title\} count=\{group\.tasks\.length\} \/>/);
+  assert.match(source, /\{state\.kind === "empty" && \([\s\S]*?<ListGroup label="Being built">[\s\S]*?<ListRow[\s\S]*?state\.body[\s\S]*?look="quiet"/);
+  assert.match(source, /\{state\.kind === "offline" && \([\s\S]*?<ListGroup label="Being built">[\s\S]*?<ListRow[\s\S]*?state\.body/);
+  assert.match(source, /view\.headline/);
+  assert.doesNotMatch(source, /look="primary"/);
 });
