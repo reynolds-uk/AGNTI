@@ -74,14 +74,22 @@ function pathFromPassage(passage: unknown): string | null {
   return passage.slice(0, at);
 }
 
-// A source title is `<pack name>/<file path>`. Prefer the file path recorded on
-// its items so a pack name with '/' is not cut short; fall back to the first slash.
-function packName(title: string, filePath: string | null): string {
-  if (filePath !== null && filePath.length > 0) {
-    const suffix = `/${filePath}`;
-    if (title.length > suffix.length && title.endsWith(suffix)) {
-      return title.slice(0, -suffix.length);
-    }
+// A source title is `<pack name>/<file path>`. The file path recorded on its items says where
+// the name ends, so a pack name with '/' is not cut short. Null when no item says.
+function nameFromItems(title: string, filePath: string | null): string | null {
+  if (filePath === null || filePath.length === 0) return null;
+  const suffix = `/${filePath}`;
+  return title.length > suffix.length && title.endsWith(suffix)
+    ? title.slice(0, -suffix.length)
+    : null;
+}
+
+// A file with no items: the longest pack name the record's other files give that the title starts
+// with, so the file stays with its own pack; else what is before the first slash.
+function nameFromTitle(title: string, known: ReadonlySet<string>): string {
+  for (let at = title.lastIndexOf("/"); at > 0; at = title.lastIndexOf("/", at - 1)) {
+    const before = title.slice(0, at);
+    if (known.has(before)) return before;
   }
   const slash = title.indexOf("/");
   return slash >= 0 ? title.slice(0, slash) : title;
@@ -108,13 +116,22 @@ function collect(rows: unknown): PackSummary[] {
     byName.set(name, { name, files, items, lastImported });
   };
 
+  const known = new Set<string>();
+  for (const raw of rows) {
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const title = textValue(readProp(raw as Row, "title"));
+    if (title === null) continue;
+    const name = nameFromItems(title, pathFromPassage(readProp(raw as Row, "passage")));
+    if (name !== null) known.add(name);
+  }
+
   for (const raw of rows) {
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
     const row = raw as Row;
     const title = textValue(readProp(row, "title"));
     if (title !== null) {
-      const passage = readProp(row, "passage");
-      const name = packName(title, pathFromPassage(passage));
+      const name = nameFromItems(title, pathFromPassage(readProp(row, "passage")))
+        ?? nameFromTitle(title, known);
       const items = countValue(readProp(row, "items"));
       const imported = textValue(readProp(row, "imported_at")) ?? "";
       merge(name, 1, items, imported);

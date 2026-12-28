@@ -1263,11 +1263,17 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/context" && method === "GET") {
-      let request: { words?: number } = {};
+      // T99-08: a project only narrows what is returned; nothing else in the query is passed on.
+      const project = projectFilter(url.searchParams.get("project"));
+      if (!project.ok) return send(res, 400, { error: project.error });
+      if (project.value !== undefined && !store.getProject(project.value)) {
+        return send(res, 404, { error: "no such project" });
+      }
+      const request: { words?: number; projectId?: number } = { projectId: project.value };
       if (url.searchParams.has("words")) {
         const words = contextWords(url.searchParams.get("words"));
         if (!words.ok) return send(res, 400, { error: words.error });
-        request = { words: words.value };
+        request.words = words.value;
       }
       return send(res, 200, buildContext(store, url.searchParams.get("q") ?? "", request));
     }

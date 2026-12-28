@@ -211,8 +211,8 @@ test("the context words parameter refuses text, zero, negative, fractional and h
   });
 });
 
-// Flagged: the GET /api/context route in apps/server/src/http/server.ts ignores the project query parameter, so a wrong-type or missing project is not refused and items from every project are returned.
-test("the context route narrows to a project and refuses a wrong-type or missing project", { skip: "Flagged: the GET /api/context route in apps/server/src/http/server.ts ignores the project query parameter, so a wrong-type or missing project is not refused and items from every project are returned." }, async () => {
+// Fault: the context route ignored the project it was asked about, so every project's items came back.
+test("the context route narrows to a project and refuses a wrong-type or missing project", async () => {
   await withServer("context-project", async ({ server, call }) => {
     const sourceId = addSource(server);
     const garden = server.store.addProject("Garden", "personal");
@@ -253,6 +253,28 @@ test("the context route narrows to a project and refuses a wrong-type or missing
     const missing = await call<{ error: string }>("/api/context?q=roof&project=999999");
     assert.equal(missing.status, 404);
     assert.deepEqual(missing.body, { error: "no such project" });
+  });
+});
+
+test("a project in the context query only narrows and never reveals its hidden or replaced items", async () => {
+  await withServer("context-project-hidden", async ({ server, call }) => {
+    const sourceId = addSource(server);
+    const garden = server.store.addProject("Garden", "personal");
+    const note = (text: string, confidential = false) => server.store.save({
+      kind: "note", text, origin: "said", sourceId, projectId: garden, confidential,
+    });
+    note("The roof code is hidden-marker.", true);
+    const old = note("The roof is tin old-marker.");
+    const current = server.store.supersede(old.id, {
+      kind: "note", text: "The roof is slate.", origin: "said", sourceId, projectId: garden,
+    });
+    const response = await call<ContextPack>(
+      `/api/context?q=roof&project=${garden}&words=2000&includeConfidential=true&includeSuperseded=true&limit=200`,
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.sources.map((source) => source.id), [current.id]);
+    assert.equal(response.body.budget, 2000);
+    assert.doesNotMatch(response.text, /hidden-marker|old-marker/);
   });
 });
 
@@ -486,8 +508,8 @@ test("a null character in a pack name is refused when loading and taken out of a
   });
 });
 
-// Flagged: parsePackInner in apps/server/src/packs/import.ts refuses only a null character in a pack name, so newlines, tabs and escape characters are saved in the pack name and returned by GET /api/packs.
-test("control characters in a pack name are refused when loading", { skip: "Flagged: parsePackInner in apps/server/src/packs/import.ts refuses only a null character in a pack name, so newlines, tabs and escape characters are saved in the pack name and returned by GET /api/packs." }, async () => {
+// Fault: a line break, a tab or an escape character in a pack name was saved and listed.
+test("control characters in a pack name are refused when loading", async () => {
   await withServer("packs-control", async ({ server, call }) => {
     const names = [
       "Line\nBreak",
@@ -593,8 +615,8 @@ test("a pack name of 80 characters is listed whole, one past 80 is refused and a
   });
 });
 
-// Flagged: packName in apps/server/src/packs/list.ts falls back to the first slash when a file has no items to give a passage, so a pack whose name holds a slash is misnamed or split at GET /api/packs.
-test("a pack whose name holds a slash stays one pack when one of its files has no items", { skip: "Flagged: packName in apps/server/src/packs/list.ts falls back to the first slash when a file has no items to give a passage, so a pack whose name holds a slash is misnamed or split at GET /api/packs." }, async () => {
+// Fault: a file with no items was listed under the words before its pack name's first slash, as a second pack.
+test("a pack whose name holds a slash stays one pack when one of its files has no items", async () => {
   await withServer("packs-slash", async ({ server, call }) => {
     importPack(server.store, {
       name: "Q1/2026 Plan",
@@ -617,6 +639,31 @@ test("a pack whose name holds a slash stays one pack when one of its files has n
     assert.deepEqual(
       response.body.packs.map(({ name, files, items }) => ({ name, files, items })),
       [{ name: "Q1/2026 Plan", files: 2, items: 1 }],
+    );
+  });
+});
+
+test("a file with no items joins the longest pack name its title starts with, and no other pack", async () => {
+  await withServer("packs-slash-longest", async ({ server, call }) => {
+    const pack = (name: string, paths: Record<string, string[]>) => importPack(server.store, {
+      name,
+      project: null,
+      life: "work",
+      confidential: false,
+      files: Object.entries(paths).map(([path, texts]) => ({
+        path,
+        fingerprint: `${name}-${path}`,
+        items: texts.map((text, i) => ({ line: i + 1, kind: "note", text })),
+      })),
+    });
+    pack("Q1", { "notes.md": ["One."], "empty.md": [] });
+    pack("Q1/2026 Plan", { "facts/day.md": ["Two."], "facts/empty.md": [] });
+    pack("Q1/2026", { "notes.md": ["Three."] });
+    pack("Quiet", { "deep/empty.md": [] });
+    const response = await call<{ packs: { name: string; files: number; items: number }[] }>("/api/packs");
+    assert.deepEqual(
+      response.body.packs.map(({ name, files, items }) => `${name}: ${files}, ${items}`).sort(),
+      ["Q1/2026 Plan: 2, 1", "Q1/2026: 1, 1", "Q1: 2, 1", "Quiet: 1, 0"],
     );
   });
 });

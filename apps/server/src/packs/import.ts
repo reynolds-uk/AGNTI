@@ -95,7 +95,8 @@ function parsePackInner(input: unknown): NormalPack {
   if (name.trim().length === 0 || !atMostChars(name, MAX_NAME)) {
     invalid("the pack name must be 1 to 80 characters");
   }
-  if (name.includes("\0")) invalid("the pack name is not valid");
+  // A null, a line break, a tab or an escape character: a name is shown on screens and printed in shells.
+  if (/\p{Cc}/u.test(name)) invalid("the pack name is not valid");
 
   const rawProject = pack.project;
   let project: string | null;
