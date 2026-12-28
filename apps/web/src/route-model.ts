@@ -1,6 +1,7 @@
 // The app's address rule: every known address names the screen it opens, and anything else is not found.
 import type { Tab } from "./frame-model.ts";
 import { parseWorkFocus } from "./work-focus-model.ts";
+import { readProjectPageId, readProjectPageLink } from "./project-page-model.ts";
 
 export type Route =
   | { kind: "tab"; tab: Tab; path: string }
@@ -8,6 +9,7 @@ export type Route =
   | { kind: "system"; path: string }
   | { kind: "gallery"; path: string }
   | { kind: "factory"; path: string }
+  | { kind: "project"; id: number; path: string }
   | { kind: "not-found"; path: string };
 
 export type AppRoute = Route;
@@ -32,6 +34,12 @@ const TAB_ROUTES: Readonly<Record<string, Tab>> = {
 /** The route a pathname asks for, without reading the window. */
 export function routeFromAddress(address: unknown): Route {
   if (typeof address !== "string") return { kind: "not-found", path: "" };
+  const projectId = readProjectPageId(address);
+  if (projectId !== null) return { kind: "project", id: projectId, path: address };
+  if (address.startsWith("/projects?")) {
+    const id = readProjectPageLink("/projects", address.slice("/projects".length));
+    if (id !== null) return { kind: "project", id, path: address };
+  }
   if (Object.hasOwn(TAB_ROUTES, address)) {
     return { kind: "tab", tab: TAB_ROUTES[address], path: address };
   }
@@ -54,5 +62,7 @@ export function isKnownAddress(address: unknown): boolean {
 
 /** The tab the frame marks current for a route. The not-found page sits under the frame's Today fallback. */
 export function routeTab(route: Route): Tab {
-  return route.kind === "tab" ? route.tab : "today";
+  if (route.kind === "tab") return route.tab;
+  if (route.kind === "project") return "projects";
+  return "today";
 }

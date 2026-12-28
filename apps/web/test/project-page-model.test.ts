@@ -11,6 +11,7 @@ import {
   PROJECT_PAGE_EMPTY_TITLE,
   PROJECT_PAGE_ERROR_REASON,
   PROJECT_PAGE_ERROR_TITLE,
+  PROJECT_PAGE_FIND_LABEL,
   PROJECT_PAGE_JOBS_TITLE,
   PROJECT_PAGE_LOADING_LABEL,
   PROJECT_PAGE_NEW_JOB_LABEL,
@@ -28,6 +29,7 @@ import {
   projectPageHeader,
   projectPageSurface,
   readProjectPageId,
+  readProjectPageLink,
 } from "../src/project-page-model.ts";
 import type { ProjectPageReply } from "../src/project-page-model.ts";
 import type { ProjectItem, ProjectSummary } from "../src/projects-model.ts";
@@ -288,6 +290,7 @@ test("a good reply parses, a broken one is refused, and the ask words and addres
   assert.equal(PROJECT_PAGE_ASK_LABEL, "Ask about this project");
   assert.equal(PROJECT_PAGE_NEW_JOB_LABEL, "New job for this project");
   assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Add a note to this project");
+  assert.equal(PROJECT_PAGE_FIND_LABEL, "Find in this project");
   assert.equal(PROJECT_PAGE_BACK_LABEL, "Projects");
   assert.equal(PROJECT_PAGE_BACK_ARIA_LABEL, "Back to Projects");
   assert.equal(askAboutProjectPrompt("Kitchen refit"), "About Kitchen refit: ");
@@ -299,4 +302,9 @@ test("a good reply parses, a broken one is refused, and the ask words and addres
   assert.equal(readProjectPageId("/projects/7/items"), null);
   assert.equal(readProjectPageId("/projects"), null);
   assert.equal(readProjectPageId("/projects/not-a-number"), null);
+  assert.equal(readProjectPageLink("/projects", "?project=7"), 7);
+  assert.equal(readProjectPageLink("/projects/7", "?project=9"), 7);
+  assert.equal(readProjectPageLink("/projects", "?project=0"), null);
+  assert.equal(readProjectPageLink("/projects", "?project=abc"), null);
+  assert.equal(readProjectPageLink("/chat", "?project=7"), null);
 });

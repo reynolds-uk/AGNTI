@@ -529,7 +529,7 @@ test("the entries draw the real reader and open the versions list and correction
   assert.match(component, /<Sheet\b/);
   assert.match(component, /max-w-reading/);
   assert.match(component, /openItem/);
-  assert.match(component, /project\.href/);
+  assert.match(component, /projectPageAddress\(project\.id\)/);
   assert.match(component, /ITEM_READER_PROJECT_LABEL/);
   assert.match(component, /title=\{project\.name\}/);
   assert.match(component, /ChevronRight/);

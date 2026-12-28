@@ -8,7 +8,7 @@ import { Today } from "./screens/Today.tsx";
 import { Chat } from "./screens/Chat.tsx";
 import { Projects } from "./screens/Projects.tsx";
 import { ProjectPage } from "./project-page.tsx";
-import { projectPageAddress, readProjectPageId } from "./project-page-model.ts";
+import { projectPageAddress, readProjectPageId, readProjectPageLink } from "./project-page-model.ts";
 import { Work } from "./screens/Work.tsx";
 import { SearchPanel } from "./screens/Search.tsx";
 import { readItemId } from "./item-reader-model.ts";
@@ -91,6 +91,11 @@ const readShareRoute = (pathname = window.location.pathname): ShareState | null 
     ? shareState(shareWordsFromSearch(window.location.search))
     : null;
 
+const readProjectHere = (pathname: string): number | null =>
+  typeof window === "undefined"
+    ? readProjectPageId(pathname)
+    : readProjectPageLink(pathname, window.location.search);
+
 export function App() {
   const installHint = useInstallHint();
   // Inside one of the gallery's own frames there is no address: the frame's name says it is the gallery.
@@ -121,9 +126,9 @@ function GalleryScreen() {
 
 function MainApp({ path, installHint }: { path: string; installHint: InstallHintControl }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  const [projectId, setProjectId] = useState<number | null>(() => readProjectPageId(path));
+  const [projectId, setProjectId] = useState<number | null>(() => readProjectHere(path));
   const [tab, setTab] = useState<Tab>(() =>
-    readProjectPageId(path) !== null ? "projects" : routeTab(routeFromPath(path)));
+    readProjectHere(path) !== null ? "projects" : routeTab(routeFromPath(path)));
   const [share, setShare] = useState<ShareState | null>(() => readShareRoute(path));
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [theme, setTheme] = useState<ThemeChoice>(readChoice);
@@ -131,12 +136,13 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [accountRow, setAccountRow] = useState<AccountRowId | null>(null);
   const [systemOpen, setSystemOpen] = useState(() => routeFromPath(path).kind === "system");
   const [unknown, setUnknown] = useState(() =>
-    readProjectPageId(path) === null && routeFromPath(path).kind === "not-found");
+    readProjectHere(path) === null && routeFromPath(path).kind === "not-found");
   const [passkeySetup, setPasskeySetup] = useState(false);
   const [beingBuilt, setBeingBuilt] = useState(() => routeFromPath(path).kind === "factory");
   const [factoryFrom, setFactoryFrom] = useState<string | null>(null);
   const [factoryChoice, setFactoryChoice] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchProject, setSearchProject] = useState<{ id: number; name: string } | null>(null);
   const [itemId, setItemId] = useState<number | null>(() => readItemId(window.location.search));
   const [workFocus, setWorkFocus] = useState<WorkFocus | null>(() =>
     parseWorkFocus(`${window.location.pathname}${window.location.search}`));
@@ -176,6 +182,10 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const closeCapture = () => {
     setCaptureOpen(false);
     setCaptureProject(null);
+  };
+  const openSearch = (project: { id: number; name: string } | null = null) => {
+    setSearchProject(project);
+    setSearching(true);
   };
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
@@ -224,7 +234,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       const previous = view.current;
       if (previous.share === null) scrollByTab.current[previous.tab] = window.scrollY;
       const nextRoute = routeFromPath(window.location.pathname);
-      const nextProject = readProjectPageId(window.location.pathname);
+      const nextProject = readProjectPageLink(window.location.pathname, window.location.search);
       const nextTab = nextProject !== null ? "projects" : routeTab(nextRoute);
       const nextShare = readShareRoute();
       if (nextShare === null) restoreScroll.current = scrollByTab.current[nextTab] ?? 0;
@@ -241,6 +251,12 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
+  }, []);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (readProjectPageId(window.location.pathname) !== null) return;
+    const id = readProjectPageLink(window.location.pathname, window.location.search);
+    if (id !== null) replaceAddress(projectPageAddress(id));
   }, []);
   useLayoutEffect(() => {
     if (restoreScroll.current === null) return;
@@ -444,14 +460,14 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       return;
     }
     if (action.type === "search") {
-      if (action.query.trim() === "") { setSearching(true); return; }
-      if (!net) { setSearching(true); return; }
+      if (action.query.trim() === "") { openSearch(); return; }
+      if (!net) { openSearch(); return; }
       const query = action.query;
       void api.search(query)
         .then(({ hits }) => {
           searchStore.save(query, hits);
           setSearchVersion((n) => n + 1);
-          setSearching(true);
+          openSearch();
         })
         .catch((error) => {
           setToast({
@@ -576,7 +592,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   }).groups.find((group) => group.id === "quiet")?.items ?? [];
   const accountRowsForView = accountSheetRows({ desk, install: installHint.state.visible });
   const openQuiet = (id: FrameDestination["id"]) => {
-    if (id === "search") { setSearching(true); return; }
+    if (id === "search") { openSearch(); return; }
     if (id === "system") openSystem();
     if (id === "factory") openFactory();
   };
@@ -644,7 +660,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             </>
           ) : (
             <>
-              {phoneAction.kind === "chat-search" && <IconButton icon={Search} label={phoneAction.label} onClick={() => setSearching(true)} />}
+              {phoneAction.kind === "chat-search" && <IconButton icon={Search} label={phoneAction.label} onClick={() => openSearch()} />}
               {phoneAction.kind === "add-project" && <IconButton icon={Plus} label={phoneAction.label} onClick={() => setAdding(true)} disabled={phoneAction.disabled} why={phoneAction.why ?? undefined} />}
               <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()} />
               <button type="button" aria-label={frame.header.accountLabel} onClick={openAccountControl}
@@ -690,6 +706,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                         setNewJob(true);
                       }}
                       onAddNote={(project) => openCapture(project)}
+                      onFind={(project) => openSearch(project)}
                     />
                   </ScreenGuard>
                 ) : (
@@ -700,7 +717,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             )}
           </div>
           <ScreenGuard onToday={goToday}>
-            <SearchPanel key={searchVersion} open={searching} onClose={() => setSearching(false)} />
+            <SearchPanel key={`${searchVersion}:${searchProject?.id ?? "all"}`} open={searching} project={searchProject} onClose={() => setSearching(false)} />
           </ScreenGuard>
         </div>
       </div>

@@ -37,7 +37,8 @@ Below the words:
 - **Project**, when it belongs to one: a row in a card with a small **Project**
   label, the project's name on two lines at most, and a chevron. A longer name
   is cut with an ellipsis and the full name appears on hover. Choosing the row
-  opens the Projects list, not the project's own page; see **Not yet**.
+  opens the project's own page at `/projects/<id>`. An old link of the form
+  `/projects?project=<id>` opens the same page.
 - **Replaced by** and **Replaces**, each naming the other item's kind and words
   and opening it when chosen.
 - **Event date**, **Checked** and **Valid until** lines when those dates are
@@ -121,13 +122,6 @@ opens the new version.
 - `apps/server/src/record/read-item.ts`, `apps/server/src/record/correct-item.ts`
   and `apps/server/src/http/server.ts`: the whole item reply, correction checks
   and routes behind sign-in.
-
-## Not yet
-
-- Opening a project's own page from the **Project** row is **Planned**. The row
-  links to `/projects?project=<id>`, which opens the Projects list and does not
-  select the project; a project's own page at `/projects/<id>` opens from the
-  Projects list. See [Using Projects](/use/projects/).
 
 See also [Using the Record](/use/record/), [Finding notes for a question](/use/finding-notes/) and [Using Projects](/use/projects/).
 

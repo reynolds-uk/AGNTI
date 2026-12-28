@@ -40,13 +40,13 @@ the reason.
 
 ## A project's page
 
-Choosing a project row opens its own page at `/projects/<id>`. At the top of
-the page, under the title, a small **Projects** control with a left chevron
-returns to the Projects list; its accessible name is **Back to Projects**. The
-control stays there while the page loads, when it cannot load and when you are
-offline. The page has the project's name as its title, then its part of life
-and when it last changed, such as `Work · Last changed today`. It has three
-actions:
+Choosing a project row opens its own page at `/projects/<id>`. An old link of
+the form `/projects?project=<id>` opens the same page. At the top of the page,
+under the title, a small **Projects** control with a left chevron returns to the
+Projects list; its accessible name is **Back to Projects**. The control stays
+there while the page loads, when it cannot load and when you are offline. The
+page has the project's name as its title, then its part of life and when it
+last changed, such as `Work · Last changed today`. It has four actions:
 
 - **Ask about this project** opens Chat with `About <project name>: ` in the
   composer, not yet sent.
@@ -57,11 +57,15 @@ actions:
   project, the sheet keeps that draft and says which project it is for, so you
   can choose. When the note is saved, the page reads again and its list and
   counts show it without leaving the page.
+- **Find in this project** opens Search with this project's chip already
+  chosen and the search box focused. The first search is narrowed to the
+  project; clearing the chip widens it to every project. Closing Search returns
+  to the project's page.
 
-**New job for this project** and **Add a note to this project** are quiet
-actions; on a phone they sit on one row when they fit, each at least 44 px
-high. When offline all three actions are disabled with **You're offline** as
-the reason.
+**Find in this project**, **New job for this project** and **Add a note to this
+project** are quiet actions; on a phone they sit on one row when they fit, each
+at least 44 px high. When offline all four actions are disabled with **You're
+offline** as the reason.
 
 The page shows the counts line, such as `4 items: 1 fact, 1 decision, 1 promise,
 1 note`, listing only kinds that have items in the order fact, decision, promise,
@@ -177,18 +181,15 @@ These parts are **Planned** and not switched on in the screens:
   from its **Jobs** group — those rows show the item or job but are not controls;
 - creating a job inside a project — **New job for this project** fills the New
   job sheet from the project summary, but the job is saved with no project;
-- filtering jobs by project, or opening Search already narrowed to a project
-  chosen from the Projects screen — the Search sheet offers its own project
-  chips after a search;
-- the `?project=` link from an item reader, such as `/projects?project=<id>`,
-  opens the Projects list and does not select the project; a project's own page
-  is `/projects/<id>`;
+- filtering jobs by project — the Search sheet offers its own project chips
+  after a search;
 - moving a record or job from one project to another.
 
 ## Where this is in the code
 
 - The Projects screen, its add form, the discard dialog and the Packs section: `apps/web/src/screens/Projects.tsx`
 - A project's own page: `apps/web/src/project-page.tsx` and `apps/web/src/project-page-model.ts`
+- The projects addresses, the old `?project=` link and opening Search from a project: `apps/web/src/App.tsx`, `apps/web/src/project-page-model.ts`, `apps/web/src/route-model.ts` and `apps/web/src/screens/Search.tsx`
 - The Projects screen states, row words and item words: `apps/web/src/projects-model.ts`
 - The button that opens the add form: `apps/web/src/App.tsx`
 - The project addresses, page read, counts, items, search filter and refusals: `apps/server/src/http/server.ts`

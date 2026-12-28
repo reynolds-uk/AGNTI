@@ -55,6 +55,20 @@ test("the factory address is known and opens the Today tab with the factory shee
   }
 });
 
+test("a project's own page address and old project link are known", () => {
+  assert.deepEqual(routeFromAddress("/projects/7"), { kind: "project", id: 7, path: "/projects/7" });
+  assert.deepEqual(routeFromAddress("/projects?project=7"), { kind: "project", id: 7, path: "/projects?project=7" });
+  assert.deepEqual(routeFromAddress("/projects?project=4&view=all"), { kind: "project", id: 4, path: "/projects?project=4&view=all" });
+  assert.equal(isKnownAddress("/projects/7"), true);
+  assert.equal(isKnownAddress("/projects?project=7"), true);
+  assert.equal(routeTab(routeFromAddress("/projects/7")), "projects");
+  assert.equal(routeTab(routeFromAddress("/projects?project=7")), "projects");
+  for (const path of ["/projects/0", "/projects/abc", "/projects/7/items", "/projects?project=0", "/projects?project=abc"]) {
+    assert.equal(routeFromAddress(path).kind, "not-found", path);
+    assert.equal(isKnownAddress(path), false, path);
+  }
+});
+
 test("an address the app does not know is not found, never Today pretending", () => {
   const unknown = [
     "/nowhere",
@@ -62,7 +76,6 @@ test("an address the app does not know is not found, never Today pretending", ()
     "/Chat",
     "/PROJECTS",
     "/work?filter=needs-you",
-    "/projects/1",
     "/gallery?from=chat",
     "//chat",
     "",

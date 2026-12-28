@@ -9,6 +9,7 @@ import type { ReadItemData } from "./item-api.ts";
 import { CorrectSheet } from "./item-correct.tsx";
 import { ITEM_CORRECT_HINT, ITEM_CORRECT_LABEL, correctionOffer } from "./item-correct-model.ts";
 import { keepLastGood, readLastGood } from "./last-good.ts";
+import { projectPageAddress } from "./project-page-model.ts";
 import { isOfflineFailure, staleWords } from "./last-good-model.ts";
 import type { LastGoodEntry } from "./last-good-model.ts";
 import {
@@ -97,7 +98,7 @@ function ProjectRow({ project }: { project: ItemReaderProjectView }) {
   return (
     <ListGroup label={ITEM_READER_PROJECT_LABEL}>
       <li className="list-row">
-        <a href={project.href}
+        <a href={projectPageAddress(project.id)}
           className="relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
           <span className="min-w-0 flex-1">
             <span className="block text-xs text-text-secondary">{ITEM_READER_PROJECT_LABEL}</span>

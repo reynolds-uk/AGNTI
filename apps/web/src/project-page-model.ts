@@ -32,6 +32,7 @@ export const PROJECT_PAGE_SHOW_FEWER_LABEL = "Show fewer";
 export const PROJECT_PAGE_ASK_LABEL = "Ask about this project";
 export const PROJECT_PAGE_NEW_JOB_LABEL = "New job for this project";
 export const PROJECT_PAGE_ADD_NOTE_LABEL = "Add a note to this project";
+export const PROJECT_PAGE_FIND_LABEL = "Find in this project";
 export const PROJECT_PAGE_BACK_LABEL = "Projects";
 export const PROJECT_PAGE_BACK_ARIA_LABEL = "Back to Projects";
 export const PROJECT_PAGE_EMPTY_SECTION_LABEL = "Project";
@@ -572,4 +573,22 @@ export function readProjectPageId(pathname: string): number | null {
   if (!match) return null;
   const id = Number(match[1]);
   return Number.isSafeInteger(id) && id >= 1 ? id : null;
+}
+
+/** One project's number from a page address or the old `/projects?project=<id>` link. */
+export function readProjectPageLink(pathname: string, search: unknown = ""): number | null {
+  const fromPath = readProjectPageId(pathname);
+  if (fromPath !== null) return fromPath;
+  if (pathname !== "/projects" && pathname !== "/projects/") return null;
+  if (typeof search !== "string") return null;
+  const query = search.startsWith("?") ? search.slice(1) : search;
+  if (query === "") return null;
+  try {
+    const raw = new URLSearchParams(query).get("project");
+    if (raw === null || !/^[1-9]\d*$/.test(raw.trim())) return null;
+    const id = Number(raw.trim());
+    return Number.isSafeInteger(id) && id >= 1 ? id : null;
+  } catch {
+    return null;
+  }
 }

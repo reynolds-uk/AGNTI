@@ -11,9 +11,10 @@ import type { FormEvent, KeyboardEvent, Ref } from "react";
 import { ChevronDown, MessageSquare, Search, X } from "lucide-react";
 import { api } from "../api.ts";
 import { pushAddress } from "../address.ts";
-import type { Project } from "../api.ts";
+import type { Hit, Project } from "../api.ts";
 import { openItem } from "../item-reader.tsx";
 import { Sheet } from "../overlays.tsx";
+import { signedOut } from "../signed-out.ts";
 import {
   Button,
   ErrorState,
@@ -45,10 +46,37 @@ import {
   filterRow,
   projectIdsIn,
   recentSearchStore,
+  searchAddress,
   toggleKindFilter,
 } from "../search-filters-model.ts";
 import type { SearchFilterSelection } from "../search-filters-model.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
+
+async function searchInProject(query: string, projectId: number): Promise<{ hits: Hit[] }> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new Error("You're offline. Try again when you're back online.");
+  }
+  const res = await fetch(searchAddress(query, projectId), {
+    method: "GET",
+    credentials: "same-origin",
+    headers: { "X-AGNTI": "1" },
+  });
+  let data: unknown = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (res.status === 401) signedOut();
+  if (!res.ok) {
+    const reason = data && typeof data === "object" && "error" in data
+      && typeof (data as { error?: unknown }).error === "string"
+      && (data as { error: string }).error.trim() !== ""
+      ? (data as { error: string }).error
+      : `The search could not run (${res.status}).`;
+    throw new Error(reason);
+  }
+  if (!data || typeof data !== "object" || !Array.isArray((data as { hits?: unknown }).hits)) {
+    throw new Error("The reply could not be read.");
+  }
+  return { hits: (data as { hits: Hit[] }).hits };
+}
 
 function wrapTitle(text: string) {
   return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
@@ -129,16 +157,25 @@ function ResultRow({ result, firstRef, onOpen }: {
   );
 }
 
-export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SearchPanel({ open, onClose, project = null }: {
+  open: boolean;
+  onClose: () => void;
+  project?: { id: number; name: string } | null;
+}) {
   const [state, dispatch] = useReducer(searchReducer, null, () => initialSearchState(searchStore.read()));
-  const [filters, setFilters] = useState<SearchFilterSelection>(NO_FILTERS);
+  const [filters, setFilters] = useState<SearchFilterSelection>(() =>
+    project ? chooseProjectFilter(NO_FILTERS, project.id) : NO_FILTERS);
   const [recent, setRecent] = useState<string[]>(() => recentSearchStore.read());
-  const [knownProjects, setKnownProjects] = useState<Project[]>([]);
+  const [knownProjects, setKnownProjects] = useState<Pick<Project, "id" | "name">[]>(() =>
+    project ? [{ id: project.id, name: project.name }] : []);
   const [projectOpen, setProjectOpen] = useState(false);
   const desk = useDesk();
+  const searchInput = useRef<HTMLInputElement>(null);
   const projectMenu = useRef<HTMLDivElement>(null);
   const projectTrigger = useRef<HTMLButtonElement>(null);
   const projectItems = useRef<(HTMLButtonElement | null)[]>([]);
+  const scopedProject = useRef<number | null>(project ? project.id : null);
+  const openedProject = useRef<number | null>(project ? project.id : null);
   const online = useOnline();
   const loading = online && state.loading;
   const shownLoading = useShownLoading(loading);
@@ -157,7 +194,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
   const hasResults = surface.kind === "one" || surface.kind === "many";
   const blank = state.query.trim() === "";
   const showRecent = blank && online && !state.loading;
-  const showFilters = !blank && baseHits.length > 0
+  const showFilters = !blank && (baseHits.length > 0 || filters.projects.length > 0)
     && surface.kind !== "loading" && surface.kind !== "error" && surface.kind !== "offline";
   const row = filterRow(baseHits, knownProjects, filters);
   const projectKey = projectIdsIn(baseHits).join(",");
@@ -165,6 +202,23 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
   useEffect(() => {
     if (open) setRecent(recentSearchStore.read());
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (project) {
+      setFilters(chooseProjectFilter(NO_FILTERS, project.id));
+      setKnownProjects((current) => current.some((entry) => entry.id === project.id)
+        ? current
+        : [...current, { id: project.id, name: project.name }]);
+      scopedProject.current = project.id;
+    } else {
+      if (openedProject.current !== null) setFilters(NO_FILTERS);
+      scopedProject.current = null;
+    }
+    openedProject.current = project ? project.id : null;
+    setProjectOpen(false);
+    searchInput.current?.focus();
+  }, [open, project?.id, project?.name]);
 
   useEffect(() => {
     if (!projectOpen || !desk) return;
@@ -212,8 +266,11 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
     setProjectOpen(false);
     dispatch({ type: "query", value: raw });
     dispatch({ type: "start" });
+    const projectId = scopedProject.current;
     try {
-      const { hits } = await api.search(query);
+      const { hits } = projectId !== null
+        ? await searchInProject(query, projectId)
+        : await api.search(query);
       dispatch({ type: "found", hits });
       searchStore.save(query, hits);
       setRecent(recentSearchStore.add(query));
@@ -277,6 +334,9 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
   };
 
   const chooseProject = (id: number) => {
+    if (scopedProject.current !== null && scopedProject.current !== id) {
+      scopedProject.current = null;
+    }
     setFilters(chooseProjectFilter(filters, id));
     setProjectOpen(false);
   };
@@ -284,6 +344,10 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
   const clearProject = () => {
     setProjectOpen(false);
     setFilters(clearProjectFilter(filters));
+    if (scopedProject.current !== null) {
+      scopedProject.current = null;
+      if (state.query.trim() !== "" && online && !state.loading) void runSearch(state.query);
+    }
   };
 
   return (
@@ -292,7 +356,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
       <form onSubmit={find} onKeyDown={jumpToFirst} role="search" className="mb-4 flex gap-2">
         <div className="relative min-w-0 flex-1">
           <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-tertiary" strokeWidth={1.75} />
-          <input type="search" aria-label="Find in your record" placeholder="What did I decide about…" value={state.query}
+          <input ref={searchInput} type="search" aria-label="Find in your record" placeholder="What did I decide about…" value={state.query}
             onChange={(e) => dispatch({ type: "query", value: e.target.value })} enterKeyHint="search" autoFocus
             className={cx(fieldBase, "h-tap border-border-control pl-9 lg:h-9")} />
         </div>

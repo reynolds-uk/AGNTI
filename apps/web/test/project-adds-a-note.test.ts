@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { PROJECT_PAGE_ADD_NOTE_LABEL } from "../src/project-page-model.ts";
+import { PROJECT_PAGE_ADD_NOTE_LABEL, PROJECT_PAGE_FIND_LABEL } from "../src/project-page-model.ts";
 import { captureRequestBody, captureStartDraft, emptyCaptureDraft } from "../src/capture-model.ts";
 
 function source(name: string): string {
@@ -25,7 +25,8 @@ test("a project's page has a quiet action that opens Add a note for that project
   assert.ok(quietRow, "the two quiet actions share a wrapping row");
   assert.match(quietRow[1] ?? "", /look="quiet"[\s\S]*?PROJECT_PAGE_NEW_JOB_LABEL/);
   assert.match(quietRow[1] ?? "", /look="quiet"[\s\S]*?PROJECT_PAGE_ADD_NOTE_LABEL/);
-  assert.equal([...(quietRow[1] ?? "").matchAll(/look="quiet"/g)].length, 2);
+  assert.match(quietRow[1] ?? "", /look="quiet"[\s\S]*?PROJECT_PAGE_FIND_LABEL/);
+  assert.equal([...(quietRow[1] ?? "").matchAll(/look="quiet"/g)].length, 3);
   assert.doesNotMatch(page, /<Button[^>]*look="quiet"[^>]*className=/);
 });
 
@@ -85,5 +86,5 @@ test("saving the sheet sends its chosen project", () => {
 test("the gallery's project page states hand the new action to the real page", () => {
   const entries = source("gallery/project-page-entries.tsx");
   assert.match(entries, /onAddNote=\{\(\) => \{\}\}/);
-  assert.match(source("gallery/project-page-data.ts"), /under its three actions/);
+  assert.match(source("gallery/project-page-data.ts"), /under its four actions/);
 });

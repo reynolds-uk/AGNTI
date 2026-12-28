@@ -1,11 +1,11 @@
 // One project's own page: its name and life, what is due, what changed and what is running.
-// Design: one primary action, Ask about this project; New job for this project, Add a note to this project and the back control are quiet.
-// Design: on a phone the two quiet actions share a wrapping row under the primary one, each at least 44 px high.
+// Design: one primary action, Ask about this project; Find in this project, New job for this project, Add a note to this project and the back control are quiet.
+// Design: on a phone the quiet actions share a wrapping row under the primary one, each at least 44 px high.
 // Design: Due, Recent and Jobs each show their true count, cap at five rows and offer Show all.
 // Design: long project and row titles wrap to two lines; every date goes through dates.ts.
 // Design: saving a note to the project reads the page again without leaving it.
 import { useEffect, useState } from "react";
-import { ChevronLeft, MessageSquare, Plus } from "lucide-react";
+import { ChevronLeft, MessageSquare, Plus, Search } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
 import {
   Button,
@@ -26,6 +26,7 @@ import {
   PROJECT_PAGE_BACK_LABEL,
   PROJECT_PAGE_EMPTY_BODY,
   PROJECT_PAGE_EMPTY_TITLE,
+  PROJECT_PAGE_FIND_LABEL,
   PROJECT_PAGE_LOADING_LABEL,
   PROJECT_PAGE_NEW_JOB_LABEL,
   PROJECT_PAGE_OFFLINE_WHY,
@@ -52,6 +53,7 @@ export interface ProjectPageProps {
   onAsk?: (prompt: string) => void;
   onNewJob?: (projectName: string) => void;
   onAddNote?: (project: { id: number; name: string }) => void;
+  onFind?: (project: { id: number; name: string }) => void;
   /** Changes when a note saved to this project means the page should read again. */
   refreshKey?: number;
   now?: Date;
@@ -73,7 +75,7 @@ function itemList(data: unknown): ProjectItem[] | null {
   return data.items as ProjectItem[];
 }
 
-export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, refreshKey = 0, now }: ProjectPageProps) {
+export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, refreshKey = 0, now }: ProjectPageProps) {
   const online = useOnline();
   const [reply, setReply] = useState<unknown>(null);
   const [fetching, setFetching] = useState(true);
@@ -235,6 +237,10 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, refreshKey
         <Button look="quiet" icon={Plus} onClick={() => onAddNote?.(project)}
           disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
           {PROJECT_PAGE_ADD_NOTE_LABEL}
+        </Button>
+        <Button look="quiet" icon={Search} onClick={() => onFind?.(project)}
+          disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+          {PROJECT_PAGE_FIND_LABEL}
         </Button>
       </div>
     </div>
