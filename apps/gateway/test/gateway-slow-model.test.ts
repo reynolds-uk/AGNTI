@@ -7,7 +7,9 @@ import type { AddressInfo } from "node:net";
 import { startGateway, checkPrices } from "../src/index.ts";
 
 const ADMIN = "test-admin-token-not-real";
-const DISPATCHER = Symbol.for("undici.globalDispatcher.1");
+// Where Node keeps what fetch sends with. Node 26 keeps it under the second name and leaves a wrapper under the first,
+// which cannot be made from limits; earlier versions have the first name only.
+const PLACES = [Symbol.for("undici.globalDispatcher.2"), Symbol.for("undici.globalDispatcher.1")];
 const END = 'data: {"choices":[{"delta":{"content":" and the rest"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}\n\ndata: [DONE]\n\n';
 const WHOLE = '{"choices":[{"message":{"content":"whole"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}';
 const WAIT = 3000;
@@ -35,10 +37,11 @@ test("a model that is silent for longer than fetch's own limit is still waited f
   })).json()) as { token: string };
 
   const g = globalThis as unknown as Record<symbol, { constructor: new (o: object) => object }>;
-  const usual = g[DISPATCHER];
-  if (usual) {
-    g[DISPATCHER] = new usual.constructor({ headersTimeout: 1000, bodyTimeout: 1000 }) as typeof usual;
-    t.after(() => { g[DISPATCHER] = usual; });
+  const place = PLACES.find((p) => g[p]);
+  if (place) {
+    const usual = g[place];
+    g[place] = new usual.constructor({ headersTimeout: 1000, bodyTimeout: 1000 }) as typeof usual;
+    t.after(() => { g[place] = usual; });
   }
   const ask = (content: string, stream: boolean) => new Promise<{ status: number; text: string }>((ok, fail) => {
     const req = request(`${gw.url}/v1/chat/completions`, { method: "POST", headers: { Authorization: `Bearer ${key.token}` } }, (res) => {
