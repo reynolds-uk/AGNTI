@@ -31,89 +31,134 @@ itself is not stored. A source is never deleted.
 In Chat, say what you want to keep, choose a kind, and press **Keep**.
 
 1. Type what you want to keep.
-2. Choose its kind: fact, decision, promise or note.
+2. Choose its kind: **Note**, **Decision**, **Fact** or **Promise**.
 3. Press **Keep**.
 
 The item is saved at once with origin `said`, a conversation source titled
 **Said in AGNTI**, and no passage. Its text can be up to 20,000 characters long.
-If saving fails, the item says so and offers to try again.
+While it is being saved it shows **Keeping…**; when it is kept it shows **Kept**
+with its kind. If saving fails, the line says **Not kept** and offers **Retry**.
 
-After it is kept you get an Undo for five minutes: undoing it within that
-window keeps the item, marks it as taken back and leaves it out of search, and
-undoing it after the window is refused. Superseding a decision keeps the older
-item, marks it superseded and leaves it out of search by default, while search
-finds the newer item instead; the database never deletes either.
+After it is kept you get an **Undo** for five minutes: taking it back keeps the
+item, marks it as taken back and leaves it out of search. The server refuses a
+take-back after the five minutes with `too late to undo; supersede it instead`.
+Superseding an item keeps the older item, marks it superseded and leaves it out
+of search by default, while search finds the newer item instead; the database
+never deletes either.
+
+On a finished job's sheet in Work, **Keep in my record** keeps the result as a
+note. The note has origin `said`, the source **Said in AGNTI** and the job's
+project when it has one. After saving it says **Kept in the record in
+<project>.** or **Kept in the record.** and offers **Undo**; taking it back says
+**Taken back. It is no longer a current note.** The record store's five-minute
+Undo window applies.
 
 The record store accepts another origin, a passage, a chosen source or a
-project; these are not switched on yet in the screens. **Planned.**
+project; apart from a kept job result carrying its project, the screens do not
+send these. **Planned.**
 
 ## Add a note from anywhere
 
 Use the quiet **+** in the frame on any screen, press `n` on a desk, or open
 the command palette with `⌘K` or `Ctrl+K` and type what you want to add to find
-**Add a note**. The **Keyboard shortcuts** sheet also lists `n`. On a phone `n`
-does nothing.
+**Add a note**. The **Keyboard shortcuts** sheet also lists `N` for **Add a
+note**. On a phone `n` does nothing.
 
-The sheet has one text box labelled **Note** that grows as you type, a kind and a project. The hint says **Drafts stay on this device until you save.**
+The sheet has one text box labelled **Note** that grows as you type, a kind and
+a project. The hint says **Drafts stay on this device until you save.**
 
 1. Type what you want to keep.
-2. Choose **Note**, **Decision** or **Promise**. A promise shows a **Due day** field;
-   the sheet writes that day into the promise's words, such as `by the 5th` or
-   `by 15th December`, so the record works out when it falls due.
-3. Choose the project, or **No project**. The sheet starts on the last project used on this
-   device and you can change it.
+2. Choose **Note**, **Decision** or **Promise**. A promise shows a **Due day**
+   field; the sheet writes that day into the promise's words, such as `by the
+   5th` or `by 15th December`, so the record works out when it falls due.
+3. Choose the project, or **No project**. The sheet starts on the last project
+   used on this device and you can change it.
 4. Press **Save**, or press `⌘Enter` / `Ctrl+Enter`. **Cancel** closes the sheet.
 
-After it is saved, a quiet line says **Saved to <project>** (or **Saved to your record** when no project is chosen) with **Undo** for ten seconds. The item itself still has the record store's five-minute Undo window.
+After it is saved, a quiet line says **Saved to <project>** (or **Saved to your
+record** when no project is chosen) with **Undo** for ten seconds. The record
+store's own Undo window is still five minutes after the line goes.
 
-While you are offline the sheet says **You're offline** and **A note can't be saved until you're back online. What you type stays here.** What you type is also kept as a draft on the device, so closing the sheet by mistake and opening it again brings the draft back. The last project used is kept on the device too. Assigning the saved item to that project in the record store is not switched on yet. **Planned.**
+While you are offline the sheet says **You're offline** and **A note can't be
+saved until you're back online. What you type stays here.** What you type is
+also kept as a draft on the device, so closing the sheet by mistake and opening
+it again brings the draft back. The last project used is kept on the device
+too. The sheet does not send the chosen project when it saves, so the saved
+item has no project. **Planned.**
 
 The **Add a note** surface in the gallery shows every state with made-up data:
 empty, a promise with a due day, saving, saved with Undo, refused and offline.
 
 ## Find it again
 
-Open **Find in your record** from the top bar.
+Open **Find in your record** with the search button in the top bar on Chat on a
+phone, **Search** in the side bar on a desk, or the command palette (`⌘K` or
+`Ctrl+K`).
 
 1. Type the words you remember.
 2. Press **Find**.
 
-Search runs in two passes. First it looks for your exact words in the text,
-newest first. Then it runs a full-text match, which finds other word forms and
-words in any order, ranked best first.
+Search runs in two passes. For two or more characters it first looks for your
+exact words as a phrase in the text, newest first. Then it runs a full-text
+match on all the words together, which also finds other word forms, ranked best
+first. If both passes find nothing, it tries any of the words as a fallback.
+Capitals do not matter, and full-text matching finds accented and unaccented
+spellings alike.
 
-The sheet says how many were found, such as **3 notes**. Each result shows its
-kind in words, its words, its date and its source title. The kind reads **Note**,
-**Decision**, **Promise**, **Fact** or, for an item loaded from a pack, the
-pack's name. The date is when it was imported, written as **today**,
-**yesterday**, **the 5th** or **5th November**, with the year added when it is
-from another year. A result with no date shows no date. Results stay in the
-order the server returned them, and a screen reader reads each result's kind and
-date as part of its row name. Find is disabled with the reason while the field
-is blank or you are offline. While a search runs the sheet shows loading cards
-shaped like the results. If it fails, it says **Couldn't search your record**,
-gives the reason and offers **Try again**. If nothing matches, it says
-**Nothing found**, suggests trying fewer words or the words you used when you
-said it, and offers **Ask in Chat**. While you are offline the sheet says so and
-what you type stays there until you are back online.
+The sheet says how many were found, such as **3 notes**. Results are grouped
+under their kind word, with the count for each group: **Note**, **Decision**,
+**Promise**, **Fact**, or the pack's name for an item from a pack. Each row
+shows its words and its source title when there is one, with matched words
+marked. A date line starts with **Imported** and then **today**, **yesterday**,
+**the 5th**, **5th November**, or the day and year when it is from another
+year. A row with no readable date shows no date line. Within each kind group,
+results stay in the order the server returned them. A screen reader reads a
+row's kind, date, words and source title as its name. Choosing a row opens the
+item in the item reader.
 
+Find is disabled with the reason `Type what you're looking for` while the field
+is blank, or `You're offline` while offline. While a search runs the sheet
+shows loading cards shaped like the results and announces **Searching your
+record**. If it fails, it says **Couldn't search your record**, gives the
+reason and offers **Try again**. If nothing matches, it says **Nothing found**,
+says **Try fewer words, or ask in Chat.** and offers **Ask in Chat**. While
+you are offline the sheet says **You're offline** and **Search can't run until
+you're back online. What you type stays here.**
+
+Once results are found, quiet filter chips narrow them by kind and project. The
+kind chips read **Notes**, **Decisions**, **Promises** and **Sources** (for
+facts), each with the true count for the words typed before any chip is
+chosen; a chip with no matches is disabled. Project chips appear only when the
+matching items span more than one project, each with the project's name (or
+`Project <number>` until the name loads) and count. Choosing a chip narrows at
+once, choosing it again widens the results,
+and more than one kind or project can be chosen; kinds and projects narrow
+together. Results with no project are left out while a project chip is chosen.
+The chips filter the results already found in the browser. The server's
+`GET /api/search` address also accepts an optional `project` number.
+
+With no words typed and while online, the sheet lists the last five successful
+searches run from it on this device, newest first, under **Recent searches**,
+with **Clear** to forget them. A repeated search moves to the top. Choosing a
+recent search runs it again. This list is kept in the browser's local storage.
 The last search and its results stay in the search sheet for the rest of the
 browser session. Closing and reopening the sheet, or reloading the page, brings
 them back; closing the tab forgets them.
 
 What you type is treated as plain words, never as query syntax. The search
-address accepts up to 200 characters, and the full-text match uses up to sixteen
-different words. The record store leaves out superseded and confidential items
-unless asked; the search screen never asks for them. Taken-back items are always
-left out. Limiting the search sheet to one project is not switched on yet.
-**Planned.**
+address accepts up to 200 characters, and the full-text match uses up to
+sixteen different words. The record store leaves out superseded and
+confidential items unless asked; the server's search route and the screen never
+ask. Taken-back items are always left out.
 
-The context a model is given is built by searching your record and keeping up to
-40 notes within a word budget. The default budget is 600 words. The setting
+The context a model is given is built by searching your record and keeping up
+to 40 notes within a word budget. The default budget is 600 words. The setting
 `AGNTI_CONTEXT_WORDS` allows 100 to 3,000 words, and the builder clamps any
-request to between 50 and 4,000 words. The `GET /api/context` address accepts 50
-to 2,000 words (600 when not given). Each line carries its source number so an
-answer can show its source. See [Using Chat](/use/chat/) and [Gateway and spending caps](/run/gateway/).
+request to between 50 and 4,000 words. The `GET /api/context` address takes a
+query and an optional `words` from 50 to 2,000; with no `words` it uses the
+setting's budget (600 by default). Each line carries its source number so an
+answer can show its source. See [Using Chat](/use/chat/), [Finding notes for a
+question](/use/finding-notes/) and [Gateway and spending caps](/run/gateway/).
 
 ## Replace, never delete
 
@@ -125,19 +170,20 @@ An item is replaced by being superseded, never edited or deleted.
   date is the new item's valid-from date. The new item keeps the old item's
   project unless one is given.
 - The old item's words stay as they were, and search leaves it out by default.
-- An item can be superseded only once.
+- An item can be superseded only once, and a taken-back item cannot be
+  superseded.
 - `history` returns every version of an item, oldest first.
 
 The database refuses, whoever asks:
 
 - deleting an item or a source;
-- changing an item's words, origin or source after it is saved;
+- changing an item's words, origin, source or other fixed fields after it is saved;
 - superseding an item twice;
 - an item marked `checked` without a passage.
 
 Replacing an item from the screens is not switched on yet. **Planned.** Today the
-record store's `supersede` does it; the server's record history address returns
-every version of an item, and the database refuses anything else.
+record store's `supersede` does it; the server's `GET /api/records/<id>/history`
+address returns every version of an item, and the database refuses anything else.
 
 ## Projects
 
@@ -147,32 +193,63 @@ characters and a part of your life: **Work** or **Personal**. Names are unique.
 To add a project:
 
 1. Open **Projects**.
-2. Choose **Add project**, or **Add a project** when there are no projects yet.
+2. Choose **Add project** in the top bar on a desk, or the plus button labelled
+   **Add project** on a phone. The sheet is titled **Add a project**.
 3. Type its name. Spaces at the start and end are removed before it is saved.
-4. Choose **Work** or **Personal**.
+4. Choose **Work** or **Personal** under **Part of your life**.
 5. Press **Add project**.
 
-The list shows each project's name and whether it is Work or Personal. If you
-close the add sheet after typing a name, the app asks before discarding it.
+The list groups projects under **Work** and **Personal** headings, each with a
+count. A row shows the project's name and a line such as `4 items · last
+changed today` or `4 items · last changed not known`. If you close the add
+sheet after typing a name, the app asks **Discard this project?** with
+**Discard** and **Keep editing** before discarding it.
+
+Choosing a project opens its own page at `/projects/<id>`. The page shows its
+name, **Work** or **Personal**, when it last changed, its counts by kind, and
+up to three groups, each showing five rows at first:
+
+- **Due**: promises with a due day, earliest first, marked **Overdue** when
+  past.
+- **Recent**: current items, newest first, with their kind, `Added <day>` and
+  source title.
+- **Jobs**: running and waiting jobs, with status and lane.
+
+A group with more than five rows offers **Show all**, which loads up to 200
+current items for Recent, and **Show fewer** once opened. The page has **Ask
+about this project** (opens Chat with `About <project name>: ` in the composer,
+not sent), **New job for this project** (opens the New job sheet on the
+**Summarise a project** starter filled with the project's name) and **Back to
+projects**. The rows on the page are not controls; items open from Search, Chat
+answers and item references, and jobs open from Work. See [Using
+Projects](/use/projects/).
 
 Items in the record store can belong to a project, and the store can limit a
 search to one project. The **Add a note** sheet remembers the last project
-chosen on this device. Assigning the saved item to that project in the record
-store, and viewing a project's items from the Projects screen, are not switched
-on yet in the screens. **Planned.**
+chosen on this device, but does not send it when saving, and Chat has no
+project picker; only keeping a job's result carries its project. **New job for
+this project** opens the New job sheet for that project, but the job is saved
+with no project. **Planned.**
 
 ## Where this is in the code
 
 - `apps/server/src/record/schema.ts`
 - `apps/server/src/record/record.ts`
 - `apps/server/src/record/context.ts`
+- `apps/server/src/record/project-page.ts`
 - `apps/server/src/http/server.ts`
 - `apps/server/src/http/input-limits.ts`
 - `apps/server/README.md`
 - `apps/server/test/record.test.ts`
 - `apps/web/src/screens/Chat.tsx`
+- `apps/web/src/capture.tsx`
+- `apps/web/src/capture-model.ts`
 - `apps/web/src/screens/Search.tsx`
 - `apps/web/src/search-model.ts`
+- `apps/web/src/search-filters-model.ts`
 - `apps/web/src/screens/Projects.tsx`
+- `apps/web/src/project-page.tsx`
+- `apps/web/src/project-page-model.ts`
+- `apps/web/src/result-view.tsx`
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
