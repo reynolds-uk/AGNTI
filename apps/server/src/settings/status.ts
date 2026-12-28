@@ -9,6 +9,7 @@ import { recordHealth } from "../record/health.ts";
 import type { ChatSettings } from "../chat/settings.ts";
 import type { LinkSettings } from "../jobs/link.ts";
 import { loadProfiles } from "../jobs/profiles.ts";
+import { listModels } from "../model/list.ts";
 
 export interface WorkerStatus {
   name: string;
@@ -22,7 +23,7 @@ export interface SystemStatus {
   schema: number;
   record: "ok" | "problem";
   recordReason: string | null;
-  chatModel: { name: string | null; reachable: boolean | null };
+  chatModel: { name: string | null; reachable: boolean | null; listed: boolean | null };
   workshop: { configured: boolean; reachable: boolean | null; running: number | null };
   notices: { configured: boolean; devices: number };
   lastBackup: string | null;
@@ -181,9 +182,16 @@ export async function buildStatus(input: StatusInput): Promise<SystemStatus> {
 
   const chatSettings = input.chat?.settings ?? null;
   const chatName = chatSettings?.model ?? input.chatModelName ?? null;
-  const chatReachable = chatSettings === null
-    ? null
-    : await checkReachable(chatSettings.baseUrl, input.fetchFn, clock);
+  let chatReachable: boolean | null = null;
+  let chatListed: boolean | null = null;
+  if (chatSettings !== null) {
+    const [reachable, models] = await Promise.all([
+      checkReachable(chatSettings.baseUrl, input.fetchFn, clock),
+      listModels(chatSettings, input.fetchFn, clock),
+    ]);
+    chatReachable = reachable;
+    chatListed = models.length === 0 ? null : models.includes(chatSettings.model);
+  }
 
   const link = input.link;
   const workshopConfigured = link !== null;
@@ -220,7 +228,7 @@ export async function buildStatus(input: StatusInput): Promise<SystemStatus> {
     schema: health.schema,
     record,
     recordReason,
-    chatModel: { name: chatName, reachable: chatReachable },
+    chatModel: { name: chatName, reachable: chatReachable, listed: chatListed },
     workshop: {
       configured: workshopConfigured,
       reachable: workshopReachable,

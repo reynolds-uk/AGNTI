@@ -10,6 +10,7 @@ import type { Running } from "../src/index.ts";
 import type { LinkSettings } from "../src/jobs/link.ts";
 import { SETTINGS } from "../src/settings/registry.ts";
 import { clearReachabilityCache } from "../src/settings/status.ts";
+import { clearModelListCache } from "../src/model/list.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 
@@ -65,7 +66,7 @@ type SystemReply = {
     schema: number;
     record: "ok" | "problem";
     recordReason: string | null;
-    chatModel: { name: string | null; reachable: boolean | null };
+    chatModel: { name: string | null; reachable: boolean | null; listed: boolean | null };
     workshop: { configured: boolean; reachable: boolean | null; running: number | null };
     notices: { configured: boolean; devices: number };
     lastBackup: string | null;
@@ -180,7 +181,7 @@ test("GET /api/system answers the exact Status and Setting shapes", async () => 
     assert.equal(reply.status.schema, server.store.schemaVersion());
     assert.equal(reply.status.record, "ok");
     assert.equal(reply.status.recordReason, null);
-    assert.deepEqual(reply.status.chatModel, { name: null, reachable: null });
+    assert.deepEqual(reply.status.chatModel, { name: null, reachable: null, listed: null });
     assert.deepEqual(reply.status.workshop, { configured: false, reachable: null, running: null });
     assert.deepEqual(reply.status.notices, { configured: false, devices: 0 });
     assert.equal(reply.status.lastBackup, null);
@@ -355,11 +356,11 @@ test("a reachable chat model is reported once and its reachability is kept for a
     server = await startServer({ dataDir: t.data, port: 0 });
     const cookie = await signIn(server.url, t.data);
     const first = await getSystem(server.url, cookie);
-    assert.deepEqual(first.status.chatModel, { name: "test-model", reachable: true });
+    assert.deepEqual(first.status.chatModel, { name: "test-model", reachable: true, listed: null });
     const hitsAfterFirst = model.hits();
     assert.ok(hitsAfterFirst >= 1);
     const second = await getSystem(server.url, cookie);
-    assert.deepEqual(second.status.chatModel, { name: "test-model", reachable: true });
+    assert.deepEqual(second.status.chatModel, { name: "test-model", reachable: true, listed: null });
     assert.equal(model.hits(), hitsAfterFirst);
   } finally {
     if (server) await server.close();
@@ -383,9 +384,74 @@ test("a closed chat model address reports unreachable and the route still answer
     const cookie = await signIn(server.url, t.data);
     const reply = await getSystem(server.url, cookie);
     assert.equal(reply.status.record, "ok");
-    assert.deepEqual(reply.status.chatModel, { name: "closed-model", reachable: false });
+    assert.deepEqual(reply.status.chatModel, { name: "closed-model", reachable: false, listed: null });
   } finally {
     if (server) await server.close();
+    restoreEnv();
+    t.done();
+  }
+});
+
+test("a chat model is reported as listed when the model server lists it and not listed when it does not", async () => {
+  clearReachabilityCache();
+  clearModelListCache();
+  const t = tmp("chat-listed");
+  let model: Awaited<ReturnType<typeof startPlainServer>> | null = null;
+  let server: Running | null = null;
+  let restoreEnv = withEnv();
+  try {
+    model = await startPlainServer((req, res) => {
+      if ((req.url ?? "").endsWith("/v1/models")) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ data: [{ id: "test-model" }] }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end("ok");
+    });
+    restoreEnv();
+    restoreEnv = withEnv({ AGNTI_MODEL: "test-model", AGNTI_MODEL_URL: model.url });
+    server = await startServer({ dataDir: t.data, port: 0 });
+    const cookie = await signIn(server.url, t.data);
+    const first = await getSystem(server.url, cookie);
+    assert.deepEqual(first.status.chatModel, {
+      name: "test-model",
+      reachable: true,
+      listed: true,
+    });
+    const hits = model.hits();
+    const second = await getSystem(server.url, cookie);
+    assert.deepEqual(second.status.chatModel, first.status.chatModel);
+    assert.equal(model.hits(), hits);
+    await server.close();
+    server = null;
+    await model.close();
+    model = null;
+
+    clearReachabilityCache();
+    clearModelListCache();
+    model = await startPlainServer((req, res) => {
+      if ((req.url ?? "").endsWith("/v1/models")) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ data: [{ id: "other-model" }] }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end("ok");
+    });
+    restoreEnv();
+    restoreEnv = withEnv({ AGNTI_MODEL: "test-model", AGNTI_MODEL_URL: model.url });
+    server = await startServer({ dataDir: join(t.root, "data-2"), port: 0 });
+    const cookie2 = await signIn(server.url, join(t.root, "data-2"));
+    const absent = await getSystem(server.url, cookie2);
+    assert.deepEqual(absent.status.chatModel, {
+      name: "test-model",
+      reachable: true,
+      listed: false,
+    });
+  } finally {
+    if (server) await server.close();
+    if (model) await model.close();
     restoreEnv();
     t.done();
   }
