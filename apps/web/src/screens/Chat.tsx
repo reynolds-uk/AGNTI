@@ -25,6 +25,7 @@ import type { ChatSuggestion } from "../chat-suggest-model.ts";
 import { CAPTURE_KEY, isTypingTarget, SOURCES_KEY } from "../keys.ts";
 import { FRAME_ADD_NOTE_LABEL } from "../frame-model.ts";
 import { getSystem } from "../system-api.ts";
+import { useShownLoading } from "../use-shown-loading.ts";
 import { ChatSources } from "../chat-sources.tsx";
 import {
   CHAT_SOURCES_OPEN_LABEL,
@@ -174,13 +175,27 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     kindItems.current[checked]?.focus();
   }, [kindMenuOpen]);
 
-  const surface = chatSurface({ online, status, said, offWords });
-  const suggestionSurface = chatSuggestionsSurface({
+  const checkedSurface = chatSurface({ online, status, said, offWords });
+  const checkedSuggestions = chatSuggestionsSurface({
     online,
     loading: suggestions === null && suggestError === null,
     error: suggestError,
     suggestions,
   });
+  const loading = checkedSurface.kind === "loading"
+    || (checkedSurface.kind === "empty" && checkedSuggestions.kind === "loading");
+  const shownLoading = useShownLoading(loading);
+  // Once loading ends, keep the skeleton up for the rest of the hold; errors and offline show at once.
+  const holding = shownLoading && !loading && checkedSuggestions.kind !== "error"
+    && (checkedSurface.kind === "empty" || checkedSurface.kind === "one" || checkedSurface.kind === "many");
+  const surface = holding && checkedSurface.kind === "empty"
+    ? { ...checkedSurface, line: null }
+    : holding
+      ? chatSurface({ online, status: null, said, offWords })
+      : checkedSurface;
+  const suggestionSurface = holding
+    ? chatSuggestionsSurface({ online, loading: true, error: null, suggestions: null })
+    : checkedSuggestions;
   const retrySuggestions = () => setSuggestTries((n) => n + 1);
   const recordState = suggestionSurface.kind === "empty"
     ? "empty"
@@ -455,7 +470,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
         </Button>
       </div>
       <p role="status" className="sr-only">{chatAnnouncement(surface)}</p>
-      {surface.kind === "loading" && <SkeletonRows rows={surface.rows} label={surface.label} />}
+      {surface.kind === "loading" && shownLoading && <SkeletonRows rows={surface.rows} label={surface.label} />}
       {surface.kind === "error" && (
         <div className="flex flex-col gap-3">
           <ErrorState title={surface.title} reason={surface.reason} onRetry={retryStatus} />
@@ -479,7 +494,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
       )}
       {surface.kind === "empty" && (
         <div className="flex flex-col gap-3">
-          {suggestionSurface.kind === "loading" && (
+          {suggestionSurface.kind === "loading" && shownLoading && (
             <SkeletonRows rows={2} label={suggestionSurface.label} />
           )}
           {suggestionSurface.kind === "error" && (
