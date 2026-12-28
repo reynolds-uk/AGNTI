@@ -130,25 +130,22 @@ function ResultRow({ result, firstRef, onOpen }: {
   return (
     <li className="list-row">
       <button ref={firstRef} type="button" aria-label={result.label} onClick={() => onOpen(result.id)}
-        className={cx(
-          "flex min-h-tap w-full flex-col px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start",
-          hasDate && "sm:gap-x-3",
-        )}>
-        <span className="block line-clamp-2 whitespace-normal break-words text-md text-text sm:col-start-1 sm:row-start-1">
+        className="flex min-h-tap w-full flex-col px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+        <span className="block line-clamp-2 whitespace-normal break-words text-md text-text">
           <Marked parts={result.textParts} />
         </span>
         {(hasSource || hasDate) && (
-          <span className="mt-0.5 flex flex-wrap items-baseline gap-x-1 sm:contents">
+          <span className="mt-0.5 flex flex-wrap items-baseline gap-x-1">
             {hasSource && (
-              <span className="line-clamp-2 min-w-0 whitespace-normal break-words text-md text-text-secondary sm:col-start-1 sm:row-start-2 sm:mt-0.5">
+              <span className="line-clamp-2 min-w-0 whitespace-normal break-words text-md text-text-secondary">
                 <Marked parts={result.sourceParts} />
               </span>
             )}
             {hasSource && hasDate && (
-              <span aria-hidden="true" className="text-xs text-text-tertiary sm:hidden">·</span>
+              <span aria-hidden="true" className="text-xs text-text-tertiary">·</span>
             )}
             {hasDate && (
-              <span className="whitespace-nowrap text-xs text-text-tertiary sm:col-start-2 sm:row-start-1 sm:shrink-0 sm:text-right">
+              <span className="whitespace-nowrap text-xs text-text-tertiary">
                 {result.dateLine}
               </span>
             )}
