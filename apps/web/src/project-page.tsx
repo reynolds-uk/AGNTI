@@ -6,7 +6,17 @@
 // Design: saving a note to the project reads the page again without leaving it.
 import { useEffect, useState } from "react";
 import { ChevronLeft, MessageSquare, Pencil, Plus, Search } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
+import { JobDetailSheet } from "./job-detail.tsx";
+import { Toast } from "./overlays.tsx";
+import type { ToastMessage } from "./overlays.tsx";
+import { answerApproval, redirectJob, stopJob } from "./work-api.ts";
+import type { ApprovalAnswer } from "./work-api.ts";
+import { nextStep } from "./approve-flow.ts";
+import type { FlowState } from "./approve-flow.ts";
+import { approveWithPasskey } from "./passkey-api.ts";
+import { passkeysAvailable } from "./passkey.ts";
 import {
   Button,
   ErrorState,
@@ -31,11 +41,14 @@ import {
   PROJECT_PAGE_LOADING_LABEL,
   PROJECT_PAGE_NEW_JOB_LABEL,
   PROJECT_PAGE_OFFLINE_WHY,
+  PROJECT_PAGE_OPEN_ITEM_LABEL,
+  PROJECT_PAGE_OPEN_JOB_LABEL,
   PROJECT_PAGE_RETRY_LABEL,
   PROJECTS_TAB_TITLE,
   askAboutProjectPrompt,
   parseProjectPageReply,
   projectPageAnnouncement,
+  projectPageRowAction,
   projectPageSurface,
   projectPageTabTitle,
   renameProjectInPageReply,
@@ -46,6 +59,7 @@ import type {
   ProjectPageLine,
 } from "./project-page-model.ts";
 import type { ProjectItem } from "./projects-model.ts";
+import type { JobRow } from "./work-model.ts";
 import { ProjectRenameSheet } from "./project-rename.tsx";
 import { PROJECT_RENAME_LABEL, PROJECT_RENAME_SAVED } from "./project-rename-model.ts";
 import { renameCaptureProject } from "./capture-model.ts";
@@ -61,6 +75,10 @@ export interface ProjectPageProps {
   onNewJob?: (projectName: string) => void;
   onAddNote?: (project: { id: number; name: string }) => void;
   onFind?: (project: { id: number; name: string }) => void;
+  /** Opens an item from a Due or Recent row in the item reader. */
+  onOpenItem?: (id: number) => void;
+  /** Opens a job from a Jobs row; when omitted the page shows the job's detail itself. */
+  onOpenJob?: (id: string) => void;
   /** Changes when a note saved to this project means the page should read again. */
   refreshKey?: number;
   now?: Date;
@@ -82,7 +100,7 @@ function itemList(data: unknown): ProjectItem[] | null {
   return data.items as ProjectItem[];
 }
 
-export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, refreshKey = 0, now }: ProjectPageProps) {
+export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, onOpenItem, onOpenJob, refreshKey = 0, now }: ProjectPageProps) {
   const online = useOnline();
   const [reply, setReply] = useState<unknown>(null);
   const [fetching, setFetching] = useState(true);
@@ -96,6 +114,9 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
   const [offlineFailure, setOfflineFailure] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renamedNotice, setRenamedNotice] = useState("");
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [answering, setAnswering] = useState<{ id: string; answer: ApprovalAnswer } | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   useEffect(() => {
     setLastGood(readLastGood("project", id));
@@ -103,6 +124,9 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
     setReply(null);
     setRenameOpen(false);
     setRenamedNotice("");
+    setSelectedJobId(null);
+    setAnswering(null);
+    setToast(null);
   }, [id]);
 
   useEffect(() => {
@@ -182,6 +206,12 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
     now: anchor,
     expanded,
   });
+  const jobLines: ProjectPageLine[] = state.kind === "one" || state.kind === "many"
+    ? state.groups.find((group) => group.key === "jobs")?.lines ?? []
+    : [];
+  const selectedJob: JobRow | null = selectedJobId === null
+    ? null
+    : jobLines.find((line) => line.job?.id === selectedJobId)?.job ?? null;
   const pageName = state.kind === "empty" || state.kind === "one" || state.kind === "many"
     ? state.header.name
     : "";
@@ -249,6 +279,61 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
       if (!loaded && !(await loadAllRecent())) return;
     }
     setExpanded((current) => ({ ...current, [group.key]: true }));
+  };
+
+  const stopOpenJob = async () => {
+    if (!canAct || selectedJobId === null) return;
+    await stopJob(selectedJobId);
+    setSelectedJobId(null);
+    setAttempt((n) => n + 1);
+  };
+
+  const redirectOpenJob = async (instruction: string) => {
+    if (!canAct || selectedJobId === null) return;
+    await redirectJob(selectedJobId, instruction);
+  };
+
+  const answerOpenJob = async (approvalId: string, value: ApprovalAnswer) => {
+    if (!canAct) return;
+    setAnswering({ id: approvalId, answer: value });
+    let step: FlowState = { step: "ready" };
+    try {
+      const passkeys = value === "approve" ? await passkeysAvailable() : false;
+      step = nextStep(step, { type: value, passkeys });
+      if (step.step === "asking-passkey") {
+        try {
+          await approveWithPasskey(approvalId, value);
+          step = nextStep(step, { type: "passkey-ok" });
+          step = nextStep(step, { type: "sent" });
+        } catch (err) {
+          const text = err instanceof Error && err.message ? err.message : "Face ID did not work.";
+          if (text === "cancelled") {
+            step = nextStep(step, { type: "passkey-cancelled" });
+            return;
+          }
+          step = nextStep(step, { type: "passkey-failed", words: text });
+          if (step.step === "error") {
+            setToast({ id: Date.now(), text: step.words, error: true });
+          }
+          return;
+        }
+      } else if (step.step === "sending") {
+        try {
+          await answerApproval(approvalId, value);
+          step = nextStep(step, { type: "sent" });
+        } catch (err) {
+          const text = err instanceof Error && err.message ? err.message : "Couldn't answer the approval.";
+          step = nextStep(step, { type: "send-failed", words: text });
+          if (step.step === "error") {
+            setToast({ id: Date.now(), text: step.words, error: true });
+          }
+          return;
+        }
+      }
+      if (step.step === "done") setAttempt((n) => n + 1);
+    } finally {
+      setAnswering(null);
+    }
   };
 
   const backControl = (
@@ -327,17 +412,37 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
     );
   }
 
-  const lineView = (line: ProjectPageLine) => (
-    <ListRow key={line.key}
-      title={<span className="line-clamp-2 whitespace-normal break-words">{line.title}</span>}
-      line={<span className="break-words">{line.line}</span>}
-      trailing={line.overdue ? <Tag>Overdue</Tag>
-        : line.status ? <StatusPill status={line.status} /> : undefined} />
-  );
+  const lineView = (line: ProjectPageLine) => {
+    const action = projectPageRowAction(state.project.id, line);
+    const trailing = line.overdue ? <Tag>Overdue</Tag>
+      : line.status ? <StatusPill status={line.status} /> : null;
+    return (
+      <ListRow key={line.key}
+        title={<span className="line-clamp-2 whitespace-normal break-words">{line.title}</span>}
+        line={<span className="break-words">{line.line}</span>}
+        onClick={action === null ? undefined
+          : action.kind === "item"
+            ? () => onOpenItem?.(action.id)
+            : () => {
+              if (onOpenJob) onOpenJob(action.id);
+              else setSelectedJobId(action.id);
+            }}
+        trailing={action === null ? (trailing ?? undefined) : (
+          <>
+            {trailing}
+            <span className="sr-only">
+              {action.kind === "item" ? PROJECT_PAGE_OPEN_ITEM_LABEL : PROJECT_PAGE_OPEN_JOB_LABEL}
+            </span>
+            <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+          </>
+        )} />
+    );
+  };
   const needsRecentServer = (group: ProjectPageGroup) =>
     !canAct && group.key === "recent" && allRecent === null && group.count > group.lines.length;
 
   return (
+    <>
     <Page title={state.header.name} line={`${state.header.lifeWords} · ${state.header.lastChangedLine}`} wide>
       {backControl}
       <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
@@ -385,5 +490,17 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
         onClose={() => setRenameOpen(false)}
         onRenamed={renamed} />
     </Page>
+    <JobDetailSheet
+      key={selectedJob?.id ?? "none"}
+      job={selectedJob}
+      open={selectedJob !== null}
+      onClose={() => setSelectedJobId(null)}
+      onStop={stopOpenJob}
+      onRedirect={redirectOpenJob}
+      onAnswer={answerOpenJob}
+      answering={answering}
+      now={anchor} />
+    <Toast toast={toast} onGone={() => setToast(null)} />
+    </>
   );
 }

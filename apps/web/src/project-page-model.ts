@@ -1,6 +1,7 @@
 // The project's own page: its header, what is due, what changed recently and what is running.
 // Pure functions only, so every state and every cap can be tested without a browser.
 import type { Kind } from "./api.ts";
+import { itemAddress } from "./item-reader-model.ts";
 import { shortDay } from "./dates.ts";
 import {
   lastChangedWords,
@@ -37,6 +38,8 @@ export const PROJECT_PAGE_BACK_LABEL = "Projects";
 export const PROJECT_PAGE_BACK_ARIA_LABEL = "Back to Projects";
 export const PROJECT_PAGE_EMPTY_SECTION_LABEL = "Project";
 export const PROJECT_PAGE_GROUP_LIMIT = 5;
+export const PROJECT_PAGE_OPEN_ITEM_LABEL = "Open item";
+export const PROJECT_PAGE_OPEN_JOB_LABEL = "Open job detail";
 
 export interface ProjectPageDue {
   id: number;
@@ -576,6 +579,41 @@ export function renameProjectInPageReply(value: unknown, name: string): unknown 
   if (clean === "" || !isRecord(value) || !isRecord(value.project)) return value;
   if (value.project.name === clean) return value;
   return { ...value, project: { ...value.project, name: clean } };
+}
+
+/** What a row of the Due, Recent or Jobs group opens when chosen. */
+export type ProjectPageRowAction =
+  | { kind: "item"; id: number; address: string }
+  | { kind: "job"; id: string };
+
+/** The address of one item read from its project's page. */
+export function projectPageItemAddress(projectId: number, itemId: number): string {
+  const project = Math.max(1, Math.trunc(projectId));
+  const item = Math.max(1, Math.trunc(itemId));
+  return itemAddress(projectPageAddress(project), "", item);
+}
+
+/** The item or job a project page row opens, or null when the row shows neither. */
+export function projectPageRowAction(projectId: number, line: ProjectPageLine): ProjectPageRowAction | null {
+  if (!line || typeof line !== "object") return null;
+  if (line.job && typeof line.job.id === "string" && line.job.id !== "") {
+    return { kind: "job", id: line.job.id };
+  }
+  if (line.item && Number.isFinite(line.item.id) && line.item.id >= 1) {
+    return {
+      kind: "item",
+      id: line.item.id,
+      address: projectPageItemAddress(projectId, line.item.id),
+    };
+  }
+  if (line.due && Number.isFinite(line.due.id) && line.due.id >= 1) {
+    return {
+      kind: "item",
+      id: line.due.id,
+      address: projectPageItemAddress(projectId, line.due.id),
+    };
+  }
+  return null;
 }
 
 /** The app address of one project's page, or null when the path is not one. */

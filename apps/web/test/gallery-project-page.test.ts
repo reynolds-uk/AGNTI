@@ -15,6 +15,7 @@ import {
   PROJECT_PAGE_RECENT_TITLE,
   PROJECT_PAGE_SHOW_ALL_LABEL,
   projectPageGroups,
+  projectPageRowAction,
   projectPageSurface,
 } from "../src/project-page-model.ts";
 import type { ProjectPageReply, ProjectPageSurfaceState } from "../src/project-page-model.ts";
@@ -149,6 +150,17 @@ test("every project gallery state reaches the state it is named for", () => {
 
   const entriesSource = readFileSync(new URL("../src/gallery/project-page-entries.tsx", import.meta.url), "utf8");
   assert.match(entriesSource, /onAddNote=\{\(\) => \{\}\}/);
+  assert.match(entriesSource, /onOpenItem=\{\(\) => \{\}\}/);
+  assert.match(entriesSource, /onOpenJob=\{\(\) => \{\}\}/);
+
+  const busyBody = projectReply(stateNamed("Busy"));
+  if ("wait" in busyBody || "fail" in busyBody) throw new Error("expected busy reply");
+  const busyGroups = projectPageGroups(busyBody.body as ProjectPageReply, NOW);
+  for (const group of busyGroups) {
+    for (const line of group.shown) {
+      assert.ok(projectPageRowAction(1, line) !== null, `${group.key}: ${line.key}`);
+    }
+  }
 });
 
 test("the busy state shows Due, Recent and Jobs with true counts and Show all", () => {

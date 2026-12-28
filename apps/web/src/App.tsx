@@ -158,7 +158,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [net, setNet] = useState(() => initialOnline(typeof navigator === "undefined" || navigator.onLine !== false));
   const scrollByTab = useRef<Record<Tab, number>>({ today: 0, chat: 0, projects: 0, work: 0 });
   const restoreScroll = useRef<number | null>(null);
-  const view = useRef({ tab, share });
+  const view = useRef({ tab, share, itemId });
   const desk = useDesk();
   const typing = useTyping() && !desk;
   const scrolled = useScrolled();
@@ -226,11 +226,13 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     }, Math.max(0, deadline - Date.now()));
     return () => window.clearTimeout(timer);
   }, [net]);
-  useEffect(() => { view.current = { tab, share }; }, [tab, share]);
+  useEffect(() => { view.current = { tab, share, itemId }; }, [tab, share, itemId]);
   useEffect(() => {
     const back = () => {
       const previous = view.current;
-      if (previous.share === null) scrollByTab.current[previous.tab] = window.scrollY;
+      const nextItemId = readItemId(window.location.search);
+      const closingReader = previous.itemId !== null && nextItemId === null;
+      if (previous.share === null && !closingReader) scrollByTab.current[previous.tab] = window.scrollY;
       const nextRoute = routeFromPath(window.location.pathname);
       const nextProject = readProjectPageLink(window.location.pathname, window.location.search);
       const nextTab = nextProject !== null ? "projects" : routeTab(nextRoute);
@@ -240,7 +242,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       setTab(nextTab);
       setShare(nextShare);
       setUnknown(nextProject === null && nextRoute.kind === "not-found");
-      setItemId(readItemId(window.location.search));
+      setItemId(nextItemId);
       setWorkFocus(parseWorkFocus(`${window.location.pathname}${window.location.search}`));
       setSystemOpen(nextRoute.kind === "system");
       const nextBeingBuilt = nextRoute.kind === "factory";
@@ -260,7 +262,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (restoreScroll.current === null) return;
     window.scrollTo(0, restoreScroll.current);
     restoreScroll.current = null;
-  }, [tab, share]);
+  }, [tab, share, itemId]);
   useEffect(() => {
     document.documentElement.toggleAttribute("data-typing", typing);
   }, [typing]);
@@ -513,12 +515,14 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   }, [desk]);
   const pickTheme = (c: ThemeChoice) => { applyChoice(c); setTheme(c); };
   const signOut = async () => { await api.signOut().catch(() => undefined); setAccount(false); setSignedIn(false); };
-  const openSharedItem = (saved: SavedNote) => {
-    const id = saved.item.id;
+  const openItem = (id: number) => {
     const current = `${window.location.pathname}${window.location.search}`;
     const next = itemAddress(window.location.pathname, window.location.search, id);
     if (next !== current) pushAddress(`${next}${window.location.hash}`);
-    setItemId(id);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  };
+  const openSharedItem = (saved: SavedNote) => {
+    openItem(saved.item.id);
   };
   const dontKeepShared = () => {
     const leave = shareDontKeep();
@@ -684,6 +688,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                       }}
                       onAddNote={(project) => openCapture(project)}
                       onFind={(project) => openSearch(project)}
+                      onOpenItem={openItem}
                     />
                   </ScreenGuard>
                 ) : (

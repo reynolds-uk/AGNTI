@@ -17,6 +17,8 @@ import {
   PROJECT_PAGE_NEW_JOB_LABEL,
   PROJECT_PAGE_OFFLINE_BODY,
   PROJECT_PAGE_OFFLINE_WHY,
+  PROJECT_PAGE_OPEN_ITEM_LABEL,
+  PROJECT_PAGE_OPEN_JOB_LABEL,
   PROJECT_PAGE_RECENT_TITLE,
   PROJECT_PAGE_SHOW_ALL_LABEL,
   PROJECT_PAGE_SHOW_FEWER_LABEL,
@@ -27,6 +29,8 @@ import {
   projectPageAnnouncement,
   projectPageGroups,
   projectPageHeader,
+  projectPageItemAddress,
+  projectPageRowAction,
   projectPageSurface,
   readProjectPageId,
   readProjectPageLink,
@@ -268,6 +272,34 @@ test("the surface reaches loading, offline, error, empty, one and many with plai
   }
   assert.equal(projectPageAnnouncement(many), "Project loaded.");
   assert.equal(projectPageAnnouncement(offline), "You're offline.");
+});
+
+test("each project page row names the item address or job it opens", () => {
+  const page = reply({
+    due: [{ id: 5, text: "Order tiles by Friday.", due: day(1) }],
+    recent: [item(9, "decision", "Use cedar cladding.", 1, "Plan")],
+    jobs: { running: [job("job-2", "running", "Check quotes")], waiting: [] },
+  });
+  const groups = projectPageGroups(page, NOW);
+  const due = groups.find((group) => group.key === "due")!.lines[0]!;
+  const recent = groups.find((group) => group.key === "recent")!.lines[0]!;
+  const jobs = groups.find((group) => group.key === "jobs")!.lines[0]!;
+
+  assert.equal(PROJECT_PAGE_OPEN_ITEM_LABEL, "Open item");
+  assert.equal(PROJECT_PAGE_OPEN_JOB_LABEL, "Open job detail");
+  assert.equal(projectPageItemAddress(7, 9), "/projects/7?item=9");
+  assert.deepEqual(projectPageRowAction(7, due), {
+    kind: "item",
+    id: 5,
+    address: "/projects/7?item=5",
+  });
+  assert.deepEqual(projectPageRowAction(7, recent), {
+    kind: "item",
+    id: 9,
+    address: "/projects/7?item=9",
+  });
+  assert.deepEqual(projectPageRowAction(7, jobs), { kind: "job", id: "job-2" });
+  assert.equal(projectPageRowAction(7, { key: "empty", title: "", line: "" }), null);
 });
 
 test("a good reply parses, a broken one is refused, and the ask words and address are exact", () => {

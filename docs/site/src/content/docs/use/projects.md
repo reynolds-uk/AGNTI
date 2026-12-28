@@ -88,8 +88,11 @@ five rows at first:
   and lane.
 
 When a group has more than five rows it has **Show all**, and **Show fewer**
-once opened. The rows are not controls: items open from Search, Chat answers and
-item references, and jobs open from Work.
+once opened. Each row opens what it shows: a **Due** or **Recent** row opens
+that item in the item reader, the same way a search result does, and a **Jobs**
+row opens that job's detail. Every row ends with a chevron, is at least 44 px
+high and is reached by Tab in the order shown. Closing the item reader or the
+job's detail returns to the project's page at the scroll position you left.
 
 ## Rename a project
 
@@ -204,8 +207,6 @@ These parts are **Planned** and not switched on in the screens:
 
 - changing whether a project is Work or Personal;
 - removing a project;
-- opening an item from the **Recent** group on a project's page, or opening a job
-  from its **Jobs** group — those rows show the item or job but are not controls;
 - creating a job inside a project — **New job for this project** fills the New
   job sheet from the project summary, but the job is saved with no project;
 - filtering jobs by project — the Search sheet offers its own project chips

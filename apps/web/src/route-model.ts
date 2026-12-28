@@ -34,7 +34,9 @@ const TAB_ROUTES: Readonly<Record<string, Tab>> = {
 /** The route a pathname asks for, without reading the window. */
 export function routeFromAddress(address: unknown): Route {
   if (typeof address !== "string") return { kind: "not-found", path: "" };
-  const projectId = readProjectPageId(address);
+  const queryAt = address.indexOf("?");
+  const projectPath = queryAt === -1 ? address : address.slice(0, queryAt);
+  const projectId = readProjectPageId(projectPath);
   if (projectId !== null) return { kind: "project", id: projectId, path: address };
   if (address.startsWith("/projects?")) {
     const id = readProjectPageLink("/projects", address.slice("/projects".length));

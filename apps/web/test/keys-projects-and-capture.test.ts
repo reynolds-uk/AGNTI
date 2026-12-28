@@ -225,6 +225,22 @@ test("no element on Projects, a project's page or the capture sheet has a tabInd
   assert.equal(findings.length, 0, `Positive tabIndex found:\n${findings.join("\n")}`);
 });
 
+test("the project page keeps its controls in reading order and every Due, Recent and Jobs row is a control", () => {
+  const page = source("project-page.tsx");
+  const backAt = page.indexOf("{backControl}");
+  const actionsAt = page.indexOf("{actions(state.project)}");
+  const groupsAt = page.indexOf("{state.groups.map((group) => (");
+  const rowsAt = page.indexOf("{group.shown.map(lineView)}");
+  assert.ok(backAt >= 0, "the back control must be drawn");
+  assert.ok(actionsAt > backAt, "the actions follow the back control");
+  assert.ok(groupsAt > actionsAt, "the Due, Recent and Jobs groups follow the actions");
+  assert.ok(rowsAt > groupsAt, "the rows sit inside their group in the same order");
+  assert.match(page, /const lineView = \(line: ProjectPageLine\) => \{[\s\S]*?<ListRow key=\{line\.key\}[\s\S]*?onClick=\{action === null \? undefined/);
+  assert.match(page, /PROJECT_PAGE_OPEN_ITEM_LABEL/);
+  assert.match(page, /PROJECT_PAGE_OPEN_JOB_LABEL/);
+  assert.match(page, /<ChevronRight aria-hidden/);
+});
+
 test("outline-none on Projects, a project's page or the capture sheet always has a focus-visible class on the same tag", () => {
   const findings = scan((tag) => {
     const tokens = classTokens(tag);
