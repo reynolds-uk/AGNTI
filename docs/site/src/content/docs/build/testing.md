@@ -67,8 +67,8 @@ A fault that cannot be fixed in the change, such as one in code a task may not c
 
 ## Repository checks
 
-`node tools/checks/run.mjs --all` checks every tracked file for secrets, personal and machine details, vendor names and excluded paths; `npm run check` runs the same command. `node tools/checks/run.mjs --staged` checks only the files about to be committed. See [Checks](/build/checks/) for the tools that check the design, words, accessibility, docs, settings and size.
+`node tools/checks/run.mjs --all` checks every tracked file for secrets, personal and machine details, vendor names and excluded paths; `npm run check` runs the same command. The names check refuses email addresses, private network addresses, home folders, private network host names such as names ending `.local`, and names on the private list. `node tools/checks/run.mjs --staged` checks only the files about to be committed. See [Checks](/build/checks/) for the tools that check the design, words, accessibility, docs, settings and size.
 
 `node tools/glossary-check.mjs --docs docs/site/src/content/docs` reports glossary slips in the prose of every `.md` file under the folder and exits 0 whatever it finds, unless `--strict` is also given so it exits 1 when there is a finding. It skips front matter, fenced code, inline code, link addresses and heading anchors.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

@@ -46,7 +46,7 @@ node tools/check-all.mjs --timeout 30
 - `settings check` prints `problem: ...` per problem and `N problems found`, or `ok: every setting is valid`, exiting 1 when a setting is wrong. For a secret it prints only whether it is set.
 - `web-size` prints the first-load, later and gallery sizes and `first load js ... vs budget ...`, exiting 1 when the first-load JavaScript exceeds the budget.
 - `tools-tests` uses the Node test runner and reports any failing tests.
-- The repository checks in [Testing](/build/testing/), `node tools/checks/run.mjs --all`, print `FAIL  path:line  what` per problem and `N problem(s).`, or `checks: passed`.
+- The repository checks in [Testing](/build/testing/), `node tools/checks/run.mjs --all`, print one `FAIL` line per problem with the check, path, line and what, then `N problem(s).`, or `checks: passed`.
 
 ## The glossary
 
@@ -65,4 +65,4 @@ The glossary gives one chosen word for each thing a person meets on screen, and 
 | The morning summary | brief | digest |
 | What answers in Chat | model | LLM, AI model |
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

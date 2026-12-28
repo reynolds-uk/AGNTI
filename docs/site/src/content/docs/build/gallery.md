@@ -15,13 +15,13 @@ Start the web app and go to `/gallery`. The gallery opens on the overview sheet.
 
 Overview: the page draws every surface once, in its lead state (the busiest or most telling one), in its own small frame with the surface and state names under it. Each frame is shown at a phone's width by default whatever the window's size; Width switches the frames between phone and desk, and Theme changes the whole sheet between Light and Dark. The frames load as they scroll into view, and choosing one opens all of that surface's states. Print prints the sheet four to a row with the gallery controls left off.
 
-Every drawn surface shows each state it can be in. Common states include loading, empty, one, many, a failure and offline; a surface's entry files list its true states.
+Every drawn surface shows each state it can be in. Common states include loading, empty, one, many, a failure and offline; a surface's data file lists its true states.
 
-The **Account** surface draws the real account sheet (`AccountSheet` in `apps/web/src/account-sheet.tsx`) with made-up rows, version, theme and factory replies, in each state its model can be in.
+The **Account** surface, in `small-data.ts` and `small-entries.tsx`, draws the real account sheet (`AccountSheet` in `apps/web/src/account-sheet.tsx`) with made-up rows, version, theme and factory data, in each state its model can be in.
 
 Every view draws each state in its own small frame the gallery writes itself, with no address of its own, so the app's "nobody may frame this" header stays as strict as it is. The frame's name carries the state it draws.
 
-One state at a time: choose a surface and state from the lists or the phone pickers, or use the left and right arrow keys. Previous and next step across every state in order. Width changes between phone and desk, and Theme changes between Light and Dark.
+One state at a time: choose a surface and state from the lists or the phone pickers, or use the left and right arrow keys outside a field. Previous and next step across every state in order. Width changes between phone and desk, and Theme changes between Light and Dark.
 
 All states: choose a surface and the page draws all of its states in a grid, each at phone width whatever the window's size, under its state name and note. Each state is drawn in its own frame with its own made-up replies, so one state's network never mixes with another's.
 
@@ -44,7 +44,7 @@ A missing word is filled in with the first state and the usual defaults. An unkn
 
 ## Add a surface
 
-A surface has two files in `apps/web/src/gallery/`, and the page finds every `*-entries.tsx` file there.
+A surface's made-up data and entries live in a data file and an entries file in `apps/web/src/gallery/`; the page finds every `*-entries.tsx` file there, and a few small surfaces share one pair.
 
 1. Put `<surface>-data.ts` beside the others. Define `GalleryReply`, `Reply` and `GalleryState` in that file and export `const states: GalleryState[]`.
 2. A `GalleryState` has `surface`, `state`, an optional `note`, an optional `lead` and `replies`. Mark exactly one state per surface with `lead: true`: the overview draws that state for the surface.
@@ -57,4 +57,6 @@ A surface has two files in `apps/web/src/gallery/`, and the page finds every `*-
 9. Add a test that passes every state's made-up reply through the surface's model and shows it reaches the named state.
 10. Do not import one surface's files from another surface. All names, text and numbers in the data must be invented.
 
-*Checked against the code on the 27th of December 2026.*
+Where a screen takes a clock (`now`), pass a fixed made-up date from the data, never today's date: the gallery keeps its own clock so every state stays on its made-up day.
+
+*Checked against the code on the 28th of December 2026.*
