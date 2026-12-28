@@ -53,8 +53,18 @@ Open **Find in your record** from the top bar.
 
 Search runs in two passes. First it looks for your exact words in the text,
 newest first. Then it runs a full-text match, which finds other word forms and
-words in any order, ranked best first. Results show each item's kind, its words
-and its source.
+words in any order, ranked best first.
+
+The sheet says how many were found, such as **3 notes**. Each result shows its
+kind, its words, when it was said and its source title. While a search runs the
+sheet shows loading rows. If it fails, it says **Couldn't search your record**,
+gives the reason and offers **Try again**. If nothing matches, it says
+**Nothing found** and suggests trying fewer words or the words you used when you
+said it, or asking in Chat instead.
+
+The last search and its results stay in the search sheet for the rest of the
+browser session. Closing and reopening the sheet, or reloading the page, brings
+them back; closing the tab forgets them.
 
 What you type is treated as plain words, never as query syntax. A search can be up to 200 characters long, and up to sixteen different words are used. Superseded and confidential items are left out unless
 the search asks for them. Taken-back items are always left out. Limiting the
@@ -118,6 +128,7 @@ items from the Projects screen, are not in the screens yet. **Planned.**
 - `apps/server/test/record.test.ts`
 - `apps/web/src/screens/Chat.tsx`
 - `apps/web/src/screens/Search.tsx`
+- `apps/web/src/search-model.ts`
 - `apps/web/src/screens/Projects.tsx`
 
 <!-- checked against the code: 18th December -->

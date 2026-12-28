@@ -1,0 +1,171 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  SEARCH_EMPTY_BODY,
+  SEARCH_EMPTY_TITLE,
+  SEARCH_ERROR_TITLE,
+  createSearchStore,
+  foundWords,
+  initialSearchState,
+  kindWords,
+  resultView,
+  searchReducer,
+  searchView,
+} from "../src/search-model.ts";
+import type { Hit, Item, Kind } from "../src/api.ts";
+
+function item(overrides: Partial<Item> = {}): Item {
+  return {
+    id: 1,
+    kind: "note",
+    text: "The roof budget is two thousand pounds.",
+    origin: "said",
+    passage: null,
+    importedAt: new Date(2026, 11, 15, 14, 32).toISOString(),
+    retractedAt: null,
+    source: { title: "Said in AGNTI", locator: null, kind: "conversation" },
+    ...overrides,
+  };
+}
+
+function hit(overrides: Partial<Item> = {}): Hit {
+  return { item: item(overrides), match: "exact" };
+}
+
+function fakeStorage() {
+  const map = new Map<string, string>();
+  return {
+    map,
+    getItem(key: string) { return map.get(key) ?? null; },
+    setItem(key: string, value: string) { map.set(key, value); },
+    removeItem(key: string) { map.delete(key); },
+  };
+}
+
+test("a result shows its kind, words, source title and when it was said", () => {
+  const view = resultView(hit({
+    kind: "decision",
+    text: "Use the cheaper roof quote.",
+    source: { title: "Roof conversation", locator: null, kind: "conversation" },
+  }));
+
+  assert.equal(view.id, 1);
+  assert.equal(view.kind, "decision");
+  assert.equal(view.kindWords, "Decision");
+  assert.equal(view.text, "Use the cheaper roof quote.");
+  assert.equal(view.sourceTitle, "Roof conversation");
+  assert.equal(view.saidAt, "15th December, 14:32");
+});
+
+test("each kind has its plain word", () => {
+  const expected: Record<Kind, string> = {
+    note: "Note",
+    decision: "Decision",
+    fact: "Fact",
+    commitment: "Promise",
+  };
+  for (const [kind, words] of Object.entries(expected) as [Kind, string][]) {
+    assert.equal(kindWords(kind), words);
+  }
+});
+
+test("an unreadable imported date says not known", () => {
+  const view = resultView(hit({ importedAt: "not a date" }));
+  assert.equal(view.saidAt, "not known");
+});
+
+test("the found count names notes and pluralises", () => {
+  assert.equal(foundWords(0), "0 notes");
+  assert.equal(foundWords(1), "1 note");
+  assert.equal(foundWords(3), "3 notes");
+});
+
+test("an empty search offers Chat as another way", () => {
+  const state = searchReducer(initialSearchState(), { type: "found", hits: [] });
+  const view = searchView(state);
+  assert.equal(view.kind, "empty");
+  if (view.kind !== "empty") return;
+  assert.equal(view.title, SEARCH_EMPTY_TITLE);
+  assert.equal(view.body, SEARCH_EMPTY_BODY);
+  assert.match(view.body, /Chat/);
+});
+
+test("a search shows loading, then its results", () => {
+  let state = searchReducer(initialSearchState(), { type: "query", value: "roof" });
+  assert.equal(state.query, "roof");
+  assert.deepEqual(searchView(state), { kind: "idle" });
+
+  state = searchReducer(state, { type: "start" });
+  assert.deepEqual(searchView(state), { kind: "loading" });
+
+  state = searchReducer(state, { type: "found", hits: [hit({ id: 1 }), hit({ id: 2 }), hit({ id: 3 })] });
+  const view = searchView(state);
+  assert.equal(view.kind, "found");
+  if (view.kind !== "found") return;
+  assert.equal(view.count, "3 notes");
+  assert.equal(view.results.length, 3);
+  assert.equal(view.results[0].kindWords, "Note");
+});
+
+test("a failed search shows the reason and Try again clears it on retry", () => {
+  let state = searchReducer(initialSearchState(), { type: "start" });
+  state = searchReducer(state, { type: "failed", error: "Network is down." });
+  const view = searchView(state);
+  assert.equal(view.kind, "error");
+  if (view.kind !== "error") return;
+  assert.equal(view.title, SEARCH_ERROR_TITLE);
+  assert.equal(view.reason, "Network is down.");
+
+  state = searchReducer(state, { type: "start" });
+  assert.deepEqual(searchView(state), { kind: "loading" });
+});
+
+test("the last search is restored from session storage", () => {
+  const storage = fakeStorage();
+  const first = createSearchStore(storage);
+  assert.equal(first.read(), null);
+
+  const hits = [hit({ id: 7, text: "Keep this result." })];
+  first.save("roof", hits);
+
+  const second = createSearchStore(storage);
+  const restored = second.read();
+  assert.deepEqual(restored, { query: "roof", hits });
+  const view = searchView(initialSearchState(restored));
+  assert.equal(view.kind, "found");
+  if (view.kind !== "found") return;
+  assert.equal(view.results[0].text, "Keep this result.");
+});
+
+test("clearing the store forgets the last search", () => {
+  const storage = fakeStorage();
+  const store = createSearchStore(storage);
+  store.save("roof", [hit()]);
+  store.clear();
+  assert.equal(store.read(), null);
+  assert.equal(createSearchStore(storage).read(), null);
+});
+
+test("missing, broken and throwing storage never breaks search", () => {
+  const none = createSearchStore(null);
+  assert.equal(none.read(), null);
+  assert.doesNotThrow(() => none.save("roof", [hit()]));
+  assert.doesNotThrow(() => none.clear());
+
+  const storage = fakeStorage();
+  storage.setItem("agnti.search.v1", "not json");
+  assert.equal(createSearchStore(storage).read(), null);
+
+  storage.setItem("agnti.search.v1", JSON.stringify({ query: "roof", hits: [{ nope: true }] }));
+  assert.equal(createSearchStore(storage).read(), null);
+
+  const broken = {
+    getItem(): string | null { throw new Error("blocked"); },
+    setItem(): void { throw new Error("full"); },
+    removeItem(): void { throw new Error("blocked"); },
+  };
+  const store = createSearchStore(broken);
+  assert.equal(store.read(), null);
+  assert.doesNotThrow(() => store.save("roof", [hit()]));
+  assert.doesNotThrow(() => store.clear());
+});
