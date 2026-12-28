@@ -16,6 +16,7 @@ import * as newJob from "../src/gallery/new-job-data.ts";
 import * as palette from "../src/gallery/palette-data.ts";
 import * as projectPage from "../src/gallery/project-page-data.ts";
 import * as projects from "../src/gallery/projects-data.ts";
+import * as scheduleSheet from "../src/gallery/schedule-sheet-data.ts";
 import * as search from "../src/gallery/search-data.ts";
 import * as settings from "../src/gallery/settings-data.ts";
 import * as signIn from "../src/gallery/sign-in-data.ts";
@@ -56,6 +57,7 @@ const DATA_SETS: readonly (readonly DataState[])[] = [
   palette.states,
   projectPage.states,
   projects.states,
+  scheduleSheet.states,
   search.states,
   settings.states,
   signIn.states,

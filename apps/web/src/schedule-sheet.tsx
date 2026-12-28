@@ -6,11 +6,12 @@ import { Button } from "./ui.tsx";
 import { SCHEDULE_BUSY_WHY, scheduleSheet } from "./schedule-model.ts";
 import type { ScheduleRow } from "./schedules-api.ts";
 
-export function ScheduleSheet({ schedule, online, busy, actionError, now, onClose, onTogglePause, onEnd }: {
+export function ScheduleSheet({ schedule, online, busy, actionError, lastRun, now, onClose, onTogglePause, onEnd }: {
   schedule: ScheduleRow | null;
   online: boolean;
   busy: string | null;
   actionError: string | null;
+  lastRun?: string | null;
   now: Date;
   onClose: () => void;
   onTogglePause: (schedule: ScheduleRow) => void;
@@ -55,6 +56,12 @@ export function ScheduleSheet({ schedule, online, busy, actionError, now, onClos
               <dd className="text-md whitespace-pre-line break-words text-text">{line.value}</dd>
             </div>
           ))}
+          {lastRun && (
+            <div className="flex flex-col gap-1">
+              <dt className="text-sm text-text-secondary">Last run</dt>
+              <dd className="text-md whitespace-pre-line break-words text-text">{lastRun}</dd>
+            </div>
+          )}
         </dl>
       )}
     </Sheet>
