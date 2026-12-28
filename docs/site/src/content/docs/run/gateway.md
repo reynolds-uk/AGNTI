@@ -55,7 +55,7 @@ Before a request is forwarded, the gateway **reserves the worst case**:
 
 If that reserve would take the job past its budget, the request is refused. Requests running at the same time each hold their own reserve, so together they cannot pass the cap.
 
-After the reply, the reserve is **settled** to the real cost and the rest is released. If a reply carries no usage, the stream is cut, or the model fails, the **whole reserve is charged**. If a cost ever goes over the reserve, the key is closed.
+After the reply, the reserve is **settled** to the real cost and the rest is released. If a reply carries no usage, the stream is cut, or the model fails, the **whole reserve is charged**. If a cost ever goes over the reserve, the key is closed; that charge is taken in full, so the job's spend can pass its budget.
 
 When the job ends, the helper reads the key back as it closes it. If it cannot, the job fails with `what the job spent could not be read back`, and its whole budget is counted as spent.
 
@@ -65,14 +65,14 @@ The jobs' door accepts only these fields: `model`, `messages`, `max_tokens`, `ma
 
 | Status | Why |
 |---|---|
-| 400 | Not JSON, or not a JSON object. A field not on the allowed list. `stream_options` in another shape. `max_tokens` (or `max_completion_tokens`) missing, not a whole number of at least 1, or above the key's limit. `messages` missing or not a list. A message whose content is not text (a null content is allowed only with `tool_calls`). On the admin door: malformed JSON or an invalid key spec |
+| 400 | Not JSON, or not a JSON object. A field not on the allowed list. `stream_options` in another shape. `max_tokens` (or `max_completion_tokens`) missing, not a whole number of at least 1, or above the key's limit. `messages` missing or not a list. A message whose content is not text or a list of text parts (a null content is allowed only with `tool_calls`). On the admin door: malformed JSON or an invalid key spec |
 | 401 | The key is missing, unknown, expired or closed. On the admin door: the admin token is missing or wrong |
 | 402 | Over budget: the reserve would pass the job's budget |
 | 403 | The model is not allowed for this key, or has no price |
 | 404 | On the jobs' door, any route or method other than `POST /v1/chat/completions`. On the admin door: no such key or route |
 | 405 | A method other than `GET` or `DELETE` on an existing `/keys/:id` |
 | 413 | The request is too large: over 1,000,000 bytes on the jobs' door, or over 16,384 bytes on the admin door |
-| 500 | The gateway failed (an error other than a refusal). It fails closed: a request it could not check is not forwarded |
+| 500 | On the jobs' door: the gateway failed (an error other than a refusal). It fails closed: a request it could not check is not forwarded |
 | 502 | The model provider answered with an error (a non-2xx reply) |
 
 ## Prices
@@ -107,6 +107,6 @@ For how the parts fit together, see [Architecture](/build/architecture/). For th
 
 ## Not yet
 
-- The gateway is **not switched on yet**. Before it is switched on, these must be in place: it runs as its own user; the provider key is in a file only that user can read; outbound traffic is limited, outside the gateway, to the model's host. Its code was read and passed by review on 16th December. What remains are the switch-on proofs on the Workshop machine.
+- The gateway is **not switched on yet**, and paid models are **Planned** and not switched on yet. Before it is switched on, these must be in place: it runs as its own user; the provider key is in a file only that user can read; outbound traffic is limited, outside the gateway, to the model's host. Its code was read and passed by review on 16th December. What remains are the switch-on proofs on the Workshop machine.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

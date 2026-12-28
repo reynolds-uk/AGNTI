@@ -7,7 +7,7 @@ sidebar:
 
 **State today: built and tested, off unless a person sets it up.** The link is off when `AGNTI_HELPER_URL` is unset or empty. Setting `AGNTI_HELPER_URL` with the required settings below (`AGNTI_HELPER_TOKEN_PATH`, `AGNTI_ENGINE_RESEARCH`, `AGNTI_ENGINE_BUILD`, `AGNTI_ENGINE_VERSION` and `AGNTI_JOB_MODELS`) and a valid token file switches it on in the Record server. A wrong value or a bad token file keeps the link off, prints one line `helper link off: <message>`, and the server keeps running. On the Workshop machine the helper's door is off unless a person starts it with `node apps/helper/src/serve.ts <config.json>`.
 
-The helper link is how the Record machine sends jobs to the workshop. When it is on, the Record server ticks the job runner on a timer, starts queued jobs at the helper (up to `AGNTI_HELPER_MAX_RUNNING` at once), checks their progress, collects their results, asks the helper to stop a job when you stop it and sends a new instruction to the helper when you redirect a running job. The helper never calls back to the Record machine: every call goes one way, from the Record machine to the workshop.
+The helper link is how the Record machine sends jobs to the workshop. When it is on, the Record server ticks the job runner on a timer, starts queued jobs at the helper (up to `AGNTI_HELPER_MAX_RUNNING` at once), checks their progress, collects their results, asks the helper to stop a job when you stop it and sends a new instruction to the helper when you redirect a running job. The link carries each job's manifest and prompt, a new instruction, and status, stop and result questions; it never carries the gateway's admin token or a job's gateway key. The helper never calls back to the Record machine: every call goes one way, from the Record machine to the workshop.
 
 The Record machine reads the link token from `AGNTI_HELPER_TOKEN_PATH` once at start, holds it in memory, sends it in the `Authorization: Bearer` header of each request and never logs it.
 
@@ -61,6 +61,6 @@ On shutdown the server stops the timer and waits for a running tick to finish be
 ## Not yet
 
 - **The Workshop helper, its engine runner and the sandbox are not switched on yet.** They are built and tested against stand-ins, and the helper's privileged steps are under review. The helper's door has a dry runner and an engine runner. The engine runner runs one job kind today, research from files the owner supplied, through one engine adapter; other engines and build jobs are **Planned**. See [Running AGNTI: the three roles](/run/roles/) and [Architecture](/build/architecture/).
-- **The gateway is built, not switched on yet.** See [Gateway and spending caps](/run/gateway/).
+- **The gateway is built, not switched on yet**, and paid models are **Planned** and not switched on yet. See [Gateway and spending caps](/run/gateway/).
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

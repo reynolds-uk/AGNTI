@@ -86,7 +86,7 @@ The tick returns a list of short lines saying what happened to which job.
 
 `manifestFor` builds a manifest from the job and from the chosen adapter, adapter version, allowed models, time limit and current time. It checks the result with the shared manifest checker and throws if the manifest is invalid. Everything not declared in it is denied.
 
-Both lanes share the same frame: manifest version 1, the job id, engine adapter and version, model route with the allowed models, read authority over `workspace` and `context`, write authority over `workspace` and `output`, no tools, the budget in GBP with the job's budget in minor units, and a deadline of the current time plus the time limit plus 10 minutes.
+Both lanes share the same frame: manifest version 1, the job id, engine adapter and version, model route with the allowed models, the environment time limit, read authority over `workspace` and `context`, write authority over `workspace` and `output`, no tools, the budget in GBP with the job's budget in minor units, and a deadline of the current time plus the time limit plus 10 minutes.
 
 The lanes differ in two places:
 
@@ -95,7 +95,7 @@ The lanes differ in two places:
 | Environment network | `gateway-and-search` | `gateway` |
 | `mayAskFor` | `more-time`, `a-decision` | `more-time`, `more-budget`, `a-decision` |
 
-`makeDispatchInput` joins the manifest to the runner: it picks the adapter for the job's lane, narrows the allowed models to the one a matching model rule names when that model is in the allowed list, and builds the prompt: a research prompt from the ask (or the title when there is no ask), or a build prompt from the title and ask.
+`makeDispatchInput` joins the manifest to the runner: it picks the adapter for the job's lane, narrows the allowed models to the one a matching model rule names when that model is in the allowed list, and builds the prompt: a research prompt from the ask (or the title when there is no ask), or a build prompt from the title and the ask (or the title when there is no ask).
 
 ## The monthly ceiling
 
@@ -181,4 +181,4 @@ The running server reads this folder on each `GET /api/workers` call when `AGNTI
 - `packages/shared/src/schedule.ts`
 - `packages/shared/src/worker-profile.ts`
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
