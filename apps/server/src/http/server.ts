@@ -76,6 +76,7 @@ import { buildParts } from "../settings/parts.ts";
 import { diagnosticsSummary } from "../settings/diagnostics.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
 import { projectPage } from "../record/project-page.ts";
+import { monthSpend } from "../record/spend.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed" | "factory-idle" | "factory-needs-you";
 
@@ -739,6 +740,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return send(res, 400, { error: "filter must be running, needs-you or finished" });
       }
       return send(res, 200, { jobs: jobs.list(filter as JobFilter) });
+    }
+
+    if (path === "/api/spend" && method === "GET") {
+      const month = monthSpend(store.db, new Date(now()));
+      // The running server has no monthly ceiling yet, so this is null.
+      return send(res, 200, { ...month, ceilingPence: null });
     }
 
     if (path === "/api/jobs" && method === "POST") {
