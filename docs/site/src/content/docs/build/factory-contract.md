@@ -134,6 +134,8 @@ One server can speak to several factories at once: a second machine, a virtual m
 - Each factory's inbox is checked as the single inbox is: a real folder, not a link, owned by the server's user. Everything else about tasks, status, changes and marks is as written above, for each factory on its own.
 - The factories folder itself should be writable only by whoever runs the server: anyone who can make a folder there adds a factory to the list.
 
+In the app, the Factory sheet chooses between factories when there are two or more; see [Factory](/use/factory/).
+
 To set one up step by step, read [Connect another factory](/run/another-factory/).
 
 ## A reference factory
@@ -157,7 +159,7 @@ For each task file that is not held and not already passed, it makes a temporary
 
 ## Not yet
 
-- More than one factory on screen: the server lists and speaks to every factory (see **More than one factory**), but the Factory screen still shows only the first. Phone notices watch only the first factory.
+- Phone notices: a notice watches only the first factory.
 - Pass or hold fields: any pass or hold field in the status file itself is dropped; the only marker there is `waiting[].closed`, which the desk tool sets from the changed paths.
 - Applying changes: AGNTI does not apply `<task>.diff` files or edit task files; a person applies them in chain order.
 - Contacting the factory: nothing is sent over the network; files are copied by the desk or a person.
