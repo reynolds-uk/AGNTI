@@ -35,6 +35,17 @@ The server allows 5 sign-in tries in any minute, counting right and wrong tries 
 
 When the server asks you to sign in again, the app goes to the sign-in screen. Type the code from `sign-in-code.txt` there. The screen has one field for the code; after a correct code the app returns to what you were doing.
 
+## What the sign-in screen says when it fails
+
+When a sign-in try does not work, the screen says why and what to do next. The message is announced to screen readers and the code field keeps focus.
+
+- `That code isn't right. Check it and try again.` The server refused the code. The field is cleared so you can type it again from `sign-in-code.txt`.
+- `Too many tries. Wait a minute, then try again.` The server refused the try because 5 tries happened in the last minute. Wait for the wait the server gives, then try again; the code is kept in the field.
+- `Can't reach your AGNTI. Check you're on your private network.` The browser could not reach the server. Check that you are on the private network and the Record machine is running, then try again.
+- `Sign-in didn't work. Try again.` The server gave some other answer, such as a server error. Try again; if it keeps happening, check the server log on the Record machine.
+
+The **Sign in** button is disabled while the field is empty and while a try is in flight. Hover it, or use a screen reader, to hear why it is disabled.
+
 ## Setting up Face ID
 
 To set up Face ID for approvals, open the account sheet with the account button in the top bar on a phone, or **Account** in the side bar on a desk, then choose **Face ID for approvals**. Give this phone a name from 1 to 40 characters and choose **Set up Face ID**. You can keep up to 10 Face ID set-ups. If the browser cannot use Face ID, the button is disabled and says why.
@@ -49,8 +60,9 @@ To set up Face ID for approvals, open the account sheet with the account button 
 - `apps/server/src/auth/cbor.ts`
 - `apps/web/src/signed-out.ts`
 - `apps/web/src/screens/SignIn.tsx`
+- `apps/web/src/sign-in-model.ts`
 - `apps/web/src/App.tsx`
 - `apps/web/src/passkey-setup.tsx`
 - `apps/web/src/passkey-api.ts`
 
-<!-- checked against the code: 18th December -->
+<!-- checked against the code: 19th December -->
