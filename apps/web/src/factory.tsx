@@ -1,20 +1,34 @@
-// The read-only "Being built" sheet: what the factory is building, from /api/factory.
-// Design: the first line says whether the loop is working, what it is running, and how old the status is.
-// Design: tasks are grouped by state under headings whose counts match the rows below.
-// Design: task titles wrap to two lines instead of being cut at one.
-// Design: the empty and offline states are one quiet row rather than a large card with an icon and its own button.
-// Design: Reload is quiet in the empty row and disabled with its reason when offline, leaving no second primary action.
-// Design: today's counts sit on their own line and say what they measure, so they do not compete with the task groups.
-import { useCallback, useEffect, useState } from "react";
+// The Factory sheet: how the loop is doing, what is running, waiting, recent and held,
+// and the place to queue a task for the factory inbox.
+// Design: the first line says how the loop is doing and how old the news is.
+// Design: each group is named with its true count, capped at eight with Show all.
+// Design: recent results are newest first, and a failure shows its one plain reason.
+// Design: one primary action, New task, opens the sheet; everything else stays quiet.
+// Design: a missing field or inbox shows Not available yet in that part, never an error.
+// Design: a sent task appears under Waiting as sent, not yet collected, with Hold.
+import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
-import { getFactory } from "./factory-api.ts";
+import { getFactory, getFactoryTasks, holdFactoryTask, releaseFactoryTask } from "./factory-api.ts";
 import {
   FACTORY_RELOAD_LABEL,
+  GROUP_LIMIT,
+  NOT_AVAILABLE_YET,
   factorySurface,
+  sentHeldTasks,
+  sentWaitingTasks,
   surfaceAnnouncement,
+  visibleRows,
 } from "./factory-model.ts";
-import type { FactoryReply, FactoryTaskState, FactoryView } from "./factory-model.ts";
+import type {
+  FactoryInboxReply,
+  FactoryInboxTask,
+  FactoryReply,
+  FactoryView,
+} from "./factory-model.ts";
+import { useLive } from "./live.ts";
 import { Sheet } from "./overlays.tsx";
+import { NewTaskSheet } from "./factory-task.tsx";
+import { INBOX_UNSET_WORDS, NEW_TASK_LABEL, SENT_TO_INBOX_WORDS } from "./factory-task-model.ts";
 import {
   Button,
   ErrorState,
@@ -25,7 +39,6 @@ import {
   StatusPill,
   useOnline,
 } from "./ui.tsx";
-import type { Status } from "./ui.tsx";
 
 export interface FactoryLoad {
   reply: FactoryReply | null;
@@ -34,38 +47,17 @@ export interface FactoryLoad {
   reload: () => Promise<void>;
 }
 
+/** Reads the factory status now and again by itself while the sheet is open. */
 export function useFactory(active: boolean): FactoryLoad {
-  const [reply, setReply] = useState<FactoryReply | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    setReply(null);
-    try {
-      setReply(await getFactory());
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The factory status could not be loaded.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (active) void reload();
-  }, [active, reload]);
-
-  return { reply, loading, error, reload };
+  const online = useOnline();
+  const live = useLive<FactoryReply>({
+    read: getFactory,
+    active,
+    online,
+    errorFallback: "The factory status could not be loaded.",
+  });
+  return { reply: live.data, loading: live.loading, error: live.error, reload: live.reload };
 }
-
-const TASK_PILL: Record<FactoryTaskState, Status> = {
-  running: "running",
-  waiting: "queued",
-  failed: "failed",
-  held: "stopped",
-  passed: "passed",
-};
 
 function wrapTitle(text: string) {
   return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
@@ -74,28 +66,55 @@ function wrapTitle(text: string) {
 function StatusSummary({ view }: { view: FactoryView }) {
   return (
     <div className="flex flex-col gap-1">
+      <p className="text-md text-text">{view.doing}</p>
       {view.fresh.warning ? (
         <p role="status" className="rounded-inner bg-attention-bg px-2 py-1 text-md text-attention">
-          {view.headline}
+          {view.fresh.words}
         </p>
       ) : (
-        <p className="text-md text-text">{view.headline}</p>
+        <p className="text-sm text-text-secondary">{view.fresh.words}</p>
       )}
-      <p className="text-md text-text-secondary">{view.today.words}</p>
+      <p className="text-sm text-text-secondary">{view.today.words}</p>
     </div>
   );
 }
 
-function BeingBuiltBody({ reply, loading, error, online, now, onRetry }: {
+function ShowAll({ onShow }: { onShow: () => void }) {
+  return (
+    <div className="mt-2 flex justify-center">
+      <Button look="quiet" onClick={onShow}>Show all</Button>
+    </div>
+  );
+}
+
+function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTasks, inboxUnset, inboxUnavailable, notice, actionError, busyName, onHold, onRelease }: {
   reply: FactoryReply | null;
   loading: boolean;
   error: string | null;
   online: boolean;
   now: Date;
   onRetry: () => void;
+  inboxTasks: readonly FactoryInboxTask[];
+  inboxUnset: boolean;
+  inboxUnavailable: boolean;
+  notice: string | null;
+  actionError: string | null;
+  busyName: string | null;
+  onHold: (name: string) => void;
+  onRelease: (name: string) => void;
 }) {
   const state = factorySurface({ online, loading, error, reply, now });
   const view = state.kind === "empty" || state.kind === "one" || state.kind === "many" ? state.view : null;
+  const status = reply !== null && reply.on && "status" in reply ? reply.status : null;
+  const [shown, setShown] = useState<Record<string, boolean>>({});
+  const show = (key: string) => setShown((prev) => ({ ...prev, [key]: true }));
+
+  const sentWaiting = status === null
+    ? inboxTasks.filter((task) => !task.held)
+    : sentWaitingTasks(status, inboxTasks);
+  const sentHeld = status === null
+    ? inboxTasks.filter((task) => task.held)
+    : sentHeldTasks(status, inboxTasks);
 
   return (
     <>
@@ -122,26 +141,176 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry }: {
           <p>{state.check}</p>
         </div>
       )}
+      {notice !== null && (
+        <p role="status" className="mt-3 rounded-inner bg-ok-bg px-2 py-1 text-md text-ok">{notice}</p>
+      )}
+      {actionError !== null && (
+        <p role="alert" className="mt-3 rounded-inner bg-danger-bg px-2 py-1 text-md text-danger">{actionError}</p>
+      )}
+      {view === null && (sentWaiting.length > 0 || sentHeld.length > 0) && (
+        <div className="flex flex-col gap-4 pt-3">
+          {sentWaiting.length > 0 && (
+            <section className="flex flex-col">
+              <SectionHeader title="Waiting" count={sentWaiting.length} />
+              <ListGroup label="Waiting">
+                {visibleRows(sentWaiting, shown.sentWaiting === true).map((task) => (
+                  <ListRow key={`sent-off:${task.name}`} title={wrapTitle(task.title.trim() || task.name)}
+                    line={`${task.name} · sent, not yet collected`}
+                    trailing={<Button look="quiet" waiting={busyName === task.name}
+                      onClick={() => onHold(task.name)}>Hold</Button>} />
+                ))}
+              </ListGroup>
+              {sentWaiting.length > GROUP_LIMIT && shown.sentWaiting !== true && (
+                <ShowAll onShow={() => show("sentWaiting")} />
+              )}
+            </section>
+          )}
+          {sentHeld.length > 0 && (
+            <section className="flex flex-col">
+              <SectionHeader title="Held" count={sentHeld.length} />
+              <ListGroup label="Held">
+                {visibleRows(sentHeld, shown.sentHeld === true).map((task) => (
+                  <ListRow key={`sent-held-off:${task.name}`} title={wrapTitle(task.title.trim() || task.name)}
+                    line={`${task.name} · sent, not yet collected`}
+                    trailing={<Button look="quiet" waiting={busyName === task.name}
+                      onClick={() => onRelease(task.name)}>Release</Button>} />
+                ))}
+              </ListGroup>
+              {sentHeld.length > GROUP_LIMIT && shown.sentHeld !== true && (
+                <ShowAll onShow={() => show("sentHeld")} />
+              )}
+            </section>
+          )}
+        </div>
+      )}
       {view !== null && (
         <div className="flex flex-col gap-4 pt-1">
           <StatusSummary view={view} />
+          {(inboxUnset || inboxUnavailable) && (
+            <p className="text-sm text-text-secondary">
+              {inboxUnset ? INBOX_UNSET_WORDS : `Inbox: ${NOT_AVAILABLE_YET}.`}
+            </p>
+          )}
           {state.kind === "empty" && (
             <ListGroup label="Being built">
               <ListRow title={wrapTitle(state.title)} line={state.body}
                 trailing={<Button look="quiet" onClick={onRetry} waiting={loading}>{FACTORY_RELOAD_LABEL}</Button>} />
             </ListGroup>
           )}
-          {view.groups.map((group) => (
-            <section key={group.state} className="flex flex-col">
-              <SectionHeader title={group.title} count={group.tasks.length} />
-              <ListGroup label={group.title}>
-                {group.tasks.map((task, index) => (
-                  <ListRow key={`${task.id}:${index}`} title={wrapTitle(task.title)} line={task.id}
-                    trailing={<StatusPill status={TASK_PILL[group.state]} />} />
+
+          <section className="flex flex-col">
+            <SectionHeader title="Running" count={view.running === null ? undefined : view.running.length} />
+            {view.running === null ? (
+              <p className="text-sm text-text-secondary">{NOT_AVAILABLE_YET}</p>
+            ) : visibleRows(view.running, shown.running === true).length > 0 && (
+              <ListGroup label="Running">
+                {visibleRows(view.running, shown.running === true).map((lane, index) => (
+                  <ListRow key={`${lane.lane}:${lane.task}:${index}`}
+                    title={wrapTitle(lane.title)}
+                    line={`${lane.task} · Lane ${lane.lane} · ${lane.duration}`}
+                    trailing={<StatusPill status="running" />} />
                 ))}
               </ListGroup>
-            </section>
-          ))}
+            )}
+            {view.running !== null && view.running.length > GROUP_LIMIT && shown.running !== true && (
+              <ShowAll onShow={() => show("running")} />
+            )}
+          </section>
+
+          <section className="flex flex-col">
+            <SectionHeader
+              title="Waiting"
+              count={view.waiting !== null
+                ? view.waiting.tasks.length + view.waiting.rest + sentWaiting.length
+                : sentWaiting.length > 0 ? sentWaiting.length : undefined} />
+            {view.waiting === null && <p className="text-sm text-text-secondary">{NOT_AVAILABLE_YET}</p>}
+            {(() => {
+              type WaitingItem = { kind: "queued"; id: string; title: string } | { kind: "sent"; task: FactoryInboxTask };
+              const items: WaitingItem[] = [];
+              if (view.waiting !== null) {
+                for (const task of view.waiting.tasks) items.push({ kind: "queued", ...task });
+              }
+              for (const task of sentWaiting) items.push({ kind: "sent", task });
+              const rows = visibleRows(items, shown.waiting === true);
+              if (rows.length === 0) return null;
+              return (
+                <ListGroup label="Waiting">
+                  {rows.map((item, index) => item.kind === "queued" ? (
+                    <ListRow key={`queued:${item.id}:${index}`} title={wrapTitle(item.title)} line={item.id}
+                      trailing={<StatusPill status="queued" />} />
+                  ) : (
+                    <ListRow key={`sent:${item.task.name}`} title={wrapTitle(item.task.title.trim() || item.task.name)}
+                      line={`${item.task.name} · sent, not yet collected`}
+                      trailing={<Button look="quiet" waiting={busyName === item.task.name}
+                        onClick={() => onHold(item.task.name)}>Hold</Button>} />
+                  ))}
+                </ListGroup>
+              );
+            })()}
+            {view.waiting !== null && view.waiting.rest > 0 && (
+              <p className="text-sm mt-1 text-text-secondary">{view.waiting.rest} more waiting.</p>
+            )}
+            {(() => {
+              if (view.waiting === null) return sentWaiting.length > GROUP_LIMIT && shown.waiting !== true;
+              return view.waiting.tasks.length + sentWaiting.length > GROUP_LIMIT && shown.waiting !== true;
+            })() && <ShowAll onShow={() => show("waiting")} />}
+          </section>
+
+          <section className="flex flex-col">
+            <SectionHeader title="Recent" count={view.recent === null ? undefined : view.recent.length} />
+            {view.recent === null ? (
+              <p className="text-sm text-text-secondary">{NOT_AVAILABLE_YET}</p>
+            ) : visibleRows(view.recent, shown.recent === true).length > 0 && (
+              <ListGroup label="Recent">
+                {visibleRows(view.recent, shown.recent === true).map((item, index) => (
+                  <ListRow key={`${item.task}:${index}`} title={wrapTitle(item.title)}
+                    line={item.passed ? (item.when ? `Passed · ${item.when}` : "Passed") : item.reason}
+                    trailing={<StatusPill status={item.passed ? "passed" : "failed"} />} />
+                ))}
+              </ListGroup>
+            )}
+            {view.recent !== null && view.recent.length > GROUP_LIMIT && shown.recent !== true && (
+              <ShowAll onShow={() => show("recent")} />
+            )}
+          </section>
+
+          <section className="flex flex-col">
+            <SectionHeader
+              title="Held"
+              count={view.held !== null
+                ? view.held.length + sentHeld.length
+                : sentHeld.length > 0 ? sentHeld.length : undefined} />
+            {view.held === null && <p className="text-sm text-text-secondary">{NOT_AVAILABLE_YET}</p>}
+            {(() => {
+              type HeldItem = { kind: "held"; id: string; title: string } | { kind: "sent"; task: FactoryInboxTask };
+              const items: HeldItem[] = [];
+              if (view.held !== null) {
+                for (const task of view.held) items.push({ kind: "held", ...task });
+              }
+              for (const task of sentHeld) items.push({ kind: "sent", task });
+              const rows = visibleRows(items, shown.held === true);
+              if (rows.length === 0) return null;
+              return (
+                <ListGroup label="Held">
+                  {rows.map((item, index) => item.kind === "held" ? (
+                    <ListRow key={`held:${item.id}:${index}`} title={wrapTitle(item.title)} line={item.id}
+                      trailing={<StatusPill status="stopped" />} />
+                  ) : (
+                    <ListRow key={`sent-held:${item.task.name}`} title={wrapTitle(item.task.title.trim() || item.task.name)}
+                      line={`${item.task.name} · sent, not yet collected`}
+                      trailing={<Button look="quiet" waiting={busyName === item.task.name}
+                        onClick={() => onRelease(item.task.name)}>Release</Button>} />
+                  ))}
+                </ListGroup>
+              );
+            })()}
+            {(() => {
+              if (view.held === null) return sentHeld.length > GROUP_LIMIT && shown.held !== true;
+              return view.held.length + sentHeld.length > GROUP_LIMIT && shown.held !== true;
+            })() && <ShowAll onShow={() => show("held")} />}
+          </section>
+
+          <p className="text-sm text-text-secondary">{view.usageLine}</p>
         </div>
       )}
     </>
@@ -157,13 +326,105 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
   onRetry: () => void;
 }) {
   const online = useOnline();
+  const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const [busyName, setBusyName] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [sentTasks, setSentTasks] = useState<FactoryInboxTask[]>([]);
+
+  const inboxLive = useLive<FactoryInboxReply>({
+    read: getFactoryTasks,
+    active: open,
+    online,
+    errorFallback: "The factory inbox could not be read.",
+  });
+
+  useEffect(() => {
+    if (!open) {
+      setNewTaskOpen(false);
+      setBusyName(null);
+      setActionError(null);
+      setNotice(null);
+      setSentTasks([]);
+    }
+  }, [open]);
+
+  const baseTasks = inboxLive.data?.kind === "ok" ? inboxLive.data.tasks : [];
+  const inboxTasks: FactoryInboxTask[] = [];
+  const seenNames = new Set<string>();
+  for (const task of baseTasks) {
+    seenNames.add(task.name);
+    inboxTasks.push(task);
+  }
+  for (const task of sentTasks) {
+    if (seenNames.has(task.name)) continue;
+    seenNames.add(task.name);
+    inboxTasks.push(task);
+  }
+  const inboxUnset = inboxLive.data?.kind === "unset";
+  const inboxUnavailable = inboxLive.data?.kind === "unavailable"
+    || (inboxLive.data === null && !inboxLive.loading && inboxLive.error !== null);
+
+  const hold = async (name: string) => {
+    setBusyName(name);
+    setActionError(null);
+    try {
+      const held = await holdFactoryTask(name);
+      setSentTasks((prev) => prev.map((item) => (item.name === name ? held : item)));
+      await inboxLive.reload();
+    } catch (cause) {
+      setActionError(cause instanceof Error && cause.message ? cause.message : "The task could not be held.");
+    } finally {
+      setBusyName(null);
+    }
+  };
+
+  const release = async (name: string) => {
+    setBusyName(name);
+    setActionError(null);
+    try {
+      const released = await releaseFactoryTask(name);
+      setSentTasks((prev) => prev.map((item) => (item.name === name ? released : item)));
+      await inboxLive.reload();
+    } catch (cause) {
+      setActionError(cause instanceof Error && cause.message ? cause.message : "The task could not be released.");
+    } finally {
+      setBusyName(null);
+    }
+  };
+
+  const sent = (task: FactoryInboxTask) => {
+    setSentTasks((prev) => [...prev.filter((item) => item.name !== task.name), task]);
+    setNotice(SENT_TO_INBOX_WORDS);
+    setNewTaskOpen(false);
+    void inboxLive.reload();
+  };
+
+  if (open && newTaskOpen) {
+    return (
+      <NewTaskSheet open onClose={() => setNewTaskOpen(false)} onSent={sent}
+        inboxTasks={inboxTasks} inboxUnset={inboxUnset} inboxUnavailable={inboxUnavailable}
+        now={new Date()} />
+    );
+  }
+
+  const footer = (
+    <Button wide onClick={() => setNewTaskOpen(true)} disabled={!online}
+      why={!online ? "You're offline" : undefined}>
+      {NEW_TASK_LABEL}
+      {!online && <span className="sr-only">{". You're offline"}</span>}
+    </Button>
+  );
+
   return (
-    <Sheet open={open} title="Being built" onClose={onClose}>
+    <Sheet open={open} title="Being built" onClose={onClose} footer={footer}>
       {open && (
         <BeingBuiltBody reply={reply} loading={loading} error={error} online={online}
-          now={new Date()} onRetry={onRetry} />
+          now={new Date()} onRetry={onRetry} inboxTasks={inboxTasks}
+          inboxUnset={inboxUnset} inboxUnavailable={inboxUnavailable}
+          notice={notice} actionError={actionError} busyName={busyName}
+          onHold={(name) => { void hold(name); }} onRelease={(name) => { void release(name); }} />
       )}
-      {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
   );
 }

@@ -1,5 +1,5 @@
-// The words and grouping for the read-only factory status shown in the account sheet.
-import { shortDay, when } from "./dates.ts";
+// The words and grouping for the factory status shown in the account sheet.
+import { duration, shortDay, when } from "./dates.ts";
 
 export type FactoryLoop = "running" | "paused" | "stopped";
 export type FactoryTaskState = "waiting" | "running" | "passed" | "failed" | "held";
@@ -10,12 +10,59 @@ export interface FactoryTask {
   state: FactoryTaskState;
 }
 
+export interface FactoryTaskSummary {
+  id: string;
+  title: string;
+}
+
+export interface FactoryRunning {
+  lane: number;
+  task: string;
+  seconds: number;
+}
+
+export interface FactoryQueue {
+  tasks: FactoryTaskSummary[];
+  rest: number;
+}
+
+export interface FactoryRecent {
+  task: string;
+  passed: boolean;
+  when: string;
+  reason?: string;
+}
+
+export interface FactoryUsage {
+  week: number;
+  month: number;
+}
+
 export interface FactoryStatus {
   updatedAt: string;
   loop: FactoryLoop;
   today: { passed: number; failed: number };
   tasks: FactoryTask[];
+  running?: FactoryRunning[];
+  queue?: FactoryQueue;
+  recent?: FactoryRecent[];
+  held?: FactoryTaskSummary[];
+  heatStopsToday?: number;
+  usage?: FactoryUsage;
+  passesAllTime?: number;
 }
+
+export interface FactoryInboxTask {
+  name: string;
+  title: string;
+  writtenAt: string;
+  held: boolean;
+}
+
+export type FactoryInboxReply =
+  | { kind: "ok"; tasks: FactoryInboxTask[] }
+  | { kind: "unset" }
+  | { kind: "unavailable" };
 
 export type FactoryReply =
   | { on: false }
@@ -40,6 +87,9 @@ const LOOP_WORDS: Record<FactoryLoop, string> = {
 
 export const FACTORY_PROBLEM_CHECK =
   "Check AGNTI_FACTORY_FILE on the Record machine: it should be an absolute path to a readable factory status file under 256 KB, holding valid JSON.";
+
+export const NOT_AVAILABLE_YET = "Not available yet";
+export const GROUP_LIMIT = 8;
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -111,10 +161,56 @@ export function freshness(updatedAt: string | null | undefined, now: Date): Fact
   return { words: line, warning: false };
 }
 
+/** One sentence on how the factory is doing, in plain words and true counts. */
+export function doingWords(status: FactoryStatus): string {
+  const running = status.running !== undefined
+    ? status.running.length
+    : status.tasks.filter((task) => task.state === "running").length;
+  const waiting = status.queue !== undefined
+    ? status.queue.tasks.length + status.queue.rest
+    : status.tasks.filter((task) => task.state === "waiting").length;
+  const passed = status.passesAllTime !== undefined
+    ? status.passesAllTime
+    : status.tasks.filter((task) => task.state === "passed").length;
+  if (status.loop === "stopped") return "Stopped.";
+  if (status.loop === "paused") {
+    if (running === 0 && waiting === 0) return "Paused: nothing is waiting.";
+    return `Paused: ${running} running, ${waiting} waiting, ${passed} passed.`;
+  }
+  if (running === 0 && waiting === 0) return "Idle: nothing is waiting.";
+  return `Working: ${running} running, ${waiting} waiting, ${passed} passed.`;
+}
+
 export interface FactoryGroup {
   state: FactoryTaskState;
   title: string;
   tasks: FactoryTask[];
+}
+
+export interface FactoryRunningRow {
+  lane: number;
+  task: string;
+  title: string;
+  seconds: number;
+  duration: string;
+}
+
+export interface FactoryWaitingRow {
+  id: string;
+  title: string;
+}
+
+export interface FactoryRecentRow {
+  task: string;
+  title: string;
+  passed: boolean;
+  when: string;
+  reason?: string;
+}
+
+export interface FactoryHeldRow {
+  id: string;
+  title: string;
 }
 
 export interface FactoryView {
@@ -128,6 +224,15 @@ export interface FactoryView {
   summary: string;
   today: { passed: number; failed: number; words: string };
   groups: FactoryGroup[];
+  doing: string;
+  passedAllTime: number | null;
+  running: FactoryRunningRow[] | null;
+  waiting: { tasks: FactoryWaitingRow[]; rest: number } | null;
+  recent: FactoryRecentRow[] | null;
+  held: FactoryHeldRow[] | null;
+  usage: FactoryUsage | null;
+  heatStopsToday: number | null;
+  usageLine: string;
 }
 
 /** Whether the loop is working and which task it is on. */
@@ -158,9 +263,73 @@ export function taskGroups(tasks: FactoryTask[]): FactoryGroup[] {
   return groups;
 }
 
+function readableWhen(text: string): string {
+  const ms = Date.parse(text);
+  if (Number.isNaN(ms)) return text.trim();
+  return when(new Date(ms));
+}
+
+function newestFirst(items: FactoryRecent[]): FactoryRecent[] {
+  const kept = items.map((item, index) => ({ item, index, time: Date.parse(item.when) }));
+  kept.sort((a, b) => {
+    const aOk = !Number.isNaN(a.time);
+    const bOk = !Number.isNaN(b.time);
+    if (aOk && bOk && a.time !== b.time) return b.time - a.time;
+    if (aOk !== bOk) return aOk ? -1 : 1;
+    return b.index - a.index;
+  });
+  return kept.map((entry) => entry.item);
+}
+
+export function usageWords(usage: FactoryUsage | undefined, heatStopsToday: number | undefined): string {
+  const usagePart = usage !== undefined
+    ? `Usage this week ${usage.week}%, this month ${usage.month}%`
+    : `Usage: ${NOT_AVAILABLE_YET}`;
+  const heatPart = heatStopsToday !== undefined
+    ? `Heat stops today: ${heatStopsToday}`
+    : `Heat stops: ${NOT_AVAILABLE_YET}`;
+  return `${usagePart} · ${heatPart}`;
+}
+
 export function factoryView(status: FactoryStatus, now: Date): FactoryView {
   const fresh = freshness(status.updatedAt, now);
   const headline = `${headlineWords(status)} · ${fresh.words}`;
+  const titles = new Map(status.tasks.map((task) => [task.id, task.title]));
+  const running = status.running === undefined
+    ? null
+    : status.running.map((lane) => ({
+        lane: lane.lane,
+        task: lane.task,
+        title: titles.get(lane.task) ?? lane.task,
+        seconds: lane.seconds,
+        duration: duration(lane.seconds * 1000),
+      }));
+  const waiting = status.queue === undefined
+    ? null
+    : {
+        tasks: status.queue.tasks.map((task) => ({
+          id: task.id,
+          title: task.title.trim() === "" ? task.id : task.title,
+        })),
+        rest: status.queue.rest,
+      };
+  const recent = status.recent === undefined
+    ? null
+    : newestFirst(status.recent).map((item) => {
+        const row: FactoryRecentRow = {
+          task: item.task,
+          title: titles.get(item.task) ?? item.task,
+          passed: item.passed,
+          when: readableWhen(item.when),
+        };
+        if (!item.passed) row.reason = item.reason?.trim() ? item.reason.trim() : "No reason given";
+        return row;
+      });
+  const held = status.held === undefined
+    ? null
+    : status.held.map((task) => ({ id: task.id, title: task.title.trim() === "" ? task.id : task.title }));
+  const usage = status.usage ?? null;
+  const heatStopsToday = status.heatStopsToday ?? null;
   return {
     updated: updatedWords(status.updatedAt, now),
     old: isOverADayOld(status.updatedAt, now),
@@ -176,6 +345,15 @@ export function factoryView(status: FactoryStatus, now: Date): FactoryView {
       words: todayWords(status.today),
     },
     groups: taskGroups(status.tasks),
+    doing: doingWords(status),
+    passedAllTime: status.passesAllTime ?? null,
+    running,
+    waiting,
+    recent,
+    held,
+    usage,
+    heatStopsToday,
+    usageLine: usageWords(status.usage, status.heatStopsToday),
   };
 }
 
@@ -226,7 +404,7 @@ export type FactorySurfaceState =
   | { kind: "one"; view: FactoryView }
   | { kind: "many"; view: FactoryView };
 
-/** Which designed state the read-only "Being built" sheet is in for any input. */
+/** Which designed state the sheet is in for any input. */
 export function factorySurface(input: FactorySurfaceInput): FactorySurfaceState {
   if (!input.online) {
     return {
@@ -273,4 +451,42 @@ export function surfaceAnnouncement(state: FactorySurfaceState): string {
     case "problem":
       return "";
   }
+}
+
+/** The TA id a task file name carries, or null when the name is not a task file. */
+export function inboxTaskId(name: string): string | null {
+  const match = /^TA-(\d{8})-(\d{3})-.*\.md$/.exec(name);
+  if (match === null) return null;
+  return `TA-${match[1]}-${match[2]}`;
+}
+
+function knownTaskIds(status: FactoryStatus): Set<string> {
+  const ids = new Set<string>();
+  for (const task of status.tasks) ids.add(task.id);
+  for (const task of status.queue?.tasks ?? []) ids.add(task.id);
+  for (const lane of status.running ?? []) ids.add(lane.task);
+  for (const item of status.recent ?? []) ids.add(item.task);
+  for (const task of status.held ?? []) ids.add(task.id);
+  return ids;
+}
+
+/** Whether the status already knows the task file, so it has been collected. */
+export function inboxTaskKnown(status: FactoryStatus, task: FactoryInboxTask): boolean {
+  const id = inboxTaskId(task.name);
+  return id !== null && knownTaskIds(status).has(id);
+}
+
+/** Inbox tasks still waiting to be collected and not already shown by the status. */
+export function sentWaitingTasks(status: FactoryStatus, tasks: readonly FactoryInboxTask[]): FactoryInboxTask[] {
+  return tasks.filter((task) => !task.held && !inboxTaskKnown(status, task));
+}
+
+/** Held inbox tasks that the status does not already list. */
+export function sentHeldTasks(status: FactoryStatus, tasks: readonly FactoryInboxTask[]): FactoryInboxTask[] {
+  return tasks.filter((task) => task.held && !inboxTaskKnown(status, task));
+}
+
+/** The first GROUP_LIMIT rows, or all rows when show all is chosen. */
+export function visibleRows<T>(items: readonly T[], showAll: boolean): T[] {
+  return showAll ? [...items] : items.slice(0, GROUP_LIMIT);
 }

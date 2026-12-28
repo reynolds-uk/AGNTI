@@ -16,7 +16,11 @@
 // about-api.ts
 //   getAbout           contract-settings
 // factory-api.ts
-//   getFactory         contract-settings
+//   getFactory         contract-settings, this file
+//   getFactoryTasks    this file
+//   sendFactoryTask    this file
+//   holdFactoryTask    this file
+//   releaseFactoryTask this file
 // feedback-api.ts
 //   sendFeedback       contract-settings
 // packs-api.ts
@@ -72,7 +76,13 @@ import {
   packsAnnouncement,
   packsSurface,
 } from "../../web/src/packs-model.ts";
-import { getFactory } from "../../web/src/factory-api.ts";
+import {
+  getFactory,
+  getFactoryTasks,
+  holdFactoryTask,
+  releaseFactoryTask,
+  sendFactoryTask,
+} from "../../web/src/factory-api.ts";
 import {
   factoryDisplay,
   factoryEntryLine,
@@ -531,6 +541,95 @@ test("factory and about with data: status, freshness, tasks, problem and release
     if (server) await server.close();
     t.done();
   }
+});
+
+test("factory task routes list, send, hold and release through the web api on a real inbox", async () => {
+  const t = tmp("factory-inbox");
+  const inbox = join(t.root, "inbox");
+  mkdirSync(inbox);
+  let server: Running | null = null;
+  let restore: (() => void) | null = null;
+  try {
+    const now = "2026-12-25T09:00:00.000Z";
+    server = await startServer({
+      dataDir: t.data,
+      port: 0,
+      now: () => now,
+      factoryInbox: inbox,
+    });
+    const cookie = await signIn(server.url, t.data);
+    const web = installWebFetch(server.url, cookie);
+    restore = web.restore;
+
+    assert.deepEqual(await getFactoryTasks(), { kind: "ok", tasks: [] });
+
+    const body = {
+      title: "Queue a task from AGNTI",
+      goal: "Write one task file so the factory can pick it up.",
+      doneLooksLike: ["A task file waits in the inbox.", "The list shows its name and title."],
+      mayTouch: ["apps/server/src/factory/inbox.ts", "apps/server/src/factory/new-file.ts"],
+      doneWhen: ["node --test apps/server/test/factory-inbox.test.ts"],
+    };
+    const sent = await sendFactoryTask(body);
+    assert.equal(sent.name, "TA-20261225-001-queue-a-task-from-agnti.md");
+    assert.equal(sent.title, body.title);
+    assert.equal(sent.held, false);
+    assert.equal(sent.writtenAt, now);
+
+    const listed = await getFactoryTasks();
+    assert.deepEqual(listed, { kind: "ok", tasks: [sent] });
+
+    const held = await holdFactoryTask(sent.name);
+    assert.deepEqual(held, { ...sent, held: true });
+    assert.deepEqual(await getFactoryTasks(), { kind: "ok", tasks: [held] });
+    await rejectsWith(holdFactoryTask(sent.name), "That task is already held.");
+
+    const released = await releaseFactoryTask(sent.name);
+    assert.deepEqual(released, sent);
+    assert.deepEqual(await getFactoryTasks(), { kind: "ok", tasks: [sent] });
+
+    const text = readFileSync(join(inbox, sent.name), "utf8");
+    assert.match(text, /^# TA-20261225-001: Queue a task from AGNTI\n/);
+    assert.match(text, /`apps\/server\/src\/factory\/new-file\.ts` \(new\)/);
+
+    await rejectsWith(
+      sendFactoryTask({ ...body, mayTouch: ["apps/helper/run.ts"] }),
+      "A path may not touch a closed place.",
+    );
+    assert.ok(web.requests.every((path) => path.startsWith("/api/")));
+  } finally {
+    if (restore) restore();
+    if (server) await server.close();
+    t.done();
+  }
+});
+
+test("factory task routes answer unset when no inbox is set up", async () => {
+  await withServer("factory-inbox-unset", {
+    now: () => "2026-12-25T09:00:00.000Z",
+    factoryInbox: null,
+  }, async ({ server, t }) => {
+    const cookie = await signIn(server.url, t.data);
+    const web = installWebFetch(server.url, cookie);
+    try {
+      assert.deepEqual(await getFactoryTasks(), { kind: "unset" });
+      await rejectsWith(
+        sendFactoryTask({
+          title: "Queue a task",
+          goal: "Write one task file.",
+          doneLooksLike: ["One line."],
+          mayTouch: ["apps/web/src/factory.tsx"],
+          doneWhen: ["node tools/words-check.mjs"],
+        }),
+        "The factory inbox is not set up.",
+      );
+      await rejectsWith(holdFactoryTask("TA-20261225-001-queue-a-task.md"), "The factory inbox is not set up.");
+      await rejectsWith(releaseFactoryTask("TA-20261225-001-queue-a-task.md"), "The factory inbox is not set up.");
+      assert.ok(web.requests.every((path) => path.startsWith("/api/")));
+    } finally {
+      web.restore();
+    }
+  });
 });
 
 // Fault: a pack name containing a slash was cut at the first slash in a search result's kind, so the row showed part of the pack's name instead of the whole name.

@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { BeingBuiltSheet } from "../factory.tsx";
+import { NewTaskSheet } from "../factory-task.tsx";
 import type { FactoryReply } from "../factory-model.ts";
 import { states } from "./factory-data.ts";
 
@@ -57,6 +58,20 @@ function SyncOnline({ online }: { online: boolean }) {
 export const entries = states.map((state) => ({
   ...state,
   render: (): ReactNode => {
+    if (state.newTask) {
+      return (
+        <>
+          <NewTaskSheet
+            open
+            onClose={() => {}}
+            initialForm={state.newTask.form}
+            initialServerError={state.newTask.serverError ?? null}
+            now={new Date()}
+          />
+          <SyncOnline online />
+        </>
+      );
+    }
     const props = propsFor(state);
     return (
       <>

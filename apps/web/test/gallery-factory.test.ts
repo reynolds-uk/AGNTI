@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { states } from "../src/gallery/factory-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
-import { getFactory } from "../src/factory-api.ts";
+import { getFactory, getFactoryTasks, sendFactoryTask } from "../src/factory-api.ts";
 import type { FetchLike } from "../src/factory-api.ts";
 import {
   FACTORY_ERROR_TITLE,
@@ -20,6 +20,7 @@ import type {
   FactorySurfaceState,
   FactoryTask,
 } from "../src/factory-model.ts";
+import { checkFactoryTask, previewTaskFile, taskErrorsFromServer } from "../src/factory-task-model.ts";
 
 type GalleryState = (typeof states)[number];
 type Replies = GalleryState["replies"];
@@ -31,14 +32,30 @@ const EXPECTED: Record<string, string> = {
   "Fresh news with passed tasks": "many",
   "Stale news": "many",
   "A run with failures": "many",
+  Working: "many",
+  Idle: "many",
+  "Two failures with reasons": "many",
+  "Inbox not set up": "many",
+  "New task: preview": "new-task",
+  "New task: refused": "new-task",
   "Problem with the file": "problem",
   Error: "error",
   Offline: "offline",
 };
 
 const STATUS_FIELDS = ["updatedAt", "loop", "today", "tasks"];
+const OPTIONAL_STATUS_FIELDS = [
+  "running",
+  "queue",
+  "recent",
+  "held",
+  "heatStopsToday",
+  "usage",
+  "passesAllTime",
+];
 const TODAY_FIELDS = ["passed", "failed"];
 const TASK_FIELDS = ["id", "title", "state"];
+const INBOX_TASK_FIELDS = ["name", "title", "writtenAt", "held"];
 const LOOPS = ["running", "paused", "stopped"];
 const TASK_STATES = ["waiting", "running", "passed", "failed", "held"];
 
@@ -118,14 +135,23 @@ function statusOf(loaded: Loaded, label: string): FactoryStatus {
   return loaded.reply.status;
 }
 
-test("the factory gallery lists the eight named states with plain notes and reply keys", () => {
+test("the factory gallery lists the named states with plain notes and reply keys", () => {
   assert.deepEqual(states.map((state) => state.state), Object.keys(EXPECTED));
   assert.equal(states.every((state) => state.surface === "Factory"), true);
   for (const state of states) {
     assert.equal(typeof state.note, "string", state.state);
-    assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
+    assert.match(state.note ?? "", /^[A-Z].*\.$/);
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
-    assert.deepEqual(Object.keys(state.replies), ["GET /api/factory"], state.state);
+    const keys = Object.keys(state.replies);
+    if (state.newTask) {
+      assert.deepEqual(keys, ["POST /api/factory/tasks"], state.state);
+    } else {
+      assert.ok(keys.includes("GET /api/factory"), state.state);
+      assert.ok(
+        keys.every((key) => key === "GET /api/factory" || key === "GET /api/factory/tasks"),
+        state.state,
+      );
+    }
   }
 });
 
@@ -216,6 +242,113 @@ test("a run with failures reaches the many state with failed tasks and today's c
   assert.equal(failedGroup.title, "Failed");
 });
 
+test("the Working state reads the lanes, queue, recent, held and usage fields", async () => {
+  const state = stateNamed("Working");
+  const loaded = await read(state);
+  const status = statusOf(loaded, state.state);
+  assert.equal(status.running?.length, 2);
+  assert.equal(status.queue?.tasks.length, 1);
+  assert.equal(status.queue?.rest, 8);
+  assert.equal(status.passesAllTime, 190);
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.equal(surface.view.doing, "Working: 2 running, 9 waiting, 190 passed.");
+  assert.equal(surface.view.running?.length, 2);
+  assert.equal(surface.view.waiting?.tasks.length, 1);
+  assert.equal(surface.view.waiting?.rest, 8);
+  assert.equal(surface.view.held?.length, 1);
+  assert.match(surface.view.usageLine, /Usage this week 42%, this month 17%/);
+  assert.match(surface.view.usageLine, /Heat stops today: 1/);
+
+  const inbox = await getFactoryTasks(standIn(state.replies));
+  assert.equal(inbox.kind, "ok");
+  if (inbox.kind !== "ok") throw new Error("expected inbox tasks");
+  assert.equal(inbox.tasks.length, 1);
+  assert.equal(inbox.tasks[0].held, false);
+});
+
+test("the Idle state says nothing is waiting", async () => {
+  const state = stateNamed("Idle");
+  const loaded = await read(state);
+  const status = statusOf(loaded, state.state);
+  assert.deepEqual(status.running, []);
+  assert.equal(status.queue?.tasks.length, 0);
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  assert.equal(surface.view.doing, "Idle: nothing is waiting.");
+  assert.equal(surface.view.fresh.warning, false);
+});
+
+test("two failures show their reasons newest first", async () => {
+  const state = stateNamed("Two failures with reasons");
+  const loaded = await read(state);
+  const status = statusOf(loaded, state.state);
+  assert.equal(status.recent?.filter((item) => !item.passed).length, 2);
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "many");
+  if (surface.kind !== "many") throw new Error("expected many");
+  const recent = surface.view.recent;
+  assert.ok(recent);
+  assert.equal(recent.length, 3);
+  assert.equal(recent[0].task, "roof-survey");
+  assert.equal(recent[0].passed, false);
+  assert.equal(recent[0].reason, "The plan is missing two wall sizes");
+  assert.equal(recent[1].passed, true);
+  assert.equal(recent[2].reason, "Tests failed in server/status.test.ts");
+});
+
+test("the inbox not set up state reads as unset without an error", async () => {
+  const state = stateNamed("Inbox not set up");
+  const inbox = await getFactoryTasks(standIn(state.replies));
+  assert.deepEqual(inbox, { kind: "unset" });
+});
+
+test("the New task preview state has a valid form whose preview shows the new tick", () => {
+  const state = stateNamed("New task: preview");
+  assert.ok(state.newTask);
+  const checked = checkFactoryTask(state.newTask.form);
+  assert.equal(checked.ok, true);
+  if (!checked.ok) throw new Error("expected the preview form to be accepted");
+  const preview = previewTaskFile(state.newTask.form, new Date());
+  assert.match(preview, /^# TA-\d{8}-001: Check the scaffold hire dates\n/);
+  assert.match(preview, /`apps\/web\/src\/factory-task\.tsx` \(new\)/);
+  const reply = state.replies["POST /api/factory/tasks"];
+  assert.ok(reply && !("wait" in reply) && !("fail" in reply));
+  assert.equal(reply.status, 201);
+});
+
+test("the New task refused state keeps the server refusal beside the Files field", async () => {
+  const state = stateNamed("New task: refused");
+  assert.ok(state.newTask);
+  assert.equal(state.newTask.serverError, "A path may not touch a closed place.");
+  const reply = state.replies["POST /api/factory/tasks"];
+  assert.ok(reply && !("wait" in reply) && !("fail" in reply));
+  assert.equal(reply.status, 400);
+
+  const checked = checkFactoryTask(state.newTask.form);
+  assert.equal(checked.ok, false);
+
+  const stand = standIn(state.replies);
+  await assert.rejects(
+    sendFactoryTask({
+      title: state.newTask.form.title,
+      goal: state.newTask.form.goal,
+      doneLooksLike: ["A line."],
+      mayTouch: ["apps/helper/run.ts"],
+      doneWhen: ["node tools/words-check.mjs"],
+    }, stand),
+    { message: "A path may not touch a closed place." },
+  );
+  assert.deepEqual(taskErrorsFromServer(state.newTask.serverError ?? ""), {
+    mayTouch: "A path may not touch a closed place.",
+  });
+});
+
 test("a problem reply reaches the problem state with its words and what to check", async () => {
   const state = stateNamed("Problem with the file");
   const loaded = await read(state);
@@ -276,11 +409,83 @@ test("the offline reply fails the reader and reaches the offline state", async (
   assert.equal(surface.why, "You're offline");
 });
 
+function checkStatusReply(label: string, status: unknown): void {
+  assert.ok(typeof status === "object" && status !== null && !Array.isArray(status), label);
+  const record = status as Record<string, unknown>;
+  const keys = Object.keys(record);
+  for (const field of STATUS_FIELDS) assert.ok(keys.includes(field), `${label}: missing ${field}`);
+  for (const key of keys) {
+    assert.ok(STATUS_FIELDS.includes(key) || OPTIONAL_STATUS_FIELDS.includes(key), `${label}: unknown ${key}`);
+  }
+  assert.equal(typeof record.updatedAt, "string", label);
+  assert.ok(Number.isFinite(Date.parse(record.updatedAt as string)), label);
+  assert.ok(LOOPS.includes(record.loop as string), label);
+  exactKeys(record.today, TODAY_FIELDS, label);
+  const today = record.today as Record<string, unknown>;
+  for (const field of TODAY_FIELDS) {
+    assert.equal(typeof today[field], "number", `${label} ${field}`);
+    assert.ok(Number.isSafeInteger(today[field]) && (today[field] as number) >= 0, label);
+  }
+  assert.ok(Array.isArray(record.tasks), label);
+  const tasks = record.tasks as unknown[];
+  assert.ok(tasks.length <= 200, label);
+  for (const value of tasks) {
+    exactKeys(value, TASK_FIELDS, label);
+    const task = value as Record<string, unknown>;
+    assert.equal(typeof task.id, "string", label);
+    assert.ok(typeof task.id === "string" && task.id.trim() !== "", label);
+    assert.equal(typeof task.title, "string", label);
+    assert.ok(typeof task.title === "string" && task.title.trim() !== "", label);
+    assert.ok(typeof task.title === "string" && task.title.length <= 120, label);
+    assert.ok(TASK_STATES.includes(task.state as string), label);
+  }
+  if (record.running !== undefined) {
+    assert.ok(Array.isArray(record.running) && (record.running as unknown[]).length <= 16, label);
+    for (const lane of record.running as Record<string, unknown>[]) {
+      exactKeys(lane, ["lane", "task", "seconds"], label);
+      assert.equal(typeof lane.lane, "number", label);
+      assert.equal(typeof lane.task, "string", label);
+      assert.equal(typeof lane.seconds, "number", label);
+    }
+  }
+  if (record.queue !== undefined) {
+    const queue = record.queue as Record<string, unknown>;
+    exactKeys(queue, ["tasks", "rest"], label);
+    assert.ok(Array.isArray(queue.tasks), label);
+    assert.equal(typeof queue.rest, "number", label);
+  }
+  if (record.recent !== undefined) {
+    for (const item of record.recent as Record<string, unknown>[]) {
+      const keysFor = item.passed === true ? ["task", "passed", "when"] : ["task", "passed", "when", "reason"];
+      exactKeys(item, keysFor, label);
+      assert.equal(typeof item.task, "string", label);
+      assert.equal(typeof item.passed, "boolean", label);
+      assert.equal(typeof item.when, "string", label);
+      if (item.passed !== true) assert.equal(typeof item.reason, "string", label);
+    }
+  }
+  if (record.held !== undefined) {
+    assert.ok(Array.isArray(record.held), label);
+    for (const item of record.held as Record<string, unknown>[]) {
+      exactKeys(item, ["id", "title"], label);
+      assert.equal(typeof item.id, "string", label);
+      assert.equal(typeof item.title, "string", label);
+    }
+  }
+  if (record.usage !== undefined) {
+    exactKeys(record.usage, ["week", "month"], label);
+    const usage = record.usage as Record<string, unknown>;
+    assert.equal(typeof usage.week, "number", label);
+    assert.equal(typeof usage.month, "number", label);
+  }
+  if (record.heatStopsToday !== undefined) assert.equal(typeof record.heatStopsToday, "number", label);
+  if (record.passesAllTime !== undefined) assert.equal(typeof record.passesAllTime, "number", label);
+}
+
 test("every reply holds only fields its reader knows and every field it needs", () => {
   for (const state of states) {
     for (const [key, reply] of Object.entries(state.replies)) {
       const label = `${state.state}: ${key}`;
-      assert.equal(key, "GET /api/factory", label);
       assert.equal(typeof reply, "object", label);
       if ("wait" in reply || "fail" in reply) continue;
       assert.equal(typeof reply.status, "number", label);
@@ -293,8 +498,29 @@ test("every reply holds only fields its reader knows and every field it needs", 
         assert.doesNotMatch(String(reason), /!/, label);
         continue;
       }
-      assert.equal(reply.status, 200, label);
       assert.ok(typeof body === "object" && body !== null && !Array.isArray(body), label);
+      if (key === "GET /api/factory/tasks") {
+        assert.equal(reply.status, 200, label);
+        exactKeys(body, ["tasks"], label);
+        assert.ok(Array.isArray(body.tasks), label);
+        for (const value of body.tasks as unknown[]) {
+          exactKeys(value, INBOX_TASK_FIELDS, label);
+          const task = value as Record<string, unknown>;
+          assert.equal(typeof task.name, "string", label);
+          assert.equal(typeof task.title, "string", label);
+          assert.equal(typeof task.writtenAt, "string", label);
+          assert.equal(typeof task.held, "boolean", label);
+        }
+        continue;
+      }
+      if (key === "POST /api/factory/tasks") {
+        assert.equal(reply.status, 201, label);
+        exactKeys(body, ["task"], label);
+        exactKeys(body.task, INBOX_TASK_FIELDS, label);
+        continue;
+      }
+      assert.equal(key, "GET /api/factory", label);
+      assert.equal(reply.status, 200, label);
       assert.equal(typeof body.on, "boolean", label);
       if (body.on === false) {
         exactKeys(body, ["on"], label);
@@ -308,31 +534,7 @@ test("every reply holds only fields its reader knows and every field it needs", 
         continue;
       }
       exactKeys(body, ["on", "status"], label);
-      const status = body.status;
-      exactKeys(status, STATUS_FIELDS, label);
-      const record = status as Record<string, unknown>;
-      assert.equal(typeof record.updatedAt, "string", label);
-      assert.ok(Number.isFinite(Date.parse(record.updatedAt as string)), label);
-      assert.ok(LOOPS.includes(record.loop as string), label);
-      exactKeys(record.today, TODAY_FIELDS, label);
-      const today = record.today as Record<string, unknown>;
-      for (const field of TODAY_FIELDS) {
-        assert.equal(typeof today[field], "number", `${label} ${field}`);
-        assert.ok(Number.isSafeInteger(today[field]) && (today[field] as number) >= 0, label);
-      }
-      assert.ok(Array.isArray(record.tasks), label);
-      const tasks = record.tasks as unknown[];
-      assert.ok(tasks.length <= 200, label);
-      for (const value of tasks) {
-        exactKeys(value, TASK_FIELDS, label);
-        const task = value as Record<string, unknown>;
-        assert.equal(typeof task.id, "string", label);
-        assert.ok(typeof task.id === "string" && task.id.trim() !== "", label);
-        assert.equal(typeof task.title, "string", label);
-        assert.ok(typeof task.title === "string" && task.title.trim() !== "", label);
-        assert.ok(typeof task.title === "string" && task.title.length <= 120, label);
-        assert.ok(TASK_STATES.includes(task.state as string), label);
-      }
+      checkStatusReply(label, body.status);
     }
   }
 });
@@ -342,6 +544,22 @@ test("every made-up date is relative to today and the words are plain British En
     for (const reply of Object.values(state.replies)) {
       if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
       const body = reply.body as Record<string, unknown>;
+      if (Array.isArray(body.tasks)) {
+        for (const value of body.tasks as Record<string, unknown>[]) {
+          if (typeof value.writtenAt === "string") {
+            assert.equal(Number.isFinite(Date.parse(value.writtenAt)), true, state.state);
+            assert.doesNotMatch(String(value.title), /!/, state.state);
+          }
+        }
+        continue;
+      }
+      if (typeof body.task === "object" && body.task !== null) {
+        const task = body.task as Record<string, unknown>;
+        assert.equal(Number.isFinite(Date.parse(String(task.writtenAt))), true, state.state);
+        assert.doesNotMatch(String(task.name), /!/, state.state);
+        assert.doesNotMatch(String(task.title), /!/, state.state);
+        continue;
+      }
       if (typeof body.problem === "string") {
         assert.doesNotMatch(body.problem, /!/, state.state);
         continue;

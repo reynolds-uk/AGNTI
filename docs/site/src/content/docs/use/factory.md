@@ -1,24 +1,43 @@
 ---
 title: Being built
-description: What the factory is building, read-only, from the account sheet
+description: What the factory is building, from the account sheet, and how to queue work for it
 sidebar:
   order: 7
 ---
 
-The factory writes a small status file of what it is building. When `AGNTI_FACTORY_FILE` names that file on the Record machine, the account sheet shows a **Being built** entry. Opening it shows the factory's latest status, read-only.
+The factory writes a small status file of what it is building. When `AGNTI_FACTORY_FILE` names that file on the Record machine, the account sheet shows a **Being built** entry. Opening it shows the factory's latest status, and lets the owner queue a task for the factory inbox.
 
 ## What the sheet shows
 
-The **Being built** sheet is opened from the account sheet: the person button on a phone, or **Account** in the side bar on a desk. It shows:
+The **Being built** sheet is opened from the account sheet: the person button on a phone, or **Account** in the side bar on a desk. It reads the status file again by itself while it is open, and goes back to waiting when the page is hidden or offline. It shows, from top to bottom:
 
-- how fresh the copied-in status file is, worked out from its `updatedAt` when the sheet opens and again each time it reloads: **Updated just now** under two minutes, **Updated 14 minutes ago** under an hour, **Updated 3 hours ago** under a day, and **Updated on the 18th** once it is a day old or more (older dates are written through the app's date words, for example **Updated on 18th November**). Once the update is older than 60 minutes, the line uses the warning treatment and adds **This may be out of date.** If `updatedAt` is missing, cannot be read, or is more than 5 minutes in the future, the line says **Updated time unknown** with the warning treatment. There is no timer: the age is worked out when the sheet opens and on each reload;
-- the loop's state: **The loop is running**, **The loop is paused** or **The loop is stopped**;
-- today's counts, for example **Today: 12 passed, 3 failed**;
-- the tasks grouped by state, with **Running** first, then **Waiting**, **Failed**, **Held** and **Passed**. Empty groups are left out. Each task shows its title, its id and a status pill.
+- one sentence on how the factory is doing, with how old the news is: for example **Working: 2 running, 9 waiting, 190 passed.**, **Idle: nothing is waiting.**, **Stopped.** or **Paused: nothing is waiting.** The freshness line is worked out from the status file's `updatedAt`: **Updated just now** under two minutes, **Updated 14 minutes ago** under an hour, **Updated 3 hours ago** under a day, and **Updated on the 18th** once it is a day old or more. Once the update is older than 60 minutes, the line uses the warning treatment and adds **This may be out of date.** If `updatedAt` is missing, cannot be read, or is more than 5 minutes in the future, the line says **Updated time unknown** with the warning treatment. Today's passed and failed counts sit quietly under it;
+- **Running**: each lane's task and how long it has been running;
+- **Waiting**: the queue in the order it will run, followed by tasks sent from this screen that the factory has not collected yet;
+- **Recent**: passed and failed results, newest first. A failure shows its one plain reason;
+- **Held**: tasks that are held;
+- a quiet line of usage for the week and month, and today's heat stops.
 
-The sheet has nothing to change the factory. While the status loads it shows a skeleton sized like the list that will arrive. When there are no tasks, the summary stays and the sheet says **No tasks yet** with one sentence and a **Reload** button that reads the status file again. A single task and many tasks both show their groups in the same list.
+Each group is named with its true count. A group with more than eight rows shows the first eight and a **Show all** button. If an older status file does not hold one of the optional fields, or the inbox route is not there, that part says **Not available yet** and the rest of the sheet still works.
 
-If the status cannot load, the sheet shows an error with the plain reason and **Try again**. When the device is offline, the sheet says **You're offline** and its **Reload** button is disabled with that reason. On a phone the sheet leaves room for the safe area at the bottom. Pressing **Reload** or **Try again** shows the loading skeleton again while the request is answered.
+While the status loads the sheet shows a skeleton sized like the list that will arrive. When there are no tasks, the summary stays and the sheet says **No tasks yet** with one sentence and a **Reload** button that reads the status file again.
+
+If the status cannot load, the sheet shows an error with the plain reason and **Try again**. When the device is offline, the sheet says **You're offline** and disabled actions carry that reason. On a phone the sheet leaves room for the safe area at the bottom.
+
+## Queuing a task
+
+One primary button, **New task**, opens a sheet for writing one task file for the factory inbox. It has these fields:
+
+- **Title**;
+- **What should be true**: one short paragraph on the goal;
+- **Done looks like**: one line for each thing that should be true when it is done;
+- **Files it may touch**: one path per line, each with a **new** tick for a path that does not exist yet;
+- **How it is checked**: one shell check per line;
+- a live **Preview** of the task file exactly as it will be written, with its next task id and ` (new)` after each ticked path.
+
+The form checks the same rules as the server before sending. When the server refuses a task, its plain reason sits beside the field it is about, or in one alert when it is about the whole task. When it is sent, the sheet closes and says **Sent to the factory inbox**. The task appears under **Waiting** as **sent, not yet collected** until the factory status file reports it. A task sent from this screen can be held or released from its row: **Hold** moves it aside and **Release** puts it back in the queue. Nothing is ever deleted.
+
+When `AGNTI_FACTORY_INBOX` is unset or empty, the sheet says **The factory inbox is not set up.** and sending is disabled with that reason. The task routes and the file shape are described in [The factory status file](/run/factory-file/).
 
 ## When the factory is off or has a problem
 
@@ -39,7 +58,16 @@ The file holds one JSON object:
   "today": { "passed": 12, "failed": 3 },
   "tasks": [
     { "id": "T22-01", "title": "Chat keeps its conversation", "state": "waiting" }
-  ]
+  ],
+  "running": [{ "lane": 1, "task": "T22-07", "seconds": 185 }],
+  "queue": { "tasks": [{ "id": "T22-08", "title": "Reads a factory file" }], "rest": 0 },
+  "recent": [
+    { "task": "T22-07", "passed": false, "when": "2026-12-18T19:20:00Z", "reason": "Tests failed" }
+  ],
+  "held": [{ "id": "T22-05", "title": "Do later" }],
+  "heatStopsToday": 1,
+  "usage": { "week": 42, "month": 17 },
+  "passesAllTime": 120
 }
 ```
 
@@ -47,15 +75,19 @@ The file holds one JSON object:
 - `loop` is `running`, `paused` or `stopped`.
 - `today.passed` and `today.failed` are whole numbers of zero or more.
 - `tasks` is a list of at most 200 tasks. Each task has an `id` that is text and not empty, a `title` of at most 120 characters, and a `state` of `waiting`, `running`, `passed`, `failed` or `held`.
+- `running`, `queue`, `recent`, `held`, `heatStopsToday`, `usage` and `passesAllTime` are optional. Their shapes are described in [The factory status file](/run/factory-file/); a malformed optional field is dropped on its own.
 
 Any other fields are dropped. The server never returns the file's path or its contents on error. See [The factory status file](/run/factory-file/) for how the file is checked and copied.
 
 ## Where this is in the code
 
 - `apps/server/src/factory/status.ts` reads and checks the status file for `GET /api/factory`.
-- `apps/web/src/factory-api.ts` reads `GET /api/factory`.
-- `apps/web/src/factory-model.ts` holds the words, the date line, the counts, the task grouping and the sheet's states.
-- `apps/web/src/factory.tsx` shows the read-only **Being built** sheet.
+- `apps/server/src/factory/inbox.ts` writes, lists, holds and releases task files in the factory inbox.
+- `apps/web/src/factory-api.ts` reads `GET /api/factory` and calls the task routes.
+- `apps/web/src/factory-model.ts` holds the words, the date line, the counts, the task groups and the sheet's states.
+- `apps/web/src/factory-task-model.ts` holds the New task form checks, the refusal field mapping and the task file preview.
+- `apps/web/src/factory.tsx` shows the **Being built** sheet and holds the task rows.
+- `apps/web/src/factory-task.tsx` shows the **New task** sheet.
 - `apps/web/src/App.tsx` shows the **Being built** entry in the account sheet.
 
-*Checked against the code on the 23rd of December 2026.*
+*Checked against the code on the 25th of December 2026.*

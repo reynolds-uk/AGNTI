@@ -269,12 +269,20 @@ test("the factory surface lists its design fixes at the top in at most eight lin
   assert.ok(lines.length <= 8);
 });
 
-test("the factory surface wraps titles, uses quiet single-row empty and offline states and has one quiet action", () => {
+test("the factory surface wraps titles, uses quiet single-row empty and offline states and has one primary New task action", () => {
   assert.doesNotMatch(source, /<Empty\b/);
   assert.match(source, /className="line-clamp-2 whitespace-normal break-words"/);
-  assert.match(source, /<SectionHeader title=\{group\.title\} count=\{group\.tasks\.length\} \/>/);
+  assert.match(source, /SectionHeader title="Running"/);
+  assert.match(source, /SectionHeader[\s\S]{0,80}title="Waiting"/);
+  assert.match(source, /SectionHeader title="Recent"/);
+  assert.match(source, /SectionHeader[\s\S]{0,80}title="Held"/);
   assert.match(source, /\{state\.kind === "empty" && \([\s\S]*?<ListGroup label="Being built">[\s\S]*?<ListRow[\s\S]*?state\.body[\s\S]*?look="quiet"/);
   assert.match(source, /\{state\.kind === "offline" && \([\s\S]*?<ListGroup label="Being built">[\s\S]*?<ListRow[\s\S]*?state\.body/);
-  assert.match(source, /view\.headline/);
+  assert.match(source, /view\.doing/);
+  assert.match(source, /view\.usageLine/);
+  assert.match(source, /NEW_TASK_LABEL/);
+  assert.match(source, /setNewTaskOpen\(true\)/);
+  assert.match(source, /SENT_TO_INBOX_WORDS/);
+  assert.match(source, /ShowAll/);
   assert.doesNotMatch(source, /look="primary"/);
 });

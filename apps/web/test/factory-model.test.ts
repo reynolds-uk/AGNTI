@@ -4,12 +4,19 @@ import {
   FACTORY_PROBLEM_CHECK,
   factoryDisplay,
   factoryEntryLine,
+  GROUP_LIMIT,
+  NOT_AVAILABLE_YET,
+  doingWords,
   factoryView,
+  inboxTaskKnown,
   isOverADayOld,
   loopWords,
+  sentHeldTasks,
+  sentWaitingTasks,
   taskGroups,
   todayWords,
   updatedWords,
+  visibleRows,
 } from "../src/factory-model.ts";
 import type { FactoryStatus } from "../src/factory-model.ts";
 import { when } from "../src/dates.ts";
@@ -232,4 +239,126 @@ test("getFactory rejects a reply it cannot read", async () => {
     status: { ...status(), tasks: [{ id: "T22-01", title: "Broken", state: "asleep" }] },
   });
   await assert.rejects(getFactory(wrongShape.fetchFn), { message: "The reply could not be read." });
+});
+
+test("the first line says how the factory is doing for working, idle, paused and stopped loops", () => {
+  assert.equal(
+    doingWords(status({
+      tasks: [],
+      running: [{ lane: 1, task: "a", seconds: 10 }, { lane: 2, task: "b", seconds: 20 }],
+      queue: { tasks: [{ id: "c", title: "C" }], rest: 8 },
+      passesAllTime: 190,
+    })),
+    "Working: 2 running, 9 waiting, 190 passed.",
+  );
+  assert.equal(
+    doingWords(status({ tasks: [], running: [], queue: { tasks: [], rest: 0 }, passesAllTime: 4 })),
+    "Idle: nothing is waiting.",
+  );
+  assert.equal(doingWords(status({ tasks: [], loop: "stopped" })), "Stopped.");
+  assert.equal(
+    doingWords(status({ tasks: [], loop: "paused", running: [], queue: { tasks: [], rest: 0 } })),
+    "Paused: nothing is waiting.",
+  );
+});
+
+test("the status view carries lanes, the queue, newest recent results, held tasks and the quiet usage line", () => {
+  const updatedAt = "2026-12-18T19:30:00Z";
+  const now = new Date("2026-12-18T19:34:00Z");
+  const view = factoryView(status({
+    updatedAt,
+    tasks: [
+      { id: "r1", title: "Run one", state: "running" },
+      { id: "w1", title: "Wait one", state: "waiting" },
+      { id: "f1", title: "Fail one", state: "failed" },
+      { id: "f2", title: "Fail two", state: "failed" },
+    ],
+    running: [{ lane: 1, task: "r1", seconds: 185 }],
+    queue: { tasks: [{ id: "w1", title: "Wait one" }], rest: 2 },
+    recent: [
+      { task: "f1", passed: false, when: "2026-12-18T19:10:00Z", reason: "Tests failed" },
+      { task: "p1", passed: true, when: "2026-12-18T19:20:00Z" },
+      { task: "f2", passed: false, when: "2026-12-18T19:25:00Z", reason: "The plan was short" },
+    ],
+    held: [{ id: "h1", title: "Hold one" }],
+    heatStopsToday: 1,
+    usage: { week: 42, month: 17 },
+    passesAllTime: 190,
+  }), now);
+
+  assert.equal(view.doing, "Working: 1 running, 3 waiting, 190 passed.");
+  assert.equal(view.running?.[0].title, "Run one");
+  assert.equal(view.running?.[0].duration, "3m 05s");
+  assert.equal(view.waiting?.tasks[0].id, "w1");
+  assert.equal(view.waiting?.rest, 2);
+  assert.deepEqual(view.recent?.map((item) => item.task), ["f2", "p1", "f1"]);
+  assert.equal(view.recent?.[0].reason, "The plan was short");
+  assert.equal(view.recent?.[0].passed, false);
+  assert.equal(view.recent?.[1].reason, undefined);
+  assert.deepEqual(view.held, [{ id: "h1", title: "Hold one" }]);
+  assert.match(view.usageLine, /Usage this week 42%, this month 17%/);
+  assert.match(view.usageLine, /Heat stops today: 1/);
+});
+
+test("missing optional fields show as not available yet and never throw", () => {
+  const view = factoryView(status(), at(HOUR));
+  assert.equal(view.running, null);
+  assert.equal(view.waiting, null);
+  assert.equal(view.recent, null);
+  assert.equal(view.held, null);
+  assert.equal(view.heatStopsToday, null);
+  assert.equal(view.usage, null);
+  assert.match(view.usageLine, /Not available yet/);
+  assert.equal(NOT_AVAILABLE_YET, "Not available yet");
+});
+
+test("sent inbox tasks show while not collected, and drop out once the status knows them", () => {
+  const current = status({
+    tasks: [{ id: "TA-20261225-001", title: "First", state: "waiting" }],
+  });
+  const inbox = [
+    { name: "TA-20261225-001-first.md", title: "First", writtenAt: updatedAt, held: false },
+    { name: "TA-20261225-002-second.md", title: "Second", writtenAt: updatedAt, held: false },
+    { name: "HOLD-TA-20261225-003-third.md", title: "Third", writtenAt: updatedAt, held: true },
+  ];
+  assert.deepEqual(sentWaitingTasks(current, inbox).map((task) => task.name), ["TA-20261225-002-second.md"]);
+  assert.deepEqual(sentHeldTasks(current, inbox).map((task) => task.name), ["HOLD-TA-20261225-003-third.md"]);
+  assert.equal(inboxTaskKnown(current, inbox[0]), true);
+  assert.equal(inboxTaskKnown(current, inbox[1]), false);
+  assert.equal(visibleRows(Array.from({ length: 12 }, (_, index) => index), false).length, 8);
+  assert.equal(GROUP_LIMIT, 8);
+  assert.equal(visibleRows(Array.from({ length: 12 }, (_, index) => index), true).length, 12);
+});
+
+test("getFactory keeps the extended status fields and drops a malformed optional field on its own", async () => {
+  const full = status({
+    running: [{ lane: 1, task: "r1", seconds: 185 }],
+    queue: { tasks: [{ id: "w1", title: "Wait one" }], rest: 8 },
+    recent: [{ task: "f1", passed: false, when: "2026-12-18T19:10:00Z", reason: "Tests failed" }],
+    held: [{ id: "h1", title: "Hold one" }],
+    heatStopsToday: 1,
+    usage: { week: 42, month: 17 },
+    passesAllTime: 190,
+  });
+  const good = fakeFetch(200, { on: true, status: full });
+  assert.deepEqual(await getFactory(good.fetchFn), { on: true, status: full });
+
+  const badOptional = fakeFetch(200, {
+    on: true,
+    status: {
+      ...full,
+      running: [{ lane: 0, task: "r1", seconds: 1 }],
+      queue: { tasks: [], rest: -1 },
+      usage: { week: 200, month: 10 },
+      extra: "drop me",
+    },
+  });
+  const parsed = await getFactory(badOptional.fetchFn);
+  assert.equal(parsed.on, true);
+  if (!parsed.on || !("status" in parsed)) throw new Error("expected a status");
+  assert.equal(parsed.status.running, undefined);
+  assert.equal(parsed.status.queue, undefined);
+  assert.equal(parsed.status.usage, undefined);
+  assert.equal(parsed.status.held?.length, 1);
+  assert.equal(parsed.status.passesAllTime, 190);
 });

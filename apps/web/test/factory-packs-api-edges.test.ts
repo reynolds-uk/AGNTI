@@ -2,7 +2,13 @@
 // server must become plain values or the plain read error, never a raw throw.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getFactory } from "../src/factory-api.ts";
+import {
+  getFactory,
+  getFactoryTasks,
+  holdFactoryTask,
+  releaseFactoryTask,
+  sendFactoryTask,
+} from "../src/factory-api.ts";
 import { getPacks } from "../src/packs-api.ts";
 import { factoryView } from "../src/factory-model.ts";
 import type { FactoryStatus, FactoryTask } from "../src/factory-model.ts";
@@ -620,4 +626,77 @@ test("repeated pack calls send the same request and give the same answer", async
   assert.deepEqual(first, second);
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0], calls[1]);
+});
+
+const INBOX_TASK = {
+  name: "TA-20261225-001-check-the-plan.md",
+  title: "Check the plan",
+  writtenAt: "2026-12-25T09:00:00.000Z",
+  held: false,
+};
+
+const TASK_BODY = {
+  title: "Check the plan",
+  goal: "Read the plan and list the open questions.",
+  doneLooksLike: ["The open questions are listed."],
+  mayTouch: ["apps/web/src/factory.tsx"],
+  doneWhen: ["node --test apps/web/test/factory-model.test.ts"],
+};
+
+test("getFactoryTasks reads the inbox, an unset inbox and a missing route without an error", async () => {
+  const list = recorded({ tasks: [{ ...INBOX_TASK, extra: "drop me" }] });
+  assert.deepEqual(await getFactoryTasks(list.fetchFn), { kind: "ok", tasks: [INBOX_TASK] });
+  assert.equal(list.calls.length, 1);
+  assert.equal(list.calls[0].url, "/api/factory/tasks");
+  assert.equal(list.calls[0].init.method, "GET");
+  assert.equal(list.calls[0].init.credentials, "same-origin");
+
+  assert.deepEqual(
+    await getFactoryTasks(reply({ error: "The factory inbox is not set up." }, 409)),
+    { kind: "unset" },
+  );
+  assert.deepEqual(await getFactoryTasks(reply({ error: "Not found" }, 404)), { kind: "unavailable" });
+  await assert.rejects(getFactoryTasks(reply({ tasks: [{ ...INBOX_TASK, held: "no" }] })), {
+    message: UNREADABLE,
+  });
+  await assert.rejects(getFactoryTasks(reply({ tasks: "none" })), { message: UNREADABLE });
+});
+
+test("sendFactoryTask posts the task with the app header and keeps the server refusal", async () => {
+  const { fetchFn, calls } = recorded({ task: INBOX_TASK }, 201);
+  assert.deepEqual(await sendFactoryTask(TASK_BODY, fetchFn), INBOX_TASK);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "/api/factory/tasks");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.credentials, "same-origin");
+  assert.deepEqual(calls[0].init.headers, { "X-AGNTI": "1", "Content-Type": "application/json" });
+  assert.equal(calls[0].init.body, JSON.stringify(TASK_BODY));
+
+  await assert.rejects(
+    sendFactoryTask(TASK_BODY, reply({ error: "A path may not touch a closed place." }, 400)),
+    { message: "A path may not touch a closed place." },
+  );
+  await assert.rejects(sendFactoryTask(TASK_BODY, reply({ task: { ...INBOX_TASK, name: "" } }, 201)), {
+    message: UNREADABLE,
+  });
+});
+
+test("holdFactoryTask and releaseFactoryTask post to the encoded task name with an empty object", async () => {
+  const held = { ...INBOX_TASK, held: true };
+  const hold = recorded({ task: held });
+  assert.deepEqual(await holdFactoryTask(INBOX_TASK.name, hold.fetchFn), held);
+  assert.equal(hold.calls[0].url, `/api/factory/tasks/${INBOX_TASK.name}/hold`);
+  assert.equal(hold.calls[0].init.method, "POST");
+  assert.equal(hold.calls[0].init.body, "{}");
+  assert.deepEqual(hold.calls[0].init.headers, { "X-AGNTI": "1", "Content-Type": "application/json" });
+
+  const release = recorded({ task: INBOX_TASK });
+  assert.deepEqual(await releaseFactoryTask(INBOX_TASK.name, release.fetchFn), INBOX_TASK);
+  assert.equal(release.calls[0].url, `/api/factory/tasks/${INBOX_TASK.name}/release`);
+  assert.equal(release.calls[0].init.body, "{}");
+
+  await assert.rejects(
+    holdFactoryTask(INBOX_TASK.name, reply({ error: "That task is already held." }, 409)),
+    { message: "That task is already held." },
+  );
 });
