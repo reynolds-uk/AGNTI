@@ -198,7 +198,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const guide = chatGuide({ online, status, modelReachable, record: recordState });
   const noModel = guide.model !== null;
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
-  const sendWhy = chatSendWhy(online, text, kind, noModel);
+  const sendWhy = chatSendWhy(online, text, kind, noModel, guide.model?.why);
   const turnsInView = surface.kind === "one" || surface.kind === "many"
     || surface.kind === "offline" || surface.kind === "error" ? surface.said : [];
   const sources = chatSources(turnsInView);
@@ -399,7 +399,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     e?.preventDefault();
     const words = text.trim();
     if (!words || !online) return;
-    if (chatSendWhy(online, text, kind, noModel) !== null) return;
+    if (chatSendWhy(online, text, kind, noModel, guide.model?.why) !== null) return;
     setText("");
     setKind(null);
     sendWords(words, kind);
@@ -578,7 +578,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
         </div>
       )}
       {(surface.kind === "one" || surface.kind === "many") && turnList(surface.said)}
-      {(surface.kind === "empty" || surface.kind === "one" || surface.kind === "many") && surface.line && (
+      {(surface.kind === "empty" || surface.kind === "one" || surface.kind === "many") && surface.line && !guide.model && (
         <p className="mt-3 text-md break-words text-text-secondary">{surface.line}</p>
       )}
       {guide.model && (

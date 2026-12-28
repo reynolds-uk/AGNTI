@@ -106,7 +106,20 @@ export interface ChatGuide {
   record: ChatRecordGuide;
 }
 
-function noModelNotice(): ChatModelNotice {
+function noModelNotice(reason?: unknown): ChatModelNotice {
+  const base = cleanLine(reason);
+  if (base !== null) {
+    const before = `${base.trim()} Check `;
+    const line = `${before}${CHAT_SYSTEM_LABEL}${CHAT_NO_MODEL_AFTER}`;
+    return {
+      line,
+      before,
+      linkLabel: CHAT_SYSTEM_LABEL,
+      linkHref: CHAT_SYSTEM_HREF,
+      after: CHAT_NO_MODEL_AFTER,
+      why: line,
+    };
+  }
   return {
     line: CHAT_NO_MODEL_LINE,
     before: CHAT_NO_MODEL_BEFORE,
@@ -127,7 +140,7 @@ export function chatGuide(input: ChatGuideInput): ChatGuide {
   if (!online) return { model: null, record };
   let model: ChatModelNotice | null = null;
   if (status !== null && status.on === false) {
-    model = noModelNotice();
+    model = noModelNotice(status.reason);
   } else if (status !== null && status.on === true) {
     const name = status.model.trim();
     if (name === "" || value.modelReachable === false) model = noModelNotice();
@@ -254,9 +267,10 @@ export function chatSendWhy(
   text: string,
   kind: Kind | null,
   noChatModel = false,
+  noModelWhy: string = CHAT_NO_MODEL_WHY,
 ): string | null {
   if (online !== true) return CHAT_OFFLINE_WHY;
-  if (kind == null && noChatModel === true) return CHAT_NO_MODEL_WHY;
+  if (kind == null && noChatModel === true) return cleanLine(noModelWhy) ?? CHAT_NO_MODEL_WHY;
   const words = typeof text === "string" ? text.trim() : "";
   if (words.length === 0) {
     return kind == null ? CHAT_BLANK_ASK_WHY : CHAT_BLANK_KEEP_WHY;
