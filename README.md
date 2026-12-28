@@ -99,8 +99,8 @@ AGNTI looks for the model server at `http://127.0.0.1:11434`. If yours listens o
 The lines printed at the start then include `Chat model: <model name> answering`. If they say `Chat model: not reachable (<model name>)`, the model server is not running at that address.
 
 The System screen also has a **Chat model** setting, which lists the model server's models and needs no restart.
-It accepts a model only while the model server is running at the address above. With none running, it replies "The model server did not answer, so the model cannot be changed now."
-The server remembers a failed look for 30 seconds, so wait half a minute after starting the model server before you try the setting again. The address cannot be changed in the app.
+It accepts a model only while the model server is running at the address above. With none running, it refuses the change and says where it looked.
+You can try again as soon as the model server is running. The address cannot be changed in the app.
 
 ## Bring your notes in
 
