@@ -9,7 +9,7 @@ Today is the first tab and the screen the app opens on by default. On a phone th
 
 ## The morning brief
 
-The brief is built from the record when Today loads, not by a model. It has a headline counting waiting approvals and promises due today or overdue, such as `2 things need you this morning.`, `1 thing needs you this morning.` or `Nothing needs you this morning.` The time of day in the headline follows the clock when it is read: morning, afternoon or evening. A line under it says `Written <day, time>`, such as `Written 26th December, 08:00`. More than 12 hours after it was written, the same line adds `, over 12 hours ago`: `Written 26th December, 08:00, over 12 hours ago`. Its sections are:
+The brief is built from the record when Today loads, not by a model. It has a headline counting waiting approvals and promises due today or overdue, such as `2 things need you this morning.`, `1 thing needs you this morning.` or `Nothing needs you this morning.` The time of day in the headline follows the clock when it is read: morning, afternoon or evening. One line under the headline says once when the brief was written: `Written <day, time>`, such as `Written 26th December, 08:00`. More than 12 hours after it was written, that same line adds its age, `, over 12 hours ago`: `Written 26th December, 08:00, over 12 hours ago`. Its sections are:
 
 - **Needs your yes**: waiting approvals, as `£64.00 for Order the bathroom tiles, by 13:00`.
 - **Finished since yesterday**: jobs that ended in the last day, as `Title: passed` or `Title: failed, reason`.
@@ -42,7 +42,7 @@ While the brief or the lines load, the screen shows a skeleton. If the lines can
 Until the first three steps are done, Today shows a **Start here** group below what needs you, unless it has been hidden. It has a progress line such as `1 of 3 done` and a quiet **Hide** button. Its rows, in order, are:
 
 1. **Add your first note** — opens the add a note sheet.
-2. **Load the sample project** — with the line **Made-up notes to try things with. You can remove it later.**; opens [Knowledge packs](/use/packs/).
+2. **Load the sample project** — with the line **Made-up notes to try things with. You can remove it later.**; opens [Knowledge packs](/use/packs/) in a new tab.
 3. **Ask a question** — opens Chat.
 4. **Set up Face ID or Touch ID** — opens the set-up sheet; it does not count towards the three.
 
@@ -50,7 +50,7 @@ The next step to do is marked as next; a done step shows a tick. **Hide** hides 
 
 ## Since you last looked
 
-After the groups, Today shows a **Since you last looked** group when things changed since you were last on Today. It shows up to five changes newest first, each with its title, what happened (such as **Added**, **Imported**, **Job finished**, **Job stopped** or **Approval asked**), its project when it has one, and its time. Choosing a row opens Projects or Work. **Show all** opens the rest in a sheet when there are more than five. The server looks back to the time you last looked, or 24 hours before when there is none, and returns at most 30 changes. The time you last looked is kept on this device and moves on only when you leave Today. A confidential item appears as **A confidential item** with no words and does not open. A row new since the previous read carries a **New** tag. When nothing changed, the group is not drawn.
+After the groups, Today shows a **Since you last looked** group when things changed since you were last on Today. It shows up to five changes newest first, each with its title, what happened (such as **Added**, **Imported**, **Job finished**, **Job stopped** or **Approval asked**), its project when it has one, and its time. Choosing a row opens Projects or Work. **Show all** opens the rest in a sheet when there are more than five. The server looks back to the time you last looked, or 24 hours before when there is none, and returns at most 30 changes. The time you last looked is kept on this device and moves on only when you leave Today. A confidential item appears as **A confidential item** with nothing from its words and does not open. A row new since the previous read carries a **New** tag. When nothing changed, the group is not drawn.
 
 ## Navigation counts
 
@@ -68,4 +68,4 @@ Schedules are at the bottom of the Work screen, under the jobs, and also open fr
 
 - The server does not yet report whether the record holds notes, whether a question was asked or whether a passkey is set up. On a real record only **Load the sample project** can turn to done for now; the other steps stay open and the all-done line waits for that reporting.
 
-*Checked against the code on the 26th of December 2026 (evening).*
+*Checked against the code on the 27th of December 2026.*

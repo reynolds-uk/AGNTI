@@ -23,13 +23,25 @@ open and visible. Rows new since the previous read carry a **New** tag.
 While the jobs load the Work screen shows a skeleton. If they cannot load it
 shows **Couldn't load jobs** with **Try again**. When the selected filter has
 nothing it shows **Nothing running**, **Nothing waits on you** or **Nothing
-finished yet** with **New job** as the next step. On a desk screen, once the lists
-have loaded, it also shows **Spent today** and an amount such as `£4.25`: the
-total spent so far by jobs that started today. Each unfinished job card shows a
-spend bar reading `£x of £y`. Under the header, Work also shows a quiet line for what the month has cost so far, such as `Spent £3.20 this month` or, with a monthly limit, `Spent £3.20 of £20.00 this month`; it says `Nothing spent this month` at zero and turns to the warning colour from 80% of the limit and danger at or over it. The line is a button that opens a **This month** sheet with the same line, how many jobs spent anything and the up to three jobs that spent most, each a row that opens that job; it is read again when Work refreshes, and when offline the last known line is shown with the usual offline note in the sheet. When you are offline, **New job** is disabled. With
-no saved copy the screen says **You're offline**, and its **Try again** button is
-disabled with **You're offline** as the reason; the job lists and schedules are
-hidden. With a saved copy, Work shows it under `As of <time>. You are offline.`
+finished yet** with **New job** as the next step. Each unfinished job card shows
+a spend bar reading `£x of £y`.
+
+Under the title, Work shows one quiet line for what has been spent, today and
+this month, such as `Spent £4.25 today, £12.60 this month` or `Nothing spent
+today, £12.60 this month`. Today counts jobs that started today. When a monthly
+limit is set the line ends `, of £50.00`; at zero it says `Nothing spent this
+month`. From 80% of the limit the line uses the warning colour, and at or over
+it the danger colour. The line is a button that opens a **This month** sheet
+with the same line, how many jobs spent anything this month (such as `2 jobs
+spent something this month`) and the up to three jobs that spent most under
+**Jobs that spent most**, each a row that opens that job. It is read again when
+Work refreshes, and when offline the last known line is shown with the usual
+offline note in the sheet.
+
+When you are offline, **New job** is disabled. With no saved copy the screen
+says **You're offline**, and its **Try again** button is disabled with **You're
+offline** as the reason; the job lists and schedules are hidden. With a saved
+copy, Work shows it under `As of <time>. You are offline.`
 
 ## Start a job
 
@@ -94,10 +106,11 @@ A Face ID answer uses `POST /api/approvals/:id/passkey-options` and then
 `POST /api/approvals/:id/passkey`, and is recorded as `passkey`.
 
 On the Work screen, **Approve** tries Face ID when the device can ask for one.
-If Face ID is not set up or fails, a toast shows the error and the approval
-stays waiting. Cancelling the Face ID prompt leaves the approval waiting. When
-the device cannot ask for Face ID, and for **Refuse**, the answer uses your
-signed-in session.
+If Face ID is not set up or fails, a toast says `Face ID did not work: ` before
+the error and the approval stays waiting. Cancelling the Face ID prompt leaves
+the approval waiting, with no toast. When the device cannot ask for Face ID, and
+for **Refuse**, the answer uses your signed-in session. The same answer flow
+works from a job's detail sheet.
 
 - **Approve:** for a job waiting for your yes, the approval is marked approved
   and the job is released back to the queue as `queued`.
@@ -115,18 +128,18 @@ If the approval was already answered, or the record has already marked it
 expired, the answer gets `409` with `this was already answered`.
 
 On the Work screen, the **Needs you** filter lists the waiting approvals under
-**Approvals** above the jobs. Each approval card has a **Needs you** pill, the
-job's title and the time it was asked (`HH:MM`) on its top line; then the
-question `Spend up to £X.XX on <job>?`, the reason, and the lines **Spent so
-far**, **Asks for** and **New limit** (the amount asked, since nothing is
-approved yet). A reason longer than 160 characters has **More** and **Less** to
-show the rest or fold it away. The line under the card shows when it must be
-answered by as `Answer by HH:MM`. Once that time has passed, that line says
-`Expired. Nothing was spent.` **Approve** carries the amount, such as
-`Approve £5.00`, and sends the answer `approve`; **Refuse** sends `decline`.
-While an answer is being sent the buttons show it is busy; once it is accepted
-the screen reloads the jobs and the approvals. If the answer fails, a toast
-shows the error's words.
+**Approvals** above the jobs. Each approval card has a **Needs you** pill and
+the time it was asked (`HH:MM`) on its top line; then the question `Spend up to
+£X.XX on <job>?`, the reason, a line saying when it must be answered by, and the
+lines **Spent so far**, **Asks for** and **New limit** (the amount asked, since
+nothing is approved yet). A reason longer than 160 characters has **More** and
+**Less** to show the rest or fold it away. The deadline line reads `Answer by
+HH:MM`; with under an hour left it adds `, in <time>` in the warning colour, and
+once that time has passed it says `Expired. Nothing was spent.` **Approve**
+carries the amount, such as `Approve £5.00`, and sends the answer `approve`;
+**Refuse** sends `decline`. While an answer is being sent the buttons show it is
+busy; once it is accepted the screen reloads the jobs and the approvals. If the
+answer fails, a toast shows the error's words.
 
 ## Stop a job
 
@@ -140,17 +153,30 @@ gets `404` with `no such job`.
 On the Work screen, pressing a job card opens its detail sheet. The sheet shows
 the job's title and a verdict card: a heading naming the state (**Waiting**,
 **Running**, **Needs your yes**, **Stopping**, **Passed**, **Failed** or
-**Stopped**), one sentence saying what is happening or why, and a quiet facts
-line with what is known: `Spent £x of £y` (or `Spent £x` when there is no
-budget), `Running for ...` or `Took ...`, and the worker or model name. A running
-job's sentence uses its last step when it has one; a waiting job says what it
-asks to spend, such as `It asks for an answer to spend £35.00.`; a passed job
-says `Every check passed.`; and a failed or stopped job uses its verdict words.
+**Stopped**) and one sentence saying what is happening or why. A running job's
+sentence uses its last step when it has one, or `Work is under way.`; a waiting
+job says what it asks to spend, such as `It asks for an answer to spend £35.00.`
+or `It asks for an answer before it goes on.`; a queued job says `It starts when
+a workshop is free.`; a stopping job says `It is finishing the step it is on.`;
+a passed job says `Every check passed.`; and a failed or stopped job uses its
+verdict words.
 
-For a job that is not finished, its **Progress** section shows `Now: <last
-step>` while it is running and has one, and `Running for ...` when it has a start
-time and no end time, or `Took ...` when it has both. Its **Spend** section shows
-a progress bar and `£x of £y`, its share of the budget.
+The sheet says the job's time and spending once each. For a job that is not
+finished, its **Progress** section shows `Now: <last step>` while it is running
+and has one, and `Running for ...` when it has a start time and no end time, or
+`Took ...` when it has both. Its **Spend** section shows a progress bar, `£x of
+£y`, its share of the budget, and the worker or model name when it has one.
+
+An unfinished job's **Approvals** section lists its approvals oldest first. A
+waiting approval is a card with the same words and answers as on Work and can be
+answered in the sheet; its deadline line follows the same rule, ending
+`Expired. Nothing was spent.` once it has passed. An approved approval is one
+line, `£x.xx approved at HH:MM` with `with Face ID` when answered that way; a
+declined one is `£x.xx declined at HH:MM`; and an expired one is `£x.xx ran out
+of time at HH:MM`. A waiting approval shown only as a line reads `£x.xx asked at
+HH:MM · waiting until HH:MM`, adding `tomorrow` or `on <day>` when its time
+falls on another day. The sheet also lists its steps, newest first, up to 50,
+each with its time, and a line for any earlier steps.
 
 While the job is queued, running or waiting for you, the sheet has a **Stop**
 button. **Stop** opens a confirmation titled **Stop this job?** that says **What
@@ -219,23 +245,18 @@ job's verdict split on `; `, with empty parts left out: a verdict of
 reasons joined by `; ` gives one reason for each part. All the reasons are
 shown. A job with no verdict shows no reasons.
 
-The detail sheet for a job that is not finished lists its approvals, oldest
-first: a waiting one as `£x.xx asked at HH:MM · waiting until HH:MM`, an
-approved one as `£x.xx approved at HH:MM` with `with Face ID` when answered that
-way, a declined one as `£x.xx declined at HH:MM`, and an expired one as
-`£x.xx ran out of time at HH:MM`. It also lists its steps, newest first, up to
-50, each with its time, and a line for any earlier steps.
-
 ## Schedules
 
-At the bottom of the Work screen, under the jobs, are your schedules. Each
-shows its rule; a paused schedule says `paused`, an unpaused active schedule
-shows when it runs next, and an ended schedule says `ended`. Each active schedule
-has **Pause** or **Resume**, and **End**. An empty list offers **Add**, and once
-there are schedules a quiet **Add a schedule** sits above them. Ending one opens
-a confirmation titled **End this schedule?** that says **It will not run again.
-It stays in the record.** An ended schedule stays in the record and is listed
-under **Ended**.
+At the bottom of the Work screen, under the jobs, are your schedules. Each row
+shows its title and rule; a paused schedule has a **Paused** tag, an unpaused
+active schedule's line ends with when it runs next, and an ended schedule's line
+ends `ended`. Choosing one opens a sheet with **What it does**, **Rule**, **Next
+start**, and **Pause** or **Resume** and **End schedule**. An empty list says
+**No schedules yet** with **Add**, and once there are schedules a quiet **Add a
+schedule** sits above them. Ending one opens a confirmation titled **End this
+schedule?** that says **It will not run again. It stays in the record.** with
+**End** and **Keep**. An ended schedule stays in the record and is listed under
+**Ended**.
 
 ## Not yet
 
@@ -243,6 +264,9 @@ under **Ended**.
   saved, but today the reply is `500` with `something went wrong` rather than a
   plain `400` such as `20 jobs are already waiting. Let some finish or stop them
   first.`
+- A monthly limit setting: no setting sets a monthly limit today, and
+  `GET /api/spend` always sends `ceilingPence: null`, so the line under Work's
+  title shows today's and this month's spending without a limit.
 - Running a job on the workshop machine. The helper, sandbox and gateway are
   built but not switched on.
 
@@ -280,4 +304,4 @@ under **Ended**.
 - `apps/server/test/start-waiting-limit.test.ts`
 - `apps/server/test/approvals.test.ts`
 
-*Checked against the code on the 26th of December 2026 (evening).*
+*Checked against the code on the 27th of December 2026.*

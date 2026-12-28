@@ -24,9 +24,9 @@ A spend request has:
 - when it was made and when it expires;
 - and, when it is answered, when it was answered and whether the answer came from a passkey or a signed-in session.
 
-On the Work screen, a waiting approval asks `Spend up to £X.XX on <job title>?`, shows the job's title, when it was asked and the reason, and lists **Spent so far**, **Asks for** and **New limit**. It has an **Approve** button that carries the amount, such as `Approve £5.00`, and a **Refuse** button. The line under the card says `Answer by HH:MM`; once that time has passed, it says `Expired. Nothing was spent.` A reason longer than 160 characters has **More** and **Less** to show or hide the rest.
+On the Work screen, a waiting approval has a **Needs you** pill and the time it was asked (`HH:MM`) on its top line, then the question `Spend up to £X.XX on <job title>?`, the reason, a line saying when it must be answered by, and **Spent so far**, **Asks for** and **New limit**. It has an **Approve** button that carries the amount, such as `Approve £5.00`, and a **Refuse** button. The deadline line in the card says `Answer by HH:MM`; with under an hour left it adds `, in <time>` in the warning colour, and once that time has passed it says `Expired. Nothing was spent.` A reason longer than 160 characters has **More** and **Less** to show or hide the rest.
 
-On a job's detail sheet, each approval is one line: a waiting one shows `asked at` and `waiting until` with the times; an approved one shows when it was approved and adds `with Face ID` when Face ID answered it; a declined one shows when it was declined; and an expired one shows when it ran out of time.
+On a job's detail sheet, a waiting approval is the same card with the same **Approve** and **Refuse** answers, and can be answered there. An approved approval is one line, `£x.xx approved at HH:MM`, adding `with Face ID` when Face ID answered it; a declined one is `£x.xx declined at HH:MM`; and an expired one is `£x.xx ran out of time at HH:MM`. A waiting approval shown only as a line reads `£x.xx asked at HH:MM · waiting until HH:MM`, adding `tomorrow` or `on <day>` when its time falls on another day.
 
 The request uses pounds sterling (GBP). The reason is from 1 to 300 characters on one line.
 
@@ -61,7 +61,7 @@ The server answers the Face ID routes behind sign-in and the same header and ori
 
 The server setting `AGNTI_RP_ID` names the relying party id for Face ID, usually the host name of the Record machine. When it is unset, the server uses the host name of the first origin in `AGNTI_ORIGINS`, or `localhost` when no origin is set. The origins allowed to use Face ID are the same as `AGNTI_ORIGINS`.
 
-On the Work screen, **Approve** tries Face ID when the browser can use it. If no Face ID is set up, or the Face ID prompt fails, a toast says `Face ID did not work: ` before the error and the approval stays waiting. Cancelling the Face ID prompt leaves the approval waiting, with no toast. When the browser cannot use Face ID, and when you choose **Refuse**, the answer uses your signed-in session. If a session answer fails, a toast shows the error's words. While an answer is being asked or sent, the approval card's buttons show it is busy.
+On the Work screen and on a job's detail sheet, **Approve** tries Face ID when the browser can use it. If no Face ID is set up, or the Face ID prompt fails, a toast says `Face ID did not work: ` before the error and the approval stays waiting. Cancelling the Face ID prompt leaves the approval waiting, with no toast. When the browser cannot use Face ID, and when you choose **Refuse**, the answer uses your signed-in session. If a session answer fails, a toast shows the error's words. While an answer is being asked or sent, the approval card's buttons show it is busy.
 
 ## Where this is in the code
 
@@ -93,4 +93,4 @@ When push is set up on the Record machine with `AGNTI_PUSH_URL`, a job started w
 - Per-phone registration: **Planned**. There is no such setting today.
 - The morning brief's phone notice: **Planned**. The code builds a brief title and text and its sender asks `AGNTI_NOTICE_BRIEF`, but the running server never sends a brief notice.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
