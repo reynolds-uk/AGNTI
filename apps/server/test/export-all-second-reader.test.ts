@@ -23,13 +23,6 @@ import { exportAll, noteStem, safeFileStem } from "../src/record/export-all.ts";
 const LF = String.fromCharCode(10);
 const NUL = String.fromCharCode(0);
 
-const LINK_FLAG =
-  "Flagged: checkTarget uses statSync and follows a symbolic link, so exportAll writes the whole record into the linked folder instead of refusing the link.";
-const REPO_FLAG =
-  "Flagged: exportAll has no check for a .git folder in the output folder or its parents, so it writes the whole record inside a repository instead of refusing it.";
-const RESERVED_FLAG =
-  "Flagged: safeFileStem checks Windows reserved names before truncating to 200 bytes, so a padded CON name becomes CON and is passed to the filesystem.";
-
 function clock() {
   let t = Date.parse("2026-12-15T09:00:00Z");
   return () => new Date((t += 60_000)).toISOString();
@@ -218,8 +211,8 @@ test("projects differing only by case or by a stripped character get separate pa
   }
 });
 
-// Flagged: checkTarget uses statSync and follows a symbolic link, so exportAll writes the whole record into the linked folder instead of refusing the link.
-test("an output folder that is a link is refused and writes nothing in the folder it points to", { skip: LINK_FLAG }, (t) => {
+// Fault: checkTarget uses statSync and follows a symbolic link, so exportAll writes the whole record into the linked folder instead of refusing the link.
+test("an output folder that is a link is refused and writes nothing in the folder it points to", (t) => {
   const root = tempRoot(t);
   const { store } = makeStore(root);
   try {
@@ -258,8 +251,8 @@ test("an output folder that already holds a file or hidden folder is refused and
   }
 });
 
-// Flagged: exportAll has no check for a .git folder in the output folder or its parents, so it writes the whole record inside a repository instead of refusing it.
-test("an output folder inside a repository is refused and the repository is untouched", { skip: REPO_FLAG }, (t) => {
+// Fault: exportAll has no check for a .git folder in the output folder or its parents, so it writes the whole record inside a repository instead of refusing it.
+test("an output folder inside a repository is refused and the repository is untouched", (t) => {
   const root = tempRoot(t);
   const { store } = makeStore(root);
   try {
@@ -579,8 +572,8 @@ test("exported files are owner-only and new folders are owner-only", (t) => {
   }
 });
 
-// Flagged: safeFileStem checks Windows reserved names before truncating to 200 bytes, so a padded CON name becomes CON and is passed to the filesystem.
-test("a long padded reserved project name still gets a non-reserved file name", { skip: RESERVED_FLAG }, (t) => {
+// Fault: safeFileStem checks Windows reserved names before truncating to 200 bytes, so a padded CON name becomes CON and is passed to the filesystem.
+test("a long padded reserved project name still gets a non-reserved file name", (t) => {
   const root = tempRoot(t);
   const { store } = makeStore(root);
   try {

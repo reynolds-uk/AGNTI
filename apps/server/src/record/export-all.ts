@@ -4,14 +4,14 @@
 // Reads the record only and never changes it. Opens no network connection.
 import {
   linkSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   rmSync,
-  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Item, RecordStore } from "./record.ts";
 import { SETTINGS, settingByName } from "../settings/registry.ts";
@@ -78,10 +78,13 @@ export function safeFileStem(name: string): string {
     stem += /[\p{L}\p{N} ._-]/u.test(ch) ? ch : "-";
   }
   stem = stem.replace(/^[.\s]+/, "").replace(/[.\s]+$/, "");
+  stem = truncateUtf8(stem, MAX_STEM_BYTES).replace(/[.\s]+$/, "");
   if (stem === "") stem = "project";
   const base = stem.split(".")[0].replace(/[.\s]+$/u, "");
-  if (RESERVED_STEM.test(base)) stem = `_${stem}`;
-  stem = truncateUtf8(stem, MAX_STEM_BYTES).replace(/[.\s]+$/, "");
+  if (RESERVED_STEM.test(base)) {
+    const head = truncateUtf8(stem, MAX_STEM_BYTES - 1).replace(/[.\s]+$/, "");
+    stem = `_${head}`;
+  }
   return stem === "" ? "project" : stem;
 }
 
@@ -446,15 +449,31 @@ function requireTarget(dir: unknown): string {
   return resolve(dir);
 }
 
+function insideRepository(folder: string): boolean {
+  let current = folder;
+  for (;;) {
+    try {
+      lstatSync(join(current, ".git"));
+      return true;
+    } catch {
+      // No .git here, or this folder cannot be read; checkTarget reports that.
+    }
+    const parent = dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
+
 function checkTarget(folder: string): boolean {
   let info;
   try {
-    info = statSync(folder);
+    info = lstatSync(folder);
   } catch (error) {
     const code = (error as { code?: string }).code;
     if (code === "ENOENT" || code === "ENOTDIR") return false;
     throw new Error("The export folder cannot be read.");
   }
+  if (info.isSymbolicLink()) throw new Error("The export folder is a symbolic link.");
   if (!info.isDirectory()) throw new Error("The export folder is not a folder.");
   let entries: string[];
   try {
@@ -497,6 +516,9 @@ export function exportAll(
     throw new Error("The export shape must be record or notes.");
   }
   const folder = requireTarget(dir);
+  if (insideRepository(folder)) {
+    throw new Error("The export folder is inside a repository.");
+  }
   const existed = checkTarget(folder);
 
   const db = recordDatabase(store);
