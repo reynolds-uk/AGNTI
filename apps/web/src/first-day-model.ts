@@ -35,11 +35,11 @@ const PASSKEY: FirstDayRow = {
   go: "passkey",
 };
 
-/** Rows for the things the server says are not done yet. Unknown or done things stay hidden. */
+/** Rows for the things the server itself says are not done yet. Unknown or done things stay hidden. */
 export function firstDayRows(facts: FirstDayFacts): FirstDayRow[] {
   const rows: FirstDayRow[] = [];
-  if (facts.hasNotes === false) rows.push(FIRST_QUESTION);
-  if (facts.hasPacks === false) rows.push(SAMPLE_PACK);
-  if (facts.hasPasskey === false) rows.push(PASSKEY);
+  if (Object.hasOwn(facts, "hasNotes") && facts.hasNotes === false) rows.push({ ...FIRST_QUESTION });
+  if (Object.hasOwn(facts, "hasPacks") && facts.hasPacks === false) rows.push({ ...SAMPLE_PACK });
+  if (Object.hasOwn(facts, "hasPasskey") && facts.hasPasskey === false) rows.push({ ...PASSKEY });
   return rows;
 }
