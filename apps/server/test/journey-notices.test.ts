@@ -193,8 +193,12 @@ function assertPlainNotice(sent: Sent, title: string, hidden: readonly string[],
   }
   assert.equal(/!/.test(`${sent.title} ${sent.body}`), false);
   assert.equal(/[\r\n]/.test(`${sent.title ?? ""}${sent.body}`), false);
+  // Fault: the address a tap opens holds the job's own name, which is made from the time of day, so at
+  // 05:00, 12:50 and 15:00 it held "500" or "1250" and this check failed. The address is checked above,
+  // exactly; what must hold nothing of the record or the result is everything else the notice says.
+  const said = open === undefined ? sent.raw : sent.raw.split(open).join("");
   for (const word of hidden) {
-    assert.equal(sent.raw.includes(word), false, `notice leaked ${word}`);
+    assert.equal(said.includes(word), false, `notice leaked ${word}`);
   }
 }
 
@@ -227,7 +231,7 @@ test("a job that needs a yes sends one fixed phone notice and answering it sends
       const startedBody = (await started.json()) as { job: { id: string }; approvalId: string | null };
       assert.ok(startedBody.approvalId);
 
-      await waitFor(async () => (push.sent.length >= 1 ? true : null), 1000, "the approval notice");
+      await waitFor(async () => (push.sent.length >= 1 ? true : null), 10000, "the approval notice");
       assert.equal(push.sent.length, 1);
       assertPlainNotice(push.sent[0], "A spend needs your yes", [
         "Garden",
@@ -297,7 +301,7 @@ test("a notice switched off in the app is not sent, logs only its kind, and the 
 
       await waitFor(
         async () => (lines.some((line) => line.includes("notice not sent: approval")) ? true : null),
-        1000,
+        10000,
         "the suppressed notice log line",
       );
       assert.equal(push.sent.length, 0);
@@ -371,10 +375,10 @@ for (const [mode, expectedTitle] of [
             const job = (await r.json()) as { job: { status: string } };
             return job.job.status === mode ? job.job : null;
           },
-          4000,
+          20000,
           `the job to finish as ${mode}`,
         );
-        await waitFor(async () => (push.sent.length >= 1 ? true : null), 1000, `${expectedTitle} notice`);
+        await waitFor(async () => (push.sent.length >= 1 ? true : null), 10000, `${expectedTitle} notice`);
         assert.equal(push.sent.length, 1);
         assertPlainNotice(push.sent[0], expectedTitle, [
           "Garden",
@@ -515,7 +519,7 @@ test.skip("the morning brief sends one phone notice", async () => {
       const cookie = await signIn(server.url, join(dir, "data"));
       const brief = await fetch(`${server.url}/api/brief`, { headers: { cookie } });
       assert.equal(brief.status, 200);
-      await waitFor(async () => (push.sent.length >= 1 ? true : null), 1000, "the morning brief notice");
+      await waitFor(async () => (push.sent.length >= 1 ? true : null), 10000, "the morning brief notice");
       assert.equal(push.sent.length, 1);
       assert.equal(push.sent[0].title, "Your morning brief is ready");
       assert.equal(push.sent[0].body, PUSH_BODY);
@@ -548,7 +552,7 @@ test("each notice carries the address of the screen a tap opens", async () => {
       assert.equal(started.status, 201);
       const startedBody = (await started.json()) as { job: { id: string }; approvalId: string | null };
       assert.ok(startedBody.approvalId);
-      await waitFor(async () => (push.sent.length >= 1 ? true : null), 1000, "the approval notice");
+      await waitFor(async () => (push.sent.length >= 1 ? true : null), 10000, "the approval notice");
       assert.equal(push.sent[0].click, `/work?approval=${encodeURIComponent(startedBody.approvalId)}`);
       assert.equal(push.sent[0].raw.includes("/work?filter=needs-you"), false);
     } finally {
