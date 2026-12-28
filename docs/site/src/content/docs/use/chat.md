@@ -15,23 +15,26 @@ valid.
 
 To turn answers on:
 
-1. Set `AGNTI_MODEL` to the model's name, as the model server on this machine knows it. While it is empty, Chat is off and the other chat settings are not read.
+1. Set `AGNTI_MODEL` to the model's name, as the model server on this machine knows it. While it is empty and no value is kept in the app, Chat is off and the other chat settings are not read.
 2. Set `AGNTI_MODEL_URL` to the model server on this machine. The default is `http://127.0.0.1:11434`. The address must start with `http://`, must name a port from 1 to 65535, and its host must be `127.0.0.1`, `localhost` or `[::1]`. It must carry no user, password, path, query or fragment.
-3. Start the server. The server reads the chat settings once at start. If a setting is wrong, the server keeps running and Chat stays off, with the reason shown on the screen.
+3. If the model needs a key or extra headers, set `AGNTI_MODEL_KEY_PATH` and `AGNTI_MODEL_HEADERS`.
+4. Start the server. The server reads the chat settings once at start, and again when an editable chat setting is changed in the app. If a setting is wrong, the server keeps running and Chat stays off, with the reason shown on the screen.
 
-The other chat settings come from the environment:
+These are the chat settings:
 
 | Setting | Default | Limit |
 |---|---|---|
-| `AGNTI_MODEL` | none | Chat is off while this is empty |
+| `AGNTI_MODEL` | none | Chat is off while this is empty and no value is kept in the app; a model name |
 | `AGNTI_MODEL_URL` | `http://127.0.0.1:11434` | This machine only: `127.0.0.1`, `localhost` or `[::1]`, port from 1 to 65535 required |
+| `AGNTI_MODEL_KEY_PATH` | none | Absolute path of a plain file owned by the service user, readable only by its owner (mode 600 or stricter), one line, at most 16 KB; the key is sent as `Authorization: Bearer <key>` |
+| `AGNTI_MODEL_HEADERS` | none | Up to 20 `Name: value` pairs separated by semicolons; `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused |
 | `AGNTI_MODEL_TIMEOUT_MS` | `60000` | 1000 to 300000 |
 | `AGNTI_MODEL_MAX_TOKENS` | `800` | 16 to 4000 |
 | `AGNTI_CONTEXT_WORDS` | `600` | 100 to 3000 |
 
-See [Configuration](/run/configuration/) for how settings are given to the server.
+`AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS` and `AGNTI_CONTEXT_WORDS` can also be changed in the app's settings. See [Configuration](/run/configuration/) for how settings are given to the server.
 
-The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button, and when answers are off it shows the reason in a status line. `POST` takes a question and a conversation id, and sends the reply as newline-delimited JSON: the notes found, then pieces of the answer, then the numbers used, or an error.
+The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button, and when answers are off it shows the reason in a status line. `POST` takes a question and a conversation id, and sends the reply as newline-delimited JSON: the sources it may cite, then pieces of the answer, then the numbers used, or an error.
 
 To ask a question:
 
@@ -42,19 +45,21 @@ To ask a question:
 
 What the screen shows:
 
+- Questions and answers stay together as one conversation, oldest first. A new question goes in the same conversation until you press **New conversation** or sign out.
 - Your question appears in the list at once. It is not kept in your record.
 - The server searches your record for notes that bear on the question and gives those notes to the model. Nothing leaves this machine.
-- Before the first words arrive, the answer area shows a loading skeleton. The answer then fills in as pieces arrive. While an answer is coming, the answer area has a **Stop** button. Press **Stop** to stop the answer.
-- When the answer finishes, it shows each citation inline as a tag with the item's kind and day, and lists the sources it used as a list, sorted by number. Pressing a citation tag opens its source.
+- Before the first words arrive, the answer area shows a loading skeleton. The answer then fills in as pieces arrive. While an answer is coming, a **Stop** button sits beside **Ask** in the composer. Press **Stop** to stop the answer.
+- When the answer finishes, each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it also shows the source's title, kind and day. Under the answer, the sources it used are listed by number, sorted by number, and each opens its item.
+- On a desk, a **Sources** panel beside the conversation lists every source used by the answers in view, each with its number, kind, name and date; choosing one opens its item. **Close sources** hides the panel and **Show sources** brings it back; the choice is kept on this device. Pressing `s` focuses the panel while it is open.
 - If the model sends back an empty answer, the answer area says **No answer came back** with one sentence and a **Try again** button.
-- On an error, the answer area shows **Couldn't get an answer**, the plain reason and a **Try again** button.
-- When the device is offline, an answer that already has its words stays readable and **Copy answer** still works; its **This was wrong** button is disabled with the reason **You're offline**. An answer still starting or in error says **You're offline** and its **Try again** button is disabled with that reason.
+- On an error, the answer area shows **Couldn't get an answer**, the plain reason and a **Try again** button. When Chat itself is off, the answer is removed and the reason shows in the status line.
+- When the device is offline, an answer that already has its words stays readable and **Copy** still works; its **This was wrong** button is disabled with the reason **You're offline**. An answer that is not yet finished, empty or in error says **You're offline** and its **Try again** button is disabled with that reason.
 
 An answer is not kept in your record. Only what you choose to keep with a kind is saved in your record.
 
 ## Copy an answer
 
-Each finished answer has a copy button labelled **Copy answer**. It copies plain text: the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
+Each finished answer has a copy button labelled **Copy**. It copies plain text: the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
 
 After a copy the button's label becomes **Copied** for 2 seconds and the live region says `Copied.` If the browser refuses, the label becomes **Couldn't copy** and the live region says `Couldn't copy.` Nothing else changes. The button keeps the same size and place in both cases, so nothing on the answer moves. There is no copy button while an answer is arriving, when it is empty or when it shows an error.
 
@@ -69,7 +74,7 @@ An empty Chat starts from what the record holds. The server serves `GET /api/cha
 
 Confidential items are never used. A project with only confidential items, and a source whose items are all confidential, are left out too. An empty record gives an empty list. A title that is too long is cut cleanly to at most 60 characters.
 
-Under one line, **Ask about your record**, the screen shows these as tappable rows. Tapping a row puts its question in the composer and sends it. When the record has nothing to suggest, the screen shows one quiet line on how to add notes, with a link to **Projects**.
+Under one line, **Ask about your record**, the screen shows these as tappable rows. Tapping a row sends its question as a question. While the questions load the screen shows a skeleton; if they cannot load it says **Couldn't load questions from your record.** with **Try again**. When the record has nothing to suggest, the screen shows one quiet line on how to add notes, with a link to **Projects**.
 
 ## The conversation on this device
 
@@ -122,15 +127,15 @@ An answer points at a record item with a number in square brackets, such as `[1]
 
 The server's citation code reads the numbers an answer cites, including lists like `[1, 3]` and runs like `[1][3]`, in first-seen order without repeats. It keeps only numbers from 1 to the count of notes offered for that question, and sends those as the numbers used. Earlier answers kept in memory have their citations removed before they are stored.
 
-The screen has a splitter that turns an answer into plain text and citation numbers. It drops numbers outside the offered range, and the space before a citation that is dropped, and leaves text inside backticks alone. The answer view shows each citation inline as its kind and day, and lists only the sources the answer actually used, sorted by number.
+The screen has a splitter that turns an answer into plain text and citation numbers. It drops numbers outside the offered range, and the space before a citation that is dropped, and leaves text inside backticks alone. The answer view shows each citation inline as a numbered button that opens its source, and lists only the sources the answer actually used, sorted by number.
 
 ## Not yet
 
 - **Paid and remote models** — **Planned**. Chat only allows a model on this machine; any other address is refused when the setting is read. Models on other machines and paid models go through the gateway later, after review. See [Third-party software](/reference/third-party/).
 - **Choosing a model for each question** — **Planned**.
 - **The gateway** — built, not switched on. It runs on the Workshop role.
-- **The helper** — built and unit-tested against a stand-in for a Mac, not switched on. Its privileged steps are under review.
-- **The sandbox** — built and unit-tested against a stand-in, not switched on yet, and not yet run on a Mac.
+- **The helper** — built and unit-tested against a stand-in, not switched on. Its privileged steps are under review.
+- **The sandbox** — built and unit-tested against a stand-in, not switched on yet, and not yet run on a real machine.
 - **The workshop probe suite** — written and has not run.
 - **The Guard role** — **Planned**. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models.
 
@@ -158,4 +163,4 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/server/src/chat/turns.ts`
 - `apps/server/src/model/client.ts`
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

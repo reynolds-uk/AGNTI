@@ -11,34 +11,24 @@ and a budget. The record keeps every job and never deletes it.
 Every route below needs your signed-in session. A request that changes something
 also needs the app's own header and a same-origin request.
 
+## What Work shows
+
+Work has three filters with counts: **Running**, **Needs you** and **Finished**.
+Work opens on **Needs you** when anything waits there (a waiting approval or a
+job with status `needs-you`), otherwise on **Running**. The **Needs you** count
+includes the waiting approvals. The lists read again by themselves as described
+under [Keeping screens fresh](/use/today/): at once, then every 30 seconds while
+open and visible. Rows new since the previous read carry a **New** tag.
+
 While the jobs load the Work screen shows a skeleton at once. If they cannot load
 it shows **Couldn't load jobs** with **Try again**. When the selected filter has
 nothing it shows **Nothing running**, **Nothing waits on you** or **Nothing
 finished yet** with **New job** as the next step. On a desk screen, once the lists
 have loaded, it also shows **Spent today** with the total spent by jobs that
-started today. When you are offline the screen says **You're offline**, **New
-job** is disabled, and its **Try again** button is disabled with **You're
-offline** as the reason; the job lists and schedules are hidden.
-
-## Today
-
-The Today screen shows up to seven lines, in this order:
-
-1. Waiting approvals, soonest to expire first. Approvals whose expiry has passed are left out.
-2. Jobs that have run for more than 90 minutes.
-3. Promises with a date, earliest date first.
-4. Jobs that need you.
-5. Jobs that failed in the last 24 hours.
-6. Jobs that are running.
-7. Jobs that passed in the last 24 hours.
-8. Promises without a date.
-
-Only the first seven show, so lines at the end of this list can be cut off.
-
-While the lines load the screen shows a skeleton. If loading fails it shows
-**Couldn't load Today** with **Try again**. When there are no lines it says
-**Nothing needs you**. Selecting an approval line or a job line goes to Work.
-Work opens on its **Running** filter.
+started today. When you are offline, **New job** is disabled. With no saved copy
+the screen says **You're offline**, and its **Try again** button is disabled with
+**You're offline** as the reason; the job lists and schedules are hidden. With a
+saved copy, Work shows it under `As of <time>. You are offline.`
 
 ## Start a job
 
@@ -122,18 +112,17 @@ For `POST /api/approvals/:id`, an unknown id gets `404` with `no such approval`.
 If the approval was already answered, or the record has already marked it
 expired, the answer gets `409` with `this was already answered`.
 
-On the Work screen, the **Needs you** filter lists the waiting approvals above
-the jobs. Each approval card shows the job's title, the question `Spend up to
-£X.XX on <job>?`, the reason, and the lines **Spent so far**, **Asks for** and
-**New limit**. A reason longer than 160 characters has **More** and **Less** to
-show the rest or fold it away. The line under the card shows when it must be
-answered by as `Answer by HH:MM`. Once that time has passed, that line says
-`Expired. Nothing was spent.` **Approve** sends the answer `approve` and
-**Refuse** sends `decline`; the Approve button carries the amount, such as
-`Approve £5.00`. While an answer is being sent the buttons show it is busy; once
-it is accepted the screen reloads the jobs and the approvals. If the answer
-fails, a toast shows the error's words. The **Needs you** count in the filter's
-label includes the waiting approvals.
+On the Work screen, the **Needs you** filter lists the waiting approvals under
+**Approvals** above the jobs. Each approval card shows the job's title, the
+question `Spend up to £X.XX on <job>?`, the reason, and the lines **Spent so
+far**, **Asks for** and **New limit**. A reason longer than 160 characters has
+**More** and **Less** to show the rest or fold it away. The line under the card
+shows when it must be answered by as `Answer by HH:MM`. Once that time has
+passed, that line says `Expired. Nothing was spent.` **Approve** sends the answer
+`approve` and **Refuse** sends `decline`; the Approve button carries the amount,
+such as `Approve £5.00`. While an answer is being sent the buttons show it is
+busy; once it is accepted the screen reloads the jobs and the approvals. If the
+answer fails, a toast shows the error's words.
 
 ## Stop a job
 
@@ -146,10 +135,10 @@ gets `404` with `no such job`.
 
 On the Work screen, pressing a job card opens its detail sheet. The sheet shows
 the job's status as a pill (**Queued**, **Running**, **Needs you** or
-**Stopping**) and its lines: **Now:** with its last step while it is running and
-has one; `Running for ...` when it has a start time and no end time, or `Took
-...` when it has both; and `Spent £x of £y`. It shows a progress bar for its
-share of the budget.
+**Stopping**) and its title. Its **Progress** section shows `Now: <last step>`
+while it is running and has one, and `Running for ...` when it has a start time
+and no end time, or `Took ...` when it has both. Its **Spend** section shows
+`Spent £x of £y` and a progress bar for its share of the budget.
 
 While the job is queued, running or waiting for you, the sheet has a **Stop**
 button. **Stop** opens a confirmation titled **Stop this job?** that says **What
@@ -163,10 +152,6 @@ they cannot load it shows **Couldn't load the steps** with the reason and **Try
 again**. When there are none, the **Steps** section says **No steps yet** with
 **Check again**. When offline it says **You're offline** and **Try again** is
 disabled with that reason.
-
-While any job on the Work screen is running or stopping, the list reloads every
-10 seconds, but only while the page is visible. Otherwise it does not refresh
-on a timer.
 
 ## Redirect
 
@@ -231,16 +216,14 @@ way), declined, or ran out of time. It also lists its steps, newest first, up to
 At the bottom of the Work screen, under the jobs, are your schedules. Each
 shows its rule; a paused schedule says `paused`, an unpaused active schedule
 shows when it runs next, and an ended schedule says `ended`. Each active schedule
-has **Pause** or **Resume**, and **End**. An empty list offers **Add a
-schedule**, and active schedules have **Add a schedule** above them. Ending one
-opens a confirmation titled **End this schedule?** that says **It will not run
-again. It stays in the record.** An ended schedule stays in the record and is
-listed under **Ended**.
+has **Pause** or **Resume**, and **End**. An empty list offers **Add**, and once
+there are schedules a quiet **Add a schedule** sits above them. Ending one opens
+a confirmation titled **End this schedule?** that says **It will not run again.
+It stays in the record.** An ended schedule stays in the record and is listed
+under **Ended**.
 
 ## Not yet
 
-- Opening Work on its **Needs you** filter when you select an approval line in
-  Today. Today Work opens on **Running**.
 - `POST /api/jobs` returning `20 jobs are already waiting. Let some finish or
   stop them first.` for a 21st waiting job: today it answers `500` with
   `something went wrong`.
@@ -250,12 +233,17 @@ listed under **Ended**.
 ## Where this is in the code
 
 - `apps/server/src/http/server.ts`
+- `apps/server/src/http/job-routes.ts`
 - `apps/server/src/jobs/start.ts`
 - `apps/server/src/jobs/approvals.ts`
 - `apps/server/src/jobs/jobs.ts`
+- `apps/server/src/jobs/expire.ts`
 - `apps/server/src/record/schema.ts`
 - `packages/shared/src/approval.ts`
 - `apps/web/src/screens/Work.tsx`
+- `apps/web/src/work-model.ts`
+- `apps/web/src/work-focus-model.ts`
+- `apps/web/src/work-api.ts`
 - `apps/web/src/job-detail.tsx`
 - `apps/web/src/job-detail-model.ts`
 - `apps/web/src/job-steps-model.ts`
@@ -273,4 +261,4 @@ listed under **Ended**.
 - `apps/server/test/start-waiting-limit.test.ts`
 - `apps/server/test/approvals.test.ts`
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

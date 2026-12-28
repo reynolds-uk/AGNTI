@@ -76,4 +76,4 @@ storage and fails quietly if storage is unavailable.
 - `apps/web/src/screens/Search.tsx` draws the search sheet, its filter chips and recent searches.
 - `apps/web/src/search-filters-model.ts` holds the filter counts, narrowing and recent-search store.
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
