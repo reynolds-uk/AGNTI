@@ -185,10 +185,8 @@ test("a rule from the route can narrow the allowed list and never add to it", (t
   assert.deepEqual(allowedModels(narrow.manifest), ["allowed-b"]);
 });
 
-// Flagged: rulesBody in apps/server/src/http/rules-routes.ts follows a symbolic link instead of refusing it, so the target file is read and its lines can appear in the reply.
-test("a rules file that is a symbolic link is refused and its target is not read", {
-  skip: "Flagged: rulesBody in apps/server/src/http/rules-routes.ts follows a symbolic link instead of refusing it, so the target file is read and its lines can appear in the reply.",
-}, (t) => {
+// Fault: a rules file that was a link was followed, and its target's lines could appear in the reply.
+test("a rules file that is a symbolic link is refused and its target is not read", (t) => {
   const root = temp(t, "rules-link");
   const target = join(root, "outside.md");
   writeFileSync(target, "outside-rules-marker\n");
@@ -202,6 +200,15 @@ test("a rules file that is a symbolic link is refused and its target is not read
     errors: ["the rules file cannot be read"],
   });
   assert.equal(JSON.stringify(result.body).includes("outside-rules-marker"), false);
+
+  // A link to a good file is refused too, and the same file read by its own name is not.
+  writeFileSync(target, "any jobs use model-a\n");
+  assert.deepEqual(rulesBody(link).body, result.body);
+  assert.deepEqual(rulesBody(target).body, {
+    set: true,
+    rules: [{ lane: "any", maxPence: null, model: "model-a" }],
+    errors: [],
+  });
 });
 
 // Flagged: loadProfiles in apps/server/src/jobs/profiles.ts follows a profiles folder that is itself a symbolic link instead of refusing it.
@@ -498,10 +505,8 @@ test("missing and unreadable paths give plain errors without the machine path", 
   }
 });
 
-// Flagged: toPence in packages/shared/src/model-rules.ts accepts an amount larger than a safe whole number of pence, so a huge pounds amount becomes Infinity and GET /api/rules serialises its cap as null instead of refusing the rule.
-test("a rules amount that is too large to count exactly in pence is refused", {
-  skip: "Flagged: toPence in packages/shared/src/model-rules.ts accepts an amount larger than a safe whole number of pence, so a huge pounds amount becomes Infinity and GET /api/rules serialises its cap as null instead of refusing the rule.",
-}, (t) => {
+// Fault: a huge amount became Infinity, which the reply sent as null: no cap at all.
+test("a rules amount that is too large to count exactly in pence is refused", (t) => {
   const root = temp(t, "rules-overflow");
   const file = join(root, "huge-amount.txt");
   writeFileSync(file, `research jobs under £${"9".repeat(400)} use model-a\n`);
@@ -511,4 +516,17 @@ test("a rules amount that is too large to count exactly in pence is refused", {
   assert.equal(body.set, true);
   assert.deepEqual(body.rules, []);
   assert.equal(body.errors.length, 1);
+  assert.deepEqual(body.errors, ["line 1: the amount is too large to use as a limit."]);
+
+  // The largest amount that is still a safe whole number of pence is kept, and one penny more is not.
+  writeFileSync(file, "research jobs under £90071992547409.91 use model-a\n");
+  assert.deepEqual((rulesBody(file).body as RulesReply).rules, [
+    { lane: "research", maxPence: Number.MAX_SAFE_INTEGER, model: "model-a" },
+  ]);
+  writeFileSync(file, "any jobs use model-b\nresearch jobs under £90071992547409.92 use model-a\n");
+  assert.deepEqual(rulesBody(file).body, {
+    set: true,
+    rules: [],
+    errors: ["line 2: the amount is too large to use as a limit."],
+  });
 });

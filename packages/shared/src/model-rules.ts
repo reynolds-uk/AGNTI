@@ -7,9 +7,11 @@ export interface Rule {
 const sentence =
   /^(research|build|any)\s+jobs\s+(?:under\s+£(\d+(?:\.\d{2})?)\s+)?use\s+([A-Za-z0-9._:/-]{1,80})$/i;
 
-function toPence(amount: string): number {
+/** The amount in pence, or null when it is too large to count exactly. */
+function toPence(amount: string): number | null {
   const [whole, fraction = ""] = amount.split(".");
-  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  const pence = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(pence) ? pence : null;
 }
 
 export function parseRules(
@@ -35,6 +37,11 @@ export function parseRules(
 
     const lane = match[1].toLowerCase() as Rule["lane"];
     const maxPence = match[2] === undefined ? null : toPence(match[2]);
+    // T99-05: null means no cap at all, so an amount that cannot be counted never becomes one.
+    if (match[2] !== undefined && maxPence === null) {
+      errors.push(`line ${index + 1}: the amount is too large to use as a limit.`);
+      continue;
+    }
     rules.push({ lane, maxPence, model: match[3] });
   }
 
