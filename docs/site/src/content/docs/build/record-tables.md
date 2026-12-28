@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-The record is a SQLite database. Its tables are made by migrations that are only ever appended: each runs once, in order, and `PRAGMA user_version` remembers how far a database has got. This page lists every table in `TABLES`, then the migrations in order, then the rules the database itself enforces so no caller can get round them.
+The record is a SQLite database. Its tables in `TABLES` are made by migrations that are only ever appended: each runs once, in order, and `PRAGMA user_version` remembers how far a database has got. The feedback detail table `feedback_context` is made by the code when it is first needed, outside the migrations. This page lists every table in `TABLES` and `feedback_context`, then the migrations in order, then the rules the database itself enforces so no caller can get round them.
 
 ## Tables
 
@@ -55,6 +55,8 @@ A record is one fact, decision, commitment or note, with its origin and source. 
 | `superseded_by` | The newer record that replaces this one, if any. |
 | `confidential` | 0 or 1. Defaults to 0. |
 | `retracted_at` | When the owner took the record back, if they did. Added by migration 2; a taken-back record is kept, marked, and left out of search. |
+
+Correcting an item saves a new record and a new `sources` row: kind `conversation`, title `Corrected in AGNTI`, locator `record:<id>:corrected`, where `<id>` is the replaced item. The new record keeps the old `event_date` and `confidential`, may change `kind` between fact, decision and note, and may move to another existing project; the old record keeps its project. Superseding sets the old record's `superseded_by` and its `valid_until` to the new record's `valid_from`. A promise (`commitment`) is not corrected. Taking an item back sets `retracted_at` within the server's undo window.
 
 The search table `records_fts` keeps the words of `records` searchable.
 
@@ -132,6 +134,8 @@ Feedback is a "this was wrong" note from the owner, kept in the record. A note i
 | `created_at` | When the feedback was made. |
 | `closed_at` | When the feedback was closed, if it was. |
 
+Feedback detail (`asked`, `answered` and `model`) is kept in `feedback_context`, made by `FeedbackStore` when first needed. It has `feedback_id` (the primary key, matching `feedback.id`), `asked`, `answered` and `model`. It is `STRICT` and is not in `TABLES` or the migrations.
+
 ### `schedules`
 
 A schedule is a job that starts by itself. Its rule is written in plain words, such as `daily 06:30`, `weekdays 07:00` or `every 2h`. A schedule is ended, never deleted.
@@ -173,7 +177,7 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 
 ## Migrations in order
 
-1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record being edited and let a record be superseded only once. The `records` table itself requires a passage for a `checked` record.
+1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record's fixed fields being edited and let a record be superseded only once. The `records` table itself requires a passage for a `checked` record.
 2. Adds `retracted_at` to `records` and a trigger that lets a record be retracted only once.
 3. Creates `jobs` and a trigger that stops jobs being deleted.
 4. Creates `approvals`, a trigger that stops approvals being deleted and a trigger that stops an answered approval changing.
@@ -244,7 +248,10 @@ Every table except `records_fts`, which is virtual, is `STRICT`.
 ## Where this is in the code
 
 - `apps/server/src/record/schema.ts`
+- `apps/server/src/record/record.ts`
+- `apps/server/src/record/correct-item.ts`
+- `apps/server/src/record/feedback.ts`
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/steps.ts`
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

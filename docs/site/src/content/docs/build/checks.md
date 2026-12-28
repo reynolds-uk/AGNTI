@@ -13,14 +13,14 @@ Several tools check the repository without needing a server. Run them all with o
 node tools/check-all.mjs
 ```
 
-It runs each check as a child process with the arguments in the table below, prints one row per check with its name, status, findings, seconds and last line, then a totals line. It exits 1 if any check failed, and prints a failed check's full output after the table. A check whose script or needed file is missing gets a `not present: <what is missing>` row instead of a failure; `web-size` is not present until `npm run build:web` has made `apps/web/dist`. Each tool has a 120-second time limit.
+It runs each check as a child process with the arguments in the table below, prints one row per check with its name, status, findings, seconds and last line, then a totals line. It exits 1 if any check failed, and prints a failed check's full output after the table. A check whose script or needed file is missing gets a `not present: <what is missing>` row instead of a failure; `web-size` is not present until `npm run build:web` has made `apps/web/dist`. By default each tool has a 120-second time limit; `--timeout` changes it.
 
 | Check | Command as run | What it guards |
 |---|---|---|
 | `design-check` | `node tools/design-check.mjs --strict` | Design-system rules in the web app's `.tsx` files. Errors fail always; warnings fail with `--strict`. |
 | `words-check` | `node tools/words-check.mjs` | Banned or mismatched words in the web app's visible text. |
 | `a11y-check` | `node tools/a11y-check.mjs --strict` | Accessibility rules in the web app's `.tsx` files. Errors fail always; warnings fail with `--strict`. |
-| `contrast-check` | `node tools/contrast-check.mjs` | Colour contrast in `apps/web/src/tokens.css` for both themes. It runs without `--strict` while `tools/contrast-check.test.mjs` carries a `// Flagged:` note for a pair under its mark, and with `--strict` otherwise. |
+| `contrast-check` | `node tools/contrast-check.mjs` | Colour contrast in `apps/web/src/tokens.css` for both themes. It runs without `--strict` while `tools/contrast-check.mjs` or `tools/contrast-check.test.mjs` carries a `// Flagged:` note for a pair under its mark, and with `--strict` otherwise. |
 | `docs-links` | `node tools/docs-links.mjs --strict` | Links between docs pages that lead to a missing page or heading. |
 | `docs-commands` | `node tools/docs-commands.mjs <pages> --strict` | Commands in docs code blocks that name a missing npm script or repository path; check-all passes every docs page. |
 | `settings` | `node tools/settings.mjs check --file deploy/record/record.env.example` | Every setting in the example file is valid. |
@@ -43,7 +43,7 @@ node tools/check-all.mjs --timeout 30
 - `design-check`, `words-check` and `a11y-check` print one `path:line: message` line per finding, with ` (warning)` at the end of warnings in `design-check` and `a11y-check`, then `N findings`. An error, or a warning under `--strict`, exits 1; `words-check` has no warnings and exits 1 on any finding.
 - `docs-links` prints `from: link (why)` per broken link, then `N broken link` or `N broken links`. `docs-commands` prints `page:line: command (why)` per missing command, then `N missing command` or `N missing commands`. Both exit 1 with `--strict` when there is a finding.
 - `contrast-check` prints one line per theme and pair with the ratio, the mark it needs and `pass` or `FAIL`, then `N pairs under their mark`; `--strict` exits 1 when any pair is under its mark.
-- `settings check` prints `problem: ...` per problem and `N problems found`, or `ok: every setting is valid`, exiting 1 when a setting is wrong.
+- `settings check` prints `problem: ...` per problem and `N problems found`, or `ok: every setting is valid`, exiting 1 when a setting is wrong. For a secret it prints only whether it is set.
 - `web-size` prints the first-load, later and gallery sizes and `first load js ... vs budget ...`, exiting 1 when the first-load JavaScript exceeds the budget.
 - `tools-tests` uses the Node test runner and reports any failing tests.
 - The repository checks in [Testing](/build/testing/), `node tools/checks/run.mjs --all`, print `FAIL  path:line  what` per problem and `N problem(s).`, or `checks: passed`.
@@ -65,4 +65,4 @@ The glossary gives one chosen word for each thing a person meets on screen, and 
 | The morning summary | brief | digest |
 | What answers in Chat | model | LLM, AI model |
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
