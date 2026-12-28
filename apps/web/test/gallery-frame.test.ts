@@ -309,7 +309,8 @@ test("the entries file draws the real app frame and its own states on phone and 
 
 test("the app reads counts from the existing Today route without blocking and clears them on failure", () => {
   const path = fileURLToPath(new URL("../src/App.tsx", import.meta.url));
-  const source = readFileSync(path, "utf8");
+  const hooksPath = fileURLToPath(new URL("../src/frame-hooks.ts", import.meta.url));
+  const source = readFileSync(path, "utf8") + "\n" + readFileSync(hooksPath, "utf8");
   assert.match(source, /FRAME_COUNTS_REFRESH_MS/);
   assert.match(source, /getToday\(\)/);
   assert.match(source, /frameCounts\(today, new Date\(\)\)/);
