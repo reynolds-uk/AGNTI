@@ -47,6 +47,7 @@ import {
   toggleProjectFilter,
 } from "../search-filters-model.ts";
 import type { SearchFilterSelection } from "../search-filters-model.ts";
+import { useShownLoading } from "../use-shown-loading.ts";
 
 function wrapTitle(text: string) {
   return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
@@ -123,10 +124,17 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
   const [recent, setRecent] = useState<string[]>(() => recentSearchStore.read());
   const [knownProjects, setKnownProjects] = useState<Project[]>([]);
   const online = useOnline();
+  const loading = online && state.loading;
+  const shownLoading = useShownLoading(loading);
   const baseHits = state.hits ?? [];
   const filteredHits = state.hits === null ? null : applySearchFilters(state.hits, filters);
   const displayState = filteredHits === state.hits ? state : { ...state, hits: filteredHits };
-  const surface = searchSurface({ online, state: displayState });
+  const surface = searchSurface({
+    online,
+    state: loading || (shownLoading && state.error === null)
+      ? { ...displayState, loading: true }
+      : displayState,
+  });
   const why = searchFindReason(state, online) ?? undefined;
   const firstResult = useRef<HTMLButtonElement>(null);
   const hasResults = surface.kind === "one" || surface.kind === "many";
@@ -246,7 +254,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
       )}
       {!showRecent && (
         <>
-          {surface.kind === "loading" && (
+          {surface.kind === "loading" && shownLoading && (
             <SkeletonRows rows={3} label={surface.label} />
           )}
           {surface.kind === "error" && (
