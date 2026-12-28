@@ -55,7 +55,7 @@ export const entries = states.map((state) => ({
   render: (): ReactNode => (
     <>
       <AutoDone state={state}>
-        <Today />
+        <Today firstDayFacts={state.firstDayFacts} />
       </AutoDone>
       <SyncOnline online={isOnline(state)} />
     </>

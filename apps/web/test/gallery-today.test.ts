@@ -12,8 +12,8 @@ import type { ActivityEvent, FetchLike, Today as TodayData } from "../src/today-
 import { ACTIVITY_GROUP_TITLE, ACTIVITY_SHOW_ALL, activityGroup, activityRows } from "../src/activity-model.ts";
 import { getPacks } from "../src/packs-api.ts";
 import type { PackSummary } from "../src/packs-model.ts";
-import { firstDayRows } from "../src/first-day-model.ts";
-import type { FirstDayRow } from "../src/first-day-model.ts";
+import { firstDayFinished, firstDayProgress, firstDayRows } from "../src/first-day-model.ts";
+import type { FirstDayFacts, FirstDayRow } from "../src/first-day-model.ts";
 import {
   TODAY_BRIEF_LOADING_LABEL,
   TODAY_ERROR_TITLE,
@@ -36,14 +36,20 @@ type Reply = Replies[string];
 const NOW = new Date("2026-12-26T08:00:00.000Z");
 
 const STATE_NAMES = [
-  "Loading", "First day", "Nothing needs you", "Quiet day", "Waiting for your yes",
+  "Loading",
+  "First day, nothing done",
+  "First day, one step done",
+  "First day, all done",
+  "Nothing needs you", "Quiet day", "Waiting for your yes",
   "Just marked one done", "Busy day", "Long titles", "Large amounts",
   "Back after two days", "Only promises", "Brief did not load", "Error", "Offline",
 ];
 
 const EXPECTED_KINDS: Record<string, TodaySurfaceState["kind"]> = {
   Loading: "loading",
-  "First day": "empty",
+  "First day, nothing done": "empty",
+  "First day, one step done": "empty",
+  "First day, all done": "empty",
   "Nothing needs you": "empty",
   "Quiet day": "one",
   "Waiting for your yes": "one",
@@ -109,6 +115,7 @@ interface Loaded {
   error: string | null;
   lines: TodayLine[] | null;
   startHereRows: FirstDayRow[];
+  firstDay: { progress: string; finished: boolean };
   brief: Brief | null;
   briefLoading: boolean;
   briefError: string | null;
@@ -154,7 +161,7 @@ function messageOf(error: unknown): string {
   return error instanceof Error && error.message ? error.message : "Unknown error.";
 }
 
-async function loadFromReplies(replies: Replies): Promise<Loaded> {
+async function loadFromReplies(replies: Replies, facts: FirstDayFacts = {}): Promise<Loaded> {
   const online = !Object.values(replies).some((reply) => "fail" in reply);
   const original = globalThis.fetch;
   globalThis.fetch = standIn(replies);
@@ -221,11 +228,31 @@ async function loadFromReplies(replies: Replies): Promise<Loaded> {
 
   const packCount = packs === null ? null : packs.length;
   const startHereRows = firstDayRows({
-    hasNotes: undefined,
-    hasPacks: packCount === null ? undefined : packCount > 0,
-    hasQuestions: undefined,
-    hasPasskey: undefined,
+    hasNotes: facts.hasNotes,
+    hasAddedNotes: facts.hasAddedNotes,
+    hasPacks: packCount === null ? facts.hasPacks : packCount > 0,
+    hasQuestions: facts.hasQuestions,
+    hasAsked: facts.hasAsked,
+    hasPasskey: facts.hasPasskey,
   });
+  const firstDay = {
+    progress: firstDayProgress({
+      hasNotes: facts.hasNotes,
+      hasAddedNotes: facts.hasAddedNotes,
+      hasPacks: packCount === null ? facts.hasPacks : packCount > 0,
+      hasQuestions: facts.hasQuestions,
+      hasAsked: facts.hasAsked,
+      hasPasskey: facts.hasPasskey,
+    }),
+    finished: firstDayFinished({
+      hasNotes: facts.hasNotes,
+      hasAddedNotes: facts.hasAddedNotes,
+      hasPacks: packCount === null ? facts.hasPacks : packCount > 0,
+      hasQuestions: facts.hasQuestions,
+      hasAsked: facts.hasAsked,
+      hasPasskey: facts.hasPasskey,
+    }),
+  };
   const loading = (approvals === null || jobs === null || today === null) && !error;
   const lines = approvals !== null && jobs !== null && today !== null
     ? todayLines(
@@ -248,6 +275,7 @@ async function loadFromReplies(replies: Replies): Promise<Loaded> {
     error,
     lines,
     startHereRows,
+    firstDay,
     brief,
     briefLoading,
     briefError,
@@ -435,7 +463,7 @@ function validatePacks(body: unknown, label: string): void {
 }
 
 test("the today gallery lists the named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 14);
+  assert.equal(states.length, 16);
   assert.equal(states.every((state) => state.surface === "Today"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -467,9 +495,9 @@ test("the loading state leaves every reader waiting and the model loading", asyn
   assert.deepEqual(surface.brief, { kind: "loading", label: TODAY_BRIEF_LOADING_LABEL });
 });
 
-test("the first day replies are empty and show the Start here row", async () => {
-  const state = stateNamed("First day");
-  const loaded = await loadFromReplies(state.replies);
+test("the first day nothing-done state is empty and shows Start here with no step done", async () => {
+  const state = stateNamed("First day, nothing done");
+  const loaded = await loadFromReplies(state.replies, state.firstDayFacts);
   assert.equal(loaded.error, null);
   assert.deepEqual(loaded.today, {
     approvals: [],
@@ -499,6 +527,37 @@ test("the first day replies are empty and show the Start here row", async () => 
   assert.equal(surface.startHereRows[0]?.done, false);
   assert.equal(surface.startHereRows[0]?.next, true);
   assert.equal(surface.startHereRows.filter((row) => row.next).length, 1);
+  assert.equal(loaded.firstDay?.progress, "0 of 3 done");
+  assert.equal(loaded.firstDay?.finished, false);
+});
+
+test("the first day one-step and all-done states count and finish the three steps", async () => {
+  const one = stateNamed("First day, one step done");
+  const loadedOne = await loadFromReplies(one.replies, one.firstDayFacts);
+  assert.equal(loadedOne.error, null);
+  assert.deepEqual(loadedOne.lines, []);
+  assert.ok((loadedOne.packs?.length ?? 0) > 0);
+  assert.deepEqual(loadedOne.startHereRows.map((row) => row.done), [false, true, false, false]);
+  assert.equal(loadedOne.startHereRows[0]?.next, true);
+  assert.equal(loadedOne.firstDay?.progress, "1 of 3 done");
+  assert.equal(loadedOne.firstDay?.finished, false);
+  const surfaceOne = surfaceFromLoaded(loadedOne);
+  assert.equal(surfaceOne.kind, "empty");
+  if (surfaceOne.kind !== "empty") throw new Error("expected empty");
+  assert.equal(surfaceOne.startHereRows[1]?.done, true);
+
+  const all = stateNamed("First day, all done");
+  const loadedAll = await loadFromReplies(all.replies, all.firstDayFacts);
+  assert.equal(loadedAll.error, null);
+  assert.deepEqual(loadedAll.lines, []);
+  assert.ok((loadedAll.packs?.length ?? 0) > 0);
+  assert.deepEqual(loadedAll.startHereRows.slice(0, 3).map((row) => row.done), [true, true, true]);
+  assert.equal(loadedAll.firstDay?.progress, "3 of 3 done");
+  assert.equal(loadedAll.firstDay?.finished, true);
+  const surfaceAll = surfaceFromLoaded(loadedAll);
+  assert.equal(surfaceAll.kind, "empty");
+  if (surfaceAll.kind !== "empty") throw new Error("expected empty");
+  assert.equal(surfaceAll.startHereRows[0]?.done, true);
 });
 
 test("nothing needs you is empty with a pack loaded and no Start here row", async () => {

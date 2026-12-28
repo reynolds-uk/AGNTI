@@ -9,7 +9,15 @@ Here are five things to try after a clean install, using an invented garden proj
 
 ## Start here on Today
 
-While the server reports no loaded packs, **Today** shows a **Start here** group below what needs you, with one row: **Load the sample pack**. Choosing it opens the page that tells you how to load a pack. Once a pack is loaded, the row and the group disappear. The brief and what needs you still show as usual. If the server cannot say whether packs are loaded, the row is left out.
+Until the three steps below are done, **Today** shows a **Start here** group below what needs you. Above the rows a line counts the three steps done, such as **1 of 3 done**. The three steps are, in order:
+
+1. **Add your first note**
+2. **Load the sample project**
+3. **Ask a question**
+
+Choosing a row does that step: **Add your first note** opens the note sheet, **Load the sample project** opens [Knowledge packs](/use/packs/), and **Ask a question** opens **Chat**. A done step shows a tick in place of its arrow and its title in the quieter text colour, and the row can still be opened. The next step to do carries the accent, and later steps stay plain. A fourth row, **Set up Face ID or Touch ID**, opens the set-up sheet and does not count towards the three. A quiet **Hide** button hides the group on this device for good; the brief and what needs you still show as usual.
+
+When all three steps are done, the group is replaced by one line: **You are set up. Today will show what needs you.**, with a quiet **Hide** button. After **Hide**, or the next day, the line is gone for good on this device.
 
 ## 1. Sign in on your phone and add it to the home screen
 
@@ -67,7 +75,7 @@ If it goes wrong: the set-up button is disabled and the sheet says **This browse
 
 ## Not yet
 
-- The **Ask your first question** and **Set up Face ID or Touch ID** rows in **Start here** on Today are **Planned**. The rows exist in the app, but the server does not report whether the record holds notes or whether a passkey is set up, so Today never shows them; while no pack is loaded it shows only **Load the sample pack**.
+- The server does not yet report whether the record holds notes, whether a question was asked or whether a passkey is set up. On a real record only **Load the sample project** can turn to done for now; the other steps stay open until the server reports them, and the all-done line is **Planned** to show on a real record then.
 - Running a job on the Workshop machine is **Planned**. The helper link, helper, sandbox and gateway are built but not switched on; the helper's door runs against a stand-in, one research adapter for files the owner supplied is built but not switched on, and other real engines are **Planned**. See [The helper link](/run/helper-link/).
 
 *Checked against the code on the 26th of December 2026.*

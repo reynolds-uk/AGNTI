@@ -1,6 +1,6 @@
 // What needs you, laid out by what it asks of you: the brief, then groups for approvals, stuck jobs and promises, then what changed while you were away.
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, CloudOff, Sun } from "lucide-react";
+import { CloudOff, Sun } from "lucide-react";
 import { api } from "../api.ts";
 import { pushAddress } from "../address.ts";
 import type { JobRow } from "../work-model.ts";
@@ -54,15 +54,26 @@ import {
 import { itemAddress } from "../item-reader-model.ts";
 import type { PromiseLaterChoice } from "../promise-actions-model.ts";
 import { getPacks } from "../packs-api.ts";
-import { FIRST_DAY_TITLE, firstDayRows } from "../first-day-model.ts";
-import type { FirstDayRow } from "../first-day-model.ts";
+import {
+  FIRST_DAY_DONE_LINE,
+  FIRST_DAY_HIDE_LABEL,
+  FIRST_DAY_HIDDEN,
+  FIRST_DAY_TITLE,
+  firstDayProgress,
+  firstDayRows,
+  firstDayWelcome,
+  readFirstDayKept,
+  rememberFirstDayDone,
+  writeFirstDayHidden,
+} from "../first-day-model.ts";
+import type { FirstDayFacts, FirstDayRow } from "../first-day-model.ts";
 import { CAPTURE_KEY } from "../keys.ts";
 import { FRAME_ADD_NOTE_LABEL } from "../frame-model.ts";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
 import { Sheet } from "../overlays.tsx";
-import { Page, Button, Empty, ErrorState, Field, ListGroup, ListRow, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
-import { ActivityRowView, CachedBriefCard, PromiseGroupHeader, TodayRow } from "./today-rows.tsx";
+import { Page, Button, Empty, ErrorState, Field, ListGroup, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
+import { ActivityRowView, CachedBriefCard, FirstDayRowView, PromiseGroupHeader, TodayRow } from "./today-rows.tsx";
 import { longDay } from "../dates.ts";
 import { useLive, useLiveUpdated } from "../live.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
@@ -177,7 +188,7 @@ function todayKeys(data: TodayLoaded): readonly string[] {
   ];
 }
 
-export function Today() {
+export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayFacts } = {}) {
   const [brief, setBrief] = useState<Brief | null>(null);
   const [briefLoading, setBriefLoading] = useState(true);
   const [briefError, setBriefError] = useState<string | null>(null);
@@ -196,6 +207,7 @@ export function Today() {
   const [chosenDay, setChosenDay] = useState("");
   const [laterError, setLaterError] = useState<string | null>(null);
   const [laterBusy, setLaterBusy] = useState(false);
+  const [firstDayKept, setFirstDayKept] = useState<string | null>(() => readFirstDayKept());
   const noticeId = useRef(0);
   const leaveWrite = useRef<number | null>(null);
   // Read once when Today opens; only leaving Today moves the time on.
@@ -472,12 +484,29 @@ export function Today() {
 
   // The server reports loaded packs at /api/packs. It does not yet report notes, questions or
   // passkeys, so those facts stay unknown and their steps are not done.
-  const startHereRows = firstDayRows({
-    hasNotes: undefined,
-    hasPacks: effectivePackCount === null ? undefined : effectivePackCount > 0,
-    hasQuestions: undefined,
-    hasPasskey: undefined,
-  });
+  const now = new Date();
+  const firstDayFacts: FirstDayFacts = {
+    hasNotes: givenFacts?.hasNotes,
+    hasAddedNotes: givenFacts?.hasAddedNotes,
+    hasPacks: effectivePackCount === null ? givenFacts?.hasPacks : effectivePackCount > 0,
+    hasQuestions: givenFacts?.hasQuestions,
+    hasAsked: givenFacts?.hasAsked,
+    hasPasskey: givenFacts?.hasPasskey,
+  };
+  const startHereRows = firstDayRows(firstDayFacts);
+  const firstDayState = firstDayWelcome(firstDayFacts, firstDayKept, now);
+  const todayKey = calendarDayKey(now);
+
+  useEffect(() => {
+    if (firstDayState !== "done") return;
+    rememberFirstDayDone(now);
+    setFirstDayKept(readFirstDayKept());
+  }, [firstDayState, todayKey]);
+
+  const hideFirstDay = () => {
+    writeFirstDayHidden();
+    setFirstDayKept(FIRST_DAY_HIDDEN);
+  };
 
   const openFirstDay = (go: FirstDayRow["go"]) => {
     if (go === "capture") {
@@ -499,7 +528,7 @@ export function Today() {
     loading: stale !== null ? false : loading || shownLoading,
     error: stale !== null ? null : loadError,
     lines,
-    startHereRows,
+    startHereRows: firstDayState === "hidden" ? [] : startHereRows,
     brief: effectiveBrief,
     briefLoading: stale !== null ? false : effectiveBriefLoading || loading || (shownLoading && loadError === null && online),
     briefError: effectiveBriefError,
@@ -512,8 +541,8 @@ export function Today() {
   const fresh = new Set<string>(live.newKeys);
   const groupTitles = groups.map((group) => group.title);
   const emptyWelcome = surface.kind === "empty" && surface.startHereRows.length > 0;
-  const showStartHere = surface.kind !== "offline" && surface.kind !== "error" && surface.startHereRows.length > 0;
-  const todayKey = calendarDayKey(new Date());
+  const showStartHere = surface.kind !== "offline" && surface.kind !== "error"
+    && firstDayState !== "hidden" && startHereRows.length > 0;
 
   return (
     <Page title="Today" line={(
@@ -622,16 +651,26 @@ export function Today() {
                 )}
               </section>
             )}
-            {showStartHere && (
+            {showStartHere && firstDayState === "rows" && (
               <section aria-label={FIRST_DAY_TITLE} className={emptyWelcome ? undefined : "mt-8"}>
                 <SectionHeader title={FIRST_DAY_TITLE} />
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-sm text-text-secondary">{firstDayProgress(firstDayFacts)}</p>
+                  <Button look="quiet" onClick={hideFirstDay}>{FIRST_DAY_HIDE_LABEL}</Button>
+                </div>
                 <ListGroup label={FIRST_DAY_TITLE}>
-                  {surface.startHereRows.map((row) => (
-                    <ListRow key={row.key} title={row.title}
-                      onClick={() => openFirstDay(row.go)}
-                      trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                  {startHereRows.map((row) => (
+                    <FirstDayRowView key={row.key} row={row} onOpen={() => openFirstDay(row.go)} />
                   ))}
                 </ListGroup>
+              </section>
+            )}
+            {showStartHere && firstDayState === "done" && (
+              <section aria-label={FIRST_DAY_TITLE} className={emptyWelcome ? undefined : "mt-8"}>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3">
+                  <p className="min-w-0 flex-1 text-md text-text-secondary">{FIRST_DAY_DONE_LINE}</p>
+                  <Button look="quiet" onClick={hideFirstDay}>{FIRST_DAY_HIDE_LABEL}</Button>
+                </div>
               </section>
             )}
           </div>

@@ -1,4 +1,6 @@
 // Today in every state, with made-up jobs, approvals, promises and briefs near the 20th of December 2026.
+import type { FirstDayFacts } from "../first-day-model.ts";
+
 interface GalleryReply {
   status: number;
   body: unknown;
@@ -11,6 +13,7 @@ interface GalleryState {
   state: string;
   note?: string;
   lead?: boolean;
+  firstDayFacts?: FirstDayFacts;
   replies: Record<string, Reply>;
 }
 
@@ -304,6 +307,15 @@ const QUIET_PACKS: PackSummary[] = [
     files: 3,
     items: 14,
     lastImported: daysAgo(2),
+  },
+];
+
+const ONE_STEP_PACKS: PackSummary[] = [
+  {
+    name: "Building quotes",
+    files: 3,
+    items: 14,
+    lastImported: daysAgo(1),
   },
 ];
 
@@ -776,8 +788,8 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Today",
-    state: "First day",
-    note: "A brand-new record with nothing in it yet, so Start here shows.",
+    state: "First day, nothing done",
+    note: "A brand-new record with none of the three steps done, so Start here shows no step done.",
     replies: {
       "GET /api/today": todayReply(EMPTY_TODAY),
       "GET /api/brief": briefReply(EMPTY_BRIEF),
@@ -787,6 +799,37 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply([]),
+    },
+  },
+  {
+    surface: "Today",
+    state: "First day, one step done",
+    note: "A new record with the sample project loaded, so Start here shows one of three steps done.",
+    replies: {
+      "GET /api/today": todayReply(EMPTY_TODAY),
+      "GET /api/brief": briefReply(EMPTY_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
+      "GET /api/packs": packsReply(ONE_STEP_PACKS),
+    },
+  },
+  {
+    surface: "Today",
+    state: "First day, all done",
+    firstDayFacts: { hasNotes: true, hasPacks: true, hasQuestions: true },
+    note: "A new record with all three steps done, so the welcome is replaced by one calm line.",
+    replies: {
+      "GET /api/today": todayReply(EMPTY_TODAY),
+      "GET /api/brief": briefReply(EMPTY_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
+      "GET /api/packs": packsReply(BUSY_PACKS),
     },
   },
   {

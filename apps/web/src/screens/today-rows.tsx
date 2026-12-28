@@ -3,10 +3,44 @@ import { Check, ChevronRight } from "lucide-react";
 import type { ActivityRow } from "../activity-model.ts";
 import type { Brief } from "../brief-model.ts";
 import { BRIEF_STALE_NOTE, briefView } from "../brief-model.ts";
+import type { FirstDayRow } from "../first-day-model.ts";
 import { PROMISE_OFFLINE_WHY, PROMISE_WORKING_WHY, promiseDoneLabel } from "../promise-actions-model.ts";
 import type { TodayGroup, TodayLine } from "../today-model.ts";
 import { TODAY_GROUP_HIDE, TODAY_GROUP_SHOW } from "../today-model.ts";
 import { Card, SectionHeader, Tag, cx } from "../ui.tsx";
+
+export function FirstDayRowView({ row, onOpen }: { row: FirstDayRow; onOpen: () => void }) {
+  const status = row.done ? "done" : row.next ? "next step" : null;
+  const label = status === null ? row.title : `${row.title}, ${status}`;
+  return (
+    <li className="list-row">
+      <button type="button" onClick={onOpen} aria-label={label}
+        className={cx(
+          "relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left",
+          "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
+        )}>
+        <span aria-hidden className={cx(
+          "flex size-5 shrink-0 items-center justify-center rounded-pill border",
+          row.next ? "border-accent text-accent" : "border-border-strong text-text-tertiary",
+        )}>
+          <span className={cx(
+            "size-2 rounded-pill",
+            row.next ? "bg-accent" : row.done ? "bg-ok-dot" : "bg-border-strong",
+          )} />
+        </span>
+        <span className={cx(
+          "min-w-0 flex-1 break-words text-md",
+          row.done ? "text-text-secondary" : "text-text",
+        )}>{row.title}</span>
+        {row.done ? (
+          <Check aria-hidden className="size-4 shrink-0 text-ok" strokeWidth={2} />
+        ) : (
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+        )}
+      </button>
+    </li>
+  );
+}
 
 export function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boolean; onOpen?: () => void }) {
   const body = (

@@ -1,5 +1,8 @@
 // T26-05: the Start here group Today shows until a new record has its first things set up.
 // T65-01: the steps now say which are done and which one comes next.
+// T65-02: the welcome shows progress, then one calm line before it goes.
+import { readDeviceItem, writeDeviceItem } from "./device-store.ts";
+import type { DeviceStore } from "./device-store.ts";
 
 export const FIRST_DAY_TITLE = "Start here";
 // Split so the words check keeps the same word for "delete" across the app.
@@ -110,4 +113,74 @@ export function firstDayRows(facts: FirstDayFacts): FirstDayRow[] {
   const nextIndex = rows.findIndex((row) => !row.done);
   if (nextIndex >= 0) rows[nextIndex].next = true;
   return rows;
+}
+
+export const FIRST_DAY_COUNT = 3;
+export const FIRST_DAY_DONE_LINE = "You are set up. Today will show what needs you.";
+export const FIRST_DAY_HIDE_LABEL = "Hide";
+export const FIRST_DAY_KEPT_KEY = "agnti.first-day.v1";
+export const FIRST_DAY_HIDDEN = "hidden";
+
+export type FirstDayWelcome = "rows" | "done" | "hidden";
+
+/** How many of the three steps are done; the passkey step does not count. */
+export function firstDayDone(facts: FirstDayFacts): number {
+  if (!readable(facts)) return 0;
+  return THREE_STEPS.filter((step) => isDone(facts, step.facts)).length;
+}
+
+/** The progress line above the rows: "0 of 3 done", "1 of 3 done" and so on. */
+export function firstDayProgress(facts: FirstDayFacts): string {
+  return `${firstDayDone(facts)} of ${FIRST_DAY_COUNT} done`;
+}
+
+function dayKey(now: Date): string {
+  const day = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+}
+
+function isDayKey(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
+/**
+ * What the welcome shows on this device: the rows, the calm done line on the
+ * day the three steps finished, or nothing once hidden or the next day.
+ */
+export function firstDayWelcome(
+  facts: FirstDayFacts,
+  kept: unknown = null,
+  now: Date = new Date(),
+): FirstDayWelcome {
+  const stored = typeof kept === "string" ? kept.trim() : "";
+  if (stored === FIRST_DAY_HIDDEN) return "hidden";
+  const today = dayKey(now);
+  if (isDayKey(stored) && stored < today) return "hidden";
+  return firstDayFinished(facts) ? "done" : "rows";
+}
+
+/** What this device remembers about the welcome, best effort. */
+export function readFirstDayKept(store?: DeviceStore | null): string | null {
+  return readDeviceItem(FIRST_DAY_KEPT_KEY, store);
+}
+
+/** Hide the welcome on this device for good. */
+export function writeFirstDayHidden(store?: DeviceStore | null): void {
+  writeDeviceItem(FIRST_DAY_KEPT_KEY, FIRST_DAY_HIDDEN, store);
+}
+
+/** Remember the day the calmer done line was shown, so it goes the next day. */
+export function rememberFirstDayDone(now: Date = new Date(), store?: DeviceStore | null): void {
+  const kept = readDeviceItem(FIRST_DAY_KEPT_KEY, store);
+  if (kept === FIRST_DAY_HIDDEN || isDayKey(kept)) return;
+  writeDeviceItem(FIRST_DAY_KEPT_KEY, dayKey(now), store);
 }
