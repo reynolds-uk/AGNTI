@@ -417,7 +417,7 @@ test("empty record: packs, today, brief, search, about and the factory pass thro
       const about = await getAbout();
       assert.equal(isAboutReply(about), true);
       assert.equal(about.release, null);
-      assert.equal(aboutLine(about), `Version not set, record ${about.schema}`);
+      assert.equal(aboutLine(about), `Version not set, record schema ${about.schema}`);
 
       const factory = await getFactory();
       assert.deepEqual(factory, { on: false });
@@ -456,7 +456,7 @@ test("factory and about with data: status, freshness, tasks, problem and release
 
     const about = await getAbout();
     assert.equal(isAboutReply(about), true);
-    assert.equal(aboutLine(about), `Version 2026.12.23, record ${about.schema}`);
+    assert.equal(aboutLine(about), `Version 2026.12.23, record schema ${about.schema}`);
 
     let factory = await getFactory();
     assert.equal(factory.on, true);

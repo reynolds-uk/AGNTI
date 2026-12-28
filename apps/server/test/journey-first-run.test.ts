@@ -363,7 +363,7 @@ test("the account sheet reads about on a new record without an error", async () 
     assert.equal(isAboutReply(about.body), true);
     const line = aboutLine(about.body);
     assert.equal(typeof line, "string");
-    assert.equal(line, `Version not set, record ${about.body.schema}`);
+    assert.equal(line, `Version not set, record schema ${about.body.schema}`);
   });
 });
 

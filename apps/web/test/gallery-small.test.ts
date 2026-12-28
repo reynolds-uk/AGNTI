@@ -387,7 +387,7 @@ test("the account states read through getAbout and give a version line or none",
   const now = new Date();
   const pad = (value: number) => String(value).padStart(2, "0");
   const release = `${now.getUTCFullYear()}.${pad(now.getUTCMonth() + 1)}.${pad(now.getUTCDate())}`;
-  assert.equal(line, `Version ${release}, record 9`);
+  assert.equal(line, `Version ${release}, record schema 9`);
 
   const withoutVersion = stateNamed("Account", "Without version");
   const failed = withoutVersion.replies["GET /api/about"];
@@ -409,4 +409,26 @@ test("the entries file draws the real shortcuts sheet and feedback button and le
   assert.match(source, /state\.surface !== "Account"/);
   assert.doesNotMatch(source, /from "\.\/brief-data\.ts"/);
   assert.doesNotMatch(source, /from "\.\/projects-data\.ts"/);
+});
+
+test("the shortcuts sheet groups rows with true counts and draws empty and offline as quiet rows", () => {
+  const path = fileURLToPath(new URL("../src/shortcuts-sheet.tsx", import.meta.url));
+  const source = readFileSync(path, "utf8");
+  assert.doesNotMatch(source, /<Empty\b/);
+  assert.match(source, /const groups = state\.kind === "one" \|\| state\.kind === "many" \? grouped\(state\.rows\) : \[\]/);
+  assert.match(source, /<SectionHeader title=\{group\.title\} count=\{group\.rows\.length\}/);
+  assert.match(source, /<ListGroup label=\{group\.title\}>/);
+  assert.match(source, /className="line-clamp-2 whitespace-normal break-words"/);
+  assert.match(source, /\{state\.kind === "empty" && \([\s\S]*?<ListGroup label="Keyboard shortcuts">[\s\S]*?<ListRow[\s\S]*?line=\{state\.body\} \/>/);
+  assert.match(source, /\{state\.kind === "offline" && \([\s\S]*?<ListGroup label="Keyboard shortcuts">[\s\S]*?<ListRow[\s\S]*?line=\{state\.body\}/);
+});
+
+test("the feedback note has one primary Send button and hides its trigger while open or sent", () => {
+  const path = fileURLToPath(new URL("../src/feedback-button.tsx", import.meta.url));
+  const source = readFileSync(path, "utf8");
+  const primaries = source.match(/look="primary"/g) ?? [];
+  assert.equal(primaries.length, 1);
+  assert.match(source, /look="primary"[\s\S]*?\{FEEDBACK_SEND_LABEL\}/);
+  assert.match(source, /const showTrigger = !panelOpen && sentStatus === null;/);
+  assert.match(source, /\{showTrigger && \(/);
 });

@@ -21,11 +21,11 @@ function reply(body: unknown, status = 200): { fetchFn: FetchLike; calls: Call[]
 }
 
 test("a release gives the version line with the record schema", () => {
-  assert.equal(aboutLine({ release: "2026.12.19", schema: 9 }), "Version 2026.12.19, record 9");
+  assert.equal(aboutLine({ release: "2026.12.19", schema: 9 }), "Version 2026.12.19, record schema 9");
 });
 
 test("no release gives the not set version line with the record schema", () => {
-  assert.equal(aboutLine({ release: null, schema: 9 }), "Version not set, record 9");
+  assert.equal(aboutLine({ release: null, schema: 9 }), "Version not set, record schema 9");
 });
 
 test("a wrong-shaped reply gives no line", () => {

@@ -21,5 +21,5 @@ export function isAboutReply(value: unknown): value is AboutReply {
 
 export function aboutLine(reply: unknown): string | null {
   if (!isAboutReply(reply)) return null;
-  return `Version ${reply.release ?? "not set"}, record ${reply.schema}`;
+  return `Version ${reply.release ?? "not set"}, record schema ${reply.schema}`;
 }

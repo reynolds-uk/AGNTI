@@ -54,6 +54,7 @@ export function WrongButton({ kind, about }: { kind: "answer" | "job" | "screen"
     state.kind === "error" ||
     state.kind === "one" ||
     ((state.kind === "empty" || state.kind === "offline") && state.open && !(state.kind === "offline" && state.sent));
+  const showTrigger = !panelOpen && sentStatus === null;
   const outerDisabled = state.kind === "offline" || state.kind === "sent" || state.kind === "loading";
   const outerWhy =
     state.kind === "offline"
@@ -75,12 +76,14 @@ export function WrongButton({ kind, about }: { kind: "answer" | "job" | "screen"
   return (
     <div className="flex flex-col gap-3">
       <p role="status" className="sr-only">{feedbackAnnouncement(state)}</p>
-      <div>
-        <Button look="quiet" disabled={outerDisabled} why={outerWhy} onClick={() => setOpen(true)}>
-          {FEEDBACK_BUTTON_LABEL}
-          {outerWhy && <span className="sr-only">{". "}{outerWhy}</span>}
-        </Button>
-      </div>
+      {showTrigger && (
+        <div>
+          <Button look="quiet" disabled={outerDisabled} why={outerWhy} onClick={() => setOpen(true)}>
+            {FEEDBACK_BUTTON_LABEL}
+            {outerWhy && <span className="sr-only">{". "}{outerWhy}</span>}
+          </Button>
+        </div>
+      )}
       {sentStatus !== null && (
         <p className="text-md text-text-secondary">{sentStatus}</p>
       )}
@@ -112,7 +115,7 @@ export function WrongButton({ kind, about }: { kind: "answer" | "job" | "screen"
           {state.kind !== "error" && (
             <div className="flex items-center gap-2">
               <Button
-                look="secondary"
+                look="primary"
                 waiting={state.kind === "loading"}
                 disabled={state.kind === "offline" || state.kind === "loading"}
                 why={state.kind === "offline" || state.kind === "loading" ? state.why : undefined}

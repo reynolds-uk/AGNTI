@@ -40,12 +40,12 @@ test("an empty or missing reply gives no line and is refused", () => {
 test("a release of exactly 40 allowed characters is accepted and shown", () => {
   const release = "a".repeat(40);
   assert.equal(isAboutReply({ release, schema: 9 }), true);
-  assert.equal(aboutLine({ release, schema: 9 }), `Version ${release}, record 9`);
+  assert.equal(aboutLine({ release, schema: 9 }), `Version ${release}, record schema 9`);
 
   const mixed = "AbCz09._-x".repeat(4);
   assert.equal(mixed.length, 40);
   assert.equal(isAboutReply({ release: mixed, schema: 1 }), true);
-  assert.equal(aboutLine({ release: mixed, schema: 1 }), `Version ${mixed}, record 1`);
+  assert.equal(aboutLine({ release: mixed, schema: 1 }), `Version ${mixed}, record schema 1`);
 });
 
 test("a release of 41 characters is refused and gives no line", () => {
@@ -123,7 +123,7 @@ test("a schema outside safe non-negative integers is refused", () => {
 test("the largest safe schema is accepted and shown in the line", () => {
   const schema = Number.MAX_SAFE_INTEGER;
   assert.equal(isAboutReply({ release: null, schema }), true);
-  assert.equal(aboutLine({ release: null, schema }), `Version not set, record ${schema}`);
+  assert.equal(aboutLine({ release: null, schema }), `Version not set, record schema ${schema}`);
 });
 
 test("a schema of the wrong type is refused", () => {
@@ -135,13 +135,13 @@ test("a schema of the wrong type is refused", () => {
 
 test("a schema of zero is accepted and shown as record zero", () => {
   assert.equal(isAboutReply({ release: "1.0", schema: 0 }), true);
-  assert.equal(aboutLine({ release: "1.0", schema: 0 }), "Version 1.0, record 0");
+  assert.equal(aboutLine({ release: "1.0", schema: 0 }), "Version 1.0, record schema 0");
 });
 
 test("extra fields in a valid reply do not change the version line", () => {
   const input = { release: "2026.12.19", schema: 9, extra: "ignored" };
   assert.equal(isAboutReply(input), true);
-  assert.equal(aboutLine(input), "Version 2026.12.19, record 9");
+  assert.equal(aboutLine(input), "Version 2026.12.19, record schema 9");
 });
 
 test("repeated calls give the same answer and leave the reply unchanged", () => {
