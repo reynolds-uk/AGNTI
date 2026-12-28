@@ -41,36 +41,40 @@ function decode(part: string): string | null {
   }
 }
 
-export function stage4Route(
+function route(
   d: Stage4Deps,
   method: string,
   path: string,
   body: unknown,
   now: Date,
 ): Response | null {
-  if (path === "/api/today") {
+  if (typeof path !== "string") return null;
+  const cut = path.search(/[?#]/);
+  const routePath = cut === -1 ? path : path.slice(0, cut);
+
+  if (routePath === "/api/today") {
     if (method !== "GET") return fail(405, "method not allowed");
     return todayBody(d.db, now);
   }
-  if (path === "/api/brief") {
+  if (routePath === "/api/brief") {
     if (method !== "GET") return fail(405, "method not allowed");
     return briefBody(d.db, now);
   }
-  if (path === "/api/schedules") {
+  if (routePath === "/api/schedules") {
     if (method === "GET") return listSchedules(d.schedules);
     if (method === "POST") return addSchedule(d.schedules, body);
     return fail(405, "method not allowed");
   }
-  if (path === "/api/rules") {
+  if (routePath === "/api/rules") {
     if (method !== "GET") return fail(405, "method not allowed");
     return rulesBody(d.rulesFile);
   }
-  if (path === "/api/workers") {
+  if (routePath === "/api/workers") {
     if (method !== "GET") return fail(405, "method not allowed");
     return workersBody(d.workersDir);
   }
 
-  const job = JOB_PATH.exec(path);
+  const job = JOB_PATH.exec(routePath);
   if (job) {
     const id = decode(job[1]);
     if (id === null) return fail(400, "bad path");
@@ -78,7 +82,7 @@ export function stage4Route(
     return jobDetail(d, id);
   }
 
-  const schedule = SCHEDULE_PATH.exec(path);
+  const schedule = SCHEDULE_PATH.exec(routePath);
   if (schedule) {
     const id = decode(schedule[1]);
     if (id === null) return fail(400, "bad path");
@@ -88,4 +92,18 @@ export function stage4Route(
   }
 
   return null;
+}
+
+export function stage4Route(
+  d: Stage4Deps,
+  method: string,
+  path: string,
+  body: unknown,
+  now: Date,
+): Response | null {
+  try {
+    return route(d, method, path, body, now);
+  } catch {
+    return fail(500, "the record cannot be read");
+  }
 }
