@@ -29,7 +29,7 @@ export function todayFactoryRow(reply: FactoryReply | null): TodayFactoryRow | n
       address: FACTORY_PATH,
     };
   }
-  if (reply === null || !reply.on || !("status" in reply)) return null;
+  if (reply === null || reply.on !== true || !("status" in reply)) return null;
   const idleSince = parseIdleSince(reply.status.idleSince);
   if (idleSince === null) return null;
   return {

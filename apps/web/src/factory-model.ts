@@ -389,7 +389,7 @@ export type FactoryDisplay =
   | { kind: "status"; view: FactoryView };
 
 export function factoryDisplay(reply: FactoryReply, now: Date): FactoryDisplay {
-  if (!reply.on) return { kind: "off" };
+  if (reply.on !== true) return { kind: "off" };
   if ("problem" in reply) {
     return { kind: "problem", problem: reply.problem, check: FACTORY_PROBLEM_CHECK };
   }
@@ -397,7 +397,7 @@ export function factoryDisplay(reply: FactoryReply, now: Date): FactoryDisplay {
 }
 
 export function factoryEntryLine(reply: FactoryReply | null): string | null {
-  if (reply === null || !reply.on) return null;
+  if (reply === null || reply.on !== true) return null;
   if ("problem" in reply) return "There is a problem with the factory file";
   return loopWords(reply.status.loop);
 }
@@ -447,7 +447,7 @@ export function factorySurface(input: FactorySurfaceInput): FactorySurfaceState 
     return { kind: "loading", label: FACTORY_LOADING_LABEL };
   }
   const reply = input.reply;
-  if (!reply.on) return { kind: "off", words: FACTORY_OFF_WORDS };
+  if (reply.on !== true) return { kind: "off", words: FACTORY_OFF_WORDS };
   if ("problem" in reply) {
     return { kind: "problem", problem: reply.problem, check: FACTORY_PROBLEM_CHECK };
   }

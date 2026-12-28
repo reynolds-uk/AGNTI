@@ -102,6 +102,7 @@ export function parseIdleSince(value: unknown): string | null {
 export function parseNeedsYou(value: unknown): FactoryNeed[] | null {
   if (!Array.isArray(value) || value.length > MAX_NEEDS_YOU) return null;
   const kept: FactoryNeed[] = [];
+  const seen = new Set<string>();
   for (const item of value) {
     if (!isRecord(item)) continue;
     const { task, reason, at } = item;
@@ -109,6 +110,8 @@ export function parseNeedsYou(value: unknown): FactoryNeed[] | null {
     if (task === "." || task === "..") continue;
     if (typeof reason !== "string" || !NEED_REASONS.has(reason)) continue;
     if (!isTime(at)) continue;
+    if (seen.has(task)) continue;
+    seen.add(task);
     kept.push({ task, reason: reason as FactoryNeedReason, at });
   }
   return kept;
@@ -129,20 +132,26 @@ function readableWhen(at: string): string {
   return when(new Date(ms));
 }
 
+function cleanCount(count: number): number {
+  return Number.isInteger(count) && count > 0 ? count : 0;
+}
+
 function taskCountWords(count: number): string {
   return `${count} ${count === 1 ? "task" : "tasks"}`;
 }
 
 /** One sentence for the tasks that will not run again by themselves. */
 export function needsYouWords(count: number): string {
-  const itself = count === 1 ? "itself" : "themselves";
-  return `${taskCountWords(count)} will not run again by ${itself}.`;
+  const safe = cleanCount(count);
+  const itself = safe === 1 ? "itself" : "themselves";
+  return `${taskCountWords(safe)} will not run again by ${itself}.`;
 }
 
 /** The shorter count Today shows in its one quiet Factory row. */
 export function needsYouTodayWords(count: number): string {
-  const verb = count === 1 ? "needs" : "need";
-  return `${taskCountWords(count)} ${verb} you`;
+  const safe = cleanCount(count);
+  const verb = safe === 1 ? "needs" : "need";
+  return `${taskCountWords(safe)} ${verb} you`;
 }
 
 /** The readable time a factory has been idle since, shared by the sheet and Today. */
@@ -166,6 +175,7 @@ export const idleWords = idleSinceWords;
 
 /** The lead sentence and rows for the status's optional fields, or null when absent. */
 export function needsView(status: FactoryStatus): FactoryNeedsView | null {
+  if (!isRecord(status)) return null;
   const idleSince = parseIdleSince(status.idleSince);
   const needs = parseNeedsYou(status.needsYou) ?? [];
   const rows: FactoryNeedRow[] = needs.map((need) => ({
@@ -184,7 +194,7 @@ export function needsView(status: FactoryStatus): FactoryNeedsView | null {
 
 /** The needs view carried by a factory reply, or null when it has neither field. */
 export function needsFromReply(reply: FactoryReply | null): FactoryNeedsView | null {
-  if (reply === null || !reply.on || !("status" in reply)) return null;
+  if (reply === null || reply.on !== true || !("status" in reply)) return null;
   return needsView(reply.status);
 }
 

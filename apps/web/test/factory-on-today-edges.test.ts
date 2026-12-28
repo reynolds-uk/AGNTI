@@ -183,8 +183,8 @@ test("wrong field types are dropped on their own and valid tasks still show", ()
   assert.equal(todayFactoryRow({ on: true, status: mixed })?.title, "1 task needs you");
 });
 
-// Flagged: a reply with a null or non-object status throws instead of giving no row.
-test("a reply with a null or non-object status gives no row", { skip: "Flagged: a reply with a null or non-object status throws instead of giving no row." }, () => {
+// Fault: a reply with a null or non-object status threw instead of giving no row.
+test("a reply with a null or non-object status gives no row", () => {
   const nullStatus = { on: true, status: null } as unknown as FactoryReply;
   const textStatus = { on: true, status: "a status" } as unknown as FactoryReply;
   assert.equal(needsFromReply(nullStatus), null);
@@ -194,8 +194,8 @@ test("a reply with a null or non-object status gives no row", { skip: "Flagged: 
   assert.equal(needsView(null as unknown as FactoryStatus), null);
 });
 
-// Flagged: a reply whose on field is truthy but not the boolean true is treated as an on reply.
-test("a reply whose on field is not the boolean true is ignored", { skip: "Flagged: a reply whose on field is truthy but not the boolean true is treated as an on reply." }, () => {
+// Fault: a reply whose on field was truthy but not the boolean true was treated as an on reply.
+test("a reply whose on field is not the boolean true is ignored", () => {
   for (const on of ["true", 1, {}, []]) {
     const bad = { on, status: status({ idleSince: "11:00" }) } as unknown as FactoryReply;
     assert.equal(needsFromReply(bad), null, JSON.stringify(on));
@@ -203,11 +203,15 @@ test("a reply whose on field is not the boolean true is ignored", { skip: "Flagg
   }
 });
 
-// Flagged: needsYouWords and needsYouTodayWords print a count below zero as a negative number of tasks.
-test("a count below zero is shown as no tasks rather than a negative count", { skip: "Flagged: needsYouWords and needsYouTodayWords print a count below zero as a negative number of tasks." }, () => {
+// Fault: needsYouWords and needsYouTodayWords printed a count below zero as a negative number of tasks.
+test("a count below zero is shown as no tasks rather than a negative count", () => {
   assert.equal(needsYouWords(-1), "0 tasks will not run again by themselves.");
   assert.equal(needsYouTodayWords(-1), "0 tasks need you");
   assert.equal(needsYouWords(-1000), "0 tasks will not run again by themselves.");
+  assert.equal(needsYouTodayWords(-3), "0 tasks need you");
+  assert.equal(needsYouWords(1.5), "0 tasks will not run again by themselves.");
+  assert.equal(needsYouTodayWords(1.5), "0 tasks need you");
+  assert.equal(needsYouWords(Number.NaN), "0 tasks will not run again by themselves.");
 });
 
 test("a task name of three hundred characters is dropped while a name of one hundred and twenty is kept", () => {
@@ -224,8 +228,8 @@ test("a task name of three hundred characters is dropped while a name of one hun
   assert.deepEqual(parseNeedsYou([need(`${longest}x`)]), []);
 });
 
-// Flagged: a task named twice in needsYou is counted and shown twice instead of once.
-test("the same task named twice is counted and shown once", { skip: "Flagged: a task named twice in needsYou is counted and shown twice instead of once." }, () => {
+// Fault: a task named twice in needsYou was counted and shown twice instead of once.
+test("the same task named twice is counted and shown once", () => {
   const twice = [
     need("T68-01", { reason: "failed-every-try", at: AT }),
     need("T68-01", { reason: "held", at: "21:07" }),
