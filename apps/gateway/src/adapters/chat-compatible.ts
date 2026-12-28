@@ -2,6 +2,10 @@
 // That covers a local model server (Ollama's /v1 route, llama.cpp's server) and
 // hosted providers. Vendor names belong here and nowhere else in the gateway.
 
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { Readable } from "node:stream";
+
 export interface Upstream {
   /** Base address, for example http://127.0.0.1:11434 (a local model server). */
   baseUrl: string;
@@ -13,15 +17,24 @@ export interface Upstream {
 /** A local model can take minutes over one prompt (181 s and 263 s were measured). The job's own time limit still ends it. */
 export const UPSTREAM_TIMEOUT_MS = 600_000;
 
+/** Asks the model server. Not with fetch: Node's own fetch gives up after 300 s without a reply, or without the next
+ *  piece of one, whatever its signal says, and that limit cannot be changed without a package. Redirects are not followed. */
 export function forward(up: Upstream, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const payload = Buffer.from(JSON.stringify(body));
+  const headers: Record<string, string> = { "Content-Type": "application/json", "Content-Length": String(payload.length) };
   if (up.apiKey) headers.Authorization = `Bearer ${up.apiKey}`;
   const timeout = AbortSignal.timeout(up.timeoutMs ?? UPSTREAM_TIMEOUT_MS);
-  return fetch(new URL("/v1/chat/completions", up.baseUrl), {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  const url = new URL("/v1/chat/completions", up.baseUrl);
+  const ask = url.protocol === "https:" ? httpsRequest : httpRequest;
+  return new Promise((ok, fail) => {
+    const req = ask(url, { method: "POST", headers, agent: false, signal: signal ? AbortSignal.any([signal, timeout]) : timeout }, (res) => {
+      const status = res.statusCode ?? 502;
+      const empty = status === 204 || status === 205 || status === 304;
+      if (empty) res.resume();
+      try { ok(new Response(empty ? null : Readable.toWeb(res) as ReadableStream, { status })); } catch (e) { res.destroy(); fail(e); }
+    });
+    req.on("error", (e) => fail(timeout.aborted ? timeout.reason : e));
+    req.end(payload);
   });
 }
 
