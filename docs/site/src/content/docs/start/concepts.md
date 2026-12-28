@@ -5,11 +5,11 @@ sidebar:
   order: 2
 ---
 
-AGNTI is in development. These are the words the app and server use today, each in plain terms. Anything not switched on yet is marked.
+AGNTI is in development. These are the words the app and server use today, each in plain terms. What is not switched on yet is listed under [Not yet](#not-yet).
 
 ## Roles
 
-AGNTI has three roles: the **Record** role keeps the record, serves the app and answers Chat; the **Workshop** role is built to run jobs in a sandbox and holds the gateway; the **Guard** role is **Planned** to pull backups, check the other two roles and send alerts. A role is not a separate computer: one machine can hold every role, and separate machines are an option for people who want the record and the place jobs run kept apart.
+AGNTI has three roles: the **Record** role keeps the record, serves the app and answers Chat when a model is set; the **Workshop** role is built to run jobs in a sandbox and holds the gateway; the **Guard** role is **Planned** to pull backups, check the other two roles and send alerts. A role is not a separate computer: one machine can hold every role, and separate machines are an option for people who want the record and the place jobs run kept apart.
 
 For the borrowed parts behind each role and what AGNTI adds on top, see [How AGNTI fits together](/start/how-it-fits/).
 
@@ -27,15 +27,15 @@ Every note has a source: where it came from, with a title and an optional locato
 
 ## Packs
 
-A knowledge pack is a folder of plain files: a `pack.json` manifest and the Markdown files it lists. Loading a pack is a command in the Record role that copies its list items into the record with a pack source; loading one from the app or over the network is not switched on yet (**Planned**).
+A knowledge pack is a folder of plain files: a `pack.json` manifest and the Markdown files it lists. Loading a pack is a command in the Record role that copies its list items into the record with a pack source.
 
 ## Jobs
 
-A job is one piece of work with a title, a lane (`research` or `build`), an ask and a budget in whole pence, kept in the record and never deleted. You can start a job from Work or `POST /api/jobs`, but running jobs in the Workshop role through the helper is not switched on yet, and real engines are **Planned**.
+A job is one piece of work with a title, a lane (`research` or `build`), an ask and a budget in whole pence, kept in the record and never deleted. You can start a job from Work or `POST /api/jobs`.
 
 ## Approvals
 
-An approval is a spend that needs your yes: a job with a budget above £0 waits in **Needs you** until you approve or decline one spend request for its whole budget, and an unanswered request expires after 24 hours and stops the job without spending. You answer with your signed-in session or with Face ID on a set-up phone; the monthly spending ceiling is not switched on yet (**Planned**).
+An approval is a spend that needs your yes: a job with a budget above £0 waits in **Needs you** until you approve or decline one spend request for its whole budget, and an unanswered request expires after 24 hours and stops the job without spending. You answer with your signed-in session or with Face ID on a set-up phone.
 
 ## Schedules
 
@@ -43,11 +43,11 @@ A schedule is a job that starts by itself on a rule such as `daily 06:30`, `week
 
 ## Rules
 
-Model rules pick a model for a job from the allowed list, written one sentence per line in the file whose path is in `AGNTI_MODEL_RULES`, such as `research jobs under £2 use local-model`. The account sheet shows the rules read from that file, and the server passes them to job dispatch; the workshop that runs jobs is not switched on yet.
+Model rules pick a model for a job from the allowed list, written one sentence per line in the file whose path is in `AGNTI_MODEL_RULES`, such as `research jobs under £2 use local-model`. The account sheet shows the rules read from that file, and the server passes them to job dispatch when the helper link is set.
 
 ## Workers
 
-A worker profile is one JSON file in the folder whose path is in `AGNTI_WORKERS`, describing a worker's role, lane, adapter, model, budget, time limit and what it may ask for. The account sheet shows the profiles read from that folder; starting a job from a worker profile is not switched on yet (**Planned**).
+A worker profile is one JSON file in the folder whose path is in `AGNTI_WORKERS`, describing a worker's role, lane, adapter, model, budget, time limit and what it may ask for. The account sheet shows the profiles read from that folder.
 
 ## Where this is in the code
 
@@ -72,4 +72,14 @@ A worker profile is one JSON file in the folder whose path is in `AGNTI_WORKERS`
 - `packages/shared/src/schedule.ts`
 - `packages/shared/src/approval.ts`
 
-<!-- checked against the code: 24th December -->
+## Not yet
+
+- Running jobs in the Workshop role through the helper: the helper link is wired in the Record server, but the helper, its engine runner and the sandbox are built and tested, not switched on yet. The engine runner runs one job kind, research from files the owner supplied, through one engine adapter. Other engines and build jobs are **Planned**.
+- The gateway: built, not switched on yet.
+- Loading a pack from the app or over the network: **Planned**.
+- The monthly spending ceiling: **Planned**.
+- Starting a job from a worker profile: **Planned**.
+- Built-in checks: **Planned**.
+- The Guard role: **Planned**.
+
+*Checked against the code on the 24th of December 2026.*

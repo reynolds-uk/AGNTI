@@ -16,8 +16,8 @@ switched on today.
 
 | Role | What it runs | What it may reach | State today |
 |---|---|---|---|
-| Record | The server, the record, and chat | The record data, and a model on the same machine | Server and record are on. Chat is on when `AGNTI_MODEL` names a model and the chat settings are valid. |
-| Workshop | The helper, the sandbox and the gateway | Jobs, the model gateway and built-in checks (**Planned**, not switched on yet) | Helper, sandbox and gateway are built, not switched on yet. |
+| Record | The server, the record, and chat | The record data, a model on the same machine, and, when set, the helper link and the push address | Server and record are on. Chat is on when `AGNTI_MODEL` names a model and the chat settings are valid. |
+| Workshop | The helper, the sandbox, the engine runner and the gateway | Jobs, the model gateway and built-in checks (**Planned**, not switched on yet) | Helper, sandbox, engine runner and gateway are built, not switched on yet. |
 | Guard | Backups, health checks and alerts | Backup storage, the other two roles | **Planned** and not switched on yet. It runs no agents and no models. |
 
 ## Record role
@@ -27,9 +27,10 @@ writes it.
 
 Chat is built and on when `AGNTI_MODEL` names a model and the chat settings
 are valid. If a setting is wrong, the server keeps running and Chat stays off
-with the reason shown. The server reads the chat settings once at start. It
-serves `GET` and `POST /api/chat` behind sign-in, and `POST` also needs the
-same-origin check. The Chat screen calls it and shows the answer.
+with the reason shown. The server reads the chat settings when it starts and
+again when an editable chat setting is changed in the app. It serves `GET`
+and `POST /api/chat` behind sign-in, and `POST` also needs the same-origin
+check. The Chat screen calls it and shows the answer.
 
 The model must be on the same machine as the Record role. `AGNTI_MODEL_URL`
 must point at that machine. Paid and remote models are **Planned** and not
@@ -37,22 +38,26 @@ switched on yet.
 
 ## Workshop role
 
-The Workshop role runs the work. None of it is switched on yet.
+The Workshop role is built to run the work. None of it is switched on yet.
 
 - The helper starts jobs in the sandbox, keeps their leases, stops them and
   checks that they stopped. The helper is built and unit-tested against a
   stand-in for macOS. It is not switched on yet. Its privileged steps are
-  under review. The workshop probe suite is written and has not run.
+  under review. Its door has a dry runner and an engine runner; the engine
+  runner runs one job kind today, research from files the owner supplied,
+  through one engine adapter, and is not switched on yet. Other engines and
+  build jobs are **Planned**. The workshop probe suite is written and has not
+  run.
 - The macOS sandbox is built and unit-tested against a stand-in. It is not
   switched on yet and has not yet run on a Mac. Linux isolation is **Planned**
   and not switched on yet.
 - The gateway is the Workshop role's only door to a model. It is built, not
   switched on yet.
 
-The design is that the Workshop role never opens a connection to the machine
-that runs the Record role, so a job has no route to the machine that holds
-the record even if everything else fails. That boundary is **Planned** and
-not switched on yet. The Guard role is meant to pull backups from the other
+The helper link is one-way: only the Record machine calls the helper, and the
+helper never calls back. Keeping a job with no route to the machine that runs
+the Record role, including across separate machines, is **Planned** and not
+switched on yet. The Guard role is meant to pull backups from the other
 roles, so the connection never runs from a job toward the record.
 
 ## Guard role
@@ -65,9 +70,10 @@ putting a job on the machine that holds the record.
 ## Service templates
 
 The `deploy/` folder holds templates: example launchd service files for the
-Record role and its nightly backup, environment examples, and the pack import
-script. Real values such as machine names, addresses and keys are never
-committed there. For example, `deploy/record/chat.env.example` holds the chat
+Record role and its nightly backup, environment examples
+(`deploy/record/record.env.example` and `deploy/record/chat.env.example`),
+and the pack import script. Real values such as machine names, addresses and
+keys are never committed there. `chat.env.example` holds example chat
 settings for the Record role's service.
 
 ## One machine or separate machines
@@ -98,5 +104,12 @@ job with no route to the record is **Planned** and not switched on yet. The
 
 See also [the gateway](/run/gateway/), [models](/run/models/),
 [security](/run/security/) and [architecture](/build/architecture/).
+
+## Not yet
+
+- The Workshop helper, its engine runner, the sandbox and the gateway: built and tested, not switched on yet. The helper's privileged steps are under review.
+- Linux isolation, other engines, build jobs and built-in checks: **Planned**.
+- The Guard role: **Planned** and not switched on yet.
+- No route from a job to the machine that holds the record across separate machines: **Planned** and not switched on yet.
 
 *Checked against the code on the 24th of December 2026.*

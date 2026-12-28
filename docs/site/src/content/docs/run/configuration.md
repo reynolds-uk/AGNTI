@@ -19,7 +19,7 @@ From a terminal, the same setting list the System screen shows can be listed, ex
 
 ## Seeing the settings in the running server
 
-`GET /api/system`, behind sign-in, reports the server's status and the same list of settings in one place. Each setting gives its name, group, type, what it does, default, current value and whether it is set. A secret setting, such as the path in `AGNTI_HELPER_TOKEN_PATH`, never sends its value: `value` is `null` and `isSet` says whether one is set.
+`GET /api/system`, behind sign-in, reports the server's status and the same list of settings in one place. Each setting gives its name, group, type, what it does, default, current value, whether it is set, whether it is secret, whether it is editable, where it lives (`file` or `app`) and whether it needs a restart. A secret setting, such as the path in `AGNTI_HELPER_TOKEN_PATH`, never sends its value: `value` is `null` and `isSet` says whether one is set.
 
 Some settings are safe to change while the server runs. They are marked `editable: true` and `livesIn: "app"`: `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS`, `AGNTI_CONTEXT_WORDS` and `AGNTI_JOB_TIME_LIMIT_S`. `PUT /api/system/settings/<name>` with a JSON body `{ "value": "..." }`, behind sign-in and the app's same-origin check, checks the value against the setting's type and limits, keeps it in the record's `settings` table and answers the changed setting. `DELETE /api/system/settings/<name>` removes the kept value, putting the setting back to its environment value or default. A bad value answers 400 with a plain reason and changes nothing; a setting that is not editable answers 403; an unknown name answers 404; without sign-in the route answers 401. Each change is written to the server's log as one line with the setting's name and never its value. Code reads an editable setting as the app's kept value if there is one, else the environment's value, else its default. All other settings are kept in the service's environment file and changing them needs a restart.
 
@@ -39,19 +39,19 @@ When the built web app's folder (`apps/web/dist`) is missing, the server still s
 
 ## Chat
 
-Chat is built and on when `AGNTI_MODEL` names a model. The server reads the chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls it and shows the answer. The model address must point at this machine, so `AGNTI_MODEL_URL` must name a local address. Paid and remote addresses are **Planned**. When `AGNTI_MODEL` is empty or missing, chat is off and the other chat settings are not read.
+Chat is built and on when `AGNTI_MODEL` names a model and the other chat settings are valid. The server reads the chat settings when it starts and again when an editable chat setting is changed in the app. It serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls it and shows the answer. The model address must point at this machine, so `AGNTI_MODEL_URL` must name a local address. When `AGNTI_MODEL` is empty or missing, chat is off and the other chat settings are not read.
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
-| `AGNTI_MODEL` | model name | empty (chat off) | No | Names the chat model. Setting it turns chat on. |
+| `AGNTI_MODEL` | model name | empty (chat off) | No | Names the chat model. Setting it turns chat on when the other chat settings are valid. |
 | `AGNTI_MODEL_URL` | web address (`http://` only) | `http://127.0.0.1:11434` | No | Address of the model on this machine. It must start with `http://`, name one of the hosts `127.0.0.1`, `localhost` or `[::1]`, and include a port from 1 to 65535. It must carry no user, password, path (a single trailing slash is allowed), query or fragment. The server stores the origin without a trailing slash. |
-| `AGNTI_MODEL_KEY_PATH` | file path, secret | none (no key) | No | Absolute path of a plain file that holds the model key. Read at each server start, with surrounding white space removed; the key is sent as `Authorization: Bearer <key>`. The file must be readable only by its owner (mode 600 or stricter), not a symbolic link, and not missing or empty; otherwise Chat stays off with a plain message that does not print the key. |
+| `AGNTI_MODEL_KEY_PATH` | file path, secret | none (no key) | No | Absolute path of a plain file owned by the service user that holds the model key. Read at each server start and when an editable chat setting changes in the app, with surrounding white space removed; the key is sent as `Authorization: Bearer <key>`. The file must be readable only by its owner (mode 600 or stricter), not a symbolic link, not missing, empty, over 16 KB or more than one line; otherwise Chat stays off with a plain message that does not print the key or its path. |
 | `AGNTI_MODEL_HEADERS` | list of `Name: value` pairs | empty | No | Extra headers sent to the model, separated by `;`, up to 20. `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused at start, and names or values with line breaks are refused. |
 | `AGNTI_MODEL_TIMEOUT_MS` | whole number (milliseconds) | `60000` | No | How long a request to the model may take, from 1000 to 300000. |
 | `AGNTI_MODEL_MAX_TOKENS` | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
 | `AGNTI_CONTEXT_WORDS` | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
 
-For the number settings, a missing or empty value falls back to the default. For the chat settings, a wrong value does not stop the server: the server prints one line `chat off: <reason>`, keeps running with Chat off, and the Chat screen names the setting and why it was refused. The key never appears in an error, a log line, `GET /api/about` or `GET /api/system`. The chat limits, reply size and context words can also be changed in the app while it runs and take effect on the next chat.
+For the chat number settings, a missing or empty value falls back to the default. For the chat settings, a wrong value does not stop the server: the server prints one line `chat off: <reason>`, keeps running with Chat off, and the Chat screen shows the plain reason it was refused. The key never appears in an error, a log line, `GET /api/about` or `GET /api/system`. The timeout, reply size and context words can also be changed in the app while it runs and take effect on the next chat. The job time limit, `AGNTI_JOB_TIME_LIMIT_S`, is also editable and is read when a job is dispatched.
 
 A made-up example for a hosted provider behind a local address:
 
@@ -62,19 +62,19 @@ AGNTI_MODEL_KEY_PATH=/Users/example/.agnti/model-key
 AGNTI_MODEL_HEADERS=X-Example-Project: demo-project; X-Example-Region: eu-west
 ```
 
-The key file holds only the key and has mode 600. A hosted model sees whatever Chat sends it: the question, the words chosen from your record and the source list. Do not send a hosted model records or text you would not share with that provider. See [Models and providers](/run/models/).
+The key file holds only the key, is owned by the service user and has mode 600. A hosted model sees whatever Chat sends it: the question, the words chosen from your record and the source list. Do not send a hosted model records or text you would not share with that provider. See [Models and providers](/run/models/).
 
 ## Model rules
 
-`AGNTI_MODEL_RULES` is the path of a model rules file. It is optional. At start the server reads the file once and parses its rules for the helper link's job dispatch. If the file cannot be read or a line is not a rule, the server prints one line `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reports whether a rules file is set, its rules and any errors. See [Models and providers](/run/models/).
+`AGNTI_MODEL_RULES` is the path of a model rules file. It is optional. The setting is read at start. At start the server reads the file once and parses its rules for the helper link's job dispatch; it does not check the 16 KB limit there. If the file cannot be read or a line is not a rule, the server prints one line `model rules off: <reason>` and keeps running without rules. `GET /api/rules` reads the file on each call and reports whether a rules file is set, its rules and any errors, including a file over 16 KB. See [Models and providers](/run/models/).
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
-| `AGNTI_MODEL_RULES` | file path | none (rules off) | No | Path of the model rules file, read once at start. |
+| `AGNTI_MODEL_RULES` | file path | none (rules off) | No | Path of the model rules file, read at start for job dispatch and on each `GET /api/rules`. |
 
 ## Workers
 
-`AGNTI_WORKERS` is the folder that holds worker profiles, one JSON file each. It is optional. When set, `GET /api/workers` reads the folder and reports the profiles and any errors; the response never includes the folder's path. When it is unset, the route reports `set: false` and no profiles.
+`AGNTI_WORKERS` is the folder that holds worker profiles, one JSON file each. It is optional. Only files ending `.json` directly in the folder are read. When set, `GET /api/workers` reads the folder on each call and reports `set: true`, the profiles and any errors; the response never includes the folder's path. When it is unset, the route reports `set: false`, no profiles and no errors.
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
@@ -82,7 +82,7 @@ The key file holds only the key and has mode 600. A hosted model sees whatever C
 
 ## Factory status
 
-`AGNTI_FACTORY_FILE` is the absolute path of a factory status file on the Record machine. It is optional. When it is set, `GET /api/factory`, behind sign-in, reads the file on each request and reports the status, dropping any other fields. When the file is missing, over 256 KB, not valid JSON or the wrong shape, the route reports a plain problem message instead of the status. The server never writes the file, and the path never appears in a reply or a log. See [The factory status file](/run/factory-file/).
+`AGNTI_FACTORY_FILE` is the absolute path of a factory status file on the Record machine. It is optional. When it is set, `GET /api/factory`, behind sign-in, reads the file on each request and reports the status, dropping any other fields. When the file is missing, not absolute, not a regular file, over 256 KB, not valid UTF-8 or JSON, or the wrong shape, the route reports a plain problem message instead of the status. The server never writes the file, and the path never appears in a reply or a log. See [The factory status file](/run/factory-file/).
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
@@ -90,13 +90,13 @@ The key file holds only the key and has mode 600. A hosted model sees whatever C
 
 ## Helper link
 
-The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_PATH`, `AGNTI_HELPER_EVERY_MS`, `AGNTI_HELPER_MAX_RUNNING`, `AGNTI_ENGINE_RESEARCH`, `AGNTI_ENGINE_BUILD`, `AGNTI_ENGINE_VERSION`, `AGNTI_JOB_MODELS` and `AGNTI_JOB_TIME_LIMIT_S`. The link is off when `AGNTI_HELPER_URL` is unset or empty. Otherwise all of them are checked at start; a wrong value keeps the link off and prints one line `helper link off: <message>`, and the server keeps running. See [The helper link](/run/helper-link/) for each setting, its type, default and limits.
+The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_PATH`, `AGNTI_HELPER_EVERY_MS`, `AGNTI_HELPER_MAX_RUNNING`, `AGNTI_ENGINE_RESEARCH`, `AGNTI_ENGINE_BUILD`, `AGNTI_ENGINE_VERSION`, `AGNTI_JOB_MODELS` and `AGNTI_JOB_TIME_LIMIT_S`. The link is off when `AGNTI_HELPER_URL` is unset or empty. Otherwise all of them and the token file are checked at start; a wrong value keeps the link off and prints one line `helper link off: <message>`, and the server keeps running. See [The helper link](/run/helper-link/) for each setting, its type, default and limits.
 
 ## Push
 
-Push is on when `AGNTI_PUSH_URL` is set to a valid address. The server reads the push setting once at start. It sends a push when starting a job creates a spend approval, when the helper link's tick finishes a job as passed, and when that tick finishes a job as failed. A push is sent without holding up the request that caused it.
+Push is on when `AGNTI_PUSH_URL` is set to a valid address. The server reads the push setting once at start. It sends a push when a job started with `POST /api/jobs` creates a spend approval, when the helper link's tick finishes a job as passed, and when that tick finishes a job as failed. A job started by a schedule does not send an approval notice. A push is sent without holding up the request or tick that caused it.
 
-A push carries only a fixed title and a fixed line, `Open AGNTI to see it.` The titles sent today are `A spend needs your yes`, `A job finished` and `A job failed`. It never carries a job's title, ask, verdict or spend, or anything from the record. A title for the morning brief, `Your morning brief is ready`, exists in the code but nothing sends it yet (**Planned**).
+A push carries a fixed title and the fixed body line `Open AGNTI to see it.` The titles sent today are `A spend needs your yes`, `A job finished` and `A job failed`. It never carries a job's title, ask, verdict or spend, or anything from the record.
 
 When `AGNTI_PUSH_URL` is wrong, the server prints one line `push off: <reason>` and keeps running with push off.
 
@@ -113,21 +113,20 @@ For these, the server refuses to start:
 - A data folder that is a file, cannot be created, or cannot be written: the server says so and asks for a folder you can write to outside every repository.
 - An `AGNTI_PORT` that is not a whole number from 0 to 65535: the server says so and asks for a free port, or for the setting to be left unset to use 4317.
 - A port already in use: the server says the port is in use and asks you to stop the other program or set `AGNTI_PORT` to a free port.
+- An `AGNTI_HOST` that is not an address on this machine: the server says so and stops.
 - A record made by a newer AGNTI: the server names the record's schema and this version's schema and says to use that version or a newer one.
 - An `AGNTI_ORIGINS` entry that is not a URL, or not exactly an `https://` origin: the server shows the bad entry and stops.
 
 Each start failure prints one or two plain sentences saying what is wrong and what to do, with no stack trace. A value of a setting whose name holds `KEY`, `TOKEN`, `SECRET` or `PASSWORD` never appears in the message.
 
-A bad `AGNTI_MODEL_URL`, `AGNTI_MODEL_KEY_PATH`, `AGNTI_MODEL_HEADERS`, or a chat number out of range, does not stop the server. The server prints `chat off: <reason>` at start and keeps running, Chat stays off, and the Chat screen names the setting, why it was refused and the value it received. The key itself is never printed. See [Using Chat](/use/chat/).
+When `AGNTI_MODEL` names a model, a bad `AGNTI_MODEL_URL`, `AGNTI_MODEL_KEY_PATH` or `AGNTI_MODEL_HEADERS`, or a chat number out of range, does not stop the server. The server prints `chat off: <reason>` at start and keeps running, Chat stays off, and the Chat screen shows the plain reason it was refused. The key itself is never printed. See [Using Chat](/use/chat/).
 
-A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <reason>` and keeps running with push off.
+A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <reason>` at start and keeps running with push off.
 
 ## What is on today
 
-- The Record role serves the built app, the record and, when `AGNTI_MODEL` names a model, chat. It sends push notices when `AGNTI_PUSH_URL` is set to a valid address. It reads most settings once at start; the editable ones can also be changed in the app and kept in the record.
-- The model gateway runs on the Workshop role. It is built and not switched on. See `/run/gateway/` and `/run/models/`.
-- The Workshop helper is built and unit-tested against a stand-in, not switched on; its privileged steps are under review. The sandbox is built and unit-tested against a stand-in, not yet run on an actual machine. The workshop probe suite is written and has not run.
-- The Guard role is **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models. See `/run/roles/`.
+- The Record role serves the built app, the record and, when `AGNTI_MODEL` names a model and the chat settings are valid, chat. It sends push notices when `AGNTI_PUSH_URL` is set to a valid address. It reads its settings from the environment at start; the editable ones can also be changed in the app and kept in the record. The model rules file is read again on each `GET /api/rules`, the worker profiles folder on each `GET /api/workers`, and the factory status file on each `GET /api/factory`.
+- The model gateway, the Workshop helper, its engine runner and the sandbox are built and tested, but not switched on yet. See [Not yet](#not-yet), `/run/gateway/` and `/run/models/`.
 
 ## Where this is in the code
 
@@ -140,5 +139,13 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 - `apps/server/src/factory/status.ts` reads and checks the factory status file without writing it or revealing its path.
 - `apps/server/src/jobs/link.ts` reads and checks the helper link settings.
 - `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, reports `/api/system` and changes editable settings, and sends push notices.
+
+## Not yet
+
+- Paid and remote model addresses: **Planned**. Chat still reaches only a local model.
+- The morning brief's phone notice: **Planned**. The code builds a morning brief notice titled `Your morning brief`, and `push.ts` has a `Your morning brief is ready` title, but nothing sends a brief notice yet.
+- The Workshop helper and sandbox are built and tested against a stand-in, and the gateway is built and tested; none of them is switched on yet. The helper's privileged steps are under review. Its engine runner runs one job kind today, research from files the owner supplied, through one engine adapter; other engines and build jobs are **Planned**. The workshop probe suite is written and has not run, and the sandbox has not yet run on an actual machine.
+- Linux isolation and built-in checks: **Planned**.
+- The Guard role: **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models.
 
 *Checked against the code on the 24th of December 2026.*
