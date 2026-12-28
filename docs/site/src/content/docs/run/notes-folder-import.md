@@ -32,7 +32,7 @@ The first checks the pack without touching the record. The second creates `<data
 
 ## What the notes may hold
 
-Each Markdown file in the folder is listed with kind `note`, so every loaded item is a note. The loader reads a line that starts with `- ` at the left edge as an item; a line indented by two or more spaces continues the item above, joined with a space. Any other line ends the item and is not read. Front matter and code blocks get no special handling: a line such as `- garden` inside them is read as an item too.
+Each Markdown file in the folder is listed with kind `note`, so every loaded item is a note. The loader reads a line that starts with `- ` at the left edge as an item; a line indented by two or more spaces continues the item above, joined with a space. Any other line ends the item and is not read. A front matter block opened by `---` on the first line and closed by `---` or `...` is skipped. A code block opened and closed by three backticks or three tildes at the left edge is skipped too.
 
 ## What it never touches
 
@@ -42,6 +42,6 @@ See [Loading a knowledge pack](/run/packs-import/) for the pack format and refus
 
 ## Not yet
 
-The pack loader does not yet skip front matter or code blocks, strip task boxes or callout markers, turn wikilinks and embeds into plain words, or read tags and aliases from front matter.
+The pack loader does not yet strip task boxes or callout markers, turn wikilinks and embeds into plain words, or read tags and aliases from front matter.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

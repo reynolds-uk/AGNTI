@@ -113,8 +113,34 @@ function parseItems(file: string, kind: string, text: string): ReadItem[] {
     current = null;
   };
 
-  for (let i = 0; i < lines.length; i++) {
+  let start = 0;
+  if (lines.length > 0 && /^---[ \t]*$/.test(lines[0])) {
+    for (let j = 1; j < lines.length; j++) {
+      if (/^(---|\.\.\.)[ \t]*$/.test(lines[j])) {
+        start = j + 1;
+        break;
+      }
+    }
+  }
+
+  let fence: string | null = null;
+  for (let i = start; i < lines.length; i++) {
     const line = lines[i];
+    if (fence !== null) {
+      flush();
+      if (line.startsWith(fence)) fence = null;
+      continue;
+    }
+    if (line.startsWith("```")) {
+      flush();
+      fence = "```";
+      continue;
+    }
+    if (line.startsWith("~~~")) {
+      flush();
+      fence = "~~~";
+      continue;
+    }
     if (line.startsWith("- ")) {
       flush();
       const first = line.slice(2).trim();
