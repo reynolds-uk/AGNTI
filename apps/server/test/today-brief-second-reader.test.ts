@@ -644,8 +644,8 @@ test("the autumn clock-change night keeps the London day for promises in Today a
   }
 });
 
-// Flagged: briefFromRecord and promiseBriefBody compare ended_at as text in SQL, so jobs finished with a time-zone offset are left out or wrongly included.
-test("a job finished with a time-zone offset is judged by its moment in the brief", { skip: "Flagged: briefFromRecord and promiseBriefBody compare ended_at as text in SQL, so jobs finished with a time-zone offset are left out or wrongly included." }, () => {
+// Fault: times were compared as text, so a job that finished with a time-zone offset was left out or wrongly put in.
+test("a job finished with a time-zone offset is judged by its moment in the brief", () => {
   const { store, done } = open("offset-ended");
   try {
     addJob(store, {
@@ -678,8 +678,8 @@ test("a job finished with a time-zone offset is judged by its moment in the brie
   }
 });
 
-// Flagged: currentCommitments in apps/server/src/record/promise-actions.ts dates a promise with an unreadable saved time from 1970 once any promise action exists, while attention uses the current day.
-test("a promise with an unreadable saved time keeps its current-day due date when a promise action exists", { skip: "Flagged: currentCommitments in apps/server/src/record/promise-actions.ts dates a promise with an unreadable saved time from 1970 once any promise action exists, while attention uses the current day." }, () => {
+// Fault: once any promise was moved or done, a promise with an unreadable saved time was dated from 1970.
+test("a promise with an unreadable saved time keeps its current-day due date when a promise action exists", () => {
   const { store, done } = open("bad-saved-time");
   try {
     const sourceId = addSource(store);
@@ -705,6 +705,39 @@ test("a promise with an unreadable saved time keeps its current-day due date whe
       commitments: { id: number; due: string | null }[];
     }).commitments.find((entry) => entry.id === broken)?.due;
     assert.equal(due, "2026-12-16");
+  } finally {
+    done();
+  }
+});
+
+// Fault: the scheduled lines compared the made time as text too.
+test("finished and scheduled jobs are chosen and ordered by their moments, both ends of the day included", () => {
+  const { store, done } = open("moments");
+  try {
+    const add = (id: string, at: string) => {
+      addJob(store, { id, title: id, status: "passed", createdAt: at, endedAt: at });
+      store.db.prepare(
+        `INSERT INTO schedules (title, lane, ask, budget_pence, rule, next_run_at, last_job_id, created_at)
+         VALUES (?, 'research', 'ask', 0, 'daily 09:00', ?, ?, ?)`,
+      ).run(id, NOW, id, NOW);
+    };
+    add("start", "2026-12-15T10:00:00+01:00");
+    add("just before", "2026-12-15T08:59:59.999Z");
+    add("late by text", "2026-12-16T12:00:00+05:00");
+    add("no colon", "2026-12-16T09:30:00+0100");
+    add("end", "2026-12-16T04:00:00-05:00");
+    add("just after", "2026-12-16T09:00:00.001Z");
+    add("unreadable", "2026-12-15 not a time");
+    const inOrder = ["start", "late by text", "no colon", "end"].map((id) => `${id}: passed`);
+    for (const reply of [
+      { body: briefFromRecord(store.db, new Date(NOW)) },
+      promiseBriefBody(store.db, new Date(NOW)),
+    ]) {
+      const lines = (title: string) =>
+        (reply.body as Brief).sections.find((section) => section.title === title)?.lines;
+      assert.deepEqual(lines("Finished since yesterday"), [...inOrder].reverse());
+      assert.deepEqual(lines("Ran by schedule"), inOrder);
+    }
   } finally {
     done();
   }

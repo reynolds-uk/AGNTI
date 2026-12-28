@@ -3,6 +3,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Item, RecordStore } from "./record.ts";
 import { attention } from "../attention/today.ts";
+import { lastDaysJobs } from "../brief/from-record.ts";
 import { morningBrief } from "../brief/morning.ts";
 import { dueDate } from "../../../../packages/shared/src/due.ts";
 
@@ -138,6 +139,7 @@ export function activePromiseActions(db: DatabaseSync): Map<number, PromiseActio
 function currentCommitments(
   db: DatabaseSync,
   actions: Map<number, PromiseActionState>,
+  nowIso: string,
 ): { id: number; text: string; due: string | null }[] {
   const doneIds = [...actions.entries()]
     .filter(([, state]) => state.done)
@@ -156,11 +158,14 @@ function currentCommitments(
              julianday(imported_at) DESC, id DESC
     LIMIT ?
   `).all(...doneIds, COMMITMENT_LIMIT) as Row[];
+  // A promise whose saved time cannot be read is dated from now, as attention() does.
+  const nowMs = Date.parse(nowIso);
+  const fallbackMs = Number.isFinite(nowMs) ? nowMs : 0;
   const commitments = rows.map((row) => {
     const id = Number(row.id);
     const text = String(row.text);
     const savedMs = typeof row.imported_at === "string" ? Date.parse(row.imported_at) : Number.NaN;
-    const saved = new Date(Number.isFinite(savedMs) ? savedMs : 0);
+    const saved = new Date(Number.isFinite(savedMs) ? savedMs : fallbackMs);
     const moved = actions.get(id)?.due ?? null;
     return { id, text, due: moved ?? dueDate(text, saved) };
   });
@@ -178,7 +183,7 @@ export function attentionWithPromiseActions(db: DatabaseSync, nowIso: string) {
   const base = attention(db, nowIso);
   const actions = activePromiseActions(db);
   if (actions.size === 0) return base;
-  return { ...base, commitments: currentCommitments(db, actions) };
+  return { ...base, commitments: currentCommitments(db, actions, nowIso) };
 }
 
 export function promiseTodayBody(
@@ -199,38 +204,15 @@ export function promiseBriefBody(
 ): PromiseActionResult {
   try {
     const nowIso = now.toISOString();
-    const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
     const current = attentionWithPromiseActions(db, nowIso);
-    const jobRows = db.prepare(`
-      SELECT title, status, ended_at, verdict
-      FROM jobs
-      WHERE ended_at IS NOT NULL AND ended_at >= ? AND ended_at <= ?
-      ORDER BY ended_at DESC, rowid DESC
-    `).all(cutoff, nowIso) as Row[];
-    const scheduledRows = db.prepare(`
-      SELECT schedules.title AS title, jobs.status AS status
-      FROM schedules
-      JOIN jobs ON jobs.id = schedules.last_job_id
-      WHERE jobs.created_at >= ? AND jobs.created_at <= ?
-      ORDER BY jobs.created_at ASC, schedules.id ASC
-    `).all(cutoff, nowIso) as Row[];
     const brief = morningBrief({
       now: nowIso,
       approvals: current.approvals,
-      jobs: jobRows.map((row) => ({
-        title: String(row.title),
-        status: String(row.status),
-        endedAt: String(row.ended_at),
-        verdict: row.verdict === null ? null : String(row.verdict),
-      })),
       commitments: current.commitments.map((commitment) => ({
         text: commitment.text,
         due: commitment.due,
       })),
-      scheduled: scheduledRows.map((row) => ({
-        title: String(row.title),
-        status: String(row.status),
-      })),
+      ...lastDaysJobs(db, now),
     });
     return { status: 200, body: { ...brief, madeAt: nowIso } };
   } catch {
