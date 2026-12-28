@@ -246,11 +246,11 @@ function StartAgainSheet({ open, restart, onClose, onStarted }: {
         {!online && (
           <p className="flex items-center gap-2 text-md text-text-secondary">
             <CloudOff aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-            <span><span className="font-medium text-text">{offlineWhy}.</span> A job can't be started until you're back online.</span>
+            <span className="min-w-0 break-words"><span className="font-medium text-text">{offlineWhy}.</span> A job can't be started until you're back online.</span>
           </p>
         )}
         {failure !== null && (
-          <p role="alert" className="text-md text-danger">{failure}</p>
+          <p role="alert" className="break-words text-md text-danger">{failure}</p>
         )}
         <Field label="Title" value={title} disabled={waiting}
           onChange={(event) => { setTitle(event.target.value); setErrors((prev) => ({ ...prev, title: undefined })); setFailure(null); }}
@@ -262,7 +262,7 @@ function StartAgainSheet({ open, restart, onClose, onStarted }: {
             aria-invalid={errors.ask ? true : undefined}
             aria-describedby={errors.ask ? askBelow : undefined}
             className={cx(fieldBase, "min-h-28 py-2", errors.ask ? "border-danger hover:border-danger" : "border-border-control")} />
-          {errors.ask && <p id={askBelow} role="alert" className="text-sm mt-1 text-danger">{errors.ask}</p>}
+          {errors.ask && <p id={askBelow} role="alert" className="mt-1 break-words text-sm text-danger">{errors.ask}</p>}
         </div>
         <div className="flex flex-col">
           <span aria-hidden className="text-sm mb-2 font-medium text-text">Kind of work</span>
@@ -280,7 +280,7 @@ function StartAgainSheet({ open, restart, onClose, onStarted }: {
               setFailure(null);
             }}
             error={errors.pounds} />
-          {capLine && <p className="text-md text-text-secondary">{capLine}</p>}
+          {capLine && <p className="break-words text-md text-text-secondary">{capLine}</p>}
         </div>
       </div>
     </Sheet>
@@ -358,14 +358,14 @@ export function ResultView({ job, now = new Date(), onStarted }: {
         <p role="status" className="sr-only">{keepStatus}</p>
         <div className={cx("flex flex-col gap-2 rounded-card border p-4", TONE_CLASS[view.tone])}>
           <span className="w-fit"><StatusPill status={BADGE_STATUS[view.badge]} /></span>
-          <p className="text-md font-medium">{view.leadLine}</p>
+          <p className="break-words text-md font-medium">{view.leadLine}</p>
         </div>
         {view.emptyResult ? (
-          <p className="text-md text-text-secondary">{RESULT_EMPTY_TEXT}</p>
+          <p className="break-words text-md text-text-secondary">{RESULT_EMPTY_TEXT}</p>
         ) : (
           <div className="flex flex-col gap-2">
             {view.measure !== null && (
-              <p className="text-sm text-text-secondary">{view.measure}</p>
+              <p className="break-words text-sm text-text-secondary">{view.measure}</p>
             )}
             <AnswerText text={view.resultText} sources={sources} />
           </div>
@@ -385,7 +385,7 @@ export function ResultView({ job, now = new Date(), onStarted }: {
         </div>
         {keepError !== null && (
           <div className="flex flex-wrap items-center gap-2">
-            <p role="alert" className="text-md text-danger">{keepError}</p>
+            <p role="alert" className="min-w-0 break-words text-md text-danger">{keepError}</p>
             <Button look="quiet" disabled={!online} why={online ? undefined : RESULT_OFFLINE_WHY}
               onClick={() => { void keep(); }}>{RESULT_KEEP_RETRY_LABEL}</Button>
           </div>
@@ -393,10 +393,10 @@ export function ResultView({ job, now = new Date(), onStarted }: {
         {kept !== null && (
           <div className="flex flex-wrap items-center gap-2">
             {undone ? (
-              <p className="text-md text-text-secondary">{RESULT_UNDONE_LINE}</p>
+              <p className="min-w-0 break-words text-md text-text-secondary">{RESULT_UNDONE_LINE}</p>
             ) : (
               <>
-                <p className="text-md text-text-secondary">{keepResultLine(kept.projectName)}</p>
+                <p className="min-w-0 break-words text-md text-text-secondary">{keepResultLine(kept.projectName)}</p>
                 <Button look="quiet" waiting={undoing} disabled={!online} why={undoWhy}
                   onClick={() => { void undo(); }}>
                   {undoing ? RESULT_UNDOING_LABEL : RESULT_UNDO_LABEL}
@@ -404,7 +404,7 @@ export function ResultView({ job, now = new Date(), onStarted }: {
                 </Button>
               </>
             )}
-            {undoError !== null && <p role="alert" className="text-md text-danger">{undoError}</p>}
+            {undoError !== null && <p role="alert" className="min-w-0 break-words text-md text-danger">{undoError}</p>}
           </div>
         )}
         {view.restart !== null && !restartOpen && (
@@ -412,7 +412,7 @@ export function ResultView({ job, now = new Date(), onStarted }: {
             <Button look="primary" onClick={() => { setRestartOpen(true); setStarted(false); }}>
               {RESULT_START_AGAIN_LABEL}
             </Button>
-            {started && <p role="status" className="text-md text-text-secondary">{RESULT_STARTED_LINE}</p>}
+            {started && <p role="status" className="min-w-0 break-words text-md text-text-secondary">{RESULT_STARTED_LINE}</p>}
           </div>
         )}
         <section aria-label={RESULT_WHAT_IT_USED}>
@@ -428,21 +428,22 @@ export function ResultView({ job, now = new Date(), onStarted }: {
                 const title = (
                   <span className="line-clamp-2 whitespace-normal break-words">{source.title}</span>
                 );
+                const detailLine = detail ? <span className="break-words">{detail}</span> : undefined;
                 return source.canOpen && source.id !== null ? (
                   <ListRow key={source.key}
                     leading={<span className="font-mono tabular text-sm text-text-tertiary">{source.n}</span>}
-                    title={title} line={detail || undefined}
+                    title={title} line={detailLine}
                     onClick={() => openItem(source.id as number)} />
                 ) : (
                   <ListRow key={source.key}
                     leading={<span className="font-mono tabular text-sm text-text-tertiary">{source.n}</span>}
-                    title={title} line={detail || undefined} />
+                    title={title} line={detailLine} />
                 );
               })}
             </ListGroup>
           )}
         </section>
-        <p className="text-md text-text-secondary">{view.spendLine}</p>
+        <p className="break-words text-md text-text-secondary">{view.spendLine}</p>
       </section>
       {view.restart !== null && (
         <StartAgainSheet open={restartOpen} restart={view.restart}

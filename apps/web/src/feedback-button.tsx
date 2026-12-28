@@ -105,12 +105,12 @@ export function WrongButton({ kind, about, quiet = false }: {
         )
       )}
       {sentStatus !== null && (
-        <p className="text-md text-text-secondary">{sentStatus}</p>
+        <p className="break-words text-md text-text-secondary">{sentStatus}</p>
       )}
       {state.kind === "offline" && !state.sent && (
         <p className="flex items-center gap-2 text-md text-text-secondary">
           <CloudOff aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-          <span><span className="font-medium text-text">{state.title}.</span> {state.body}</span>
+          <span className="min-w-0 break-words"><span className="font-medium text-text">{state.title}.</span> {state.body}</span>
         </p>
       )}
       {panelOpen && (

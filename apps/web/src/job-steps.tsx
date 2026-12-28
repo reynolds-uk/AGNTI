@@ -18,7 +18,7 @@ export function JobSteps({ steps, now, onCheckAgain, checkAgainWhy }: {
         <ListGroup label="Steps">
           <ListRow
             title={<span className="line-clamp-2 whitespace-normal break-words">{state.title}</span>}
-            line={state.body}
+            line={<span className="break-words">{state.body}</span>}
             leading={<ListChecks aria-hidden className="size-4" strokeWidth={1.75} />}
             trailing={onCheckAgain ? (
               <Button look="quiet" onClick={onCheckAgain} disabled={!!checkAgainWhy} why={checkAgainWhy}>
@@ -33,7 +33,7 @@ export function JobSteps({ steps, now, onCheckAgain, checkAgainWhy }: {
               {item.time !== "" && (
                 <span className="shrink-0 font-mono tabular text-sm text-text-secondary">{item.time}</span>
               )}
-              <span className={item.key === "earlier" ? "min-w-0 text-text-secondary" : "min-w-0 text-text"}>
+              <span className={item.key === "earlier" ? "min-w-0 break-words text-text-secondary" : "min-w-0 break-words text-text"}>
                 {item.line}
               </span>
             </li>

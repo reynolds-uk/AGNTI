@@ -196,7 +196,9 @@ export function NewJobSheet({ open, onClose, onStart }: {
           <p className="text-md text-text-secondary">Pick a starter to fill in the form. You can change anything before you start.</p>
           <ListGroup label="Starters">
             {JOB_STARTERS.map((starter) => (
-              <ListRow key={starter.id} title={starter.name} line={starterLine(starter)}
+              <ListRow key={starter.id}
+                title={<span className="line-clamp-2 whitespace-normal break-words">{starter.name}</span>}
+                line={<span className="break-words">{starterLine(starter)}</span>}
                 onClick={() => chooseStarter(starter)} />
             ))}
           </ListGroup>
@@ -221,7 +223,8 @@ export function NewJobSheet({ open, onClose, onStart }: {
               className={cx(fieldBase, "min-h-28 py-2", errors.ask ? "border-danger hover:border-danger" : "border-border-control")} />
             {errors.ask && (
               <p id={askBelow} className="text-sm mt-1 flex items-center gap-1 text-danger">
-                <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{errors.ask}
+                <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+                <span className="min-w-0 break-words">{errors.ask}</span>
               </p>
             )}
           </div>
@@ -239,6 +242,7 @@ export function NewJobSheet({ open, onClose, onStart }: {
           </div>
         </div>
       )}
+      {open && !showFooter && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
   );
 }
