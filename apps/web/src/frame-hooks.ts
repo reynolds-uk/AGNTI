@@ -1,9 +1,16 @@
 import { useEffect, useState } from "react";
-import { FRAME_COUNTS_REFRESH_MS, frameCounts } from "./frame-model.ts";
-import type { FrameTabCounts } from "./frame-model.ts";
+import { FRAME_COUNTS_REFRESH_MS, frameCounts, pageTitle } from "./frame-model.ts";
+import type { FrameTabCounts, PageTitleScreen } from "./frame-model.ts";
 import { getToday } from "./today-api.ts";
 import { getAbout } from "./about-api.ts";
 import type { AboutReply } from "./about-model.ts";
+
+/** Sets the browser tab's title when the screen changes, and once on first load. */
+export function usePageTitle(screen: PageTitleScreen): void {
+  useEffect(() => {
+    document.title = pageTitle(screen);
+  }, [screen]);
+}
 
 /** True while a phone's keyboard is likely open: a text field has focus. The tab bar hides then (B7). */
 export function useTyping(): boolean {

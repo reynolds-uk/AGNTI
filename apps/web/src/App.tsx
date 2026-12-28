@@ -36,7 +36,7 @@ import {
 import { frameMap, frameModel, accountSheetRows } from "./frame-model.ts";
 import { FrameSideNav, FrameTabs } from "./frame-nav.tsx";
 import { galleryFrameStartPath } from "./gallery-frame-name.ts";
-import type { AccountRowId, FrameAccountRow, FrameDestination, Tab } from "./frame-model.ts";
+import type { AccountRowId, FrameAccountRow, FrameDestination, PageTitleScreen, Tab } from "./frame-model.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
 import type { PaletteAction } from "./palette-model.ts";
@@ -69,7 +69,7 @@ import { FramePreview } from "./frame-preview.tsx";
 import { ConnectionLine, NotFoundScreen } from "./frame-parts.tsx";
 import { ShareNote } from "./share-note.tsx";
 import type { SavedNote } from "./share-note.tsx";
-import { useAbout, useFrameCounts, useScrolled, useTyping, setFieldValue } from "./frame-hooks.ts";
+import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping, setFieldValue } from "./frame-hooks.ts";
 
 export type { Tab } from "./frame-model.ts";
 export { routeFromPath };
@@ -107,8 +107,13 @@ export function App() {
     share: null,
     galleryAddress: path,
   });
-  if (frame.kind === "gallery") return <Gallery />;
+  if (frame.kind === "gallery") return <GalleryScreen />;
   return <MainApp path={path} installHint={installHint} />;
+}
+
+function GalleryScreen() {
+  usePageTitle("gallery");
+  return <Gallery />;
 }
 
 function MainApp({ path, installHint }: { path: string; installHint: InstallHintControl }) {
@@ -518,6 +523,24 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     factory: factoryReady ? factory.reply : null,
     factoryOpen: beingBuilt,
   });
+  const screen: PageTitleScreen = frame.kind === "gallery"
+    ? "gallery"
+    : frame.kind === "sign-in"
+      ? "sign-in"
+      : frame.kind === "loading"
+        ? tab
+        : unknown
+          ? "not-found"
+          : systemOpen
+            ? "system"
+            : beingBuilt
+              ? "factory"
+              : frame.content.kind === "share"
+                ? "share"
+                : searching
+                  ? "search"
+                  : frame.content.tab;
+  usePageTitle(screen);
   if (frame.kind === "gallery") return <Gallery />;
   if (frame.kind === "loading") return <ShellLoading label={frame.label} />;
   if (frame.kind === "sign-in") return <SignIn onDone={() => setSignedIn(true)} />;

@@ -6,6 +6,7 @@ import { factoryEntryLine } from "./factory-model.ts";
 import type { FactoryReply } from "./factory-model.ts";
 import { needsFromReply } from "./factory-needs-model.ts";
 import { frameBadgeText, readCounts } from "./frame-counts.ts";
+import { SIGN_IN_BUTTON_LABEL } from "./sign-in-model.ts";
 
 export {
   FRAME_BADGE_LIMIT,
@@ -62,6 +63,9 @@ export const FRAME_SYSTEM_LABEL = "System";
 export const FRAME_SYSTEM_HREF = "/system";
 export const FRAME_FACTORY_LABEL = "Factory";
 export const FRAME_FACTORY_HREF = "/factory";
+export const FRAME_GALLERY_LABEL = "Gallery";
+export const FRAME_NOT_FOUND_LABEL = "Not found";
+export const FRAME_SHARE_LABEL = "Share";
 
 export type FrameLayout = "phone" | "desk";
 
@@ -351,6 +355,36 @@ export function tabFromAddress(address: unknown): Tab {
 /** True for the two gallery addresses the app opens on. */
 export function isGalleryAddress(address: unknown): boolean {
   return address === "/gallery" || address === "/gallery/";
+}
+
+/** The fixed names of screens that are not destinations in the frame map. */
+export type PageTitleScreen =
+  | FrameDestinationId
+  | "gallery"
+  | "sign-in"
+  | "not-found"
+  | "share";
+
+function screenLabel(screen: unknown): string | null {
+  if (typeof screen !== "string") return null;
+  if (screen === "today" || screen === "chat" || screen === "projects" || screen === "work") {
+    return labelFor(screen);
+  }
+  if (screen === "search") return FRAME_SEARCH_NAV_LABEL;
+  if (screen === "system") return FRAME_SYSTEM_LABEL;
+  if (screen === "factory") return FRAME_FACTORY_LABEL;
+  if (screen === "add-note") return FRAME_ADD_NOTE_LABEL;
+  if (screen === "account") return FRAME_ACCOUNT_LABEL;
+  if (screen === "gallery") return FRAME_GALLERY_LABEL;
+  if (screen === "sign-in") return SIGN_IN_BUTTON_LABEL;
+  if (screen === "not-found") return FRAME_NOT_FOUND_LABEL;
+  if (screen === "share") return FRAME_SHARE_LABEL;
+  return null;
+}
+
+/** The browser tab's name for the screen showing; never includes words from the record. */
+export function pageTitle(screen: PageTitleScreen): string {
+  return `${screenLabel(screen) ?? FRAME_NOT_FOUND_LABEL} · AGNTI`;
 }
 
 function labelFor(tab: Tab): string {
