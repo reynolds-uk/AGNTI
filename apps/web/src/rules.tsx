@@ -6,6 +6,7 @@ import type { ModelRules as ModelRulesData } from './rules-api.ts';
 import { getRules } from './rules-api.ts';
 import { RULES_RETRY_LABEL, rulesAnnouncement, rulesSurface } from './rules-model.ts';
 import { Button, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, useOnline } from './ui.tsx';
+import { useShownLoading } from './use-shown-loading.ts';
 
 function wrapTitle(text: string) {
   return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
@@ -15,6 +16,8 @@ export function ModelRules() {
   const [rules, setRules] = useState<ModelRulesData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const online = useOnline();
+  const loading = rules === null;
+  const shownLoading = useShownLoading(loading);
 
   const load = useCallback(async () => {
     setRules(null);
@@ -30,7 +33,7 @@ export function ModelRules() {
     void load();
   }, [load]);
 
-  const state = rulesSurface({ online, loading: rules === null, error, rules });
+  const state = rulesSurface({ online, loading: loading || shownLoading, error, rules });
   const loaded = state.kind === 'one' || state.kind === 'many';
   const count = loaded ? state.rules.length : state.kind === 'empty' ? 0 : undefined;
 
@@ -47,7 +50,7 @@ export function ModelRules() {
             </Button>} />
         </ListGroup>
       )}
-      {state.kind === 'loading' && <SkeletonRows rows={2} label={state.label} />}
+      {state.kind === 'loading' && shownLoading && <SkeletonRows rows={2} label={state.label} />}
       {state.kind === 'error' && (
         <ErrorState title={state.title} reason={state.reason} onRetry={() => void load()} />
       )}
