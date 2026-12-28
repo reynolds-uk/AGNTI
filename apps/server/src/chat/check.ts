@@ -6,39 +6,83 @@ import { chatSettings } from "./settings.ts";
 import { ERROR_WORDS } from "./events.ts";
 import { chatOnce, ModelError } from "../model/client.ts";
 
+function messageOf(e: unknown): string {
+  try {
+    if (e instanceof Error) {
+      const text = e.message;
+      return typeof text === "string" && text.length > 0 ? text : "unknown error";
+    }
+    const text = String(e);
+    return text.length > 0 ? text : "unknown error";
+  } catch {
+    return "unknown error";
+  }
+}
+
+function modelWords(e: unknown): string | null {
+  try {
+    if (!(e instanceof ModelError)) return null;
+    const kind = e.kind;
+    if (typeof kind === "string" && Object.hasOwn(ERROR_WORDS, kind)) {
+      return ERROR_WORDS[kind as keyof typeof ERROR_WORDS];
+    }
+    return messageOf(e);
+  } catch {
+    return messageOf(e);
+  }
+}
+
+function clockAt(now: () => number): number | null {
+  try {
+    const value = now();
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function elapsedSince(started: number | null, now: () => number): number {
+  const ended = clockAt(now);
+  if (started === null || ended === null || ended <= started) return 0;
+  const diff = ended - started;
+  return Number.isFinite(diff) ? Math.trunc(diff) : 0;
+}
+
+function emit(write: (line: string) => void, line: string): void {
+  try {
+    write(line);
+  } catch {
+    // The check still answers with its exit code if the writer fails.
+  }
+}
+
 export async function checkChat(
   env: Record<string, string | undefined>,
   write: (line: string) => void,
   now: () => number = Date.now,
 ): Promise<number> {
-  let settings;
+  let settings: ReturnType<typeof chatSettings>;
   try {
     settings = chatSettings(env);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    write(`chat: off: ${message}`);
+    emit(write, `chat: off: ${messageOf(e)}`);
     return 1;
   }
   if (settings === null) {
-    write(`chat: off: ${ERROR_WORDS.off}`);
+    emit(write, `chat: off: ${ERROR_WORDS.off}`);
     return 1;
   }
-  const started = now();
+  const started = clockAt(now);
   try {
     await chatOnce(settings, [{ role: "user", content: "Reply with one word: ready" }]);
   } catch (e) {
-    if (e instanceof ModelError) {
-      const words =
-        e.kind in ERROR_WORDS ? ERROR_WORDS[e.kind] : e.message;
-      write(`chat: the model did not answer: ${words}`);
-      return 1;
-    }
-    const message = e instanceof Error ? e.message : String(e);
-    write(`chat: the model did not answer: ${message}`);
+    const known = modelWords(e);
+    const words = known !== null ? known : messageOf(e);
+    emit(write, `chat: the model did not answer: ${words}`);
     return 1;
   }
-  const elapsed = now() - started;
-  write(`chat: on, model ${settings.model}, answered in ${elapsed} ms`);
+  const elapsed = elapsedSince(started, now);
+  emit(write, `chat: on, model ${settings.model}, answered in ${elapsed} ms`);
   return 0;
 }
 
