@@ -8,7 +8,7 @@ interface GalleryReply {
 
 type Reply = GalleryReply | { fail: true } | { wait: true };
 
-interface GalleryState {
+export interface GalleryState {
   surface: string;
   state: string;
   note?: string;
@@ -789,6 +789,34 @@ const FACTORY_NEEDS_YOU: Reply = {
   },
 };
 
+const FACTORY_LIST_TWO: Reply = {
+  status: 200,
+  body: {
+    factories: [
+      {
+        name: "cloud-runner",
+        on: true,
+        loop: "running",
+        updatedAt: "2026-12-26T07:58:00.000Z",
+        running: 2,
+        waiting: 0,
+        needsYou: 0,
+      },
+      {
+        name: "desk-two",
+        on: true,
+        loop: "running",
+        updatedAt: "2026-12-26T07:58:00.000Z",
+        running: 0,
+        waiting: 0,
+        needsYou: 1,
+      },
+    ],
+    more: 0,
+    problem: null,
+  },
+};
+
 export const states: GalleryState[] = [
   {
     surface: "Today",
@@ -1078,3 +1106,24 @@ export const states: GalleryState[] = [
     },
   },
 ];
+
+/** A second Today state where two factories are listed and desk-two needs you. */
+export const namedFactoryState: GalleryState = {
+  surface: "Today",
+  state: "Two factories, desk-two needs you",
+  note: "Two factories are listed, and the Factory row names desk-two and its failed task.",
+  replies: {
+    "GET /api/today": todayReply({
+      ...EMPTY_TODAY,
+      commitments: [QUIET_PROMISE],
+    }),
+    "GET /api/brief": briefReply(QUIET_BRIEF),
+    "GET /api/approvals": approvalsReply([]),
+    "GET /api/jobs?filter=running": jobsReply([]),
+    "GET /api/jobs?filter=needs-you": jobsReply([]),
+    "GET /api/jobs?filter=finished": jobsReply([]),
+    "GET /api/activity": activityReply([]),
+    "GET /api/packs": packsReply(QUIET_PACKS),
+    "GET /api/factories": FACTORY_LIST_TWO,
+  },
+};

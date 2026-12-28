@@ -3,9 +3,10 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Today } from "../screens/Today.tsx";
 import { PROMISE_DONE_LABEL } from "../promise-actions-model.ts";
-import { states } from "./today-data.ts";
+import { namedFactoryState, states } from "./today-data.ts";
 
-type TodayState = (typeof states)[number];
+type TodayState = (typeof states)[number] | typeof namedFactoryState;
+const allStates: readonly TodayState[] = [...states, namedFactoryState];
 
 function isOnline(state: TodayState): boolean {
   return !Object.values(state.replies).some((reply) => "fail" in reply);
@@ -50,7 +51,7 @@ function AutoDone({ state, children }: { state: TodayState; children: ReactNode 
   return <div ref={ref}>{children}</div>;
 }
 
-export const entries = states.map((state) => ({
+export const entries = allStates.map((state) => ({
   ...state,
   render: (): ReactNode => (
     <>

@@ -1,5 +1,8 @@
 import { signedOut } from './signed-out.ts';
 import type { Brief } from './brief-model.ts';
+import { getFactories, getFactory } from './factory-api.ts';
+import type { FactoriesReply } from './factories-model.ts';
+import type { FactoryReply } from './factory-model.ts';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -118,6 +121,33 @@ export async function getToday(fetchFn: FetchLike = fetch): Promise<Today> {
   const data = await readReply(res);
   return data as Today;
 }
+
+export type TodayFactoryLoaded =
+  | { kind: "none" }
+  | { kind: "one"; reply: FactoryReply }
+  | { kind: "many"; reply: FactoriesReply };
+
+/**
+ * Reads what Today's factory row should speak for: the list once with two or more factories,
+ * otherwise the single factory reply Today has always read. A reply of the wrong shape gives none.
+ */
+export async function getTodayFactory(fetchFn: FetchLike = fetch): Promise<TodayFactoryLoaded> {
+  let list: FactoriesReply | null = null;
+  try {
+    list = await getFactories(fetchFn);
+  } catch (cause) {
+    if (cause instanceof Error && cause.message === UNREADABLE) return { kind: "none" };
+    list = null;
+  }
+  if (list !== null && list.factories.length >= 2) return { kind: "many", reply: list };
+  try {
+    return { kind: "one", reply: await getFactory(fetchFn) };
+  } catch {
+    return { kind: "none" };
+  }
+}
+
+export const getTodayFactories = getTodayFactory;
 
 export async function getBrief(fetchFn: FetchLike = fetch): Promise<Brief> {
   const res = await send(fetchFn, '/api/brief', 'GET');

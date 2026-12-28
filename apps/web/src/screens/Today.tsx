@@ -6,9 +6,10 @@ import { pushAddress } from "../address.ts";
 import type { JobRow } from "../work-model.ts";
 import { listApprovals } from "../work-api.ts";
 import type { Approval as ServerApproval } from "../work-api.ts";
-import { getActivity, getBrief, getToday, markPromiseDone, movePromiseDue } from "../today-api.ts";
-import type { ActivityEvent, PromiseActionReply, Today as TodayData } from "../today-api.ts";
-import { useFactory } from "../factory.tsx";
+import { getActivity, getBrief, getToday, getTodayFactory, markPromiseDone, movePromiseDue } from "../today-api.ts";
+import type { ActivityEvent, PromiseActionReply, Today as TodayData, TodayFactoryLoaded } from "../today-api.ts";
+import { rememberChosenFactory } from "../factories-model.ts";
+import { setActiveFactory } from "../factory-api.ts";
 import { FACTORY_PATH } from "../route-model.ts";
 import { TODAY_FACTORY_GROUP, todayFactoryRow } from "../today-factory-model.ts";
 import {
@@ -213,7 +214,11 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("today"));
   const [offlineFailure, setOfflineFailure] = useState(false);
   const online = useOnline();
-  const factory = useFactory(true);
+  const factory = useLive<TodayFactoryLoaded>({
+    online,
+    errorFallback: "The factory status could not be loaded.",
+    read: () => getTodayFactory(),
+  });
 
   const live = useLive<TodayLoaded>({
     online,
@@ -537,14 +542,24 @@ export function Today({ firstDayFacts: givenFacts }: { firstDayFacts?: FirstDayF
   const emptyWelcome = surface.kind === "empty" && surface.startHereRows.length > 0;
   const showStartHere = surface.kind !== "offline" && surface.kind !== "error"
     && firstDayState !== "hidden" && startHereRows.length > 0;
+  const factoryReply = factory.data === null || factory.data.kind === "none"
+    ? null
+    : factory.data.reply;
   const factoryRow = surface.kind === "one" || surface.kind === "many"
-    ? todayFactoryRow(factory.reply)
+    ? todayFactoryRow(factoryReply)
     : null;
+  const openFactoryRow = () => {
+    if (factoryRow?.factory !== undefined) {
+      rememberChosenFactory(factoryRow.factory);
+      setActiveFactory(factoryRow.factory);
+    }
+    openPath(FACTORY_PATH);
+  };
   const factorySection = factoryRow === null ? null : (
     <section aria-label={TODAY_FACTORY_GROUP}>
       <SectionHeader title={TODAY_FACTORY_GROUP} count={1} />
       <ListGroup label={TODAY_FACTORY_GROUP}>
-        <FactoryRowView row={factoryRow} onOpen={() => openPath(FACTORY_PATH)} />
+        <FactoryRowView row={factoryRow} onOpen={openFactoryRow} />
       </ListGroup>
     </section>
   );
