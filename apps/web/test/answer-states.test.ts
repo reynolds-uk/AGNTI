@@ -27,7 +27,7 @@ import {
   usedSourceCount,
 } from "../src/answer-state.ts";
 import type { AnswerSurfaceInput } from "../src/answer-state.ts";
-import { copyAnnouncement, copyLabel, copyStateAfter } from "../src/copy-model.ts";
+import { COPY_ANSWER_LABEL, copyAnnouncement, copyLabel, copyStateAfter } from "../src/copy-model.ts";
 
 function input(overrides: Partial<AnswerSurfaceInput> = {}): AnswerSurfaceInput {
   return {
@@ -167,6 +167,7 @@ test("loading moves to each other state and back", () => {
 });
 
 test("copy's three states keep their words and announce them without exclamation marks", () => {
+  assert.equal(COPY_ANSWER_LABEL, "Copy answer");
   assert.equal(copyLabel("idle"), "Copy");
   assert.equal(copyLabel("copied"), "Copied");
   assert.equal(copyLabel("failed"), "Couldn't copy");

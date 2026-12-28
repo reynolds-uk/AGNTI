@@ -2,17 +2,28 @@
 // Answers from a model arrive in order A3.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { ArrowUp, ChevronDown, ChevronRight, CloudOff, RotateCw } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, ChevronRight, CloudOff, Copy, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
 import type { ChatSource } from "../chat-stream.ts";
 import { chatAnnouncement, chatGuide, chatSendWhy, chatSurface, CHAT_NEW_WHY, fetchChatStatus } from "../chat-status.ts";
 import type { ChatStatus } from "../chat-status.ts";
+import { answerSurface } from "../answer-state.ts";
 import { Answer } from "../answer.tsx";
 import type { AnswerSource } from "../answer.tsx";
 import { chatStore } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
+import {
+  answerPlainText,
+  COPY_ANSWER_LABEL,
+  COPY_WORDS_MS,
+  copyAnnouncement,
+  copyLabel,
+  copyStateAfter,
+} from "../copy-model.ts";
+import type { CopyState } from "../copy-model.ts";
+import { WrongButton } from "../feedback-button.tsx";
 import { Button, Empty, ErrorState, ListGroup, ListRow, Page, Segmented, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
@@ -34,6 +45,71 @@ import {
   sourceIdFor,
   writeSourcesClosed,
 } from "../chat-sources-model.ts";
+
+function AnswerCopyButton({ text, sources, used }: { text: string; sources: AnswerSource[]; used: number[] }) {
+  const [state, setState] = useState<CopyState>("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const copy = async () => {
+    if (timer.current) clearTimeout(timer.current);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(answerPlainText({ text, sources, used }));
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    setState(copyStateAfter(ok));
+    timer.current = setTimeout(() => setState("idle"), COPY_WORDS_MS);
+  };
+
+  const label = state === "failed" ? copyLabel(state) : COPY_ANSWER_LABEL;
+  return (
+    <>
+      <button type="button"
+        aria-label={label}
+        title={label}
+        onClick={() => void copy()}
+        className="answer-action size-11 shrink-0">
+        {state === "copied"
+          ? <Check aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+          : <Copy aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />}
+      </button>
+      <span role="status" className="sr-only">{copyAnnouncement(state)}</span>
+    </>
+  );
+}
+
+function AnswerActions({ text, sources, used, about }: {
+  text: string;
+  sources: AnswerSource[];
+  used: number[];
+  about: string;
+}) {
+  return (
+    <div className="answer-actions -ml-3.5 mt-2 flex flex-wrap items-center gap-2">
+      <AnswerCopyButton text={text} sources={sources} used={used} />
+      {about && <WrongButton kind="answer" about={about.slice(0, 120)} quiet />}
+    </div>
+  );
+}
+
+function answerActionsShown(online: boolean, answer: Reply): boolean {
+  const surface = answerSurface({
+    online,
+    text: answer.text,
+    sources: answer.sources,
+    used: answer.used,
+    writing: answer.writing,
+    error: answer.error,
+  });
+  return surface.kind === "one" || surface.kind === "many"
+    || (surface.kind === "offline" && surface.view.kind === "done");
+}
 
 export const KIND_LABEL: Record<Kind, string> = { note: "Note", decision: "Decision", fact: "Fact", commitment: "Promise" };
 const KINDS = (Object.keys(KIND_LABEL) as Kind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
@@ -435,21 +511,31 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
               )}
             </div>
             {s.answer && (
-              <div className="mt-2 w-full min-w-0">
-                <Answer
-                  text={s.answer.text}
-                  sources={s.answer.sources}
-                  used={s.answer.used}
-                  writing={s.answer.writing}
-                  error={s.answer.error}
-                  onRetry={() => void ask(s.key, s.text)}
-                  onCite={(cite) => {
-                    if (!sourcesOpen) return;
-                    const id = sourceIdFor(s, cite);
-                    if (id !== null) setSelectedSource(id);
-                  }}
-                  about={s.text}
-                />
+              <div className="chat-answer">
+                <div className="mt-2 w-full min-w-0">
+                  <Answer
+                    text={s.answer.text}
+                    sources={s.answer.sources}
+                    used={s.answer.used}
+                    writing={s.answer.writing}
+                    error={s.answer.error}
+                    onRetry={() => void ask(s.key, s.text)}
+                    onCite={(cite) => {
+                      if (!sourcesOpen) return;
+                      const id = sourceIdFor(s, cite);
+                      if (id !== null) setSelectedSource(id);
+                    }}
+                    about={s.text}
+                  />
+                  {answerActionsShown(online, s.answer) && (
+                    <AnswerActions
+                      text={s.answer.text}
+                      sources={s.answer.sources}
+                      used={s.answer.used}
+                      about={s.text}
+                    />
+                  )}
+                </div>
               </div>
             )}
           </li>

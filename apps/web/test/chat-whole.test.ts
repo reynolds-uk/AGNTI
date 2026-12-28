@@ -67,7 +67,7 @@ test("inline source numbers and the Sources row always agree", () => {
   assert.doesNotMatch(answer, /items\.length > 1/);
 });
 
-test("the answer actions are quiet Copy and This was wrong, and Copied is announced", () => {
+test("the Chat answer actions are quiet icon buttons with accessible names, and Copied is announced", () => {
   assert.equal(copyLabel("idle"), "Copy");
   assert.equal(copyLabel("copied"), "Copied");
   assert.equal(copyLabel("failed"), "Couldn't copy");
@@ -77,12 +77,15 @@ test("the answer actions are quiet Copy and This was wrong, and Copied is announ
   assert.equal(copyStateAfter(true), "copied");
   assert.equal(copyStateAfter(false), "failed");
 
-  const answer = source("answer.tsx");
-  assert.match(answer, /<Button look="quiet" onClick=\{\(\) => void copy\(\)\}>\{copyLabel\(state\)\}<\/Button>/);
-  assert.match(answer, /<span role="status" className="sr-only">\{copyAnnouncement\(state\)\}<\/span>/);
-  assert.match(answer, /This was wrong/);
-  assert.match(answer, /<WrongButton kind="answer"/);
-  assert.doesNotMatch(answer, /IconButton/);
+  const chat = source("screens/Chat.tsx");
+  assert.match(chat, /aria-label=\{label\}/);
+  assert.match(chat, /title=\{label\}/);
+  assert.match(chat, /COPY_ANSWER_LABEL/);
+  assert.match(chat, /<Copy aria-hidden className="size-4/);
+  assert.match(chat, /<Check aria-hidden className="size-4/);
+  assert.match(chat, /copyAnnouncement\(state\)/);
+  assert.match(chat, /<WrongButton kind="answer" about=\{about\.slice\(0, 120\)\} quiet \/>/);
+  assert.doesNotMatch(chat, />This was wrong</);
 });
 
 test("a long answer keeps a readable measure and code scrolls inside its block", () => {

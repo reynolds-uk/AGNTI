@@ -8,6 +8,9 @@ export type CopyState = "idle" | "copied" | "failed";
 /** How long the button says Copied or Couldn't copy before returning to Copy. */
 export const COPY_WORDS_MS = 2000;
 
+/** The accessible name and title of the quiet copy icon under an answer in Chat. */
+export const COPY_ANSWER_LABEL = "Copy answer";
+
 export function copyStateAfter(ok: boolean): CopyState {
   return ok ? "copied" : "failed";
 }

@@ -184,3 +184,33 @@
     @keyframes fade { from { opacity: 0; } }
   }
 }
+
+/* T66-01: a Chat answer's actions are one quiet row of icons; the old row from Answer is hidden here. */
+.chat-answer div.mt-2.flex.flex-wrap.items-center.gap-2:not(.answer-actions):has(> button) { display: none; }
+.answer-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  transition-property: color, background-color;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-out);
+}
+.answer-action:enabled:hover { background: var(--surface-hover); color: var(--text); }
+.answer-action:enabled:active { background: var(--surface-selected); }
+.answer-action:disabled,
+.answer-action[aria-disabled='true'] { color: var(--text-disabled); cursor: not-allowed; }
+@media (min-width: 64rem) and (hover: hover) {
+  .answer-action { color: var(--text-tertiary); }
+  .chat-answer:hover .answer-action,
+  .chat-answer:focus-within .answer-action { color: var(--text-secondary); }
+  .chat-answer .answer-action:enabled:hover { color: var(--text); }
+  .chat-answer .answer-action:disabled,
+  .chat-answer .answer-action[aria-disabled='true'] { color: var(--text-disabled); }
+}

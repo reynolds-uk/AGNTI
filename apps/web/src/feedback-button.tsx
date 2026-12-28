@@ -1,7 +1,7 @@
 // The quiet "This was wrong" button and its optional note.
 
 import { useState } from "react";
-import { CloudOff } from "lucide-react";
+import { CloudOff, Flag } from "lucide-react";
 import { Button, ErrorState, Field, useOnline } from "./ui.tsx";
 import { sendFeedback } from "./feedback-api.ts";
 import {
@@ -15,7 +15,12 @@ import {
   feedbackSurface,
 } from "./feedback-model.ts";
 
-export function WrongButton({ kind, about }: { kind: "answer" | "job" | "screen"; about: string }) {
+export function WrongButton({ kind, about, quiet = false }: {
+  kind: "answer" | "job" | "screen";
+  about: string;
+  /** Draw the trigger as a quiet icon button: used only under a Chat answer. */
+  quiet?: boolean;
+}) {
   const online = useOnline();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
@@ -77,12 +82,27 @@ export function WrongButton({ kind, about }: { kind: "answer" | "job" | "screen"
     <div className="flex flex-col gap-3">
       <p role="status" className="sr-only">{feedbackAnnouncement(state)}</p>
       {showTrigger && (
-        <div>
-          <Button look="quiet" disabled={outerDisabled} why={outerWhy} onClick={() => setOpen(true)}>
-            {FEEDBACK_BUTTON_LABEL}
-            {outerWhy && <span className="sr-only">{". "}{outerWhy}</span>}
-          </Button>
-        </div>
+        quiet ? (
+          <div>
+            <button type="button"
+              aria-label={FEEDBACK_BUTTON_LABEL}
+              aria-description={outerWhy}
+              title={outerWhy ?? FEEDBACK_BUTTON_LABEL}
+              disabled={outerDisabled && !outerWhy}
+              aria-disabled={outerDisabled && outerWhy ? true : undefined}
+              onClick={outerDisabled ? undefined : () => setOpen(true)}
+              className="answer-action size-11 shrink-0">
+              <Flag aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+            </button>
+          </div>
+        ) : (
+          <div>
+            <Button look="quiet" disabled={outerDisabled} why={outerWhy} onClick={() => setOpen(true)}>
+              {FEEDBACK_BUTTON_LABEL}
+              {outerWhy && <span className="sr-only">{". "}{outerWhy}</span>}
+            </Button>
+          </div>
+        )
       )}
       {sentStatus !== null && (
         <p className="text-md text-text-secondary">{sentStatus}</p>

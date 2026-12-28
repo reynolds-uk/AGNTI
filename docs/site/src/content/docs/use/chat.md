@@ -59,9 +59,9 @@ An answer is not kept in your record. Only what you choose to keep with a kind i
 
 ## Copy an answer
 
-Each finished answer has a copy button labelled **Copy**. It copies plain text: the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
+Under each finished answer sit two quiet icon buttons: **Copy answer**, a copy icon that copies the answer as plain text, and **This was wrong**, a flag icon that opens the note form. Copying writes the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
 
-After a copy the button's label becomes **Copied** for 2 seconds and the live region says `Copied.` If the browser refuses, the label becomes **Couldn't copy** and the live region says `Couldn't copy.` Nothing else changes. The button keeps the same size and place in both cases, so nothing on the answer moves. There is no copy button while an answer is arriving, when it is empty or when it shows an error.
+After a copy the copy icon becomes a tick for 2 seconds and the live region says `Copied.` If the browser refuses, the button's label becomes **Couldn't copy** and the live region says `Couldn't copy.` Nothing else changes. The icon keeps the same size and place in both cases, so nothing on the answer moves. There is no copy button while an answer is arriving, when it is empty or when it shows an error. On a desk with a mouse the icons are drawn in the quieter tertiary colour until the pointer is over that answer or something in the answer has focus; on a touch screen they stay in the secondary colour.
 
 ## Questions from your record
 
