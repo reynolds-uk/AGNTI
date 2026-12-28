@@ -16,6 +16,7 @@ const FILES = [
   "factory-needs.tsx",
   "screen-guard.tsx",
   "notice-test.tsx",
+  "marked-wrong.tsx",
 ];
 
 function source(name: string): string {

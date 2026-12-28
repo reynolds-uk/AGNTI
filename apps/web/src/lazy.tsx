@@ -16,6 +16,7 @@ const loadWorkers = () => import("./workers.tsx");
 const loadSchedules = () => import("./schedules.tsx");
 const loadNoticeTest = () => import("./notice-test.tsx");
 const loadPasskeySetup = () => import("./passkey-setup.tsx");
+const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
 type LazyState<M> =
   | { status: "idle" }
@@ -182,6 +183,18 @@ export function Workers() {
   return state.status === "error"
     ? <LoadFailed what="the workers" onRetry={retry} />
     : <Loading label="Loading the workers" rows={2} />;
+}
+
+/** The account sheet's marked-wrong notes load when the sheet opens. */
+export function MarkedWrong() {
+  const { state, retry } = useLazyModule(loadMarkedWrong, true);
+  if (state.status === "ready") {
+    const Component = state.module.MarkedWrong;
+    return <Component />;
+  }
+  return state.status === "error"
+    ? <LoadFailed what="what you marked wrong" onRetry={retry} />
+    : <Loading label="Loading what you marked wrong" rows={2} />;
 }
 
 /** The account sheet's schedules load when the sheet opens. */

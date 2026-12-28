@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { Sun, Monitor, Moon, LogOut, ChevronRight } from "lucide-react";
 import { Button, ListGroup, ListRow, Segmented, SkeletonRows, ErrorState } from "./ui.tsx";
 import { Sheet } from "./overlays.tsx";
-import { ModelRules, NoticeTest, SchedulesSection, Workers } from "./lazy.tsx";
+import { ModelRules, NoticeTest, SchedulesSection, Workers, MarkedWrong } from "./lazy.tsx";
+import { accountRowsWithMarkedWrong } from "./account-rows-model.ts";
 import { aboutLine } from "./about-model.ts";
 import { deviceWords, passkeyTitle } from "./device-words.ts";
 import { FRAME_SIGN_OUT_LABEL } from "./frame-model.ts";
@@ -79,13 +80,14 @@ export function AccountSheet({
   const versionLine = aboutLine(about);
   const signOutLabel = FRAME_SIGN_OUT_LABEL;
   const openFactory = factory?.onOpen ?? (() => {});
+  const sheetRows = accountRowsWithMarkedWrong(rows);
 
   return (
     <>
       <Sheet open={open} title={title} onClose={onClose}>
         <div className="flex flex-col gap-4">
           <ListGroup label="Account">
-            {rows.map((item) => (
+            {sheetRows.map((item) => (
               <ListRow key={item.id} title={wrapTitle(item.title)} line={wrapLine(item.line)}
                 onClick={() => onRow(item)}
                 trailing={<Trailing />} />
@@ -147,6 +149,12 @@ export function AccountSheet({
       {row === "workers" && (
         <Sheet open title="Workers" onClose={onCloseRow}>
           <Workers />
+          <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
+        </Sheet>
+      )}
+      {row === "marked-wrong" && (
+        <Sheet open title="Marked wrong" onClose={onCloseRow}>
+          <MarkedWrong />
           <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
         </Sheet>
       )}

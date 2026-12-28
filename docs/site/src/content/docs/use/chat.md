@@ -100,6 +100,8 @@ If the browser storage is missing, full or refuses access, Chat still works and 
 
 Under a finished answer, **This was wrong** opens a note form. It has a field labelled **What was wrong? (optional)** with the hint **Add a note, or send it with no note.**, and **Send** and **Cancel** buttons. The note can be up to 500 characters. The first 120 characters of your question are kept with it, and it changes nothing else. When it is sent, the screen says **Thanks. It is kept in your record.**
 
+Open **Account** and choose **Marked wrong**, or type **Marked wrong** in the command palette, to see the open notes newest first. Choose **Settled** beside a note to settle it; the note leaves the list and the line says **Settled. It is kept in your record.**, while the note stays in your record.
+
 At most 100 such notes are kept in 24 hours; after that, a new note is refused with `100 notes today is the limit`. The note is kept on the Record machine only, for [the miss list](/run/miss-list/), which prints it as Markdown on the Record machine.
 
 ## Keep a note in your record

@@ -22,6 +22,7 @@ AGNTI is in development. This page says what a person can do today, one journey 
 - **See where an answer came from.** An answer cites its sources with numbered tags and lists the sources it actually used. A number outside the items offered is never used or shown, a question with no matching items sends none, and a model that is unreachable, too slow or gives nonsense shows a plain error and saves nothing. See [Using Chat](/use/chat/).
 - **Copy an answer and keep the conversation on this device.** **Copy answer** copies the answer as plain text with its sources. Chat keeps the conversation in this browser (the last 50 entries), clears it with **New conversation** or sign-out, and offers up to four questions built from the record without a model. See [Using Chat](/use/chat/).
 - **Say an answer was wrong, or keep an item.** **This was wrong** keeps a short feedback note with the start of your question for the miss list, up to 100 notes a day. Choosing a kind and pressing **Keep** keeps what you typed in the record with **Undo** for five minutes. See [The miss list](/run/miss-list/).
+- **List and settle what was marked wrong.** The account sheet's **Marked wrong** row, or **Marked wrong** in the command palette, lists the open notes newest first, and **Settled** beside a note settles it so it leaves the list and stays in your record. See [Using Chat](/use/chat/).
 
 ## Return
 

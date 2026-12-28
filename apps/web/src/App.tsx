@@ -453,6 +453,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (action.type === "tab") { go(action.tab); return; }
     if (action.type === "new-job") { setNewJob(true); return; }
     if (action.type === "account") { setAccount(true); return; }
+    if (action.type === "marked-wrong") { setAccountRow("marked-wrong"); return; }
     if (action.type === "system") { openSystem(action.section); return; }
     if (action.type === "setting") { openSystem("settings", action.name); return; }
     if (action.type === "factory") { openFactoryFor(action.name); return; }

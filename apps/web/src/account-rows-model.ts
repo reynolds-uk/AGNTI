@@ -24,6 +24,7 @@ export type AccountRowId =
   | "schedules"
   | "model-rules"
   | "workers"
+  | "marked-wrong"
   | "system"
   | "install"
   | "shortcuts"
@@ -105,6 +106,25 @@ export const FRAME_ACCOUNT_ROWS: readonly FrameAccountRow[] = [
     needsInstall: false,
   },
 ];
+
+/** The Marked wrong row, shown after Workers: what was said was wrong, until settled. */
+export const MARKED_WRONG_ROW: FrameAccountRow = {
+  id: "marked-wrong",
+  title: "Marked wrong",
+  line: "What you said was wrong, until it is settled.",
+  deskOnly: false,
+  needsInstall: false,
+};
+
+/** The Account sheet's rows with Marked wrong placed after Workers. */
+export function accountRowsWithMarkedWrong(rows: readonly FrameAccountRow[]): FrameAccountRow[] {
+  const out = rows.map((row) => ({ ...row }));
+  if (out.some((row) => row.id === "marked-wrong")) return out;
+  const after = out.findIndex((row) => row.id === "workers");
+  if (after === -1) return out;
+  out.splice(after + 1, 0, { ...MARKED_WRONG_ROW });
+  return out;
+}
 
 /** The Account sheet's rows for this layout, in order, with the conditional rows applied. */
 export function accountSheetRows(input: unknown = {}): FrameAccountRow[] {

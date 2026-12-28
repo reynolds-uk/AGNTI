@@ -19,6 +19,7 @@ const DEFERRED = [
   "./schedules.tsx",
   "./notice-test.tsx",
   "./passkey-setup.tsx",
+  "./marked-wrong.tsx",
 ];
 
 function stripComments(text: string): string {
@@ -118,6 +119,7 @@ test("each deferred screen and sheet shows a skeleton while loading and a plain 
     "SchedulesSection",
     "NoticeTest",
     "PasskeySetupSheet",
+    "MarkedWrong",
   ]) {
     const body = exportedSource(lazy, name);
     assert.match(body, /useLazyModule\(/, name);
