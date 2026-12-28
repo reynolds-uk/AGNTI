@@ -50,6 +50,7 @@ import {
   PROJECTS_TAB_TITLE,
   askAboutProjectPrompt,
   parseProjectPageReply,
+  projectJobLineWords,
   projectPageAnnouncement,
   projectPageRowAction,
   projectPageSurface,
@@ -421,10 +422,13 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
     const action = projectPageRowAction(state.project.id, line);
     const trailing = line.overdue ? <Tag>Overdue</Tag>
       : line.status ? <StatusPill status={line.status} /> : null;
+    const rowLine = line.job
+      ? projectJobLineWords(line.job.status, line.job.lane, line.overdue === true || Boolean(line.status))
+      : line.line;
     return (
       <ListRow key={line.key}
         title={<span className="line-clamp-2 whitespace-normal break-words">{line.title}</span>}
-        line={<span className="break-words">{line.line}</span>}
+        line={<span className="break-words">{rowLine}</span>}
         onClick={action === null ? undefined
           : action.kind === "item"
             ? () => onOpenItem?.(action.id)

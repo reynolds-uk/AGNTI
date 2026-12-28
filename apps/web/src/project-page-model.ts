@@ -331,14 +331,14 @@ function dayKey(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** The due words for one promise: "Due today", "Due 20th December" or "Overdue · due 14th December". */
+/** The due words for one promise: "Due today", "Due 20th December" or "Due the 14th"; overdue is shown in its tag. */
 export function projectDueWords(due: string, now: Date = new Date()): { line: string; overdue: boolean } {
   const at = parseDay(due);
   const anchor = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
   if (at === null) return { line: "No due day", overdue: false };
   const today = dayKey(anchor);
   if (due < today) {
-    return { line: `Overdue · due ${shortDay(at, anchor)}`, overdue: true };
+    return { line: `Due ${shortDay(at, anchor)}`, overdue: true };
   }
   if (due === today) return { line: "Due today", overdue: false };
   return { line: `Due ${shortDay(at, anchor)}`, overdue: false };
@@ -359,6 +359,12 @@ export function projectJobStatusWords(status: string): string {
 
 export function projectJobLaneWords(lane: string): string {
   return lane === "build" ? "Build" : "Research";
+}
+
+/** A job row's line: only the kind when its state is tagged, else the state and the kind. */
+export function projectJobLineWords(status: string, lane: string, tagged: boolean = true): string {
+  const laneWords = projectJobLaneWords(lane);
+  return tagged ? laneWords : `${projectJobStatusWords(status)} · ${laneWords}`;
 }
 
 function capLines(lines: ProjectPageLine[], expanded: boolean): ProjectPageLine[] {
@@ -435,7 +441,7 @@ export function projectPageGroups(
     const lines: ProjectPageLine[] = jobs.map((job) => ({
       key: `job:${job.id}`,
       title: job.title.trim() === "" ? "A job" : job.title,
-      line: `${projectJobStatusWords(job.status)} · ${projectJobLaneWords(job.lane)}`,
+      line: projectJobLineWords(job.status, job.lane),
       status: job.status,
       job,
     }));

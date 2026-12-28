@@ -31,6 +31,7 @@ import {
   parseProjectPageReply,
   projectDueWords,
   projectPageAddress,
+  projectJobLineWords,
   projectPageAnnouncement,
   projectPageGroups,
   projectPageHeader,
@@ -133,12 +134,46 @@ test("promises due are earliest first so overdue come first, and undated promise
     "Later promise",
   ]);
   assert.deepEqual(due.lines.map((line) => line.overdue), [true, false, false]);
-  assert.match(due.lines[0]?.line ?? "", /^Overdue · due the 23rd$/);
+  assert.equal(due.lines[0]?.line, "Due the 23rd");
   assert.equal(due.lines[1]?.line, "Due today");
   assert.match(due.lines[2]?.line ?? "", /^Due the 28th$/);
   assert.equal(due.capped, false);
   assert.equal(due.showAllLabel, null);
   assert.equal(projectDueWords("not-a-day", NOW).line, "No due day");
+});
+
+test("a late promise keeps its Overdue tag and its line gives only the day", () => {
+  const page = reply({
+    due: [{ id: 1, text: "Order tiles.", due: day(-2) }],
+  });
+  const due = projectPageGroups(page, NOW).find((group) => group.key === "due")!;
+  const row = due.lines[0]!;
+  assert.equal(row.overdue, true);
+  assert.equal(row.line, "Due the 23rd");
+  const heard = `Overdue ${row.title} ${row.line}`;
+  assert.equal((heard.match(/overdue/gi) ?? []).length, 1);
+  assert.equal((heard.match(/23rd/g) ?? []).length, 1);
+  assert.equal(projectDueWords(day(-2), NOW).overdue, true);
+  assert.equal(projectDueWords(day(0), NOW).line, "Due today");
+  assert.equal(projectDueWords("", NOW).line, "No due day");
+});
+
+test("a job keeps its state tag and its line gives only the kind of job", () => {
+  const page = reply({
+    jobs: {
+      running: [
+        job("run-1", "running", "Read notes", "research"),
+        job("run-2", "queued", "Build quote", "build"),
+      ],
+      waiting: [job("wait-1", "needs-you", "Approve order", "build")],
+    },
+  });
+  const jobs = projectPageGroups(page, NOW).find((group) => group.key === "jobs")!;
+  assert.deepEqual(jobs.lines.map((row) => row.line), ["Build", "Research", "Build"]);
+  assert.deepEqual(jobs.lines.map((row) => row.status), ["needs-you", "running", "queued"]);
+  const heard = `Needs you ${jobs.lines[0]!.title} ${jobs.lines[0]!.line}`;
+  assert.equal((heard.match(/needs you/gi) ?? []).length, 1);
+  assert.equal(projectJobLineWords("needs-you", "build", false), "Needs you · Build");
 });
 
 test("Due, Recent and Jobs show true counts, cap at five and offer Show all then Show fewer", () => {
@@ -181,9 +216,9 @@ test("Due, Recent and Jobs show true counts, cap at five and offer Show all then
   assert.equal(jobs.count, 6);
   assert.equal(jobs.shown.length, 5);
   assert.equal(jobs.capped, true);
-  assert.equal(jobs.lines[0]?.line, "Needs you · Research");
-  assert.equal(jobs.lines[2]?.line, "Running · Research");
-  assert.equal(jobs.lines[3]?.line, "Running · Build");
+  assert.equal(jobs.lines[0]?.line, "Research");
+  assert.equal(jobs.lines[2]?.line, "Research");
+  assert.equal(jobs.lines[3]?.line, "Build");
 
   const open = projectPageGroups(page, NOW, { due: true, recent: true, jobs: true });
   for (const group of open) {

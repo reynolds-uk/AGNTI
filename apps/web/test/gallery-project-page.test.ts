@@ -286,7 +286,7 @@ test("the busy state shows Due, Recent and Jobs with true counts and Show all", 
   assert.equal(jobs.count, 3);
   assert.equal(jobs.shown.length, 3);
   assert.equal(jobs.showAllLabel, null);
-  assert.equal(jobs.lines[0]?.line, "Needs you · Build");
+  assert.equal(jobs.lines[0]?.line, "Build");
   const rowCount = groups.reduce((total, group) => total + group.shown.length, 0);
   assert.ok(rowCount >= 8, "the busy state must be enough to scroll on a phone");
 });
@@ -304,7 +304,7 @@ test("the waiting, long title, large count and broken reply states show their sp
   assert.equal(waitingSurface.kind, "many");
   if (waitingSurface.kind === "many") {
     const jobs = waitingSurface.groups.find((group) => group.key === "jobs");
-    assert.equal(jobs?.lines[0]?.line, "Needs you · Build");
+    assert.equal(jobs?.lines[0]?.line, "Build");
   }
 
   const long = stateNamed("Long titles");
