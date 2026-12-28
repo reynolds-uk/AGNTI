@@ -7,37 +7,42 @@ import { Button, Card, Empty, ErrorState, SectionHeader, SkeletonRows, useOnline
 function BriefContent({ view }: { view: BriefView }) {
   return (
     <Card label="The brief">
-      <p className="text-sm text-text-secondary">{view.title}</p>
-      <h2 className="text-xl mt-1 mb-4">{view.headline}</h2>
-      <div className="flex flex-col gap-6">
-        {view.sections.map((section, i) => (
-          <section key={i} className="flex flex-col">
-            <SectionHeader title={section.title} count={section.lines.length} />
-            <ul className="flex flex-col gap-1">
-              {section.lines.map((line, j) => (
-                <li key={j} className="text-md text-text">{line}</li>
-              ))}
-            </ul>
-            {section.more > 0 && (
-              <p className="text-md mt-2 text-text-tertiary">and {section.more} more</p>
-            )}
-          </section>
-        ))}
-      </div>
+      <h2 className="text-xl">{view.headline}</h2>
+      {view.time && <p className="text-sm mt-1 text-text-secondary">Written {view.time}</p>}
+      {view.sections.length > 0 && (
+        <div className="mt-4 flex flex-col gap-6">
+          {view.sections.map((section, i) => (
+            <section key={i} className="flex flex-col">
+              <SectionHeader title={section.title} count={section.lines.length + section.more} />
+              <ul className="flex flex-col gap-1">
+                {section.lines.map((line, j) => (
+                  <li key={j} className="text-md text-text">{line}</li>
+                ))}
+              </ul>
+              {section.more > 0 && (
+                <p className="text-md mt-2 text-text-tertiary">and {section.more} more</p>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
       {view.stale && <p className="text-md mt-4 text-text-tertiary">{BRIEF_STALE_NOTE}</p>}
     </Card>
   );
 }
 
-export function BriefCard({ brief, now, loading, error, onRetry }: {
+export function BriefCard({ brief, now, loading, error, onRetry, groupTitles, hideEmpty }: {
   brief: Brief | null;
   now: Date;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  groupTitles?: string[];
+  hideEmpty?: boolean;
 }) {
   const online = useOnline();
-  const state = briefSurface({ online, brief, now, loading, error });
+  const state = briefSurface({ online, brief, now, loading, error, groupTitles });
+  if (hideEmpty && state.kind === "empty") return null;
   return (
     <>
       <p role="status" className="sr-only">{briefAnnouncement(state)}</p>
@@ -56,10 +61,7 @@ export function BriefCard({ brief, now, loading, error, onRetry }: {
         <ErrorState title={state.title} reason={state.reason} onRetry={onRetry} />
       )}
       {state.kind === "empty" && (
-        <Empty icon={Sun} title={state.title}
-          action={<Button look="secondary" onClick={onRetry}>{state.action}</Button>}>
-          {state.body}
-        </Empty>
+        <Empty icon={Sun} title={state.title}>{state.body}</Empty>
       )}
       {(state.kind === "one" || state.kind === "many") && <BriefContent view={state.view} />}
     </>

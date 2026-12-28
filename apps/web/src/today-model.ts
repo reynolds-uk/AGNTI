@@ -1,4 +1,4 @@
-import { clock, longDay, money, ordinal } from "./dates.ts";
+import { clock, money, shortDay } from "./dates.ts";
 import type { Brief } from "./brief-model.ts";
 import type { FirstDayRow } from "./first-day-model.ts";
 
@@ -18,6 +18,10 @@ export const TODAY_RETRY_LABEL = "Try again";
 export const TODAY_BRIEF_LOADING_LABEL = "Loading the brief";
 export const TODAY_BRIEF_ERROR_TITLE = "The brief did not load";
 export const TODAY_BRIEF_ERROR_REASON = "The brief could not be loaded.";
+
+export const TODAY_GROUP_YES = "Needs your yes";
+export const TODAY_GROUP_STUCK = "Stuck";
+export const TODAY_GROUP_DUE = "Due";
 
 type AnyRecord = Record<string, unknown>;
 
@@ -71,11 +75,27 @@ export interface TodayInput {
   commitments?: { id: number; text: string; due: string | null }[];
 }
 
+export type TodayGroupId = "yes" | "stuck" | "due";
+
 export interface TodayLine {
   key: string;
   rank: number;
+  group: TodayGroupId;
+  title: string;
   words: string;
   go: "work" | "approval";
+  /** An approval's amount as its own right-aligned figure. */
+  figure?: string;
+  /** A stuck job's duration or a promise's due day. */
+  detail?: string;
+  /** True for a promise past its due day. */
+  overdue?: boolean;
+}
+
+export interface TodayGroup {
+  id: TodayGroupId;
+  title: string;
+  lines: TodayLine[];
 }
 
 export type TodayBriefState =
@@ -196,13 +216,6 @@ export function todayAnnouncement(state: TodaySurfaceState): string {
   }
 }
 
-function endedWithinDay(endedAt: unknown, nowMs: number): boolean {
-  if (typeof endedAt !== "string") return false;
-  const ended = Date.parse(endedAt);
-  if (Number.isNaN(ended)) return false;
-  return ended >= nowMs - 24 * 60 * 60 * 1000 && ended <= nowMs;
-}
-
 function parseDue(due: unknown): Date | null {
   if (typeof due !== "string") return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
@@ -226,11 +239,27 @@ function dateKey(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-interface SafeJob {
-  id: string;
-  title: string;
-  status: string;
-  endedAt: unknown;
+const GROUP_ORDER: { id: TodayGroupId; title: string }[] = [
+  { id: "yes", title: TODAY_GROUP_YES },
+  { id: "stuck", title: TODAY_GROUP_STUCK },
+  { id: "due", title: TODAY_GROUP_DUE },
+];
+
+/** The named groups in their fixed order, leaving out any group with nothing in it. */
+export function todayGroups(lines: TodayLine[]): TodayGroup[] {
+  const raw = Array.isArray(lines) ? lines : [];
+  const groups: TodayGroup[] = GROUP_ORDER.map((group) => ({
+    id: group.id,
+    title: group.title,
+    lines: [],
+  }));
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue;
+    const id = own(entry, "group");
+    const found = groups.find((group) => group.id === id);
+    if (found) found.lines.push(entry as TodayLine);
+  }
+  return groups.filter((group) => group.lines.length > 0);
 }
 
 export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
@@ -258,21 +287,32 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
   approvals.sort((a, b) => a.expires - b.expires);
 
   for (const approval of approvals) {
-    const title = blankTo(approval.jobTitle, "a job");
+    const title = blankTo(approval.jobTitle, "A job");
+    const figure = money(approval.amountPence);
+    const by = clock(new Date(approval.expires));
     lines.push({
       key: `approval:${approval.id}`,
-      words: `Approve ${money(approval.amountPence)} for ${title} by ${clock(new Date(approval.expires))}`,
+      group: "yes",
+      title,
+      words: `${title} · ${figure} · by ${by}`,
       go: "approval",
+      figure,
+      detail: `By ${by}`,
     });
   }
 
   for (const entry of listOf(own(record, "stuck"))) {
     if (!isRecord(entry)) continue;
     const title = blankTo(textOf(own(entry, "title")), "A job");
+    const duration = runFor(numberOf(own(entry, "minutes")));
+    const detail = `Running for ${duration}`;
     lines.push({
       key: `stuck-${idOf(own(entry, "id"))}`,
-      words: `${title} has run for ${runFor(numberOf(own(entry, "minutes")))}, longer than expected`,
+      group: "stuck",
+      title,
+      words: `${title} · ${detail}`,
       go: "work",
+      detail,
     });
   }
 
@@ -296,78 +336,33 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
   dated.sort((a, b) => a.due.localeCompare(b.due));
 
   for (const commitment of dated) {
-    let when: string;
-    if (commitment.due < today) {
-      when = "overdue";
-    } else if (commitment.due === today) {
-      when = "due today";
-    } else {
-      when = `due ${longDay(commitment.dueDate).slice(0, 3)} ${ordinal(commitment.dueDate.getDate())}`;
-    }
-    const text = blankTo(commitment.text, "A promise");
+    const overdue = commitment.due < today;
+    const detail =
+      commitment.due === today
+        ? "Due today"
+        : `Due ${shortDay(commitment.dueDate, now)}`;
+    const title = blankTo(commitment.text, "A promise");
     lines.push({
       key: `commitment-${commitment.id}`,
-      words: `${text} · ${when}`,
+      group: "due",
+      title,
+      words: overdue ? `${title} · Overdue · ${detail}` : `${title} · ${detail}`,
       go: "work",
+      detail,
+      overdue,
     });
-  }
-
-  const jobs: SafeJob[] = [];
-  for (const entry of listOf(own(record, "jobs"))) {
-    if (!isRecord(entry)) continue;
-    jobs.push({
-      id: idOf(own(entry, "id")),
-      title: blankTo(textOf(own(entry, "title")), "A job"),
-      status: textOf(own(entry, "status")),
-      endedAt: own(entry, "endedAt"),
-    });
-  }
-
-  for (const job of jobs) {
-    if (job.status === "needs-you") {
-      lines.push({
-        key: `job:${job.id}`,
-        words: `${job.title} needs you`,
-        go: "work",
-      });
-    }
-  }
-
-  for (const job of jobs) {
-    if (job.status === "failed" && endedWithinDay(job.endedAt, nowMs)) {
-      lines.push({
-        key: `job:${job.id}`,
-        words: `${job.title} failed`,
-        go: "work",
-      });
-    }
-  }
-
-  for (const job of jobs) {
-    if (job.status === "running") {
-      lines.push({
-        key: `job:${job.id}`,
-        words: `${job.title} is running`,
-        go: "work",
-      });
-    }
-  }
-
-  for (const job of jobs) {
-    if (job.status === "passed" && endedWithinDay(job.endedAt, nowMs)) {
-      lines.push({
-        key: `job:${job.id}`,
-        words: `${job.title} is done`,
-        go: "work",
-      });
-    }
   }
 
   for (const commitment of undated) {
+    const title = blankTo(commitment.text, "A promise");
+    const detail = "No due day";
     lines.push({
       key: `commitment-${commitment.id}`,
-      words: blankTo(commitment.text, "A promise"),
+      group: "due",
+      title,
+      words: `${title} · ${detail}`,
       go: "work",
+      detail,
     });
   }
 

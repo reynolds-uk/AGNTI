@@ -206,8 +206,45 @@ const QUIET_BRIEF: Brief = {
   headline: "One thing needs you today.",
   sections: [
     {
-      title: "Today",
+      title: "Due today",
       lines: ["Send the signed quote to the customer on Mill Lane."],
+    },
+  ],
+  madeAt: LOADED_AT.toISOString(),
+};
+
+const ONLY_PROMISES_COMMITMENTS: TodayCommitment[] = [
+  {
+    id: 601,
+    text: "Pay the deposit for the bathroom tiles",
+    due: dateFromToday(-2),
+  },
+  {
+    id: 602,
+    text: "Send the revised quote to the customer",
+    due: dateFromToday(0),
+  },
+];
+
+const ONLY_PROMISES_TODAY: TodayBody = {
+  approvals: [],
+  needsYou: [],
+  failed: [],
+  running: [],
+  stuck: [],
+  commitments: ONLY_PROMISES_COMMITMENTS,
+};
+
+const ONLY_PROMISES_BRIEF: Brief = {
+  headline: "Two promises need you today.",
+  sections: [
+    {
+      title: "Overdue",
+      lines: ["Pay the deposit for the bathroom tiles."],
+    },
+    {
+      title: "Due today",
+      lines: ["Send the revised quote to the customer."],
     },
   ],
   madeAt: LOADED_AT.toISOString(),
@@ -239,7 +276,7 @@ const BUSY_NEEDS_YOU: JobRow[] = [
   }),
   job({
     id: "job-garden-room-frame",
-    title: "Price the timber frame for the garden room",
+    title: "Price the timber frame and roof panels for the garden room",
     lane: "build",
     status: "needs-you",
     spentPence: 65,
@@ -280,7 +317,7 @@ const BUSY_APPROVALS: Approval[] = [
   approval({
     id: "approval-timber-frame",
     jobId: "job-garden-room-frame",
-    jobTitle: "Price the timber frame for the garden room",
+    jobTitle: "Price the timber frame and roof panels for the garden room",
     amountPence: 4200,
     reason: "The timber yard will only release the cut list once the order is paid.",
     createdAt: minutesAgo(28),
@@ -407,15 +444,9 @@ const BUSY_BRIEF: Brief = {
     {
       title: "Needs your yes",
       lines: [
-        "Three approvals are waiting for a yes.",
-        "Two jobs have run longer than expected.",
-      ],
-    },
-    {
-      title: "Today",
-      lines: [
-        "Five promises are on your list, and one is already overdue.",
-        "A quote for the hallway flooring is ready to read.",
+        "Order the bathroom tiles, £64.00",
+        "Price the timber frame and roof panels for the garden room, £42.00",
+        "Book the scaffold delivery slot, £18.00",
       ],
     },
   ],
@@ -497,6 +528,20 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=needs-you": jobsReply(BUSY_NEEDS_YOU),
       "GET /api/jobs?filter=finished": jobsReply(BUSY_FINISHED),
       "GET /api/packs": packsReply(BUSY_PACKS),
+    },
+  },
+  {
+    surface: "Today",
+    state: "Only promises",
+    note: "Two promises need you and no job or approval does.",
+    replies: {
+      "GET /api/today": todayReply(ONLY_PROMISES_TODAY),
+      "GET /api/brief": briefReply(ONLY_PROMISES_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/packs": packsReply(QUIET_PACKS),
     },
   },
   {

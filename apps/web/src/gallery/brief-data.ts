@@ -64,7 +64,7 @@ export const states: GalleryState[] = [
       "GET /api/brief": {
         status: 200,
         body: {
-          headline: "Three things need you today.",
+          headline: "Ten things need you today.",
           sections: [
             {
               title: "Today",

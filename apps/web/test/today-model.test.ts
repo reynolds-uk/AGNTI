@@ -7,19 +7,23 @@ import type { TodayInput } from "../src/today-model.ts";
 const now = new Date("2026-12-16T12:00:00.000Z");
 const hoursFromNow = (hours: number) => new Date(now.getTime() + hours * 60 * 60 * 1000).toISOString();
 
-test("orders lines across kinds", () => {
+test("orders approvals, stuck jobs and promises by group", () => {
   const expiresAt = hoursFromNow(2);
-  const recent = hoursFromNow(-1);
   const input: TodayInput = {
     approvals: [
       { id: "a1", jobTitle: "Rent run", amountPence: 120, expiresAt },
     ],
+    stuck: [{ id: "s1", title: "Slow job", minutes: 45 }],
     jobs: [
-      { id: "j1", title: "Done job", status: "passed", endedAt: recent },
+      { id: "j1", title: "Done job", status: "passed", endedAt: hoursFromNow(-1) },
       { id: "j2", title: "Running job", status: "running", endedAt: null },
-      { id: "j3", title: "Failed job", status: "failed", endedAt: recent },
+      { id: "j3", title: "Failed job", status: "failed", endedAt: hoursFromNow(-1) },
       { id: "j4", title: "Waiting job", status: "needs-you", endedAt: null },
-      { id: "j5", title: "Queued job", status: "queued", endedAt: null },
+    ],
+    commitments: [
+      { id: 2, text: "Call plumber", due: "2026-12-16" },
+      { id: 1, text: "Send invoice", due: "2026-12-14" },
+      { id: 3, text: "Think about goals", due: null },
     ],
   };
 
@@ -28,21 +32,68 @@ test("orders lines across kinds", () => {
   assert.deepEqual(
     lines.map((line) => ({
       rank: line.rank,
-      words: line.words,
+      group: line.group,
+      key: line.key,
+      title: line.title,
+      figure: line.figure,
+      detail: line.detail,
+      overdue: line.overdue ?? false,
       go: line.go,
     })),
     [
       {
         rank: 1,
-        words: `Approve ${money(120)} for Rent run by ${clock(new Date(expiresAt))}`,
+        group: "yes",
+        key: "approval:a1",
+        title: "Rent run",
+        figure: money(120),
+        detail: `By ${clock(new Date(expiresAt))}`,
+        overdue: false,
         go: "approval",
       },
-      { rank: 2, words: "Waiting job needs you", go: "work" },
-      { rank: 3, words: "Failed job failed", go: "work" },
-      { rank: 4, words: "Running job is running", go: "work" },
-      { rank: 5, words: "Done job is done", go: "work" },
+      {
+        rank: 2,
+        group: "stuck",
+        key: "stuck-s1",
+        title: "Slow job",
+        figure: undefined,
+        detail: "Running for 45 minutes",
+        overdue: false,
+        go: "work",
+      },
+      {
+        rank: 3,
+        group: "due",
+        key: "commitment-1",
+        title: "Send invoice",
+        figure: undefined,
+        detail: "Due the 14th",
+        overdue: true,
+        go: "work",
+      },
+      {
+        rank: 4,
+        group: "due",
+        key: "commitment-2",
+        title: "Call plumber",
+        figure: undefined,
+        detail: "Due today",
+        overdue: false,
+        go: "work",
+      },
+      {
+        rank: 5,
+        group: "due",
+        key: "commitment-3",
+        title: "Think about goals",
+        figure: undefined,
+        detail: "No due day",
+        overdue: false,
+        go: "work",
+      },
     ],
   );
+  assert.equal(lines[0]?.words, `Rent run · ${money(120)} · by ${clock(new Date(expiresAt))}`);
 });
 
 test("orders approvals soonest to expire first", () => {
@@ -58,11 +109,11 @@ test("orders approvals soonest to expire first", () => {
   const lines = todayLines(input, now);
 
   assert.deepEqual(
-    lines.map((line) => line.words),
+    lines.map((line) => [line.key, line.figure]),
     [
-      `Approve ${money(100)} for One hour by ${clock(new Date(hoursFromNow(1)))}`,
-      `Approve ${money(300)} for Three hours by ${clock(new Date(hoursFromNow(3)))}`,
-      `Approve ${money(500)} for Five hours by ${clock(new Date(hoursFromNow(5)))}`,
+      ["approval:a1", money(100)],
+      ["approval:a3", money(300)],
+      ["approval:a5", money(500)],
     ],
   );
 });
@@ -79,13 +130,11 @@ test("leaves out an expired approval", () => {
   const lines = todayLines(input, now);
 
   assert.equal(lines.length, 1);
-  assert.equal(
-    lines[0]?.words,
-    `Approve ${money(300)} for Current request by ${clock(new Date(hoursFromNow(1)))}`,
-  );
+  assert.equal(lines[0]?.title, "Current request");
+  assert.equal(lines[0]?.figure, money(300));
 });
 
-test("leaves out old finished jobs", () => {
+test("jobs that are not stuck are left out of Today", () => {
   const old = hoursFromNow(-25);
   const recent = hoursFromNow(-23);
   const input: TodayInput = {
@@ -96,15 +145,12 @@ test("leaves out old finished jobs", () => {
       { id: "recent-failed", title: "Recent failure", status: "failed", endedAt: recent },
       { id: "recent-passed", title: "Recent pass", status: "passed", endedAt: recent },
       { id: "no-end", title: "No end", status: "passed", endedAt: null },
+      { id: "waiting", title: "Waiting", status: "needs-you", endedAt: null },
+      { id: "running", title: "Running", status: "running", endedAt: null },
     ],
   };
 
-  const lines = todayLines(input, now);
-
-  assert.deepEqual(
-    lines.map((line) => line.words),
-    ["Recent failure failed", "Recent pass is done"],
-  );
+  assert.deepEqual(todayLines(input, now), []);
 });
 
 test("returns at most max lines and ranks them from one", () => {
@@ -113,24 +159,18 @@ test("returns at most max lines and ranks them from one", () => {
       { id: "a1", jobTitle: "First", amountPence: 100, expiresAt: hoursFromNow(1) },
       { id: "a2", jobTitle: "Second", amountPence: 200, expiresAt: hoursFromNow(2) },
     ],
-    jobs: [
-      { id: "j1", title: "Needs you", status: "needs-you", endedAt: null },
-      { id: "j2", title: "Running", status: "running", endedAt: null },
-    ],
+    jobs: [],
   };
 
   const lines = todayLines(input, now, 2);
 
   assert.equal(lines.length, 2);
   assert.deepEqual(lines.map((line) => line.rank), [1, 2]);
-  assert.deepEqual(
-    lines.map((line) => line.key),
-    ["approval:a1", "approval:a2"],
-  );
+  assert.deepEqual(lines.map((line) => line.key), ["approval:a1", "approval:a2"]);
   assert.deepEqual(todayLines(input, now, 0), []);
 });
 
-test("lists promises with due dates in order", () => {
+test("lists promises with due dates in order, overdue first", () => {
   const fixedNow = new Date(2026, 11, 16, 12, 0, 0);
   const expiresAt = new Date(fixedNow.getTime() + 2 * 60 * 60 * 1000).toISOString();
   const input: TodayInput = {
@@ -155,79 +195,51 @@ test("lists promises with due dates in order", () => {
     lines.map((line) => ({
       rank: line.rank,
       key: line.key,
-      words: line.words,
-      go: line.go,
+      group: line.group,
+      detail: line.detail,
+      overdue: line.overdue ?? false,
     })),
     [
-      {
-        rank: 1,
-        key: "approval:a1",
-        words: `Approve ${money(120)} for Rent run by ${clock(new Date(expiresAt))}`,
-        go: "approval",
-      },
-      { rank: 2, key: "commitment-1", words: "Send invoice · overdue", go: "work" },
-      { rank: 3, key: "commitment-2", words: "Call plumber · due today", go: "work" },
-      { rank: 4, key: "commitment-3", words: "Book MOT · due Sat 19th", go: "work" },
-      { rank: 5, key: "job:j1", words: "Waiting job needs you", go: "work" },
-      { rank: 6, key: "job:j2", words: "Running job is running", go: "work" },
-      { rank: 7, key: "commitment-4", words: "Think about goals", go: "work" },
+      { rank: 1, key: "approval:a1", group: "yes", detail: "By 14:00", overdue: false },
+      { rank: 2, key: "commitment-1", group: "due", detail: "Due the 14th", overdue: true },
+      { rank: 3, key: "commitment-2", group: "due", detail: "Due today", overdue: false },
+      { rank: 4, key: "commitment-3", group: "due", detail: "Due the 19th", overdue: false },
+      { rank: 5, key: "commitment-4", group: "due", detail: "No due day", overdue: false },
     ],
   );
 });
 
-test("ranks a stuck job after an approval and before a failed job", () => {
+test("ranks a stuck job after approvals and before promises", () => {
   const expiresAt = hoursFromNow(2);
-  const recent = hoursFromNow(-1);
   const input: TodayInput = {
     approvals: [
       { id: "a1", jobTitle: "Rent run", amountPence: 120, expiresAt },
     ],
-    stuck: [
-      { id: "s1", title: "Slow job", minutes: 45 },
-    ],
-    jobs: [
-      { id: "j1", title: "Failed job", status: "failed", endedAt: recent },
-    ],
+    stuck: [{ id: "s1", title: "Slow job", minutes: 45 }],
+    jobs: [{ id: "j1", title: "Failed job", status: "failed", endedAt: hoursFromNow(-1) }],
+    commitments: [{ id: 1, text: "Send invoice", due: "2026-12-14" }],
   };
 
   const lines = todayLines(input, now);
 
   assert.deepEqual(
-    lines.map((line) => ({
-      rank: line.rank,
-      key: line.key,
-      words: line.words,
-      go: line.go,
-    })),
-    [
-      {
-        rank: 1,
-        key: "approval:a1",
-        words: `Approve ${money(120)} for Rent run by ${clock(new Date(expiresAt))}`,
-        go: "approval",
-      },
-      {
-        rank: 2,
-        key: "stuck-s1",
-        words: "Slow job has run for 45 minutes, longer than expected",
-        go: "work",
-      },
-      { rank: 3, key: "job:j1", words: "Failed job failed", go: "work" },
-    ],
+    lines.map((line) => line.key),
+    ["approval:a1", "stuck-s1", "commitment-1"],
   );
 });
 
-test("without a stuck key gives the same lines as before", () => {
+test("a stuck job says how long it has run in words", () => {
   const input: TodayInput = {
     approvals: [],
-    jobs: [
-      { id: "j1", title: "Waiting job", status: "needs-you", endedAt: null },
-      { id: "j2", title: "Running job", status: "running", endedAt: null },
+    jobs: [],
+    stuck: [
+      { id: "s1", title: "Slow job", minutes: 45 },
+      { id: "s2", title: "Very slow job", minutes: 180 },
     ],
   };
 
   assert.deepEqual(
-    todayLines(input, now).map((line) => line.key),
-    ["job:j1", "job:j2"],
+    todayLines(input, now).map((line) => line.detail),
+    ["Running for 45 minutes", "Running for 3 hours"],
   );
 });

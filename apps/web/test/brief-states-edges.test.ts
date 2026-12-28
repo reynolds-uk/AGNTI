@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { when } from "../src/dates.ts";
 import {
-  BRIEF_EMPTY_ACTION,
   BRIEF_EMPTY_BODY,
   BRIEF_EMPTY_TITLE,
   BRIEF_ERROR_REASON,
@@ -51,6 +51,7 @@ test("an empty brief object is the empty state with plain words and no stale not
   assert.deepEqual(view, {
     title: "Good morning",
     headline: "",
+    time: "",
     sections: [],
     stale: false,
   });
@@ -60,7 +61,7 @@ test("an empty brief object is the empty state with plain words and no stale not
   if (state.kind !== "empty") throw new Error("expected empty");
   assert.equal(state.title, BRIEF_EMPTY_TITLE);
   assert.equal(state.body, BRIEF_EMPTY_BODY);
-  assert.equal(state.action, BRIEF_EMPTY_ACTION);
+  assert.equal("action" in state, false);
   assert.equal(briefAnnouncement(state), `${BRIEF_EMPTY_TITLE}.`);
 });
 
@@ -90,6 +91,7 @@ test("a null, array or wrongly shaped brief view input gives a safe empty view",
     assert.deepEqual(view, {
       title: "Good morning",
       headline: "",
+      time: "",
       sections: [],
       stale: false,
     });
@@ -101,6 +103,7 @@ test("missing fields in a brief and its sections become plain empty values", () 
   assert.deepEqual(bare, {
     title: "Good morning",
     headline: "",
+    time: "",
     sections: [],
     stale: false,
   });
@@ -180,7 +183,7 @@ test("five lines are the largest kept per section and six is cut to five with on
   );
   assert.equal(state.kind, "many");
   if (state.kind !== "many") throw new Error("expected many");
-  assert.equal(state.lines, 5);
+  assert.equal(state.lines, 6);
 });
 
 test("a brief of 200 lines keeps five and counts the other 195 as more", () => {
@@ -196,7 +199,7 @@ test("a brief of 200 lines keeps five and counts the other 195 as more", () => {
   const state = briefSurface(input({ brief: value }));
   assert.equal(state.kind, "many");
   if (state.kind !== "many") throw new Error("expected many");
-  assert.equal(state.lines, 5);
+  assert.equal(state.lines, 200);
   assert.equal(state.view.sections[0].more, 195);
 });
 
@@ -399,6 +402,7 @@ test("a brief marked confidential keeps its known text and drops unknown fields"
   assert.deepEqual(state.view, {
     title: "Good morning",
     headline: "Visible headline.",
+    time: when(new Date(at(9, 0).toISOString())),
     sections: [{ title: "Work", lines: ["Visible line."], more: 0 }],
     stale: false,
   });

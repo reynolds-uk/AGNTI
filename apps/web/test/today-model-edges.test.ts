@@ -35,23 +35,22 @@ test("empty input and an answer with every list empty give no lines", () => {
 });
 
 test("seven lines is the largest the default answer shows and an eighth is left out", () => {
-  const jobs = Array.from({ length: 8 }, (_, index) => ({
+  const stuck = Array.from({ length: 8 }, (_, index) => ({
     id: `job-${index + 1}`,
     title: `Job ${index + 1}`,
-    status: "running" as const,
-    endedAt: null,
+    minutes: 45,
   }));
-  const seven = todayLines({ approvals: [], jobs: jobs.slice(0, 7) }, NOW);
+  const seven = todayLines({ approvals: [], jobs: [], stuck: stuck.slice(0, 7) }, NOW);
   assert.equal(seven.length, 7);
   assert.deepEqual(
     seven.map((line) => [line.key, line.rank]),
-    jobs.slice(0, 7).map((job, index) => [`job:${job.id}`, index + 1]),
+    stuck.slice(0, 7).map((job, index) => [`stuck-${job.id}`, index + 1]),
   );
 
-  const eight = todayLines({ approvals: [], jobs }, NOW);
+  const eight = todayLines({ approvals: [], jobs: [], stuck }, NOW);
   assert.equal(eight.length, 7);
-  assert.equal(eight[6]?.key, "job:job-7");
-  assert.equal(todayLines({ approvals: [], jobs }, NOW, 8).length, 8);
+  assert.equal(eight[6]?.key, "stuck-job-7");
+  assert.equal(todayLines({ approvals: [], jobs: [], stuck }, NOW, 8).length, 8);
 });
 
 // Fault: a null, missing or wrong-shaped input or list threw while todayLines read it; it now gives an empty list.
@@ -116,14 +115,10 @@ test("missing fields in rows become plain safe values", () => {
   assert.deepEqual(
     lines.map((line) => [line.key, line.words]),
     [
-      ["approval:a1", `Approve ${money(0)} for a job by ${clock(new Date(expiresAt))}`],
-      ["stuck-s1", "A job has run for 0 minutes, longer than expected"],
-      ["commitment-2", "A promise · due today"],
-      ["job:j1", "A job needs you"],
-      ["job:j2", "A job failed"],
-      ["job:j3", "A job is running"],
-      ["job:j4", "A job is done"],
-      ["commitment-1", "A promise"],
+      ["approval:a1", `A job · ${money(0)} · by ${clock(new Date(expiresAt))}`],
+      ["stuck-s1", "A job · Running for 0 minutes"],
+      ["commitment-2", "A promise · Due today"],
+      ["commitment-1", "A promise · No due day"],
     ],
   );
 });
@@ -148,16 +143,13 @@ test("wrong field types in rows are ignored or shown as plain text", () => {
   assert.deepEqual(lines.map((line) => line.key), [
     "approval:good",
     "stuck-7",
-    "job:j1",
     "commitment-",
   ]);
-  assert.equal(
-    lines[0]?.words,
-    `Approve ${money(0)} for a job by ${clock(new Date(expiresAt))}`,
-  );
-  assert.equal(lines[1]?.words, "A job has run for 0 minutes, longer than expected");
-  assert.equal(lines[2]?.words, "A job is running");
-  assert.equal(lines[3]?.words, "A promise");
+  assert.equal(lines[0]?.title, "A job");
+  assert.equal(lines[0]?.figure, money(0));
+  assert.equal(lines[1]?.detail, "Running for 0 minutes");
+  assert.equal(lines[2]?.title, "A promise");
+  assert.equal(lines[2]?.detail, "No due day");
 });
 
 test("quotes, emoji and non-English letters in text are kept whole", () => {
@@ -176,11 +168,10 @@ test("quotes, emoji and non-English letters in text are kept whole", () => {
   const lines = todayLines(input, NOW, 20);
   assert.equal(
     lines[0]?.words,
-    `Approve ${money(120)} for ${title} by ${clock(new Date(expiresAt))}`,
+    `${title} · ${money(120)} · by ${clock(new Date(expiresAt))}`,
   );
-  assert.equal(lines[1]?.words, `${title} has run for 45 minutes, longer than expected`);
-  assert.equal(lines[2]?.words, `${promise} · due today`);
-  assert.equal(lines[3]?.words, `${title} needs you`);
+  assert.equal(lines[1]?.words, `${title} · Running for 45 minutes`);
+  assert.equal(lines[2]?.words, `${promise} · Due today`);
 });
 
 test("toString and __proto__ used as ids, titles and extra keys stay plain text", () => {
@@ -202,14 +193,12 @@ test("toString and __proto__ used as ids, titles and extra keys stay plain text"
     "approval:__proto__",
     "stuck-toString",
     "commitment-1",
-    "job:__proto__",
-    "job:toString",
   ]);
   assert.equal(
     lines[0]?.words,
-    `Approve ${money(100)} for toString by ${clock(new Date(expiresAt))}`,
+    `toString · ${money(100)} · by ${clock(new Date(expiresAt))}`,
   );
-  assert.equal(lines[1]?.words, "__proto__ has run for 45 minutes, longer than expected");
+  assert.equal(lines[1]?.words, "__proto__ · Running for 45 minutes");
   assert.equal(({} as Record<string, unknown>).polluted, undefined);
 
   const extra = JSON.parse(
@@ -228,13 +217,16 @@ test("fields inherited from the prototype are ignored", () => {
   assert.deepEqual(todayLines(inherited, NOW), []);
 
   const mixed = Object.create({
+    approvals: [{ id: "ghost", jobTitle: "Ghost", amountPence: 100, expiresAt }],
     jobs: [{ id: "ghost", title: "Ghost", status: "running", endedAt: null }],
   }) as Record<string, unknown>;
   mixed.approvals = [];
+  mixed.stuck = [];
   mixed.jobs = [{ id: "real", title: "Real", status: "running", endedAt: null }];
+  mixed.commitments = [{ id: 1, text: "Real", due: null }];
   assert.deepEqual(
     todayLines(mixed as unknown as TodayInput, NOW).map((line) => line.key),
-    ["job:real"],
+    ["commitment-1"],
   );
 });
 
@@ -265,24 +257,23 @@ test("repeated calls give the same answer and leave the input unchanged", () => 
   assert.deepEqual(todayLines(input, NOW, 20), second);
 });
 
-test("a list of three hundred jobs gives three hundred lines when asked and seven by default", () => {
-  const jobs = Array.from({ length: 300 }, (_, index) => ({
+test("a list of three hundred stuck jobs gives three hundred lines when asked and seven by default", () => {
+  const stuck = Array.from({ length: 300 }, (_, index) => ({
     id: `job-${index + 1}`,
     title: `Job ${index + 1}`,
-    status: "needs-you" as const,
-    endedAt: null,
+    minutes: 45,
   }));
 
-  const all = todayLines({ approvals: [], jobs }, NOW, 300);
+  const all = todayLines({ approvals: [], jobs: [], stuck }, NOW, 300);
   assert.equal(all.length, 300);
   assert.equal(all[0]?.rank, 1);
   assert.equal(all[299]?.rank, 300);
-  assert.equal(all[299]?.key, "job:job-300");
-  assert.equal(all[299]?.words, "Job 300 needs you");
+  assert.equal(all[299]?.key, "stuck-job-300");
+  assert.equal(all[299]?.words, "Job 300 · Running for 45 minutes");
 
-  const capped = todayLines({ approvals: [], jobs }, NOW);
+  const capped = todayLines({ approvals: [], jobs: [], stuck }, NOW);
   assert.equal(capped.length, 7);
-  assert.equal(capped[6]?.key, "job:job-7");
+  assert.equal(capped[6]?.key, "stuck-job-7");
 });
 
 test("a row with no title still gets plain words", () => {
@@ -299,10 +290,9 @@ test("a row with no title still gets plain words", () => {
   );
 
   assert.deepEqual(lines.map((line) => line.words), [
-    `Approve ${money(50)} for a job by ${clock(new Date(expiresAt))}`,
-    "A job has run for 45 minutes, longer than expected",
-    "A job needs you",
-    "A promise",
+    `A job · ${money(50)} · by ${clock(new Date(expiresAt))}`,
+    "A job · Running for 45 minutes",
+    "A promise · No due day",
   ]);
 });
 
@@ -319,9 +309,9 @@ test("a promise overdue by a second and one overdue by a year are both marked ov
   };
 
   assert.deepEqual(todayLines(input, justAfterMidnight).map((line) => line.words), [
-    "Last year · overdue",
-    "Last night · overdue",
-    "Today · due today",
+    "Last year · Overdue · Due 16th December",
+    "Last night · Overdue · Due the 15th",
+    "Today · Due today",
   ]);
 });
 
@@ -347,18 +337,16 @@ test("rows whose times are not dates are left out or shown as undated", () => {
 
   const lines = todayLines(input, NOW, 20);
   assert.deepEqual(lines.map((line) => line.key), [
-    "job:running",
     "commitment-1",
     "commitment-2",
   ]);
   assert.deepEqual(lines.map((line) => line.words), [
-    "Running is running",
-    "Impossible day",
-    "Not a date",
+    "Impossible day · No due day",
+    "Not a date · No due day",
   ]);
 });
 
-test("the same id in an approval, a stuck list and a job keeps a line for each with different keys", () => {
+test("the same id in an approval, a stuck list and a promise keeps a line for each with different keys", () => {
   const expiresAt = hoursFromNow(1);
   const lines = todayLines(
     {
@@ -366,7 +354,8 @@ test("the same id in an approval, a stuck list and a job keeps a line for each w
         { id: "same", jobTitle: "Approve me", amountPence: 100, expiresAt },
       ],
       stuck: [{ id: "same", title: "Stuck", minutes: 45 }],
-      jobs: [{ id: "same", title: "Needs", status: "needs-you", endedAt: null }],
+      jobs: [],
+      commitments: [{ id: "same" as unknown as number, text: "Promise", due: null }],
     },
     NOW,
     20,
@@ -375,20 +364,21 @@ test("the same id in an approval, a stuck list and a job keeps a line for each w
   assert.deepEqual(lines.map((line) => line.key), [
     "approval:same",
     "stuck-same",
-    "job:same",
+    "commitment-same",
   ]);
   assert.equal(new Set(lines.map((line) => line.key)).size, 3);
 });
 
-// Fault: the same job with two statuses in the job list made two lines with the same key; repeated keys are now left out.
-test("the same job repeated with two statuses is shown once with one key", () => {
-  const recent = new Date(NOW.getTime() - 1000).toISOString();
+// Fault: the same promise repeated in the list made two lines with the same key; repeated keys are now left out.
+// Also Fault: the same job repeated with two statuses made two lines with the same key.
+test("the same promise repeated is shown once with one key", () => {
   const lines = todayLines(
     {
       approvals: [],
-      jobs: [
-        { id: "j1", title: "Same", status: "needs-you", endedAt: null },
-        { id: "j1", title: "Same", status: "failed", endedAt: recent },
+      jobs: [],
+      commitments: [
+        { id: 1, text: "Same", due: null },
+        { id: 1, text: "Same again", due: null },
       ],
     },
     NOW,
@@ -397,7 +387,7 @@ test("the same job repeated with two statuses is shown once with one key", () =>
 
   assert.deepEqual(
     lines.map((line) => ({ key: line.key, words: line.words })),
-    [{ key: "job:j1", words: "Same needs you" }],
+    [{ key: "commitment-1", words: "Same · No due day" }],
   );
 });
 
@@ -437,7 +427,7 @@ test("an approval expiring exactly now is left out and one millisecond later is 
   assert.deepEqual(lines.map((line) => line.key), ["approval:later"]);
 });
 
-test("a finished job at the edge of the last day is kept and one millisecond older is left out", () => {
+test("finished jobs are left out of Today even at the edge of the last day", () => {
   const day = 24 * 60 * 60 * 1000;
   const edge = new Date(NOW.getTime() - day).toISOString();
   const past = new Date(NOW.getTime() - day - 1).toISOString();
@@ -454,7 +444,7 @@ test("a finished job at the edge of the last day is kept and one millisecond old
     NOW,
   );
 
-  assert.deepEqual(lines.map((line) => line.key), ["job:edge"]);
+  assert.deepEqual(lines, []);
 });
 
 // Fault: a non-finite or non-number duration produced NaN or Infinity in the words; it now falls back to 0 minutes.

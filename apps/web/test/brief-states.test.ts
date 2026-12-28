@@ -15,7 +15,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BRIEF_EMPTY_ACTION,
   BRIEF_EMPTY_BODY,
   BRIEF_EMPTY_TITLE,
   BRIEF_ERROR_REASON,
@@ -24,7 +23,6 @@ import {
   BRIEF_OFFLINE_BODY,
   BRIEF_OFFLINE_TITLE,
   BRIEF_OFFLINE_WHY,
-  BRIEF_RETRY_LABEL,
   BRIEF_STALE_NOTE,
   briefAnnouncement,
   briefSurface,
@@ -81,7 +79,7 @@ test("a failed load is the error state with the plain reason, even while loading
   assert.match(fallback.reason, /^[A-Z][^.!?]*\.$/);
 });
 
-test("a brief with nothing in it is the empty state with one sentence and Try again", () => {
+test("a brief with nothing in it is the empty state with one sentence and no Try again", () => {
   const cases: Brief[] = [
     brief({ sections: [] }),
     brief({ sections: [{ title: "Work", lines: [] }] }),
@@ -94,8 +92,7 @@ test("a brief with nothing in it is the empty state with one sentence and Try ag
     if (state.kind !== "empty") throw new Error("expected empty");
     assert.equal(state.title, BRIEF_EMPTY_TITLE);
     assert.equal(state.body, BRIEF_EMPTY_BODY);
-    assert.equal(state.action, BRIEF_EMPTY_ACTION);
-    assert.equal(BRIEF_RETRY_LABEL, "Try again");
+    assert.equal("action" in state, false);
     assert.match(state.body, /^[A-Z][^.!?]*\.$/);
     assert.doesNotMatch(`${state.title}. ${state.body}`, /!/);
     assert.equal(briefAnnouncement(state), `${BRIEF_EMPTY_TITLE}.`);
@@ -132,7 +129,7 @@ test("two or more visible lines are the many-items state in section order", () =
 
   assert.equal(state.kind, "many");
   if (state.kind !== "many") throw new Error("expected many");
-  assert.equal(state.lines, 6);
+  assert.equal(state.lines, 7);
   assert.deepEqual(state.view.sections.map((section) => section.title), ["Work", "Today"]);
   assert.equal(state.view.sections[0].lines.length, 5);
   assert.equal(state.view.sections[0].more, 1);

@@ -1,3 +1,5 @@
+import { when } from "./dates.ts";
+
 const maxLines = 5;
 const staleHours = 12;
 const staleMs = staleHours * 60 * 60 * 1000;
@@ -11,6 +13,7 @@ export type Brief = {
 export type BriefView = {
   title: "Good morning" | "Good afternoon" | "Good evening";
   headline: string;
+  time: string;
   sections: { title: string; lines: string[]; more: number }[];
   stale: boolean;
 };
@@ -67,7 +70,27 @@ function greeting(now: Date): BriefView["title"] {
   return "Good evening";
 }
 
-export function briefView(b: Brief, now: Date): BriefView {
+function normalizedTitle(text: string): string {
+  return text.trim().toLowerCase();
+}
+
+/** True when a brief section is already shown by one of Today's groups below. */
+export function briefSectionRepeatsGroup(sectionTitle: string, groupTitles: string[]): boolean {
+  const section = normalizedTitle(sectionTitle);
+  if (section === "" || !Array.isArray(groupTitles)) return false;
+  for (const raw of groupTitles) {
+    if (typeof raw !== "string") continue;
+    const group = normalizedTitle(raw);
+    if (group === "") continue;
+    if (section === group) return true;
+    if (group === "due" && (section === "due today" || section === "overdue")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function briefView(b: Brief, now: Date, groupTitles: string[] = []): BriefView {
   const value: unknown = b;
   const record: AnyRecord = isRecord(value) ? value : {};
   const sections = safeSections(own(record, "sections")).map((section) => ({
@@ -77,10 +100,16 @@ export function briefView(b: Brief, now: Date): BriefView {
   }));
   const nowMs = timeOf(now);
   const madeAt = madeAtOf(own(record, "madeAt"));
+  const time = Number.isNaN(madeAt) ? "" : when(new Date(madeAt));
+  const groups = Array.isArray(groupTitles) ? groupTitles : [];
+  const shown = groups.length === 0
+    ? sections
+    : sections.filter((section) => !briefSectionRepeatsGroup(section.title, groups));
   return {
     title: greeting(now),
     headline: textOf(own(record, "headline")),
-    sections,
+    time,
+    sections: shown,
     stale: nowMs - madeAt > staleMs,
   };
 }
@@ -91,7 +120,6 @@ export const BRIEF_ERROR_REASON = "The brief could not be loaded.";
 export const BRIEF_EMPTY_TITLE = "Nothing in the brief yet";
 export const BRIEF_EMPTY_BODY =
   "When approvals, jobs or promises need you, they show here.";
-export const BRIEF_EMPTY_ACTION = "Try again";
 export const BRIEF_OFFLINE_TITLE = "You're offline";
 export const BRIEF_OFFLINE_BODY =
   "The brief can't be loaded until you're back online.";
@@ -105,13 +133,14 @@ export interface BriefSurfaceInput {
   now: Date;
   loading: boolean;
   error: string | null;
+  groupTitles?: string[];
 }
 
 export type BriefSurfaceState =
   | { kind: "offline"; title: string; body: string; why: string }
   | { kind: "loading"; label: string }
   | { kind: "error"; title: string; reason: string }
-  | { kind: "empty"; title: string; body: string; action: string }
+  | { kind: "empty"; title: string; body: string }
   | { kind: "one"; view: BriefView; lines: number }
   | { kind: "many"; view: BriefView; lines: number };
 
@@ -120,7 +149,6 @@ function emptyState(): Extract<BriefSurfaceState, { kind: "empty" }> {
     kind: "empty",
     title: BRIEF_EMPTY_TITLE,
     body: BRIEF_EMPTY_BODY,
-    action: BRIEF_EMPTY_ACTION,
   };
 }
 
@@ -155,14 +183,20 @@ export function briefSurface(input: BriefSurfaceInput): BriefSurfaceState {
   if (rawBrief === null || rawBrief === undefined) {
     return emptyState();
   }
-  const view = briefView(rawBrief as Brief, own(record, "now") as Date);
-  const lines = view.sections.reduce(
-    (sum, section) => sum + section.lines.length,
+  const now = own(record, "now") as Date;
+  const fullView = briefView(rawBrief as Brief, now);
+  const lines = fullView.sections.reduce(
+    (sum, section) => sum + section.lines.length + section.more,
     0,
   );
   if (lines === 0) {
     return emptyState();
   }
+  const rawGroups = own(record, "groupTitles");
+  const groupTitles = Array.isArray(rawGroups)
+    ? rawGroups.filter((title): title is string => typeof title === "string")
+    : [];
+  const view = groupTitles.length === 0 ? fullView : briefView(rawBrief as Brief, now, groupTitles);
   return lines === 1
     ? { kind: "one", view, lines }
     : { kind: "many", view, lines };

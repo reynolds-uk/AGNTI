@@ -1,4 +1,4 @@
-// What needs you, what finished, what moved (DS1 B20): the brief, then waiting approvals and real jobs.
+// What needs you, laid out by what it asks of you: the brief, then groups for approvals, stuck jobs and promises.
 import { useEffect, useState } from "react";
 import { ChevronRight, CloudOff, Sun } from "lucide-react";
 import { api } from "../api.ts";
@@ -13,6 +13,7 @@ import {
   TODAY_EMPTY_ACTION,
   TODAY_RETRY_LABEL,
   todayAnnouncement,
+  todayGroups,
   todayLines,
   todaySurface,
 } from "../today-model.ts";
@@ -22,7 +23,7 @@ import { FIRST_DAY_TITLE, firstDayRows } from "../first-day-model.ts";
 import type { FirstDayRow } from "../first-day-model.ts";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
-import { Page, Button, Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, useOnline } from "../ui.tsx";
+import { Page, Button, Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
 import { longDay } from "../dates.ts";
 
 const PACKS_DOCS = "https://docs.agnti.ai/use/packs/";
@@ -35,6 +36,34 @@ function openPath(path: string) {
 
 function openWork(go: TodayLine["go"]) {
   openPath(go === "approval" ? "/work?filter=needs-you" : "/work");
+}
+
+function TodayRow({ line, onOpen }: { line: TodayLine; onOpen: () => void }) {
+  return (
+    <li className="list-row">
+      <button type="button" onClick={onOpen}
+        className={cx("relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left",
+          "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2")}>
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-md text-text">{line.title}</span>
+          {(line.detail || line.overdue) && (
+            <span className="mt-0.5 flex items-center gap-2 text-sm text-text-secondary">
+              {line.overdue && (
+                <span className="inline-flex h-5 shrink-0 items-center rounded-pill bg-danger-bg px-2 text-xs text-danger">
+                  Overdue
+                </span>
+              )}
+              {line.detail && <span>{line.detail}</span>}
+            </span>
+          )}
+        </span>
+        {line.figure && (
+          <span className="shrink-0 text-right font-mono tabular text-md text-text">{line.figure}</span>
+        )}
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+      </button>
+    </li>
+  );
 }
 
 export function Today() {
@@ -115,6 +144,13 @@ export function Today() {
     briefError,
   });
 
+  const groups = surface.kind === "one" || surface.kind === "many"
+    ? todayGroups(surface.lines)
+    : [];
+  const groupTitles = groups.map((group) => group.title);
+  const emptyWelcome = surface.kind === "empty" && surface.startHereRows.length > 0;
+  const showStartHere = surface.kind !== "offline" && surface.kind !== "error" && surface.startHereRows.length > 0;
+
   return (
     <Page title="Today" line={longDay(new Date())} wide>
       <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
@@ -134,7 +170,7 @@ export function Today() {
               )}
               {surface.brief.kind === "ready" && (
                 <BriefCard brief={surface.brief.brief} now={new Date()} loading={false} error={null}
-                  onRetry={() => void loadBrief()} />
+                  onRetry={() => void loadBrief()} groupTitles={groupTitles} hideEmpty />
               )}
             </div>
           )}
@@ -143,23 +179,28 @@ export function Today() {
             {surface.kind === "error" && (
               <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
             )}
-            {surface.kind === "empty" && (
+            {surface.kind === "empty" && !emptyWelcome && (
               <Empty icon={Sun} title={surface.title}
                 action={<Button look="secondary" onClick={() => openPath("/work")}>{TODAY_EMPTY_ACTION}</Button>}>
                 {surface.body}
               </Empty>
             )}
             {(surface.kind === "one" || surface.kind === "many") && (
-              <ListGroup label="What needs you">
-                {surface.lines.map((line) => (
-                  <ListRow key={line.key} title={line.words}
-                    onClick={() => openWork(line.go)}
-                    trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+              <div className="flex flex-col gap-6">
+                {groups.map((group) => (
+                  <section key={group.id} aria-label={group.title}>
+                    <SectionHeader title={group.title} count={group.lines.length} />
+                    <ListGroup label={group.title}>
+                      {group.lines.map((line) => (
+                        <TodayRow key={line.key} line={line} onOpen={() => openWork(line.go)} />
+                      ))}
+                    </ListGroup>
+                  </section>
                 ))}
-              </ListGroup>
+              </div>
             )}
-            {surface.kind !== "error" && surface.startHereRows.length > 0 && (
-              <section aria-label={FIRST_DAY_TITLE} className="mt-8">
+            {showStartHere && (
+              <section aria-label={FIRST_DAY_TITLE} className={emptyWelcome ? undefined : "mt-8"}>
                 <SectionHeader title={FIRST_DAY_TITLE} />
                 <ListGroup label={FIRST_DAY_TITLE}>
                   {surface.startHereRows.map((row) => (

@@ -742,7 +742,7 @@ test("today, brief and search with data: lines, sections, truncation and search 
       commitments: today.commitments,
     }, at);
     assert.equal(lines.length, 7, "Today shows at most seven lines");
-    assert.ok(lines[0].words.startsWith("Approve £1.50 for Waiting check"));
+    assert.ok(lines[0].words.startsWith("Waiting check 0 · £1.50"));
     assert.deepEqual(lines.map((line) => line.rank), [1, 2, 3, 4, 5, 6, 7]);
     const todayState = todaySurface({
       online: true,

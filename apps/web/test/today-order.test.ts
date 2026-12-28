@@ -25,7 +25,7 @@ const input: TodayInput = {
   ],
 };
 
-test("orders the whole day in one table", () => {
+test("orders the whole day: approvals, stuck jobs, then promises", () => {
   const lines = todayLines(input, now, 20);
 
   assert.deepEqual(
@@ -37,15 +37,16 @@ test("orders the whole day in one table", () => {
       "commitment-1",
       "commitment-2",
       "commitment-3",
-      "job:j-needs",
-      "job:j-fail",
-      "job:j-run",
       "commitment-4",
     ],
   );
   assert.deepEqual(
     lines.map((line) => line.rank),
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    [1, 2, 3, 4, 5, 6, 7],
+  );
+  assert.deepEqual(
+    lines.map((line) => line.group),
+    ["yes", "yes", "stuck", "due", "due", "due", "due"],
   );
 });
 

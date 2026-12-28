@@ -41,6 +41,8 @@ test('todayLines shows a stuck job and a dated promise', () => {
     new Date('2026-12-16T12:00:00.000Z'),
   );
 
-  assert.ok(lines.some((line) => line.words.includes('longer than expected')));
-  assert.ok(lines.some((line) => line.words.includes('Send the invoice')));
+  assert.ok(lines.some((line) => line.detail === 'Running for 45 minutes'));
+  assert.ok(lines.some((line) => line.title === 'Send the invoice'));
+  assert.ok(lines.some((line) => line.group === 'stuck'));
+  assert.ok(lines.some((line) => line.group === 'due'));
 });

@@ -88,7 +88,7 @@ test("the long brief reply passes through the brief model as the many-lines stat
   const surface = briefSurface(inputFor(reply));
   assert.equal(surface.kind, "many");
   if (surface.kind !== "many") throw new Error("expected many");
-  assert.equal(surface.lines, 8);
+  assert.equal(surface.lines, 10);
   assert.equal(surface.view.sections.length, 2);
   assert.equal(surface.view.sections[0].lines.length, 5);
   assert.equal(surface.view.sections[0].more, 2);

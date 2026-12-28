@@ -18,6 +18,7 @@ import {
   TODAY_OFFLINE_BODY,
   TODAY_OFFLINE_TITLE,
   TODAY_OFFLINE_WHY,
+  todayGroups,
   todayLines,
   todaySurface,
 } from "../src/today-model.ts";
@@ -29,7 +30,7 @@ type GalleryState = (typeof states)[number];
 type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
-const STATE_NAMES = ["Loading", "First day", "Quiet day", "Busy day", "Error", "Offline"];
+const STATE_NAMES = ["Loading", "First day", "Quiet day", "Busy day", "Only promises", "Error", "Offline"];
 
 const REPLY_KEYS = [
   "GET /api/today",
@@ -365,8 +366,8 @@ function validatePacks(body: unknown, label: string): void {
   }
 }
 
-test("the today gallery lists the six named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 6);
+test("the today gallery lists the seven named states with plain notes and reply keys", () => {
+  assert.equal(states.length, 7);
   assert.equal(states.every((state) => state.surface === "Today"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -431,7 +432,8 @@ test("a quiet day reads one promise due today and reaches the one state", async 
   assert.equal(loaded.jobs?.length, 0);
   assert.ok((loaded.packs?.length ?? 0) > 0);
   assert.ok((loaded.lines?.length ?? 0) === 1);
-  assert.match(loaded.lines?.[0]?.words ?? "", /due today/);
+  assert.equal(loaded.lines?.[0]?.detail, "Due today");
+  assert.equal(loaded.lines?.[0]?.group, "due");
 
   const surface = surfaceFromLoaded(loaded);
   assert.equal(surface.kind, "one");
@@ -469,11 +471,34 @@ test("a busy day has three things needing you, two stuck jobs and five promises 
   assert.equal(overdue.length, 1);
 
   assert.ok((loaded.lines?.length ?? 0) > 1);
+  const groups = todayGroups(loaded.lines ?? []);
+  assert.deepEqual(groups.map((group) => group.title), ["Needs your yes", "Stuck", "Due"]);
+  assert.equal(groups[0]?.lines.length, 3);
+  assert.equal(groups[1]?.lines.length, 2);
+  assert.equal(groups[2]?.lines.some((line) => line.overdue), true);
+  assert.ok(groups[0]?.lines.some((line) => line.title.length > 40));
   const surface = surfaceFromLoaded(loaded);
   assert.equal(surface.kind, "many");
   if (surface.kind !== "many") throw new Error("expected many");
   assert.ok(surface.lines.length > 1);
   assert.deepEqual(surface.startHereRows, []);
+});
+
+test("an only-promises day shows no approvals or stuck group and one overdue promise", async () => {
+  const state = stateNamed("Only promises");
+  const loaded = await loadFromReplies(state.replies);
+  assert.equal(loaded.error, null);
+  assert.equal(loaded.approvals?.length, 0);
+  assert.equal(loaded.today?.stuck.length, 0);
+  assert.equal(loaded.today?.commitments.length, 2);
+  assert.ok((loaded.packs?.length ?? 0) > 0);
+
+  const lines = loaded.lines ?? [];
+  assert.equal(lines.length, 2);
+  const groups = todayGroups(lines);
+  assert.deepEqual(groups.map((group) => group.title), ["Due"]);
+  assert.equal(groups[0]?.lines.filter((line) => line.overdue).length, 1);
+  assert.equal(surfaceFromLoaded(loaded).kind, "many");
 });
 
 test("the error replies reach the error state with plain server words", async () => {
@@ -564,7 +589,7 @@ test("every reply holds only fields its reader knows and every field it needs", 
 });
 
 test("every made-up date is valid, relative to today and written in plain British words", async () => {
-  for (const name of ["First day", "Quiet day", "Busy day"]) {
+  for (const name of ["First day", "Quiet day", "Busy day", "Only promises"]) {
     const state = stateNamed(name);
     const loaded = await loadFromReplies(state.replies);
     assert.equal(loaded.error, null, name);
