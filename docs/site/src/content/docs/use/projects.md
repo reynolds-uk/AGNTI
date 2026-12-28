@@ -6,8 +6,8 @@ sidebar:
 ---
 
 A project is one of the things you are working on. The record keeps each project
-apart, so its records and jobs can point at it. The Projects screen lists your
-projects and lets you add one. Choosing a project opens its own page.
+apart, so its items can point at it. The Projects screen lists your projects and
+lets you add one. Choosing a project opens its own page.
 
 ## What a project is today
 
@@ -15,11 +15,14 @@ A project has a name, a part of your life (**Work** or **Personal**) and the tim
 it was created.
 
 The record stores the name, the part of life and the creation time. A record can
-point at a project, and so can a job. On the Projects screen, projects are
-grouped under **Work** and **Personal** headings, each with its count of
-projects. Each row shows the project's name and a line such as `4 items · last
-changed today` or `4 items · last changed not known` when the record gives no
-change time.
+point at a project: **Add a note** offers a **Project** choice and saves the
+note to the chosen project, with **No project** keeping it on its own. A job has
+a project field in the record, but no screen or command sets it yet.
+
+On the Projects screen, projects are grouped under **Work** and **Personal**
+headings, each with its count of projects. Each row shows the project's name and
+a line such as `4 items · last changed today` or `4 items · last changed not
+known` when the record gives no change time.
 
 The record also keeps each project's counts of current items by kind (`fact`,
 `decision`, `commitment` and `note`) and their total. An item is current when it
