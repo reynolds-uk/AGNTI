@@ -58,11 +58,24 @@ Each finished answer has a copy button labelled **Copy answer**. It copies plain
 
 After a copy the button's label becomes **Copied** for 2 seconds and the live region says `Copied.` If the browser refuses, the label becomes **Couldn't copy** and the live region says `Couldn't copy.` Nothing else changes. The button keeps the same size and place in both cases, so nothing on the answer moves. There is no copy button while an answer is arriving, when it is empty or when it shows an error.
 
+## Questions from your record
+
+An empty Chat starts from what the record holds. The server serves `GET /api/chat/suggestions` behind sign-in; no model is used. It answers `{ "suggestions": [{ "text", "about" }] }` with at most four questions: `text` is the question to send and `about` is the record subject it is about. They are built by plain rules and in this order:
+
+1. **What do I still owe on <title>?** for the promise due soonest.
+2. **Where did we get to on <project>?** for the project changed most recently.
+3. **Why did we decide <title>?** for the newest decision.
+4. **Summarise <name>** for the newest source.
+
+Confidential items are never used. A project with only confidential items, and a source whose items are all confidential, are left out too. An empty record gives an empty list. A title that is too long is cut cleanly to at most 60 characters.
+
+Under one line, **Ask about your record**, the screen shows these as tappable rows. Tapping a row puts its question in the composer and sends it. When the record has nothing to suggest, the screen shows one quiet line on how to add notes, with a link to **Projects**.
+
 ## The conversation on this device
 
 Chat keeps what you said and what was answered in this browser on this device, so closing the tab or the app and opening it again shows the same conversation. The stored conversation stays in this browser. At most the last 50 entries are kept; older ones drop off first.
 
-With no turns yet, the screen says **Ask, or tell me something to keep**, with the sentence **What you say here is kept in your record at once, and can be taken back for five minutes.** and a **Start typing** button that moves focus to the box.
+With no turns yet, the screen offers the questions from your record described above, in place of the conversation list.
 
 Press **New conversation** above the conversation to clear what is on screen. It is disabled with the reason **No turns to clear** while the list is empty. Items already kept in your record are not touched; only the on-screen conversation is cleared. Signing out also clears it, so the next person on the device does not see it.
 
@@ -124,6 +137,7 @@ The screen has a splitter that turns an answer into plain text and citation numb
 ## Where this is in the code
 
 - `apps/web/src/screens/Chat.tsx`
+- `apps/web/src/chat-suggest-model.ts`
 - `apps/web/src/chat-store.ts`
 - `apps/web/src/answer.tsx`
 - `apps/web/src/answer-state.ts`
@@ -134,6 +148,7 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/web/src/feedback-model.ts`
 - `apps/server/src/http/server.ts`
 - `apps/server/src/chat/route.ts`
+- `apps/server/src/chat/suggestions.ts`
 - `apps/server/src/record/context.ts`
 - `apps/server/src/record/feedback.ts`
 - `apps/server/src/chat/prompt.ts`
@@ -143,4 +158,4 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/server/src/chat/turns.ts`
 - `apps/server/src/model/client.ts`
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*

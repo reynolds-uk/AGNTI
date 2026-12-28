@@ -9,6 +9,7 @@ import { RecordStore } from "../record/record.ts";
 import type { Kind } from "../record/record.ts";
 import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState } from "../chat/route.ts";
+import { chatSuggestions } from "../chat/suggestions.ts";
 import { JobStore } from "../jobs/jobs.ts";
 import type { JobFilter } from "../jobs/jobs.ts";
 import { ApprovalStore } from "../jobs/approvals.ts";
@@ -566,6 +567,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return chat.settings
         ? send(res, 200, { on: true, model: chat.settings.model })
         : send(res, 200, { on: false, reason: chat.offReason });
+    }
+
+    if (path === "/api/chat/suggestions" && method === "GET") {
+      try {
+        return send(res, 200, { suggestions: chatSuggestions(store.db, new Date(now())) });
+      } catch {
+        return send(res, 500, { error: "the record cannot be read" });
+      }
     }
 
     if (path === "/api/chat" && method === "POST") {

@@ -1,0 +1,202 @@
+// Plain questions an empty Chat can offer from the record. No model is used.
+import type { DatabaseSync } from "node:sqlite";
+import { dueDate } from "../../../../packages/shared/src/due.ts";
+import type { RecordStore } from "../record/record.ts";
+
+export interface ChatSuggestion {
+  /** The question put in the composer and sent. */
+  text: string;
+  /** The record subject the question is about. */
+  about: string;
+}
+
+export const CHAT_SUGGESTIONS_LIMIT = 4;
+export const CHAT_SUGGESTION_TITLE_MAX = 60;
+
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+type Row = Record<string, unknown>;
+
+function databaseOf(input: DatabaseSync | RecordStore): DatabaseSync {
+  if (input && typeof input === "object" && "db" in input) {
+    const db = (input as { db?: unknown }).db;
+    if (db && typeof db === "object" && typeof (db as DatabaseSync).prepare === "function") {
+      return db as DatabaseSync;
+    }
+  }
+  return input as DatabaseSync;
+}
+
+function plainText(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+/** A title on one line, cut at a grapheme boundary with a clean end at most 60 characters long. */
+export function suggestionTitle(value: unknown, max = CHAT_SUGGESTION_TITLE_MAX): string {
+  const text = plainText(value);
+  if (text === "") return "";
+  const limit = Number.isSafeInteger(max) && max >= 2 ? max : CHAT_SUGGESTION_TITLE_MAX;
+  const chars = [...graphemes.segment(text)].map((part) => part.segment);
+  if (chars.length <= limit) return text;
+  let cut = chars.slice(0, limit - 1).join("").trimEnd();
+  const space = cut.lastIndexOf(" ");
+  if (space >= Math.floor((limit - 1) * 0.6)) cut = cut.slice(0, space).trimEnd();
+  return `${cut}…`;
+}
+
+function timeMs(value: unknown): number {
+  return typeof value === "string" ? Date.parse(value) : Number.NaN;
+}
+
+function pickPromise(
+  db: DatabaseSync,
+  now: Date,
+): { id: number; text: string; due: string | null; savedMs: number } | null {
+  const rows = db.prepare(`
+    SELECT id, text, imported_at FROM records
+    WHERE kind = 'commitment'
+      AND superseded_by IS NULL
+      AND retracted_at IS NULL
+      AND confidential = 0
+  `).all() as Row[];
+  const promises: { id: number; text: string; due: string | null; savedMs: number }[] = [];
+  for (const row of rows) {
+    const text = plainText(row.text);
+    if (text === "") continue;
+    const savedMs = timeMs(row.imported_at);
+    const finiteSaved = Number.isFinite(savedMs) ? savedMs : Number.NEGATIVE_INFINITY;
+    const base = new Date(Number.isFinite(savedMs) ? savedMs : now.getTime());
+    promises.push({
+      id: Number(row.id),
+      text,
+      due: dueDate(text, base),
+      savedMs: finiteSaved,
+    });
+  }
+  promises.sort((a, b) => {
+    if (a.due !== null && b.due !== null) return a.due.localeCompare(b.due);
+    if (a.due !== null) return -1;
+    if (b.due !== null) return 1;
+    return b.savedMs - a.savedMs || b.id - a.id;
+  });
+  return promises[0] ?? null;
+}
+
+function recentProject(db: DatabaseSync): { id: number; name: string; changedMs: number } | null {
+  const rows = db.prepare(`
+    SELECT p.id AS id, p.name AS name, p.created_at AS created_at,
+           (
+             SELECT MAX(r.imported_at) FROM records r
+             WHERE r.project_id = p.id
+               AND r.superseded_by IS NULL
+               AND r.retracted_at IS NULL
+               AND r.confidential = 0
+           ) AS changed_at,
+           EXISTS (
+             SELECT 1 FROM records r WHERE r.project_id = p.id AND r.confidential = 1
+           ) AS has_hidden,
+           EXISTS (
+             SELECT 1 FROM records r WHERE r.project_id = p.id
+           ) AS has_any
+    FROM projects p
+  `).all() as Row[];
+  const projects: { id: number; name: string; changedMs: number }[] = [];
+  for (const row of rows) {
+    const id = Number(row.id);
+    const name = plainText(row.name);
+    if (!Number.isSafeInteger(id) || name === "") continue;
+    let changed: unknown = row.changed_at;
+    if (typeof changed !== "string") {
+      // A project holding only confidential items is left out.
+      if (Number(row.has_hidden) === 1) continue;
+      // A project with older superseded or taken-back items is not counted as changed.
+      if (Number(row.has_any) === 1) continue;
+      changed = row.created_at;
+    }
+    const changedMs = timeMs(changed);
+    projects.push({ id, name, changedMs: Number.isFinite(changedMs) ? changedMs : Number.NEGATIVE_INFINITY });
+  }
+  projects.sort((a, b) => {
+    if (a.changedMs !== b.changedMs) return b.changedMs - a.changedMs;
+    return b.id - a.id;
+  });
+  return projects[0] ?? null;
+}
+
+function newestDecision(db: DatabaseSync): { id: number; text: string } | null {
+  const row = db.prepare(`
+    SELECT id, text FROM records
+    WHERE kind = 'decision'
+      AND superseded_by IS NULL
+      AND retracted_at IS NULL
+      AND confidential = 0
+    ORDER BY imported_at DESC, id DESC
+    LIMIT 1
+  `).get() as Row | undefined;
+  if (!row) return null;
+  const text = plainText(row.text);
+  return text === "" ? null : { id: Number(row.id), text };
+}
+
+function newestSource(db: DatabaseSync): { id: number; title: string } | null {
+  // A source whose only items are confidential is left out, and so are its title and its contents.
+  const row = db.prepare(`
+    SELECT s.id AS id, s.title AS title
+    FROM sources s
+    WHERE NOT (
+      EXISTS (
+        SELECT 1 FROM records r
+        WHERE r.source_id = s.id AND r.confidential = 1
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM records r
+        WHERE r.source_id = s.id AND r.confidential = 0
+      )
+    )
+    ORDER BY s.imported_at DESC, s.id DESC
+    LIMIT 1
+  `).get() as Row | undefined;
+  if (!row) return null;
+  const title = plainText(row.title);
+  return title === "" ? null : { id: Number(row.id), title };
+}
+
+/** At most four questions from the current, non-confidential record, in a fixed order. */
+export function chatSuggestions(
+  input: DatabaseSync | RecordStore,
+  now: Date = new Date(),
+): ChatSuggestion[] {
+  const db = databaseOf(input);
+  const anchor = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
+  const out: ChatSuggestion[] = [];
+
+  const promise = pickPromise(db, anchor);
+  if (promise) {
+    const title = suggestionTitle(promise.text);
+    if (title !== "") out.push({ text: `What do I still owe on ${title}?`, about: title });
+  }
+
+  const project = recentProject(db);
+  if (project) {
+    const title = suggestionTitle(project.name);
+    if (title !== "") out.push({ text: `Where did we get to on ${title}?`, about: title });
+  }
+
+  const decision = newestDecision(db);
+  if (decision) {
+    const title = suggestionTitle(decision.text);
+    if (title !== "") out.push({ text: `Why did we decide ${title}?`, about: title });
+  }
+
+  const source = newestSource(db);
+  if (source) {
+    const title = suggestionTitle(source.title);
+    if (title !== "") out.push({ text: `Summarise ${title}`, about: title });
+  }
+
+  return out.slice(0, CHAT_SUGGESTIONS_LIMIT);
+}
+
+/** Another name for the same plain rule builder. */
+export const suggestionsFromRecord = chatSuggestions;
+export const buildChatSuggestions = chatSuggestions;

@@ -2,7 +2,7 @@
 // Answers from a model arrive in order A3.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { ArrowUp, ChevronDown, CloudOff, MessageSquare, RotateCw } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronRight, CloudOff, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
@@ -13,13 +13,21 @@ import { Answer } from "../answer.tsx";
 import type { AnswerSource } from "../answer.tsx";
 import { chatStore } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
-import { Button, Empty, ErrorState, Page, Segmented, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
+import { Button, Empty, ErrorState, ListGroup, ListRow, Page, Segmented, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
+import {
+  CHAT_SUGGESTIONS_PROJECTS_HREF,
+  CHAT_SUGGESTIONS_PROJECTS_LABEL,
+  chatSuggestionsSurface,
+  fetchChatSuggestions,
+} from "../chat-suggest-model.ts";
+import type { ChatSuggestion } from "../chat-suggest-model.ts";
 
 export const KIND_LABEL: Record<Kind, string> = { note: "Note", decision: "Decision", fact: "Fact", commitment: "Promise" };
 const KINDS = (Object.keys(KIND_LABEL) as Kind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
 const isAsked = (s: Said) => (s as Said & { asked?: boolean }).asked === true;
+const SUGGEST_LINK = "inline-flex min-h-tap shrink-0 items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm";
 
 function toAnswerSource(s: ChatSource): AnswerSource {
   const origin = s.origin === "checked" || s.origin === "inferred" ? s.origin : "said";
@@ -45,6 +53,9 @@ export function Chat() {
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [statusTries, setStatusTries] = useState(0);
   const [undoing, setUndoing] = useState<number | null>(null);
+  const [suggestions, setSuggestions] = useState<ChatSuggestion[] | null>(null);
+  const [suggestError, setSuggestError] = useState<string | null>(null);
+  const [suggestTries, setSuggestTries] = useState(0);
   const [, redraw] = useState(0);
   const desk = useDesk();
   const online = useOnline();
@@ -69,6 +80,23 @@ export function Chat() {
   useEffect(() => {
     if (!online) setToast(null);
   }, [online]);
+  // An empty Chat asks the record for questions to offer, without using a model.
+  useEffect(() => {
+    if (!online || said.length > 0) return;
+    let live = true;
+    setSuggestions(null);
+    setSuggestError(null);
+    void fetchChatSuggestions().then((reply) => {
+      if (!live) return;
+      if (reply.kind === "ready") {
+        setSuggestions(reply.suggestions);
+      } else {
+        setSuggestions([]);
+        setSuggestError(reply.reason);
+      }
+    });
+    return () => { live = false; };
+  }, [online, said.length, suggestTries]);
   // Re-draw once when the next Undo window closes; no ticking clock.
   useEffect(() => {
     const open = said.filter((s) => s.state === "kept" && s.undoUntil && s.undoUntil > Date.now());
@@ -108,6 +136,13 @@ export function Chat() {
   }, [kindMenuOpen]);
 
   const surface = chatSurface({ online, status, said, offWords });
+  const suggestionSurface = chatSuggestionsSurface({
+    online,
+    loading: suggestions === null && suggestError === null,
+    error: suggestError,
+    suggestions,
+  });
+  const retrySuggestions = () => setSuggestTries((n) => n + 1);
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
   const sendWhy = chatSendWhy(online, text, kind);
 
@@ -234,22 +269,34 @@ export function Chat() {
     chatStore.newConversation();
   };
 
-  const submit = (e?: FormEvent) => {
-    e?.preventDefault();
-    const words = text.trim();
+  const sendWords = (words: string, chosen: Kind | null) => {
     if (!words || !online) return;
     const key = chatStore.nextKey();
-    const chosen = kind;
     // Asked words stay in the conversation without being kept; the store keeps a placeholder kind.
     const next: Said & { asked?: boolean } = chosen
       ? { key, text: words, kind: chosen, state: "sending" }
       : { key, text: words, kind: "note", state: "kept", asked: true, answer: { text: "", sources: [], used: [], writing: true, error: null } };
     // Shown at once (rule 10); the server's answer follows.
     chatStore.set((s) => ({ ...s, said: [...s.said, next] }));
-    setText("");
-    setKind(null);
     if (chosen) void send(words, chosen, key);
     else void ask(key, words);
+  };
+
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault();
+    const words = text.trim();
+    if (!words || !online) return;
+    setText("");
+    setKind(null);
+    sendWords(words, kind);
+  };
+
+  const pickSuggestion = (words: string) => {
+    if (!words || !online) return;
+    setText(words);
+    setKind(null);
+    sendWords(words, null);
+    setText("");
   };
 
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -342,10 +389,39 @@ export function Chat() {
         </div>
       )}
       {surface.kind === "empty" && (
-        <Empty icon={MessageSquare} title={surface.title}
-          action={<Button look="secondary" onClick={() => box.current?.focus()}>{surface.action}</Button>}>
-          {surface.body}
-        </Empty>
+        <div className="flex flex-col gap-3">
+          {suggestionSurface.kind === "loading" && (
+            <SkeletonRows rows={2} label={suggestionSurface.label} />
+          )}
+          {suggestionSurface.kind === "error" && (
+            <ListGroup label="Questions about your record">
+              <ListRow title={suggestionSurface.line}
+                trailing={<Button look="quiet" onClick={retrySuggestions}>{suggestionSurface.retry}</Button>} />
+            </ListGroup>
+          )}
+          {suggestionSurface.kind === "empty" && (
+            <p className="text-md text-text-secondary">
+              {suggestionSurface.before}
+              <a href={CHAT_SUGGESTIONS_PROJECTS_HREF} className={SUGGEST_LINK}>
+                {CHAT_SUGGESTIONS_PROJECTS_LABEL}
+              </a>
+              {suggestionSurface.after}
+            </p>
+          )}
+          {(suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
+            <>
+              <p className="text-sm font-medium text-text-secondary">{suggestionSurface.line}</p>
+              <ListGroup label={suggestionSurface.line}>
+                {suggestionSurface.suggestions.map((suggestion, index) => (
+                  <ListRow key={`${index}:${suggestion.about}`}
+                    title={<span className="line-clamp-2 whitespace-normal break-words">{suggestion.text}</span>}
+                    onClick={() => pickSuggestion(suggestion.text)}
+                    trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                ))}
+              </ListGroup>
+            </>
+          )}
+        </div>
       )}
       {(surface.kind === "one" || surface.kind === "many") && turnList(surface.said)}
       {(surface.kind === "empty" || surface.kind === "one" || surface.kind === "many") && surface.line && (

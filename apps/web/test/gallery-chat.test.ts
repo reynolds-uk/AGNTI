@@ -37,6 +37,8 @@ type Reply = Replies[string];
 
 const STATE_NAMES = [
   "New conversation",
+  "Empty, with suggestions",
+  "Empty record",
   "Answer on its way",
   "Answer with three sources",
   "Long answer with list and code",
@@ -48,6 +50,8 @@ const STATE_NAMES = [
 
 const EXPECTED_CHAT: Record<string, ChatSurfaceState["kind"]> = {
   "New conversation": "empty",
+  "Empty, with suggestions": "empty",
+  "Empty record": "empty",
   "Answer on its way": "one",
   "Answer with three sources": "one",
   "Long answer with list and code": "one",
@@ -190,8 +194,8 @@ function validateItem(value: unknown, label: string): void {
   validateSourceRef(item.source, label);
 }
 
-test("the chat gallery lists the eight named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 8);
+test("the chat gallery lists the ten named states with plain notes and reply keys", () => {
+  assert.equal(states.length, 10);
   assert.equal(states.every((state) => state.surface === "Chat"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -497,6 +501,32 @@ test("every reply holds only fields its reader knows and every field it needs", 
           assert.equal(body.on, false, label);
           assert.equal(typeof body.reason, "string", label);
         }
+        continue;
+      }
+      if (key === "GET /api/chat/suggestions") {
+        assert.equal(reply.status, 200, label);
+        exactKeys(reply.body, ["suggestions"], label);
+        const list = (reply.body as { suggestions: unknown }).suggestions;
+        assert.ok(Array.isArray(list), label);
+        assert.ok(list.length <= 4, label);
+        for (const value of list) {
+          exactKeys(value, ["text", "about"], label);
+          const suggestion = value as Record<string, unknown>;
+          assert.equal(typeof suggestion.text, "string", label);
+          assert.ok((suggestion.text as string).trim().length > 0, label);
+          assert.equal(typeof suggestion.about, "string", label);
+          assert.ok((suggestion.about as string).trim().length > 0, label);
+          assert.doesNotMatch(suggestion.text as string, /!/, label);
+          assert.doesNotMatch(suggestion.about as string, /!/, label);
+        }
+        if (state.state === "Empty, with suggestions") {
+          assert.equal(list.length, 4, label);
+          assert.match((list[0] as { text: string }).text, /^What do I still owe on /, label);
+          assert.match((list[1] as { text: string }).text, /^Where did we get to on /, label);
+          assert.match((list[2] as { text: string }).text, /^Why did we decide /, label);
+          assert.match((list[3] as { text: string }).text, /^Summarise /, label);
+        }
+        if (state.state === "Empty record") assert.equal(list.length, 0, label);
         continue;
       }
       if (key === "POST /api/chat") {

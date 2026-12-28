@@ -39,6 +39,29 @@ function chatOn(): Reply {
   return { status: 200, body: { on: true, model: MODEL } };
 }
 
+const SUGGESTIONS = [
+  {
+    text: "What do I still owe on Ring the builder about the garden room quote?",
+    about: "Ring the builder about the garden room quote",
+  },
+  {
+    text: "Where did we get to on Kitchen refit?",
+    about: "Kitchen refit",
+  },
+  {
+    text: "Why did we decide Use a quartz worktop?",
+    about: "Use a quartz worktop",
+  },
+  {
+    text: "Summarise Kitchen plan",
+    about: "Kitchen plan",
+  },
+];
+
+function suggestionsReply(suggestions: typeof SUGGESTIONS): Reply {
+  return { status: 200, body: { suggestions } };
+}
+
 const THREE_SOURCES: AnswerSource[] = [
   {
     n: 1,
@@ -124,6 +147,8 @@ const KEPT_ITEM: Item = {
 /** The made-up conversation kept on the device in each state, oldest turn first. */
 export const conversations: Record<string, ChatTurn[]> = {
   "New conversation": [],
+  "Empty, with suggestions": [],
+  "Empty record": [],
   "Answer on its way": [
     {
       key: 1,
@@ -215,9 +240,28 @@ export const states: GalleryState[] = [
   {
     surface: SURFACE,
     state: "New conversation",
-    note: "A new conversation with nothing said yet, ready for a first question or note.",
+    note: "A new conversation with nothing said yet, while questions from the record load.",
     replies: {
       "GET /api/chat": chatOn(),
+      "GET /api/chat/suggestions": { wait: true },
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Empty, with suggestions",
+    note: "An empty Chat with four questions from the record to tap and send.",
+    replies: {
+      "GET /api/chat": chatOn(),
+      "GET /api/chat/suggestions": suggestionsReply(SUGGESTIONS),
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Empty record",
+    note: "An empty Chat with nothing in the record yet, and a line on how to add notes.",
+    replies: {
+      "GET /api/chat": chatOn(),
+      "GET /api/chat/suggestions": suggestionsReply([]),
     },
   },
   {
