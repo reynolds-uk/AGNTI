@@ -50,7 +50,7 @@ export function SystemRequests({ refreshKey }: { refreshKey?: number | null }) {
           <span aria-hidden
             className={cx("mt-2 size-2 shrink-0 rounded-pill", TONE_DOT[view.tone])} />
           <span className="sr-only">{TONE_WORDS[view.tone]}</span>
-          <span className="min-w-0 flex-1">
+          <span role="status" className="min-w-0 flex-1">
             <span className="block break-words text-md text-text">{view.line}</span>
             {view.slowest !== null && (
               <span className="block break-words text-sm text-text-tertiary">{view.slowest}</span>
