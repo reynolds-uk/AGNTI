@@ -48,6 +48,7 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "POST", path: "/api/schedules/1/end" },
   { method: "GET", path: "/api/rules" },
   { method: "GET", path: "/api/workers" },
+  { method: "GET", path: "/api/system/requests" },
 ];
 
 const TABLES = ["projects", "sources", "records", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps"] as const;

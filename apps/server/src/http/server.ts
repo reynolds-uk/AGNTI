@@ -2,6 +2,7 @@
 // behind a session sign-in. No packages: node:http only.
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse, Server } from "node:http";
+import { performance } from "node:perf_hooks";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, realpathSync } from "node:fs";
 import { join, resolve, extname, sep, relative } from "node:path";
@@ -36,6 +37,7 @@ import { makeDispatchInput, runnerJobs } from "../jobs/runner-adapter.ts";
 import { parseRules } from "../../../../packages/shared/src/model-rules.ts";
 import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
 import { SessionFile } from "./sessions.ts";
+import { RequestCounts } from "./request-counts.ts";
 import { listPacks } from "../packs/list.ts";
 import { pushNotice, pushSettings } from "../notify/push.ts";
 import { sendTestNotice } from "../notify/test-notice.ts";
@@ -125,6 +127,8 @@ export interface Running {
   server: Server;
   url: string;
   store: RecordStore;
+  /** The in-memory pulse of finished requests; kept for tests and never content. */
+  requestCounts: RequestCounts;
   /** Expires any due spend approvals now and returns the ids that expired. */
   expireNow(): string[];
   close(): Promise<void>;
@@ -290,6 +294,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     const value = Date.parse(now());
     return Number.isFinite(value) ? value : Date.now();
   };
+
+  const requestCounts = new RequestCounts(startedAt);
 
   const expireNow = (): string[] => {
     const expired = expireDue(store.db, jobs, now());
@@ -606,6 +612,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const settings = settingsWithStore(settingsStore, process.env);
       // The summary says "today" and "yesterday" by the server's own clock, the one every other route uses.
       return send(res, 200, diagnosticsSummary({ status, settings, now: new Date(now()) }));
+    }
+
+    if (path === "/api/system/requests" && method === "GET") {
+      return send(res, 200, requestCounts.summary(nowMillis()));
     }
 
     const systemSetting = path.match(/^\/api\/system\/settings\/([^/]+)$/);
@@ -1073,6 +1083,20 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   };
 
   const server = createServer(async (req, res) => {
+    const began = performance.now();
+    let counted = false;
+    const countRequest = () => {
+      if (counted) return;
+      counted = true;
+      try {
+        const took = Math.max(0, Math.round(performance.now() - began));
+        requestCounts.record(nowMillis(), res.statusCode, took);
+      } catch {
+        // Counting never holds up or fails a request.
+      }
+    };
+    res.once("finish", countRequest);
+    res.once("close", countRequest);
     try {
       const target = req.url ?? "/";
       if (!target.startsWith("/")) return send(res, 400, "Bad request");
@@ -1111,7 +1135,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
       ok({
-        server, store, url: `http://${opts.host ?? "127.0.0.1"}:${port}`,
+        server, store, requestCounts, url: `http://${opts.host ?? "127.0.0.1"}:${port}`,
         expireNow,
         close: () => new Promise<void>((done) => {
           linkStopping = true;
