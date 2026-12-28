@@ -85,11 +85,12 @@ interface SystemPart {
   state: PartState;
 }
 
-const LOADED_AT = new Date();
+// Made-up dates sit near the 20th of December 2026, written as ISO strings.
+const LOADED_AT = "2026-12-20T10:00:00.000Z";
 const HOUR_MS = 60 * 60_000;
 
 function hoursAgo(hours: number): string {
-  return new Date(LOADED_AT.getTime() - hours * HOUR_MS).toISOString();
+  return new Date(Date.parse(LOADED_AT) - hours * HOUR_MS).toISOString();
 }
 
 function setting(
@@ -349,6 +350,55 @@ const DEFAULT_WORKERS: WorkerStatus[] = [
   },
 ];
 
+const ONE_WORKER: WorkerStatus[] = [
+  {
+    name: "research-1",
+    kinds: ["research"],
+    reachable: true,
+    checkedAt: hoursAgo(0),
+  },
+];
+
+const MANY_WORKER_NAMES: Array<[string, string]> = [
+  ["research-1", "research"],
+  ["build-2", "build"],
+  ["check-3", "check"],
+  ["quote-4", "quote"],
+  ["plan-5", "plan"],
+  ["order-6", "order"],
+  ["survey-7", "survey"],
+  ["admin-8", "admin"],
+  ["review-9", "review"],
+  ["notes-10", "notes"],
+  ["price-11", "price"],
+  ["site-12", "site"],
+];
+
+const MANY_WORKERS: WorkerStatus[] = MANY_WORKER_NAMES.map(([name, kind], index) => ({
+  name,
+  kinds: [kind],
+  reachable: index === 3 || index === 7 ? false : index === 9 ? null : true,
+  checkedAt: hoursAgo(index),
+}));
+
+const LONG_WORKERS: WorkerStatus[] = [
+  {
+    name: "cost-and-material-checking-worker-for-the-north-yard-refit-and-side-porch",
+    kinds: ["research and price checking", "timber and materials"],
+    reachable: true,
+    checkedAt: hoursAgo(0),
+  },
+];
+
+function lostWorkers(count: number): WorkerStatus[] {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `site-worker-${index + 1}`,
+    kinds: ["build"],
+    reachable: false,
+    checkedAt: hoursAgo(index),
+  }));
+}
+
 function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
   return {
     version: "2026.12.24",
@@ -463,6 +513,10 @@ function errorReply(message: string): Reply {
   return { status: 500, body: { error: message } };
 }
 
+export const searchQueries: Record<string, string> = {
+  "Nothing found": "timber yard",
+};
+
 export const states: GalleryState[] = [
   {
     surface: "System",
@@ -475,6 +529,7 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "All well",
+    lead: true,
     note: "Everything is connected: the record is sound, the chat model answers, the Workshop is reachable and the last backup is recent.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),
@@ -483,7 +538,6 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "Two problems",
-    lead: true,
     note: "The chat model is not reachable and no backup has been made yet.",
     replies: {
       "GET /api/system": systemReply(
@@ -558,9 +612,43 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "No workers connected",
-    note: "No worker profiles are set up, so the System screen says jobs cannot run yet.",
+    section: "workers",
+    note: "No worker profiles are set up, so the Workers page says jobs cannot run yet.",
     replies: {
-      "GET /api/system": systemReply(status({ workers: [] }), HELPERS_ON),
+      "GET /api/system": systemReply(
+        status({
+          workshop: { configured: true, reachable: true, running: 0 },
+          workers: [],
+        }),
+        HELPERS_ON,
+      ),
+    },
+  },
+  {
+    surface: "System",
+    state: "One worker",
+    section: "workers",
+    note: "One worker is connected and reachable, with no others set up.",
+    replies: {
+      "GET /api/system": systemReply(status({ workers: ONE_WORKER }), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Many workers",
+    section: "workers",
+    note: "Twelve workers are connected, some reachable, one not reachable and one not checked.",
+    replies: {
+      "GET /api/system": systemReply(status({ workers: MANY_WORKERS }), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Long names",
+    section: "workers",
+    note: "A worker with a long name and long kinds, so both wrap on a phone.",
+    replies: {
+      "GET /api/system": systemReply(status({ workers: LONG_WORKERS }), HELPERS_ON),
     },
   },
   {
@@ -585,6 +673,34 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/system": systemReply(
         status({ chatModel: { name: "qwen-local", reachable: false } }),
+        HELPERS_ON,
+      ),
+    },
+  },
+  {
+    surface: "System",
+    state: "No chat model",
+    note: "No chat model is named, so the chat row says not set and the checklist asks for one.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({ chatModel: { name: null, reachable: null } }),
+        HELPERS_ON,
+      ),
+    },
+  },
+  {
+    surface: "System",
+    state: "Not checked yet",
+    note: "The chat model, the Workshop and the worker have not been checked yet, so their rows say not known.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({
+          chatModel: { name: "qwen-local", reachable: null },
+          workshop: { configured: true, reachable: null, running: null },
+          workers: [
+            { name: "research-1", kinds: ["research"], reachable: null, checkedAt: null },
+          ],
+        }),
         HELPERS_ON,
       ),
     },
@@ -623,6 +739,30 @@ export const states: GalleryState[] = [
   },
   {
     surface: "System",
+    state: "Many things to look at",
+    note: "Five workers cannot be reached, so the hub lists four and says there is one more under Status.",
+    replies: {
+      "GET /api/system": systemReply(status({ workers: lostWorkers(5) }), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Large numbers",
+    section: "health",
+    note: "Very large counts on the status rows: many notice devices and many jobs running.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({
+          schema: 1234567,
+          workshop: { configured: true, reachable: true, running: 120 },
+          notices: { configured: true, devices: 1250 },
+        }),
+        HELPERS_ON,
+      ),
+    },
+  },
+  {
+    surface: "System",
     state: "Set-up checklist",
     section: "setup",
     note: "The set-up checklist page, with every step and the next thing to do.",
@@ -637,6 +777,18 @@ export const states: GalleryState[] = [
     note: "The settings page, with every group and each setting.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Nothing found",
+    section: "settings",
+    note: "The settings page after a search that matches no setting.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({ notices: { configured: true, devices: 3 } }),
+        HELPERS_ON,
+      ),
     },
   },
   {

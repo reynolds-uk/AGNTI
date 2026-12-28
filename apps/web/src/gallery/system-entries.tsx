@@ -1,5 +1,5 @@
 // The System screen in every state, drawn from the real component with made-up data.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { SystemPage } from "../system.tsx";
 import {
@@ -10,7 +10,7 @@ import {
   startSettingEdit,
 } from "../system-model.ts";
 import type { Setting, SettingEditState, SystemReply } from "../system-model.ts";
-import { states } from "./system-data.ts";
+import { searchQueries, states } from "./system-data.ts";
 
 type SystemState = (typeof states)[number];
 
@@ -102,18 +102,49 @@ function SyncOnline({ online }: { online: boolean }) {
   return null;
 }
 
+function setNativeValue(element: HTMLInputElement, value: string): void {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  setter?.call(element, value);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** Drives the Settings search field into the state's query, for a search that finds nothing. */
+function PreparedSystem({ state, children }: { state: SystemState; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const query = searchQueries[state.state] ?? "";
+  useEffect(() => {
+    if (query === "") return;
+    const container = ref.current;
+    if (!container) return;
+    let frame = 0;
+    let tries = 0;
+    const tick = () => {
+      const input = container.querySelector<HTMLInputElement>('input[type="search"]');
+      if (input) {
+        setNativeValue(input, query);
+        return;
+      }
+      tries += 1;
+      if (tries < 300) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [query]);
+  return <div ref={ref}>{children}</div>;
+}
+
 export const entries = states.map((state) => ({
   ...state,
   render: (): ReactNode => {
     const props = propsFor(state);
     return (
-      <>
+      <PreparedSystem state={state}>
         <SystemPage reply={props.reply} loading={props.loading} error={props.error}
           onRetry={() => {}} previewEdit={previewFor(state)}
           lastCheckedAt={props.reply !== null ? Date.now() : null}
           section={state.section} />
         <SyncOnline online={props.online} />
-      </>
+      </PreparedSystem>
     );
   },
 }));

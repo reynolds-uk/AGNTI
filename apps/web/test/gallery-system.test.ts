@@ -1,25 +1,41 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { states } from "../src/gallery/system-data.ts";
+import { readFileSync } from "node:fs";
+import { searchQueries, states } from "../src/gallery/system-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { getSystem } from "../src/system-api.ts";
 import type { FetchLike } from "../src/system-api.ts";
 import { clock, recentDay } from "../src/dates.ts";
 import {
+  SYSTEM_EMPTY_SEARCH,
   SYSTEM_ERROR_TITLE,
   SYSTEM_LOADING_LABEL,
   SYSTEM_OFFLINE_BODY,
   SYSTEM_OFFLINE_TITLE,
   SYSTEM_OFFLINE_WHY,
+  changeSettingEdit,
+  filterSystemGroups,
   isSetting,
   isSystemReply,
+  refusedSettingEdit,
+  savedSettingEdit,
+  settingSaveStart,
+  startSettingEdit,
   systemSurface,
 } from "../src/system-model.ts";
-import type { SystemReply, SystemSurfaceState } from "../src/system-model.ts";
+import type {
+  Setting,
+  SettingEditState,
+  SystemReply,
+  SystemSurfaceState,
+} from "../src/system-model.ts";
 import { systemHub } from "../src/system-hub-model.ts";
 
 type GalleryState = (typeof states)[number];
 type Reply = GalleryState["replies"][string];
+
+const NOW = new Date("2026-12-20T10:00:00.000Z");
+const EDIT_SETTING = "AGNTI_CONTEXT_WORDS";
 
 const EXPECTED: Record<string, SystemSurfaceState["kind"]> = {
   Loading: "loading",
@@ -32,12 +48,20 @@ const EXPECTED: Record<string, SystemSurfaceState["kind"]> = {
   Saved: "ready",
   "Refused by the server": "ready",
   "No workers connected": "ready",
+  "One worker": "ready",
+  "Many workers": "ready",
+  "Long names": "ready",
   "Workshop not set up": "ready",
   "Chat model unreachable": "ready",
+  "No chat model": "ready",
+  "Not checked yet": "ready",
   "Record problem": "ready",
   "Overview, needs a look": "ready",
+  "Many things to look at": "ready",
+  "Large numbers": "ready",
   "Set-up checklist": "ready",
   Settings: "ready",
+  "Nothing found": "ready",
   Status: "ready",
   Workers: "ready",
   "How this is put together": "ready",
@@ -103,8 +127,47 @@ async function surfaceFor(state: GalleryState): Promise<SystemSurfaceState> {
     loading: loaded.loading,
     error: loaded.error,
     reply: loaded.reply,
-    now: new Date(),
+    now: NOW,
   });
+}
+
+function previewFor(state: GalleryState): SettingEditState | undefined {
+  const get = state.replies["GET /api/system"];
+  if (!get || "wait" in get || "fail" in get || get.status >= 400) return undefined;
+  const body = get.body as SystemReply;
+  const source = body.settings.find((setting) => setting.editable && setting.type === "number")
+    ?? body.settings.find((setting) => setting.editable);
+  if (!source) return undefined;
+  const putKey = Object.keys(state.replies)
+    .find((key) => key.startsWith("PUT /api/system/settings/"));
+  const put = putKey ? state.replies[putKey] : undefined;
+  const draft = (value: string) => changeSettingEdit(startSettingEdit(source), value);
+
+  if (state.state === "Editing a number") return startSettingEdit(source);
+  if (state.state === "Value out of range") {
+    const out = source.max !== null ? String(source.max + 1) : "99999";
+    return draft(out);
+  }
+  if (state.state === "Saving") {
+    const started = settingSaveStart(draft("1200"));
+    if (started) return started;
+  }
+  if (state.state === "Saved") {
+    const started = settingSaveStart(draft("1200"));
+    if (started && put && !("wait" in put) && !("fail" in put) && put.status < 400) {
+      return savedSettingEdit(started, put.body as Setting);
+    }
+  }
+  if (state.state === "Refused by the server") {
+    const started = settingSaveStart(draft("1200"));
+    if (started) {
+      const reason = put && !("wait" in put) && !("fail" in put)
+        ? (put.body as { error?: string }).error ?? ""
+        : "";
+      return refusedSettingEdit(started, reason);
+    }
+  }
+  return undefined;
 }
 
 test("the System gallery lists every named state with plain notes and a GET reply", () => {
@@ -179,7 +242,7 @@ test("all well reaches ready with every status row and the grouped settings", as
   const backupDate = new Date(Date.parse(status.lastBackup));
   assert.equal(
     rows.get("last-backup")?.value,
-    `${recentDay(backupDate, new Date())} at ${clock(backupDate)}`,
+    `${recentDay(backupDate, NOW)} at ${clock(backupDate)}`,
   );
   assert.equal(rows.get("last-backup")?.tone, "good");
 
@@ -217,10 +280,14 @@ test("the half-done checklist shows three done, two not done and one not known",
 });
 
 test("the no-workers reply reaches ready with the empty workers line", async () => {
-  const surface = await surfaceFor(stateNamed("No workers connected"));
+  const state = stateNamed("No workers connected");
+  assert.equal(state.section, "workers");
+  const surface = await surfaceFor(state);
   assert.equal(surface.kind, "ready");
   if (surface.kind !== "ready") throw new Error("expected ready");
   assert.deepEqual(surface.view.workers, []);
+  const workshop = surface.view.rows.find((row) => row.key === "workshop");
+  assert.equal(workshop?.value, "on, nothing running");
 });
 
 test("the Workshop not set up reply reaches ready with the workshop off", async () => {
@@ -245,6 +312,32 @@ test("the chat model unreachable reply reaches ready with the chat row asking fo
   const row = surface.view.rows.find((item) => item.key === "chat-model");
   assert.equal(row?.value, "not reachable");
   assert.equal(row?.tone, "attention");
+});
+
+test("the no-chat-model reply says not set and asks for one in the checklist", async () => {
+  const surface = await surfaceFor(stateNamed("No chat model"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const row = surface.view.rows.find((item) => item.key === "chat-model");
+  assert.equal(row?.value, "not set");
+  assert.equal(row?.tone, "off");
+  const step = surface.view.checklist.find((item) => item.key === "chat");
+  assert.equal(step?.state, "todo");
+});
+
+test("the not-checked reply shows unknown rows and checklist steps", async () => {
+  const surface = await surfaceFor(stateNamed("Not checked yet"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const rows = new Map(surface.view.rows.map((row) => [row.key, row]));
+  assert.equal(rows.get("chat-model")?.tone, "unknown");
+  assert.equal(rows.get("workshop")?.value, "not checked");
+  assert.equal(rows.get("workshop")?.tone, "unknown");
+  assert.equal(surface.view.workers[0]?.value, "not checked");
+  assert.equal(surface.view.workers[0]?.tone, "unknown");
+  const unknown = surface.view.checklist.filter((item) => item.state === "unknown");
+  assert.ok(unknown.some((item) => item.key === "chat"));
+  assert.ok(unknown.some((item) => item.key === "worker"));
 });
 
 test("the record problem reply reaches ready with the reason in the record row", async () => {
@@ -318,6 +411,170 @@ test("the overview needs-a-look state shows a chat model and a worker to look at
   assert.equal(hub.needs.some((need) => need.title === "Chat model"), false);
   assert.equal(hub.needs.some((need) => need.title === "build-2"), true);
   assert.equal(hub.doors[0].key, "setup");
+});
+
+test("the many-things-to-look-at state cuts the hub list at four and says one more", async () => {
+  const surface = await surfaceFor(stateNamed("Many things to look at"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const hub = systemHub(surface.view);
+  assert.equal(hub.needs.length, 4);
+  assert.equal(hub.moreNeeds, 1);
+  assert.equal(hub.sentence, "5 things need a look.");
+});
+
+test("the long-names state wraps a long worker name and kinds", async () => {
+  const surface = await surfaceFor(stateNamed("Long names"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  assert.ok(surface.view.workers.some((worker) => worker.name.length > 60));
+  assert.ok(surface.view.workers.some((worker) => worker.kinds.join(", ").length > 40));
+});
+
+test("the large-numbers state shows very large notice and running counts", async () => {
+  const surface = await surfaceFor(stateNamed("Large numbers"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const rows = new Map(surface.view.rows.map((row) => [row.key, row]));
+  assert.equal(rows.get("notices")?.value, "1250 devices");
+  assert.equal(rows.get("workshop")?.value, "on, 120 running");
+});
+
+test("the nothing-found state searches for words that match no setting", async () => {
+  const state = stateNamed("Nothing found");
+  assert.equal(state.section, "settings");
+  const query = searchQueries[state.state] ?? "";
+  assert.ok(query.trim().length > 0);
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  assert.deepEqual(filterSystemGroups(surface.view.groups, query), []);
+  assert.match(SYSTEM_EMPTY_SEARCH, /^No settings match/);
+});
+
+// Signed out and something waiting for a yes cannot happen on the System screen: signing out leaves for the Sign in surface, and System has no approvals.
+test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", async () => {
+  const names = states.map((state) => state.state);
+  assert.equal(new Set(names).size, names.length);
+  assert.equal(states.every((state) => state.surface === "System"), true);
+
+  const leads = states.filter((state) => state.lead === true);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]?.state, "All well");
+
+  for (const state of states) {
+    assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
+    assert.doesNotMatch(state.note ?? "", /!/, state.state);
+    const keys = Object.keys(state.replies).sort();
+    if (state.state === "Saving" || state.state === "Saved" || state.state === "Refused by the server") {
+      assert.deepEqual(
+        keys,
+        ["GET /api/system", `PUT /api/system/settings/${EDIT_SETTING}`].sort(),
+        state.state,
+      );
+    } else {
+      assert.deepEqual(keys, ["GET /api/system"], state.state);
+    }
+  }
+
+  const kinds = new Set(Object.values(EXPECTED));
+  for (const kind of ["loading", "error", "offline", "ready"]) {
+    assert.ok(kinds.has(kind), kind);
+  }
+
+  const empty = await surfaceFor(stateNamed("No workers connected"));
+  assert.equal(empty.kind, "ready");
+  if (empty.kind === "ready") assert.equal(empty.view.workers.length, 0);
+  assert.equal(stateNamed("No workers connected").section, "workers");
+
+  const one = await surfaceFor(stateNamed("One worker"));
+  assert.equal(one.kind, "ready");
+  if (one.kind === "ready") assert.equal(one.view.workers.length, 1);
+  assert.equal(stateNamed("One worker").section, "workers");
+
+  const many = await surfaceFor(stateNamed("Many workers"));
+  assert.equal(many.kind, "ready");
+  if (many.kind === "ready") {
+    assert.ok(many.view.workers.length >= 8, "many workers must be enough to scroll on a phone");
+  }
+  assert.equal(stateNamed("Many workers").section, "workers");
+
+  const failure = await surfaceFor(stateNamed("Error"));
+  assert.equal(failure.kind, "error");
+  const systemSource = readFileSync(new URL("../src/system.tsx", import.meta.url), "utf8");
+  assert.match(systemSource, /<ErrorState\b[\s\S]*?onRetry=\{onRetry\}/);
+
+  for (const special of [
+    "No chat model",
+    "Not checked yet",
+    "Long names",
+    "Large numbers",
+    "Nothing found",
+    "Overview, needs a look",
+    "Many things to look at",
+    "Checklist half done",
+    "Editing a number",
+    "Value out of range",
+    "Saving",
+    "Saved",
+    "Refused by the server",
+    "Workshop not set up",
+    "Chat model unreachable",
+    "Record problem",
+    "Set-up checklist",
+    "Settings",
+    "Status",
+    "Workers",
+    "How this is put together",
+  ]) {
+    assert.ok(names.includes(special), special);
+  }
+
+  const pictures = states.map((state) => JSON.stringify({
+    replies: Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+    section: state.section ?? null,
+    query: searchQueries[state.state] ?? null,
+    preview: previewFor(state) ?? null,
+  }));
+  assert.equal(new Set(pictures).size, states.length);
+});
+
+test("every made-up date is an ISO string near the 20th of December 2026 and the notes are plain", () => {
+  const from = Date.parse("2026-12-14T00:00:00.000Z");
+  const to = Date.parse("2026-12-27T00:00:00.000Z");
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+  const checkIso = (value: unknown, label: string) => {
+    assert.equal(typeof value, "string", label);
+    assert.match(value as string, iso, label);
+    const time = Date.parse(value as string);
+    assert.equal(Number.isFinite(time), true, label);
+    assert.ok(time >= from && time <= to, label);
+  };
+
+  for (const state of states) {
+    assert.doesNotMatch(state.note ?? "", /!/, state.state);
+    for (const [key, reply] of Object.entries(state.replies)) {
+      if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
+      const label = `${state.state}: ${key}`;
+      if (key.startsWith("PUT ")) {
+        assert.doesNotMatch(JSON.stringify(reply.body), /[$€]/, `${label}: money in pounds`);
+        continue;
+      }
+      const body = reply.body as SystemReply;
+      checkIso(body.status.startedAt, `${label}: startedAt`);
+      if (body.status.lastBackup !== null) checkIso(body.status.lastBackup, `${label}: lastBackup`);
+      for (const worker of body.status.workers) {
+        if (worker.checkedAt !== null) checkIso(worker.checkedAt, `${label}: ${worker.name} checkedAt`);
+      }
+      for (const setting of body.settings) {
+        assert.doesNotMatch(setting.name, /!/, label);
+        assert.doesNotMatch(setting.what, /!/, label);
+      }
+      assert.doesNotMatch(JSON.stringify(body), /[$€]/, `${label}: money in pounds`);
+    }
+  }
 });
 
 test("each detail state passes its own section and has the reply its page needs", async () => {
