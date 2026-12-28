@@ -15,7 +15,9 @@ AGNTI is meant to have no lock-in: any part underneath it should be replaceable.
 | The record | The SQLite file `<AGNTI_DATA_DIR>/record.sqlite` and the SQL in the record code | Not swappable yet |
 | Phone notices | Outbound HTTPS `POST` with a `Title` header to one topic path | Swappable today, not yet tried with a second one |
 | Backups | SQLite's `VACUUM INTO` and the record's own integrity check | Not swappable yet |
-| The factory | A JSON status file and a folder of Markdown task files | Swappable by design, tried with the reference factory |
+| The factory | A folder of plain files: a JSON status file, Markdown task files, diffs and marks; one folder per factory under `AGNTI_FACTORIES` | Swappable by design, tried with the reference factory |
+
+A factory can be swapped or added to: `AGNTI_FACTORY_FILE`, `AGNTI_FACTORY_INBOX` and `AGNTI_FACTORY_CHANGES` set one factory named `factory`, and `AGNTI_FACTORIES` names a folder holding one folder per further factory. See [Connect another factory](/run/another-factory/).
 
 ## Chat model
 
@@ -59,7 +61,7 @@ AGNTI is meant to have no lock-in: any part underneath it should be replaceable.
 
 ## Phone notices
 
-**What it is today.** `apps/server/src/notify/push.ts` sends a fixed notice when an approval is waiting, a job finished or failed, or the factory runs out of work or needs you. The factory notice needs both `AGNTI_FACTORY_FILE` and `AGNTI_PUSH_URL`, and its first status reading only sets the starting point. Each kind can be switched off, and quiet hours hold an approval notice until they end and skip the others.
+**What it is today.** `apps/server/src/notify/push.ts` sends a fixed notice when an approval is waiting, a job finished or failed, or the factory runs out of work or needs you. The factory notice needs `AGNTI_PUSH_URL` and a status file for the first factory (`AGNTI_FACTORY_FILE`, or the first folder under `AGNTI_FACTORIES`), and its first status reading only sets the starting point. Each kind can be switched off, and quiet hours hold an approval notice until they end, wait on a factory notice for a later check, and skip the others.
 
 **The join.** An outbound HTTPS `POST` to `AGNTI_PUSH_URL`: `https` only, no user, password, query or fragment, and one topic path of 8 to 64 letters, digits, underscores or dashes, sent with a `Title` header (and a `Click` header when it opens a screen) and a plain-text body. The settings are `AGNTI_PUSH_URL`, `AGNTI_NOTICE_APPROVAL`, `AGNTI_NOTICE_JOB_FINISHED`, `AGNTI_NOTICE_BRIEF`, `AGNTI_NOTICE_FACTORY` and `AGNTI_NOTICE_QUIET_HOURS`.
 
@@ -93,6 +95,6 @@ AGNTI is meant to have no lock-in: any part underneath it should be replaceable.
 
 ## Not yet
 
-- Morning brief notices: `apps/server/src/notify/brief-push.ts` builds the brief's notice and `AGNTI_NOTICE_BRIEF` exists, but nothing in the server sends a brief notice yet.
+- Morning brief notices: `apps/server/src/notify/brief-push.ts` builds the notice, `runMorningBrief` in `apps/server/src/http/stage4-routes.ts` can send it, and `AGNTI_NOTICE_BRIEF` exists, but the running server calls neither, so no brief notice is sent yet.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

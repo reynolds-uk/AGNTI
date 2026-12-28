@@ -135,9 +135,9 @@ If it goes wrong: the service does not start. Read `record.err.log` in the data 
 
 People who want the record and the place jobs run kept apart, with walls between them, can run the two-machine setup instead: the Record role on one machine and the Workshop role on a second machine.
 
-Complete steps 1 to 9 above on the machine that runs the Record role. The Workshop role is built and tested but not switched on yet; with the helper link off, a job started in Work stays queued. These are the parts the two-machine option uses and the settings it reads:
+Complete steps 1 to 9 above on the machine that runs the Record role. The Workshop role is built and tested but not switched on yet. The helper link in the Record server is built and tested and off unless set; with it off, a job started in Work stays queued. These are the parts the two-machine option uses and the settings it reads:
 
-- **On the machine that runs the Record role:** when the Workshop role is switched on, set `AGNTI_HELPER_URL` to the helper's address, set `AGNTI_HELPER_TOKEN_PATH` to the absolute path of a token file on this machine readable only by the server's user, and set the other helper link settings from `deploy/record/record.env.example`, then restart the server. The token file holds the same 20 to 200 characters as the helper's token file. The link is off when `AGNTI_HELPER_URL` is unset or empty; a wrong value prints `helper link off: <reason>` and the server keeps running with the link off. The Record role opens the connection to the helper's door; the helper never calls back. See [The helper link](/run/helper-link/).
+- **On the machine that runs the Record role:** to turn the helper link on, set `AGNTI_HELPER_URL` to the helper's address, set `AGNTI_HELPER_TOKEN_PATH` to the absolute path of a token file on this machine readable only by the server's user, and set the other helper link settings from `deploy/record/record.env.example`, then restart the server. The token file holds the same 20 to 200 characters as the helper's token file. The link is off when `AGNTI_HELPER_URL` is unset or empty; a wrong value prints `helper link off: <reason>` and the server keeps running with the link off. The Record role opens the connection to the helper's door; the helper never calls back. See [The helper link](/run/helper-link/).
 - **On the machine that runs the Workshop role:** clone the repository and run `npm ci` there. Keep the helper token file readable only by the helper's user, as a regular file rather than a link, holding 20 to 200 characters, and a helper config file with the fields in `apps/helper/README.md`. Open the helper's door with:
 
   ```
@@ -164,6 +164,6 @@ The walls between the two machines are the owner's to set up: AGNTI does not cha
 
 ## Not yet
 
-The Workshop role and the Guard role are not switched on yet, on one machine or on two. Today the one-machine setup runs the Record role and an optional local Chat model. The Workshop role's helper, sandbox and gateway are built and tested, but not switched on yet; the helper's privileged steps are under review. The Guard role is **Planned** and not switched on yet.
+The Workshop role and the Guard role are not switched on yet, on one machine or on two. Today the one-machine setup runs the Record role, with an optional local Chat model and optional phone notices and factory files when their settings are set. The Workshop role's helper, engine runner, sandbox and gateway are built and tested, but not switched on yet; the helper's privileged steps are under review. The Guard role is **Planned** and not switched on yet.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

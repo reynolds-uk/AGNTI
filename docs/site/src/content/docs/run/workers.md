@@ -74,7 +74,7 @@ The reachability check uses the same check as the other status rows: it asks the
 
 ## Not yet
 
-- Sending a job to a named worker is **Planned** and not switched on. `POST /api/jobs` has no worker field, the running server reads only one helper link (`AGNTI_HELPER_URL`), and `startForWorker` in `apps/server/src/jobs/start-for-worker.ts` is code with tests that the server does not call.
+- Sending a job to a named worker is **Planned** and not switched on. `POST /api/jobs` refuses a `worker` field, the running server reads only one helper link (`AGNTI_HELPER_URL`), and `applyProfile` and `startForWorker` in `apps/server/src/jobs/` are code with tests that the server does not call.
 - A separate address and token per worker is **Planned**. Today every worker profile is checked against the one configured helper address, so two workers cannot yet report one reachable and the other unreachable in the running server.
 - The journey test for two stand-in workers sending a job to each by name is written and skipped, marked `Flagged`, until per-worker routing exists under `apps/server/src/jobs`.
 
@@ -89,4 +89,4 @@ The reachability check uses the same check as the other status rows: it asks the
 - `apps/web/src/system.tsx`
 - `packages/shared/src/worker-profile.ts`
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
