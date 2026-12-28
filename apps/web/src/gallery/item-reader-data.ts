@@ -55,7 +55,8 @@ interface RecordItem {
   };
 }
 
-const LOADED_AT = new Date();
+// Made-up dates sit near the 20th of December 2026, written as ISO strings.
+const LOADED_AT = new Date("2026-12-24T10:00:00.000Z");
 const NOW_MS = LOADED_AT.getTime();
 const HOUR_MS = 60 * 60_000;
 
@@ -69,12 +70,10 @@ function daysAgo(days: number): string {
 
 function dateDaysFromToday(days: number): string {
   const date = new Date(
-    LOADED_AT.getFullYear(),
-    LOADED_AT.getMonth(),
-    LOADED_AT.getDate() + days,
+    Date.UTC(LOADED_AT.getUTCFullYear(), LOADED_AT.getUTCMonth(), LOADED_AT.getUTCDate() + days),
   );
   const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
 function noteItem(input: {
@@ -93,6 +92,7 @@ function noteItem(input: {
   lastChecked?: string | null;
   supersededBy?: number | null;
   confidential?: boolean;
+  retractedAt?: string | null;
 }): RecordItem {
   return {
     id: input.id,
@@ -108,7 +108,7 @@ function noteItem(input: {
     importedAt: input.importedAt,
     supersededBy: input.supersededBy ?? null,
     confidential: input.confidential ?? false,
-    retractedAt: null,
+    retractedAt: input.retractedAt ?? null,
     source: {
       id: input.id + 500,
       kind: input.sourceKind ?? "conversation",
@@ -154,23 +154,65 @@ const LONG_SOURCE_ITEM = noteItem({
   lastChecked: daysAgo(1),
 });
 
-const REPLACEMENT: ItemRef = {
+const BIRCH_ITEM = noteItem({
   id: 305,
   kind: "decision",
   text: "Use birch cladding on the garden room instead of cedar.",
+  projectId: GARDEN_PROJECT.id,
   importedAt: hoursAgo(5),
+  sourceTitle: "Garden room plan",
+  sourceLocator: "Page 4",
+  eventDate: dateDaysFromToday(-1),
+});
+
+const REPLACEMENT: ItemRef = {
+  id: BIRCH_ITEM.id,
+  kind: BIRCH_ITEM.kind,
+  text: BIRCH_ITEM.text,
+  importedAt: BIRCH_ITEM.importedAt,
+};
+
+const OLD_DECISION: ItemRef = {
+  id: 304,
+  kind: "decision",
+  text: "Use cedar cladding on the garden room.",
+  importedAt: daysAgo(4),
 };
 
 const SUPERSEDED_ITEM = noteItem({
   id: 304,
   kind: "decision",
-  text: "Use cedar cladding on the garden room.",
+  text: OLD_DECISION.text,
   projectId: GARDEN_PROJECT.id,
-  importedAt: daysAgo(4),
+  importedAt: OLD_DECISION.importedAt,
   sourceTitle: "Garden room plan",
   sourceLocator: "Page 3",
   validUntil: REPLACEMENT.importedAt,
   supersededBy: REPLACEMENT.id,
+});
+
+const CONFIDENTIAL_ITEM = noteItem({
+  id: 309,
+  text: "The revised quote for the porch door is £1,240, and the firm asked for it to stay private until the contract is signed.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Call about the porch quote",
+  sourceLocator: "Phone call",
+  eventDate: dateDaysFromToday(-1),
+  confidential: true,
+});
+
+const RETRACTED_ITEM = noteItem({
+  id: 310,
+  kind: "fact",
+  text: "The scaffold hire costs £45 a day from the timber yard.",
+  projectId: ROOF_PROJECT.id,
+  importedAt: daysAgo(3),
+  sourceTitle: "Scaffold quote",
+  sourceLocator: "Email from the hire yard",
+  origin: "checked",
+  lastChecked: daysAgo(2),
+  retractedAt: hoursAgo(4),
 });
 
 function itemReply(item: RecordItem, extra: {
@@ -221,7 +263,7 @@ export const states: GalleryState[] = [
     surface: "Item reader",
     state: "A long source",
     lead: true,
-    note: "A fact from a long pack file, with a long source title, locator and passage.",
+    note: "A fact from a long pack file, with a long source title, locator, passage and project name.",
     replies: {
       "GET /api/records/303": itemReply(LONG_SOURCE_ITEM, { project: ROOF_PROJECT }),
     },
@@ -239,12 +281,50 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Item reader",
+    state: "Replaces an old decision",
+    note: "A decision that replaces an older cedar cladding choice, with the old one ready to open.",
+    replies: {
+      "GET /api/records/305": itemReply(BIRCH_ITEM, {
+        project: GARDEN_PROJECT,
+        supersedes: OLD_DECISION,
+      }),
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "A confidential note",
+    note: "A note marked confidential, kept private until the contract is signed.",
+    replies: {
+      "GET /api/records/309": itemReply(CONFIDENTIAL_ITEM, { project: GARDEN_PROJECT }),
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "A taken-back item",
+    note: "An item that was taken back, so the reader says it stays in the record but leaves search.",
+    replies: {
+      "GET /api/records/310": itemReply(RETRACTED_ITEM, { project: ROOF_PROJECT }),
+    },
+  },
+  {
+    surface: "Item reader",
     state: "Not found",
     note: "An item number that is not in the record, with a plain reason.",
     replies: {
       "GET /api/records/306": {
         status: 404,
         body: { error: "no such record" },
+      },
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Couldn't load the item",
+    note: "The item did not load, with a plain reason and a way to try again.",
+    replies: {
+      "GET /api/records/308": {
+        status: 500,
+        body: { error: "The item could not be loaded." },
       },
     },
   },
