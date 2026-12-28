@@ -111,7 +111,7 @@ export async function handleChat(
     return;
   }
   for (const key of keys) {
-    if (key !== "question" && key !== "conversationId") {
+    if (key !== "question" && key !== "conversationId" && key !== "projectId") {
       jsonError(res, 400, "unexpected field");
       return;
     }
@@ -127,6 +127,22 @@ export async function handleChat(
   if (!CONVERSATION_ID.test(conversationId)) {
     jsonError(res, 400, "conversationId must be 1 to 64 letters, digits or dashes");
     return;
+  }
+  // T78-01: a question may be asked inside one project. Then only that project's items can
+  // reach the context, so the answer and its sources come from that project alone. A project
+  // only ever narrows what the model is shown; it never adds to it.
+  const rawProject = own(body, "projectId");
+  let projectId: number | undefined;
+  if (rawProject !== undefined) {
+    if (typeof rawProject !== "number" || !Number.isSafeInteger(rawProject) || rawProject < 1) {
+      jsonError(res, 400, "project must be a project number");
+      return;
+    }
+    if (!deps.store.getProject(rawProject)) {
+      jsonError(res, 404, "no such project");
+      return;
+    }
+    projectId = rawProject;
   }
   // Cut before anything else sees the question, including the context search.
   const question = trimmed.slice(0, MAX_QUESTION);
@@ -152,7 +168,10 @@ export async function handleChat(
   let onClose: (() => void) | undefined;
 
   try {
-    const pack = buildContext(store, question, { words: settings.contextWords });
+    const pack = buildContext(store, question, {
+      words: settings.contextWords,
+      ...(projectId === undefined ? {} : { projectId }),
+    });
     const earlier = chat.turns.get(keyOf(deps.sessionId, conversationId));
     const messages = buildMessages(question, pack, earlier);
     const sources = pack.sources.map((source) => ({

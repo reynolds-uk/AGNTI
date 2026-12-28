@@ -708,7 +708,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/chat" && method === "POST") {
       const body = await readJson(req, CHAT_MAX_BODY);
-      const keys = onlyKeys(body, ["question", "conversationId"]);
+      const keys = onlyKeys(body, ["question", "conversationId", "projectId"]);
       if (keys) return send(res, 400, { error: keys });
       await handleChat({ req, store, sessionId: sessionIdOf(req)!, chat }, body, res);
       return;
