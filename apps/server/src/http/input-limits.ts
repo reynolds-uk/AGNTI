@@ -1,5 +1,10 @@
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
 
+/** True when the value is text with at least one character other than spaces. */
+export function hasWords(v: unknown): v is string {
+  return typeof v === "string" && v.trim().length > 0;
+}
+
 export function projectName(v: unknown): Checked<string> {
   const error = 'Name must be 1 to 80 characters';
   if (typeof v !== 'string') return { ok: false, error };

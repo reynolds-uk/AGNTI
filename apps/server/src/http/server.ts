@@ -40,7 +40,7 @@ import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedu
 import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
-import { projectName, recordText, searchQuery, contextWords, projectFilter } from "./input-limits.ts";
+import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed";
 
@@ -317,8 +317,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     try { return new URL(origin).host === req.headers.host; } catch { return false; }
   };
 
+  // Only the expected fields are accepted on a body; returns an error reason or null.
+  const onlyKeys = (body: Record<string, unknown>, allowed: readonly string[]): string | null => {
+    const ok = new Set(allowed);
+    for (const key of Object.keys(body)) if (!ok.has(key)) return "unexpected field";
+    return null;
+  };
+
   const readJson = (req: IncomingMessage, maxBytes = MAX_BODY): Promise<Record<string, unknown>> => new Promise((ok, fail) => {
-    if (!(req.headers["content-type"] ?? "").startsWith("application/json")) return fail(new Error("send JSON"));
+    const type = String(req.headers["content-type"] ?? "").trim();
+    const isJson = /^application\/json(?:\s*;|$)/i.test(type);
     let size = 0;
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => {
@@ -327,11 +335,17 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     });
     req.on("end", () => {
       if (size > maxBytes) return fail(new Error("too large"));
+      if ((size > 0 || type.length > 0) && !isJson) return fail(new Error("send JSON"));
+      let v: unknown;
       try {
-        const v = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
-        if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error("send a JSON object");
-        ok(v as Record<string, unknown>);
-      } catch (e) { fail(e as Error); }
+        v = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+      } catch {
+        return fail(new Error("send JSON"));
+      }
+      if (v === null || typeof v !== "object" || Array.isArray(v)) {
+        return fail(new Error("send a JSON object"));
+      }
+      ok(v as Record<string, unknown>);
     });
     req.on("error", fail);
   });
@@ -376,12 +390,15 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (method === "GET") return send(res, 200, { signedIn: sessionOf(req) });
       if (!sameOrigin(req)) return send(res, 403, { error: "not from this app" });
       if (method === "POST") {
+        const body = await readJson(req);
+        const keys = onlyKeys(body, ["code"]);
+        if (keys) return send(res, 400, { error: keys });
+        if (typeof body.code !== "string") return send(res, 400, { error: "code must be text" });
         const now = Date.now();
         while (attempts.length && attempts[0] < now - 60_000) attempts.shift();
         if (attempts.length >= 5) return send(res, 429, { error: "too many tries; wait a minute" });
         attempts.push(now);
-        const body = await readJson(req);
-        const typed = String(body.code ?? "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+        const typed = body.code.replace(/[^A-Z0-9]/gi, "").toUpperCase();
         if (!typed || !timingSafeEqual(sha(typed), codeHash)) return send(res, 401, { error: "that code is not right" });
         const token = randomBytes(32).toString("base64url");
         sessions.set(sha(token).toString("hex"), now + SESSION_HOURS * 3600_000);
@@ -390,6 +407,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return send(res, 200, { signedIn: true }, { "Set-Cookie": `${SESSION_COOKIE}=${token}; ${flags}` });
       }
       if (method === "DELETE") {
+        const body = await readJson(req);
+        const keys = onlyKeys(body, []);
+        if (keys) return send(res, 400, { error: keys });
         const m = (req.headers.cookie ?? "").match(new RegExp(`${SESSION_COOKIE}=([A-Za-z0-9_-]+)`));
         if (m) {
           sessions.delete(sha(m[1]).toString("hex"));
@@ -418,20 +438,24 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/chat" && method === "POST") {
       const body = await readJson(req, CHAT_MAX_BODY);
+      const keys = onlyKeys(body, ["question", "conversationId"]);
+      if (keys) return send(res, 400, { error: keys });
       await handleChat({ req, store, sessionId: sessionIdOf(req)!, chat }, body, res);
       return;
     }
 
     if (path === "/api/feedback" && method === "POST") {
       const body = await readJson(req);
+      const keys = onlyKeys(body, ["kind", "about", "note"]);
+      if (keys) return send(res, 400, { error: keys });
       const kind = body.kind;
       if (kind !== "answer" && kind !== "job" && kind !== "screen") {
         return send(res, 400, { error: "kind must be answer, job or screen" });
       }
-      if (body.about !== undefined && typeof body.about !== "string") {
+      if (body.about !== undefined && !hasWords(body.about)) {
         return send(res, 400, { error: "about must be words" });
       }
-      if (body.note !== undefined && typeof body.note !== "string") {
+      if (body.note !== undefined && !hasWords(body.note)) {
         return send(res, 400, { error: "note must be words" });
       }
       try {
@@ -493,12 +517,13 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (scheduleAction && method === "POST") {
       let id: string;
       try { id = decodeURIComponent(scheduleAction[1]); } catch { return send(res, 404, { error: "no such schedule" }); }
+      const body = await readJson(req);
       if (scheduleAction[2] === "pause") {
-        const body = await readJson(req);
         const result = pauseSchedule(schedules, id, body);
         return send(res, result.status, result.body);
       }
-      req.resume();
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
       const result = endSchedule(schedules, id);
       return send(res, result.status, result.body);
     }
@@ -526,20 +551,26 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/passkeys/options" && method === "POST") {
-      req.resume();
+      const body = await readJson(req);
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
       const result = registrationOptions(passkeyDeps);
       return send(res, result.status, result.body);
     }
 
     if (path === "/api/passkeys" && method === "POST") {
       const body = await readJson(req);
+      const keys = onlyKeys(body, ["name", "clientDataJSON", "attestationObject"]);
+      if (keys) return send(res, 400, { error: keys });
       const result = register(passkeyDeps, body);
       return send(res, result.status, result.body);
     }
 
     const approvalPasskeyOptions = path.match(/^\/api\/approvals\/([^/]+)\/passkey-options$/);
     if (approvalPasskeyOptions && method === "POST") {
-      req.resume();
+      const body = await readJson(req);
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
       let id: string;
       try { id = decodeURIComponent(approvalPasskeyOptions[1]); } catch { return send(res, 404, { error: "Approval not found" }); }
       const result = approvalOptions(passkeyDeps, id);
@@ -548,25 +579,29 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     const approvalPasskey = path.match(/^\/api\/approvals\/([^/]+)\/passkey$/);
     if (approvalPasskey && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, ["answer", "credentialId", "clientDataJSON", "authenticatorData", "signature"]);
+      if (keys) return send(res, 400, { error: keys });
       let id: string;
       try { id = decodeURIComponent(approvalPasskey[1]); } catch { return send(res, 404, { error: "Approval not found" }); }
-      const body = await readJson(req);
       const result = answerWithPasskey(passkeyDeps, id, body);
       return send(res, result.status, result.body);
     }
 
     const approvalOne = path.match(/^\/api\/approvals\/([^/]+)$/);
     if (approvalOne && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, ["answer"]);
+      if (keys) return send(res, 400, { error: keys });
+      const answer = body.answer;
+      if (answer !== "approve" && answer !== "decline") {
+        return send(res, 400, { error: 'answer must be "approve" or "decline"' });
+      }
       let id: string;
       try { id = decodeURIComponent(approvalOne[1]); } catch { return send(res, 404, { error: "no such approval" }); }
       const approval = approvals.get(id);
       if (!approval) return send(res, 404, { error: "no such approval" });
       if (approval.state !== "waiting") return send(res, 409, { error: "this was already answered" });
-      const body = await readJson(req);
-      const answer = body.answer;
-      if (answer !== "approve" && answer !== "decline") {
-        return send(res, 400, { error: 'answer must be "approve" or "decline"' });
-      }
       const answered = approvals.answer(id, answer, "session");
       if (answered.state === "approved") {
         jobs.release(answered.jobId);
@@ -578,6 +613,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     const jobRedirect = path.match(/^\/api\/jobs\/([^/]+)\/redirect$/);
     if (jobRedirect && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, ["instruction"]);
+      if (keys) return send(res, 400, { error: keys });
+      const instruction = typeof body.instruction === "string" ? body.instruction : "";
+      const prompt = redirectPrompt(instruction);
+      if (!prompt.ok) return send(res, 400, { error: prompt.error });
       let id: string;
       try { id = decodeURIComponent(jobRedirect[1]); } catch { return send(res, 404, { error: "no such job" }); }
       const job = jobs.get(id);
@@ -585,13 +626,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (job.status !== "running") {
         return send(res, 409, { error: "only a running job can take a new instruction" });
       }
-      const body = await readJson(req);
-      const instruction = typeof body.instruction === "string" ? body.instruction : "";
-      const prompt = redirectPrompt(instruction, job.lastStep ?? undefined);
-      if (!prompt.ok) return send(res, 400, { error: prompt.error });
+      const full = redirectPrompt(instruction, job.lastStep ?? undefined);
+      if (!full.ok) return send(res, 400, { error: full.error });
       if (!linkDispatch) return send(res, 503, { error: "the workshop link is off" });
       try {
-        await linkDispatch.redirect(id, prompt.text);
+        await linkDispatch.redirect(id, full.text);
       } catch (e) {
         const reason = e instanceof Error ? e.message : String(e);
         return send(res, 502, { error: reason });
@@ -601,6 +640,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     const jobStop = path.match(/^\/api\/jobs\/([^/]+)\/stop$/);
     if (jobStop && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
       let id: string;
       try { id = decodeURIComponent(jobStop[1]); } catch { return send(res, 404, { error: "no such job" }); }
       const job = jobs.get(id);
@@ -629,8 +671,13 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
     if (path === "/api/projects" && method === "POST") {
       const body = await readJson(req);
+      const keys = onlyKeys(body, ["name", "life"]);
+      if (keys) return send(res, 400, { error: keys });
       const name = projectName(body.name);
       if (!name.ok) return send(res, 400, { error: name.error });
+      if (body.life !== undefined && body.life !== "work" && body.life !== "personal") {
+        return send(res, 400, { error: "life must be work or personal" });
+      }
       const duplicate = "A project with that name already exists.";
       if (store.listProjects().some((project) => project.name === name.value)) {
         return send(res, 409, { error: duplicate });
@@ -683,12 +730,19 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     // C3: what the owner says is saved at once, with Undo.
     if (path === "/api/records" && method === "POST") {
       const body = await readJson(req);
-      const kind = String(body.kind ?? "note");
-      if (!KINDS.has(kind)) return send(res, 400, { error: "kind must be fact, decision, commitment or note" });
+      const keys = onlyKeys(body, ["kind", "text", "projectId"]);
+      if (keys) return send(res, 400, { error: keys });
+      const kind = body.kind === undefined ? "note" : body.kind;
+      if (typeof kind !== "string" || !KINDS.has(kind)) {
+        return send(res, 400, { error: "kind must be fact, decision, commitment or note" });
+      }
       const text = recordText(body.text);
       if (!text.ok) return send(res, 400, { error: text.error });
       let projectId: number | undefined;
       if (body.projectId != null) {
+        if (typeof body.projectId !== "string" && typeof body.projectId !== "number") {
+          return send(res, 400, { error: "project must be a project number" });
+        }
         const project = projectFilter(String(body.projectId));
         if (!project.ok) return send(res, 400, { error: project.error });
         projectId = project.value;
@@ -706,14 +760,18 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     const one = path.match(/^\/api\/records\/(\d+)(\/undo|\/history)?$/);
     if (one) {
       const id = Number(one[1]);
-      if (!store.get(id)) return send(res, 404, { error: "no such record" });
-      if (!one[2] && method === "GET") return send(res, 200, { item: store.get(id) });
-      if (one[2] === "/history" && method === "GET") return send(res, 200, { history: store.history(id) });
       if (one[2] === "/undo" && method === "POST") {
+        const body = await readJson(req);
+        const keys = onlyKeys(body, []);
+        if (keys) return send(res, 400, { error: keys });
+        if (!store.get(id)) return send(res, 404, { error: "no such record" });
         return store.retract(id, undoSeconds)
           ? send(res, 200, { undone: true })
           : send(res, 409, { undone: false, error: "too late to undo; supersede it instead" });
       }
+      if (!store.get(id)) return send(res, 404, { error: "no such record" });
+      if (!one[2] && method === "GET") return send(res, 200, { item: store.get(id) });
+      if (one[2] === "/history" && method === "GET") return send(res, 200, { history: store.history(id) });
     }
 
     return send(res, 404, { error: "no such address" });
