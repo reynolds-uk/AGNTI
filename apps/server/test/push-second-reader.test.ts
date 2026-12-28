@@ -490,8 +490,8 @@ test("quiet hours across midnight end at local seven on a fall-back night", asyn
   });
 });
 
-// Flagged: a quiet hours end inside the repeated fall-back hour is scheduled a day later
-test("a quiet hours end inside the repeated fall-back hour is not scheduled a day later", { skip: "Flagged: a quiet hours end inside the repeated fall-back hour is scheduled a day later" }, async () => {
+// Fault: a quiet hours end inside the repeated fall-back hour was scheduled a day later
+test("a quiet hours end inside the repeated fall-back hour is not scheduled a day later", async () => {
   await withTimeZone("America/New_York", () => {
     const quiet = parseQuietHours("22:00-01:30");
     assert.ok(quiet);
@@ -504,8 +504,8 @@ test("a quiet hours end inside the repeated fall-back hour is not scheduled a da
   });
 });
 
-// Flagged: a quiet hours end inside the skipped spring-forward hour is scheduled half an hour late
-test("a quiet hours end inside the skipped spring-forward hour is not scheduled half an hour late", { skip: "Flagged: a quiet hours end inside the skipped spring-forward hour is scheduled half an hour late" }, async () => {
+// Fault: a quiet hours end inside the skipped spring-forward hour was scheduled half an hour late
+test("a quiet hours end inside the skipped spring-forward hour is not scheduled half an hour late", async () => {
   await withTimeZone("America/New_York", () => {
     const quiet = parseQuietHours("22:00-02:30");
     assert.ok(quiet);

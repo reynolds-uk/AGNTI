@@ -71,16 +71,20 @@ export function inQuietHours(hours: QuietHours | null, at: Date): boolean {
 
 /** The moment these quiet hours next end, in the record's own time. */
 export function quietHoursEnd(hours: QuietHours, at: Date): Date {
-  const end = new Date(at.getTime());
-  end.setHours(Math.floor(hours.endMinutes / 60), hours.endMinutes % 60, 0, 0);
-  if (hours.startMinutes > hours.endMinutes) {
-    // Overnight: before the end hour the end is today, otherwise it is tomorrow.
-    if (minutesOfDay(at) >= hours.endMinutes) end.setDate(end.getDate() + 1);
-  } else if (end.getTime() <= at.getTime()) {
-    end.setDate(end.getDate() + 1);
+  const minuteMs = 60_000;
+  // Walk real minutes from the given moment so a repeated or skipped local
+  // hour is read as the record's own clock reads it.
+  let time = Math.floor(at.getTime() / minuteMs) * minuteMs + minuteMs;
+  const limit = at.getTime() + 49 * 60 * minuteMs;
+  let wasQuiet = inQuietHours(hours, at);
+  while (time <= limit) {
+    const moment = new Date(time);
+    const quiet = inQuietHours(hours, moment);
+    if (wasQuiet && !quiet) return moment;
+    wasQuiet = quiet;
+    time += minuteMs;
   }
-  if (end.getTime() <= at.getTime()) end.setDate(end.getDate() + 1);
-  return end;
+  return new Date(limit);
 }
 
 function readSetting(name: string, options: NoticeSettingsOptions): string | null {
