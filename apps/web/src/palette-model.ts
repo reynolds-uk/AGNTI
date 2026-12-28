@@ -1,13 +1,47 @@
 // The command palette's commands, ranking, rows and keys. No React here, so the rules can be tested on their own.
 import type { Tab } from "./frame-model.ts";
-import { api } from "./api.ts";
 import type { FactoryChoice } from "./factories-model.ts";
-import { lifeWords } from "./projects-model.ts";
 import type { Setting } from "./system-model.ts";
-import { JOB_DETAIL_TITLE, JOB_NEEDS_YOU_LINE } from "./job-detail-model.ts";
 import { settingCanChangeHere, settingTitle } from "./system-settings-model.ts";
 import { SYSTEM_SECTION_TITLES } from "./system-hub-model.ts";
 import type { SystemDoorKey, SystemSection } from "./system-hub-model.ts";
+import {
+  PALETTE_PROJECT_MAX,
+  filterPaletteProjects,
+  paletteProjectCommands,
+  paletteProjectsLoader,
+} from "./palette-projects-model.ts";
+import type { PaletteProject, PaletteProjectsLoader } from "./palette-projects-model.ts";
+import { paletteNeedsYouCommands } from "./palette-needs-you-model.ts";
+import type { PaletteNeedsYouJob } from "./palette-needs-you-model.ts";
+
+export {
+  PALETTE_PROJECT_MAX,
+  filterPaletteProjects,
+  paletteProjectCommands,
+  paletteProjectsLoader,
+};
+export type { PaletteProject, PaletteProjectsLoader };
+export {
+  PALETTE_NEEDS_YOU_DETAIL,
+  PALETTE_NEEDS_YOU_MAX,
+  PALETTE_NEEDS_YOU_MORE_DETAIL,
+  PALETTE_NEEDS_YOU_PREFIX,
+  PALETTE_NEEDS_YOU_TITLE,
+  paletteJobCommands,
+  paletteJobsLoader,
+  paletteNeedsYouCommands,
+  paletteNeedsYouJobsLoader,
+  paletteNeedsYouLoader,
+} from "./palette-needs-you-model.ts";
+export type {
+  PaletteJob,
+  PaletteJobsLoader,
+  PaletteNeedsYou,
+  PaletteNeedsYouJob,
+  PaletteNeedsYouLoader,
+  PaletteWaitingJob,
+} from "./palette-needs-you-model.ts";
 
 export type PaletteCommandId =
   | "today"
@@ -202,27 +236,6 @@ export const PALETTE_SETTING_MIN = 3;
 export const PALETTE_SETTING_MAX = 5;
 export const PALETTE_SETTING_DETAIL = "Setting";
 export const PALETTE_FACTORY_MAX = 8;
-export const PALETTE_PROJECT_MAX = 8;
-export const PALETTE_NEEDS_YOU_MAX = 3;
-export const PALETTE_NEEDS_YOU_PREFIX = "Needs you: ";
-export const PALETTE_NEEDS_YOU_TITLE = JOB_DETAIL_TITLE;
-export const PALETTE_NEEDS_YOU_DETAIL = JOB_NEEDS_YOU_LINE;
-export const PALETTE_NEEDS_YOU_MORE_DETAIL = "Open Work";
-
-export interface PaletteProject {
-  id: number;
-  name: string;
-  life: "work" | "personal";
-}
-
-export interface PaletteNeedsYouJob {
-  id: string;
-  title: string;
-}
-
-export type PaletteJob = PaletteNeedsYouJob;
-export type PaletteNeedsYou = PaletteNeedsYouJob;
-export type PaletteWaitingJob = PaletteNeedsYouJob;
 
 function factoriesIn(options?: PaletteOptions | boolean): readonly FactoryChoice[] {
   if (typeof options !== "object" || options === null) return [];
@@ -316,232 +329,6 @@ export function paletteFactoryCommands(
   }
   return commands;
 }
-
-function usableProject(value: unknown): boolean {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const project = value as { id?: unknown; name?: unknown };
-  if (typeof project.id !== "number" || !Number.isFinite(project.id) || project.id < 1) return false;
-  if (typeof project.name !== "string" || project.name.trim() === "") return false;
-  return true;
-}
-
-function listedProjects(projects?: readonly PaletteProject[] | null): PaletteProject[] {
-  if (!Array.isArray(projects)) return [];
-  const out: PaletteProject[] = [];
-  const seen = new Set<number>();
-  for (const project of projects) {
-    if (!usableProject(project)) continue;
-    const id = Math.trunc(project.id);
-    if (seen.has(id)) continue;
-    seen.add(id);
-    out.push({
-      id,
-      name: project.name,
-      life: project.life === "personal" ? "personal" : "work",
-    });
-    if (out.length >= PALETTE_PROJECT_MAX) break;
-  }
-  return out;
-}
-
-/** Projects whose name holds the typed text, without regard to capitals, at most eight. */
-export function filterPaletteProjects<T extends PaletteProject>(
-  projects: readonly T[] | null | undefined,
-  query: string,
-): T[] {
-  if (!Array.isArray(projects)) return [];
-  const normalized = normalizeQuery(query);
-  if (normalized === "") return [];
-  const needle = normalized.toLowerCase();
-  const tokens = [...new Set(wordsOf(normalized))];
-  const matches: T[] = [];
-  const seen = new Set<number>();
-  for (const project of projects) {
-    if (!usableProject(project)) continue;
-    if (seen.has(project.id)) continue;
-    const plain = project.name.trim().replace(/\s+/g, " ");
-    const haystack = plain.toLowerCase();
-    const words = wordsOf(plain).join(" ");
-    const matched = haystack.includes(needle)
-      || (tokens.length > 0 && tokens.every((token) => words.includes(token)));
-    if (!matched) continue;
-    seen.add(project.id);
-    matches.push(project);
-    if (matches.length >= PALETTE_PROJECT_MAX) break;
-  }
-  return matches;
-}
-
-/** One command for each matching project: its name as written and whether it is Work or Personal. */
-export function paletteProjectCommands(
-  projects?: readonly PaletteProject[] | null,
-  query?: string,
-): PaletteCommand[] {
-  const chosen = query === undefined
-    ? listedProjects(projects)
-    : filterPaletteProjects(projects, query);
-  return chosen.map((project) => ({
-    id: `project-${project.id}`,
-    label: `Project: ${project.name}`,
-    detail: lifeWords(project.life),
-    keywords: [
-      project.name, "project", "open project", "go to project", "projects",
-    ],
-    action: { type: "project", id: project.id },
-  }));
-}
-
-export interface PaletteProjectsLoader {
-  load: () => Promise<readonly PaletteProject[]>;
-}
-
-function projectsFromReply(reply: unknown): PaletteProject[] {
-  if (typeof reply !== "object" || reply === null || Array.isArray(reply)) return [];
-  const list = (reply as { projects?: unknown }).projects;
-  if (!Array.isArray(list)) return [];
-  return listedProjects(list as readonly PaletteProject[]);
-}
-
-/** One loader asks for the projects once, keeps them while the app is open and never reports an error. */
-export function paletteProjectsLoader(
-  read: () => Promise<unknown> = () => api.projects(),
-): PaletteProjectsLoader {
-  let outcome: readonly PaletteProject[] | null = null;
-  let inFlight: Promise<readonly PaletteProject[]> | null = null;
-  const empty: readonly PaletteProject[] = [];
-  const load = (): Promise<readonly PaletteProject[]> => {
-    if (outcome !== null) return Promise.resolve(outcome);
-    if (inFlight !== null) return inFlight;
-    inFlight = Promise.resolve()
-      .then(read)
-      .then((reply) => {
-        outcome = projectsFromReply(reply);
-        return outcome;
-      })
-      .catch(() => {
-        outcome = empty;
-        return empty;
-      })
-      .finally(() => {
-        inFlight = null;
-      });
-    return inFlight;
-  };
-  return { load };
-}
-
-function titleOfJob(job: unknown): string | null {
-  if (typeof job !== "object" || job === null || Array.isArray(job)) return null;
-  const record = job as { id?: unknown; title?: unknown };
-  if (typeof record.id !== "string" || record.id === "") return null;
-  if (typeof record.title !== "string") return null;
-  return record.title.trim() === "" ? PALETTE_NEEDS_YOU_TITLE : record.title;
-}
-
-function listedNeedsYou(jobs?: readonly PaletteNeedsYouJob[] | null): PaletteNeedsYouJob[] {
-  if (!Array.isArray(jobs)) return [];
-  const out: PaletteNeedsYouJob[] = [];
-  const seen = new Set<string>();
-  for (const job of jobs) {
-    const title = titleOfJob(job);
-    if (title === null || typeof job !== "object" || job === null) continue;
-    const id = (job as PaletteNeedsYouJob).id;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    out.push({ id, title });
-  }
-  return out;
-}
-
-/** One command for each job waiting for an answer, then a line for any more that open Work. */
-export function paletteNeedsYouCommands(
-  jobs?: readonly PaletteNeedsYouJob[] | null,
-): PaletteCommand[] {
-  const listed = listedNeedsYou(jobs);
-  if (listed.length === 0) return [];
-  const commands: PaletteCommand[] = listed.slice(0, PALETTE_NEEDS_YOU_MAX).map((job) => {
-    const shown = titleOfJob(job) ?? PALETTE_NEEDS_YOU_TITLE;
-    return {
-      id: `job-${job.id}`,
-      label: `${PALETTE_NEEDS_YOU_PREFIX}${shown}`,
-      detail: PALETTE_NEEDS_YOU_DETAIL,
-      keywords: [
-        shown, job.title, "needs you", "needs-you", "answer", "approve", "waiting",
-        "job", "open job", "waiting for your answer",
-      ],
-      action: { type: "job", id: job.id },
-    };
-  });
-  const more = listed.length - commands.length;
-  if (more > 0) {
-    commands.push({
-      id: "needs-you-more",
-      label: `${more} more ${more === 1 ? "needs" : "need"} you`,
-      detail: PALETTE_NEEDS_YOU_MORE_DETAIL,
-      keywords: ["more", "needs you", "waiting", "work", "open work", "jobs"],
-      action: { type: "tab", tab: "work" },
-    });
-  }
-  return commands;
-}
-
-export const paletteJobCommands = paletteNeedsYouCommands;
-
-export interface PaletteNeedsYouLoader {
-  load: () => Promise<readonly PaletteNeedsYouJob[]>;
-}
-
-export type PaletteJobsLoader = PaletteNeedsYouLoader;
-
-function needsYouJobsFromReply(reply: unknown): PaletteNeedsYouJob[] {
-  if (typeof reply !== "object" || reply === null || Array.isArray(reply)) return [];
-  const list = (reply as { jobs?: unknown }).jobs;
-  if (!Array.isArray(list)) return [];
-  const out: PaletteNeedsYouJob[] = [];
-  const seen = new Set<string>();
-  for (const entry of list) {
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
-    const record = entry as { id?: unknown; title?: unknown; status?: unknown };
-    if (typeof record.id !== "string" || record.id === "") continue;
-    if (typeof record.title !== "string") continue;
-    if (typeof record.status === "string" && record.status !== "needs-you") continue;
-    if (seen.has(record.id)) continue;
-    seen.add(record.id);
-    out.push({ id: record.id, title: record.title });
-  }
-  return out;
-}
-
-/** One loader asks for the jobs that need an answer once, keeps them and never reports an error. */
-export function paletteNeedsYouLoader(
-  read: () => Promise<unknown> = () => api.jobs("needs-you"),
-): PaletteNeedsYouLoader {
-  let outcome: readonly PaletteNeedsYouJob[] | null = null;
-  let inFlight: Promise<readonly PaletteNeedsYouJob[]> | null = null;
-  const empty: readonly PaletteNeedsYouJob[] = [];
-  const load = (): Promise<readonly PaletteNeedsYouJob[]> => {
-    if (outcome !== null) return Promise.resolve(outcome);
-    if (inFlight !== null) return inFlight;
-    inFlight = Promise.resolve()
-      .then(read)
-      .then((reply) => {
-        outcome = needsYouJobsFromReply(reply);
-        return outcome;
-      })
-      .catch(() => {
-        outcome = empty;
-        return empty;
-      })
-      .finally(() => {
-        inFlight = null;
-      });
-    return inFlight;
-  };
-  return { load };
-}
-
-export const paletteJobsLoader = paletteNeedsYouLoader;
-export const paletteNeedsYouJobsLoader = paletteNeedsYouLoader;
 
 /** The palette's commands, with jobs that need you first and the factory when it is set up. */
 export function paletteCommands(options?: PaletteOptions | boolean): PaletteCommand[] {
