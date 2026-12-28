@@ -10,6 +10,8 @@ export const MAX_ID = 160;
 export const MAX_RUNNING = 16;
 export const MAX_QUEUE = 50;
 export const MAX_RECENT = 30;
+export const MAX_NEEDS_YOU = 30;
+export const MAX_NEEDS_YOU_TASK = 120;
 export const MAX_REASON = 160;
 export const MAX_HELD = 200;
 export const MAX_WAITING = 400;
@@ -23,6 +25,11 @@ const ISO_DATE_TIME =
 
 export type FactoryLoop = "running" | "paused" | "stopped";
 export type FactoryTaskState = "waiting" | "running" | "passed" | "failed" | "held";
+export type FactoryNeedReason =
+  | "failed-every-try"
+  | "refused-when-joined"
+  | "stopped-by-the-time-limit"
+  | "held";
 
 export const FACTORY_LOOPS: readonly FactoryLoop[] = ["running", "paused", "stopped"];
 export const FACTORY_TASK_STATES: readonly FactoryTaskState[] = [
@@ -32,9 +39,18 @@ export const FACTORY_TASK_STATES: readonly FactoryTaskState[] = [
   "failed",
   "held",
 ];
+export const FACTORY_NEED_REASONS: readonly FactoryNeedReason[] = [
+  "failed-every-try",
+  "refused-when-joined",
+  "stopped-by-the-time-limit",
+  "held",
+];
 
 const LOOPS = new Set<string>(FACTORY_LOOPS);
 const STATES = new Set<string>(FACTORY_TASK_STATES);
+const NEED_REASONS = new Set<string>(FACTORY_NEED_REASONS);
+const PLAIN_TASK_NAME = /^[A-Za-z0-9._-]{1,120}$/;
+const CLOCK_TIME = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
 
 export interface FactoryTask {
   id: string;
@@ -63,6 +79,12 @@ export interface FactoryRecent {
   passed: boolean;
   when: string;
   reason?: string;
+}
+
+export interface FactoryNeedYou {
+  task: string;
+  reason: FactoryNeedReason;
+  at: string;
 }
 
 export interface FactoryUsage {
@@ -100,6 +122,8 @@ export interface FactoryStatus {
   heatStopsToday?: number;
   usage?: FactoryUsage;
   waiting?: FactoryWaiting;
+  idleSince?: string;
+  needsYou?: FactoryNeedYou[];
   passesAllTime?: number;
 }
 
@@ -151,6 +175,32 @@ function isTimestamp(value: unknown): value is string {
   if (hour > 23 || minute > 59 || second > 59) return false;
   if (match[7] !== undefined && (Number(match[7]) > 23 || Number(match[8]) > 59)) return false;
   return !Number.isNaN(Date.parse(value));
+}
+
+function isTime(value: unknown): value is string {
+  if (typeof value !== "string" || value.trim() === "" || value !== value.trim()) return false;
+  if (isTimestamp(value)) return true;
+  const match = CLOCK_TIME.exec(value);
+  if (match === null) return false;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const second = match[3] === undefined ? 0 : Number(match[3]);
+  return hour <= 23 && minute <= 59 && second <= 59;
+}
+
+function checkNeedsYou(value: unknown): FactoryNeedYou[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_NEEDS_YOU) return undefined;
+  const kept: FactoryNeedYou[] = [];
+  for (const item of value) {
+    if (!isObject(item)) continue;
+    const { task, reason, at } = item;
+    if (typeof task !== "string" || !PLAIN_TASK_NAME.test(task)) continue;
+    if (task === "." || task === "..") continue;
+    if (typeof reason !== "string" || !NEED_REASONS.has(reason)) continue;
+    if (!isTime(at)) continue;
+    kept.push({ task, reason: reason as FactoryNeedReason, at });
+  }
+  return kept;
 }
 
 function checkSummary(value: unknown): FactoryTaskSummary | null {
@@ -323,7 +373,7 @@ export function checkFactoryStatus(
     tasks: keptTasks,
   };
 
-  const { running, queue, recent, held, heatStopsToday, usage, waiting, passesAllTime } = value;
+  const { running, queue, recent, held, heatStopsToday, usage, waiting, idleSince, needsYou, passesAllTime } = value;
   if (running !== undefined) {
     const checked = checkRunning(running);
     if (checked !== undefined) status.running = checked;
@@ -350,6 +400,13 @@ export function checkFactoryStatus(
   if (waiting !== undefined) {
     const checked = checkWaiting(waiting);
     if (checked !== undefined) status.waiting = checked;
+  }
+  if (idleSince !== undefined && isTime(idleSince)) {
+    status.idleSince = idleSince;
+  }
+  if (needsYou !== undefined) {
+    const checked = checkNeedsYou(needsYou);
+    if (checked !== undefined) status.needsYou = checked;
   }
   if (passesAllTime !== undefined && isCount(passesAllTime)) {
     status.passesAllTime = passesAllTime;

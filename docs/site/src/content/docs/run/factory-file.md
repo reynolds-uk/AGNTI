@@ -77,6 +77,9 @@ The file is a JSON object with these fields. `updatedAt`, `loop`, `today` and `t
       }
     ]
   },
+  "needsYou": [
+    { "task": "T22-05", "reason": "held", "at": "2026-12-18T19:30:00Z" }
+  ],
   "passesAllTime": 120
 }
 ```
@@ -95,9 +98,34 @@ The file is a JSON object with these fields. `updatedAt`, `loop`, `today` and `t
 | `heatStopsToday` | whole number from 0 | How many `HEAT` lines today's ledger holds. |
 | `usage` | object, optional | Percent of the week and of the month, each a number from 0 to 100, read from the last line of the file given with `--usage`. |
 | `waiting` | object, optional | Patches waiting to be applied, written only when the tool is given both `--patches` and `--chain`. `total` counts all waiting changes, and `files`, `added` and `removed` are their totals. `changes` holds at most the newest 400 changes, in chain order. Each has `task`, `at` (the time on its chain line, up to 40 characters), `files`, `added`, `removed`, `paths` (the first eight file paths, each relative) and `closed` (`true` when a path is under `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth` or `tools/checks`, or is `package.json`). |
+| `idleSince` | time text, optional | The ledger time of the last counted result, written only when nothing is running and no task is waiting to run. A time the server can read, such as `2026-12-18T19:30:00Z` or `21:07`. An unreadable time is dropped. |
+| `needsYou` | list of at most 30 entries, optional | Tasks that will not run again by themselves, newest first. Each has `task` (a plain file-safe name of letters, digits, dots, dashes and underscores, at most 120 characters), `reason` (one of `failed-every-try`, `refused-when-joined`, `stopped-by-the-time-limit` or `held`) and `at` (a time the server can read). An entry with a bad name, reason or time is dropped on its own. |
 | `passesAllTime` | whole number from 0 | How many different tasks have a `PASS` line in the ledger. |
 
 Any other fields in the file are dropped: the route never reports them. A malformed optional field (the wrong type, wrong shape or over its limit) is dropped on its own without failing the whole file; the rest of the status is still reported. An older file without the optional fields still reads and reports just the fields it has.
+
+## What needs a person
+
+The tool writes two optional fields that answer whether the factory has run dry and what is waiting for a person:
+
+```json
+{
+  "idleSince": "2026-12-18T19:30:00Z",
+  "needsYou": [
+    { "task": "T22-04", "reason": "failed-every-try", "at": "2026-12-18T19:20:00Z" },
+    { "task": "T22-05", "reason": "held", "at": "2026-12-18T19:25:00Z" }
+  ]
+}
+```
+
+`idleSince` is the time of the last counted result in the ledger, and is written only when nothing is running and no task is waiting to run; otherwise the field is left out. `needsYou` lists at most 30 tasks newest first, and is left out when none needs a person. A task that passed later is never listed, and a task still waiting or running is not listed. `HEAT` and `NOT TRIED` results are not counted and never make a task need a person. The reasons are:
+
+- `failed-every-try`: the task's last result on every model it was tried on is a failure, and it has no later pass;
+- `refused-when-joined`: it passed alone and was later refused when joined to the others, with no later pass;
+- `stopped-by-the-time-limit`: its last result on every model was a stop by the time limit;
+- `held`: its task file's name starts `HOLD-`.
+
+Neither field carries a model name, model output or an absolute path. `GET /api/factory` returns each field only when it is present and valid in the file; entries of `needsYou` that fail its checks are dropped without failing the rest of the status.
 
 ## How the desk copies it
 
@@ -117,7 +145,9 @@ node tools/factory-status.mjs --ledger <ledger file> --tasks <tasks folder> --ou
 
 `--patches` names a folder of `<task>.diff` files, one per passed task. `--chain` names a file whose lines read like `20:03 chain + <task> (<short id>, full check passed)` in the order the changes build on each other. For each such line whose diff file exists, the tool counts the files, added lines and removed lines from the diff, keeps the first eight relative file paths, marks `closed` when any path is under `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth` or `tools/checks`, or is `package.json`, and keeps the newest 400 changes while `total` counts all of them. A rename counts as one file, a binary file as one file with no lines, and a chain line whose diff is missing is skipped. No diff text and no absolute path is ever written to the status file.
 
-The ledger has a header line, then one `time|task|model|result|model seconds|tokens|reason|run folder` line per try. In the result column, `PASS` marks a task passed, `FAIL`, `ERROR` or `STOPPED` marks it failed, and `RUNNING` marks it running (as older ledgers used). `HEAT` and `NOT TRIED` are not failures and leave a task's result unchanged; `HEAT` lines today are counted in `heatStopsToday`. A `PASS` line always wins, otherwise the last result line for a task wins. A task file named `HOLD-...` with no ledger result is held, and any other task with no ledger result is waiting. The tool cuts a task's title to its first 120 characters and keeps the last 200 tasks when the folder holds more.
+The ledger has a header line, then one `time|task|model|result|model seconds|tokens|reason|run folder` line per try. In the result column, `PASS` marks a task passed, `FAIL`, `ERROR`, `STOPPED` or `SKIPPED` marks it failed, and `RUNNING` marks it running (as older ledgers used). `HEAT` and `NOT TRIED` are not failures and leave a task's result unchanged; `HEAT` lines today are counted in `heatStopsToday`. A `PASS` line always wins, otherwise the last result line for a task wins. A task file named `HOLD-...` with no ledger result is held, and any other task with no ledger result is waiting. The tool cuts a task's title to its first 120 characters and keeps the last 200 tasks when the folder holds more.
+
+`idleSince` and `needsYou` are built from the same ledger lines. The last counted result line gives `idleSince` when nothing is running and no task is waiting. `needsYou` checks each task's latest result on each model: all failures gives `failed-every-try`, all `STOPPED` gives `stopped-by-the-time-limit`, a `SKIPPED` after an earlier `PASS` with no later pass gives `refused-when-joined`, and a `HOLD-` task file gives `held`. A later `PASS` removes the task from the list; `HEAT`, `NOT TRIED`, waiting and running tasks are never listed. Entries are newest first and capped at 30, and neither field is written when empty.
 
 `recent` keeps the last 30 tried results (`PASS`, `FAIL`, `ERROR`, `STOPPED`) in ledger order. A failure's reason comes from the ledger's reason column, is made plain on one line, cut to 160 characters, and any path under a home folder in it is cut to its last two parts. Model names, token counts and run folders never reach the output. `queue` lists waiting tasks in id order, at most 50, with the rest counted. `held` lists the task files named `HOLD-...`. `running` lists at most 16 running lanes in ledger order, with the task id and how long it has been running. `passesAllTime` counts the different tasks with a `PASS` line. The tool only reads the ledger, tasks and optional usage file, opens no network connection, and writes just the fields in the shape above.
 

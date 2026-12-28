@@ -16,6 +16,8 @@ export const MAX_ID = 160;
 export const MAX_RUNNING = 16;
 export const MAX_QUEUE = 50;
 export const MAX_RECENT = 30;
+export const MAX_NEEDS_YOU = 30;
+export const MAX_NEEDS_YOU_TASK = 120;
 export const MAX_REASON = 160;
 export const MAX_HELD = 200;
 export const MAX_WAITING = 400;
@@ -34,12 +36,21 @@ export const CLOSED_PREFIXES = [
 ];
 export const FACTORY_LOOPS = ["running", "paused", "stopped"];
 export const FACTORY_TASK_STATES = ["waiting", "running", "passed", "failed", "held"];
+export const NEEDS_YOU_REASONS = [
+  "failed-every-try",
+  "refused-when-joined",
+  "stopped-by-the-time-limit",
+  "held",
+];
 const LOOPS = new Set(FACTORY_LOOPS);
 const FAILED_RESULTS = new Set(["FAIL", "ERROR", "STOPPED", "SKIPPED"]);
 const RECENT_RESULTS = new Set(["PASS", ...FAILED_RESULTS]);
+const REFUSED_RESULTS = new Set(["SKIPPED"]);
+const STOPPED_RESULT = "STOPPED";
 const RUNNING_RESULT = "RUNNING";
 const HEAT_RESULT = "HEAT";
 const NOT_TRIED_RESULTS = new Set(["NOT TRIED", "NOT_TRIED"]);
+const PLAIN_TASK_NAME = /^[A-Za-z0-9._-]{1,120}$/;
 
 /** The id is the part of a task name before its first lowercase word. */
 export function taskId(name) {
@@ -330,8 +341,11 @@ export function buildWaiting(chainText, diffTexts) {
 function parseLedger(ledgerText, now) {
   const lines = String(ledgerText ?? "").split(/\r?\n/);
   const results = new Map();
+  const events = new Map();
   const recent = [];
   let heatStopsToday = 0;
+  let lastResultTime = null;
+  let seq = 0;
   // Line 1 is the header. Every other line is pipe-separated:
   // time|task|model|result|seconds|tokens|reason|run folder
   for (let i = 1; i < lines.length; i++) {
@@ -342,6 +356,7 @@ function parseLedger(ledgerText, now) {
     const time = clip(fields[0].trim(), MAX_WHEN);
     const id = taskId(fields[1].trim());
     if (id.trim() === "") continue;
+    const model = fields[2].trim();
     const result = fields[3].trim().toUpperCase();
     const secondsText = fields[4] ?? "";
     const reasonText = fields[6] ?? "";
@@ -352,6 +367,11 @@ function parseLedger(ledgerText, now) {
     }
     if (NOT_TRIED_RESULTS.has(result)) continue;
     if (!RECENT_RESULTS.has(result) && result !== RUNNING_RESULT) continue;
+
+    lastResultTime = time;
+    const list = events.get(id) ?? [];
+    list.push({ time, model, result, seq: seq++ });
+    events.set(id, list);
 
     const entry = results.get(id) ?? { passed: false, result: "", run: null };
     if (result === "PASS") {
@@ -388,6 +408,8 @@ function parseLedger(ledgerText, now) {
   }
   return {
     results,
+    events,
+    lastResultTime,
     recent: recent.slice(-MAX_RECENT),
     heatStopsToday,
     passesAllTime,
@@ -398,6 +420,39 @@ function isTaskFile(name) {
   if (name.startsWith("_")) return false;
   if (name === "README.md") return false;
   return true;
+}
+
+function safeNeedTask(id) {
+  const task = clip(id, MAX_NEEDS_YOU_TASK);
+  if (!PLAIN_TASK_NAME.test(task)) return null;
+  if (task === "." || task === "..") return null;
+  return task;
+}
+
+function timeOrder(text) {
+  const raw = String(text ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
+    const value = Date.parse(raw);
+    if (!Number.isNaN(value)) return { kind: "date", value };
+  }
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(raw);
+  if (match !== null) {
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    const second = match[3] === undefined ? 0 : Number(match[3]);
+    if (hour <= 23 && minute <= 59 && second <= 59) {
+      return { kind: "clock", value: (hour * 60 + minute) * 60 + second };
+    }
+  }
+  return null;
+}
+
+function compareNewestFirst(a, b) {
+  if (a.order !== null && b.order !== null && a.order.kind === b.order.kind) {
+    if (a.order.value !== b.order.value) return b.order.value - a.order.value;
+  }
+  if (a.seq !== b.seq) return b.seq - a.seq;
+  return 0;
 }
 
 /**
@@ -484,6 +539,71 @@ export function buildStatus({
       ? buildWaiting(chainText, diffTexts)
       : null;
 
+  const needs = [];
+  for (const record of records) {
+    const task = safeNeedTask(record.id);
+    if (task === null) continue;
+    if (record.state === "waiting" || record.state === "running") continue;
+    const events = ledger.events.get(record.id) ?? [];
+    const latest = events.length > 0 ? events[events.length - 1] : null;
+    if (events.length === 0) {
+      if (record.heldFile) {
+        needs.push({
+          task,
+          reason: "held",
+          at: updatedAt,
+          order: timeOrder(updatedAt),
+          seq: Number.MAX_SAFE_INTEGER,
+        });
+      }
+      continue;
+    }
+    if (latest.result === "PASS") continue;
+    if (record.heldFile) {
+      needs.push({
+        task,
+        reason: "held",
+        at: latest.time,
+        order: timeOrder(latest.time),
+        seq: latest.seq,
+      });
+      continue;
+    }
+    const passedBefore = events.some((event) => event.seq < latest.seq && event.result === "PASS");
+    if (REFUSED_RESULTS.has(latest.result) && passedBefore) {
+      needs.push({
+        task,
+        reason: "refused-when-joined",
+        at: latest.time,
+        order: timeOrder(latest.time),
+        seq: latest.seq,
+      });
+      continue;
+    }
+    const lastByModel = new Map();
+    for (const event of events) lastByModel.set(event.model, event);
+    const lastResults = [...lastByModel.values()];
+    if (!lastResults.every((event) => FAILED_RESULTS.has(event.result))) continue;
+    const reason = lastResults.every((event) => event.result === STOPPED_RESULT)
+      ? "stopped-by-the-time-limit"
+      : "failed-every-try";
+    needs.push({
+      task,
+      reason,
+      at: latest.time,
+      order: timeOrder(latest.time),
+      seq: latest.seq,
+    });
+  }
+  needs.sort(compareNewestFirst);
+  const needsYou = needs.slice(0, MAX_NEEDS_YOU).map(({ task, reason, at }) => ({
+    task,
+    reason,
+    at,
+  }));
+  const idleSince =
+    running.length === 0 && waiting.length === 0 ? ledger.lastResultTime : null;
+
   return {
     updatedAt,
     loop: loopValue,
@@ -496,6 +616,8 @@ export function buildStatus({
     heatStopsToday: ledger.heatStopsToday,
     ...(usage === null ? {} : { usage }),
     ...(waitingPatches === null ? {} : { waiting: waitingPatches }),
+    ...(idleSince === null ? {} : { idleSince }),
+    ...(needsYou.length === 0 ? {} : { needsYou }),
     passesAllTime: ledger.passesAllTime,
   };
 }

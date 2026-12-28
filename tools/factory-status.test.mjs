@@ -503,6 +503,192 @@ test("waiting marks closed places, keeps eight paths, skips missing diffs and ke
   assert.equal(many.waiting.added, 405);
 });
 
+test("needsYou lists the four reasons newest first, skips waiting, running and later passes, and carries no model or path", () => {
+  const model = "vendor/model-marker";
+  const reason = "private-folder-marker/model-output-marker";
+  const status = buildStatus({
+    ledgerText: ledger(
+      datedLine("2026-12-19T09:00:00Z", "T70-01-fail-all", "FAIL", { model }),
+      datedLine("2026-12-19T09:01:00Z", "T70-01-fail-all", "FAIL", { model: "vendor/other" }),
+      datedLine("2026-12-19T09:02:00Z", "T70-02-pass-then-skip", "PASS", { model }),
+      datedLine("2026-12-19T09:03:00Z", "T70-02-pass-then-skip", "SKIPPED", { model, reason }),
+      datedLine("2026-12-19T09:04:00Z", "T70-03-time-limit", "STOPPED", { model }),
+      datedLine("2026-12-19T09:05:00Z", "T70-03-time-limit", "STOPPED", { model: "vendor/other" }),
+      datedLine("2026-12-19T09:06:00Z", "T70-05-passed", "PASS", { model }),
+      datedLine("2026-12-19T09:07:00Z", "T70-06-fail-then-pass", "FAIL", { model }),
+      datedLine("2026-12-19T09:08:00Z", "T70-06-fail-then-pass", "PASS", { model }),
+      datedLine("2026-12-19T09:09:00Z", "T70-07-one-model-passed", "FAIL", { model }),
+      datedLine("2026-12-19T09:10:00Z", "T70-07-one-model-passed", "PASS", { model: "vendor/other" }),
+      datedLine("2026-12-19T09:11:00Z", "T70-09-fail-then-heat", "FAIL", { model }),
+      datedLine("2026-12-19T09:12:00Z", "T70-09-fail-then-heat", "HEAT", { model }),
+      datedLine("2026-12-19T09:13:00Z", "T70-09-fail-then-heat", "NOT TRIED", { model }),
+      datedLine("2026-12-19T09:14:00Z", "T70-10-running", "RUNNING", { model }),
+    ),
+    taskFiles: [
+      taskFile("T70-01", "Fail all", "fail-all"),
+      taskFile("T70-02", "Pass then skip", "pass-then-skip"),
+      taskFile("T70-03", "Time limit", "time-limit"),
+      { name: "HOLD-T70-04-later.md", firstLine: "# T70-04: Later" },
+      taskFile("T70-05", "Passed", "passed"),
+      taskFile("T70-06", "Fail then pass", "fail-then-pass"),
+      taskFile("T70-07", "One model passed", "one-model-passed"),
+      taskFile("T70-08", "Heat only", "heat-only"),
+      taskFile("T70-09", "Fail then heat", "fail-then-heat"),
+      taskFile("T70-10", "Running", "running"),
+    ],
+    now: NOW,
+  });
+  assert.deepEqual(status.needsYou, [
+    { task: "T70-04", reason: "held", at: NOW.toISOString() },
+    { task: "T70-09", reason: "failed-every-try", at: "2026-12-19T09:11:00Z" },
+    { task: "T70-03", reason: "stopped-by-the-time-limit", at: "2026-12-19T09:05:00Z" },
+    { task: "T70-02", reason: "refused-when-joined", at: "2026-12-19T09:03:00Z" },
+    { task: "T70-01", reason: "failed-every-try", at: "2026-12-19T09:01:00Z" },
+  ]);
+  const text = JSON.stringify(status.needsYou);
+  assert.equal(text.includes(model), false);
+  assert.equal(text.includes("model-output-marker"), false);
+  assert.equal(text.includes("private-folder-marker"), false);
+  assert.equal(status.idleSince, undefined);
+  assert.equal(status.running.length, 1);
+});
+
+test("needsYou keeps the newest 30 and leaves the field out when nothing needs a person", () => {
+  const lines = [];
+  const taskFiles = [];
+  for (let i = 0; i < 35; i++) {
+    const id = `T71-${String(i).padStart(3, "0")}`;
+    const time = new Date(Date.parse("2026-12-19T09:00:00Z") + i * 1000).toISOString();
+    lines.push(datedLine(time, `${id}-task-${i}`, "FAIL"));
+    taskFiles.push(taskFile(id, `Task ${i}`, `task-${i}`));
+  }
+  const status = buildStatus({ ledgerText: ledger(...lines), taskFiles, now: NOW });
+  assert.equal(status.needsYou.length, 30);
+  assert.equal(status.needsYou[0].task, "T71-034");
+  assert.equal(status.needsYou[29].task, "T71-005");
+  assert.equal(status.needsYou[0].at, "2026-12-19T09:00:34.000Z");
+
+  const clean = buildStatus({
+    ledgerText: ledger(datedLine("2026-12-19T09:00:00Z", "T72-01-passed", "PASS")),
+    taskFiles: [taskFile("T72-01", "Passed", "passed")],
+    now: NOW,
+  });
+  assert.equal("needsYou" in clean, false);
+});
+
+test("idleSince is the last counted result time only when nothing runs and nothing waits", () => {
+  const passed = taskFile("T73-01", "Passed", "passed");
+  const ledgerText = ledger(
+    datedLine("2026-12-19T09:00:00Z", "T73-01-passed", "PASS"),
+    datedLine("2026-12-19T09:40:00Z", "T73-01-passed", "HEAT"),
+    datedLine("2026-12-19T09:50:00Z", "T73-01-passed", "NOT TRIED"),
+  );
+  const idle = buildStatus({ ledgerText, taskFiles: [passed], loop: "paused", now: NOW });
+  assert.equal(idle.idleSince, "2026-12-19T09:00:00Z");
+
+  const waiting = buildStatus({
+    ledgerText,
+    taskFiles: [passed, taskFile("T73-02", "Waiting", "waiting")],
+    now: NOW,
+  });
+  assert.equal("idleSince" in waiting, false);
+
+  const running = buildStatus({
+    ledgerText: ledger(datedLine("2026-12-19T09:00:00Z", "T73-01-passed", "RUNNING")),
+    taskFiles: [passed],
+    now: NOW,
+  });
+  assert.equal("idleSince" in running, false);
+
+  const empty = buildStatus({
+    ledgerText: HEADER + "\n",
+    taskFiles: [taskFile("T73-03", "Held later", "later")].map((file) => ({
+      name: `HOLD-${file.name}`,
+      firstLine: file.firstLine,
+    })),
+    now: NOW,
+  });
+  assert.equal("idleSince" in empty, false);
+
+  const heldWithResult = buildStatus({
+    ledgerText: ledger(datedLine("2026-12-19T09:15:00Z", "T73-04-held", "PASS")),
+    taskFiles: [{ name: "HOLD-T73-04-held.md", firstLine: "# T73-04: Held" }],
+    now: NOW,
+  });
+  assert.equal(heldWithResult.idleSince, "2026-12-19T09:15:00Z");
+  assert.equal("needsYou" in heldWithResult, false);
+});
+
+test("waiting or running is not listed in needsYou even with an earlier failure, and a HOLD- failure is held", () => {
+  const status = buildStatus({
+    ledgerText: ledger(
+      datedLine("2026-12-19T09:00:00Z", "T74-01-running-later", "FAIL"),
+      datedLine("2026-12-19T09:01:00Z", "T74-01-running-later", "RUNNING"),
+      datedLine("2026-12-19T09:02:00Z", "T74-02-held-failed", "FAIL"),
+    ),
+    taskFiles: [
+      taskFile("T74-01", "Running later", "running-later"),
+      { name: "HOLD-T74-02-held-failed.md", firstLine: "# T74-02: Held failed" },
+      taskFile("T74-03", "Waiting", "waiting"),
+    ],
+    now: NOW,
+  });
+  assert.deepEqual(status.needsYou, [
+    { task: "T74-02", reason: "held", at: "2026-12-19T09:02:00Z" },
+  ]);
+});
+
+test("a refused task without an earlier pass is a plain failure, and a later pass clears the refusal", () => {
+  const status = buildStatus({
+    ledgerText: ledger(
+      datedLine("2026-12-19T09:00:00Z", "T75-01-skipped-only", "SKIPPED"),
+      datedLine("2026-12-19T09:01:00Z", "T75-02-skip-then-pass", "PASS"),
+      datedLine("2026-12-19T09:02:00Z", "T75-02-skip-then-pass", "SKIPPED"),
+      datedLine("2026-12-19T09:03:00Z", "T75-02-skip-then-pass", "PASS"),
+    ),
+    taskFiles: [
+      taskFile("T75-01", "Skipped only", "skipped-only"),
+      taskFile("T75-02", "Skip then pass", "skip-then-pass"),
+    ],
+    now: NOW,
+  });
+  assert.deepEqual(status.needsYou, [
+    { task: "T75-01", reason: "failed-every-try", at: "2026-12-19T09:00:00Z" },
+  ]);
+});
+
+test("the command writes idleSince and needsYou without any path or model output", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-factory-status-"));
+  try {
+    const ledgerPath = join(dir, "ledger.txt");
+    const tasksFolder = join(dir, "tasks");
+    const outPath = join(dir, "status.json");
+    mkdirSync(tasksFolder);
+    const model = "vendor/model-marker";
+    const runFolder = "/run-folder-marker-xyz";
+    writeFileSync(ledgerPath, ledger(
+      datedLine("2026-12-19T09:00:00Z", "T76-01-failed", "FAIL", { model, folder: runFolder }),
+    ));
+    writeFileSync(join(tasksFolder, "T76-01-failed.md"), "# T76-01: Failed\n");
+
+    const result = spawnSync(process.execPath, [
+      TOOL, "--ledger", ledgerPath, "--tasks", tasksFolder, "--out", outPath,
+    ], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    const text = readFileSync(outPath, "utf8");
+    const status = JSON.parse(text);
+    assert.equal(status.idleSince, "2026-12-19T09:00:00Z");
+    assert.deepEqual(status.needsYou, [
+      { task: "T76-01", reason: "failed-every-try", at: "2026-12-19T09:00:00Z" },
+    ]);
+    for (const marker of [dir, model, runFolder]) {
+      assert.equal(text.includes(marker), false, `output mentions ${marker}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the command writes waiting from --patches and --chain without any diff text or absolute path", () => {
   const dir = mkdtempSync(join(tmpdir(), "agnti-factory-status-"));
   try {
