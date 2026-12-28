@@ -35,6 +35,7 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "GET", path: "/api/spend" },
   { method: "POST", path: "/api/jobs", body: {} },
   { method: "GET", path: "/api/first-day" },
+  { method: "GET", path: "/api/mcp/status" },
   { method: "GET", path: "/api/today" },
   { method: "GET", path: "/api/activity" },
   { method: "GET", path: "/api/brief" },

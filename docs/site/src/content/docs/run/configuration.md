@@ -104,6 +104,16 @@ The key file holds only the key, is owned by the service user and has mode 600. 
 | `AGNTI_FACTORY_CHANGES` | Factory changes folder | absolute folder path | empty (reviewing off) | No | Folder of changes waiting to be applied, one `<task>.diff` each. The server only reads it, one change at a time, for `GET /api/factory/changes/<task>`. |
 | `AGNTI_FACTORIES` | Factories folder | absolute folder path | empty (one factory, set by the three settings above) | No | Folder that holds one folder for each further factory, each with `factory-status.json`, `inbox/` and `changes/`. The server reads the folder names on each request and never writes there, except task files and the marks file inside a factory's own `inbox/`. |
 
+## Other AI apps
+
+AGNTI can offer the record, read-only, to another AI app through the Model Context Protocol at `POST /mcp`. It is off unless `AGNTI_MCP` is `on` and `AGNTI_MCP_KEY_PATH` names a good key file. All three settings live in the service's environment file and cannot be changed in the app. A confidential item, an item taken back and an older version of a corrected item are never offered, whatever these say.
+
+| Setting | Label | Type | Default | Required | What it does |
+|---|---|---|---|---|---|
+| `AGNTI_MCP` | Other apps may read the record | `on` or `off` | `off` | No | Turns the address on. With anything but `on`, `/mcp` answers `404`. |
+| `AGNTI_MCP_KEY_PATH` | Key file for other apps | absolute file path, secret | none (the address stays off) | Yes, when `AGNTI_MCP` is `on` | Path of a private file holding the key an app must send as `Authorization: Bearer …`: one line, at least 32 characters, no spaces. The file must be a plain file owned by the service user with mode 600. Read once at start. |
+| `AGNTI_MCP_OFFERS` | What other apps are offered | `work`, `personal` or `all` | `work` | No | Which projects may be read. An item in no project is offered only under `all`. |
+
 ## Helper link
 
 The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_PATH`, `AGNTI_HELPER_EVERY_MS`, `AGNTI_HELPER_MAX_RUNNING`, `AGNTI_ENGINE_RESEARCH`, `AGNTI_ENGINE_BUILD`, `AGNTI_ENGINE_VERSION`, `AGNTI_JOB_MODELS` and `AGNTI_JOB_TIME_LIMIT_S`. The link is off when `AGNTI_HELPER_URL` is unset or empty. Otherwise all of them and the token file are checked at start; a wrong value keeps the link off and prints one line `helper link off: <message>`, and the server keeps running. See [The helper link](/run/helper-link/) for each setting, its type, default and limits.

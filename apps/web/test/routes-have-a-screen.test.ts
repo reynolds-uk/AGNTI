@@ -18,6 +18,7 @@ const NO_SCREEN_NEEDED: Record<string, string> = {
 
 // Routes no screen yet
 const NO_SCREEN_YET: Record<string, string> = {
+  "GET /api/mcp/status": "whether other AI apps may read the record; System shows it once T88-04 lands",
   "GET /api/context": "the context pack is built inside the server for Chat; no screen calls this address",
 };
 

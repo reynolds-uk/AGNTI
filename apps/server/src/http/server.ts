@@ -83,6 +83,8 @@ import { diagnosticsSummary } from "../settings/diagnostics.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
 import { projectPage } from "../record/project-page.ts";
 import { monthSpend } from "../record/spend.ts";
+import { createMcpMeter, mcpSettings, originAllowed, tokenMatches } from "../mcp/gate.ts";
+import { handleMcp } from "../mcp/protocol.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed" | "brief" | "factory-idle" | "factory-needs-you";
 
@@ -121,6 +123,8 @@ export interface ServerOptions {
   factoryChanges?: string | null;
   /** Folder that holds one folder for each further factory. Optional: unset comes from AGNTI_FACTORIES. */
   factories?: string | null;
+  /** T88-02: the three AGNTI_MCP settings, for tests. Optional: unset comes from the environment. */
+  mcpEnv?: Record<string, string | undefined>;
   /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
   release?: string | null;
   /** Milliseconds between checks for due schedules. Default 60000. */
@@ -557,6 +561,70 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       noticesConfigured: pushSend !== null,
       factoryFile: firstFactoryFile(),
     });
+  };
+
+  // T88-02: the record, read-only, for other AI apps (the Model Context Protocol), at POST /mcp.
+  // Off unless the owner has switched it on in the configuration file and named a key file of its own.
+  // The owner's sign-in cookie is not looked at here, so no web page can read through it.
+  const mcp = mcpSettings(opts.mcpEnv ?? process.env);
+  const mcpMeter = createMcpMeter(() => new Date(now()));
+  const MCP_MAX_BODY = 64 * 1024;
+  const readMcpBody = (req: IncomingMessage): Promise<{ ok: boolean; value: unknown }> => new Promise((done) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size <= MCP_MAX_BODY) chunks.push(c);
+    });
+    req.on("error", () => done({ ok: false, value: undefined }));
+    req.on("end", () => {
+      if (size > MCP_MAX_BODY) return done({ ok: false, value: undefined });
+      try {
+        done({ ok: true, value: JSON.parse(Buffer.concat(chunks).toString("utf8")) });
+      } catch {
+        done({ ok: true, value: undefined });
+      }
+    });
+  });
+  const mcpError = (res: ServerResponse, status: number, message: string, headers: Record<string, string> = {}) =>
+    send(res, status, { jsonrpc: "2.0", id: null, error: { code: -32000, message } }, headers);
+  const serveMcp = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (!mcp.on) {
+      req.resume();
+      return send(res, 404, { error: "offering the record to other apps is switched off" });
+    }
+    if (!originAllowed(req.headers.origin, req.headers.host)) {
+      req.resume();
+      return mcpError(res, 403, "This address is not for web pages");
+    }
+    if (!tokenMatches(req.headers.authorization, mcp.token)) {
+      req.resume();
+      return mcpError(res, 401, "A key is needed", { "WWW-Authenticate": "Bearer" });
+    }
+    if (req.method !== "POST") {
+      req.resume();
+      return mcpError(res, 405, "Use POST", { Allow: "POST" });
+    }
+    if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers["content-type"] ?? "").trim())) {
+      req.resume();
+      return mcpError(res, 415, "Send JSON");
+    }
+    if (!mcpMeter.allow()) {
+      req.resume();
+      return mcpError(res, 429, "Too many calls this minute; try again shortly", { "Retry-After": "60" });
+    }
+    const body = await readMcpBody(req);
+    if (!body.ok) return mcpError(res, 413, "The message is too large");
+    const reply = handleMcp(
+      { headers: req.headers, body: body.value },
+      { store, offers: mcp.offers, version: release ?? "dev", onRead: () => mcpMeter.read() },
+    );
+    if (reply.body === null) {
+      res.writeHead(reply.status, { ...SECURITY_HEADERS, "Cache-Control": "no-store" });
+      res.end();
+      return;
+    }
+    return send(res, reply.status, reply.body);
   };
 
   const api = async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> => {
@@ -1174,6 +1242,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, 200, page);
     }
 
+    // T88-02: whether other AI apps may read the record, for the owner's System screen.
+    // The key itself is never part of this, nor anything that was asked.
+    if (path === "/api/mcp/status" && method === "GET") {
+      return send(res, 200, { on: mcp.on, reason: mcp.reason, offers: mcp.offers, path: "/mcp", ...mcpMeter.status() });
+    }
+
     if (path === "/api/search" && method === "GET") {
       const q = searchQuery(url.searchParams.get("q"));
       if (!q.ok) return send(res, 400, { error: q.error });
@@ -1344,6 +1418,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         decoded = null;
       }
       const routePath = decoded ?? url.pathname;
+      if (routePath === "/mcp") return await serveMcp(req, res);
       if (routePath === "/api" || routePath.startsWith("/api/")) return await api(req, res, url);
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed");
       return serveStatic(req, res, rawPath);
