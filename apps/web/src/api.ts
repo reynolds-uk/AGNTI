@@ -35,38 +35,320 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method,
-    credentials: "same-origin",
-    headers: body === undefined ? { "X-AGNTI": "1" } : { "X-AGNTI": "1", "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) {
-    if (res.status === 401 && !(method === "POST" && path === "/api/session")) signedOut();
-    throw new ApiError(data.error ?? `error ${res.status}`, res.status);
+export const API_TIMEOUT_MS = 15_000;
+
+const UNREADABLE = "The reply could not be read.";
+const OFFLINE = "You're offline. Try again when you're back online.";
+const TIMED_OUT = "The Record machine took too long to answer. Try again.";
+const UNREACHABLE = "Can't reach AGNTI. Check you're on your private network and try again.";
+
+const KINDS = new Set<string>(["fact", "decision", "commitment", "note"]);
+const ORIGINS = new Set<string>(["said", "inferred", "checked"]);
+const MATCHES = new Set<string>(["exact", "words"]);
+const LIVES = new Set<string>(["work", "personal"]);
+const LANES = new Set<string>(["research", "build"]);
+const STATUSES = new Set<string>([
+  "queued", "running", "needs-you", "passed", "failed", "stopping", "stopped",
+]);
+
+type AnyRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is AnyRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function own(value: AnyRecord, key: string): boolean {
+  return Object.hasOwn(value, key);
+}
+
+function isText(value: AnyRecord, key: string): boolean {
+  return own(value, key) && typeof value[key] === "string";
+}
+
+function isNullableText(value: AnyRecord, key: string): boolean {
+  if (!own(value, key)) return false;
+  const field = value[key];
+  return field === null || typeof field === "string";
+}
+
+function isFiniteNumber(value: AnyRecord, key: string): boolean {
+  if (!own(value, key)) return false;
+  const field = value[key];
+  return typeof field === "number" && Number.isFinite(field);
+}
+
+function isBoolean(value: AnyRecord, key: string): boolean {
+  return own(value, key) && typeof value[key] === "boolean";
+}
+
+function isSource(value: unknown): boolean {
+  return isRecord(value)
+    && isText(value, "title")
+    && isNullableText(value, "locator")
+    && isText(value, "kind");
+}
+
+function isItem(value: unknown): value is Item {
+  return isRecord(value)
+    && isFiniteNumber(value, "id")
+    && isText(value, "kind") && KINDS.has(value.kind as string)
+    && isText(value, "text")
+    && isText(value, "origin") && ORIGINS.has(value.origin as string)
+    && isNullableText(value, "passage")
+    && isText(value, "importedAt")
+    && isNullableText(value, "retractedAt")
+    && own(value, "source") && isSource(value.source);
+}
+
+function isHit(value: unknown): value is Hit {
+  return isRecord(value)
+    && own(value, "item") && isItem(value.item)
+    && isText(value, "match") && MATCHES.has(value.match as string);
+}
+
+function isJob(value: unknown): value is JobRow {
+  return isRecord(value)
+    && isText(value, "id")
+    && isText(value, "title")
+    && isText(value, "lane") && LANES.has(value.lane as string)
+    && isText(value, "status") && STATUSES.has(value.status as string)
+    && isFiniteNumber(value, "spentPence")
+    && isFiniteNumber(value, "budgetPence")
+    && isNullableText(value, "model")
+    && isNullableText(value, "lastStep")
+    && isNullableText(value, "verdict")
+    && isText(value, "createdAt")
+    && isNullableText(value, "startedAt")
+    && isNullableText(value, "endedAt");
+}
+
+function isProject(value: unknown): value is Project {
+  return isRecord(value)
+    && isFiniteNumber(value, "id")
+    && isText(value, "name")
+    && isText(value, "life") && LIVES.has(value.life as string);
+}
+
+function isSessionReply(value: unknown): value is { signedIn: boolean } {
+  return isRecord(value) && isBoolean(value, "signedIn");
+}
+
+function isSaveReply(value: unknown): value is { item: Item; undoUntil: string } {
+  return isRecord(value) && own(value, "item") && isItem(value.item) && isText(value, "undoUntil");
+}
+
+function isUndoReply(value: unknown): value is { undone: boolean } {
+  return isRecord(value) && isBoolean(value, "undone");
+}
+
+function isSearchReply(value: unknown): value is { hits: Hit[] } {
+  if (!isRecord(value) || !own(value, "hits") || !Array.isArray(value.hits)) return false;
+  try {
+    return value.hits.every(isHit);
+  } catch {
+    return false;
   }
-  return data as T;
+}
+
+function isJobsReply(value: unknown): value is { jobs: JobRow[] } {
+  if (!isRecord(value) || !own(value, "jobs") || !Array.isArray(value.jobs)) return false;
+  try {
+    return value.jobs.every(isJob);
+  } catch {
+    return false;
+  }
+}
+
+function isJobReply(value: unknown): value is { job: JobRow } {
+  return isRecord(value) && own(value, "job") && isJob(value.job);
+}
+
+function isProjectsReply(value: unknown): value is { projects: Project[] } {
+  if (!isRecord(value) || !own(value, "projects") || !Array.isArray(value.projects)) return false;
+  try {
+    return value.projects.every(isProject);
+  } catch {
+    return false;
+  }
+}
+
+function isAddProjectReply(value: unknown): value is { id: number } {
+  return isRecord(value) && isFiniteNumber(value, "id");
+}
+
+function statusWords(status: number): string {
+  switch (status) {
+    case 401: return "You're signed out. Sign in again to continue.";
+    case 413: return "That was too large to send. Make it smaller and try again.";
+    case 429: return "Too many tries. Wait a minute, then try again.";
+    case 500: return "Something went wrong on the Record machine. Try again.";
+    default: return `Something went wrong (${status}).`;
+  }
+}
+
+function errorWords(res: Response, data: unknown, parsed: boolean): string {
+  try {
+    if (parsed && isRecord(data) && own(data, "error") && typeof data.error === "string") {
+      const words = data.error;
+      if (words.trim() !== "") {
+        if (res.status === 413 && words.trim().toLowerCase() === "too large") {
+          return statusWords(res.status);
+        }
+        return words;
+      }
+    }
+  } catch {
+    // A reply whose fields cannot be read uses the plain status words.
+  }
+  return statusWords(res.status);
+}
+
+function isOffline(): boolean {
+  try {
+    return typeof navigator !== "undefined" && navigator.onLine === false;
+  } catch {
+    return false;
+  }
+}
+
+// encodeURIComponent throws on a lone surrogate; replace only the broken half so a name from the record cannot throw.
+function wellFormed(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += text[i]! + text[i + 1]!;
+        i += 1;
+      } else {
+        out += "\ufffd";
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      out += "\ufffd";
+    } else {
+      out += text[i]!;
+    }
+  }
+  return out;
+}
+
+function encodePart(value: unknown): string {
+  const text = typeof value === "string" ? value : String(value);
+  return encodeURIComponent(wellFormed(text));
+}
+
+let activeCalls = 0;
+let signedOutNotified = false;
+
+function notifySignedOut(): void {
+  if (signedOutNotified) return;
+  signedOutNotified = true;
+  signedOut();
+}
+
+async function call<T>(
+  method: string,
+  path: string,
+  body: unknown,
+  check: (value: unknown) => value is T,
+): Promise<T> {
+  activeCalls += 1;
+  try {
+    return await request(method, path, body, check);
+  } finally {
+    activeCalls -= 1;
+    if (activeCalls === 0) signedOutNotified = false;
+  }
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  body: unknown,
+  check: (value: unknown) => value is T,
+): Promise<T> {
+  if (isOffline()) throw new Error(OFFLINE);
+
+  const controller = new AbortController();
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+      reject(new Error(TIMED_OUT));
+    }, API_TIMEOUT_MS);
+  });
+
+  const run = async (): Promise<{ response: Response; payload: unknown; parsed: boolean }> => {
+    const response = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers: body === undefined ? { "X-AGNTI": "1" } : { "X-AGNTI": "1", "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+    let payload: unknown = null;
+    let parsed = false;
+    try {
+      payload = await response.json();
+      parsed = true;
+    } catch {
+      parsed = false;
+    }
+    return { response, payload, parsed };
+  };
+
+  let result: { response: Response; payload: unknown; parsed: boolean };
+  try {
+    result = await Promise.race([run(), timeout]);
+  } catch {
+    if (timedOut) throw new Error(TIMED_OUT);
+    throw new Error(UNREACHABLE);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+
+  const { response, payload, parsed } = result;
+  if (!response.ok) {
+    if (response.status === 401 && !(method === "POST" && path === "/api/session")) {
+      notifySignedOut();
+    }
+    throw new ApiError(errorWords(response, payload, parsed), response.status);
+  }
+  if (!parsed) throw new ApiError(UNREADABLE, response.status);
+
+  let valid = false;
+  try {
+    valid = check(payload);
+  } catch {
+    valid = false;
+  }
+  if (!valid) throw new ApiError(UNREADABLE, response.status);
+  return payload as T;
 }
 
 export const api = {
-  session: () => call<{ signedIn: boolean }>("GET", "/api/session"),
-  signIn: (code: string) => call<{ signedIn: boolean }>("POST", "/api/session", { code }),
+  session: async () => call<{ signedIn: boolean }>("GET", "/api/session", undefined, isSessionReply),
+  signIn: async (code: string) => {
+    if (typeof code !== "string") throw new Error("code must be text");
+    return call<{ signedIn: boolean }>("POST", "/api/session", { code }, isSessionReply);
+  },
   signOut: async () => {
     try {
-      return await call<{ signedIn: boolean }>("DELETE", "/api/session");
+      return await call<{ signedIn: boolean }>("DELETE", "/api/session", undefined, isSessionReply);
     } finally {
       chatStore.clear();
     }
   },
-  save: (text: string, kind: Kind) => call<{ item: Item; undoUntil: string }>("POST", "/api/records", { text, kind }),
-  undo: (id: number) => call<{ undone: boolean }>("POST", `/api/records/${id}/undo`),
-  search: (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${encodeURIComponent(q)}`),
+  save: async (text: string, kind: Kind) => call<{ item: Item; undoUntil: string }>("POST", "/api/records", { text, kind }, isSaveReply),
+  undo: async (id: number) => call<{ undone: boolean }>("POST", `/api/records/${encodePart(String(id))}/undo`, undefined, isUndoReply),
+  search: async (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${encodePart(q)}`, undefined, isSearchReply),
   // GET /api/jobs also sends projectId and ask on each job; the Work screen does not read them.
-  jobs: (filter: Filter) => call<{ jobs: JobRow[] }>("GET", `/api/jobs?filter=${encodeURIComponent(filter)}`),
+  jobs: async (filter: Filter) => call<{ jobs: JobRow[] }>("GET", `/api/jobs?filter=${encodePart(filter)}`, undefined, isJobsReply),
   // GET /api/jobs/:id answers with the job, its approvals and its steps; api.job only reads job.
-  job: (id: string) => call<{ job: JobRow }>("GET", `/api/jobs/${encodeURIComponent(id)}`),
-  projects: () => call<{ projects: Project[] }>("GET", "/api/projects"),
-  addProject: (name: string, life: Project["life"] = "work") => call<{ id: number }>("POST", "/api/projects", { name, life }),
+  job: async (id: string) => call<{ job: JobRow }>("GET", `/api/jobs/${encodePart(id)}`, undefined, isJobReply),
+  projects: async () => call<{ projects: Project[] }>("GET", "/api/projects", undefined, isProjectsReply),
+  addProject: async (name: string, life: Project["life"] = "work") => call<{ id: number }>("POST", "/api/projects", { name, life }, isAddProjectReply),
 };
