@@ -1,4 +1,7 @@
 // T48-05: the pure model for the "Copy diagnostics" button and its announced result.
+import { signedOut } from "./signed-out.ts";
+
+export type DiagnosticsFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export type DiagnosticsState = "idle" | "busy" | "copied" | "failed";
 
@@ -18,6 +21,22 @@ export interface DiagnosticsSurfaceInput {
   online: boolean;
   busy: boolean;
   state: DiagnosticsState;
+}
+
+/** GETs the diagnostics summary as plain text; 401 signs out and any failure gives a plain error. */
+export async function readDiagnostics(fetchFn: DiagnosticsFetch = fetch): Promise<string> {
+  const res = await fetchFn("/api/system/diagnostics", {
+    method: "GET",
+    credentials: "same-origin",
+  });
+  if (res.status === 401) {
+    signedOut();
+    throw new Error(DIAGNOSTICS_SIGNED_OUT);
+  }
+  if (!res.ok) throw new Error(DIAGNOSTICS_REFUSED);
+  const text = await res.text();
+  if (text.trim() === "") throw new Error(DIAGNOSTICS_REFUSED);
+  return text;
 }
 
 export interface DiagnosticsSurface {
