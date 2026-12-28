@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -302,8 +303,8 @@ test("a settings file line of 1 MB is reported in a short line without its value
   assertNoValues(result.out, [hidden, "R".repeat(100), base.root]);
 });
 
-// Flagged: doctor prints an unknown setting's whole name from a 1 MB settings file line, making an output line over 1 MB
-test("a 1 MB unknown setting name is reported in a short plain line", { skip: "Flagged: doctor prints an unknown setting's whole name from a 1 MB settings file line, making an output line over 1 MB" }, async (t) => {
+// Fault: an unknown setting's name was printed whole however long it was, twice in one line.
+test("a 1 MB unknown setting name is reported in a short plain line", async (t) => {
   const base = install(t);
   const data = dataFolder(base);
   const port = String(await freePort());
@@ -317,6 +318,16 @@ test("a 1 MB unknown setting name is reported in a short plain line", { skip: "F
   assert.equal(result.code, 0, result.out);
   for (const line of result.lines) assert.ok(line.length <= 260, `line is ${line.length} characters`);
   assert.match(result.out, /is not a setting/);
+  assert.match(result.out, /problem: Settings: AGNTI_A{54}\.\.\. \(name cut short\) is not a setting; .*; fix the setting or see/);
+
+  // A name of 60 characters is printed whole, and one of 61 is cut.
+  for (const [length, cut] of [[60, false], [61, true]]) {
+    const env = { AGNTI_PORT: port, ["AGNTI_" + "B".repeat(length - 6)]: "1" };
+    const named = await doctor(base, env, [data]);
+    assertPlain(named.lines);
+    assert.equal(named.out.includes("name cut short"), cut, named.out);
+    assert.ok(named.out.includes("AGNTI_" + "B".repeat(54)));
+  }
 });
 
 test("a settings file that is not UTF-8 is reported without the bad bytes or marker", async (t) => {
@@ -504,8 +515,8 @@ test("a data folder link to a file or a missing target is refused", async (t) =>
   assertNoValues(result.out, [realData, linkToDir, base.root]);
 });
 
-// Flagged: checkDataFolderOutsideGit checks the link's own path instead of the folder it points to, so a data folder link outside a repository that points into a repository passes the doctor
-test("a data folder link that points into a repository is refused", { skip: "Flagged: checkDataFolderOutsideGit checks the link's own path instead of the folder it points to, so a data folder link outside a repository that points into a repository passes the doctor" }, async (t) => {
+// Fault: only the link's own path was checked, so a data folder link into a repository passed.
+test("a data folder link that points into a repository is refused", async (t) => {
   const base = install(t);
   const port = String(await freePort());
   const repo = join(base.root, "repo");
@@ -520,6 +531,10 @@ test("a data folder link that points into a repository is refused", { skip: "Fla
   assertPlain(result.lines);
   assert.ok(result.lines.some((line) => line.startsWith("problem: ") && /inside a git repository/.test(line)), result.out);
   assertNoValues(result.out, [actual, link, base.root]);
+
+  // A folder that is not there yet, under the link, would be made inside the repository.
+  const below = await doctor(base, { AGNTI_PORT: port }, [join(link, "new", "data")]);
+  assert.ok(below.lines.some((line) => /inside a git repository/.test(line)), below.out);
 });
 
 test("a malformed settings file line exits 1 and never repeats the line", async (t) => {
@@ -624,8 +639,8 @@ function snapshotFolder(dir) {
   return out;
 }
 
-// Flagged: checkRecordSoundness opens record.sqlite read-only with SQLite, which creates record.sqlite-shm and record.sqlite-wal in the data folder and leaves them behind
-test("the doctor leaves the data folder and record exactly as they were", { skip: "Flagged: checkRecordSoundness opens record.sqlite read-only with SQLite, which creates record.sqlite-shm and record.sqlite-wal in the data folder and leaves them behind" }, async (t) => {
+// Fault: checking a record left two side files beside it in the data folder.
+test("the doctor leaves the data folder and record exactly as they were", async (t) => {
   const base = install(t);
   const data = dataFolder(base);
   const store = new RecordStore({ path: join(data, "record.sqlite") });
@@ -638,8 +653,39 @@ test("the doctor leaves the data folder and record exactly as they were", { skip
   assert.deepEqual(snapshotFolder(data), before);
 });
 
-// Flagged: checkChatSettings repeats a header name taken from the AGNTI_MODEL_HEADERS value in its problem line, so a marker placed in that value leaks into doctor output
-test("a chat header error never prints part of the AGNTI_MODEL_HEADERS value", { skip: "Flagged: checkChatSettings repeats a header name taken from the AGNTI_MODEL_HEADERS value in its problem line, so a marker placed in that value leaks into doctor output" }, async (t) => {
+// The record is open while AGNTI runs, and can be left part-way by a stop or a copy.
+test("a record that is open, or was left part-way, is checked as it is now and no file is added or taken away", async (t) => {
+  const base = install(t);
+  const port = String(await freePort());
+  const live = dataFolder(base, "live");
+  const store = new RecordStore({ path: join(live, "record.sqlite") });
+  const copied = dataFolder(base, "copied");
+  try {
+    // A newer schema number that is only in the side file: a reader that misses it says all is well.
+    store.db.exec("PRAGMA user_version = 9999");
+    for (const end of ["", "-wal"]) copyFileSync(join(live, `record.sqlite${end}`), join(copied, `record.sqlite${end}`));
+    const names = readdirSync(live).sort();
+    assert.deepEqual(names, ["record.sqlite", "record.sqlite-shm", "record.sqlite-wal"]);
+    const open = await doctor(base, { AGNTI_PORT: port }, [live]);
+    assert.match(open.out, /record is from a newer AGNTI version/);
+    assert.deepEqual(readdirSync(live).sort(), names);
+
+    const before = snapshotFolder(copied);
+    const copies = () => readdirSync(tmpdir()).filter((name) => name.startsWith("agnti-doctor-copy-"));
+    const scratch = copies();
+    const left = await doctor(base, { AGNTI_PORT: port }, [copied]);
+    assert.match(left.out, /record is from a newer AGNTI version/);
+    assert.deepEqual(snapshotFolder(copied), before);
+    assert.deepEqual(copies(), scratch, "the private copy is taken away");
+    store.db.exec("PRAGMA user_version = " + (await import("../apps/server/src/record/schema.ts")).MIGRATIONS.length);
+    assert.equal((await doctor(base, { AGNTI_PORT: port }, [live])).code, 0);
+  } finally {
+    store.close();
+  }
+});
+
+// Fault: a header's name, which is part of the setting's value, was repeated in the problem line.
+test("a chat header error never prints part of the AGNTI_MODEL_HEADERS value", async (t) => {
   const base = install(t);
   const data = dataFolder(base);
   const port = String(await freePort());
@@ -655,4 +701,11 @@ test("a chat header error never prints part of the AGNTI_MODEL_HEADERS value", {
   assertPlain(result.lines);
   assert.ok(result.lines.some((line) => line.startsWith("problem: ") && /chat is off/.test(line)), result.out);
   assertNoValues(result.out, [hidden, base.root]);
+  assert.match(result.out, /AGNTI_MODEL_HEADERS has a header with an invalid value/);
+
+  env.AGNTI_MODEL_HEADERS = "AuthoriZation: x";
+  const reserved = await doctor(base, env, [data]);
+  assertPlain(reserved.lines);
+  assert.match(reserved.out, /AGNTI_MODEL_HEADERS must not set a header that the client sets itself/);
+  assertNoValues(reserved.out, ["AuthoriZation"]);
 });

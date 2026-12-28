@@ -7,9 +7,12 @@
 // reports a problem. It never prints a variable's value, a secret, a key, a
 // file's content, a path or the sign-in code.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import {
+  chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync,
+} from "node:fs";
 import { get } from "node:http";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { quietNode } from "../apps/server/src/quiet-node.ts";
@@ -86,15 +89,33 @@ export function checkDataFolderExists(dataFolder) {
   return { ok: true, message: "data folder exists" };
 }
 
-export function checkDataFolderOutsideGit(dataFolder) {
-  let dir = resolve(String(dataFolder));
+/** The folder as it really is, with every link followed; a part that is not there yet is left out. */
+function realFolder(folder) {
+  let at = folder;
   while (true) {
-    if (existsSync(join(dir, ".git"))) {
-      return { ok: false, message: "data folder is inside a git repository; choose a folder outside every repository" };
+    try {
+      return realpathSync(at);
+    } catch {
+      const parent = dirname(at);
+      if (parent === at) return folder;
+      at = parent;
     }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
+  }
+}
+
+export function checkDataFolderOutsideGit(dataFolder) {
+  // T99-02: judged as written and as it really is, so a link that leads into a repository is found.
+  const written = resolve(String(dataFolder));
+  for (const start of new Set([written, realFolder(written)])) {
+    let dir = start;
+    while (true) {
+      if (existsSync(join(dir, ".git"))) {
+        return { ok: false, message: "data folder is inside a git repository; choose a folder outside every repository" };
+      }
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
   }
   return { ok: true, message: "data folder is outside a git repository" };
 }
@@ -127,7 +148,57 @@ export function checkDataFolderMode(dataFolder) {
   return { ok: false, message: "data folder is not private to your user (mode must be 700); run chmod 700 on it" };
 }
 
-/** Opens the existing record read-only and runs the same soundness check the server uses. */
+/** The files the database keeps beside the record while it is open, or after it stopped part-way. */
+const SIDE_FILES = ["-wal", "-shm", "-journal"];
+
+/**
+ * Runs the check on the record and leaves the data folder as it was. Opening a record in the usual
+ * way makes two side files beside it, and a read-only connection cannot take them away again.
+ */
+function readRecord(DatabaseSync, file, check) {
+  const real = realpathSync(file);
+  const beside = () => SIDE_FILES.filter((end) => existsSync(real + end));
+  const open = (where, options) => {
+    const db = new DatabaseSync(where, options);
+    try {
+      return check(db);
+    } finally {
+      db.close();
+    }
+  };
+
+  // Nothing has the record open: read it as a file that does not change, which makes no side file.
+  if (beside().length === 0) {
+    const still = pathToFileURL(real);
+    still.searchParams.set("immutable", "1");
+    try {
+      const checked = open(still, { readOnly: true });
+      if (checked.ok || beside().length === 0) return checked;
+    } catch (error) {
+      if (beside().length === 0) throw error;
+    }
+    // AGNTI started part-way through that read, so the answer is not to be trusted.
+  }
+
+  // AGNTI has the record open: its own side files are there, and are shared.
+  if (beside().join() === "-wal,-shm") return open(real, { readOnly: true });
+
+  // Left part-way, or copied without all its files: read a private copy, which may be put right.
+  const folder = mkdtempSync(join(tmpdir(), "agnti-doctor-copy-"));
+  try {
+    const copy = join(folder, "record.sqlite");
+    for (const end of ["", "-wal", "-journal"]) {
+      if (!existsSync(real + end)) continue;
+      copyFileSync(real + end, copy + end);
+      chmodSync(copy + end, 0o600);
+    }
+    return open(copy, {});
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/** Runs the same soundness check the server uses on the existing record, which is only read. */
 export async function checkRecordSoundness(dataFolder) {
   const folder = resolve(String(dataFolder));
   if (!existsSync(folder)) {
@@ -137,12 +208,10 @@ export async function checkRecordSoundness(dataFolder) {
   if (!existsSync(file)) {
     return { ok: true, message: "record does not exist yet; it will be created when the server first starts" };
   }
-  let db;
   try {
     const { DatabaseSync } = await import("node:sqlite");
     const { checkRecord } = await import("../apps/server/src/record/integrity.ts");
-    db = new DatabaseSync(file, { readOnly: true });
-    const checked = checkRecord(db);
+    const checked = readRecord(DatabaseSync, file, checkRecord);
     if (checked.ok) {
       return { ok: true, message: "record opens and its soundness check passes" };
     }
@@ -158,14 +227,6 @@ export async function checkRecordSoundness(dataFolder) {
     return { ok: false, message: "record did not pass its soundness check; back up the data folder and see the doctor page before starting" };
   } catch {
     return { ok: false, message: "record could not be opened; back up the data folder and check it before starting" };
-  } finally {
-    if (db) {
-      try {
-        db.close();
-      } catch {
-        // The check result is already decided.
-      }
-    }
   }
 }
 
@@ -288,6 +349,13 @@ export function checkPortFree(port = defaultPort(), host = "127.0.0.1") {
 function safeSettingReason(error) {
   const message = error instanceof Error ? error.message : "";
   const cut = message.split(", got:")[0].trim();
+  // T99-02: a header's name is part of what the setting holds, so it is not repeated.
+  if (/^AGNTI_MODEL_HEADERS has an invalid value for /.test(cut)) {
+    return "AGNTI_MODEL_HEADERS has a header with an invalid value";
+  }
+  if (/^AGNTI_MODEL_HEADERS must not set /.test(cut)) {
+    return "AGNTI_MODEL_HEADERS must not set a header that the client sets itself";
+  }
   if (/^AGNTI_[A-Z0-9_]+ [^\r\n<>]{1,160}$/.test(cut)) return cut;
   return "a chat setting is not valid";
 }
@@ -484,6 +552,10 @@ function safeSettingProblem(problem) {
   return (cut >= 0 ? text.slice(0, cut) : text).trim();
 }
 
+/** The most characters of an unknown setting's name that are printed. */
+const NAME_SHOWN = 60;
+const NAME_CUT = "... (name cut short)";
+
 async function registrySettingResults(env, inputProblems = []) {
   let checkSettings;
   try {
@@ -499,7 +571,9 @@ async function registrySettingResults(env, inputProblems = []) {
   const values = new Map();
   for (const [name, raw] of Object.entries(env ?? {})) {
     if (!name.startsWith("AGNTI_")) continue;
-    if (typeof raw === "string") values.set(name, raw);
+    if (typeof raw !== "string") continue;
+    // T99-02: a name far longer than any setting's is cut before it is compared or printed.
+    values.set(name.length > NAME_SHOWN ? `${name.slice(0, NAME_SHOWN)}${NAME_CUT}` : name, raw);
   }
 
   let checked;
@@ -530,7 +604,7 @@ async function registrySettingResults(env, inputProblems = []) {
         });
         continue;
       }
-      const name = /^([A-Za-z_][A-Za-z0-9_]*)/.exec(plain)?.[1] ?? "";
+      const name = plain.includes(NAME_CUT) ? "" : /^([A-Za-z_][A-Za-z0-9_]*)/.exec(plain)?.[1] ?? "";
       results.push({
         ok: false,
         fatal: STARTUP_SETTINGS.has(name),
