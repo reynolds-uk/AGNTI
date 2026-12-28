@@ -41,12 +41,35 @@ export interface SearchResult {
   label: string;
 }
 
+// A source title is `<pack name>/<file path>`. Prefer the file path recorded on
+// the item's passage so a pack name with a slash is not cut short; fall back to
+// the first slash.
+function pathFromPassage(passage: unknown): string | null {
+  if (typeof passage !== "string") return null;
+  const at = passage.lastIndexOf(":");
+  if (at <= 0) return null;
+  if (!/^[0-9]+$/.test(passage.slice(at + 1))) return null;
+  return passage.slice(0, at);
+}
+
 /** The kind word a row shows: a pack item shows its pack's name instead. */
 function resultKindWords(item: Hit["item"]): string {
   const source = item.source;
   if (source && source.kind === "pack" && typeof source.title === "string") {
-    const cut = source.title.indexOf("/");
-    const name = (cut >= 0 ? source.title.slice(0, cut) : source.title).trim();
+    const filePath = pathFromPassage(item.passage);
+    let name: string;
+    if (filePath !== null && filePath.length > 0) {
+      const suffix = `/${filePath}`;
+      if (source.title.length > suffix.length && source.title.endsWith(suffix)) {
+        name = source.title.slice(0, -suffix.length).trim();
+      } else {
+        const cut = source.title.indexOf("/");
+        name = (cut >= 0 ? source.title.slice(0, cut) : source.title).trim();
+      }
+    } else {
+      const cut = source.title.indexOf("/");
+      name = (cut >= 0 ? source.title.slice(0, cut) : source.title).trim();
+    }
     if (name !== "") return name;
   }
   return kindWords(item.kind);
