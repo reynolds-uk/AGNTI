@@ -359,19 +359,25 @@ export class RecordStore {
 
     const phrase = query.trim();
     if (phrase.length >= 2) {
+      // The id tie-break keeps same-millisecond saves newest first.
       take(this.db.prepare(
-        `${SELECT_ITEM} WHERE r.text LIKE ? ESCAPE '\\' COLLATE NOCASE${filter} ORDER BY r.imported_at DESC LIMIT ?`,
+        `${SELECT_ITEM} WHERE r.text LIKE ? ESCAPE '\\' COLLATE NOCASE${filter} ORDER BY r.imported_at DESC, r.id DESC LIMIT ?`,
       ).all(`%${escapeLike(phrase)}%`, ...args, limit) as Row[], "exact");
     }
 
-    for (const join of ["AND", "OR"] as const) {
-      if (hits.length >= limit) break;
-      const fts = toFtsQuery(query, join);
-      if (!fts) break;
-      take(this.db.prepare(
-        `${SELECT_ITEM} JOIN records_fts f ON f.rowid = r.id
-         WHERE records_fts MATCH ?${filter} ORDER BY bm25(records_fts) LIMIT ?`,
-      ).all(fts, ...args, limit) as Row[], "words");
+    const ftsStmt = this.db.prepare(
+      `${SELECT_ITEM} JOIN records_fts f ON f.rowid = r.id
+       WHERE records_fts MATCH ?${filter} ORDER BY bm25(records_fts) ASC, r.id DESC LIMIT ?`,
+    );
+    const allWords = toFtsQuery(query, "AND");
+    if (allWords && hits.length < limit) {
+      take(ftsStmt.all(allWords, ...args, limit) as Row[], "words");
+    }
+    // Any-word matching is a fallback for when all the words together find nothing,
+    // so a set of word forms still matches while a two-word search narrows.
+    if (hits.length === 0) {
+      const anyWord = toFtsQuery(query, "OR");
+      if (anyWord) take(ftsStmt.all(anyWord, ...args, limit) as Row[], "words");
     }
     return hits;
   }
