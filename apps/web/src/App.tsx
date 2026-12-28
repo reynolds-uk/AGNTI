@@ -61,6 +61,8 @@ import {
   useAccountAttention,
 } from "./lazy.tsx";
 import { FACTORY_PATH, NOT_FOUND_ACTION_LABEL, NOT_FOUND_BODY, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
+import { systemSectionHref } from "./system-hub-model.ts";
+import type { SystemDoorKey } from "./system-hub-model.ts";
 import { parseWorkFocus } from "./work-focus-model.ts";
 import type { WorkFocus } from "./work-focus-model.ts";
 import { ScreenGuard } from "./screen-guard.tsx";
@@ -539,13 +541,14 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setAdding(false);
     moveToTab("today", true);
   };
-  const openSystem = () => {
+  const openSystem = (section?: SystemDoorKey) => {
     setAccount(false);
     setAccountRow(null);
     setItemId(null);
     setWorkFocus(null);
     setUnknown(false);
-    pushAddress("/system");
+    pushAddress(section === undefined ? "/system" : systemSectionHref(section));
+    if (systemOpen) window.dispatchEvent(new PopStateEvent("popstate"));
     setSystemOpen(true);
   };
   const openFactory = () => {
@@ -583,7 +586,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (action.type === "tab") { go(action.tab); return; }
     if (action.type === "new-job") { setNewJob(true); return; }
     if (action.type === "account") { setAccount(true); return; }
-    if (action.type === "system") { openSystem(); return; }
+    if (action.type === "system") { openSystem(action.section); return; }
     if (action.type === "factory") { openFactory(); return; }
     if (action.type === "shortcuts") { setShortcuts(true); return; }
     if (action.type === "capture") { setCaptureOpen(true); return; }

@@ -1,5 +1,7 @@
 // The command palette's commands, ranking, rows and keys. No React here, so the rules can be tested on their own.
 import type { Tab } from "./frame-model.ts";
+import { SYSTEM_SECTION_TITLES } from "./system-hub-model.ts";
+import type { SystemDoorKey, SystemSection } from "./system-hub-model.ts";
 
 export type PaletteCommandId =
   | "today"
@@ -10,6 +12,7 @@ export type PaletteCommandId =
   | "search"
   | "account"
   | "system"
+  | `system-${SystemDoorKey}`
   | "factory"
   | "shortcuts"
   | "gallery"
@@ -20,7 +23,7 @@ export type PaletteAction =
   | { type: "new-job" }
   | { type: "search"; query: string }
   | { type: "account" }
-  | { type: "system" }
+  | { type: "system"; section?: SystemDoorKey }
   | { type: "factory" }
   | { type: "shortcuts" }
   | { type: "gallery" }
@@ -33,6 +36,42 @@ export interface PaletteCommand {
   keywords: readonly string[];
   action: PaletteAction;
 }
+
+const SYSTEM_PAGE_KEYWORDS: Record<SystemDoorKey, readonly string[]> = {
+  setup: [
+    "set-up checklist", "setup", "set up", "checklist", "get started", "start here",
+    "first steps", "onboarding", "system setup", "system",
+  ],
+  settings: [
+    "settings", "setting", "system settings", "config", "configuration", "configure",
+    "variables", "variable", "options", "preferences", "change", "controls", "values", "system",
+  ],
+  health: [
+    "status", "system status", "health", "health check", "diagnostics", "diagnostic",
+    "is it working", "working", "needs a look", "attention", "problems", "system",
+  ],
+  workers: [
+    "workers", "worker", "system workers", "machines", "machine", "connected",
+    "reachable", "running", "models", "engines", "system",
+  ],
+  parts: [
+    "how this is put together", "how it is put together", "parts", "system parts",
+    "put together", "pieces", "piece", "components", "component", "services", "service",
+    "architecture", "built from", "system",
+  ],
+};
+
+const SYSTEM_PAGE_SECTIONS = (Object.keys(SYSTEM_SECTION_TITLES) as SystemSection[])
+  .filter((section): section is SystemDoorKey => section !== "overview");
+
+/** One command for each page of System, named as its door on the overview. */
+export const PALETTE_SYSTEM_PAGE_COMMANDS: readonly PaletteCommand[] = SYSTEM_PAGE_SECTIONS.map((section) => ({
+  id: `system-${section}`,
+  label: SYSTEM_SECTION_TITLES[section],
+  detail: "System",
+  keywords: SYSTEM_PAGE_KEYWORDS[section],
+  action: { type: "system", section },
+}));
 
 export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   {
@@ -91,6 +130,7 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
     keywords: ["system", "open system", "status", "settings", "setting", "health", "workers", "worker", "model", "models", "checks"],
     action: { type: "system" },
   },
+  ...PALETTE_SYSTEM_PAGE_COMMANDS,
   {
     id: "shortcuts",
     label: "Shortcuts",
@@ -230,7 +270,7 @@ function copyAction(action: PaletteAction): PaletteAction {
     case "new-job": return { type: "new-job" };
     case "search": return { type: "search", query: action.query };
     case "account": return { type: "account" };
-    case "system": return { type: "system" };
+    case "system": return action.section === undefined ? { type: "system" } : { type: "system", section: action.section };
     case "factory": return { type: "factory" };
     case "shortcuts": return { type: "shortcuts" };
     case "gallery": return { type: "gallery" };

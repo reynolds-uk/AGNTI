@@ -20,10 +20,12 @@ import {
 
 const IDS = [
   "today", "chat", "projects", "work", "new-job",
-  "search", "account", "system", "shortcuts", "gallery",
+  "search", "account", "system",
+  "system-setup", "system-settings", "system-health", "system-workers", "system-parts",
+  "shortcuts", "gallery",
 ];
 
-test("the fixed list names every screen, New job, Search, Account, System, Shortcuts and the gallery", () => {
+test("the fixed list names every screen, New job, Search, Account, System and its pages, Shortcuts and the gallery", () => {
   assert.deepEqual(PALETTE_COMMANDS.map((command) => command.id), IDS);
   assert.equal(new Set(IDS).size, PALETTE_COMMANDS.length);
   for (const command of PALETTE_COMMANDS) {
@@ -55,7 +57,7 @@ test("typing filters commands by words in any order", () => {
   assert.deepEqual(filterPalette("go to work").map((command) => command.id), ["work"]);
   assert.deepEqual(filterPalette("keyboard").map((command) => command.id).slice(0, 1), ["shortcuts"]);
   assert.deepEqual(filterPalette("theme").map((command) => command.id).slice(0, 1), ["account"]);
-  assert.deepEqual(filterPalette("workers").map((command) => command.id).slice(0, 1), ["system"]);
+  assert.deepEqual(filterPalette("workers").map((command) => command.id).slice(0, 2), ["system-workers", "system"]);
   assert.deepEqual(filterPalette("     ").map((command) => command.id), IDS);
   assert.deepEqual(filterPalette("zzzz-not-a-command"), []);
 });
@@ -82,7 +84,7 @@ test("Open the factory is available only when the factory is set up", () => {
   assert.equal(enter.kind, "run");
   if (enter.kind !== "run") throw new Error("expected run");
   assert.deepEqual(enter.action, { type: "factory" });
-  assert.equal(paletteAnnouncement(rows, 0), "Today. 1 of 11.");
+  assert.equal(paletteAnnouncement(rows, 0), "Today. 1 of 16.");
 });
 
 test("the best match comes first and the fixed order breaks ties", () => {
@@ -93,7 +95,7 @@ test("the best match comes first and the fixed order breaks ties", () => {
   assert.equal(filterPalette("new")[0]?.id, "new-job");
   assert.equal(filterPalette("job")[0]?.id, "new-job");
   assert.equal(filterPalette("work")[0]?.id, "work");
-  assert.equal(filterPalette("settings").map((command) => command.id).slice(0, 2).sort().join(","), "account,system");
+  assert.deepEqual(filterPalette("settings").map((command) => command.id), ["system-settings", "account", "system"]);
   assert.deepEqual(filterPalette("").map((command) => command.id), IDS);
   assert.deepEqual(filterPalette("!!!"), []);
 });
@@ -169,6 +171,6 @@ test("the query is capped, reset to the first row, and safe for odd input", () =
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.label, "Search your record for '😀'");
   const announced = paletteAnnouncement(paletteRows(""), 0);
-  assert.equal(announced, "Today. 1 of 10.");
+  assert.equal(announced, "Today. 1 of 15.");
   assert.equal(paletteAnnouncement([], 0), "");
 });
