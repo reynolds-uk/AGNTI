@@ -8,6 +8,7 @@ import type { WorkersReply } from './profiles-api.ts';
 import { WORKERS_RETRY_LABEL, workersAnnouncement, workersSurface } from './profiles-model.ts';
 import type { WorkersSurfaceState } from './profiles-model.ts';
 import { Button, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, useOnline } from './ui.tsx';
+import { useShownLoading } from './use-shown-loading.ts';
 
 type WorkersLoaded = Extract<WorkersSurfaceState, { kind: 'one' | 'many' }>;
 
@@ -19,6 +20,8 @@ export function Workers() {
   const [data, setData] = useState<WorkersReply | null>(null);
   const [error, setError] = useState<string | null>(null);
   const online = useOnline();
+  const loading = data === null;
+  const shownLoading = useShownLoading(loading);
 
   const load = useCallback(async () => {
     setData(null);
@@ -34,7 +37,7 @@ export function Workers() {
     void load();
   }, [load]);
 
-  const state = workersSurface({ online, loading: data === null, error, reply: data });
+  const state = workersSurface({ online, loading: loading || shownLoading, error, reply: data });
   const loaded = state.kind === 'one' || state.kind === 'many';
   const count = loaded ? state.count : state.kind === 'empty' ? 0 : undefined;
 
@@ -51,7 +54,7 @@ export function Workers() {
             </Button>} />
         </ListGroup>
       )}
-      {state.kind === 'loading' && <SkeletonRows rows={2} label={state.label} />}
+      {state.kind === 'loading' && shownLoading && <SkeletonRows rows={2} label={state.label} />}
       {state.kind === 'error' && (
         <ErrorState title={state.title} reason={state.reason} onRetry={() => void load()} />
       )}
