@@ -5,20 +5,20 @@ sidebar:
   order: 1
 ---
 
-**State today: built and tested, not switched on.** The gateway's code and its tests are in the repository. It does not run on any machine yet. The steps needed first are listed under [State today](#state-today).
+**State today: built and tested, off unless a person sets it up.** The gateway's code and tests are in `apps/gateway`. Nothing starts it by default. A person starts it with `node apps/gateway/src/main.ts` after setting `AGNTI_GW_PRICES`, `AGNTI_GW_UPSTREAM` and `AGNTI_GW_ADMIN_TOKEN` (plus any optional settings below). Before it is switched on, the steps under [Not yet](#not-yet) must also be in place.
 
 ## Why one gate
 
-Every metered model call a job makes goes through the gateway. It is AGNTI's own small program, with no packages: it uses only what the runtime provides.
+The gateway is AGNTI's own small program and the one door a job has to a model. It uses no packages: only what the runtime provides.
 
 - **The agent never holds a provider key.** It holds a job key, which only the gateway accepts.
-- **Any error refuses.** If the gateway cannot check something, the request does not go out.
+- **Any error refuses.** A request the gateway cannot check is not forwarded.
 - **One route for jobs.** The jobs' door listens on the machine itself (loopback) and has one route: `POST /v1/chat/completions`.
-- **A separate admin door.** `agnti-priv`, the helper's one root program, uses it to make and close each job's key, under caps set in root's own config. It needs the admin token, which only root and the gateway's own user can read; the helper never holds it. It is never one of a job's doors.
+- **A separate admin door.** `agnti-priv`, the helper's one root program, uses it to make and close each job's key, under caps set in root's own config. The admin door has three routes: `POST /keys` (make a key, 201), `GET /keys/:id` (read its state) and `DELETE /keys/:id` (close it). It needs the admin token, which only root and the gateway's own user can read; the helper never holds it. It is never one of a job's doors.
 
 ## Settings
 
-The gateway reads its settings from the environment. Both the admin token and the model provider key are **paths to files**, never values written into a page or the environment: the gateway reads the file and keeps the value in memory. The admin token file is required; the provider key file is optional and is left out for a local model.
+The gateway reads these settings from the environment when it starts. Both the admin token and the model provider key are **paths to files**, never values written into a page or the environment: the gateway reads the file and keeps the value in memory. The admin token file is required; the provider key file is optional and is left out for a local model.
 
 | Variable | What it is | Default |
 |---|---|---|
@@ -29,7 +29,7 @@ The gateway reads its settings from the environment. Both the admin token and th
 | `AGNTI_GW_PORT` | Port for the jobs' door | `4320` |
 | `AGNTI_GW_ADMIN_PORT` | Port for the helper's admin door | `4321` |
 
-Both doors listen on loopback only. The price table maps each model name to whole pence per million input tokens and per million output tokens.
+Both doors listen on loopback only. The price table is JSON mapping each model name to `inPerMillion` and `outPerMillion`: whole, non-negative pence per million tokens.
 
 ## Keys and budgets
 
@@ -43,14 +43,14 @@ Each key carries:
 | Budget | Whole pence the job may spend |
 | Models | The models this key may use |
 | Expiry | When the key stops working |
-| Tokens per request | The largest `max_tokens` a request may ask for |
+| Tokens per request | The largest `max_tokens` (or `max_completion_tokens`) a request may ask for |
 
 ### Reserve first, settle after
 
 Before a request is forwarded, the gateway **reserves the worst case**:
 
-1. Every byte of the request as sent is counted as a token.
-2. The request's `max_tokens` is added.
+1. Every byte of the request as the gateway forwards it is counted as a token.
+2. The request's `max_tokens` (or `max_completion_tokens`) is added.
 3. Both are priced at the model's price.
 
 If that reserve would take the job past its budget, the request is refused. Requests running at the same time each hold their own reserve, so together they cannot pass the cap.
@@ -59,17 +59,19 @@ After the reply, the reserve is **settled** to the real cost and the rest is rel
 
 ## What is refused
 
+The jobs' door accepts only these fields: `model`, `messages`, `max_tokens`, `max_completion_tokens`, `stream`, `stream_options`, `temperature`, `top_p`, `stop`, `tools`, `tool_choice` and `seed`. `stream_options` is accepted only as `{"include_usage": true}` or `{"include_usage": false}`; the caller's value is never forwarded. With `stream: true` the gateway sends its own `{"include_usage": true}`; without `stream` it sends none.
+
 | Status | Why |
 |---|---|
-| 400 | Not JSON, or not a JSON object. A field that is not on the allowed list. `max_tokens` missing, or above the key's limit. No `messages`. Anything but text messages |
-| 401 | The key is missing, unknown, expired or closed. On the admin door: no admin token |
+| 400 | Not JSON, or not a JSON object. A field not on the allowed list. `stream_options` in another shape. `max_tokens` (or `max_completion_tokens`) missing, not a whole number of at least 1, or above the key's limit. `messages` missing or not a list. A message whose content is not text (a null content is allowed only with `tool_calls`). On the admin door: malformed JSON or an invalid key spec |
+| 401 | The key is missing, unknown, expired or closed. On the admin door: the admin token is missing or wrong |
 | 402 | Over budget: the reserve would pass the job's budget |
 | 403 | The model is not allowed for this key, or has no price |
-| 404 | Any route but the chat route. On the admin door: no such key |
-| 405 | A method the admin door does not allow |
-| 413 | The request is too large |
-| 500 | The gateway failed. It fails closed: nothing is forwarded |
-| 502 | The model provider returned an error |
+| 404 | On the jobs' door, any route or method other than `POST /v1/chat/completions`. On the admin door: no such key or route |
+| 405 | A method other than `GET` or `DELETE` on an existing `/keys/:id` |
+| 413 | The request is too large: over 1,000,000 bytes on the jobs' door, or over 16,384 bytes on the admin door |
+| 500 | The gateway failed (an error other than a refusal). It fails closed: a request it could not check is not forwarded |
+| 502 | The model provider answered with an error (a non-2xx reply) |
 
 ## Prices
 
@@ -77,27 +79,17 @@ Prices are pinned in a table, in **whole pence per million tokens**, input and o
 
 - A model with no price is refused.
 - Cost is rounded up: a fraction of a penny counts as a penny.
-- **A model priced at 0** costs nothing against the budget. Its only limit is the key's tokens per request.
+- **A model priced at 0** adds nothing to spend. The key's tokens-per-request limit and other checks still apply.
 
 ## Logs
 
-Each request writes one line: key id, model, tokens, cost and result. **Never a prompt, never a key.**
+Each `POST /v1/chat/completions` request with a valid key writes one line to standard output: key id, model, token counts when known, cost and result. Requests refused before a key is checked write no line. **Never a prompt, never a key.**
 
 ## Limits to know
 
-- **Keys and spend live in memory.** A restart forgets every key. **Planned:** the Record side will treat a key it cannot read back as fully spent.
+- **Keys and spend live in memory.** A restart forgets every key.
 - **Expiry and closing are checked when a request starts.** A stream already running carries on until the helper stops the job.
 - **Which hosts the gateway may reach is enforced outside it,** by the machine's firewall, not by the gateway itself.
-
-## State today
-
-The gateway is **not switched on**. Before it is, these must be in place (**Planned**):
-
-- it runs as its own user;
-- the provider key is in a file only that user can read;
-- outbound traffic is limited, outside the gateway, to the model's host.
-
-Its code was read and passed by review on 16th December. What remains are the switch-on proofs on the Workshop machine.
 
 For how the parts fit together, see [Architecture](/build/architecture/). For the wider safety rules, see [Security](/reference/security/).
 
@@ -111,4 +103,9 @@ For how the parts fit together, see [Architecture](/build/architecture/). For th
 - `apps/gateway/test/gateway.test.ts`
 - `docs/GATEWAY.md`
 
-<!-- checked against the code: 17th December -->
+## Not yet
+
+- The gateway is **not switched on yet**. Before it is switched on, these must be in place: it runs as its own user; the provider key is in a file only that user can read; outbound traffic is limited, outside the gateway, to the model's host. Its code was read and passed by review on 16th December. What remains are the switch-on proofs on the Workshop machine.
+- **Planned:** the Record side will treat a gateway key it cannot read back as fully spent.
+
+*Checked against the code on the 26th of December 2026.*
