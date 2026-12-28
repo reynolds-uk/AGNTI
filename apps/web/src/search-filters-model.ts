@@ -1,5 +1,6 @@
 // Narrowing search results and the last five searches on this device. No React here, so the rules can be tested on their own.
 import type { Hit, Kind, Project } from "./api.ts";
+import { foundWords } from "./search-model.ts";
 
 export interface SearchFilterSelection {
   kinds: Kind[];
@@ -100,7 +101,79 @@ export function projectChips(
     name: names.get(id) ?? `Project ${id}`,
     count: counts.get(id) ?? 0,
     selected: chosen.has(id),
-  }));
+  })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name) || a.id - b.id);
+}
+
+export interface ProjectControlView {
+  /** "Project" until one is chosen, then the chosen project's name. */
+  label: string;
+  selected: boolean;
+  selectedId: number | null;
+  /** The projects with results, most results first. */
+  options: ProjectChipView[];
+  clearLabel: string;
+  visible: boolean;
+}
+
+export interface FilterRowView {
+  kinds: KindChipView[];
+  project: ProjectControlView;
+  count: string;
+}
+
+/** The one row of search filters: kind chips, one project control and the count line. */
+export function projectControl(
+  hits: readonly Hit[],
+  projects: readonly Pick<Project, "id" | "name">[] = [],
+  selection: SearchFilterSelection = NO_FILTERS,
+): ProjectControlView {
+  const options = projectChips(hits, projects, selection);
+  const chosen = Array.isArray(selection.projects) ? selection.projects : [];
+  const selectedId = chosen.find((id) => typeof id === "number" && Number.isSafeInteger(id) && id > 0) ?? null;
+  let label = "Project";
+  if (selectedId !== null) {
+    const named = projects.find((project) => project?.id === selectedId && typeof project?.name === "string"
+      && project.name.trim() !== "");
+    const option = options.find((item) => item.id === selectedId);
+    label = option?.name ?? named?.name.trim() ?? `Project ${selectedId}`;
+  }
+  return {
+    label,
+    selected: selectedId !== null,
+    selectedId,
+    options,
+    clearLabel: "Clear project",
+    visible: selectedId !== null || options.length > 1,
+  };
+}
+
+export function filterRow(
+  hits: readonly Hit[],
+  projects: readonly Pick<Project, "id" | "name">[] = [],
+  selection: SearchFilterSelection = NO_FILTERS,
+): FilterRowView {
+  const narrowed = applySearchFilters(hits, selection);
+  return {
+    kinds: kindChips(hits, selection),
+    project: projectControl(hits, projects, selection),
+    count: foundWords(narrowed.length, hits.length),
+  };
+}
+
+/** Choosing one project replaces any earlier choice. */
+export function chooseProjectFilter(selection: SearchFilterSelection, id: number): SearchFilterSelection {
+  const valid = typeof id === "number" && Number.isSafeInteger(id) && id > 0;
+  return {
+    kinds: [...selection.kinds],
+    projects: valid ? [id] : [],
+  };
+}
+
+export function clearProjectFilter(selection: SearchFilterSelection): SearchFilterSelection {
+  return {
+    kinds: [...selection.kinds],
+    projects: [],
+  };
 }
 
 /** The hits left after applying the chosen kinds and projects, in the same order. */

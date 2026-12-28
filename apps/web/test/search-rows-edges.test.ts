@@ -261,16 +261,16 @@ test("calling searchView twice on the same state gives equal views", () => {
 });
 
 test("foundWords handles zero, one, fractions, negatives, non-finite and wrong types", () => {
-  assert.equal(foundWords(0), "0 notes");
-  assert.equal(foundWords(1), "1 note");
-  assert.equal(foundWords(2.9), "2 notes");
-  assert.equal(foundWords(-5), "0 notes");
-  assert.equal(foundWords(NaN), "0 notes");
-  assert.equal(foundWords(Infinity), "0 notes");
-  assert.equal(foundWords(-Infinity), "0 notes");
+  assert.equal(foundWords(0), "0 results");
+  assert.equal(foundWords(1), "1 result");
+  assert.equal(foundWords(2.9), "2 results");
+  assert.equal(foundWords(-5), "0 results");
+  assert.equal(foundWords(NaN), "0 results");
+  assert.equal(foundWords(Infinity), "0 results");
+  assert.equal(foundWords(-Infinity), "0 results");
   const badValues: unknown[] = ["3", null, undefined, {}, [], 3n, Symbol("n")];
   for (const bad of badValues) {
-    assert.equal(foundWords(bad as unknown as number), "0 notes", String(bad));
+    assert.equal(foundWords(bad as unknown as number), "0 results", String(bad));
   }
 });
 

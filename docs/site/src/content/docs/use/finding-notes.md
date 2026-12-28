@@ -50,16 +50,28 @@ The running server has `GET /api/context?q=...`, behind sign-in, which returns t
 
 ## Narrowing in the Search sheet
 
-The **Find in your record** sheet shows quiet filter chips under the search
-box once results are found. The kind chips read **Notes**, **Decisions**,
+The **Find in your record** sheet shows one row of quiet filters under the
+search box once results are found. The kind chips read **Notes**, **Decisions**,
 **Promises** and **Sources** (facts), and each shows the true number of matching
 items for the words typed, before any chip is chosen. A chip with no matches is
-disabled. When the matching results name more than one project, a second row of
-chips shows each project's name (or `Project <number>` when the list cannot be
-loaded) and its number of matching items. Choosing a chip narrows at once,
-choosing it again widens the results, and more than one kind or project can be
-chosen; kinds and projects narrow together. Results with no project are left
-out while a project is chosen. Results keep their groups and marked words, and a
+disabled. The chips stay on one line: when they do not fit, that row scrolls
+sideways inside the sheet, with no scroll bar drawn. The page itself never
+scrolls sideways.
+
+At the end of that row is one **Project** chip when the results span more than
+one project. Choosing it opens the list of projects that have results, each
+with its count, most results first: a menu beside the chip on a desk, a sheet
+from the bottom on a phone. Choosing a project closes the list; the chip then
+shows the project's name and a **Clear project** button. The chosen project
+stays shown, and can still be cleared, if another filter leaves it with no
+results. There is only one project chosen at a time.
+
+The count line above the results says **results** whatever kinds were found,
+such as **20 results** or **1 result**; with a filter on it shows the narrowed
+count too, such as **5 of 20 results**. Choosing a kind chip narrows at once,
+choosing it again widens the results, and more than one kind can be chosen;
+kinds and the project narrow together. Results with no project are left out
+while a project is chosen. Results keep their groups and marked words, and a
 result opens [the item reader](/use/reading-an-item/).
 
 With no words typed and while online, the sheet shows the last five successful
@@ -73,7 +85,7 @@ storage and fails quietly if storage is unavailable.
 - `apps/server/src/record/context.ts` chooses notes, writes the lines and enforces the word budget.
 - `apps/server/src/record/record.ts` searches the record and leaves out taken-back, replaced and confidential items by default.
 - `apps/server/src/http/server.ts` serves `GET /api/context` and `GET /api/search`.
-- `apps/web/src/screens/Search.tsx` draws the search sheet, its filter chips and recent searches.
-- `apps/web/src/search-filters-model.ts` holds the filter counts, narrowing and recent-search store.
+- `apps/web/src/screens/Search.tsx` draws the search sheet, its one filter row and recent searches.
+- `apps/web/src/search-filters-model.ts` holds the filter counts, project control, count line, narrowing and recent-search store.
 
 *Checked against the code on the 26th of December 2026.*

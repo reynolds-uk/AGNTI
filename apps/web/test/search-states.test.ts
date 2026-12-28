@@ -101,7 +101,7 @@ test("one result is the one-item state with a singular count and its row", () =>
   const state = surfaceFor([only]);
   assert.equal(state.kind, "one");
   if (state.kind !== "one") throw new Error("expected one");
-  assert.equal(state.count, "1 note");
+  assert.equal(state.count, "1 result");
   assert.deepEqual(state.results, [resultView(only, NOW)]);
   assert.equal(state.results[0].kindWords, "Decision");
 });
@@ -111,7 +111,7 @@ test("two or more results are the many-items state in server order", () => {
   const state = surfaceFor(hits);
   assert.equal(state.kind, "many");
   if (state.kind !== "many") throw new Error("expected many");
-  assert.equal(state.count, "3 notes");
+  assert.equal(state.count, "3 results");
   assert.deepEqual(state.results, hits.map((entry) => resultView(entry, NOW)));
   assert.deepEqual(state.results.map((entry) => entry.id), [30, 10, 20]);
 });
@@ -191,8 +191,8 @@ test("the live region announces loading, found counts, empty and offline, leavin
     SEARCH_LOADING_LABEL,
   );
   assert.equal(searchAnnouncement(surfaceFor([])), "Nothing found.");
-  assert.equal(searchAnnouncement(surfaceFor([hit({ id: 1 })])), "1 note found.");
-  assert.equal(searchAnnouncement(surfaceFor([hit({ id: 1 }), hit({ id: 2 })])), "2 notes found.");
+  assert.equal(searchAnnouncement(surfaceFor([hit({ id: 1 })])), "1 result found.");
+  assert.equal(searchAnnouncement(surfaceFor([hit({ id: 1 }), hit({ id: 2 })])), "2 results found.");
   assert.equal(searchAnnouncement(surfaceFor([hit()], false)), "You're offline.");
   assert.equal(
     searchAnnouncement(searchSurface({ online: true, state: initialSearchState(), now: NOW })),

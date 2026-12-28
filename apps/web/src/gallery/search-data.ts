@@ -334,7 +334,7 @@ export const states: GalleryState[] = [
   {
     surface: "Search",
     state: "Narrowed to a project",
-    note: "Results narrowed to Kitchen refit, with the other projects still on their chips.",
+    note: "Results narrowed to Kitchen refit, chosen from the Project list.",
     replies: {
       "GET /api/search": hitsReply(TWENTY_RESULTS),
       "GET /api/projects": projectsReply(),

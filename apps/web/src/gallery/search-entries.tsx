@@ -67,7 +67,9 @@ function PreparedSearch({ state }: { state: SearchState }) {
     let frame = 0;
     let tries = 0;
     let stage = 0;
+    let openedProject = false;
     let cancelled = false;
+    const projectTarget = (filterTargets[state.state]?.selection.projects.length ?? 0) > 0;
     const tick = () => {
       if (cancelled) return;
       tries += 1;
@@ -89,11 +91,21 @@ function PreparedSearch({ state }: { state: SearchState }) {
       } else if (stage === 2) {
         const target = TARGET_FILTER[state.state];
         if (!target) return;
-        const chip = Array.from(container.querySelectorAll("button"))
+        const buttons = Array.from(container.querySelectorAll("button"));
+        const chip = buttons
           .find((item) => (item.textContent ?? "").replace(/\s+/g, " ").trim().startsWith(target));
         if (chip) {
           chip.click();
           return;
+        }
+        if (projectTarget && !openedProject) {
+          const opener = buttons
+            .find((item) => (item.textContent ?? "").replace(/\s+/g, " ").trim().startsWith("Project"));
+          if (opener) {
+            openedProject = true;
+            opener.click();
+            return;
+          }
         }
       } else {
         return;

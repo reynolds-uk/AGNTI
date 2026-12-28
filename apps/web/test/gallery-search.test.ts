@@ -213,6 +213,7 @@ async function surfaceFor(state: GalleryState): Promise<SearchSurfaceState> {
 
   let search = searchReducer(initialSearchState(), { type: "query", value: query });
   search = searchReducer(search, { type: "start" });
+  const total = (read.hits ?? []).length;
   if (read.error !== null) {
     search = searchReducer(search, { type: "failed", error: read.error });
   } else {
@@ -220,7 +221,7 @@ async function surfaceFor(state: GalleryState): Promise<SearchSurfaceState> {
     const hits = target ? applySearchFilters(read.hits ?? [], selectionFor(state.state)) : read.hits ?? [];
     search = searchReducer(search, { type: "found", hits });
   }
-  return searchSurface({ online: true, state: search, now: NOW });
+  return searchSurface({ online: true, state: search, now: NOW, total });
 }
 
 test("the search gallery lists the thirteen named states with plain notes and reply keys", () => {
@@ -252,7 +253,7 @@ test("last search kept restores the saved words and results without asking searc
   const surface = await surfaceFor(state);
   assert.equal(surface.kind, "many");
   if (surface.kind !== "many") throw new Error("expected many");
-  assert.equal(surface.count, "2 notes");
+  assert.equal(surface.count, "2 results");
   assert.deepEqual(
     surface.results.map((result) => result.text),
     keptSearch.hits.map((hit) => hit.item.text),
@@ -301,7 +302,7 @@ test("one result reads its decision, date and source and reaches the one state",
   const surface = await surfaceFor(state);
   assert.equal(surface.kind, "one");
   if (surface.kind !== "one") throw new Error("expected one");
-  assert.equal(surface.count, "1 note");
+  assert.equal(surface.count, "1 result");
   assert.equal(surface.results.length, 1);
   assert.equal(surface.results[0]?.kindWords, "Decision");
   assert.equal(surface.results[0]?.sourceTitle, "Roof repair");
@@ -333,7 +334,7 @@ test("twenty results read every kind with dates and projects and reach the many 
   const surface = await surfaceFor(state);
   assert.equal(surface.kind, "many");
   if (surface.kind !== "many") throw new Error("expected many");
-  assert.equal(surface.count, "20 notes");
+  assert.equal(surface.count, "20 results");
   assert.equal(surface.results.length, 20);
   for (const result of surface.results) {
     assert.ok(result.dateWords.length > 0, result.text);
@@ -559,7 +560,7 @@ test("the narrowed to a project state filters to its project and keeps the other
   assert.equal(surface.kind, "many");
   if (surface.kind !== "many") throw new Error("expected many");
   assert.equal(surface.results.length, narrowed.length);
-  assert.equal(surface.count, `${narrowed.length} notes`);
+  assert.equal(surface.count, `${narrowed.length} of ${hits.length} results`);
 });
 
 test("the recent searches state has five made-up searches and a blank query", () => {
@@ -574,7 +575,7 @@ test("the recent searches state has five made-up searches and a blank query", ()
   }
 });
 
-// Signed out, something waiting for a yes and a very large number cannot happen here: signing out leaves for the Sign in surface, Search has no approvals, and its count is just the notes found.
+// Signed out, something waiting for a yes and a very large number cannot happen here: signing out leaves for the Sign in surface, Search has no approvals, and its count is just the results found.
 test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", () => {
   const names = states.map((state) => state.state);
   assert.equal(new Set(names).size, names.length);

@@ -119,6 +119,10 @@
     .source-pop:popover-open { animation: rise var(--motion-base) var(--ease-out); }
   }
 
+  /* T66-04: the Search filter row is one line that scrolls sideways, with no scroll bar drawn. */
+  .search-filter-row { scrollbar-width: none; -ms-overflow-style: none; }
+  .search-filter-row::-webkit-scrollbar { display: none; }
+
   /* B19: the approval card's edge. */
   .approval { border-color: color-mix(in srgb, var(--attention) 40%, var(--border)); }
 

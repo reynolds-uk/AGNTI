@@ -6,10 +6,14 @@ import {
   NO_FILTERS,
   RECENT_SEARCH_MAX,
   applySearchFilters,
+  chooseProjectFilter,
+  clearProjectFilter,
   createRecentSearchStore,
+  filterRow,
   kindChips,
   narrowedWords,
   projectChips,
+  projectControl,
   projectIdsIn,
   searchAddress,
   toggleKindFilter,
@@ -97,14 +101,76 @@ test("project chips appear only once results span more than one project", () => 
     { id: 7, name: "Kitchen refit" },
   ], NO_FILTERS);
   assert.deepEqual(chips, [
-    { id: 5, name: "Roof repair", count: 2, selected: false },
     { id: 7, name: "Kitchen refit", count: 3, selected: false },
+    { id: 5, name: "Roof repair", count: 2, selected: false },
   ]);
 
   const inKitchen = applySearchFilters(SAMPLE, { kinds: [], projects: [7] });
   assert.deepEqual(inKitchen.map((entry) => entry.item.id), [3, 4, 5]);
   assert.equal(toggleProjectFilter(NO_FILTERS, 7).projects[0], 7);
   assert.deepEqual(toggleProjectFilter(toggleProjectFilter(NO_FILTERS, 7), 7).projects, []);
+});
+
+test("the filter row has kind chips in order, one project control and a count line", () => {
+  const projects = [
+    { id: 5, name: "Roof repair" },
+    { id: 7, name: "Kitchen refit" },
+  ];
+  const row = filterRow(SAMPLE, projects, NO_FILTERS);
+  assert.deepEqual(row.kinds.map((chip) => chip.kind), ["note", "decision", "commitment", "fact"]);
+  assert.equal(Array.isArray(row.project), false);
+  assert.equal(row.project.label, "Project");
+  assert.equal(row.project.selected, false);
+  assert.equal(row.project.visible, true);
+  assert.deepEqual(row.project.options.map((option) => [option.name, option.count]), [
+    ["Kitchen refit", 3],
+    ["Roof repair", 2],
+  ]);
+  assert.equal(row.count, "5 results");
+  assert.deepEqual(projectControl(SAMPLE, projects, NO_FILTERS), row.project);
+});
+
+test("the count line says 1 result, 5 results and 5 of 20 results", () => {
+  const projects = [{ id: 5, name: "Roof repair" }];
+  assert.equal(filterRow([hit({ id: 1 })], projects, NO_FILTERS).count, "1 result");
+  assert.equal(filterRow(SAMPLE, projects, NO_FILTERS).count, "5 results");
+  const many = Array.from({ length: 20 }, (_, index) =>
+    hit({ id: index + 1, kind: index < 5 ? "decision" : "note", projectId: 5 }));
+  assert.equal(filterRow(many, projects, NO_FILTERS).count, "20 results");
+  assert.equal(filterRow(many, projects, { kinds: ["decision"], projects: [] }).count, "5 of 20 results");
+  assert.equal(filterRow(many, projects, { kinds: [], projects: [9] }).count, "0 of 20 results");
+});
+
+test("a chosen project shows its name and stays shown with no results until cleared", () => {
+  const projects = [
+    { id: 5, name: "Roof repair" },
+    { id: 7, name: "Kitchen refit" },
+  ];
+  const chosen = filterRow(SAMPLE, projects, { kinds: [], projects: [7] });
+  assert.equal(chosen.project.selected, true);
+  assert.equal(chosen.project.label, "Kitchen refit");
+  assert.equal(chosen.project.clearLabel, "Clear project");
+  assert.equal(chosen.project.selectedId, 7);
+
+  const inRoofOnly = SAMPLE.filter((entry) => (entry.item as Item & { projectId?: number }).projectId === 5);
+  const none = filterRow(inRoofOnly, projects, { kinds: [], projects: [7] });
+  assert.equal(none.project.selected, true);
+  assert.equal(none.project.label, "Kitchen refit");
+  assert.equal(none.project.visible, true);
+  assert.equal(none.count, "0 of 2 results");
+
+  const unknown = filterRow(inRoofOnly, [], { kinds: [], projects: [9] });
+  assert.equal(unknown.project.label, "Project 9");
+  assert.equal(unknown.project.selected, true);
+
+  assert.deepEqual(chooseProjectFilter({ kinds: ["note"], projects: [5] }, 7), {
+    kinds: ["note"],
+    projects: [7],
+  });
+  assert.deepEqual(clearProjectFilter({ kinds: ["note"], projects: [7] }), {
+    kinds: ["note"],
+    projects: [],
+  });
 });
 
 test("kind and project filters combine and count the full words", () => {
@@ -183,13 +249,16 @@ test("missing, full and throwing recent stores never break the sheet", () => {
   assert.deepEqual(quiet.read(), []);
 });
 
-test("the search sheet has quiet filter chips, recent searches and one primary button", () => {
+test("the search sheet has quiet filter chips, one project control, recent searches and one primary button", () => {
   const source = readFileSync(new URL("../src/screens/Search.tsx", import.meta.url), "utf8");
   assert.match(source, /aria-pressed=\{pressed\}/);
   assert.match(source, /Filter by kind/);
   assert.match(source, /Filter by project/);
   assert.match(source, /RECENT_SEARCH_LABEL/);
   assert.match(source, /recentSearchStore\.clear\(\)/);
+  assert.match(source, /search-filter-row[^"]*overflow-x-auto|overflow-x-auto[^"]*search-filter-row/);
+  assert.match(source, /row\.project\.options\.map/);
+  assert.match(source, /clearProject/);
   assert.equal((source.match(/look="primary"/g) ?? []).length, 1);
   assert.match(source, /h-tap/);
   assert.doesNotMatch(source, /style=\{\{/);

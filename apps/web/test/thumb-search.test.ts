@@ -1,5 +1,6 @@
 // Search and the item reader keep raw controls thumb-sized: each raw <button>
-// or <a> carries one of the design system's 44 px tap-size classes.
+// or <a> carries one of the design system's 44 px tap-size classes. The Search
+// filter row may scroll sideways inside itself; no other Search row does.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -119,4 +120,11 @@ test("raw controls on Search and the item reader carry a 44 px tap size class", 
 
   assert.ok(checked + findings.length > 0, "expected to find raw <button> or <a> tags on Search or the item reader");
   assert.equal(findings.length, 0, `Raw controls without a 44 px tap size:\n${findings.join("\n")}`);
+});
+
+test("only the named Search filter row scrolls sideways inside itself", () => {
+  const search = source("screens/Search.tsx");
+  const rows = [...search.matchAll(/<div\b[^>]*className=\{?["'`][^"'`]*overflow-x-auto[^"'`]*/g)];
+  assert.equal(rows.length, 1);
+  assert.match(rows[0]![0], /search-filter-row/);
 });

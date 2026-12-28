@@ -70,7 +70,7 @@ test("a one-letter query is kept and can lead to one found note", () => {
   const view = searchView(state);
   assert.equal(view.kind, "found");
   if (view.kind !== "found") return;
-  assert.equal(view.count, "1 note");
+  assert.equal(view.count, "1 result");
   assert.equal(view.results.length, 1);
   assert.equal(view.results[0].text, "a");
 });
@@ -115,18 +115,18 @@ test("unknown kinds and inherited object names fall back to Note", () => {
 });
 
 test("the found count handles zero, one, fractions, negatives and non-finite values", () => {
-  assert.equal(foundWords(0), "0 notes");
-  assert.equal(foundWords(1), "1 note");
-  assert.equal(foundWords(2.9), "2 notes");
-  assert.equal(foundWords(-5), "0 notes");
-  assert.equal(foundWords(NaN), "0 notes");
-  assert.equal(foundWords(Infinity), "0 notes");
-  assert.equal(foundWords(-Infinity), "0 notes");
+  assert.equal(foundWords(0), "0 results");
+  assert.equal(foundWords(1), "1 result");
+  assert.equal(foundWords(2.9), "2 results");
+  assert.equal(foundWords(-5), "0 results");
+  assert.equal(foundWords(NaN), "0 results");
+  assert.equal(foundWords(Infinity), "0 results");
+  assert.equal(foundWords(-Infinity), "0 results");
 });
 
 test("the found count treats non-number values as zero", () => {
   for (const bad of ["3", null, undefined, {}, [], 3n]) {
-    assert.equal(foundWords(bad as unknown as number), "0 notes", String(bad));
+    assert.equal(foundWords(bad as unknown as number), "0 results", String(bad));
   }
 });
 
@@ -181,19 +181,19 @@ test("one result shows a singular count and its card details", () => {
   const view = searchView(state);
   assert.equal(view.kind, "found");
   if (view.kind !== "found") return;
-  assert.equal(view.count, "1 note");
+  assert.equal(view.count, "1 result");
   assert.deepEqual(view.results, [resultView(only)]);
   assert.equal(view.results[0].kindWords, "Promise");
   assert.equal(view.results[0].sourceTitle, "Roof conversation");
 });
 
-test("two hundred results are all kept in order and counted as notes", () => {
+test("two hundred results are all kept in order and counted as results", () => {
   const hits = Array.from({ length: 200 }, (_, index) => hit({ id: index + 1, text: `Note ${index + 1}` }));
   const state = searchReducer(initialSearchState(), { type: "found", hits });
   const view = searchView(state);
   assert.equal(view.kind, "found");
   if (view.kind !== "found") return;
-  assert.equal(view.count, "200 notes");
+  assert.equal(view.count, "200 results");
   assert.equal(view.results.length, 200);
   assert.equal(view.results[0].id, 1);
   assert.equal(view.results[199].id, 200);

@@ -23,10 +23,12 @@ export function kindWords(kind: Kind): string {
   return Object.hasOwn(KIND_WORDS, kind) ? KIND_WORDS[kind] : "Note";
 }
 
-/** "1 note", "3 notes". */
-export function foundWords(count: number): string {
+/** "1 result", "3 results", and "5 of 20 results" when narrowed. */
+export function foundWords(count: number, total: number = count): string {
   const n = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
-  return `${n} ${n === 1 ? "note" : "notes"}`;
+  const all = Number.isFinite(total) ? Math.max(n, Math.max(0, Math.floor(total))) : n;
+  if (n === all) return `${all} ${all === 1 ? "result" : "results"}`;
+  return `${n} of ${all} results`;
 }
 
 export interface TextPart {
@@ -208,7 +210,7 @@ export type SearchView =
   | { kind: "empty"; title: string; body: string }
   | { kind: "found"; count: string; results: SearchResult[]; groups: SearchGroup[] };
 
-export function searchView(state: SearchState, now: Date = new Date()): SearchView {
+export function searchView(state: SearchState, now: Date = new Date(), total?: number): SearchView {
   if (state.loading) return { kind: "loading" };
   if (state.error !== null) return { kind: "error", title: SEARCH_ERROR_TITLE, reason: state.error };
   if (state.hits === null) return { kind: "idle" };
@@ -216,7 +218,7 @@ export function searchView(state: SearchState, now: Date = new Date()): SearchVi
   const results = state.hits.map((hit) => resultView(hit, now, state.query));
   return {
     kind: "found",
-    count: foundWords(results.length),
+    count: foundWords(results.length, total ?? results.length),
     results,
     groups: searchGroups(results),
   };
@@ -226,6 +228,7 @@ export interface SearchSurfaceInput {
   online: boolean;
   state: SearchState;
   now?: Date;
+  total?: number;
 }
 
 export type SearchSurfaceState =
@@ -247,7 +250,7 @@ export function searchSurface(input: SearchSurfaceInput): SearchSurfaceState {
       why: SEARCH_OFFLINE_WHY,
     };
   }
-  const view = searchView(input.state, input.now);
+  const view = searchView(input.state, input.now, input.total);
   switch (view.kind) {
     case "idle":
       return { kind: "idle" };

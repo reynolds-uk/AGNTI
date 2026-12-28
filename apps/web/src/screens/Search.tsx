@@ -8,7 +8,7 @@
 // Design: loading shows row skeletons and every control keeps rest, hover, pressed, focus, disabled and waiting states.
 import { useEffect, useReducer, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, Ref } from "react";
-import { MessageSquare, Search } from "lucide-react";
+import { ChevronDown, MessageSquare, Search, X } from "lucide-react";
 import { api } from "../api.ts";
 import { pushAddress } from "../address.ts";
 import type { Project } from "../api.ts";
@@ -23,6 +23,7 @@ import {
   SkeletonRows,
   fieldBase,
   cx,
+  useDesk,
   useOnline,
 } from "../ui.tsx";
 import {
@@ -39,12 +40,12 @@ import {
   RECENT_CLEAR_LABEL,
   RECENT_SEARCH_LABEL,
   applySearchFilters,
-  kindChips,
-  projectChips,
+  chooseProjectFilter,
+  clearProjectFilter,
+  filterRow,
   projectIdsIn,
   recentSearchStore,
   toggleKindFilter,
-  toggleProjectFilter,
 } from "../search-filters-model.ts";
 import type { SearchFilterSelection } from "../search-filters-model.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
@@ -77,7 +78,7 @@ function FilterChip({ label, count, pressed, onSelect }: {
   return (
     <button type="button" aria-pressed={pressed} disabled={off} onClick={onSelect}
       className={cx(
-        "inline-flex min-h-tap min-w-tap max-w-full items-center gap-2 rounded-pill border px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
+        "inline-flex min-h-tap min-w-tap max-w-full shrink-0 items-center gap-2 rounded-pill border px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
         pressed
           ? "border-border-strong bg-surface-selected text-text"
           : "border-border bg-surface text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
@@ -123,6 +124,11 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
   const [filters, setFilters] = useState<SearchFilterSelection>(NO_FILTERS);
   const [recent, setRecent] = useState<string[]>(() => recentSearchStore.read());
   const [knownProjects, setKnownProjects] = useState<Project[]>([]);
+  const [projectOpen, setProjectOpen] = useState(false);
+  const desk = useDesk();
+  const projectMenu = useRef<HTMLDivElement>(null);
+  const projectTrigger = useRef<HTMLButtonElement>(null);
+  const projectItems = useRef<(HTMLButtonElement | null)[]>([]);
   const online = useOnline();
   const loading = online && state.loading;
   const shownLoading = useShownLoading(loading);
@@ -134,6 +140,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
     state: loading || (shownLoading && state.error === null)
       ? { ...displayState, loading: true }
       : displayState,
+    total: baseHits.length,
   });
   const why = searchFindReason(state, online) ?? undefined;
   const firstResult = useRef<HTMLButtonElement>(null);
@@ -142,13 +149,37 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
   const showRecent = blank && online && !state.loading;
   const showFilters = !blank && baseHits.length > 0
     && surface.kind !== "loading" && surface.kind !== "error" && surface.kind !== "offline";
-  const kinds = kindChips(baseHits, filters);
-  const projects = projectChips(baseHits, knownProjects, filters);
+  const row = filterRow(baseHits, knownProjects, filters);
   const projectKey = projectIdsIn(baseHits).join(",");
 
   useEffect(() => {
     if (open) setRecent(recentSearchStore.read());
   }, [open]);
+
+  useEffect(() => {
+    if (!projectOpen || !desk) return;
+    const outside = (e: PointerEvent) => {
+      if (!projectMenu.current?.contains(e.target as Node)) setProjectOpen(false);
+    };
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setProjectOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [projectOpen, desk]);
+
+  useEffect(() => {
+    if (!projectOpen || !desk) return;
+    if (row.project.options.length === 0) return;
+    const chosenAt = row.project.options.findIndex((option) => option.id === row.project.selectedId);
+    projectItems.current[Math.max(0, chosenAt)]?.focus();
+    // Focus the chosen project once when the menu opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectOpen, desk]);
 
   useEffect(() => {
     const ids = projectKey === "" ? [] : projectKey.split(",").map(Number);
@@ -168,6 +199,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
     if (!online || state.loading) return;
     const query = raw.trim();
     if (!query) return;
+    setProjectOpen(false);
     dispatch({ type: "query", value: raw });
     dispatch({ type: "start" });
     try {
@@ -209,7 +241,43 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
     firstResult.current?.focus();
   };
 
+  const projectMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const items = projectItems.current;
+    const count = row.project.options.length;
+    if (count === 0) return;
+    const current = items.findIndex((el) => el === document.activeElement);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setProjectOpen(false);
+      projectTrigger.current?.focus();
+      return;
+    }
+    if (e.key === "Tab") {
+      setProjectOpen(false);
+      return;
+    }
+    let next: number;
+    if (e.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % count;
+    else if (e.key === "ArrowUp") next = current < 0 ? count - 1 : (current - 1 + count) % count;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = count - 1;
+    else return;
+    e.preventDefault();
+    items[next]?.focus();
+  };
+
+  const chooseProject = (id: number) => {
+    setFilters(chooseProjectFilter(filters, id));
+    setProjectOpen(false);
+  };
+
+  const clearProject = () => {
+    setProjectOpen(false);
+    setFilters(clearProjectFilter(filters));
+  };
+
   return (
+    <>
     <Sheet open={open} title="Find in your record" onClose={onClose}>
       <form onSubmit={find} onKeyDown={jumpToFirst} role="search" className="mb-4 flex gap-2">
         <div className="relative min-w-0 flex-1">
@@ -221,18 +289,59 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
         <Button type="submit" look="primary" disabled={why !== undefined} why={why} waiting={state.loading}>Find</Button>
       </form>
       {showFilters && (
-        <div className="mb-4 flex flex-col gap-2">
-          <div role="group" aria-label="Filter by kind" className="flex flex-wrap gap-2">
-            {kinds.map((chip) => (
+        <div ref={projectMenu} className="relative mb-4">
+          <div role="group" aria-label="Filter by kind"
+            className="search-filter-row -mx-4 flex flex-nowrap items-center gap-2 overflow-x-auto px-4">
+            {row.kinds.map((chip) => (
               <FilterChip key={chip.kind} label={chip.label} count={chip.count} pressed={chip.selected}
                 onSelect={() => setFilters(toggleKindFilter(filters, chip.kind))} />
             ))}
+            {row.project.visible && (
+              <div role="group" aria-label="Filter by project" className="shrink-0">
+                <div className={cx(
+                  "inline-flex items-stretch rounded-pill border transition-colors duration-fast ease-out",
+                  row.project.selected
+                    ? "border-border-strong bg-surface-selected text-text"
+                    : "border-border bg-surface text-text-secondary",
+                )}>
+                  <button ref={projectTrigger} type="button"
+                    aria-haspopup={desk ? "menu" : "dialog"} aria-expanded={projectOpen}
+                    onClick={() => setProjectOpen((open) => !open)}
+                    className={cx(
+                      "inline-flex min-h-tap min-w-tap items-center gap-1 rounded-pill px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2 enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
+                      row.project.selected ? "text-text" : "text-text-secondary",
+                    )}>
+                    <span className="min-w-0 max-w-48 truncate">{row.project.label}</span>
+                    <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+                  </button>
+                  {row.project.selected && (
+                    <button type="button" aria-label={row.project.clearLabel} onClick={clearProject}
+                      className="inline-flex min-h-tap min-w-tap items-center justify-center rounded-pill px-2 text-text-secondary transition-colors duration-fast ease-out focus-visible:-outline-offset-2 enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected">
+                      <X aria-hidden className="size-4" strokeWidth={1.75} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
-          {projects.length > 0 && (
-            <div role="group" aria-label="Filter by project" className="flex flex-wrap gap-2">
-              {projects.map((chip) => (
-                <FilterChip key={chip.id} label={chip.name} count={chip.count} pressed={chip.selected}
-                  onSelect={() => setFilters(toggleProjectFilter(filters, chip.id))} />
+          {desk && projectOpen && row.project.visible && (
+            <div role="menu" aria-label="Filter by project" onKeyDown={projectMenuKeyDown}
+              className="absolute right-4 top-full z-30 mt-2 flex max-w-80 min-w-48 flex-col gap-1 rounded-card bg-surface-raised p-1 shadow-menu">
+              {row.project.options.map((option, index) => (
+                <button key={option.id} type="button" role="menuitemradio"
+                  aria-checked={option.id === row.project.selectedId} tabIndex={-1}
+                  ref={(el) => { projectItems.current[index] = el; }}
+                  onClick={() => { chooseProject(option.id); projectTrigger.current?.focus(); }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  className={cx(
+                    "flex min-h-tap w-full items-center justify-between gap-3 rounded-control px-3 py-2 text-left text-sm transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
+                    option.id === row.project.selectedId
+                      ? "bg-surface-selected text-text"
+                      : "text-text-secondary",
+                  )}>
+                  <span className="min-w-0 truncate">{option.name}</span>
+                  <span className="shrink-0 font-mono tabular text-xs text-text-tertiary">{option.count}</span>
+                </button>
               ))}
             </div>
           )}
@@ -273,7 +382,7 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
           )}
           {hasResults && (
             <>
-              <p className="mb-4 text-md text-text-secondary">{surface.count}</p>
+              <p className="mb-4 text-md text-text-secondary">{row.count}</p>
               <div className="flex flex-col gap-6">
                 {surface.groups.map((group, groupIndex) => (
                   <section key={group.key} aria-label={group.title}>
@@ -294,5 +403,17 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
       )}
       {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
+    {!desk && (
+      <Sheet open={projectOpen && row.project.visible} title="Project" onClose={() => setProjectOpen(false)}>
+        <ListGroup label="Filter by project">
+          {row.project.options.map((option) => (
+            <ListRow key={option.id} title={option.name} selected={option.id === row.project.selectedId}
+              trailing={<span className="font-mono tabular text-xs text-text-tertiary">{option.count}</span>}
+              onClick={() => chooseProject(option.id)} />
+          ))}
+        </ListGroup>
+      </Sheet>
+    )}
+    </>
   );
 }

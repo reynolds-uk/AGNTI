@@ -130,10 +130,13 @@ test("an unreadable imported date says not known", () => {
   assert.equal(view.saidAt, "not known");
 });
 
-test("the found count names notes and pluralises", () => {
-  assert.equal(foundWords(0), "0 notes");
-  assert.equal(foundWords(1), "1 note");
-  assert.equal(foundWords(3), "3 notes");
+test("the found count names results and pluralises", () => {
+  assert.equal(foundWords(0), "0 results");
+  assert.equal(foundWords(1), "1 result");
+  assert.equal(foundWords(3), "3 results");
+  assert.equal(foundWords(5, 20), "5 of 20 results");
+  assert.equal(foundWords(1, 1), "1 result");
+  assert.equal(foundWords(20, 20), "20 results");
 });
 
 test("an empty search offers Chat as another way", () => {
@@ -158,7 +161,7 @@ test("a search shows loading, then its results", () => {
   const view = searchView(state);
   assert.equal(view.kind, "found");
   if (view.kind !== "found") return;
-  assert.equal(view.count, "3 notes");
+  assert.equal(view.count, "3 results");
   assert.equal(view.results.length, 3);
   assert.equal(view.results[0].kindWords, "Note");
 });
