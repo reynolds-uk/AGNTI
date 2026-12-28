@@ -77,7 +77,7 @@ test("the Chat answer actions are quiet icon buttons with accessible names, and 
   assert.equal(copyStateAfter(true), "copied");
   assert.equal(copyStateAfter(false), "failed");
 
-  const chat = source("screens/Chat.tsx");
+  const chat = source("screens/chat-parts.tsx");
   assert.match(chat, /aria-label=\{label\}/);
   assert.match(chat, /title=\{label\}/);
   assert.match(chat, /COPY_ANSWER_LABEL/);

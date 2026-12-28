@@ -14,7 +14,7 @@ test("both answer actions are present with their accessible names and titles", (
   assert.equal(COPY_ANSWER_LABEL, "Copy answer");
   assert.equal(FEEDBACK_BUTTON_LABEL, "This was wrong");
 
-  const chat = source("screens/Chat.tsx");
+  const chat = source("screens/chat-parts.tsx");
   assert.match(chat, /aria-label=\{label\}/);
   assert.match(chat, /title=\{label\}/);
   assert.match(chat, /COPY_ANSWER_LABEL/);
@@ -30,7 +30,7 @@ test("both answer actions are present with their accessible names and titles", (
 });
 
 test("the quiet prop is used only under a Chat answer, not by the job screens", () => {
-  const chat = source("screens/Chat.tsx");
+  const chat = source("screens/chat-parts.tsx");
   assert.match(chat, /<WrongButton kind="answer" about=\{about\.slice\(0, 120\)\} quiet \/>/);
 
   const result = source("result-view.tsx");

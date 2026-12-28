@@ -1,30 +1,18 @@
 // C3 by hand: what you say shows at once, is kept in the record, and can be taken back (DS1 B4, B12, B20).
 // Answers from a model arrive in order A3.
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { ArrowUp, Check, ChevronDown, ChevronRight, CloudOff, Copy, RotateCw } from "lucide-react";
+import { ChevronDown, ChevronRight, CloudOff, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
-import type { ChatSource } from "../chat-stream.ts";
 import { chatAnnouncement, chatGuide, chatSendWhy, chatSurface, CHAT_NEW_WHY, fetchChatStatus } from "../chat-status.ts";
 import type { ChatStatus } from "../chat-status.ts";
 import { composerOpen } from "../chat-composer-model.ts";
-import { answerSurface } from "../answer-state.ts";
 import { Answer } from "../answer.tsx";
-import type { AnswerSource } from "../answer.tsx";
 import { chatStore } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
-import {
-  answerPlainText,
-  COPY_ANSWER_LABEL,
-  COPY_WORDS_MS,
-  copyAnnouncement,
-  copyLabel,
-  copyStateAfter,
-} from "../copy-model.ts";
-import type { CopyState } from "../copy-model.ts";
-import { WrongButton } from "../feedback-button.tsx";
+import { AnswerActions, answerActionsShown, SendButton, toAnswerSource } from "./chat-parts.tsx";
 import { Button, Empty, ErrorState, ListGroup, ListRow, Page, Segmented, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
@@ -47,88 +35,9 @@ import {
   writeSourcesClosed,
 } from "../chat-sources-model.ts";
 
-function AnswerCopyButton({ text, sources, used }: { text: string; sources: AnswerSource[]; used: number[] }) {
-  const [state, setState] = useState<CopyState>("idle");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-
-  const copy = async () => {
-    if (timer.current) clearTimeout(timer.current);
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(answerPlainText({ text, sources, used }));
-      ok = true;
-    } catch {
-      ok = false;
-    }
-    setState(copyStateAfter(ok));
-    timer.current = setTimeout(() => setState("idle"), COPY_WORDS_MS);
-  };
-
-  const label = state === "failed" ? copyLabel(state) : COPY_ANSWER_LABEL;
-  return (
-    <>
-      <button type="button"
-        aria-label={label}
-        title={label}
-        onClick={() => void copy()}
-        className="answer-action size-11 shrink-0">
-        {state === "copied"
-          ? <Check aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-          : <Copy aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />}
-      </button>
-      <span role="status" className="sr-only">{copyAnnouncement(state)}</span>
-    </>
-  );
-}
-
-function AnswerActions({ text, sources, used, about }: {
-  text: string;
-  sources: AnswerSource[];
-  used: number[];
-  about: string;
-}) {
-  return (
-    <div className="answer-actions -ml-3.5 mt-2 flex flex-wrap items-center gap-2">
-      <AnswerCopyButton text={text} sources={sources} used={used} />
-      {about && <WrongButton kind="answer" about={about.slice(0, 120)} quiet />}
-    </div>
-  );
-}
-
-function answerActionsShown(online: boolean, answer: Reply): boolean {
-  const surface = answerSurface({
-    online,
-    text: answer.text,
-    sources: answer.sources,
-    used: answer.used,
-    writing: answer.writing,
-    error: answer.error,
-  });
-  return surface.kind === "one" || surface.kind === "many"
-    || (surface.kind === "offline" && surface.view.kind === "done");
-}
-
 export { KIND_LABEL };
 const KINDS = ADDABLE_KINDS.map((item) => ({ value: item.record, label: item.label }));
 const isAsked = (s: Said) => (s as Said & { asked?: boolean }).asked === true;
-function toAnswerSource(s: ChatSource): AnswerSource {
-  const origin = s.origin === "checked" || s.origin === "inferred" ? s.origin : "said";
-  const at = (s as ChatSource & { at?: string | null }).at;
-  return {
-    n: s.n,
-    id: s.id,
-    kind: s.kind,
-    text: s.text,
-    origin,
-    source: s.source,
-    passage: s.passage,
-    at: at ?? new Date().toISOString(),
-  };
-}
 
 export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const { said, conversationId, offWords } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
@@ -735,23 +644,5 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     <Page title="Chat" bottom="composer">
       {column}
     </Page>
-  );
-}
-
-function SendButton({ label, why, offline }: { label: "Ask" | "Keep"; why: string | null; offline: boolean }) {
-  const id = useId();
-  const off = why !== null;
-  return (
-    <>
-      <button type="submit" aria-label={label} title={label} aria-describedby={off ? id : undefined}
-        aria-disabled={off ? true : undefined}
-        onClick={off ? (e) => e.preventDefault() : undefined} onMouseDown={(e) => e.preventDefault()}
-        className={cx("btn relative flex size-11 shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out focus-visible:-outline-offset-2 lg:size-9",
-          off ? "cursor-not-allowed bg-surface-selected text-text-disabled"
-            : "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed")}>
-        {offline ? <CloudOff aria-hidden className="size-5" strokeWidth={2} /> : <ArrowUp aria-hidden className="size-5" strokeWidth={2} />}
-      </button>
-      {off && why && <span id={id} className="sr-only">{why}</span>}
-    </>
   );
 }

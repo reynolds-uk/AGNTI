@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const FILES = [
   "screens/Chat.tsx",
+  "screens/chat-parts.tsx",
   "answer.tsx",
   "chat-sources.tsx",
   "screens/Search.tsx",
