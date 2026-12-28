@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runCli } from "./run-cli.ts";
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), "../src/packs/cli.ts");
 
@@ -41,7 +41,7 @@ test("a good pack is ready to load and opens no record", (t) => {
     "- The garden room faces south.\n- Use cedar cladding for the garden room.\n",
   );
 
-  const result = spawnSync(process.execPath, [CLI, "check", packDir], { encoding: "utf8" });
+  const result = runCli(CLI, ["check", packDir]);
 
   assert.equal(result.status, 0);
   assert.match(result.stdout, /^pack Garden Room: 1 files, 2 items$/m);
@@ -68,7 +68,7 @@ test("a pack with a .. path and a bad kind lists both problems", (t) => {
   );
   writeFileSync(join(packDir, "notes.md"), "- Hidden item text that must not be printed.\n");
 
-  const result = spawnSync(process.execPath, [CLI, "check", packDir], { encoding: "utf8" });
+  const result = runCli(CLI, ["check", packDir]);
 
   assert.equal(result.status, 1);
   const output = result.stdout + result.stderr;

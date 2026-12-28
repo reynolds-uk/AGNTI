@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runCli, type CliRun } from "./run-cli.ts";
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), "../src/packs/cli.ts");
 
@@ -30,16 +30,16 @@ function makeGoodPack(dir: string, name: string, itemText: string): void {
   writeFileSync(join(dir, "notes.md"), `# Notes\n\n- ${itemText}\n`);
 }
 
-function runLoad(packDir: string, dataDir: string): ReturnType<typeof spawnSync> {
-  return spawnSync(process.execPath, [CLI, packDir, dataDir], { encoding: "utf8" });
+function runLoad(packDir: string, dataDir: string): CliRun {
+  return runCli(CLI, [packDir, dataDir]);
 }
 
-function runCheck(packDir: string): ReturnType<typeof spawnSync> {
-  return spawnSync(process.execPath, [CLI, "check", packDir], { encoding: "utf8" });
+function runCheck(packDir: string): CliRun {
+  return runCli(CLI, ["check", packDir]);
 }
 
 function assertRefusedLine(
-  result: ReturnType<typeof spawnSync>,
+  result: CliRun,
   patterns: RegExp[],
   itemText: string,
 ): void {
@@ -56,7 +56,7 @@ function assertRefusedLine(
 }
 
 function assertCheckProblem(
-  result: ReturnType<typeof spawnSync>,
+  result: CliRun,
   patterns: RegExp[],
   itemText: string,
 ): void {

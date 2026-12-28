@@ -50,6 +50,8 @@ A secret-looking test value is built at run time, never written out whole in a f
 
 Do not loosen a check to make a test pass.
 
+A test that runs a command-line file uses `apps/server/test/run-cli.ts`, which runs it with `--no-warnings=ExperimentalWarning` so Node 22's SQLite warning does not pollute the error output that tests check is empty.
+
 ## A `FAULT:` comment
 
 When a test finds a fault, mark it with a `FAULT:` comment. The comment records what is broken and why the test is written to show it. A fault is found and written down, not hidden or skipped. Leave the comment in place until the fault is fixed, so the next reader knows the test is deliberate.

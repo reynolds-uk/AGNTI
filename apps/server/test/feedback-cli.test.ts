@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,12 +7,12 @@ import { fileURLToPath } from "node:url";
 import { RecordStore } from "../src/record/record.ts";
 import { FeedbackStore } from "../src/record/feedback.ts";
 import { JobStore } from "../src/jobs/jobs.ts";
+import { runCli as run } from "./run-cli.ts";
 
 const CLI = fileURLToPath(new URL("../src/record/feedback-cli.ts", import.meta.url));
 
 function runCli(args: string[]): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
-  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+  return run(CLI, args);
 }
 
 const tempRoot = () => mkdtempSync(join(tmpdir(), "agnti-miss-list-"));

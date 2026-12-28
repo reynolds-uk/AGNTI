@@ -13,7 +13,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { RecordStore, startServer } from "../src/index.ts";
@@ -22,6 +21,7 @@ import { ScheduleStore } from "../src/jobs/schedules.ts";
 import { restoreRecord } from "../src/record/restore-cli.ts";
 import { checkRecord } from "../src/record/integrity.ts";
 import { runPackCli } from "../src/packs/cli.ts";
+import { runCli } from "./run-cli.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const BACKUP_CLI = join(ROOT, "apps/server/src/record/backup-cli.ts");
@@ -237,9 +237,7 @@ test("a record backed up and restored into an empty folder is found whole", asyn
     assert.ok(before.searches[0].hits.length > 0, "search finds seeded items");
     assert.ok(before.context.sources.length > 0, "context finds seeded items");
 
-    const backupRun = spawnSync(process.execPath, [BACKUP_CLI, sourceData, backupFolder], {
-      encoding: "utf8",
-    });
+    const backupRun = runCli(BACKUP_CLI, [sourceData, backupFolder]);
     assert.equal(backupRun.status, 0, backupRun.stderr);
     const backedUp = /^backed up: (record-\d{8}-\d{4}\.sqlite), \d+ KB, check ok$/m.exec(
       backupRun.stdout,
@@ -250,9 +248,7 @@ test("a record backed up and restored into an empty folder is found whole", asyn
     await source.close();
     sourceOpen = false;
 
-    const restoreRun = spawnSync(process.execPath, [RESTORE_CLI, backupFile, restoredData], {
-      encoding: "utf8",
-    });
+    const restoreRun = runCli(RESTORE_CLI, [backupFile, restoredData]);
     assert.equal(restoreRun.status, 0, restoreRun.stderr);
     assert.equal(restoreRun.stdout.trim(), "restored, check ok");
     assert.equal(statSync(join(restoredData, "record.sqlite")).mode & 0o777, 0o600);
@@ -291,9 +287,7 @@ test("restore refuses a folder that already holds a record and refuses a changed
   const ids = seedRecord(sourceData, rulesFile);
   assert.ok(ids.length > 0);
 
-  const backupRun = spawnSync(process.execPath, [BACKUP_CLI, sourceData, backupFolder], {
-    encoding: "utf8",
-  });
+  const backupRun = runCli(BACKUP_CLI, [sourceData, backupFolder]);
   assert.equal(backupRun.status, 0, backupRun.stderr);
   const backedUp = /^backed up: (record-\d{8}-\d{4}\.sqlite), \d+ KB, check ok$/m.exec(
     backupRun.stdout,
@@ -317,9 +311,7 @@ test("restore refuses a folder that already holds a record and refuses a changed
   const openTarget = join(root, "open-target");
   mkdirSync(openTarget);
   writeFileSync(join(openTarget, "record.sqlite-wal"), "");
-  const openRun = spawnSync(process.execPath, [RESTORE_CLI, backupFile, openTarget], {
-    encoding: "utf8",
-  });
+  const openRun = runCli(RESTORE_CLI, [backupFile, openTarget]);
   assert.equal(openRun.status, 1, openRun.stdout);
   assert.match(openRun.stderr, /Stop the server first\./);
   assert.deepEqual(readdirSync(openTarget), ["record.sqlite-wal"]);
@@ -332,9 +324,7 @@ test("restore refuses a folder that already holds a record and refuses a changed
   writeFileSync(changedFile, bytes);
   const emptyTarget = join(root, "empty-target");
   mkdirSync(emptyTarget);
-  const changedRun = spawnSync(process.execPath, [RESTORE_CLI, changedFile, emptyTarget], {
-    encoding: "utf8",
-  });
+  const changedRun = runCli(RESTORE_CLI, [changedFile, emptyTarget]);
   assert.equal(changedRun.status, 1, changedRun.stdout);
   const said = `${changedRun.stdout}\n${changedRun.stderr}`;
   assert.match(said, /check FAILED: 1 problem\(s\)|not a database|malformed/i, said);
