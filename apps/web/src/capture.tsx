@@ -270,7 +270,7 @@ export function CaptureSheet({ open, onClose, initialDraft }: {
           </div>
         )}
         {undoError !== null && (
-          <p role="alert" className="text-md text-danger lg:text-sm">Not taken back: {undoError}</p>
+          <p role="alert" className="break-words text-md text-danger lg:text-sm">Not taken back: {undoError}</p>
         )}
         {state.kind === "error" && <ErrorState title={state.title} reason={state.reason} />}
         <form onSubmit={(event) => { event.preventDefault(); void save(); }} onKeyDown={key}
@@ -291,7 +291,7 @@ export function CaptureSheet({ open, onClose, initialDraft }: {
                 "resize-none py-2",
                 textError ? "border-danger hover:border-danger" : "border-border-control",
               )} />
-            <p id={textBelow} className={cx("mt-1 text-sm", textError ? "text-danger" : "text-text-secondary")}>
+            <p id={textBelow} className={cx("mt-1 break-words text-sm", textError ? "text-danger" : "text-text-secondary")}>
               {textError ?? CAPTURE_DRAFT_HINT}
             </p>
           </div>
@@ -334,7 +334,7 @@ export function CaptureSheet({ open, onClose, initialDraft }: {
               ))}
             </select>
             {(projectsLoading || projectsError !== null) && (
-              <p role="status" className="mt-1 text-sm text-text-secondary">
+              <p role="status" className="mt-1 break-words text-sm text-text-secondary">
                 {projectsError ?? CAPTURE_LOADING_PROJECTS_LABEL}
               </p>
             )}
