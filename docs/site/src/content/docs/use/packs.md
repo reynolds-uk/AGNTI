@@ -52,6 +52,14 @@ And `notes.md`:
 
 In a Markdown file, each list item starts with `- `. A line indented by two or more spaces continues the item above, joined with a space. Other lines end the current item; lines that do not start a list item are not loaded. A file must be a regular file inside the pack folder: symbolic links are refused. Each file may be at most 1 MB, and the whole pack at most 20 MB.
 
+To write `pack.json` for an existing folder of Markdown notes, run:
+
+```
+node apps/server/src/packs/from-folder-cli.ts --folder <notes folder> [--project <name>] [--life work|personal] [--confidential] [--write]
+```
+
+It reads local files only and changes no note. See [Bringing in a folder of notes](/run/notes-folder-import/).
+
 ## Loading a pack today
 
 Loading is a command you run on the Record machine. Both folders must sit outside a git working copy. The pack folder and the data folder are never created or changed over the network:
@@ -95,7 +103,7 @@ node apps/server/src/packs/cli.ts <copied pack folder> <data folder>
 
 Loaded items are ordinary items in the record. Searching your record finds them by their words: exact matches first, then full-text matches. When you ask Chat a question, the context builder searches the record for up to 40 matching items and gives the model the ones that fit the word budget, each with its number, kind, origin and text. See [Using Chat](/use/chat/) for how the model is asked to cite them.
 
-An answer that uses a pack item shows it as a source. The source's title is `<pack name>/<file path>`, its passage is the file and line, and its kind is `pack`, so the answer treats it like a document. The Projects sheet's line about asking Chat describes this: ask about the pack's subject, and the answer shows the pack file as its source.
+An answer that uses a pack item shows it as a source. The source's title is `<pack name>/<file path>`, its passage is the file and line, and its kind is `pack`, so the answer treats it like a document. The Projects screen's pack sheet says `Ask Chat about the pack's subject, and answers will show the pack as their source.`
 
 Items loaded with `confidential` set to `true` are marked confidential. Ordinary search and the context given to Chat leave confidential items out, so they are not used in answers today.
 
@@ -129,11 +137,11 @@ The file count includes `pack.json`. It exits with 0 on success and 1 with a pla
 
 ## Not yet
 
-- Loading a pack from a screen or web route is **Planned**.
+- Loading a pack from a screen or web route is **Planned**. The Projects screen and `GET /api/packs` list loaded packs only.
 - Automatic reloading, watching the pack folder for changes, is **Planned**.
 - Loading a pack from a remote address or through a model is **Planned**.
 
-Until then, the command above is the only way to load a pack.
+Until then, the load command above is the only way to load a pack.
 
 ## Where this is in the code
 
@@ -143,9 +151,11 @@ Until then, the command above is the only way to load a pack.
 - `apps/server/src/packs/list.ts` summarises loaded packs by name, file and item counts, and last import time for `GET /api/packs`.
 - `apps/server/src/packs/cli.ts` is the command that ties the steps together, including checking and exporting a pack.
 - `apps/server/src/packs/export.ts` writes a project back out as a pack folder.
+- `apps/server/src/packs/from-folder-cli.ts` is the command that writes `pack.json` for a folder of Markdown notes.
+- `apps/server/src/packs/from-folder.ts` reads that folder and writes nothing to the notes.
 - `apps/web/src/screens/Projects.tsx` shows loaded packs and opens a pack's sheet.
 - `apps/web/src/packs-api.ts` reads `GET /api/packs`.
 - `apps/web/src/packs-model.ts` holds the pack section and sheet wording and the row summary.
 - `docs/PACKS.md` is the shorter developer note about packs.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

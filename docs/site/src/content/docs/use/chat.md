@@ -23,7 +23,7 @@ adds a new line and the send button sends.
 To turn answers on:
 
 1. Set `AGNTI_MODEL` to the model's name, as the model server on this machine knows it. While it is empty and no value is kept in the app, Chat is off and the other chat settings are not read.
-2. Set `AGNTI_MODEL_URL` to the model server on this machine. The default is `http://127.0.0.1:11434`. The address must start with `http://`, must name a port from 1 to 65535, and its host must be `127.0.0.1`, `localhost` or `[::1]`. It must carry no user, password, path, query or fragment.
+2. Set `AGNTI_MODEL_URL` to the model server on this machine. The default is `http://127.0.0.1:11434`. The address must start with `http://`, must name a port from 1 to 65535, and its host must be `127.0.0.1`, `localhost` or `[::1]`. It must carry no user, password, path (a single trailing slash is allowed), query or fragment.
 3. If the model needs a key or extra headers, set `AGNTI_MODEL_KEY_PATH` and `AGNTI_MODEL_HEADERS`.
 4. Start the server. The server reads the chat settings once at start, and again when an editable chat setting is changed in the app. If a setting is wrong, the server keeps running and Chat stays off, with the reason shown on the screen.
 
@@ -57,7 +57,7 @@ What the screen shows:
 - The server searches your record for notes that bear on the question and gives those notes to the model. Nothing leaves this machine.
 - Before the first words arrive, the answer area shows a loading skeleton. The answer then fills in as pieces arrive. While an answer is coming, a **Stop** button sits beside **Ask** in the composer. Press **Stop** to stop the answer.
 - Sources are numbered once for the whole conversation, in the order they are first cited from the oldest answer, and the same item keeps the same number in every answer.
-- When the answer finishes, each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it also shows the source's title, kind and day. Under the answer, the sources it used are listed as numbered chips, sorted by number, and each opens its item.
+- Each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it also shows the source's title, kind and day. When the answer finishes, the sources it used are listed under it as numbered chips, sorted by number, and each opens its item.
 - On a desk, a **Sources** panel beside the conversation lists every source used by the answers in view, once each, with its number, kind, name and date; choosing one opens its item. **Close sources** hides the panel and **Show sources** brings it back; the choice is kept on this device. Pressing `s` focuses the panel while it is open.
 - If the model sends back an empty answer, the answer area says **No answer came back** with one sentence and a **Try again** button.
 - On an error, the answer area shows **Couldn't get an answer**, the plain reason and a **Try again** button. When Chat itself is off, the answer is removed and the reason shows in the status line.
@@ -69,7 +69,7 @@ An answer is not kept in your record. Only what you choose to keep with a kind i
 
 Under each finished answer sit two quiet icon buttons: **Copy answer**, a copy icon that copies the answer as plain text, and **This was wrong**, a flag icon that opens the note form. Copying writes the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
 
-After a copy the copy icon becomes a tick for 2 seconds and the live region says `Copied.` If the browser refuses, the button's label becomes **Couldn't copy** and the live region says `Couldn't copy.` Nothing else changes. The icon keeps the same size and place in both cases, so nothing on the answer moves. There is no copy button while an answer is arriving, when it is empty or when it shows an error. On a desk with a mouse the icons are drawn in the quieter tertiary colour until the pointer is over that answer or something in the answer has focus; on a touch screen they stay in the secondary colour.
+After a copy the copy icon becomes a tick, its label becomes **Copied** for 2 seconds, and the live region says `Copied.` If the browser refuses, the icon stays the copy icon, its label becomes **Could not copy** for 4 seconds, and the live region says `Could not copy.` Nothing else changes. The icon keeps the same size and place in both cases, so nothing on the answer moves. There is no copy button while an answer is arriving, when it is empty or when it shows an error. On a desk with a mouse the icons are drawn in the quieter tertiary colour until the pointer is over that answer or something in the answer has focus; on a touch screen they stay in the secondary colour.
 
 ## Questions from your record
 
@@ -140,7 +140,7 @@ The screen has a splitter that turns an answer into plain text and citation numb
 ## Not yet
 
 - **Paid and remote models** — **Planned**. Chat only allows a model on this machine; any other address is refused when the setting is read. Models on other machines and paid models go through the gateway later, after review. See [Third-party software](/reference/third-party/).
-- **Choosing a model for each question** — **Planned**.
+- **Choosing a model for each question** — **Planned**. Chat asks the one model set by `AGNTI_MODEL` for every question; it can be changed in System, not chosen per question.
 - **The gateway** — built, not switched on. It runs on the Workshop role.
 - **The helper** — built and unit-tested against a stand-in, not switched on. Its privileged steps are under review.
 - **The sandbox** — built and unit-tested against a stand-in, not switched on yet, and not yet run on a real machine.
