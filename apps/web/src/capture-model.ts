@@ -450,6 +450,30 @@ export function saveLastProject(
   }
 }
 
+/** Keep the remembered project name in step after a project is renamed, without touching the note's words. */
+export function renameCaptureProject(
+  projectId: number,
+  name: string,
+  storage: CaptureStorage | null = defaultStorage(),
+): void {
+  const id = normalizeProjectId(projectId);
+  const clean = textOf(name).trim();
+  if (id === null || clean === "") return;
+  try {
+    if (!storage) return;
+    const draft = loadCaptureDraft(storage);
+    if (draft.projectId === id && draft.projectName !== clean) {
+      saveCaptureDraft({ ...draft, projectName: clean }, storage);
+    }
+    const last = loadLastProject(storage);
+    if (last !== null && last.id === id && last.name !== clean) {
+      saveLastProject({ id, name: clean }, storage);
+    }
+  } catch {
+    // A browser that refuses storage still lets the rename finish.
+  }
+}
+
 /** The projects to offer: those loaded, still with the stored project when the list does not include it. */
 export function captureProjects(
   listed: readonly CaptureProject[] | null | undefined,

@@ -560,6 +560,24 @@ export function askAboutProjectPrompt(name: string): string {
 
 export const projectAskPrompt = askAboutProjectPrompt;
 
+export const PROJECTS_TAB_TITLE = "Projects · AGNTI";
+
+/** The browser tab's name while one project's page shows. */
+export function projectPageTabTitle(name: string): string {
+  const clean = typeof name === "string" ? name.trim() : "";
+  return `${clean === "" ? "Project" : clean} · AGNTI`;
+}
+
+/** A project page reply with only the project's name changed, leaving every group and count in place. */
+export function renameProjectInPageReply(value: ProjectPageReply, name: string): ProjectPageReply;
+export function renameProjectInPageReply(value: unknown, name: string): unknown;
+export function renameProjectInPageReply(value: unknown, name: string): unknown {
+  const clean = typeof name === "string" ? name.replace(/\u0000/g, "").trim() : "";
+  if (clean === "" || !isRecord(value) || !isRecord(value.project)) return value;
+  if (value.project.name === clean) return value;
+  return { ...value, project: { ...value.project, name: clean } };
+}
+
 /** The app address of one project's page, or null when the path is not one. */
 export function projectPageAddress(id: number): string {
   return `/projects/${Math.max(1, Math.trunc(id))}`;

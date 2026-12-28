@@ -22,7 +22,6 @@ const NO_SCREEN_YET: Record<string, string> = {
   "GET /api/context": "the context pack is built inside the server for Chat; no screen calls this address",
   "GET /api/feedback": "the open feedback list has no screen; the miss-list command reads the record directly",
   "GET /api/records/:id/history": "an item's earlier versions have no screen; replacing items from the screens is planned",
-  "PUT /api/projects/:id": "renaming a project has no screen yet; the project's page gains it next",
 };
 
 interface Route {

@@ -5,11 +5,12 @@
 // Design: long project and row titles wrap to two lines; every date goes through dates.ts.
 // Design: saving a note to the project reads the page again without leaving it.
 import { useEffect, useState } from "react";
-import { ChevronLeft, MessageSquare, Plus, Search } from "lucide-react";
+import { ChevronLeft, MessageSquare, Pencil, Plus, Search } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
 import {
   Button,
   ErrorState,
+  IconButton,
   ListGroup,
   ListRow,
   Page,
@@ -31,10 +32,13 @@ import {
   PROJECT_PAGE_NEW_JOB_LABEL,
   PROJECT_PAGE_OFFLINE_WHY,
   PROJECT_PAGE_RETRY_LABEL,
+  PROJECTS_TAB_TITLE,
   askAboutProjectPrompt,
   parseProjectPageReply,
   projectPageAnnouncement,
   projectPageSurface,
+  projectPageTabTitle,
+  renameProjectInPageReply,
 } from "./project-page-model.ts";
 import type {
   ProjectPageExpanded,
@@ -42,6 +46,9 @@ import type {
   ProjectPageLine,
 } from "./project-page-model.ts";
 import type { ProjectItem } from "./projects-model.ts";
+import { ProjectRenameSheet } from "./project-rename.tsx";
+import { PROJECT_RENAME_LABEL, PROJECT_RENAME_SAVED } from "./project-rename-model.ts";
+import { renameCaptureProject } from "./capture-model.ts";
 import { keepLastGood, readLastGood } from "./last-good.ts";
 import { isOfflineFailure, staleWords } from "./last-good-model.ts";
 import type { LastGoodEntry } from "./last-good-model.ts";
@@ -87,11 +94,15 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
   const [recentError, setRecentError] = useState<string | null>(null);
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("project", id));
   const [offlineFailure, setOfflineFailure] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renamedNotice, setRenamedNotice] = useState("");
 
   useEffect(() => {
     setLastGood(readLastGood("project", id));
     setOfflineFailure(false);
     setReply(null);
+    setRenameOpen(false);
+    setRenamedNotice("");
   }, [id]);
 
   useEffect(() => {
@@ -171,6 +182,31 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
     now: anchor,
     expanded,
   });
+  const pageName = state.kind === "empty" || state.kind === "one" || state.kind === "many"
+    ? state.header.name
+    : "";
+  useEffect(() => {
+    if (pageName === "" || typeof document === "undefined") return;
+    document.title = projectPageTabTitle(pageName);
+  }, [pageName]);
+  useEffect(() => () => {
+    if (typeof document !== "undefined") document.title = PROJECTS_TAB_TITLE;
+  }, []);
+
+  const renamed = (name: string) => {
+    const clean = name.trim();
+    if (clean === "") return;
+    setReply((current: unknown) => renameProjectInPageReply(current, clean));
+    setLastGood((current: LastGoodEntry | null) => {
+      if (current === null) return current;
+      const data = renameProjectInPageReply(current.data, clean);
+      if (data === current.data) return current;
+      return keepLastGood("project", data, id, current.savedAt) ?? { ...current, data };
+    });
+    renameCaptureProject(id, clean);
+    setRenamedNotice(PROJECT_RENAME_SAVED);
+    setRenameOpen(false);
+  };
 
   const loadAllRecent = async (): Promise<boolean> => {
     if (allRecent !== null) return true;
@@ -225,10 +261,14 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
 
   const actions = (project: { id: number; name: string }) => (
     <div className="mb-6 flex flex-col items-start gap-2 lg:flex-row lg:flex-wrap lg:items-center">
-      <Button icon={MessageSquare} onClick={() => onAsk?.(askAboutProjectPrompt(project.name))}
-        disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
-        {PROJECT_PAGE_ASK_LABEL}
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button icon={MessageSquare} onClick={() => onAsk?.(askAboutProjectPrompt(project.name))}
+          disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+          {PROJECT_PAGE_ASK_LABEL}
+        </Button>
+        <IconButton icon={Pencil} label={PROJECT_RENAME_LABEL}
+          onClick={() => { setRenamedNotice(""); setRenameOpen(true); }} />
+      </div>
       <div className="flex max-w-full flex-wrap items-center gap-2">
         <Button look="quiet" icon={Plus} onClick={() => onNewJob?.(project.name)}
           disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
@@ -301,6 +341,9 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
     <Page title={state.header.name} line={`${state.header.lifeWords} · ${state.header.lastChangedLine}`} wide>
       {backControl}
       <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
+      {renamedNotice !== "" && (
+        <p role="status" className="sr-only">{renamedNotice}</p>
+      )}
       {staleLineText !== null && (
         <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
       )}
@@ -336,6 +379,11 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, re
           ))}
         </div>
       )}
+      <ProjectRenameSheet
+        open={renameOpen}
+        project={state.project}
+        onClose={() => setRenameOpen(false)}
+        onRenamed={renamed} />
     </Page>
   );
 }

@@ -46,7 +46,9 @@ under the title, a small **Projects** control with a left chevron returns to the
 Projects list; its accessible name is **Back to Projects**. The control stays
 there while the page loads, when it cannot load and when you are offline. The
 page has the project's name as its title, then its part of life and when it
-last changed, such as `Work · Last changed today`. It has four actions:
+last changed, such as `Work · Last changed today`. Beside the title is a quiet
+**Rename** icon button whose accessible name is **Rename**. It has four
+actions:
 
 - **Ask about this project** opens Chat with `About <project name>: ` in the
   composer, not yet sent.
@@ -88,6 +90,30 @@ five rows at first:
 When a group has more than five rows it has **Show all**, and **Show fewer**
 once opened. The rows are not controls: items open from Search, Chat answers and
 item references, and jobs open from Work.
+
+## Rename a project
+
+1. Open the project's own page.
+2. Choose the **Rename** icon beside its title. The sheet is titled **Rename
+   project** and has a **Name** field filled with the current name, plus
+   **Save** and **Cancel**.
+3. Type a new name and choose **Save**.
+
+The name must be 1 to 80 characters after spaces at the start and end are
+removed. **Save** stays off while the name is unchanged, empty or over 80
+characters, with the reason under the field: **Enter a new name**, **Enter a
+name first** or **Keep the name to 80 characters or fewer**. If another project
+already has the name, the sheet keeps what you typed and shows the server's own
+words under the field: `A project with that name already exists.` When you
+are offline, the sheet says **A project can't be renamed until you're back
+online.** and **Save** is disabled with **You're offline** as the reason.
+
+When the name is saved, the sheet closes and the page's title changes to the
+new name without a reload. The browser tab's name and the Projects list show
+the new name too. Nothing else on the page moves: its counts, promises, items
+and jobs stay where they are. A draft note being written for the project on
+this device shows the new name the next time **Add a note** opens. Only the
+name changes; the project keeps its Work or Personal choice and its items.
 
 While the page loads it shows loading rows labelled **Loading project**. If it
 cannot load, it says **Couldn't load this project**, gives the reason and offers
@@ -131,6 +157,7 @@ with `sign in first` and saves nothing.
 | `GET /api/projects/:id` | One project's page: the project with its counts, its due promises earliest first, the five newest current items, its running and waiting jobs, and `lastChanged`. |
 | `GET /api/projects/:id/items` | One project with its counts and up to 200 of its current items, newest first, each with its source. |
 | `POST /api/projects` | Makes a project from a name and `work` or `personal`, and returns `201` with its `id`. |
+| `PUT /api/projects/:id` | Renames a project from `{ "name": … }`, 1 to 80 characters. It returns `200` with its `id` and `name`; the same name again is not an error. A name another project has is refused with 409 and `A project with that name already exists.`, and an unknown project is refused with 404 and `no such project`. |
 | `GET /api/search?q=&project=` | Searches items across all projects when `project` is absent; with a project number, searches only that project. |
 
 An unknown project number, whether in a project address, in a search's `project`
@@ -175,7 +202,7 @@ with that source. A pack with no project leaves its items with no project.
 
 These parts are **Planned** and not switched on in the screens:
 
-- renaming a project or changing whether it is Work or Personal;
+- changing whether a project is Work or Personal;
 - removing a project;
 - opening an item from the **Recent** group on a project's page, or opening a job
   from its **Jobs** group — those rows show the item or job but are not controls;
@@ -189,12 +216,14 @@ These parts are **Planned** and not switched on in the screens:
 
 - The Projects screen, its add form, the discard dialog and the Packs section: `apps/web/src/screens/Projects.tsx`
 - A project's own page: `apps/web/src/project-page.tsx` and `apps/web/src/project-page-model.ts`
+- The Rename a project sheet and its rules: `apps/web/src/project-rename.tsx` and `apps/web/src/project-rename-model.ts`
 - The projects addresses, the old `?project=` link and opening Search from a project: `apps/web/src/App.tsx`, `apps/web/src/project-page-model.ts`, `apps/web/src/route-model.ts` and `apps/web/src/screens/Search.tsx`
 - The Projects screen states, row words and item words: `apps/web/src/projects-model.ts`
+- The Add a note sheet draft and remembered project name: `apps/web/src/capture-model.ts`
 - The button that opens the add form: `apps/web/src/App.tsx`
-- The project addresses, page read, counts, items, search filter and refusals: `apps/server/src/http/server.ts`
+- The project addresses, page read, rename, counts, items, search filter and refusals: `apps/server/src/http/server.ts`
 - The project page read: `apps/server/src/record/project-page.ts`
-- Project counts, project items and supersede keeping the project: `apps/server/src/record/record.ts`
+- Project counts, project items, renaming and supersede keeping the project: `apps/server/src/record/record.ts`
 - The rules for a project's name length and trimming: `apps/server/src/http/input-limits.ts`
 - The projects table and its rules for unique names, Work or Personal and creation time: `apps/server/src/record/schema.ts`
 - The Packs section wording and the summary line for each pack: `apps/web/src/packs-model.ts`

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 const FILES = [
   "screens/Projects.tsx",
   "project-page.tsx",
+  "project-rename.tsx",
   "capture.tsx",
 ];
 

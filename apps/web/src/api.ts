@@ -177,6 +177,10 @@ function isAddProjectReply(value: unknown): value is { id: number } {
   return isRecord(value) && isFiniteNumber(value, "id");
 }
 
+function isRenameProjectReply(value: unknown): value is { id: number; name: string } {
+  return isRecord(value) && isFiniteNumber(value, "id") && isText(value, "name");
+}
+
 function statusWords(status: number): string {
   switch (status) {
     case 401: return "You're signed out. Sign in again to continue.";
@@ -353,4 +357,6 @@ export const api = {
   job: async (id: string) => call<{ job: JobRow }>("GET", `/api/jobs/${encodePart(id)}`, undefined, isJobReply),
   projects: async () => call<{ projects: Project[] }>("GET", "/api/projects", undefined, isProjectsReply),
   addProject: async (name: string, life: Project["life"] = "work") => call<{ id: number }>("POST", "/api/projects", { name, life }, isAddProjectReply),
+  renameProject: async (id: number, name: string) =>
+    call<{ id: number; name: string }>("PUT", `/api/projects/${encodePart(String(id))}`, { name }, isRenameProjectReply),
 };
