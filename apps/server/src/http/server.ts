@@ -50,6 +50,7 @@ import { markPromiseDone, movePromiseDue, promiseBriefBody, promiseTodayBody } f
 import { briefFromRecord } from "../brief/from-record.ts";
 import { briefNoticeDue, briefNoticeStart, briefNoticeStep } from "../brief/brief-notice.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedule-routes.ts";
+import { PackedFiles } from "./packed.ts";
 import { readRules, rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
@@ -513,6 +514,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     return !last.includes(".");
   };
 
+  const packed = new PackedFiles();
   const serveStatic = (req: IncomingMessage, res: ServerResponse, rawPath: string) => {
     if (!staticRoot) return send(res, 404, "The app is not built. Run: npm run build:web");
     if (!rawPath.startsWith("/") || rawPath.startsWith("//")) return send(res, 404, "Not found");
@@ -559,12 +561,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     } catch {
       return send(res, 404, "Not found");
     }
+    const reply = packed.reply(real, data, type, req.headers["accept-encoding"]);
     res.writeHead(200, {
       ...SECURITY_HEADERS,
       "Content-Type": type,
       "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
+      ...reply.headers,
     });
-    res.end(req.method === "HEAD" ? undefined : data);
+    res.end(req.method === "HEAD" ? undefined : reply.body);
   };
 
   const systemStatus = async () => {
