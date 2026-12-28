@@ -7,7 +7,7 @@ sidebar:
 
 A schedule starts a job by itself, at a time set by its rule. The server checks active schedules every minute for the ones whose time has come and tries to start a job for each one. If starting a job fails, it logs the schedule title and the error and moves that schedule on to its next run.
 
-A schedule has a title, a lane (`research` or `build`), an ask, a budget in whole pence, a rule and whether it is paused. It also keeps when it runs next, when it was made and, if it has ended, when it ended.
+A schedule has a title, a lane (`research` or `build`), an ask, a budget in whole pence, a rule and whether it is paused. It also keeps the last job it started, when it runs next, when it was made and, if it has ended, when it ended.
 
 ## Write a schedule
 
@@ -39,7 +39,7 @@ A good request gets `201` with `{"schedule": ...}`. The title is 1 to 120 charac
 
 The schedules are at the bottom of the Work screen, under the jobs. An empty list offers **Add**, and once there are schedules **Add a schedule** sits above them; either opens a form with **Title**, **Kind of work** (`Research` or `Build`), **What to do**, **Budget in pounds** and **Rule**. With a budget above £0 and a valid rule, the form shows a live estimate such as `Up to £12.00 in December, if every run spends its budget`; saved schedules do not show this line.
 
-Each active schedule is one row to tap: its title wraps to two lines at most, and under it its rule. When it is not paused, the line ends with `next` and the weekday, day and time it runs next. A paused schedule has one **Paused** badge and its line keeps just the rule. A chevron shows the row opens something. Tapping a row opens a sheet titled with the schedule's name. It shows its ask under **What it does**, its rule under **Rule** and its next start under **Next start** (or `Paused` when paused), then one main button, **Pause** or **Resume**. Below that, apart from it and in the quiet danger look, is **End schedule**. **End schedule** opens **End this schedule?** with the line `It will not run again. It stays in the record.` and **End** and **Keep**. While the connection is offline both buttons in the sheet are disabled with `You're offline` as the reason. After you end a schedule, the sheet closes, the schedule moves under **Ended**, says `ended`, and stays there after the screen reloads.
+Each active schedule is one row to tap: its title wraps to two lines at most, and under it its rule. When it is not paused, the line ends with `next` and the weekday, day and time it runs next. A paused schedule has one **Paused** badge and its line keeps just the rule. A chevron shows the row opens something. Tapping an active row opens a sheet titled with the schedule's name. It shows its ask under **What it does**, its rule under **Rule** and its next start under **Next start** (or `Paused` when paused), then one main button, **Pause** or **Resume**. Below that, apart from it and in the quiet danger look, is **End schedule**. **End schedule** opens **End this schedule?** with the line `It will not run again. It stays in the record.` and **End** and **Keep**. While the connection is offline both buttons in the sheet are disabled with `You're offline` as the reason. After you end a schedule, the sheet closes, the schedule moves under **Ended**, says `ended`, and stays there after the screen reloads.
 
 ## A priced job still waits for your yes
 
@@ -65,4 +65,4 @@ Every schedule route needs your signed-in session, and a request that changes a 
 - `apps/web/src/schedule-sheet.tsx`
 - `apps/web/src/schedule-model.ts`
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

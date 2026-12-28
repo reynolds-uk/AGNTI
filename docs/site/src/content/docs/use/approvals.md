@@ -22,11 +22,11 @@ A spend request has:
 - the reason, written on one line as `Spend up to £X.XX on: <job title>`;
 - its state: `waiting`, `approved`, `declined` or `expired`;
 - when it was made and when it expires;
-- and, when it is answered, when it was answered and whether the answer came from a passkey or a signed-in session.
+- and, when it is answered or expires, when that happened and how: a passkey, a signed-in session or expiry.
 
-On the Work screen, a waiting approval has a **Needs you** pill and the time it was asked (`HH:MM`) on its top line, then the question `Spend up to £X.XX on <job title>?`, the reason, a line saying when it must be answered by, and **Spent so far**, **Asks for** and **New limit**. It has an **Approve** button that carries the amount, such as `Approve £5.00`, and a **Refuse** button. The deadline line in the card says `Answer by HH:MM`; with under an hour left it adds `, in <time>` in the warning colour, and once that time has passed it says `Expired. Nothing was spent.` A reason longer than 160 characters has **More** and **Less** to show or hide the rest.
+On the Work screen, a waiting approval has a **Needs you** pill and the time it was asked (`HH:MM`) on its top line, then the question `Spend up to £X.XX on <job title>?`, the reason (left out when it only repeats the question), a line saying when it must be answered by, and **Spent so far**, **Asks for** and **New limit**. It has an **Approve** button that carries the amount, such as `Approve £5.00`, and a **Refuse** button. The deadline line in the card says `Answer by HH:MM`, adding `tomorrow` or `on <day>` when that time falls on another day; with under an hour left it adds `, in <time>` in the warning colour, and once that time has passed it says `The time to answer has passed` in the warning colour. A reason longer than 160 characters has **More** and **Less** to show or hide the rest.
 
-On a job's detail sheet, a waiting approval is the same card with the same **Approve** and **Refuse** answers, and can be answered there. An approved approval is one line, `£x.xx approved at HH:MM`, adding `with Face ID` when Face ID answered it; a declined one is `£x.xx declined at HH:MM`; and an expired one is `£x.xx ran out of time at HH:MM`. A waiting approval shown only as a line reads `£x.xx asked at HH:MM · waiting until HH:MM`, adding `tomorrow` or `on <day>` when its time falls on another day.
+On a job's detail sheet, a waiting approval is the same card with the same **Approve** and **Refuse** answers, and can be answered there. An approved approval is one line, `£x.xx approved at HH:MM`, or `£x.xx approved with Face ID at HH:MM` when Face ID answered it; a declined one is `£x.xx declined at HH:MM`; and an expired one is `£x.xx ran out of time at HH:MM`. A waiting approval shown only as a line reads `£x.xx asked at HH:MM · waiting until HH:MM`, adding `tomorrow` or `on <day>` when its time falls on another day.
 
 The request uses pounds sterling (GBP). The reason is from 1 to 300 characters on one line.
 
@@ -85,7 +85,7 @@ On the Work screen and on a job's detail sheet, **Approve** tries Face ID when t
 
 ## Phone notices
 
-When push is set up on the Record machine with `AGNTI_PUSH_URL`, a job started with `POST /api/jobs` that asks for your yes sends one phone notice titled `A spend needs your yes` with the fixed line `Open AGNTI to see it.`; it sends nothing when push is off, and a job started by a schedule does not send an approval notice. The notice is not sent when `AGNTI_NOTICE_APPROVAL` is off, which is on by default. In `AGNTI_NOTICE_QUIET_HOURS`, an approval notice is held until quiet hours end and sent then only if an approval it was held for is still waiting; a notice not sent is logged with its kind and why, never its words. A phone notice never includes the job's title, ask, reason or amount, note text, result text or any other content from the record. See [Rules and workers](/use/settings/) for the other notices and settings.
+When push is set up on the Record machine with `AGNTI_PUSH_URL`, a job started with `POST /api/jobs` that asks for your yes sends one phone notice titled `A spend needs your yes` with the fixed line `Open AGNTI to see it.`; it sends nothing when push is off, and a job started by a schedule does not send an approval notice. The notice is not sent when `AGNTI_NOTICE_APPROVAL` is off, which is on by default. In `AGNTI_NOTICE_QUIET_HOURS`, an approval notice is held until quiet hours end and sent then only if an approval it was held for is still waiting; a notice the rules hold or skip is logged with its kind and why, never its words. A phone notice never includes the job's title, ask, reason or amount, note text, result text or any other content from the record. See [Rules and workers](/use/settings/) for the other notices and settings.
 
 ## Not yet
 
@@ -93,4 +93,4 @@ When push is set up on the Record machine with `AGNTI_PUSH_URL`, a job started w
 - Per-phone registration: **Planned**. Phone notices go to the one address in `AGNTI_PUSH_URL`; there is no per-phone setting today.
 - The morning brief's headline written by a model: **Planned**. `runMorningBrief` in `apps/server/src/http/stage4-routes.ts` and `brief-push.ts`'s text with counts are still called by nothing. The hour cannot be changed in the app.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
