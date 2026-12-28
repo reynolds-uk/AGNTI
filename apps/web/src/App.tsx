@@ -68,7 +68,7 @@ import {
   closeItem,
   useAccountAttention,
 } from "./lazy.tsx";
-import { NOT_FOUND_ACTION_LABEL, NOT_FOUND_BODY, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
+import { FACTORY_PATH, NOT_FOUND_ACTION_LABEL, NOT_FOUND_BODY, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
 import { parseWorkFocus } from "./work-focus-model.ts";
 import type { WorkFocus } from "./work-focus-model.ts";
 import { ScreenGuard } from "./screen-guard.tsx";
@@ -521,7 +521,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [unknown, setUnknown] = useState(() =>
     readProjectPageId(path) === null && routeFromPath(path).kind === "not-found");
   const [passkeySetup, setPasskeySetup] = useState(false);
-  const [beingBuilt, setBeingBuilt] = useState(false);
+  const [beingBuilt, setBeingBuilt] = useState(() => routeFromPath(path).kind === "factory");
+  const [factoryFrom, setFactoryFrom] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [itemId, setItemId] = useState<number | null>(() => readItemId(window.location.search));
   const [workFocus, setWorkFocus] = useState<WorkFocus | null>(() =>
@@ -611,6 +612,9 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       setItemId(readItemId(window.location.search));
       setWorkFocus(parseWorkFocus(`${window.location.pathname}${window.location.search}`));
       setSystemOpen(nextRoute.kind === "system");
+      const nextBeingBuilt = nextRoute.kind === "factory";
+      setBeingBuilt(nextBeingBuilt);
+      if (!nextBeingBuilt) setFactoryFrom(null);
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
@@ -736,6 +740,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setAccount(false);
     setAccountRow(null);
     setBeingBuilt(false);
+    setFactoryFrom(null);
     setPasskeySetup(false);
     installHint.closeSheet();
     setShortcuts(false);
@@ -754,6 +759,22 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setUnknown(false);
     pushAddress("/system");
     setSystemOpen(true);
+  };
+  const openFactory = () => {
+    const here = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    setFactoryFrom(here === FACTORY_PATH ? null : here);
+    setAccount(false);
+    setAccountRow(null);
+    setPalette(false);
+    moveToTab("today", false);
+    pushAddress(FACTORY_PATH);
+    setBeingBuilt(true);
+  };
+  const closeFactory = () => {
+    const back = factoryFrom ?? "/";
+    setBeingBuilt(false);
+    setFactoryFrom(null);
+    if (replaceAddress(back)) window.dispatchEvent(new PopStateEvent("popstate"));
   };
   const openAccountRow = (row: FrameAccountRow) => {
     setAccount(false);
@@ -775,6 +796,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (action.type === "new-job") { setNewJob(true); return; }
     if (action.type === "account") { setAccount(true); return; }
     if (action.type === "system") { openSystem(); return; }
+    if (action.type === "factory") { openFactory(); return; }
     if (action.type === "shortcuts") { setShortcuts(true); return; }
     if (action.type === "capture") { setCaptureOpen(true); return; }
     if (action.type === "gallery") {
@@ -1029,7 +1051,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                 ) : builtLine !== null ? (
                   <ListGroup label="Being built">
                     <ListRow title="Being built" line={builtLine}
-                      onClick={() => { setAccount(false); setBeingBuilt(true); }}
+                      onClick={openFactory}
                       trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
                   </ListGroup>
                 ) : factorySkeleton ? (
@@ -1122,7 +1144,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <BeingBuiltSheet open={beingBuilt} reply={factory.reply} loading={factory.loading}
-              error={factory.error} onClose={() => setBeingBuilt(false)}
+              error={factory.error} onClose={closeFactory}
               onRetry={() => { void factory.reload(); }} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>

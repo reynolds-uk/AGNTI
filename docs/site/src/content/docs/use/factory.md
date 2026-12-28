@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-A small status file describes what the factory is building. When `AGNTI_FACTORY_FILE` names that file on the Record machine, the account sheet shows a **Being built** entry. Opening it shows the factory's latest status, and lets the owner queue a task for the factory inbox.
+A small status file describes what the factory is building. When `AGNTI_FACTORY_FILE` names that file on the Record machine, the account sheet shows a **Being built** entry. Opening it shows the factory's latest status, and lets the owner queue a task for the factory inbox. The sheet also has its own address, `/factory`, which opens it over Today. The command palette has **Open the factory** when the factory is set up.
 
 ## What the sheet shows
 

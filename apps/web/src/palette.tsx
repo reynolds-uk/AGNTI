@@ -6,6 +6,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { Search, X } from "lucide-react";
 import { IconButton, cx, fieldBase } from "./ui.tsx";
+import { useFactory } from "./factory.tsx";
+import { factoryEntryLine } from "./factory-model.ts";
 import {
   changePaletteQuery,
   clampPaletteActive,
@@ -31,7 +33,10 @@ export function Palette({ open, onClose, onRun }: {
   const inputId = `${rawId}-input`;
   const listId = `${rawId}-list`;
   const optionId = (index: number) => `${rawId}-option-${index}`;
-  const rows = useMemo(() => paletteRows(state.query), [state.query]);
+  const factory = useFactory(open);
+  const factoryReady = factory.error === null && factoryEntryLine(factory.reply) !== null;
+  const options = useMemo(() => ({ factory: factoryReady }), [factoryReady]);
+  const rows = useMemo(() => paletteRows(state.query, options), [state.query, options]);
   const active = clampPaletteActive(state.active, rows.length);
   const activeRow = rows[active] ?? null;
 
@@ -76,7 +81,7 @@ export function Palette({ open, onClose, onRun }: {
 
   const press = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    const result = paletteKey(state, event.key);
+    const result = paletteKey(state, event.key, options);
     if (result.kind === "close") {
       event.preventDefault();
       onClose();

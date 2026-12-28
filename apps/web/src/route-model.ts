@@ -7,6 +7,7 @@ export type Route =
   | { kind: "share"; path: string }
   | { kind: "system"; path: string }
   | { kind: "gallery"; path: string }
+  | { kind: "factory"; path: string }
   | { kind: "not-found"; path: string };
 
 export type AppRoute = Route;
@@ -15,6 +16,7 @@ export const TODAY_PATH = "/today";
 export const SHARE_PATH = "/share";
 export const SYSTEM_PATH = "/system";
 export const GALLERY_PATH = "/gallery";
+export const FACTORY_PATH = "/factory";
 export const NOT_FOUND_TITLE = "There is nothing at this address";
 export const NOT_FOUND_BODY = "Check the address, or go back to Today.";
 export const NOT_FOUND_ACTION_LABEL = "Go to Today";
@@ -39,6 +41,7 @@ export function routeFromAddress(address: unknown): Route {
   if (address === SHARE_PATH || address === `${SHARE_PATH}/`) return { kind: "share", path: address };
   if (address === SYSTEM_PATH || address === `${SYSTEM_PATH}/`) return { kind: "system", path: address };
   if (address === GALLERY_PATH || address === `${GALLERY_PATH}/`) return { kind: "gallery", path: address };
+  if (address === FACTORY_PATH) return { kind: "factory", path: address };
   return { kind: "not-found", path: address };
 }
 

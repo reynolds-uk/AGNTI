@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   PALETTE_COMMANDS,
+  PALETTE_FACTORY_COMMAND,
   PALETTE_QUERY_MAX,
   PALETTE_SEARCH_DETAIL,
   PALETTE_SEARCH_ROW_ID,
@@ -11,6 +12,7 @@ import {
   initialPaletteState,
   movePaletteActive,
   paletteAnnouncement,
+  paletteCommands,
   paletteKey,
   paletteRows,
   paletteSearchLabel,
@@ -56,6 +58,31 @@ test("typing filters commands by words in any order", () => {
   assert.deepEqual(filterPalette("workers").map((command) => command.id).slice(0, 1), ["system"]);
   assert.deepEqual(filterPalette("     ").map((command) => command.id), IDS);
   assert.deepEqual(filterPalette("zzzz-not-a-command"), []);
+});
+
+test("Open the factory is available only when the factory is set up", () => {
+  assert.equal(PALETTE_FACTORY_COMMAND.label, "Open the factory");
+  assert.deepEqual(PALETTE_FACTORY_COMMAND.action, { type: "factory" });
+  assert.equal(paletteCommands().some((command) => command.id === "factory"), false);
+  assert.equal(paletteCommands({ factory: false }).some((command) => command.id === "factory"), false);
+  assert.equal(paletteCommands({ factory: true }).some((command) => command.id === "factory"), true);
+  assert.equal(paletteCommands(true).some((command) => command.id === "factory"), true);
+  assert.equal(filterPalette("factory").some((command) => command.id === "factory"), false);
+  const matched = filterPalette("open the factory", true);
+  assert.equal(matched[0]?.id, "factory");
+  assert.deepEqual(matched[0]?.action, { type: "factory" });
+  assert.equal(filterPalette("factory", { factory: true })[0]?.id, "factory");
+  assert.equal(paletteRows("", { factory: true }).length, PALETTE_COMMANDS.length + 1);
+  assert.equal(paletteRows("factory", { factory: true })[0]?.label, "Open the factory");
+  const rows = paletteRows("", true);
+  const at = rows.findIndex((row) => row.id === "factory");
+  assert.ok(at > 0);
+  const state = { query: "", active: at };
+  const enter = paletteKey(state, "Enter", true);
+  assert.equal(enter.kind, "run");
+  if (enter.kind !== "run") throw new Error("expected run");
+  assert.deepEqual(enter.action, { type: "factory" });
+  assert.equal(paletteAnnouncement(rows, 0), "Today. 1 of 11.");
 });
 
 test("the best match comes first and the fixed order breaks ties", () => {

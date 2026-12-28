@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  FACTORY_PATH,
   NOT_FOUND_ACTION_LABEL,
   NOT_FOUND_BODY,
   NOT_FOUND_TITLE,
@@ -32,6 +33,26 @@ test("every known address opens its screen and special paths allow a trailing sl
   assert.equal(isKnownAddress("/chat"), true);
   assert.equal(routeTab({ kind: "tab", tab: "work", path: "/work" }), "work");
   assert.equal(routeTab({ kind: "not-found", path: "/nowhere" }), "today");
+});
+
+test("the factory address is known and opens the Today tab with the factory sheet", () => {
+  assert.equal(FACTORY_PATH, "/factory");
+  const route = routeFromAddress(FACTORY_PATH);
+  assert.deepEqual(route, { kind: "factory", path: FACTORY_PATH });
+  assert.equal(routeFromPath(FACTORY_PATH).kind, "factory");
+  assert.equal(isKnownAddress(FACTORY_PATH), true);
+  assert.equal(routeTab(route), "today");
+  for (const path of [
+    "/factory/",
+    "/factory/1",
+    "/factory?from=chat",
+    "/factory/extra",
+    "/factory#top",
+    "/Factory",
+  ]) {
+    assert.deepEqual(routeFromAddress(path), { kind: "not-found", path });
+    assert.equal(isKnownAddress(path), false, path);
+  }
 });
 
 test("an address the app does not know is not found, never Today pretending", () => {

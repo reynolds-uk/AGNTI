@@ -10,6 +10,7 @@ export type PaletteCommandId =
   | "search"
   | "account"
   | "system"
+  | "factory"
   | "shortcuts"
   | "gallery"
   | "add-note";
@@ -20,6 +21,7 @@ export type PaletteAction =
   | { type: "search"; query: string }
   | { type: "account" }
   | { type: "system" }
+  | { type: "factory" }
   | { type: "shortcuts" }
   | { type: "gallery" }
   | { type: "capture" };
@@ -105,6 +107,37 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   },
 ];
 
+/** Open the factory, shown only when a factory status file is set up. */
+export const PALETTE_FACTORY_COMMAND: PaletteCommand = {
+  id: "factory",
+  label: "Open the factory",
+  detail: "What the factory is building",
+  keywords: [
+    "factory", "open the factory", "being built", "what's being built",
+    "build", "building", "loop", "queue",
+  ],
+  action: { type: "factory" },
+};
+
+export interface PaletteOptions {
+  /** True when the factory status is set up, so its row shows in the account sheet. */
+  factory?: boolean;
+}
+
+function factoryAvailable(options: PaletteOptions | boolean | undefined): boolean {
+  return options === true || (typeof options === "object" && options !== null && options.factory === true);
+}
+
+/** The palette's commands, with Open the factory only when the factory is set up. */
+export function paletteCommands(options?: PaletteOptions | boolean): PaletteCommand[] {
+  if (!factoryAvailable(options)) return [...PALETTE_COMMANDS];
+  const commands = [...PALETTE_COMMANDS];
+  const system = commands.findIndex((command) => command.id === "system");
+  if (system === -1) commands.push(PALETTE_FACTORY_COMMAND);
+  else commands.splice(system + 1, 0, PALETTE_FACTORY_COMMAND);
+  return commands;
+}
+
 /** Add a note, found by typing its name or words about it in the palette. */
 export const PALETTE_CAPTURE_COMMAND: PaletteCommand = {
   id: "add-note",
@@ -169,13 +202,14 @@ function scoreCommand(command: PaletteCommand, queryTokens: readonly string[], n
 }
 
 /** Commands matching every word of the query in any order, best match first. */
-export function filterPalette(query: string): PaletteCommand[] {
+export function filterPalette(query: string, options?: PaletteOptions | boolean): PaletteCommand[] {
   const normalized = normalizeQuery(query);
-  if (normalized === "") return [...PALETTE_COMMANDS];
+  const commands = paletteCommands(options);
+  if (normalized === "") return commands;
   const tokens = [...new Set(wordsOf(normalized))];
   if (tokens.length === 0) return [];
   const ranked: { command: PaletteCommand; score: number; index: number }[] = [];
-  [...PALETTE_COMMANDS, PALETTE_CAPTURE_COMMAND].forEach((command, index) => {
+  [...commands, PALETTE_CAPTURE_COMMAND].forEach((command, index) => {
     const score = scoreCommand(command, tokens, normalized);
     if (score !== null) ranked.push({ command, score, index });
   });
@@ -197,6 +231,7 @@ function copyAction(action: PaletteAction): PaletteAction {
     case "search": return { type: "search", query: action.query };
     case "account": return { type: "account" };
     case "system": return { type: "system" };
+    case "factory": return { type: "factory" };
     case "shortcuts": return { type: "shortcuts" };
     case "gallery": return { type: "gallery" };
     case "capture": return { type: "capture" };
@@ -213,10 +248,10 @@ function commandRow(command: PaletteCommand): PaletteRow {
 }
 
 /** The rows to draw: matching commands, or one row that searches the record for the text. */
-export function paletteRows(query: string): PaletteRow[] {
+export function paletteRows(query: string, options?: PaletteOptions | boolean): PaletteRow[] {
   const normalized = normalizeQuery(query);
-  if (normalized === "") return PALETTE_COMMANDS.map(commandRow);
-  const matches = filterPalette(normalized);
+  if (normalized === "") return paletteCommands(options).map(commandRow);
+  const matches = filterPalette(normalized, options);
   if (matches.length > 0) return matches.map(commandRow);
   return [{
     id: PALETTE_SEARCH_ROW_ID,
@@ -264,8 +299,8 @@ export type PaletteKeyResult =
   | { kind: "close" };
 
 /** One key press on the palette: arrows move, Enter runs the active row, Esc closes. */
-export function paletteKey(state: PaletteState, key: string): PaletteKeyResult {
-  const rows = paletteRows(state.query);
+export function paletteKey(state: PaletteState, key: string, options?: PaletteOptions | boolean): PaletteKeyResult {
+  const rows = paletteRows(state.query, options);
   const count = rows.length;
   const active = clampPaletteActive(state.active, count);
   const nextState = { query: state.query, active };
