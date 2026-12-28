@@ -1,12 +1,12 @@
 // The app's frame keeps raw controls thumb-sized: each raw <button> or <a>
-// in App.tsx carries one of the design system's 44 px tap-size classes.
+// in App.tsx and frame-nav.tsx carries one of the design system's 44 px tap-size classes.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const TAP_CLASSES = ["min-h-tap", "size-11", "h-11", "size-12", "h-12"];
-const FILES = ["App.tsx"];
+const FILES = ["App.tsx", "frame-nav.tsx"];
 
 function source(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");

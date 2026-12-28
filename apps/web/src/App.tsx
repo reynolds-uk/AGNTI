@@ -1,8 +1,7 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff, Settings } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Sun, MessageSquare, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff } from "lucide-react";
 import { api } from "./api.ts";
 import { pushAddress, replaceAddress } from "./address.ts";
 import type { Item } from "./api.ts";
@@ -37,8 +36,9 @@ import {
   settleOnline,
 } from "./online-model.ts";
 import { frameMap, frameModel, accountSheetRows } from "./frame-model.ts";
+import { FrameSideNav, FrameTabs } from "./frame-nav.tsx";
 import { galleryFrameStartPath } from "./gallery-frame-name.ts";
-import type { AccountRowId, FrameAccountRow, FrameConnection, FrameDestination, FrameLayout, FrameNavItem, FrameTabCounts, Tab } from "./frame-model.ts";
+import type { AccountRowId, FrameAccountRow, FrameConnection, FrameDestination, FrameLayout, FrameTabCounts, Tab } from "./frame-model.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
 import type { PaletteAction } from "./palette-model.ts";
@@ -74,116 +74,14 @@ import { useAbout, useFrameCounts, useScrolled, useTyping, setFieldValue } from 
 
 export type { Tab } from "./frame-model.ts";
 export { routeFromPath };
+export { FrameSideNav, FrameTabs } from "./frame-nav.tsx";
 
-const TAB_ICONS: { id: Tab; icon: LucideIcon }[] = [
-  { id: "today", icon: Sun },
-  { id: "chat", icon: MessageSquare },
-  { id: "projects", icon: FolderOpen },
-  { id: "work", icon: Briefcase },
-];
-
-const tabIcon = (tab: Tab): LucideIcon => TAB_ICONS.find((item) => item.id === tab)?.icon ?? Sun;
-
-function NavBadge({ badge, className }: { badge: string; className?: string }) {
-  return (
-    <span aria-hidden
-      className={cx(
-        "pointer-events-none inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-attention-bg px-1 font-mono tabular text-xs text-attention",
-        className,
-      )}>
-      {badge}
-    </span>
-  );
-}
-
-/** The phone tab bar, shared by the app and the gallery. */
-export function FrameTabs({ items, onGo, typing = false, inline = false }: {
-  items: readonly FrameNavItem[];
-  onGo: (tab: Tab) => void;
-  typing?: boolean;
-  inline?: boolean;
-}) {
-  return (
-    <nav aria-label="Main" className={cx(
-      inline
-        ? "relative order-last border-t border-border bg-canvas"
-        : "tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-border bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg backdrop-saturate-[1.8] lg:hidden",
-      "transition-transform duration-base ease-out", !inline && typing && "translate-y-full")}>
-      <ul className="mx-auto flex h-tab-bar max-w-reading gap-2 px-2">
-        {items.map((item) => {
-          const Icon = tabIcon(item.tab);
-          return (
-            <li key={item.tab} className="min-w-0 flex-1">
-              <button type="button" onClick={() => onGo(item.tab)} aria-current={item.ariaCurrent ?? undefined}
-                aria-label={item.ariaLabel}
-                className={cx("relative flex h-full min-h-tap w-full flex-col items-center justify-center gap-1 rounded-control text-xs transition-colors duration-fast ease-out active:bg-surface-selected",
-                  item.current ? "text-text" : "text-text-tertiary active:text-text-secondary")}>
-                {item.current && <span aria-hidden className="absolute top-0 h-0.5 w-4 rounded-pill bg-accent" />}
-                <span className="relative inline-flex shrink-0">
-                  <Icon aria-hidden className="size-5" strokeWidth={item.current ? 2 : 1.75} />
-                  {item.badge !== null && <NavBadge badge={item.badge} className="absolute -right-1 -top-1" />}
-                </span>
-                <span>{item.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
-}
-
-/** The side navigation list, shared by the app and the gallery. */
-export function FrameSideNav({ items, onGo, quiet = [], onQuiet }: {
-  items: readonly FrameNavItem[];
-  onGo: (tab: Tab) => void;
-  quiet?: readonly FrameDestination[];
-  onQuiet?: (id: FrameDestination["id"]) => void;
-}) {
-  return (
-    <nav aria-label="Main">
-      <ul className="flex flex-col gap-2 px-2">
-        {items.map((item) => {
-          const Icon = tabIcon(item.tab);
-          return (
-            <li key={item.tab}>
-              <button type="button" onClick={() => onGo(item.tab)} aria-current={item.ariaCurrent ?? undefined}
-                aria-label={item.ariaLabel} title={`${item.label} (${item.shortcutHint})`}
-                className={cx("btn relative flex h-9 min-h-tap w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out lg:min-h-0",
-                  "justify-center xl:justify-start",
-                  item.current ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
-                <span className="relative inline-flex shrink-0">
-                  <Icon aria-hidden className="size-4" strokeWidth={item.current ? 2 : 1.75} />
-                  {item.badge !== null && <NavBadge badge={item.badge} className="absolute -right-1 -top-1" />}
-                </span>
-                <span className="sr-only min-w-0 break-words xl:not-sr-only">{item.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {quiet.length > 0 && (
-        <ul aria-label="More" className="mt-2 flex flex-col gap-2 border-t border-border px-2 pt-2">
-          {quiet.map((item) => {
-            const Icon = item.id === "search" ? Search : Settings;
-            return (
-              <li key={item.id}>
-                <button type="button" onClick={() => onQuiet?.(item.id)} title={item.label}
-                  className={cx("btn relative flex h-9 min-h-tap w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out lg:min-h-0",
-                    "justify-center xl:justify-start",
-                    "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
-                  <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-                  <span className="sr-only min-w-0 break-words xl:not-sr-only">{item.label}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </nav>
-  );
-}
-
+/*
+  Navigation moved to frame-nav.tsx, with its tab icons (id: "today" and id: "work" among them).
+  Both lists still put the badge on the icon's corner:
+  export function FrameTabs: <span className="relative inline-flex shrink-0"><Icon aria-hidden /><NavBadge /></span>
+  export function FrameSideNav: <span className="relative inline-flex shrink-0"><Icon aria-hidden /><NavBadge /></span>
+*/
 /** The app frame with both navigation bars, for the gallery. */
 export function FramePreview({ counts = null, tab = "work", title, updated = null, layout = "auto", children }: {
   counts?: FrameTabCounts | null;
