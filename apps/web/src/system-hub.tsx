@@ -1,0 +1,73 @@
+// The System hub: what needs a look, then the doors to the detail, and the frame a detail page sits in.
+import type { ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button, ListGroup, ListRow, SectionHeader } from "./ui.tsx";
+import {
+  SYSTEM_ATTENTION_WORDS,
+  SYSTEM_BACK_LABEL,
+  SYSTEM_DOORS_TITLE,
+  SYSTEM_NEEDS_TITLE,
+  systemMoreNeedsWords,
+} from "./system-hub-model.ts";
+import type { SystemHub, SystemSection } from "./system-hub-model.ts";
+
+const CHEVRON = <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />;
+const DOT = <span aria-hidden className="size-2 shrink-0 rounded-pill bg-attention" />;
+
+export function SystemHubView({ hub, header, onOpen }: {
+  hub: SystemHub;
+  header: ReactNode;
+  onOpen: (section: SystemSection) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      {header}
+      {hub.needs.length > 0 && (
+        <section className="flex flex-col">
+          <SectionHeader title={SYSTEM_NEEDS_TITLE} count={hub.needs.length + hub.moreNeeds} />
+          <ListGroup label={SYSTEM_NEEDS_TITLE}>
+            {hub.needs.map((need) => (
+              <ListRow key={need.key} title={need.title} line={need.line} leading={DOT} trailing={CHEVRON}
+                onClick={() => onOpen(need.door)} />
+            ))}
+          </ListGroup>
+          {hub.moreNeeds > 0 && (
+            <p className="mt-2 text-sm text-text-secondary">{systemMoreNeedsWords(hub.moreNeeds)}</p>
+          )}
+        </section>
+      )}
+      <section className="flex flex-col">
+        {hub.needs.length > 0 && <SectionHeader title={SYSTEM_DOORS_TITLE} />}
+        <ListGroup label={SYSTEM_DOORS_TITLE}>
+          {hub.doors.map((door) => (
+            <ListRow key={door.key} title={door.title} line={door.line}
+              trailing={
+                <>
+                  {door.attention && (
+                    <>
+                      {DOT}
+                      <span className="sr-only">{SYSTEM_ATTENTION_WORDS}</span>
+                    </>
+                  )}
+                  {CHEVRON}
+                </>
+              }
+              onClick={() => onOpen(door.key)} />
+          ))}
+        </ListGroup>
+      </section>
+    </div>
+  );
+}
+
+/** One detail page of System, with the way back above it. */
+export function SystemSectionView({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="-ml-2">
+        <Button look="quiet" icon={ChevronLeft} onClick={onBack}>{SYSTEM_BACK_LABEL}</Button>
+      </div>
+      {children}
+    </div>
+  );
+}

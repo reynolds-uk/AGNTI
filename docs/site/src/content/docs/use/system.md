@@ -5,17 +5,21 @@ sidebar:
   order: 12
 ---
 
-The System screen shows what AGNTI is using right now: one sentence summing the machine up, a set-up checklist, the running version, the record's health, which chat model answers, whether the Workshop is on, when the last backup was, and every setting with what it does and what it is set to. Settings kept in the app can be changed there; settings kept in the configuration file are shown read-only.
+The System screen opens on an overview and has doors to the detail. The overview shows one sentence summing the machine up, **Needs a look** when something was working and is not, then the doors: **Set-up checklist**, **Settings**, **Status**, **Workers** and **How this is put together**, each with one line saying where it stands. Each door opens its own page with **System** as the way back. Nothing is said twice: a step that was never set up is counted under the checklist only, and a worker that cannot be reached is named once.
+
+The detail pages hold what AGNTI is using right now: the set-up checklist, every setting, the record's health, which chat model answers, whether the Workshop is on, when the last backup was, and the pieces System is put together from. Settings kept in the app can be changed there; settings kept in the configuration file are shown read-only.
 
 ## Open it
 
-Open the account sheet: the person button on a phone, or **Account** in the side bar on a desk. Choose **System**. The screen has its own address, `/system`, and **Refresh** reads the status and settings again. When the status has a known problem, the Account control shows a small attention dot and says **Something needs a look** to screen readers; choosing it from another screen opens System. The status for that dot is read at most once a minute and never holds up a screen.
+Open the account sheet: the person button on a phone, or **Account** in the side bar on a desk. Choose **System**. The screen has its own address, `/system`, and each door has its own: `/system?show=setup`, `/system?show=settings`, `/system?show=health`, `/system?show=workers` and `/system?show=parts`. **Refresh** reads the status and settings again. When the status has a known problem, the Account control shows a small attention dot and says **Something needs a look** to screen readers; choosing it from another screen opens System. The status for that dot is read at most once a minute and never holds up a screen.
 
-## Summary and set-up checklist
+## The overview
 
-At the top, one sentence sums the machine up from the status rows: **Everything is working.** when no row needs a look, or for example **Two things need a look: the chat model is not reachable; no backup yet.** At most three things are named, then **and N more**. Rows whose state is not known do not count as wrong.
+At the top, one sentence sums the machine up: **Everything is working.** when nothing needs a look and set-up is finished, **N things need a look.** when some do, or **Working. Set-up is not finished.** when only set-up is left. Rows whose state is not known do not count as wrong.
 
-A set-up checklist follows, with six lines: **The record is sound**, **A chat model answers**, **A backup has been made**, **A phone can get notices**, **A passkey is added** and **A worker is connected**. Each line says **Done**, **Not done** or **Not known**, with one plain next step and a link to its page in these docs. The record, chat model, backup, phone notices and worker are read from the status already returned; when a passkey cannot be known from the status, the line says **Not known** and does not count as wrong.
+**Needs a look** lists up to four things that were working and are not, each opening the detail that says more; a longer list is cut short with **And N more, under Status.** Under it, **Everything else** lists the doors. Unfinished set-up leads the doors because it is the next thing to do; finished, it goes last.
+
+The **Set-up checklist** page has six lines: **The record is sound**, **A chat model answers**, **A backup has been made**, **A phone can get notices**, **A passkey is added** and **A worker is connected**. Each line says **Done**, **Not done** or **Not known**, with one plain next step and a link to its page in these docs. The record, chat model, backup, phone notices and worker are read from the status already returned; when a passkey cannot be known from the status, the line says **Not known** and does not count as wrong.
 
 ## Reading the status again
 
@@ -23,7 +27,7 @@ While the System screen is open and the page is visible, it reads the status aga
 
 ## Status
 
-Below the checklist is a short list of status rows. Each has a plain label, a plain value and a small coloured dot, with the tone also said in words for assistive technology.
+The **Status** page has a short list of status rows. Each has a plain label, a plain value and a small coloured dot, with the tone also said in words for assistive technology.
 
 - **Record**: `sound` when the record is healthy, or `has a problem` with the server's reason beneath it.
 - **Chat model**: `not set` when no model is named, `<name> answering` when it answers its check, `<name>, not checked` while unknown, or `not reachable` when the check fails.
@@ -34,7 +38,7 @@ Below the checklist is a short list of status rows. Each has a plain label, a pl
 - **Started**: when the server started, or `not known`.
 - **Factory**: `on` or `not set up`.
 
-Under the rows, **Workers** lists each profile by name with `reachable`, `not reachable` or `not checked`, its kinds and when checked. With none it says **No worker connected. Jobs cannot run yet.** and links to **How workers are set up**.
+The **Workers** page lists each profile by name with `reachable`, `not reachable` or `not checked`, its kinds and when checked. With none it says **No worker connected. Jobs cannot run yet.** and links to **How workers are set up**.
 
 Dates never come from a raw timestamp on screen; they go through the same date words as the rest of the app.
 
@@ -42,7 +46,7 @@ On the **Phone notices** row, **Send a test notice** sends one fixed notice (`AG
 
 ## Settings
 
-Every setting is listed under its group, in a fixed order: **Record**, **Chat**, **Jobs**, **Workshop**, **Phone notices**, **Sign-in**, **Limits** and **Other**. Each group can be opened or closed. Each row shows:
+The **Settings** page lists every setting under its group, in a fixed order: **Record**, **Chat**, **Jobs**, **Workshop**, **Phone notices**, **Sign-in**, **Limits** and **Other**. Each group can be opened or closed. Each row shows:
 
 - the setting's name and what it does;
 - its value, or `not set (default: ...)` when it is unset and has a default, or `empty` when it is set to an empty value;
@@ -66,7 +70,9 @@ While the reply is on its way, the screen shows a loading skeleton sized like th
 - `apps/web/src/system-api.ts` reads `GET /api/system`, changes a setting with `PUT /api/system/settings/<name>` and puts it back to its default with `DELETE /api/system/settings/<name>`, checking each reply's shape.
 - `apps/web/src/system-model.ts` holds the words, the status rows, the summary sentence, the set-up checklist, the grouping, the search, the screen's states and the pure editing model for one setting.
 - `apps/web/src/system-pulse-model.ts` holds the 30-second read rhythm, the **Checked ... ago** words, the changed-row marking and the once-a-minute Account attention read.
-- `apps/web/src/system.tsx` draws the System screen, its summary and checklist, and its edit controls.
+- `apps/web/src/system-hub-model.ts` works out the overview: the sentence, what needs a look, the doors and the addresses of each page.
+- `apps/web/src/system-hub.tsx` draws the overview, its doors and the way back from a detail page.
+- `apps/web/src/system.tsx` draws the System overview and each detail page, with its settings edit controls.
 - `apps/web/src/frame-model.ts` and `apps/web/src/App.tsx` show the Account attention dot and open it from the frame.
 - `apps/web/src/gallery/system-data.ts` and `apps/web/src/gallery/system-entries.tsx` show it in the gallery in every state, including all well, two problems, a half-done checklist, editing and saving a setting.
 

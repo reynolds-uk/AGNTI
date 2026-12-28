@@ -1,0 +1,159 @@
+// The System hub: one sentence, what needs a look (each fact once), and doors to the detail.
+import { SYSTEM_WORKERS_TITLE } from "./system-model.ts";
+import type { SetupKey, SystemView } from "./system-model.ts";
+import { SYSTEM_PARTS_TITLE } from "./system-parts-model.ts";
+
+export type SystemSection = "overview" | "setup" | "settings" | "health" | "workers" | "parts";
+export type SystemDoorKey = Exclude<SystemSection, "overview">;
+
+export const SYSTEM_SECTION_TITLES: Record<SystemSection, string> = {
+  overview: "System",
+  setup: "Set-up checklist",
+  settings: "Settings",
+  health: "Status",
+  workers: SYSTEM_WORKERS_TITLE,
+  parts: SYSTEM_PARTS_TITLE,
+};
+
+export const SYSTEM_NEEDS_TITLE = "Needs a look";
+export const SYSTEM_DOORS_TITLE = "Everything else";
+export const SYSTEM_BACK_LABEL = "System";
+export const SYSTEM_ATTENTION_WORDS = "Needs a look";
+export const SYSTEM_NEEDS_LIMIT = 4;
+
+const SHOW = "show";
+const DOOR_KEYS: readonly SystemDoorKey[] = ["setup", "settings", "health", "workers", "parts"];
+
+/** The status rows that say the same thing as a set-up step. */
+const ROW_STEP: Partial<Record<string, SetupKey>> = {
+  record: "record",
+  "chat-model": "chat",
+  workshop: "worker",
+  notices: "notices",
+  "last-backup": "backup",
+};
+
+export interface SystemNeed {
+  key: string;
+  title: string;
+  line: string;
+  door: SystemDoorKey;
+}
+
+export interface SystemDoor {
+  key: SystemDoorKey;
+  title: string;
+  line: string;
+  attention: boolean;
+  href: string;
+}
+
+export interface SystemHub {
+  sentence: string;
+  needs: SystemNeed[];
+  moreNeeds: number;
+  doors: SystemDoor[];
+}
+
+/** Which part of System an address asks for. Anything unknown is the overview. */
+export function systemSection(search: string): SystemSection {
+  let show: string | null = null;
+  try {
+    show = new URLSearchParams(typeof search === "string" ? search : "").get(SHOW);
+  } catch {
+    show = null;
+  }
+  const found = DOOR_KEYS.find((key) => key === show);
+  return found ?? "overview";
+}
+
+/** The address of one part of System. */
+export function systemSectionHref(section: SystemSection): string {
+  return DOOR_KEYS.some((key) => key === section) ? `/system?${SHOW}=${section}` : "/system";
+}
+
+function thingsWords(count: number): string {
+  return count === 1 ? "1 thing needs a look." : `${count} things need a look.`;
+}
+
+/** The words under a cut-short list of needs. */
+export function systemMoreNeedsWords(more: number): string {
+  return more === 1 ? "And 1 more, under Status." : `And ${more} more, under Status.`;
+}
+
+/** Everything the hub shows, worked out from the System view. Each fact appears once. */
+export function systemHub(view: SystemView): SystemHub {
+  const steps = view.checklist;
+  const todo = new Set<SetupKey>(steps.filter((step) => step.state === "todo").map((step) => step.key));
+  const lost = view.workers.filter((worker) => worker.tone === "attention");
+
+  const all: SystemNeed[] = [];
+  for (const row of view.rows) {
+    if (row.tone !== "attention") continue;
+    const step = ROW_STEP[row.key];
+    // A step that was never set up is set-up work, not a fault: it is listed once, under the checklist.
+    if (step !== undefined && todo.has(step)) continue;
+    // A worker that cannot be reached is named below, so the summary row does not say it twice.
+    if (row.key === "workshop" && lost.length > 0) continue;
+    all.push({ key: row.key, title: row.label, line: row.detail ?? row.value, door: "health" });
+  }
+  const statusNeeds = all.length;
+  for (const worker of lost) {
+    all.push({
+      key: `worker:${worker.key}`,
+      title: worker.name,
+      line: worker.detail ?? worker.value,
+      door: "workers",
+    });
+  }
+
+  const done = steps.filter((step) => step.done).length;
+  const next = steps.find((step) => step.state === "todo") ?? steps.find((step) => !step.done);
+  const setupDone = steps.length > 0 && done === steps.length;
+  let setupLine: string;
+  if (steps.length === 0) setupLine = "Nothing to set up.";
+  else if (setupDone) setupLine = `All ${steps.length} steps done.`;
+  else setupLine = next ? `${done} of ${steps.length} done. Next: ${next.title}.` : `${done} of ${steps.length} done.`;
+
+  const settings = view.groups.reduce((sum, group) => sum + group.settings.length, 0);
+  const editable = view.groups.reduce(
+    (sum, group) => sum + group.settings.filter((setting) => setting.editable).length,
+    0,
+  );
+  const partsOn = view.parts.filter((part) => part.state === "on").length;
+
+  let workersLine: string;
+  if (view.workers.length === 0) workersLine = "None connected.";
+  else if (lost.length === 0) workersLine = `${view.workers.length} connected.`;
+  else workersLine = `${view.workers.length} connected, ${lost.length} not reachable.`;
+
+  const door = (key: SystemDoorKey, line: string, attention: boolean): SystemDoor => ({
+    key,
+    title: SYSTEM_SECTION_TITLES[key],
+    line,
+    attention,
+    href: systemSectionHref(key),
+  });
+  const setupDoor = door("setup", setupLine, false);
+  const doors: SystemDoor[] = [
+    door("settings", `${settings} settings, ${editable} you can change here.`, false),
+    door("health", statusNeeds === 0 ? "All good." : thingsWords(statusNeeds), statusNeeds > 0),
+    door("workers", workersLine, lost.length > 0),
+    door("parts", `${partsOn} of ${view.parts.length} switched on.`, false),
+  ];
+  // Unfinished set-up is the next thing to do, so it leads; finished, it goes last.
+  if (setupDone || steps.length === 0) doors.push(setupDoor);
+  else doors.unshift(setupDoor);
+
+  let sentence: string;
+  if (all.length > 0) sentence = thingsWords(all.length);
+  else if (!setupDone && steps.length > 0) sentence = "Working. Set-up is not finished.";
+  else sentence = "Everything is working.";
+
+  return {
+    sentence,
+    needs: all.slice(0, SYSTEM_NEEDS_LIMIT),
+    moreNeeds: Math.max(0, all.length - SYSTEM_NEEDS_LIMIT),
+    doors,
+  };
+}

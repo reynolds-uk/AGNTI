@@ -83,6 +83,9 @@ import {
 import { NoticeTest } from "./notice-test.tsx";
 import { Diagnostics } from "./diagnostics.tsx";
 import { SystemParts } from "./system-parts.tsx";
+import { SystemHubView, SystemSectionView } from "./system-hub.tsx";
+import { systemHub, systemSection, systemSectionHref } from "./system-hub-model.ts";
+import type { SystemSection } from "./system-hub-model.ts";
 
 const TONE_DOT: Record<StatusTone, string> = {
   good: "bg-ok-dot",
@@ -342,14 +345,14 @@ function CheckedLine({ lastCheckedAt }: { lastCheckedAt: number | null }) {
   return <p className="text-sm text-text-tertiary">{checkedWords(lastCheckedAt, now)}</p>;
 }
 
-function SummaryBlock({ view, lastCheckedAt, onRefresh }: {
-  view: SystemView;
+function SummaryBlock({ sentence, lastCheckedAt, onRefresh }: {
+  sentence: string;
   lastCheckedAt: number | null;
   onRefresh: () => void;
 }) {
   return (
     <section aria-label="Summary" className="flex flex-col gap-2">
-      <p className="text-xl font-medium text-text">{view.summary.sentence}</p>
+      <p className="text-xl font-medium text-text">{sentence}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CheckedLine lastCheckedAt={lastCheckedAt} />
         <span className="ml-auto flex flex-wrap items-center gap-2">
@@ -735,26 +738,36 @@ function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
   );
 }
 
-function ReadyContent({ view, onRefresh, previewEdit, lastCheckedAt, changedKeys }: {
+function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheckedAt, changedKeys }: {
   view: SystemView;
+  section: SystemSection;
+  onOpen: (section: SystemSection) => void;
   onRefresh: () => void;
   previewEdit?: SettingPreview;
   lastCheckedAt: number | null;
   changedKeys: readonly string[];
 }) {
+  if (section === "overview") {
+    const hub = systemHub(view);
+    return (
+      <SystemHubView hub={hub} onOpen={onOpen}
+        header={<SummaryBlock sentence={hub.sentence} lastCheckedAt={lastCheckedAt} onRefresh={onRefresh} />} />
+    );
+  }
   return (
-    <div className="flex flex-col gap-6">
-      <SummaryBlock view={view} lastCheckedAt={lastCheckedAt} onRefresh={onRefresh} />
-      <SystemParts parts={view.parts} />
-      <SetupChecklist items={view.checklist} />
-      <StatusRows view={view} changedKeys={changedKeys} />
-      <WorkersBlock workers={view.workers} />
-      <SettingsList view={view} previewEdit={previewEdit} />
-    </div>
+    <SystemSectionView onBack={() => onOpen("overview")}>
+      {section === "setup" && <SetupChecklist items={view.checklist} />}
+      {section === "settings" && <SettingsList view={view} previewEdit={previewEdit} />}
+      {section === "health" && <StatusRows view={view} changedKeys={changedKeys} />}
+      {section === "workers" && <WorkersBlock workers={view.workers} />}
+      {section === "parts" && <SystemParts parts={view.parts} />}
+    </SystemSectionView>
   );
 }
 
-export function SystemPage({ reply, loading, error, onRetry, previewEdit, lastCheckedAt = null, changedKeys = [] }: {
+export function SystemPage({
+  reply, loading, error, onRetry, previewEdit, lastCheckedAt = null, changedKeys = [], section, onOpen,
+}: {
   reply: SystemReply | null;
   loading: boolean;
   error: string | null;
@@ -762,7 +775,13 @@ export function SystemPage({ reply, loading, error, onRetry, previewEdit, lastCh
   previewEdit?: SettingPreview;
   lastCheckedAt?: number | null;
   changedKeys?: readonly string[];
+  /** The part of System to show. Left out, the page keeps its own place, starting at the overview. */
+  section?: SystemSection;
+  onOpen?: (section: SystemSection) => void;
 }) {
+  const [ownSection, setOwnSection] = useState<SystemSection>("overview");
+  const shown = section ?? ownSection;
+  const open = onOpen ?? setOwnSection;
   const online = useOnline();
   const state = systemSurface({ online, reply, loading, error, now: new Date() });
   const live = <p role="status" className="sr-only">{systemAnnouncement(state)}</p>;
@@ -791,17 +810,32 @@ export function SystemPage({ reply, loading, error, onRetry, previewEdit, lastCh
   return (
     <>
       {live}
-      <ReadyContent view={state.view} onRefresh={onRetry} previewEdit={previewEdit}
-        lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />
+      <ReadyContent view={state.view} section={shown} onOpen={open} onRefresh={onRetry}
+        previewEdit={previewEdit} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />
     </>
   );
 }
 
 export function System() {
   const { reply, loading, error, lastCheckedAt, changedKeys, reload } = useSystem();
+  const [section, setSection] = useState<SystemSection>(() => systemSection(window.location.search));
+  useEffect(() => {
+    const onPop = () => setSection(systemSection(window.location.search));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const open = (next: SystemSection) => {
+    try {
+      window.history.pushState(null, "", systemSectionHref(next));
+    } catch {
+      // A page with no address of its own (a gallery frame) still changes what it shows.
+    }
+    setSection(next);
+    window.scrollTo(0, 0);
+  };
   return (
     <Page title="System">
-      <SystemPage reply={reply} loading={loading} error={error}
+      <SystemPage reply={reply} loading={loading} error={error} section={section} onOpen={open}
         onRetry={() => { void reload(); }} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />
     </Page>
   );
