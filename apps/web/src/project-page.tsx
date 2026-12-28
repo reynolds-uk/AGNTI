@@ -22,6 +22,7 @@ import {
   PROJECT_PAGE_BACK_LABEL,
   PROJECT_PAGE_EMPTY_BODY,
   PROJECT_PAGE_EMPTY_TITLE,
+  PROJECT_PAGE_LOADING_LABEL,
   PROJECT_PAGE_NEW_JOB_LABEL,
   PROJECT_PAGE_OFFLINE_WHY,
   PROJECT_PAGE_RETRY_LABEL,
@@ -39,6 +40,7 @@ import type { ProjectItem } from "./projects-model.ts";
 import { keepLastGood, readLastGood } from "./last-good.ts";
 import { isOfflineFailure, staleWords } from "./last-good-model.ts";
 import type { LastGoodEntry } from "./last-good-model.ts";
+import { useShownLoading } from "./use-shown-loading.ts";
 
 export interface ProjectPageProps {
   id: number;
@@ -67,7 +69,7 @@ function itemList(data: unknown): ProjectItem[] | null {
 export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPageProps) {
   const online = useOnline();
   const [reply, setReply] = useState<unknown>(null);
-  const [loading, setLoading] = useState(true);
+  const [fetching, setFetching] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState<ProjectPageExpanded>({});
@@ -80,16 +82,17 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
   useEffect(() => {
     setLastGood(readLastGood("project", id));
     setOfflineFailure(false);
+    setReply(null);
   }, [id]);
 
   useEffect(() => {
     if (!online) {
       setOfflineFailure(true);
-      setLoading(false);
+      setFetching(false);
       return;
     }
     let live = true;
-    setLoading(true);
+    setFetching(true);
     setError(null);
     setExpanded({});
     setAllRecent(null);
@@ -111,12 +114,13 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
         if (!live) return;
         if (isOfflineFailure(cause)) setOfflineFailure(true);
         else setOfflineFailure(false);
+        setReply(null);
         setError(cause instanceof Error && cause.message !== ""
           ? cause.message
           : "The project could not be loaded.");
       })
       .finally(() => {
-        if (live) setLoading(false);
+        if (live) setFetching(false);
       });
     return () => { live = false; };
   }, [id, online, attempt]);
@@ -139,6 +143,10 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
   const stale = offlineNow && lastGood !== null && cachedReply !== null
     ? { entry: lastGood, reply: cachedReply }
     : null;
+  const parsedLive = parseProjectPageReply(reply);
+  const hasLiveContent = parsedLive !== null && parsedLive.project.id === id;
+  const loading = fetching && online && stale === null && !hasLiveContent;
+  const shownLoading = useShownLoading(loading);
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
   const canAct = online && !offlineNow;
   const replyForView = stale !== null ? stale.reply : reply;
@@ -214,11 +222,18 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
     </div>
   );
 
-  if (state.kind === "loading") {
+  const holdingSkeleton = shownLoading && !loading && error === null
+    && online && !offlineFailure && stale === null
+    && (state.kind === "empty" || state.kind === "one" || state.kind === "many");
+  if (state.kind === "loading" || holdingSkeleton) {
+    const loadingLabel = state.kind === "loading" ? state.label : PROJECT_PAGE_LOADING_LABEL;
+    const announcement = state.kind === "loading"
+      ? projectPageAnnouncement(state)
+      : PROJECT_PAGE_LOADING_LABEL;
     return (
       <Page title="Project">
-        <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
-        <SkeletonRows rows={4} label={state.label} />
+        <p role="status" className="sr-only">{announcement}</p>
+        {shownLoading && <SkeletonRows rows={4} label={loadingLabel} />}
       </Page>
     );
   }
