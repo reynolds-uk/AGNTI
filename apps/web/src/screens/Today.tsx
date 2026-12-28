@@ -63,6 +63,7 @@ import { Page, Button, Empty, ErrorState, Field, ListGroup, ListRow, SectionHead
 import { ActivityRowView, CachedBriefCard, PromiseGroupHeader, TodayRow } from "./today-rows.tsx";
 import { longDay } from "../dates.ts";
 import { useLive, useLiveUpdated } from "../live.ts";
+import { useShownLoading } from "../use-shown-loading.ts";
 
 const PACKS_DOCS = "https://docs.agnti.ai/use/packs/";
 
@@ -266,6 +267,8 @@ export function Today() {
       }
     },
   });
+  const loading = live.loading;
+  const shownLoading = useShownLoading(loading);
   const cachedToday = lastGood === null ? null : keptToday(lastGood.data);
   const offlineNow = !online || offlineFailure
     || (live.error !== null && isOfflineFailure(live.error));
@@ -450,7 +453,6 @@ export function Today() {
   };
 
   const loadError = live.error;
-  const loading = live.loading;
   const effectiveData: TodayLoaded | null = stale !== null
     ? {
       approvals: stale.data.approvals,
@@ -485,12 +487,12 @@ export function Today() {
 
   const surface = todaySurface({
     online: stale !== null ? true : online,
-    loading: stale !== null ? false : loading,
+    loading: stale !== null ? false : loading || shownLoading,
     error: stale !== null ? null : loadError,
     lines,
     startHereRows,
     brief: effectiveBrief,
-    briefLoading: effectiveBriefLoading,
+    briefLoading: stale !== null ? false : effectiveBriefLoading || loading || (shownLoading && loadError === null && online),
     briefError: effectiveBriefError,
   });
 
@@ -524,7 +526,7 @@ export function Today() {
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
           {surface.brief.kind !== "none" && (
             <div className="lg:order-2 lg:w-full lg:max-w-form lg:shrink-0">
-              {surface.brief.kind === "loading" && <SkeletonRows label={surface.brief.label} />}
+              {surface.brief.kind === "loading" && shownLoading && <SkeletonRows label={surface.brief.label} />}
               {surface.brief.kind === "error" && (
                 <ErrorState title={surface.brief.title} reason={surface.brief.reason}
                   onRetry={() => void load()} />
@@ -554,7 +556,7 @@ export function Today() {
                 )}
               </div>
             )}
-            {surface.kind === "loading" && <SkeletonRows label={surface.label} />}
+            {surface.kind === "loading" && shownLoading && <SkeletonRows label={surface.label} />}
             {surface.kind === "error" && (
               <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
             )}
