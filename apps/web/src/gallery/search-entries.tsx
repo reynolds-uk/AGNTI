@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { SearchPanel } from "../screens/Search.tsx";
 import { searchStore } from "../search-model.ts";
-import { queries, states } from "./search-data.ts";
+import { recentSearchStore } from "../search-filters-model.ts";
+import { queries, recentSearches, states } from "./search-data.ts";
 
 type SearchState = (typeof states)[number];
 
@@ -12,10 +13,15 @@ const SHOULD_SUBMIT = new Set([
   "Nothing found",
   "One result",
   "Twenty results",
+  "Narrowed to decisions",
   "Long titles",
   "Query past the limit",
   "Error",
 ]);
+
+const TARGET_FILTER: Record<string, string> = {
+  "Narrowed to decisions": "Decisions",
+};
 
 function isOnline(state: SearchState): boolean {
   return !Object.values(state.replies).some((reply) => "fail" in reply);
@@ -37,8 +43,12 @@ function PreparedSearch({ state }: { state: SearchState }) {
 
   useLayoutEffect(() => {
     searchStore.clear();
+    recentSearchStore.clear();
+    if (state.state === "Recent searches") {
+      for (const query of [...recentSearches].reverse()) recentSearchStore.add(query);
+    }
     setReady(true);
-  }, []);
+  }, [state.state]);
 
   useEffect(() => {
     if (!ready) return;
@@ -69,6 +79,15 @@ function PreparedSearch({ state }: { state: SearchState }) {
           .find((item) => (item.textContent ?? "").trim() === "Find");
         if (button) {
           button.click();
+          stage = TARGET_FILTER[state.state] ? 2 : 3;
+        }
+      } else if (stage === 2) {
+        const target = TARGET_FILTER[state.state];
+        if (!target) return;
+        const chip = Array.from(container.querySelectorAll("button"))
+          .find((item) => (item.textContent ?? "").replace(/\s+/g, " ").trim().startsWith(target));
+        if (chip) {
+          chip.click();
           return;
         }
       } else {
@@ -81,7 +100,7 @@ function PreparedSearch({ state }: { state: SearchState }) {
       cancelled = true;
       cancelAnimationFrame(frame);
     };
-  }, [ready, query, submit]);
+  }, [ready, query, submit, state.state]);
 
   return (
     <div ref={ref}>

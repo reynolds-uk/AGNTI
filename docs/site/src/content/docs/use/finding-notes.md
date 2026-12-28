@@ -48,11 +48,27 @@ The default budget is 600 words. The setting `AGNTI_CONTEXT_WORDS` allows 100 to
 
 The running server has `GET /api/context?q=...`, behind sign-in, which returns the note pack and its sources for a query. It also accepts an optional `words` parameter from 50 to 2000, defaulting to 600. See [Using Chat](/use/chat/) for what the model is told to do with the notes and how answers cite them.
 
+## Narrowing in the Search sheet
+
+The **Find in your record** sheet shows quiet filter chips under the search
+box once results are found. The kind chips read **Notes**, **Decisions**,
+**Promises** and **Sources**, and each shows the true number of matching items
+for the words typed. When results span more than one project, a second row of
+chips narrows to a project. Choosing a chip narrows at once, and choosing it
+again widens the results. Results keep their groups and marked words, and a
+result opens the item reader.
+
+With no words typed, the sheet shows the last five searches made on this
+device, newest first, with **Clear** to forget them. The recent list is kept in
+the browser's local storage and fails quietly if storage is unavailable.
+
 ## Where this is in the code
 
 - `apps/server/src/chat/question-words.ts` turns a question into search words and word forms.
 - `apps/server/src/record/context.ts` chooses notes, writes the lines and enforces the word budget.
 - `apps/server/src/record/record.ts` searches the record and leaves out taken-back, replaced and confidential items by default.
-- `apps/server/src/http/server.ts` serves `GET /api/context`.
+- `apps/server/src/http/server.ts` serves `GET /api/context` and `GET /api/search`.
+- `apps/web/src/screens/Search.tsx` draws the search sheet, its filter chips and recent searches.
+- `apps/web/src/search-filters-model.ts` holds the filter counts, narrowing and recent-search store.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*

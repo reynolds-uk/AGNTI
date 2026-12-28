@@ -6,10 +6,11 @@
 // Design: the empty and offline states are one quiet row in a list, not a large card.
 // Design: the first result is reachable with one key press (ArrowDown in the form).
 // Design: loading shows row skeletons and every control keeps rest, hover, pressed, focus, disabled and waiting states.
-import { useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, Ref } from "react";
 import { MessageSquare, Search } from "lucide-react";
 import { api } from "../api.ts";
+import type { Project } from "../api.ts";
 import { openItem } from "../item-reader.tsx";
 import { Sheet } from "../overlays.tsx";
 import {
@@ -32,6 +33,19 @@ import {
   searchSurface,
 } from "../search-model.ts";
 import type { SearchResult, TextPart } from "../search-model.ts";
+import {
+  NO_FILTERS,
+  RECENT_CLEAR_LABEL,
+  RECENT_SEARCH_LABEL,
+  applySearchFilters,
+  kindChips,
+  projectChips,
+  projectIdsIn,
+  recentSearchStore,
+  toggleKindFilter,
+  toggleProjectFilter,
+} from "../search-filters-model.ts";
+import type { SearchFilterSelection } from "../search-filters-model.ts";
 
 function wrapTitle(text: string) {
   return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
@@ -48,6 +62,28 @@ function Marked({ parts }: { parts: TextPart[] }) {
         ? <mark key={index} className="rounded-inner bg-accent-bg text-text">{part.text}</mark>
         : <span key={index}>{part.text}</span>)}
     </>
+  );
+}
+
+function FilterChip({ label, count, pressed, onSelect }: {
+  label: string;
+  count: number;
+  pressed: boolean;
+  onSelect: () => void;
+}) {
+  const off = count === 0 && !pressed;
+  return (
+    <button type="button" aria-pressed={pressed} disabled={off} onClick={onSelect}
+      className={cx(
+        "inline-flex h-tap items-center gap-2 rounded-pill border px-3 text-sm transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
+        pressed
+          ? "border-border-strong bg-surface-selected text-text"
+          : "border-border bg-surface text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
+        "disabled:cursor-not-allowed disabled:border-border disabled:text-text-disabled",
+      )}>
+      <span>{label}</span>
+      <span className="font-mono tabular text-xs text-text-tertiary">{count}</span>
+    </button>
   );
 }
 
@@ -82,25 +118,67 @@ function ResultRow({ result, firstRef, onOpen }: {
 
 export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [state, dispatch] = useReducer(searchReducer, null, () => initialSearchState(searchStore.read()));
+  const [filters, setFilters] = useState<SearchFilterSelection>(NO_FILTERS);
+  const [recent, setRecent] = useState<string[]>(() => recentSearchStore.read());
+  const [knownProjects, setKnownProjects] = useState<Project[]>([]);
   const online = useOnline();
-  const surface = searchSurface({ online, state });
+  const baseHits = state.hits ?? [];
+  const filteredHits = state.hits === null ? null : applySearchFilters(state.hits, filters);
+  const displayState = filteredHits === state.hits ? state : { ...state, hits: filteredHits };
+  const surface = searchSurface({ online, state: displayState });
   const why = searchFindReason(state, online) ?? undefined;
   const firstResult = useRef<HTMLButtonElement>(null);
   const hasResults = surface.kind === "one" || surface.kind === "many";
+  const blank = state.query.trim() === "";
+  const showRecent = blank && online && !state.loading;
+  const showFilters = !blank && baseHits.length > 0
+    && surface.kind !== "loading" && surface.kind !== "error" && surface.kind !== "offline";
+  const kinds = kindChips(baseHits, filters);
+  const projects = projectChips(baseHits, knownProjects, filters);
+  const projectKey = projectIdsIn(baseHits).join(",");
 
-  const find = async (e?: FormEvent) => {
-    e?.preventDefault();
+  useEffect(() => {
+    if (open) setRecent(recentSearchStore.read());
+  }, [open]);
+
+  useEffect(() => {
+    const ids = projectKey === "" ? [] : projectKey.split(",").map(Number);
+    if (ids.length <= 1) return;
+    let cancelled = false;
+    api.projects().then((reply) => {
+      if (!cancelled) setKnownProjects(reply.projects);
+    }).catch(() => {
+      // Project names are a convenience; the chips still show their counts.
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectKey]);
+
+  const runSearch = async (raw: string) => {
     if (!online || state.loading) return;
-    const query = state.query.trim();
+    const query = raw.trim();
     if (!query) return;
+    dispatch({ type: "query", value: raw });
     dispatch({ type: "start" });
     try {
       const { hits } = await api.search(query);
       dispatch({ type: "found", hits });
       searchStore.save(query, hits);
+      setRecent(recentSearchStore.add(query));
     } catch (err) {
       dispatch({ type: "failed", error: (err as Error).message });
     }
+  };
+
+  const find = (e?: FormEvent) => {
+    e?.preventDefault();
+    void runSearch(state.query);
+  };
+
+  const clearRecent = () => {
+    recentSearchStore.clear();
+    setRecent([]);
   };
 
   const openResult = (id: number) => {
@@ -133,41 +211,76 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
         </div>
         <Button type="submit" look="primary" disabled={why !== undefined} why={why} waiting={state.loading}>Find</Button>
       </form>
-      <p role="status" className="sr-only">{searchAnnouncement(surface)}</p>
-      {surface.kind === "loading" && (
-        <SkeletonRows rows={3} label={surface.label} />
-      )}
-      {surface.kind === "error" && (
-        <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void find()} />
-      )}
-      {surface.kind === "offline" && (
-        <ListGroup label="Search results">
-          <ListRow title={wrapTitle(surface.title)} line={bodyWords(surface.body)} />
-        </ListGroup>
-      )}
-      {surface.kind === "empty" && (
-        <ListGroup label="Search results">
-          <ListRow title={wrapTitle(surface.title)} line={bodyWords(surface.body)}
-            trailing={<Button look="secondary" icon={MessageSquare} onClick={askInChat}>Ask in Chat</Button>} />
-        </ListGroup>
-      )}
-      {hasResults && (
-        <>
-          <p className="mb-4 text-md text-text-secondary">{surface.count}</p>
-          <div className="flex flex-col gap-6">
-            {surface.groups.map((group, groupIndex) => (
-              <section key={group.key} aria-label={group.title}>
-                <SectionHeader title={group.title} count={group.count} />
-                <ListGroup label={group.title}>
-                  {group.results.map((result, index) => (
-                    <ResultRow key={result.id} result={result}
-                      firstRef={groupIndex === 0 && index === 0 ? firstResult : undefined}
-                      onOpen={openResult} />
-                  ))}
-                </ListGroup>
-              </section>
+      {showFilters && (
+        <div className="mb-4 flex flex-col gap-2">
+          <div role="group" aria-label="Filter by kind" className="flex flex-wrap gap-2">
+            {kinds.map((chip) => (
+              <FilterChip key={chip.kind} label={chip.label} count={chip.count} pressed={chip.selected}
+                onSelect={() => setFilters(toggleKindFilter(filters, chip.kind))} />
             ))}
           </div>
+          {projects.length > 0 && (
+            <div role="group" aria-label="Filter by project" className="flex flex-wrap gap-2">
+              {projects.map((chip) => (
+                <FilterChip key={chip.id} label={chip.name} count={chip.count} pressed={chip.selected}
+                  onSelect={() => setFilters(toggleProjectFilter(filters, chip.id))} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <p role="status" className="sr-only">{showRecent ? "" : searchAnnouncement(surface)}</p>
+      {showRecent && recent.length > 0 && (
+        <section aria-label={RECENT_SEARCH_LABEL}>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-medium text-text-secondary">{RECENT_SEARCH_LABEL}</h2>
+            <Button look="quiet" onClick={clearRecent}>{RECENT_CLEAR_LABEL}</Button>
+          </div>
+          <ListGroup label={RECENT_SEARCH_LABEL}>
+            {recent.map((query) => (
+              <ListRow key={query} title={query} onClick={() => void runSearch(query)} />
+            ))}
+          </ListGroup>
+        </section>
+      )}
+      {!showRecent && (
+        <>
+          {surface.kind === "loading" && (
+            <SkeletonRows rows={3} label={surface.label} />
+          )}
+          {surface.kind === "error" && (
+            <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void find()} />
+          )}
+          {surface.kind === "offline" && (
+            <ListGroup label="Search results">
+              <ListRow title={wrapTitle(surface.title)} line={bodyWords(surface.body)} />
+            </ListGroup>
+          )}
+          {surface.kind === "empty" && (
+            <ListGroup label="Search results">
+              <ListRow title={wrapTitle(surface.title)} line={bodyWords(surface.body)}
+                trailing={<Button look="secondary" icon={MessageSquare} onClick={askInChat}>Ask in Chat</Button>} />
+            </ListGroup>
+          )}
+          {hasResults && (
+            <>
+              <p className="mb-4 text-md text-text-secondary">{surface.count}</p>
+              <div className="flex flex-col gap-6">
+                {surface.groups.map((group, groupIndex) => (
+                  <section key={group.key} aria-label={group.title}>
+                    <SectionHeader title={group.title} count={group.count} />
+                    <ListGroup label={group.title}>
+                      {group.results.map((result, index) => (
+                        <ResultRow key={result.id} result={result}
+                          firstRef={groupIndex === 0 && index === 0 ? firstResult : undefined}
+                          onOpen={openResult} />
+                      ))}
+                    </ListGroup>
+                  </section>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
       {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}

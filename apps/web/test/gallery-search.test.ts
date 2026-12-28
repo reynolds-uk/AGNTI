@@ -1,9 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { states, queries } from "../src/gallery/search-data.ts";
+import { states, queries, projects, recentSearches } from "../src/gallery/search-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { api } from "../src/api.ts";
 import type { Hit } from "../src/api.ts";
+import {
+  NO_FILTERS,
+  applySearchFilters,
+  kindChips,
+  narrowedWords,
+  projectChips,
+} from "../src/search-filters-model.ts";
 import {
   SEARCH_EMPTY_BODY,
   SEARCH_EMPTY_TITLE,
@@ -25,15 +32,18 @@ type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
 const SEARCH_KEY = "GET /api/search";
+const PROJECTS_KEY = "GET /api/projects";
 const NOW = new Date();
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const STATE_NAMES = [
   "Before typing",
+  "Recent searches",
   "Searching",
   "Nothing found",
   "One result",
   "Twenty results",
+  "Narrowed to decisions",
   "Long titles",
   "Query past the limit",
   "Error",
@@ -42,10 +52,12 @@ const STATE_NAMES = [
 
 const EXPECTED_KINDS: Record<string, SearchSurfaceState["kind"]> = {
   "Before typing": "idle",
+  "Recent searches": "idle",
   Searching: "loading",
   "Nothing found": "empty",
   "One result": "one",
   "Twenty results": "many",
+  "Narrowed to decisions": "many",
   "Long titles": "many",
   "Query past the limit": "error",
   Error: "error",
@@ -58,6 +70,7 @@ const MATCHES = ["exact", "words"];
 const HIT_FIELDS = ["item", "match"];
 const ITEM_FIELDS = [
   "id",
+  "projectId",
   "kind",
   "text",
   "origin",
@@ -161,14 +174,17 @@ async function surfaceFor(state: GalleryState): Promise<SearchSurfaceState> {
   return searchSurface({ online: true, state: search, now: NOW });
 }
 
-test("the search gallery lists the nine named states with plain notes and reply keys", () => {
+test("the search gallery lists the eleven named states with plain notes and reply keys", () => {
   assert.equal(states.every((state) => state.surface === "Search"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
     assert.equal(typeof state.note, "string", state.state);
     assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
-    assert.deepEqual(Object.keys(state.replies), [SEARCH_KEY], state.state);
+    assert.ok(Object.hasOwn(state.replies, SEARCH_KEY), state.state);
+    for (const key of Object.keys(state.replies)) {
+      assert.ok(key === SEARCH_KEY || key === PROJECTS_KEY, `${state.state}: ${key}`);
+    }
     assert.equal(typeof queries[state.state], "string", state.state);
   }
 });
@@ -362,6 +378,22 @@ test("every reply holds only fields its reader knows and every field it needs", 
   for (const state of states) {
     for (const [key, reply] of Object.entries(state.replies)) {
       const label = `${state.state}: ${key}`;
+      if (key === PROJECTS_KEY) {
+        if ("wait" in reply || "fail" in reply) throw new Error(label);
+        assert.equal(reply.status, 200, label);
+        exactKeys(reply.body, ["projects"], label);
+        const listed = (reply.body as { projects: unknown }).projects;
+        assert.ok(Array.isArray(listed), label);
+        for (const value of listed) {
+          exactKeys(value, ["id", "name", "life"], label);
+          const project = value as Record<string, unknown>;
+          assert.equal(typeof project.id, "number", label);
+          assert.equal(typeof project.name, "string", label);
+          assert.ok(project.name !== "", label);
+          assert.ok(project.life === "work" || project.life === "personal", label);
+        }
+        continue;
+      }
       assert.equal(key, SEARCH_KEY, label);
       if ("wait" in reply || "fail" in reply) continue;
       assert.equal(typeof reply.status, "number", label);
@@ -385,6 +417,8 @@ test("every reply holds only fields its reader knows and every field it needs", 
         const item = hit.item as Record<string, unknown>;
         assert.equal(typeof item.id, "number", label);
         assert.ok(Number.isSafeInteger(item.id) && (item.id as number) > 0, label);
+        assert.equal(typeof item.projectId, "number", label);
+        assert.ok(Number.isSafeInteger(item.projectId) && (item.projectId as number) > 0, label);
         assert.ok(KINDS.includes(item.kind as string), label);
         assert.equal(typeof item.text, "string", label);
         assert.ok((item.text as string).length > 0, label);
@@ -411,6 +445,42 @@ test("every state passes through the reader and model to the state it is named f
     assert.ok(expected, state.state);
     const surface = await surfaceFor(state);
     assert.equal(surface.kind, expected, state.state);
+  }
+});
+
+test("the narrowed state has a chip count for each kind and shows only decisions when narrowed", async () => {
+  const state = stateNamed("Narrowed to decisions");
+  const read = await readSearch(queries[state.state] ?? "", state.replies);
+  assert.equal(read.error, null);
+  const hits = read.hits ?? [];
+  assert.ok(hits.length > 0);
+
+  const chips = kindChips(hits, NO_FILTERS);
+  assert.deepEqual(chips.map((chip) => chip.label), ["Notes", "Decisions", "Promises", "Sources"]);
+  assert.equal(chips.reduce((total, chip) => total + chip.count, 0), hits.length);
+  const decisionCount = hits.filter((hit) => hit.item.kind === "decision").length;
+  assert.equal(chips.find((chip) => chip.kind === "decision")?.count, decisionCount);
+
+  const narrowed = applySearchFilters(hits, { kinds: ["decision"], projects: [] });
+  assert.equal(narrowed.length, decisionCount);
+  assert.ok(narrowed.every((hit) => hit.item.kind === "decision"));
+  assert.equal(narrowedWords({ kinds: ["decision"], projects: [] }), "Narrowed to decisions");
+
+  const projectList = projectChips(hits, projects, NO_FILTERS);
+  assert.ok(projectList.length > 1);
+  assert.equal(projectList.reduce((total, project) => total + project.count, 0), hits.length);
+  const inProject = applySearchFilters(hits, { kinds: [], projects: [projectList[0].id] });
+  assert.equal(inProject.length, projectList[0].count);
+});
+
+test("the recent searches state has five made-up searches and a blank query", () => {
+  const state = stateNamed("Recent searches");
+  assert.equal(queries[state.state], "");
+  assert.equal(recentSearches.length, 5);
+  assert.equal(new Set(recentSearches).size, 5);
+  for (const query of recentSearches) {
+    assert.ok(query.trim().length > 0);
+    assert.doesNotMatch(query, /!/);
   }
 });
 

@@ -20,6 +20,7 @@ type Match = "exact" | "words";
 
 interface Item {
   id: number;
+  projectId: number | null;
   kind: Kind;
   text: string;
   origin: Origin;
@@ -36,6 +37,16 @@ interface Item {
 interface Hit {
   item: Item;
   match: Match;
+}
+
+const projectIds = new Map<string, number>();
+
+function projectIdFor(project: string): number {
+  const found = projectIds.get(project);
+  if (found !== undefined) return found;
+  const id = projectIds.size + 1;
+  projectIds.set(project, id);
+  return id;
 }
 
 const LOADED_AT = new Date();
@@ -62,6 +73,7 @@ function spoken(
     match,
     item: {
       id,
+      projectId: projectIdFor(project),
       kind,
       text,
       origin: "said",
@@ -86,6 +98,7 @@ function filed(
     match,
     item: {
       id,
+      projectId: projectIdFor(project),
       kind,
       text,
       origin: "inferred",
@@ -109,6 +122,7 @@ function checked(
     match,
     item: {
       id,
+      projectId: projectIdFor(project),
       kind,
       text,
       origin: "checked",
@@ -188,13 +202,35 @@ const TWENTY_RESULTS: Hit[] = [
 
 const PAST_LIMIT_QUERY = Array.from({ length: 18 }, () => "kitchen quote").join(" ");
 
+/** The projects used by the made-up results. */
+export const projects = [...projectIds.entries()].map(([name, id]) => ({
+  id,
+  name,
+  life: id % 2 === 0 ? "work" : "personal",
+}));
+
+/** The five made-up recent searches shown on this device. */
+export const recentSearches = [
+  "roof quote",
+  "kitchen quote",
+  "hallway tiles",
+  "boiler service",
+  "driveway quote",
+];
+
+function projectsReply(): Reply {
+  return { status: 200, body: { projects } };
+}
+
 /** The made-up query typed into each state's Find box. */
 export const queries: Record<string, string> = {
   "Before typing": "",
+  "Recent searches": "",
   Searching: "kitchen quote",
   "Nothing found": "underfloor heating quote",
   "One result": "roof quote",
   "Twenty results": "quote",
+  "Narrowed to decisions": "quote",
   "Long titles": "quote",
   "Query past the limit": PAST_LIMIT_QUERY,
   Error: "boiler service",
@@ -206,6 +242,14 @@ export const states: GalleryState[] = [
     surface: "Search",
     state: "Before typing",
     note: "The search sheet before anything is typed, with Find disabled.",
+    replies: {
+      "GET /api/search": hitsReply([]),
+    },
+  },
+  {
+    surface: "Search",
+    state: "Recent searches",
+    note: "The last five searches on this device, with Clear to forget them.",
     replies: {
       "GET /api/search": hitsReply([]),
     },
@@ -240,6 +284,16 @@ export const states: GalleryState[] = [
     note: "Twenty results of every kind across the building firm's projects and the family's week.",
     replies: {
       "GET /api/search": hitsReply(TWENTY_RESULTS),
+      "GET /api/projects": projectsReply(),
+    },
+  },
+  {
+    surface: "Search",
+    state: "Narrowed to decisions",
+    note: "Results narrowed to decisions, with the count on each chip for the words typed.",
+    replies: {
+      "GET /api/search": hitsReply(TWENTY_RESULTS),
+      "GET /api/projects": projectsReply(),
     },
   },
   {
@@ -248,6 +302,7 @@ export const states: GalleryState[] = [
     note: "Three results with long words and long source titles that wrap to two lines.",
     replies: {
       "GET /api/search": hitsReply(LONG_TITLES),
+      "GET /api/projects": projectsReply(),
     },
   },
   {
