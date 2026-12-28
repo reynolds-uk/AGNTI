@@ -30,35 +30,83 @@ export interface ChatSnapshot {
 const KEY = "agnti.chat.v1";
 const MAX_SAID = 50;
 const CUT_OFF = "This answer was cut off when the app closed. Try again.";
+const CONVERSATION_ID = /^[A-Za-z0-9-]{1,64}$/;
+const KINDS = new Set<Kind>(["fact", "decision", "commitment", "note"]);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isKind(value: unknown): value is Kind {
+  return typeof value === "string" && KINDS.has(value as Kind);
+}
+
+function isOrigin(value: unknown): value is "said" | "inferred" | "checked" {
+  return value === "said" || value === "inferred" || value === "checked";
+}
+
+function isSourceRef(value: unknown): value is { title: string; locator: string | null; kind: string } {
+  return isObject(value)
+    && typeof value.title === "string"
+    && (value.locator === null || typeof value.locator === "string")
+    && typeof value.kind === "string";
+}
+
+function isAnswerSource(value: unknown): value is AnswerSource {
+  return isObject(value)
+    && isNumber(value.n)
+    && isNumber(value.id)
+    && typeof value.kind === "string"
+    && typeof value.text === "string"
+    && isOrigin(value.origin)
+    && isSourceRef(value.source)
+    && (value.passage === null || typeof value.passage === "string")
+    && typeof value.at === "string";
 }
 
 function isReply(value: unknown): value is Reply {
   return isObject(value)
     && typeof value.text === "string"
     && Array.isArray(value.sources)
+    && value.sources.every(isAnswerSource)
     && Array.isArray(value.used)
+    && value.used.every(isNumber)
     && typeof value.writing === "boolean"
     && (value.error === null || typeof value.error === "string");
 }
 
+function isItem(value: unknown): value is Item {
+  return isObject(value)
+    && isNumber(value.id)
+    && isKind(value.kind)
+    && typeof value.text === "string"
+    && isOrigin(value.origin)
+    && (value.passage === null || typeof value.passage === "string")
+    && typeof value.importedAt === "string"
+    && (value.retractedAt === null || typeof value.retractedAt === "string")
+    && isSourceRef(value.source);
+}
+
 function isSaid(value: unknown): value is Said {
   return isObject(value)
-    && typeof value.key === "number"
-    && Number.isFinite(value.key)
+    && isNumber(value.key)
     && typeof value.text === "string"
-    && typeof value.kind === "string"
+    && isKind(value.kind)
     && (value.state === "sending" || value.state === "kept" || value.state === "failed" || value.state === "undone")
+    && (value.item === undefined || isItem(value.item))
+    && (value.undoUntil === undefined || isNumber(value.undoUntil))
     && (value.answer === undefined || isReply(value.answer));
 }
 
-function isSnapshot(value: unknown): value is ChatSnapshot {
+function isSnapshot(value: unknown): value is { said: unknown[]; conversationId: string; offWords: string | null } {
   return isObject(value)
     && Array.isArray(value.said)
-    && value.said.every(isSaid)
     && typeof value.conversationId === "string"
+    && CONVERSATION_ID.test(value.conversationId)
     && (value.offWords === null || typeof value.offWords === "string");
 }
 
@@ -68,14 +116,16 @@ function fresh(): ChatSnapshot {
 
 function restore(value: unknown): ChatSnapshot | null {
   if (!isSnapshot(value)) return null;
-  const said = value.said.slice(-MAX_SAID).map((entry) => {
+  const said: Said[] = [];
+  for (const entry of value.said.slice(-MAX_SAID)) {
+    if (!isSaid(entry)) return null;
     let next: Said = entry;
     if (next.state === "sending") next = { ...next, state: "failed" };
     if (next.answer?.writing) {
       next = { ...next, answer: { ...next.answer, writing: false, error: CUT_OFF } };
     }
-    return next;
-  });
+    said.push(next);
+  }
   return { said, conversationId: value.conversationId, offWords: value.offWords };
 }
 
@@ -125,7 +175,13 @@ export function createChatStore(storage: Pick<Storage, "getItem" | "setItem"> | 
   function publish(next: ChatSnapshot) {
     snapshot = next;
     topKey = Math.max(topKey, maxKey(snapshot.said));
-    for (const fn of subscribers) fn();
+    for (const fn of [...subscribers]) {
+      try {
+        fn();
+      } catch {
+        // A failing listener must not stop the others or the save.
+      }
+    }
     save(snapshot);
   }
 
