@@ -292,6 +292,9 @@ test("the entries file draws the real app frame and its own states on phone and 
   assert.match(source, /from "\.\.\/frame-model\.ts"/);
   assert.match(source, /frameMap\("phone"\)/);
   assert.match(source, /frameMap\("desk"\)/);
+  assert.match(source, /frameMap\("desk", \{ factory: FRAME_FACTORY_SAMPLE \}\)/);
+  assert.match(source, /from "\.\/frame-data\.ts"/);
+  assert.match(source, /Account<\/span>: \{account\.map/);
   assert.match(source, /accountSheetRows\(/);
   assert.match(source, /<FramePreview layout="phone"/);
   assert.match(source, /<FramePreview layout="desk"/);

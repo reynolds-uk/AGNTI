@@ -5,6 +5,9 @@ import type { ShareState } from "./share-model.ts";
 import { needsYouCount } from "./work-model.ts";
 import type { JobRow } from "./work-model.ts";
 import type { Approval } from "./work-api.ts";
+import { factoryEntryLine } from "./factory-model.ts";
+import type { FactoryReply } from "./factory-model.ts";
+import { needsFromReply } from "./factory-needs-model.ts";
 
 export type Tab = "today" | "chat" | "projects" | "work";
 
@@ -33,6 +36,8 @@ export const FRAME_COUNTS_REFRESH_MS = 60_000;
 export const FRAME_SEARCH_NAV_LABEL = "Search";
 export const FRAME_SYSTEM_LABEL = "System";
 export const FRAME_SYSTEM_HREF = "/system";
+export const FRAME_FACTORY_LABEL = "Factory";
+export const FRAME_FACTORY_HREF = "/factory";
 
 export type FrameLayout = "phone" | "desk";
 
@@ -40,6 +45,7 @@ export type FrameDestinationId =
   | Tab
   | "search"
   | "system"
+  | "factory"
   | "add-note"
   | "account";
 
@@ -49,6 +55,14 @@ export interface FrameDestination {
   slot: "tab-bar" | "side-main" | "side-quiet" | "header-end" | "side-bottom";
   /** True for the one control that comes last in reading order. */
   last?: boolean;
+  /** True while this destination's screen is open. */
+  current?: boolean;
+  /** The true count waiting here, or null when nothing waits or it is unknown. */
+  count?: number | null;
+  /** The words drawn in the small badge: "1" to "9", "9+" over nine, or null. */
+  badge?: string | null;
+  /** What a screen reader hears for this control. */
+  ariaLabel?: string;
 }
 
 export interface FrameNavGroup {
@@ -72,16 +86,72 @@ export const FRAME_DESK_QUIET: readonly FrameDestination[] = [
   { id: "system", label: FRAME_SYSTEM_LABEL, slot: "side-quiet" },
 ];
 
+/** The factory input the frame reads: a status reply and whether its screen is open. */
+export interface FrameFactoryInput {
+  /** The factory status reply, or null while unknown or when no factory is set up. */
+  factory?: FactoryReply | null;
+  /** True while the Factory screen is open. */
+  factoryOpen?: boolean;
+}
+
+export interface FrameMapOptions extends FrameFactoryInput {}
+
+function factoryNeedsCount(reply: FactoryReply): number {
+  const needs = needsFromReply(reply);
+  const waiting = needs?.rows.length ?? 0;
+  if (waiting > 0) return waiting;
+  if (reply.on !== true || !("status" in reply) || !isRecord(reply.status)) return 0;
+  const tasks = readField(reply.status, "tasks");
+  if (Array.isArray(tasks)) {
+    let failed = 0;
+    for (const task of tasks) {
+      if (isRecord(task) && readField(task, "state") === "failed") failed += 1;
+    }
+    if (failed > 0) return failed;
+  }
+  return readField(reply.status, "loop") === "stopped" ? 1 : 0;
+}
+
+/** The desk-only Factory destination when a factory is set up, else null. */
+export function frameFactoryItem(reply: unknown, current = false): FrameDestination | null {
+  if (!isRecord(reply)) return null;
+  try {
+    const factory = reply as unknown as FactoryReply;
+    if (factoryEntryLine(factory) === null) return null;
+    const count = factoryNeedsCount(factory);
+    const badge = frameBadgeText(count);
+    const base = badge === null
+      ? FRAME_FACTORY_LABEL
+      : count === 1
+        ? `${FRAME_FACTORY_LABEL}, 1 needs you`
+        : `${FRAME_FACTORY_LABEL}, ${badge} need you`;
+    return {
+      id: "factory",
+      label: FRAME_FACTORY_LABEL,
+      slot: "side-quiet",
+      current: current === true,
+      count: count > 0 ? count : null,
+      badge,
+      ariaLabel: current === true ? `${base}, current page` : base,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Where every frame destination lives, for a phone or a desk. */
-export function frameMap(layout: unknown = "phone"): FrameMapView {
+export function frameMap(layout: unknown = "phone", options: FrameMapOptions = {}): FrameMapView {
   const desk = layout === "desk";
   const main: FrameDestination[] = FRAME_TABS.map(({ tab, label }) => ({
     id: tab,
     label,
     slot: desk ? "side-main" : "tab-bar",
   }));
+  const factory = isRecord(options) && desk
+    ? frameFactoryItem(readField(options, "factory"), readField(options, "factoryOpen") === true)
+    : null;
   const quiet: FrameDestination[] = desk
-    ? FRAME_DESK_QUIET.map((item) => ({ ...item }))
+    ? [...FRAME_DESK_QUIET.map((item) => ({ ...item })), ...(factory === null ? [] : [factory])]
     : [];
   const groups: FrameNavGroup[] = [
     { id: "main", label: "Main", items: main },
@@ -225,6 +295,10 @@ export interface FrameInput {
   galleryAddress: string;
   /** True when the System status has a known problem. */
   statusAttention?: boolean;
+  /** The factory status reply, or null while unknown or when no factory is set up. */
+  factory?: FactoryReply | null;
+  /** True while the Factory screen is open. */
+  factoryOpen?: boolean;
   /** Counts waiting on each tab, from frameCounts; omitted or zero tabs stay unbadged. */
   counts?: Partial<Record<Tab, number | null>> | null;
   /** Other names for counts, accepted so callers cannot fall out of step. */
@@ -290,6 +364,8 @@ export interface FrameAppView {
   kind: "app";
   tab: Tab;
   title: string;
+  /** The desk-only Factory item when a factory is set up, else null. */
+  factory: FrameDestination | null;
   skip: { label: string; href: string };
   tabOrder: readonly ["skip", "navigation", "header", "content"];
   nav: FrameNavItem[];
@@ -656,6 +732,10 @@ export function frameModel(input: FrameInput): FrameView {
   const accountLabel = statusAttention
     ? `${FRAME_ACCOUNT_LABEL}. ${FRAME_ATTENTION_WORDS}`
     : FRAME_ACCOUNT_LABEL;
+  const factoryOpen = readField(input, "factoryOpen") === true;
+  const factory = factoryOpen
+    ? frameFactoryItem(readField(input, "factory"), true)
+    : frameFactoryItem(readField(input, "factory"), false);
 
   const title = share !== null ? FRAME_SHARE_TITLE : labelFor(tab);
   const rawCounts = readField(input, "counts");
@@ -664,7 +744,7 @@ export function frameModel(input: FrameInput): FrameView {
     ?? readField(input, "badgeCounts");
   const counts = readCounts(rawCounts !== undefined ? rawCounts : aliasCounts);
   const nav: FrameNavItem[] = FRAME_TABS.map(({ tab: id, label }) => {
-    const current = share === null && id === tab;
+    const current = share === null && id === tab && !(factoryOpen && factory !== null);
     const count = counts[id] ?? 0;
     const badge = frameBadgeText(count);
     return {
@@ -702,6 +782,7 @@ export function frameModel(input: FrameInput): FrameView {
     kind: "app",
     tab,
     title,
+    factory,
     skip: { label: FRAME_SKIP_LABEL, href: FRAME_SKIP_HREF },
     tabOrder: ["skip", "navigation", "header", "content"],
     nav,

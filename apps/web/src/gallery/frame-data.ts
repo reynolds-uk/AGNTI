@@ -1,4 +1,6 @@
 // The app frame in every state it can be in, with made-up counts near the 20th of December 2026.
+import type { FactoryReply } from "../factory-model.ts";
+
 interface GalleryReply {
   status: number;
   body: unknown;
@@ -124,6 +126,20 @@ BACK_ONLINE.commitments = [
 ];
 
 const SERVER_ERROR = "The Record machine did not answer.";
+
+/** A running factory with one task that needs a person, for the frame map. */
+export const FRAME_FACTORY_SAMPLE: FactoryReply = {
+  on: true,
+  status: {
+    updatedAt: "2026-12-20T11:55:00.000Z",
+    loop: "running",
+    today: { passed: 4, failed: 1 },
+    tasks: [],
+    needsYou: [
+      { task: "T66-27", reason: "failed-every-try", at: "2026-12-20T11:50:00.000Z" },
+    ],
+  },
+};
 
 export const states: GalleryState[] = [
   {

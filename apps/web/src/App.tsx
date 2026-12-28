@@ -149,9 +149,10 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const scrolled = useScrolled();
   const scrolledTitle = useScrolled(40);
   const phase = onlinePhase(net, Date.now());
-  const factory = useFactory(account || beingBuilt);
+  const factory = useFactory(signedIn === true && (desk || account || beingBuilt));
   const factorySkeleton = useShowSkeleton(account && factory.loading && factory.reply === null && factory.error === null);
   const builtLine = factoryEntryLine(factory.reply);
+  const factoryReady = factory.error === null && builtLine !== null;
   const about = useAbout(account || accountRow === "appearance");
   const aboutSkeleton = useShowSkeleton((account || accountRow === "appearance") && about.loading && about.reply === null && about.error === null);
   const statusAttention = useAccountAttention(signedIn === true && !systemOpen);
@@ -505,18 +506,33 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     });
   };
 
-  const frame = frameModel({ signedIn, tab, phase, toast, share, galleryAddress: path, statusAttention, counts });
+  const frame = frameModel({
+    signedIn,
+    tab,
+    phase,
+    toast,
+    share,
+    galleryAddress: path,
+    statusAttention,
+    counts,
+    factory: factoryReady ? factory.reply : null,
+    factoryOpen: beingBuilt,
+  });
   if (frame.kind === "gallery") return <Gallery />;
   if (frame.kind === "loading") return <ShellLoading label={frame.label} />;
   if (frame.kind === "sign-in") return <SignIn onDone={() => setSignedIn(true)} />;
 
   const phoneAction = frame.header.phoneAction;
   const deskAction = frame.header.deskAction;
-  const quietNav = frameMap("desk").groups.find((group) => group.id === "quiet")?.items ?? [];
+  const quietNav = frameMap("desk", {
+    factory: factoryReady ? factory.reply : null,
+    factoryOpen: beingBuilt,
+  }).groups.find((group) => group.id === "quiet")?.items ?? [];
   const accountRowsForView = accountSheetRows({ desk, install: installHint.state.visible });
   const openQuiet = (id: FrameDestination["id"]) => {
     if (id === "search") { setSearching(true); return; }
     if (id === "system") openSystem();
+    if (id === "factory") openFactory();
   };
   const openAccountControl = () => {
     if (frame.header.accountOpens === "system" && !systemOpen) openSystem();

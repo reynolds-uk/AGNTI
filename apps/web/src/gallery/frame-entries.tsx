@@ -14,7 +14,7 @@ import {
 } from "../frame-model.ts";
 import type { FrameTabCounts } from "../frame-model.ts";
 import { BACK_WORDS, OFFLINE_WORDS } from "../online-model.ts";
-import { states } from "./frame-data.ts";
+import { FRAME_FACTORY_SAMPLE, states } from "./frame-data.ts";
 
 type FrameState = (typeof states)[number];
 
@@ -92,13 +92,17 @@ function FrameContent({ state }: { state: FrameState }): ReactNode {
 function FrameMapSummary() {
   const phone = frameMap("phone");
   const desk = frameMap("desk");
+  const withFactory = frameMap("desk", { factory: FRAME_FACTORY_SAMPLE });
   const account = accountSheetRows({ desk: true, install: true });
+  const label = (item: { label: string; badge?: string | null }) =>
+    item.badge ? `${item.label} ${item.badge}` : item.label;
   return (
     <section aria-label="Frame map" className="mb-4 rounded-card border border-border bg-surface p-4">
       <h2 className="mb-2 text-sm font-medium text-text-secondary">Frame map</h2>
       <div className="flex flex-col gap-1 text-md text-text">
-        <p><span className="font-medium">Phone</span>: {phone.controls.map((item) => item.label).join(", ")}</p>
-        <p><span className="font-medium">Desk</span>: {desk.controls.map((item) => item.label).join(", ")}</p>
+        <p><span className="font-medium">Phone</span>: {phone.controls.map(label).join(", ")}</p>
+        <p><span className="font-medium">Desk</span>: {desk.controls.map(label).join(", ")}</p>
+        <p><span className="font-medium">Desk, factory set up</span>: {withFactory.controls.map(label).join(", ")}</p>
         <p><span className="font-medium">Account</span>: {account.map((row) => row.title).join(", ")}</p>
       </div>
     </section>

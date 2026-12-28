@@ -6,6 +6,7 @@ import {
   FRAME_ADD_NOTE_LABEL,
   FRAME_ACCOUNT_LABEL,
   FRAME_DESK_QUIET,
+  FRAME_FACTORY_LABEL,
   FRAME_SEARCH_NAV_LABEL,
   FRAME_SYSTEM_LABEL,
   FRAME_TABS,
@@ -13,6 +14,17 @@ import {
   accountSheetRows,
   frameMap,
 } from "../src/frame-model.ts";
+import type { FactoryReply } from "../src/factory-model.ts";
+
+const FACTORY_READY: FactoryReply = {
+  on: true,
+  status: {
+    updatedAt: "2026-12-20T11:55:00.000Z",
+    loop: "running",
+    today: { passed: 4, failed: 0 },
+    tasks: [],
+  },
+};
 
 const REQUIRED_ACCOUNT_TITLES = [
   "Appearance",
@@ -68,6 +80,31 @@ test("a desk adds the quiet Search and System group after the four tabs", () => 
   assert.equal(phone.groups[0]?.items.some((item) => item.id === "search" || item.id === "system"), false);
 });
 
+test("a desk adds Factory after System only when a factory is set up", () => {
+  const desk = frameMap("desk", { factory: FACTORY_READY });
+  assert.deepEqual(
+    desk.groups[1]?.items.map((item) => item.id),
+    ["search", "system", "factory"],
+  );
+  assert.deepEqual(
+    desk.controls.map((item) => item.id),
+    ["today", "chat", "projects", "work", "search", "system", "factory", "add-note", "account"],
+  );
+  assert.equal(desk.groups[1]?.items[2]?.label, FRAME_FACTORY_LABEL);
+  assert.equal(desk.groups[1]?.items[2]?.slot, "side-quiet");
+  assert.equal(FRAME_FACTORY_LABEL, "Factory");
+
+  const off = frameMap("desk", { factory: { on: false } });
+  assert.deepEqual(off.groups[1]?.items.map((item) => item.id), ["search", "system"]);
+
+  const phone = frameMap("phone", { factory: FACTORY_READY });
+  assert.deepEqual(
+    phone.controls.map((item) => item.id),
+    ["today", "chat", "projects", "work", "add-note", "account"],
+  );
+  assert.equal(phone.groups.some((group) => group.items.some((item) => item.id === "factory")), false);
+});
+
 test("every destination is reachable exactly once on a phone and on a desk, with Account last", () => {
   for (const layout of ["phone", "desk"] as const) {
     const map = frameMap(layout);
@@ -90,6 +127,14 @@ test("every destination is reachable exactly once on a phone and on a desk, with
     desk.controls.map((item) => item.id),
     ["today", "chat", "projects", "work", "search", "system", "add-note", "account"],
   );
+
+  const deskWithFactory = frameMap("desk", { factory: FACTORY_READY });
+  const idsWithFactory = deskWithFactory.controls.map((item) => item.id);
+  ownUnique(idsWithFactory);
+  assert.equal(idsWithFactory[idsWithFactory.length - 1], "account");
+  assert.deepEqual(idsWithFactory, [
+    "today", "chat", "projects", "work", "search", "system", "factory", "add-note", "account",
+  ]);
 });
 
 test("Add a note sits in the same header slot on every screen and every layout", () => {

@@ -7,11 +7,13 @@ sidebar:
 
 The factory is what builds AGNTI's own code from tasks. A small status file describes what the factory is building. When `AGNTI_FACTORY_FILE` names that file on the Record machine, the account sheet shows a **Factory** entry, and the **Factory** sheet has its own address, `/factory`, which opens it over Today. Opening it shows the factory's latest status, and lets the owner queue a task for the factory inbox. The command palette has **Open the factory** when the factory is set up.
 
+On a desk, the side list also has a quiet **Factory** item after **System** once the app knows a factory is set up, with the factory icon. It opens `/factory` just as the account sheet entry does, and shows as current while the Factory is open. When the factory needs a person, from a failed task or a stopped loop, the item carries the same small count as the account sheet entry and a screen reader hears it. The item is left out while the factory is loading, when no factory is set up, and when the status cannot be read. The phone's bottom bar does not change.
+
 Today also has a **Factory** group with one quiet row. It shows **3 tasks need you** (or **1 task needs you**) when tasks will not run again by themselves, or **The factory has run out of work** with a quiet **Since 11:00** (or the day and time) when it is idle; needing you wins when both apply. It sits after **Due** and before **Coming up** (or before **No date** when there is no **Coming up**), and choosing it opens `/factory`. The row is left out when the factory is off or has a problem, when the status cannot be read, when all is well, or when Today shows no other lines.
 
 ## What the sheet shows
 
-The **Factory** sheet is opened from the account sheet: the person button labelled **Account and theme** on a phone, or **Account** in the side bar on a desk. It reads the status file again by itself while it is open, and goes back to waiting when the page is hidden or offline. Apart from the lead sentence and the **Needs you** group at the top, it shows, from top to bottom:
+The **Factory** sheet is opened from the account sheet: the person button labelled **Account and theme** on a phone, or **Account** in the side bar on a desk. On a desk it also opens from **Factory** in the side list and from **Open the factory** in the command palette. It reads the status file again by itself while it is open, and goes back to waiting when the page is hidden or offline. Apart from the lead sentence and the **Needs you** group at the top, it shows, from top to bottom:
 
 - one sentence on how the factory is doing, with how old the news is: for example **Working: 2 running, 9 waiting, 190 passed.**, **Idle: nothing is waiting.**, **Stopped.** or **Paused: nothing is waiting.** The freshness line is worked out from the status file's `updatedAt`: **Updated just now** under two minutes, **Updated 14 minutes ago** under an hour, **Updated 3 hours ago** under a day, and **Updated on the 18th** once it is a day old or more. Once the update is older than 60 minutes, the line uses the warning treatment and adds **This may be out of date.** If `updatedAt` is missing, cannot be read, or is more than 5 minutes in the future, the line says **Updated time unknown** with the warning treatment. Today's passed and failed counts, such as **Today: 12 passed, 3 failed**, sit quietly under it;
 - **Waiting to be applied**: when the status carries a valid `waiting` field with a count or changes, the first line counts the changes, for example **12 changes waiting: 5 look right, 1 set aside, 6 not read**; when the marks cannot be read it instead says **190 changes touching 1,204 files are waiting to be applied.** or **1 change touching 3 files is waiting to be applied.**, and nothing about marks is shown. Then the changes newest first. Each change shows its task, when, its counts such as **3 files, 40 lines added, 2 removed**, a small badge for its mark (**Looks right**, **Set aside** or **Needs a reader**, or **Note** when only a note is kept; an unmarked change has no badge), and a chevron; choosing the row opens the **Review a change** sheet. A change that touches a closed place carries the words **Needs a reader**. Marks for changes no longer waiting are left out of the badges and counts. If `waiting` is absent or malformed, this group is not shown;
@@ -54,9 +56,9 @@ When `AGNTI_FACTORY_INBOX` is unset or empty, the sheet says **The factory inbox
 
 ## When the factory is off or has a problem
 
-The server reads the file whose path is in `AGNTI_FACTORY_FILE` on the Record machine. When that setting is unset or empty, the factory is off and the **Factory** entry is not shown in the account sheet.
+The server reads the file whose path is in `AGNTI_FACTORY_FILE` on the Record machine. When that setting is unset or empty, the factory is off and the **Factory** entry is not shown in the account sheet or in the desk side list.
 
-When a path is set but is not absolute, cannot be read, is not a regular file, is over 256 KB, is not valid JSON or has the wrong shape, the **Factory** entry stays in the account sheet with the line **There is a problem with the factory file**. Opening it shows the problem words the server gave and **Check AGNTI_FACTORY_FILE on the Record machine: it should be an absolute path to a readable factory status file under 256 KB, holding valid JSON.**
+When a path is set but is not absolute, cannot be read, is not a regular file, is over 256 KB, is not valid JSON or has the wrong shape, the **Factory** entry stays in the account sheet with the line **There is a problem with the factory file**, and **Factory** stays in the desk side list. Opening it shows the problem words the server gave and **Check AGNTI_FACTORY_FILE on the Record machine: it should be an absolute path to a readable factory status file under 256 KB, holding valid JSON.**
 
 If the request to the server fails, the account sheet shows an error with **Try again** instead of the entry.
 
@@ -108,7 +110,8 @@ Any other fields are dropped. The server never returns the file's path or its co
 - `apps/web/src/factory.tsx` shows the **Factory** sheet and holds the task rows.
 - `apps/web/src/factory-task.tsx` shows the **New task** sheet.
 - `apps/web/src/today-factory-model.ts` and `apps/web/src/screens/Today.tsx` give the **Factory** row on Today.
-- `apps/web/src/App.tsx` shows the **Factory** entry in the account sheet.
+- `apps/web/src/App.tsx` shows the **Factory** entry in the account sheet and the **Factory** item in the desk side list.
+- `apps/web/src/frame-model.ts` and `apps/web/src/frame-nav.tsx` give the side list its **Factory** item, count and current mark.
 
 ## A notice on your phone
 

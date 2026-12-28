@@ -1,4 +1,4 @@
-import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Settings } from "lucide-react";
+import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Settings, Factory } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cx } from "./ui.tsx";
 import type { FrameDestination, FrameNavItem, Tab } from "./frame-model.ts";
@@ -11,6 +11,12 @@ const TAB_ICONS: { id: Tab; icon: LucideIcon }[] = [
 ];
 
 const tabIcon = (tab: Tab): LucideIcon => TAB_ICONS.find((item) => item.id === tab)?.icon ?? Sun;
+
+const QUIET_ICONS: Record<string, LucideIcon> = {
+  search: Search,
+  system: Settings,
+  factory: Factory,
+};
 
 function NavBadge({ badge, className }: { badge: string; className?: string }) {
   return (
@@ -93,14 +99,20 @@ export function FrameSideNav({ items, onGo, quiet = [], onQuiet }: {
       {quiet.length > 0 && (
         <ul aria-label="More" className="mt-2 flex flex-col gap-2 border-t border-border px-2 pt-2">
           {quiet.map((item) => {
-            const Icon = item.id === "search" ? Search : Settings;
+            const Icon = QUIET_ICONS[item.id] ?? Settings;
+            const badge = item.badge ?? null;
             return (
               <li key={item.id}>
                 <button type="button" onClick={() => onQuiet?.(item.id)} title={item.label}
+                  aria-current={item.current ? "page" : undefined}
+                  aria-label={item.ariaLabel ?? item.label}
                   className={cx("btn relative flex h-9 min-h-tap w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out lg:min-h-0",
                     "justify-center xl:justify-start",
-                    "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
-                  <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+                    item.current ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
+                  <span className="relative inline-flex shrink-0">
+                    <Icon aria-hidden className="size-4 shrink-0" strokeWidth={item.current ? 2 : 1.75} />
+                    {badge !== null && <NavBadge badge={badge} className="absolute -right-1 -top-1" />}
+                  </span>
                   <span className="sr-only min-w-0 break-words xl:not-sr-only">{item.label}</span>
                 </button>
               </li>
