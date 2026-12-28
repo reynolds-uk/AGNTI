@@ -142,13 +142,19 @@ function previewFor(
   const get = state.replies["GET /api/system"];
   if (!get || "wait" in get || "fail" in get || get.status >= 400) return undefined;
   const body = get.body as SystemReply;
+  const named = state.settingName === undefined
+    ? undefined
+    : body.settings.find((setting) => setting.name === state.settingName);
   if (state.state === "Settings") {
-    const fileSetting = body.settings.find((setting) => setting.livesIn === "file");
+    const fileSetting = named?.livesIn === "file"
+      ? named
+      : body.settings.find((setting) => setting.livesIn === "file");
     if (fileSetting) {
       return { name: fileSetting.name, state: restingSettingEdit(fileSetting), howOpen: true };
     }
   }
-  const source = body.settings.find((setting) => setting.editable && setting.type === "number")
+  const source = named
+    ?? body.settings.find((setting) => setting.editable && setting.type === "number")
     ?? body.settings.find((setting) => setting.editable);
   if (!source) return undefined;
   const putKey = Object.keys(state.replies)
@@ -156,19 +162,21 @@ function previewFor(
   const put = putKey ? state.replies[putKey] : undefined;
   const draft = (value: string) => changeSettingEdit(startSettingEdit(source), value);
 
-  if (state.state === "Editing a number") return startSettingEdit(source);
+  if (state.state === "Editing a number") {
+    return { name: source.name, state: startSettingEdit(source) };
+  }
   if (state.state === "Value out of range") {
     const out = source.max !== null ? String(source.max + 1) : "99999";
-    return draft(out);
+    return { name: source.name, state: draft(out) };
   }
   if (state.state === "Saving") {
     const started = settingSaveStart(draft("1200"));
-    if (started) return started;
+    if (started) return { name: source.name, state: started };
   }
   if (state.state === "Saved") {
     const started = settingSaveStart(draft("1200"));
     if (started && put && !("wait" in put) && !("fail" in put) && put.status < 400) {
-      return savedSettingEdit(started, put.body as Setting);
+      return { name: source.name, state: savedSettingEdit(started, put.body as Setting) };
     }
   }
   if (state.state === "Refused by the server") {
@@ -177,7 +185,7 @@ function previewFor(
       const reason = put && !("wait" in put) && !("fail" in put)
         ? (put.body as { error?: string }).error ?? ""
         : "";
-      return refusedSettingEdit(started, reason);
+      return { name: source.name, state: refusedSettingEdit(started, reason) };
     }
   }
   return undefined;
@@ -552,6 +560,7 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
     section: state.section ?? null,
+    settingName: state.settingName ?? null,
     query: searchQueries[state.state] ?? null,
     preview: previewFor(state) ?? null,
   }));

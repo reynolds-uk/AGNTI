@@ -14,6 +14,7 @@ interface GalleryState {
   note?: string;
   lead?: boolean;
   section?: SystemSection;
+  settingName?: string;
   replies: Record<string, Reply>;
 }
 
@@ -591,6 +592,8 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "Editing a number",
+    section: "settings",
+    settingName: EDIT_SETTING,
     note: "An editable whole-number setting with its field open for a new value.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),
@@ -599,6 +602,8 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "Value out of range",
+    section: "settings",
+    settingName: EDIT_SETTING,
     note: "The field says the number is outside the setting's range, so nothing is sent.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),
@@ -607,6 +612,8 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "Saving",
+    section: "settings",
+    settingName: EDIT_SETTING,
     note: "The new number is on its way to the Record machine.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),
@@ -616,6 +623,8 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "Saved",
+    section: "settings",
+    settingName: EDIT_SETTING,
     note: "The new number was saved and the live region announces it.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),
@@ -625,6 +634,8 @@ export const states: GalleryState[] = [
   {
     surface: "System",
     state: "Refused by the server",
+    section: "settings",
+    settingName: EDIT_SETTING,
     note: "The Record machine refused the new number and kept the old value showing.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),
@@ -799,6 +810,7 @@ export const states: GalleryState[] = [
     surface: "System",
     state: "Settings",
     section: "settings",
+    settingName: "AGNTI_DATA_DIR",
     note: "The settings page, with every group, each setting, and one configuration-file row showing how to change it.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),

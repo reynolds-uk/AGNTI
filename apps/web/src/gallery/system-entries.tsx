@@ -27,13 +27,19 @@ function previewFor(state: SystemState): { name: string; state: SettingEditState
   const get = state.replies["GET /api/system"];
   if (!get || "wait" in get || "fail" in get || get.status >= 400) return undefined;
   const body = get.body as SystemReply;
+  const named = state.settingName === undefined
+    ? undefined
+    : body.settings.find((setting) => setting.name === state.settingName);
   if (state.state === "Settings") {
-    const fileSetting = body.settings.find((setting) => setting.livesIn === "file");
+    const fileSetting = named?.livesIn === "file"
+      ? named
+      : body.settings.find((setting) => setting.livesIn === "file");
     if (fileSetting) {
       return { name: fileSetting.name, state: restingSettingEdit(fileSetting), howOpen: true };
     }
   }
-  const source = body.settings.find((setting) => setting.editable && setting.type === "number")
+  const source = named
+    ?? body.settings.find((setting) => setting.editable && setting.type === "number")
     ?? body.settings.find((setting) => setting.editable);
   if (!source) return undefined;
   const putKey = Object.keys(state.replies)
@@ -151,7 +157,7 @@ export const entries = states.map((state) => ({
           <SystemPage reply={props.reply} loading={props.loading} error={props.error}
             onRetry={() => {}} previewEdit={previewFor(state)}
             lastCheckedAt={props.reply !== null ? Date.now() : null}
-            section={state.section} />
+            section={state.section} settingName={state.settingName} />
           <SyncOnline online={props.online} />
         </PreparedSystem>
       </Page>
