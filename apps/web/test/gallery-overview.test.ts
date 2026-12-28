@@ -20,6 +20,7 @@ import * as projects from "../src/gallery/projects-data.ts";
 import * as scheduleSheet from "../src/gallery/schedule-sheet-data.ts";
 import * as search from "../src/gallery/search-data.ts";
 import * as settings from "../src/gallery/settings-data.ts";
+import * as share from "../src/gallery/share-data.ts";
 import * as signIn from "../src/gallery/sign-in-data.ts";
 import * as small from "../src/gallery/small-data.ts";
 import * as system from "../src/gallery/system-data.ts";
@@ -62,6 +63,7 @@ const DATA_SETS: readonly (readonly DataState[])[] = [
   scheduleSheet.states,
   search.states,
   settings.states,
+  share.states,
   signIn.states,
   small.states,
   system.states,
