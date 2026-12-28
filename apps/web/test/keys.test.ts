@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextTab } from "../src/keys.ts";
+import { actionFor, matchShortcut, nextTab } from "../src/keys.ts";
 
 test("g then t gives today", () => {
   const first = nextTab(null, "g", 100, 0);
@@ -26,4 +26,38 @@ test("g then t after 1200 ms gives nothing", () => {
 
 test("t alone gives nothing", () => {
   assert.deepEqual(nextTab(null, "t", 100, 0), { tab: null, pending: null });
+});
+
+test("modifier K opens search", () => {
+  assert.deepEqual(matchShortcut(null, { key: "k", mod: true }, 100, 0), { id: "search", pending: null });
+  assert.deepEqual(matchShortcut(null, { key: "K", mod: true }, 100, 0), { id: "search", pending: null });
+  assert.deepEqual(actionFor("search"), { type: "search" });
+});
+
+test("modifier other keys do nothing", () => {
+  assert.deepEqual(matchShortcut(null, { key: "t", mod: true }, 100, 0), { id: null, pending: null });
+  assert.deepEqual(matchShortcut(null, { key: "?", mod: true }, 100, 0), { id: null, pending: null });
+});
+
+test("alt keys do nothing", () => {
+  assert.deepEqual(matchShortcut(null, { key: "?", alt: true }, 100, 0), { id: null, pending: null });
+});
+
+test("g then a screen key matches the shortcut in the list", () => {
+  const first = matchShortcut(null, { key: "g" }, 100, 0);
+  assert.deepEqual(first, { id: null, pending: "g" });
+  assert.deepEqual(matchShortcut(first.pending, { key: "c" }, 200, 100), { id: "chat", pending: null });
+  assert.deepEqual(matchShortcut(first.pending, { key: "p" }, 200, 100), { id: "projects", pending: null });
+});
+
+test("g then a screen key after the time window does nothing", () => {
+  const first = matchShortcut(null, { key: "g" }, 100, 0);
+  assert.deepEqual(matchShortcut(first.pending, { key: "w" }, 1200, 100), { id: null, pending: null });
+});
+
+test("tab actions map back to their screen", () => {
+  assert.deepEqual(actionFor("today"), { type: "tab", tab: "today" });
+  assert.deepEqual(actionFor("chat"), { type: "tab", tab: "chat" });
+  assert.deepEqual(actionFor("projects"), { type: "tab", tab: "projects" });
+  assert.deepEqual(actionFor("work"), { type: "tab", tab: "work" });
 });

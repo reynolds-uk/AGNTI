@@ -16,7 +16,8 @@ import { Sheet } from "./overlays.tsx";
 import { PasskeySetupSheet } from "./passkey-setup.tsx";
 import { addPasskey } from "./passkey-api.ts";
 import { clock } from "./dates.ts";
-import { nextTab } from "./keys.ts";
+import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
+import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
 import { ModelRules } from "./rules.tsx";
 import { Workers } from "./workers.tsx";
 import { BeingBuiltSheet, useFactory } from "./factory.tsx";
@@ -100,6 +101,7 @@ export function App() {
   const [passkeySetup, setPasskeySetup] = useState(false);
   const [beingBuilt, setBeingBuilt] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   const [adding, setAdding] = useState(false);
   const [lastSeen, setLastSeen] = useState(() => clock(new Date()));
   const desk = useDesk();
@@ -127,24 +129,31 @@ export function App() {
   }, [typing]);
   const go = (t: Tab) => { setTab(t); setSearching(false); setAdding(false); window.history.pushState(null, "", `/${t}`); window.scrollTo(0, 0); };
 
-  // ⌘K or Ctrl+K opens search on desk; G then T, C, P or W moves between screens (B8).
+  // The keyboard shortcuts come from SHORTCUTS in keys.ts, so the sheet lists exactly what works.
   useEffect(() => {
     let pending: string | null = null;
     let prevAt = 0;
     const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearching(true); return; }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest("input, textarea, select, [contenteditable]")) return;
       const now = Date.now();
-      const next = nextTab(pending, e.key, now, prevAt);
+      const target = e.target instanceof Element ? e.target : null;
+      const next = matchShortcut(
+        pending,
+        { key: e.key, mod: e.metaKey || e.ctrlKey, alt: e.altKey },
+        now,
+        prevAt,
+        { desk, typing: isTypingTarget(target) },
+      );
       pending = next.pending;
       if (next.pending) prevAt = now;
-      if (next.tab) go(next.tab);
+      if (!next.id) return;
+      const action = actionFor(next.id);
+      if (action.type === "search") { e.preventDefault(); setSearching(true); return; }
+      if (action.type === "tab") { go(action.tab); return; }
+      if (action.type === "shortcuts") setShortcuts(true);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, []);
+  }, [desk]);
   const pickTheme = (c: ThemeChoice) => { applyChoice(c); setTheme(c); };
   const signOut = async () => { await api.signOut().catch(() => undefined); setAccount(false); setSignedIn(false); };
 
@@ -307,6 +316,7 @@ export function App() {
           <BeingBuiltSheet open={beingBuilt} reply={factory.reply} loading={factory.loading}
             error={factory.error} onClose={() => setBeingBuilt(false)}
             onRetry={() => { void factory.reload(); }} />
+          <ShortcutsSheet open={shortcuts} onClose={() => setShortcuts(false)} />
         </>
       )}
     </div>
