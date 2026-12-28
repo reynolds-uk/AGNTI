@@ -22,17 +22,17 @@ A spend request has:
 - the reason, written on one line as `Spend up to £X.XX on: <job title>`;
 - its state: `waiting`, `approved`, `declined` or `expired`;
 - when it was made and when it expires;
-- and, when you answer, when it was answered and whether the answer came from a passkey or a signed-in session.
+- and, when it is answered, when it was answered and whether the answer came from a passkey or a signed-in session.
 
-On the Work screen, a waiting approval asks whether to spend up to the amount on the job, shows the reason, and has **Approve** and **Refuse** buttons. It shows when it must be answered by as `Answer by HH:MM`. Once that time has passed, the line under the card says `Expired. Nothing was spent.`
+On the Work screen, a waiting approval asks `Spend up to £X.XX on <job title>?`, shows the job's title, when it was asked and the reason, and lists **Spent so far**, **Asks for** and **New limit**. It has an **Approve** button that carries the amount, such as `Approve £5.00`, and a **Refuse** button. The line under the card says `Answer by HH:MM`; once that time has passed, it says `Expired. Nothing was spent.` A reason longer than 160 characters has **More** and **Less** to show or hide the rest.
 
-On a job's detail sheet, a waiting approval says when it was asked and when it expires. An approved request says when it was approved, and says `with Face ID` when Face ID answered it.
+On a job's detail sheet, each approval is one line: a waiting one shows `asked at` and `waiting until` with the times; an approved one shows when it was approved and adds `with Face ID` when Face ID answered it; a declined one shows when it was declined; and an expired one shows when it ran out of time.
 
-The request uses pounds sterling (GBP). The reason is between 1 and 300 characters on one line.
+The request uses pounds sterling (GBP). The reason is from 1 to 300 characters on one line.
 
 ## The most a job may ask
 
-A job started with `POST /api/jobs` has a budget that is a whole number of pence from 0 to 5,000, so the most it may ask is £50. A larger budget is refused with `400`. A spend request itself allows an amount from £0.01 to £1,000.
+A job started with `POST /api/jobs` has a budget that is a whole number of pence from 0 to 5000, so the most it may ask is £50. A larger budget is refused with `400`. A spend request itself allows an amount from £0.01 to £1,000.
 
 ## Expiry
 
@@ -50,14 +50,6 @@ Once you approve or decline a request, the answer is final. Answering it again i
 
 Answer a waiting request with `POST /api/approvals/:id` and a JSON body of `{"answer":"approve"}` or `{"answer":"decline"}`. The answer is recorded as coming from your signed-in session. An approved request releases its job back to `queued`. A declined request finishes its job as `stopped` with the verdict `Not approved`.
 
-## Monthly ceiling
-
-**Planned.** The monthly ceiling is not switched on yet. There is no monthly limit setting today, and the server does not pass a ceiling when it starts a job or runs a schedule, so no monthly limit is checked.
-
-The helpers in `apps/server/src/jobs/money.ts` and the optional check in `startJob` are ready for when it is switched on. When a ceiling is passed to `startJob`, it adds up the budgets of jobs created in that UTC month, leaving out jobs that are `stopped` with the verdict `Not approved` or `Not approved in time`. If the new budget would pass the ceiling, the job is refused and the message says what is left, for example `This would pass the monthly limit of £50.00; £1.00 is left.`
-
-The helpers take whole pence and refuse a negative or non-whole number. `monthKey` gives the UTC month. `available` is the ceiling minus reserved and spent, never below zero. `canReserve` says whether an ask fits and how short it is when it does not. `settle` releases the held amount from reserved, adds the actual spend, and flags when the actual spend was more than the hold; its returned figures never go below zero.
-
 ## Face ID for approvals
 
 The server answers the Face ID routes behind sign-in and the same header and origin check as every other change:
@@ -69,9 +61,7 @@ The server answers the Face ID routes behind sign-in and the same header and ori
 
 The server setting `AGNTI_RP_ID` names the relying party id for Face ID, usually the host name of the Record machine. When it is unset, the server uses the host name of the first origin in `AGNTI_ORIGINS`, or `localhost` when no origin is set. The origins allowed to use Face ID are the same as `AGNTI_ORIGINS`.
 
-On the Work screen, **Approve** tries Face ID when the browser can use it. If no Face ID is set up, or the Face ID prompt fails, a toast shows the error and the approval stays waiting. When the browser cannot use Face ID, and when you choose **Refuse**, the answer uses your signed-in session. Cancelling the Face ID prompt leaves the approval waiting, with no toast.
-
-Each waiting approval card shows when it must be answered by as `Answer by HH:MM`, and the line under the card says `Expired. Nothing was spent.` once that time has passed. While the answer is being asked or sent, the approval card's buttons show it is busy. If the answer fails, the error's words show in a toast.
+On the Work screen, **Approve** tries Face ID when the browser can use it. If no Face ID is set up, or the Face ID prompt fails, a toast says `Face ID did not work: ` before the error and the approval stays waiting. Cancelling the Face ID prompt leaves the approval waiting, with no toast. When the browser cannot use Face ID, and when you choose **Refuse**, the answer uses your signed-in session. If a session answer fails, a toast shows the error's words. While an answer is being asked or sent, the approval card's buttons show it is busy.
 
 ## Where this is in the code
 
@@ -86,12 +76,19 @@ Each waiting approval card shows when it must be answered by as `Answer by HH:MM
 - `apps/server/src/auth/challenges.ts`
 - `packages/shared/src/approval.ts`
 - `apps/web/src/screens/Work.tsx`
+- `apps/web/src/work.tsx`
 - `apps/web/src/approval-model.ts`
 - `apps/web/src/approve-flow.ts`
 - `apps/web/src/job-detail-model.ts`
 
 ## Phone notices
 
-When push is set up on the Record machine with `AGNTI_PUSH_URL`, a job that asks for your yes sends one phone notice titled `A spend needs your yes` with the fixed line `Open AGNTI to see it.`; it sends nothing when push is off. A phone notice never includes the job's title, ask, reason or amount, note text, result text or any other content from the record, and today there is no per-phone registration, quiet hours or notices-off setting.
+When push is set up on the Record machine with `AGNTI_PUSH_URL`, a job that asks for your yes sends one phone notice titled `A spend needs your yes` with the fixed line `Open AGNTI to see it.`; it sends nothing when push is off. A phone notice never includes the job's title, ask, reason or amount, note text, result text or any other content from the record. See [Rules and workers](/use/settings/) for the other notices.
+
+## Not yet
+
+- The monthly ceiling is **Planned** and not switched on yet. There is no monthly limit setting today, and the server does not pass a ceiling when it starts a job or runs a schedule, so no monthly limit is checked. The helpers in `apps/server/src/jobs/money.ts` and the optional check in `startJob` are ready for when it is switched on.
+- Per-phone registration, quiet hours and a notices-off setting: **Planned**. There is no such setting today.
+- The morning brief's phone notice: **Planned**. The code builds a brief title and text, but nothing sends a brief notice yet.
 
 *Checked against the code on the 24th of December 2026.*

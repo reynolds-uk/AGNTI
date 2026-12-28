@@ -9,19 +9,11 @@ Here are five things to try after a clean install, using an invented garden proj
 
 ## Start here on Today
 
-On a record that has no notes, no packs and no passkey yet, **Today** shows a **Start here** group below what needs you. It has up to three rows:
-
-- **Ask your first question** opens **Chat**.
-- **Load the sample pack** opens the page that tells you how to load a pack.
-- **Set up Face ID or Touch ID** opens the passkey set-up sheet.
-
-Each row disappears once that thing is done, and the group disappears when all its rows are done. The brief and what needs you stay above the group when they have lines.
-
-Today reads loaded packs from the server, so **Load the sample pack** appears while no pack is loaded. The server does not yet report whether the record holds notes or whether a passkey is set up, so **Ask your first question** and **Set up Face ID or Touch ID** are **Planned** to appear in the group once it does.
+While the server reports no loaded packs, **Today** shows a **Start here** group below what needs you, with one row: **Load the sample pack**. Choosing it opens the page that tells you how to load a pack. Once a pack is loaded, the row and the group disappear. The brief and what needs you still show as usual. If the server cannot say whether packs are loaded, the row is left out.
 
 ## 1. Sign in on your phone and add it to the home screen
 
-By default the server listens on the Record machine only and speaks HTTP. To open AGNTI from a phone, put it behind your own HTTPS proxy, set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, and restart the server. If the proxy does not run on the Record machine, also set `AGNTI_HOST` to an address it can reach. AGNTI does not set up HTTPS, a certificate or your Mac's network and firewall settings for you; see [Configuration](/run/configuration/) and the optional settings in [Get started](/start/install/). You can also skip the phone for now and open `http://127.0.0.1:4317` in the browser on the Record machine.
+By default the server listens on the Record machine only and speaks HTTP. To open AGNTI from a phone, put it behind your own HTTPS proxy, set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, and restart the server. If the proxy does not run on the Record machine, also set `AGNTI_HOST` to an address it can reach. AGNTI does not set up HTTPS, a certificate or your machine's network and firewall settings for you; see [Configuration](/run/configuration/) and the optional settings in [Get started](/start/install/). You can also skip the phone for now and open `http://127.0.0.1:4317` in the browser on the Record machine.
 
 Open the HTTPS address in your phone's browser and sign in with the code from `sign-in-code.txt`; see [Signing in](/use/sign-in/).
 
@@ -29,7 +21,7 @@ What you should see: you land on **Today**, the first tab. On a phone the mornin
 
 Use your browser's menu to add AGNTI to your home screen, then open it from there like any other app. On an iPhone, open AGNTI in Safari, tap the Share button, then choose **Add to Home Screen**. On Android, open AGNTI in Chrome, tap the three-dot menu, then choose **Add to Home screen** (it may say **Install app**). Adding to the home screen is your phone browser's own feature; AGNTI cannot do it for you.
 
-If it goes wrong: the page does not load in the phone's browser. Check the HTTPS proxy, that `AGNTI_ORIGINS` names the exact `https://` address you opened, that the server listens on an address the proxy can reach, and that the Mac's firewall allows the connection.
+If it goes wrong: the page does not load in the phone's browser. Check the HTTPS proxy, that `AGNTI_ORIGINS` names the exact `https://` address you opened, that the server listens on an address the proxy can reach, and that the Record machine's firewall allows the connection.
 
 ## 2. Say a decision in Chat and keep it
 
@@ -47,9 +39,9 @@ Answers need a local model on the Record machine, named by `AGNTI_MODEL`. AGNTI 
 
 Once it is set, open **Chat** and leave no kind chosen. On a narrow screen the **Kind** menu says **No kind (ask)**, and the arrow button is labelled **Ask**. Type a question, for example: "Where are we growing tomatoes this year?" Press **Ask**.
 
-What you should see: your question appears in the list, then the answer fills in as pieces arrive. While the first words are on their way the answer area says **Thinking…**; while an answer is being written you can press **Stop**. Each citation in the text shows as a source tag with the item's kind and day, and pressing a tag opens its source card. When the answer finishes, the sources it used are listed underneath, sorted by number. An answer is not kept in your record. If no model is set, the screen says: "Chat is not set up on this machine yet."
+What you should see: your question appears in the list, then the answer fills in as pieces arrive. While the first words are on their way the answer area shows a loading skeleton; while an answer is coming you can press **Stop**. Each citation in the text shows as a source tag with the item's kind and day, and pressing a tag opens its source card. When the answer finishes, the sources it used are listed underneath, sorted by number. An answer is not kept in your record. If no model is set, the screen says: "Chat is not set up on this machine yet."
 
-If it goes wrong: the answer area says `The model is not running.` and offers **Try again**. Nothing answered at `AGNTI_MODEL_URL`; start your local model server, or correct the address, and restart the server. If the screen names a refused setting, fix the setting it names and restart.
+If it goes wrong: the answer area says **Couldn't get an answer** with `The model is not running.` and offers **Try again**. If nothing answers at `AGNTI_MODEL_URL`, start your local model server; if you change the address, restart the server. If the screen names a refused setting, fix the setting it names and restart.
 
 ## 4. Start a £0 research job on Work
 
@@ -57,18 +49,23 @@ Open **Work** and press **New job**. Give it a title such as "Plan the spring pl
 
 What you should see: the sheet closes, a toast says **Started**, and Work switches to **Running**. Your job card shows **Queued** with the **research** lane and a budget bar reading £0.00 of £0.00. A budget of £0 spends nothing, so it does not ask for approval and does not wait under **Needs you**.
 
-Press the job card to open its detail sheet. With no workshop link set, the job stays **Queued**: a job leaves the queue only once the workshop link is set. Running a job on the Workshop machine is not switched on yet: the helper's door runs against a stand-in today and real engines are **Planned**; see [The helper link](/run/helper-link/). The detail sheet shows the job's state, what it has spent, its budget bar and a **Steps** section, which says **No steps yet.** when there are no steps. The section lists any steps newest first, up to 50, with a line for any earlier steps. See [Work](/use/work/).
+Press the job card to open its detail sheet. With the helper link off, the job stays **Queued**: a job leaves the queue only once the helper link is set; see [The helper link](/run/helper-link/). The detail sheet shows the job's state, what it has spent, its budget bar and a **Steps** section, which says **No steps yet** when there are no steps. The section lists any steps newest first, up to 50, with a line for any earlier steps. See [Work](/use/work/).
 
-If it goes wrong: **Start job** leaves the sheet open and shows the reason under the field or above the button. The title and what to do are required, and the amount must be a number from £0 to £50 (write `0`, not `£0`; an empty amount counts as `0`). Fix the field and press **Start job** again.
+If it goes wrong: **Start job** leaves the sheet open and shows the reason under the field or in an error at the top of the sheet. The title and what to do are required, and the amount must be a number from £0 to £50 (write `0`, not `£0`; an empty amount counts as `0`). Fix the field and press **Start job** again.
 
 ## 5. Set up Face ID for approvals
 
 Face ID runs in the phone browser and uses the server's HTTPS origin. The app must be served over HTTPS with that origin listed in `AGNTI_ORIGINS`; AGNTI does not set up HTTPS, a certificate or your phone's Face ID for you. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/).
 
-On your phone, open the account sheet with the account button in the top bar (the person icon) and choose **Face ID for approvals**. Give this phone a name from 1 to 40 characters in **Name for this phone** (it starts as **This phone**), choose **Set up Face ID**, and follow the browser and phone prompt to save it. On a device that does not use Face ID, the set-up sheet names its own sign-in instead; see [Rules and workers](/use/settings/).
+On your phone, open the account sheet with the account button (**Account and theme**, the person icon) in the top bar and choose **Face ID for approvals**. The set-up sheet uses the device's own sign-in name: **Face ID** on iPhone and iPad, **Touch ID** on a Mac, and **your device's sign-in** anywhere else. Give this phone a name from 1 to 40 characters in **Name for this phone** (it starts as **This phone**), choose the set-up button (**Set up Face ID**, **Set up Touch ID** or **Set up your device's sign-in**), and follow the browser and phone prompt to save it; see [Rules and workers](/use/settings/).
 
-What you should see: the sheet says **Face ID is set up. Approving a spend on this phone will ask for it.** and closes. From then on, pressing **Approve** on a spend request in **Work** asks for Face ID when this browser can use it and records the answer as coming from a passkey. **Refuse** uses your signed-in session. On a browser that cannot use Face ID, **Approve** also uses your signed-in session. If a browser that can use Face ID has none set up, **Approve** shows an error and leaves the request waiting. Only a job with a budget above £0 asks for approval; start one to see it under **Needs you**. Face ID uses the server's relying party and origin settings; see [Approvals](/use/approvals/).
+What you should see: on an iPhone or iPad the sheet says **Face ID is set up. Approving a spend on this phone will ask for it.** and closes (with the device's own name in place of Face ID on other devices). From then on, pressing **Approve** on a spend request in **Work** asks for Face ID when this browser can use it and records the answer as coming from a passkey. **Refuse** uses your signed-in session. On a browser that cannot use Face ID, **Approve** also uses your signed-in session. If a browser that can use Face ID has none set up, **Approve** shows an error and leaves the request waiting. Only a job with a budget above £0 asks for approval; start one to see it under **Needs you**. Face ID uses the server's relying party and origin settings; see [Approvals](/use/approvals/).
 
-If it goes wrong: the button is disabled and the sheet says **This browser can't use Face ID, so approvals here go through without it.**, or saving fails with **Could not add this Face ID**. The usual cause of a failed save is that the page is not served over HTTPS at an origin listed in `AGNTI_ORIGINS`. Set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, restart the server, and try again. If the button is disabled, this browser on this phone cannot use Face ID at all.
+If it goes wrong: the set-up button is disabled and the sheet says **This browser can't use Face ID, so approvals here go through without it.** (with the device's own name in place of Face ID), or saving fails and the sheet says **Couldn't set up Face ID** with **Could not add this Face ID**. The usual cause of a failed save is that the page is not served over HTTPS at an origin listed in `AGNTI_ORIGINS`. Set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, restart the server, and try again. If the button is disabled, this browser on this phone cannot use that sign-in at all.
+
+## Not yet
+
+- The **Ask your first question** and **Set up Face ID or Touch ID** rows in **Start here** on Today are **Planned**. The rows exist in the app, but the server does not report whether the record holds notes or whether a passkey is set up, so Today never shows them; while no pack is loaded it shows only **Load the sample pack**.
+- Running a job on the Workshop machine is **Planned**. The helper link, helper, sandbox and gateway are built but not switched on; the helper's door runs against a stand-in and real engines are **Planned**. See [The helper link](/run/helper-link/).
 
 *Checked against the code on the 24th of December 2026.*

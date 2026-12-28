@@ -40,15 +40,17 @@ When the server asks you to sign in again, the app goes to the sign-in screen. T
 When a sign-in try does not work, the screen says why and what to do next. The message is announced to screen readers and the code field keeps focus.
 
 - `That code isn't right. Check it and try again.` The server refused the code. The field is cleared so you can type it again from `sign-in-code.txt`.
-- `Too many tries. Wait a minute, then try again.` The server refused the try because 5 tries happened in the last minute. Wait for the wait the server gives, then try again; the code is kept in the field.
+- `Too many tries. Wait a minute, then try again.` The server refused the try because 5 tries happened in the last minute. Wait a minute, then try again; the code is kept in the field.
 - `Can't reach your AGNTI. Check you're on your private network.` The browser could not reach the server. Check that you are on the private network and the Record machine is running, then try again.
 - `Sign-in didn't work. Try again.` The server gave some other answer, such as a server error. Try again; if it keeps happening, check the server log on the Record machine.
 
-The **Sign in** button is disabled while the field is empty, while a try is in flight, and while the device is offline. Hover it, or use a screen reader, to hear why it is disabled. When the device is offline, the screen says `You're offline. Sign-in can't be tried until you're back online.`, the button gives `You're offline` as the reason, and `You're offline` is announced to screen readers.
+The **Sign in** button is disabled while the field is empty, while a try is in flight, and while the device is offline. Its reason is `Enter the sign-in code first.`, `Signing in. Wait for this try to finish.` or `You're offline`; hover a disabled button, or use a screen reader, to hear it. When the device is offline, the screen says `You're offline. Sign-in can't be tried until you're back online.`, the button gives `You're offline` as the reason, and the screen reader hears `You're offline.`
 
-## Setting up Face ID
+## Setting up Face ID or Touch ID
 
-To set up Face ID for approvals, open the account sheet with the account button in the top bar on a phone, or **Account** in the side bar on a desk, then choose **Face ID for approvals**. Give this phone a name from 1 to 40 characters and choose **Set up Face ID**. You can keep up to 10 Face ID set-ups. If the browser cannot use Face ID, the button is disabled and says why.
+Open the account sheet with the person button labelled **Account and theme** at the top on a phone, or **Account** in the side bar on a desk, then choose **Face ID for approvals**. The sheet is titled for the device's own sign-in: **Face ID for approvals** on iPhone and iPad, **Touch ID for approvals** on a Mac, and **Your device's sign-in for approvals** anywhere else. It uses the same name in the set-up button (**Set up Face ID**, **Set up Touch ID** or **Set up your device's sign-in**) and in its status lines, such as **Approving a spend will ask for Face ID on this phone.** and **Face ID is set up. Approving a spend on this phone will ask for it.**
+
+Give this phone a name in **Name for this phone** (it starts as **This phone**). A name is 1 to 40 characters after trimming spaces; an empty name or one over 40 shows **Enter a name from 1 to 40 characters.** You can keep up to 10 set-ups. When the browser cannot use the device's sign-in, the sheet shows **Can't use Face ID** (with the device's own name) and says approvals there go through without it; the set-up button is disabled with the reason **This browser cannot use Face ID.** When offline, the sheet says **You're offline** and the set-up button is disabled with that reason. After a set-up is saved, the sheet says it is set up and closes; **Done** also closes it.
 
 ## Where this is in the code
 
@@ -64,5 +66,6 @@ To set up Face ID for approvals, open the account sheet with the account button 
 - `apps/web/src/App.tsx`
 - `apps/web/src/passkey-setup.tsx`
 - `apps/web/src/passkey-api.ts`
+- `apps/web/src/device-words.ts`
 
-*Checked against the code on the 23rd of December 2026.*
+*Checked against the code on the 24th of December 2026.*
