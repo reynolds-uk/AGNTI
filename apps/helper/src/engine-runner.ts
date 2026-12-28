@@ -136,7 +136,8 @@ export function engineRunner(d: EngineRunnerDeps) {
     const steps: string[] = [];
     // A step can hold the engine's own words (a tool's title or kind), and the engine knows its key: masked and cut
     // before it leaves this machine, as the reasons and the answer are.
-    const step = (raw: string) => { const line = maskCredentials(raw).slice(0, 300); steps.push(line); try { onStep(line); } catch { /* the caller's problem */ } };
+    // Cut first as well: masking a line of 250,000 letters takes over a minute, and nothing else runs in that time.
+    const step = (raw: string) => { const line = maskCredentials(raw.slice(0, 2000)).slice(0, 300); steps.push(line); try { onStep(line); } catch { /* the caller's problem */ } };
     const reasons: string[] = [];
     let answer = "";
     let minted = false;
@@ -213,6 +214,8 @@ export function engineRunner(d: EngineRunnerDeps) {
       const started = d.startEngine(cmd, [...args]);
       child = started;
       started.on("error", () => { /* reported when the session fails */ });
+      // An engine that has ended, or has shut its input, makes the next write to it fail: without this the helper itself ends.
+      started.stdin?.on("error", () => { /* the session reports the engine's end */ });
       started.once("close", () => { childClosed = true; });
       started.stderr?.on("data", (b: Buffer) => { if (stderr.length < MAX_ERR) stderr += b.toString("utf8"); });
       const s = new AcpSession(started, NO_AUTHORITY, {

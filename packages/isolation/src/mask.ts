@@ -3,7 +3,7 @@ type Rule = [RegExp, string | ((match: string, ...groups: string[]) => string)];
 
 const RULES: Rule[] = [
   // user:password in a URL (the sandbox proxy's per-run credentials)
-  [/([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi, "$1***:***@"],
+  [/:\/\/[^\s/:@]+:[^\s/@]+@/g, "://***:***@"],
   // bearer tokens and basic auth
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/g, "$1 ***"],
   // our own job keys
