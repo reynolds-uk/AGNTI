@@ -118,8 +118,8 @@ function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boo
   const body = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-md text-text">{row.title}</span>
-        <span className="mt-0.5 block text-sm text-text-secondary">{row.detail}</span>
+        <span className="line-clamp-2 break-words text-md text-text">{row.title}</span>
+        <span className="mt-0.5 block break-words text-sm text-text-secondary">{row.detail}</span>
       </span>
       {isNew && <span className="shrink-0"><Tag>New</Tag></span>}
       {row.opens !== null && (
@@ -127,15 +127,15 @@ function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boo
       )}
     </>
   );
-  const look = "relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left";
+  const look = "relative flex w-full items-center gap-3 px-4 py-3 text-left";
   return (
     <li className="list-row">
       {onOpen ? (
         <button type="button" onClick={onOpen}
-          className={cx(look, "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2")}>
+          className={cx("min-h-tap", look, "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2")}>
           {body}
         </button>
-      ) : <div className={look}>{body}</div>}
+      ) : <div className={cx("min-h-tap", look)}>{body}</div>}
     </li>
   );
 }
@@ -171,11 +171,11 @@ function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
     </>
   );
   const openClass = cx(
-    "relative flex min-h-tap min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left",
+    "relative flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left",
     "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
   );
   const openButton = (
-    <button type="button" onClick={onOpen} className={openClass}>{body}</button>
+    <button type="button" onClick={onOpen} className={cx("min-h-tap", openClass)}>{body}</button>
   );
   if (line.promiseId === undefined) {
     return <li className="list-row">{openButton}</li>;
@@ -184,7 +184,7 @@ function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
   const why = offline ? PROMISE_OFFLINE_WHY : busy ? PROMISE_WORKING_WHY : undefined;
   return (
     <li className="list-row">
-      <div className="flex min-h-tap items-center">
+      <div className="flex min-h-tap items-center gap-2">
         {openButton}
         <span className="flex shrink-0 items-center pr-2">
           <button type="button"
@@ -194,7 +194,7 @@ function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
             title={off ? why : undefined}
             onClick={off ? undefined : onDone}
             className={cx(
-              "btn inline-flex size-tap shrink-0 items-center justify-center rounded-pill text-text-secondary",
+              "btn inline-flex size-11 shrink-0 items-center justify-center rounded-pill text-text-secondary",
               "transition-colors duration-fast ease-out",
               "enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
               "focus-visible:-outline-offset-2 disabled:text-text-disabled aria-disabled:text-text-disabled",
@@ -215,12 +215,12 @@ function PromiseGroupHeader({ group, open, onToggle }: {
 }) {
   return (
     <div className="mb-3 flex min-h-tap items-center justify-between gap-2">
-      <h2 className="text-sm flex items-center gap-2 font-medium text-text-secondary">
+      <h2 className="text-sm flex min-w-0 items-center gap-2 break-words font-medium text-text-secondary">
         {group.title}
         <span className="font-mono tabular text-text-tertiary">{group.lines.length}</span>
       </h2>
       <button type="button" aria-expanded={open} onClick={onToggle}
-        className={cx("btn h-tap rounded-control px-3 text-md font-medium text-text-secondary",
+        className={cx("btn h-11 rounded-control px-3 text-md font-medium text-text-secondary",
           "transition-colors duration-fast ease-out",
           "enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
           "focus-visible:-outline-offset-2")}>
@@ -273,7 +273,7 @@ function CachedBriefCard({ brief, groupTitles }: { brief: Brief; groupTitles: st
   const view = briefView(brief, new Date(), groupTitles);
   return (
     <Card label="The brief">
-      <h2 className="text-xl">{view.headline}</h2>
+      <h2 className="text-xl break-words">{view.headline}</h2>
       {view.time && <p className="text-sm mt-1 text-text-secondary">Written {view.time}</p>}
       {view.sections.length > 0 && (
         <div className="mt-4 flex flex-col gap-6">
@@ -282,7 +282,7 @@ function CachedBriefCard({ brief, groupTitles }: { brief: Brief; groupTitles: st
               <SectionHeader title={section.title} count={section.lines.length + section.more} />
               <ul className="flex flex-col gap-1">
                 {section.lines.map((line, j) => (
-                  <li key={j} className="text-md text-text">{line}</li>
+                  <li key={j} className="text-md break-words text-text">{line}</li>
                 ))}
               </ul>
               {section.more > 0 && (
@@ -661,7 +661,7 @@ export function Today() {
     )} wide>
       <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
       {staleLineText !== null && (
-        <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
+        <p role="status" className="mb-4 break-words text-md lg:text-sm text-text-secondary">{staleLineText}</p>
       )}
       {surface.kind === "offline" ? (
         <Empty icon={CloudOff} title={surface.title}
@@ -692,7 +692,7 @@ export function Today() {
                   promiseNotice.kind === "error"
                     ? "border-danger bg-danger-bg text-danger"
                     : "border-border bg-surface text-text")}>
-                <span className="min-w-0 flex-1">{promiseNotice.text}</span>
+                <span className="min-w-0 flex-1 break-words">{promiseNotice.text}</span>
                 {promiseNotice.kind !== "error" && (
                   <Button look="quiet" waiting={promiseUndoBusy}
                     disabled={!canAct} why={!canAct ? PROMISE_OFFLINE_WHY : undefined}
@@ -787,7 +787,7 @@ export function Today() {
       </Sheet>
       <Sheet open={promiseMenu !== null} title={PROMISE_ACTIONS_TITLE} onClose={() => setPromiseMenu(null)}>
         <div className="flex flex-col gap-4">
-          <p className="text-sm text-text-secondary">{promiseMenu?.title ?? ""}</p>
+          <p className="text-sm break-words text-text-secondary">{promiseMenu?.title ?? ""}</p>
           <div className="flex flex-col gap-2">
             {promiseMenu?.promiseId !== undefined && (
               <Button look="secondary" wide onClick={() => {
@@ -815,7 +815,7 @@ export function Today() {
       </Sheet>
       <Sheet open={laterLine !== null} title={PROMISE_LATER_TITLE} onClose={() => setLaterLine(null)}>
         <div className="flex flex-col gap-4">
-          <p className="text-sm text-text-secondary">{laterLine?.title ?? ""}</p>
+          <p className="text-sm break-words text-text-secondary">{laterLine?.title ?? ""}</p>
           <div className="flex flex-col gap-2">
             {PROMISE_LATER_CHOICES.filter((choice) => choice.value !== "chosen").map((choice) => (
               <Button key={choice.value} look="secondary" wide
@@ -842,7 +842,7 @@ export function Today() {
               {PROMISE_MOVE_LABEL}
             </Button>
           </form>
-          {laterError !== null && <p role="alert" className="text-sm text-danger">{laterError}</p>}
+          {laterError !== null && <p role="alert" className="text-sm break-words text-danger">{laterError}</p>}
         </div>
       </Sheet>
     </Page>
