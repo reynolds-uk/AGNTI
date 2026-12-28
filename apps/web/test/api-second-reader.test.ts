@@ -205,10 +205,7 @@ test("hostile ids and query words stay encoded inside the segment or query they 
   });
 });
 
-// Flagged: an id of .. or . is not encoded or refused, so URL resolution turns /api/jobs/.. into /api/ and the call can reach the wrong path.
-test.skip("an id of .. or . is encoded or refused before the call so the path stays the one meant", {
-  skip: "Flagged: an id of .. or . is not encoded or refused, so URL resolution turns /api/jobs/.. into /api/ and the call can reach the wrong path.",
-}, async () => {
+test("an id of .. or . is encoded or refused before the call so the path stays the one meant", async () => {
   const calls: string[] = [];
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
     calls.push(String(input));
@@ -216,19 +213,16 @@ test.skip("an id of .. or . is encoded or refused before the call so the path st
   }) as typeof fetch;
 
   await withFetch(fetchFn, async () => {
-    await api.job("..");
-    await api.job(".");
-    await api.undo(".." as unknown as number);
-    await api.renameProject(".." as unknown as number, "Pantry");
+    await assert.rejects(api.job(".."));
+    await assert.rejects(api.job("."));
+    await assert.rejects(api.undo(".." as unknown as number));
+    await assert.rejects(api.renameProject(".." as unknown as number, "Pantry"));
+    await assert.rejects(api.undo(0));
+    await assert.rejects(api.undo(1.5));
+    await assert.rejects(api.renameProject(-1, "Pantry"));
   });
 
-  const paths = calls.map((url) => new URL(url, APP_ORIGIN).pathname);
-  const safe = calls.length === 0 || (
-    paths.filter((path) => path.startsWith("/api/jobs/") && path !== "/api/jobs/").length === 2
-    && paths.some((path) => path.startsWith("/api/records/") && path.endsWith("/undo") && path !== "/api/records/undo")
-    && paths.some((path) => path.startsWith("/api/projects/") && path !== "/api/projects/")
-  );
-  assert.equal(safe, true, `resolved paths were ${paths.join(", ")}`);
+  assert.equal(calls.length, 0);
 });
 
 test("changing calls use their method, send JSON only with a body, and keep confidential only when true", async () => {

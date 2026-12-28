@@ -1,5 +1,6 @@
 // Reads the server's system status and settings.
 import { signedOut } from "./signed-out.ts";
+import { pathPart } from "./api.ts";
 import { isSetting, isSystemReply } from "./system-model.ts";
 import type { Setting, SystemReply } from "./system-model.ts";
 import { parseSystemRequests } from "./system-requests-model.ts";
@@ -188,7 +189,7 @@ async function sendSettingChange(
   value: string | null,
   fetchFn: FetchLike,
 ): Promise<Setting> {
-  const path = `/api/system/settings/${encodeURIComponent(name)}`;
+  const path = `/api/system/settings/${pathPart(name)}`;
   const init: RequestInit = {
     method,
     credentials: "same-origin",

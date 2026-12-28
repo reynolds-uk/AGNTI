@@ -238,8 +238,14 @@ function wellFormed(text: string): string {
   return out;
 }
 
-function encodePart(value: unknown): string {
+// Puts one id or name into a path segment safely: a number id must be a whole number above zero, other values are encoded, and dot-only values are refused so URL resolution cannot climb out of the segment.
+export function pathPart(value: unknown): string {
+  if (typeof value === "number") {
+    if (!Number.isSafeInteger(value) || value < 1) throw new Error("That id must be a whole number.");
+    return String(value);
+  }
   const text = typeof value === "string" ? value : String(value);
+  if (text === "." || text === "..") throw new Error("That id is not allowed.");
   return encodeURIComponent(wellFormed(text));
 }
 
@@ -355,14 +361,14 @@ export const api = {
       confidential ? { text, kind, confidential: true } : { text, kind },
       isSaveReply,
     ),
-  undo: async (id: number) => call<{ undone: boolean }>("POST", `/api/records/${encodePart(String(id))}/undo`, undefined, isUndoReply),
-  search: async (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${encodePart(q)}`, undefined, isSearchReply),
+  undo: async (id: number) => call<{ undone: boolean }>("POST", `/api/records/${pathPart(id)}/undo`, undefined, isUndoReply),
+  search: async (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${pathPart(q)}`, undefined, isSearchReply),
   // GET /api/jobs also sends projectId and ask on each job; the Work screen does not read them.
-  jobs: async (filter: Filter) => call<{ jobs: JobRow[] }>("GET", `/api/jobs?filter=${encodePart(filter)}`, undefined, isJobsReply),
+  jobs: async (filter: Filter) => call<{ jobs: JobRow[] }>("GET", `/api/jobs?filter=${pathPart(filter)}`, undefined, isJobsReply),
   // GET /api/jobs/:id answers with the job, its approvals and its steps; api.job only reads job.
-  job: async (id: string) => call<{ job: JobRow }>("GET", `/api/jobs/${encodePart(id)}`, undefined, isJobReply),
+  job: async (id: string) => call<{ job: JobRow }>("GET", `/api/jobs/${pathPart(id)}`, undefined, isJobReply),
   projects: async () => call<{ projects: Project[] }>("GET", "/api/projects", undefined, isProjectsReply),
   addProject: async (name: string, life: Project["life"] = "work") => call<{ id: number }>("POST", "/api/projects", { name, life }, isAddProjectReply),
   renameProject: async (id: number, name: string) =>
-    call<{ id: number; name: string }>("PUT", `/api/projects/${encodePart(String(id))}`, { name }, isRenameProjectReply),
+    call<{ id: number; name: string }>("PUT", `/api/projects/${pathPart(id)}`, { name }, isRenameProjectReply),
 };
