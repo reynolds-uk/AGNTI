@@ -109,7 +109,9 @@ export const forms = drafts;
 
 function itemFor(state: string, text: string, id: number): Record<string, unknown> {
   const source = drafts[state];
-  const kind = source?.kind === "promise" ? "commitment" : source?.kind === "decision" ? "decision" : "note";
+  const kind = source?.kind === "promise" ? "commitment"
+    : source?.kind === "decision" ? "decision"
+      : source?.kind === "fact" ? "fact" : "note";
   return {
     id,
     kind,

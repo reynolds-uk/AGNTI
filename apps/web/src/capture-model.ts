@@ -1,8 +1,10 @@
 // The Add a note sheet's draft, checks, stored draft and states. No React here, so the rules can be tested on their own.
 import type { Kind } from "./api.ts";
 import { shortDay } from "./dates.ts";
+import { ADDABLE_KINDS, recordKind } from "./kinds.ts";
+import type { AddableKind } from "./kinds.ts";
 
-export type CaptureKind = "note" | "decision" | "promise";
+export type CaptureKind = AddableKind;
 
 export interface CaptureProject {
   id: number;
@@ -43,11 +45,9 @@ export const CAPTURE_PROJECTS_ERROR_BODY = "Projects can't be loaded now. The la
 export const CAPTURE_TEXT_LIMIT = 20_000;
 export const CAPTURE_UNDO_MS = 10_000;
 
-export const CAPTURE_KINDS: readonly { value: CaptureKind; label: string }[] = [
-  { value: "note", label: "Note" },
-  { value: "decision", label: "Decision" },
-  { value: "promise", label: "Promise" },
-];
+export const CAPTURE_KINDS: readonly { value: CaptureKind; label: string }[] = ADDABLE_KINDS.map(
+  (item) => ({ value: item.value, label: item.label }),
+);
 
 export const CAPTURE_EMPTY_TITLE = "Nothing to save yet";
 export const CAPTURE_EMPTY_BODY = "Type what to keep.";
@@ -81,7 +81,7 @@ function textOf(value: unknown): string {
 }
 
 function normalizeKind(value: unknown): CaptureKind {
-  return value === "decision" || value === "promise" ? value : "note";
+  return ADDABLE_KINDS.some((item) => item.value === value) ? value as CaptureKind : "note";
 }
 
 function normalizeProjectId(value: unknown): number | null {
@@ -167,7 +167,7 @@ export function captureRecordText(draft: CaptureDraft, now: Date = new Date()): 
 }
 
 function kindFor(kind: CaptureKind): Kind {
-  return kind === "promise" ? "commitment" : kind === "decision" ? "decision" : "note";
+  return recordKind(kind);
 }
 
 export function checkCapture(

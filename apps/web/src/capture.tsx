@@ -1,6 +1,6 @@
 // The Add a note sheet: one growing text box, a kind, a project and Save as the one primary button.
 // Design: the text box is the one clear thing first, growing with what is typed up to twelve rows.
-// Design: kind is Note, Decision or Promise; Promise adds its due day, shown as words through dates.ts.
+// Design: kind is Note, Decision, Fact or Promise; Promise adds its due day, shown as words through dates.ts.
 // Design: the project is the last one used on this device and can be changed; the last saved project is kept.
 // Design: offline says plainly that a note cannot be saved now and keeps the text and draft.
 // Design: after saving, one quiet line says Saved to <project> with Undo for ten seconds.
@@ -27,7 +27,6 @@ import {
   CAPTURE_DUE_LABEL,
   CAPTURE_ERROR_REASON,
   CAPTURE_KIND_LABEL,
-  CAPTURE_KINDS,
   CAPTURE_LOADING_PROJECTS_LABEL,
   CAPTURE_OFFLINE_WHY,
   CAPTURE_NO_PROJECT_LABEL,
@@ -53,6 +52,7 @@ import {
   saveLastProject,
 } from "./capture-model.ts";
 import type { CaptureDraft, CaptureKind, CaptureProject, CaptureSaved } from "./capture-model.ts";
+import { ADDABLE_KINDS } from "./kinds.ts";
 
 function firstDraft(seed?: CaptureDraft): CaptureDraft {
   if (seed !== undefined) return normalizeCaptureDraft(seed);
@@ -297,11 +297,13 @@ export function CaptureSheet({ open, onClose, initialDraft }: {
           </div>
           <div className="flex flex-col">
             <span aria-hidden className="mb-2 text-sm font-medium text-text">{CAPTURE_KIND_LABEL}</span>
-            <Segmented
-              label={CAPTURE_KIND_LABEL}
-              value={draft.kind}
-              onChange={(kind: CaptureKind) => edit({ kind, due: kind === "promise" ? draft.due : "" })}
-              options={CAPTURE_KINDS.map((item) => ({ value: item.value, label: item.label }))} />
+            <div className="[&_button]:px-1">
+              <Segmented
+                label={CAPTURE_KIND_LABEL}
+                value={draft.kind}
+                onChange={(kind: CaptureKind) => edit({ kind, due: kind === "promise" ? draft.due : "" })}
+                options={[...ADDABLE_KINDS]} />
+            </div>
           </div>
           {draft.kind === "promise" && (
             <Field

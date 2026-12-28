@@ -36,6 +36,7 @@ import {
 import type { ChatSuggestion } from "../chat-suggest-model.ts";
 import { CAPTURE_KEY, isTypingTarget, SOURCES_KEY } from "../keys.ts";
 import { FRAME_ADD_NOTE_LABEL } from "../frame-model.ts";
+import { ADDABLE_KINDS, KIND_LABEL } from "../kinds.ts";
 import { getSystem } from "../system-api.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
 import { ChatSources } from "../chat-sources.tsx";
@@ -111,8 +112,8 @@ function answerActionsShown(online: boolean, answer: Reply): boolean {
     || (surface.kind === "offline" && surface.view.kind === "done");
 }
 
-export const KIND_LABEL: Record<Kind, string> = { note: "Note", decision: "Decision", fact: "Fact", commitment: "Promise" };
-const KINDS = (Object.keys(KIND_LABEL) as Kind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
+export { KIND_LABEL };
+const KINDS = ADDABLE_KINDS.map((item) => ({ value: item.record, label: item.label }));
 const isAsked = (s: Said) => (s as Said & { asked?: boolean }).asked === true;
 function toAnswerSource(s: ChatSource): AnswerSource {
   const origin = s.origin === "checked" || s.origin === "inferred" ? s.origin : "said";

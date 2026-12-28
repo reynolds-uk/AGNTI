@@ -66,9 +66,11 @@ note**. On a phone `n` does nothing.
 
 The sheet has one text box labelled **Note** that grows as you type, a kind and
 a project. The hint says **Drafts stay on this device until you save.**
+Chat and the **Add a note** sheet can each add a **Note**, a **Decision**, a
+**Fact** or a **Promise**.
 
 1. Type what you want to keep.
-2. Choose **Note**, **Decision** or **Promise**. A promise shows a **Due day**
+2. Choose **Note**, **Decision**, **Fact** or **Promise**. A promise shows a **Due day**
    field; the sheet writes that day into the promise's words, such as `by the
    5th` or `by 15th December`, so the record works out when it falls due.
 3. Choose the project, or **No project**. The sheet starts on the last project

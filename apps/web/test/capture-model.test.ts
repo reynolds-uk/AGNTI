@@ -88,6 +88,17 @@ test("the draft starts as a note on the chosen project and checks each kind plai
   assert.equal(decision.ok, true);
   if (decision.ok) assert.equal(decision.body.kind, "decision");
 
+  const fact = checkCapture(draft({ kind: "fact", text: "The stopcock is under the sink." }));
+  assert.equal(fact.ok, true);
+  if (fact.ok) {
+    assert.deepEqual(fact.body, {
+      text: "The stopcock is under the sink.",
+      kind: "fact",
+      projectId: 3,
+      projectName: "Kitchen refit",
+    });
+  }
+
   const missing = checkCapture(draft({ kind: "promise" }));
   assert.deepEqual(missing, { ok: false, errors: { due: CAPTURE_DUE_MISSING } });
   for (const bad of ["", "2026-02-30", "31-12-2026", "tomorrow", "2026-13-01"]) {
@@ -132,7 +143,14 @@ test("due days and long text are shown in plain words and safe shapes", () => {
     projectId: -2,
     projectName: "Ignored",
     due: null,
-  }), emptyCaptureDraft(null));
+  }), { ...emptyCaptureDraft(null), kind: "fact" });
+  assert.deepEqual(normalizeCaptureDraft({
+    text: "Kept",
+    kind: "commitment",
+    projectId: 3,
+    projectName: "Kitchen refit",
+    due: "",
+  }), { text: "Kept", kind: "note", projectId: 3, projectName: "Kitchen refit", due: "" });
 });
 
 test("the sheet states follow online, saving, saved, refused, empty and ready", () => {
