@@ -1,8 +1,17 @@
 // Opens one waiting change in the review sheet: reading, ready to read, not
 // set up, no longer waiting, offline or a plain failure with Try again.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getFactoryChange } from "./factory-api.ts";
 import type { FactoryChangeReply } from "./factory-api.ts";
+import type { ReviewMark } from "./change-review-model.ts";
+import {
+  MARKS_FAILED_PROBLEM,
+  finishReviewMark,
+  initialReviewMarks,
+  putFactoryMark,
+  startReviewMark,
+} from "./change-open-model.ts";
+import type { ReviewMarksState } from "./change-open-model.ts";
 import { ChangeReview } from "./change-review.tsx";
 import { Sheet } from "./overlays.tsx";
 import { Button, ErrorState, ListGroup, ListRow, SkeletonRows, useOnline } from "./ui.tsx";
@@ -45,29 +54,37 @@ export function ChangeOpenSheet({ open, task, onClose }: {
 }) {
   const online = useOnline();
   const [reply, setReply] = useState<FactoryChangeReply | null>(null);
+  const [marks, setMarks] = useState<ReviewMarksState | null>(null);
   const [pending, setPending] = useState(false);
   const [tries, setTries] = useState(0);
+  const sendId = useRef(0);
   const loading = open && online && (pending || reply === null);
   const shownLoading = useShownLoading(loading);
 
   useEffect(() => {
+    sendId.current += 1;
     if (!open || task === null) {
       setPending(false);
       setReply(null);
+      setMarks(null);
       return;
     }
     if (!online) {
       setPending(false);
-      setReply({ kind: "offline" });
+      setReply((current) => (
+        current?.kind === "ok" && current.task === task ? current : { kind: "offline" }
+      ));
       return;
     }
     let live = true;
     setPending(true);
     setReply(null);
+    setMarks(null);
     void getFactoryChange(task)
       .then((result) => {
         if (!live) return;
         setReply(result);
+        setMarks(result.kind === "ok" ? initialReviewMarks(result) : null);
         setPending(false);
       })
       .catch((cause) => {
@@ -76,13 +93,36 @@ export function ChangeOpenSheet({ open, task, onClose }: {
           kind: "failed",
           reason: cause instanceof Error && cause.message ? cause.message : CHANGE_ERROR_REASON,
         });
+        setMarks(null);
         setPending(false);
       });
     return () => { live = false; };
   }, [open, task, online, tries]);
 
   const retry = () => setTries((count) => count + 1);
-  const shown: FactoryChangeReply | null = !online ? { kind: "offline" } : reply;
+  const shown: FactoryChangeReply | null = reply?.kind === "ok" ? reply : !online ? { kind: "offline" } : reply;
+  const activeMarks = shown?.kind === "ok" ? marks ?? initialReviewMarks(shown) : null;
+
+  const markChange = (chosen: ReviewMark | null, note: string) => {
+    if (shown?.kind !== "ok" || activeMarks === null || !online) return;
+    const next = startReviewMark(activeMarks, chosen, note);
+    if (next === activeMarks) return;
+    setMarks(next);
+    const id = ++sendId.current;
+    const taskName = shown.task;
+    void putFactoryMark(taskName, next.mark, next.note)
+      .then((result) => {
+        if (sendId.current !== id) return;
+        setMarks((current) => (current === null ? null : finishReviewMark(current, result)));
+      })
+      .catch((cause) => {
+        if (sendId.current !== id) return;
+        const reason = cause instanceof Error && cause.message ? cause.message : MARKS_FAILED_PROBLEM;
+        setMarks((current) => (
+          current === null ? null : finishReviewMark(current, { kind: "failed", reason })
+        ));
+      });
+  };
 
   return (
     <Sheet open={open} title={CHANGE_REVIEW_TITLE} onClose={onClose}>
@@ -116,8 +156,19 @@ export function ChangeOpenSheet({ open, task, onClose }: {
         {!loading && shown?.kind === "failed" && (
           <ErrorState title={CHANGE_ERROR_TITLE} reason={shown.reason} onRetry={retry} />
         )}
-        {!loading && shown?.kind === "ok" && (
-          <ChangeReview task={shown.task} diff={shown.diff} />
+        {!loading && shown?.kind === "ok" && activeMarks !== null && (
+          <ChangeReview
+            task={shown.task}
+            diff={shown.diff}
+            mark={activeMarks.mark}
+            note={activeMarks.note}
+            saving={activeMarks.saving}
+            problem={activeMarks.problem}
+            marksDisabled={!online || activeMarks.unset}
+            marksUnset={activeMarks.unset}
+            marksWhy={!online ? CHANGE_OFFLINE_WHY : null}
+            onMark={markChange}
+          />
         )}
       </div>
       {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}

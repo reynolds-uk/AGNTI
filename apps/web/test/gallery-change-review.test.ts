@@ -146,13 +146,20 @@ test("the review screen folds files with a real button and shows quiet line tone
   assert.doesNotMatch(component, /overflow-x-auto/);
 });
 
-test("the change sheet holds ChangeReview without marks and draws every reading state", () => {
+test("the change sheet holds ChangeReview with the kept marks, note, saving and problem states", () => {
   const sheet = readFileSync(
     fileURLToPath(new URL("../src/change-open.tsx", import.meta.url)),
     "utf8",
   );
   assert.match(sheet, /<ChangeReview\b[\s\S]*?task=\{shown\.task\}[\s\S]*?diff=\{shown\.diff\}/);
-  assert.doesNotMatch(sheet, /onMark/);
+  assert.match(sheet, /mark=\{activeMarks\.mark\}/);
+  assert.match(sheet, /note=\{activeMarks\.note\}/);
+  assert.match(sheet, /saving=\{activeMarks\.saving\}/);
+  assert.match(sheet, /problem=\{activeMarks\.problem\}/);
+  assert.match(sheet, /marksDisabled=\{!online \|\| activeMarks\.unset\}/);
+  assert.match(sheet, /marksUnset=\{activeMarks\.unset\}/);
+  assert.match(sheet, /onMark=\{markChange\}/);
+  assert.match(sheet, /putFactoryMark\(/);
   assert.match(sheet, /CHANGE_REVIEW_TITLE = "Review a change"/);
   assert.match(sheet, /"Reviewing changes is not set up\."/);
   assert.match(sheet, /AGNTI_FACTORY_CHANGES/);

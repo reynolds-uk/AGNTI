@@ -17,6 +17,9 @@ test("ChangeReview takes the mark, note, saving, problem and onMark props", () =
   assert.match(component, /\bnote\s*=\s*""/);
   assert.match(component, /\bsaving\s*=\s*false/);
   assert.match(component, /\bproblem\s*=\s*null/);
+  assert.match(component, /\bmarksDisabled\s*=\s*false/);
+  assert.match(component, /\bmarksUnset\s*=\s*false/);
+  assert.match(component, /\bmarksWhy\s*=\s*null/);
   assert.match(component, /\bonMark\b/);
   assert.match(component, /import[\s\S]*?from "\.\/change-review-model\.ts"/);
 });
@@ -51,12 +54,22 @@ test("leaving the note sends it only when it changed", () => {
 });
 
 test("saving disables the marks and says Saving, and a problem has one line with Try again", () => {
-  assert.match(component, /disabled=\{saving\}/);
+  assert.match(component, /const marksOff = saving \|\| marksDisabled;/);
+  assert.match(component, /disabled=\{marksOff\}/);
   assert.match(component, />Saving</);
   assert.match(component, /problem/);
   assert.match(component, /role="alert"/);
   assert.match(component, />Try again</);
   assert.match(component, /onClick=\{retry\}/);
+});
+
+test("offline and unset marks are disabled with a quiet reason and the inbox setting in mono", () => {
+  assert.match(component, /marksUnset && \(/);
+  assert.match(component, /Marks are not kept here yet\./);
+  assert.match(component, /<code className="font-mono">AGNTI_FACTORY_INBOX<\/code>/);
+  assert.match(component, /marksDisabled && !saving && marksWhy/);
+  assert.match(component, /\{marksWhy\}/);
+  assert.match(component, /title=\{marksDisabled && !saving && marksWhy \? marksWhy : undefined\}/);
 });
 
 test("the footer is pinned at the foot with the safe-area class and has nothing else", () => {

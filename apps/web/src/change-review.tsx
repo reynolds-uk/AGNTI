@@ -110,6 +110,9 @@ export function ChangeReview({
   note = "",
   saving = false,
   problem = null,
+  marksDisabled = false,
+  marksUnset = false,
+  marksWhy = null,
   onMark,
 }: {
   task: string;
@@ -118,13 +121,19 @@ export function ChangeReview({
   note?: string;
   saving?: boolean;
   problem?: string | null;
+  marksDisabled?: boolean;
+  marksUnset?: boolean;
+  marksWhy?: string | null;
   onMark?: (mark: ReviewMark | null, note: string) => void;
 }) {
   const files = changeFiles(diff);
   const changeText = changeNote(diff);
   const noteId = useId();
+  const whyId = useId();
   const [draft, setDraft] = useState(note);
   const sentNote = useRef(reviewNote(note));
+  const tried = useRef<{ mark: ReviewMark | null; note: string } | null>(null);
+  const marksOff = saving || marksDisabled;
 
   useEffect(() => {
     setDraft(note);
@@ -132,25 +141,28 @@ export function ChangeReview({
   }, [note]);
 
   const choose = (chosen: ReviewMark) => {
-    if (saving || !onMark) return;
+    if (marksOff || !onMark) return;
+    const next = toggleReviewMark(mark, chosen);
     const text = reviewNote(draft);
     sentNote.current = text;
+    tried.current = { mark: next, note: text };
     onMark(toggleReviewMark(mark, chosen), text);
   };
 
   const leaveNote = () => {
-    if (saving || !onMark) return;
+    if (marksOff || !onMark) return;
     const text = reviewNote(draft);
     if (text === sentNote.current) return;
     sentNote.current = text;
+    tried.current = { mark, note: text };
     onMark(mark, text);
   };
 
   const retry = () => {
-    if (saving || !onMark) return;
-    const text = reviewNote(draft);
-    sentNote.current = text;
-    onMark(mark, text);
+    if (marksOff || !onMark) return;
+    const last = tried.current ?? { mark, note: reviewNote(draft) };
+    sentNote.current = last.note;
+    onMark(last.mark, last.note);
   };
 
   const chosenLine = markLine(mark);
@@ -189,7 +201,9 @@ export function ChangeReview({
                   type="button"
                   role="radio"
                   aria-checked={on}
-                  disabled={saving}
+                  aria-describedby={marksDisabled && !saving && marksWhy ? whyId : undefined}
+                  disabled={marksOff}
+                  title={marksDisabled && !saving && marksWhy ? marksWhy : undefined}
                   onClick={() => choose(option.id)}
                   className={cx(
                     "inline-flex min-h-tap w-full items-center justify-center rounded-inner px-2 text-center text-sm font-medium",
@@ -205,6 +219,15 @@ export function ChangeReview({
               );
             })}
           </div>
+          {marksUnset && (
+            <p className="break-words text-sm text-text-secondary">
+              Marks are not kept here yet. Set the factory inbox folder in the configuration file (
+              <code className="font-mono">AGNTI_FACTORY_INBOX</code>).
+            </p>
+          )}
+          {marksDisabled && !saving && marksWhy && (
+            <p id={whyId} className="break-words text-sm text-text-secondary">{marksWhy}</p>
+          )}
           {saving ? (
             <p role="status" className="text-sm text-text-secondary">Saving</p>
           ) : chosenLine !== null ? (
@@ -223,7 +246,8 @@ export function ChangeReview({
               value={draft}
               rows={reviewNoteRows(draft)}
               maxLength={REVIEW_NOTE_LIMIT}
-              disabled={saving}
+              disabled={marksOff}
+              title={marksDisabled && !saving && marksWhy ? marksWhy : undefined}
               autoComplete="off"
               placeholder="Add a note (optional)"
               onChange={(event) => setDraft(event.target.value)}

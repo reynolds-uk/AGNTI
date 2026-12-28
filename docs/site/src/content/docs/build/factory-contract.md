@@ -128,7 +128,7 @@ For each task file that is not held and not already passed, it makes a temporary
 
 ## Not yet
 
-- Marks on screen: the server keeps marks (see **Marks in**), but the **Review a change** sheet does not yet send or show them. Any pass or hold field in the status file itself is dropped; the only marker there is `waiting[].closed`, which the desk tool sets from the changed paths.
+- Pass or hold fields: any pass or hold field in the status file itself is dropped; the only marker there is `waiting[].closed`, which the desk tool sets from the changed paths.
 - Applying changes: AGNTI does not apply `<task>.diff` files or edit task files; a person applies them in chain order.
 - Contacting the factory: nothing is sent over the network; files are copied by the desk or a person.
 

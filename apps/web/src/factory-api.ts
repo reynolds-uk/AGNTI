@@ -17,7 +17,8 @@ import type {
 import type { FactoryTaskBody } from "./factory-task-model.ts";
 import { parseIdleSince, parseNeedsYou } from "./factory-needs-model.ts";
 import { parseWaiting } from "./factory-waiting-model.ts";
-import type { DiffFile, DiffHunk, DiffLine, ParsedDiff } from "./change-review-model.ts";
+import { REVIEW_NOTE_LIMIT, normalizeReviewMark } from "./change-review-model.ts";
+import type { DiffFile, DiffHunk, DiffLine, ParsedDiff, ReviewMark } from "./change-review-model.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export type { FactoryLoop, FactoryReply, FactoryStatus, FactoryTask, FactoryTaskState } from "./factory-model.ts";
@@ -40,6 +41,7 @@ const MAX_CHANGE_HUNKS = 2000;
 const MAX_CHANGE_PATH = 300;
 const MAX_CHANGE_TEXT = 400;
 const MAX_CHANGE_HEADER = 1000;
+const MAX_MARKED_AT = 40;
 const CHANGE_KINDS = new Set(["context", "added", "removed"]);
 const CHANGE_TYPES = new Set(["changed", "new", "deleted", "renamed"]);
 const MAX_SECONDS = 30 * 24 * 60 * 60;
@@ -434,20 +436,66 @@ function checkDiff(value: unknown): ParsedDiff | null {
   return { files, added: value.added, removed: value.removed, cut: value.cut };
 }
 
+function isMarkedAt(value: unknown): value is string | null {
+  return value === null || (
+    typeof value === "string"
+    && value.length > 0
+    && value.length <= MAX_MARKED_AT
+    && Number.isFinite(Date.parse(value))
+  );
+}
+
+function checkMarkField(value: unknown): { ok: true; value: ReviewMark | null } | { ok: false } {
+  if (value === null) return { ok: true, value: null };
+  const mark = normalizeReviewMark(value);
+  return mark === null ? { ok: false } : { ok: true, value: mark };
+}
+
 export type FactoryChangeReply =
-  | { kind: "ok"; task: string; tooLarge: boolean; diff: ParsedDiff }
+  | {
+    kind: "ok";
+    task: string;
+    tooLarge: boolean;
+    diff: ParsedDiff;
+    mark: ReviewMark | null;
+    note: string;
+    markedAt: string | null;
+  }
   | { kind: "not-set-up" }
   | { kind: "not-found" }
   | { kind: "offline" }
   | { kind: "failed"; reason: string };
 
-function checkFactoryChange(value: unknown): { task: string; tooLarge: boolean; diff: ParsedDiff } | null {
+function checkFactoryChange(value: unknown): {
+  task: string;
+  tooLarge: boolean;
+  diff: ParsedDiff;
+  mark: ReviewMark | null;
+  note: string;
+  markedAt: string | null;
+} | null {
   if (!isRecord(value)) return null;
   if (!isText(value.task, MAX_ID)) return null;
   if (typeof value.tooLarge !== "boolean") return null;
   const diff = checkDiff(value.diff);
   if (diff === null) return null;
-  return { task: value.task, tooLarge: value.tooLarge, diff };
+  let mark: ReviewMark | null = null;
+  if (value.mark !== undefined) {
+    const read = checkMarkField(value.mark);
+    if (!read.ok) return null;
+    mark = read.value;
+  }
+  let note = "";
+  if (value.note !== undefined) {
+    if (typeof value.note !== "string" || value.note.length > REVIEW_NOTE_LIMIT) return null;
+    note = value.note;
+  }
+  let markedAt: string | null = null;
+  if (value.markedAt !== undefined) {
+    if (!isMarkedAt(value.markedAt)) return null;
+    markedAt = value.markedAt;
+  }
+  return { task: value.task, tooLarge: value.tooLarge, diff, mark, note, markedAt };
 }
 
 /** Reads one waiting change for the review screen, with its files and lines, or a plain state. */
@@ -479,5 +527,73 @@ export async function getFactoryChange(
   }
   const change = checkFactoryChange(data);
   if (change === null) return { kind: "failed", reason: UNREADABLE };
-  return { kind: "ok", task: change.task, tooLarge: change.tooLarge, diff: change.diff };
+  return {
+    kind: "ok",
+    task: change.task,
+    tooLarge: change.tooLarge,
+    diff: change.diff,
+    mark: change.mark,
+    note: change.note,
+    markedAt: change.markedAt,
+  };
+}
+
+export type FactoryMarkReply =
+  | { kind: "kept"; task: string; mark: ReviewMark | null; note: string; markedAt: string | null }
+  | { kind: "not-set-up" }
+  | { kind: "not-found" }
+  | { kind: "offline" }
+  | { kind: "failed"; reason: string };
+
+function checkKeptMark(value: unknown): {
+  task: string;
+  mark: ReviewMark | null;
+  note: string;
+  markedAt: string | null;
+} | null {
+  if (!isRecord(value)) return null;
+  if (!isText(value.task, MAX_ID)) return null;
+  if (!("mark" in value) || !("note" in value) || !("markedAt" in value)) return null;
+  const read = checkMarkField(value.mark);
+  if (!read.ok) return null;
+  if (typeof value.note !== "string" || value.note.length > REVIEW_NOTE_LIMIT) return null;
+  if (!isMarkedAt(value.markedAt)) return null;
+  return { task: value.task, mark: read.value, note: value.note, markedAt: value.markedAt };
+}
+
+/** Keeps, changes or clears one mark on a waiting change. */
+export async function putFactoryMark(
+  task: string,
+  mark: ReviewMark | null,
+  note: string,
+  fetchFn: FetchLike = fetch,
+): Promise<FactoryMarkReply> {
+  const path = `/api/factory/changes/${encodeURIComponent(task)}/mark`;
+  let res: Response;
+  try {
+    res = await fetchFn(path, {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ mark, note }),
+    });
+  } catch {
+    return { kind: "offline" };
+  }
+  if (res.status === 404) return { kind: "not-found" };
+  if (res.status === 409) return { kind: "not-set-up" };
+  if (res.status === 401) {
+    signedOut();
+    throw new Error(await serverError(res));
+  }
+  if (!res.ok) return { kind: "failed", reason: await serverError(res) };
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    return { kind: "failed", reason: UNREADABLE };
+  }
+  const kept = checkKeptMark(data);
+  if (kept === null) return { kind: "failed", reason: UNREADABLE };
+  return { kind: "kept", task: kept.task, mark: kept.mark, note: kept.note, markedAt: kept.markedAt };
 }

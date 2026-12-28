@@ -56,6 +56,9 @@ test("getFactoryChange asks for one encoded name and returns the change", async 
     task: "T63-01-a b/c",
     tooLarge: false,
     diff: DIFF,
+    mark: null,
+    note: "",
+    markedAt: null,
   });
   assert.equal(calls.length, 1);
   assert.equal(calls[0]?.url, "/api/factory/changes/T63-01-a%20b%2Fc");
@@ -141,6 +144,72 @@ test("getFactoryChange refuses a reply whose shape is wrong or is not JSON", asy
     await getFactoryChange("roof-survey", notJson),
     { kind: "failed", reason: UNREADABLE },
   );
+});
+
+test("getFactoryChange carries the kept mark, note and time, and an older answer as no mark", async () => {
+  const AT = "2031-03-04T05:06:07.000Z";
+  const kept = await getFactoryChange("roof-survey", reply({
+    task: "roof-survey",
+    tooLarge: false,
+    diff: DIFF,
+    mark: "looks-right",
+    note: "fine as it is",
+    markedAt: AT,
+  }));
+  assert.deepEqual(kept, {
+    kind: "ok",
+    task: "roof-survey",
+    tooLarge: false,
+    diff: DIFF,
+    mark: "looks-right",
+    note: "fine as it is",
+    markedAt: AT,
+  });
+
+  const older = await getFactoryChange("roof-survey", reply({
+    task: "roof-survey",
+    tooLarge: false,
+    diff: DIFF,
+  }));
+  assert.equal(older.kind, "ok");
+  if (older.kind === "ok") {
+    assert.deepEqual([older.mark, older.note, older.markedAt], [null, "", null]);
+  }
+
+  const noteOnly = await getFactoryChange("roof-survey", reply({
+    task: "roof-survey",
+    tooLarge: false,
+    diff: DIFF,
+    mark: null,
+    note: "only a note",
+    markedAt: AT,
+  }));
+  assert.equal(noteOnly.kind, "ok");
+  if (noteOnly.kind === "ok") {
+    assert.deepEqual([noteOnly.mark, noteOnly.note, noteOnly.markedAt], [null, "only a note", AT]);
+  }
+});
+
+test("getFactoryChange refuses a malformed mark, note or time as failed, never a throw", async () => {
+  const base = { task: "roof-survey", tooLarge: false, diff: DIFF };
+  const bad: unknown[] = [
+    { ...base, mark: "approved" },
+    { ...base, mark: 7 },
+    { ...base, mark: {} },
+    { ...base, note: 7 },
+    { ...base, note: null },
+    { ...base, note: "x".repeat(501) },
+    { ...base, markedAt: 7 },
+    { ...base, markedAt: "yesterday" },
+    { ...base, markedAt: "x".repeat(41) },
+  ];
+  for (const value of bad) {
+    assert.deepEqual(
+      await getFactoryChange("roof-survey", reply(value)),
+      { kind: "failed", reason: UNREADABLE },
+      JSON.stringify(value).slice(0, 100),
+    );
+  }
 });
 
 test("getFactoryChange on 401 signs out and throws the server words", async () => {

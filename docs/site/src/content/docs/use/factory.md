@@ -27,6 +27,8 @@ Each group is named with its true count. A group with more than eight rows shows
 
 Open a change by choosing its row under **Waiting to be applied**, and the **Review a change** sheet shows its files, each folded open or shut; a small change starts with its files open. Choose a file to show its hunks and changed lines, read the note when the change is too large to show whole, and close the sheet to return to the factory with focus on the same row. The sheet can read a change only when `AGNTI_FACTORY_CHANGES` on the Record machine names the folder of waiting changes, one `<task>.diff` for each change; when that folder is not set it says **Reviewing changes is not set up.** and asks you to set the folder in the configuration file (`AGNTI_FACTORY_CHANGES`). When the change has gone it says **This change is no longer waiting.**
 
+At the foot of the **Review a change** sheet are three marks, **Looks right**, **Set aside** and **Needs a reader**, and an optional note of up to 500 characters that counts its characters from 400. Choosing a mark, choosing it again to clear it, or leaving the note sends the pair to the Record server at `PUT /api/factory/changes/<task>/mark`, which keeps it in `review-marks.json` inside the folder named by `AGNTI_FACTORY_INBOX`; a change with an empty mark and note is cleared. While the mark is sent the marks show **Saving** and are disabled; when it is kept the sheet shows what the server kept, and when it fails the marks go back to what was kept with the server's reason and **Try again**. Opening the sheet shows the mark and note already kept for that change. Offline, the marks and note are disabled with **You're offline**. When the server says keeping marks is not set up, they are disabled and one quiet line says **Marks are not kept here yet.** with `AGNTI_FACTORY_INBOX` in mono type, and the change is still readable. A mark is advice only: nothing applies, holds or deletes a change because of it.
+
 At the top of the sheet, when `needsYou` holds any valid entries, one sentence counts the tasks that will not run again by themselves, for example **3 tasks will not run again by themselves.** Below it, a **Needs you** group lists up to ten tasks with their reason in plain words (**Failed every try**, **Did not fit with the others**, **Ran out of time** or **Held**) and when, and **Show all** opens the rest. When `needsYou` holds none and `idleSince` is a readable time, that line says **Idle since 05:24. Nothing is waiting.** instead. When neither gives a sentence, the sheet shows neither the sentence nor the group.
 
 While the status loads the sheet shows a three-row skeleton. When there are no tasks, the summary stays and the sheet says **No tasks yet** with **The status file does not list any tasks yet.** and a **Reload** button that reads the status file again.
@@ -94,7 +96,7 @@ Any other fields are dropped. The server never returns the file's path or its co
 
 - `apps/server/src/factory/status.ts` reads and checks the status file for `GET /api/factory`.
 - `apps/server/src/factory/inbox.ts` writes, lists, holds and releases task files in the factory inbox.
-- `apps/web/src/factory-api.ts` reads `GET /api/factory`, one waiting change from `GET /api/factory/changes/<task>`, and calls the task routes.
+- `apps/web/src/factory-api.ts` reads `GET /api/factory`, one waiting change from `GET /api/factory/changes/<task>`, saves its mark at `PUT /api/factory/changes/<task>/mark`, and calls the task routes.
 - `apps/web/src/factory-model.ts` holds the words, the date line, the counts, the task groups and the sheet's states.
 - `apps/web/src/factory-needs-model.ts` checks the `idleSince` and `needsYou` fields and writes the lead sentence and the **Needs you** rows.
 - `apps/web/src/factory-needs.tsx` shows the lead sentence and the **Needs you** group at the top of the sheet.
@@ -102,6 +104,7 @@ Any other fields are dropped. The server never returns the file's path or its co
 - `apps/web/src/factory-waiting-model.ts` checks the `waiting` field and writes its sentence and newest-first rows.
 - `apps/web/src/factory-waiting.tsx` shows the **Waiting to be applied** group and its opening rows.
 - `apps/web/src/change-open.tsx` shows the **Review a change** sheet and its reading, missing, offline and failed states.
+- `apps/web/src/change-open-model.ts` holds the marks the review sheet shows and sends, and their saving, failed and not-set-up states.
 - `apps/web/src/factory.tsx` shows the **Factory** sheet and holds the task rows.
 - `apps/web/src/factory-task.tsx` shows the **New task** sheet.
 - `apps/web/src/today-factory-model.ts` and `apps/web/src/screens/Today.tsx` give the **Factory** row on Today.
