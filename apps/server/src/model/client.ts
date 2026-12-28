@@ -5,9 +5,10 @@ export interface ChatMessage { role: "system" | "user" | "assistant"; content: s
 export interface ModelSettings { baseUrl: string; model: string; timeoutMs: number; maxTokens: number; gapMs?: number }
 
 export class ModelError extends Error {
-  kind: ModelError["kind"];
+  kind: "unreachable" | "timeout" | "refused" | "bad-reply";
   constructor(kind: ModelError["kind"], message: string) {
     super(message);
+    this.name = "ModelError";
     this.kind = kind;
   }
 }
@@ -36,17 +37,60 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+interface OpenSettings {
+  baseUrl: string;
+  model: string;
+  timeoutMs: number;
+  maxTokens: number;
+  gapMs: number;
+}
+
+/** Reads the settings safely; a missing or wrong-typed value is null, never a raw throw. */
+function readSettings(s: unknown): OpenSettings | null {
+  try {
+    if (typeof s !== "object" || s === null) return null;
+    const r = s as Record<string, unknown>;
+    const baseUrl = r.baseUrl;
+    const model = r.model;
+    const timeoutMs = r.timeoutMs;
+    const maxTokens = r.maxTokens;
+    const gapRaw = r.gapMs;
+    if (typeof baseUrl !== "string" || baseUrl.length === 0) return null;
+    if (typeof model !== "string") return null;
+    if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs < 0) return null;
+    if (typeof maxTokens !== "number" || !Number.isFinite(maxTokens) || maxTokens < 0) return null;
+    const gapMs = gapRaw === undefined || gapRaw === null ? 30000 : gapRaw;
+    if (typeof gapMs !== "number" || !Number.isFinite(gapMs) || gapMs < 0) return null;
+    return { baseUrl, model, timeoutMs, maxTokens, gapMs };
+  } catch {
+    return null;
+  }
+}
+
+/** Reads an abort signal's state without letting a hostile getter throw. */
+function callerAborted(signal: unknown): boolean {
+  try {
+    if (signal === null || typeof signal !== "object") return false;
+    return (signal as { aborted?: unknown }).aborted === true;
+  } catch {
+    return false;
+  }
+}
+
 async function open(
   s: ModelSettings,
   messages: ChatMessage[],
   stream: boolean,
   signal?: AbortSignal,
 ): Promise<Opened> {
+  const settings = readSettings(s);
+  if (settings === null) throw new ModelError("unreachable", "model settings are not usable");
   const ctrl = new AbortController();
-  const gapMs = s.gapMs ?? 30000;
+  const gapMs = settings.gapMs;
   let timeoutMessage: string | null = null;
   let totalTimer: ReturnType<typeof setTimeout> | undefined;
   let gapTimer: ReturnType<typeof setTimeout> | undefined;
+  let listenerAdded = false;
   const clearGap = () => {
     if (gapTimer !== undefined) {
       clearTimeout(gapTimer);
@@ -61,36 +105,57 @@ async function open(
     }, gapMs);
   };
   const onAbort = () => ctrl.abort();
-  if (signal?.aborted) ctrl.abort();
-  else signal?.addEventListener("abort", onAbort, { once: true });
-  totalTimer = setTimeout(() => {
-    timeoutMessage ??= `model did not answer within ${s.timeoutMs} ms`;
-    ctrl.abort();
-  }, s.timeoutMs);
   const stop = () => {
     if (totalTimer !== undefined) {
       clearTimeout(totalTimer);
       totalTimer = undefined;
     }
     clearGap();
-    signal?.removeEventListener("abort", onAbort);
+    if (listenerAdded) {
+      listenerAdded = false;
+      try {
+        signal?.removeEventListener("abort", onAbort);
+      } catch {
+        // A signal that cannot remove its listener is simply left to expire.
+      }
+    }
   };
   try {
-    const res = await fetch(endpoint(s.baseUrl), {
+    if (signal !== undefined && signal !== null) {
+      if (callerAborted(signal)) {
+        ctrl.abort();
+      } else {
+        const add = (signal as { addEventListener?: unknown }).addEventListener;
+        if (typeof add === "function") {
+          add.call(signal, "abort", onAbort, { once: true });
+          listenerAdded = true;
+          if (callerAborted(signal)) ctrl.abort();
+        }
+      }
+    }
+    totalTimer = setTimeout(() => {
+      timeoutMessage ??= `model did not answer within ${settings.timeoutMs} ms`;
+      ctrl.abort();
+    }, settings.timeoutMs);
+    const res = await fetch(endpoint(settings.baseUrl), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: s.model,
+        model: settings.model,
         messages,
         stream,
-        max_tokens: s.maxTokens,
+        max_tokens: settings.maxTokens,
         reasoning_effort: "none",
       }),
       redirect: "manual",
       signal: ctrl.signal,
     });
     if (!res.ok) {
-      res.body?.cancel().catch(() => {});
+      try {
+        res.body?.cancel().catch(() => {});
+      } catch {
+        // The refused reply body could not be cancelled; the error is still plain.
+      }
       stop();
       throw new ModelError("refused", `model refused the request: HTTP ${res.status}`);
     }
@@ -99,7 +164,7 @@ async function open(
       ok: true,
       res,
       stop,
-      callerAborted: () => signal?.aborted ?? false,
+      callerAborted: () => callerAborted(signal),
       touch,
       timedOut: () => timeoutMessage,
     };
@@ -107,7 +172,7 @@ async function open(
     stop();
     if (e instanceof ModelError) throw e;
     if (timeoutMessage !== null) throw new ModelError("timeout", timeoutMessage);
-    if (signal?.aborted) return { ok: false };
+    if (callerAborted(signal)) return { ok: false };
     throw new ModelError("unreachable", "model is unreachable");
   }
 }
