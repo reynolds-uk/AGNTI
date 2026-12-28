@@ -143,7 +143,8 @@ function startTryItCommand(web: string, tmp: string, port: number) {
     };
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString("utf8");
-      if (stdout.split("\n").filter(Boolean).length >= 4) void stop();
+      const lines = stdout.split("\n").filter(Boolean);
+      if (lines.includes("Things to try") && lines.length >= 12) void stop();
     });
     child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
     child.on("error", (error) => { failOnce(error); });
@@ -217,7 +218,7 @@ test("the pack command prints no experimental warning", (t) => {
   const data = join(root, "data");
   const result = runCommand(PACK, [pack, data]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^pack Sample garden project:/m);
+  assert.match(result.stdout, /^pack Sample garden project with measurements, supplier quotes and joinery notes:/m);
   assertNoExperimentalWarning(result.stderr);
   assert.equal(result.stderr, "");
 });
@@ -232,7 +233,7 @@ test("the try-it command prints no experimental warning", async (t) => {
   const port = await freePort();
   const result = await startTryItCommand(web, tmp, port);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.split("\n").filter(Boolean).length, 4);
+  assert.equal(result.stdout.split("\n").filter(Boolean).length, 12);
   assertNoExperimentalWarning(result.stderr);
   assert.equal(result.stderr, "");
   assert.deepEqual(readdirSync(tmp), []);

@@ -166,7 +166,7 @@ function seedRecord(dataDir: string, rulesFile: string): number[] {
   const packFolder = join(dataDir, "..", "sample-pack");
   cpSync(SAMPLE_PACK, packFolder, { recursive: true });
   const loaded = runPackCli(packFolder, dataDir);
-  assert.match(loaded, /^pack Sample garden project: 4 files, 30 items, 0 unchanged$/);
+  assert.match(loaded, /^pack Sample garden project with measurements, supplier quotes and joinery notes: 4 files, 30 items, 0 unchanged$/);
 
   writeFileSync(rulesFile, "research jobs under £2 use local/model\nany jobs use fallback/model\n");
 
@@ -229,7 +229,7 @@ test("a record backed up and restored into an empty folder is found whole", asyn
     }
     assert.ok(before.items.some((item) => item.supersededBy !== null && item.validUntil !== null), "one item is superseded");
     assert.ok(before.items.some((item) => item.lastChecked !== null), "one item was checked");
-    assert.ok(before.packs.packs.some((pack: { name: string }) => pack.name === "Sample garden project"));
+    assert.ok(before.packs.packs.some((pack: { name: string }) => pack.name === "Sample garden project with measurements, supplier quotes and joinery notes"));
     assert.equal(before.feedback.open.length, 1);
     assert.equal(before.schedules.schedules.length, 1);
     assert.equal(before.schedules.schedules[0].rule, "every 2h");

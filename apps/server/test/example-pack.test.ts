@@ -37,5 +37,5 @@ test("the sample pack passes checkPack, reads 30 items and imports", (t) => {
   const decision = hits.find((hit) => hit.item.kind === "decision");
   assert.ok(decision);
   // Source titles are "<pack name>/<file path>", as in import-pack.test.ts.
-  assert.equal(decision.item.source.title, "Sample garden project/decisions.md");
+  assert.equal(decision.item.source.title, "Sample garden project with measurements, supplier quotes and joinery notes/decisions.md");
 });

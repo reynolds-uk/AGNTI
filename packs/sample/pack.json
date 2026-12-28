@@ -1,6 +1,6 @@
 {
   "packVersion": 1,
-  "name": "Sample garden project",
+  "name": "Sample garden project with measurements, supplier quotes and joinery notes",
   "project": "Garden room",
   "life": "personal",
   "confidential": false,

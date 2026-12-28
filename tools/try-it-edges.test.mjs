@@ -7,7 +7,7 @@ import { connect, createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startTryIt } from "./try-it.mjs";
+import { startTryIt, thingsToTry } from "./try-it.mjs";
 
 const TOOL = fileURLToPath(new URL("./try-it.mjs", import.meta.url));
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -99,7 +99,7 @@ function gitStatus() {
   }
 }
 
-// Starts the command, waits for it to be serving, then sends Ctrl-C after its four lines.
+// Starts the command, waits for it to be serving, then sends Ctrl-C after its printed lines.
 function startCli(args, tmp, extraEnv = {}) {
   return new Promise((ok, fail) => {
     const child = spawn(process.execPath, [TOOL, ...args], {
@@ -142,7 +142,8 @@ function startCli(args, tmp, extraEnv = {}) {
       return lines.some((line) => /^Open http:\/\/127\.0\.0\.1:\d+$/.test(line))
         && lines.some((line) => /^Sign in with (?:code: |the code in the temporary folder)/.test(line))
         && lines.some((line) => line === "Ctrl-C stops it and removes the folder")
-        && lines.some((line) => /^The gallery, every screen in every state with made-up data: http:\/\/127\.0\.0\.1:\d+\/gallery$/.test(line));
+        && lines.some((line) => line === "Things to try")
+        && lines.includes(`- ${thingsToTry().at(-1)}`);
     };
     const finish = (status, signal) => {
       closed = true;
@@ -364,21 +365,19 @@ test("nothing is written inside the repository", async (t) => {
 });
 
 // Fault: the fallback sign-in line printed a path, which could sit inside the home folder.
-test("the four printed lines hold no path of the home folder", async (t) => {
+test("the printed lines hold no path of the home folder", async (t) => {
   const tmp = isolated(t);
   const web = isolated(t);
   const port = await freePort();
   const result = await startCli(["--port", String(port)], tmp, { TRY_IT_WEB_DIST: web });
   assert.equal(result.status, 0, result.stderr);
   const lines = result.stdout.split("\n").filter(Boolean);
-  assert.equal(lines.length, 4);
+  assert.equal(lines.length, 4 + thingsToTry().length);
   assert.equal(lines[0], `Open http://127.0.0.1:${port}`);
   assert.match(lines[1], /^Sign in with code: [A-Z0-9-]+$/);
   assert.equal(lines[2], "Ctrl-C stops it and removes the folder");
-  assert.equal(
-    lines[3],
-    `The gallery, every screen in every state with made-up data: http://127.0.0.1:${port}/gallery`,
-  );
+  assert.equal(lines[3], "Things to try");
+  assert.deepEqual(lines.slice(4), thingsToTry().map((line) => `- ${line}`));
   const home = homedir();
   for (const line of lines) {
     assert.equal(line.includes(home), false, `home folder path in: ${line}`);
@@ -407,6 +406,6 @@ test("a local model address is accepted", async (t) => {
     { TRY_IT_WEB_DIST: web },
   );
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.split("\n").filter(Boolean).length, 4);
+  assert.equal(result.stdout.split("\n").filter(Boolean).length, 4 + thingsToTry().length);
   assert.deepEqual(readdirSync(tmp), []);
 });

@@ -85,9 +85,31 @@ function withCleanEnv(extra, fn) {
   }
 }
 
-function loadSamplePack(dataDir, packDir) {
+async function withCleanEnvAsync(extra, fn) {
+  const saved = new Map();
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith("AGNTI_")) {
+      saved.set(key, process.env[key]);
+      delete process.env[key];
+    }
+  }
+  for (const [key, value] of Object.entries(extra)) {
+    saved.set(key, process.env[key]);
+    process.env[key] = value;
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+function loadSamplePack(dataDir, packDir, now = () => new Date().toISOString()) {
   const pack = readPack(packDir);
-  const store = new RecordStore({ path: join(dataDir, "record.sqlite") });
+  const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now });
   try {
     return importPack(store, pack);
   } finally {
@@ -95,9 +117,26 @@ function loadSamplePack(dataDir, packDir) {
   }
 }
 
+// What to try once the trial is open. Each line names an address the app routes
+// or a key the app handles, so a line never suggests something that is missing.
+export function thingsToTry() {
+  return [
+    "/today: promises due now and what changed since you last looked",
+    "/projects: three projects with different amounts; open one for its items",
+    "/system: the machine's state and the setting changed in the app",
+    "/gallery: every screen in every state with made-up data",
+    "/work: the one schedule and any jobs",
+    "Press ⌘K or Ctrl+K for the command palette; search cedar and open a result",
+    "Press n on a desk or use Add a note to keep a short note",
+    "Press ? on a desk for the keyboard shortcuts",
+  ];
+}
+
 // The demo is made through the same HTTP routes the web app calls, after
 // signing in with the code the trial printed to the temporary folder.
-async function seedDemo(url, code, setClock) {
+async function seedDemo(running, code, setClock) {
+  const url = running.url;
+  const store = running.store;
   const demo = demoData();
   const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
   const session = await fetch(`${url}/api/session`, {
@@ -111,11 +150,11 @@ async function seedDemo(url, code, setClock) {
   }
   const cookie = (session.headers.get("set-cookie") ?? "").split(";")[0];
   if (!cookie) throw new Error("the demo could not sign in");
-  const post = async (path, body) => {
+  const request = async (method, path, body) => {
     const response = await fetch(`${url}${path}`, {
-      method: "POST",
+      method,
       headers: { ...H, Origin: url, cookie },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!response.ok) {
       let reason = "";
@@ -129,28 +168,63 @@ async function seedDemo(url, code, setClock) {
     }
     return response.json();
   };
+  const post = (path, body) => request("POST", path, body);
+  const put = (path, body) => request("PUT", path, body);
+  const at = async (when, fn) => {
+    setClock(when ?? null);
+    try {
+      return await fn();
+    } finally {
+      setClock(null);
+    }
+  };
 
   const projects = new Map();
   for (const project of demo.projects) {
     const saved = await post("/api/projects", { name: project.name, life: project.life });
     projects.set(project.name, saved.id);
     for (const item of project.items) {
-      await post("/api/records", { kind: item.kind, text: item.text, projectId: saved.id });
+      await at(item.savedAt, () => post("/api/records", {
+        kind: item.kind,
+        text: item.text,
+        projectId: saved.id,
+      }));
     }
   }
-  try {
-    for (const promise of demo.promises) {
-      setClock(promise.savedOn !== demo.today ? `${promise.savedOn}T12:00:00.000Z` : null);
-      await post("/api/records", {
-        kind: "commitment",
-        text: promise.text,
-        projectId: projects.get(promise.project),
-      });
-    }
-  } finally {
-    setClock(null);
+  for (const promise of demo.promises) {
+    const when = promise.savedAt
+      ?? (promise.savedOn !== demo.today ? `${promise.savedOn}T12:00:00.000Z` : null);
+    await at(when, () => post("/api/records", {
+      kind: "commitment",
+      text: promise.text,
+      projectId: projects.get(promise.project),
+    }));
+  }
+  // Superseding has no route: the record store is the one thing that replaces an item.
+  for (const entry of demo.supersedes ?? []) {
+    const projectId = projects.get(entry.project);
+    const old = await at(entry.oldSavedAt, () => post("/api/records", {
+      kind: entry.oldKind ?? "decision",
+      text: entry.oldText,
+      projectId,
+    }));
+    const oldItem = store.get(old.item.id);
+    if (!oldItem) throw new Error("the demo could not be saved");
+    await at(entry.newSavedAt, () => store.supersede(old.item.id, {
+      kind: entry.newKind ?? "decision",
+      text: entry.newText,
+      origin: "said",
+      sourceId: oldItem.source.id,
+      projectId,
+    }));
   }
   await post("/api/schedules", demo.schedule);
+  for (const setting of demo.settings ?? []) {
+    await at(setting.changedAt, () => put(
+      `/api/system/settings/${encodeURIComponent(setting.name)}`,
+      { value: setting.value },
+    ));
+  }
 }
 
 // A busy port must never reach startServer: its listen error has no handler and
@@ -204,7 +278,10 @@ export async function startTryIt(options = {}) {
   const setClock = (value) => { clock = value; };
   let running = null;
   try {
-    loadSamplePack(dataDir, packDir);
+    // With the demo week, the sample pack reads as loaded a few days before it
+    // so the changes in the last two days belong to the made-up week.
+    const packAt = new Date(Date.now() - (demo ? 4 * 24 * 60 * 60 * 1000 : 0)).toISOString();
+    loadSamplePack(dataDir, packDir, () => packAt);
     const hadCode = existsSync(codePath);
     const pending = guardPort(withCleanEnv(env, () =>
       startServer({
@@ -229,7 +306,17 @@ export async function startTryIt(options = {}) {
     const code = madeCode ? readFileSync(codePath, "utf8").trim() : null;
     if (demo) {
       if (!code) throw new Error("the demo needs the sign-in code in the temporary folder");
-      await seedDemo(running.url, code, setClock);
+      // The setting change is part of the made-up data, not the command's own output.
+      const log = console.log;
+      console.log = (...args) => {
+        if (typeof args[0] === "string" && args[0].startsWith("setting changed:")) return;
+        log(...args);
+      };
+      try {
+        await withCleanEnvAsync(env, () => seedDemo(running, code, setClock));
+      } finally {
+        console.log = log;
+      }
     }
     let stopping = null;
     const stop = () => {
@@ -387,7 +474,8 @@ async function main() {
   if (running.madeCode && running.code) console.log(`Sign in with code: ${running.code}`);
   else console.log("Sign in with the code in the temporary folder");
   console.log("Ctrl-C stops it and removes the folder");
-  console.log(`The gallery, every screen in every state with made-up data: ${running.url}/gallery`);
+  console.log("Things to try");
+  for (const line of thingsToTry()) console.log(`- ${line}`);
 
   let stopping = false;
   const finish = () => {

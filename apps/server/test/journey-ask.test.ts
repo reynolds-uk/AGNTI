@@ -376,11 +376,11 @@ test("the Ask journey: relevant notes within budget, sources cited, invented num
   try {
     const seeded = seedThirtyItems(dir.data);
     const loaded = runPackCli(copySamplePack(dir.root), dir.data);
-    assert.match(loaded, /^pack Sample garden project: 4 files, 30 items, 0 unchanged$/);
+    assert.match(loaded, /^pack Sample garden project with measurements, supplier quotes and joinery notes: 4 files, 30 items, 0 unchanged$/);
     const cedarText = "Use cedar cladding for the garden room walls.";
     const cedar = packItemId(dir.data, cedarText);
     assert.equal(cedar.kind, "pack");
-    assert.equal(cedar.title, "Sample garden project/decisions.md");
+    assert.equal(cedar.title, "Sample garden project with measurements, supplier quotes and joinery notes/decisions.md");
 
     const requests: ModelRequest[] = [];
     const modes = ["cite", "cite", "invent", "cite", "cite"] as const;

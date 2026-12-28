@@ -241,7 +241,7 @@ test("projects journey: counts, items newest first with sources, project search,
     const packFolder = join(dir.root, "sample-pack");
     cpSync(SAMPLE_PACK, packFolder, { recursive: true });
     const loaded = runPackCli(packFolder, dir.data);
-    assert.equal(loaded, "pack Sample garden project: 4 files, 30 items, 0 unchanged");
+    assert.equal(loaded, "pack Sample garden project with measurements, supplier quotes and joinery notes: 4 files, 30 items, 0 unchanged");
 
     const afterPackList = await call<{ projects: Project[] }>("/api/projects");
     assert.equal(afterPackList.status, 200);
@@ -266,16 +266,16 @@ test("projects journey: counts, items newest first with sources, project search,
     for (const item of packItems) {
       assert.equal(item.projectId, garden.body.id);
       if (item.kind === "fact") {
-        assert.equal(item.source.title, "Sample garden project/facts.md");
+        assert.equal(item.source.title, "Sample garden project with measurements, supplier quotes and joinery notes/facts.md");
         assert.match(item.passage ?? "", /^facts\.md:\d+$/);
       } else if (item.kind === "decision") {
-        assert.equal(item.source.title, "Sample garden project/decisions.md");
+        assert.equal(item.source.title, "Sample garden project with measurements, supplier quotes and joinery notes/decisions.md");
         assert.match(item.passage ?? "", /^decisions\.md:\d+$/);
       } else if (item.kind === "commitment") {
-        assert.equal(item.source.title, "Sample garden project/promises.md");
+        assert.equal(item.source.title, "Sample garden project with measurements, supplier quotes and joinery notes/promises.md");
         assert.match(item.passage ?? "", /^promises\.md:\d+$/);
       } else if (item.kind === "note") {
-        assert.equal(item.source.title, "Sample garden project/notes.md");
+        assert.equal(item.source.title, "Sample garden project with measurements, supplier quotes and joinery notes/notes.md");
         assert.match(item.passage ?? "", /^notes\.md:\d+$/);
       } else {
         assert.fail(`unexpected pack item kind: ${item.kind}`);

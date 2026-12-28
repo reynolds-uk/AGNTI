@@ -81,7 +81,7 @@ test("the trial starts on 127.0.0.1 with the sample pack, a sign-in code and no 
     const { packs } = await packsResponse.json();
     assert.deepEqual(
       packs.map((pack) => ({ name: pack.name, files: pack.files, items: pack.items })),
-      [{ name: "Sample garden project", files: 4, items: 30 }],
+      [{ name: "Sample garden project with measurements, supplier quotes and joinery notes", files: 4, items: 30 }],
     );
 
     const searchResponse = await fetch(`${running.url}/api/search?q=cedar`, { headers: { cookie } });
@@ -104,7 +104,7 @@ test("the trial starts on 127.0.0.1 with the sample pack, a sign-in code and no 
   }
 });
 
-test("by default the demo leaves three projects, three promises and one schedule", async () => {
+test("by default the demo leaves three distinct projects, five promises, a superseded decision, a changed setting and one schedule", async () => {
   let running = null;
   try {
     running = await startTryIt();
@@ -121,16 +121,21 @@ test("by default the demo leaves three projects, three promises and one schedule
       projects.map((project) => project.name).sort(),
       ["Building firm's week", "Family's week", "Garden room"],
     );
+    assert.equal(new Set(projects.map((project) => project.total)).size, 3, "the projects hold different amounts");
+
+    const totals = new Map(projects.map((project) => [project.name, project.total]));
+    assert.equal(totals.get("Garden room"), 30);
+    assert.equal(totals.get("Building firm's week"), 20);
+    assert.equal(totals.get("Family's week"), 14);
 
     let promises = 0;
     for (const project of projects.filter((entry) => entry.name !== "Garden room")) {
       const { items } = await get(`/api/projects/${project.id}/items`);
       const kinds = new Set(items.map((item) => item.kind));
       assert.deepEqual([...kinds].sort(), ["commitment", "decision", "fact", "note"]);
-      assert.ok(items.length >= 18 && items.length <= 23, `${project.name}: ${items.length} items`);
       promises += items.filter((item) => item.kind === "commitment").length;
     }
-    assert.equal(promises, 3);
+    assert.equal(promises, 5);
 
     const { commitments } = await get("/api/today");
     const dated = commitments
@@ -139,9 +144,34 @@ test("by default the demo leaves three projects, three promises and one schedule
       .sort();
     const demo = demoData();
     assert.deepEqual(dated, demo.promises.map((promise) => promise.due).sort());
-    assert.equal(dated[0] < demo.today, true, "one promise is overdue");
-    assert.equal(dated.includes(demo.today), true, "one promise is due today");
-    assert.equal(dated[2] > demo.today, true, "one promise is due next week");
+    assert.equal(dated.filter((due) => due < demo.today).length, 1, "one promise is overdue");
+    assert.equal(dated.filter((due) => due === demo.today).length, 2, "two promises are due today");
+    assert.equal(dated.filter((due) => due > demo.today).length, 2, "two promises are later");
+
+    const replaced = await get("/api/search?q=quick-drying");
+    assert.deepEqual(replaced.hits, [], "the older decision is superseded");
+    const replacement = await get("/api/search?q=flexible%20adhesive");
+    assert.equal(replacement.hits.length, 1);
+    assert.equal(replacement.hits[0].item.kind, "decision");
+
+    const long = await get("/api/search?q=floor%20joists");
+    assert.equal(long.hits.length, 1);
+    assert.ok(long.hits[0].item.text.length > 200, "a long item for the reader");
+    const short = await get("/api/search?q=spare%20key");
+    assert.equal(short.hits.length, 1);
+    assert.equal(short.hits[0].item.kind, "note");
+    assert.ok(short.hits[0].item.text.length <= 50, "a short note for the reader");
+
+    const since = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    const { events } = await get(`/api/activity?since=${encodeURIComponent(since)}`);
+    assert.ok(events.length >= 10 && events.length <= 30, `changes in the last two days: ${events.length}`);
+    assert.ok(events.some((event) => event.kind === "added"));
+    assert.ok(events.some((event) => event.title.includes("spare key")), "a made-up change is shown");
+
+    const system = await get("/api/system");
+    const changed = system.settings.find((setting) => setting.name === "AGNTI_CONTEXT_WORDS");
+    assert.equal(changed.isSet, true);
+    assert.equal(changed.value, "900");
 
     const { schedules } = await get("/api/schedules");
     assert.equal(schedules.length, 1);
