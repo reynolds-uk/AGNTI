@@ -50,6 +50,8 @@ const STATE_NAMES = [
   "Answer marked unsupported",
   "No chat model",
   "Note kept with Undo",
+  "Composer at rest",
+  "Composer in use",
   "Offline",
 ];
 
@@ -64,6 +66,8 @@ const EXPECTED_CHAT: Record<string, ChatSurfaceState["kind"]> = {
   "Answer marked unsupported": "one",
   "No chat model": "one",
   "Note kept with Undo": "one",
+  "Composer at rest": "one",
+  "Composer in use": "one",
   Offline: "offline",
 };
 
@@ -78,6 +82,8 @@ const EXPECTED_REPLIES: Record<string, string[]> = {
   "Answer marked unsupported": ["GET /api/chat"],
   "No chat model": ["GET /api/chat", "POST /api/chat"],
   "Note kept with Undo": ["GET /api/chat", "POST /api/records", "POST /api/records/501/undo"],
+  "Composer at rest": ["GET /api/chat"],
+  "Composer in use": ["GET /api/chat"],
   Offline: ["GET /api/chat"],
 };
 
@@ -101,6 +107,8 @@ const EXPECTED_ANSWER: Record<string, AnswerSurfaceState["kind"]> = {
   "A long thread": "one",
   "Answer marked unsupported": "error",
   "No chat model": "error",
+  "Composer at rest": "one",
+  "Composer in use": "one",
 };
 
 const ITEM_FIELDS = [
@@ -230,8 +238,8 @@ function validateItem(value: unknown, label: string): void {
   validateSourceRef(item.source, label);
 }
 
-test("the chat gallery lists the eleven named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 11);
+test("the chat gallery lists the thirteen named states with plain notes and reply keys", () => {
+  assert.equal(states.length, 13);
   assert.equal(states.every((state) => state.surface === "Chat"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -733,6 +741,8 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     "Answer marked unsupported",
     "No chat model",
     "Note kept with Undo",
+    "Composer at rest",
+    "Composer in use",
     "Offline",
   ]) {
     assert.ok(names.includes(special), special);

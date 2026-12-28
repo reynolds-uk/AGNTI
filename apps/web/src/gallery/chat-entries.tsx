@@ -41,6 +41,26 @@ function PreparedChat({ state }: { state: ChatState }) {
     setReady(true);
   }, [state]);
 
+  // The composer in use state focuses the field once it is drawn, so the kinds row opens.
+  useEffect(() => {
+    if (!ready || state.state !== "Composer in use") return;
+    let frame = 0;
+    let tries = 0;
+    const tick = () => {
+      const field = document.querySelector<HTMLTextAreaElement>(
+        'textarea[aria-label="Ask, or pick a kind to keep something"]',
+      );
+      if (field) {
+        field.focus();
+        if (document.activeElement === field) return;
+      }
+      tries += 1;
+      if (tries < 300) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [ready, state.state]);
+
   if (!ready) return null;
   return (
     <>

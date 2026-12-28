@@ -120,10 +120,12 @@ test("a conversation shows the question right, the answer full width and Stop in
 });
 
 test("the gallery draws the whole Chat screen in every state and adds A long thread", () => {
-  assert.equal(states.length, 11);
+  assert.equal(states.length, 13);
   const entry = states.find((item) => item.state === "A long thread");
   assert.ok(entry);
   assert.match(entry.note ?? "", /six exchanges/i);
+  assert.ok(states.some((item) => item.state === "Composer at rest"));
+  assert.ok(states.some((item) => item.state === "Composer in use"));
   const turns = conversations["A long thread"];
   assert.ok(turns);
   assert.equal(turns.length, 6);

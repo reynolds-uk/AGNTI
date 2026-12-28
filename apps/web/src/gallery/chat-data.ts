@@ -329,6 +329,38 @@ export const conversations: Record<string, ChatTurn[]> = {
       undoUntil: KEPT_UNDO_MS,
     },
   ],
+  "Composer at rest": [
+    {
+      key: 1,
+      text: "Where is the spare key kept?",
+      kind: "note",
+      state: "kept",
+      asked: true,
+      answer: {
+        text: "The spare key is kept in the kitchen drawer by the back door.",
+        sources: [],
+        used: [],
+        writing: false,
+        error: null,
+      },
+    },
+  ],
+  "Composer in use": [
+    {
+      key: 1,
+      text: "When is the parcel being collected?",
+      kind: "note",
+      state: "kept",
+      asked: true,
+      answer: {
+        text: "The parcel is collected on Tuesday afternoon.",
+        sources: [],
+        used: [],
+        writing: false,
+        error: null,
+      },
+    },
+  ],
   Offline: [],
 };
 
@@ -438,6 +470,22 @@ export const states: GalleryState[] = [
         status: 200,
         body: { undone: true },
       },
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Composer at rest",
+    note: "An empty composer at rest: one quiet line with the field and the send button, before the kinds appear.",
+    replies: {
+      "GET /api/chat": chatOn(),
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Composer in use",
+    note: "The composer in use, with its field focused and the row of kinds open under it.",
+    replies: {
+      "GET /api/chat": chatOn(),
     },
   },
   {

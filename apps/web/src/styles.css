@@ -74,10 +74,17 @@
   [data-theme='dark'] .skeleton::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 6%), transparent); }
   @keyframes sweep { to { transform: translateX(100%); } }
 
-  /* B4: the composer rides above the tab bar, or on the keyboard while typing (the tab bar hides then). */
-  .composer { bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 8px); }
+  /* B4: the composer rides above the tab bar, or on the keyboard while typing (the tab bar hides then).
+     T66-08: it opens from one row to the kinds row; padding and border ease, and not when motion is reduced. */
+  .composer {
+    bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 8px);
+    transition-property: padding, border-color, background-color;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+  }
   html[data-typing] .composer { bottom: 8px; }
   @media (min-width: 64rem) { .composer { bottom: 24px; } }
+  @media (prefers-reduced-motion: reduce) { .composer { transition: none; } }
 
   /* B12: the toast sits above the tab bar (phone) or near the bottom (desk); its Undo window runs down. */
   .toast-place { bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom) + 8px); }

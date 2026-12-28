@@ -9,6 +9,7 @@ import { askChat } from "../chat-stream.ts";
 import type { ChatSource } from "../chat-stream.ts";
 import { chatAnnouncement, chatGuide, chatSendWhy, chatSurface, CHAT_NEW_WHY, fetchChatStatus } from "../chat-status.ts";
 import type { ChatStatus } from "../chat-status.ts";
+import { composerOpen } from "../chat-composer-model.ts";
 import { answerSurface } from "../answer-state.ts";
 import { Answer } from "../answer.tsx";
 import type { AnswerSource } from "../answer.tsx";
@@ -132,6 +133,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const { said, conversationId, offWords } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind | null>(null);
+  const [focused, setFocused] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [kindMenuOpen, setKindMenuOpen] = useState(false);
   const [status, setStatus] = useState<ChatStatus | null>(null);
@@ -475,6 +477,15 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
 
   const kindName = kind === null ? "No kind (ask)" : KIND_LABEL[kind];
   const writingTurn = [...said].reverse().find((s) => s.answer?.writing);
+  const composerIsOpen = composerOpen({ focused, text, kind });
+  const composerActions = (
+    <>
+      {writingTurn && (
+        <Button look="quiet" onClick={() => stop(writingTurn.key)}>Stop</Button>
+      )}
+      <SendButton label={kind ? "Keep" : "Ask"} why={sendWhy} offline={!online} />
+    </>
+  );
 
   const turnList = (items: Said[]) => (
     <ol className="flex flex-col gap-3" aria-label="What you said">
@@ -635,52 +646,64 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
       <div ref={end} className="h-6 shrink-0" />
 
       {/* B4: the composer. Sits above the tab bar on a phone, on the keyboard while typing, at the column's foot on desk. */}
-      <form onSubmit={submit} className="composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface p-3 transition-colors duration-fast focus-within:border-accent">
+      <form onSubmit={submit} onFocus={() => setFocused(true)} onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setFocused(false);
+          setKindMenuOpen(false);
+        }
+      }} className={cx("composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface focus-within:border-accent",
+        composerIsOpen ? "p-3" : "p-2")}>
         {surface.kind === "offline" && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
-        <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder="Ask, or pick a kind to keep something"
-          value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
-          className="block max-h-40 min-h-tap w-full resize-none bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:-outline-offset-2" />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="kind-segments min-w-0">
-            <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={KINDS} />
-          </div>
-          <div ref={kindMenu} className="kind-compact relative">
-            <button ref={kindTrigger} type="button" aria-haspopup="menu" aria-expanded={kindMenuOpen}
-              onClick={() => setKindMenuOpen((open) => !open)} onMouseDown={(e) => e.preventDefault()}
-              className="btn inline-flex min-h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm">
-              {kindName}
-              <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-            </button>
-            {kindMenuOpen && (
-              <div role="menu" aria-label="Kind" onKeyDown={kindMenuKeyDown}
-                className="absolute bottom-full left-0 z-30 mb-2 flex min-w-full flex-col gap-2 rounded-card bg-surface-raised p-1 shadow-menu">
-                <button type="button" role="menuitemradio" aria-checked={kind === null} tabIndex={-1}
-                  ref={(el) => { kindItems.current[0] = el; }}
-                  onClick={() => { setKind(null); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
-                  onMouseDown={(e) => e.preventDefault()}
-                  className={cx("text-md flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm",
-                    kind === null ? "bg-surface-selected text-text" : "text-text-secondary")}>
-                  No kind (ask)
-                </button>
-                {KINDS.map((o, i) => (
-                  <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === kind} tabIndex={-1}
-                    ref={(el) => { kindItems.current[i + 1] = el; }}
-                    onClick={() => { setKind(o.value); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
-                    onMouseDown={(e) => e.preventDefault()}
-                    className={cx("text-md flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm",
-                      o.value === kind ? "bg-surface-selected text-text" : "text-text-secondary")}>
-                    {o.label}
-                  </button>
-                ))}
+        <div className={composerIsOpen ? undefined : "flex items-center gap-2"}>
+          <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder="Ask, or pick a kind to keep something"
+            value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
+            className={cx("block max-h-40 min-h-tap bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:-outline-offset-2",
+              composerIsOpen ? "w-full resize-none" : "min-w-0 flex-1 resize-none")} />
+          {composerIsOpen ? (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="kind-segments min-w-0">
+                <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={KINDS} />
               </div>
-            )}
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            {writingTurn && (
-              <Button look="quiet" onClick={() => stop(writingTurn.key)}>Stop</Button>
-            )}
-            <SendButton label={kind ? "Keep" : "Ask"} why={sendWhy} offline={!online} />
-          </div>
+              <div ref={kindMenu} className="kind-compact relative">
+                <button ref={kindTrigger} type="button" aria-haspopup="menu" aria-expanded={kindMenuOpen}
+                  onClick={() => setKindMenuOpen((open) => !open)} onMouseDown={(e) => e.preventDefault()}
+                  className="btn inline-flex min-h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm">
+                  {kindName}
+                  <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+                </button>
+                {kindMenuOpen && (
+                  <div role="menu" aria-label="Kind" onKeyDown={kindMenuKeyDown}
+                    className="absolute bottom-full left-0 z-30 mb-2 flex min-w-full flex-col gap-2 rounded-card bg-surface-raised p-1 shadow-menu">
+                    <button type="button" role="menuitemradio" aria-checked={kind === null} tabIndex={-1}
+                      ref={(el) => { kindItems.current[0] = el; }}
+                      onClick={() => { setKind(null); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      className={cx("text-md flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm",
+                        kind === null ? "bg-surface-selected text-text" : "text-text-secondary")}>
+                      No kind (ask)
+                    </button>
+                    {KINDS.map((o, i) => (
+                      <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === kind} tabIndex={-1}
+                        ref={(el) => { kindItems.current[i + 1] = el; }}
+                        onClick={() => { setKind(o.value); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
+                        onMouseDown={(e) => e.preventDefault()}
+                        className={cx("text-md flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm",
+                          o.value === kind ? "bg-surface-selected text-text" : "text-text-secondary")}>
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="ml-auto flex items-center gap-2">
+                {composerActions}
+              </div>
+            </div>
+          ) : (
+            <div className="flex shrink-0 items-center gap-2">
+              {composerActions}
+            </div>
+          )}
         </div>
         <Toast toast={toast} onGone={() => setToast(null)} above="composer" />
       </form>
