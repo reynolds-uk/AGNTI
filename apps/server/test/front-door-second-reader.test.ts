@@ -396,8 +396,7 @@ test("an address with a query of 100,000 characters is refused and the server st
   });
 });
 
-// Flagged: Node's own 400 and 431 replies to a malformed or oversized request line carry neither frame-ancestors 'none' nor X-Content-Type-Options: nosniff.
-test("a request refused by the HTTP parser still carries the framing and type guards", { skip: "Flagged: Node's own 400 and 431 replies to a malformed or oversized request line carry neither frame-ancestors 'none' nor X-Content-Type-Options: nosniff." }, async () => {
+test("a request refused by the HTTP parser still carries the framing and type guards", async () => {
   await withApp(async (s) => {
     const requests = [
       "GET / HTTP/1.1\r\nHost: local\r\nBad Header\r\n\r\n",

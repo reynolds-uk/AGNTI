@@ -1430,6 +1430,24 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
   });
 
+  // T90-03: a request the HTTP parser itself refuses (a broken header, a request line too long)
+  // never reaches the handler above, so Node would answer it bare. It gets the same guards as
+  // every other reply, fixed words, and the connection is closed.
+  server.on("clientError", (err: NodeJS.ErrnoException, socket) => {
+    if (!socket.writable || socket.destroyed) return;
+    const tooLarge = err.code === "HPE_HEADER_OVERFLOW";
+    const body = JSON.stringify({ error: tooLarge ? "the request's headers are too large" : "the request could not be read" });
+    const head = [
+      tooLarge ? "HTTP/1.1 431 Request Header Fields Too Large" : "HTTP/1.1 400 Bad Request",
+      ...Object.entries(SECURITY_HEADERS).map(([name, value]) => `${name}: ${value}`),
+      "Cache-Control: no-store",
+      "Content-Type: application/json; charset=utf-8",
+      `Content-Length: ${Buffer.byteLength(body)}`,
+      "Connection: close",
+    ].join("\r\n");
+    socket.end(`${head}\r\n\r\n${body}`);
+  });
+
   return new Promise((ok) => {
     server.listen(opts.port ?? 4317, opts.host ?? "127.0.0.1", () => {
       expireNow();
