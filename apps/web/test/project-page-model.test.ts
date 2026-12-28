@@ -359,8 +359,8 @@ test("a good reply parses, a broken one is refused, and the address is exact", (
   assert.equal(parseProjectPageReply({ project: { id: 0, name: "" } }), null);
 
   assert.equal(PROJECT_PAGE_ASK_LABEL, "Ask");
-  assert.equal(PROJECT_PAGE_NEW_JOB_LABEL, "New job");
-  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Add a note");
+  assert.equal(PROJECT_PAGE_NEW_JOB_LABEL, "Job");
+  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Note");
   assert.equal(PROJECT_PAGE_FIND_LABEL, "Find");
   assert.equal(PROJECT_PAGE_BACK_LABEL, "Projects");
   assert.equal(PROJECT_PAGE_BACK_ARIA_LABEL, "Back to Projects");
@@ -377,10 +377,10 @@ test("a good reply parses, a broken one is refused, and the address is exact", (
   assert.equal(readProjectPageLink("/chat", "?project=7"), null);
 });
 
-test("the project page actions show short words with full accessible names in one wrapping row", () => {
+test("the project page actions show short words with full accessible names in one row that does not wrap", () => {
   assert.equal(PROJECT_PAGE_ASK_LABEL, "Ask");
-  assert.equal(PROJECT_PAGE_NEW_JOB_LABEL, "New job");
-  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Add a note");
+  assert.equal(PROJECT_PAGE_NEW_JOB_LABEL, "Job");
+  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Note");
   assert.equal(PROJECT_PAGE_FIND_LABEL, "Find");
   assert.equal(PROJECT_PAGE_ASK_ARIA_LABEL, "Ask about this project");
   assert.equal(PROJECT_PAGE_NEW_JOB_ARIA_LABEL, "New job for this project");
@@ -392,11 +392,10 @@ test("the project page actions show short words with full accessible names in on
     "PROJECT_PAGE_ASK_LABEL",
     "PROJECT_PAGE_NEW_JOB_LABEL",
     "PROJECT_PAGE_ADD_NOTE_LABEL",
-    "PROJECT_PAGE_FIND_LABEL",
+    "PROJECT_PAGE_FIND_ARIA_LABEL",
     "PROJECT_PAGE_ASK_ARIA_LABEL",
     "PROJECT_PAGE_NEW_JOB_ARIA_LABEL",
     "PROJECT_PAGE_ADD_NOTE_ARIA_LABEL",
-    "PROJECT_PAGE_FIND_ARIA_LABEL",
   ]) {
     assert.ok(page.includes(name), `project-page.tsx uses ${name}`);
   }
@@ -404,6 +403,7 @@ test("the project page actions show short words with full accessible names in on
   const row = /const actions = [\s\S]*?<div className="([^"]+)">/.exec(page);
   assert.ok(row, "the actions wrapper exists");
   const classes = (row[1] ?? "").split(/\s+/).filter(Boolean);
-  assert.ok(classes.includes("flex-wrap"), "the actions wrapper wraps");
+  assert.ok(!classes.includes("flex-wrap"), "the actions wrapper does not wrap");
+  assert.ok(classes.includes("flex") && classes.includes("items-center") && classes.includes("gap-1"));
   assert.ok(!classes.includes("flex-col"), "the actions wrapper is not a column");
 });

@@ -249,7 +249,7 @@ test("renaming a project updates the remembered draft note project and the last 
 test("the project page and sheet wire the quiet Rename action, the save and the title change", () => {
   const page = source("project-page.tsx");
   assert.match(page, /import \{ ChevronLeft, MessageSquare, Plus, Search \} from "lucide-react"/);
-  assert.doesNotMatch(page, /<IconButton/);
+  assert.match(page, /<IconButton icon=\{Search\} label=\{PROJECT_PAGE_FIND_ARIA_LABEL\}/);
   assert.match(page, /<Button look="quiet" label=\{PROJECT_RENAME_LABEL\}[\s\S]*?\{PROJECT_RENAME_LABEL\}/);
   assert.match(page, /document\.title = projectPageTabTitle\(pageName\)/);
   assert.match(page, /renameProjectInPageReply\(current, clean\)/);

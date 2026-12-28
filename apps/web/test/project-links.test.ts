@@ -107,9 +107,9 @@ test("a project's page has a quiet Find in this project action that opens Search
   assert.equal(PROJECT_PAGE_FIND_ARIA_LABEL, "Find in this project");
   const page = source("project-page.tsx");
   assert.match(page, /onFind\?: \(project: \{ id: number; name: string \}\) => void;/);
-  assert.match(page, /<Button look="quiet" icon=\{Search\} onClick=\{\(\) => onFind\?\.\(project\)\}/);
-  assert.match(page, /PROJECT_PAGE_FIND_LABEL/);
-  assert.match(page, /label=\{PROJECT_PAGE_FIND_ARIA_LABEL\}/);
+  assert.match(page, /<IconButton icon=\{Search\} label=\{PROJECT_PAGE_FIND_ARIA_LABEL\}[\s\S]*?onClick=\{\(\) => onFind\?\.\(project\)\}/);
+  assert.match(page, /className="ml-auto"/);
+  assert.doesNotMatch(page, /PROJECT_PAGE_FIND_LABEL/);
 
   const search = source("screens/Search.tsx");
   assert.match(search, /project\?: \{ id: number; name: string \} \| null;/);

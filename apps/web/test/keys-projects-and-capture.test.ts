@@ -227,7 +227,7 @@ test("no element on Projects, a project's page or the capture sheet has a tabInd
 
 test("the project page keeps its controls in reading order and every Due, Recent and Jobs row is a control", () => {
   const page = source("project-page.tsx");
-  const backAt = page.indexOf("{backControl}");
+  const backAt = page.indexOf("{topLine(true)}");
   const actionsAt = page.indexOf("{actions(state.project)}");
   const groupsAt = page.indexOf("{state.groups.map((group) => (");
   const rowsAt = page.indexOf("{group.shown.map(lineView)}");

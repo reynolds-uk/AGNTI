@@ -1,6 +1,6 @@
 // One project's own page: its name and life, what is due, what changed and what is running.
-// Design: one primary action, Ask; Find, New job, Add a note, Rename and the back control are quiet.
-// Design: every action shares one wrapping row, each at least 44 px high.
+// Design: one primary action, Ask; Note, Job, Find and Rename are quiet.
+// Design: the back control and Rename share the top line, and the actions stay on one row, each at least 44 px high.
 // Design: Due, Recent and Jobs each show their true count, cap at five rows and offer Show all.
 // Design: long project and row titles wrap to two lines; every date goes through dates.ts.
 // Design: saving a note to the project reads the page again without leaving it.
@@ -20,6 +20,7 @@ import { passkeysAvailable } from "./passkey.ts";
 import {
   Button,
   ErrorState,
+  IconButton,
   ListGroup,
   ListRow,
   Page,
@@ -39,7 +40,6 @@ import {
   PROJECT_PAGE_EMPTY_BODY,
   PROJECT_PAGE_EMPTY_TITLE,
   PROJECT_PAGE_FIND_ARIA_LABEL,
-  PROJECT_PAGE_FIND_LABEL,
   PROJECT_PAGE_LOADING_LABEL,
   PROJECT_PAGE_NEW_JOB_ARIA_LABEL,
   PROJECT_PAGE_NEW_JOB_LABEL,
@@ -339,40 +339,42 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
     }
   };
 
-  const backControl = (
-    <div className="-ml-2 mb-4">
+  const topLine = (withRename: boolean) => (
+    <div className="-ml-2 mb-4 flex items-center justify-between">
       <Button look="quiet" icon={ChevronLeft} onClick={onBack} label={PROJECT_PAGE_BACK_ARIA_LABEL}>
         {PROJECT_PAGE_BACK_LABEL}
       </Button>
+      {withRename && (
+        <Button look="quiet" label={PROJECT_RENAME_LABEL}
+          onClick={() => { setRenamedNotice(""); setRenameOpen(true); }}>
+          {PROJECT_RENAME_LABEL}
+        </Button>
+      )}
     </div>
   );
 
   const actions = (project: { id: number; name: string }) => (
-    <div className="mb-6 flex flex-wrap items-center gap-x-1 gap-y-2">
+    <div className="mb-6 flex items-center gap-1">
       <Button icon={MessageSquare} label={PROJECT_PAGE_ASK_ARIA_LABEL}
         onClick={() => onAsk?.(project)}
         disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
         {PROJECT_PAGE_ASK_LABEL}
-      </Button>
-      <Button look="quiet" icon={Plus} label={PROJECT_PAGE_NEW_JOB_ARIA_LABEL}
-        onClick={() => onNewJob?.(project.name)}
-        disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
-        {PROJECT_PAGE_NEW_JOB_LABEL}
       </Button>
       <Button look="quiet" icon={Plus} label={PROJECT_PAGE_ADD_NOTE_ARIA_LABEL}
         onClick={() => onAddNote?.(project)}
         disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
         {PROJECT_PAGE_ADD_NOTE_LABEL}
       </Button>
-      <Button look="quiet" icon={Search} onClick={() => onFind?.(project)}
-        label={PROJECT_PAGE_FIND_ARIA_LABEL}
+      <Button look="quiet" icon={Plus} label={PROJECT_PAGE_NEW_JOB_ARIA_LABEL}
+        onClick={() => onNewJob?.(project.name)}
         disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
-        {PROJECT_PAGE_FIND_LABEL}
+        {PROJECT_PAGE_NEW_JOB_LABEL}
       </Button>
-      <Button look="quiet" label={PROJECT_RENAME_LABEL}
-        onClick={() => { setRenamedNotice(""); setRenameOpen(true); }}>
-        {PROJECT_RENAME_LABEL}
-      </Button>
+      <div className="ml-auto">
+        <IconButton icon={Search} label={PROJECT_PAGE_FIND_ARIA_LABEL}
+          onClick={() => onFind?.(project)}
+          disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined} />
+      </div>
     </div>
   );
 
@@ -386,7 +388,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
       : PROJECT_PAGE_LOADING_LABEL;
     return (
       <Page title="Project">
-        {backControl}
+        {topLine(false)}
         <p role="status" className="sr-only">{announcement}</p>
         {shownLoading && <SkeletonRows rows={4} label={loadingLabel} />}
       </Page>
@@ -396,7 +398,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
   if (state.kind === "offline") {
     return (
       <Page title="Project">
-        {backControl}
+        {topLine(false)}
         <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
         <ListGroup label="Project">
           <ListRow title={state.title} line={state.body}
@@ -409,7 +411,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
   if (state.kind === "error") {
     return (
       <Page title="Project">
-        {backControl}
+        {topLine(false)}
         <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
         <ErrorState title={state.title} reason={state.reason}
           onRetry={() => setAttempt((n) => n + 1)} />
@@ -452,7 +454,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
   return (
     <>
     <Page title={state.header.name} line={`${state.header.lifeWords} · ${state.header.lastChangedLine}`}>
-      {backControl}
+      {topLine(true)}
       <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
       {renamedNotice !== "" && (
         <p role="status" className="sr-only">{renamedNotice}</p>

@@ -12,7 +12,7 @@ function source(name: string): string {
 }
 
 test("a project's page has a quiet action that opens Add a note for that project", () => {
-  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Add a note");
+  assert.equal(PROJECT_PAGE_ADD_NOTE_LABEL, "Note");
   const page = source("project-page.tsx");
 
   assert.match(page, /PROJECT_PAGE_ADD_NOTE_LABEL/);
@@ -22,13 +22,14 @@ test("a project's page has a quiet action that opens Add a note for that project
   assert.match(page, /actions\(state\.project\)/);
 
   const row = /const actions = [\s\S]*?<div className="([^"]+)">([\s\S]*?)<\/div>/.exec(page);
-  assert.ok(row, "the actions share a wrapping row");
-  assert.ok((row[1] ?? "").split(/\s+/).includes("flex-wrap"));
-  assert.match(row[2] ?? "", /look="quiet"[\s\S]*?PROJECT_PAGE_NEW_JOB_LABEL/);
+  assert.ok(row, "the actions share one row");
+  assert.ok(!(row[1] ?? "").split(/\s+/).includes("flex-wrap"));
   assert.match(row[2] ?? "", /look="quiet"[\s\S]*?PROJECT_PAGE_ADD_NOTE_LABEL/);
-  assert.match(row[2] ?? "", /look="quiet"[\s\S]*?PROJECT_PAGE_FIND_LABEL/);
-  assert.match(row[2] ?? "", /look="quiet"[\s\S]*?PROJECT_RENAME_LABEL/);
-  assert.equal([...(row[2] ?? "").matchAll(/look="quiet"/g)].length, 4);
+  assert.match(row[2] ?? "", /look="quiet"[\s\S]*?PROJECT_PAGE_NEW_JOB_LABEL/);
+  assert.match(row[2] ?? "", /<IconButton icon=\{Search\} label=\{PROJECT_PAGE_FIND_ARIA_LABEL\}/);
+  assert.doesNotMatch(row[2] ?? "", /PROJECT_RENAME_LABEL/);
+  assert.equal([...(row[2] ?? "").matchAll(/look="quiet"/g)].length, 2);
+  assert.match(page, /<Button look="quiet" label=\{PROJECT_RENAME_LABEL\}/);
   assert.doesNotMatch(page, /<Button[^>]*look="quiet"[^>]*className=/);
 });
 
