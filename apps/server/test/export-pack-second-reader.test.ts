@@ -22,9 +22,6 @@ import { RecordStore } from "../src/record/record.ts";
 
 const OPTS = { includeConfidential: false };
 const FILE_NAMES = ["decisions.md", "facts.md", "notes.md", "pack.json", "promises.md"];
-const LINK_FLAG =
-  "Flagged: assertUsableDir uses existsSync and statSync, which follow a symbolic link, so exportPack writes into the linked folder instead of refusing the link.";
-
 function clock() {
   let t = Date.parse("2026-12-15T09:00:00Z");
   return () => new Date((t += 60_000)).toISOString();
@@ -179,8 +176,8 @@ test("an existing empty folder is accepted and filled with exactly five files", 
   });
 });
 
-// Flagged: assertUsableDir uses existsSync and statSync, which follow a symbolic link, so exportPack writes into the linked folder instead of refusing the link.
-test("an output folder that is a link to an empty folder is refused and nothing is written through it", { skip: LINK_FLAG }, () => {
+// Fault: assertUsableDir followed a symbolic link, so exportPack wrote into the linked folder instead of refusing the link.
+test("an output folder that is a link to an empty folder is refused and nothing is written through it", () => {
   withTemp((root) => {
     const store = openStore(root);
     try {

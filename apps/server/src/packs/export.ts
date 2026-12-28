@@ -1,6 +1,7 @@
 // Writes a project back out as a pack: one manifest and one Markdown file per kind.
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   statSync,
@@ -93,20 +94,28 @@ function assertOutsideRepository(dir: string): void {
 
 function assertUsableDir(dir: string): void {
   assertOutsideRepository(dir);
-  let exists = false;
-  try {
-    exists = existsSync(dir);
-  } catch {
-    throw new Error("the export folder cannot be read");
-  }
-  if (!exists) return;
-
   let info;
   try {
-    info = statSync(dir);
-  } catch {
-    throw new Error("the export folder cannot be read");
+    info = lstatSync(dir);
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ENOENT" || code === "ENOTDIR") return;
+    throw new Error("the export folder cannot be written");
   }
+
+  if (info.isSymbolicLink()) {
+    let target;
+    try {
+      target = statSync(dir);
+    } catch {
+      throw new Error("the export folder cannot be written");
+    }
+    if (!target.isDirectory()) {
+      throw new Error("the export path exists and is not a folder");
+    }
+    throw new Error("the export folder must not be a symbolic link");
+  }
+
   if (!info.isDirectory()) throw new Error("the export path exists and is not a folder");
 
   let entries: string[];
