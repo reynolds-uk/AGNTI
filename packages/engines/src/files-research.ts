@@ -110,6 +110,9 @@ export interface FilesVerdict {
   result: ResearchResult | null;
 }
 
+/** A source mark in the words, such as [2] or [1, 3], as the app reads them (apps/web/src/cite-split.ts). */
+const MARK = /\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]/g;
+
 /** The judge for a files research job. Plain software only. */
 export function judgeFilesAnswer(text: string, files: InputFile[]): FilesVerdict {
   const json = answerJson(text);
@@ -126,7 +129,9 @@ export function judgeFilesAnswer(text: string, files: InputFile[]): FilesVerdict
   }
   const whole = parsed as ResearchResult;
   // A file that was read and that no claim rests on is no fault in the answer: it is left out, and never shown as a source.
-  const cited = new Set(whole.claims.flatMap((c) => c.sources));
+  // One that the words themselves point at, as [2], is kept and its quote checked like the rest: left out, the mark would lead nowhere.
+  const marks = [whole.answer, ...whole.claims.map((c) => c.text)].flatMap((t) => [...t.matchAll(MARK)].flatMap((m) => m[1].split(",").map(Number)));
+  const cited = new Set([...whole.claims.flatMap((c) => c.sources), ...marks]);
   const result: ResearchResult = { ...whole, sources: whole.sources.filter((s) => cited.has(s.n)) };
   const reasons: string[] = [];
   if (result.answer.trim().length === 0) reasons.push("the answer is empty");
@@ -141,7 +146,7 @@ export function judgeFilesAnswer(text: string, files: InputFile[]): FilesVerdict
     if (solid(s.quote) < Math.min(MIN_QUOTE, solid(pages[s.url] ?? "")) || solid(s.quote) === 0) reasons.push(`source ${s.n} quote is too short to show anything`);
   }
   // The engine writes the time of reading itself. It is never shown, and this software knows when the files were read.
-  const findings = checkSources(result, pages).filter((f) => !f.what.includes("has no fetched page") && !f.what.endsWith("was retrieved in the future"));
+  const findings = checkSources(result, pages).filter((f) => !f.what.includes("has no fetched page") && !f.what.endsWith("was retrieved in the future") && !f.what.endsWith("is not cited by any claim"));
   for (const f of findings) if (f.level === "fail") reasons.push(f.what);
   if (reasons.length > 0) return { verdict: "failed", reasons, result };
   const warns = findings.filter((f) => f.level === "warn").map((f) => f.what);

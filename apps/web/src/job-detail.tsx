@@ -39,7 +39,7 @@ import { getJob, startJob } from "./work-api.ts";
 import type { ApprovalAnswer, JobDetail as ApiJobDetail } from "./work-api.ts";
 import { ApprovalCard, BudgetBar, approvalFor } from "./work.tsx";
 import { approvalCard } from "./approval-model.ts";
-import { WORK_WATCH_MS } from "./work-model.ts";
+import { watchWork } from "./work-model.ts";
 import { useLive, useLiveUpdated } from "./live.ts";
 import { useShownLoading } from "./use-shown-loading.ts";
 import { useWorkshopSetUp } from "./workshop-hook.ts";
@@ -196,8 +196,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
   const atWork = open && online && (status === "queued" || status === "running" || status === "stopping");
   useEffect(() => {
     if (!atWork) return;
-    const timer = window.setInterval(() => { if (!document.hidden) void reload(); }, WORK_WATCH_MS);
-    return () => window.clearInterval(timer);
+    return watchWork(reload, () => document.hidden);
   }, [atWork, reload]);
 
   useEffect(() => {

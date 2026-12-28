@@ -251,6 +251,14 @@ test("an answer the check finds wanting is asked for once more, with what was fo
   assert.deepEqual(still.reasons, ["source 1 quote does not appear in its page"]);
   assert.equal(model.calls - calls, 2, "once more, and never again");
 
+  for (const [i, nothing] of ["Ran into this error: the model did not answer.", ""].entries()) {
+    model.again = nothing;
+    const kept = await setup().runner.start(job({ jobId: `research-006${4 + i}` }), "What needs doing?", () => {}, files);
+    assert.equal(kept.verdict, "failed");
+    assert.deepEqual(kept.reasons, ["source 1 quote does not appear in its page"], "no second answer: the first stands, with its reasons");
+    assert.match(kept.output, /The roof is done/);
+  }
+
   model.answer = goodAnswer;
   calls = model.calls;
   assert.equal((await setup().runner.start(job({ jobId: "research-0063" }), "What needs doing?", () => {}, files)).verdict, "passed");

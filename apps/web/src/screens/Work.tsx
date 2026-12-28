@@ -33,7 +33,7 @@ import {
   WORK_GROUP_APPROVALS,
   WORK_GROUP_JOBS,
   WORK_JUST_FINISHED,
-  WORK_WATCH_MS,
+  watchWork,
   justFinished,
   justFinishedWords,
   needsYouCount,
@@ -236,8 +236,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   loadRef.current = load;
   useEffect(() => {
     if (!atWork) return;
-    const timer = window.setInterval(() => { if (!document.hidden) void loadRef.current(); }, WORK_WATCH_MS);
-    return () => window.clearInterval(timer);
+    return watchWork(() => loadRef.current(), () => document.hidden);
   }, [atWork]);
 
   const pickFilter = (next: Filter) => {

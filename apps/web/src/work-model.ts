@@ -282,6 +282,18 @@ export function visible(jobs: JobRow[], f: Filter): JobRow[] {
 /** How often Work reads its list again while a job runs. */
 export const WORK_WATCH_MS = 5_000;
 
+/** Reads again every few seconds until it is stopped. Never two at once: on a slow line they would queue up, and go on long after the job. */
+export function watchWork(read: () => Promise<void>, hidden: () => boolean): () => void {
+  let reading = false;
+  const timer = setInterval(() => {
+    if (reading || hidden()) return;
+    reading = true;
+    const done = () => { reading = false; };
+    void read().then(done, done);
+  }, WORK_WATCH_MS);
+  return () => clearInterval(timer);
+}
+
 export const WORK_JUST_FINISHED = "Just finished";
 const JUST_FINISHED_MS = 30 * 60_000;
 

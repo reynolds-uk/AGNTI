@@ -24,7 +24,7 @@ import type { Manifest } from "../../../packages/shared/src/manifest.ts";
 import { AcpSession } from "../../../packages/engines/src/acp/client.ts";
 import type { RunOutcome } from "../../../packages/engines/src/acp/client.ts";
 import { acpLaunchArgv } from "../../../packages/engines/src/launch.ts";
-import { checkInputFiles, correctionPrompt, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../../../packages/engines/src/files-research.ts";
+import { answerJson, checkInputFiles, correctionPrompt, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../../../packages/engines/src/files-research.ts";
 import type { InputFile } from "../../../packages/engines/src/files-research.ts";
 import { MAX_PAGES, PAGES_NOTE, searchPhrases, searchPhrasesPrompt, webSources } from "../../../packages/engines/src/web-research.ts";
 import type { WebSources } from "../../../packages/engines/src/web-research.ts";
@@ -278,9 +278,10 @@ export function engineRunner(d: EngineRunnerDeps) {
         const found = first.stopReason === "end_turn" && !stopRequested ? judgeFilesAnswer(first.text, reading) : null;
         if (found === null || found.verdict === "passed") return first;
         step(`the check found ${found.reasons.length === 1 ? "something" : `${found.reasons.length} things`} to put right`);
-        // When asking again does not work (no budget left, an engine that ends), the first answer stands, with its reasons.
+        // When asking again does not work (no budget left, an engine that ends, or one that says so in words and gives no
+        // answer at all), the first answer stands, with its reasons.
         const again = await write(correctionPrompt(found.reasons), "writing it again").catch(() => null);
-        return again !== null && again.stopReason === "end_turn" ? again : first;
+        return again !== null && again.stopReason === "end_turn" && answerJson(again.text) !== null ? again : first;
       })();
       let leaseTimer: ReturnType<typeof setTimeout> | undefined;
       const lease = new Promise<"lease">((r) => { leaseTimer = setTimeout(() => r("lease"), leaseS * 1000); });

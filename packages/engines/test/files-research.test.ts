@@ -99,3 +99,13 @@ test("the correction says what was found, on one line each, and no more than ten
   assert.match(words, /- source 1 quote does not appear in its page/);
   assert.equal(words.split("\n").filter((l) => l.startsWith("- ")).length, 10);
 });
+
+test("judge: a source only the words point at, as [2], is kept, and its quote is checked like the rest", () => {
+  const [a, b] = result().sources;
+  const said = { answer: "It is green [1]. The gate is new [ 1, 2 ].", claims: [{ text: "The shed is painted.", sources: [1] }] };
+  const j = judgeFilesAnswer(JSON.stringify(result(said)), files);
+  assert.equal(j.verdict, "passed", j.reasons.join("; "));
+  assert.deepEqual(j.result!.sources.map((s) => s.n), [1, 2], "the mark leads to its source");
+  const wrong = judgeFilesAnswer(JSON.stringify(result({ ...said, sources: [a, { ...b, quote: "words that are nowhere in it" }] })), files);
+  assert.deepEqual([wrong.verdict, wrong.reasons], ["failed", ["source 2 quote does not appear in its page"]]);
+});
