@@ -20,10 +20,13 @@ import { parseFactoryMarks, parseWaiting } from "./factory-waiting-model.ts";
 import type { FactoryWaitingMark } from "./factory-waiting-model.ts";
 import { REVIEW_NOTE_LIMIT, normalizeReviewMark } from "./change-review-model.ts";
 import type { DiffFile, DiffHunk, DiffLine, ParsedDiff, ReviewMark } from "./change-review-model.ts";
+import { FACTORY_NAME, parseFactoriesReply } from "./factories-model.ts";
+import type { FactoriesReply } from "./factories-model.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export type { FactoryLoop, FactoryReply, FactoryStatus, FactoryTask, FactoryTaskState } from "./factory-model.ts";
 export type { FactoryInboxReply, FactoryInboxTask } from "./factory-model.ts";
+export type { FactoriesReply, FactoryListEntry } from "./factories-model.ts";
 
 const UNREADABLE = "The reply could not be read.";
 const INBOX_UNSET = "The factory inbox is not set up.";
@@ -235,6 +238,12 @@ async function readReply(res: Response): Promise<unknown> {
   }
 }
 
+/** The query string for a factory name, or nothing when the name does not fit the rule. */
+export function factoryQuery(factory: unknown): string {
+  if (typeof factory !== "string" || !FACTORY_NAME.test(factory)) return "";
+  return `?factory=${encodeURIComponent(factory)}`;
+}
+
 function wellFormed(text: string): string {
   let out = "";
   for (let i = 0; i < text.length; i += 1) {
@@ -256,8 +265,27 @@ function wellFormed(text: string): string {
   return out;
 }
 
-export async function getFactory(fetchFn: FetchLike = fetch): Promise<FactoryReply> {
-  const res = await fetchFn("/api/factory", { method: "GET", credentials: "same-origin" });
+/** Reads every factory the server knows, with just what a picker shows. */
+export async function getFactories(fetchFn: FetchLike = fetch): Promise<FactoriesReply> {
+  const res = await fetchFn("/api/factories", { method: "GET", credentials: "same-origin" });
+  if (res.status === 401) {
+    signedOut();
+    throw new Error(await serverError(res));
+  }
+  if (!res.ok) {
+    throw new Error(await serverError(res));
+  }
+  const data = await readReply(res);
+  const parsed = parseFactoriesReply(data);
+  if (parsed === null) throw new Error(UNREADABLE);
+  return parsed;
+}
+
+export async function getFactory(
+  fetchFn: FetchLike = fetch,
+  factory: string | null = null,
+): Promise<FactoryReply> {
+  const res = await fetchFn(`/api/factory${factoryQuery(factory)}`, { method: "GET", credentials: "same-origin" });
   if (res.status === 404) return { on: false };
   if (res.status === 401) {
     signedOut();
@@ -284,8 +312,11 @@ export async function getFactory(fetchFn: FetchLike = fetch): Promise<FactoryRep
 }
 
 /** Reads the tasks in the factory inbox, or says it is not set up yet. */
-export async function getFactoryTasks(fetchFn: FetchLike = fetch): Promise<FactoryInboxReply> {
-  const res = await fetchFn("/api/factory/tasks", { method: "GET", credentials: "same-origin" });
+export async function getFactoryTasks(
+  fetchFn: FetchLike = fetch,
+  factory: string | null = null,
+): Promise<FactoryInboxReply> {
+  const res = await fetchFn(`/api/factory/tasks${factoryQuery(factory)}`, { method: "GET", credentials: "same-origin" });
   if (res.status === 404) return { kind: "unavailable" };
   if (res.status === 409) {
     const words = await serverError(res);
@@ -346,22 +377,33 @@ async function postTask(
 export async function sendFactoryTask(
   body: FactoryTaskBody,
   fetchFn: FetchLike = fetch,
+  factory: string | null = null,
 ): Promise<FactoryInboxTask> {
-  return await postTask("/api/factory/tasks", body, fetchFn);
+  return await postTask(`/api/factory/tasks${factoryQuery(factory)}`, body, fetchFn);
 }
 
 export async function holdFactoryTask(
   name: string,
   fetchFn: FetchLike = fetch,
+  factory: string | null = null,
 ): Promise<FactoryInboxTask> {
-  return await postTask(`/api/factory/tasks/${encodeURIComponent(wellFormed(name))}/hold`, {}, fetchFn);
+  return await postTask(
+    `/api/factory/tasks/${encodeURIComponent(wellFormed(name))}/hold${factoryQuery(factory)}`,
+    {},
+    fetchFn,
+  );
 }
 
 export async function releaseFactoryTask(
   name: string,
   fetchFn: FetchLike = fetch,
+  factory: string | null = null,
 ): Promise<FactoryInboxTask> {
-  return await postTask(`/api/factory/tasks/${encodeURIComponent(wellFormed(name))}/release`, {}, fetchFn);
+  return await postTask(
+    `/api/factory/tasks/${encodeURIComponent(wellFormed(name))}/release${factoryQuery(factory)}`,
+    {},
+    fetchFn,
+  );
 }
 
 function isNullableString(value: unknown, max: number): value is string | null {
@@ -503,8 +545,9 @@ function checkFactoryChange(value: unknown): {
 export async function getFactoryChange(
   task: string,
   fetchFn: FetchLike = fetch,
+  factory: string | null = null,
 ): Promise<FactoryChangeReply> {
-  const path = `/api/factory/changes/${encodeURIComponent(task)}`;
+  const path = `/api/factory/changes/${encodeURIComponent(task)}${factoryQuery(factory)}`;
   let res: Response;
   try {
     res = await fetchFn(path, { method: "GET", credentials: "same-origin" });
@@ -547,10 +590,13 @@ export type FactoryMarksReply =
   | { kind: "failed"; reason: string };
 
 /** Reads every mark kept on waiting changes, or a plain state when they cannot be read. */
-export async function getFactoryMarks(fetchFn: FetchLike = fetch): Promise<FactoryMarksReply> {
+export async function getFactoryMarks(
+  fetchFn: FetchLike = fetch,
+  factory: string | null = null,
+): Promise<FactoryMarksReply> {
   let res: Response;
   try {
-    res = await fetchFn("/api/factory/changes", { method: "GET", credentials: "same-origin" });
+    res = await fetchFn(`/api/factory/changes${factoryQuery(factory)}`, { method: "GET", credentials: "same-origin" });
   } catch {
     return { kind: "offline" };
   }
@@ -601,8 +647,9 @@ export async function putFactoryMark(
   mark: ReviewMark | null,
   note: string,
   fetchFn: FetchLike = fetch,
+  factory: string | null = null,
 ): Promise<FactoryMarkReply> {
-  const path = `/api/factory/changes/${encodeURIComponent(task)}/mark`;
+  const path = `/api/factory/changes/${encodeURIComponent(task)}/mark${factoryQuery(factory)}`;
   let res: Response;
   try {
     res = await fetchFn(path, {
