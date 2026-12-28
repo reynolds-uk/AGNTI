@@ -1,0 +1,118 @@
+// The six set-up steps read from what the system status already holds.
+import type { SystemStatus } from "./system-reply-check.ts";
+
+export type SetupKey = "record" | "chat" | "backup" | "notices" | "passkey" | "worker";
+export type SetupState = "done" | "todo" | "unknown";
+
+export interface SetupItem {
+  key: SetupKey;
+  title: string;
+  state: SetupState;
+  stateWords: string;
+  nextStep: string;
+  done: boolean;
+  docsHref: string;
+  docsLabel: string;
+}
+
+function setupStateWords(state: SetupState): string {
+  if (state === "done") return "Done";
+  if (state === "todo") return "Not done";
+  return "Not known";
+}
+
+function setupItem(
+  key: SetupKey,
+  title: string,
+  state: SetupState,
+  nextStep: string,
+  docsHref: string,
+  docsLabel: string,
+): SetupItem {
+  return {
+    key,
+    title,
+    state,
+    stateWords: setupStateWords(state),
+    nextStep,
+    done: state === "done",
+    docsHref,
+    docsLabel,
+  };
+}
+
+function readableDate(value: string | null): boolean {
+  if (value === null || value.trim() === "") return false;
+  return Number.isFinite(Date.parse(value));
+}
+
+/** The six set-up steps read from what the status already holds. */
+export function systemChecklist(status: SystemStatus): SetupItem[] {
+  const recordState: SetupState = status.record === "ok" ? "done" : "todo";
+  const recordStep = recordState === "done"
+    ? "Nothing to do."
+    : "Open the record and fix the problem it reports.";
+
+  const chatName = status.chatModel.name === null ? "" : status.chatModel.name.trim();
+  let chatState: SetupState;
+  let chatStep: string;
+  if (chatName === "") {
+    chatState = "todo";
+    chatStep = "Name the chat model in the settings.";
+  } else if (status.chatModel.reachable === true) {
+    chatState = "done";
+    chatStep = "Nothing to do.";
+  } else if (status.chatModel.reachable === false) {
+    chatState = "todo";
+    chatStep = "Start the chat model and check that it answers.";
+  } else {
+    chatState = "unknown";
+    chatStep = "Check that the chat model is answering.";
+  }
+
+  let backupState: SetupState;
+  let backupStep: string;
+  if (status.lastBackup === null) {
+    backupState = "todo";
+    backupStep = "Make a backup of the record.";
+  } else if (readableDate(status.lastBackup)) {
+    backupState = "done";
+    backupStep = "Nothing to do.";
+  } else {
+    backupState = "unknown";
+    backupStep = "Make a backup of the record.";
+  }
+
+  const noticesState: SetupState = status.notices.configured ? "done" : "todo";
+  const noticesStep = noticesState === "done"
+    ? "Nothing to do."
+    : "Set where phone notices are sent.";
+
+  const passkeyState: SetupState = "unknown";
+  const passkeyStep = "Add a passkey in Account.";
+
+  let workerState: SetupState;
+  let workerStep: string;
+  if (!status.workshop.configured) {
+    workerState = "todo";
+    workerStep = "Connect the Workshop helper.";
+  } else if (status.workshop.reachable === true) {
+    workerState = "done";
+    workerStep = "Nothing to do.";
+  } else if (status.workshop.reachable === false) {
+    workerState = "todo";
+    workerStep = "Start the Workshop helper and check that it answers.";
+  } else {
+    workerState = "unknown";
+    workerStep = "Check that the Workshop helper is answering.";
+  }
+
+  return [
+    setupItem("record", "The record is sound", recordState, recordStep, "/use/record/", "Read about the record"),
+    setupItem("chat", "A chat model answers", chatState, chatStep, "/use/chat/", "Read about chat"),
+    setupItem("backup", "A backup has been made", backupState, backupStep, "/run/backups/", "How to make a backup"),
+    setupItem("notices", "A phone can get notices", noticesState, noticesStep, "/run/configuration/", "How phone notices are set up"),
+    setupItem("passkey", "A passkey is added", passkeyState, passkeyStep, "/use/sign-in/", "How Face ID and Touch ID are set up"),
+    setupItem("worker", "A worker is connected", workerState, workerStep, "/run/helper-link/", "How the Workshop helper is set up"),
+  ];
+}

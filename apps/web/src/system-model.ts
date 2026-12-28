@@ -4,15 +4,7 @@ import { partsView } from "./system-parts-model.ts";
 import type { SystemPartRow } from "./system-parts-model.ts";
 import {
   SYSTEM_GROUPS,
-  checkSetting,
-  field,
-  has,
-  isRecord,
-  nullableBoolean,
-  nullableCount,
-  nullableText,
   settingValueWords,
-  stringList,
 } from "./system-settings-model.ts";
 
 export {
@@ -101,181 +93,40 @@ export type {
   SettingEdit,
 } from "./system-settings-model.ts";
 
-export type SettingGroup =
-  | "record"
-  | "chat"
-  | "jobs"
-  | "workshop"
-  | "notices"
-  | "sign-in"
-  | "limits"
-  | "other";
+import { systemChecklist } from "./system-checklist-model.ts";
+import type { SetupItem } from "./system-checklist-model.ts";
+import { isSystemReply } from "./system-reply-check.ts";
+import type {
+  Setting,
+  SettingGroup,
+  SettingLivesIn,
+  SettingType,
+  SystemReply,
+  SystemStatus,
+  SystemWorker,
+} from "./system-reply-check.ts";
+export { systemChecklist } from "./system-checklist-model.ts";
+export { isSystemPart, isSystemReply } from "./system-reply-check.ts";
+export type {
+  PartState,
+  Setting,
+  SettingGroup,
+  SettingLivesIn,
+  SettingType,
+  Status,
+  SystemPart,
+  SystemReply,
+  SystemSetting,
+  SystemStatus,
+  SystemWorker,
+} from "./system-reply-check.ts";
+export type {
+  SetupItem,
+  SetupKey,
+  SetupState,
+} from "./system-checklist-model.ts";
 
-export type SettingType =
-  | "text"
-  | "number"
-  | "boolean"
-  | "choice"
-  | "list"
-  | "address"
-  | "path";
-
-export type SettingLivesIn = "file" | "app";
 export type StatusTone = "good" | "attention" | "off" | "unknown";
-
-export interface SystemWorker {
-  name: string;
-  kinds: string[];
-  reachable: boolean | null;
-  checkedAt: string | null;
-}
-
-export type PartState = "on" | "off" | "not set up" | "not known";
-
-export interface SystemPart {
-  role: string;
-  does: string;
-  builtOn: string;
-  adds: string;
-  state: PartState;
-}
-
-export interface SystemStatus {
-  version: string | null;
-  schema: number;
-  record: "ok" | "problem";
-  recordReason: string | null;
-  chatModel: { name: string | null; reachable: boolean | null };
-  workshop: { configured: boolean; reachable: boolean | null; running: number | null };
-  notices: { configured: boolean; devices: number };
-  lastBackup: string | null;
-  factory: { configured: boolean };
-  workers: SystemWorker[];
-  startedAt: string;
-}
-
-export interface Setting {
-  name: string;
-  /** A plain name for the setting, when the server sends one. */
-  label?: string | null;
-  group: SettingGroup;
-  what: string;
-  type: SettingType;
-  choices: string[] | null;
-  min: number | null;
-  max: number | null;
-  unit: string | null;
-  default: string | null;
-  value: string | null;
-  isSet: boolean;
-  secret: boolean;
-  livesIn: SettingLivesIn;
-  editable: boolean;
-  needsRestart: boolean;
-}
-
-export type SystemSetting = Setting;
-export type Status = SystemStatus;
-
-export interface SystemReply {
-  status: SystemStatus;
-  settings: Setting[];
-  parts: SystemPart[];
-}
-
-const PART_STATES = new Set<string>(["on", "off", "not set up", "not known"]);
-
-function checkWorker(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  if (typeof field(value, "name") !== "string" || field(value, "name") === "") return false;
-  if (!stringList(field(value, "kinds"))) return false;
-  if (!nullableBoolean(field(value, "reachable"))) return false;
-  if (!nullableText(field(value, "checkedAt"))) return false;
-  return true;
-}
-
-function checkStatus(value: unknown): value is SystemStatus {
-  if (!isRecord(value)) return false;
-  const chatModel = field(value, "chatModel");
-  const workshop = field(value, "workshop");
-  const notices = field(value, "notices");
-  const factory = field(value, "factory");
-  if (!isRecord(chatModel) || !isRecord(workshop) || !isRecord(notices) || !isRecord(factory)) {
-    return false;
-  }
-  if (!nullableText(field(value, "version"))) return false;
-  const schema = field(value, "schema");
-  if (typeof schema !== "number" || !Number.isSafeInteger(schema) || schema < 0) return false;
-  const record = field(value, "record");
-  if (record !== "ok" && record !== "problem") return false;
-  if (!nullableText(field(value, "recordReason"))) return false;
-  if (!nullableText(field(chatModel, "name"))) return false;
-  if (!nullableBoolean(field(chatModel, "reachable"))) return false;
-  if (typeof field(workshop, "configured") !== "boolean") return false;
-  if (!nullableBoolean(field(workshop, "reachable"))) return false;
-  if (!nullableCount(field(workshop, "running"))) return false;
-  if (typeof field(notices, "configured") !== "boolean") return false;
-  const devices = field(notices, "devices");
-  if (typeof devices !== "number" || !Number.isSafeInteger(devices) || devices < 0) return false;
-  if (!nullableText(field(value, "lastBackup"))) return false;
-  if (typeof field(factory, "configured") !== "boolean") return false;
-  const workers = field(value, "workers");
-  if (!Array.isArray(workers)) return false;
-  for (let i = 0; i < workers.length; i += 1) {
-    if (!checkWorker(workers[i])) return false;
-  }
-  if (typeof field(value, "startedAt") !== "string") return false;
-  return true;
-}
-
-function checkPart(value: unknown): value is SystemPart {
-  if (!isRecord(value)) return false;
-  const role = field(value, "role");
-  if (typeof role !== "string" || role.trim() === "") return false;
-  for (const key of ["does", "builtOn", "adds"]) {
-    const text = field(value, key);
-    if (typeof text !== "string" || text.trim() === "") return false;
-  }
-  const state = field(value, "state");
-  if (typeof state !== "string" || !PART_STATES.has(state)) return false;
-  return true;
-}
-
-/** True only for one well-formed part. Never throws, even on a hostile object. */
-export function isSystemPart(value: unknown): value is SystemPart {
-  try {
-    return checkPart(value);
-  } catch {
-    return false;
-  }
-}
-
-function checkReply(value: unknown): value is SystemReply {
-  if (!isRecord(value)) return false;
-  if (!has(value, "status") || !checkStatus(value.status)) return false;
-  if (!has(value, "settings")) return false;
-  const settings = value.settings;
-  if (!Array.isArray(settings)) return false;
-  for (let i = 0; i < settings.length; i += 1) {
-    if (!checkSetting(settings[i])) return false;
-  }
-  if (!has(value, "parts")) return false;
-  const parts = value.parts;
-  if (!Array.isArray(parts)) return false;
-  for (let i = 0; i < parts.length; i += 1) {
-    if (!checkPart(parts[i])) return false;
-  }
-  return true;
-}
-
-/** True only for a well-formed system reply. Never throws, even on a hostile object. */
-export function isSystemReply(value: unknown): value is SystemReply {
-  try {
-    return checkReply(value);
-  } catch {
-    return false;
-  }
-}
 
 export const SYSTEM_LOADING_LABEL = "Loading the system";
 export const SYSTEM_ERROR_TITLE = "The system could not be loaded";
@@ -335,19 +186,6 @@ export interface SystemSettingGroup {
   settings: SettingView[];
 }
 
-export type SetupKey = "record" | "chat" | "backup" | "notices" | "passkey" | "worker";
-export type SetupState = "done" | "todo" | "unknown";
-
-export interface SetupItem {
-  key: SetupKey;
-  title: string;
-  state: SetupState;
-  stateWords: string;
-  nextStep: string;
-  done: boolean;
-  docsHref: string;
-  docsLabel: string;
-}
 
 export interface SystemSummary {
   needsLook: number;
@@ -565,107 +403,6 @@ export function systemNeedsLook(rows: readonly SystemStatusRow[]): boolean {
   return systemSummary(rows).needsLook > 0;
 }
 
-function setupStateWords(state: SetupState): string {
-  if (state === "done") return "Done";
-  if (state === "todo") return "Not done";
-  return "Not known";
-}
-
-function setupItem(
-  key: SetupKey,
-  title: string,
-  state: SetupState,
-  nextStep: string,
-  docsHref: string,
-  docsLabel: string,
-): SetupItem {
-  return {
-    key,
-    title,
-    state,
-    stateWords: setupStateWords(state),
-    nextStep,
-    done: state === "done",
-    docsHref,
-    docsLabel,
-  };
-}
-
-function readableDate(value: string | null): boolean {
-  if (value === null || value.trim() === "") return false;
-  return Number.isFinite(Date.parse(value));
-}
-
-/** The six set-up steps read from what the status already holds. */
-export function systemChecklist(status: SystemStatus): SetupItem[] {
-  const recordState: SetupState = status.record === "ok" ? "done" : "todo";
-  const recordStep = recordState === "done"
-    ? "Nothing to do."
-    : "Open the record and fix the problem it reports.";
-
-  const chatName = status.chatModel.name === null ? "" : status.chatModel.name.trim();
-  let chatState: SetupState;
-  let chatStep: string;
-  if (chatName === "") {
-    chatState = "todo";
-    chatStep = "Name the chat model in the settings.";
-  } else if (status.chatModel.reachable === true) {
-    chatState = "done";
-    chatStep = "Nothing to do.";
-  } else if (status.chatModel.reachable === false) {
-    chatState = "todo";
-    chatStep = "Start the chat model and check that it answers.";
-  } else {
-    chatState = "unknown";
-    chatStep = "Check that the chat model is answering.";
-  }
-
-  let backupState: SetupState;
-  let backupStep: string;
-  if (status.lastBackup === null) {
-    backupState = "todo";
-    backupStep = "Make a backup of the record.";
-  } else if (readableDate(status.lastBackup)) {
-    backupState = "done";
-    backupStep = "Nothing to do.";
-  } else {
-    backupState = "unknown";
-    backupStep = "Make a backup of the record.";
-  }
-
-  const noticesState: SetupState = status.notices.configured ? "done" : "todo";
-  const noticesStep = noticesState === "done"
-    ? "Nothing to do."
-    : "Set where phone notices are sent.";
-
-  const passkeyState: SetupState = "unknown";
-  const passkeyStep = "Add a passkey in Account.";
-
-  let workerState: SetupState;
-  let workerStep: string;
-  if (!status.workshop.configured) {
-    workerState = "todo";
-    workerStep = "Connect the Workshop helper.";
-  } else if (status.workshop.reachable === true) {
-    workerState = "done";
-    workerStep = "Nothing to do.";
-  } else if (status.workshop.reachable === false) {
-    workerState = "todo";
-    workerStep = "Start the Workshop helper and check that it answers.";
-  } else {
-    workerState = "unknown";
-    workerStep = "Check that the Workshop helper is answering.";
-  }
-
-  return [
-    setupItem("record", "The record is sound", recordState, recordStep, "/use/record/", "Read about the record"),
-    setupItem("chat", "A chat model answers", chatState, chatStep, "/use/chat/", "Read about chat"),
-    setupItem("backup", "A backup has been made", backupState, backupStep, "/run/backups/", "How to make a backup"),
-    setupItem("notices", "A phone can get notices", noticesState, noticesStep, "/run/configuration/", "How phone notices are set up"),
-    setupItem("passkey", "A passkey is added", passkeyState, passkeyStep, "/use/sign-in/", "How Face ID and Touch ID are set up"),
-    setupItem("worker", "A worker is connected", workerState, workerStep, "/run/helper-link/", "How the Workshop helper is set up"),
-  ];
-}
 
 function settingView(setting: Setting): SettingView {
   return {
