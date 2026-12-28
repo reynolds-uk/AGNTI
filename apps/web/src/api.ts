@@ -1,7 +1,11 @@
 // Talks to apps/server. Every change carries the app's own header, so the server knows it came from here.
 
-import { signedOut } from "./signed-out.ts";
+import { onSignedOut, signedOut } from "./signed-out.ts";
+import { chatStore } from "./chat-store.ts";
 import type { Filter, JobRow } from "./work-model.ts";
+
+// The conversation stays on this device, but never past a sign-out.
+onSignedOut(() => { chatStore.clear(); });
 
 export type Kind = "fact" | "decision" | "commitment" | "note";
 
@@ -45,7 +49,13 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   session: () => call<{ signedIn: boolean }>("GET", "/api/session"),
   signIn: (code: string) => call<{ signedIn: boolean }>("POST", "/api/session", { code }),
-  signOut: () => call<{ signedIn: boolean }>("DELETE", "/api/session"),
+  signOut: async () => {
+    try {
+      return await call<{ signedIn: boolean }>("DELETE", "/api/session");
+    } finally {
+      chatStore.clear();
+    }
+  },
   save: (text: string, kind: Kind) => call<{ item: Item; undoUntil: string }>("POST", "/api/records", { text, kind }),
   undo: (id: number) => call<{ undone: boolean }>("POST", `/api/records/${id}/undo`),
   search: (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${encodeURIComponent(q)}`),

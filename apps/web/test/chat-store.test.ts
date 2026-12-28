@@ -86,17 +86,17 @@ test("bad JSON and a storage that throws give an empty store and no throw", () =
   });
 });
 
-test("only 200 entries are kept", () => {
+test("only 50 entries are kept", () => {
   const storage = fakeStorage();
   const first = createChatStore(storage);
-  const many = Array.from({ length: 250 }, (_, i) => said({ key: i + 1, text: `entry ${i + 1}` }));
+  const many = Array.from({ length: 60 }, (_, i) => said({ key: i + 1, text: `entry ${i + 1}` }));
   first.set((s) => ({ ...s, said: many }));
 
   const second = createChatStore(storage);
   const restored = second.get().said;
-  assert.equal(restored.length, 200);
-  assert.equal(restored[0].key, 51);
-  assert.equal(restored[199].key, 250);
+  assert.equal(restored.length, 50);
+  assert.equal(restored[0].key, 11);
+  assert.equal(restored[49].key, 60);
 });
 
 test("nextKey is above the restored keys", () => {

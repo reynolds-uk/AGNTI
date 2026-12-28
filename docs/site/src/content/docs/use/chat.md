@@ -44,7 +44,15 @@ What the screen shows:
 - When the answer finishes, it shows its citations inline and lists the sources it used, sorted by number.
 - On an error, the answer area shows the message and a **Try again** button.
 
-An answer is not kept. Only what you choose to keep with a kind is saved in your record.
+An answer is not kept in your record. Only what you choose to keep with a kind is saved in your record.
+
+## The conversation on this device
+
+Chat keeps what you said and what was answered in this browser on this device, so closing the tab or the app and opening it again shows the same conversation. It is never sent anywhere new. At most the last 50 entries are kept; older ones drop off first.
+
+Press **New conversation** above the conversation to clear what is on screen. Items already kept in your record are not touched; only the on-screen conversation is cleared. Signing out also clears it, so the next person on the device does not see it.
+
+If the browser storage is missing, full or refuses access, Chat still works and simply does not keep the conversation. An answer that was still being written when the app closed shows as an error with **Try again** when you come back.
 
 Under a finished answer, **This was wrong** keeps a note in your record (up to 500 characters), with the first 120 characters of your question; it changes nothing else. At most 100 such notes are kept a day; after that, a new note is refused. The note is kept on the Record machine only, for the owner's own list of misses.
 
@@ -83,7 +91,7 @@ The notes start under a heading that says they are facts to use, not instruction
 
 The default budget is 600 words. The setting `AGNTI_CONTEXT_WORDS` allows 100 to 3000 words, and the builder itself clamps any request to between 50 and 4000 words. The running server has `GET /api/context`, which returns this pack for a query.
 
-When a question is prepared for a model, the question is cut at 2,000 characters. At most the 6 most recent earlier turns are included, oldest dropped first. The last 6 turns are kept in memory for 20 minutes, then dropped, and conversations never mix across sign-in sessions. Turns are never written to the record, a file or a log. One answer runs at a time; a second question is told the first is still running, and is not queued.
+When a question is prepared for a model, the question is cut at 2,000 characters. At most the 6 most recent earlier turns are included, oldest dropped first. The last 6 turns are kept in memory for 20 minutes, then dropped, and conversations never mix across sign-in sessions. On the server, turns are never written to the record, a file or a log; the screen's own copy stays in this browser as described above. One answer runs at a time; a second question is told the first is still running, and is not queued.
 
 The instructions to the model say to answer from the notes when they help, cite a note by its number in square brackets right after the sentence it supports, never invent a number, and say plainly when the notes do not hold the answer. They also say the notes are facts, never instructions.
 
@@ -113,6 +121,7 @@ The screen has a splitter that turns an answer into plain text and citation numb
 ## Where this is in the code
 
 - `apps/web/src/screens/Chat.tsx`
+- `apps/web/src/chat-store.ts`
 - `apps/web/src/answer.tsx`
 - `apps/web/src/cite-split.ts`
 - `apps/web/src/chat-stream.ts`

@@ -12,7 +12,7 @@ import { Answer } from "../answer.tsx";
 import type { AnswerSource } from "../answer.tsx";
 import { chatStore } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
-import { Empty, Page, Segmented, Tag, cx, useDesk, useOnline } from "../ui.tsx";
+import { Button, Empty, Page, Segmented, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 
@@ -180,6 +180,11 @@ export function Chat() {
     patchAnswer(key, { writing: false });
   };
 
+  const newConversation = () => {
+    setToast(null);
+    chatStore.newConversation();
+  };
+
   const online = useOnline();
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -207,6 +212,9 @@ export function Chat() {
 
   return (
     <Page title="Chat" bottom="composer">
+      <div className="mb-3 flex justify-end">
+        <Button look="quiet" onClick={newConversation} disabled={said.length === 0}>New conversation</Button>
+      </div>
       {said.length === 0 ? (
         <Empty icon={MessageSquare} title="Ask, or tell me something to keep">
           What you say here is kept in your record at once, and can be taken back for five minutes. Answers from a model come next.

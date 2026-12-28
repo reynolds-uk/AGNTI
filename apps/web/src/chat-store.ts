@@ -1,4 +1,4 @@
-// Keeps the chat conversation outside the screen, so leaving and coming back keeps it.
+// Keeps the chat conversation outside the screen, so closing and reopening the app keeps it.
 // No React here, so it can be tested on its own.
 import type { Item, Kind } from "./api.ts";
 import type { AnswerSource } from "./answer.tsx";
@@ -28,7 +28,7 @@ export interface ChatSnapshot {
 }
 
 const KEY = "agnti.chat.v1";
-const MAX_SAID = 200;
+const MAX_SAID = 50;
 const CUT_OFF = "This answer was cut off when the app closed. Try again.";
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -68,7 +68,7 @@ function fresh(): ChatSnapshot {
 
 function restore(value: unknown): ChatSnapshot | null {
   if (!isSnapshot(value)) return null;
-  const said = value.said.map((entry) => {
+  const said = value.said.slice(-MAX_SAID).map((entry) => {
     let next: Said = entry;
     if (next.state === "sending") next = { ...next, state: "failed" };
     if (next.answer?.writing) {
@@ -106,15 +106,33 @@ export function createChatStore(storage: Pick<Storage, "getItem" | "setItem"> | 
   }
 
   const subscribers = new Set<() => void>();
+  const controls = new Map<number, AbortController>();
+
+  function capped(s: ChatSnapshot): ChatSnapshot {
+    if (s.said.length <= MAX_SAID) return s;
+    return { ...s, said: s.said.slice(-MAX_SAID) };
+  }
 
   function save(s: ChatSnapshot) {
     if (!storage) return;
     try {
-      const kept = s.said.slice(-MAX_SAID);
-      storage.setItem(KEY, JSON.stringify({ ...s, said: kept }));
+      storage.setItem(KEY, JSON.stringify(capped(s)));
     } catch {
       // Saving is best effort; a full or blocked storage must not break chat.
     }
+  }
+
+  function publish(next: ChatSnapshot) {
+    snapshot = next;
+    topKey = Math.max(topKey, maxKey(snapshot.said));
+    for (const fn of subscribers) fn();
+    save(snapshot);
+  }
+
+  function newConversation(): void {
+    for (const control of controls.values()) control.abort();
+    controls.clear();
+    publish({ ...fresh(), offWords: snapshot.offWords });
   }
 
   return {
@@ -122,11 +140,12 @@ export function createChatStore(storage: Pick<Storage, "getItem" | "setItem"> | 
       return snapshot;
     },
     set(fn: (s: ChatSnapshot) => ChatSnapshot): void {
-      snapshot = fn(snapshot);
-      topKey = Math.max(topKey, maxKey(snapshot.said));
-      for (const fn of subscribers) fn();
-      save(snapshot);
+      publish(capped(fn(snapshot)));
     },
+    clear(): void {
+      newConversation();
+    },
+    newConversation,
     subscribe(fn: () => void): () => void {
       subscribers.add(fn);
       return () => { subscribers.delete(fn); };
@@ -135,18 +154,19 @@ export function createChatStore(storage: Pick<Storage, "getItem" | "setItem"> | 
       topKey += 1;
       return topKey;
     },
-    controls: new Map<number, AbortController>(),
+    controls,
   };
 }
 
-function sessionStore(): Pick<Storage, "getItem" | "setItem"> | null {
+function browserStore(): Pick<Storage, "getItem" | "setItem"> | null {
   try {
-    if (typeof sessionStorage === "undefined") return null;
-    sessionStorage.getItem(KEY);
-    return sessionStorage;
+    if (typeof window === "undefined") return null;
+    if (typeof localStorage === "undefined") return null;
+    localStorage.getItem(KEY);
+    return localStorage;
   } catch {
     return null;
   }
 }
 
-export const chatStore = createChatStore(sessionStore());
+export const chatStore = createChatStore(browserStore());
