@@ -406,7 +406,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
         {spend !== null && (
           <div className="mb-4">
             <button type="button" onClick={() => setSpendOpen(true)}
-              className={cx("inline-flex min-h-tap items-center text-left text-sm transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2",
+              className={cx("inline-block max-w-full min-h-tap py-3 text-left text-sm transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2",
                 spend.tone === "warning" ? "text-attention" : spend.tone === "danger" ? "text-danger" : "text-text-secondary")}>
               {spendLineParts(spend).map((part, index) => part.figure
                 ? <span key={index} className="font-mono tabular text-text">{part.text}</span>
