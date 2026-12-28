@@ -126,7 +126,11 @@ export function buildContext(
     const searchText = variants.join(" ");
     if (searchText.length > MAX_RECORD_TEXT) continue;
     const framing = isFramingWord(word);
-    const hits = readHits(store.search(searchText, { ...searchOpts, limit: 200 }));
+    // T90-02: what is built here is shown to a model, so a confidential item or a replaced
+    // version is never asked for, whatever the caller's options say.
+    const hits = readHits(store.search(searchText, {
+      ...searchOpts, includeConfidential: false, includeSuperseded: false, limit: 200,
+    }));
     for (let rank = 0; rank < hits.length; rank++) {
       const hit = hits[rank];
       const item = readItem(own(hit, "item"));

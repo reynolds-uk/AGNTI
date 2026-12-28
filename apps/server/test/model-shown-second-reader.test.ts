@@ -381,8 +381,7 @@ test("a reply that cites a note left out of the prompt is not reported as a used
   assert.deepEqual(reply.done, { type: "done", used: [] });
 });
 
-// Flagged: buildContext passes includeConfidential and includeSuperseded through to search, so a caller using those options sends a confidential item or a replaced version to the model without any confidential mark.
-test("buildContext never sends confidential or superseded items even when search options ask for them", { skip: "Flagged: buildContext passes includeConfidential and includeSuperseded through to search, so a caller using those options sends a confidential item or a replaced version to the model without any confidential mark." }, (t) => {
+test("buildContext never sends confidential or superseded items even when search options ask for them", (t) => {
   const rec = openStore(t);
   const sourceId = rec.addSource({ kind: "conversation", title: "Ordinary chat" });
   const hidden = rec.save({
