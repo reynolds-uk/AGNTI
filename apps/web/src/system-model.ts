@@ -661,16 +661,61 @@ export function systemChecklist(status: SystemStatus): SetupItem[] {
   ];
 }
 
+const SETTING_UNIT_WORDS: Record<string, string> = {
+  ms: "milliseconds",
+  s: "seconds",
+  seconds: "seconds",
+  words: "words",
+  tokens: "tokens",
+  jobs: "jobs",
+};
+
+function settingUnitWords(unit: string | null): string {
+  if (unit === null) return "";
+  const text = unit.trim();
+  if (text === "") return "";
+  return SETTING_UNIT_WORDS[text] ?? SETTING_UNIT_WORDS[text.toLowerCase()] ?? text;
+}
+
+function groupedDigits(raw: string): string {
+  const text = raw.trim();
+  if (!/^-?\d+$/.test(text)) return text;
+  const negative = text.startsWith("-");
+  const digits = (negative ? text.slice(1) : text).replace(/^0+(?=\d)/, "");
+  return `${negative ? "-" : ""}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+}
+
+function settingOnWords(raw: string | null): string {
+  const text = (raw ?? "").trim().toLowerCase();
+  return text === "true" || text === "1" || text === "on" ? "On" : "Off";
+}
+
+function settingWordsFor(setting: Setting, raw: string | null): string {
+  const text = raw ?? "";
+  if (setting.type === "boolean") return settingOnWords(text);
+  if (setting.type === "number") {
+    if (text.trim() === "") return "Empty";
+    const number = groupedDigits(text);
+    const unit = settingUnitWords(setting.unit);
+    return unit === "" ? number : `${number} ${unit}`;
+  }
+  if (text === "") return "Empty";
+  return text;
+}
+
+/** The value the setting is using now: the kept value when set, else its default. */
+export function settingValueInForce(setting: Setting): string | null {
+  return setting.isSet ? setting.value : setting.default;
+}
+
+/** The default value in plain words, with its unit when it has one. */
+export function settingDefaultWords(setting: Setting): string {
+  return settingWordsFor(setting, setting.default);
+}
+
 export function settingValueWords(setting: Setting): string {
   if (setting.secret) return setting.isSet ? "kept secret: set" : "kept secret: not set";
-  if (setting.isSet) {
-    if (setting.value === null) return "not set";
-    return setting.value === "" ? "empty" : setting.value;
-  }
-  if (setting.default !== null && setting.default !== "") {
-    return `not set (default: ${setting.default})`;
-  }
-  return "not set";
+  return settingWordsFor(setting, settingValueInForce(setting));
 }
 
 /** The plain title a setting shows: its label when the server sends one, else its variable name. */
@@ -885,15 +930,18 @@ export function settingCheckReason(setting: Setting, raw: unknown): string | nul
 /** A short line for a number field saying its unit and range. */
 export function settingRangeWords(setting: Setting): string | null {
   if (setting.type !== "number") return null;
-  const unit = setting.unit !== null && setting.unit.trim() !== ""
-    ? ` ${setting.unit.trim()}`
-    : "";
+  const unit = settingUnitWords(setting.unit);
+  const inUnit = unit === "" ? "" : `, in ${unit}`;
   if (setting.min !== null && setting.max !== null) {
-    return `From ${setting.min} to ${setting.max}${unit}.`;
+    return `A number from ${groupedDigits(String(setting.min))} to ${groupedDigits(String(setting.max))}${inUnit}`;
   }
-  if (setting.min !== null) return `${setting.min} or more${unit}.`;
-  if (setting.max !== null) return `Up to ${setting.max}${unit}.`;
-  return unit === "" ? null : `A whole number in${unit}.`;
+  if (setting.min !== null) {
+    return `A number of ${groupedDigits(String(setting.min))} or more${inUnit}`;
+  }
+  if (setting.max !== null) {
+    return `A number up to ${groupedDigits(String(setting.max))}${inUnit}`;
+  }
+  return unit === "" ? null : `A number, in ${unit}`;
 }
 
 /** What the edit field starts with: the kept value, else the default, else empty. */
@@ -910,14 +958,16 @@ export function settingEditInitialValue(setting: Setting): string {
 /** True when the setting is kept at a value different from its default. */
 export function settingDiffersFromDefault(setting: Setting): boolean {
   if (!setting.isSet) return false;
-  if (setting.secret && setting.value === null) return true;
-  if (setting.default === null) return true;
+  if (setting.secret) return true;
   const current = setting.type === "boolean"
     ? booleanCanonical(setting.value)
     : setting.value;
   const fallback = setting.type === "boolean"
     ? booleanCanonical(setting.default)
     : setting.default;
+  if (current === null) return fallback !== null && fallback !== "";
+  if (fallback === null) return current !== "";
+  if (setting.type === "number") return current.trim() !== fallback.trim();
   return current !== fallback;
 }
 

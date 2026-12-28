@@ -30,7 +30,9 @@ import {
 import type { Setting, SettingEditState } from "../src/system-model.ts";
 import {
   SETTING_CHANGED_NOTE,
+  SETTING_DEFAULT_NOTE,
   SETTING_FILE_RESTART_NOTE,
+  settingRowLines,
 } from "../src/system-settings-model.ts";
 import {
   clearSetting,
@@ -360,15 +362,43 @@ test("the reducer follows the same resting, editing, checking, saving, saved and
 });
 
 test("the range hint and file note carry plain words", () => {
-  assert.equal(settingRangeWords(setting()), "From 100 to 3000 words.");
-  assert.equal(settingRangeWords(setting({ max: null })), "100 or more words.");
-  assert.equal(settingRangeWords(setting({ min: null, max: 50 })), "Up to 50 words.");
+  assert.equal(
+    settingRangeWords(setting()),
+    "A number from 100 to 3,000, in words",
+  );
+  assert.equal(
+    settingRangeWords(setting({
+      min: 1000,
+      max: 300000,
+      unit: "ms",
+      default: "60000",
+    })),
+    "A number from 1,000 to 300,000, in milliseconds",
+  );
+  assert.equal(
+    settingRangeWords(setting({ max: null })),
+    "A number of 100 or more, in words",
+  );
+  assert.equal(
+    settingRangeWords(setting({ min: null, max: 50 })),
+    "A number up to 50, in words",
+  );
+  assert.equal(
+    settingRangeWords(setting({ min: null, max: null, unit: null })),
+    null,
+  );
   assert.equal(settingRangeWords(setting({ type: "text", min: null, max: null, unit: null })), null);
   assert.equal(SETTING_FILE_NOTE, "Set in the configuration file.");
   assert.match(SETTING_RESTART_NOTE, /restart/);
-  assert.equal(SETTING_CHANGED_NOTE, "Changed from the default.");
+  const changed = setting();
+  const changedNote = settingRowLines(changed);
+  assert.equal(changedNote.note, `${SETTING_CHANGED_NOTE} (600 words).`);
+  assert.equal(
+    settingRowLines(setting({ value: "600" })).note,
+    SETTING_DEFAULT_NOTE,
+  );
   assert.equal(SETTING_FILE_RESTART_NOTE, "Set in the configuration file. Restart to apply.");
-  assert.equal(settingValueWords(setting()), "900");
+  assert.equal(settingValueWords(setting()), "900 words");
 });
 
 test("checking a draft never changes the setting object", () => {

@@ -6,6 +6,7 @@ import {
   SETTING_CHANGED_NOTE,
   SETTING_CHOICE_ALL,
   SETTING_CHOICE_CHANGE,
+  SETTING_DEFAULT_NOTE,
   SETTING_FILE_RESTART_NOTE,
   settingCanChangeHere,
   settingChoiceCounts,
@@ -113,23 +114,27 @@ test("a file setting has one quiet line with the restart words only when needed"
   assert.doesNotMatch(String(settingRowLines(immediate).note), /restart/i);
 });
 
-test("changed from the default appears only for an app setting that differs", () => {
+test("an app setting says it is the default or names the default it differs from", () => {
   const changed = setting({ value: "900", default: "600", isSet: true });
   assert.deepEqual(settingRowLines(changed), {
-    note: "Changed from the default.",
+    note: "Changed from the default (600 words).",
     changedFromDefault: true,
   });
-  assert.equal(settingRowLines(changed).note, SETTING_CHANGED_NOTE);
+  assert.equal(
+    settingRowLines(changed).note,
+    `${SETTING_CHANGED_NOTE} (600 words).`,
+  );
 
   const same = setting({ value: "600", default: "600", isSet: true });
   assert.deepEqual(settingRowLines(same), {
-    note: null,
+    note: SETTING_DEFAULT_NOTE,
     changedFromDefault: false,
   });
+  assert.equal(settingRowLines(same).note, "The default.");
 
   const unset = setting({ value: null, default: "600", isSet: false });
   assert.deepEqual(settingRowLines(unset), {
-    note: null,
+    note: SETTING_DEFAULT_NOTE,
     changedFromDefault: false,
   });
 
@@ -141,12 +146,13 @@ test("changed from the default appears only for an app setting that differs", ()
     isSet: true,
   });
   assert.deepEqual(settingRowLines(secret), {
-    note: "Changed from the default.",
+    note: "Changed from the default (600 words).",
     changedFromDefault: true,
   });
 
   for (const lines of [settingRowLines(changed), settingRowLines(same), settingRowLines(unset)]) {
     assert.doesNotMatch(String(lines.note ?? ""), /changed\s+here/i);
+    assert.ok(lines.note !== null && lines.note.trim().length > 0);
   }
 });
 

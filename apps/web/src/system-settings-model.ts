@@ -2,6 +2,7 @@
 import {
   SETTING_FILE_NOTE,
   filterSystemGroups,
+  settingDefaultWords,
   settingDiffersFromDefault,
   settingTitle,
 } from "./system-model.ts";
@@ -14,7 +15,8 @@ export const SETTING_CHOICE_ALL: SettingChoice = "all";
 export const SETTING_CHANGE_LABEL = "Change here";
 export const SETTING_ALL_LABEL = "All";
 export const SETTING_CHOICE_LABEL = "Which settings to show";
-export const SETTING_CHANGED_NOTE = "Changed from the default.";
+export const SETTING_DEFAULT_NOTE = "The default.";
+export const SETTING_CHANGED_NOTE = "Changed from the default";
 export const SETTING_FILE_RESTART_NOTE = `${SETTING_FILE_NOTE} Restart to apply.`;
 
 export interface SettingChoiceCounts {
@@ -61,7 +63,9 @@ export function settingRowLines(setting: Setting): SettingRowLines {
   }
   const changed = settingDiffersFromDefault(setting);
   return {
-    note: changed ? SETTING_CHANGED_NOTE : null,
+    note: changed
+      ? `${SETTING_CHANGED_NOTE} (${settingDefaultWords(setting)}).`
+      : SETTING_DEFAULT_NOTE,
     changedFromDefault: changed,
   };
 }

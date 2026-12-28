@@ -555,10 +555,18 @@ test("settings are grouped in the fixed group order with plain group names", () 
   assert.deepEqual(view.groups[0].settings.map((entry) => entry.name), ["AGNTI_PORT"]);
 });
 
-test("each setting shows its value, default, empty value or secret state", () => {
+test("each setting shows its value in force, formatting or Empty, and a secret stays hidden", () => {
   const settings = [
     setting({ name: "SET", value: "900", isSet: true }),
-    setting({ name: "UNSET_DEFAULT", default: "60000", isSet: false }),
+    setting({
+      name: "UNSET_DEFAULT",
+      type: "number",
+      unit: "ms",
+      default: "60000",
+      min: 1000,
+      max: 300000,
+      isSet: false,
+    }),
     setting({ name: "UNSET_NONE", default: null, isSet: false }),
     setting({ name: "EMPTY", value: "", isSet: true }),
     setting({ name: "SECRET_SET", secret: true, isSet: true, value: null }),
@@ -567,9 +575,9 @@ test("each setting shows its value, default, empty value or secret state", () =>
   const view = systemView(replyOf({ settings }), new Date());
   const rows = new Map(view.groups[0].settings.map((entry) => [entry.name, entry.value]));
   assert.equal(rows.get("SET"), "900");
-  assert.equal(rows.get("UNSET_DEFAULT"), "not set (default: 60000)");
-  assert.equal(rows.get("UNSET_NONE"), "not set");
-  assert.equal(rows.get("EMPTY"), "empty");
+  assert.equal(rows.get("UNSET_DEFAULT"), "60,000 milliseconds");
+  assert.equal(rows.get("UNSET_NONE"), "Empty");
+  assert.equal(rows.get("EMPTY"), "Empty");
   assert.equal(rows.get("SECRET_SET"), "kept secret: set");
   assert.equal(rows.get("SECRET_UNSET"), "kept secret: not set");
 });
