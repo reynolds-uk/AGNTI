@@ -8,3 +8,210 @@ export function deviceWords(userAgent: string): string {
   if (MAC.test(userAgent)) return "Touch ID";
   return "your device's sign-in";
 }
+
+export const PASSKEY_NAME_LABEL = "Name for this phone";
+export const PASSKEY_DEFAULT_NAME = "This phone";
+export const PASSKEY_NAME_ERROR = "Enter a name from 1 to 40 characters.";
+export const PASSKEY_CHECKING_LABEL = "Checking this browser";
+export const PASSKEY_CHECKING_WHY =
+  "Checking whether this browser can use a passkey. Wait for it to finish.";
+export const PASSKEY_OFFLINE_TITLE = "You're offline";
+export const PASSKEY_OFFLINE_WHY = "You're offline";
+export const PASSKEY_UNAVAILABLE_ACTION = "Close";
+export const PASSKEY_DONE_ACTION = "Done";
+export const PASSKEY_RETRY_LABEL = "Try again";
+
+/** Why a name for this phone is refused, or null when it can be saved. */
+export function passkeyNameError(name: string): string | null {
+  const trimmed = name.trim();
+  return trimmed.length >= 1 && trimmed.length <= 40 ? null : PASSKEY_NAME_ERROR;
+}
+
+export function passkeyTitle(words: string): string {
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
+export interface PasskeySurfaceInput {
+  online: boolean;
+  checking: boolean;
+  available: boolean;
+  name: string;
+  saving: boolean;
+  failure: string | null;
+  done: boolean;
+  userAgent: string;
+}
+
+export type PasskeySurfaceState =
+  | {
+    kind: "offline";
+    title: string;
+    body: string;
+    why: string;
+    words: string;
+    titled: string;
+    action: string;
+    setup: string;
+  }
+  | {
+    kind: "loading";
+    phase: "checking" | "saving";
+    label: string;
+    why: string;
+    words: string;
+    titled: string;
+    action: string;
+    status: string;
+  }
+  | {
+    kind: "error";
+    title: string;
+    reason: string;
+    retryLabel: string;
+    words: string;
+    titled: string;
+    action: string;
+    status: string;
+    nameError: string | null;
+    canSubmit: boolean;
+  }
+  | {
+    kind: "empty";
+    title: string;
+    body: string;
+    action: string;
+    why: string;
+    words: string;
+    titled: string;
+    setup: string;
+  }
+  | {
+    kind: "ready";
+    title: string;
+    status: string;
+    action: string;
+    words: string;
+    titled: string;
+    nameError: string | null;
+    canSubmit: boolean;
+  }
+  | {
+    kind: "done";
+    title: string;
+    status: string;
+    action: string;
+    words: string;
+    titled: string;
+  };
+
+/** Which designed state the passkey setup sheet is in for any input. Offline wins over all else. */
+export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState {
+  const words = deviceWords(input.userAgent);
+  const titled = passkeyTitle(words);
+  const title = `${titled} for approvals`;
+  const status = `Approving a spend will ask for ${words} on this phone.`;
+  const action = `Set up ${words}`;
+  const setup = `Set up ${words}`;
+  const nameError = passkeyNameError(input.name);
+
+  if (!input.online) {
+    return {
+      kind: "offline",
+      title: PASSKEY_OFFLINE_TITLE,
+      body: `${titled} can't be added until you're back online.`,
+      why: PASSKEY_OFFLINE_WHY,
+      words,
+      titled,
+      action: PASSKEY_UNAVAILABLE_ACTION,
+      setup,
+    };
+  }
+  if (input.saving) {
+    return {
+      kind: "loading",
+      phase: "saving",
+      label: `Setting up ${words}`,
+      why: `Setting up ${words}. Wait for it to finish.`,
+      words,
+      titled,
+      action,
+      status,
+    };
+  }
+  if (input.checking) {
+    return {
+      kind: "loading",
+      phase: "checking",
+      label: PASSKEY_CHECKING_LABEL,
+      why: PASSKEY_CHECKING_WHY,
+      words,
+      titled,
+      action,
+      status,
+    };
+  }
+  if (input.failure !== null) {
+    const reason = input.failure.trim() === "" ? `Could not add ${words}.` : input.failure.trim();
+    return {
+      kind: "error",
+      title: `Couldn't set up ${words}`,
+      reason,
+      retryLabel: PASSKEY_RETRY_LABEL,
+      words,
+      titled,
+      action,
+      status,
+      nameError,
+      canSubmit: nameError === null,
+    };
+  }
+  if (input.done) {
+    return {
+      kind: "done",
+      title,
+      status: `${titled} is set up. Approving a spend on this phone will ask for it.`,
+      action: PASSKEY_DONE_ACTION,
+      words,
+      titled,
+    };
+  }
+  if (!input.available) {
+    return {
+      kind: "empty",
+      title: `Can't use ${words}`,
+      body: `This browser can't use ${words}, so approvals here go through without it.`,
+      action: PASSKEY_UNAVAILABLE_ACTION,
+      why: `This browser cannot use ${words}.`,
+      words,
+      titled,
+      setup,
+    };
+  }
+  return {
+    kind: "ready",
+    title,
+    status,
+    action,
+    words,
+    titled,
+    nameError,
+    canSubmit: nameError === null,
+  };
+}
+
+/** What the live region says when the passkey setup sheet changes state. Errors are alerts. */
+export function passkeyAnnouncement(state: PasskeySurfaceState): string {
+  switch (state.kind) {
+    case "loading":
+      return state.label;
+    case "offline":
+      return "You're offline.";
+    case "empty":
+      return `${state.title}.`;
+    case "done":
+      return state.status;
+    case "error":
+    case "ready":
+      return "";
+  }
+}

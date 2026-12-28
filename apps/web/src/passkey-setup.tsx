@@ -1,36 +1,60 @@
 // T14-08: a small sheet to set up Face ID or Touch ID for approvals.
 import { useEffect, useState } from "react";
+import { CloudOff, KeyRound } from "lucide-react";
 import { Sheet } from "./overlays.tsx";
-import { Button, Field } from "./ui.tsx";
+import { Button, Empty, ErrorState, Field, SkeletonRows, useOnline } from "./ui.tsx";
 import { passkeysAvailable } from "./passkey.ts";
-import { deviceWords } from "./device-words.ts";
+import {
+  PASSKEY_DEFAULT_NAME,
+  PASSKEY_NAME_LABEL,
+  passkeyAnnouncement,
+  passkeyNameError,
+  passkeySurface,
+} from "./device-words.ts";
 
 export function PasskeySetupSheet({ open, onClose, onAdd }: {
   open: boolean;
   onClose: () => void;
   onAdd: (name: string) => Promise<void>;
 }) {
-  const [available, setAvailable] = useState(true);
-  const [name, setName] = useState("This phone");
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const online = useOnline();
+  const [checking, setChecking] = useState(true);
+  const [available, setAvailable] = useState(false);
+  const [name, setName] = useState(PASSKEY_DEFAULT_NAME);
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [done, setDone] = useState(false);
-  const words = deviceWords(typeof navigator === "undefined" ? "" : navigator.userAgent);
-  const titled = words.charAt(0).toUpperCase() + words.slice(1);
+  const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const state = passkeySurface({
+    online,
+    checking,
+    available,
+    name,
+    saving: waiting,
+    failure: error,
+    done,
+    userAgent,
+  });
 
   useEffect(() => {
     let live = true;
     passkeysAvailable()
-      .then((ok) => { if (live) setAvailable(ok); })
-      .catch(() => { if (live) setAvailable(false); });
+      .then((ok) => {
+        if (!live) return;
+        setAvailable(ok);
+        setChecking(false);
+      })
+      .catch(() => {
+        if (!live) return;
+        setAvailable(false);
+        setChecking(false);
+      });
     return () => { live = false; };
   }, []);
 
   useEffect(() => {
     if (!open) return;
-    setName("This phone");
-    setFieldError(null);
+    setName(PASSKEY_DEFAULT_NAME);
     setError(null);
     setWaiting(false);
     setDone(false);
@@ -43,54 +67,110 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
   }, [done, onClose]);
 
   const submit = async () => {
-    const trimmed = name.trim();
-    if (trimmed.length < 1 || trimmed.length > 40) {
-      setFieldError("Enter a name from 1 to 40 characters.");
-      return;
-    }
-    setFieldError(null);
+    if (passkeyNameError(name) !== null) return;
     setError(null);
     setWaiting(true);
     try {
-      await onAdd(trimmed);
+      await onAdd(name.trim());
       setWaiting(false);
       setDone(true);
     } catch (e) {
       setWaiting(false);
       const message = e instanceof Error ? e.message : typeof e === "string" ? e : String(e);
       if (message === "cancelled") return;
-      setError(message || "Something went wrong. Try again.");
+      setError(message);
     }
   };
 
+  const changeName = (value: string) => {
+    setName(value);
+    if (error !== null) setError(null);
+  };
+
+  const saving = state.kind === "loading" && state.phase === "saving";
+  const formAction =
+    state.kind === "ready" || state.kind === "error"
+      ? state.action
+      : saving
+        ? state.action
+        : null;
+  const formStatus =
+    state.kind === "ready" || state.kind === "error"
+      ? state.status
+      : saving
+        ? state.status
+        : null;
+  const fieldError = state.kind === "ready" || state.kind === "error" ? state.nameError : null;
+  const formWhy = state.kind === "ready" || state.kind === "error" ? state.nameError : null;
+  const canSubmit = state.kind === "ready" || state.kind === "error" ? state.canSubmit : true;
+
   return (
-    <Sheet open={open} title={`${titled} for approvals`} onClose={onClose}>
+    <Sheet open={open} title={`${state.titled} for approvals`} onClose={onClose}>
       <div className="flex flex-col gap-4">
-        <p role="status" className="text-sm text-text-secondary">
-          {!available
-            ? `This browser can't use ${words}, so approvals here go through without it.`
-            : done
-              ? `${titled} is set up. Approving a spend on this phone will ask for it.`
-              : `Approving a spend will ask for ${words} on this phone.`}
-        </p>
-        <Field
-          label="Name for this phone"
-          value={name}
-          onChange={(e) => { setName(e.target.value); if (fieldError) setFieldError(null); }}
-          error={fieldError}
-          disabled={waiting || done}
-        />
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        <Button
-          look="primary"
-          onClick={submit}
-          waiting={waiting}
-          disabled={!available || done}
-          why={!available ? `This browser cannot use ${words}.` : undefined}
-          wide
-        >
-          {done ? "Done" : `Set up ${words}`}
-        </Button>
+        <p role="status" className="sr-only">{passkeyAnnouncement(state)}</p>
+        {state.kind === "loading" && state.phase === "checking" && (
+          <SkeletonRows rows={2} label={state.label} />
+        )}
+        {state.kind === "offline" && (
+          <>
+            <Empty icon={CloudOff} title={state.title}
+              action={<Button look="secondary" onClick={onClose}>{state.action}</Button>}>
+              {state.body}
+            </Empty>
+            <Button look="primary" disabled wide why={state.why}>
+              {state.setup}
+              <span className="sr-only">{". "}{state.why}</span>
+            </Button>
+          </>
+        )}
+        {state.kind === "empty" && (
+          <>
+            <Empty icon={KeyRound} title={state.title}
+              action={<Button look="secondary" onClick={onClose}>{state.action}</Button>}>
+              {state.body}
+            </Empty>
+            <Button look="primary" disabled wide why={state.why}>
+              {state.setup}
+              <span className="sr-only">{". "}{state.why}</span>
+            </Button>
+          </>
+        )}
+        {formStatus !== null && (
+          <p className="text-md text-text-secondary">{formStatus}</p>
+        )}
+        {state.kind === "error" && (
+          <ErrorState
+            title={state.title}
+            reason={state.reason}
+            onRetry={state.nameError === null ? () => { void submit(); } : undefined}
+          />
+        )}
+        {formAction !== null && (
+          <>
+            <Field
+              label={PASSKEY_NAME_LABEL}
+              value={name}
+              onChange={(e) => changeName(e.target.value)}
+              error={fieldError}
+              hint={saving ? state.why : undefined}
+              disabled={saving}
+            />
+            <Button
+              look="primary"
+              onClick={() => { void submit(); }}
+              waiting={saving}
+              disabled={!canSubmit}
+              why={formWhy ?? undefined}
+              wide
+            >
+              {formAction}
+              {formWhy && <span className="sr-only">{". "}{formWhy}</span>}
+            </Button>
+          </>
+        )}
+        {state.kind === "done" && (
+          <Button look="primary" onClick={onClose} wide>{state.action}</Button>
+        )}
       </div>
     </Sheet>
   );
