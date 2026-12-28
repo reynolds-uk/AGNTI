@@ -46,7 +46,7 @@ test("a number at its default shows the default value with its grouped digits an
   });
   assert.equal(settingValueInForce(atDefault), "60000");
   assert.equal(settingValueWords(atDefault), "60,000 milliseconds");
-  assert.equal(settingDefaultWords(atDefault), "60,000 milliseconds");
+  assert.equal(settingDefaultWords(atDefault), "60,000 milliseconds, 1 minute");
   assert.equal(settingDiffersFromDefault(atDefault), false);
   assert.deepEqual(settingRowLines(atDefault), {
     note: SETTING_DEFAULT_NOTE,
@@ -73,7 +73,7 @@ test("a changed number shows its value and names the default it differs from", (
     value: "600",
   });
   assert.equal(settingValueWords(seconds), "600 seconds");
-  assert.equal(settingRowLines(seconds).note, "Changed from the default (1,800 seconds).");
+  assert.equal(settingRowLines(seconds).note, "Changed from the default (1,800 seconds, 30 minutes).");
 });
 
 test("a number without a unit is grouped and a unit the registry does not send is shown as it is", () => {

@@ -26,7 +26,6 @@ import {
   settingRangeWords,
   settingResetStart,
   settingSaveStart,
-  settingValueWords,
   startSettingEdit,
 } from "./system-model.ts";
 import type {
@@ -44,10 +43,12 @@ import {
   settingCanChangeHere,
   settingChoiceForName,
   settingChoiceOptions,
+  settingDraftTimeWords,
   settingFileHelp,
   settingGroupsToShow,
   settingRowHeading,
   settingRowLines,
+  settingValueWordsWithTime,
 } from "./system-settings-model.ts";
 import type { SettingChoice } from "./system-settings-model.ts";
 import {
@@ -172,6 +173,10 @@ function SettingItem({ view, preview, previewHow, marked: target }: {
   const reason = settingEditReason(edit);
   const differs = settingDiffersFromDefault(current);
   const range = settingRangeWords(current);
+  const draftTime = current.type === "number"
+    ? settingDraftTimeWords(current, editValue)
+    : "";
+  const fieldHint = [range, draftTime].filter((part): part is string => part !== null && part !== "").join(". ");
   const heading = settingRowHeading(current);
   const lines = settingRowLines(current);
   const canChange = settingCanChangeHere(current);
@@ -232,7 +237,7 @@ function SettingItem({ view, preview, previewHow, marked: target }: {
       max={current.type === "number" && current.max !== null ? current.max : undefined}
       step={current.type === "number" ? 1 : undefined}
       disabled={disabled}
-      hint={current.type === "number" ? range ?? undefined : undefined}
+      hint={current.type === "number" && fieldHint !== "" ? fieldHint : undefined}
       error={reason}
       onChange={(event) => {
         if (!disabled) setEdit(changeSettingEdit(edit, event.target.value));
@@ -308,7 +313,7 @@ function SettingItem({ view, preview, previewHow, marked: target }: {
           )}
         </div>
         <p className="break-words text-md text-text-secondary">{current.what}</p>
-        <p className="min-w-0 break-words text-md text-text">{settingValueWords(current)}</p>
+        <p className="min-w-0 break-words text-md text-text">{settingValueWordsWithTime(current)}</p>
         {lines.note !== null && (
           <p className="break-words text-sm text-text-tertiary">{lines.note}</p>
         )}

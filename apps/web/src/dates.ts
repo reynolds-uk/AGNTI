@@ -93,6 +93,24 @@ export function duration(ms: number): string {
   return `${s}s`;
 }
 
+function timeCount(value: number, one: string, many: string): string {
+  return `${value} ${value === 1 ? one : many}`;
+}
+
+/** A span in plain words: "1 minute 30 seconds", "1 hour 15 minutes", or "" under one second. */
+export function timeWords(ms: number): string {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 1000) return "";
+  const total = Math.floor(ms / 1000);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const parts: string[] = [];
+  if (hours > 0) parts.push(timeCount(hours, "hour", "hours"));
+  if (minutes > 0) parts.push(timeCount(minutes, "minute", "minutes"));
+  if (seconds > 0) parts.push(timeCount(seconds, "second", "seconds"));
+  return parts.join(" ");
+}
+
 /** Whole pence to "£1.24". */
 export function money(pence: number): string {
   if (typeof pence !== "number" || !Number.isFinite(pence)) return "";

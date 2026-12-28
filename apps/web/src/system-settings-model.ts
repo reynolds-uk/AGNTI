@@ -1,4 +1,5 @@
 // The settings model: each setting's title, lines, checking and edit state, and the Settings page's choices.
+import { timeWords } from "./dates.ts";
 import type { Setting, SettingGroup, SettingView, SystemSettingGroup } from "./system-model.ts";
 
 export const SYSTEM_GROUPS: readonly { group: SettingGroup; title: string }[] = [
@@ -96,7 +97,10 @@ export function isSetting(value: unknown): value is Setting {
 
 const SETTING_UNIT_WORDS: Record<string, string> = {
   ms: "milliseconds",
+  millisecond: "milliseconds",
+  milliseconds: "milliseconds",
   s: "seconds",
+  second: "seconds",
   seconds: "seconds",
   words: "words",
   tokens: "tokens",
@@ -136,19 +140,57 @@ function settingWordsFor(setting: Setting, raw: string | null): string {
   return text;
 }
 
+/** The plain time a milliseconds or seconds value means, or "" when it is not one or is under a second. */
+function settingPlainTime(setting: Setting, raw: string | null): string {
+  if (setting.type !== "number") return "";
+  const unit = settingUnitWords(setting.unit).toLowerCase();
+  if (unit !== "milliseconds" && unit !== "seconds") return "";
+  const text = (raw ?? "").trim();
+  if (!/^\d+$/.test(text)) return "";
+  const value = Number(text);
+  if (!Number.isSafeInteger(value)) return "";
+  const ms = unit === "seconds" ? value * 1000 : value;
+  return timeWords(ms);
+}
+
+function settingWordsWithTime(
+  setting: Setting,
+  raw: string | null,
+  separator: " (" | ", ",
+  closer: ")" | "",
+): string {
+  const base = settingWordsFor(setting, raw);
+  const plain = settingPlainTime(setting, raw);
+  return plain === "" ? base : `${base}${separator}${plain}${closer}`;
+}
+
 /** The value the setting is using now: the kept value when set, else its default. */
 export function settingValueInForce(setting: Setting): string | null {
   return setting.isSet ? setting.value : setting.default;
 }
 
-/** The default value in plain words, with its unit when it has one. */
+/** The default value in plain words, with its unit and, for a time, the time in plain words after it. */
 export function settingDefaultWords(setting: Setting): string {
-  return settingWordsFor(setting, setting.default);
+  return settingWordsWithTime(setting, setting.default, ", ", "");
 }
 
 export function settingValueWords(setting: Setting): string {
   if (setting.secret) return setting.isSet ? "kept secret: set" : "kept secret: not set";
   return settingWordsFor(setting, settingValueInForce(setting));
+}
+
+/** The value in plain words, with a time of one second or more also written in minutes, hours and seconds. */
+export function settingValueWordsWithTime(setting: Setting): string {
+  if (setting.secret) return setting.isSet ? "kept secret: set" : "kept secret: not set";
+  return settingWordsWithTime(setting, settingValueInForce(setting), " (", ")");
+}
+
+/** What a typed number means in plain time, or "" when it is not a time of one second or more. */
+export function settingDraftTimeWords(setting: Setting, raw: unknown): string {
+  if (setting.type !== "number") return "";
+  const text = typeof raw === "string" ? raw : "";
+  if (settingPlainTime(setting, text) === "") return "";
+  return settingWordsWithTime(setting, text, " (", ")");
 }
 
 /** The plain title a setting shows: its label when the server sends one, else its variable name. */
