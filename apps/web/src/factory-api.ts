@@ -12,6 +12,7 @@ export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export type { FactoryLoop, FactoryReply, FactoryStatus, FactoryTask, FactoryTaskState } from "./factory-model.ts";
 
 const UNREADABLE = "The reply could not be read.";
+const MAX_TASKS = 200;
 const LOOPS = new Set<FactoryLoop>(["running", "paused", "stopped"]);
 const STATES = new Set<FactoryTaskState>(["waiting", "running", "passed", "failed", "held"]);
 
@@ -49,6 +50,7 @@ function isStatus(value: unknown): value is FactoryStatus {
     isCount(value.today.passed) &&
     isCount(value.today.failed) &&
     Array.isArray(value.tasks) &&
+    value.tasks.length <= MAX_TASKS &&
     value.tasks.every(isTask)
   );
 }
