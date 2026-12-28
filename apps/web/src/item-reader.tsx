@@ -37,6 +37,7 @@ import {
   Tag,
   useOnline,
 } from "./ui.tsx";
+import { useShownLoading } from "./use-shown-loading.ts";
 
 /** Opens the reader for an item, putting its number in the address so a reload keeps it. */
 export function openItem(id: number): void {
@@ -178,7 +179,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
   const wanted = id ?? itemId ?? null;
   const online = useOnline();
   const [data, setData] = useState<ReadItemData | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [tries, setTries] = useState(0);
@@ -186,6 +187,16 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
     () => wanted !== null ? readLastGood("item", wanted) : null,
   );
   const [offlineFailure, setOfflineFailure] = useState(false);
+  const requestedId = useRef<number | null>(null);
+
+  const cached = lastGood !== null && isReadItemReply(lastGood.data) ? lastGood.data : null;
+  const offlineNow = !online || offlineFailure;
+  const stale = offlineNow && lastGood !== null && cached !== null
+    ? { entry: lastGood, data: cached }
+    : null;
+  const loading = fetching && stale === null && data === null;
+  const shownLoading = useShownLoading(loading);
+  const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
 
   useEffect(() => {
     setLastGood(open && wanted !== null ? readLastGood("item", wanted) : null);
@@ -194,34 +205,37 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
 
   useEffect(() => {
     if (!open || wanted === null) {
+      requestedId.current = null;
       setData(null);
-      setLoading(false);
+      setFetching(false);
       setError(null);
       setNotFound(false);
       return;
     }
     if (!online) {
       setOfflineFailure(true);
-      setLoading(false);
+      setFetching(false);
       return;
     }
+    const sameItem = requestedId.current === wanted;
+    requestedId.current = wanted;
     let live = true;
-    setLoading(true);
-    setData(null);
+    setFetching(true);
+    if (!sameItem) setData(null);
     setError(null);
     setNotFound(false);
     void getItem(wanted)
       .then((reply) => {
         if (!live) return;
         setData(reply);
-        setLoading(false);
+        setFetching(false);
         setOfflineFailure(false);
         const kept = keepLastGood("item", reply, wanted);
         if (kept) setLastGood(kept);
       })
       .catch((cause) => {
         if (!live) return;
-        setLoading(false);
+        setFetching(false);
         setData(null);
         if (isOfflineFailure(cause)) setOfflineFailure(true);
         else setOfflineFailure(false);
@@ -247,16 +261,9 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
     };
   }, [open, online, offlineFailure]);
 
-  const cached = lastGood !== null && isReadItemReply(lastGood.data) ? lastGood.data : null;
-  const offlineNow = !online || offlineFailure;
-  const stale = offlineNow && lastGood !== null && cached !== null
-    ? { entry: lastGood, data: cached }
-    : null;
-  const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
-
   const surface = itemReaderSurface({
     online: stale !== null ? true : online,
-    loading: stale !== null ? false : loading,
+    loading: stale !== null ? false : loading || shownLoading,
     error: stale !== null ? null : error,
     notFound: stale !== null ? false : notFound,
     data: stale !== null ? stale.data : data,
@@ -270,7 +277,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
         {staleLineText !== null && (
           <p role="status" className="text-md lg:text-sm text-text-secondary">{staleLineText}</p>
         )}
-        {surface.kind === "loading" && <SkeletonRows rows={3} label={surface.label} />}
+        {surface.kind === "loading" && shownLoading && <SkeletonRows rows={3} label={surface.label} />}
         {surface.kind === "offline" && (
           <ListGroup label={ITEM_READER_TITLE}>
             <ListRow title={surface.title} line={surface.body}
