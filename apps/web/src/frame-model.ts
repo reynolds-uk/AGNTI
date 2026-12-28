@@ -103,10 +103,23 @@ export type FrameView =
   | { kind: "sign-in" }
   | FrameAppView;
 
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+function isRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return false;
+  try {
+    return !Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+
+function readField(value: unknown, key: string): unknown {
+  if (!isRecord(value)) return undefined;
+  try {
+    if (!Object.hasOwn(value, key)) return undefined;
+    return value[key];
+  } catch {
+    return undefined;
+  }
 }
 
 function normalizeTab(value: unknown): Tab {
@@ -134,53 +147,82 @@ function labelFor(tab: Tab): string {
   return FRAME_TABS.find((item) => item.tab === tab)?.label ?? "Today";
 }
 
-function toastView(raw: FrameToastMessage | null): FrameToastView {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
-    return {
-      visible: false,
-      role: "status",
-      text: null,
-      undo: false,
-      retry: false,
-      close: false,
-      live: "polite",
-    };
-  }
-  const error = raw.error === true;
-  const text = typeof raw.text === "string" ? raw.text : "";
+function toastView(value: unknown): FrameToastView {
+  const hidden: FrameToastView = {
+    visible: false,
+    role: "status",
+    text: null,
+    undo: false,
+    retry: false,
+    close: false,
+    live: "polite",
+  };
+  if (!isRecord(value)) return hidden;
+  const text = readField(value, "text");
+  if (typeof text !== "string" || text.trim() === "") return hidden;
+  const error = readField(value, "error") === true;
   return {
     visible: true,
     role: error ? "alert" : "status",
     text,
-    undo: !error && typeof raw.onUndo === "function",
-    retry: error && typeof raw.onRetry === "function",
+    undo: !error && typeof readField(value, "onUndo") === "function",
+    retry: error && typeof readField(value, "onRetry") === "function",
     close: error,
     live: error ? "assertive" : "polite",
   };
 }
 
+function readShare(value: unknown): ShareState | null {
+  if (!isRecord(value)) return null;
+  const kind = readField(value, "kind");
+  const sourceField = readField(value, "source");
+  if (sourceField !== undefined && sourceField !== null && typeof sourceField !== "string") {
+    return null;
+  }
+  const source = typeof sourceField === "string" ? sourceField : null;
+  if (kind === "empty") {
+    const title = readField(value, "title");
+    const body = readField(value, "body");
+    if (typeof title !== "string" || typeof body !== "string") return null;
+    return { kind: "empty", title, body };
+  }
+  if (kind === "too-long") {
+    const title = readField(value, "title");
+    const reason = readField(value, "reason");
+    const limit = readField(value, "limit");
+    if (
+      typeof title !== "string" ||
+      typeof reason !== "string" ||
+      typeof limit !== "number" ||
+      !Number.isFinite(limit)
+    ) return null;
+    return { kind: "too-long", title, reason, limit, source };
+  }
+  if (kind === "ready") {
+    const text = readField(value, "text");
+    if (typeof text !== "string") return null;
+    return { kind: "ready", text, source };
+  }
+  return null;
+}
+
 /** What the app's frame shows for any session, tab, online state, toast, share and address. */
 export function frameModel(input: FrameInput): FrameView {
-  const raw = asRecord(input);
-  const galleryAddress = typeof raw.galleryAddress === "string" ? raw.galleryAddress : "";
-  if (isGalleryAddress(galleryAddress)) return { kind: "gallery" };
+  const galleryAddress = readField(input, "galleryAddress");
+  if (typeof galleryAddress === "string" && isGalleryAddress(galleryAddress)) {
+    return { kind: "gallery" };
+  }
 
-  if (raw.signedIn === false) return { kind: "sign-in" };
-  if (raw.signedIn !== true) return { kind: "loading", label: FRAME_LOADING_LABEL };
+  const signedIn = readField(input, "signedIn");
+  if (signedIn === false) return { kind: "sign-in" };
+  if (signedIn !== true) return { kind: "loading", label: FRAME_LOADING_LABEL };
 
-  const tab = normalizeTab(raw.tab);
-  const phase = normalizePhase(raw.phase);
+  const tab = normalizeTab(readField(input, "tab"));
+  const phase = normalizePhase(readField(input, "phase"));
   const online = phase !== "offline";
   const offlineWhy = online ? null : FRAME_OFFLINE_WHY;
-  const rawShare = raw.share;
-  const share =
-    typeof rawShare === "object" && rawShare !== null && !Array.isArray(rawShare)
-      ? (rawShare as ShareState)
-      : null;
-  const rawToast = raw.toast;
-  const toast = rawToast !== null && typeof rawToast === "object" && !Array.isArray(rawToast)
-    ? (rawToast as FrameToastMessage)
-    : null;
+  const share = readShare(readField(input, "share"));
+  const toast = toastView(readField(input, "toast"));
 
   const title = share !== null ? FRAME_SHARE_TITLE : labelFor(tab);
   const nav: FrameNavItem[] = FRAME_TABS.map(({ tab: id, label }) => {
@@ -242,6 +284,6 @@ export function frameModel(input: FrameInput): FrameView {
       disabled: !online,
       why: offlineWhy,
     },
-    toast: toastView(toast),
+    toast,
   };
 }
