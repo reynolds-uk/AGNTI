@@ -61,7 +61,7 @@ A factory can be swapped or added to: `AGNTI_FACTORY_FILE`, `AGNTI_FACTORY_INBOX
 
 ## Phone notices
 
-**What it is today.** `apps/server/src/notify/push.ts` sends a fixed notice when an approval is waiting, a job finished or failed, or the factory runs out of work or needs you. The factory notice needs `AGNTI_PUSH_URL` and a status file for the first factory (`AGNTI_FACTORY_FILE`, or the first folder under `AGNTI_FACTORIES`), and its first status reading only sets the starting point. Each kind can be switched off, and quiet hours hold an approval notice until they end, wait on a factory notice for a later check, and skip the others.
+**What it is today.** `apps/server/src/notify/push.ts` sends a fixed notice when an approval is waiting, a job finished or failed, the morning brief is ready, or the factory runs out of work or needs you. The morning brief notice goes out once a day from seven in the morning on the Record machine's own clock, only when the brief has something in it, and carries nothing from the record: no count and no title. A tap opens AGNTI, where Today shows the brief. It waits out quiet hours, is not sent after noon, and a restart never sends it twice. `AGNTI_NOTICE_BRIEF` switches it off, and it needs `AGNTI_PUSH_URL`. The factory notice needs `AGNTI_PUSH_URL` and a status file for the first factory (`AGNTI_FACTORY_FILE`, or the first folder under `AGNTI_FACTORIES`), and its first status reading only sets the starting point. Each kind can be switched off, and quiet hours hold an approval notice until they end, wait on a brief or factory notice for a later check, and skip a job notice.
 
 **The join.** An outbound HTTPS `POST` to `AGNTI_PUSH_URL`: `https` only, no user, password, query or fragment, and one topic path of 8 to 64 letters, digits, underscores or dashes, sent with a `Title` header (and a `Click` header when it opens a screen) and a plain-text body. The settings are `AGNTI_PUSH_URL`, `AGNTI_NOTICE_APPROVAL`, `AGNTI_NOTICE_JOB_FINISHED`, `AGNTI_NOTICE_BRIEF`, `AGNTI_NOTICE_FACTORY` and `AGNTI_NOTICE_QUIET_HOURS`.
 
@@ -95,6 +95,6 @@ A factory can be swapped or added to: `AGNTI_FACTORY_FILE`, `AGNTI_FACTORY_INBOX
 
 ## Not yet
 
-- Morning brief notices: `apps/server/src/notify/brief-push.ts` builds the notice, `runMorningBrief` in `apps/server/src/http/stage4-routes.ts` can send it, and `AGNTI_NOTICE_BRIEF` exists, but the running server calls neither, so no brief notice is sent yet.
+- The morning brief's headline written by a model: `runMorningBrief` in `apps/server/src/http/stage4-routes.ts` and `apps/server/src/notify/brief-push.ts`'s text with counts are still called by nothing. The hour cannot be changed in the app.
 
 *Checked against the code on the 27th of December 2026.*

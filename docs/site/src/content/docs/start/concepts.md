@@ -49,7 +49,7 @@ A schedule is a job that starts by itself on a rule: `daily HH:MM` or `weekdays 
 
 ## Brief
 
-The brief is the morning summary Today builds from the record when it loads, not by a model: waiting approvals, jobs finished in the last day, jobs run by a schedule in the last day, and promises due today or overdue. Each section shows up to five lines, confidential items never appear, and a brief more than 12 hours old adds `, over 12 hours ago` after its writing time: `Written 26th December, 08:00, over 12 hours ago`.
+The brief is the morning summary Today builds from the record when it loads, not by a model: waiting approvals, jobs finished in the last day, jobs run by a schedule in the last day, and promises due today or overdue. Each section shows up to five lines, confidential items never appear, and a brief more than 12 hours old adds `, over 12 hours ago` after its writing time: `Written 26th December, 08:00, over 12 hours ago`. From seven in the morning on the Record machine's own clock, once a day, a fixed phone notice `Your morning brief is ready` is sent when the brief has something in it; it holds nothing from the record, and a tap opens AGNTI, where Today shows the brief.
 
 ## Model
 
@@ -71,6 +71,7 @@ The factory is the loop described by the JSON status file named by `AGNTI_FACTOR
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/profiles.ts`
 - `apps/server/src/brief/from-record.ts`
+- `apps/server/src/brief/brief-notice.ts`
 - `apps/server/src/factory/status.ts`
 - `apps/server/src/factory/places.ts`
 - `apps/server/src/chat/settings.ts`
@@ -89,7 +90,7 @@ The factory is the loop described by the JSON status file named by `AGNTI_FACTOR
 - **The gateway.** Built, and its code passed review, but not switched on yet. Before it is, it needs its own user, a file holding the provider key that only that user can read, and outbound traffic limited outside the gateway. Its per-job key holds the worst-case cost before forwarding and settles the real cost after; a charge above the hold closes the key but is charged in full.
 - **Paid and remote models.** **Planned** and not switched on yet. Chat reaches only a model address on this machine; a local bridge you run at that address can forward to a hosted provider.
 - **Showing subscription use beside the money.** **Planned**; a spending key cannot cap subscription plans. The **monthly spending ceiling** is **Planned** and not checked by the running server.
-- **The morning brief with a model and its phone notice.** Today serves the brief built from the record; the model-written headline and the brief notice are not wired into the running server.
+- **The morning brief's headline written by a model.** Today serves the brief built from the record; `runMorningBrief` in `apps/server/src/http/stage4-routes.ts` and `apps/server/src/notify/brief-push.ts`'s text with counts are still called by nothing. The hour cannot be changed in the app.
 - **Loading a pack from the app or over the network.** **Planned**; reloading a pack folder automatically is **Planned**. The command on the Record machine is the only loader.
 - **Starting a job from a worker profile or sending it to a named worker.** **Planned**; a job has no worker field yet. Editing model rules or worker profiles from the app is not available; change the file or folder on the Record machine.
 - **Built-in checks.** **Planned**; `packages/checks` is empty so far.

@@ -39,17 +39,17 @@ If the folder cannot be read or a profile cannot be loaded, the account sheet sh
 
 ## Phone notices
 
-When push is set up on the Record machine with `AGNTI_PUSH_URL`, the server sends one phone notice: when a job started with `POST /api/jobs` needs your yes (`A spend needs your yes`), and when the helper link's tick finishes a job as passed (`A job finished`) or failed (`A job failed`). A job started by a schedule does not send an approval notice. When a factory status file is also set, it sends a notice when the factory runs out of work or a task needs you; see [Factory](/use/factory/). Each notice carries one of its fixed titles and the fixed line `Open AGNTI to see it.`; it never includes a job's title, ask, result or verdict, note text, money or anything else from the record. Push is off when `AGNTI_PUSH_URL` is unset, empty or not a valid https address with one topic path.
+When push is set up on the Record machine with `AGNTI_PUSH_URL`, the server sends phone notices: when a job started with `POST /api/jobs` needs your yes (`A spend needs your yes`), and when the helper link's tick finishes a job as passed (`A job finished`) or failed (`A job failed`). A job started by a schedule does not send an approval notice. When the morning brief has something in it, it sends `Your morning brief is ready` once a day from seven in the morning on the Record machine's own clock; the notice holds nothing from the record, no count and no title, and a tap opens AGNTI, where Today shows the brief. It waits out quiet hours, is not sent after noon, and a restart never sends it twice. When a factory status file is also set, it sends a notice when the factory runs out of work or a task needs you; see [Factory](/use/factory/). Each notice carries one of its fixed titles and the fixed line `Open AGNTI to see it.`; it never includes a job's title, ask, result or verdict, note text, money or anything else from the record. Push is off when `AGNTI_PUSH_URL` is unset, empty or not a valid https address with one topic path.
 
 Five editable settings under **Phone notices** on the System screen choose which notices reach your phone and when. All five are kept in the app and read when a notice is considered:
 
 - `AGNTI_NOTICE_JOB_FINISHED`, on by default, allows a phone notice when a job finished or failed.
 - `AGNTI_NOTICE_APPROVAL`, on by default, allows a phone notice when a job needs your yes.
-- `AGNTI_NOTICE_BRIEF`, on by default, is kept for the morning brief's phone notice; nothing sends one yet.
+- `AGNTI_NOTICE_BRIEF`, on by default, allows a phone notice when the morning brief is ready.
 - `AGNTI_NOTICE_FACTORY`, on by default, allows a phone notice when the factory runs out of work or a task needs you.
 - `AGNTI_NOTICE_QUIET_HOURS` chooses when notices are held in the record's own time: `none` (the default), `22:00-07:00` or `20:00-08:00`.
 
-A notice switched off is not sent. A notice inside quiet hours is not sent then: an approval asked then is still shown in the app, and its notice is sent when quiet hours end only if the approval is still waiting; a job or brief notice is not sent later, while a factory notice waits and is sent on a later check if it still applies. When an approval, job or brief notice is not sent, the server writes one line to its log with the notice's kind and why, and never the notice's words.
+A notice switched off is not sent. A notice inside quiet hours is not sent then: an approval asked then is still shown in the app, and its notice is sent when quiet hours end only if the approval is still waiting; a job notice is not sent later, while a brief or factory notice waits and is sent on a later check if it still applies. When an approval, job or brief notice is not sent, the server writes one line to its log with the notice's kind and why, and never the notice's words.
 
 On an iPhone or iPad, notices only arrive after AGNTI is on the home screen. In the account sheet, the quiet row **Put AGNTI on your home screen** opens a sheet that explains how to add it: three steps on an iPhone, iPad or Android phone, or an **Install AGNTI** button when the browser can install it with one tap. AGNTI hides the row when it is already open from the home screen or on a desk with no install offer, and it never opens a pop-up on its own.
 
@@ -60,6 +60,6 @@ In the account sheet, **Notices** opens a sheet titled **Notices** that says **P
 ## Not yet
 
 - Per-phone registration: **Planned**. There is no such setting today.
-- The morning brief's phone notice: **Planned**. The code builds a brief title and text and its sender asks `AGNTI_NOTICE_BRIEF`, but the running server never sends a brief notice.
+- The morning brief's headline written by a model: **Planned**. `runMorningBrief` in `apps/server/src/http/stage4-routes.ts` and `apps/server/src/notify/brief-push.ts`'s text with counts are still called by nothing. The hour cannot be changed in the app.
 
 *Checked against the code on the 27th of December 2026.*
