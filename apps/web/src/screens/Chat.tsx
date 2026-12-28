@@ -1,7 +1,7 @@
 // C3 by hand: what you say shows at once, is kept in the record, and can be taken back (DS1 B4, B12, B20).
 // Answers from a model arrive in order A3.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import type { FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import { ArrowUp, ChevronDown, ChevronRight, CloudOff, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
@@ -28,7 +28,6 @@ import { ChatSources } from "../chat-sources.tsx";
 import {
   CHAT_SOURCES_OPEN_LABEL,
   chatSources,
-  citationFromMarkLabel,
   readSourcesClosed,
   sourceIdFor,
   writeSourcesClosed,
@@ -197,19 +196,6 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     setSourcesClosed(false);
     writeSourcesClosed(false);
   };
-  const selectFromMark = (e: ReactMouseEvent<HTMLDivElement>, turn: Said) => {
-    if (!sourcesOpen) return;
-    const target = e.target instanceof Element ? e.target.closest('button[aria-label^="Source "]') : null;
-    if (!target) return;
-    const cite = citationFromMarkLabel(target.getAttribute("aria-label") ?? "");
-    if (cite === null) return;
-    const id = sourceIdFor(turn, cite);
-    if (id === null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setSelectedSource(id);
-  };
-
   const kindMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = kindItems.current;
     const count = KINDS.length + 1;
@@ -371,7 +357,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const writingTurn = [...said].reverse().find((s) => s.answer?.writing);
 
   const turnList = (items: Said[]) => (
-    <ol className="flex flex-col gap-3" aria-label="What you said" aria-live="polite">
+    <ol className="flex flex-col gap-3" aria-label="What you said">
       {items.map((s) => {
         const asked = isAsked(s);
         const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
@@ -404,18 +390,21 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
               )}
             </div>
             {s.answer && (
-              <div onClickCapture={(e) => selectFromMark(e, s)}>
-                <div className="mt-2 w-full min-w-0">
-                  <Answer
-                    text={s.answer.text}
-                    sources={s.answer.sources}
-                    used={s.answer.used}
-                    writing={s.answer.writing}
-                    error={s.answer.error}
-                    onRetry={() => void ask(s.key, s.text)}
-                    about={s.text}
-                  />
-                </div>
+              <div className="mt-2 w-full min-w-0">
+                <Answer
+                  text={s.answer.text}
+                  sources={s.answer.sources}
+                  used={s.answer.used}
+                  writing={s.answer.writing}
+                  error={s.answer.error}
+                  onRetry={() => void ask(s.key, s.text)}
+                  onCite={(cite) => {
+                    if (!sourcesOpen) return;
+                    const id = sourceIdFor(s, cite);
+                    if (id !== null) setSelectedSource(id);
+                  }}
+                  about={s.text}
+                />
               </div>
             )}
           </li>

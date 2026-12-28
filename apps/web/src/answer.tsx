@@ -60,7 +60,7 @@ function SourceDetail({ source }: { source: AnswerSource }) {
   );
 }
 
-function InlineText({ text, sources }: { text: string; sources: AnswerSource[] }) {
+function InlineText({ text, sources, onCite }: { text: string; sources: AnswerSource[]; onCite?: (cite: number) => void }) {
   const base = useId();
   const byNumber = new Map(sources.map((s) => [s.n, s]));
   const highest = sources.reduce((max, s) => (s.n > max ? s.n : max), 0);
@@ -89,7 +89,7 @@ function InlineText({ text, sources }: { text: string; sources: AnswerSource[] }
           <Fragment key={i}>
             <button type="button"
               aria-label={`Source ${part.cite}: ${kind}, ${source.source.title}, ${date}`}
-              onClickCapture={(e) => { e.preventDefault(); e.stopPropagation(); openItem(source.id); }}
+              onClickCapture={(e) => { e.preventDefault(); e.stopPropagation(); onCite?.(part.cite); openItem(source.id); }}
               onFocus={() => show(id)} onClick={() => show(id)}
               className="relative -my-4 inline-flex min-h-tap items-center justify-center align-super rounded-inner font-mono text-xs leading-none text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:inset-y-0 before:content-['']">
               {part.cite}
@@ -104,7 +104,7 @@ function InlineText({ text, sources }: { text: string; sources: AnswerSource[] }
   );
 }
 
-export function AnswerText({ text, sources }: { text: string; sources: AnswerSource[] }) {
+export function AnswerText({ text, sources, onCite }: { text: string; sources: AnswerSource[]; onCite?: (cite: number) => void }) {
   return (
     <div className="flex min-w-0 max-w-reading flex-col gap-3 text-md">
       {answerBlocks(text).map((block, i) => {
@@ -120,7 +120,7 @@ export function AnswerText({ text, sources }: { text: string; sources: AnswerSou
             <ul key={i} className="flex list-disc flex-col gap-1 pl-6">
               {block.items.map((item, j) => (
                 <li key={j} className="whitespace-pre-wrap break-words">
-                  <InlineText text={item} sources={sources} />
+                  <InlineText text={item} sources={sources} onCite={onCite} />
                 </li>
               ))}
             </ul>
@@ -128,7 +128,7 @@ export function AnswerText({ text, sources }: { text: string; sources: AnswerSou
         }
         return (
           <p key={i} className="whitespace-pre-wrap break-words">
-            <InlineText text={block.text} sources={sources} />
+            <InlineText text={block.text} sources={sources} onCite={onCite} />
           </p>
         );
       })}
@@ -142,24 +142,33 @@ interface ShownSource {
   info: SourceInfo;
 }
 
+function SourceItem({ item }: { item: ShownSource }) {
+  const host = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    const button = host.current?.querySelector("button");
+    if (!button) return;
+    const open = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openItem(item.id);
+    };
+    button.addEventListener("click", open);
+    return () => button.removeEventListener("click", open);
+  }, [item.id]);
+  return (
+    <li ref={host}>
+      <SourceChip source={item.info} number={item.n} />
+    </li>
+  );
+}
+
 function SourceList({ items }: { items: ShownSource[] }) {
   if (items.length === 0) return null;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       <span aria-hidden className="text-xs text-text-tertiary">Sources</span>
       <ul aria-label="Sources" className="flex flex-wrap items-center gap-2 [&>li>button]:min-w-tap">
-        {items.map((item) => (
-          <li key={item.n}
-            onClickCapture={(e) => {
-              const target = e.target instanceof Element ? e.target.closest("button") : null;
-              if (!target) return;
-              e.preventDefault();
-              e.stopPropagation();
-              openItem(item.id);
-            }}>
-            <SourceChip source={item.info} number={item.n} />
-          </li>
-        ))}
+        {items.map((item) => <SourceItem key={item.n} item={item} />)}
       </ul>
     </div>
   );
@@ -194,7 +203,7 @@ export function CopyButton({ text, sources, used }: { text: string; sources: Ans
   );
 }
 
-export function Answer({ text, sources, used, writing, error, onStop, onRetry, about }: {
+export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
@@ -202,6 +211,7 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, a
   error?: string | null;
   onStop?: () => void;
   onRetry?: () => void;
+  onCite?: (cite: number) => void;
   about?: string;
 }): JSX.Element {
   const online = useOnline();
@@ -218,7 +228,7 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, a
   return (
     <div className="flex w-full min-w-0 flex-col items-stretch text-left">
       <p role="status" className="sr-only">{answerAnnouncement(surface)}</p>
-      {text.trim() !== "" && <AnswerText text={text} sources={visibleSources} />}
+      {text.trim() !== "" && <AnswerText text={text} sources={visibleSources} onCite={onCite} />}
       {surface.kind === "loading" && surface.view.kind === "thinking" && (
         <div className="mt-2">
           <SkeletonRows rows={1} label={surface.label} />
