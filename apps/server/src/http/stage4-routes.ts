@@ -1,4 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
+import { briefDay, briefDue } from "../brief/brief-due.ts";
+import { briefFromRecordWithModel } from "../brief/from-record.ts";
+import type { Brief, BriefModel } from "../brief/morning.ts";
+import type { BriefPush } from "../notify/brief-push.ts";
+import { sendBriefPush } from "../notify/brief-push.ts";
 import { ApprovalStore } from "../jobs/approvals.ts";
 import { JobStore } from "../jobs/jobs.ts";
 import { ScheduleStore } from "../jobs/schedules.ts";
@@ -22,6 +27,125 @@ export interface Stage4Deps {
   schedules: ScheduleStore;
   rulesFile: string | null;
   workersDir: string | null;
+}
+
+export interface MorningBriefState {
+  madeDay: string | null;
+  madeAt: string | null;
+  brief: Brief | null;
+  usedModel: boolean;
+  sentAt: string | null;
+}
+
+export function newMorningBriefState(): MorningBriefState {
+  return { madeDay: null, madeAt: null, brief: null, usedModel: false, sentAt: null };
+}
+
+export interface MorningBriefDeps {
+  db: DatabaseSync;
+  now: Date | string | (() => Date | string);
+  model?: BriefModel | null;
+  push?: BriefPush | null;
+  atHour?: number;
+  tz?: string;
+  state?: MorningBriefState;
+}
+
+export interface MorningBriefRun {
+  due: boolean;
+  sent: boolean;
+  brief: Brief | null;
+  usedModel: boolean;
+  madeAt: string | null;
+}
+
+const morningStates = new WeakMap<object, MorningBriefState>();
+
+function morningStateFor(d: MorningBriefDeps): MorningBriefState | null {
+  if (d.state !== undefined && d.state !== null && typeof d.state === "object") {
+    return d.state;
+  }
+  if (d.db === null || typeof d.db !== "object") return null;
+  let state = morningStates.get(d.db);
+  if (state === undefined) {
+    state = newMorningBriefState();
+    morningStates.set(d.db, state);
+  }
+  return state;
+}
+
+function readMorningTime(now: MorningBriefDeps["now"]): Date | null {
+  let value: unknown;
+  try {
+    value = typeof now === "function" ? now() : now;
+  } catch {
+    return null;
+  }
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime()) ? value : null;
+  }
+  if (typeof value === "string") {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) ? new Date(ms) : null;
+  }
+  return null;
+}
+
+/**
+ * One tick of the morning brief: before the brief hour nothing happens; at the hour
+ * the brief is made once for that morning (with the model when it answers) and one
+ * notice is sent. Asking again the same morning returns the same cached brief.
+ */
+export async function runMorningBrief(d: MorningBriefDeps): Promise<MorningBriefRun> {
+  const empty: MorningBriefRun = {
+    due: false,
+    sent: false,
+    brief: null,
+    usedModel: false,
+    madeAt: null,
+  };
+  if (d === null || typeof d !== "object") return empty;
+  const state = morningStateFor(d);
+  if (state === null) return empty;
+  const now = readMorningTime(d.now);
+  if (now === null) return empty;
+
+  const tz = d.tz ?? "Europe/London";
+  const atHour = d.atHour ?? 7;
+  const today = briefDay(now, tz);
+  const due = briefDue(state.sentAt, now, atHour, tz);
+
+  if (!due) {
+    if (today !== null && state.madeDay === today && state.brief !== null) {
+      return {
+        due: false,
+        sent: false,
+        brief: state.brief,
+        usedModel: state.usedModel,
+        madeAt: state.madeAt,
+      };
+    }
+    return empty;
+  }
+
+  if (today === null || state.madeDay !== today || state.brief === null) {
+    const made = await briefFromRecordWithModel(d.db, now, d.model ?? null);
+    state.madeDay = today;
+    state.madeAt = made.madeAt;
+    state.brief = made.brief;
+    state.usedModel = made.usedModel;
+  }
+  if (state.brief === null) return empty;
+
+  const sent = await sendBriefPush(d.push, state.brief);
+  if (sent) state.sentAt = now.toISOString();
+  return {
+    due: true,
+    sent,
+    brief: state.brief,
+    usedModel: state.usedModel,
+    madeAt: state.madeAt,
+  };
 }
 
 type Response = { status: number; body: object };

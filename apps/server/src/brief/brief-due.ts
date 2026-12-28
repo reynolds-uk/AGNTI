@@ -3,16 +3,31 @@ interface ZonedParts {
   hour: number;
 }
 
-function zonedParts(value: Date | string, tz: string): ZonedParts {
-  const when = typeof value === "string" ? new Date(value) : value;
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(when);
+function zonedParts(value: Date | string, tz: string): ZonedParts | null {
+  const ms =
+    typeof value === "string"
+      ? value.trim() === ""
+        ? Number.NaN
+        : Date.parse(value)
+      : value instanceof Date
+        ? value.getTime()
+        : Number.NaN;
+  if (!Number.isFinite(ms)) return null;
+  const when = new Date(ms);
+  if (Number.isNaN(when.getTime())) return null;
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(when);
+  } catch {
+    return null;
+  }
 
   let year = "";
   let month = "";
@@ -29,6 +44,11 @@ function zonedParts(value: Date | string, tz: string): ZonedParts {
   return { date: `${year}-${month}-${day}`, hour: Number(hour) };
 }
 
+/** The calendar date of an instant in a time zone, or null when it cannot be read. */
+export function briefDay(value: Date | string, tz = "Europe/London"): string | null {
+  return zonedParts(value, tz)?.date ?? null;
+}
+
 export function briefDue(
   lastSentIso: string | null,
   now: Date,
@@ -36,8 +56,9 @@ export function briefDue(
   tz = "Europe/London",
 ): boolean {
   const current = zonedParts(now, tz);
-  if (current.hour < atHour) return false;
-  if (lastSentIso === null) return true;
+  if (current === null || current.hour < atHour) return false;
+  if (typeof lastSentIso !== "string" || lastSentIso.trim() === "") return true;
   const last = zonedParts(lastSentIso, tz);
+  if (last === null) return true;
   return last.date < current.date;
 }

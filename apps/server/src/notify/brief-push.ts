@@ -35,3 +35,20 @@ export function briefPushText(b: Brief): { title: string; body: string } {
     body: parts.length > 0 ? parts.join(' · ') : 'Nothing needs you this morning.',
   };
 }
+
+export type BriefNotice = { title: string; body: string };
+export type BriefPush = (notice: BriefNotice) => void | Promise<unknown>;
+
+/** Sends one brief notice. A failed or missing push service is reported as false, never thrown. */
+export async function sendBriefPush(
+  push: BriefPush | null | undefined,
+  brief: Brief,
+): Promise<boolean> {
+  if (typeof push !== 'function') return false;
+  try {
+    await push(briefPushText(brief));
+    return true;
+  } catch {
+    return false;
+  }
+}

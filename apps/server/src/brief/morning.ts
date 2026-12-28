@@ -239,3 +239,77 @@ export function morningBrief(i: BriefInput): Brief {
 
   return { headline, sections };
 }
+
+/** A model that can write the brief's headline from the plain facts. It never sees confidential items. */
+export interface BriefModelContext {
+  now: string;
+}
+
+export type BriefModel = (
+  brief: Brief,
+  context: BriefModelContext,
+) => unknown | Promise<unknown>;
+
+export interface BriefWithModel {
+  brief: Brief;
+  usedModel: boolean;
+}
+
+function cleanHeadline(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const oneLine = value
+    .replace(/<[^>]*>/g, " ")
+    .replace(/[*_`#]+/g, "")
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (oneLine === "") return null;
+  return oneLine.length > 300 ? `${oneLine.slice(0, 297)}...` : oneLine;
+}
+
+function headlineFromReply(reply: unknown): string | null {
+  if (typeof reply === "string") return cleanHeadline(reply);
+  if (!isRecord(reply)) return null;
+  const headline = own(reply, "headline");
+  return typeof headline === "string" ? cleanHeadline(headline) : null;
+}
+
+/**
+ * Uses a model to write the brief's headline from the facts built from the record.
+ * When the model fails, is unreachable or gives nothing usable, the brief is still
+ * returned from the record alone and its headline says it was written without the model.
+ */
+export async function briefWithModel(
+  base: Brief,
+  model?: BriefModel | null,
+  context: BriefModelContext = { now: "" },
+): Promise<BriefWithModel> {
+  const safeBase: Brief =
+    isRecord(base) &&
+    typeof own(base, "headline") === "string" &&
+    Array.isArray(own(base, "sections"))
+      ? base
+      : quietBrief();
+
+  if (typeof model !== "function") {
+    return { brief: safeBase, usedModel: false };
+  }
+
+  try {
+    const reply = await model(safeBase, context);
+    const headline = headlineFromReply(reply);
+    if (headline !== null) {
+      return { brief: { ...safeBase, headline }, usedModel: true };
+    }
+  } catch {
+    // The brief still arrives when the model cannot be reached.
+  }
+
+  return {
+    brief: {
+      ...safeBase,
+      headline: `${safeBase.headline} Written without the model.`,
+    },
+    usedModel: false,
+  };
+}

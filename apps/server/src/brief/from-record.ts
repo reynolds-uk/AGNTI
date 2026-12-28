@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { attention } from "../attention/today.ts";
-import { morningBrief } from "./morning.ts";
-import type { Brief } from "./morning.ts";
+import { briefWithModel, morningBrief } from "./morning.ts";
+import type { Brief, BriefModel, BriefWithModel } from "./morning.ts";
 
 type Row = Record<string, unknown>;
 
@@ -45,4 +45,19 @@ export function briefFromRecord(db: DatabaseSync, now: Date): Brief {
       status: String(row.status),
     })),
   });
+}
+
+/**
+ * Builds the brief from the record and, when a model is given, lets it write
+ * the headline. The sections still come straight from the record.
+ */
+export async function briefFromRecordWithModel(
+  db: DatabaseSync,
+  now: Date,
+  model?: BriefModel | null,
+): Promise<BriefWithModel & { madeAt: string }> {
+  const madeAt = now.toISOString();
+  const base = briefFromRecord(db, now);
+  const composed = await briefWithModel(base, model, { now: madeAt });
+  return { ...composed, madeAt };
 }
