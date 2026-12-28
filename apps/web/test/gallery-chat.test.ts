@@ -9,6 +9,9 @@ import {
   CHAT_EMPTY_ACTION,
   CHAT_EMPTY_BODY,
   CHAT_EMPTY_TITLE,
+  CHAT_ERROR_REASON,
+  CHAT_ERROR_TITLE,
+  CHAT_LOADING_LABEL,
   CHAT_OFFLINE_BODY,
   CHAT_OFFLINE_TITLE,
   CHAT_OFFLINE_WHY,
@@ -51,7 +54,7 @@ const STATE_NAMES = [
 ];
 
 const EXPECTED_CHAT: Record<string, ChatSurfaceState["kind"]> = {
-  "New conversation": "empty",
+  "New conversation": "loading",
   "Empty, with suggestions": "empty",
   "Empty record": "empty",
   "Answer on its way": "one",
@@ -59,10 +62,37 @@ const EXPECTED_CHAT: Record<string, ChatSurfaceState["kind"]> = {
   "Long answer with list and code": "one",
   "A long thread": "many",
   "Answer marked unsupported": "one",
-  "Model not reachable": "one",
+  "Model not reachable": "error",
   "Note kept with Undo": "one",
   Offline: "offline",
 };
+
+const EXPECTED_REPLIES: Record<string, string[]> = {
+  "New conversation": ["GET /api/chat", "GET /api/chat/suggestions"],
+  "Empty, with suggestions": ["GET /api/chat", "GET /api/chat/suggestions"],
+  "Empty record": ["GET /api/chat", "GET /api/chat/suggestions"],
+  "Answer on its way": ["GET /api/chat", "POST /api/chat"],
+  "Answer with three sources": ["GET /api/chat"],
+  "Long answer with list and code": ["GET /api/chat"],
+  "A long thread": ["GET /api/chat"],
+  "Answer marked unsupported": ["GET /api/chat"],
+  "Model not reachable": ["GET /api/chat", "POST /api/chat"],
+  "Note kept with Undo": ["GET /api/chat", "POST /api/records", "POST /api/records/501/undo"],
+  Offline: ["GET /api/chat"],
+};
+
+// All made-up dates sit near the 20th of December 2026; the test uses this clock, never today's.
+const CLOCK = Date.parse("2026-12-24T09:00:00.000Z");
+const FROM = Date.parse("2026-12-14T00:00:00.000Z");
+const TO = Date.parse("2026-12-27T00:00:00.000Z");
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+function checkIso(value: string, label: string): void {
+  assert.match(value, ISO, label);
+  const time = Date.parse(value);
+  assert.equal(Number.isFinite(time), true, label);
+  assert.ok(time >= FROM && time <= TO, label);
+}
 
 const EXPECTED_ANSWER: Record<string, AnswerSurfaceState["kind"]> = {
   "Answer on its way": "loading",
@@ -105,7 +135,6 @@ const CHAT_EVENT_KINDS = new Set([
 ]);
 const KINDS = new Set(["fact", "decision", "commitment", "note"]);
 const ORIGINS = new Set(["said", "inferred", "checked"]);
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function stateNamed(name: string): GalleryState {
   const found = states.find((item) => item.state === name);
@@ -136,7 +165,10 @@ async function outcome(promise: Promise<unknown>): Promise<string> {
 
 async function chatFor(state: GalleryState): Promise<ChatSurfaceState> {
   const online = !Object.values(state.replies).some((reply) => "fail" in reply);
-  const status: ChatStatus = await fetchChatStatus(standIn(state.replies));
+  const statusReply = state.replies["GET /api/chat"];
+  const status: ChatStatus | null = statusReply && "wait" in statusReply
+    ? null
+    : await fetchChatStatus(standIn(state.replies));
   const said = (conversations[state.state] ?? []) as Said[];
   return chatSurface({ online, status, said, offWords: null });
 }
@@ -215,23 +247,22 @@ test("the chat gallery lists the eleven named states with plain notes and reply 
   assert.match(stateNamed("Answer marked unsupported").note ?? "", /unsupported/i);
 });
 
-test("a new conversation reads its status and reaches the empty state", async () => {
+test("a new conversation waits for its status and questions, and reaches the loading state", async () => {
   const state = stateNamed("New conversation");
-  const reply = state.replies["GET /api/chat"];
-  assert.ok(reply && "status" in reply);
-  assert.equal(reply.status, 200);
-  const status = await fetchChatStatus(standIn(state.replies));
-  assert.deepEqual(status, { on: true, model: "local model" });
+  assert.ok("wait" in (state.replies["GET /api/chat"] ?? {}));
+  assert.ok("wait" in (state.replies["GET /api/chat/suggestions"] ?? {}));
+  assert.equal(await outcome(fetchChatStatus(standIn(state.replies))), "pending");
   assert.deepEqual(conversations[state.state], []);
 
   const surface = await chatFor(state);
-  assert.equal(surface.kind, "empty");
-  if (surface.kind !== "empty") throw new Error("expected empty");
-  assert.equal(surface.title, CHAT_EMPTY_TITLE);
-  assert.equal(surface.body, CHAT_EMPTY_BODY);
-  assert.equal(surface.action, CHAT_EMPTY_ACTION);
-  assert.equal(surface.line, null);
-  assert.equal(chatAnnouncement(surface), "No turns yet.");
+  assert.equal(surface.kind, "loading");
+  if (surface.kind !== "loading") throw new Error("expected loading");
+  assert.equal(surface.label, CHAT_LOADING_LABEL);
+  assert.equal(surface.rows, 1);
+  assert.equal(chatAnnouncement(surface), CHAT_LOADING_LABEL);
+  assert.equal(CHAT_EMPTY_TITLE, "Ask, or tell me something to keep");
+  assert.equal(CHAT_EMPTY_BODY, "What you say here is kept in your record at once, and can be taken back for five minutes.");
+  assert.equal(CHAT_EMPTY_ACTION, "Start typing");
 });
 
 test("a question sent leaves askChat waiting and both surfaces loading", async () => {
@@ -384,7 +415,13 @@ test("an unreachable model error reply passes through askChat to the answer erro
   assert.equal(answer.reason, "The model is not running.");
 
   const chat = await chatFor(state);
-  assert.equal(chat.kind, "one");
+  assert.equal(chat.kind, "error");
+  if (chat.kind !== "error") throw new Error("expected error");
+  assert.equal(chat.title, CHAT_ERROR_TITLE);
+  assert.equal(chat.reason, CHAT_ERROR_REASON);
+  assert.equal(chat.said.length, 1);
+  const chatSource = readFileSync(fileURLToPath(new URL("../src/screens/Chat.tsx", import.meta.url)), "utf8");
+  assert.match(chatSource, /<ErrorState title=\{surface\.title\} reason=\{surface\.reason\} onRetry=\{retryStatus\} \/>/);
 });
 
 test("a kept note is saved, shown with Undo and can be taken back through the replies", async () => {
@@ -394,14 +431,14 @@ test("a kept note is saved, shown with Undo and can be taken back through the re
   assert.equal(turn.state, "kept");
   assert.ok(turn.item);
   assert.equal(turn.item.text, turn.text);
-  assert.ok(typeof turn.undoUntil === "number" && turn.undoUntil > Date.now());
+  assert.ok(typeof turn.undoUntil === "number" && turn.undoUntil > CLOCK);
 
   const saveReply = state.replies["POST /api/records"];
   assert.ok(saveReply && "status" in saveReply);
   assert.equal(saveReply.status, 201);
   const savedBody = saveReply.body as { item: unknown; undoUntil: string };
   assert.ok(Number.isFinite(Date.parse(savedBody.undoUntil)));
-  assert.ok(Date.parse(savedBody.undoUntil) > Date.now());
+  assert.ok(Date.parse(savedBody.undoUntil) > CLOCK);
 
   const original = globalThis.fetch;
   globalThis.fetch = standIn(state.replies);
@@ -427,7 +464,7 @@ test("a kept note is saved, shown with Undo and can be taken back through the re
   assert.equal(chat.kind, "one");
   if (chat.kind !== "one") throw new Error("expected one");
   assert.equal(chat.said[0]?.state, "kept");
-  assert.ok((chat.said[0]?.undoUntil ?? 0) > Date.now());
+  assert.ok((chat.said[0]?.undoUntil ?? 0) > CLOCK);
 });
 
 test("the offline replies fail and reach the offline state", async () => {
@@ -588,8 +625,7 @@ test("every reply holds only fields its reader knows and every field it needs", 
   }
 });
 
-test("made-up conversations hold valid fields, plain words and dates relative to today", () => {
-  const now = Date.now();
+test("made-up conversations hold valid fields, plain words and dates near the 20th of December 2026", () => {
   for (const state of states) {
     const turns = conversations[state.state];
     assert.ok(Array.isArray(turns), state.state);
@@ -605,14 +641,13 @@ test("made-up conversations hold valid fields, plain words and dates relative to
       assert.doesNotMatch(turn.text, /!/, state.state);
       if (turn.item) {
         validateItem(turn.item, state.state);
-        const imported = Date.parse(turn.item.importedAt);
-        assert.ok(Math.abs(now - imported) < 14 * DAY_MS, state.state);
+        checkIso(turn.item.importedAt, state.state);
         assert.doesNotMatch(turn.item.text, /!/, state.state);
         assert.doesNotMatch(turn.item.source.title, /!/, state.state);
       }
       if (turn.undoUntil !== undefined) {
         assert.equal(typeof turn.undoUntil, "number", state.state);
-        assert.ok(turn.undoUntil > now, state.state);
+        assert.ok(turn.undoUntil > CLOCK, state.state);
       }
       if (turn.answer) {
         exactKeys(turn.answer, ANSWER_REPLY_FIELDS, state.state);
@@ -621,8 +656,7 @@ test("made-up conversations hold valid fields, plain words and dates relative to
         assert.ok(Array.isArray(answer.sources), state.state);
         for (const source of answer.sources) {
           validateAnswerSource(source, state.state);
-          const at = Date.parse((source as AnswerSource).at);
-          assert.ok(Math.abs(now - at) < 60 * DAY_MS, state.state);
+          checkIso(source.at, state.state);
           assert.doesNotMatch(source.text, /!/, state.state);
           assert.doesNotMatch(source.source.title, /!/, state.state);
           if (source.passage !== null) assert.doesNotMatch(source.passage, /!/, state.state);
@@ -664,4 +698,53 @@ test("the entries file draws the whole Chat screen for every state and no other 
   assert.match(source, /conversations\[state\.state\]/);
   assert.match(source, /from "\.\/chat-data\.ts"/);
   assert.doesNotMatch(source, /from "\.\/(?!chat-data\.ts)[a-z-]+-data\.ts"/);
+});
+
+// Signed out, something waiting for a yes and a very large number cannot happen here: signing out leaves for the Sign in surface, and Chat has no approvals or large counts.
+test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", () => {
+  const names = states.map((state) => state.state);
+  assert.equal(new Set(names).size, names.length);
+
+  const leads = states.filter((state) => state.lead === true);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]?.state, "A long thread");
+
+  const kinds = new Set(Object.values(EXPECTED_CHAT));
+  for (const kind of ["loading", "empty", "one", "many", "error", "offline"]) {
+    assert.ok(kinds.has(kind as ChatSurfaceState["kind"]), kind);
+  }
+  for (const special of [
+    "New conversation",
+    "Empty, with suggestions",
+    "Empty record",
+    "Answer on its way",
+    "Answer with three sources",
+    "Long answer with list and code",
+    "A long thread",
+    "Answer marked unsupported",
+    "Model not reachable",
+    "Note kept with Undo",
+    "Offline",
+  ]) {
+    assert.ok(names.includes(special), special);
+  }
+
+  assert.ok((conversations["A long thread"] ?? []).length >= 6, "many turns must be enough to scroll on a phone");
+  assert.ok((conversations["Long answer with list and code"]?.[0]?.text.length ?? 0) > 100, "long question must wrap");
+  const kept = conversations["Note kept with Undo"]?.[0]?.item;
+  assert.ok((kept?.text.length ?? 0) > 80 && (kept?.source.title.length ?? 0) > 40, "long note must wrap");
+  const failedStatus = stateNamed("Model not reachable").replies["GET /api/chat"];
+  assert.ok(failedStatus && "status" in failedStatus && failedStatus.status >= 400, "status check can fail with Try again");
+
+  for (const state of states) {
+    assert.deepEqual(Object.keys(state.replies).sort(), [...EXPECTED_REPLIES[state.state]].sort(), state.state);
+  }
+
+  const pictures = states.map((state) => JSON.stringify({
+    replies: Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+    said: conversations[state.state],
+  }));
+  assert.equal(new Set(pictures).size, states.length);
 });

@@ -22,7 +22,8 @@ export type ChatTurn = Said & { asked?: boolean };
 
 const SURFACE = "Chat";
 const MODEL = "local model";
-const LOADED_AT = new Date();
+// Made-up dates sit near the 20th of December 2026, written as ISO strings.
+const LOADED_AT = new Date("2026-12-24T09:00:00.000Z");
 const NOW_MS = LOADED_AT.getTime();
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -218,8 +219,10 @@ const LONG_THREAD: ChatTurn[] = [
 ];
 
 const KEPT_ID = 501;
-const KEPT_TEXT = "Ring the builder on Thursday about the garden room quote.";
-const KEPT_UNDO_MS = NOW_MS + 4 * MINUTE_MS;
+const KEPT_TEXT =
+  "Ring the builder on Thursday about the garden room quote and ask whether the scaffold hire is still included in the price.";
+// The Undo window stays open for four minutes from when the gallery loads.
+const KEPT_UNDO_MS = Date.now() + 4 * MINUTE_MS;
 
 const KEPT_ITEM: Item = {
   id: KEPT_ID,
@@ -229,7 +232,11 @@ const KEPT_ITEM: Item = {
   passage: null,
   importedAt: hoursAgo(0.05),
   retractedAt: null,
-  source: { title: "Said in AGNTI", locator: null, kind: "conversation" },
+  source: {
+    title: "Family week notes and the garden room quote from the joinery firm",
+    locator: null,
+    kind: "conversation",
+  },
 };
 
 /** The made-up conversation kept on the device in each state, oldest turn first. */
@@ -266,7 +273,7 @@ export const conversations: Record<string, ChatTurn[]> = {
   "Long answer with list and code": [
     {
       key: 1,
-      text: "Can you put together a simple plan for the family's week around the boiler visit?",
+      text: "Can you put together a simple plan for the family's week around the boiler visit on Wednesday morning and the builder's quote for the garden room?",
       kind: "note",
       state: "kept",
       asked: true,
@@ -329,9 +336,9 @@ export const states: GalleryState[] = [
   {
     surface: SURFACE,
     state: "New conversation",
-    note: "A new conversation with nothing said yet, while questions from the record load.",
+    note: "A new conversation with nothing said yet, while Chat and its questions load.",
     replies: {
-      "GET /api/chat": chatOn(),
+      "GET /api/chat": { wait: true },
       "GET /api/chat/suggestions": { wait: true },
     },
   },
@@ -373,7 +380,7 @@ export const states: GalleryState[] = [
   {
     surface: SURFACE,
     state: "Long answer with list and code",
-    note: "A longer answer about the family's week with a list and a code block.",
+    note: "A long question that wraps, and a longer answer about the family's week with a list and a code block.",
     replies: {
       "GET /api/chat": chatOn(),
     },
@@ -398,9 +405,12 @@ export const states: GalleryState[] = [
   {
     surface: SURFACE,
     state: "Model not reachable",
-    note: "A question whose answer stopped because the model on this machine is not running.",
+    note: "The Chat check failed with Try again, and a question whose answer stopped because the model is not running.",
     replies: {
-      "GET /api/chat": chatOn(),
+      "GET /api/chat": {
+        status: 503,
+        body: { error: "The Chat service is not ready." },
+      },
       "POST /api/chat": {
         status: 200,
         body: {
