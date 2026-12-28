@@ -55,17 +55,16 @@ test("an embed with a size or a heading keeps the file name", (t) => {
   assert.deepEqual(got, ["worktop.png", "Kitchen plan"]);
 });
 
-// Flagged: an ordinary Markdown link keeps its brackets and address in the item words.
-test("an ordinary link keeps its shown words only", { skip: "Flagged: an ordinary Markdown link keeps its brackets and address in the item words" }, (t) => {
+test("an ordinary link keeps its shown words only", (t) => {
   assert.deepEqual(
     words("- [the quote](https://example.com/q.pdf)\n", t),
     ["the quote"],
   );
 });
 
-// Flagged: an ordinary Markdown picture keeps its brackets and file name in the item words.
-test("an ordinary picture keeps its words only", { skip: "Flagged: an ordinary Markdown picture keeps its brackets and file name in the item words" }, (t) => {
+test("an ordinary picture keeps its words only", (t) => {
   assert.deepEqual(words("- ![a photo](photo.jpg)\n", t), ["a photo"]);
+  assert.deepEqual(words("- ![](photo.jpg)\n", t), ["photo.jpg"]);
 });
 
 // Flagged: task boxes with /, - or > keep their box mark in the item words.
@@ -101,17 +100,15 @@ test("tags alone and inside an item stay as written", (t) => {
   assert.deepEqual(got, ["#kitchen", "Ring Sam #urgent"]);
 });
 
-// Flagged: highlight, bold, italic and footnote marks are kept in the item words.
-test("highlight, bold, italic and footnote marks are not kept", { skip: "Flagged: highlight, bold, italic and footnote marks are kept in the item words" }, (t) => {
+test("highlight, bold, italic and footnote marks are not kept", (t) => {
   const got = words(
-    "- ==must==\n- **bold** and *italics* and _under_\n- A note[^1]\n",
+    "- ==must==\n- **bold** and *italics* and _under_\n- A note[^1]\n- snake_case and 2*3\n",
     t,
   );
-  assert.deepEqual(got, ["must", "bold and italics and under", "A note"]);
+  assert.deepEqual(got, ["must", "bold and italics and under", "A note", "snake_case and 2*3"]);
 });
 
-// Flagged: comment marks and their hidden words are kept in the item words.
-test("a comment's hidden words are not kept", { skip: "Flagged: comment marks and their hidden words are kept in the item words" }, (t) => {
+test("a comment's hidden words are not kept", (t) => {
   assert.deepEqual(words("- Keep %% hidden words %% here\n", t), ["Keep here"]);
 });
 

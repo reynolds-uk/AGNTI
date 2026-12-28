@@ -276,11 +276,29 @@ function wikiWords(inner: string): string {
 }
 
 function plainInline(text: string): string {
-  return mapOutsideInlineCode(text, (part) =>
-    part
+  return mapOutsideInlineCode(text, (part) => {
+    const visible = part
+      // T86-01: a comment is hidden on purpose, so its marks and words are dropped.
+      .replace(/%%[\s\S]*?%%/g, "")
       .replace(/!\[\[([^\]]+)\]\]/g, (_whole, inner: string) => embedName(inner))
-      .replace(/\[\[([^\]]+)\]\]/g, (_whole, inner: string) => wikiWords(inner)),
-  );
+      .replace(/\[\[([^\]]+)\]\]/g, (_whole, inner: string) => wikiWords(inner))
+      // T86-01: Markdown pictures, links and footnotes read as their words.
+      .replace(/!\[([^\]]*)\]\(([^)]*)\)/g, (_whole, alt: string, target: string) => {
+        const shown = alt.trim();
+        if (shown !== "") return shown;
+        const url = target.trim().split(/[ \t]+/)[0] ?? "";
+        return embedName(url);
+      })
+      .replace(/\[([^\]]*)\]\(([^)]*)\)/g, (_whole, label: string) => label)
+      .replace(/\[\^[^\]]*\]/g, "")
+      // T86-01: highlights and emphasis lose their marks; marks inside a word stay.
+      .replace(/==([^=\n]+)==/g, "$1")
+      .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+      .replace(/__([^_\n]+)__/g, "$1")
+      .replace(/(?<![\p{L}\p{N}_])\*([^*\n]+)\*(?![\p{L}\p{N}_])/gu, "$1")
+      .replace(/(?<![\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/gu, "$1");
+    return visible.replace(/[ \t]{2,}/g, " ");
+  });
 }
 
 function fenceMarker(line: string): { char: string; length: number } | null {
