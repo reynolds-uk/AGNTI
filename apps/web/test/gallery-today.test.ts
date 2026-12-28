@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { states } from "../src/gallery/today-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { api } from "../src/api.ts";
@@ -32,8 +34,8 @@ type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
 const STATE_NAMES = [
-  "Loading", "First day", "Quiet day", "Busy day", "Back after two days",
-  "Only promises", "Error", "Offline",
+  "Loading", "First day", "Quiet day", "Just marked one done", "Busy day",
+  "Back after two days", "Only promises", "Error", "Offline",
 ];
 
 const REPLY_KEYS = [
@@ -46,6 +48,12 @@ const REPLY_KEYS = [
   "GET /api/activity",
   "GET /api/packs",
 ];
+
+const DONE_ACTION_KEY = "POST /api/records/611/done";
+const ACTION_ITEM_FIELDS = [
+  "id", "kind", "text", "origin", "passage", "importedAt", "retractedAt", "source",
+];
+const ACTION_FIELDS = ["item", "undoUntil"];
 
 const TODAY_FIELDS = ["approvals", "needsYou", "failed", "running", "stuck", "commitments"];
 const TODAY_APPROVAL_FIELDS = ["id", "jobTitle", "amountPence", "expiresAt"];
@@ -403,15 +411,18 @@ function validatePacks(body: unknown, label: string): void {
   }
 }
 
-test("the today gallery lists the seven named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 8);
+test("the today gallery lists the nine named states with plain notes and reply keys", () => {
+  assert.equal(states.length, 9);
   assert.equal(states.every((state) => state.surface === "Today"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
     assert.equal(typeof state.note, "string", state.state);
     assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
-    assert.deepEqual(Object.keys(state.replies).sort(), [...REPLY_KEYS].sort(), state.state);
+    const expected = state.state === "Just marked one done"
+      ? [...REPLY_KEYS, DONE_ACTION_KEY].sort()
+      : [...REPLY_KEYS].sort();
+    assert.deepEqual(Object.keys(state.replies).sort(), expected, state.state);
   }
 });
 
@@ -538,6 +549,32 @@ test("an only-promises day shows no approvals or stuck group and one overdue pro
   assert.equal(surfaceFromLoaded(loaded).kind, "many");
 });
 
+test("just marked one done has a promise to act on, its done reply and the action in Since you last looked", async () => {
+  const state = stateNamed("Just marked one done");
+  const loaded = await loadFromReplies(state.replies);
+  assert.equal(loaded.error, null);
+  assert.equal(loaded.today?.commitments.length, 1);
+  assert.equal(loaded.today?.commitments[0]?.id, 611);
+  assert.equal(loaded.brief?.headline, "Nothing needs you this morning.");
+  const activity = activityRows(loaded.activity ?? []);
+  assert.ok(activity.some((row) => row.title.includes("Marked done: Send the signed quote")));
+
+  const action = state.replies[DONE_ACTION_KEY];
+  assert.ok(action && "status" in action);
+  if (!action || !("status" in action)) throw new Error("expected the done reply");
+  assert.equal(action.status, 201);
+  const body = action.body as { item: { kind: string; text: string }; undoUntil: string };
+  assert.equal(body.item.kind, "fact");
+  assert.match(body.item.text, /^Marked done: /);
+  assert.ok(Number.isFinite(Date.parse(body.undoUntil)));
+
+  const path = fileURLToPath(new URL("../src/gallery/today-entries.tsx", import.meta.url));
+  const source = readFileSync(path, "utf8");
+  assert.match(source, /Just marked one done/);
+  assert.match(source, /PROMISE_DONE_LABEL/);
+  assert.match(source, /aria-label/);
+});
+
 test("back after two days shows five changes with plain times and Show all for the rest", async () => {
   const state = stateNamed("Back after two days");
   const loaded = await loadFromReplies(state.replies);
@@ -621,7 +658,7 @@ test("every reply holds only fields its reader knows and every field it needs", 
         assert.ok(error.length > 0, label);
         continue;
       }
-      assert.equal(reply.status, 200, label);
+      assert.equal(reply.status, key === DONE_ACTION_KEY ? 201 : 200, label);
       switch (key) {
         case "GET /api/today":
           validateToday(reply.body, label);
@@ -643,6 +680,19 @@ test("every reply holds only fields its reader knows and every field it needs", 
         case "GET /api/packs":
           validatePacks(reply.body, label);
           break;
+        case DONE_ACTION_KEY: {
+          exactKeys(reply.body, ACTION_FIELDS, label);
+          const body = reply.body as Record<string, unknown>;
+          assert.equal(typeof body.undoUntil, "string", label);
+          assert.ok(Number.isFinite(Date.parse(body.undoUntil as string)), label);
+          exactKeys(body.item, ACTION_ITEM_FIELDS, label);
+          const item = body.item as Record<string, unknown>;
+          assert.equal(typeof item.id, "number", label);
+          assert.equal(item.kind, "fact", label);
+          assert.equal(typeof item.text, "string", label);
+          assert.equal(item.retractedAt, null, label);
+          break;
+        }
         default:
           assert.fail(`unexpected reply key: ${key}`);
       }
@@ -651,7 +701,7 @@ test("every reply holds only fields its reader knows and every field it needs", 
 });
 
 test("every made-up date is valid, relative to today and written in plain British words", async () => {
-  for (const name of ["First day", "Quiet day", "Busy day", "Only promises"]) {
+  for (const name of ["First day", "Quiet day", "Just marked one done", "Busy day", "Only promises"]) {
     const state = stateNamed(name);
     const loaded = await loadFromReplies(state.replies);
     assert.equal(loaded.error, null, name);

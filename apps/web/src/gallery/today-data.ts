@@ -225,6 +225,41 @@ const QUIET_BRIEF: Brief = {
   madeAt: LOADED_AT.toISOString(),
 };
 
+const DONE_PROMISE: TodayCommitment = {
+  id: 611,
+  text: "Send the signed quote to the customer on Mill Lane",
+  due: dateFromToday(0),
+};
+
+const DONE_ACTION_ITEM = {
+  id: 9001,
+  kind: "fact",
+  text: "Marked done: Send the signed quote to the customer on Mill Lane",
+  origin: "said",
+  passage: null,
+  importedAt: new Date(NOW_MS).toISOString(),
+  retractedAt: null,
+  source: { title: "Today", locator: "promise:611:done", kind: "conversation" },
+};
+
+const DONE_ACTION_REPLY: Reply = {
+  status: 201,
+  body: {
+    item: DONE_ACTION_ITEM,
+    undoUntil: new Date(NOW_MS + 300_000).toISOString(),
+  },
+};
+
+const DONE_ACTIVITY_EVENTS: ActivityEvent[] = [
+  {
+    at: new Date(NOW_MS).toISOString(),
+    kind: "added",
+    title: "Marked done: Send the signed quote to the customer on Mill Lane",
+    project: null,
+    opens: null,
+  },
+];
+
 const ONLY_PROMISES_COMMITMENTS: TodayCommitment[] = [
   {
     id: 601,
@@ -588,6 +623,25 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
+    },
+  },
+  {
+    surface: "Today",
+    state: "Just marked one done",
+    note: "A promise has just been marked done, so it has left Due and Undo is showing.",
+    replies: {
+      "GET /api/today": todayReply({
+        ...EMPTY_TODAY,
+        commitments: [DONE_PROMISE],
+      }),
+      "GET /api/brief": briefReply(EMPTY_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply(DONE_ACTIVITY_EVENTS),
+      "GET /api/packs": packsReply(QUIET_PACKS),
+      "POST /api/records/611/done": DONE_ACTION_REPLY,
     },
   },
   {

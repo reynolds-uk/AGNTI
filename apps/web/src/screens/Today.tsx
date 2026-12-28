@@ -5,8 +5,8 @@ import { api } from "../api.ts";
 import type { JobRow } from "../work-model.ts";
 import { listApprovals } from "../work-api.ts";
 import type { Approval as ServerApproval } from "../work-api.ts";
-import { getActivity, getBrief, getToday } from "../today-api.ts";
-import type { ActivityEvent, Today as TodayData } from "../today-api.ts";
+import { getActivity, getBrief, getToday, markPromiseDone, movePromiseDue } from "../today-api.ts";
+import type { ActivityEvent, PromiseActionReply, Today as TodayData } from "../today-api.ts";
 import {
   ACTIVITY_GROUP_TITLE,
   ACTIVITY_SHOW_ALL,
@@ -28,17 +28,56 @@ import {
   todaySurface,
 } from "../today-model.ts";
 import type { TodayLine } from "../today-model.ts";
+import {
+  PROMISE_DAY_REQUIRED,
+  PROMISE_DONE_LABEL,
+  PROMISE_DONE_NOTICE,
+  PROMISE_FAILED_REASON,
+  PROMISE_LATER_CHOICES,
+  PROMISE_LATER_LABEL,
+  PROMISE_LATER_NOTICE,
+  PROMISE_LATER_TITLE,
+  PROMISE_MOVE_LABEL,
+  PROMISE_OFFLINE_WHY,
+  PROMISE_UNDO_FAILED_REASON,
+  PROMISE_UNDO_LABEL,
+  PROMISE_UNDO_MS,
+  PROMISE_WORKING_WHY,
+  calendarDayKey,
+  promiseDoneLabel,
+  promiseLaterLabel,
+  promiseLaterRequest,
+} from "../promise-actions-model.ts";
+import type { PromiseLaterChoice } from "../promise-actions-model.ts";
 import { getPacks } from "../packs-api.ts";
 import { FIRST_DAY_TITLE, firstDayRows } from "../first-day-model.ts";
 import type { FirstDayRow } from "../first-day-model.ts";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
 import { Sheet } from "../overlays.tsx";
-import { Page, Button, Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, Tag, cx, useOnline } from "../ui.tsx";
+import { Page, Button, Empty, ErrorState, Field, ListGroup, ListRow, SectionHeader, SkeletonRows, Tag, cx, useOnline } from "../ui.tsx";
 import { longDay } from "../dates.ts";
 import { useLive, useLiveUpdated } from "../live.ts";
 
 const PACKS_DOCS = "https://docs.agnti.ai/use/packs/";
+
+type PromiseNotice =
+  | {
+    id: number;
+    kind: "done";
+    text: string;
+    actionId: number;
+    promiseId: number;
+  }
+  | {
+    id: number;
+    kind: "due";
+    text: string;
+    actionId: number;
+    promiseId: number;
+    previousDue: string | null;
+  }
+  | { id: number; kind: "error"; text: string };
 
 function openPath(path: string) {
   window.history.pushState(null, "", path);
@@ -48,6 +87,12 @@ function openPath(path: string) {
 
 function openWork(go: TodayLine["go"]) {
   openPath(go === "approval" ? "/work?filter=needs-you" : "/work");
+}
+
+function errorReason(cause: unknown, fallback: string): string {
+  return cause instanceof Error && cause.message.trim() !== ""
+    ? cause.message
+    : fallback;
 }
 
 function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boolean; onOpen?: () => void }) {
@@ -76,31 +121,64 @@ function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boo
   );
 }
 
-function TodayRow({ line, isNew, onOpen }: { line: TodayLine; isNew?: boolean; onOpen: () => void }) {
+function TodayRow({ line, isNew, onOpen, onDone, onLater, busy, offline }: {
+  line: TodayLine;
+  isNew?: boolean;
+  onOpen: () => void;
+  onDone?: () => void;
+  onLater?: () => void;
+  busy?: boolean;
+  offline?: boolean;
+}) {
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-md text-text">{line.title}</span>
+        {(line.detail || line.overdue) && (
+          <span className="mt-0.5 flex items-center gap-2 text-sm text-text-secondary">
+            {line.overdue && (
+              <span className="inline-flex h-5 shrink-0 items-center rounded-pill bg-danger-bg px-2 text-xs text-danger">
+                Overdue
+              </span>
+            )}
+            {line.detail && <span>{line.detail}</span>}
+          </span>
+        )}
+      </span>
+      {isNew && <span className="shrink-0"><Tag>New</Tag></span>}
+      {line.figure && (
+        <span className="shrink-0 text-right font-mono tabular text-md text-text">{line.figure}</span>
+      )}
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+    </>
+  );
+  const openClass = cx(
+    "relative flex min-h-tap items-center gap-3 py-3 text-left",
+    "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
+    line.promiseId === undefined ? "w-full px-4" : "min-w-0 flex-1 pl-4 pr-2",
+  );
+  const openButton = (
+    <button type="button" onClick={onOpen} className={openClass}>{body}</button>
+  );
+  if (line.promiseId === undefined) {
+    return <li className="list-row">{openButton}</li>;
+  }
+  const why = offline ? PROMISE_OFFLINE_WHY : busy ? PROMISE_WORKING_WHY : undefined;
   return (
     <li className="list-row">
-      <button type="button" onClick={onOpen}
-        className={cx("relative flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left",
-          "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2")}>
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-md text-text">{line.title}</span>
-          {(line.detail || line.overdue) && (
-            <span className="mt-0.5 flex items-center gap-2 text-sm text-text-secondary">
-              {line.overdue && (
-                <span className="inline-flex h-5 shrink-0 items-center rounded-pill bg-danger-bg px-2 text-xs text-danger">
-                  Overdue
-                </span>
-              )}
-              {line.detail && <span>{line.detail}</span>}
-            </span>
-          )}
-        </span>
-        {isNew && <span className="shrink-0"><Tag>New</Tag></span>}
-        {line.figure && (
-          <span className="shrink-0 text-right font-mono tabular text-md text-text">{line.figure}</span>
-        )}
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
-      </button>
+      <div className="flex min-h-tap items-center">
+        {openButton}
+        <div className="flex shrink-0 items-center gap-1 pr-2">
+          <Button look="quiet" label={promiseDoneLabel(line.title)}
+            disabled={offline || busy} why={why} onClick={onDone}>
+            {PROMISE_DONE_LABEL}
+          </Button>
+          <Button look="quiet" label={promiseLaterLabel(line.title)}
+            disabled={offline || busy} why={why} onClick={onLater}>
+            {PROMISE_LATER_LABEL}
+          </Button>
+        </div>
+      </div>
     </li>
   );
 }
@@ -112,15 +190,21 @@ interface TodayLoaded {
   activity: ActivityEvent[];
 }
 
-function todayLinesFor(data: TodayLoaded) {
+function todayLinesFor(
+  data: TodayLoaded,
+  hidden: ReadonlySet<number> = new Set(),
+  dueOverrides: Readonly<Record<number, string>> = {},
+) {
   return todayLines({
     approvals: data.approvals,
     jobs: data.jobs,
     stuck: data.today.stuck,
-    commitments: data.today.commitments.map((commitment) => ({
-      ...commitment,
-      due: commitment.due ?? null,
-    })),
+    commitments: data.today.commitments
+      .filter((commitment) => !hidden.has(commitment.id))
+      .map((commitment) => ({
+        ...commitment,
+        due: dueOverrides[commitment.id] ?? commitment.due ?? null,
+      })),
   }, new Date());
 }
 
@@ -139,6 +223,16 @@ export function Today() {
   const [passkeySetup, setPasskeySetup] = useState(false);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [hiddenPromises, setHiddenPromises] = useState<ReadonlySet<number>>(() => new Set());
+  const [dueOverrides, setDueOverrides] = useState<Readonly<Record<number, string>>>({});
+  const [promiseBusy, setPromiseBusy] = useState<number | null>(null);
+  const [promiseUndoBusy, setPromiseUndoBusy] = useState(false);
+  const [promiseNotice, setPromiseNotice] = useState<PromiseNotice | null>(null);
+  const [laterLine, setLaterLine] = useState<TodayLine | null>(null);
+  const [chosenDay, setChosenDay] = useState("");
+  const [laterError, setLaterError] = useState<string | null>(null);
+  const [laterBusy, setLaterBusy] = useState(false);
+  const noticeId = useRef(0);
   // Read once when Today opens; only leaving Today moves the time on.
   const lastLooked = useRef<string | null>(null);
   if (lastLooked.current === null) lastLooked.current = readLastLooked();
@@ -189,8 +283,157 @@ export function Today() {
   });
   const updated = useLiveUpdated(live.lastReadAt);
   const load = () => live.reload();
+  const refreshActionParts = () => {
+    getBrief()
+      .then((data) => {
+        hasBrief.current = true;
+        setBrief(data);
+        setBriefError(null);
+      })
+      .catch(() => { /* The next full load tries again. */ });
+    getActivity(fetch, lastLooked.current)
+      .then((reply) => {
+        const events = Array.isArray(reply.events) ? reply.events : [];
+        activityRef.current = events;
+        setActivity(events);
+      })
+      .catch(() => { /* The last activity stays until the next full load. */ });
+  };
   useEffect(() => { void load(); }, []);
   useEffect(() => () => writeLastLooked(), []);
+
+  useEffect(() => {
+    if (promiseNotice === null || promiseNotice.kind === "error") return;
+    const timer = window.setTimeout(() => {
+      setPromiseNotice((current) => (current === promiseNotice ? null : current));
+    }, PROMISE_UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [promiseNotice]);
+
+  const nextNoticeId = () => {
+    noticeId.current += 1;
+    return noticeId.current;
+  };
+
+  const hidePromiseRow = (id: number) => {
+    setHiddenPromises((current) => {
+      const next = new Set(current);
+      next.add(id);
+      return next;
+    });
+  };
+
+  const showPromiseRow = (id: number) => {
+    setHiddenPromises((current) => {
+      if (!current.has(id)) return current;
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+  };
+
+  const markDone = async (line: TodayLine) => {
+    if (!online || promiseBusy !== null || line.promiseId === undefined) return;
+    const promiseId = line.promiseId;
+    hidePromiseRow(promiseId);
+    setPromiseBusy(promiseId);
+    setPromiseNotice(null);
+    try {
+      const reply: PromiseActionReply = await markPromiseDone(promiseId);
+      setPromiseNotice({
+        id: nextNoticeId(),
+        kind: "done",
+        text: PROMISE_DONE_NOTICE,
+        actionId: reply.item.id,
+        promiseId,
+      });
+      refreshActionParts();
+    } catch (cause) {
+      showPromiseRow(promiseId);
+      setPromiseNotice({
+        id: nextNoticeId(),
+        kind: "error",
+        text: errorReason(cause, PROMISE_FAILED_REASON),
+      });
+    } finally {
+      setPromiseBusy(null);
+    }
+  };
+
+  const openLater = (line: TodayLine) => {
+    setChosenDay("");
+    setLaterError(null);
+    setLaterLine(line);
+  };
+
+  const moveLater = async (choice: PromiseLaterChoice) => {
+    const line = laterLine;
+    if (!online || laterBusy || line === null || line.promiseId === undefined) return;
+    const request = promiseLaterRequest(choice, chosenDay, new Date());
+    if (!request.ok) {
+      setLaterError(request.error);
+      return;
+    }
+    const promiseId = line.promiseId;
+    const currentDue = Object.prototype.hasOwnProperty.call(dueOverrides, promiseId)
+      ? dueOverrides[promiseId]
+      : live.data?.today.commitments.find((commitment) => commitment.id === promiseId)?.due ?? null;
+    setLaterBusy(true);
+    setPromiseBusy(promiseId);
+    setLaterError(null);
+    setPromiseNotice(null);
+    try {
+      const reply = await movePromiseDue(promiseId, request.body);
+      const movedDue = reply.due ?? null;
+      if (movedDue !== null) {
+        setDueOverrides((current) => ({ ...current, [promiseId]: movedDue }));
+      }
+      setLaterLine(null);
+      setPromiseNotice({
+        id: nextNoticeId(),
+        kind: "due",
+        text: PROMISE_LATER_NOTICE,
+        actionId: reply.item.id,
+        promiseId,
+        previousDue: currentDue,
+      });
+      refreshActionParts();
+    } catch (cause) {
+      setLaterError(errorReason(cause, PROMISE_FAILED_REASON));
+    } finally {
+      setLaterBusy(false);
+      setPromiseBusy(null);
+    }
+  };
+
+  const undoPromise = async () => {
+    if (promiseNotice === null || promiseNotice.kind === "error" || promiseUndoBusy) return;
+    const notice = promiseNotice;
+    setPromiseUndoBusy(true);
+    try {
+      await api.undo(notice.actionId);
+      if (notice.kind === "done") {
+        showPromiseRow(notice.promiseId);
+      } else {
+        setDueOverrides((current) => {
+          const next = { ...current };
+          if (notice.previousDue === null) delete next[notice.promiseId];
+          else next[notice.promiseId] = notice.previousDue;
+          return next;
+        });
+      }
+      setPromiseNotice(null);
+      void load();
+    } catch (cause) {
+      setPromiseNotice({
+        id: nextNoticeId(),
+        kind: "error",
+        text: errorReason(cause, PROMISE_UNDO_FAILED_REASON),
+      });
+    } finally {
+      setPromiseUndoBusy(false);
+    }
+  };
 
   const loadError = live.error;
   const loading = live.loading;
@@ -208,7 +451,9 @@ export function Today() {
     else setPasskeySetup(true);
   };
 
-  const lines = live.data === null ? null : todayLinesFor(live.data);
+  const lines = live.data === null
+    ? null
+    : todayLinesFor(live.data, hiddenPromises, dueOverrides);
 
   const surface = todaySurface({
     online,
@@ -229,6 +474,7 @@ export function Today() {
   const groupTitles = groups.map((group) => group.title);
   const emptyWelcome = surface.kind === "empty" && surface.startHereRows.length > 0;
   const showStartHere = surface.kind !== "offline" && surface.kind !== "error" && surface.startHereRows.length > 0;
+  const todayKey = calendarDayKey(new Date());
 
   return (
     <Page title="Today" line={(
@@ -259,6 +505,20 @@ export function Today() {
             </div>
           )}
           <div className="min-w-0 flex-1 lg:order-1">
+            {promiseNotice !== null && (
+              <div role={promiseNotice.kind === "error" ? "alert" : "status"}
+                className={cx("mb-4 flex min-h-tap items-center justify-between gap-3 rounded-card border px-4 py-2 text-sm",
+                  promiseNotice.kind === "error"
+                    ? "border-danger bg-danger-bg text-danger"
+                    : "border-border bg-surface text-text")}>
+                <span className="min-w-0 flex-1">{promiseNotice.text}</span>
+                {promiseNotice.kind !== "error" && (
+                  <Button look="quiet" waiting={promiseUndoBusy} onClick={() => void undoPromise()}>
+                    {PROMISE_UNDO_LABEL}
+                  </Button>
+                )}
+              </div>
+            )}
             {surface.kind === "loading" && <SkeletonRows label={surface.label} />}
             {surface.kind === "error" && (
               <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
@@ -277,7 +537,11 @@ export function Today() {
                     <ListGroup label={group.title}>
                       {group.lines.map((line) => (
                         <TodayRow key={line.key} line={line} isNew={fresh.has(line.key)}
-                          onOpen={() => openWork(line.go)} />
+                          busy={line.promiseId !== undefined && promiseBusy === line.promiseId}
+                          offline={!online}
+                          onOpen={() => openWork(line.go)}
+                          onDone={() => { void markDone(line); }}
+                          onLater={() => openLater(line)} />
                       ))}
                     </ListGroup>
                   </section>
@@ -326,6 +590,38 @@ export function Today() {
               onOpen={row.opens === null ? undefined : () => { setActivityOpen(false); openPath(row.opens as string); }} />
           ))}
         </ListGroup>
+      </Sheet>
+      <Sheet open={laterLine !== null} title={PROMISE_LATER_TITLE} onClose={() => setLaterLine(null)}>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-text-secondary">{laterLine?.title ?? ""}</p>
+          <div className="flex flex-col gap-2">
+            {PROMISE_LATER_CHOICES.filter((choice) => choice.value !== "chosen").map((choice) => (
+              <Button key={choice.value} look="secondary" wide
+                disabled={!online || laterBusy}
+                why={!online ? PROMISE_OFFLINE_WHY : laterBusy ? PROMISE_WORKING_WHY : undefined}
+                onClick={() => { void moveLater(choice.value); }}>
+                {choice.label}
+              </Button>
+            ))}
+          </div>
+          <form className="flex flex-col gap-3"
+            onSubmit={(event) => { event.preventDefault(); void moveLater("chosen"); }}>
+            <Field label={PROMISE_LATER_CHOICES[2].label} type="date" min={todayKey}
+              value={chosenDay} onChange={(event) => { setChosenDay(event.target.value); setLaterError(null); }} />
+            <Button type="submit" wide waiting={laterBusy}
+              disabled={!online || laterBusy || chosenDay.trim() === ""}
+              why={!online
+                ? PROMISE_OFFLINE_WHY
+                : laterBusy
+                  ? PROMISE_WORKING_WHY
+                  : chosenDay.trim() === ""
+                    ? PROMISE_DAY_REQUIRED
+                    : undefined}>
+              {PROMISE_MOVE_LABEL}
+            </Button>
+          </form>
+          {laterError !== null && <p role="alert" className="text-sm text-danger">{laterError}</p>}
+        </div>
       </Sheet>
     </Page>
   );

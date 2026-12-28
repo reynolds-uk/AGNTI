@@ -9,7 +9,7 @@ import { startServer } from "../src/index.ts";
 import { JobStore } from "../src/jobs/jobs.ts";
 import type { LinkSettings } from "../src/jobs/link.ts";
 import { ApiError, api } from "../../web/src/api.ts";
-import { getBrief, getToday } from "../../web/src/today-api.ts";
+import { getBrief, getToday, markPromiseDone, movePromiseDue } from "../../web/src/today-api.ts";
 import type { ApprovalAnswer } from "../../web/src/work-api.ts";
 import { answerApproval, getJob, listApprovals, redirectJob, startJob, stopJob } from "../../web/src/work-api.ts";
 import type { Filter } from "../../web/src/work-model.ts";
@@ -221,6 +221,24 @@ test("Today and the brief: the web app's functions read what the server sends", 
       assert.ok(Array.isArray(section.lines));
       assert.ok(section.lines.every((line) => typeof line === "string"));
     }
+
+    const promises = today.commitments;
+    const toMove = promises.find((commitment) => commitment.text === "Book the room tomorrow");
+    const toDone = promises.find((commitment) => commitment.text === "Call the bank");
+    assert.ok(toMove && toDone);
+    const moved = await movePromiseDue(toMove.id, { when: "next-week" });
+    assert.equal(moved.item.kind, "fact");
+    assert.equal(moved.due, "2026-12-24");
+    const completed = await markPromiseDone(toDone.id);
+    assert.equal(completed.item.kind, "fact");
+    const afterActions = await getToday();
+    assert.deepEqual(
+      afterActions.commitments.map((commitment) => ({ text: commitment.text, due: commitment.due })),
+      [
+        { text: "Send the draft today", due: "2026-12-17" },
+        { text: "Book the room tomorrow", due: "2026-12-24" },
+      ],
+    );
 
     assert.ok(web.requests.every((path) => path.startsWith("/api/")));
   } finally {

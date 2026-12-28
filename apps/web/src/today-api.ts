@@ -133,3 +133,60 @@ export async function getActivity(fetchFn: FetchLike = fetch, since: string | nu
   const data = await readReply(res);
   return data as Activity;
 }
+
+export type PromiseActionReply = {
+  item: { id: number; kind: string; text: string };
+  undoUntil: string;
+  due?: string;
+};
+
+export type PromiseDueRequest =
+  | { when: "tomorrow" | "next-week" }
+  | { due: string };
+
+function isPromiseActionReply(value: unknown): value is PromiseActionReply {
+  return isRecord(value)
+    && isRecord(value.item)
+    && typeof value.item.id === "number"
+    && Number.isSafeInteger(value.item.id)
+    && value.item.id >= 1
+    && typeof value.item.kind === "string"
+    && typeof value.item.text === "string"
+    && typeof value.undoUntil === "string"
+    && (value.due === undefined || typeof value.due === "string");
+}
+
+function recordNumber(id: unknown): number {
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
+    throw new Error('Record number must be a whole number.');
+  }
+  return id;
+}
+
+export async function markPromiseDone(
+  id: number,
+  fetchFn: FetchLike = fetch,
+): Promise<PromiseActionReply> {
+  const recordId = recordNumber(id);
+  const res = await send(fetchFn, `/api/records/${encodeURIComponent(String(recordId))}/done`, 'POST');
+  const data = await readReply(res);
+  if (!isPromiseActionReply(data)) throw new Error(UNREADABLE);
+  return data;
+}
+
+export async function movePromiseDue(
+  id: number,
+  request: PromiseDueRequest,
+  fetchFn: FetchLike = fetch,
+): Promise<PromiseActionReply> {
+  const recordId = recordNumber(id);
+  const res = await send(
+    fetchFn,
+    `/api/records/${encodeURIComponent(String(recordId))}/due`,
+    'POST',
+    request,
+  );
+  const data = await readReply(res);
+  if (!isPromiseActionReply(data)) throw new Error(UNREADABLE);
+  return data;
+}

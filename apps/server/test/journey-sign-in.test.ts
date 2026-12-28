@@ -290,6 +290,8 @@ const PROTECTED_ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "POST", path: "/api/projects", body: { name: "Example" } },
   { method: "POST", path: "/api/records", body: { kind: "note", text: "Not saved" } },
   { method: "POST", path: "/api/records/1/undo", body: {} },
+  { method: "POST", path: "/api/records/1/done", body: {} },
+  { method: "POST", path: "/api/records/1/due", body: { when: "tomorrow" } },
   { method: "POST", path: "/api/no-such-address", body: {} },
   { method: "PUT", path: "/api/records/1", body: {} },
   { method: "PUT", path: "/api/projects/1", body: {} },

@@ -254,6 +254,22 @@ test("every POST and DELETE route refuses bad input plainly and saves nothing", 
         wrongType: () => ({ extra: [MARK] }),
         spaces: () => ({ extra: "   " }),
       },
+      {
+        label: "POST /api/records/:id/done",
+        method: "POST",
+        path: `/api/records/${recordId}/done`,
+        valid: () => ({}),
+        wrongType: () => ({ extra: [MARK] }),
+        spaces: () => ({ extra: "   " }),
+      },
+      {
+        label: "POST /api/records/:id/due",
+        method: "POST",
+        path: `/api/records/${recordId}/due`,
+        valid: () => ({ due: "2027-01-01" }),
+        wrongType: () => ({ due: [MARK] }),
+        spaces: () => ({ due: "   " }),
+      },
     ];
 
     const tableNames = (

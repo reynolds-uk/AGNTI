@@ -36,6 +36,8 @@
 // today-api.ts
 //   getToday           contract-today-work
 //   getBrief           contract-today-work
+//   markPromiseDone    contract-today-work
+//   movePromiseDue     contract-today-work
 // work-api.ts
 //   startJob           contract-today-work
 //   listApprovals      contract-today-work

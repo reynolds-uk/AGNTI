@@ -41,7 +41,7 @@ import { pushNotice, pushSettings } from "../notify/push.ts";
 import { sendTestNotice } from "../notify/test-notice.ts";
 import { jobDetail } from "./job-routes.ts";
 import { activitySince } from "../attention/activity.ts";
-import { briefBody, todayBody } from "./today-routes.ts";
+import { markPromiseDone, movePromiseDue, promiseBriefBody, promiseTodayBody } from "../record/promise-actions.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedule-routes.ts";
 import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
@@ -707,7 +707,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/today" && method === "GET") {
-      const result = todayBody(store.db, new Date(now()));
+      const result = promiseTodayBody(store.db, new Date(now()));
       return send(res, result.status, result.body);
     }
 
@@ -717,7 +717,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/brief" && method === "GET") {
-      const result = briefBody(store.db, new Date(now()));
+      const result = promiseBriefBody(store.db, new Date(now()));
       return send(res, result.status, result.body);
     }
 
@@ -983,7 +983,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, 201, { item, undoUntil });
     }
 
-    const one = path.match(/^\/api\/records\/(\d+)(\/undo|\/history)?$/);
+    const one = path.match(/^\/api\/records\/(\d+)(\/undo|\/history|\/done|\/due)?$/);
     if (one) {
       const id = Number(one[1]);
       if (one[2] === "/undo" && method === "POST") {
@@ -994,6 +994,20 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return store.retract(id, undoSeconds)
           ? send(res, 200, { undone: true })
           : send(res, 409, { undone: false, error: "too late to undo; supersede it instead" });
+      }
+      if (one[2] === "/done" && method === "POST") {
+        const body = await readJson(req);
+        const keys = onlyKeys(body, []);
+        if (keys) return send(res, 400, { error: keys });
+        const result = markPromiseDone(store, id, undoSeconds);
+        return send(res, result.status, result.body);
+      }
+      if (one[2] === "/due" && method === "POST") {
+        const body = await readJson(req);
+        const keys = onlyKeys(body, ["due", "when"]);
+        if (keys) return send(res, 400, { error: keys });
+        const result = movePromiseDue(store, id, body, now(), undoSeconds);
+        return send(res, result.status, result.body);
       }
       if (!one[2] && method === "GET") {
         const whole = readItem(store, id);

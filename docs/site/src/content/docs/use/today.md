@@ -33,6 +33,8 @@ The rest of the screen lists what needs you, in this order:
 
 A promise's date is worked out from the day it was saved, not the day Today is opened, so a promise that was due last week shows as overdue. The server sends at most ten current promises, newest saved first; the screen shows up to seven lines in all, so lines at the end of the list are left out. Select a line to go to Work. **Not switched on yet:** opening Work on its **Needs you** filter when you select an approval line; today Work opens on **Running**.
 
+Each promise row has two quiet controls, **Done** and **Later**. **Done** marks the promise done and the row leaves the list at once; **Later** opens **Tomorrow**, **Next week** and **Choose a day**, and moves the due day to that day. Marking done or moving a due day adds a new fact to the record without superseding the promise. A line says **Marked done.** or **Moved later.** with **Undo** for ten seconds, and Undo puts the promise back. If the change fails, the row stays or comes back with the plain reason. A done promise no longer counts in the brief, the navigation's counts or **Due**, and it shows in **Since you last looked** when that group is drawn. Both controls are reachable by keyboard and named with the promise's title for screen readers.
+
 While the brief or the lines load the screen shows a skeleton at once. If the lines cannot load it shows **Couldn't load Today** with **Try again**. When there are no lines it says **Nothing needs you** and offers **Open Work**. When you are offline the screen says **You're offline**, and its **Try again** button is disabled with **You're offline** as the reason.
 
 ## Since you last looked

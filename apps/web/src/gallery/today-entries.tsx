@@ -1,7 +1,8 @@
 // The Today screen in every state, drawn from the real component with made-up data.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Today } from "../screens/Today.tsx";
+import { PROMISE_DONE_LABEL } from "../promise-actions-model.ts";
 import { states } from "./today-data.ts";
 
 type TodayState = (typeof states)[number];
@@ -18,11 +19,45 @@ function SyncOnline({ online }: { online: boolean }) {
   return null;
 }
 
+/** Press Done once after the promise loads, for the state that shows the result of marking one done. */
+function AutoDone({ state, children }: { state: TodayState; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const armed = state.state === "Just marked one done";
+
+  useEffect(() => {
+    if (!armed) return;
+    const container = ref.current;
+    if (!container) return;
+    let frame = 0;
+    let clicked = false;
+    let tries = 0;
+    const tick = () => {
+      if (clicked) return;
+      tries += 1;
+      const button = Array.from(container.querySelectorAll("button"))
+        .find((item) => (item.textContent ?? "").trim() === PROMISE_DONE_LABEL
+          && (item.getAttribute("aria-label") ?? "").startsWith(`${PROMISE_DONE_LABEL}: `));
+      if (button) {
+        clicked = true;
+        button.click();
+        return;
+      }
+      if (tries < 300) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [armed, state.state]);
+
+  return <div ref={ref}>{children}</div>;
+}
+
 export const entries = states.map((state) => ({
   ...state,
   render: (): ReactNode => (
     <>
-      <Today />
+      <AutoDone state={state}>
+        <Today />
+      </AutoDone>
       <SyncOnline online={isOnline(state)} />
     </>
   ),

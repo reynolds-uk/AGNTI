@@ -90,6 +90,8 @@ export interface TodayLine {
   detail?: string;
   /** True for a promise past its due day. */
   overdue?: boolean;
+  /** The promise's record number, so Today can act on it. */
+  promiseId?: number;
 }
 
 export interface TodayGroup {
@@ -317,20 +319,25 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
   }
 
   const today = dateKey(now);
-  const dated: { id: string; text: string; due: string; dueDate: Date }[] = [];
-  const undated: { id: string; text: string }[] = [];
+  const dated: { id: string; promiseId?: number; text: string; due: string; dueDate: Date }[] = [];
+  const undated: { id: string; promiseId?: number; text: string }[] = [];
 
   for (const entry of listOf(own(record, "commitments"))) {
     if (!isRecord(entry)) continue;
-    const id = idOf(own(entry, "id"));
+    const rawId = own(entry, "id");
+    const id = idOf(rawId);
+    const promiseId =
+      typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId >= 1
+        ? rawId
+        : undefined;
     const text = textOf(own(entry, "text"));
     const rawDue = own(entry, "due");
     const due = typeof rawDue === "string" ? parseDue(rawDue) : null;
     if (typeof rawDue !== "string" || due === null) {
-      undated.push({ id, text });
+      undated.push({ id, promiseId, text });
       continue;
     }
-    dated.push({ id, text, due: rawDue, dueDate: due });
+    dated.push({ id, promiseId, text, due: rawDue, dueDate: due });
   }
 
   dated.sort((a, b) => a.due.localeCompare(b.due));
@@ -350,6 +357,7 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
       go: "work",
       detail,
       overdue,
+      promiseId: commitment.promiseId,
     });
   }
 
@@ -363,6 +371,7 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
       words: `${title} · ${detail}`,
       go: "work",
       detail,
+      promiseId: commitment.promiseId,
     });
   }
 
