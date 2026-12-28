@@ -40,6 +40,7 @@ export class Turns {
 
   add(conversationId: string, turn: Turn): void {
     checkId(conversationId);
+    checkTurn(turn);
     this.dropIdle();
 
     let entry = this.conversations.get(conversationId);
@@ -99,6 +100,16 @@ export class Turns {
 function checkId(conversationId: string): void {
   if (typeof conversationId !== "string" || !VALID_ID.test(conversationId)) {
     throw new Error("conversation id must be 1 to 64 letters, digits or dashes");
+  }
+}
+
+function checkTurn(turn: unknown): asserts turn is Turn {
+  if (typeof turn !== "object" || turn === null) {
+    throw new Error("turn must have a role of user or assistant and text content");
+  }
+  const { role, content } = turn as { role?: unknown; content?: unknown };
+  if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
+    throw new Error("turn must have a role of user or assistant and text content");
   }
 }
 
