@@ -62,4 +62,4 @@ The backup command writes `<backup folder>/record-YYYYMMDD-HHMM.sqlite` and chec
 
 Remove the scratch folder when you are done. The restore command only reads the backup, so the backup and your live data folder stay as they were.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
