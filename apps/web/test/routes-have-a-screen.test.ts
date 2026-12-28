@@ -19,6 +19,7 @@ const NO_SCREEN_NEEDED: Record<string, string> = {
 // Routes no screen yet
 const NO_SCREEN_YET: Record<string, string> = {
   "GET /api/context": "the context pack is built inside the server for Chat; no screen calls this address",
+  "POST /api/records/:id/checked": "saying an item still holds has no screen yet; the item reader gains it next",
 };
 
 interface Route {

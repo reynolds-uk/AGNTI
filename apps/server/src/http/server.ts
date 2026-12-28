@@ -1216,6 +1216,22 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, 201, { item, undoUntil });
     }
 
+    // T79-01: the person has read an item against its source again and it still holds. Only
+    // the day it was last checked changes; the item's words, kind and project do not.
+    const recheck = path.match(/^\/api\/records\/(\d+)\/checked$/);
+    if (recheck && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
+      const id = Number(recheck[1]);
+      const item = Number.isSafeInteger(id) ? store.get(id) : null;
+      if (!item) return send(res, 404, { error: "no such record" });
+      if (item.retractedAt !== null) return send(res, 409, { error: "this item was taken back" });
+      if (item.supersededBy !== null) return send(res, 409, { error: "this item has already been replaced" });
+      store.markChecked(id);
+      return send(res, 200, { item: store.get(id) });
+    }
+
     // T71-02: correct an item. The old one is kept and marked as replaced.
     const replace = path.match(/^\/api\/records\/(\d+)\/replace$/);
     if (replace && method === "POST") {

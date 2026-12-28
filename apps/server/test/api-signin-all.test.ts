@@ -80,6 +80,7 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "GET", path: "/api/records/1/history" },
   { method: "POST", path: "/api/records/1/undo" },
   { method: "POST", path: "/api/records/1/replace", body: { text: "corrected words" } },
+  { method: "POST", path: "/api/records/1/checked" },
   { method: "POST", path: "/api/records/1/done", body: {} },
   { method: "POST", path: "/api/records/1/due", body: {} },
 ];
