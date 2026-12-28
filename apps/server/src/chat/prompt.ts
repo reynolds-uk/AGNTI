@@ -22,15 +22,156 @@ export const MAX_QUESTION = 2000;
 /** At most this many earlier turns are kept; the oldest are dropped first. */
 export const MAX_EARLIER = 6;
 
+/** At most this many notes are shown to the model, so a large pack stays small. */
+export const MAX_NOTES = 40;
+
+/** The notes block is capped in characters too, so one long pack cannot grow without bound. */
+export const MAX_NOTES_CHARS = 24_000;
+
+const ROLES = new Set<ChatMessage["role"]>(["system", "user", "assistant"]);
+
+/** Reads one own property without following the prototype or letting a hostile getter throw. */
+function own(value: unknown, key: string): unknown {
+  try {
+    if (typeof value !== "object" || value === null) return undefined;
+    return Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/** Own array items, with no prototype lookup and no throw on a revoked or hostile proxy. */
+function itemsOf(value: unknown): unknown[] {
+  try {
+    if (!Array.isArray(value)) return [];
+    const out: unknown[] = [];
+    const length = value.length;
+    for (let i = 0; i < length; i++) {
+      if (Object.hasOwn(value, i)) out.push(value[i]);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function cleanQuestion(value: unknown): string {
+  return textOf(value).slice(0, MAX_QUESTION);
+}
+
+function cleanEarlier(value: unknown): ChatMessage[] {
+  const out: ChatMessage[] = [];
+  for (const entry of itemsOf(value)) {
+    const role = own(entry, "role");
+    const content = own(entry, "content");
+    if (typeof role !== "string" || !ROLES.has(role as ChatMessage["role"])) continue;
+    if (typeof content !== "string") continue;
+    out.push({ role: role as ChatMessage["role"], content });
+  }
+  return out.slice(-MAX_EARLIER);
+}
+
+interface NoteSource {
+  n: number;
+  confidential: boolean;
+}
+
+function readSources(value: unknown): NoteSource[] {
+  return itemsOf(value).map((entry, index) => {
+    const rawN = own(entry, "n");
+    const n = typeof rawN === "number" && Number.isInteger(rawN) && rawN > 0 ? rawN : index + 1;
+    return { n, confidential: own(entry, "confidential") === true };
+  });
+}
+
+function noteBlock(pack: unknown): string {
+  const text = textOf(own(pack, "text"));
+  const sources = readSources(own(pack, "sources"));
+  if (text.length === 0 || sources.length === 0) return "";
+
+  const plain =
+    sources.length <= MAX_NOTES &&
+    text.length <= MAX_NOTES_CHARS &&
+    sources.every((source) => !source.confidential);
+  if (plain) return text;
+
+  const confidential = new Set<number>();
+  const allowed = new Set<number>();
+  let selected = 0;
+  for (const source of sources) {
+    if (source.confidential) {
+      confidential.add(source.n);
+      continue;
+    }
+    if (selected < MAX_NOTES) {
+      allowed.add(source.n);
+      selected++;
+    }
+  }
+
+  const lines = text.split("\n");
+  const kept: string[] = [];
+  const shown = new Set<number>();
+  let used = 0;
+  const limit = MAX_NOTES_CHARS - 64;
+  let sawNote = false;
+
+  for (const line of lines) {
+    const match = /^\[(\d+)\]/.exec(line);
+    if (!match) {
+      if (used + line.length + 1 <= limit) {
+        used += line.length + 1;
+        kept.push(line);
+      }
+      continue;
+    }
+    sawNote = true;
+    const n = Number(match[1]);
+    if (confidential.has(n) || !allowed.has(n)) continue;
+    if (used + line.length + 1 > limit) continue;
+    used += line.length + 1;
+    kept.push(line);
+    shown.add(n);
+  }
+
+  if (!sawNote) {
+    // The pack did not use numbered lines: keep the text within the size limit.
+    const body = text.length <= limit ? text : text.slice(0, limit);
+    const omitted = Math.max(0, sources.length - selected);
+    return omitted > 0
+      ? `${body}\n(${omitted} ${omitted === 1 ? "note" : "notes"} left out.)`
+      : body;
+  }
+
+  const omitted = Math.max(0, sources.length - shown.size);
+  const body = kept.join("\n");
+  if (omitted === 0) return body;
+  return `${body}\n(${omitted} ${omitted === 1 ? "note" : "notes"} left out.)`;
+}
+
 export function buildMessages(
   question: string, pack: ContextPack, earlier: ChatMessage[],
 ): ChatMessage[] {
-  const asked = question.slice(0, MAX_QUESTION);
-  const messages: ChatMessage[] = [{ role: "system", content: SYSTEM_PROMPT }];
-  messages.push(...earlier.slice(-MAX_EARLIER));
-  messages.push({
-    role: "user",
-    content: pack.sources.length ? `${pack.text}\n\nQuestion: ${asked}` : asked,
-  });
-  return messages;
+  try {
+    const asked = cleanQuestion(question);
+    const notes = noteBlock(pack);
+    const messages: ChatMessage[] = [{ role: "system", content: SYSTEM_PROMPT }];
+    messages.push(...cleanEarlier(earlier));
+    messages.push({
+      role: "user",
+      content: notes.length > 0 ? `${notes}\n\nQuestion: ${asked}` : asked,
+    });
+    return messages;
+  } catch {
+    // A hostile input should still give the model a plain, safe pair of messages.
+    const asked = typeof question === "string" ? question.slice(0, MAX_QUESTION) : "";
+    return [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: asked },
+    ];
+  }
 }
