@@ -24,8 +24,8 @@ type PartRow = SystemView["parts"][number];
 const row = (key: string, label: string, value: string, tone: StatusTone, detail?: string): SystemStatusRow =>
   detail === undefined ? { key, label, value, tone } : { key, label, value, tone, detail };
 
-const step = (key: SetupKey, title: string, state: SetupState): SetupItem => ({
-  key, title, state, stateWords: "", nextStep: "", done: state === "done", docsHref: "/", docsLabel: "",
+const step = (key: SetupKey, title: string, state: SetupState, nextStep = ""): SetupItem => ({
+  key, title, state, stateWords: "", nextStep, done: state === "done", docsHref: "/", docsLabel: "",
 });
 
 const worker = (key: string, name: string, tone: StatusTone): SystemWorkerView => ({
@@ -71,11 +71,51 @@ test("a step that was never set up is listed once, under set-up, and set-up lead
     checklist: [step("record", "Start the record", "done"), step("backup", "Make a backup", "todo")],
   }));
   assert.deepEqual(hub.needs, []);
-  assert.equal(hub.sentence, "Working. Set-up is not finished.");
+  assert.equal(hub.sentence, "Working. 1 set-up step left.");
   assert.equal(hub.doors[0].key, "setup");
   assert.equal(hub.doors[0].line, "1 of 2 done. Next: Make a backup.");
   assert.equal(hub.doors[0].attention, false);
   assert.equal(hub.doors.find((door) => door.key === "health")?.line, "All good.");
+});
+
+test("the set-up door uses the step's own next-step words, without doubling the full stop", () => {
+  const hub = systemHub(view({
+    checklist: [
+      step("record", "The record is sound", "done"),
+      step("passkey", "A passkey is added", "unknown", "Add a passkey in the account sheet."),
+    ],
+  }));
+  assert.equal(hub.doors[0].key, "setup");
+  assert.equal(hub.doors[0].line, "1 of 2 done. Next: Add a passkey in the account sheet.");
+});
+
+test("a step with no next-step words falls back to its title", () => {
+  const hub = systemHub(view({
+    checklist: [
+      step("record", "The record is sound", "done"),
+      step("backup", "A backup has been made", "todo"),
+    ],
+  }));
+  assert.equal(hub.doors[0].line, "1 of 2 done. Next: A backup has been made.");
+});
+
+test("with only set-up left, the sentence counts the steps not done", () => {
+  const one = systemHub(view({
+    checklist: [
+      step("record", "The record is sound", "done"),
+      step("backup", "A backup has been made", "todo"),
+    ],
+  }));
+  assert.equal(one.sentence, "Working. 1 set-up step left.");
+  const two = systemHub(view({
+    checklist: [
+      step("record", "The record is sound", "done"),
+      step("chat", "A chat model answers", "done"),
+      step("backup", "A backup has been made", "todo"),
+      step("passkey", "A passkey is added", "unknown"),
+    ],
+  }));
+  assert.equal(two.sentence, "Working. 2 set-up steps left.");
 });
 
 test("something that was working and is not is a need, with its own words and its door", () => {

@@ -138,7 +138,6 @@ function SummaryBlock({ sentence, lastCheckedAt, onRefresh }: {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CheckedLine lastCheckedAt={lastCheckedAt} />
         <span className="ml-auto flex flex-wrap items-center gap-2">
-          <Diagnostics />
           <Button look="secondary" icon={RefreshCw} onClick={onRefresh}>
             {SYSTEM_REFRESH_LABEL}
           </Button>
@@ -244,6 +243,12 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
         <>
           <StatusRows view={view} changedKeys={changedKeys} />
           <SystemRequests refreshKey={lastCheckedAt} />
+          <section aria-label="Diagnostics" className="flex flex-col items-start gap-2">
+            <p className="break-words text-sm text-text-tertiary">
+              A summary with no secrets, to paste when asking for help.
+            </p>
+            <Diagnostics />
+          </section>
         </>
       )}
       {section === "workers" && <WorkersBlock workers={view.workers} />}

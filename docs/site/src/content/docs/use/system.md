@@ -5,7 +5,7 @@ sidebar:
   order: 12
 ---
 
-The System screen opens on an overview and has doors to the detail. The overview shows one sentence summing the machine up, **Needs a look** when something was working and is not, then the doors: **Set-up checklist**, **Settings**, **Status**, **Workers** and **How this is put together**, each with one line saying where it stands. Each door opens its own page with **System** as the way back. Nothing is said twice: a step that was never set up is counted under the checklist only, and a worker that cannot be reached is named once.
+The System screen opens on an overview and has doors to the detail. The overview shows one sentence summing the machine up, **Needs a look** when something was working and is not, then the doors: **Set-up checklist**, **Settings**, **Status**, **Workers** and **How this is put together**, each with its own icon and one line saying where it stands. Each door opens its own page with **System** as the way back. Nothing is said twice: a step that was never set up is counted under the checklist only, and a worker that cannot be reached is named once.
 
 The detail pages hold what AGNTI is using right now: the set-up checklist, every setting, the record's health, which chat model answers, whether the Workshop is on, when the last backup was, and the pieces System is put together from. Settings kept in the app can be changed there; settings kept in the configuration file are shown read-only.
 
@@ -15,9 +15,9 @@ Open the account sheet: the person button on a phone, or **Account** in the side
 
 ## The overview
 
-At the top, one sentence sums the machine up: **Everything is working.** when nothing needs a look and set-up is finished, **1 thing needs a look.** or **N things need a look.** when some do, or **Working. Set-up is not finished.** when only set-up is left. Rows whose state is not known do not count as wrong.
+At the top, one sentence sums the machine up: **Everything is working.** when nothing needs a look and set-up is finished, **1 thing needs a look.** or **N things need a look.** when some do, or **Working. 1 set-up step left.** or **Working. N set-up steps left.** when only set-up is left, counting the steps not done. Rows whose state is not known do not count as wrong.
 
-**Needs a look** lists up to four things that were working and are not, each opening the detail that says more; a longer list is cut short with **And N more, under Status.** Under it, **Everything else** lists the doors. Unfinished set-up leads the doors because it is the next thing to do; finished, it goes last.
+**Needs a look** lists up to four things that were working and are not, each opening the detail that says more; a longer list is cut short with **And N more, under Status.** Under it, **Everything else** lists the doors. Unfinished set-up leads the doors because it is the next thing to do; finished, it goes last. Each door has its own small icon in the secondary text colour, hidden from screen readers: a list of checks for **Set-up checklist**, sliders for **Settings**, a pulse for **Status**, a chip for **Workers** and boxes for **How this is put together**; the rows under **Needs a look** keep their dot. The set-up door's line uses the unfinished step's own next-step words, falling back to the step's title when it has none, so no step title is turned into a command.
 
 The **Set-up checklist** page has six lines: **The record is sound**, **A chat model answers**, **A backup has been made**, **A phone can get notices**, **A passkey is added** and **A worker is connected**. Each line says **Done**, **Not done** or **Not known**, with one plain next step and a link to its page in these docs. The record, chat model, backup, phone notices and worker are read from the status already returned. The passkey line always says **Not known**, because the status does not carry passkeys; it does not count as wrong, but set-up is finished only when every line says **Done**.
 
@@ -45,6 +45,8 @@ Dates never come from a raw timestamp on screen; they go through the same date w
 On the **Phone notices** row, **Send a test notice** sends one fixed notice (`AGNTI can reach this device.`) to the push address at most once every 30 seconds, carrying no record text. Its line starts as **No test notice has been sent yet.**, then shows **Sending the test notice.**, **The test notice was sent.**, a count such as **Sent 2 test notices.**, or a plain reason such as **Phone notices are off.** Offline the button is disabled with **You're offline** and the line says **The test notice can't be sent until you're back online.**
 
 Beneath the status rows, the **Requests** block sums the server's last hour in one calm line and a small dot: **No requests in the last hour.** when there were none with the quiet tone, or for example **214 requests in the last hour, none failed.** with the good tone and **214 requests in the last hour, 3 failed.** with the attention tone, with **Slowest: 420 ms** beneath when one was recorded. The dot's colour and screen-reader word say its tone: **Good**, **Needs attention** or **Quiet**. It reads again with the status, shows nothing while loading or when the server does not offer the count or answers something malformed, and shows no error.
+
+At the foot of the **Status** page, under everything else, sits **Copy diagnostics**, with one quiet line above it: **A summary with no secrets, to paste when asking for help.** The button copies a summary of the status and the settings that differ from their defaults, with secrets, addresses, host names and key-like values hidden, ready to paste into a bug report.
 
 ## Settings
 
@@ -75,9 +77,9 @@ While the reply is on its way, the screen shows a loading skeleton of five rows.
 - `apps/web/src/system-model.ts` holds the words, the status rows, the set-up checklist, the grouping, the search, the screen's states and the pure editing model for one setting.
 - `apps/web/src/system-pulse-model.ts` holds the 30-second read rhythm, the **Checked ... ago** words, the changed-row marking and the once-a-minute Account attention read.
 - `apps/web/src/system-parts-model.ts` checks the pieces System is put together from and gives their plain state words.
-- `apps/web/src/system-hub-model.ts` works out the overview: the sentence, what needs a look, the doors and the addresses of each page.
-- `apps/web/src/system-hub.tsx` draws the overview, its doors and the way back from a detail page.
-- `apps/web/src/system.tsx` draws the System overview and each detail page, with its settings edit controls.
+- `apps/web/src/system-hub-model.ts` works out the overview: the sentence, what needs a look, the doors, each door's next-step line and the addresses of each page.
+- `apps/web/src/system-hub.tsx` draws the overview, its doors with their icons and the way back from a detail page.
+- `apps/web/src/system.tsx` draws the System overview and each detail page, with the settings edit controls and **Copy diagnostics** at the foot of **Status**.
 - `apps/web/src/frame-model.ts` and `apps/web/src/App.tsx` show the Account attention dot and open it from the frame.
 - `apps/web/src/gallery/system-data.ts` and `apps/web/src/gallery/system-entries.tsx` show it in the gallery in every state, including all well, two problems, a half-done checklist, editing and saving a setting.
 

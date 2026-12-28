@@ -108,12 +108,16 @@ export function systemHub(view: SystemView): SystemHub {
   }
 
   const done = steps.filter((step) => step.done).length;
+  const left = steps.filter((step) => !step.done).length;
   const next = steps.find((step) => step.state === "todo") ?? steps.find((step) => !step.done);
   const setupDone = steps.length > 0 && done === steps.length;
   let setupLine: string;
   if (steps.length === 0) setupLine = "Nothing to set up.";
   else if (setupDone) setupLine = `All ${steps.length} steps done.`;
-  else setupLine = next ? `${done} of ${steps.length} done. Next: ${next.title}.` : `${done} of ${steps.length} done.`;
+  else if (next) {
+    const words = (next.nextStep.trim() === "" ? next.title : next.nextStep.trim()).replace(/\.+$/, "");
+    setupLine = `${done} of ${steps.length} done. Next: ${words}.`;
+  } else setupLine = `${done} of ${steps.length} done.`;
 
   const settings = view.groups.reduce((sum, group) => sum + group.settings.length, 0);
   const editable = view.groups.reduce(
@@ -147,8 +151,9 @@ export function systemHub(view: SystemView): SystemHub {
 
   let sentence: string;
   if (all.length > 0) sentence = thingsWords(all.length);
-  else if (!setupDone && steps.length > 0) sentence = "Working. Set-up is not finished.";
-  else sentence = "Everything is working.";
+  else if (!setupDone && steps.length > 0) {
+    sentence = left === 1 ? "Working. 1 set-up step left." : `Working. ${left} set-up steps left.`;
+  } else sentence = "Everything is working.";
 
   return {
     sentence,
