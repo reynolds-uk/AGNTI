@@ -10,6 +10,15 @@ export interface NewJobForm {
 
 export type NewJobErrors = Partial<Record<"title" | "ask" | "pounds", string>>;
 
+/** Where the New job sheet starts when the gallery opens it on a given step and form. */
+export interface NewJobStart {
+  step: "choose" | "edit";
+  form: NewJobForm;
+  errors?: NewJobErrors;
+  failure?: string | null;
+  waiting?: boolean;
+}
+
 export type NewJobBody = {
   title: string;
   lane: "research" | "build";

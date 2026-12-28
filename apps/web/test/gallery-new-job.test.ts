@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { forms, states } from "../src/gallery/new-job-data.ts";
+import { forms, starts, states } from "../src/gallery/new-job-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import {
   NEW_JOB_EMPTY_BODY,
@@ -311,6 +311,46 @@ test("the refused forms give their plain reasons and the ready, sending, error a
   assert.equal(offline.title, NEW_JOB_OFFLINE_TITLE);
   assert.equal(offline.body, NEW_JOB_OFFLINE_BODY);
   assert.equal(offline.why, NEW_JOB_OFFLINE_WHY);
+});
+
+test("every gallery state starts on the step its name needs with its own values and condition", () => {
+  const seen = new Set<string>();
+  for (const state of states) {
+    const start = starts[state.state];
+    assert.ok(start, state.state);
+    assert.equal(
+      start.step,
+      state.state === "Choosing a starter" ? "choose" : "edit",
+      state.state,
+    );
+    assert.deepEqual(start.form, formFor(state), state.state);
+    const picture = JSON.stringify(start);
+    assert.equal(seen.has(picture), false, `two states pass the same start: ${state.state}`);
+    seen.add(picture);
+  }
+
+  for (const name of [
+    "Title over the limit",
+    "Title of only spaces",
+    "Missing what to do",
+    "Budget over the limit",
+  ]) {
+    const checked = checkNewJob(formFor(stateNamed(name)));
+    assert.equal(checked.ok, false, name);
+    if (!checked.ok) assert.deepEqual(starts[name]?.errors, checked.errors, name);
+  }
+  for (const name of ["Filled in and ready", "Long titles", "One item"]) {
+    assert.equal(starts[name]?.errors, undefined, name);
+  }
+  assert.equal(starts.Sending?.waiting, true);
+  const refusedReply = stateNamed("Refused by the server").replies["POST /api/jobs"];
+  assert.ok("status" in refusedReply && refusedReply.status >= 400);
+  if (!("status" in refusedReply)) throw new Error("expected a reply");
+  assert.equal(
+    starts["Refused by the server"]?.failure,
+    (refusedReply.body as { error: string }).error,
+  );
+  assert.equal(starts.Offline?.step, "edit");
 });
 
 test("the gallery opens on the starters and has a chosen starter that fills the form", () => {

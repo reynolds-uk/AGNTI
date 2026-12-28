@@ -1,6 +1,7 @@
 // The New job sheet in every state, with made-up jobs and replies.
 import { JOB_STARTERS, starterForm } from "../job-starters.ts";
-import type { NewJobForm } from "../new-job-model.ts";
+import { checkNewJob } from "../new-job-model.ts";
+import type { NewJobErrors, NewJobForm, NewJobStart } from "../new-job-model.ts";
 
 interface GalleryReply {
   status: number;
@@ -159,6 +160,46 @@ export const forms: Record<string, NewJobForm> = {
   Sending: SENDING_FORM,
   "Refused by the server": REFUSED_FORM,
   Offline: OFFLINE_FORM,
+};
+
+const REFUSED_REASON = "20 jobs are already waiting. Let some finish or stop them first.";
+
+function errorsFor(form: NewJobForm): NewJobErrors {
+  const checked = checkNewJob(form);
+  return checked.ok ? {} : checked.errors;
+}
+
+/** Where each state's New job sheet starts: the starters or the form, with its own values and condition. */
+export const starts: Record<string, NewJobStart> = {
+  "Choosing a starter": { step: "choose", form: EMPTY_FORM },
+  "Starter chosen": { step: "edit", form: STARTER_FORM },
+  Empty: { step: "edit", form: EMPTY_FORM },
+  "Filled in and ready": { step: "edit", form: READY_FORM },
+  "Long titles": { step: "edit", form: LONG_TITLE_FORM },
+  "Title over the limit": {
+    step: "edit",
+    form: TITLE_OVER_LIMIT_FORM,
+    errors: errorsFor(TITLE_OVER_LIMIT_FORM),
+  },
+  "One item": { step: "edit", form: ONE_ITEM_FORM },
+  "Title of only spaces": {
+    step: "edit",
+    form: SPACES_TITLE_FORM,
+    errors: errorsFor(SPACES_TITLE_FORM),
+  },
+  "Missing what to do": {
+    step: "edit",
+    form: MISSING_ASK_FORM,
+    errors: errorsFor(MISSING_ASK_FORM),
+  },
+  "Budget over the limit": {
+    step: "edit",
+    form: OVER_LIMIT_FORM,
+    errors: errorsFor(OVER_LIMIT_FORM),
+  },
+  Sending: { step: "edit", form: SENDING_FORM, waiting: true },
+  "Refused by the server": { step: "edit", form: REFUSED_FORM, failure: REFUSED_REASON },
+  Offline: { step: "edit", form: OFFLINE_FORM },
 };
 
 export const states: GalleryState[] = [
@@ -328,7 +369,7 @@ export const states: GalleryState[] = [
     replies: {
       "POST /api/jobs": {
         status: 400,
-        body: { error: "20 jobs are already waiting. Let some finish or stop them first." },
+        body: { error: REFUSED_REASON },
       },
     },
   },

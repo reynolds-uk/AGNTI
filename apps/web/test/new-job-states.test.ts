@@ -204,7 +204,8 @@ test("the spend cap shows in plain money under its field and there is one primar
 
 test("the sheet opens on the starters, with Start from nothing as a quiet last row", () => {
   const source = sourceOf("new-job");
-  assert.match(source, /useState<"choose" \| "edit">\("choose"\)/);
+  assert.match(source, /useState<"choose" \| "edit">\(initial\?\.step \?\? "choose"\)/);
+  assert.match(source, /initial\?: NewJobStart/);
   assert.match(source, /<ListGroup label="Starters">/);
   assert.match(source, /JOB_STARTERS\.map\(/);
   assert.match(source, /<Button look="quiet" wide onClick=\{startFromNothing\}>Start from nothing<\/Button>/);

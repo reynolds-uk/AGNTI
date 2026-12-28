@@ -23,23 +23,25 @@ import {
   newJobSurface,
   poundsError,
 } from "./new-job-model.ts";
-import type { NewJobBody, NewJobErrors, NewJobForm } from "./new-job-model.ts";
+import type { NewJobBody, NewJobErrors, NewJobForm, NewJobStart } from "./new-job-model.ts";
 
 type FocusTarget = { field: "title" } | { field: "ask"; start: number; end: number };
 
-export function NewJobSheet({ open, onClose, onStart }: {
+export function NewJobSheet({ open, onClose, onStart, initial }: {
   open: boolean;
   onClose: () => void;
   onStart: (body: NewJobBody) => Promise<void>;
+  /** Gallery-only starting step and field values; without it the sheet opens on the starters. */
+  initial?: NewJobStart;
 }) {
-  const [stage, setStage] = useState<"choose" | "edit">("choose");
-  const [title, setTitle] = useState("");
-  const [ask, setAsk] = useState("");
-  const [lane, setLane] = useState<NewJobForm["lane"]>("research");
-  const [pounds, setPounds] = useState("");
-  const [errors, setErrors] = useState<NewJobErrors>({});
-  const [failure, setFailure] = useState<string | null>(null);
-  const [waiting, setWaiting] = useState(false);
+  const [stage, setStage] = useState<"choose" | "edit">(initial?.step ?? "choose");
+  const [title, setTitle] = useState(initial?.form.title ?? "");
+  const [ask, setAsk] = useState(initial?.form.ask ?? "");
+  const [lane, setLane] = useState<NewJobForm["lane"]>(initial?.form.lane ?? "research");
+  const [pounds, setPounds] = useState(initial?.form.pounds ?? "");
+  const [errors, setErrors] = useState<NewJobErrors>(() => ({ ...(initial?.errors ?? {}) }));
+  const [failure, setFailure] = useState<string | null>(initial?.failure ?? null);
+  const [waiting, setWaiting] = useState(initial?.waiting ?? false);
   const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLDivElement>(null);
   const askRef = useRef<HTMLTextAreaElement>(null);
