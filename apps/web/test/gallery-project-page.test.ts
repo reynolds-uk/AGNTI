@@ -139,6 +139,9 @@ test("every project gallery state reaches the state it is named for", () => {
 
   const pageSource = readFileSync(new URL("../src/project-page.tsx", import.meta.url), "utf8");
   assert.match(pageSource, /<ErrorState[\s\S]*?onRetry=/);
+  assert.match(pageSource, /icon=\{ChevronLeft\}[\s\S]*?label=\{PROJECT_PAGE_BACK_ARIA_LABEL\}/);
+  assert.equal([...pageSource.matchAll(/\{backControl\}/g)].length, 4);
+  assert.doesNotMatch(pageSource, /Back to projects/);
 });
 
 test("the busy state shows Due, Recent and Jobs with true counts and Show all", () => {

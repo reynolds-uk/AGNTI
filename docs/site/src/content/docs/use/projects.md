@@ -37,15 +37,18 @@ the reason.
 
 ## A project's page
 
-Choosing a project row opens its own page at `/projects/<id>`. The page has the
-project's name as its title, then its part of life and when it last changed, such
-as `Work · Last changed today`. It has three actions:
+Choosing a project row opens its own page at `/projects/<id>`. At the top of
+the page, under the title, a small **Projects** control with a left chevron
+returns to the Projects list; its accessible name is **Back to Projects**. The
+control stays there while the page loads, when it cannot load and when you are
+offline. The page has the project's name as its title, then its part of life
+and when it last changed, such as `Work · Last changed today`. It has two
+actions:
 
 - **Ask about this project** opens Chat with `About <project name>: ` in the
   composer, not yet sent.
 - **New job for this project** opens the **New job** sheet on the **Summarise a
   project** starter, filled with the project's name.
-- **Back to projects** returns to the Projects list.
 
 The page shows the counts line, such as `4 items: 1 fact, 1 decision, 1 promise,
 1 note`, listing only kinds that have items in the order fact, decision, promise,

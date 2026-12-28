@@ -1,9 +1,9 @@
 // One project's own page: its name and life, what is due, what changed and what is running.
-// Design: one primary action, Ask about this project; New job for this project and Back are quiet.
+// Design: one primary action, Ask about this project; New job for this project and the back control are quiet.
 // Design: Due, Recent and Jobs each show their true count, cap at five rows and offer Show all.
 // Design: long project and row titles wrap to two lines; every date goes through dates.ts.
 import { useEffect, useState } from "react";
-import { ArrowLeft, MessageSquare, Plus } from "lucide-react";
+import { ChevronLeft, MessageSquare, Plus } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
 import {
   Button,
@@ -19,6 +19,7 @@ import {
 } from "./ui.tsx";
 import {
   PROJECT_PAGE_ASK_LABEL,
+  PROJECT_PAGE_BACK_ARIA_LABEL,
   PROJECT_PAGE_BACK_LABEL,
   PROJECT_PAGE_EMPTY_BODY,
   PROJECT_PAGE_EMPTY_TITLE,
@@ -206,6 +207,14 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
     setExpanded((current) => ({ ...current, [group.key]: true }));
   };
 
+  const backControl = (
+    <div className="-ml-2 mb-4">
+      <Button look="quiet" icon={ChevronLeft} onClick={onBack} label={PROJECT_PAGE_BACK_ARIA_LABEL}>
+        {PROJECT_PAGE_BACK_LABEL}
+      </Button>
+    </div>
+  );
+
   const actions = (name: string) => (
     <div className="mb-6 flex flex-wrap items-center gap-2">
       <Button icon={MessageSquare} onClick={() => onAsk?.(askAboutProjectPrompt(name))}
@@ -215,9 +224,6 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
       <Button look="quiet" icon={Plus} onClick={() => onNewJob?.(name)}
         disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
         {PROJECT_PAGE_NEW_JOB_LABEL}
-      </Button>
-      <Button look="quiet" icon={ArrowLeft} onClick={onBack}>
-        {PROJECT_PAGE_BACK_LABEL}
       </Button>
     </div>
   );
@@ -232,6 +238,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
       : PROJECT_PAGE_LOADING_LABEL;
     return (
       <Page title="Project">
+        {backControl}
         <p role="status" className="sr-only">{announcement}</p>
         {shownLoading && <SkeletonRows rows={4} label={loadingLabel} />}
       </Page>
@@ -241,6 +248,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
   if (state.kind === "offline") {
     return (
       <Page title="Project">
+        {backControl}
         <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
         <ListGroup label="Project">
           <ListRow title={state.title} line={state.body}
@@ -253,6 +261,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
   if (state.kind === "error") {
     return (
       <Page title="Project">
+        {backControl}
         <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
         <ErrorState title={state.title} reason={state.reason}
           onRetry={() => setAttempt((n) => n + 1)} />
@@ -272,6 +281,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
 
   return (
     <Page title={state.header.name} line={`${state.header.lifeWords} · ${state.header.lastChangedLine}`} wide>
+      {backControl}
       <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
       {staleLineText !== null && (
         <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
