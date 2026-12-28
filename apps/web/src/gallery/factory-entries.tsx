@@ -1,9 +1,11 @@
 // The factory sheet in every state, drawn from the real component with made-up data.
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { BeingBuiltSheet } from "../factory.tsx";
 import { NewTaskSheet } from "../factory-task.tsx";
 import type { FactoryReply } from "../factory-model.ts";
+import { FACTORY_CHOICE_KEY, rememberChosenFactory } from "../factories-model.ts";
+import { writeDeviceItem } from "../device-store.ts";
 import { states } from "./factory-data.ts";
 
 type FactoryState = (typeof states)[number];
@@ -16,7 +18,10 @@ interface FactoryProps {
 }
 
 function propsFor(state: FactoryState): FactoryProps {
-  const reply = state.replies["GET /api/factory"];
+  const key = state.chosenFactory === undefined
+    ? "GET /api/factory"
+    : `GET /api/factory?factory=${state.chosenFactory}`;
+  const reply = state.replies[key];
   if (!reply) {
     return {
       online: true,
@@ -61,6 +66,49 @@ function changeTaskOf(state: FactoryState): string | null {
     if (match) return decodeURIComponent(match[1] ?? "");
   }
   return null;
+}
+
+/** Puts the chosen factory into the device store before the sheet reads its list. */
+function PreparedFactory({ state, children }: { state: FactoryState; children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+
+  useLayoutEffect(() => {
+    if (state.chosenFactory !== undefined) rememberChosenFactory(state.chosenFactory);
+    else writeDeviceItem(FACTORY_CHOICE_KEY, "");
+    setReady(true);
+  }, [state.state, state.chosenFactory]);
+
+  return ready ? <>{children}</> : null;
+}
+
+/** Opens the factory picker's list once the list has arrived, for the state that shows it open. */
+function AutoOpenPicker({ open, children }: { open: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const container = ref.current;
+    if (!container) return;
+    let frame = 0;
+    let tries = 0;
+    let clicked = false;
+    const tick = () => {
+      if (clicked) return;
+      tries += 1;
+      const button = Array.from(container.querySelectorAll("button"))
+        .find((item) => item.getAttribute("aria-expanded") === "false");
+      if (button) {
+        clicked = true;
+        button.click();
+        return;
+      }
+      if (tries < 300) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+
+  return <div ref={ref}>{children}</div>;
 }
 
 /** Opens a waiting change's review sheet once after the factory sheet mounts. */
@@ -113,16 +161,20 @@ export const entries = states.map((state) => ({
     const props = propsFor(state);
     return (
       <>
-        <AutoOpenChange task={changeTaskOf(state)}>
-          <BeingBuiltSheet
-            open
-            reply={props.reply}
-            loading={props.loading}
-            error={props.error}
-            onClose={() => {}}
-            onRetry={() => {}}
-          />
-        </AutoOpenChange>
+        <PreparedFactory state={state}>
+          <AutoOpenPicker open={state.pickerOpen === true}>
+            <AutoOpenChange task={changeTaskOf(state)}>
+              <BeingBuiltSheet
+                open
+                reply={props.reply}
+                loading={props.loading}
+                error={props.error}
+                onClose={() => {}}
+                onRetry={() => {}}
+              />
+            </AutoOpenChange>
+          </AutoOpenPicker>
+        </PreparedFactory>
         <SyncOnline online={props.online} />
       </>
     );

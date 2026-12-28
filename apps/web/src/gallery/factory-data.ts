@@ -1,5 +1,6 @@
 // The factory sheet in every state, with made-up work for a small building firm and a family's week.
 import type { FactoryTaskForm } from "../factory-task-model.ts";
+import type { FactoryListEntry } from "../factories-model.ts";
 
 interface GalleryReply {
   status: number;
@@ -15,6 +16,10 @@ export interface GalleryState {
   lead?: boolean;
   replies: Record<string, Reply>;
   newTask?: { form: FactoryTaskForm; serverError?: string | null };
+  /** The factory chosen when the picker shows, for states with more than one factory. */
+  chosenFactory?: string;
+  /** Whether the picker's list is opened once the factory list arrives. */
+  pickerOpen?: boolean;
 }
 
 type Loop = "running" | "paused" | "stopped";
@@ -87,6 +92,14 @@ function errorReply(message: string): Reply {
 
 function inboxReply(tasks: unknown[]): Reply {
   return { status: 200, body: { tasks } };
+}
+
+function factoriesReply(
+  factories: FactoryListEntry[],
+  more = 0,
+  problem: string | null = null,
+): Reply {
+  return { status: 200, body: { factories, more, problem } };
 }
 
 const FRESH_WORK: FactoryStatus = {
@@ -672,6 +685,79 @@ const TASK_REFUSED_FORM: FactoryTaskForm = {
 
 const REFUSED_WORDS = "A path may not touch a closed place.";
 
+const CLOUD_RUNNER = "cloud-runner";
+const DESK_TWO = "desk-two";
+const GARDEN_ROOM = "garden-room";
+const STATUS_FILE_PROBLEM = "The factory status file is not valid JSON.";
+const FOLDERS_PROBLEM = "The factories folder cannot be read.";
+
+const CLOUD_RUNNER_LIST: FactoryListEntry = {
+  name: CLOUD_RUNNER,
+  on: true,
+  loop: "running",
+  updatedAt: minutesAgo(2),
+  running: 2,
+  waiting: 9,
+  needsYou: 0,
+};
+
+const DESK_TWO_LIST: FactoryListEntry = {
+  name: DESK_TWO,
+  on: true,
+  loop: "paused",
+  updatedAt: hoursAgo(3),
+  running: 0,
+  waiting: 0,
+  needsYou: 0,
+};
+
+const GARDEN_ROOM_LIST: FactoryListEntry = { name: GARDEN_ROOM, on: false };
+
+const DESK_TWO_PROBLEM_LIST: FactoryListEntry = {
+  name: DESK_TWO,
+  on: true,
+  problem: STATUS_FILE_PROBLEM,
+};
+
+const TWENTY_FACTORY_NAMES = [
+  "bench-01",
+  "bench-02",
+  "bench-03",
+  "bench-04",
+  "bench-05",
+  "bench-06",
+  "bench-07",
+  "bench-08",
+  "bench-09",
+  "bench-10",
+  "bench-11",
+  "bench-12",
+  "bench-13",
+  "bench-14",
+  "bench-15",
+  "bench-16",
+  "bench-17",
+  "bench-18",
+  CLOUD_RUNNER,
+  DESK_TWO,
+];
+
+function listedFactory(name: string, index: number): FactoryListEntry {
+  if (name === CLOUD_RUNNER) return CLOUD_RUNNER_LIST;
+  if (name === DESK_TWO) return DESK_TWO_LIST;
+  return {
+    name,
+    on: true,
+    loop: index % 3 === 0 ? "stopped" : "running",
+    updatedAt: minutesAgo(index + 1),
+    running: index % 4 === 0 ? 1 : 0,
+    waiting: index % 5,
+    needsYou: index % 7 === 0 ? 1 : 0,
+  };
+}
+
+const TWENTY_FACTORIES = TWENTY_FACTORY_NAMES.map(listedFactory);
+
 export const states: GalleryState[] = [
   {
     surface: "Factory",
@@ -961,6 +1047,97 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/factory": { fail: true },
       "GET /api/factory/tasks": { fail: true },
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Two factories, first chosen",
+    note: "Two factories are listed with the first chosen, cloud-runner, and its own status and tasks.",
+    chosenFactory: CLOUD_RUNNER,
+    replies: {
+      "GET /api/factories": factoriesReply([CLOUD_RUNNER_LIST, DESK_TWO_LIST]),
+      [`GET /api/factory?factory=${CLOUD_RUNNER}`]: factoryReply(WORKING),
+      [`GET /api/factory/tasks?factory=${CLOUD_RUNNER}`]: inboxReply([
+        {
+          name: "TA-20261225-002-paint-the-hallway.md",
+          title: "Paint the hallway",
+          writtenAt: minutesAgo(5),
+          held: false,
+        },
+      ]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Two factories, second chosen",
+    note: "Two factories are listed with the second chosen, desk-two, and its own status and tasks.",
+    chosenFactory: DESK_TWO,
+    replies: {
+      "GET /api/factories": factoriesReply([CLOUD_RUNNER_LIST, DESK_TWO_LIST]),
+      [`GET /api/factory?factory=${DESK_TWO}`]: factoryReply(STALE_WEEK),
+      [`GET /api/factory/tasks?factory=${DESK_TWO}`]: inboxReply([
+        {
+          name: "TA-20261224-004-write-the-shopping-list.md",
+          title: "Write the shopping list for the weekend",
+          writtenAt: minutesAgo(8),
+          held: false,
+        },
+      ]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Three factories, list open",
+    note: "Three factories are listed with the list open and a tick on the chosen desk-two.",
+    chosenFactory: DESK_TWO,
+    pickerOpen: true,
+    replies: {
+      "GET /api/factories": factoriesReply([CLOUD_RUNNER_LIST, DESK_TWO_LIST, GARDEN_ROOM_LIST]),
+      [`GET /api/factory?factory=${DESK_TWO}`]: factoryReply(STALE_WEEK),
+      [`GET /api/factory/tasks?factory=${DESK_TWO}`]: inboxReply([
+        {
+          name: "TA-20261224-004-write-the-shopping-list.md",
+          title: "Write the shopping list for the weekend",
+          writtenAt: minutesAgo(8),
+          held: false,
+        },
+      ]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "A factory with a problem",
+    note: "One of two factories has a problem with its status file, and the chosen one says so.",
+    chosenFactory: DESK_TWO,
+    replies: {
+      "GET /api/factories": factoriesReply([CLOUD_RUNNER_LIST, DESK_TWO_PROBLEM_LIST]),
+      [`GET /api/factory?factory=${DESK_TWO}`]: {
+        status: 200,
+        body: { on: true, problem: STATUS_FILE_PROBLEM },
+      },
+      [`GET /api/factory/tasks?factory=${DESK_TWO}`]: inboxReply([]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Twenty factories with three more",
+    note: "Twenty factories are listed with the list open, and three more are in the folder.",
+    chosenFactory: TWENTY_FACTORY_NAMES[0]!,
+    pickerOpen: true,
+    replies: {
+      "GET /api/factories": factoriesReply(TWENTY_FACTORIES, 3),
+      [`GET /api/factory?factory=${TWENTY_FACTORY_NAMES[0]}`]: factoryReply(IDLE),
+      [`GET /api/factory/tasks?factory=${TWENTY_FACTORY_NAMES[0]}`]: inboxReply([]),
+    },
+  },
+  {
+    surface: "Factory",
+    state: "Factories folder unreadable",
+    note: "The factories folder cannot be read, so the single factory still shows its own status.",
+    replies: {
+      "GET /api/factories": factoriesReply([], 0, FOLDERS_PROBLEM),
+      "GET /api/factory": factoryReply(WORKING),
+      "GET /api/factory/tasks": inboxReply([]),
     },
   },
 ];

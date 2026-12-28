@@ -58,6 +58,12 @@ const EXPECTED: Record<string, string> = {
   "Problem with the file": "problem",
   Error: "error",
   Offline: "offline",
+  "Two factories, first chosen": "many",
+  "Two factories, second chosen": "many",
+  "Three factories, list open": "many",
+  "A factory with a problem": "problem",
+  "Twenty factories with three more": "many",
+  "Factories folder unreadable": "many",
 };
 
 const STATUS_FIELDS = ["updatedAt", "loop", "today", "tasks"];
@@ -124,20 +130,26 @@ interface Loaded {
   pending: boolean;
 }
 
+function factoryKey(state: GalleryState): string {
+  return state.chosenFactory === undefined
+    ? "GET /api/factory"
+    : `GET /api/factory?factory=${state.chosenFactory}`;
+}
+
 async function read(state: GalleryState): Promise<Loaded> {
   const replies = state.replies;
   const online = !Object.values(replies).some((reply) => "fail" in reply);
-  const only = replies["GET /api/factory"];
+  const only = replies[factoryKey(state)];
   if (only && "wait" in only) {
     assert.equal(
-      await outcome(getFactory(standIn(replies))),
+      await outcome(getFactory(standIn(replies), state.chosenFactory ?? null)),
       "pending",
       `${state.state}: expected a pending call`,
     );
     return { online, loading: true, error: null, reply: null, pending: true };
   }
   try {
-    const reply = await getFactory(standIn(replies));
+    const reply = await getFactory(standIn(replies), state.chosenFactory ?? null);
     return { online, loading: false, error: null, reply, pending: false };
   } catch (error) {
     const message =
@@ -180,11 +192,21 @@ test("the factory gallery lists the named states with plain notes and reply keys
       const changeKeys = keys.filter((key) => key.startsWith("GET /api/factory/changes/"));
       assert.equal(changeKeys.length <= 1, true, state.state);
       assert.equal(keys.filter((key) => key === "GET /api/factory/changes").length <= 1, true, state.state);
-      assert.deepEqual(
-        keys.filter((key) => key !== "GET /api/factory/changes" && !key.startsWith("GET /api/factory/changes/")).sort(),
-        ["GET /api/factory", "GET /api/factory/tasks"],
-        state.state,
-      );
+      const baseKeys = keys.filter(
+        (key) => key !== "GET /api/factory/changes" && !key.startsWith("GET /api/factory/changes/"),
+      ).sort();
+      if (keys.includes("GET /api/factories")) {
+        const expected = state.chosenFactory === undefined
+          ? ["GET /api/factories", "GET /api/factory", "GET /api/factory/tasks"]
+          : [
+            "GET /api/factories",
+            `GET /api/factory?factory=${state.chosenFactory}`,
+            `GET /api/factory/tasks?factory=${state.chosenFactory}`,
+          ];
+        assert.deepEqual(baseKeys, expected.sort(), state.state);
+      } else {
+        assert.deepEqual(baseKeys, ["GET /api/factory", "GET /api/factory/tasks"], state.state);
+      }
     }
   }
 });
@@ -556,6 +578,12 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     "Problem with the file",
     "New task: preview",
     "New task: refused",
+    "Two factories, first chosen",
+    "Two factories, second chosen",
+    "Three factories, list open",
+    "A factory with a problem",
+    "Twenty factories with three more",
+    "Factories folder unreadable",
   ]) {
     assert.ok(names.includes(special), special);
   }
@@ -730,7 +758,52 @@ test("every reply holds only fields its reader knows and every field it needs", 
         continue;
       }
       assert.ok(typeof body === "object" && body !== null && !Array.isArray(body), label);
-      if (key === "GET /api/factory/tasks") {
+      if (key === "GET /api/factories") {
+        assert.equal(reply.status, 200, label);
+        exactKeys(body, ["factories", "more", "problem"], label);
+        assert.ok(Array.isArray(body.factories) && body.factories.length <= 20, label);
+        assert.equal(
+          typeof body.more === "number" && Number.isSafeInteger(body.more) && body.more >= 0,
+          true,
+          label,
+        );
+        assert.equal(
+          body.problem === null || (typeof body.problem === "string" && body.problem.trim() !== ""),
+          true,
+          label,
+        );
+        for (const value of body.factories as Record<string, unknown>[]) {
+          assert.equal(
+            typeof value.name === "string" && /^[a-z0-9][a-z0-9-]{0,40}$/.test(value.name),
+            true,
+            label,
+          );
+          assert.equal(typeof value.on, "boolean", label);
+          if (value.on !== true) {
+            exactKeys(value, ["name", "on"], label);
+            continue;
+          }
+          if ("problem" in value) {
+            exactKeys(value, ["name", "on", "problem"], label);
+            assert.equal(typeof value.problem === "string" && value.problem.trim() !== "", true, label);
+            assert.doesNotMatch(String(value.problem), /!/, label);
+            continue;
+          }
+          exactKeys(value, ["name", "on", "loop", "updatedAt", "running", "waiting", "needsYou"], label);
+          assert.ok(LOOPS.includes(value.loop as string), label);
+          assert.equal(typeof value.updatedAt, "string", label);
+          assert.ok(Number.isFinite(Date.parse(value.updatedAt as string)), label);
+          for (const field of ["running", "waiting", "needsYou"]) {
+            assert.equal(
+              typeof value[field] === "number" && Number.isSafeInteger(value[field]) && (value[field] as number) >= 0,
+              true,
+              `${label} ${field}`,
+            );
+          }
+        }
+        continue;
+      }
+      if (key === "GET /api/factory/tasks" || key.startsWith("GET /api/factory/tasks?")) {
         assert.equal(reply.status, 200, label);
         exactKeys(body, ["tasks"], label);
         assert.ok(Array.isArray(body.tasks), label);
@@ -791,7 +864,7 @@ test("every reply holds only fields its reader knows and every field it needs", 
         }
         continue;
       }
-      assert.equal(key, "GET /api/factory", label);
+      assert.equal(key === "GET /api/factory" || key.startsWith("GET /api/factory?factory="), true, label);
       assert.equal(reply.status, 200, label);
       assert.equal(typeof body.on, "boolean", label);
       if (body.on === false) {
@@ -828,6 +901,15 @@ test("every made-up date is an ISO string near the 20th of December 2026 and the
       if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
       const label = `${state.state}: ${key}`;
       const body = reply.body as Record<string, unknown>;
+      if (Array.isArray(body.factories)) {
+        for (const value of body.factories as Record<string, unknown>[]) {
+          assert.doesNotMatch(String(value.name), /!/, label);
+          if (typeof value.updatedAt === "string") checkIso(value.updatedAt, `${label}: factory updatedAt`);
+          if (typeof value.problem === "string") assert.doesNotMatch(value.problem, /!/, label);
+        }
+        if (typeof body.problem === "string") assert.doesNotMatch(body.problem, /!/, label);
+        continue;
+      }
       if (Array.isArray(body.marks)) {
         for (const value of body.marks as Record<string, unknown>[]) {
           checkIso(value.markedAt, `${label}: mark markedAt`);
