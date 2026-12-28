@@ -10,6 +10,7 @@ const FILES = [
   "system-hub.tsx",
   "system-parts.tsx",
   "factory.tsx",
+  "factory-picker.tsx",
   "factory-task.tsx",
   "factory-waiting.tsx",
   "change-open.tsx",

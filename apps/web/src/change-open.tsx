@@ -47,10 +47,11 @@ function announcement(reply: FactoryChangeReply | null, loading: boolean): strin
   }
 }
 
-export function ChangeOpenSheet({ open, task, onClose }: {
+export function ChangeOpenSheet({ open, task, onClose, factory = null }: {
   open: boolean;
   task: string | null;
   onClose: () => void;
+  factory?: string | null;
 }) {
   const online = useOnline();
   const [reply, setReply] = useState<FactoryChangeReply | null>(null);
@@ -80,7 +81,7 @@ export function ChangeOpenSheet({ open, task, onClose }: {
     setPending(true);
     setReply(null);
     setMarks(null);
-    void getFactoryChange(task)
+    void getFactoryChange(task, undefined, factory)
       .then((result) => {
         if (!live) return;
         setReply(result);
@@ -97,7 +98,7 @@ export function ChangeOpenSheet({ open, task, onClose }: {
         setPending(false);
       });
     return () => { live = false; };
-  }, [open, task, online, tries]);
+  }, [open, task, online, tries, factory]);
 
   const retry = () => setTries((count) => count + 1);
   const shown: FactoryChangeReply | null = reply?.kind === "ok" ? reply : !online ? { kind: "offline" } : reply;
@@ -110,7 +111,7 @@ export function ChangeOpenSheet({ open, task, onClose }: {
     setMarks(next);
     const id = ++sendId.current;
     const taskName = shown.task;
-    void putFactoryMark(taskName, next.mark, next.note)
+    void putFactoryMark(taskName, next.mark, next.note, undefined, factory)
       .then((result) => {
         if (sendId.current !== id) return;
         setMarks((current) => (current === null ? null : finishReviewMark(current, result)));

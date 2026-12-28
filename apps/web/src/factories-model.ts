@@ -51,6 +51,10 @@ export interface FactoriesView {
   factories: FactoryChoice[];
   chosen: string;
   picker: boolean;
+  /** How many more factory folders there are than the list shows. */
+  more: number;
+  /** Why the factories folder could not be used, in plain words; null when it could. */
+  problem: string | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -117,6 +121,12 @@ function fallbackChoice(line = "Stopped"): FactoryChoice {
   return { name: DEFAULT_FACTORY, line };
 }
 
+/** One quiet line for factories the list could not show, or null when it shows them all. */
+export function moreFactoriesWords(more: number): string | null {
+  if (!Number.isSafeInteger(more) || more <= 0) return null;
+  return more === 1 ? "1 more factory." : `${more} more factories.`;
+}
+
 /** The factory chosen on this device, or null when none is kept. */
 export function readChosenFactory(store?: DeviceStore | null): string | null {
   const kept = readDeviceItem(FACTORY_CHOICE_KEY, store);
@@ -137,13 +147,25 @@ function isDeviceStore(value: unknown): value is DeviceStore {
   return isRecord(value) && typeof value.getItem === "function" && typeof value.setItem === "function";
 }
 
-function choiceFromReply(reply: unknown): FactoryChoice[] {
+function choicesFromReply(reply: unknown): {
+  factories: FactoryChoice[];
+  more: number;
+  problem: string | null;
+} {
   const parsed = parseFactoriesReply(reply);
-  if (parsed === null) return [fallbackChoice()];
+  if (parsed === null) return { factories: [fallbackChoice()], more: 0, problem: null };
   if (parsed.factories.length === 0) {
-    return [fallbackChoice(parsed.problem ?? undefined)];
+    return {
+      factories: [fallbackChoice(parsed.problem ?? undefined)],
+      more: parsed.more,
+      problem: parsed.problem,
+    };
   }
-  return parsed.factories.map((entry) => ({ name: entry.name, line: factoryLine(entry) }));
+  return {
+    factories: parsed.factories.map((entry) => ({ name: entry.name, line: factoryLine(entry) })),
+    more: parsed.more,
+    problem: parsed.problem,
+  };
 }
 
 /** What the picker shows for a list reply: names, lines, the chosen one and whether to show it. */
@@ -159,7 +181,7 @@ export function factoriesView(
   } else if (typeof chosenOrStore === "string") {
     chosen = chosenOrStore;
   }
-  const factories = choiceFromReply(reply);
+  const { factories, more, problem } = choicesFromReply(reply);
   const names = factories.map((factory) => factory.name);
   const wanted = chosen ?? readChosenFactory(store);
   const selected = wanted !== null && names.includes(wanted) ? wanted : factories[0]!.name;
@@ -167,6 +189,8 @@ export function factoriesView(
     factories,
     chosen: selected,
     picker: factories.length >= 2,
+    more,
+    problem,
   };
 }
 

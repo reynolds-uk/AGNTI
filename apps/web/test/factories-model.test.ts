@@ -5,6 +5,7 @@ import {
   FACTORY_CHOICE_KEY,
   factoriesView,
   factoryLine,
+  moreFactoriesWords,
   parseFactoriesReply,
   readChosenFactory,
   rememberChosenFactory,
@@ -123,6 +124,8 @@ test("the picker appears only with two or more factories", () => {
     factories: [{ name: "alpha", line: "Working: 2 running" }],
     chosen: "alpha",
     picker: false,
+    more: 0,
+    problem: null,
   });
 
   const two = factoriesView({
@@ -140,6 +143,8 @@ test("the picker appears only with two or more factories", () => {
     ],
     chosen: "alpha",
     picker: true,
+    more: 0,
+    problem: null,
   });
 });
 
@@ -149,6 +154,8 @@ test("a reply that is not the expected shape gives one factory and no picker", (
       factories: [{ name: DEFAULT_FACTORY, line: "Stopped" }],
       chosen: DEFAULT_FACTORY,
       picker: false,
+      more: 0,
+      problem: null,
     });
   }
 
@@ -158,8 +165,27 @@ test("a reply that is not the expected shape gives one factory and no picker", (
       factories: [{ name: DEFAULT_FACTORY, line: "The factories folder cannot be read." }],
       chosen: DEFAULT_FACTORY,
       picker: false,
+      more: 0,
+      problem: "The factories folder cannot be read.",
     },
   );
+});
+
+test("the view keeps the more count and the folder problem for the picker to say once", () => {
+  const view = factoriesView({
+    factories: [running("alpha"), running("beta")],
+    more: 3,
+    problem: "The factories folder cannot be read.",
+  });
+  assert.equal(view.picker, true);
+  assert.equal(view.more, 3);
+  assert.equal(view.problem, "The factories folder cannot be read.");
+  assert.equal(moreFactoriesWords(view.more), "3 more factories.");
+  assert.equal(moreFactoriesWords(1), "1 more factory.");
+  assert.equal(moreFactoriesWords(0), null);
+  assert.equal(moreFactoriesWords(-1), null);
+  assert.equal(moreFactoriesWords(1.5), null);
+  assert.equal(moreFactoriesWords(Number.NaN), null);
 });
 
 test("the chosen factory is remembered on this device", () => {

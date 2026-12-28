@@ -8,7 +8,10 @@
 // Design: a sent task appears under Waiting as sent, not yet collected, with Hold.
 import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
-import { getFactory, getFactoryMarks, getFactoryTasks, holdFactoryTask, releaseFactoryTask } from "./factory-api.ts";
+import { getFactories, getFactory, getFactoryMarks, getFactoryTasks, holdFactoryTask, releaseFactoryTask, setActiveFactory } from "./factory-api.ts";
+import { FactoryPicker } from "./factory-picker.tsx";
+import { factoriesView, rememberChosenFactory } from "./factories-model.ts";
+import type { FactoriesReply, FactoriesView } from "./factories-model.ts";
 import { FactoryNeeds } from "./factory-needs.tsx";
 import { FactoryWaiting } from "./factory-waiting.tsx";
 import type { FactoryWaitingMark } from "./factory-waiting-model.ts";
@@ -56,10 +59,10 @@ export interface FactoryLoad {
 }
 
 /** Reads the factory status now and again by itself while the sheet is open. */
-export function useFactory(active: boolean): FactoryLoad {
+export function useFactory(active: boolean, factory: string | null = null): FactoryLoad {
   const online = useOnline();
   const live = useLive<FactoryReply>({
-    read: getFactory,
+    read: () => getFactory(undefined, factory),
     active,
     online,
     errorFallback: "The factory status could not be loaded.",
@@ -344,15 +347,23 @@ function BeingBuiltBody({ reply, marks, loading, error, online, now, onRetry, in
   );
 }
 
-export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry }: {
+function FactorySheet({ open, reply, loading, error, onClose, onRetry, view, onChoose, factory }: {
   open: boolean;
   reply: FactoryReply | null;
   loading: boolean;
   error: string | null;
   onClose: () => void;
   onRetry: () => void;
+  view: FactoriesView;
+  onChoose: (name: string) => void;
+  factory: string | null;
 }) {
   const online = useOnline();
+  const own = useFactory(open && factory !== null, factory);
+  const shownReply = factory === null ? reply : own.reply;
+  const shownLoading = factory === null ? loading : own.loading;
+  const shownError = factory === null ? error : own.error;
+  const retry = factory === null ? onRetry : () => { void own.reload(); };
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [busyName, setBusyName] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -363,8 +374,13 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
   const [marks, setMarks] = useState<FactoryWaitingMark[] | null>(null);
   const [marksReload, setMarksReload] = useState(0);
 
+  useEffect(() => {
+    setActiveFactory(factory);
+    return () => { setActiveFactory(null); };
+  }, [factory]);
+
   const inboxLive = useLive<FactoryInboxReply>({
-    read: getFactoryTasks,
+    read: () => getFactoryTasks(undefined, factory),
     active: open,
     online,
     errorFallback: "The factory inbox could not be read.",
@@ -386,7 +402,7 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
   useEffect(() => {
     if (!open) return;
     let live = true;
-    void getFactoryMarks()
+    void getFactoryMarks(undefined, factory)
       .then((result) => {
         if (!live) return;
         setMarks(result.kind === "ok" ? result.marks : null);
@@ -417,7 +433,7 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
     setBusyName(name);
     setActionError(null);
     try {
-      const held = await holdFactoryTask(name);
+      const held = await holdFactoryTask(name, undefined, factory);
       setSentTasks((prev) => prev.map((item) => (item.name === name ? held : item)));
       await inboxLive.reload();
     } catch (cause) {
@@ -431,7 +447,7 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
     setBusyName(name);
     setActionError(null);
     try {
-      const released = await releaseFactoryTask(name);
+      const released = await releaseFactoryTask(name, undefined, factory);
       setSentTasks((prev) => prev.map((item) => (item.name === name ? released : item)));
       await inboxLive.reload();
     } catch (cause) {
@@ -450,7 +466,7 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
 
   if (open && changeTask !== null) {
     return (
-      <ChangeOpenSheet key={changeTask} open task={changeTask}
+      <ChangeOpenSheet key={changeTask} open task={changeTask} factory={factory}
         onClose={() => {
           setFocusTask(changeTask);
           setChangeTask(null);
@@ -478,14 +494,58 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
   return (
     <Sheet open={open} title="Factory" onClose={onClose} footer={footer}>
       {open && (
-        <BeingBuiltBody reply={reply} marks={marks} loading={loading} error={error} online={online}
-          now={new Date()} onRetry={onRetry} inboxTasks={inboxTasks}
-          inboxUnset={inboxUnset} inboxUnavailable={inboxUnavailable}
-          notice={notice} actionError={actionError} busyName={busyName}
-          onHold={(name) => { void hold(name); }} onRelease={(name) => { void release(name); }}
-          onOpenChange={setChangeTask} focusTask={focusTask}
-          onFocused={() => setFocusTask(null)} />
+        <>
+          {view.picker && <FactoryPicker view={view} onChoose={onChoose} />}
+          <BeingBuiltBody reply={shownReply} marks={marks} loading={shownLoading} error={shownError} online={online}
+            now={new Date()} onRetry={retry} inboxTasks={inboxTasks}
+            inboxUnset={inboxUnset} inboxUnavailable={inboxUnavailable}
+            notice={notice} actionError={actionError} busyName={busyName}
+            onHold={(name) => { void hold(name); }} onRelease={(name) => { void release(name); }}
+            onOpenChange={setChangeTask} focusTask={focusTask}
+            onFocused={() => setFocusTask(null)} />
+        </>
       )}
     </Sheet>
+  );
+}
+
+export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry }: {
+  open: boolean;
+  reply: FactoryReply | null;
+  loading: boolean;
+  error: string | null;
+  onClose: () => void;
+  onRetry: () => void;
+}) {
+  const [factoriesReply, setFactoriesReply] = useState<FactoriesReply | null>(null);
+  const [chosenName, setChosenName] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setFactoriesReply(null);
+      return;
+    }
+    let live = true;
+    void getFactories()
+      .then((result) => {
+        if (live) setFactoriesReply(result);
+      })
+      .catch(() => {
+        if (live) setFactoriesReply(null);
+      });
+    return () => { live = false; };
+  }, [open]);
+
+  const view = factoriesView(factoriesReply, chosenName);
+  const choose = (name: string) => {
+    rememberChosenFactory(name);
+    setChosenName(name);
+  };
+  const factory = open && view.picker ? view.chosen : null;
+  const key = view.picker ? `factory:${view.chosen}` : "factory:single";
+
+  return (
+    <FactorySheet key={key} open={open} reply={reply} loading={loading} error={error}
+      onClose={onClose} onRetry={onRetry} view={view} onChoose={choose} factory={factory} />
   );
 }
