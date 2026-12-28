@@ -3,18 +3,27 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
-const MAX_BYTES = 256 * 1024;
-const MAX_TASKS = 200;
-const MAX_TITLE = 120;
+export const MAX_BYTES = 256 * 1024;
+export const MAX_TASKS = 200;
+export const MAX_TITLE = 120;
 
 const ISO_DATE_TIME =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/i;
 
-const LOOPS = new Set(["running", "paused", "stopped"]);
-const STATES = new Set(["waiting", "running", "passed", "failed", "held"]);
-
 export type FactoryLoop = "running" | "paused" | "stopped";
 export type FactoryTaskState = "waiting" | "running" | "passed" | "failed" | "held";
+
+export const FACTORY_LOOPS: readonly FactoryLoop[] = ["running", "paused", "stopped"];
+export const FACTORY_TASK_STATES: readonly FactoryTaskState[] = [
+  "waiting",
+  "running",
+  "passed",
+  "failed",
+  "held",
+];
+
+const LOOPS = new Set<string>(FACTORY_LOOPS);
+const STATES = new Set<string>(FACTORY_TASK_STATES);
 
 export interface FactoryTask {
   id: string;

@@ -44,11 +44,11 @@ The file is a JSON object with four fields:
 
 | Field | Type | What it holds |
 |---|---|---|
-| `updatedAt` | date and time text | When the desk last updated the file: a date and time the server can read, such as `2026-12-18T19:30:00Z`. |
+| `updatedAt` | date and time text | When the desk last updated the file: a date and time the server can read, such as `2026-12-18T19:30:00Z`. The server accepts `YYYY-MM-DDTHH:MM` or `YYYY-MM-DDTHH:MM:SS` (optionally with a decimal fraction) followed by `Z` or `±HH:MM`, and refuses an impossible calendar date. |
 | `loop` | one of `running`, `paused`, `stopped` | What the factory loop is doing. |
 | `today.passed` | whole number from 0 | How many tasks passed today. |
 | `today.failed` | whole number from 0 | How many tasks failed today. |
-| `tasks` | list of at most 200 tasks | The tasks the factory is showing. Each task has an `id` (text that is not empty), a `title` (text of at most 120 characters) and a `state` (one of `waiting`, `running`, `passed`, `failed`, `held`). |
+| `tasks` | list of at most 200 tasks | The tasks the factory is showing. Each task has an `id` (text that is not empty and not only spaces), a `title` (text of at most 120 characters, which may be empty) and a `state` (one of `waiting`, `running`, `passed`, `failed`, `held`). |
 
 Any other fields in the file are dropped: the route never reports them.
 
@@ -68,7 +68,7 @@ node tools/factory-status.mjs --ledger <ledger file> --tasks <tasks folder> --ou
 
 `--ledger`, `--tasks` and `--out` are required. `--loop` defaults to `stopped`.
 
-The ledger has a header line, then one `time|task|model|result|model seconds|tokens|reason|run folder` line per run. The tool only reads the ledger and the task files, opens no network connection, and writes just the fields in the shape above; paths, model names, token counts, reasons and run folders never reach the output.
+The ledger has a header line, then one `time|task|model|result|model seconds|tokens|reason|run folder` line per run. In the result column, `PASS` marks a task passed, `FAIL`, `ERROR` or `SKIPPED` marks it failed, and `RUNNING` marks it running; lines with any other result are ignored. A `PASS` line always wins, otherwise the last line for a task wins. A task file named `HOLD-...` with no ledger result is held, and any other task with no ledger result is waiting. The tool cuts a task's title to its first 120 characters and keeps the last 200 tasks when the folder holds more. The tool only reads the ledger and the task files, opens no network connection, and writes just the fields in the shape above; paths, model names, token counts, reasons and run folders never reach the output.
 
 The output is written through a temporary file in the same folder and renamed into place, so a reader never sees half a file. If a required option is missing, `--loop` is not `running`, `paused` or `stopped`, the ledger or tasks folder cannot be read, or the output cannot be written, it prints a plain message on stderr, exits 1 and writes nothing.
 

@@ -8,10 +8,13 @@ import { readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileS
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const MAX_TASKS = 200;
-const MAX_TITLE = 120;
-const LOOPS = new Set(["running", "paused", "stopped"]);
+export const MAX_TASKS = 200;
+export const MAX_TITLE = 120;
+export const FACTORY_LOOPS = ["running", "paused", "stopped"];
+export const FACTORY_TASK_STATES = ["waiting", "running", "passed", "failed", "held"];
+const LOOPS = new Set(FACTORY_LOOPS);
 const FAILED_RESULTS = new Set(["FAIL", "ERROR", "SKIPPED"]);
+const RUNNING_RESULT = "RUNNING";
 
 /** The id is the part of a task name before its first lowercase word. */
 export function taskId(name) {
@@ -41,9 +44,9 @@ function parseLedger(ledgerText) {
     const fields = line.split("|");
     if (fields.length < 4) continue;
     const id = taskId(fields[1]);
-    if (id === "") continue;
+    if (id.trim() === "") continue;
     const result = fields[3].trim().toUpperCase();
-    if (result !== "PASS" && !FAILED_RESULTS.has(result)) continue;
+    if (result !== "PASS" && result !== RUNNING_RESULT && !FAILED_RESULTS.has(result)) continue;
 
     const entry = results.get(id) ?? { passed: false, result: "" };
     if (result === "PASS") {
@@ -82,10 +85,11 @@ export function buildStatus({ ledgerText = "", taskFiles = [], loop = "stopped",
     const name = String(file?.name ?? "");
     if (!isTaskFile(name)) continue;
     const id = taskId(name);
-    if (id === "") continue;
+    if (id.trim() === "") continue;
     const fromLedger = ledger.get(id);
     let state = "waiting";
     if (fromLedger?.passed) state = "passed";
+    else if (fromLedger?.result === RUNNING_RESULT) state = "running";
     else if (fromLedger && FAILED_RESULTS.has(fromLedger.result)) state = "failed";
     else if (name.startsWith("HOLD-")) state = "held";
 
