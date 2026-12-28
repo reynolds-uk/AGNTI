@@ -58,9 +58,9 @@ and **Earlier versions can't be loaded until you're back online.** If it fails
 it says **Couldn't load earlier versions**, gives the reason and offers
 **Try again**. Every version is listed newest first, showing its words on up to
 three lines, its kind when that differs from the current one, `until <day>` when
-it stopped being current, **This one** on the current version and
-**Confidential** when that version is confidential. Choosing a row opens that
-version.
+it stopped being current, `In <project> then` or `In no project then` when it was
+in a different project, **This one** on the current version and **Confidential**
+when that version is confidential. Choosing a row opens that version.
 
 At the bottom, **Copy** copies the item's words. It changes to **Copied** for
 two seconds, or **Could not copy** for four seconds if the browser refuses; a
@@ -81,15 +81,23 @@ Next to **Copy**, a current item of any kind offers **Mark as checked**: choosin
 tells the Record machine the item was read again against its source and still holds,
 so its **Checked** line reads **Checked today** while its words, kind, project and
 versions stay as they are. It is not offered for a version that has been replaced or
-for an item that was taken back.
+for an item that was taken back. Offline it is disabled with **You're offline**;
+while it runs it says **Marking as checked**, and a refusal is shown beside it with
+its plain reason.
 
 **Correct** opens the sheet **Correct the item**. It holds the item's words in
-**Words**, a **Kind** choice of **Note**, **Decision** or **Fact**, and **Save**
-and **Cancel**. It says **The earlier version is kept.**, and for a confidential
-item it adds **The corrected item stays confidential.**. Save waits while
-nothing has changed, and the sheet says `Type the corrected words.`,
-`Keep the words under 20,000 characters.` or
-`Change the words or kind to save.` when it cannot save. Offline it says
+**Words**, a **Kind** choice of **Note**, **Decision** or **Fact**, a **Project**
+choice and **Save** and **Cancel**. **No project** is offered when the item is in
+no project; otherwise only projects of the same part of life are listed, with
+**Only Work projects are shown: an item stays in Work or in Personal.** or
+**Only Personal projects are shown: an item stays in Work or in Personal.** when
+there are projects of the other part. While the projects load it says **Loading
+projects**; if they cannot be read it says **Projects could not be read.** and
+the words and kind can still be corrected. It says **The earlier version is
+kept.**, and for a confidential item it adds **The corrected item stays
+confidential.**. Save waits while nothing has changed, and the sheet says
+`Type the corrected words.`, `Keep the words under 20,000 characters.` or
+`Change the words, kind or project to save.` when it cannot save. Offline it says
 **You're offline** and
 `A correction can't be saved until you're back online. What you type stays here.`.
 While saving it says **Saving the correction** and
@@ -104,13 +112,19 @@ a kind other than fact, decision or note with 400
 `Text must be 1 to 20,000 characters`, an unchanged item with 409
 `nothing was changed`, a version already replaced with 409
 `this item has already been replaced`, a taken-back item with 409
-`this item was taken back`, a missing number with 404 `no such record`, and a
+`this item was taken back`, a missing number with 404 `no such record`, a
+project number that is not a whole number with 400
+`project must be a project number`, a project that does not exist with 404
+`no such project`, a move between Work and Personal with 400
+`a Work item can only move to another Work project` or
+`a Personal item can only move to another Personal project`, and a
 version replaced meanwhile with 409 `this item is no longer current`. Without a
 session it answers 401. Taking a corrected item back with Undo is refused with
 409 `a correction cannot be undone; correct it again`: a correction has no Undo.
 
-On save the corrected item replaces the old one, keeps its project, its event
-date and whether it is confidential, and names its source `Corrected in AGNTI`.
+On save the corrected item replaces the old one, keeps its project unless
+another is chosen, keeps its event date and whether it is confidential, and
+names its source `Corrected in AGNTI`.
 The old version stays in the record under **Earlier versions**, and the reader
 opens the new version.
 
@@ -131,4 +145,4 @@ opens the new version.
 
 See also [Using the Record](/use/record/), [Finding notes for a question](/use/finding-notes/) and [Using Projects](/use/projects/).
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

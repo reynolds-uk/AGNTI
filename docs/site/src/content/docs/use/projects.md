@@ -89,7 +89,7 @@ project show here when added.
 Otherwise the page has up to three groups, each with its true count and at most
 five rows at first:
 
-- **Due**: the project's promises with a due day, earliest first. A row shows
+- **Due**: the project's promises with a due day that are not marked done, earliest first. A row shows
   the promise's words and `Due today` or `Due <day>`, such as `Due the 17th`; a
   late promise also carries an **Overdue** tag.
 - **Recent**: the project's current items, newest first. A row shows the item's
@@ -169,7 +169,7 @@ with `sign in first` and saves nothing.
 | Address | What it answers |
 |---|---|
 | `GET /api/projects` | The projects in name order, each with its `id`, `name`, `life`, `counts` of current items by kind and `total`. |
-| `GET /api/projects/:id` | One project's page: the project with its counts, its due promises earliest first, the five newest current items, its running and waiting jobs, and `lastChanged`. |
+| `GET /api/projects/:id` | One project's page: the project with its counts, its promises with a due day that are not marked done, earliest first, the five newest current items, its running and waiting jobs, and `lastChanged`. |
 | `GET /api/projects/:id/items` | One project with its counts and up to 200 of its current items, newest first, each with its source. |
 | `POST /api/projects` | Makes a project from a name and `work` or `personal`, and returns `201` with its `id`. |
 | `PUT /api/projects/:id` | Renames a project from `{ "name": … }`, 1 to 80 characters. It returns `200` with its `id` and `name`; the same name again is not an error. A name another project has is refused with 409 and `A project with that name already exists.`, and an unknown project is refused with 404 and `no such project`. |
@@ -205,8 +205,9 @@ While the packs load, the section shows loading rows. When no pack is loaded, it
 says **No packs loaded**, says packs are loaded on the Record machine with a
 command, and links **How to load a pack** to [Knowledge packs](/use/packs/). If
 the packs cannot load, it says **Couldn't load your packs** with the reason and
-offers **Try again**. When you are offline, it says **You're offline** and its
-**Try again** button is disabled with that reason.
+offers **Try again**. When you are offline, a saved list shows with
+`As of <time>. You are offline.`; with no saved list it says **You're offline**
+and its **Try again** button is disabled with that reason.
 
 When a loaded pack names a project, its items join that project, which is created
 if no project has that name. Each pack file becomes a source titled `<pack
@@ -221,7 +222,7 @@ These parts are **Planned** and not switched on in the screens:
 - removing a project;
 - creating a job inside a project — **New job for this project** fills the New
   job sheet from the project summary, but the job is saved with no project;
-- filtering jobs by project — the Search sheet offers its own project chips
+- filtering jobs by project — the Search sheet offers its own project control
   after a search;
 - moving a job from one project to another.
 
@@ -246,4 +247,4 @@ These parts are **Planned** and not switched on in the screens:
 
 See also [Concepts](/start/concepts/), [Using the record](/use/record/) and [Using Work](/use/work/).
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
