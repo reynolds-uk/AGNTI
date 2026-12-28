@@ -102,6 +102,36 @@ export interface RecordOptions {
 
 type Row = Record<string, unknown>;
 
+const KINDS = new Set<string>(["fact", "decision", "commitment", "note"]);
+const ORIGINS = new Set<string>(["said", "inferred", "checked"]);
+const SOURCE_KINDS = new Set<string>(["conversation", "file", "web", "pack", "job", "person"]);
+
+/** A whole, positive row number, as used by SQLite's integer primary keys. */
+function isId(v: unknown): v is number {
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 1;
+}
+
+/** Plain text from a caller; anything else is a plain error, never a binding crash. */
+function requireText(v: unknown, what: string): string {
+  if (typeof v !== "string") throw new Error(`${what} must be text`);
+  return v;
+}
+
+function optionalText(v: unknown, what: string): string | undefined {
+  if (v === undefined || v === null) return undefined;
+  return requireText(v, what);
+}
+
+function requireEnum(v: unknown, allowed: Set<string>, what: string): string {
+  if (typeof v !== "string" || !allowed.has(v)) throw new Error(`${what} is not a known value`);
+  return v;
+}
+
+function requireId(v: unknown, what: string): number {
+  if (!isId(v)) throw new Error(`${what} must be a whole number`);
+  return v;
+}
+
 const SELECT_ITEM = `
   SELECT r.*, s.id AS s_id, s.kind AS s_kind, s.title AS s_title, s.locator AS s_locator,
          s.content_hash AS s_hash, s.source_date AS s_date, s.imported_at AS s_imported
@@ -137,10 +167,12 @@ function toItem(r: Row): Item {
 
 /** Turns what a person typed into a safe full-text query: words only, no operators. */
 export function toFtsQuery(text: string, join: "AND" | "OR"): string | null {
+  if (typeof text !== "string") return null;
+  const op = join === "OR" ? "OR" : "AND";
   const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const unique = [...new Set(words)].slice(0, 16);
   if (unique.length === 0) return null;
-  return unique.map((w) => `"${w}"`).join(` ${join} `);
+  return unique.map((w) => `"${w}"`).join(` ${op} `);
 }
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -157,7 +189,12 @@ export class RecordStore {
   }
 
   private migrate(): void {
-    const at = Number((this.db.prepare("PRAGMA user_version").get() as Row).user_version);
+    const row = this.db.prepare("PRAGMA user_version").get() as Row | undefined;
+    const at = Number(row?.user_version ?? 0);
+    if (!Number.isSafeInteger(at) || at < 0) {
+      this.db.close();
+      throw new Error(`This record has an unknown schema (${String(at)}).`);
+    }
     if (at > MIGRATIONS.length) {
       this.db.close();
       throw new Error(`This record was made by a newer AGNTI (schema ${at}; this one knows ${MIGRATIONS.length}). Use that version or a newer one.`);
@@ -187,28 +224,48 @@ export class RecordStore {
   }
 
   addProject(name: string, life: Life = "work"): number {
+    const text = requireText(name, "project name");
+    if (life !== "work" && life !== "personal") throw new Error("life must be work or personal");
     const r = this.db.prepare("INSERT INTO projects (name, life, created_at) VALUES (?, ?, ?)")
-      .run(name, life, this.now());
+      .run(text, life, this.now());
     return Number(r.lastInsertRowid);
   }
 
   addSource(s: SourceInput): number {
-    const hash = s.content == null ? null : createHash("sha256").update(s.content).digest("hex");
+    if (!s || typeof s !== "object") throw new Error("source must be an object");
+    const kind = requireEnum(s.kind, SOURCE_KINDS, "source kind");
+    const title = requireText(s.title, "source title");
+    const locator = optionalText(s.locator, "source locator");
+    const content = optionalText(s.content, "source content");
+    const sourceDate = optionalText(s.sourceDate, "source date");
+    const hash = content == null ? null : createHash("sha256").update(content).digest("hex");
     const r = this.db.prepare(
       "INSERT INTO sources (kind, title, locator, content_hash, source_date, imported_at) VALUES (?, ?, ?, ?, ?, ?)",
-    ).run(s.kind, s.title, s.locator ?? null, hash, s.sourceDate ?? null, this.now());
+    ).run(kind, title, locator ?? null, hash, sourceDate ?? null, this.now());
     return Number(r.lastInsertRowid);
   }
 
   private insert(s: SaveInput): number {
+    if (!s || typeof s !== "object") throw new Error("item must be an object");
+    const kind = requireEnum(s.kind, KINDS, "kind");
+    const text = requireText(s.text, "text");
+    const origin = requireEnum(s.origin, ORIGINS, "origin");
+    const sourceId = requireId(s.sourceId, "sourceId");
+    const projectId = s.projectId == null ? undefined : requireId(s.projectId, "projectId");
+    const passage = optionalText(s.passage, "passage");
+    const eventDate = optionalText(s.eventDate, "event date");
+    const validFrom = optionalText(s.validFrom, "valid from");
+    if (s.confidential != null && typeof s.confidential !== "boolean") {
+      throw new Error("confidential must be true or false");
+    }
     const now = this.now();
     const r = this.db.prepare(`
       INSERT INTO records (project_id, kind, text, origin, source_id, passage, event_date,
                            valid_from, imported_at, confidential)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
-      s.projectId ?? null, s.kind, s.text, s.origin, s.sourceId, s.passage ?? null,
-      s.eventDate ?? null, s.validFrom ?? now, now, s.confidential ? 1 : 0,
+      projectId ?? null, kind, text, origin, sourceId, passage ?? null,
+      eventDate ?? null, validFrom ?? now, now, s.confidential ? 1 : 0,
     );
     return Number(r.lastInsertRowid);
   }
@@ -221,9 +278,11 @@ export class RecordStore {
   /** Replaces an item with a newer one. The old one is kept, marked as superseded. */
   supersede(oldId: number, s: SaveInput): Item {
     return this.inTransaction(() => {
+      if (!isId(oldId)) throw new Error(`no record ${String(oldId)}`);
       const old = this.get(oldId);
-      if (!old) throw new Error(`no record ${oldId}`);
+      if (!old) throw new Error(`no record ${String(oldId)}`);
       if (old.supersededBy !== null) throw new Error("this record is already superseded");
+      if (old.retractedAt !== null) throw new Error("this record is already taken back");
       // One moment: the old item stops being true exactly when the new one starts.
       const at = s.validFrom ?? this.now();
       const newId = this.insert({
@@ -241,11 +300,16 @@ export class RecordStore {
    * The item is kept and marked; search leaves it out. Returns false if too late.
    */
   retract(id: number, withinSeconds: number): boolean {
+    if (!isId(id)) throw new Error(`no record ${String(id)}`);
     const item = this.get(id);
-    if (!item) throw new Error(`no record ${id}`);
+    if (!item) throw new Error(`no record ${String(id)}`);
     if (item.retractedAt !== null) return true;
+    if (typeof withinSeconds !== "number" || !Number.isFinite(withinSeconds) || withinSeconds < 0) return false;
     const now = this.now();
-    if (Date.parse(now) - Date.parse(item.importedAt) > withinSeconds * 1000) return false;
+    const savedAt = Date.parse(item.importedAt);
+    const current = Date.parse(now);
+    if (!Number.isFinite(savedAt) || !Number.isFinite(current)) return false;
+    if (current - savedAt > withinSeconds * 1000) return false;
     this.db.prepare("UPDATE records SET retracted_at = ? WHERE id = ?").run(now, id);
     return true;
   }
@@ -293,15 +357,17 @@ export class RecordStore {
 
   /** One project with its current item counts, or null when no project has that number. */
   getProject(id: number): ProjectSummary | null {
-    return this.projectSummaries("WHERE p.id = ?", [id])[0] ?? null;
+    return isId(id) ? this.projectSummaries("WHERE p.id = ?", [id])[0] ?? null : null;
   }
 
   /** One project's current items, newest first, each with its source. */
   listProjectItems(projectId: number, opts: ProjectItemOptions = {}): Item[] {
+    if (!isId(projectId)) return [];
+    const o = opts && typeof opts === "object" ? opts : {};
     const where = ["r.project_id = ?", "r.retracted_at IS NULL"];
     const args: (string | number)[] = [projectId];
-    if (!opts.includeSuperseded) where.push("r.superseded_by IS NULL");
-    if (!opts.includeConfidential) where.push("r.confidential = 0");
+    if (!o.includeSuperseded) where.push("r.superseded_by IS NULL");
+    if (!o.includeConfidential) where.push("r.confidential = 0");
     return (this.db.prepare(
       `${SELECT_ITEM} WHERE ${where.join(" AND ")} ORDER BY r.imported_at DESC, r.id DESC`,
     ).all(...args) as Row[]).map(toItem);
@@ -309,24 +375,33 @@ export class RecordStore {
 
   /** Records that the item was checked against its source again. */
   markChecked(id: number): void {
+    if (!isId(id)) return;
     this.db.prepare("UPDATE records SET last_checked = ? WHERE id = ?").run(this.now(), id);
   }
 
   get(id: number): Item | null {
+    if (!isId(id)) return null;
     const r = this.db.prepare(`${SELECT_ITEM} WHERE r.id = ?`).get(id) as Row | undefined;
     return r ? toItem(r) : null;
   }
 
   /** Every version of an item, oldest first. */
   history(id: number): Item[] {
+    if (!isId(id)) return [];
     let first = id;
+    const before = new Set<number>();
     for (;;) {
+      if (before.has(first)) return [];
+      before.add(first);
       const prev = this.db.prepare("SELECT id FROM records WHERE superseded_by = ?").get(first) as Row | undefined;
-      if (!prev) break;
+      if (!prev || !isId(Number(prev.id))) break;
       first = Number(prev.id);
     }
     const out: Item[] = [];
+    const seen = new Set<number>();
     for (let at: number | null = first; at !== null;) {
+      if (seen.has(at)) break;
+      seen.add(at);
       const item = this.get(at);
       if (!item) break;
       out.push(item);
@@ -337,13 +412,20 @@ export class RecordStore {
 
   /** Finds items: the exact words first, then full-text, best first. */
   search(query: string, opts: SearchOptions = {}): Hit[] {
-    const limit = Math.min(Math.max(opts.limit ?? 20, 1), 200);
+    const o = opts && typeof opts === "object" ? opts : {};
+    const limit = typeof o.limit === "number" && Number.isFinite(o.limit)
+      ? Math.min(Math.max(Math.trunc(o.limit), 1), 200)
+      : 20;
     const where: string[] = [];
     const args: (string | number)[] = [];
     where.push("r.retracted_at IS NULL");
-    if (!opts.includeSuperseded) where.push("r.superseded_by IS NULL");
-    if (!opts.includeConfidential) where.push("r.confidential = 0");
-    if (opts.projectId != null) { where.push("r.project_id = ?"); args.push(opts.projectId); }
+    if (!o.includeSuperseded) where.push("r.superseded_by IS NULL");
+    if (!o.includeConfidential) where.push("r.confidential = 0");
+    if (o.projectId != null) {
+      if (!isId(o.projectId)) return [];
+      where.push("r.project_id = ?");
+      args.push(o.projectId);
+    }
     const filter = where.length ? ` AND ${where.join(" AND ")}` : "";
 
     const hits: Hit[] = [];
@@ -357,7 +439,7 @@ export class RecordStore {
       }
     };
 
-    const phrase = query.trim();
+    const phrase = typeof query === "string" ? query.trim() : "";
     if (phrase.length >= 2) {
       // The id tie-break keeps same-millisecond saves newest first.
       take(this.db.prepare(
