@@ -26,6 +26,7 @@ import {
   PROJECT_PAGE_OFFLINE_WHY,
   PROJECT_PAGE_RETRY_LABEL,
   askAboutProjectPrompt,
+  parseProjectPageReply,
   projectPageAnnouncement,
   projectPageSurface,
 } from "./project-page-model.ts";
@@ -35,6 +36,9 @@ import type {
   ProjectPageLine,
 } from "./project-page-model.ts";
 import type { ProjectItem } from "./projects-model.ts";
+import { keepLastGood, readLastGood } from "./last-good.ts";
+import { isOfflineFailure, staleWords } from "./last-good-model.ts";
+import type { LastGoodEntry } from "./last-good-model.ts";
 
 export interface ProjectPageProps {
   id: number;
@@ -70,9 +74,20 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
   const [allRecent, setAllRecent] = useState<ProjectItem[] | null>(null);
   const [loadingRecent, setLoadingRecent] = useState(false);
   const [recentError, setRecentError] = useState<string | null>(null);
+  const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("project", id));
+  const [offlineFailure, setOfflineFailure] = useState(false);
 
   useEffect(() => {
-    if (!online) return;
+    setLastGood(readLastGood("project", id));
+    setOfflineFailure(false);
+  }, [id]);
+
+  useEffect(() => {
+    if (!online) {
+      setOfflineFailure(true);
+      setLoading(false);
+      return;
+    }
     let live = true;
     setLoading(true);
     setError(null);
@@ -85,10 +100,17 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
         try { data = await res.json(); } catch { data = null; }
         if (res.status === 401) signedOut();
         if (!res.ok) throw new Error(reasonFrom(data, res.status));
-        if (live) setReply(data);
+        if (live) {
+          setReply(data);
+          setOfflineFailure(false);
+          const kept = keepLastGood("project", data, id);
+          if (kept) setLastGood(kept);
+        }
       })
       .catch((cause) => {
         if (!live) return;
+        if (isOfflineFailure(cause)) setOfflineFailure(true);
+        else setOfflineFailure(false);
         setError(cause instanceof Error && cause.message !== ""
           ? cause.message
           : "The project could not be loaded.");
@@ -99,14 +121,35 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
     return () => { live = false; };
   }, [id, online, attempt]);
 
-  const shownReply = isRecord(reply) && allRecent !== null
-    ? { ...reply, recent: allRecent }
-    : reply;
+  useEffect(() => {
+    if (!online || !offlineFailure) return;
+    const timer = window.setInterval(() => setAttempt((n) => n + 1), 15_000);
+    const up = () => setAttempt((n) => n + 1);
+    window.addEventListener("online", up);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", up);
+    };
+  }, [online, offlineFailure]);
+
+  const cachedReply = lastGood !== null && parseProjectPageReply(lastGood.data) !== null
+    ? lastGood.data
+    : null;
+  const offlineNow = !online || offlineFailure;
+  const stale = offlineNow && lastGood !== null && cachedReply !== null
+    ? { entry: lastGood, reply: cachedReply }
+    : null;
+  const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
+  const canAct = online && !offlineNow;
+  const replyForView = stale !== null ? stale.reply : reply;
+  const shownReply = isRecord(replyForView) && allRecent !== null
+    ? { ...replyForView, recent: allRecent }
+    : replyForView;
   const anchor = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
   const state = projectPageSurface({
-    online,
-    loading,
-    error,
+    online: stale !== null ? true : online,
+    loading: stale !== null ? false : loading,
+    error: stale !== null ? null : error,
     reply: shownReply,
     now: anchor,
     expanded,
@@ -115,6 +158,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
   const loadAllRecent = async (): Promise<boolean> => {
     if (allRecent !== null) return true;
     if (loadingRecent) return false;
+    if (!canAct) return false;
     setLoadingRecent(true);
     setRecentError(null);
     try {
@@ -157,11 +201,11 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
   const actions = (name: string) => (
     <div className="mb-6 flex flex-wrap items-center gap-2">
       <Button icon={MessageSquare} onClick={() => onAsk?.(askAboutProjectPrompt(name))}
-        disabled={!online} why={!online ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+        disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
         {PROJECT_PAGE_ASK_LABEL}
       </Button>
       <Button look="quiet" icon={Plus} onClick={() => onNewJob?.(name)}
-        disabled={!online} why={!online ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
+        disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
         {PROJECT_PAGE_NEW_JOB_LABEL}
       </Button>
       <Button look="quiet" icon={ArrowLeft} onClick={onBack}>
@@ -208,10 +252,15 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
       trailing={line.overdue ? <Tag>Overdue</Tag>
         : line.status ? <StatusPill status={line.status} /> : undefined} />
   );
+  const needsRecentServer = (group: ProjectPageGroup) =>
+    !canAct && group.key === "recent" && allRecent === null && group.count > group.lines.length;
 
   return (
     <Page title={state.header.name} line={`${state.header.lifeWords} · ${state.header.lastChangedLine}`} wide>
       <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
+      {staleLineText !== null && (
+        <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
+      )}
       {actions(state.header.name)}
       <p className="mb-6 text-md text-text-secondary">{state.header.countsLine}</p>
       {state.kind === "empty" && (
@@ -230,6 +279,8 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, now }: ProjectPagePro
               {group.showAllLabel !== null && (
                 <div className="mt-2 flex justify-end">
                   <Button look="quiet" waiting={loadingRecent && group.key === "recent"}
+                    disabled={needsRecentServer(group)}
+                    why={needsRecentServer(group) ? PROJECT_PAGE_OFFLINE_WHY : undefined}
                     onClick={() => { void toggleGroup(group); }}>
                     {group.showAllLabel}
                   </Button>

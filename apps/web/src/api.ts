@@ -2,6 +2,7 @@
 
 import { onSignedOut, signedOut } from "./signed-out.ts";
 import { chatStore } from "./chat-store.ts";
+import { clearLastGood } from "./last-good.ts";
 import type { Filter, JobRow } from "./work-model.ts";
 
 // The conversation stays on this device, but never past a sign-out.
@@ -340,6 +341,7 @@ export const api = {
       return await call<{ signedIn: boolean }>("DELETE", "/api/session", undefined, isSessionReply);
     } finally {
       chatStore.clear();
+      clearLastGood();
     }
   },
   save: async (text: string, kind: Kind) => call<{ item: Item; undoUntil: string }>("POST", "/api/records", { text, kind }, isSaveReply),

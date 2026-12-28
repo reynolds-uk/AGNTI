@@ -17,6 +17,9 @@ import { skeletonCount } from "../skeleton-count.ts";
 import { getPacks } from "../packs-api.ts";
 import { PACKS_RETRY_LABEL, packSheet, packsAnnouncement, packsSurface } from "../packs-model.ts";
 import type { PackSummary } from "../packs-model.ts";
+import { keepLastGood, readLastGood } from "../last-good.ts";
+import { isOfflineFailure, staleWords } from "../last-good-model.ts";
+import type { LastGoodEntry } from "../last-good-model.ts";
 import {
   PROJECTS_ADDED,
   PROJECTS_ADD_NAME_WHY,
@@ -40,6 +43,40 @@ const LIFE = [
   { value: "work" as const, label: "Work" },
   { value: "personal" as const, label: "Personal" },
 ];
+
+interface ProjectsKept {
+  projects: ProjectSummary[];
+  packs: PackSummary[] | null;
+}
+
+function looksLikeProject(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return typeof record.id === "number" && typeof record.name === "string"
+    && (record.life === "work" || record.life === "personal");
+}
+
+function looksLikePack(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return typeof record.name === "string" && typeof record.files === "number"
+    && typeof record.items === "number" && typeof record.lastImported === "string";
+}
+
+function keptProjects(value: unknown): ProjectsKept | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.projects) || !record.projects.every(looksLikeProject)) return null;
+  const packs = record.packs;
+  if (packs !== null && packs !== undefined
+    && (!Array.isArray(packs) || !packs.every(looksLikePack))) {
+    return null;
+  }
+  return {
+    projects: record.projects as ProjectSummary[],
+    packs: Array.isArray(packs) ? packs as PackSummary[] : null,
+  };
+}
 
 async function fetchProject(id: number): Promise<{ project: ProjectSummary; items: ProjectItem[] }> {
   const res = await fetch(`/api/projects/${encodeURIComponent(String(id))}/items`, {
@@ -87,7 +124,13 @@ export function Projects({ adding, onAdding, onOpenProject }: {
   const [detailError, setDetailError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const detailRequest = useRef(0);
+  const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("projects"));
+  const [projectsFailure, setProjectsFailure] = useState(false);
+  const [packsFailure, setPacksFailure] = useState(false);
+  const projectsRef = useRef<ProjectSummary[] | null>(null);
+  const packsRef = useRef<PackSummary[] | null>(null);
   const online = useOnline();
+  const canAct = online && !projectsFailure && !packsFailure;
 
   const closeSheet = () => {
     if (name.trim()) { setDiscardOpen(true); return; }
@@ -101,20 +144,47 @@ export function Projects({ adding, onAdding, onOpenProject }: {
       .then((r) => {
         const list = r.projects as unknown as ProjectSummary[];
         last = list.length;
+        projectsRef.current = list;
         setProjects(list);
+        setProjectsFailure(false);
+        const kept = keepLastGood("projects", { projects: list, packs: packsRef.current });
+        if (kept) setLastGood(kept);
       })
-      .catch((e) => setLoadError((e as Error).message))
+      .catch((e) => {
+        setProjectsFailure(isOfflineFailure(e));
+        setLoadError((e as Error).message);
+      })
       .finally(() => setLoading(false));
   };
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [online]);
 
   const loadPacks = useCallback(() => {
     setPacksError(null);
     return getPacks()
-      .then((list) => setPacks(list))
-      .catch((cause) => setPacksError(cause instanceof Error ? cause.message : "The packs could not be loaded."));
+      .then((list) => {
+        packsRef.current = list;
+        setPacks(list);
+        setPacksFailure(false);
+        if (projectsRef.current !== null) {
+          const kept = keepLastGood("projects", { projects: projectsRef.current, packs: list });
+          if (kept) setLastGood(kept);
+        }
+      })
+      .catch((cause) => {
+        setPacksFailure(isOfflineFailure(cause));
+        setPacksError(cause instanceof Error ? cause.message : "The packs could not be loaded.");
+      });
   }, []);
-  useEffect(() => { void loadPacks(); }, [loadPacks]);
+  useEffect(() => { void loadPacks(); }, [loadPacks, online]);
+
+  useEffect(() => {
+    if (!online || (!projectsFailure && !packsFailure)) return;
+    const timer = window.setInterval(() => {
+      if (projectsFailure) void load();
+      if (packsFailure) void loadPacks();
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [online, projectsFailure, packsFailure, loadPacks]);
 
   const closeProject = () => {
     detailRequest.current++;
@@ -151,9 +221,10 @@ export function Projects({ adding, onAdding, onOpenProject }: {
       onOpenProject(id);
       return;
     }
+    const list = projects ?? (lastGood === null ? null : keptProjects(lastGood.data)?.projects ?? null);
     setChosenPack(null);
     setSelectedId(id);
-    setDetailProject(projects?.find((project) => project.id === id) ?? null);
+    setDetailProject(list?.find((project) => project.id === id) ?? null);
     setDetailItems(null);
     setDetailError(null);
     void loadDetail(id);
@@ -178,7 +249,7 @@ export function Projects({ adding, onAdding, onOpenProject }: {
 
   const add = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (!online) return;
+    if (!canAct) return;
     if (!name.trim() || saving) return;
     setSaving(true);
     setSaveError(null);
@@ -193,8 +264,30 @@ export function Projects({ adding, onAdding, onOpenProject }: {
   };
 
   const now = new Date();
-  const projectsState = projectsSurface({ online, loading, error: loadError, projects, now });
-  const packsState = packsSurface({ online, loading: packs === null, error: packsError, packs, now });
+  const cachedProjects = lastGood === null ? null : keptProjects(lastGood.data);
+  const projectsOffline = !online || projectsFailure;
+  const packsOffline = !online || packsFailure;
+  const projectsStale = projectsOffline && cachedProjects !== null;
+  const cachedPacks = cachedProjects?.packs ?? null;
+  const packsStale = packsOffline && cachedPacks !== null;
+  const staleEntry = projectsStale || packsStale ? lastGood : null;
+  const staleLineText = staleEntry === null ? null : staleWords(staleEntry.savedAt);
+  const shownProjects = projectsStale && cachedProjects !== null ? cachedProjects.projects : projects;
+  const shownPacks = packsStale && cachedPacks !== null ? cachedPacks : packs;
+  const projectsState = projectsSurface({
+    online: projectsStale ? true : online,
+    loading: projectsStale ? false : loading,
+    error: projectsStale ? null : loadError,
+    projects: shownProjects,
+    now,
+  });
+  const packsState = packsSurface({
+    online: packsStale ? true : online,
+    loading: packsStale ? false : packs === null,
+    error: packsStale ? null : packsError,
+    packs: shownPacks,
+    now,
+  });
   const sheet = chosenPack === null ? null : packSheet(chosenPack, now);
   const selectedProject = detailProject
     ?? (selectedId !== null ? projects?.find((project) => project.id === selectedId) ?? null : null);
@@ -214,6 +307,9 @@ export function Projects({ adding, onAdding, onOpenProject }: {
 
   return (
     <Page title="Projects" wide>
+      {staleLineText !== null && (
+        <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
+      )}
       <div className="lg:flex lg:items-start lg:gap-6">
       <div className="min-w-0 flex-1">
       <p role="status" className="sr-only">{projectsAnnouncement(projectsState)}</p>
@@ -353,10 +449,10 @@ export function Projects({ adding, onAdding, onOpenProject }: {
       </Sheet>
       <Sheet open={adding} title="Add a project" onClose={closeSheet}
         footer={<Button type="submit" onClick={() => void add()} waiting={saving}
-          disabled={!online || !name.trim()}
-          why={!online ? PROJECTS_OFFLINE_WHY : !name.trim() ? PROJECTS_ADD_NAME_WHY : undefined} wide>Add project</Button>}>
+          disabled={!canAct || !name.trim()}
+          why={!canAct ? PROJECTS_OFFLINE_WHY : !name.trim() ? PROJECTS_ADD_NAME_WHY : undefined} wide>Add project</Button>}>
         <form onSubmit={add} className="flex flex-col gap-4 pt-1">
-          {!online && <p role="status" className="text-md text-text-secondary">{PROJECTS_ADD_OFFLINE_BODY}</p>}
+          {!canAct && <p role="status" className="text-md text-text-secondary">{PROJECTS_ADD_OFFLINE_BODY}</p>}
           {saveError && <p role="alert" className="sr-only">{saveError}</p>}
           <Field label="Name" placeholder="Kitchen" value={name} disabled={saving}
             onChange={(e) => setName(e.target.value)} error={saveError}

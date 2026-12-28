@@ -2,11 +2,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { ApiError } from "./api.ts";
-import { getItem } from "./item-api.ts";
+import { getItem, isReadItemReply } from "./item-api.ts";
 import type { ReadItemData } from "./item-api.ts";
+import { keepLastGood, readLastGood } from "./last-good.ts";
+import { isOfflineFailure, staleWords } from "./last-good-model.ts";
+import type { LastGoodEntry } from "./last-good-model.ts";
 import {
   ITEM_READER_CONFIDENTIAL_LABEL,
   ITEM_READER_ERROR_REASON,
+  ITEM_READER_OFFLINE_WHY,
   ITEM_READER_PROJECT_LABEL,
   ITEM_READER_REPLACED_BY_LABEL,
   ITEM_READER_REPLACES_LABEL,
@@ -97,7 +101,7 @@ function RefButton({ label, view }: { label: string; view: { id: number; kindWor
   );
 }
 
-function LoadedItem({ view }: { view: ItemReaderView }) {
+function LoadedItem({ view, stale }: { view: ItemReaderView; stale: boolean }) {
   const extraDates = [
     view.eventDateLine,
     view.checkedLine,
@@ -149,7 +153,14 @@ function LoadedItem({ view }: { view: ItemReaderView }) {
       </section>
       <div className="flex flex-wrap items-center gap-2">
         <CopyButton text={view.copyText} />
-        <WrongButton kind="screen" about={`Item ${view.id}`} />
+        {stale ? (
+          <Button look="quiet" disabled why={ITEM_READER_OFFLINE_WHY}>
+            This was wrong
+            <span className="sr-only">{". "}{ITEM_READER_OFFLINE_WHY}</span>
+          </Button>
+        ) : (
+          <WrongButton kind="screen" about={`Item ${view.id}`} />
+        )}
       </div>
     </article>
   );
@@ -170,6 +181,15 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [tries, setTries] = useState(0);
+  const [lastGood, setLastGood] = useState<LastGoodEntry | null>(
+    () => wanted !== null ? readLastGood("item", wanted) : null,
+  );
+  const [offlineFailure, setOfflineFailure] = useState(false);
+
+  useEffect(() => {
+    setLastGood(open && wanted !== null ? readLastGood("item", wanted) : null);
+    setOfflineFailure(false);
+  }, [open, wanted]);
 
   useEffect(() => {
     if (!open || wanted === null) {
@@ -180,6 +200,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
       return;
     }
     if (!online) {
+      setOfflineFailure(true);
       setLoading(false);
       return;
     }
@@ -193,11 +214,16 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
         if (!live) return;
         setData(reply);
         setLoading(false);
+        setOfflineFailure(false);
+        const kept = keepLastGood("item", reply, wanted);
+        if (kept) setLastGood(kept);
       })
       .catch((cause) => {
         if (!live) return;
         setLoading(false);
         setData(null);
+        if (isOfflineFailure(cause)) setOfflineFailure(true);
+        else setOfflineFailure(false);
         if (cause instanceof ApiError && cause.status === 404) {
           setNotFound(true);
           setError(null);
@@ -209,12 +235,30 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
     return () => { live = false; };
   }, [open, wanted, online, tries]);
 
+  useEffect(() => {
+    if (!open || !online || !offlineFailure) return;
+    const timer = window.setInterval(() => setTries((n) => n + 1), 15_000);
+    const up = () => setTries((n) => n + 1);
+    window.addEventListener("online", up);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", up);
+    };
+  }, [open, online, offlineFailure]);
+
+  const cached = lastGood !== null && isReadItemReply(lastGood.data) ? lastGood.data : null;
+  const offlineNow = !online || offlineFailure;
+  const stale = offlineNow && lastGood !== null && cached !== null
+    ? { entry: lastGood, data: cached }
+    : null;
+  const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
+
   const surface = itemReaderSurface({
-    online,
-    loading,
-    error,
-    notFound,
-    data,
+    online: stale !== null ? true : online,
+    loading: stale !== null ? false : loading,
+    error: stale !== null ? null : error,
+    notFound: stale !== null ? false : notFound,
+    data: stale !== null ? stale.data : data,
     now: now ?? new Date(),
   });
 
@@ -222,6 +266,9 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
     <Sheet open={open} title={ITEM_READER_TITLE} onClose={onClose}>
       <div className="flex flex-col gap-3">
         <p role="status" className="sr-only">{itemReaderAnnouncement(surface)}</p>
+        {staleLineText !== null && (
+          <p role="status" className="text-md lg:text-sm text-text-secondary">{staleLineText}</p>
+        )}
         {surface.kind === "loading" && <SkeletonRows rows={3} label={surface.label} />}
         {surface.kind === "offline" && (
           <ListGroup label={ITEM_READER_TITLE}>
@@ -242,7 +289,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
           <ErrorState title={surface.title} reason={surface.reason}
             onRetry={() => setTries((n) => n + 1)} />
         )}
-        {surface.kind === "one" && <LoadedItem view={surface.view} />}
+        {surface.kind === "one" && <LoadedItem view={surface.view} stale={stale !== null} />}
       </div>
     </Sheet>
   );

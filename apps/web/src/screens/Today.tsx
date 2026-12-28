@@ -17,7 +17,11 @@ import {
 } from "../activity-model.ts";
 import type { ActivityRow } from "../activity-model.ts";
 import type { Brief } from "../brief-model.ts";
+import { BRIEF_STALE_NOTE, briefView } from "../brief-model.ts";
 import { BriefCard } from "../brief.tsx";
+import { keepLastGood, readLastGood } from "../last-good.ts";
+import { isOfflineFailure, staleWords } from "../last-good-model.ts";
+import type { LastGoodEntry } from "../last-good-model.ts";
 import {
   TODAY_BAD_DATA_REASON,
   TODAY_EMPTY_ACTION,
@@ -55,7 +59,7 @@ import type { FirstDayRow } from "../first-day-model.ts";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
 import { Sheet } from "../overlays.tsx";
-import { Page, Button, Empty, ErrorState, Field, ListGroup, ListRow, SectionHeader, SkeletonRows, Tag, cx, useOnline } from "../ui.tsx";
+import { Page, Button, Card, Empty, ErrorState, Field, ListGroup, ListRow, SectionHeader, SkeletonRows, Tag, cx, useOnline } from "../ui.tsx";
 import { longDay } from "../dates.ts";
 import { useLive, useLiveUpdated } from "../live.ts";
 
@@ -190,6 +194,66 @@ interface TodayLoaded {
   activity: ActivityEvent[];
 }
 
+interface TodayKept extends TodayLoaded {
+  brief: Brief | null;
+  packCount: number | null;
+}
+
+function keptToday(value: unknown): TodayKept | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.approvals) || !Array.isArray(record.jobs) || !Array.isArray(record.activity)) {
+    return null;
+  }
+  const today = record.today;
+  if (typeof today !== "object" || today === null || Array.isArray(today)) return null;
+  const summary = today as Partial<TodayData>;
+  if (!Array.isArray(summary.stuck) || !Array.isArray(summary.commitments)) return null;
+  const brief = record.brief;
+  if (brief !== null && brief !== undefined
+    && (typeof brief !== "object" || Array.isArray(brief))) {
+    return null;
+  }
+  const packCount = record.packCount;
+  if (packCount !== null && packCount !== undefined && typeof packCount !== "number") return null;
+  return {
+    approvals: record.approvals as ServerApproval[],
+    jobs: record.jobs as JobRow[],
+    today: today as TodayData,
+    activity: record.activity as ActivityEvent[],
+    brief: (brief ?? null) as Brief | null,
+    packCount: typeof packCount === "number" ? packCount : null,
+  };
+}
+
+function CachedBriefCard({ brief, groupTitles }: { brief: Brief; groupTitles: string[] }) {
+  const view = briefView(brief, new Date(), groupTitles);
+  return (
+    <Card label="The brief">
+      <h2 className="text-xl">{view.headline}</h2>
+      {view.time && <p className="text-sm mt-1 text-text-secondary">Written {view.time}</p>}
+      {view.sections.length > 0 && (
+        <div className="mt-4 flex flex-col gap-6">
+          {view.sections.map((section, i) => (
+            <section key={i} className="flex flex-col">
+              <SectionHeader title={section.title} count={section.lines.length + section.more} />
+              <ul className="flex flex-col gap-1">
+                {section.lines.map((line, j) => (
+                  <li key={j} className="text-md text-text">{line}</li>
+                ))}
+              </ul>
+              {section.more > 0 && (
+                <p className="text-md mt-2 text-text-tertiary">and {section.more} more</p>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
+      {view.stale && <p className="text-md mt-4 text-text-tertiary">{BRIEF_STALE_NOTE}</p>}
+    </Card>
+  );
+}
+
 function todayLinesFor(
   data: TodayLoaded,
   hidden: ReadonlySet<number> = new Set(),
@@ -237,7 +301,11 @@ export function Today() {
   const lastLooked = useRef<string | null>(null);
   if (lastLooked.current === null) lastLooked.current = readLastLooked();
   const hasBrief = useRef(false);
+  const briefRef = useRef<Brief | null>(null);
+  const packCountRef = useRef<number | null>(null);
   const activityRef = useRef<ActivityEvent[]>([]);
+  const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("today"));
+  const [offlineFailure, setOfflineFailure] = useState(false);
   const online = useOnline();
 
   const live = useLive<TodayLoaded>({
@@ -245,48 +313,75 @@ export function Today() {
     errorFallback: TODAY_BAD_DATA_REASON,
     keys: todayKeys,
     read: async () => {
-      const briefTask = getBrief()
-        .then((data) => {
-          hasBrief.current = true;
-          setBrief(data);
-          setBriefError(null);
-        })
-        .catch((cause) => {
-          if (!hasBrief.current) setBriefError((cause as Error).message);
-        })
-        .finally(() => setBriefLoading(false));
-      const packsTask = getPacks()
-        .then((packs) => { setPackCount(packs.length); })
-        .catch(() => { /* Unknown stays unknown, so the row is left out. */ });
-      const mainTask = Promise.all([
-        listApprovals(),
-        api.jobs("running"),
-        api.jobs("needs-you"),
-        api.jobs("finished"),
-        getToday(),
-      ]).then(([waiting, running, needsYou, finished, summary]) => ({
-        approvals: waiting,
-        jobs: [...running.jobs, ...needsYou.jobs, ...finished.jobs],
-        today: summary,
-      }));
-      const activityTask = getActivity(fetch, lastLooked.current)
-        .then((reply) => {
-          const events = Array.isArray(reply.events) ? reply.events : [];
-          activityRef.current = events;
-          setActivity(events);
-          return events;
-        })
-        .catch(() => activityRef.current);
-      const [main, activityEvents] = await Promise.all([mainTask, activityTask, briefTask, packsTask]);
-      return { ...main, activity: activityEvents };
+      try {
+        const briefTask = getBrief()
+          .then((data) => {
+            hasBrief.current = true;
+            briefRef.current = data;
+            setBrief(data);
+            setBriefError(null);
+          })
+          .catch((cause) => {
+            if (!hasBrief.current) setBriefError((cause as Error).message);
+          })
+          .finally(() => setBriefLoading(false));
+        const packsTask = getPacks()
+          .then((packs) => {
+            packCountRef.current = packs.length;
+            setPackCount(packs.length);
+          })
+          .catch(() => { /* Unknown stays unknown, so the row is left out. */ });
+        const mainTask = Promise.all([
+          listApprovals(),
+          api.jobs("running"),
+          api.jobs("needs-you"),
+          api.jobs("finished"),
+          getToday(),
+        ]).then(([waiting, running, needsYou, finished, summary]) => ({
+          approvals: waiting,
+          jobs: [...running.jobs, ...needsYou.jobs, ...finished.jobs],
+          today: summary,
+        }));
+        const activityTask = getActivity(fetch, lastLooked.current)
+          .then((reply) => {
+            const events = Array.isArray(reply.events) ? reply.events : [];
+            activityRef.current = events;
+            setActivity(events);
+            return events;
+          })
+          .catch(() => activityRef.current);
+        const [main, activityEvents] = await Promise.all([mainTask, activityTask, briefTask, packsTask]);
+        setOfflineFailure(false);
+        const kept = keepLastGood("today", {
+          approvals: main.approvals,
+          jobs: main.jobs,
+          today: main.today,
+          activity: activityEvents,
+          brief: briefRef.current,
+          packCount: packCountRef.current,
+        });
+        if (kept) setLastGood(kept);
+        return { ...main, activity: activityEvents };
+      } catch (cause) {
+        setOfflineFailure(isOfflineFailure(cause));
+        throw cause;
+      }
     },
   });
+  const cachedToday = lastGood === null ? null : keptToday(lastGood.data);
+  const offlineNow = !online || offlineFailure
+    || (live.error !== null && isOfflineFailure(live.error));
+  const stale = offlineNow && lastGood !== null && cachedToday !== null
+    ? { entry: lastGood, data: cachedToday }
+    : null;
+  const canAct = online && !offlineNow;
   const updated = useLiveUpdated(live.lastReadAt);
   const load = () => live.reload();
   const refreshActionParts = () => {
     getBrief()
       .then((data) => {
         hasBrief.current = true;
+        briefRef.current = data;
         setBrief(data);
         setBriefError(null);
       })
@@ -333,7 +428,7 @@ export function Today() {
   };
 
   const markDone = async (line: TodayLine) => {
-    if (!online || promiseBusy !== null || line.promiseId === undefined) return;
+    if (!canAct || promiseBusy !== null || line.promiseId === undefined) return;
     const promiseId = line.promiseId;
     hidePromiseRow(promiseId);
     setPromiseBusy(promiseId);
@@ -368,7 +463,7 @@ export function Today() {
 
   const moveLater = async (choice: PromiseLaterChoice) => {
     const line = laterLine;
-    if (!online || laterBusy || line === null || line.promiseId === undefined) return;
+    if (!canAct || laterBusy || line === null || line.promiseId === undefined) return;
     const request = promiseLaterRequest(choice, chosenDay, new Date());
     if (!request.ok) {
       setLaterError(request.error);
@@ -407,7 +502,7 @@ export function Today() {
   };
 
   const undoPromise = async () => {
-    if (promiseNotice === null || promiseNotice.kind === "error" || promiseUndoBusy) return;
+    if (!canAct || promiseNotice === null || promiseNotice.kind === "error" || promiseUndoBusy) return;
     const notice = promiseNotice;
     setPromiseUndoBusy(true);
     try {
@@ -437,12 +532,26 @@ export function Today() {
 
   const loadError = live.error;
   const loading = live.loading;
+  const effectiveData: TodayLoaded | null = stale !== null
+    ? {
+      approvals: stale.data.approvals,
+      jobs: stale.data.jobs,
+      today: stale.data.today,
+      activity: stale.data.activity,
+    }
+    : live.data;
+  const effectiveBrief = stale !== null ? stale.data.brief : brief;
+  const effectiveBriefLoading = stale !== null ? false : briefLoading;
+  const effectiveBriefError = stale !== null ? null : briefError;
+  const effectivePackCount = stale !== null ? stale.data.packCount : packCount;
+  const effectiveActivity = stale !== null ? stale.data.activity : activity;
+  const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
 
   // The server reports loaded packs at /api/packs. It does not yet report how many notes the
   // record holds or whether a passkey is set up, so those facts stay unknown and their rows
   // are left out rather than guessed.
   const startHereRows = firstDayRows({
-    hasPacks: packCount === null ? undefined : packCount > 0,
+    hasPacks: effectivePackCount === null ? undefined : effectivePackCount > 0,
   });
 
   const openFirstDay = (go: FirstDayRow["go"]) => {
@@ -451,25 +560,25 @@ export function Today() {
     else setPasskeySetup(true);
   };
 
-  const lines = live.data === null
+  const lines = effectiveData === null
     ? null
-    : todayLinesFor(live.data, hiddenPromises, dueOverrides);
+    : todayLinesFor(effectiveData, hiddenPromises, dueOverrides);
 
   const surface = todaySurface({
-    online,
-    loading,
-    error: loadError,
+    online: stale !== null ? true : online,
+    loading: stale !== null ? false : loading,
+    error: stale !== null ? null : loadError,
     lines,
     startHereRows,
-    brief,
-    briefLoading,
-    briefError,
+    brief: effectiveBrief,
+    briefLoading: effectiveBriefLoading,
+    briefError: effectiveBriefError,
   });
 
   const groups = surface.kind === "one" || surface.kind === "many"
     ? todayGroups(surface.lines)
     : [];
-  const activitySection = surface.kind === "offline" ? null : activityGroup(activity);
+  const activitySection = surface.kind === "offline" ? null : activityGroup(effectiveActivity);
   const fresh = new Set<string>(live.newKeys);
   const groupTitles = groups.map((group) => group.title);
   const emptyWelcome = surface.kind === "empty" && surface.startHereRows.length > 0;
@@ -484,6 +593,9 @@ export function Today() {
       </span>
     )} wide>
       <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
+      {staleLineText !== null && (
+        <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
+      )}
       {surface.kind === "offline" ? (
         <Empty icon={CloudOff} title={surface.title}
           action={<Button look="secondary" disabled why={surface.why}>{TODAY_RETRY_LABEL}</Button>}>
@@ -499,8 +611,10 @@ export function Today() {
                   onRetry={() => void load()} />
               )}
               {surface.brief.kind === "ready" && (
-                <BriefCard brief={surface.brief.brief} now={new Date()} loading={false} error={null}
-                  onRetry={() => void load()} groupTitles={groupTitles} hideEmpty />
+                stale !== null
+                  ? <CachedBriefCard brief={surface.brief.brief} groupTitles={groupTitles} />
+                  : <BriefCard brief={surface.brief.brief} now={new Date()} loading={false} error={null}
+                    onRetry={() => void load()} groupTitles={groupTitles} hideEmpty />
               )}
             </div>
           )}
@@ -513,7 +627,9 @@ export function Today() {
                     : "border-border bg-surface text-text")}>
                 <span className="min-w-0 flex-1">{promiseNotice.text}</span>
                 {promiseNotice.kind !== "error" && (
-                  <Button look="quiet" waiting={promiseUndoBusy} onClick={() => void undoPromise()}>
+                  <Button look="quiet" waiting={promiseUndoBusy}
+                    disabled={!canAct} why={!canAct ? PROMISE_OFFLINE_WHY : undefined}
+                    onClick={() => void undoPromise()}>
                     {PROMISE_UNDO_LABEL}
                   </Button>
                 )}
@@ -538,7 +654,7 @@ export function Today() {
                       {group.lines.map((line) => (
                         <TodayRow key={line.key} line={line} isNew={fresh.has(line.key)}
                           busy={line.promiseId !== undefined && promiseBusy === line.promiseId}
-                          offline={!online}
+                          offline={!canAct}
                           onOpen={() => openWork(line.go)}
                           onDone={() => { void markDone(line); }}
                           onLater={() => openLater(line)} />
@@ -584,7 +700,7 @@ export function Today() {
         onAdd={async (name) => { await addPasskey(name); }} />
       <Sheet open={activityOpen} title={ACTIVITY_GROUP_TITLE} onClose={() => setActivityOpen(false)}>
         <ListGroup label={ACTIVITY_GROUP_TITLE}>
-          {activityRows(activity).map((row) => (
+          {activityRows(effectiveActivity).map((row) => (
             <ActivityRowView key={row.key} row={row}
               isNew={fresh.has(`activity:${row.key}`)}
               onOpen={row.opens === null ? undefined : () => { setActivityOpen(false); openPath(row.opens as string); }} />
@@ -597,8 +713,8 @@ export function Today() {
           <div className="flex flex-col gap-2">
             {PROMISE_LATER_CHOICES.filter((choice) => choice.value !== "chosen").map((choice) => (
               <Button key={choice.value} look="secondary" wide
-                disabled={!online || laterBusy}
-                why={!online ? PROMISE_OFFLINE_WHY : laterBusy ? PROMISE_WORKING_WHY : undefined}
+                disabled={!canAct || laterBusy}
+                why={!canAct ? PROMISE_OFFLINE_WHY : laterBusy ? PROMISE_WORKING_WHY : undefined}
                 onClick={() => { void moveLater(choice.value); }}>
                 {choice.label}
               </Button>
@@ -609,8 +725,8 @@ export function Today() {
             <Field label={PROMISE_LATER_CHOICES[2].label} type="date" min={todayKey}
               value={chosenDay} onChange={(event) => { setChosenDay(event.target.value); setLaterError(null); }} />
             <Button type="submit" wide waiting={laterBusy}
-              disabled={!online || laterBusy || chosenDay.trim() === ""}
-              why={!online
+              disabled={!canAct || laterBusy || chosenDay.trim() === ""}
+              why={!canAct
                 ? PROMISE_OFFLINE_WHY
                 : laterBusy
                   ? PROMISE_WORKING_WHY

@@ -39,6 +39,9 @@ import type { Filter, JobRow } from "../work-model.ts";
 import { money } from "../dates.ts";
 import { approvalCard } from "../approval-model.ts";
 import { useLive, useLiveUpdated } from "../live.ts";
+import { keepLastGood, readLastGood } from "../last-good.ts";
+import { isOfflineFailure, staleWords } from "../last-good-model.ts";
+import type { LastGoodEntry } from "../last-good-model.ts";
 
 const EMPTY_ICONS: Record<Filter, LucideIcon> = {
   running: Briefcase,
@@ -163,15 +166,44 @@ interface WorkLoaded {
   waiting: ServerApproval[];
 }
 
+interface WorkKept extends WorkLoaded {
+  filter: Filter;
+}
+
+function keptWork(value: unknown): WorkKept | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.rows) || !Array.isArray(record.waiting)) return null;
+  const filter: Filter = record.filter === "running" || record.filter === "needs-you"
+    || record.filter === "finished"
+    ? record.filter
+    : "running";
+  return {
+    rows: record.rows as JobRow[],
+    waiting: record.waiting as ServerApproval[],
+    filter,
+  };
+}
+
+function initialWorkFilter(): Filter {
+  const entry = readLastGood("work");
+  if (entry === null) return "running";
+  return keptWork(entry.data)?.filter ?? "running";
+}
+
 export function Work() {
-  const [filter, setFilter] = useState<Filter>("running");
+  const [filter, setFilter] = useState<Filter>(initialWorkFilter);
   const opened = useRef(false);
   const [newJobOpen, setNewJobOpen] = useState(false);
   const [answering, setAnswering] = useState<{ id: string; answer: ApprovalAnswer } | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("work"));
+  const [offlineFailure, setOfflineFailure] = useState(false);
   const desk = useDesk();
   const online = useOnline();
+  const filterRef = useRef<Filter>(filter);
+  filterRef.current = filter;
 
   const live = useLive<WorkLoaded>({
     online,
@@ -181,18 +213,28 @@ export function Work() {
       ...data.waiting.map((approval) => `approval:${approval.id}`),
     ],
     read: async () => {
-      const [running, needsYou, finished, waiting] = await Promise.all([
-        api.jobs("running"),
-        api.jobs("needs-you"),
-        api.jobs("finished"),
-        listApprovals(),
-      ]);
-      const rows = [...running.jobs, ...needsYou.jobs, ...finished.jobs];
-      if (!opened.current) {
-        opened.current = true;
-        setFilter(openingFilter(rows, waiting));
+      try {
+        const [running, needsYou, finished, waiting] = await Promise.all([
+          api.jobs("running"),
+          api.jobs("needs-you"),
+          api.jobs("finished"),
+          listApprovals(),
+        ]);
+        const rows = [...running.jobs, ...needsYou.jobs, ...finished.jobs];
+        let chosen = filterRef.current;
+        if (!opened.current) {
+          opened.current = true;
+          setFilter(openingFilter(rows, waiting));
+          chosen = openingFilter(rows, waiting);
+        }
+        setOfflineFailure(false);
+        const kept = keepLastGood("work", { rows, waiting, filter: chosen });
+        if (kept) setLastGood(kept);
+        return { rows, waiting };
+      } catch (cause) {
+        setOfflineFailure(isOfflineFailure(cause));
+        throw cause;
       }
-      return { rows, waiting };
     },
   });
   const updated = useLiveUpdated(live.lastReadAt);
@@ -211,13 +253,28 @@ export function Work() {
     }
   }, [online]);
 
-  const jobs = live.data?.rows ?? null;
-  const approvals = live.data?.waiting ?? null;
+  const cachedWork = lastGood === null ? null : keptWork(lastGood.data);
+  const offlineNow = !online || offlineFailure
+    || (live.error !== null && isOfflineFailure(live.error));
+  const stale = offlineNow && lastGood !== null && cachedWork !== null
+    ? { entry: lastGood, data: cachedWork }
+    : null;
+  const jobs = stale !== null ? stale.data.rows : live.data?.rows ?? null;
+  const approvals = stale !== null ? stale.data.waiting : live.data?.waiting ?? null;
   const loadError = live.error;
   const loading = live.loading;
-  const fresh = new Set<string>(live.newKeys);
+  const canAct = online && !offlineNow;
+  const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
+  const fresh = new Set<string>(stale === null ? live.newKeys : []);
   const now = new Date();
-  const surface = workSurface({ online, loading, error: loadError, jobs, approvals, filter });
+  const surface = workSurface({
+    online: stale !== null ? true : online,
+    loading: stale !== null ? false : loading,
+    error: stale !== null ? null : loadError,
+    jobs,
+    approvals,
+    filter,
+  });
   const selected = selectedId === null || surface.kind === "offline"
     ? null
     : jobs?.find((j) => j.id === selectedId) ?? null;
@@ -225,7 +282,7 @@ export function Work() {
   const selectedOther = selectedDone === null ? selected : null;
 
   const stop = async () => {
-    if (selectedId === null) return;
+    if (!canAct || selectedId === null) return;
     await stopJob(selectedId);
     setSelectedId(null);
     await load();
@@ -233,11 +290,12 @@ export function Work() {
   };
 
   const redirect = async (instruction: string) => {
-    if (selectedId === null) return;
+    if (!canAct || selectedId === null) return;
     await redirectJob(selectedId, instruction);
   };
 
   const start = async (body: NewJobBody) => {
+    if (!canAct) return;
     const started = await startJob(body);
     const waitingForYes = Boolean(started.approvalId);
     setNewJobOpen(false);
@@ -247,6 +305,7 @@ export function Work() {
   };
 
   const answer = async (id: string, value: ApprovalAnswer) => {
+    if (!canAct) return;
     setAnswering({ id, answer: value });
     let state: FlowState = { step: "ready" };
     try {
@@ -302,10 +361,13 @@ export function Work() {
         updated === null ? undefined : <span className="text-text-tertiary">{updated}</span>
       )}>
         <p role="status" className="sr-only">{workAnnouncement(surface)}</p>
+        {staleLineText !== null && (
+          <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
+        )}
         <div className="mb-4 flex flex-col gap-3 lg:max-w-form">
           <div>
             <Button icon={Plus} onClick={() => setNewJobOpen(true)}
-              disabled={!online} why={!online ? WORK_OFFLINE_WHY : undefined}>New job</Button>
+              disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}>New job</Button>
           </div>
           <Segmented label="Show" small value={filter} onChange={pickFilter} options={options} />
           {showSpent && (
@@ -334,7 +396,9 @@ export function Work() {
         )}
         {surface.kind === "empty" && (
           <Empty icon={EMPTY_ICONS[surface.filter]} title={surface.title}
-            action={<Button look="secondary" icon={Plus} onClick={() => setNewJobOpen(true)}>{surface.action}</Button>}>
+            action={<Button look="secondary" icon={Plus} disabled={!canAct}
+              why={!canAct ? WORK_OFFLINE_WHY : undefined}
+              onClick={() => setNewJobOpen(true)}>{surface.action}</Button>}>
             {surface.body}
           </Empty>
         )}
@@ -362,6 +426,7 @@ export function Work() {
                           <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
                         )}
                         <ApprovalCard a={toApproval(a, jobs?.find((j) => j.id === a.jobId))} busy={busy}
+                          disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}
                           onApprove={() => void answer(a.id, "approve")}
                           onRefuse={() => void answer(a.id, "decline")} />
                         <p className={expired ? "px-1 text-md text-danger" : "px-1 text-md text-text-secondary"}>
@@ -396,7 +461,7 @@ export function Work() {
         )}
         {surface.kind !== "offline" && <div className="mt-8"><SchedulesSection /></div>}
       </Page>
-      <NewJobSheet open={newJobOpen && online} onClose={() => setNewJobOpen(false)} onStart={start} />
+      <NewJobSheet open={newJobOpen && canAct} onClose={() => setNewJobOpen(false)} onStart={start} />
       <JobDetailSheet key={selectedOther?.id ?? "none"} job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} now={now} />
       <FinishedDetailSheet row={selectedDone} open={selectedDone !== null} onClose={() => setSelectedId(null)} now={now} />
       <Toast toast={toast} onGone={() => setToast(null)} />
