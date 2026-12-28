@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { when } from "../src/dates.ts";
 import { states } from "../src/gallery/brief-data.ts";
 import {
   BRIEF_EMPTY_TITLE,
@@ -100,6 +101,7 @@ test("the short brief reply passes through the brief model as the one-line state
   assert.equal(surface.lines, 1);
   assert.equal(surface.view.headline, "One thing needs you today.");
   assert.equal(surface.view.stale, false);
+  assert.equal(surface.view.time, when(new Date("2026-12-24T08:00:00.000Z")));
 });
 
 test("the long brief reply passes through the brief model as the many-lines state", () => {
@@ -112,6 +114,10 @@ test("the long brief reply passes through the brief model as the many-lines stat
   assert.equal(surface.view.sections[0].lines.length, 5);
   assert.equal(surface.view.sections[0].more, 2);
   assert.equal(surface.view.stale, true);
+  assert.equal(
+    surface.view.time,
+    `${when(new Date("2026-12-23T08:00:00.000Z"))}, over 12 hours ago`,
+  );
 });
 
 test("the error reply passes through the brief model as the error state", () => {

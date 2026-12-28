@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { when } from "../src/dates.ts";
 import { briefView } from "../src/brief-model.ts";
 import type { Brief } from "../src/brief-model.ts";
 
@@ -46,14 +47,17 @@ test("7 lines give 5 and more is 2", () => {
 test("stale at 12 hours and one minute", () => {
   const view = briefView(brief({ madeAt: at(9, 0).toISOString() }), at(21, 1));
   assert.equal(view.stale, true);
+  assert.equal(view.time, `${when(at(9, 0))}, over 12 hours ago`);
 });
 
 test("not stale at exactly 12 hours", () => {
   const view = briefView(brief({ madeAt: at(9, 0).toISOString() }), at(21, 0));
   assert.equal(view.stale, false);
+  assert.equal(view.time, when(at(9, 0)));
 });
 
 test("not stale at 11 hours 59 minutes", () => {
   const view = briefView(brief({ madeAt: at(9, 0).toISOString() }), at(20, 59));
   assert.equal(view.stale, false);
+  assert.equal(view.time, when(at(9, 0)));
 });

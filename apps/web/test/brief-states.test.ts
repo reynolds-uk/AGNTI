@@ -10,10 +10,11 @@
 // 9. On a desk the surface uses the width as its neighbours do; on a phone it respects the safe areas: met already through Card filling the brief column and Today's page padding.
 // 10. Feedback within 100 ms of a tap shows pressed or waiting before the network answers: changed loading to draw the skeleton at once instead of after the 150 ms delay, and retry switches to it at once.
 // 11. Motion only through the existing motion classes, and none when reduced motion is asked for: met already; the skeleton sweep stops under reduced motion and no new animation was added.
-// 12. Plain sentence-case words, no jargon or exclamation marks, the same word for the same thing, dates through dates.ts: changed by adding plain empty and offline words with Try again; the stale note keeps its existing words and no new dates are shown.
+// 12. Plain sentence-case words, no jargon or exclamation marks, the same word for the same thing, dates through dates.ts: changed by adding plain empty and offline words with Try again; the stale line now adds its age after the writing time from dates.ts.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { when } from "../src/dates.ts";
 import {
   BRIEF_EMPTY_BODY,
   BRIEF_EMPTY_TITLE,
@@ -23,7 +24,7 @@ import {
   BRIEF_OFFLINE_BODY,
   BRIEF_OFFLINE_TITLE,
   BRIEF_OFFLINE_WHY,
-  BRIEF_STALE_NOTE,
+  BRIEF_STALE_SUFFIX,
   briefAnnouncement,
   briefSurface,
 } from "../src/brief-model.ts";
@@ -136,17 +137,19 @@ test("two or more visible lines are the many-items state in section order", () =
   assert.equal(briefAnnouncement(state), "Brief loaded.");
 });
 
-test("a stale brief keeps its stale note without a new date", () => {
+test("a stale brief puts its age on the same line as its writing time", () => {
+  const madeAt = at(9, 0).toISOString();
   const state = briefSurface(input({
-    brief: brief({ madeAt: at(9, 0).toISOString() }),
+    brief: brief({ madeAt }),
     now: at(21, 1),
   }));
 
   assert.equal(state.kind, "one");
   if (state.kind !== "one") throw new Error("expected one");
   assert.equal(state.view.stale, true);
-  assert.equal(BRIEF_STALE_NOTE, "Written over 12 hours ago");
-  assert.doesNotMatch(BRIEF_STALE_NOTE, /!/);
+  assert.equal(state.view.time, `${when(new Date(madeAt))}${BRIEF_STALE_SUFFIX}`);
+  assert.equal(BRIEF_STALE_SUFFIX, ", over 12 hours ago");
+  assert.doesNotMatch(state.view.time, /!/);
 });
 
 test("offline wins over every other state and says so with the disabled button's reason", () => {

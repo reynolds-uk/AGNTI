@@ -49,7 +49,7 @@ A schedule is a job that starts by itself on a rule: `daily HH:MM` or `weekdays 
 
 ## Brief
 
-The brief is the morning summary Today builds from the record when it loads, not by a model: waiting approvals, jobs finished in the last day, jobs run by a schedule in the last day, and promises due today or overdue. Each section shows up to five lines, confidential items never appear, and a brief more than 12 hours old says **Written over 12 hours ago**.
+The brief is the morning summary Today builds from the record when it loads, not by a model: waiting approvals, jobs finished in the last day, jobs run by a schedule in the last day, and promises due today or overdue. Each section shows up to five lines, confidential items never appear, and a brief more than 12 hours old adds `, over 12 hours ago` after its writing time: `Written 26th December, 08:00, over 12 hours ago`.
 
 ## Model
 

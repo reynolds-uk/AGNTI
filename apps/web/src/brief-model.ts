@@ -122,7 +122,11 @@ export function briefView(b: Brief, now: Date, groupTitles: string[] = []): Brie
   }));
   const nowMs = timeOf(now);
   const madeAt = madeAtOf(own(record, "madeAt"));
-  const time = Number.isNaN(madeAt) ? "" : when(new Date(madeAt));
+  const stale = nowMs - madeAt > staleMs;
+  // The one line under the headline carries the age too, so it is said once.
+  const time = Number.isNaN(madeAt)
+    ? ""
+    : `${when(new Date(madeAt))}${stale ? BRIEF_STALE_SUFFIX : ""}`;
   const groups = Array.isArray(groupTitles) ? groupTitles : [];
   const shown = groups.length === 0
     ? sections
@@ -132,7 +136,7 @@ export function briefView(b: Brief, now: Date, groupTitles: string[] = []): Brie
     headline: headlineAt(textOf(own(record, "headline")), now),
     time,
     sections: shown,
-    stale: nowMs - madeAt > staleMs,
+    stale,
   };
 }
 
@@ -147,7 +151,10 @@ export const BRIEF_OFFLINE_BODY =
   "The brief can't be loaded until you're back online.";
 export const BRIEF_OFFLINE_WHY = "You're offline";
 export const BRIEF_RETRY_LABEL = "Try again";
-export const BRIEF_STALE_NOTE = "Written over 12 hours ago";
+const STALE_AGE = "over 12 hours ago";
+export const BRIEF_STALE_SUFFIX = `, ${STALE_AGE}`;
+/** The old separate foot note, kept for cached cards that still draw it. */
+export const BRIEF_STALE_NOTE = `Written ${STALE_AGE}`;
 
 export interface BriefSurfaceInput {
   online: boolean;

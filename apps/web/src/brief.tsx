@@ -1,5 +1,5 @@
 // The brief card: the greeting, the headline and the lines for each section.
-import { BRIEF_RETRY_LABEL, BRIEF_STALE_NOTE, briefAnnouncement, briefSurface } from "./brief-model.ts";
+import { BRIEF_RETRY_LABEL, briefAnnouncement, briefSurface } from "./brief-model.ts";
 import type { Brief, BriefView } from "./brief-model.ts";
 import { CloudOff, Sun } from "lucide-react";
 import { Button, Card, Empty, ErrorState, SectionHeader, SkeletonRows, useOnline } from "./ui.tsx";
@@ -27,7 +27,6 @@ function BriefContent({ view }: { view: BriefView }) {
           ))}
         </div>
       )}
-      {view.stale && <p className="mt-4 break-words text-md text-text-tertiary">{BRIEF_STALE_NOTE}</p>}
     </Card>
   );
 }

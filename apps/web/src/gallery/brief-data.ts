@@ -65,7 +65,7 @@ export const states: GalleryState[] = [
     surface: "Brief",
     state: "A long brief",
     lead: true,
-    note: "Many lines across two sections, with a stale note.",
+    note: "Many lines across two sections, written over 12 hours ago.",
     replies: {
       "GET /api/brief": {
         status: 200,

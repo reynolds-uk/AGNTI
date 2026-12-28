@@ -9,14 +9,14 @@ Today is the first tab and the screen the app opens on by default. On a phone th
 
 ## The morning brief
 
-The brief is built from the record when Today loads, not by a model. It has a headline counting waiting approvals and promises due today or overdue, such as `2 things need you this morning.`, `1 thing needs you this morning.` or `Nothing needs you this morning.` The time of day in the headline follows the clock when it is read: morning, afternoon or evening. A line under it says `Written <day, time>`, such as `Written 26th December, 08:00`. Its sections are:
+The brief is built from the record when Today loads, not by a model. It has a headline counting waiting approvals and promises due today or overdue, such as `2 things need you this morning.`, `1 thing needs you this morning.` or `Nothing needs you this morning.` The time of day in the headline follows the clock when it is read: morning, afternoon or evening. A line under it says `Written <day, time>`, such as `Written 26th December, 08:00`. More than 12 hours after it was written, the same line adds `, over 12 hours ago`: `Written 26th December, 08:00, over 12 hours ago`. Its sections are:
 
 - **Needs your yes**: waiting approvals, as `£64.00 for Order the bathroom tiles, by 13:00`.
 - **Finished since yesterday**: jobs that ended in the last day, as `Title: passed` or `Title: failed, reason`.
 - **Ran by schedule**: jobs a schedule ran in the last day, as `Title: <status>`.
 - **Due today** and **Overdue**: promises due today or overdue.
 
-On Today, a brief section that repeats a group shown below is left out of the brief card. Each section shows up to five lines, then `and <n> more`. When the brief is more than 12 hours old, the card adds `Written over 12 hours ago`; the server dates each brief with the time it loaded, so a fresh brief does not show it. If the brief cannot load, the card says **The brief did not load** and has **Try again**; the rest of the screen still works.
+On Today, a brief section that repeats a group shown below is left out of the brief card. Each section shows up to five lines, then `and <n> more`. The server dates each brief with the time it loaded, so a fresh brief shows only the writing time. If the brief cannot load, the card says **The brief did not load** and has **Try again**; the rest of the screen still works.
 
 ## What needs you
 
