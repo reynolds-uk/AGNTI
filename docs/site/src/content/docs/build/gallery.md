@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-The gallery draws the app's surfaces in their designed states. It draws the real components with made-up data, answers their calls from a small fake fetch, and never contacts the Record machine. Use it to look through the whole app in Light and Dark, at phone and desk widths.
+Use the gallery to see and review every state of every screen without signing in or making data. It draws the real components with made-up data, answers their calls from a small fake fetch, and never contacts the Record machine.
 
 ## Open it
 
@@ -13,13 +13,15 @@ Start the web app and go to `/gallery`. The gallery opens on the overview sheet.
 
 ## Views
 
-Overview: the page draws every surface once, in its lead state (the busiest or most telling one), as a scaled-down frame at the chosen width with the surface and state names under it. The frames load as they scroll into view, and choosing one opens that surface's states. Width changes the frames between phone and desk, and Theme changes the whole sheet between Light and Dark. Print prints the sheet four to a row with the gallery controls left off.
+Overview: the page draws every surface once, in its lead state (the busiest or most telling one), in its own small frame with the surface and state names under it. Each frame is shown at a phone's width by default whatever the window's size; Width switches the frames between phone and desk, and Theme changes the whole sheet between Light and Dark. The frames load as they scroll into view, and choosing one opens all of that surface's states. Print prints the sheet four to a row with the gallery controls left off.
 
-Every view draws its states in frames the gallery writes itself, with no address of its own, so the app's "nobody may frame this" header stays as strict as it is. The frame's name carries the state it draws.
+Every drawn surface shows each state it can be in. Common states include loading, empty, one, many, a failure and offline; a surface's entry files list its true states.
+
+Every view draws each state in its own small frame the gallery writes itself, with no address of its own, so the app's "nobody may frame this" header stays as strict as it is. The frame's name carries the state it draws.
 
 One state at a time: choose a surface and state from the lists or the phone pickers, or use the left and right arrow keys. Previous and next step across every state in order. Width changes between phone and desk, and Theme changes between Light and Dark.
 
-All states: choose a surface and the page draws all of its states in a grid, each at phone width under its state name and note. Each state is drawn in its own same-origin frame with its own made-up replies, so one state's network never mixes with another's.
+All states: choose a surface and the page draws all of its states in a grid, each at phone width whatever the window's size, under its state name and note. Each state is drawn in its own frame with its own made-up replies, so one state's network never mixes with another's.
 
 ## Link to a state
 
@@ -55,6 +57,6 @@ A surface has two files in `apps/web/src/gallery/`, and the page finds every `*-
 
 ## Not yet
 
-- The account sheet in `apps/web/src/App.tsx` is not drawn: `App.tsx` exports nothing that draws it, so its two states in `small-data.ts` are kept for model tests only.
+- The Account surface is not in the gallery: `apps/web/src/App.tsx` draws the account sheet inside the app frame and exports nothing that draws it on its own, so its two states in `small-data.ts` are kept for model tests only.
 
 *Checked against the code on the 26th of December 2026.*
