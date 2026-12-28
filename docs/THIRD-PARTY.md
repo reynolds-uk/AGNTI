@@ -43,6 +43,18 @@ Chat talks to a model server that you install and run yourself. AGNTI does not i
 |---|---|---|
 | Ollama | https://ollama.com | Chat on the author's own machine, at the default address `http://127.0.0.1:11434`, with the model `qwen3.5:4b-q4_K_M` |
 
+## Agents and tools AGNTI is built to run
+
+AGNTI is a layer over other people's projects: they do the agent work, and AGNTI keeps the record, the rules, the budget and the check. The owner installs each one on the Workshop machine. None is included in this repository, and **none is connected to the app yet**: jobs are not switched on.
+
+| Name | Pinned version | Licence | Source | What it is for | Where it stands |
+|---|---|---|---|---|---|
+| Goose | 1.63.0 | Apache-2.0 | https://github.com/aaif-goose/goose | The agent for research and general work, over the Agent Client Protocol | It has run inside the sandbox on the author's own machine, on a local model. The launch code is in `packages/engines`. |
+| OpenCode | 2.0.22 | MIT | https://github.com/anomalyco/opencode | The agent for writing code | It has a row in the engine profiles and no launch code yet. The author used it outside the app to write part of this repository. |
+| SearXNG | Not pinned yet | AGPL-3.0-or-later | https://github.com/searxng/searxng | Private web search for research jobs | It passed one test inside the sandbox. No job can reach it yet. |
+
+The sandbox these agents run in, sandbox-runtime, is in the list above.
+
 ## What each column means
 
 | Column | Meaning |

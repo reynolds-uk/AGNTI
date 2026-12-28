@@ -7,6 +7,9 @@ It is an open-source app that runs on a machine you own, and it keeps five thing
 Any agent engine or model plugs in underneath, and you can swap one for another without losing what AGNTI keeps.
 It is made for one person who runs several projects.
 
+The agent work underneath is done by other open-source projects.
+[The third-party list](docs/THIRD-PARTY.md#agents-and-tools-agnti-is-built-to-run) names each one and says how far it is connected today.
+
 | Part | What it keeps on your machine |
 |---|---|
 | Record | Your notes, decisions, facts and promises, each with its source |
