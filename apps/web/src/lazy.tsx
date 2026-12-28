@@ -1,0 +1,306 @@
+// Parts of the app that are not needed for the first screen load only when they are opened.
+import { useEffect, useRef, useState } from "react";
+import { ErrorState, Page, SkeletonRows, useShowSkeleton } from "./ui.tsx";
+import { Sheet } from "./overlays.tsx";
+import { ITEM_READER_TITLE, itemAddress } from "./item-reader-model.ts";
+import type { PaletteAction } from "./palette-model.ts";
+import type { AttentionState } from "./system-pulse-model.ts";
+
+const loadGallery = () => import("./gallery/index.tsx");
+const loadSystem = () => import("./system.tsx");
+const loadPalette = () => import("./palette.tsx");
+const loadItemReader = () => import("./item-reader.tsx");
+const loadModelRules = () => import("./rules.tsx");
+const loadWorkers = () => import("./workers.tsx");
+const loadSchedules = () => import("./schedules.tsx");
+const loadNoticeTest = () => import("./notice-test.tsx");
+const loadPasskeySetup = () => import("./passkey-setup.tsx");
+
+type LazyState<M> =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; module: M };
+
+function useLazyModule<M>(load: () => Promise<M>, active: boolean) {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<LazyState<M>>({ status: "idle" });
+
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    setState((previous) => (previous.status === "ready" ? previous : { status: "loading" }));
+    void load()
+      .then((module) => {
+        if (live) setState({ status: "ready", module });
+      })
+      .catch(() => {
+        if (live) setState({ status: "error" });
+      });
+    return () => {
+      live = false;
+    };
+  }, [active, attempt, load]);
+
+  return { state, retry: () => setAttempt((n) => n + 1) };
+}
+
+/** The design system's skeleton, shown only when a load lasts long enough to see. */
+function Loading({ label, rows = 3 }: { label: string; rows?: number }) {
+  const show = useShowSkeleton(true);
+  if (!show) return null;
+  return <SkeletonRows rows={rows} label={label} />;
+}
+
+/** One plain line and Retry when a later part of the app cannot be fetched. */
+function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <ErrorState
+      title={`Couldn't load ${what}`}
+      reason="Check your connection and try again."
+      onRetry={onRetry}
+    />
+  );
+}
+
+/** Before the first answer: the shell's shape, not a blank page (B15). */
+export function ShellLoading({ label }: { label: string }) {
+  const show = useShowSkeleton(true);
+  if (!show) return null;
+  return (
+    <div className="mx-auto max-w-reading px-gutter pt-top-bar">
+      <div className="mt-6"><SkeletonRows label={label} /></div>
+    </div>
+  );
+}
+
+/** The gallery loads only at /gallery, so its made-up data never weighs on the app. */
+export function Gallery() {
+  const { state, retry } = useLazyModule(loadGallery, true);
+  if (state.status === "ready") {
+    const Component = state.module.Gallery;
+    return <Component />;
+  }
+  if (state.status === "error") {
+    return (
+      <Page title="Gallery">
+        <LoadFailed what="the gallery" onRetry={retry} />
+      </Page>
+    );
+  }
+  return <ShellLoading label="Loading the gallery" />;
+}
+
+/** The System screen loads the first time it is opened. */
+export function System() {
+  const { state, retry } = useLazyModule(loadSystem, true);
+  if (state.status === "ready") {
+    const Component = state.module.System;
+    return <Component />;
+  }
+  return (
+    <Page title="System">
+      {state.status === "error"
+        ? <LoadFailed what="the system status" onRetry={retry} />
+        : <Loading label="Loading the system status" rows={5} />}
+    </Page>
+  );
+}
+
+/** The command palette loads the first time it is opened. */
+export function Palette({ open, onClose, onRun }: {
+  open: boolean;
+  onClose: () => void;
+  onRun: (action: PaletteAction) => void;
+}) {
+  const { state, retry } = useLazyModule(loadPalette, open);
+  if (state.status === "ready") {
+    const Component = state.module.Palette;
+    return <Component open={open} onClose={onClose} onRun={onRun} />;
+  }
+  if (!open) return null;
+  return (
+    <Sheet open title="Search commands" onClose={onClose}>
+      {state.status === "error"
+        ? <LoadFailed what="search commands" onRetry={retry} />
+        : <Loading label="Loading search commands" rows={3} />}
+    </Sheet>
+  );
+}
+
+/** The item reader loads the first time an item is opened. */
+export function ItemReader({ open, id, itemId, onClose, now }: {
+  open: boolean;
+  id?: number | null;
+  itemId?: number | null;
+  onClose: () => void;
+  now?: Date;
+}) {
+  const { state, retry } = useLazyModule(loadItemReader, open);
+  if (state.status === "ready") {
+    const Component = state.module.ItemReader;
+    return <Component open={open} id={id} itemId={itemId} onClose={onClose} now={now} />;
+  }
+  if (!open) return null;
+  return (
+    <Sheet open title={ITEM_READER_TITLE} onClose={onClose}>
+      {state.status === "error"
+        ? <LoadFailed what="the item" onRetry={retry} />
+        : <Loading label="Loading the item" rows={3} />}
+    </Sheet>
+  );
+}
+
+/** Closes the reader and takes its number out of the address. */
+export function closeItem(): void {
+  if (typeof window === "undefined") return;
+  const next = itemAddress(window.location.pathname, window.location.search, null);
+  window.history.replaceState(null, "", `${next}${window.location.hash}`);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/** The account sheet's model rules load when the sheet opens. */
+export function ModelRules() {
+  const { state, retry } = useLazyModule(loadModelRules, true);
+  if (state.status === "ready") {
+    const Component = state.module.ModelRules;
+    return <Component />;
+  }
+  return state.status === "error"
+    ? <LoadFailed what="the model rules" onRetry={retry} />
+    : <Loading label="Loading the model rules" rows={2} />;
+}
+
+/** The account sheet's workers load when the sheet opens. */
+export function Workers() {
+  const { state, retry } = useLazyModule(loadWorkers, true);
+  if (state.status === "ready") {
+    const Component = state.module.Workers;
+    return <Component />;
+  }
+  return state.status === "error"
+    ? <LoadFailed what="the workers" onRetry={retry} />
+    : <Loading label="Loading the workers" rows={2} />;
+}
+
+/** The account sheet's schedules load when the sheet opens. */
+export function SchedulesSection() {
+  const { state, retry } = useLazyModule(loadSchedules, true);
+  if (state.status === "ready") {
+    const Component = state.module.SchedulesSection;
+    return <Component />;
+  }
+  return state.status === "error"
+    ? <LoadFailed what="the schedules" onRetry={retry} />
+    : <Loading label="Loading the schedules" rows={2} />;
+}
+
+/** The account sheet's test-notice control loads when the sheet opens. */
+export function NoticeTest() {
+  const { state, retry } = useLazyModule(loadNoticeTest, true);
+  if (state.status === "ready") {
+    const Component = state.module.NoticeTest;
+    return <Component />;
+  }
+  return state.status === "error"
+    ? <LoadFailed what="the phone notice test" onRetry={retry} />
+    : <Loading label="Loading the phone notice test" rows={1} />;
+}
+
+/** Passkey set-up loads only when the device sheet asks for it. */
+export function PasskeySetupSheet({ open, onClose, onAdd }: {
+  open: boolean;
+  onClose: () => void;
+  onAdd: (name: string) => Promise<void>;
+}) {
+  const { state, retry } = useLazyModule(loadPasskeySetup, open);
+  if (state.status === "ready") {
+    const Component = state.module.PasskeySetupSheet;
+    return <Component open={open} onClose={onClose} onAdd={onAdd} />;
+  }
+  if (!open) return null;
+  return (
+    <Sheet open title="This device" onClose={onClose}>
+      {state.status === "error"
+        ? <LoadFailed what="the device set-up" onRetry={retry} />
+        : <Loading label="Loading the device set-up" rows={2} />}
+    </Sheet>
+  );
+}
+
+/** Whether the status has a known problem, read at most once a minute and never blocking a screen. */
+export function useAccountAttention(active: boolean): boolean {
+  const [problem, setProblem] = useState(false);
+  const state = useRef<AttentionState | null>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    let timer: number | undefined;
+    let pulse: typeof import("./system-pulse-model.ts") | null = null;
+    let api: typeof import("./system-api.ts") | null = null;
+    let model: typeof import("./system-model.ts") | null = null;
+    const pageVisible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
+    const clear = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    let schedule = () => {};
+    const read = async () => {
+      const currentPulse = pulse;
+      const currentApi = api;
+      const currentModel = model;
+      if (!live || !pageVisible() || !currentPulse || !currentApi || !currentModel || state.current === null) return;
+      if (!currentPulse.attentionDue(state.current, Date.now())) return;
+      state.current = currentPulse.attentionStart(state.current, Date.now());
+      try {
+        const next = await currentApi.getSystem();
+        if (!live || state.current === null) return;
+        const problemNow = currentModel.systemNeedsLook(currentModel.systemView(next, new Date()).rows);
+        state.current = currentPulse.attentionFinish(state.current, Date.now(), problemNow, true);
+        setProblem(problemNow);
+      } catch {
+        if (!live || state.current === null) return;
+        state.current = currentPulse.attentionFinish(state.current, Date.now(), false, false);
+      }
+      schedule();
+    };
+    schedule = () => {
+      clear();
+      if (!live || !pageVisible() || !pulse || state.current === null) return;
+      const wait = pulse.attentionWaitMs(state.current, Date.now());
+      if (wait === null) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void read();
+      }, wait);
+    };
+    const onVisibility = () => {
+      if (!pageVisible()) clear();
+      else schedule();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    void Promise.all([
+      import("./system-pulse-model.ts"),
+      import("./system-api.ts"),
+      import("./system-model.ts"),
+    ]).then(([p, a, m]) => {
+      if (!live) return;
+      pulse = p;
+      api = a;
+      model = m;
+      state.current = state.current ?? p.initialAttention();
+      schedule();
+    }).catch(() => undefined);
+    return () => {
+      live = false;
+      clear();
+      if (pulse && state.current !== null) state.current = pulse.attentionAbandon(state.current);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [active]);
+
+  return problem;
+}

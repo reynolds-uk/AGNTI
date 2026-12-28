@@ -1,6 +1,6 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ComponentType, FormEvent, ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff, Settings } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
@@ -11,7 +11,6 @@ import { Chat } from "./screens/Chat.tsx";
 import { Projects } from "./screens/Projects.tsx";
 import { Work } from "./screens/Work.tsx";
 import { SearchPanel } from "./screens/Search.tsx";
-import { ItemReader, closeItem } from "./item-reader.tsx";
 import { readItemId } from "./item-reader-model.ts";
 import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
@@ -22,8 +21,6 @@ import { chatStore } from "./chat-store.ts";
 import type { Said } from "./chat-store.ts";
 import { shareCheck, shareState, shareWordsFromSearch } from "./share-model.ts";
 import type { ShareState } from "./share-model.ts";
-import { PasskeySetupSheet } from "./passkey-setup.tsx";
-import { addPasskey } from "./passkey-api.ts";
 import { InstallHintSheet, useInstallHint } from "./install-hint.tsx";
 import type { InstallHintControl } from "./install-hint.tsx";
 import {
@@ -41,24 +38,32 @@ import type { AccountRowId, FrameAccountRow, FrameConnection, FrameDestination, 
 import { getToday } from "./today-api.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
-import { Palette } from "./palette.tsx";
 import type { PaletteAction } from "./palette-model.ts";
 import { searchStore } from "./search-model.ts";
 import { NewJobSheet } from "./new-job.tsx";
 import type { NewJobBody } from "./new-job-model.ts";
 import { CaptureSheet } from "./capture.tsx";
 import { startJob } from "./work-api.ts";
-import { ModelRules } from "./rules.tsx";
-import { Workers } from "./workers.tsx";
-import { SchedulesSection } from "./schedules.tsx";
-import { NoticeTest } from "./notice-test.tsx";
 import { deviceWords, passkeyTitle } from "./device-words.ts";
 import { BeingBuiltSheet, useFactory } from "./factory.tsx";
 import { factoryEntryLine } from "./factory-model.ts";
 import { getAbout } from "./about-api.ts";
 import { aboutLine } from "./about-model.ts";
 import type { AboutReply } from "./about-model.ts";
-import { System, useAccountAttention } from "./system.tsx";
+import {
+  Gallery,
+  ItemReader,
+  ModelRules,
+  NoticeTest,
+  Palette,
+  PasskeySetupSheet,
+  SchedulesSection,
+  ShellLoading,
+  System,
+  Workers,
+  closeItem,
+  useAccountAttention,
+} from "./lazy.tsx";
 import { NOT_FOUND_ACTION_LABEL, NOT_FOUND_BODY, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
 import { ScreenGuard } from "./screen-guard.tsx";
 
@@ -476,7 +481,7 @@ export function App() {
     share: null,
     galleryAddress: path,
   });
-  if (frame.kind === "gallery") return <GalleryRoute />;
+  if (frame.kind === "gallery") return <Gallery />;
   return <MainApp path={path} installHint={installHint} />;
 }
 
@@ -745,7 +750,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   };
 
   const frame = frameModel({ signedIn, tab, phase, toast, share, galleryAddress: path, statusAttention, counts });
-  if (frame.kind === "gallery") return <GalleryRoute />;
+  if (frame.kind === "gallery") return <Gallery />;
   if (frame.kind === "loading") return <ShellLoading label={frame.label} />;
   if (frame.kind === "sign-in") return <SignIn onDone={() => setSignedIn(true)} />;
 
@@ -958,7 +963,10 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
           )}
           <ScreenGuard onToday={goToday}>
             <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
-              onAdd={async (name) => { await addPasskey(name); }} />
+              onAdd={async (name) => {
+                const { addPasskey } = await import("./passkey-api.ts");
+                await addPasskey(name);
+              }} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <InstallHintSheet control={installHint} />
@@ -990,44 +998,3 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   );
 }
 
-/** Loads the gallery only when it is opened, so its made-up data never weighs on the app. */
-function GalleryRoute() {
-  const [Gallery, setGallery] = useState<ComponentType | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    setError(null);
-    import("./gallery/index.tsx")
-      .then((module) => {
-        if (live) setGallery(() => module.Gallery);
-      })
-      .catch((cause) => {
-        if (live) setError(cause instanceof Error && cause.message ? cause.message : "The gallery could not be loaded.");
-      });
-    return () => { live = false; };
-  }, [attempt]);
-
-  if (Gallery !== null) return <Gallery />;
-  if (error !== null) {
-    return (
-      <Page title="Gallery">
-        <ErrorState title="Couldn't load the gallery" reason={error}
-          onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />
-      </Page>
-    );
-  }
-  return <ShellLoading label="Loading the gallery" />;
-}
-
-/** Before the session answers: the shell's shape, not a blank page (B15). */
-function ShellLoading({ label }: { label: string }) {
-  const show = useShowSkeleton(true);
-  if (!show) return null;
-  return (
-    <div className="mx-auto max-w-reading px-gutter pt-top-bar">
-      <div className="mt-6"><SkeletonRows label={label} /></div>
-    </div>
-  );
-}

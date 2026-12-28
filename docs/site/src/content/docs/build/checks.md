@@ -24,7 +24,7 @@ It runs each check as a child process with its strict option where it has one, c
 | `docs-links` | Links between docs pages that lead nowhere, with `--strict` |
 | `docs-commands` | Commands in docs code blocks that name a missing npm script or path, with `--strict` |
 | `settings` | The settings check against `deploy/record/record.env.example`, so every setting in the example is valid |
-| `web-size` | The built web app's JavaScript size against its baseline |
+| `web-size` | The built web app's first-load JavaScript size against its budget (648.3 KB from 25th December 2026, with later and gallery chunks kept apart) |
 | `tools-tests` | Every `tools/*.test.mjs` file, run with `node --test` |
 
 A check whose script or needed file is missing is reported as `not present: <what is missing>`, not as a failure. For example, `web-size` is not present until `npm run build:web` has made `apps/web/dist`. A tool that runs past the time limit of 120 seconds is failed.

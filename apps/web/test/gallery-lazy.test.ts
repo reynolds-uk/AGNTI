@@ -110,9 +110,11 @@ test("no file outside the gallery imports a gallery file statically", () => {
 });
 
 test("the app loads the gallery dynamically with a skeleton and a retry error", () => {
-  const source = readFileSync(join(SRC, "App.tsx"), "utf8");
-  assert.match(source, /import\(\s*["']\.\/gallery\/index\.tsx["']\s*\)/);
-  assert.match(source, /if \(frame\.kind === "gallery"\) return <GalleryRoute \/>;/);
-  assert.match(source, /<ShellLoading label="Loading the gallery" \/>/);
-  assert.match(source, /<ErrorState\b[\s\S]*?onRetry=/);
+  const lazy = readFileSync(join(SRC, "lazy.tsx"), "utf8");
+  assert.match(lazy, /import\(\s*["']\.\/gallery\/index\.tsx["']\s*\)/);
+  assert.match(lazy, /export function Gallery\(\)/);
+  assert.match(lazy, /<ShellLoading label="Loading the gallery" \/>/);
+  assert.match(lazy, /<ErrorState\b[\s\S]*?onRetry=/);
+  const app = readFileSync(join(SRC, "App.tsx"), "utf8");
+  assert.match(app, /if \(frame\.kind === "gallery"\) return <Gallery \/>;/);
 });
