@@ -50,16 +50,23 @@ const SOURCE_FIELDS = ["title"];
 const PACK_FIELDS = ["name", "files", "items", "lastImported"];
 const KINDS = ["fact", "decision", "commitment", "note"];
 
+const NOW = new Date("2026-12-26T12:00:00.000Z");
 const EXPECTED: Record<string, { projects: string; packs: string; detail?: string }> = {
   Loading: { projects: "loading", packs: "loading" },
   "No projects": { projects: "empty", packs: "empty" },
   "One project": { projects: "one", packs: "empty" },
   "Twelve projects": { projects: "many", packs: "empty" },
   "One project open": { projects: "one", packs: "empty", detail: "many" },
-  "No packs": { projects: "one", packs: "empty" },
+  "No packs": { projects: "many", packs: "empty" },
+  "One pack": { projects: "one", packs: "one" },
   "Three packs": { projects: "one", packs: "many" },
+  "Project with no items": { projects: "one", packs: "empty", detail: "empty" },
+  "Project items loading": { projects: "one", packs: "empty", detail: "loading" },
+  "Project items failed": { projects: "one", packs: "empty", detail: "error" },
   "One item": { projects: "one", packs: "empty", detail: "one" },
+  "Project open offline": { projects: "offline", packs: "offline", detail: "offline" },
   "Long titles": { projects: "many", packs: "many" },
+  "Large counts": { projects: "one", packs: "one" },
   "One broken pack": { projects: "one", packs: "error" },
   Error: { projects: "error", packs: "error" },
   Offline: { projects: "offline", packs: "offline" },
@@ -193,7 +200,7 @@ async function surfaceFor(state: GalleryState): Promise<Surface> {
     packsError = read.error;
   }
 
-  const now = new Date();
+  const now = NOW;
   const projectsState = projectsSurface({
     online,
     loading: loadingProjects,
@@ -262,7 +269,7 @@ async function surfaceFor(state: GalleryState): Promise<Surface> {
   return { projects: projectsState, packs: packsState, detail };
 }
 
-test("the projects gallery lists the ten named states with plain notes and reply keys", () => {
+test("the projects gallery lists the named states with plain notes and reply keys", () => {
   assert.equal(states.every((state) => state.surface === "Projects"), true);
   assert.deepEqual(states.map((state) => state.state), Object.keys(EXPECTED));
   for (const state of states) {
@@ -412,7 +419,7 @@ test("one project open reads thirty items of every kind and reaches the many det
     error: null,
     project: read.project,
     items: null,
-    now: new Date(),
+    now: NOW,
   });
   assert.equal(loadingDetail.kind, "loading");
   if (loadingDetail.kind !== "loading") throw new Error("expected loading detail");
@@ -426,7 +433,9 @@ test("no packs reaches the packs empty state while the project list stays loaded
   assert.deepEqual(read.packs, []);
 
   const surface = await surfaceFor(state);
-  assert.equal(surface.projects.kind, "one");
+  assert.equal(surface.projects.kind, "many");
+  if (surface.projects.kind !== "many") throw new Error("expected many projects");
+  assert.equal(surface.projects.projects.length, 2);
   assert.equal(surface.packs.kind, "empty");
   if (surface.packs.kind !== "empty") throw new Error("expected empty packs");
   assert.equal(surface.packs.title, PACKS_EMPTY_TITLE);
@@ -439,14 +448,13 @@ test("three packs read in name order and reach the packs list and sheet words", 
   assert.equal(read.error, null);
   assert.equal(read.packs?.length, 3);
   const packs = read.packs ?? [];
-  const now = new Date();
-  const lines = packLines(packs, now);
+  const lines = packLines(packs, NOW);
   assert.deepEqual(lines.map((line) => line.title), ["Building quotes", "Family week", "Home repairs"]);
   assert.match(lines[0]?.line ?? "", /^14 items from 3 files · last loaded /);
   assert.match(lines[1]?.line ?? "", /^22 items from 4 files · last loaded /);
   assert.match(lines[2]?.line ?? "", /^8 items from 2 files · last loaded /);
 
-  const sheet = packSheet(packs[0]!, now);
+  const sheet = packSheet(packs[0]!, NOW);
   assert.equal(sheet.title, "Building quotes");
   assert.equal(sheet.files, "3 files");
   assert.equal(sheet.notes, "14 notes");
@@ -662,9 +670,49 @@ test("every state passes through the readers and models to the state it is named
   }
 });
 
-test("every made-up date is relative to today and the words are plain British English", () => {
-  const today = Date.now();
-  const within = 60 * 24 * 60 * 60 * 1000;
+// Signed out, nothing found and something waiting for a yes cannot happen here: signing out leaves for the Sign in surface, the project list has no search and there are no approvals.
+test("the gallery covers every kind of state, one lead, unique names and a different picture for every state", () => {
+  const names = states.map((state) => state.state);
+  assert.equal(new Set(names).size, names.length);
+
+  const leads = states.filter((state) => state.lead === true);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]?.state, "Twelve projects");
+
+  const projectsKinds = new Set(Object.values(EXPECTED).map((entry) => entry.projects));
+  assert.deepEqual([...projectsKinds].sort(), ["empty", "error", "loading", "many", "offline", "one"]);
+  const packsKinds = new Set(Object.values(EXPECTED).map((entry) => entry.packs));
+  assert.deepEqual([...packsKinds].sort(), ["empty", "error", "loading", "many", "offline", "one"]);
+  const detailKinds = new Set(Object.values(EXPECTED).flatMap((entry) =>
+    entry.detail === undefined ? [] : [entry.detail]));
+  assert.deepEqual([...detailKinds].sort(), ["empty", "error", "loading", "many", "offline", "one"]);
+
+  assert.ok(names.includes("Long titles"));
+  assert.ok(names.includes("Large counts"));
+
+  for (const state of states) {
+    const keys = Object.keys(state.replies).sort();
+    assert.ok(keys.includes("GET /api/projects"), state.state);
+    assert.ok(keys.includes("GET /api/packs"), state.state);
+    const detailKeys = keys.filter((key) => key.endsWith("/items"));
+    assert.ok(detailKeys.length <= 1, state.state);
+    const expected = EXPECTED[state.state];
+    assert.ok(expected, state.state);
+    assert.equal(detailKeys.length > 0, expected.detail !== undefined, state.state);
+  }
+
+  const pictures = states.map((state) => JSON.stringify(
+    Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+  ));
+  assert.equal(new Set(pictures).size, states.length);
+});
+
+test("every made-up date is an ISO string near the 20th of December 2026 and the words are plain British English", () => {
+  const from = Date.parse("2026-12-14T00:00:00.000Z");
+  const to = Date.parse("2026-12-27T00:00:00.000Z");
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
   for (const state of states) {
     for (const [key, reply] of Object.entries(state.replies)) {
       if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
@@ -672,25 +720,28 @@ test("every made-up date is relative to today and the words are plain British En
       if (key === "GET /api/packs") {
         const packs = body.packs as PackSummary[];
         for (const pack of packs) {
+          assert.match(pack.lastImported, iso, `${state.state}: ${pack.name}`);
           const time = Date.parse(pack.lastImported);
           assert.equal(Number.isFinite(time), true, state.state);
-          assert.ok(Math.abs(today - time) < within, `${state.state}: ${pack.name}`);
+          assert.ok(time >= from && time <= to, `${state.state}: ${pack.name}`);
           assert.doesNotMatch(pack.name, /!/, state.state);
         }
       } else if (key === "GET /api/projects") {
         const projects = body.projects as ProjectSummary[];
         for (const project of projects) {
+          assert.match(project.lastChanged as string, iso, `${state.state}: ${project.name}`);
           const time = Date.parse(project.lastChanged as string);
           assert.equal(Number.isFinite(time), true, state.state);
-          assert.ok(Math.abs(today - time) < within, `${state.state}: ${project.name}`);
+          assert.ok(time >= from && time <= to, `${state.state}: ${project.name}`);
           assert.doesNotMatch(project.name, /!/, state.state);
         }
       } else {
         const items = body.items as ProjectItem[];
         for (const item of items) {
+          assert.match(item.importedAt, iso, state.state);
           const time = Date.parse(item.importedAt);
           assert.equal(Number.isFinite(time), true, state.state);
-          assert.ok(Math.abs(today - time) < within, `${state.state}: ${item.text}`);
+          assert.ok(time >= from && time <= to, `${state.state}: ${item.text}`);
           assert.doesNotMatch(item.text, /!/, state.state);
           assert.doesNotMatch(item.source.title, /!/, state.state);
         }

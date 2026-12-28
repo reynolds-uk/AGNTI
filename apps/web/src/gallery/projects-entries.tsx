@@ -6,8 +6,16 @@ import { states } from "./projects-data.ts";
 
 type ProjectsState = (typeof states)[number];
 
-const OPEN_PROJECT = new Set(["One project open", "One item"]);
-const OPEN_PACK = new Set(["Three packs"]);
+const OPEN_PROJECT = new Set([
+  "One project open",
+  "Project with no items",
+  "Project items loading",
+  "Project items failed",
+  "One item",
+  "Project open offline",
+]);
+const OPEN_PACK = new Set(["One pack", "Three packs"]);
+const OPEN_THEN_OFFLINE = new Set(["Project open offline"]);
 
 function isOnline(state: ProjectsState): boolean {
   return !Object.values(state.replies).some((reply) => "fail" in reply);
@@ -18,6 +26,7 @@ function PreparedProjects({ state }: { state: ProjectsState }) {
   const ref = useRef<HTMLDivElement>(null);
   const openProject = OPEN_PROJECT.has(state.state);
   const openPack = OPEN_PACK.has(state.state);
+  const openThenOffline = OPEN_THEN_OFFLINE.has(state.state);
 
   useEffect(() => {
     if (!openProject && !openPack) return;
@@ -34,6 +43,11 @@ function PreparedProjects({ state }: { state: ProjectsState }) {
       const button = root.querySelector<HTMLButtonElement>(selector);
       if (button) {
         button.click();
+        if (openThenOffline) {
+          frame = requestAnimationFrame(() => {
+            if (!cancelled) window.dispatchEvent(new Event("offline"));
+          });
+        }
         return;
       }
       if (tries < 120) {
@@ -46,7 +60,7 @@ function PreparedProjects({ state }: { state: ProjectsState }) {
       cancelled = true;
       cancelAnimationFrame(frame);
     };
-  }, [openProject, openPack]);
+  }, [openProject, openPack, openThenOffline]);
 
   return (
     <div ref={ref}>
@@ -56,10 +70,16 @@ function PreparedProjects({ state }: { state: ProjectsState }) {
 }
 
 /** Keep the browser's online flag in step with the state being shown. */
-function SyncOnline({ online }: { online: boolean }) {
+function SyncOnline({ state }: { state: ProjectsState }) {
+  const online = isOnline(state);
+  const openThenOffline = OPEN_THEN_OFFLINE.has(state.state);
   useEffect(() => {
+    if (openThenOffline) {
+      window.dispatchEvent(new Event("online"));
+      return;
+    }
     window.dispatchEvent(new Event(online ? "online" : "offline"));
-  }, [online]);
+  }, [online, openThenOffline]);
   return null;
 }
 
@@ -68,7 +88,7 @@ export const entries = states.map((state) => ({
   render: (): ReactNode => (
     <>
       <PreparedProjects state={state} />
-      <SyncOnline online={isOnline(state)} />
+      <SyncOnline state={state} />
     </>
   ),
 }));
