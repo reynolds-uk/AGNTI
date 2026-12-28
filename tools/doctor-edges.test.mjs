@@ -125,7 +125,7 @@ function assertPlain(lines) {
     assert.ok(line.length <= 260, `line is too long: ${line}`);
     assert.doesNotMatch(line, /^\s+at |\b(?:TypeError|ReferenceError|SyntaxError)\b/, `stack trace in: ${line}`);
   }
-  for (const line of lines.filter((line) => line.startsWith("problem:"))) {
+  for (const line of lines.filter((line) => line.startsWith("problem:") && !/^problem: \d+ things? to fix$/.test(line))) {
     assert.match(line, /; /, `problem line has no next step: ${line}`);
   }
 }
@@ -200,12 +200,12 @@ test("a record from a newer schema exits 1 and says to update or restore", async
   assertNoLeak(lines, [base.root, data]);
 });
 
-test("a web app that is not built exits 1 and says to build it", async (t) => {
+test("a web app that is not built exits 0 and says to build it", async (t) => {
   const base = install(t, { web: false });
   const data = dataFolder(t, base);
   const env = { AGNTI_PORT: String(await freePort()) };
   const { code, lines } = await doctor(base, env, [data]);
-  assert.equal(code, 1);
+  assert.equal(code, 0);
   assertPlain(lines);
   const line = lines.find((item) => item.startsWith("problem: ") && /web build is missing/.test(item));
   assert.ok(line, lines.join("\n"));
@@ -213,7 +213,7 @@ test("a web app that is not built exits 1 and says to build it", async (t) => {
   assertNoLeak(lines, [base.root, data]);
 });
 
-test("a model address that refuses exits 1 and says to start the model", async (t) => {
+test("a model address that refuses exits 0 and says to start the model", async (t) => {
   const base = install(t);
   const data = dataFolder(t, base);
   const env = {
@@ -222,7 +222,7 @@ test("a model address that refuses exits 1 and says to start the model", async (
     AGNTI_MODEL_URL: `http://127.0.0.1:${await freePort()}`,
   };
   const { code, lines } = await doctor(base, env, [data]);
-  assert.equal(code, 1);
+  assert.equal(code, 0);
   assertPlain(lines);
   const line = lines.find((item) => item.startsWith("problem: ") && /local model/.test(item));
   assert.ok(line, lines.join("\n"));
@@ -274,7 +274,7 @@ test("the Workshop role not configured is reported as not set up, not a failure"
   }
 });
 
-test("a bad Workshop setting exits 1 names the setting and hides its value", async (t) => {
+test("a bad Workshop setting exits 0 names the setting and hides its value", async (t) => {
   const base = install(t);
   const data = dataFolder(t, base);
   const marker = "agk_" + "x".repeat(32);
@@ -283,7 +283,7 @@ test("a bad Workshop setting exits 1 names the setting and hides its value", asy
     AGNTI_HELPER_URL: `ftp://${marker}.example.test`,
   };
   const { code, lines } = await doctor(base, env, [data]);
-  assert.equal(code, 1);
+  assert.equal(code, 0);
   assertPlain(lines);
   const line = lines.find((item) => item.startsWith("problem: ") && /Workshop role/.test(item));
   assert.ok(line, lines.join("\n"));
@@ -292,7 +292,7 @@ test("a bad Workshop setting exits 1 names the setting and hides its value", asy
   assertNoLeak(lines, [base.root, data, marker, env.AGNTI_HELPER_URL]);
 });
 
-test("a helper token file with group or other permissions exits 1 with the fix", async (t) => {
+test("a helper token file with group or other permissions exits 0 with the fix", async (t) => {
   const base = install(t);
   const data = dataFolder(t, base);
   const marker = "agk_" + "y".repeat(32);
@@ -302,7 +302,7 @@ test("a helper token file with group or other permissions exits 1 with the fix",
     ...helperSettings(tokenPath),
   };
   const { code, lines } = await doctor(base, env, [data]);
-  assert.equal(code, 1);
+  assert.equal(code, 0);
   assertPlain(lines);
   const line = lines.find((item) => item.startsWith("problem: ") && /Workshop role/.test(item));
   assert.ok(line, lines.join("\n"));
@@ -354,7 +354,7 @@ test("a bad chat setting is named without printing its value", async (t) => {
     AGNTI_MODEL_TIMEOUT_MS: marker,
   };
   const { code, lines } = await doctor(base, env, [data]);
-  assert.equal(code, 1);
+  assert.equal(code, 0);
   assertPlain(lines);
   const line = lines.find((item) => item.startsWith("problem: ") && /chat is off/.test(item));
   assert.ok(line, lines.join("\n"));
@@ -399,13 +399,13 @@ test("a data folder inside a git repository exits 1 with the move advice", async
   assertNoLeak(lines, [base.root, data]);
 });
 
-test("a data folder with a loose mode exits 1 with the chmod fix", async (t) => {
+test("a data folder with a loose mode exits 0 with the chmod fix", async (t) => {
   const base = install(t);
   const data = dataFolder(t, base);
   chmodSync(data, 0o755);
   const env = { AGNTI_PORT: String(await freePort()) };
   const { code, lines } = await doctor(base, env, [data]);
-  assert.equal(code, 1);
+  assert.equal(code, 0);
   assertPlain(lines);
   const line = lines.find((item) => item.startsWith("problem: ") && /private to your user/.test(item));
   assert.ok(line, lines.join("\n"));

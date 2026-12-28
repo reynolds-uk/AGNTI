@@ -410,80 +410,310 @@ async function safely(run, fallback) {
   return { ok: false, message: fallback };
 }
 
+/** Settings whose invalid value stops the server from starting. */
+const STARTUP_SETTINGS = new Set([
+  "AGNTI_DATA_DIR",
+  "AGNTI_HOST",
+  "AGNTI_PORT",
+  "AGNTI_ORIGINS",
+]);
+
+function parseDoctorArgs(argv) {
+  const args = Array.isArray(argv) ? [...argv] : [];
+  let envFile = null;
+  let dataFolder;
+  for (let i = 0; i < args.length; i++) {
+    const arg = String(args[i]);
+    if (arg === "--env-file") {
+      const next = args[i + 1];
+      if (typeof next !== "string" || next.startsWith("--")) {
+        return { error: "the --env-file option needs a file path; pass --env-file <path> and run the doctor again" };
+      }
+      envFile = next;
+      i++;
+      continue;
+    }
+    if (arg.startsWith("--env-file=")) {
+      const value = arg.slice("--env-file=".length);
+      if (!value) {
+        return { error: "the --env-file option needs a file path; pass --env-file <path> and run the doctor again" };
+      }
+      envFile = value;
+      continue;
+    }
+    if (dataFolder === undefined) dataFolder = arg;
+  }
+  return { envFile, dataFolder };
+}
+
+function parseEnvFileText(text) {
+  const values = new Map();
+  const problems = [];
+  for (const [index, rawLine] of String(text).split(/\r?\n/).entries()) {
+    let line = rawLine.trim();
+    if (line === "" || line.startsWith("#")) continue;
+    const lineNumber = index + 1;
+    if (line.startsWith("export ")) line = line.slice("export ".length).trimStart();
+    const equals = line.indexOf("=");
+    if (equals <= 0) {
+      problems.push(`settings file line ${lineNumber} is not NAME=value`);
+      continue;
+    }
+    const name = line.slice(0, equals).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+      problems.push(`settings file line ${lineNumber} has an invalid setting name`);
+      continue;
+    }
+    let value = line.slice(equals + 1).trim();
+    if (
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
+    ) {
+      value = value.slice(1, -1);
+    }
+    if (name.startsWith("AGNTI_")) values.set(name, value);
+  }
+  return { values, problems };
+}
+
+/** Keeps a registry complaint plain and never repeats the setting's value. */
+function safeSettingProblem(problem) {
+  const text = String(problem);
+  const cut = text.indexOf(", got:");
+  return (cut >= 0 ? text.slice(0, cut) : text).trim();
+}
+
+async function registrySettingResults(env, inputProblems = []) {
+  let checkSettings;
+  try {
+    ({ checkSettings } = await import("./settings.mjs"));
+  } catch {
+    return [{
+      ok: false,
+      fatal: false,
+      message: "Settings: settings could not be checked; check the repository files and Node version",
+    }];
+  }
+
+  const values = new Map();
+  for (const [name, raw] of Object.entries(env ?? {})) {
+    if (!name.startsWith("AGNTI_")) continue;
+    if (typeof raw === "string") values.set(name, raw);
+  }
+
+  let checked;
+  try {
+    checked = checkSettings({ values, inputProblems });
+  } catch {
+    return [{
+      ok: false,
+      fatal: false,
+      message: "Settings: settings could not be checked; check the repository files and Node version",
+    }];
+  }
+
+  const problems = checked.problems.filter(
+    (problem) => !/ is required(?: when .+)?$/.test(String(problem)),
+  );
+  const results = [];
+  if (problems.length === 0) {
+    results.push({ ok: true, fatal: false, message: "Settings: every setting that is set is valid" });
+  } else {
+    for (const problem of problems) {
+      const plain = safeSettingProblem(problem);
+      if (/^settings file line /.test(plain)) {
+        results.push({
+          ok: false,
+          fatal: true,
+          message: `Settings: ${plain}; fix the settings file and run the doctor again`,
+        });
+        continue;
+      }
+      const name = /^([A-Za-z_][A-Za-z0-9_]*)/.exec(plain)?.[1] ?? "";
+      results.push({
+        ok: false,
+        fatal: STARTUP_SETTINGS.has(name),
+        message: `Settings: ${plain}; fix ${name || "the setting"} or see /run/configuration/`,
+      });
+    }
+  }
+  for (const line of checked.secretLines) {
+    results.push({ ok: true, fatal: false, message: `Settings: ${line}` });
+  }
+  return results;
+}
+
+async function worthSettingResults(env, dataFolder) {
+  const results = [];
+  const isSet = (name) =>
+    typeof env?.[name] === "string" && env[name].trim() !== "";
+  if (!isSet("AGNTI_MODEL_URL")) {
+    results.push({
+      ok: true,
+      fatal: false,
+      message: "Settings: worth setting AGNTI_MODEL_URL to the local chat model address and AGNTI_MODEL to its model name; see /run/models/ and /run/configuration/",
+    });
+  }
+  let hasBackup = false;
+  if (typeof dataFolder === "string" && dataFolder.trim() !== "" && existsSync(resolve(dataFolder))) {
+    try {
+      const { readBackupMarker } = await import("../apps/server/src/record/backup-marker.ts");
+      hasBackup = readBackupMarker(dataFolder) !== null;
+    } catch {
+      hasBackup = false;
+    }
+  }
+  if (!hasBackup) {
+    results.push({
+      ok: true,
+      fatal: false,
+      message: "Settings: worth choosing a backup folder outside every repository and making a backup; see /run/backups/ and /run/nightly-backup/",
+    });
+  }
+  return results;
+}
+
 export async function runDoctor(argv = process.argv.slice(2), env = process.env, options = {}) {
   const root = options.repoRoot ? resolve(options.repoRoot) : repoRoot;
   const log = options.log ?? ((line) => console.log(line));
-  const dataFolder = argv[0] ?? env.AGNTI_DATA_DIR;
+  const args = parseDoctorArgs(argv);
   const results = [];
 
-  results.push(await safely(
+  const finish = () => {
+    const problems = results.filter((result) => !result.ok);
+    for (const result of results) {
+      const message = String(result.message).replace(/[\r\n]+/g, " ").trim();
+      log(`${result.ok ? "ok" : "problem"}: ${message}`);
+    }
+    if (problems.length === 0) {
+      log("ok: Ready");
+    } else {
+      const noun = problems.length === 1 ? "thing" : "things";
+      log(`problem: ${problems.length} ${noun} to fix`);
+    }
+    return problems.some((result) => result.fatal) ? 1 : 0;
+  };
+
+  if (args.error) {
+    results.push({ ok: false, fatal: true, message: args.error });
+    return finish();
+  }
+
+  let effectiveEnv = env ?? {};
+  let inputProblems = [];
+  if (args.envFile) {
+    try {
+      const text = readFileSync(args.envFile, "utf8");
+      const parsed = parseEnvFileText(text);
+      effectiveEnv = Object.fromEntries(parsed.values);
+      inputProblems = parsed.problems;
+    } catch {
+      results.push({
+        ok: false,
+        fatal: true,
+        message: "could not read the settings file; pass --env-file a file you can read and run the doctor again",
+      });
+      return finish();
+    }
+  }
+
+  const dataFolder = args.dataFolder ?? effectiveEnv.AGNTI_DATA_DIR;
+  const push = async (run, fallback, fatal) => {
+    const result = await safely(run, fallback);
+    results.push({ ...result, fatal: Boolean(fatal && !result.ok) });
+  };
+
+  await push(
     () => checkNodeVersion(process.versions.node, undefined, join(root, "package.json")),
     "the Node version could not be checked; install Node 22.18 or newer and run the doctor again",
-  ));
-  results.push(await safely(
+    true,
+  );
+  await push(
     () => checkNodeModules(join(root, "node_modules")),
     "node_modules could not be checked; run npm ci",
-  ));
-  results.push(await safely(
+    false,
+  );
+  await push(
     () => checkWebBuild(join(root, "apps", "web", "dist", "index.html")),
     "web build could not be checked; run npm run build:web",
-  ));
+    false,
+  );
 
   const set = await safely(
     () => checkDataFolderSet(dataFolder),
     "the data folder setting could not be checked; pass a folder as an argument or set AGNTI_DATA_DIR",
   );
-  results.push(set);
+  results.push({ ...set, fatal: !set.ok });
   if (set.ok) {
     const exists = await safely(
       () => checkDataFolderExists(dataFolder),
       "data folder could not be checked; create it with mkdir -p and chmod 700",
     );
-    results.push(exists);
-    results.push(await safely(
+    results.push({ ...exists, fatal: !exists.ok });
+    await push(
       () => checkDataFolderOutsideGit(dataFolder),
       "could not check that the data folder is outside every repository; choose a folder outside every repository",
-    ));
-    results.push(await safely(
+      true,
+    );
+    await push(
       () => checkDataFolderMode(dataFolder),
       "data folder mode could not be checked; run chmod 700 on it",
-    ));
+      false,
+    );
     if (exists.ok) {
-      results.push(await safely(
+      await push(
         () => checkRecordSoundness(dataFolder),
         "record could not be checked; back up the data folder and see the doctor page before starting",
-      ));
+        true,
+      );
     }
   }
 
-  results.push(await safely(
-    () => checkPortFree(defaultPort(env)),
+  await push(
+    () => checkPortFree(defaultPort(effectiveEnv)),
     "port could not be checked; stop other programs or choose a free port with AGNTI_PORT",
-  ));
+    true,
+  );
   const chat = await safely(
-    () => checkChatSettings(env),
+    () => checkChatSettings(effectiveEnv),
     "chat settings could not be checked; fix the chat settings or unset AGNTI_MODEL to leave chat off",
   );
-  results.push(chat);
-  const modelSet = typeof env.AGNTI_MODEL === "string" && env.AGNTI_MODEL.trim() !== "";
+  results.push({ ...chat, fatal: false });
+  const modelSet = typeof effectiveEnv.AGNTI_MODEL === "string" && effectiveEnv.AGNTI_MODEL.trim() !== "";
   if (chat.ok && modelSet) {
-    results.push(await safely(
-      () => checkModelAnswer(env),
+    await push(
+      () => checkModelAnswer(effectiveEnv),
       "local model could not be checked; start it or unset AGNTI_MODEL to leave chat off",
-    ));
+      false,
+    );
   }
-  results.push(await safely(
-    () => checkWorkshopRole(env),
+  await push(
+    () => checkWorkshopRole(effectiveEnv),
     "Workshop role could not be checked; fix the helper link settings or unset AGNTI_HELPER_URL to leave it off",
-  ));
+    false,
+  );
 
-  let failed = false;
-  for (const result of results) {
-    if (!result.ok) failed = true;
-    const message = String(result.message).replace(/[\r\n]+/g, " ").trim();
-    log(`${result.ok ? "ok" : "problem"}: ${message}`);
+  try {
+    for (const result of await registrySettingResults(effectiveEnv, inputProblems)) {
+      results.push(result);
+    }
+  } catch {
+    results.push({
+      ok: false,
+      fatal: false,
+      message: "Settings: settings could not be checked; check the repository files and Node version",
+    });
   }
-  return failed ? 1 : 0;
+  try {
+    for (const result of await worthSettingResults(effectiveEnv, dataFolder)) {
+      results.push(result);
+    }
+  } catch {
+    // The optional suggestions never change the result.
+  }
+
+  return finish();
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
