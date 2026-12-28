@@ -27,7 +27,7 @@ has not been taken back with Undo, is not superseded and is not confidential. A
 replacement saved by supersede stays in the old item's project unless another
 project is given.
 
-While the projects load, the screen shows a skeleton at once. If they cannot
+While the projects load, the screen shows loading rows after a short moment. If they cannot
 load, it says **Couldn't load your projects**, gives the reason and offers **Try
 again**. When there are no projects yet, it says **No projects yet** and that the
 record keeps each one apart. When you are offline, a saved list shows with `As
@@ -49,6 +49,8 @@ actions:
   composer, not yet sent.
 - **New job for this project** opens the **New job** sheet on the **Summarise a
   project** starter, filled with the project's name.
+
+When offline both actions are disabled with **You're offline** as the reason.
 
 The page shows the counts line, such as `4 items: 1 fact, 1 decision, 1 promise,
 1 note`, listing only kinds that have items in the order fact, decision, promise,
@@ -190,4 +192,4 @@ These parts are **Planned** and not switched on in the screens:
 
 See also [Concepts](/start/concepts/), [Using the record](/use/record/) and [Using Work](/use/work/).
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 26th of December 2026 (evening).*
