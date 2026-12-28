@@ -26,12 +26,23 @@ export interface CopyAnswer {
 
 /** The answer as plain text: the words as shown, each citation as [n], then the used sources by number. */
 export function answerPlainText(a: CopyAnswer): string {
+  if (typeof a?.text !== "string") throw new TypeError("text must be a string");
+  if (!Array.isArray(a.sources)) throw new TypeError("sources must be an array");
+  if (!Array.isArray(a.used)) throw new TypeError("used must be an array");
   if (!a.text.trim()) return "";
   const byNumber = new Map(a.sources.map((s) => [s.n, s]));
-  const words = splitCitations(a.text, a.sources.length).map((part) => {
-    if ("text" in part) return part.text;
-    return byNumber.has(part.cite) ? `[${part.cite}]` : "";
-  }).join("");
+  const highest = a.sources.reduce((max, s) => (s.n > max ? s.n : max), 0);
+  let words = "";
+  for (const part of splitCitations(a.text, highest)) {
+    if ("text" in part) {
+      words += part.text;
+    } else if (byNumber.has(part.cite)) {
+      words += `[${part.cite}]`;
+    } else if (words.endsWith(" ")) {
+      words = words.slice(0, -1);
+    }
+  }
+  if (!words) return "";
   const used = new Set(a.used);
   const lines = a.sources
     .filter((s) => used.has(s.n))
