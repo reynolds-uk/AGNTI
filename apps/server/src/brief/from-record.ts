@@ -1,5 +1,4 @@
 import type { DatabaseSync } from "node:sqlite";
-import { dueDate } from "../../../../packages/shared/src/due.ts";
 import { attention } from "../attention/today.ts";
 import { morningBrief } from "./morning.ts";
 import type { Brief } from "./morning.ts";
@@ -39,7 +38,7 @@ export function briefFromRecord(db: DatabaseSync, now: Date): Brief {
     })),
     commitments: current.commitments.map((commitment) => ({
       text: commitment.text,
-      due: dueDate(commitment.text, now),
+      due: commitment.due,
     })),
     scheduled: scheduledRows.map((row) => ({
       title: String(row.title),
