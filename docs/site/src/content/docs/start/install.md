@@ -17,7 +17,7 @@ To look at AGNTI first with an invented record and no setup, [Try it in a minute
 - **npm** (`npm --version`), for the web app's packages and the repository scripts.
 - **git** (`git --version`), to get the source.
 
-What you should see: each command prints a version number, and the Node version starts at `v22.18` or a higher major version.
+What you should see: each command prints a version number, and the Node version is `v22.18` or newer.
 If it goes wrong: a command says it was not found, or Node is older than 22.18. Install the missing tool (for Node, a release of 22.18 or newer) and open a new terminal so the new version is on your path.
 
 ### 2. Get the code
@@ -69,7 +69,7 @@ chmod 700 ~/.agnti-data
 This creates the folder and lets only your user read and write it. The record, the sign-in code and saved sign-ins live here.
 
 What you should see: both commands print nothing and return to the prompt. `ls -ld ~/.agnti-data` starts with `drwx------` and shows your user as the owner.
-If it goes wrong: the server stops with an error saying the data folder must be outside any repository. Your folder is inside a git working copy; choose a folder outside every repository and run the two commands there.
+If it goes wrong: the server stops with an error saying the data folder must be outside any repository. Your folder is inside a git working copy; choose a folder outside every repository, make it and restrict it the same way, and use that folder for `AGNTI_DATA_DIR`.
 
 ### 6. Start the server
 
@@ -77,13 +77,19 @@ If it goes wrong: the server stops with an error saying the data folder must be 
 AGNTI_DATA_DIR=~/.agnti-data npm start
 ```
 
-This starts the Record role and serves the built app from the same machine. It prints the address it listens on, by default `http://127.0.0.1:4317`, and the path of the sign-in code file. Open that address in your browser on the same machine.
+This starts the Record role and serves the built app from the same machine. It prints the address it listens on, by default `http://127.0.0.1:4317`, the path of the sign-in code file, and six lines saying where things stand. Open that address in your browser on the same machine.
 
-What you should see: two lines, then the server keeps running until you stop it with Ctrl+C:
+What you should see: the address, the sign-in line and the six summary lines, then the server keeps running until you stop it with Ctrl+C:
 
 ```
 AGNTI is running at http://127.0.0.1:4317
 Sign-in code: in <data folder>/sign-in-code.txt
+Version: 0.0.0
+Record: sound, 0 items
+Chat model: not set
+Workers: none
+Last backup: none yet
+Settings: 0 problems
 ```
 
 The second line gives the path only, not the code. The browser shows the sign-in screen with a **Sign-in code** field and a **Sign in** button.
@@ -93,7 +99,7 @@ If it goes wrong: the server stops with an error about the port already being in
 AGNTI_DATA_DIR=~/.agnti-data AGNTI_PORT=4318 npm start
 ```
 
-Then open `http://127.0.0.1:4318` instead. If the browser says the app is not built, run `npm run build:web` from step 4, stop the server with Ctrl+C, start it again, and reload the page.
+Then open `http://127.0.0.1:4318` instead. If the server prints `The app is not built` (the browser shows `The app is not built. Run: npm run build:web`), run `npm run build:web` from step 4, stop the server with Ctrl+C, start it again, and reload the page.
 
 ### 7. Sign in
 
@@ -112,11 +118,11 @@ If it goes wrong: a wrong code shows `That code isn't right. Check it and try ag
 
 ### 8. Optional settings on the same machine
 
-Each setting is plain text given to the server when it starts. The server reads these once at start, so restart it after changing them. AGNTI cannot install or start a model or a push service for you.
+Each setting listed here is read from the environment when the server starts, so restart it after changing one. AGNTI cannot install or start a model or a push service for you.
 
 - **Local chat model:** run a model server on the same machine yourself, then set `AGNTI_MODEL` to the model name that server lists. Set `AGNTI_MODEL_URL` too if the server does not listen at the default `http://127.0.0.1:11434`. The other chat settings are in `deploy/record/chat.env.example`. See [Models and providers](/run/models/) and [Configuration](/run/configuration/). What you should see: after a restart, Chat answers questions. If it goes wrong: the Chat screen says `The model is not running.` when the model server cannot be reached, or shows the reason a chat setting was refused; start your local model server at `AGNTI_MODEL_URL`, or fix the name or address, and restart the server.
 - **Phone access and Face ID:** the default server listens on `127.0.0.1` only and speaks HTTP, so only the same machine can reach it. To use AGNTI from a phone, put your own HTTPS proxy in front of the server, set `AGNTI_ORIGINS` to that exact `https://` origin, and set `AGNTI_SECURE=1`; if the proxy does not run on the same machine, also set `AGNTI_HOST` to an address it can reach. `AGNTI_RP_ID` defaults to the first allowed origin's host name, or `localhost` when no origin is set. AGNTI does not provide a certificate or change your machine's network and firewall settings. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/). If it goes wrong: the phone cannot load the page; check the proxy, confirm the server is listening on an address the proxy can reach, and check the machine's firewall.
-- **Push:** set `AGNTI_PUSH_URL` to an `https://` address with one topic path of 8 to 64 letters, digits, `_` or `-`, and no user, password, query or fragment. The server sends a fixed phone notice when a job asks for your yes and when a job passes or fails; it carries nothing from the record. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/). If the address is wrong: the server prints `push off: <reason>` and keeps running with push off; fix the address and restart.
+- **Push:** set `AGNTI_PUSH_URL` to an `https://` address with one topic path of 8 to 64 letters, digits, `_` or `-`, and no user, password, query or fragment. The server sends a fixed phone notice when a job asks for your yes and when a job passes or fails; it carries no text from the record, only a fixed title and a link to the item in Work. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/). If the address is wrong: the server prints `push off: <reason>` and keeps running with push off; fix the address and restart.
 
 ### 9. Keep it running as a service
 
@@ -160,4 +166,4 @@ The walls between the two machines are the owner's to set up: AGNTI does not cha
 
 The Workshop role and the Guard role are not switched on yet, on one machine or on two. Today the one-machine setup runs the Record role and an optional local Chat model. The Workshop role's helper, sandbox and gateway are built and tested, but not switched on yet; the helper's privileged steps are under review. The Guard role is **Planned** and not switched on yet.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
