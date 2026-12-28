@@ -1,5 +1,5 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -29,11 +29,11 @@ import {
   onCallFailed,
   onCallSucceeded,
   onlineDeadline,
-  onlineLine,
   onlinePhase,
   settleOnline,
 } from "./online-model.ts";
-import type { OnlinePhase } from "./online-model.ts";
+import { frameModel, tabFromAddress } from "./frame-model.ts";
+import type { FrameConnection, Tab } from "./frame-model.ts";
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
 import { ModelRules } from "./rules.tsx";
@@ -45,13 +45,16 @@ import { aboutLine } from "./about-model.ts";
 import type { AboutReply } from "./about-model.ts";
 import { Gallery } from "./gallery/index.tsx";
 
-export type Tab = "today" | "chat" | "projects" | "work";
-const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
-  { id: "today", label: "Today", icon: Sun },
-  { id: "chat", label: "Chat", icon: MessageSquare },
-  { id: "projects", label: "Projects", icon: FolderOpen },
-  { id: "work", label: "Work", icon: Briefcase },
+export type { Tab } from "./frame-model.ts";
+
+const TAB_ICONS: { id: Tab; icon: LucideIcon }[] = [
+  { id: "today", icon: Sun },
+  { id: "chat", icon: MessageSquare },
+  { id: "projects", icon: FolderOpen },
+  { id: "work", icon: Briefcase },
 ];
+
+const tabIcon = (tab: Tab): LucideIcon => TAB_ICONS.find((item) => item.id === tab)?.icon ?? Sun;
 
 const THEMES = [
   { value: "system" as const, label: "System", icon: Monitor },
@@ -59,23 +62,19 @@ const THEMES = [
   { value: "dark" as const, label: "Dark", icon: Moon },
 ];
 
-const tabFromPath = (): Tab => {
-  const p = window.location.pathname.replace(/^\//, "");
-  return (TABS.some((t) => t.id === p) ? p : "today") as Tab;
-};
+const tabFromPath = (pathname = window.location.pathname): Tab => tabFromAddress(pathname);
 
 const isSharePath = (): boolean => window.location.pathname === "/share" || window.location.pathname === "/share/";
-
-const isGalleryPath = (): boolean => window.location.pathname === "/gallery" || window.location.pathname === "/gallery/";
 
 const readShareRoute = (): ShareState | null =>
   isSharePath() ? shareState(shareWordsFromSearch(window.location.search)) : null;
 
 type SavedNote = { item: Item; undoUntil: string };
 
-function ShareNote({ state, online, onKept }: {
+function ShareNote({ state, online, offlineWhy, onKept }: {
   state: ShareState;
   online: boolean;
+  offlineWhy: string | null;
   onKept: (saved: SavedNote, text: string) => void;
 }) {
   const [draft, setDraft] = useState(state.kind === "ready" ? state.text : "");
@@ -99,7 +98,7 @@ function ShareNote({ state, online, onKept }: {
 
   const check = shareCheck(draft);
   const reason = !online
-    ? "You're offline"
+    ? (offlineWhy ?? "You're offline")
     : check.kind === "empty"
       ? "Type what to keep"
       : check.kind === "too-long"
@@ -131,12 +130,12 @@ function ShareNote({ state, online, onKept }: {
             onChange={(e) => { setDraft(e.target.value); setError(null); }}
             className={cx(fieldBase, "min-h-tap resize-y py-2")} />
           {state.source && (
-            <p id="share-note-source" className="mt-3 break-words text-sm text-text-secondary">
+            <p id="share-note-source" className="mt-3 break-words text-md text-text-secondary lg:text-sm">
               From <span className="break-all">{state.source}</span>
             </p>
           )}
         </div>
-        {error !== null && <p role="alert" className="text-sm text-danger">Couldn't keep the note: {error}</p>}
+        {error !== null && <p role="alert" className="text-md text-danger lg:text-sm">Couldn't keep the note: {error}</p>}
         <p role="status" className="sr-only">{busy ? "Keeping the note" : ""}</p>
         <div className="flex justify-end">
           <Button type="submit" waiting={busy} disabled={off} why={reason ?? undefined}>Keep</Button>
@@ -195,17 +194,16 @@ function useAbout(active: boolean): { reply: AboutReply | null; loading: boolean
 }
 
 /** One calm line for the whole app, in a live region that is always present. */
-function ConnectionLine({ phase }: { phase: OnlinePhase }) {
-  const words = onlineLine(phase);
+function ConnectionLine({ connection }: { connection: FrameConnection }) {
   return (
-    <div role="status" aria-live="polite" aria-atomic="true">
-      {words !== null && (
+    <div role="status" aria-live={connection.live} aria-atomic="true">
+      {connection.line !== null && (
         <p className={cx(
-          "flex items-center gap-2 border-b border-border px-gutter py-2 text-sm",
-          phase === "offline" ? "bg-surface-selected text-text-secondary" : "bg-ok-bg text-ok",
+          "flex items-center gap-2 border-b border-border px-gutter py-2 text-md lg:text-sm",
+          connection.tone === "offline" ? "bg-surface-selected text-text-secondary" : "bg-ok-bg text-ok",
         )}>
-          {phase === "offline" && <CloudOff aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />}
-          <span>{words}</span>
+          {connection.phase === "offline" && <CloudOff aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />}
+          <span>{connection.line}</span>
         </p>
       )}
     </div>
@@ -213,19 +211,27 @@ function ConnectionLine({ phase }: { phase: OnlinePhase }) {
 }
 
 export function App() {
-  const [gallery, setGallery] = useState(isGalleryPath);
+  const [path, setPath] = useState(() => window.location.pathname);
   useEffect(() => {
-    const on = () => setGallery(isGalleryPath());
+    const on = () => setPath(window.location.pathname);
     window.addEventListener("popstate", on);
     return () => window.removeEventListener("popstate", on);
   }, []);
-  if (gallery) return <Gallery />;
-  return <MainApp />;
+  const frame = frameModel({
+    signedIn: null,
+    tab: tabFromPath(path),
+    phase: "online",
+    toast: null,
+    share: null,
+    galleryAddress: path,
+  });
+  if (frame.kind === "gallery") return <Gallery />;
+  return <MainApp path={path} />;
 }
 
-function MainApp() {
+function MainApp({ path }: { path: string }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<Tab>(tabFromPath);
+  const [tab, setTab] = useState<Tab>(() => tabFromPath(path));
   const [share, setShare] = useState<ShareState | null>(() => readShareRoute());
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [theme, setTheme] = useState<ThemeChoice>(readChoice);
@@ -236,12 +242,14 @@ function MainApp() {
   const [shortcuts, setShortcuts] = useState(false);
   const [adding, setAdding] = useState(false);
   const [net, setNet] = useState(() => initialOnline(typeof navigator === "undefined" || navigator.onLine !== false));
+  const scrollByTab = useRef<Record<Tab, number>>({ today: 0, chat: 0, projects: 0, work: 0 });
+  const restoreScroll = useRef<number | null>(null);
+  const view = useRef({ tab, share });
   const desk = useDesk();
   const typing = useTyping() && !desk;
   const scrolled = useScrolled();
   const scrolledTitle = useScrolled(40);
   const phase = onlinePhase(net, Date.now());
-  const online = phase !== "offline";
   const factory = useFactory(account || beingBuilt);
   const factorySkeleton = useShowSkeleton(account && factory.loading && factory.reply === null && factory.error === null);
   const builtLine = factoryEntryLine(factory.reply);
@@ -289,15 +297,39 @@ function MainApp() {
     }, Math.max(0, deadline - Date.now()));
     return () => window.clearTimeout(timer);
   }, [net]);
+  useEffect(() => { view.current = { tab, share }; }, [tab, share]);
   useEffect(() => {
-    const back = () => { setTab(tabFromPath()); setShare(readShareRoute()); };
+    const back = () => {
+      const previous = view.current;
+      if (previous.share === null) scrollByTab.current[previous.tab] = window.scrollY;
+      const nextTab = tabFromPath();
+      const nextShare = readShareRoute();
+      if (nextShare === null) restoreScroll.current = scrollByTab.current[nextTab] ?? 0;
+      setTab(nextTab);
+      setShare(nextShare);
+    };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);
+  useLayoutEffect(() => {
+    if (restoreScroll.current === null) return;
+    window.scrollTo(0, restoreScroll.current);
+    restoreScroll.current = null;
+  }, [tab, share]);
   useEffect(() => {
     document.documentElement.toggleAttribute("data-typing", typing);
   }, [typing]);
-  const go = (t: Tab) => { setTab(t); setShare(null); setSearching(false); setAdding(false); window.history.pushState(null, "", `/${t}`); window.scrollTo(0, 0); };
+  const moveToTab = (next: Tab, push: boolean) => {
+    const current = view.current;
+    if (current.share === null) scrollByTab.current[current.tab] = window.scrollY;
+    restoreScroll.current = scrollByTab.current[next] ?? 0;
+    setTab(next);
+    setShare(null);
+    setSearching(false);
+    setAdding(false);
+    if (push) window.history.pushState(null, "", `/${next}`);
+  };
+  const go = (t: Tab) => moveToTab(t, true);
 
   // The keyboard shortcuts come from SHORTCUTS in keys.ts, so the sheet lists exactly what works.
   useEffect(() => {
@@ -339,9 +371,7 @@ function MainApp() {
     };
     chatStore.set((s) => ({ ...s, said: [...s.said, entry] }));
     window.history.replaceState(null, "", "/chat");
-    setShare(null);
-    setTab("chat");
-    window.scrollTo(0, 0);
+    moveToTab("chat", false);
     setToast({
       id: key,
       text: "Kept as a note",
@@ -363,34 +393,70 @@ function MainApp() {
     });
   };
 
-  if (signedIn === null) return <ShellLoading />;
-  if (!signedIn) return <SignIn onDone={() => setSignedIn(true)} />;
+  const frame = frameModel({ signedIn, tab, phase, toast, share, galleryAddress: path });
+  if (frame.kind === "gallery") return <Gallery />;
+  if (frame.kind === "loading") return <ShellLoading label={frame.label} />;
+  if (frame.kind === "sign-in") return <SignIn onDone={() => setSignedIn(true)} />;
 
-  const title = share !== null ? "Share to AGNTI" : TABS.find((t) => t.id === tab)!.label;
-  const pageAction = tab === "chat"
-    ? <IconButton icon={Search} label="Find in your record" onClick={() => setSearching(true)} />
-    : tab === "projects" ? <IconButton icon={Plus} label="Add a project" onClick={() => setAdding(true)} disabled={!online} why={!online ? "You're offline" : undefined} /> : null;
+  const phoneAction = frame.header.phoneAction;
+  const deskAction = frame.header.deskAction;
 
   return (
     <div className="min-h-full lg:flex">
+      <a href={frame.skip.href}
+        className={cx("sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-[env(safe-area-inset-top)] focus:z-(--z-toast)",
+          "focus:mt-4 focus:inline-flex focus:min-h-tap focus:items-center focus:rounded-control focus:border focus:border-border-control",
+          "focus:bg-surface focus:px-4 focus:text-md focus:text-text focus:shadow-menu",
+          "focus:hover:bg-surface-hover focus:active:bg-surface-selected",
+          "transition-colors duration-fast ease-out")}>
+        {frame.skip.label}
+      </a>
+
+      {/* B7: the tab bar, phone only; hides while typing. Placed before content so Tab meets navigation first. */}
+      <nav aria-label="Main" className={cx("tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-border bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg backdrop-saturate-[1.8] lg:hidden",
+        "transition-transform duration-base ease-out", typing && "translate-y-full")}>
+        <ul className="mx-auto flex h-tab-bar max-w-reading gap-2 px-2">
+          {frame.nav.map((item) => {
+            const Icon = tabIcon(item.tab);
+            return (
+              <li key={item.tab} className="flex-1">
+                <button type="button" onClick={() => go(item.tab)} aria-current={item.ariaCurrent ?? undefined}
+                  aria-label={item.ariaLabel}
+                  className={cx("relative flex h-full w-full flex-col items-center justify-center gap-1 rounded-control text-xs transition-colors duration-fast ease-out active:bg-surface-selected",
+                    item.current ? "text-text" : "text-text-tertiary active:text-text-secondary")}>
+                  {item.current && <span aria-hidden className="absolute top-0 h-0.5 w-4 rounded-pill bg-accent" />}
+                  <Icon aria-hidden className="size-5" strokeWidth={item.current ? 2 : 1.75} />
+                  <span>{item.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
       {/* B8: the side bar, desk only. A 64 px rail from 1024 to 1279 px. */}
       <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col border-r border-border bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
         <div className="flex h-top-bar items-center px-4">
           <span className="text-md font-semibold tracking-wider"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
         </div>
-        <nav className="flex flex-col gap-1 px-2">
-          {TABS.map(({ id, label, icon: Icon }) => {
-            const on = tab === id;
-            return (
-              <button key={id} type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined} title={`${label} (G then ${id.charAt(0).toUpperCase()})`}
-                className={cx("btn relative flex h-9 items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
-                  "justify-center xl:justify-start",
-                  on ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
-                <Icon aria-hidden className="size-4 shrink-0" strokeWidth={on ? 2 : 1.75} />
-                <span className="sr-only xl:not-sr-only">{label}</span>
-              </button>
-            );
-          })}
+        <nav aria-label="Main">
+          <ul className="flex flex-col gap-2 px-2">
+            {frame.nav.map((item) => {
+              const Icon = tabIcon(item.tab);
+              return (
+                <li key={item.tab}>
+                  <button type="button" onClick={() => go(item.tab)} aria-current={item.ariaCurrent ?? undefined}
+                    aria-label={item.ariaLabel} title={`${item.label} (${item.shortcutHint})`}
+                    className={cx("btn relative flex h-9 w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
+                      "justify-center xl:justify-start",
+                      item.current ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
+                    <Icon aria-hidden className="size-4 shrink-0" strokeWidth={item.current ? 2 : 1.75} />
+                    <span className="sr-only xl:not-sr-only">{item.label}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </nav>
         <div className="mt-auto flex flex-col gap-2 p-2 pb-4">
           <div className="hidden xl:block"><Segmented label="Theme" small value={theme} onChange={pickTheme} options={THEMES} /></div>
@@ -400,8 +466,8 @@ function MainApp() {
           </div>
           <div className="hidden xl:block"><Button look="quiet" icon={User} onClick={() => setAccount(true)} wide>Account</Button></div>
           <div className="xl:hidden flex justify-center"><IconButton side="right" icon={User} label="Account" onClick={() => setAccount(true)} /></div>
-          <div className="hidden xl:block"><Button look="quiet" icon={LogOut} onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} wide>Sign out</Button></div>
-          <div className="xl:hidden flex justify-center"><IconButton side="right" icon={LogOut} label="Sign out" onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} /></div>
+          <div className="hidden xl:block"><Button look="quiet" icon={LogOut} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} wide>{frame.signOut.label}</Button></div>
+          <div className="xl:hidden flex justify-center"><IconButton side="right" icon={LogOut} label={frame.signOut.label} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} /></div>
         </div>
       </aside>
 
@@ -412,23 +478,24 @@ function MainApp() {
           scrolled || desk ? "border-border" : "border-transparent")}>
           <div className="flex h-top-bar min-w-0 flex-1 items-center">
             <span className={cx("text-lg truncate lg:text-sm lg:font-medium transition-opacity duration-fast",
-              desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{title}</span>
+              desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{frame.title}</span>
           </div>
           {desk ? (
             <>
               <button type="button" onClick={() => setSearching(true)}
-                className="btn relative flex h-9 w-60 items-center gap-2 rounded-control border border-border-control bg-surface px-3 text-sm text-text-tertiary transition-colors duration-fast hover:border-text-secondary">
+                className="btn relative flex h-9 w-60 items-center gap-2 rounded-control border border-border-control bg-surface px-3 text-sm text-text-tertiary transition-colors duration-fast hover:border-text-secondary active:bg-surface-hover">
                 <Search aria-hidden className="size-4" strokeWidth={1.75} />
-                <span className="flex-1 text-left">Find in your record</span>
-                <kbd className="inline-flex h-5 items-center rounded-inner border border-border px-1 font-mono text-xs">⌘K</kbd>
+                <span className="flex-1 text-left">{frame.header.search.label}</span>
+                <kbd className="inline-flex h-5 items-center rounded-inner border border-border px-1 font-mono text-xs">{frame.header.search.hint}</kbd>
               </button>
-              {tab === "projects" && <Button look="secondary" icon={Plus} onClick={() => setAdding(true)} disabled={!online} why={!online ? "You're offline" : undefined}>Add project</Button>}
+              {deskAction.kind === "add-project" && <Button look="secondary" icon={Plus} onClick={() => setAdding(true)} disabled={deskAction.disabled} why={deskAction.why ?? undefined}>{deskAction.label}</Button>}
             </>
           ) : (
             <>
-              {pageAction}
-              <button type="button" aria-label="Account and theme" onClick={() => setAccount(true)}
-                className="flex size-tap items-center justify-center rounded-control active:bg-surface-selected">
+              {phoneAction.kind === "chat-search" && <IconButton icon={Search} label={phoneAction.label} onClick={() => setSearching(true)} />}
+              {phoneAction.kind === "add-project" && <IconButton icon={Plus} label={phoneAction.label} onClick={() => setAdding(true)} disabled={phoneAction.disabled} why={phoneAction.why ?? undefined} />}
+              <button type="button" aria-label={frame.header.accountLabel} onClick={() => setAccount(true)}
+                className="flex size-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
                 <span className="flex size-7 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
                   <User aria-hidden className="size-4" strokeWidth={1.75} />
                 </span>
@@ -436,18 +503,18 @@ function MainApp() {
             </>
           )}
         </header>
-        <ConnectionLine phase={phase} />
+        <ConnectionLine connection={frame.connection} />
 
         <div className="lg:flex">
-          <div className="min-w-0 flex-1">
-            {share !== null ? (
-              <ShareNote state={share} online={online} onKept={keepShared} />
+          <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+            {frame.content.kind === "share" ? (
+              <ShareNote state={frame.content.state} online={frame.online} offlineWhy={frame.offlineWhy} onKept={keepShared} />
             ) : (
               <>
-                {tab === "today" && <Today />}
-                {tab === "chat" && <Chat />}
-                {tab === "projects" && <Projects adding={adding} onAdding={setAdding} />}
-                {tab === "work" && <Work />}
+                {frame.content.tab === "today" && <Today />}
+                {frame.content.tab === "chat" && <Chat />}
+                {frame.content.tab === "projects" && <Projects adding={adding} onAdding={setAdding} />}
+                {frame.content.tab === "work" && <Work />}
               </>
             )}
           </div>
@@ -455,32 +522,11 @@ function MainApp() {
         </div>
       </div>
 
-      {/* B7: the tab bar, phone only; hides while typing. */}
-      <nav aria-label="Main" className={cx("tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-border bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg backdrop-saturate-[1.8] lg:hidden",
-        "transition-transform duration-base ease-out", typing && "translate-y-full")}>
-        <ul className="mx-auto flex h-tab-bar max-w-reading">
-          {TABS.map(({ id, label, icon: Icon }) => {
-            const on = tab === id;
-            return (
-              <li key={id} className="flex-1">
-                <button type="button" onClick={() => go(id)} aria-current={on ? "page" : undefined}
-                  className={cx("relative flex h-full w-full flex-col items-center justify-center gap-1 text-xs active:text-text-secondary",
-                    on ? "text-text" : "text-text-tertiary")}>
-                  {on && <span aria-hidden className="absolute top-0 h-0.5 w-4 rounded-pill bg-accent" />}
-                  <Icon aria-hidden className="size-5" strokeWidth={on ? 2 : 1.75} />
-                  {label}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-
       {/* B10: the account sheet: the person button on a phone, Account in the side bar on a desk. */}
       {(
         <>
           <Sheet open={account} title="Account" onClose={() => setAccount(false)}
-            footer={<Button look="secondary" icon={LogOut} onClick={signOut} disabled={!online} why={!online ? "You're offline" : undefined} wide>Sign out</Button>}>
+            footer={<Button look="secondary" icon={LogOut} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} wide>{frame.signOut.label}</Button>}>
             <p className="text-sm mb-2 font-medium">Theme</p>
             <Segmented label="Theme" value={theme} onChange={pickTheme}
               options={THEMES.map(({ value, label }) => ({ value, label }))} />
@@ -531,18 +577,18 @@ function MainApp() {
           <ShortcutsSheet open={shortcuts} onClose={() => setShortcuts(false)} />
         </>
       )}
-      <Toast toast={toast} onGone={() => setToast(null)} />
+      <Toast toast={frame.toast.visible ? toast : null} onGone={() => setToast(null)} />
     </div>
   );
 }
 
 /** Before the session answers: the shell's shape, not a blank page (B15). */
-function ShellLoading() {
+function ShellLoading({ label }: { label: string }) {
   const show = useShowSkeleton(true);
   if (!show) return null;
   return (
     <div className="mx-auto max-w-reading px-gutter pt-top-bar">
-      <div className="mt-6"><SkeletonRows /></div>
+      <div className="mt-6"><SkeletonRows label={label} /></div>
     </div>
   );
 }
