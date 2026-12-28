@@ -7,11 +7,12 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { RecordStore } from "../src/record/record.ts";
 import { writeBackupMarker } from "../src/record/backup-marker.ts";
+import { releaseName } from "../src/settings/release.ts";
 
 const MAIN = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const PACKAGE = fileURLToPath(new URL("../../../package.json", import.meta.url));
@@ -435,7 +436,9 @@ test("--check exits 1 with the reason first when the data folder is not set", { 
   assert.equal(result.error, undefined);
   assert.equal(result.status, 1, result.stderr);
   assert.match(stripRuntimeWarnings(result.stderr).split(/\r?\n/)[0] ?? "", /Set AGNTI_DATA_DIR to a folder outside every repository/);
-  assert.equal(result.stdout.split(/\r?\n/)[0], `Version: ${PACKAGE_VERSION}`);
+  // A release puts a VERSION file at the repository's root, so the line is that name when it is there.
+  const expected = releaseName({}, dirname(PACKAGE)) ?? PACKAGE_VERSION;
+  assert.equal(result.stdout.split(/\r?\n/)[0], `Version: ${expected}`);
   assert.equal(result.stdout.includes("AGNTI is running at"), false);
   assert.match(result.stdout, /^Record: has a problem /m);
   assertNoStack(result.stderr);

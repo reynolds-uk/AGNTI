@@ -94,8 +94,9 @@ Settings: 0 problems
 ```
 
 The `Version` line shows `AGNTI_RELEASE` when it is set to a value of up to 40
-letters, digits, dots, dashes or underscores, otherwise the version in
-`package.json`. The other lines say whether the record is sound and how many
+letters, digits, dots, dashes or underscores, otherwise the first line of a file
+named `VERSION` beside `package.json` when it holds a name of the same form,
+otherwise the version in `package.json`. The other lines say whether the record is sound and how many
 current items it holds, whether the chat model is answering, is not reachable
 or is not set, how many worker profiles are in `AGNTI_WORKERS` or `none`, the
 time of the last backup or `none yet`, and how many settings problems there

@@ -2,14 +2,19 @@
 // A slow or failed check says so in plain words and never stops the server.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { chatSettings } from "./chat/settings.ts";
 import { loadProfiles } from "./jobs/profiles.ts";
 import { readBackupMarker } from "./record/backup-marker.ts";
 import { recordHealth } from "./record/health.ts";
+import { releaseName } from "./settings/release.ts";
 import { checkSettings } from "../../../tools/settings.mjs";
 
 export const CHECK_LIMIT_MS = 2000;
+
+/** The folder that holds the root package.json, and the VERSION file in a release. */
+const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
 export interface StartSummaryInput {
   dataDir?: string | null;
@@ -46,7 +51,7 @@ function withLimit<T>(run: () => Promise<T> | T, limitMs: number, fallback: T): 
 
 function packageVersion(): string {
   try {
-    const text = readFileSync(new URL("../../../package.json", import.meta.url), "utf8");
+    const text = readFileSync(join(REPO_ROOT, "package.json"), "utf8");
     const parsed = JSON.parse(text) as { version?: unknown };
     return typeof parsed.version === "string" && parsed.version.trim() !== ""
       ? parsed.version.trim()
@@ -57,9 +62,7 @@ function packageVersion(): string {
 }
 
 function versionLine(env: Record<string, string | undefined>): string {
-  const raw = env.AGNTI_RELEASE;
-  const release = typeof raw === "string" && /^[A-Za-z0-9._-]{1,40}$/.test(raw) ? raw : null;
-  return `Version: ${release ?? packageVersion()}`;
+  return `Version: ${releaseName(env, REPO_ROOT) ?? packageVersion()}`;
 }
 
 function recordLine(db: DatabaseSync): CheckResult {

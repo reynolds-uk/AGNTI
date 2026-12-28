@@ -18,7 +18,7 @@ import "./quiet-node.ts";
 //   AGNTI_MODEL_RULES           path of a model rules file, read once at start (optional)
 //   AGNTI_WORKERS                folder of worker profiles, one JSON file each (optional)
 //   AGNTI_FACTORY_FILE           absolute path of the factory status file, read on each request (optional)
-//   AGNTI_RELEASE                release name shown in the account sheet, up to 40 letters, digits, dots, dashes or underscores (optional)
+//   AGNTI_RELEASE                release name shown in the account sheet, up to 40 letters, digits, dots, dashes or underscores (default: the first line of the VERSION file beside package.json)
 //   AGNTI_MODEL_KEY_PATH         absolute path to the chat model key file, read once at start (optional)
 //   AGNTI_MODEL_HEADERS          extra headers sent to the chat model, Name: value pairs separated by semicolons (optional)
 import { resolve, dirname } from "node:path";
@@ -31,6 +31,7 @@ import { linkSettings } from "./jobs/link.ts";
 import type { LinkSettings } from "./jobs/link.ts";
 import { chatSettings } from "./chat/settings.ts";
 import { recordHealth } from "./record/health.ts";
+import { releaseName } from "./settings/release.ts";
 import { startSummary } from "./start-summary.ts";
 
 /** Replaces setting values that may hold a key, token, password or address with a placeholder. */
@@ -309,7 +310,7 @@ async function run(): Promise<void> {
         rulesFile: process.env.AGNTI_MODEL_RULES ?? null,
         workersDir: process.env.AGNTI_WORKERS ?? null,
         factoryFile: (process.env.AGNTI_FACTORY_FILE ?? "").trim() || null,
-        release: process.env.AGNTI_RELEASE ?? null,
+        release: releaseName(process.env, resolve(here, "../../..")),
       });
     } catch (e) {
       fail(startFailure(e, port));
