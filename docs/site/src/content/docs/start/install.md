@@ -7,6 +7,8 @@ sidebar:
 
 These are the steps for a clean install of the Record role on one Mac. Each step names the command, what it does, what you should see when it worked, and the most likely thing that goes wrong and its fix.
 
+To try AGNTI first with an invented record and no setup, see [Try it in a minute](/start/try-it/).
+
 ## 1. Check what you need
 
 - **Node 22.18 or newer** (`node --version`). Node runs the server's TypeScript directly; the server needs no packages.
@@ -124,6 +126,7 @@ If it goes wrong: the service does not start. Read `record.err.log` in the data 
 
 ## Next
 
+- [Try it in a minute](/start/try-it/) to see AGNTI with an invented record and no setup.
 - [Your first day](/start/first-day/) to sign in and try the app.
 - [Concepts](/start/concepts/) for the parts of AGNTI and how they fit together.
 - [Configuration](/run/configuration/) for every setting the server reads.
