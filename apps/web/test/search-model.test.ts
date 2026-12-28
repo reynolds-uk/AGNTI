@@ -49,7 +49,8 @@ test("a result shows its kind, words, source title and when it was said", () => 
     kind: "decision",
     text: "Use the cheaper roof quote.",
     source: { title: "Roof conversation", locator: null, kind: "conversation" },
-  }));
+  }), new Date("2026-12-20T12:00:00.000Z"));
+  // Fault: this test read the machine's clock, so "the 15th" was right only in December 2026.
 
   assert.equal(view.id, 1);
   assert.equal(view.kind, "decision");
