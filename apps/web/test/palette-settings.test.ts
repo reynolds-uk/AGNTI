@@ -11,7 +11,7 @@ import {
   paletteNeedsSettings,
   paletteRows,
 } from "../src/palette-model.ts";
-import { paletteSettingsLoader } from "../src/system-hooks.ts";
+import { paletteSettingsLoader } from "../src/palette-settings-model.ts";
 import { settingFromAddress, settingHref } from "../src/system-hub-model.ts";
 import type { Setting } from "../src/system-model.ts";
 
