@@ -71,7 +71,8 @@ interface FactoryWaiting {
 }
 
 // Made-up dates sit near the 20th of December 2026, written as ISO strings.
-const LOADED_AT = new Date("2026-12-26T08:00:00.000Z");
+export const LOADED_AT = new Date("2026-12-26T08:00:00.000Z");
+export const FACTORY_GALLERY_NOW = LOADED_AT;
 const NOW_MS = LOADED_AT.getTime();
 
 function minutesAgo(minutes: number): string {
@@ -163,9 +164,10 @@ const STALE_WEEK: FactoryStatus = {
   ],
 };
 
-/** desk-two's status: the same stale work as the week above, with the loop still running. */
+/** desk-two's status: the same work as the week above, fresh now, with the loop still running. */
 const DESK_TWO_STATUS: FactoryStatus = {
   ...STALE_WEEK,
+  updatedAt: minutesAgo(2),
   loop: "running",
 };
 

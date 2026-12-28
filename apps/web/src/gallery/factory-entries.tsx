@@ -6,7 +6,7 @@ import { NewTaskSheet } from "../factory-task.tsx";
 import type { FactoryReply } from "../factory-model.ts";
 import { FACTORY_CHOICE_KEY, rememberChosenFactory } from "../factories-model.ts";
 import { writeDeviceItem } from "../device-store.ts";
-import { states } from "./factory-data.ts";
+import { LOADED_AT, states } from "./factory-data.ts";
 
 type FactoryState = (typeof states)[number];
 
@@ -152,7 +152,7 @@ export const entries = states.map((state) => ({
             onClose={() => {}}
             initialForm={state.newTask.form}
             initialServerError={state.newTask.serverError ?? null}
-            now={new Date()}
+            now={LOADED_AT}
           />
           <SyncOnline online />
         </>
@@ -171,6 +171,7 @@ export const entries = states.map((state) => ({
                 error={props.error}
                 onClose={() => {}}
                 onRetry={() => {}}
+                now={LOADED_AT}
               />
             </AutoOpenChange>
           </AutoOpenPicker>

@@ -347,7 +347,7 @@ function BeingBuiltBody({ reply, marks, loading, error, online, now, onRetry, in
   );
 }
 
-function FactorySheet({ open, reply, loading, error, onClose, onRetry, view, onChoose, factory }: {
+function FactorySheet({ open, reply, loading, error, onClose, onRetry, view, onChoose, factory, now }: {
   open: boolean;
   reply: FactoryReply | null;
   loading: boolean;
@@ -357,8 +357,10 @@ function FactorySheet({ open, reply, loading, error, onClose, onRetry, view, onC
   view: FactoriesView;
   onChoose: (name: string) => void;
   factory: string | null;
+  now?: Date;
 }) {
   const online = useOnline();
+  const clock = now ?? new Date();
   const own = useFactory(open && factory !== null, factory);
   const shownReply = factory === null ? reply : own.reply;
   const shownLoading = factory === null ? loading : own.loading;
@@ -479,7 +481,7 @@ function FactorySheet({ open, reply, loading, error, onClose, onRetry, view, onC
     return (
       <NewTaskSheet open onClose={() => setNewTaskOpen(false)} onSent={sent}
         inboxTasks={inboxTasks} inboxUnset={inboxUnset} inboxUnavailable={inboxUnavailable}
-        now={new Date()} />
+        now={clock} />
     );
   }
 
@@ -497,7 +499,7 @@ function FactorySheet({ open, reply, loading, error, onClose, onRetry, view, onC
         <>
           {view.picker && <FactoryPicker view={view} onChoose={onChoose} />}
           <BeingBuiltBody reply={shownReply} marks={marks} loading={shownLoading} error={shownError} online={online}
-            now={new Date()} onRetry={retry} inboxTasks={inboxTasks}
+            now={clock} onRetry={retry} inboxTasks={inboxTasks}
             inboxUnset={inboxUnset} inboxUnavailable={inboxUnavailable}
             notice={notice} actionError={actionError} busyName={busyName}
             onHold={(name) => { void hold(name); }} onRelease={(name) => { void release(name); }}
@@ -509,7 +511,7 @@ function FactorySheet({ open, reply, loading, error, onClose, onRetry, view, onC
   );
 }
 
-export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry, initialFactory = null }: {
+export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry, initialFactory = null, now }: {
   open: boolean;
   reply: FactoryReply | null;
   loading: boolean;
@@ -517,6 +519,7 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry,
   onClose: () => void;
   onRetry: () => void;
   initialFactory?: string | null;
+  now?: Date;
 }) {
   const [factoriesReply, setFactoriesReply] = useState<FactoriesReply | null>(null);
   const [chosenName, setChosenName] = useState<string | null>(initialFactory);
@@ -549,6 +552,7 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry,
 
   return (
     <FactorySheet key={key} open={open} reply={reply} loading={loading} error={error}
-      onClose={onClose} onRetry={onRetry} view={view} onChoose={choose} factory={factory} />
+      onClose={onClose} onRetry={onRetry} view={view} onChoose={choose} factory={factory}
+      now={now} />
   );
 }

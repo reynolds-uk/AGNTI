@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { states } from "../src/gallery/factory-data.ts";
+import { LOADED_AT, states } from "../src/gallery/factory-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { getFactory, getFactoryChange, getFactoryTasks, sendFactoryTask } from "../src/factory-api.ts";
 import type { FetchLike } from "../src/factory-api.ts";
@@ -14,6 +14,7 @@ import {
   FACTORY_OFF_WORDS,
   FACTORY_PROBLEM_CHECK,
   factorySurface,
+  freshness,
 } from "../src/factory-model.ts";
 import type {
   FactoryReply,
@@ -28,7 +29,7 @@ type GalleryState = (typeof states)[number];
 type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
-const NOW = new Date("2026-12-26T08:00:00.000Z");
+const NOW = LOADED_AT;
 
 const EXPECTED: Record<string, string> = {
   Loading: "loading",
@@ -278,6 +279,38 @@ test("stale news reads a warning that the status may be out of date", async () =
   assert.equal(surface.view.fresh.warning, true);
   assert.match(surface.view.fresh.words, /This may be out of date\.$/);
   assert.equal(surface.view.loopWords, "The loop is paused");
+});
+
+test("the factory gallery keeps its own clock so only stale news warns", () => {
+  const entriesSource = readFileSync(
+    new URL("../src/gallery/factory-entries.tsx", import.meta.url),
+    "utf8",
+  );
+  const factorySource = readFileSync(
+    new URL("../src/factory.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(entriesSource, /\bnew Date\(\s*\)/);
+  assert.match(entriesSource, /<BeingBuiltSheet[\s\S]*?now=\{LOADED_AT\}/);
+  assert.match(entriesSource, /<NewTaskSheet[\s\S]*?now=\{LOADED_AT\}/);
+  assert.match(factorySource, /now\?: Date/);
+
+  const statusOfState = (name: string): FactoryStatus => {
+    const state = stateNamed(name);
+    const reply = state.replies["GET /api/factory"];
+    assert.ok(reply && !("wait" in reply) && !("fail" in reply) && reply.status === 200, name);
+    const body = reply.body as { on: boolean; status?: FactoryStatus };
+    assert.equal(body.on, true, name);
+    assert.ok(body.status, name);
+    return body.status;
+  };
+
+  for (const name of ["Working", "One task", "Fresh news with passed tasks", "Many tasks", "Changes waiting"]) {
+    assert.equal(freshness(statusOfState(name).updatedAt, LOADED_AT).warning, false, name);
+  }
+  const stale = freshness(statusOfState("Stale news").updatedAt, LOADED_AT);
+  assert.equal(stale.warning, true);
+  assert.match(stale.words, /This may be out of date\.$/);
 });
 
 test("a run with failures reaches the many state with failed tasks and today's counts", async () => {
