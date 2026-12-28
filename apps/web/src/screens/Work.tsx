@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Briefcase, CircleCheck, CloudOff, Hand, Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "../api.ts";
-import { Button, Card, Empty, ErrorState, Page, SectionHeader, Segmented, SkeletonCard, StatusPill, Tag, cx, useDesk, useOnline } from "../ui.tsx";
+import { Button, Card, Empty, ErrorState, Page, SectionHeader, Segmented, SkeletonCard, StatusPill, Tag, cx, useOnline } from "../ui.tsx";
 import type { Status } from "../ui.tsx";
 import { ApprovalCard, BudgetBar, JobCard, approvalFor } from "../work.tsx";
 import type { Job } from "../work.tsx";
@@ -36,7 +36,6 @@ import {
   WORK_RETRY_LABEL,
 } from "../work-model.ts";
 import type { Filter, JobRow } from "../work-model.ts";
-import { money } from "../dates.ts";
 import { approvalCard } from "../approval-model.ts";
 import { useLive, useLiveUpdated } from "../live.ts";
 import { keepLastGood, readLastGood } from "../last-good.ts";
@@ -46,7 +45,7 @@ import { workFocus } from "../work-focus-model.ts";
 import type { WorkFocus } from "../work-focus-model.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
 import { getSpend } from "../spend-api.ts";
-import { parseSpend, spendSummary } from "../spend-model.ts";
+import { parseSpend, spendLineParts, spendSummary } from "../spend-model.ts";
 import type { SpendMonth } from "../spend-model.ts";
 import { SpendSheet } from "../spend-sheet.tsx";
 
@@ -185,7 +184,7 @@ function initialWorkFilter(): Filter {
   return keptWork(entry.data)?.filter ?? "running";
 }
 
-export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
+export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | null; now?: Date } = {}) {
   const [filter, setFilter] = useState<Filter>(initialWorkFilter);
   const opened = useRef(false);
   const focusRef = useRef<WorkFocus | null>(focus);
@@ -200,7 +199,6 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
   const [spendOpen, setSpendOpen] = useState(false);
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("work"));
   const [offlineFailure, setOfflineFailure] = useState(false);
-  const desk = useDesk();
   const online = useOnline();
   const filterRef = useRef<Filter>(filter);
   filterRef.current = filter;
@@ -284,10 +282,9 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
   const canAct = online && !offlineNow;
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
   const spendNow = stale !== null ? (cachedWork?.spend ?? null) : (live.data?.spend ?? null);
-  const spend = spendSummary(spendNow);
+  const spend = spendSummary(spendNow, spentToday(jobs ?? [], now));
   const spendOfflineNote = stale !== null ? staleLineText : null;
   const fresh = new Set<string>(stale === null ? live.newKeys : []);
-  const now = new Date();
   const surface = workSurface({
     online: stale !== null ? true : online,
     loading: stale !== null ? false : loading || shownLoading,
@@ -395,8 +392,6 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
   const base = jobs === null ? null : counts(jobs);
   const total = base === null ? null : { ...base, "needs-you": base["needs-you"] + waiting.length };
   const options = filterOptions(total);
-  const showSpent = desk && total !== null
-    && (surface.kind === "empty" || surface.kind === "one" || surface.kind === "many");
   const rowsLabel = surface.kind === "one" || surface.kind === "many"
     ? surface.filter === "needs-you"
       ? WORK_GROUP_STUCK
@@ -413,7 +408,9 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
             <button type="button" onClick={() => setSpendOpen(true)}
               className={cx("inline-flex min-h-tap items-center text-left text-sm transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2",
                 spend.tone === "warning" ? "text-attention" : spend.tone === "danger" ? "text-danger" : "text-text-secondary")}>
-              {spend.line}
+              {spendLineParts(spend).map((part, index) => part.figure
+                ? <span key={index} className="font-mono tabular text-text">{part.text}</span>
+                : <span key={index}>{part.text}</span>)}
             </button>
           </div>
         )}
@@ -427,11 +424,6 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
               disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}>New job</Button>
           </div>
           <Segmented label="Show" small value={filter} onChange={pickFilter} options={options} />
-          {showSpent && (
-            <p className="text-sm mt-2 text-text-secondary">
-              Spent today <span className="font-mono tabular text-text">{money(spentToday(jobs ?? [], now))}</span>
-            </p>
-          )}
         </div>
         {focusState.kind === "gone"
           && surface.kind !== "offline"

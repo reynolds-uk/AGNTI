@@ -1,11 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { filters, states } from "../src/gallery/work-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { api } from "../src/api.ts";
 import { listApprovals } from "../src/work-api.ts";
 import type { FetchLike } from "../src/work-api.ts";
 import { listSchedules } from "../src/schedules-api.ts";
+import { money } from "../src/dates.ts";
+import { spendSummary } from "../src/spend-model.ts";
 import { counts, needsYouCount, openingFilter, spentToday, workSurface } from "../src/work-model.ts";
 import type { JobRow, WorkSurfaceInput, WorkSurfaceState } from "../src/work-model.ts";
 import type { Approval } from "../src/work-api.ts";
@@ -482,6 +486,31 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
       .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
   }));
   assert.equal(new Set(pictures).size, states.length);
+});
+
+test("both spending states draw today's spend beside the month's in one line", async () => {
+  for (const name of ["Spending, no limit", "Spending, near the limit"]) {
+    const state = stateNamed(name);
+    const loaded = await loadedFor(name);
+    const reply = state.replies["GET /api/spend"];
+    assert.ok(reply && "status" in reply, name);
+    const today = spentToday(loaded.jobs, NOW);
+    assert.ok(today > 0, name);
+    const summary = spendSummary(reply.body, today);
+    assert.ok(summary, name);
+    assert.equal(
+      summary.line,
+      name === "Spending, near the limit"
+        ? `Spent ${money(today)} today, ${money(4200)} this month, of ${money(5000)}`
+        : `Spent ${money(today)} today, ${money(320)} this month`,
+    );
+  }
+});
+
+test("the work gallery gives Work its own fixed clock so its spending states always draw", () => {
+  const path = fileURLToPath(new URL("../src/gallery/work-entries.tsx", import.meta.url));
+  const entries = readFileSync(path, "utf8");
+  assert.match(entries, /<Work now=\{NOW\}/);
 });
 
 test("every made-up date is an ISO string near the 20th of December 2026 and the words are plain British English", async () => {

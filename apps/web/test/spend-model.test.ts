@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { money } from "../src/dates.ts";
 import {
   parseSpend,
+  spendLineParts,
   spendSummary,
   spentJobsLine,
 } from "../src/spend-model.ts";
@@ -18,53 +20,107 @@ function spend(overrides: Record<string, unknown> = {}): Record<string, unknown>
 }
 
 test("nothing spent this month is a plain line with no tone", () => {
-  const summary = spendSummary(spend({ monthPence: 0, jobs: 0, top: [] }));
+  const summary = spendSummary(spend({ monthPence: 0, jobs: 0, top: [] }), 0);
   assert.ok(summary);
   assert.equal(summary.line, "Nothing spent this month");
   assert.equal(summary.tone, "ordinary");
   assert.equal(summary.monthPence, 0);
+  assert.equal(summary.todayPence, 0);
   assert.deepEqual(summary.top, []);
+
+  const withLimit = spendSummary(
+    spend({ monthPence: 0, jobs: 0, top: [], ceilingPence: 3500 }),
+    0,
+  );
+  assert.ok(withLimit);
+  assert.equal(withLimit.line, "Nothing spent this month");
 });
 
-test("no monthly limit writes the spend alone in pounds", () => {
-  const summary = spendSummary(spend());
+test("no monthly limit writes today and the month in one line", () => {
+  const summary = spendSummary(spend({ monthPence: 2410, jobs: 2, top: [] }), 890);
   assert.ok(summary);
-  assert.equal(summary.line, "Spent £3.20 this month");
+  assert.equal(
+    summary.line,
+    `Spent ${money(890)} today, ${money(2410)} this month`,
+  );
+  assert.equal(summary.tone, "ordinary");
+  assert.equal(summary.todayPence, 890);
+});
+
+test("a monthly limit adds the limit after the month's amount", () => {
+  const summary = spendSummary(
+    spend({ monthPence: 2410, jobs: 2, top: [], ceilingPence: 3500 }),
+    890,
+  );
+  assert.ok(summary);
+  assert.equal(
+    summary.line,
+    `Spent ${money(890)} today, ${money(2410)} this month, of ${money(3500)}`,
+  );
   assert.equal(summary.tone, "ordinary");
 });
 
-test("a monthly limit writes both amounts and is ordinary under 80%", () => {
-  const summary = spendSummary(spend({ monthPence: 320, ceilingPence: 2000 }));
-  assert.ok(summary);
-  assert.equal(summary.line, "Spent £3.20 of £20.00 this month");
-  assert.equal(summary.tone, "ordinary");
+test("nothing spent today says so and keeps the month's amount", () => {
+  const noLimit = spendSummary(spend({ monthPence: 2410 }), 0);
+  assert.ok(noLimit);
+  assert.equal(
+    noLimit.line,
+    `Nothing spent today, ${money(2410)} this month`,
+  );
 
-  const justUnder = spendSummary(spend({ monthPence: 1599, ceilingPence: 2000 }));
+  const withLimit = spendSummary(
+    spend({ monthPence: 2410, ceilingPence: 3500 }),
+    0,
+  );
+  assert.ok(withLimit);
+  assert.equal(
+    withLimit.line,
+    `Nothing spent today, ${money(2410)} this month, of ${money(3500)}`,
+  );
+});
+
+test("a monthly limit under 80% is ordinary and from 80% the tone is warning", () => {
+  const under = spendSummary(spend({ monthPence: 320, ceilingPence: 2000 }), 90);
+  assert.ok(under);
+  assert.equal(
+    under.line,
+    `Spent ${money(90)} today, ${money(320)} this month, of ${money(2000)}`,
+  );
+  assert.equal(under.tone, "ordinary");
+
+  const justUnder = spendSummary(spend({ monthPence: 1599, ceilingPence: 2000 }), 500);
   assert.ok(justUnder);
   assert.equal(justUnder.tone, "ordinary");
-});
 
-test("from 80% of the limit the tone is warning", () => {
-  const at80 = spendSummary(spend({ monthPence: 1600, ceilingPence: 2000 }));
+  const at80 = spendSummary(spend({ monthPence: 1600, ceilingPence: 2000 }), 500);
   assert.ok(at80);
   assert.equal(at80.tone, "warning");
-  assert.equal(at80.line, "Spent £16.00 of £20.00 this month");
+  assert.equal(
+    at80.line,
+    `Spent ${money(500)} today, ${money(1600)} this month, of ${money(2000)}`,
+  );
 
-  const above80 = spendSummary(spend({ monthPence: 1999, ceilingPence: 2000 }));
+  const above80 = spendSummary(spend({ monthPence: 1999, ceilingPence: 2000 }), 500);
   assert.ok(above80);
   assert.equal(above80.tone, "warning");
 });
 
 test("at or over the limit the tone is danger", () => {
-  const atLimit = spendSummary(spend({ monthPence: 2000, ceilingPence: 2000 }));
+  const atLimit = spendSummary(spend({ monthPence: 2000, ceilingPence: 2000 }), 1500);
   assert.ok(atLimit);
   assert.equal(atLimit.tone, "danger");
-  assert.equal(atLimit.line, "Spent £20.00 of £20.00 this month");
+  assert.equal(
+    atLimit.line,
+    `Spent ${money(1500)} today, ${money(2000)} this month, of ${money(2000)}`,
+  );
 
-  const over = spendSummary(spend({ monthPence: 2100, ceilingPence: 2000 }));
+  const over = spendSummary(spend({ monthPence: 2100, ceilingPence: 2000 }), 2100);
   assert.ok(over);
   assert.equal(over.tone, "danger");
-  assert.equal(over.line, "Spent £21.00 of £20.00 this month");
+  assert.equal(
+    over.line,
+    `Spent ${money(2100)} today, ${money(2100)} this month, of ${money(2000)}`,
+  );
 });
 
 test("a wrong shape gives no line at all", () => {
@@ -103,6 +159,7 @@ test("a wrong shape gives no line at all", () => {
   for (const value of bad) {
     assert.equal(parseSpend(value), null, JSON.stringify(value));
     assert.equal(spendSummary(value), null, JSON.stringify(value));
+    assert.equal(spendSummary(value, 890), null, JSON.stringify(value));
   }
 
   const missing = spend();
@@ -112,16 +169,42 @@ test("a wrong shape gives no line at all", () => {
 
 test("pence is never shown as a fraction of a penny", () => {
   const invalid = spend({ monthPence: 320.4 });
-  assert.equal(spendSummary(invalid), null);
+  assert.equal(spendSummary(invalid, 100), null);
 
-  const one = spendSummary(spend({ monthPence: 1, top: [] }));
+  const one = spendSummary(spend({ monthPence: 1, top: [] }), 1);
   assert.ok(one);
-  assert.equal(one.line, "Spent £0.01 this month");
+  assert.equal(one.line, `Spent ${money(1)} today, ${money(1)} this month`);
   assert.doesNotMatch(one.line, /\.\d{3,}/);
 
-  const odd = spendSummary(spend({ monthPence: 1234, top: [] }));
+  const odd = spendSummary(spend({ monthPence: 1234, top: [] }), 0);
   assert.ok(odd);
-  assert.equal(odd.line, "Spent £12.34 this month");
+  assert.equal(odd.line, `Nothing spent today, ${money(1234)} this month`);
+});
+
+test("the figures in the line are separate parts that join to one sentence", () => {
+  const summary = spendSummary(
+    spend({ monthPence: 2410, ceilingPence: 3500 }),
+    890,
+  );
+  assert.ok(summary);
+  const parts = spendLineParts(summary);
+  assert.equal(parts.map((part) => part.text).join(""), summary.line);
+  assert.deepEqual(
+    parts.filter((part) => part.figure).map((part) => part.text),
+    [money(890), money(2410), money(3500)],
+  );
+
+  const quiet = spendSummary(
+    spend({ monthPence: 2410, ceilingPence: 3500 }),
+    0,
+  );
+  assert.ok(quiet);
+  const quietParts = spendLineParts(quiet);
+  assert.equal(quietParts.map((part) => part.text).join(""), quiet.line);
+  assert.deepEqual(
+    quietParts.filter((part) => part.figure).map((part) => part.text),
+    [money(2410), money(3500)],
+  );
 });
 
 test("the top list keeps up to three jobs as sent and the jobs line counts plainly", () => {
@@ -130,7 +213,7 @@ test("the top list keeps up to three jobs as sent and the jobs line counts plain
     { id: "job-b", title: "Second", spentPence: 200 },
     { id: "job-c", title: "Third", spentPence: 100 },
   ];
-  const summary = spendSummary(spend({ monthPence: 600, jobs: 5, top }));
+  const summary = spendSummary(spend({ monthPence: 600, jobs: 5, top }), 600);
   assert.ok(summary);
   assert.deepEqual(summary.top, top);
 

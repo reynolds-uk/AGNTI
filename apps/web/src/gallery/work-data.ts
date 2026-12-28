@@ -43,7 +43,7 @@ interface Approval {
   expiresAt: string;
 }
 
-const NOW = new Date("2026-12-26T08:00:00.000Z");
+export const NOW = new Date("2026-12-26T08:00:00.000Z");
 const NOW_MS = NOW.getTime();
 const TODAY_START = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime();
 

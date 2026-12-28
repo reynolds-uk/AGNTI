@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Work } from "../screens/Work.tsx";
-import { filters, states } from "./work-data.ts";
+import { NOW, filters, states } from "./work-data.ts";
 
 type WorkState = (typeof states)[number];
 
@@ -66,7 +66,7 @@ export const entries = states.map((state) => ({
   render: (): ReactNode => (
     <>
       <PreparedWork state={state}>
-        <Work />
+        <Work now={NOW} />
       </PreparedWork>
       <SyncOnline online={isOnline(state)} />
     </>

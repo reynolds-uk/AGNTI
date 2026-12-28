@@ -1,4 +1,4 @@
-// What the month has cost so far, from the record's /api/spend answer.
+// What today and the month have cost so far, from the record's /api/spend answer.
 // The answer is checked before it is trusted; a wrong shape gives no line at all.
 import { money } from "./dates.ts";
 
@@ -19,8 +19,14 @@ export interface SpendMonth {
 export type SpendTone = "ordinary" | "warning" | "danger";
 
 export interface SpendSummary extends SpendMonth {
+  todayPence: number;
   line: string;
   tone: SpendTone;
+}
+
+export interface SpendLinePart {
+  text: string;
+  figure: boolean;
 }
 
 export const SPEND_SHEET_TITLE = "This month";
@@ -82,22 +88,49 @@ export function parseSpend(value: unknown): SpendMonth | null {
   return { monthPence, jobs, from, top, ceilingPence };
 }
 
-/** One line and a tone for the month's spending, or null when the answer is not trusted. */
-export function spendSummary(value: unknown): SpendSummary | null {
+function spendLinePartsFor(
+  todayPence: number,
+  monthPence: number,
+  ceilingPence: number | null,
+): SpendLinePart[] {
+  if (monthPence === 0) return [{ text: "Nothing spent this month", figure: false }];
+  const parts: SpendLinePart[] = [];
+  if (todayPence === 0) {
+    parts.push({ text: "Nothing spent today, ", figure: false });
+  } else {
+    parts.push({ text: "Spent ", figure: false });
+    parts.push({ text: money(todayPence), figure: true });
+    parts.push({ text: " today, ", figure: false });
+  }
+  parts.push({ text: money(monthPence), figure: true });
+  parts.push({ text: " this month", figure: false });
+  if (ceilingPence !== null) {
+    parts.push({ text: ", of ", figure: false });
+    parts.push({ text: money(ceilingPence), figure: true });
+  }
+  return parts;
+}
+
+/** The line as parts, so each amount can be drawn as a design system figure. */
+export function spendLineParts(summary: SpendSummary): SpendLinePart[] {
+  return spendLinePartsFor(summary.todayPence, summary.monthPence, summary.ceilingPence);
+}
+
+/** One line and a tone for today's and the month's spending, or null when the answer is not trusted. */
+export function spendSummary(value: unknown, todayPence: unknown = 0): SpendSummary | null {
   const spend = parseSpend(value);
   if (spend === null) return null;
   const { monthPence, ceilingPence } = spend;
+  const today = isWholePence(todayPence) ? todayPence : 0;
   let tone: SpendTone = "ordinary";
   if (ceilingPence !== null) {
     if (monthPence >= ceilingPence) tone = "danger";
     else if (monthPence * 5 >= ceilingPence * 4) tone = "warning";
   }
-  const line = monthPence === 0
-    ? "Nothing spent this month"
-    : ceilingPence === null
-      ? `Spent ${money(monthPence)} this month`
-      : `Spent ${money(monthPence)} of ${money(ceilingPence)} this month`;
-  return { ...spend, line, tone };
+  const line = spendLinePartsFor(today, monthPence, ceilingPence)
+    .map((part) => part.text)
+    .join("");
+  return { ...spend, todayPence: today, line, tone };
 }
 
 /** How many jobs spent anything this month, as a plain sentence. */
