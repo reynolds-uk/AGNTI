@@ -53,8 +53,10 @@ function readField(value: unknown, key: string): unknown {
   }
 }
 
+const CONTROL_EXCEPT_WHITESPACE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
+
 function textOf(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
+  return typeof value === "string" ? value.replace(CONTROL_EXCEPT_WHITESPACE, "").trim() : "";
 }
 
 function readWords(value: unknown): ShareWords {
@@ -102,6 +104,7 @@ function isWebAddress(value: string): boolean {
   if (value === "" || /\s/.test(value) || INVISIBLE_OR_CONTROL.test(value)) return false;
   try {
     const parsed = new URL(value);
+    if (parsed.username !== "" || parsed.password !== "") return false;
     return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname !== "";
   } catch {
     return false;
@@ -167,13 +170,26 @@ function wrapperCloser(opener: string): string {
   return "";
 }
 
+const TOKEN_OPENERS = new Set(["(", "[", "{", "<", "\"", "'", "\u201C", "\u2018"]);
+
+function startsAddress(text: string, index: number): boolean {
+  let start = index;
+  while (start > 0 && !/\s/.test(text[start - 1])) start -= 1;
+  for (let i = start; i < index; i += 1) {
+    if (!TOKEN_OPENERS.has(text[i])) return false;
+  }
+  return true;
+}
+
 function findAddressInText(text: string): FoundAddress | null {
   ADDRESS_IN_TEXT.lastIndex = 0;
   for (const match of text.matchAll(ADDRESS_IN_TEXT)) {
     const raw = match[0];
+    const index = match.index ?? 0;
+    if (!startsAddress(text, index)) continue;
     const url = trimAddressTail(raw);
     if (!isWebAddress(url)) continue;
-    let start = match.index ?? 0;
+    let start = index;
     let end = start + raw.length;
     const opener = start > 0 ? text[start - 1] : "";
     const closer = wrapperCloser(opener);
@@ -268,7 +284,8 @@ export function shareRequestBody(
 
 /** The quiet words after Keep: "Kept as a note in your record", or "Kept as a promise in Kitchen refit". */
 export function shareKeptLine(kind: Kind, projectName: unknown = ""): string {
-  const label = (KIND_LABEL[kind] ?? "Note").toLowerCase();
+  const key = typeof kind === "string" ? kind : "";
+  const label = (Object.hasOwn(KIND_LABEL, key) ? KIND_LABEL[key as Kind] : "Note").toLowerCase();
   const name = typeof projectName === "string" ? projectName.trim() : "";
   return name === "" ? `Kept as a ${label} in your record` : `Kept as a ${label} in ${name}`;
 }

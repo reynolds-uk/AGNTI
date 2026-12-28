@@ -74,10 +74,8 @@ test("shared words holding HTML or a script tag stay words and the screen never 
   assert.match(component, /From <span className="break-all">\{state\.source\}<\/span>/);
 });
 
-// Flagged: an address with a user name and password keeps the password in the source shown on the share screen.
-test.skip("an address with a user name and password does not put the password on the share screen", {
-  skip: "Flagged: an address with a user name and password keeps the password in the source shown on the share screen.",
-}, () => {
+// Fault: an address with a user name and password kept the password in the source shown on the share screen.
+test("an address with a user name and password does not put the password on the share screen", () => {
   const address = "https://reader:" + "p".repeat(12) + "@example.test/page";
   const fromUrl = shareState({ title: "A page", url: address });
   assert.equal(fromUrl.kind, "ready");
@@ -88,10 +86,8 @@ test.skip("an address with a user name and password does not put the password on
   if (fromText.kind === "ready") assert.equal(fromText.source, null);
 });
 
-// Flagged: an unsafe scheme containing an embedded web address is torn apart and that address becomes the source.
-test.skip("a javascript or data scheme holding an embedded web address stays plain words", {
-  skip: "Flagged: an unsafe scheme containing an embedded web address is torn apart and that address becomes the source.",
-}, () => {
+// Fault: an unsafe scheme containing an embedded web address was torn apart and that address became the source.
+test("a javascript or data scheme holding an embedded web address stays plain words", () => {
   const scripted = "javascript:https://example.test/x";
   assert.deepEqual(shareState({ text: scripted }), {
     kind: "ready",
@@ -164,10 +160,8 @@ test("only spaces are the nothing to keep state with no draft and nothing to sen
   }
 });
 
-// Flagged: a null character in shared words is kept and sent, while the Record machine strips it silently.
-test.skip("a null character in shared words is removed before it is kept or sent", {
-  skip: "Flagged: a null character in shared words is kept and sent, while the Record machine strips it silently.",
-}, () => {
+// Fault: a null character in shared words was kept and sent, while the Record machine strips it silently.
+test("a null character in shared words is removed before it is kept or sent", () => {
   assert.deepEqual(shareState({ text: "\u0000" }), EMPTY);
   assert.deepEqual(shareState({ text: "  \u0000  " }), EMPTY);
   const embedded = shareState({ text: "Ring\u0000the joiner" });
@@ -293,10 +287,8 @@ test("brackets and punctuation around an address in shared words are removed wit
   });
 });
 
-// Flagged: shareKeptLine looks the kind up through the object prototype and throws on names like toString.
-test.skip("a kind name from the prototype chain falls back to a note instead of throwing", {
-  skip: "Flagged: shareKeptLine looks the kind up through the object prototype and throws on names like toString.",
-}, () => {
+// Fault: shareKeptLine looked the kind up through the object prototype and threw on names like toString.
+test("a kind name from the prototype chain falls back to a note instead of throwing", () => {
   for (const odd of ["toString", "constructor", "valueOf", "__proto__"]) {
     assert.equal(shareKeptLine(odd as Kind, ""), "Kept as a note in your record");
   }
