@@ -31,12 +31,25 @@ function withTmpDir(dir, fn) {
   });
 }
 
+const COMMAND_LIMIT_MS = 30_000;
+
+function timedOut(what) {
+  const error = new Error(`${what} timed out after ${COMMAND_LIMIT_MS} ms`);
+  error.code = "ETIMEDOUT";
+  return error;
+}
+
 function cli(args, tmp, extraEnv = {}) {
-  return spawnSync(process.execPath, [TOOL, ...args], {
+  const result = spawnSync(process.execPath, [TOOL, ...args], {
     encoding: "utf8",
     env: { ...process.env, TMPDIR: tmp, ...extraEnv },
-    timeout: 10000,
+    timeout: COMMAND_LIMIT_MS,
   });
+  if (result.error?.code === "ETIMEDOUT" || result.signal === "SIGTERM") {
+    throw timedOut("the try-it command");
+  }
+  if (result.error) throw result.error;
+  return result;
 }
 
 function holdPort() {
@@ -61,7 +74,37 @@ function freePort() {
   });
 }
 
-// Starts the command, then sends Ctrl-C once it has printed its three lines.
+async function waitForHealth(url, stopped) {
+  const deadline = Date.now() + COMMAND_LIMIT_MS;
+  for (;;) {
+    if (stopped()) return;
+    try {
+      const response = await fetch(`${url}/api/health`, {
+        signal: AbortSignal.timeout(2000),
+      });
+      await response.arrayBuffer();
+      if (response.ok) return;
+    } catch {
+      // The command may not be serving yet.
+    }
+    if (stopped()) return;
+    if (Date.now() >= deadline) throw timedOut("waiting for the try-it command to be ready");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+function gitStatus() {
+  try {
+    return execFileSync("git", ["status", "--porcelain"], {
+      cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: COMMAND_LIMIT_MS,
+    });
+  } catch (error) {
+    if (error?.code === "ETIMEDOUT" || error?.signal === "SIGTERM") throw timedOut("git status");
+    throw error;
+  }
+}
+
+// Starts the command, waits for it to be serving, then sends Ctrl-C after its three lines.
 function startCli(args, tmp, extraEnv = {}) {
   return new Promise((ok, fail) => {
     const child = spawn(process.execPath, [TOOL, ...args], {
@@ -70,23 +113,47 @@ function startCli(args, tmp, extraEnv = {}) {
     });
     let stdout = "";
     let stderr = "";
-    let done = false;
+    let settled = false;
+    let closed = false;
+    let signalling = false;
+    const failOnce = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fail(error);
+    };
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      fail(new Error("the trial did not print its three lines"));
-    }, 10000);
+      failOnce(timedOut("the try-it command"));
+    }, COMMAND_LIMIT_MS);
+    const stop = async () => {
+      if (signalling || settled || closed) return;
+      signalling = true;
+      const match = stdout.match(/^Open (http:\/\/127\.0\.0\.1:\d+)$/m);
+      try {
+        if (match) {
+          await waitForHealth(match[1], () => closed || settled);
+        }
+      } catch (error) {
+        failOnce(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      if (settled || closed) return;
+      child.kill("SIGINT");
+    };
     const finish = (status, signal) => {
-      if (done) return;
-      done = true;
+      closed = true;
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       ok({ status, signal, stdout, stderr });
     };
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString("utf8");
-      if (stdout.split("\n").filter(Boolean).length >= 3) child.kill("SIGINT");
+      if (stdout.split("\n").filter(Boolean).length >= 3) void stop();
     });
     child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
-    child.on("error", (error) => { clearTimeout(timer); fail(error); });
+    child.on("error", (error) => { failOnce(error); });
     child.on("close", finish);
   });
 }
@@ -279,19 +346,16 @@ test("nothing is written inside the repository", async (t) => {
   const web = isolated(t);
   let before;
   try {
-    before = execFileSync("git", ["status", "--porcelain"], {
-      cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
-    });
-  } catch {
+    before = gitStatus();
+  } catch (error) {
+    if (error?.code === "ETIMEDOUT") throw error;
     t.skip("git is not available here");
     return;
   }
   const port = await freePort();
   const run = await startCli(["--port", String(port)], tmp, { TRY_IT_WEB_DIST: web });
   assert.equal(run.status, 0, run.stderr);
-  const after = execFileSync("git", ["status", "--porcelain"], {
-    cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
-  });
+  const after = gitStatus();
   assert.equal(after, before);
   assert.deepEqual(readdirSync(tmp), []);
 });

@@ -84,7 +84,12 @@ test("the command asks for the web build when it is missing", { skip: existsSync
     const result = spawnSync(process.execPath, [TOOL], {
       encoding: "utf8",
       env: { ...process.env, TMPDIR: isolated },
+      timeout: 30_000,
     });
+    if (result.error?.code === "ETIMEDOUT" || result.signal === "SIGTERM") {
+      throw new Error("the try-it command timed out after 30000 ms");
+    }
+    if (result.error) throw result.error;
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stdout + result.stderr, /Run npm run build:web first/);
     assert.deepEqual(readdirSync(isolated), []);

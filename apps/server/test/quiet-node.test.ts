@@ -56,12 +56,26 @@ function assertNoExperimentalWarning(stderr: string): void {
   }
 }
 
-function runCommand(file: string, args: string[], env: Record<string, string> = {}) {
-  return spawnSync(process.execPath, [file, ...args], {
+const COMMAND_LIMIT_MS = 30_000;
+
+function timedOut(what: string): Error {
+  return new Error(`${what} timed out after ${COMMAND_LIMIT_MS} ms`);
+}
+
+function runNode(args: string[], env: Record<string, string> = {}, what = "the command") {
+  const result = spawnSync(process.execPath, args, {
     encoding: "utf8",
     env: { ...process.env, ...env },
-    timeout: 15000,
+    timeout: COMMAND_LIMIT_MS,
   });
+  const code = (result.error as NodeJS.ErrnoException | undefined)?.code;
+  if (code === "ETIMEDOUT" || result.signal === "SIGTERM") throw timedOut(what);
+  if (result.error) throw result.error;
+  return result;
+}
+
+function runCommand(file: string, args: string[], env: Record<string, string> = {}) {
+  return runNode([file, ...args], env, `the ${file.split("/").pop() ?? file} command`);
 }
 
 function freePort(): Promise<number> {
@@ -75,6 +89,25 @@ function freePort(): Promise<number> {
   });
 }
 
+async function waitForHealth(url: string, stopped: () => boolean): Promise<void> {
+  const deadline = Date.now() + COMMAND_LIMIT_MS;
+  for (;;) {
+    if (stopped()) return;
+    try {
+      const response = await fetch(`${url}/api/health`, {
+        signal: AbortSignal.timeout(2000),
+      });
+      await response.arrayBuffer();
+      if (response.ok) return;
+    } catch {
+      // The command may not be serving yet.
+    }
+    if (stopped()) return;
+    if (Date.now() >= deadline) throw timedOut("waiting for the try-it command to be ready");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 function startTryItCommand(web: string, tmp: string, port: number) {
   return new Promise<{ status: number | null; stdout: string; stderr: string }>((ok, fail) => {
     const child = spawn(process.execPath, [TRY_IT, "--port", String(port)], {
@@ -83,24 +116,44 @@ function startTryItCommand(web: string, tmp: string, port: number) {
     });
     let stdout = "";
     let stderr = "";
-    let done = false;
+    let settled = false;
+    let closing = false;
+    let stopping = false;
+    const failOnce = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fail(error);
+    };
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      fail(new Error("the try-it command did not print its three lines"));
-    }, 15000);
-    const finish = (status: number | null) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      ok({ status, stdout, stderr });
+      failOnce(timedOut("the try-it command"));
+    }, COMMAND_LIMIT_MS);
+    const stop = async () => {
+      if (stopping || settled || closing) return;
+      stopping = true;
+      try {
+        await waitForHealth(`http://127.0.0.1:${port}`, () => closing || settled);
+      } catch (error) {
+        failOnce(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      if (settled || closing) return;
+      child.kill("SIGINT");
     };
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString("utf8");
-      if (stdout.split("\n").filter(Boolean).length >= 3) child.kill("SIGINT");
+      if (stdout.split("\n").filter(Boolean).length >= 3) void stop();
     });
     child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
-    child.on("error", (error) => { clearTimeout(timer); fail(error); });
-    child.on("close", finish);
+    child.on("error", (error) => { failOnce(error); });
+    child.on("close", (status) => {
+      closing = true;
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      ok({ status, stdout, stderr });
+    });
   });
 }
 
@@ -195,9 +248,7 @@ test("another warning still prints", () => {
     "process.emitWarning('another feature is experimental', 'ExperimentalWarning');",
     "process.emitWarning('plain deprecation', 'DeprecationWarning');",
   ].join("\n");
-  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
-    encoding: "utf8",
-  });
+  const result = runNode(["--input-type=module", "--eval", script], {}, "the warning command");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr.includes("SQLite is an experimental feature"), false, result.stderr);
   assert.match(result.stderr, /ExperimentalWarning: another feature is experimental/);
