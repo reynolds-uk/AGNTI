@@ -13,7 +13,7 @@ AGNTI has three roles: the **Record**, the **Workshop** and the **Guard**. A rol
 
 | Part | What it does | Borrowed part that does the work | What AGNTI adds on top |
 |---|---|---|---|
-| **Record** | Keeps the record, serves the app and its API, and answers Chat through the Chat model. | Node.js runs the server. SQLite, built into Node, stores the tables and runs full-text search. Your browser draws the app. | The record's own rules: items are never deleted, changes make a new item that supersedes the old, Undo keeps the item and marks it taken back, and every item keeps its source. Also the context builder, sign-in, same-origin checks, the job, approval and schedule stores, and the screens in `apps/web`. |
+| **Record** | Keeps the record, serves the app and its API, and answers Chat through the Chat model. | Node.js runs the server. SQLite, built into Node, stores the tables and runs full-text search. Your browser draws the app. | The record's own rules: items are never deleted, **Correct** in the item reader replaces a current **Note**, **Decision** or **Fact** with corrected words and makes a new item that supersedes the old, **Earlier versions** shows what it said before, Undo keeps the item and marks it taken back, and every item keeps its source. **Add a note** sends its chosen project. Also the context builder, sign-in, same-origin checks, the job, approval and schedule stores, the factory status and factories list, and the screens in `apps/web`. |
 | **Chat model** | Turns a question and the notes found with it into an answer, on the same machine. | A local model server you run yourself and the model it serves. AGNTI does not install, start or provide either. It reaches the server at `AGNTI_MODEL_URL` on the `/v1/chat/completions` path. | The context builder picks notes from the record within a word budget, leaving out taken-back, superseded and confidential items. AGNTI adds the prompt, the citation rule, the streaming answer and source tags, the size and time limits, and the rule that the model must be on this machine. An answer is not kept in the record. |
 | **Workshop** | Holds the helper, the sandbox settings and the gateway, to run jobs as separate job users and stop them. | The operating system gives each job its own user, launchd session and packet-filter firewall rules. A pinned sandbox runtime limits files and network. An agent engine speaks the Agent Client Protocol (ACP) over standard input and output. | The job manifest and its authority rules, the helper, the lease as a hard time limit, the verified stop, credential masking, one gateway key per job with a budget, and the gateway that reserves the worst case before forwarding and charges the real cost after. |
 | **Guard** | **Planned** to pull backups from the other two roles, check their health and send alerts. It runs no agents and no models. | Nothing yet. When built it will work with the backup files the Record's backup command makes. | Not built yet; see [Not yet](#not-yet). |
@@ -22,12 +22,12 @@ AGNTI has three roles: the **Record**, the **Workshop** and the **Guard**. A rol
 
 | Borrowed | AGNTI's own |
 |---|---|
-| Node.js and its built-in SQLite, for the server, the record tables and full-text search. | The record schema and its enforced rules, history, sources, Undo, search behaviour and context pack. |
-| Your local model server and its model, for generating an answer. | The context builder, prompt, citations, streaming route and Chat screen; the same-machine rule. |
+| Node.js and its built-in SQLite, for the server, the record tables and full-text search. | The record schema and its enforced rules, history (**Correct** and **Earlier versions**), sources, Undo, search behaviour and context pack. |
+| Your local model server and its model, for generating an answer. | The context builder, prompt, citations, streaming route and Chat screen; the same-machine rule; **Add a note** and its project choice. |
 | The Agent Client Protocol and an agent engine that does a job's work. | The job manifest, stages, engine profiles, permission answers (allow once or reject, never always), result checks and verdicts. |
 | The macOS sandbox runtime, job users, launchd sessions and packet-filter firewall. | The isolation settings builder and its checks, the helper, leases, the verified stop and evidence masking. |
 | Your private network and devices, to reach the Record machine. AGNTI does not set up a VPN or private network for you. | Sign-in, the same-origin check, loopback-only gateway doors, and the one-way helper link with its own token file. |
-| The web app's libraries and the documents site's build tools; the full list is on the [third-party list](/reference/third-party/). | The screens, design tokens, components, wording, dates and phone layout in `apps/web`, and the words on this site. |
+| The web app's libraries and the documents site's build tools; the full list is on the [third-party list](/reference/third-party/). | The screens, design tokens, components, wording, dates and phone layout in `apps/web`, including the **Factory** sheet and its picker for more than one factory, and the words on this site. |
 | A hosted model provider, when one is chosen. | The gateway's per-job keys, price table, spend caps and logs without prompts or keys; see [Not yet](#not-yet). |
 
 ## What happens when you ask a question
@@ -61,13 +61,19 @@ Settings come from the environment of the service, or for the few editable ones 
 - `apps/server/src/main.ts`
 - `apps/server/src/record/schema.ts`
 - `apps/server/src/record/record.ts`
+- `apps/server/src/record/correct-item.ts`
 - `apps/server/src/record/context.ts`
 - `apps/server/src/chat/route.ts`
 - `apps/server/src/model/client.ts`
 - `apps/server/src/jobs/runner.ts`
 - `apps/server/src/jobs/link.ts`
 - `apps/server/src/jobs/approvals.ts`
+- `apps/server/src/factory/places.ts`
 - `apps/web/src/screens/Chat.tsx`
+- `apps/web/src/item-correct-model.ts`
+- `apps/web/src/item-history-model.ts`
+- `apps/web/src/capture.tsx`
+- `apps/web/src/factory-picker.tsx`
 - `apps/helper/README.md`
 - `apps/helper/src/index.ts`
 - `apps/gateway/src/gateway.ts`
@@ -80,13 +86,13 @@ Settings come from the environment of the service, or for the few editable ones 
 
 ## Not yet
 
-- **The Workshop helper and its runners.** The helper is built and unit-tested against a stand-in for macOS and is not switched on yet; its privileged steps are under review. Its engine runner runs one job kind today, research from files the owner supplied, through one engine adapter, and is not switched on yet. Other engines and running build jobs are **Planned**. The workshop probe suite is written and has not run.
+- **The Workshop helper and its runners.** The helper is built and unit-tested against a stand-in for macOS and is not switched on yet; its privileged steps are under review. Its engine runner runs one job kind today, research from files the owner supplied, through one engine adapter, and is not switched on yet. Build helpers, a build spec check and a build report are unit-tested against a stand-in, but no real engine runs a build job; other engines and running build jobs are **Planned**. The workshop probe suite is written and has not run.
 - **The sandbox.** The macOS sandbox settings are built and unit-tested against a stand-in, not switched on yet, and have not yet run on a Mac. Linux isolation is **Planned**.
 - **The gateway and paid models.** The gateway is built and its code passed review on the 16th; it is not switched on yet. Before it is, it needs its own user, a file holding the provider key that only that user can read, and outbound traffic limited outside the gateway to the model's host. Paid and remote models are **Planned** and not switched on yet; Chat reaches only a local model today. Showing subscription use beside the money is **Planned**.
 - **The Guard role.** **Planned**, not built and not switched on. Backups today are made by the Record's backup command and nightly backup template, not pulled by a Guard.
-- **Built-in checks.** `packages/checks` is empty; it exports only `part`. Checks that run outside the agent in a second sandbox are **Planned**.
+- **Built-in checks.** `packages/checks` exports only `part` and holds no checks. Checks that run outside the agent in a second sandbox are **Planned**.
 - **Monthly spending ceiling.** The money functions and tests exist, and `startJob` can check a ceiling, but the running server starts jobs and schedules without one. It is **Planned** and not switched on.
 - **Starting a job from a worker profile.** The server shows the profiles read-only in the account sheet; starting a job for a worker is **Planned**.
 - **Keeping a job off the Record machine.** Separate machines and the firewall are the option for keeping them apart; AGNTI does not set up a private network between them. The boundary meant to leave a job with no route to the record is **Planned** and not in the code today.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
