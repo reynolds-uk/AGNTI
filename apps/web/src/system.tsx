@@ -84,6 +84,7 @@ import { NoticeTest } from "./notice-test.tsx";
 import { Diagnostics } from "./diagnostics.tsx";
 import { SystemParts } from "./system-parts.tsx";
 import { SystemHubView, SystemSectionView } from "./system-hub.tsx";
+import { SystemRequests } from "./system-requests.tsx";
 import { systemHub, systemSection, systemSectionHref } from "./system-hub-model.ts";
 import type { SystemSection } from "./system-hub-model.ts";
 
@@ -758,7 +759,12 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
     <SystemSectionView onBack={() => onOpen("overview")}>
       {section === "setup" && <SetupChecklist items={view.checklist} />}
       {section === "settings" && <SettingsList view={view} previewEdit={previewEdit} />}
-      {section === "health" && <StatusRows view={view} changedKeys={changedKeys} />}
+      {section === "health" && (
+        <>
+          <StatusRows view={view} changedKeys={changedKeys} />
+          <SystemRequests refreshKey={lastCheckedAt} />
+        </>
+      )}
       {section === "workers" && <WorkersBlock workers={view.workers} />}
       {section === "parts" && <SystemParts parts={view.parts} />}
     </SystemSectionView>

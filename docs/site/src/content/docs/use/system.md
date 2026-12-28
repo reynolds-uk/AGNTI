@@ -44,6 +44,8 @@ Dates never come from a raw timestamp on screen; they go through the same date w
 
 On the **Phone notices** row, **Send a test notice** sends one fixed notice (`AGNTI can reach this device.`) to the push address at most once every 30 seconds, carrying no record text. Its line shows **Sending the test notice.**, **The test notice was sent.**, a count, or a plain reason such as **Phone notices are off.** Offline it is disabled with **You're offline**.
 
+Beneath the status rows, the **Requests** block sums the server's last hour in one calm line and a dot whose colour and screen-reader words match the status rows: **No requests in the last hour.** when there were none, or for example **214 requests in the last hour, none failed.** (good) and **214 requests in the last hour, 3 failed.** (needs attention), with **Slowest: 420 ms** beneath when one was recorded. It reads again with the status, shows nothing while loading or when the server does not offer the count or answers something malformed, and shows no error.
+
 ## Settings
 
 The **Settings** page lists every setting under its group, in a fixed order: **Record**, **Chat**, **Jobs**, **Workshop**, **Phone notices**, **Sign-in**, **Limits** and **Other**. Each group can be opened or closed. Each row shows:
@@ -67,7 +69,9 @@ While the reply is on its way, the screen shows a loading skeleton sized like th
 
 - `apps/server/src/settings/registry.ts` is the one list of every setting, its group, type, what it does, default and limits.
 - `apps/server/src/settings/status.ts` builds the status report and the short reachability checks behind `GET /api/system`.
-- `apps/web/src/system-api.ts` reads `GET /api/system`, changes a setting with `PUT /api/system/settings/<name>` and puts it back to its default with `DELETE /api/system/settings/<name>`, checking each reply's shape.
+- `apps/web/src/system-api.ts` reads `GET /api/system`, changes a setting with `PUT /api/system/settings/<name>` and puts it back to its default with `DELETE /api/system/settings/<name>`, checking each reply's shape. It also reads `GET /api/system/requests` for the **Requests** block, returning nothing when that route is missing or its reply is malformed.
+- `apps/web/src/system-requests-model.ts` checks the requests reply and gives its one line, tone and slowest line.
+- `apps/web/src/system-requests.tsx` draws the **Requests** block beneath the status rows and reads it again with the page's refresh.
 - `apps/web/src/system-model.ts` holds the words, the status rows, the summary sentence, the set-up checklist, the grouping, the search, the screen's states and the pure editing model for one setting.
 - `apps/web/src/system-pulse-model.ts` holds the 30-second read rhythm, the **Checked ... ago** words, the changed-row marking and the once-a-minute Account attention read.
 - `apps/web/src/system-hub-model.ts` works out the overview: the sentence, what needs a look, the doors and the addresses of each page.

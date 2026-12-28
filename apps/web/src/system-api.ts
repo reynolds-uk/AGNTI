@@ -2,6 +2,8 @@
 import { signedOut } from "./signed-out.ts";
 import { isSetting, isSystemReply } from "./system-model.ts";
 import type { Setting, SystemReply } from "./system-model.ts";
+import { parseSystemRequests } from "./system-requests-model.ts";
+import type { SystemRequestsReply } from "./system-requests-model.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export type { Setting, SystemReply, SystemStatus } from "./system-model.ts";
@@ -23,6 +25,30 @@ async function serverError(res: Response): Promise<string> {
     return data.error;
   }
   return `The Record machine answered with status ${res.status}.`;
+}
+
+/** GET /api/system/requests reads the server's last hour; any failure or odd reply gives null. */
+export async function getSystemRequests(
+  fetchFn: FetchLike = fetch,
+): Promise<SystemRequestsReply | null> {
+  let res: Response;
+  try {
+    res = await fetchFn("/api/system/requests", { method: "GET", credentials: "same-origin" });
+  } catch {
+    return null;
+  }
+  if (res.status === 401) {
+    signedOut();
+    return null;
+  }
+  if (!res.ok) return null;
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    return null;
+  }
+  return parseSystemRequests(data);
 }
 
 export async function getSystem(fetchFn: FetchLike = fetch): Promise<SystemReply> {
