@@ -509,22 +509,25 @@ function FactorySheet({ open, reply, loading, error, onClose, onRetry, view, onC
   );
 }
 
-export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry }: {
+export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry, initialFactory = null }: {
   open: boolean;
   reply: FactoryReply | null;
   loading: boolean;
   error: string | null;
   onClose: () => void;
   onRetry: () => void;
+  initialFactory?: string | null;
 }) {
   const [factoriesReply, setFactoriesReply] = useState<FactoriesReply | null>(null);
-  const [chosenName, setChosenName] = useState<string | null>(null);
+  const [chosenName, setChosenName] = useState<string | null>(initialFactory);
 
   useEffect(() => {
     if (!open) {
       setFactoriesReply(null);
+      setChosenName(initialFactory);
       return;
     }
+    setChosenName(initialFactory);
     let live = true;
     void getFactories()
       .then((result) => {
@@ -534,7 +537,7 @@ export function BeingBuiltSheet({ open, reply, loading, error, onClose, onRetry 
         if (live) setFactoriesReply(null);
       });
     return () => { live = false; };
-  }, [open]);
+  }, [open, initialFactory]);
 
   const view = factoriesView(factoriesReply, chosenName);
   const choose = (name: string) => {

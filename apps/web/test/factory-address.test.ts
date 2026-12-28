@@ -51,7 +51,10 @@ test("App opens the factory at /factory through the address helper and closes ba
   assert.match(app, /window\.dispatchEvent\(new PopStateEvent\("popstate"\)\)/);
   assert.match(app, /onClick=\{openFactory\}/);
   assert.match(app, /<BeingBuiltSheet[^>]*open=\{beingBuilt\}[\s\S]*?onClose=\{closeFactory\}/);
-  assert.match(app, /if \(action\.type === "factory"\) \{ openFactory\(\); return; \}/);
+  assert.match(app, /<BeingBuiltSheet[^>]*initialFactory=\{factoryChoice\}/);
+  assert.match(app, /if \(action\.type === "factory"\) \{ openFactoryFor\(action\.name\); return; \}/);
+  assert.match(app, /rememberChosenFactory\(name\)/);
+  assert.match(app, /setActiveFactory\(name\)/);
   assert.match(app, /const nextBeingBuilt = nextRoute\.kind === "factory";/);
   assert.match(app, /setBeingBuilt\(nextBeingBuilt\)/);
   // Signed out shows the sign-in screen before the app frame that holds the sheet.

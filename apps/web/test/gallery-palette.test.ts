@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { states } from "../src/gallery/palette-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
-import { getFactory } from "../src/factory-api.ts";
+import { getFactories, getFactory } from "../src/factory-api.ts";
+import { factoriesView } from "../src/factories-model.ts";
 import { factoryEntryLine } from "../src/factory-model.ts";
 import {
   PALETTE_COMMANDS,
@@ -23,6 +24,7 @@ const STATE_NAMES = [
   "A word that finds one command",
   "A word that finds nothing",
   "Factory set up",
+  "Two factories set up",
   "A very long word",
 ];
 
@@ -32,7 +34,7 @@ function stateNamed(name: string): GalleryState {
   return found;
 }
 
-test("the palette gallery lists its six named states with one lead", () => {
+test("the palette gallery lists its seven named states with one lead", () => {
   assert.equal(states.every((state) => state.surface === "The command palette"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   assert.equal(new Set(states.map((state) => state.state)).size, states.length);
@@ -99,7 +101,7 @@ test("each state's query and replies are what its name says", async () => {
 
   for (const state of states) {
     const reply = await getFactory((url, init) => fetchFromGallery(state.replies, url, init));
-    const isFactory = state.state === "Factory set up";
+    const isFactory = state.state === "Factory set up" || state.state === "Two factories set up";
     assert.equal(factoryEntryLine(reply) !== null, isFactory, state.state);
     assert.equal(
       paletteRows(state.query, { factory: factoryEntryLine(reply) !== null })
@@ -116,6 +118,22 @@ test("each state's query and replies are what its name says", async () => {
     .find((row) => row.id === "factory");
   assert.equal(factoryRow?.label, "Open the factory");
   assert.deepEqual(factoryRow?.action, { type: "factory" });
+
+  const two = stateNamed("Two factories set up");
+  assert.equal(two.query, "");
+  assert.deepEqual(Object.keys(two.replies), ["GET /api/factory", "GET /api/factories"]);
+  const list = await getFactories((url, init) => fetchFromGallery(two.replies, url, init));
+  const view = factoriesView(list);
+  assert.equal(view.picker, true);
+  const options = { factory: true, factories: view.factories };
+  const namedRows = paletteRows(two.query, options).filter((row) => row.id.startsWith("factory-"));
+  assert.deepEqual(namedRows.map((row) => row.label), [
+    "Factory: cloud-runner",
+    "Factory: desk-two",
+  ]);
+  assert.deepEqual(namedRows.map((row) => row.detail), ["Working: 2 running", "Idle"]);
+  assert.deepEqual(namedRows[1]?.action, { type: "factory", name: "desk-two" });
+  assert.equal(paletteRows("desk", options)[0]?.label, "Factory: desk-two");
 });
 
 test("the entries draw the real palette from the data", () => {

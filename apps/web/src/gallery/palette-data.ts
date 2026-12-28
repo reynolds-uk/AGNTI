@@ -33,6 +33,34 @@ const FACTORY_SET_UP: Reply = {
   },
 };
 
+const TWO_FACTORIES: Reply = {
+  status: 200,
+  body: {
+    factories: [
+      {
+        name: "cloud-runner",
+        on: true,
+        loop: "running",
+        updatedAt: "2026-12-26T08:00:00.000Z",
+        running: 2,
+        waiting: 0,
+        needsYou: 0,
+      },
+      {
+        name: "desk-two",
+        on: true,
+        loop: "paused",
+        updatedAt: "2026-12-26T08:00:00.000Z",
+        running: 0,
+        waiting: 0,
+        needsYou: 0,
+      },
+    ],
+    more: 0,
+    problem: null,
+  },
+};
+
 export const states: GalleryState[] = [
   {
     surface: "The command palette",
@@ -69,6 +97,16 @@ export const states: GalleryState[] = [
     note: "The palette opened with the factory set up, so Open the factory is offered.",
     replies: {
       "GET /api/factory": FACTORY_SET_UP,
+    },
+    query: "",
+  },
+  {
+    surface: "The command palette",
+    state: "Two factories set up",
+    note: "The palette opened with two factories, so each has its own Factory command.",
+    replies: {
+      "GET /api/factory": FACTORY_SET_UP,
+      "GET /api/factories": TWO_FACTORIES,
     },
     query: "",
   },

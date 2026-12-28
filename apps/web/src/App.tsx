@@ -47,6 +47,8 @@ import { CaptureSheet } from "./capture.tsx";
 import type { CaptureProject } from "./capture-model.ts";
 import { startJob } from "./work-api.ts";
 import { BeingBuiltSheet, useFactory } from "./factory.tsx";
+import { setActiveFactory } from "./factory-api.ts";
+import { rememberChosenFactory } from "./factories-model.ts";
 import { factoryEntryLine } from "./factory-model.ts";
 
 import {
@@ -133,6 +135,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [passkeySetup, setPasskeySetup] = useState(false);
   const [beingBuilt, setBeingBuilt] = useState(() => routeFromPath(path).kind === "factory");
   const [factoryFrom, setFactoryFrom] = useState<string | null>(null);
+  const [factoryChoice, setFactoryChoice] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [itemId, setItemId] = useState<number | null>(() => readItemId(window.location.search));
   const [workFocus, setWorkFocus] = useState<WorkFocus | null>(() =>
@@ -395,10 +398,19 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     pushAddress(FACTORY_PATH);
     setBeingBuilt(true);
   };
+  const openFactoryFor = (name?: string) => {
+    setFactoryChoice(name ?? null);
+    if (name !== undefined) {
+      rememberChosenFactory(name);
+      setActiveFactory(name);
+    }
+    openFactory();
+  };
   const closeFactory = () => {
     const back = factoryFrom ?? "/";
     setBeingBuilt(false);
     setFactoryFrom(null);
+    setFactoryChoice(null);
     if (replaceAddress(back)) window.dispatchEvent(new PopStateEvent("popstate"));
   };
   const openAccountRow = (row: FrameAccountRow) => {
@@ -422,7 +434,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (action.type === "account") { setAccount(true); return; }
     if (action.type === "system") { openSystem(action.section); return; }
     if (action.type === "setting") { openSystem("settings", action.name); return; }
-    if (action.type === "factory") { openFactory(); return; }
+    if (action.type === "factory") { openFactoryFor(action.name); return; }
     if (action.type === "shortcuts") { setShortcuts(true); return; }
     if (action.type === "capture") { openCapture(); return; }
     if (action.type === "gallery") {
@@ -737,7 +749,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <BeingBuiltSheet open={beingBuilt} reply={factory.reply} loading={factory.loading}
-              error={factory.error} onClose={closeFactory}
+              error={factory.error} onClose={closeFactory} initialFactory={factoryChoice}
               onRetry={() => { void factory.reload(); }} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>

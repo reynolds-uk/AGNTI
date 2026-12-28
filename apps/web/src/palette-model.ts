@@ -1,5 +1,6 @@
 // The command palette's commands, ranking, rows and keys. No React here, so the rules can be tested on their own.
 import type { Tab } from "./frame-model.ts";
+import type { FactoryChoice } from "./factories-model.ts";
 import type { Setting } from "./system-model.ts";
 import { settingCanChangeHere, settingTitle } from "./system-settings-model.ts";
 import { SYSTEM_SECTION_TITLES } from "./system-hub-model.ts";
@@ -16,6 +17,7 @@ export type PaletteCommandId =
   | "system"
   | `system-${SystemDoorKey}`
   | "factory"
+  | `factory-${string}`
   | "shortcuts"
   | "gallery"
   | "add-note";
@@ -27,7 +29,7 @@ export type PaletteAction =
   | { type: "account" }
   | { type: "system"; section?: SystemDoorKey }
   | { type: "setting"; name: string }
-  | { type: "factory" }
+  | { type: "factory"; name?: string }
   | { type: "shortcuts" }
   | { type: "gallery" }
   | { type: "capture" };
@@ -167,6 +169,8 @@ export type PaletteSetting = Pick<Setting, "name" | "label" | "livesIn" | "edita
 export interface PaletteOptions {
   /** True when the factory status is set up, so its row shows in the account sheet. */
   factory?: boolean;
+  /** The factories the palette may offer by name, loaded once when the palette opens. */
+  factories?: readonly FactoryChoice[];
   /** The settings the palette may offer by name, loaded once while the app is open. */
   settings?: readonly PaletteSetting[];
 }
@@ -174,6 +178,12 @@ export interface PaletteOptions {
 export const PALETTE_SETTING_MIN = 3;
 export const PALETTE_SETTING_MAX = 5;
 export const PALETTE_SETTING_DETAIL = "Setting";
+export const PALETTE_FACTORY_MAX = 8;
+
+function factoriesIn(options?: PaletteOptions | boolean): readonly FactoryChoice[] {
+  if (typeof options !== "object" || options === null) return [];
+  return Array.isArray(options.factories) ? options.factories : [];
+}
 
 function settingsIn(options?: PaletteOptions | boolean): readonly PaletteSetting[] {
   if (typeof options !== "object" || options === null) return [];
@@ -225,6 +235,33 @@ function factoryAvailable(options: PaletteOptions | boolean | undefined): boolea
   return options === true || (typeof options === "object" && options !== null && options.factory === true);
 }
 
+/** One command for each factory when there are several: its name as written and its one plain line. */
+export function paletteFactoryCommands(
+  factories?: readonly FactoryChoice[] | null,
+): PaletteCommand[] {
+  if (!Array.isArray(factories) || factories.length < 2) return [];
+  const commands: PaletteCommand[] = [];
+  const seen = new Set<string>();
+  for (const factory of factories.slice(0, PALETTE_FACTORY_MAX)) {
+    if (typeof factory !== "object" || factory === null) continue;
+    if (typeof factory.name !== "string" || factory.name === "") continue;
+    if (typeof factory.line !== "string" || factory.line === "") continue;
+    if (seen.has(factory.name)) continue;
+    seen.add(factory.name);
+    commands.push({
+      id: `factory-${factory.name}`,
+      label: `Factory: ${factory.name}`,
+      detail: factory.line,
+      keywords: [
+        factory.name, "factory", "open factory", "open the factory",
+        "switch factory", "go to factory",
+      ],
+      action: { type: "factory", name: factory.name },
+    });
+  }
+  return commands;
+}
+
 /** The palette's commands, with Open the factory only when the factory is set up. */
 export function paletteCommands(options?: PaletteOptions | boolean): PaletteCommand[] {
   if (!factoryAvailable(options)) return [...PALETTE_COMMANDS];
@@ -232,6 +269,11 @@ export function paletteCommands(options?: PaletteOptions | boolean): PaletteComm
   const system = commands.findIndex((command) => command.id === "system");
   if (system === -1) commands.push(PALETTE_FACTORY_COMMAND);
   else commands.splice(system + 1, 0, PALETTE_FACTORY_COMMAND);
+  const named = paletteFactoryCommands(factoriesIn(options));
+  if (named.length > 0) {
+    const factory = commands.findIndex((command) => command.id === "factory");
+    commands.splice(factory === -1 ? commands.length : factory + 1, 0, ...named);
+  }
   return commands;
 }
 
@@ -329,7 +371,7 @@ function copyAction(action: PaletteAction): PaletteAction {
     case "account": return { type: "account" };
     case "system": return action.section === undefined ? { type: "system" } : { type: "system", section: action.section };
     case "setting": return { type: "setting", name: action.name };
-    case "factory": return { type: "factory" };
+    case "factory": return action.name === undefined ? { type: "factory" } : { type: "factory", name: action.name };
     case "shortcuts": return { type: "shortcuts" };
     case "gallery": return { type: "gallery" };
     case "capture": return { type: "capture" };

@@ -8,6 +8,7 @@ import { Search, X } from "lucide-react";
 import { IconButton, cx, fieldBase } from "./ui.tsx";
 import { useFactory } from "./factory.tsx";
 import { factoryEntryLine } from "./factory-model.ts";
+import type { FactoryChoice } from "./factories-model.ts";
 import {
   changePaletteQuery,
   clampPaletteActive,
@@ -18,7 +19,26 @@ import {
   paletteRows,
 } from "./palette-model.ts";
 import type { PaletteAction, PaletteRow, PaletteState } from "./palette-model.ts";
+import { paletteFactoriesLoader } from "./palette-settings-model.ts";
 import { usePaletteSettings } from "./system-hooks.ts";
+
+const paletteFactories = paletteFactoriesLoader();
+
+/** Loads the factory list once when the palette opens and keeps it while the app is open. */
+function usePaletteFactories(active: boolean): readonly FactoryChoice[] {
+  const [factories, setFactories] = useState<readonly FactoryChoice[]>([]);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    void paletteFactories.load().then((next) => {
+      if (live) setFactories(next);
+    });
+    return () => {
+      live = false;
+    };
+  }, [active]);
+  return factories;
+}
 
 function paletteStart(initialQuery?: string): PaletteState {
   if (initialQuery === undefined) return initialPaletteState();
@@ -43,8 +63,9 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
   const optionId = (index: number) => `${rawId}-option-${index}`;
   const factory = useFactory(open);
   const factoryReady = factory.error === null && factoryEntryLine(factory.reply) !== null;
+  const factories = usePaletteFactories(open);
   const settings = usePaletteSettings(open && paletteNeedsSettings(state.query));
-  const options = useMemo(() => ({ factory: factoryReady, settings }), [factoryReady, settings]);
+  const options = useMemo(() => ({ factory: factoryReady, factories, settings }), [factoryReady, factories, settings]);
   const rows = useMemo(() => paletteRows(state.query, options), [state.query, options]);
   const active = clampPaletteActive(state.active, rows.length);
   const activeRow = rows[active] ?? null;
