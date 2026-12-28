@@ -191,9 +191,23 @@ The database refuses, whoever asks:
 - superseding an item twice;
 - an item marked `checked` without a passage.
 
-Replacing an item from the screens is not switched on yet. **Planned.** Today the
-record store's `supersede` does it; the server's `GET /api/records/<id>/history`
-address returns every version of an item, and the database refuses anything else.
+**Correcting an item.** The server replaces an item with corrected words at
+`POST /api/records/<id>/replace`, signed in only, with `{ "text": …, "kind": … }`
+(`kind` is optional). The old item is kept and marked as replaced; the new one takes
+its place, keeps its project and the day it is about, and names the source
+"Corrected in AGNTI". `GET /api/records/<id>/history` returns every version, oldest
+first. The limits:
+
+- The words pass the same check as a new item's: 1 to 20,000 characters.
+- The kind may change between fact, decision and note. **A promise is not corrected:**
+  its due day is read from its words when it was saved, so it is changed with Done or
+  a new due day.
+- **A confidential item stays confidential.** A correction cannot change who may see it.
+- An item that was already replaced, or taken back, is not corrected (409). Correct the
+  newest version instead.
+- **A correction is not taken back with Undo** (409); it is corrected again.
+
+The screens do not offer this yet. **Planned.** The database refuses anything else.
 
 ## Projects
 

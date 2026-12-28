@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, realpathS
 import { join, resolve, extname, sep, relative } from "node:path";
 import { RecordStore } from "../record/record.ts";
 import type { Kind } from "../record/record.ts";
+import { CORRECT_KIND_WORDS, CORRECT_NO_UNDO, correctItem, replacesAnother } from "../record/correct-item.ts";
 import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState } from "../chat/route.ts";
 import { modelListSettings } from "../chat/settings.ts";
@@ -1152,6 +1153,21 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, 201, { item, undoUntil });
     }
 
+    // T71-02: correct an item. The old one is kept and marked as replaced.
+    const replace = path.match(new RegExp("^/api/records/(\\d+)/replace$"));
+    if (replace && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, ["text", "kind"]);
+      if (keys) return send(res, 400, { error: keys });
+      const text = recordText(body.text);
+      if (!text.ok) return send(res, 400, { error: text.error });
+      if (body.kind !== undefined && (typeof body.kind !== "string" || !KINDS.has(body.kind))) {
+        return send(res, 400, { error: CORRECT_KIND_WORDS });
+      }
+      const result = correctItem(store, Number(replace[1]), text.value, body.kind as Kind | undefined);
+      return send(res, result.status, result.body);
+    }
+
     const one = path.match(/^\/api\/records\/(\d+)(\/undo|\/history|\/done|\/due)?$/);
     if (one) {
       const id = Number(one[1]);
@@ -1160,6 +1176,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         const keys = onlyKeys(body, []);
         if (keys) return send(res, 400, { error: keys });
         if (!store.get(id)) return send(res, 404, { error: "no such record" });
+        // T71-02: a correction is not taken back with Undo. The item it replaced would stay
+        // replaced, and neither would be current. It is corrected again instead.
+        if (replacesAnother(store, id)) return send(res, 409, { undone: false, error: CORRECT_NO_UNDO });
         return store.retract(id, undoSeconds)
           ? send(res, 200, { undone: true })
           : send(res, 409, { undone: false, error: "too late to undo; supersede it instead" });

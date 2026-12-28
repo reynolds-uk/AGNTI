@@ -1,0 +1,74 @@
+// T71-02: correcting an item. The old item is kept and marked as replaced; the new one takes its
+// place. A correction can change the words and, between fact, decision and note, the kind. It
+// can never change who may see the item: the confidential mark is carried, always.
+//
+// A promise is not corrected here. Its due day is read from its words at the moment it was
+// saved, and its done and moved-day marks are kept against its number, so a replacement would
+// quietly move the day and lose the marks. A promise is changed with Done or a new due day.
+import type { Item, Kind, RecordStore } from "./record.ts";
+
+export const CORRECT_KINDS: ReadonlySet<Kind> = new Set<Kind>(["fact", "decision", "note"]);
+export const CORRECT_KIND_WORDS = "kind must be fact, decision or note";
+export const CORRECT_NO_RECORD = "no such record";
+export const CORRECT_PROMISE = "a promise is not corrected: mark it done or move its due day";
+export const CORRECT_TAKEN_BACK = "this item was taken back";
+export const CORRECT_REPLACED = "this item has already been replaced";
+export const CORRECT_UNCHANGED = "nothing was changed";
+export const CORRECT_NOT_CURRENT = "this item is no longer current";
+export const CORRECT_NO_UNDO = "a correction cannot be undone; correct it again";
+/** The title of the source a corrected item names. */
+export const CORRECT_SOURCE_TITLE = "Corrected in AGNTI";
+
+export type CorrectResult =
+  | { status: 201; body: { item: Item; replaced: number } }
+  | { status: 400 | 404 | 409; body: { error: string } };
+
+function isId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+/**
+ * Replaces one current item with corrected words. `text` has already passed the same check as
+ * a new item's words. `kind` is the new kind, or undefined to keep the old one.
+ */
+export function correctItem(
+  store: RecordStore,
+  id: number,
+  text: string,
+  kind: Kind | undefined,
+): CorrectResult {
+  if (!isId(id)) return { status: 404, body: { error: CORRECT_NO_RECORD } };
+  const old = store.get(id);
+  if (!old) return { status: 404, body: { error: CORRECT_NO_RECORD } };
+  if (old.kind === "commitment") return { status: 400, body: { error: CORRECT_PROMISE } };
+  const newKind = kind ?? old.kind;
+  if (!CORRECT_KINDS.has(newKind)) return { status: 400, body: { error: CORRECT_KIND_WORDS } };
+  if (old.retractedAt !== null) return { status: 409, body: { error: CORRECT_TAKEN_BACK } };
+  if (old.supersededBy !== null) return { status: 409, body: { error: CORRECT_REPLACED } };
+  if (text === old.text && newKind === old.kind) return { status: 409, body: { error: CORRECT_UNCHANGED } };
+  try {
+    const sourceId = store.addSource({
+      kind: "conversation",
+      title: CORRECT_SOURCE_TITLE,
+      locator: `record:${id}:corrected`,
+    });
+    const item = store.supersede(id, {
+      kind: newKind,
+      text,
+      origin: "said",
+      sourceId,
+      eventDate: old.eventDate ?? undefined,
+      confidential: old.confidential,
+    });
+    return { status: 201, body: { item, replaced: id } };
+  } catch {
+    // Another request replaced or took back the item between the checks and the write.
+    return { status: 409, body: { error: CORRECT_NOT_CURRENT } };
+  }
+}
+
+/** Whether this item took another item's place. Such an item is not taken back with Undo. */
+export function replacesAnother(store: RecordStore, id: number): boolean {
+  if (!isId(id)) return false;
+  return store.history(id).findIndex((item) => item.id === id) > 0;
+}
