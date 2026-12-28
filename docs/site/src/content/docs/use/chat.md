@@ -27,6 +27,8 @@ To turn answers on:
 3. If the model needs a key or extra headers, set `AGNTI_MODEL_KEY_PATH` and `AGNTI_MODEL_HEADERS`.
 4. Start the server. The server reads the chat settings once at start, and again when an editable chat setting is changed in the app. If a setting is wrong, the server keeps running and Chat stays off, with the reason shown on the screen.
 
+On one machine there is no settings file: type the settings in front of `npm start` on the same line. Step 8 of [Get started](/start/install/) has the exact line.
+
 These are the chat settings:
 
 | Setting | Default | Limit |

@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-These are the steps to run AGNTI on one machine. The simple setup runs the Record role, the server, the built web app and, if you choose, a local model for Chat all on the same machine. Each step names the command, what it does, what you should see when it worked, and the most likely thing that goes wrong and its fix.
+These are the steps to run AGNTI on one machine. The simple setup runs everything on one machine: the server that keeps your record (these pages call this the Record role), the web app and, if you choose, a model for Chat. Each step names the command, what it does, what you should see when it worked, and the most likely thing that goes wrong and its fix.
 
 To look at AGNTI first with an invented record and no setup, [Try it in a minute](/start/try-it/) is the quickest way to look before installing.
 
@@ -25,11 +25,11 @@ If it goes wrong: a command says it was not found, or Node is older than 22.18. 
 Go to the folder you want the repository in, then:
 
 ```
-git clone <repository> agnti
+git clone <address of this repository> agnti
 cd agnti
 ```
 
-Replace `<repository>` with the repository's address. This copies the repository and moves you into it.
+The address is the one in your browser's address bar when you are on the repository's front page. This copies the repository and moves you into it.
 
 What you should see: git reports `Cloning into 'agnti'...` and returns to the prompt; `ls` shows `package.json` and the folders of the repository.
 If it goes wrong: git says the destination path already exists and is not empty. Pick another folder name, or remove the old folder first, then run the two commands again.
@@ -54,7 +54,7 @@ npm test
 
 The first command builds the web app into `apps/web/dist`. The second runs the test suite.
 
-What you should see: the build finishes without an error and creates `apps/web/dist`. The test run prints counts for tests, passed and failed, with no failures. Both commands exit 0.
+What you should see: the build finishes without an error and creates `apps/web/dist`. The test run takes about five minutes and prints counts for tests, passed and failed, with no failures. Run it as an ordinary user: as root, a few tests of file permissions fail. Both commands exit 0.
 If it goes wrong: a command stops because `node_modules` is missing or Node is too old. Check `node --version` is 22.18 or newer, run `npm ci` again, and run both commands from the repository root.
 
 ### 5. Make a data folder
@@ -101,6 +101,8 @@ AGNTI_DATA_DIR=~/.agnti-data AGNTI_PORT=4318 npm start
 
 Then open `http://127.0.0.1:4318` instead. If the server prints `The app is not built` (the browser shows `The app is not built. Run: npm run build:web`), run `npm run build:web` from step 4, stop the server with Ctrl+C, start it again, and reload the page.
 
+If the server does not start, run `AGNTI_DATA_DIR=~/.agnti-data npm run doctor`. It prints one `ok:` or `problem:` line for each thing it checks and says what to do. See [The install doctor](/run/doctor/).
+
 ### 7. Sign in
 
 On first start the server writes a sign-in code to `sign-in-code.txt` in the data folder. The line `Sign-in code: in ...` from step 6 gives its path. Read it in your own terminal:
@@ -116,15 +118,43 @@ Type the code into the **Sign-in code** field on the sign-in screen and choose *
 What you should see: after a correct code you land on **Today**, the sign-in screen closes, and the tab bar shows **Today**, **Chat**, **Projects** and **Work**.
 If it goes wrong: a wrong code shows `That code isn't right. Check it and try again.`, and a 6th try in the same minute shows `Too many tries. Wait a minute, then try again.` Check the code with `cat ~/.agnti-data/sign-in-code.txt` again and type it carefully; wait a minute before trying again after five tries. If you changed the file, restart the server, because it reads the code once at start.
 
-### 8. Optional settings on the same machine
+### 8. Switch Chat on
 
-Each setting listed here is read from the environment when the server starts, so restart it after changing one. AGNTI cannot install or start a model or a push service for you.
+Chat needs a model server, which is a program that runs a model on your own machine. AGNTI does not install or start one. Any model server will do if it listens on this machine and answers the common chat requests at `/v1/models` and `/v1/chat/completions`. The part called Model servers in the [third-party list](/reference/third-party/) names the one Chat has been run against. Install one, download a model with it and leave it running.
 
-- **Local chat model:** run a model server on the same machine yourself, then set `AGNTI_MODEL` to the model name that server lists. Set `AGNTI_MODEL_URL` too if the server does not listen at the default `http://127.0.0.1:11434`. The other chat settings are in `deploy/record/chat.env.example`. See [Models and providers](/run/models/) and [Configuration](/run/configuration/). What you should see: after a restart, Chat answers questions. If it goes wrong: the Chat screen says `The model is not running.` when the model server cannot be reached, or shows the reason a chat setting was refused; start your local model server at `AGNTI_MODEL_URL`, or fix the name or address, and restart the server.
+Ask the model server for the names of its models:
+
+```
+curl http://127.0.0.1:11434/v1/models
+```
+
+What you should see: a reply with a `data` list, and the name of each model beside `id`.
+
+Stop AGNTI with Ctrl+C and start it again with one of those names:
+
+```
+AGNTI_DATA_DIR=~/.agnti-data AGNTI_MODEL=<model name> npm start
+```
+
+AGNTI looks for the model server at `http://127.0.0.1:11434`. If yours listens on another port, type `AGNTI_MODEL_URL=http://127.0.0.1:<port>` on the same line.
+
+What you should see: the start lines include `Chat model: <model name> answering`, and a question in Chat is answered with its sources.
+If it goes wrong: the start lines say `Chat model: not reachable (<model name>)` and Chat says `The model is not running.` No model server is running at that address. Start it, wait half a minute and open Chat again; AGNTI does not need a restart for that. To test the settings without starting AGNTI, run `AGNTI_MODEL=<model name> node apps/server/src/chat/check.ts`, which prints `chat: on, model <model name>, answered in <n> ms` when it works.
+
+The System screen also has a **Chat model** setting, which needs no restart. It accepts a model only while the model server is running at the address above; with none running it replies `The model server did not answer, so the model cannot be changed now.` The server remembers a failed look for 30 seconds, so wait half a minute after starting the model server. The address cannot be changed in the app.
+
+The other chat settings are listed in [Models and providers](/run/models/) and [Configuration](/run/configuration/).
+
+### 9. Optional settings on the same machine
+
+Each setting listed here is read when the server starts, so restart it after changing one. On one machine there is no settings file: type each setting in front of `npm start` on the same line, as step 6 does with `AGNTI_DATA_DIR`. AGNTI cannot install or start a push service for you.
+
 - **Phone access and Face ID:** the default server listens on `127.0.0.1` only and speaks HTTP, so only the same machine can reach it. To use AGNTI from a phone, put your own HTTPS proxy in front of the server, set `AGNTI_ORIGINS` to that exact `https://` origin, and set `AGNTI_SECURE=1`; if the proxy does not run on the same machine, also set `AGNTI_HOST` to an address it can reach. `AGNTI_RP_ID` defaults to the first allowed origin's host name, or `localhost` when no origin is set. AGNTI does not provide a certificate or change your machine's network and firewall settings. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/). If it goes wrong: the phone cannot load the page; check the proxy, confirm the server is listening on an address the proxy can reach, and check the machine's firewall.
 - **Push:** set `AGNTI_PUSH_URL` to an `https://` address with one topic path of 8 to 64 letters, digits, `_` or `-`, and no user, password, query or fragment. The server sends a fixed phone notice when a job asks for your yes and when a job passes or fails; it carries no text from the record, only a fixed title and a link to the item in Work. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/). If the address is wrong: the server prints `push off: <reason>` and keeps running with push off; fix the address and restart.
 
-### 9. Keep it running as a service
+### 10. Keep it running as a service
+
+On Linux there is no service template yet; leave `npm start` running in a terminal.
 
 On a Mac you can start the Record role at sign-in and keep it running with a launchd user agent. `deploy/record/agnti-record.plist.example` is the template. Copy it to a private file, change every `/Users/example` path in it to match your repository, data folder and log files, and load it as your own user, never with `sudo`. This uses your Mac's own launchd settings, which AGNTI does not change for you. See [Keeping it running](/run/record-service/) for the full file and the load, check and stop commands.
 
@@ -135,7 +165,7 @@ If it goes wrong: the service does not start. Read `record.err.log` in the data 
 
 People who want the record and the place jobs run kept apart, with walls between them, can run the two-machine setup instead: the Record role on one machine and the Workshop role on a second machine.
 
-Complete steps 1 to 9 above on the machine that runs the Record role. The Workshop role is built and tested but not switched on yet. The helper link in the Record server is built and tested and off unless set; with it off, a job started in Work stays queued. These are the parts the two-machine option uses and the settings it reads:
+Complete steps 1 to 10 above on the machine that runs the Record role. The Workshop role is built and tested but not switched on yet. The helper link in the Record server is built and tested and off unless set; with it off, a job started in Work stays queued. These are the parts the two-machine option uses and the settings it reads:
 
 - **On the machine that runs the Record role:** to turn the helper link on, set `AGNTI_HELPER_URL` to the helper's address, set `AGNTI_HELPER_TOKEN_PATH` to the absolute path of a token file on this machine readable only by the server's user, and set the other helper link settings from `deploy/record/record.env.example`, then restart the server. The token file holds the same 20 to 200 characters as the helper's token file. The link is off when `AGNTI_HELPER_URL` is unset or empty; a wrong value prints `helper link off: <reason>` and the server keeps running with the link off. The Record role opens the connection to the helper's door; the helper never calls back. See [The helper link](/run/helper-link/).
 - **On the machine that runs the Workshop role:** clone the repository and run `npm ci` there. Keep the helper token file readable only by the helper's user, as a regular file rather than a link, holding 20 to 200 characters, and a helper config file with the fields in `apps/helper/README.md`. Open the helper's door with:
@@ -166,4 +196,4 @@ The walls between the two machines are the owner's to set up: AGNTI does not cha
 
 The Workshop role and the Guard role are not switched on yet, on one machine or on two. Today the one-machine setup runs the Record role, with an optional local Chat model and optional phone notices and factory files when their settings are set. The Workshop role's helper, engine runner, sandbox and gateway are built and tested, but not switched on yet; the helper's privileged steps are under review. The Guard role is **Planned** and not switched on yet.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

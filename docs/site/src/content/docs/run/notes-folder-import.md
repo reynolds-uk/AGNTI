@@ -7,6 +7,16 @@ sidebar:
 
 If your notes are already a folder of Markdown files, this command can write one `pack.json` there so the pack loader can bring them in. It reads local files only, changes no notes and uses no network.
 
+Two things to know before you start. Only bullet points and numbered lines become items: headings, ordinary paragraphs and quoted blocks are skipped, and the commands do not say what they skipped. And the notes folder must be outside every git repository: if your notes are kept in one, copy the folder out first.
+
+```
+node apps/server/src/packs/from-folder-cli.ts --folder ~/notes --project "My notes" --write
+node apps/server/src/packs/cli.ts check ~/notes
+node apps/server/src/packs/cli.ts ~/notes ~/.agnti-data
+```
+
+Replace `~/notes` with your folder. After the second command, compare the item count it prints with the number of bullet points you expected.
+
 ## Write the manifest
 
 Run this on the Record machine:
@@ -46,6 +56,6 @@ See [Loading a knowledge pack](/run/packs-import/) for the pack format and refus
 
 ## Not yet
 
-Still not read: tags and aliases in front matter; callout blocks (lines that start with `>`) are not items and are not read.
+Still not read: headings and ordinary paragraphs, so a note written as prose loads as no items; tags and aliases in front matter; callout blocks (lines that start with `>`). The commands do not yet list what they left out of a file.
 
 *Checked against the code on the 28th of December 2026.*

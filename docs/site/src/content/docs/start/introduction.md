@@ -25,13 +25,13 @@ It is not for:
 
 - **A team or an organisation.** AGNTI is run by one person and comes with no support.
 - **Anyone wanting hosted service.** It is self-hosted. You run it on machines you control.
-- **Anyone wanting a finished product today.** AGNTI is in development and there is nothing to install yet.
+- **Anyone wanting a finished product today.** AGNTI is in development. The Record, Today, Chat, Projects, search and System work now. Jobs run by agents are not switched on yet.
 - **Anyone wanting a guarantee over hosted models.** A model at a remote address is **Planned** and not switched on yet. Anything sent to a hosted model, including through a local bridge you set up, leaves your machine. Subscription plans cannot be capped; showing their use beside the money is **Planned**.
 - **Anyone needing desktop control.** Desktop control is not in the first version.
 
 ## Where it stands
 
-**AGNTI is in development. There is nothing to install yet.** The documents area itself is not live yet.
+**AGNTI is in development. You can install it on one machine today, and [Get started](/start/install/) has the steps.** The documents area itself is not live yet, so these pages are read as files in the repository.
 
 The security boundaries in the [security policy](/reference/security/) describe the design. Some are built and unit-tested against stand-ins, but none is switched on yet; the [security page](/run/security/) says what exists today.
 
@@ -56,6 +56,8 @@ The Workshop parts in this table are built and tested against stand-ins but not 
 
 | If you want to | Read |
 |---|---|
+| Install it on one machine | [Get started](/start/install/) |
+| Look first, with made-up data | [Try it in a minute](/start/try-it/) |
 | See what you can do today, by journey | [What works today](/start/what-works-today/) |
 | Learn the words AGNTI uses | [Key concepts](/start/concepts/) |
 | See the borrowed parts and how they fit together | [How AGNTI fits together](/start/how-it-fits/) |
@@ -96,4 +98,4 @@ For the repository's own documents, see [Developing](/reference/developing/), [S
 - **Loading a pack from a screen or over the network.** **Planned**. Automatic reloading of a pack folder is **Planned**; the command on the Record machine is the only loader.
 - **Starting a job from a worker profile or sending it to a named worker.** **Planned**.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

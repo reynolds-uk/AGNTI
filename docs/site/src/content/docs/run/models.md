@@ -24,6 +24,17 @@ Chat sends requests only to an address on the same machine: `127.0.0.1`, `localh
 
 Chat needs no key file and no money is spent when the model runs on this machine. The server can also use a local bridge to a hosted provider, with a key file and extra headers as described below; the bridge forwards each request, so what Chat sends leaves the machine and the provider may charge for it.
 
+### What a model server must answer
+
+AGNTI asks the model server two things, both at the address in `AGNTI_MODEL_URL`:
+
+| Request | What AGNTI expects back |
+|---|---|
+| `GET /v1/models` | A JSON object whose `data` is a list of models, each with its name in `id` |
+| `POST /v1/chat/completions` | The answer, streamed as `data:` lines that end with `data: [DONE]`, or as one JSON reply when the doctor or the check command asks |
+
+A model server that answers these two requests on this machine works with Chat. AGNTI sends the model's name, the messages, `stream`, `max_tokens` and `reasoning_effort`. The part called Model servers in the [third-party list](/reference/third-party/) names the one Chat has been run against.
+
 ### Chat settings
 
 Settings come from the service environment, except that the model and three numbers can also be changed in the app and kept in the record. A kept app value wins over the environment, then the default. None comes from the repository. The full list of settings is on `/run/configuration/`.
@@ -40,7 +51,7 @@ Settings come from the service environment, except that the model and three numb
 
 An empty number or address falls back to its default; an empty `AGNTI_MODEL` leaves Chat off. When `AGNTI_MODEL` names a model, a value outside its limit does not stop the server: Chat stays off, and the Chat screen names the setting and why it was refused. A change to an editable chat setting in the app is read at once and applies to the next chat.
 
-To switch the chat model, open System, choose **Edit** beside `AGNTI_MODEL`, and pick one of the models the model server lists (the list is kept for 30 seconds); the current model also appears among the choices, and only a listed model is accepted. If the model server does not answer, or the list is empty, the change is refused with `The model server did not answer, so the model cannot be changed now.` and nothing changes. The chosen model is kept in the app and takes effect on the next question without a restart, while **Back to default** puts it back to the configuration file value.
+To switch the chat model, open System, choose **Edit** beside `AGNTI_MODEL`, and pick one of the models the model server lists (the list is kept for 30 seconds); the current model also appears among the choices, and only a listed model is accepted. If the model server does not answer, or the list is empty, the change is refused with `The model server did not answer, so the model cannot be changed now.` and nothing changes. The server keeps a model list, including an empty one, for 30 seconds. If you have only just started the model server, wait half a minute and try again. With no model named yet, this setting works only when a model server is already running at `AGNTI_MODEL_URL`; the route that always works is to name the model when the server starts, as step 8 of [Get started](/start/install/) shows. The chosen model is kept in the app and takes effect on the next question without a restart, while **Back to default** puts it back to the configuration file value.
 
 ### Keys and extra headers
 

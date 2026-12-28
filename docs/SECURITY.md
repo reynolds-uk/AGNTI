@@ -2,7 +2,7 @@
 
 ## Status
 
-AGNTI is in development. There is no release and nothing to install.
+AGNTI is in development. There is no packaged release; it is installed from the source.
 No version is supported yet.
 
 The boundaries below describe the design. Some of them are built: the sandbox settings, credential masking and the spending key store are in the code. This page will say when each one is tested.

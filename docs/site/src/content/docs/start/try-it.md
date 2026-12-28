@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-This is the quickest way to look at AGNTI before installing. It needs no data folder and does not touch your own record or settings: from the repository root, install the packages once, build the web app once and run one command:
+This is the quickest way to look at AGNTI before installing. It needs no data folder and does not touch your own record or settings. Get the code first (steps 1 and 2 of [Get started](/start/install/)). Then, from the repository root, install the packages once, build the web app once and run one command:
 
 ```
 npm ci
@@ -78,4 +78,4 @@ Press Ctrl-C (or send SIGTERM) to stop the server and remove the temporary folde
 - [Your first day](/start/first-day/) for what to try once you are signed in.
 - [Knowledge packs](/use/packs/) to make a pack of your own.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

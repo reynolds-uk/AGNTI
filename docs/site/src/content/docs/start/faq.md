@@ -7,7 +7,7 @@ sidebar:
 
 ## Can I install it?
 
-No, not yet. AGNTI is in development and there is nothing to install yet. See [Get started](/start/install/) for the steps to run the Record role from the source.
+Yes, on one machine, from the source. There is no packaged release yet. [Get started](/start/install/) has the steps, and [What works today](/start/what-works-today/) says which parts are switched on.
 
 ## What does it cost?
 

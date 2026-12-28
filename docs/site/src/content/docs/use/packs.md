@@ -94,11 +94,17 @@ The load is safe to run again. A file whose content fingerprint and title match 
 
 The command uses only local files and opens no network connection. See [Security](/reference/security/) for the repository's security model.
 
-The repository's invented sample pack is `packs/sample/`. To try the command with it, copy that folder outside the repository first, then point the command at the copy:
+### The sample pack
+
+The repository's invented sample pack is `packs/sample/`. Copy it outside the repository, check it and load it:
 
 ```
-node apps/server/src/packs/cli.ts <copied pack folder> <data folder>
+cp -r packs/sample ~/agnti-sample
+node apps/server/src/packs/cli.ts check ~/agnti-sample
+node apps/server/src/packs/cli.ts ~/agnti-sample ~/.agnti-data
 ```
+
+This adds 30 made-up items to a project called **Garden room**. If you already have a project of that name, the items join it. A loaded pack cannot be removed yet, so load the sample into a spare data folder, or look at it with [Try it in a minute](/start/try-it/), if you want your own record kept clean.
 
 ## Using a loaded pack
 
