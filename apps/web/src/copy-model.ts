@@ -18,6 +18,13 @@ export function copyLabel(state: CopyState): string {
   return "Copy answer";
 }
 
+/** What the live region says after a copy: "" at rest, "Copied." or "Couldn't copy.". */
+export function copyAnnouncement(state: CopyState): string {
+  if (state === "copied") return "Copied.";
+  if (state === "failed") return "Couldn't copy.";
+  return "";
+}
+
 export interface CopyAnswer {
   text: string;
   sources: AnswerSource[];

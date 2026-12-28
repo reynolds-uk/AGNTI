@@ -40,9 +40,11 @@ What the screen shows:
 
 - Your question appears in the list at once. It is not kept in your record.
 - The server searches your record for notes that bear on the question and gives those notes to the model. Nothing leaves this machine.
-- The answer fills in as pieces arrive. While it is being written, the answer area shows a **Stop** button. Press **Stop** to stop the answer.
-- When the answer finishes, it shows its citations inline and lists the sources it used, sorted by number.
-- On an error, the answer area shows the message and a **Try again** button.
+- Before the first words arrive, the answer area shows a loading skeleton. The answer then fills in as pieces arrive. While it is being written, the answer area shows a **Stop** button. Press **Stop** to stop the answer.
+- When the answer finishes, it shows its citations inline and lists the sources it used as a list, sorted by number.
+- If the model sends back an empty answer, the answer area says **No answer came back** with one sentence and a **Try again** button.
+- On an error, the answer area shows **Couldn't get an answer**, the plain reason and a **Try again** button.
+- When the device is offline, an answer that already has its words stays readable and **Copy answer** still works; its **This was wrong** button is disabled with the reason **You're offline**. An answer still starting or in error says **You're offline** and its **Try again** button is disabled with that reason.
 
 An answer is not kept in your record. Only what you choose to keep with a kind is saved in your record.
 
@@ -50,7 +52,7 @@ An answer is not kept in your record. Only what you choose to keep with a kind i
 
 Each finished answer has a **Copy answer** button. It copies plain text: the words as shown, with each citation marker written as `[1]`, `[2]` and so on, then a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number.
 
-After a copy the button says **Copied** for 2 seconds. If the browser refuses, it says **Couldn't copy** and nothing else changes. There is no Copy button while an answer is still arriving or when it shows an error.
+After a copy the button says **Copied** for 2 seconds and a screen reader announces **Copied**. If the browser refuses, it says **Couldn't copy** and a screen reader announces **Couldn't copy**, and nothing else changes. The button keeps the same size and place in both cases, so nothing on the answer moves. There is no Copy button while an answer is still arriving or when it shows an error.
 
 ## The conversation on this device
 
@@ -129,6 +131,8 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/web/src/screens/Chat.tsx`
 - `apps/web/src/chat-store.ts`
 - `apps/web/src/answer.tsx`
+- `apps/web/src/answer-state.ts`
+- `apps/web/src/copy-model.ts`
 - `apps/web/src/cite-split.ts`
 - `apps/web/src/chat-stream.ts`
 - `apps/server/src/http/server.ts`
