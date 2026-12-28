@@ -47,6 +47,8 @@ import { workApprovalAddress, workJobAddress } from "../../../web/src/work-focus
 import { jobDetail } from "./job-routes.ts";
 import { activitySince } from "../attention/activity.ts";
 import { markPromiseDone, movePromiseDue, promiseBriefBody, promiseTodayBody } from "../record/promise-actions.ts";
+import { briefFromRecord } from "../brief/from-record.ts";
+import { briefNoticeDue, briefNoticeStart, briefNoticeStep } from "../brief/brief-notice.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedule-routes.ts";
 import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
@@ -82,7 +84,7 @@ import { projectName, recordText, searchQuery, contextWords, projectFilter, hasW
 import { projectPage } from "../record/project-page.ts";
 import { monthSpend } from "../record/spend.ts";
 
-type PushNotice = "approval" | "job-finished" | "job-failed" | "factory-idle" | "factory-needs-you";
+type PushNotice = "approval" | "job-finished" | "job-failed" | "brief" | "factory-idle" | "factory-needs-you";
 
 export interface ServerOptions {
   /** Where the database and the sign-in code live. Must be outside any repository. */
@@ -125,6 +127,8 @@ export interface ServerOptions {
   scheduleEveryMs?: number;
   /** Milliseconds between readings of the factory status for phone notices. Default 60000. */
   factoryWatchEveryMs?: number;
+  /** The hour of the morning, on this machine's clock, from which the brief's notice goes out. Default 7. */
+  briefNoticeHour?: number;
 }
 
 /** Each allowed origin must be exactly an https origin: scheme, host, optional port; nothing else. */
@@ -147,6 +151,8 @@ export interface Running {
   expireNow(): string[];
   /** Reads the factory status once and sends any phone notice that is due. Returns the kinds sent. */
   factoryTick(): string[];
+  /** Sends the morning brief's phone notice if it is due at this minute. Returns whether it was sent. */
+  briefTick(): boolean;
   close(): Promise<void>;
 }
 
@@ -301,6 +307,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let approvalTimer: ReturnType<typeof setInterval> | undefined;
   let scheduleTimer: ReturnType<typeof setInterval> | undefined;
   let factoryTimer: ReturnType<typeof setInterval> | undefined;
+  let briefTimer: ReturnType<typeof setInterval> | undefined;
+  // T81-01: the day the morning brief's notice was last dealt with; set when the server starts.
+  let briefNoticeDay: string | null = null;
   // T70-01: the status file of the first factory, whichever setting names it; null when there is none.
   const firstFactoryFile = (): string | null => {
     const pick = factoryPlaces(opts, null);
@@ -1366,6 +1375,35 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         factoryTick();
         factoryTimer = setInterval(factoryTick, opts.factoryWatchEveryMs ?? 60_000);
       }
+      // T81-01: the morning brief speaks first. From the brief hour, once a day, the fixed
+      // notice "Your morning brief is ready" goes to the phone, and only when the brief has
+      // something in it. Nothing from the record leaves the machine and no model is asked: the
+      // brief itself is made when Today is opened, as before. Off unless phone notices are set up.
+      // A restart during the morning starts from "already dealt with", so it never sends twice.
+      briefNoticeDay = briefNoticeStart(new Date(now()), opts.briefNoticeHour);
+      const briefTick = (): boolean => {
+        if (!pushSend) return false;
+        const at = new Date(now());
+        if (!briefNoticeDue(briefNoticeDay, at, opts.briefNoticeHour)) return false;
+        const decision = noticeDecision("brief", at);
+        const gate = decision.action === "send" ? "send" : decision.reason === "quiet-hours" ? "wait" : "drop";
+        let hasLines = false;
+        if (gate === "send") {
+          try {
+            hasLines = briefFromRecord(store.db, at).sections.some((section) => section.lines.length > 0);
+          } catch {
+            // A brief that cannot be made is not announced. Try again at the next minute.
+            return false;
+          }
+        }
+        const step = briefNoticeStep({ sentDay: briefNoticeDay, at, gate, hasLines, atHour: opts.briefNoticeHour });
+        if (step.action === "none") return false;
+        briefNoticeDay = step.day;
+        if (step.action !== "send") return false;
+        notify("brief");
+        return true;
+      };
+      if (pushSend) briefTimer = setInterval(briefTick, 60_000);
       if (opts.link) startLink(opts.link);
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
@@ -1373,6 +1411,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         server, store, requestCounts, url: `http://${opts.host ?? "127.0.0.1"}:${port}`,
         expireNow,
         factoryTick,
+        briefTick,
         close: () => new Promise<void>((done) => {
           linkStopping = true;
           scheduleStopping = true;
@@ -1391,6 +1430,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           if (factoryTimer !== undefined) {
             clearInterval(factoryTimer);
             factoryTimer = undefined;
+          }
+          if (briefTimer !== undefined) {
+            clearInterval(briefTimer);
+            briefTimer = undefined;
           }
           const finish = () => {
             deactivateSettingsDb(store.db);
