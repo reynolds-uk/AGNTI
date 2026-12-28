@@ -66,6 +66,6 @@ Schedules are at the bottom of the Work screen, under the jobs, and also open fr
 
 ## Not yet
 
-- The server does not yet report whether the record holds notes, whether a question was asked or whether a passkey is set up. On a real record only **Load the sample project** can turn to done for now; the other steps stay open and the all-done line waits for that reporting.
+- The server reports whether you have added a note of your own and whether a passkey is set up at `GET /api/first-day`, but Today does not read that reply yet, and the server does not report whether a question was asked. On a real record only **Load the sample project** can turn to done for now; the other steps stay open and the all-done line waits for Today to read those facts.
 
 *Checked against the code on the 27th of December 2026.*

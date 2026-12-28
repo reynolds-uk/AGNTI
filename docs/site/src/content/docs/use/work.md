@@ -28,10 +28,9 @@ a spend bar reading `£x of £y`.
 
 Under the title, Work shows one quiet line for what has been spent, today and
 this month, such as `Spent £4.25 today, £12.60 this month` or `Nothing spent
-today, £12.60 this month`. Today counts jobs that started today. When a monthly
-limit is set the line ends `, of £50.00`; at zero it says `Nothing spent this
-month`. From 80% of the limit the line uses the warning colour, and at or over
-it the danger colour. The line is a button that opens a **This month** sheet
+today, £12.60 this month`. Today counts jobs that started today. At zero it says
+`Nothing spent this month`. There is no monthly limit today, so the line shows
+no limit and no warning colour; see **Not yet**. The line is a button that opens a **This month** sheet
 with the same line, how many jobs spent anything this month (such as `2 jobs
 spent something this month`) and the up to three jobs that spent most under
 **Jobs that spent most**, each a row that opens that job. It is read again when
@@ -261,14 +260,16 @@ schedule?** that says **It will not run again. It stays in the record.** with
 ## Not yet
 
 - `POST /api/jobs` for a 21st waiting job: the job is refused and nothing is
-  saved, but today the reply is `500` with `something went wrong` rather than a
-  plain `400` such as `20 jobs are already waiting. Let some finish or stop them
-  first.`
+  saved, but today the reply is `500` with `something went wrong` rather than
+  `400` with `20 jobs are already waiting. Let some finish or stop them first.`
 - A monthly limit setting: no setting sets a monthly limit today, and
   `GET /api/spend` always sends `ceilingPence: null`, so the line under Work's
-  title shows today's and this month's spending without a limit.
-- Running a job on the workshop machine. The helper, sandbox and gateway are
-  built but not switched on.
+  title shows today's and this month's spending without a limit. The screen's
+  code can show a limit, with a warning colour from 80% and a danger colour at
+  the limit, but the running server never sends one.
+- Running a job on the workshop machine. The helper, its engine runner, the
+  sandbox and the gateway are built but not switched on, so no real engine job
+  runs today.
 
 ## Where this is in the code
 
