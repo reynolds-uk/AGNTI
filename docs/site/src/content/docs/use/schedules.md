@@ -31,15 +31,15 @@ Add a schedule with `POST /api/schedules` and a JSON body:
 }
 ```
 
-A good request gets `201` with `{"schedule": ...}`. The title is 1 to 120 characters on one line, the ask is 1 to 4000 characters, and the budget is a whole number of pence, 0 or more. The schedule routes have no upper limit on the budget; the form on the Work screen allows £0 to £50. A bad request gets `400` with the reason.
+A good request gets `201` with `{"schedule": ...}`. The title is 1 to 120 characters on one line, the ask is 1 to 4000 characters, and the budget is a whole number of pence from 0 to 5000 (up to £50); the form on the Work screen also allows £0 to £50. A bad request gets `400` with the reason. A rule that is not one of the three forms above, such as an hour that does not exist or a start date in the past, is refused with `400` and the reason.
 
-`GET /api/schedules` lists the active schedules as `{"schedules": [...]}`. You can have up to 50 active schedules, and a paused schedule counts as active. A further valid `POST /api/schedules` while you have 50 gets `409` with the error `You have 50 schedules. End one before adding another.`
+`GET /api/schedules` lists the active and ended schedules as `{"schedules": [...]}`. Each schedule has `endedAt`: `null` while it is active, or the time it ended. The Work screen lists active schedules under **Schedules** and ended ones apart under **Ended**. You can have up to 50 active schedules, and a paused schedule counts as active. Ended schedules do not count toward the 50. A further valid `POST /api/schedules` while you have 50 active schedules gets `409` with the error `You have 50 schedules. End one before adding another.`
 
 ## On the Work screen
 
 The schedules are at the bottom of the Work screen, under the jobs. **Add a schedule** opens a form with **Title**, **Kind of work** (`Research` or `Build`), **What to do**, **Budget in pounds** and **Rule**. A priced schedule shows a line such as `Up to £12.00 in December, if every run spends its budget`.
 
-Each active schedule shows its rule and, unless it is paused, when it runs next. It has **Pause** or **Resume**, and **End**. **End** asks first. After you end a schedule, it moves under **Ended** until the screen reloads.
+Each active schedule shows its rule and, unless it is paused, when it runs next. It has **Pause** or **Resume**, and **End**. **End** asks first. After you end a schedule, it moves under **Ended** and stays there after the screen reloads.
 
 ## A priced job still waits for your yes
 
@@ -49,7 +49,7 @@ A due schedule starts a job with its title, lane, ask and budget. A schedule wit
 
 Pause a schedule with `POST /api/schedules/<id>/pause` and a JSON body of `{"paused":true}` or `{"paused":false}`. A paused schedule stays in the active list and does not start jobs; sending `{"paused":false}` resumes it. Pausing an unknown or ended schedule gets `404` with `no such schedule`.
 
-End a schedule with `POST /api/schedules/<id>/end`. An ended schedule is left out of `GET /api/schedules` and cannot run again. Ending an unknown or already ended schedule gets `404` with `no such schedule`. Schedules are never deleted; end them instead.
+End a schedule with `POST /api/schedules/<id>/end`. An ended schedule has `endedAt` set, stays in `GET /api/schedules` apart from the active schedules, does not count toward the 50 active schedules and cannot run or be paused again. Ending an unknown or already ended schedule gets `404` with `no such schedule`. Schedules are never deleted; end them instead.
 
 Every schedule route needs your signed-in session, and a request that changes a schedule also needs the app's own header (`X-AGNTI: 1`) and a same-origin request.
 
@@ -63,4 +63,4 @@ Every schedule route needs your signed-in session, and a request that changes a 
 - `apps/web/src/schedules.tsx`
 - `apps/web/src/schedule-model.ts`
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 23rd of December 2026.*

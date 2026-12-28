@@ -1,11 +1,13 @@
 // Schedules as request handlers: plain functions that return a status and a body.
 import { ScheduleStore } from "../jobs/schedules.ts";
+import type { Schedule } from "../jobs/schedules.ts";
 
 type Response = { status: number; body: object };
 
 const ALLOWED_KEYS = new Set(["title", "lane", "ask", "budgetPence", "rule"]);
 const DIGITS = /^\d+$/;
 export const MAX_SCHEDULES = 50;
+export const MAX_BUDGET_PENCE = 5000;
 
 function fail(status: number, error: string): Response {
   return { status, body: { error } };
@@ -23,8 +25,20 @@ function findActive(s: ScheduleStore, id: string) {
   return schedule;
 }
 
+function endedSchedules(s: ScheduleStore): Schedule[] {
+  const rows = s.database
+    .prepare("SELECT id FROM schedules WHERE ended_at IS NOT NULL ORDER BY ended_at DESC, id DESC")
+    .all() as { id: number }[];
+  const ended: Schedule[] = [];
+  for (const row of rows) {
+    const schedule = s.get(Number(row.id));
+    if (schedule) ended.push(schedule);
+  }
+  return ended;
+}
+
 export function listSchedules(s: ScheduleStore): Response {
-  return { status: 200, body: { schedules: s.list() } };
+  return { status: 200, body: { schedules: [...s.list(), ...endedSchedules(s)] } };
 }
 
 export function addSchedule(s: ScheduleStore, body: unknown): Response {
@@ -50,7 +64,9 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
   if (typeof budgetPence !== "number" || !Number.isInteger(budgetPence)) {
     return fail(400, "budget must be a whole number of pence");
   }
-  if (budgetPence < 0) return fail(400, "budget must be 0 or more pence");
+  if (budgetPence < 0 || budgetPence > MAX_BUDGET_PENCE) {
+    return fail(400, "budget must be between 0 and 5000 pence");
+  }
   if (typeof rule !== "string") return fail(400, "rule must be text");
 
   if (s.list().length >= MAX_SCHEDULES) {
