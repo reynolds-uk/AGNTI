@@ -15,25 +15,73 @@ export type BriefView = {
   stale: boolean;
 };
 
+type AnyRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is AnyRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasOwn(value: AnyRecord, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(value, key);
+}
+
+function own(value: AnyRecord, key: string): unknown {
+  return hasOwn(value, key) ? value[key] : undefined;
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function timeOf(value: unknown): number {
+  if (!(value instanceof Date)) return Number.NaN;
+  const time = value.getTime();
+  return Number.isFinite(time) ? time : Number.NaN;
+}
+
+function madeAtOf(value: unknown): number {
+  if (typeof value !== "string") return Number.NaN;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : Number.NaN;
+}
+
+function safeSections(value: unknown): { title: string; lines: string[] }[] {
+  if (!Array.isArray(value)) return [];
+  const sections: { title: string; lines: string[] }[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) continue;
+    const rawLines = own(entry, "lines");
+    const lines = Array.isArray(rawLines)
+      ? rawLines.filter((line): line is string => typeof line === "string")
+      : [];
+    sections.push({ title: textOf(own(entry, "title")), lines });
+  }
+  return sections;
+}
+
 function greeting(now: Date): BriefView["title"] {
-  const hour = now.getHours();
+  const time = timeOf(now);
+  const hour = Number.isNaN(time) ? 0 : new Date(time).getHours();
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
   return "Good evening";
 }
 
 export function briefView(b: Brief, now: Date): BriefView {
-  const madeAt = new Date(b.madeAt).getTime();
-  const sections = b.sections.map((section) => ({
+  const value: unknown = b;
+  const record: AnyRecord = isRecord(value) ? value : {};
+  const sections = safeSections(own(record, "sections")).map((section) => ({
     title: section.title,
     lines: section.lines.slice(0, maxLines),
     more: Math.max(0, section.lines.length - maxLines),
   }));
+  const nowMs = timeOf(now);
+  const madeAt = madeAtOf(own(record, "madeAt"));
   return {
     title: greeting(now),
-    headline: b.headline,
+    headline: textOf(own(record, "headline")),
     sections,
-    stale: now.getTime() - madeAt > staleMs,
+    stale: nowMs - madeAt > staleMs,
   };
 }
 
@@ -67,9 +115,20 @@ export type BriefSurfaceState =
   | { kind: "one"; view: BriefView; lines: number }
   | { kind: "many"; view: BriefView; lines: number };
 
+function emptyState(): Extract<BriefSurfaceState, { kind: "empty" }> {
+  return {
+    kind: "empty",
+    title: BRIEF_EMPTY_TITLE,
+    body: BRIEF_EMPTY_BODY,
+    action: BRIEF_EMPTY_ACTION,
+  };
+}
+
 /** Which designed state the brief card is in for any input. Offline wins over all else. */
 export function briefSurface(input: BriefSurfaceInput): BriefSurfaceState {
-  if (!input.online) {
+  const value: unknown = input;
+  const record: AnyRecord = isRecord(value) ? value : {};
+  if (own(record, "online") !== true) {
     return {
       kind: "offline",
       title: BRIEF_OFFLINE_TITLE,
@@ -77,36 +136,32 @@ export function briefSurface(input: BriefSurfaceInput): BriefSurfaceState {
       why: BRIEF_OFFLINE_WHY,
     };
   }
-  if (input.error != null) {
+  const error = own(record, "error");
+  if (error !== null && error !== undefined) {
+    const reason =
+      typeof error === "string" && error.trim().length > 0
+        ? error
+        : BRIEF_ERROR_REASON;
     return {
       kind: "error",
       title: BRIEF_ERROR_TITLE,
-      reason: input.error.length > 0 ? input.error : BRIEF_ERROR_REASON,
+      reason,
     };
   }
-  if (input.loading) {
+  if (Boolean(own(record, "loading"))) {
     return { kind: "loading", label: BRIEF_LOADING_LABEL };
   }
-  if (input.brief == null) {
-    return {
-      kind: "empty",
-      title: BRIEF_EMPTY_TITLE,
-      body: BRIEF_EMPTY_BODY,
-      action: BRIEF_EMPTY_ACTION,
-    };
+  const rawBrief = own(record, "brief");
+  if (rawBrief === null || rawBrief === undefined) {
+    return emptyState();
   }
-  const view = briefView(input.brief, input.now);
+  const view = briefView(rawBrief as Brief, own(record, "now") as Date);
   const lines = view.sections.reduce(
     (sum, section) => sum + section.lines.length,
     0,
   );
   if (lines === 0) {
-    return {
-      kind: "empty",
-      title: BRIEF_EMPTY_TITLE,
-      body: BRIEF_EMPTY_BODY,
-      action: BRIEF_EMPTY_ACTION,
-    };
+    return emptyState();
   }
   return lines === 1
     ? { kind: "one", view, lines }
@@ -115,17 +170,29 @@ export function briefSurface(input: BriefSurfaceInput): BriefSurfaceState {
 
 /** What the live region says when the brief card changes state. Errors are alerts. */
 export function briefAnnouncement(state: BriefSurfaceState): string {
-  switch (state.kind) {
-    case "loading":
-      return state.label;
+  const value: unknown = state;
+  if (!isRecord(value) || !hasOwn(value, "kind")) return "";
+  switch (own(value, "kind")) {
+    case "loading": {
+      const label = own(value, "label");
+      return typeof label === "string" && label.trim().length > 0
+        ? label
+        : BRIEF_LOADING_LABEL;
+    }
     case "offline":
       return "You're offline.";
-    case "empty":
-      return `${state.title}.`;
+    case "empty": {
+      const title = own(value, "title");
+      return typeof title === "string" && title.trim().length > 0
+        ? `${title}.`
+        : "";
+    }
     case "one":
     case "many":
       return "Brief loaded.";
     case "error":
+      return "";
+    default:
       return "";
   }
 }
