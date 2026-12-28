@@ -195,8 +195,9 @@ function cleanEntry(key: string, value: unknown): LastGoodEntry | null {
   };
 }
 
-/** Read the stored book; bad JSON, unknown keys and wrong shapes are left out. */
+/** Read the stored book; bad JSON, unknown keys and wrong shapes are left out, and a book over the limit is ignored whole. */
 export function decodeLastGood(raw: unknown): LastGoodBook {
+  if (typeof raw === "string" && raw.length > LAST_GOOD_MAX_CHARS) return {};
   const parsed = parseRaw(raw);
   if (!isRecord(parsed) || parsed.version !== 1 || !isRecord(parsed.entries)) return {};
   const out: LastGoodBook = {};
@@ -208,7 +209,7 @@ export function decodeLastGood(raw: unknown): LastGoodBook {
     if (serialized === null || serialized.length > LAST_GOOD_MAX_CHARS) continue;
     putOwn(out, key, entry);
   }
-  return out;
+  return entrySize(out) <= LAST_GOOD_MAX_CHARS ? out : {};
 }
 
 /** The stored text for a book, or null when it cannot be serialized. */

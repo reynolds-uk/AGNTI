@@ -212,11 +212,26 @@ function restore(value: unknown): ChatSnapshot | null {
   };
 }
 
+/** True when a turn holds a confidential item: the note it kept, or a source its answer was written from. */
+function isConfidentialTurn(turn: Said): boolean {
+  const marked = (value: unknown) => isObject(value) && value.confidential === true;
+  return marked(turn.item) || (turn.answer?.sources ?? []).some(marked);
+}
+
+/** The conversation as it may be written to the browser: a turn with a confidential item is left out whole. */
+function storable(s: ChatSnapshot): ChatSnapshot {
+  return s.said.some(isConfidentialTurn)
+    ? { ...s, said: s.said.filter((turn) => !isConfidentialTurn(turn)) }
+    : s;
+}
+
 function maxKey(said: Said[]): number {
   return said.reduce((max, s) => (s.key > max ? s.key : max), 0);
 }
 
-export function createChatStore(storage: Pick<Storage, "getItem" | "setItem"> | null) {
+type ChatStorage = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem">>;
+
+export function createChatStore(storage: ChatStorage | null) {
   let snapshot: ChatSnapshot;
   let topKey = 0;
 
@@ -226,8 +241,10 @@ export function createChatStore(storage: Pick<Storage, "getItem" | "setItem"> | 
       const parsed: unknown = raw === null ? null : JSON.parse(raw);
       const restored = restore(parsed);
       if (restored) {
-        snapshot = restored;
+        snapshot = storable(restored);
         topKey = maxKey(restored.said);
+        // An older version of the app wrote these turns: take them off the device at once.
+        if (snapshot !== restored) save(snapshot);
       } else {
         snapshot = fresh();
       }
@@ -249,9 +266,18 @@ export function createChatStore(storage: Pick<Storage, "getItem" | "setItem"> | 
   function save(s: ChatSnapshot) {
     if (!storage) return;
     try {
-      storage.setItem(KEY, JSON.stringify(capped(s)));
+      storage.setItem(KEY, JSON.stringify(storable(capped(s))));
     } catch {
       // Saving is best effort; a full or blocked storage must not break chat.
+    }
+  }
+
+  /** Take the old words off the device first, so they are gone even when the empty conversation cannot be saved. */
+  function forget() {
+    try {
+      storage?.removeItem?.(KEY);
+    } catch {
+      // Nothing to remove when storage is blocked.
     }
   }
 
@@ -271,6 +297,7 @@ export function createChatStore(storage: Pick<Storage, "getItem" | "setItem"> | 
   function newConversation(): void {
     for (const control of controls.values()) control.abort();
     controls.clear();
+    forget();
     publish({ ...fresh(), offWords: snapshot.offWords });
   }
 
@@ -300,7 +327,7 @@ export function createChatStore(storage: Pick<Storage, "getItem" | "setItem"> | 
   };
 }
 
-function browserStore(): Pick<Storage, "getItem" | "setItem"> | null {
+function browserStore(): ChatStorage | null {
   try {
     if (typeof window === "undefined") return null;
     if (typeof localStorage === "undefined") return null;

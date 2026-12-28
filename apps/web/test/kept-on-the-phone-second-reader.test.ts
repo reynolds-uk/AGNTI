@@ -326,10 +326,8 @@ test("being signed out clears the last-good key written by a browser store", asy
   }
 });
 
-// Flagged: chat-store writes a confidential item's words into localStorage and restores them unchanged.
-test("a confidential item's words are never written into the chat store", {
-  skip: "Flagged: chat-store writes a confidential item's words into localStorage and restores them unchanged",
-}, () => {
+// Fault: chat-store writes a confidential item's words into localStorage and restores them unchanged.
+test("a confidential item's words are never written into the chat store", () => {
   const storage = memoryStorage();
   const store = createChatStore(storage);
   const hiddenWords = "The roof quote is private and should not leave.";
@@ -429,10 +427,8 @@ test("signing out clears the draft note kept on the device", async () => {
   }
 });
 
-// Flagged: chat-store clear saves an empty conversation instead of removing the key, so a refused write leaves the old chat words in localStorage.
-test("clearing the chat with a full storage removes the old conversation words from the device", {
-  skip: "Flagged: chat-store clear leaves old conversation words in localStorage when the empty save is refused",
-}, () => {
+// Fault: chat-store clear saves an empty conversation instead of removing the key, so a refused write leaves the old chat words in localStorage.
+test("clearing the chat with a full storage removes the old conversation words from the device", () => {
   const options = { failWrite: false };
   const storage = memoryStorage(options);
   const store = createChatStore(storage);
@@ -447,10 +443,8 @@ test("clearing the chat with a full storage removes the old conversation words f
   assert.equal(reopened.get().said.some((turn) => turn.text.includes("private chat answer")), false);
 });
 
-// Flagged: decodeLastGood checks each entry's size but not the whole stored book, so a 5 MB book of valid entries is restored.
-test("a stored last-good book of many valid entries over the size limit is ignored", {
-  skip: "Flagged: decodeLastGood restores a 5 MB book because it checks each entry but not the total size",
-}, () => {
+// Fault: decodeLastGood checks each entry's size but not the whole stored book, so a 5 MB book of valid entries is restored.
+test("a stored last-good book of many valid entries over the size limit is ignored", () => {
   const entries: Record<string, unknown> = {};
   for (let i = 1; i <= 30; i += 1) {
     entries[`item:${i}`] = {
@@ -493,4 +487,34 @@ test("the Sign out button clears the searches, the draft note and the last proje
     recentSearchStore.clear = clearRecent;
     restoreGlobals();
   }
+});
+
+// Fault: an answer written from a confidential item was kept in the browser with that item's words.
+test("a turn with a confidential source is left out of the chat store and stays on the screen", () => {
+  const storage = memoryStorage();
+  const store = createChatStore(storage);
+  const hiddenWords = "The roof quote is private and should not leave.";
+  const source = {
+    n: 1,
+    id: 5,
+    kind: "decision",
+    text: hiddenWords,
+    origin: "said" as const,
+    passage: null,
+    source: { title: "Said in AGNTI", locator: null, kind: "conversation" },
+    at: "2026-12-20T10:00:00.000Z",
+    confidential: true,
+  };
+  const answer = { text: hiddenWords, sources: [source], used: [1], writing: false, error: null };
+  store.set((s) => ({ ...s, said: [noteTurn(1, "public question"), { ...noteTurn(2, "what did I decide?"), answer }] }));
+
+  assert.equal(store.get().said.length, 2);
+  assert.equal((storage.items.get("agnti.chat.v1") ?? "").includes(hiddenWords), false);
+  assert.deepEqual(createChatStore(storage).get().said.map((turn) => turn.text), ["public question"]);
+
+  // Words an older version left behind are dropped, and taken off the device, as the store opens.
+  storage.items.set("agnti.chat.v1", JSON.stringify(store.get()));
+  assert.ok((storage.items.get("agnti.chat.v1") ?? "").includes(hiddenWords));
+  assert.deepEqual(createChatStore(storage).get().said.map((turn) => turn.text), ["public question"]);
+  assert.equal((storage.items.get("agnti.chat.v1") ?? "").includes(hiddenWords), false);
 });
