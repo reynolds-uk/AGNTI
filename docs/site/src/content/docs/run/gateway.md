@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-**State today: built and tested, off unless a person sets it up.** The gateway's code and tests are in `apps/gateway`. Nothing starts it by default. A person starts it with `node apps/gateway/src/main.ts` after setting `AGNTI_GW_PRICES`, `AGNTI_GW_UPSTREAM` and `AGNTI_GW_ADMIN_TOKEN` (plus any optional settings below). Before it is switched on, the steps under [Not yet](#not-yet) must also be in place.
+**State today: built and tested, off unless a person sets it up.** The gateway's code and tests are in `apps/gateway`. Nothing starts it by default. A person starts it with `node apps/gateway/src/main.ts` after setting `AGNTI_GW_PRICES`, `AGNTI_GW_UPSTREAM` and `AGNTI_GW_ADMIN_TOKEN` (plus any optional settings below). Before it is switched on, the steps under [Not yet](#not-yet) must also be in place. **No paid model goes through it today.**
 
 ## Why one gate
 
@@ -44,6 +44,7 @@ Each key carries:
 | Models | The models this key may use |
 | Expiry | When the key stops working |
 | Tokens per request | The largest `max_tokens` (or `max_completion_tokens`) a request may ask for |
+| Tools | Whether the job may use tools. **A key that does not say `tools: true` may not** |
 
 ### Reserve first, settle after
 
@@ -59,13 +60,27 @@ After the reply, the reserve is **settled** to the real cost and the rest is rel
 
 When the job ends, the helper reads the key back as it closes it. If it cannot, the job fails with `what the job spent could not be read back`, and its whole budget is counted as spent.
 
+## Tools
+
+**A key may use tools only if it was made with `tools: true`.** A key made without that field may not. `agnti-priv` never sends it, so no job's key allows tools today, and there is no setting that changes this.
+
+On a key without tools, the gateway:
+
+1. **Removes the offer.** `tools` and `tool_choice` are taken out of the request, whatever shape they have, before it is priced and forwarded. The request still goes through, because an engine may offer a tool on every request and have no way to stop.
+2. **Refuses a conversation that already used a tool.** A message with the role `tool` or `function`, or one that holds a tool call, gets a 400.
+3. **Removes tool calls from the reply.** If the model asks for a tool anyway, the engine gets the reply without the call, whole or streamed, and a finish reason of `stop`. The cost is charged as usual.
+
+What was removed is counted on the key (`toolsDropped` and `toolCallsDropped` on the admin door) and in the log.
+
+**What this does not do:** it does not stop an engine from running its own tools without asking the model, and it does not read a tool call that the model writes as ordinary text. The sandbox is what limits those.
+
 ## What is refused
 
 The jobs' door accepts only these fields: `model`, `messages`, `max_tokens`, `max_completion_tokens`, `stream`, `stream_options`, `temperature`, `top_p`, `stop`, `tools`, `tool_choice` and `seed`. `stream_options` is accepted only as `{"include_usage": true}` or `{"include_usage": false}`; the caller's value is never forwarded. With `stream: true` the gateway sends its own `{"include_usage": true}`; without `stream` it sends none.
 
 | Status | Why |
 |---|---|
-| 400 | Not JSON, or not a JSON object. A field not on the allowed list. `stream_options` in another shape. `max_tokens` (or `max_completion_tokens`) missing, not a whole number of at least 1, or above the key's limit. `messages` missing or not a list. A message whose content is not text or a list of text parts (a null content is allowed only with `tool_calls`). On the admin door: malformed JSON or an invalid key spec |
+| 400 | Not JSON, or not a JSON object. A field not on the allowed list. `stream_options` in another shape. `max_tokens` (or `max_completion_tokens`) missing, not a whole number of at least 1, or above the key's limit. `messages` missing or not a list. A message whose content is not text or a list of text parts (a null content is allowed only with `tool_calls`). On a key without tools, a message that holds a tool call or a tool's answer. On the admin door: malformed JSON or an invalid key spec |
 | 401 | The key is missing, unknown, expired or closed. On the admin door: the admin token is missing or wrong |
 | 402 | Over budget: the reserve would pass the job's budget |
 | 403 | The model is not allowed for this key, or has no price |
@@ -85,7 +100,18 @@ Prices are pinned in a table, in **whole pence per million tokens**, input and o
 
 ## Logs
 
-Each `POST /v1/chat/completions` request with a valid key writes one line to standard output: key id, model, token counts when known, cost and result. Requests refused before a key is checked write no line. **Never a prompt, never a key.**
+Each `POST /v1/chat/completions` request with a valid key writes one line to standard output: key id, model, token counts when known, cost and result. Requests refused before a key is checked, and requests refused as over budget, write no line. **Never a prompt, never a key.**
+
+On a key without tools, the line also says what was removed:
+
+| Field | What it means |
+|---|---|
+| `dropped` | The request fields that were removed |
+| `toolsDropped` | How many tools they offered |
+| `toolNames` | The first 20 names, 64 characters each at most. Anything but plain letters, digits and `_ . : / -` becomes `?` |
+| `toolCallsDropped` | How many tool calls were removed from the reply |
+
+Tool descriptions, arguments and results are never written. The names come from the engine, so read them as the engine's own words.
 
 ## Limits to know
 
@@ -100,13 +126,15 @@ For how the parts fit together, see [Architecture](/build/architecture/). For th
 - `apps/gateway/README.md`
 - `apps/gateway/src/gateway.ts`
 - `apps/gateway/src/keys.ts`
+- `apps/gateway/src/tools.ts`
 - `apps/gateway/src/prices.ts`
 - `apps/gateway/src/main.ts`
 - `apps/gateway/test/gateway.test.ts`
+- `apps/gateway/test/gateway-no-tools.test.ts`
 - `docs/GATEWAY.md`
 
 ## Not yet
 
-- The gateway is **not switched on yet**, and paid models are **Planned** and not switched on yet. Before it is switched on, these must be in place: it runs as its own user; the provider key is in a file only that user can read; outbound traffic is limited, outside the gateway, to the model's host. Its code was read and passed by review on 16th December. What remains are the switch-on proofs on the Workshop machine.
+- The gateway is **not switched on yet**, and paid models are **Planned** and not switched on yet. Before it is switched on, these must be in place: it runs as its own user; the provider key is in a file only that user can read; outbound traffic is limited, outside the gateway, to the model's host. Its code was read and passed by review on 16th December; the rule for [tools](#tools) was written after that and has not been. What remains are the switch-on proofs on the Workshop machine.
 
 *Checked against the code on the 28th of December 2026.*

@@ -10,6 +10,8 @@ export interface KeySpec {
   models: string[];
   expiresAt: string;        // ISO 8601
   maxTokensPerRequest: number;
+  /** May this key use tools? Only `true` allows it: a key that does not say so may not. */
+  tools?: boolean;
 }
 
 export interface KeyState extends KeySpec {
@@ -18,6 +20,9 @@ export interface KeyState extends KeySpec {
   spent: number;            // pence settled
   requests: number;
   overshoots: number;
+  tools: boolean;
+  toolsDropped: number;     // tools offered in forwarded requests and removed, on a key without tools
+  toolCallsDropped: number; // tool calls removed from the model's replies, on a key without tools
   closed: boolean;
 }
 
@@ -43,10 +48,12 @@ export class Keys {
     if (!Array.isArray(spec.models) || spec.models.length === 0) throw new Error("list at least one model");
     if (!Number.isInteger(spec.maxTokensPerRequest) || spec.maxTokensPerRequest < 1) throw new Error("bad token limit");
     if (Number.isNaN(Date.parse(spec.expiresAt))) throw new Error("bad expiry");
+    if (spec.tools !== undefined && typeof spec.tools !== "boolean") throw new Error("tools must be true or false");
     const token = `agk_${randomBytes(32).toString("base64url")}`;
     const id = `k_${randomBytes(6).toString("hex")}`;
     const state: KeyState = {
-      ...spec, models: [...spec.models], id, reserved: 0, spent: 0, requests: 0, overshoots: 0, closed: false,
+      ...spec, models: [...spec.models], id, reserved: 0, spent: 0, requests: 0, overshoots: 0,
+      tools: spec.tools === true, toolsDropped: 0, toolCallsDropped: 0, closed: false,
     };
     this.byHash.set(hash(token), state);
     this.byId.set(id, state);

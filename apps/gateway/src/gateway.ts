@@ -11,6 +11,7 @@ import { cost } from "./prices.ts";
 import type { PriceTable } from "./prices.ts";
 import { forward, usageOf } from "./adapters/chat-compatible.ts";
 import type { Upstream } from "./adapters/chat-compatible.ts";
+import { dropOffer, dropToolCalls, usesTools } from "./tools.ts";
 
 export interface GatewayOptions {
   prices: PriceTable;
@@ -22,7 +23,8 @@ export interface GatewayOptions {
   adminPort?: number;     // the helper's door; not among a job's doors
   maxBodyBytes?: number;
   now?: () => number;
-  /** One line per request: key id, model, tokens, cost, result. Never the prompt or the key. */
+  /** One line per request: key id, model, tokens, cost, result. Never the prompt or the key.
+   *  On a key without tools, also what was removed: the fields, how many tools, their cleaned names, and how many calls. */
   log?: (line: Record<string, unknown>) => void;
 }
 
@@ -112,11 +114,13 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
     let held = 0;
     let model = "";
     let settled = false;
+    // What was removed on a key without tools. Joins the request's one log line.
+    let removed: Record<string, unknown> = {};
     const finish = (actual: number, result: string, inTokens = 0, outTokens = 0) => {
       if (!key || settled) return;
       settled = true;
       const charged = keys.settle(key, held, actual);
-      log({ key: key.id, model, inTokens, outTokens, cost: charged, result });
+      log({ key: key.id, model, inTokens, outTokens, cost: charged, result, ...removed });
     };
     try {
       if (req.method !== "POST" || req.url !== "/v1/chat/completions") throw new Refusal(404, "only the chat route is open");
@@ -157,27 +161,48 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
           || (c === null && hasToolCalls);
         if (!textOnly) throw new Refusal(400, "text messages only");
       }
+      // A key without tools can have no tool call behind it. One here means something ran a tool, so refuse.
+      if (!key.tools && (body.messages as unknown[]).some(usesTools)) {
+        throw new Refusal(400, "this key has no tools: a message holds a tool call or a tool's answer");
+      }
 
       const stream = body.stream === true;
       const out: Record<string, unknown> = { ...body, max_tokens: maxOut };
       delete out.max_completion_tokens;
       delete out.stream_options;
       if (stream) out.stream_options = { include_usage: true };
+      const offer = key.tools ? undefined : dropOffer(out);
 
       // Worst case: every byte of the request as sent a token, plus the most it may write.
       const worst = cost(price, Buffer.byteLength(JSON.stringify(out)), maxOut as number);
       if (!keys.reserve(key, worst)) { key = undefined; throw new Refusal(402, "over budget"); }
       held = worst;
+      if (offer) {
+        key.toolsDropped += offer.toolsDropped;
+        removed = { ...offer };
+      }
 
       const abort = new AbortController();
       res.on("close", () => abort.abort());
       const up = await forward(o.upstream, out, abort.signal);
 
+      // The model was offered no tools, so it should ask for none. If it does, the engine never sees the call.
+      const noCalls = !key.tools && up.ok;
+      const calls = new Set<string>();
+      const withoutCalls = (reply: unknown, asSent: string): string => {
+        const before = calls.size;
+        if (!dropToolCalls(reply, calls)) return asSent;
+        key!.toolCallsDropped += calls.size - before;
+        if (calls.size) removed.toolCallsDropped = calls.size;
+        return JSON.stringify(reply);
+      };
+
       if (!stream || !up.body) {
-        const text = await up.text();
+        let text = await up.text();
         let reply: unknown;
         try { reply = JSON.parse(text); } catch { reply = undefined; }
         const u = up.ok ? usageOf(reply) : undefined;
+        if (noCalls) text = withoutCalls(reply, text);
         if (u) finish(cost(price, u.inTokens, u.outTokens), "ok", u.inTokens, u.outTokens);
         else finish(held, up.ok ? "no usage: charged in full" : `upstream ${up.status}: charged in full`);
         res.writeHead(up.ok ? 200 : 502, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -186,23 +211,33 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       }
 
       // Streamed: pass each event through, and read the usage from the last one.
+      // On a key without tools nothing passes unread: only whole lines, and only events that could be parsed.
       res.writeHead(up.ok ? 200 : 502, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
       const decoder = new TextDecoder();
       let buffer = "";
       let usage: ReturnType<typeof usageOf>;
       let done = false;
       for await (const chunk of up.body) {
-        res.write(chunk);
+        if (!noCalls) res.write(chunk);
+        let clean = "";
         buffer += decoder.decode(chunk as Uint8Array, { stream: true });
         let nl: number;
         while ((nl = buffer.indexOf("\n")) >= 0) {
           const line = buffer.slice(0, nl).trim();
           buffer = buffer.slice(nl + 1);
-          if (!line.startsWith("data:")) continue;
+          if (!line.startsWith("data:")) {
+            if (line === "") clean += "\n";
+            else if (line.startsWith(":")) clean += ":\n"; // keeps the connection alive; its text is dropped
+            continue;
+          }
           const data = line.slice(5).trim();
-          if (data === "[DONE]") { done = true; continue; }
-          try { usage = usageOf(JSON.parse(data)) ?? usage; } catch { /* not ours to judge */ }
+          if (data === "[DONE]") { done = true; clean += "data: [DONE]\n"; continue; }
+          let event: unknown;
+          try { event = JSON.parse(data); } catch { continue; /* not ours to judge */ }
+          usage = usageOf(event) ?? usage;
+          if (noCalls) clean += `data: ${withoutCalls(event, data)}\n`;
         }
+        if (noCalls && clean) res.write(clean);
       }
       res.end();
       if (up.ok && done && usage) finish(cost(price, usage.inTokens, usage.outTokens), "ok", usage.inTokens, usage.outTokens);
@@ -230,7 +265,7 @@ export async function startGateway(o: GatewayOptions): Promise<Gateway> {
       const m = url.match(/^\/keys\/(k_[0-9a-f]{12})$/);
       const k = m ? keys.get(m[1]) : undefined;
       if (!k) throw new Refusal(404, "no such key");
-      const view = { id: k.id, jobId: k.jobId, budget: k.budget, spent: k.spent, reserved: k.reserved, requests: k.requests, overshoots: k.overshoots, closed: k.closed };
+      const view = { id: k.id, jobId: k.jobId, budget: k.budget, spent: k.spent, reserved: k.reserved, requests: k.requests, overshoots: k.overshoots, tools: k.tools, toolsDropped: k.toolsDropped, toolCallsDropped: k.toolCallsDropped, closed: k.closed };
       if (req.method === "GET") return send(res, 200, view);
       if (req.method === "DELETE") { keys.close(k.id); return send(res, 200, { ...view, closed: true }); }
       throw new Refusal(405, "not allowed");

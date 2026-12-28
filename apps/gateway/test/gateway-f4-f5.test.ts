@@ -28,7 +28,7 @@ function fakeModel(): Promise<{ url: string; seen: { n: number }; close: () => v
 const ADMIN = "test-admin-token-not-real";
 const PRICES = checkPrices({ "small-model": { inPerMillion: 1_000_000, outPerMillion: 1_000_000 } });
 
-async function setup() {
+async function setup(spec: Record<string, unknown> = {}) {
   const model = await fakeModel();
   const gw = await startGateway({
     prices: PRICES, upstream: { baseUrl: model.url }, adminToken: ADMIN, port: 0, adminPort: 0,
@@ -37,7 +37,7 @@ async function setup() {
   try {
     const r = await fetch(`${gw.adminUrl}/keys`, {
       method: "POST", headers: { Authorization: `Bearer ${ADMIN}` },
-      body: JSON.stringify({ jobId: "job-test-0001", budget: 1000, models: ["small-model"], expiresAt: "2099-01-01T00:00:00Z", maxTokensPerRequest: 100 }),
+      body: JSON.stringify({ jobId: "job-test-0001", budget: 1000, models: ["small-model"], expiresAt: "2099-01-01T00:00:00Z", maxTokensPerRequest: 100, ...spec }),
     });
     assert.equal(r.status, 201);
     const k = (await r.json()) as { id: string; token: string };
@@ -75,8 +75,8 @@ test("F4: a 2 MB body against a 1 MB limit gets 413 at once and the server still
   }
 });
 
-test("F5: an assistant message with null content and tool_calls passes", { timeout: 10_000 }, async () => {
-  const s = await setup();
+test("F5: an assistant message with null content and tool_calls passes on a key minted with tools", { timeout: 10_000 }, async () => {
+  const s = await setup({ tools: true });
   try {
     const body = {
       model: "small-model",

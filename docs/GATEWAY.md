@@ -1,6 +1,6 @@
 # The gateway
 
-Built and tested. Not switched on.
+Built and tested. Not switched on. No paid model goes through it.
 
 The gateway is AGNTI's own door to a model. Every model call a job makes
 passes through it. It checks the job's key, the model, the size of the
@@ -23,9 +23,19 @@ Each key carries:
 - a budget in whole pence;
 - the models it may use;
 - an expiry time;
-- a limit on tokens per request.
+- a limit on tokens per request;
+- whether it may use tools. A key that does not say `tools: true` may not.
 
 The key view on the helper's admin door shows how many times the key overshot, and so was closed.
+
+## Tools
+
+On a key without tools, which is every key a job gets today, the gateway
+removes `tools` and `tool_choice` from the request before it is priced and
+forwarded. It refuses a conversation that already holds a tool call or a
+tool's answer. If the model asks for a tool anyway, the engine gets the
+reply without the call, whole or streamed. What was removed is counted on
+the key and in the log.
 
 ## Money
 
@@ -55,6 +65,8 @@ These are required before it is switched on, and are not done:
 ## Logs
 
 Each request writes one line: key id, model, tokens, cost, result.
-Never a prompt or a key.
+On a key without tools, the line also says what was removed: the fields,
+how many tools, their names (cleaned and cut short) and how many calls.
+Never a prompt or a key, and never a tool's description or arguments.
 
 <!-- checked against the code: 17th December -->

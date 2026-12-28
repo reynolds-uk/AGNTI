@@ -66,6 +66,7 @@ test("mint: one key under root's caps, written only into the job's variables fil
   assert.equal(m.made.get(`${DIR}/gateway-key-id`)?.mode, 0o600);
   const k = gw.keys.get(id)!;
   assert.deepEqual([k.jobId, k.budget, k.models, k.maxTokensPerRequest, k.closed], ["research-0001", 7, [MODEL], 500, false]);
+  assert.equal(k.tools, false, "agnti-priv asks for no tools, so the key allows none");
   assert.ok(Date.parse(k.expiresAt) - Date.now() <= 600_000 + 5000);
   assert.ok(!m.calls.some((c) => c.join(" ").includes(vars.AGNTI_GATEWAY_KEY)), "no key on any command line");
   assert.ok(!m.inputs.some((i) => i.includes(vars.AGNTI_GATEWAY_KEY)), "nor on agnti-priv's input");

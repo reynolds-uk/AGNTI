@@ -90,10 +90,10 @@ test("a request with response_format is refused", async () => {
   await s.done();
 });
 
-test("a large tools list is counted in the hold, so a key just below its cost is refused", async () => {
+test("on a key minted with tools, a large tools list is counted in the hold, so a key just below its cost is refused", async () => {
   const s = await setup();
   // 1p a token: 20,000 input tokens cost 20,000p, so 19,999p is just below.
-  const k = await s.mint({ budget: 19_999 });
+  const k = await s.mint({ budget: 19_999, tools: true });
   const tools = [{ type: "function", function: { name: "t", description: "x".repeat(20_000), parameters: {} } }];
   const r = await ask(s.gw, k.token, { ...msg(), tools });
   assert.equal(r.status, 402);
