@@ -22,6 +22,7 @@ quietNode();
 
 const { startServer } = await import("../apps/server/src/http/server.ts");
 const { RecordStore } = await import("../apps/server/src/record/record.ts");
+const { FeedbackStore } = await import("../apps/server/src/record/feedback.ts");
 const { importPack } = await import("../apps/server/src/packs/import.ts");
 const { readPack } = await import("../apps/server/src/packs/read-pack.ts");
 const { chatSettings } = await import("../apps/server/src/chat/settings.ts");
@@ -124,7 +125,7 @@ function loadSamplePack(dataDir, packDir, now = () => new Date().toISOString()) 
 export function thingsToTry() {
   return [
     "/today: promises due now and what changed since you last looked",
-    "/projects: three projects with different amounts; open one for its items",
+    "/projects: four projects with different amounts; open one for its items",
     '/system: the machine\'s state and "Settings"; "Edit" one setting, "Save", then "Back to default"',
     "/gallery: every screen in every state with made-up data",
     '/work: open the schedule under "Schedules" to read "What it does", "Rule" and "Next start"',
@@ -136,7 +137,7 @@ export function thingsToTry() {
 
 // The demo is made through the same HTTP routes the web app calls, after
 // signing in with the code the trial printed to the temporary folder.
-async function seedDemo(running, code, setClock) {
+async function seedDemo(running, code, setClock, now) {
   const url = running.url;
   const store = running.store;
   const demo = demoData();
@@ -190,6 +191,7 @@ async function seedDemo(running, code, setClock) {
         kind: item.kind,
         text: item.text,
         projectId: saved.id,
+        ...(item.confidential === true ? { confidential: true } : {}),
       }));
     }
   }
@@ -203,7 +205,29 @@ async function seedDemo(running, code, setClock) {
     }));
   }
   // Superseding has no route: the record store is the one thing that replaces an item.
+  // A chain with steps is saved once and then replaced step by step, so its last
+  // step can move the item to another project.
   for (const entry of demo.supersedes ?? []) {
+    if (Array.isArray(entry.steps)) {
+      const first = entry.steps[0];
+      const saved = await at(first.savedAt, () => post("/api/records", {
+        kind: first.kind,
+        text: first.text,
+        projectId: projects.get(first.project),
+      }));
+      let current = store.get(saved.item.id);
+      if (!current) throw new Error("the demo could not be saved");
+      for (const step of entry.steps.slice(1)) {
+        current = await at(step.savedAt, () => store.supersede(current.id, {
+          kind: step.kind,
+          text: step.text,
+          origin: "said",
+          sourceId: current.source.id,
+          projectId: projects.get(step.project),
+        }));
+      }
+      continue;
+    }
     const projectId = projects.get(entry.project);
     const old = await at(entry.oldSavedAt, () => post("/api/records", {
       kind: entry.oldKind ?? "decision",
@@ -218,6 +242,14 @@ async function seedDemo(running, code, setClock) {
       origin: "said",
       sourceId: oldItem.source.id,
       projectId,
+    }));
+  }
+  const feedback = new FeedbackStore(store.db, now);
+  for (const entry of demo.feedback ?? []) {
+    await at(entry.savedAt, () => feedback.add({
+      kind: entry.kind,
+      about: entry.about,
+      note: entry.note,
     }));
   }
   await post("/api/schedules", demo.schedule);
@@ -321,7 +353,7 @@ export async function startTryIt(options = {}) {
         log(...args);
       };
       try {
-        await withCleanEnvAsync(serverEnv, () => seedDemo(running, code, setClock));
+        await withCleanEnvAsync(serverEnv, () => seedDemo(running, code, setClock, now));
       } finally {
         console.log = log;
       }

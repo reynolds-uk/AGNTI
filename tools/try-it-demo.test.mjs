@@ -10,11 +10,14 @@ import { thingsToTry } from "./try-it.mjs";
 
 const KINDS = new Set(["fact", "decision", "commitment", "note"]);
 
-test("demoData has two made-up projects with different amounts and times relative to now", () => {
+test("demoData has three made-up projects with different amounts and times relative to now", () => {
   const now = new Date("2026-12-25T10:00:00.000Z");
   const demo = demoData(now);
   assert.equal(demo.today, "2026-12-25");
-  assert.deepEqual(demo.projects.map((project) => project.name), ["Building firm's week", "Family's week"]);
+  assert.deepEqual(
+    demo.projects.map((project) => project.name),
+    ["Building firm's week", "Family's week", "Holiday plans"],
+  );
   const totals = demo.projects.map((project) => project.items.length);
   assert.ok(totals[0] !== totals[1], "the projects hold different amounts");
 
@@ -29,7 +32,7 @@ test("demoData has two made-up projects with different amounts and times relativ
       assert.ok(saved <= now.getTime(), "items are saved at or before now");
     }
     const recent = project.items.filter((item) => now.getTime() - Date.parse(item.savedAt) <= 2 * 24 * 60 * 60 * 1000);
-    assert.ok(recent.length >= 6, `${project.name} has changes in the last two days`);
+    assert.ok(recent.length >= 3, `${project.name} has changes in the last two days`);
   }
   const lastDay = demo.projects
     .flatMap((project) => project.items)
@@ -68,20 +71,35 @@ test("demoData promises are one overdue, two due today and two later, with match
   }
 });
 
-test("demoData holds a decision that supersedes an older one", () => {
+test("demoData holds a decision that supersedes an older one and a chain that moves to Holiday plans", () => {
   const now = new Date("2026-12-25T10:00:00.000Z");
   const demo = demoData(now);
   assert.ok(Array.isArray(demo.supersedes));
-  assert.ok(demo.supersedes.length >= 1);
+  assert.ok(demo.supersedes.length >= 2);
   for (const entry of demo.supersedes) {
-    assert.equal(entry.oldKind, "decision");
-    assert.equal(entry.newKind, "decision");
-    assert.ok(entry.oldText.length > 0);
-    assert.ok(entry.newText.length > 0);
-    assert.notEqual(entry.oldText, entry.newText);
-    assert.ok(Date.parse(entry.oldSavedAt) < Date.parse(entry.newSavedAt));
-    assert.ok(Date.parse(entry.newSavedAt) <= now.getTime());
+    const steps = entry.steps ?? [
+      { kind: entry.oldKind, text: entry.oldText, savedAt: entry.oldSavedAt, project: entry.project },
+      { kind: entry.newKind, text: entry.newText, savedAt: entry.newSavedAt, project: entry.project },
+    ];
+    assert.ok(steps.length >= 2);
+    for (let i = 1; i < steps.length; i++) {
+      const old = steps[i - 1];
+      const next = steps[i];
+      assert.equal(old.kind, "decision");
+      assert.equal(next.kind, "decision");
+      assert.ok(old.text.length > 0);
+      assert.ok(next.text.length > 0);
+      assert.notEqual(old.text, next.text);
+      assert.ok(Date.parse(old.savedAt) < Date.parse(next.savedAt));
+      assert.ok(Date.parse(next.savedAt) <= now.getTime());
+    }
   }
+  const moved = demo.supersedes.find((entry) => Array.isArray(entry.steps));
+  assert.ok(moved);
+  assert.equal(moved.steps.length, 3);
+  assert.equal(moved.steps[0].project, "Family's week");
+  assert.equal(moved.steps[1].project, "Family's week");
+  assert.equal(moved.steps[2].project, "Holiday plans");
 });
 
 test("demoData holds a long item and a short note for the item reader, one schedule and a changed setting", () => {

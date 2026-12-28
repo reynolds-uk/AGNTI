@@ -36,6 +36,11 @@ const BUILDING_FIRM = {
     { kind: "note", text: "The bathroom window is painted shut and needs freeing before tiling." },
     { kind: "note", text: "The apprentice is at college on Wednesday and Friday." },
     { kind: "note", text: "The porch step is covered by a tarpaulin while the mortar sets." },
+    {
+      kind: "note",
+      text: "The quoted price for the loft conversion is eighteen thousand five hundred pounds.",
+      confidential: true,
+    },
   ],
 };
 
@@ -54,6 +59,17 @@ const FAMILY_WEEK = {
     { kind: "note", text: "The school asked for the trip form to be returned before half term." },
     { kind: "note", text: "The boiler engineer left a card through the door." },
     { kind: "note", text: "The back gate needs a new bolt before the weekend." },
+  ],
+};
+
+const HOLIDAY_PLANS = {
+  name: "Holiday plans",
+  life: "personal",
+  items: [
+    { kind: "fact", text: "The ferry to the island leaves at nine in the morning." },
+    { kind: "fact", text: "The cottage has a wood burner and a small freezer." },
+    { kind: "decision", text: "Take the train rather than drive across the bridge." },
+    { kind: "note", text: "Pack the spare jumpers in the blue bag." },
   ],
 };
 
@@ -129,6 +145,7 @@ export function demoData(now = new Date()) {
     projects: [
       withTimes(BUILDING_FIRM, 0),
       withTimes(FAMILY_WEEK, 4),
+      withTimes(HOLIDAY_PLANS, 10),
     ],
     promises: [
       {
@@ -176,6 +193,42 @@ export function demoData(now = new Date()) {
         newKind: "decision",
         newText: "Use flexible adhesive for the bathroom tiles.",
         newSavedAt: at(18),
+      },
+      {
+        steps: [
+          {
+            project: FAMILY_WEEK.name,
+            kind: "decision",
+            text: "Meet at the ferry terminal at ten in the morning.",
+            savedAt: at(80),
+          },
+          {
+            project: FAMILY_WEEK.name,
+            kind: "decision",
+            text: "Meet at the ferry terminal at half past nine in the morning.",
+            savedAt: at(48),
+          },
+          {
+            project: HOLIDAY_PLANS.name,
+            kind: "decision",
+            text: "Meet at the ferry terminal at half past nine on the first day of the holiday.",
+            savedAt: at(12),
+          },
+        ],
+      },
+    ],
+    feedback: [
+      {
+        kind: "answer",
+        about: "How many bags of sand does the porch step job use?",
+        note: "The porch step job uses two bags of sand and one bag of cement.",
+        savedAt: at(6),
+      },
+      {
+        kind: "screen",
+        about: "Item: The spare key is in the blue tin.",
+        note: "The spare key is in the blue tin on the kitchen shelf.",
+        savedAt: at(3),
       },
     ],
     schedule: { ...SCHEDULE },

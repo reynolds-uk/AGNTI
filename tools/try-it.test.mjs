@@ -104,7 +104,7 @@ test("the trial starts on 127.0.0.1 with the sample pack, a sign-in code and no 
   }
 });
 
-test("by default the demo leaves three distinct projects, five promises, a superseded decision, a changed setting and one schedule", async () => {
+test("by default the demo leaves four distinct projects, five promises, a superseded decision, a changed setting and one schedule", async () => {
   let running = null;
   try {
     running = await startTryIt();
@@ -116,20 +116,21 @@ test("by default the demo leaves three distinct projects, five promises, a super
     };
 
     const { projects } = await get("/api/projects");
-    assert.equal(projects.length, 3);
+    assert.equal(projects.length, 4);
     assert.deepEqual(
       projects.map((project) => project.name).sort(),
-      ["Building firm's week", "Family's week", "Garden room"],
+      ["Building firm's week", "Family's week", "Garden room", "Holiday plans"],
     );
-    assert.equal(new Set(projects.map((project) => project.total)).size, 3, "the projects hold different amounts");
+    assert.equal(new Set(projects.map((project) => project.total)).size, 4, "the projects hold different amounts");
 
     const totals = new Map(projects.map((project) => [project.name, project.total]));
     assert.equal(totals.get("Garden room"), 30);
     assert.equal(totals.get("Building firm's week"), 20);
     assert.equal(totals.get("Family's week"), 14);
+    assert.equal(totals.get("Holiday plans"), 5);
 
     let promises = 0;
-    for (const project of projects.filter((entry) => entry.name !== "Garden room")) {
+    for (const project of projects.filter((entry) => entry.name !== "Garden room" && entry.name !== "Holiday plans")) {
       const { items } = await get(`/api/projects/${project.id}/items`);
       const kinds = new Set(items.map((item) => item.kind));
       assert.deepEqual([...kinds].sort(), ["commitment", "decision", "fact", "note"]);
