@@ -80,12 +80,16 @@ export function freshness(updatedAt: string | null | undefined, now: Date): Fact
   if (typeof updatedAt !== "string" || updatedAt.trim() === "") {
     return { words: "Updated time unknown", warning: true };
   }
+  const nowMs = now instanceof Date ? now.getTime() : Number.NaN;
+  if (Number.isNaN(nowMs)) {
+    return { words: "Updated time unknown", warning: true };
+  }
   const date = new Date(updatedAt);
   const updated = date.getTime();
   if (Number.isNaN(updated)) {
     return { words: "Updated time unknown", warning: true };
   }
-  const age = now.getTime() - updated;
+  const age = nowMs - updated;
   if (age < -FUTURE_ALLOWED_MS) {
     return { words: "Updated time unknown", warning: true };
   }
