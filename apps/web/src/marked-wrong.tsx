@@ -7,8 +7,10 @@ import {
   MARKED_WRONG_REFUSED_FALLBACK,
   MARKED_WRONG_SETTLED_STATUS,
   MARKED_WRONG_TITLE,
+  MARKED_WRONG_TO_SETTLE_TITLE,
   markedWrongAction,
   markedWrongAnnouncement,
+  markedWrongSpokenLabel,
   markedWrongSurface,
   settleMarkedWrongList,
 } from "./marked-wrong-model.ts";
@@ -43,7 +45,6 @@ export function MarkedWrong() {
   }, [load]);
 
   const state = markedWrongSurface({ online, loading: loading || shownLoading, error, notes });
-  const count = state.kind === "list" ? state.notes.length : state.kind === "empty" ? 0 : undefined;
   const announcement = status ?? markedWrongAnnouncement(state);
 
   async function settle(id: number) {
@@ -75,7 +76,9 @@ export function MarkedWrong() {
 
   return (
     <>
-      <SectionHeader title={MARKED_WRONG_TITLE} count={count} />
+      {state.kind === "list" && (
+        <SectionHeader title={MARKED_WRONG_TO_SETTLE_TITLE} count={state.notes.length} />
+      )}
       <p role="status" className={status === null ? "sr-only" : "mb-3 break-words text-md text-text-secondary"}>
         {announcement}
       </p>
@@ -110,6 +113,8 @@ export function MarkedWrong() {
               online,
               settling: settling.includes(note.id),
             });
+            const spoken = markedWrongSpokenLabel(action.label, note);
+            const buttonLabel = action.kind === "ready" ? spoken : `${spoken}. ${action.why}`;
             const reason = refused[note.id] ?? null;
             return (
               <li key={note.id} className="flex min-w-0 flex-col gap-2 border-b border-border p-4 last:border-b-0">
@@ -132,6 +137,7 @@ export function MarkedWrong() {
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                   <Button
                     look="quiet"
+                    label={buttonLabel}
                     waiting={action.kind === "settling"}
                     disabled={action.disabled}
                     why={action.why ?? undefined}

@@ -3,6 +3,7 @@ import type { FeedbackKind, OpenFeedback } from "./feedback-api.ts";
 import { when } from "./dates.ts";
 
 export const MARKED_WRONG_TITLE = "Marked wrong";
+export const MARKED_WRONG_TO_SETTLE_TITLE = "To settle";
 export const MARKED_WRONG_ROW_LINE = "What you said was wrong, until it is settled.";
 export const MARKED_WRONG_LOADING_LABEL = "Loading what you marked wrong";
 export const MARKED_WRONG_ERROR_TITLE = "Couldn't load what you marked wrong";
@@ -15,7 +16,7 @@ export const MARKED_WRONG_OFFLINE_WHY = "You're offline";
 export const MARKED_WRONG_EMPTY_TITLE = "Nothing is marked wrong.";
 export const MARKED_WRONG_EMPTY_BODY =
   "When an answer or a job is wrong, say so with This was wrong. It is kept here until you settle it.";
-export const MARKED_WRONG_SETTLE_LABEL = "Settled";
+export const MARKED_WRONG_SETTLE_LABEL = "Mark as settled";
 export const MARKED_WRONG_SETTLING_LABEL = "Settling";
 export const MARKED_WRONG_SETTLING_WHY = "Settling this note. Wait for it to finish.";
 export const MARKED_WRONG_SETTLED_STATUS = "Settled. It is kept in your record.";
@@ -46,6 +47,27 @@ export function markedWrongKindWord(kind: FeedbackKind): string {
 function cleanText(value: unknown): string | null {
   if (typeof value !== "string") return null;
   return value.trim() === "" ? null : value;
+}
+
+function firstLineOf(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const line = value.split(/\r?\n/).map((part) => part.trim()).find((part) => part.length > 0);
+  return line === undefined ? null : line.replace(/\s+/g, " ");
+}
+
+/** The first line that names a note: its about when present, else the first line of its note. */
+export function markedWrongFirstLine(note: { about?: unknown; note?: unknown } | null | undefined): string {
+  if (note === null || typeof note !== "object") return "";
+  return firstLineOf(note.about) ?? firstLineOf(note.note) ?? "";
+}
+
+/** A button's spoken name: its visible words and the first line of the note it settles. */
+export function markedWrongSpokenLabel(
+  label: string,
+  note: { about?: unknown; note?: unknown } | null | undefined,
+): string {
+  const line = markedWrongFirstLine(note);
+  return line === "" ? label : `${label}: ${line}`;
 }
 
 /** The open notes newest first, each with only what the sheet shows. */
@@ -164,7 +186,7 @@ export type MarkedWrongActionState =
   | { kind: "settling"; label: string; disabled: true; why: string }
   | { kind: "offline"; label: string; disabled: true; why: string };
 
-/** One note's Settled button: ready, already settling, or offline. */
+/** One note's Mark as settled button: ready, already settling, or offline. */
 export function markedWrongAction(input: { online: boolean; settling: boolean }): MarkedWrongActionState {
   const online = input?.online === true;
   const settling = input?.settling === true;

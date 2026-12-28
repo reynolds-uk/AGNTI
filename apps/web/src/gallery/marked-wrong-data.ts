@@ -99,7 +99,7 @@ export const states: MarkedWrongGalleryState[] = [
     surface: SURFACE,
     state: "Settling one",
     settle: true,
-    note: "One note whose Settled button has been pressed and is waiting for the server.",
+    note: "One note whose Mark as settled button has been pressed and is waiting for the server.",
     replies: {
       [LIST_KEY]: openReply([
         note(33, "answer", "How many tiles are left?", "It counted the broken ones as whole.", "2026-12-27T10:00:00.000Z"),

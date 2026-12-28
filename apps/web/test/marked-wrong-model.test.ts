@@ -18,10 +18,14 @@ import {
   MARKED_WRONG_SETTLE_LABEL,
   MARKED_WRONG_SETTLED_STATUS,
   MARKED_WRONG_SETTLING_LABEL,
+  MARKED_WRONG_TITLE,
+  MARKED_WRONG_TO_SETTLE_TITLE,
   markedWrongAction,
   markedWrongAnnouncement,
+  markedWrongFirstLine,
   markedWrongKindWord,
   markedWrongRows,
+  markedWrongSpokenLabel,
   markedWrongSurface,
   settleMarkedWrongList,
 } from "../src/marked-wrong-model.ts";
@@ -155,19 +159,69 @@ test("the list state carries the rows, and a loaded list stays a list when offli
   });
 });
 
-test("one note's settled button is ready, says it is settling, or says why it cannot online", () => {
+test("the list header says To settle with a count only while the list is drawn", () => {
+  assert.equal(MARKED_WRONG_TITLE, "Marked wrong");
+  assert.equal(MARKED_WRONG_TO_SETTLE_TITLE, "To settle");
+  const sheet = source("marked-wrong.tsx");
+  assert.match(
+    sheet,
+    /state\.kind === "list" && \(\s*<SectionHeader title=\{MARKED_WRONG_TO_SETTLE_TITLE\} count=\{state\.notes\.length\} \/>\s*\)/,
+  );
+  assert.doesNotMatch(sheet, /<SectionHeader[^>]*MARKED_WRONG_TITLE/);
+  assert.match(sheet, /<ListGroup label=\{MARKED_WRONG_TITLE\}>/);
+});
+
+test("the settle button says what it does and names the note in its spoken name", () => {
+  assert.equal(MARKED_WRONG_SETTLE_LABEL, "Mark as settled");
+  assert.equal(MARKED_WRONG_SETTLING_LABEL, "Settling");
+  assert.equal(MARKED_WRONG_SETTLED_STATUS, "Settled. It is kept in your record.");
+
+  assert.equal(
+    markedWrongFirstLine({ about: "Price the roof", note: "It used the old price." }),
+    "Price the roof",
+  );
+  assert.equal(
+    markedWrongFirstLine({ about: null, note: "\n  First line  \nSecond line" }),
+    "First line",
+  );
+  assert.equal(markedWrongFirstLine({ about: "  ", note: "Only note" }), "Only note");
+  assert.equal(markedWrongFirstLine({ about: null, note: null }), "");
+
+  assert.equal(
+    markedWrongSpokenLabel("Mark as settled", { about: "Price the roof", note: "It used the old price." }),
+    "Mark as settled: Price the roof",
+  );
+  assert.equal(
+    markedWrongSpokenLabel("Settling", { about: null, note: "It hid a job." }),
+    "Settling: It hid a job.",
+  );
+  assert.equal(markedWrongSpokenLabel("Mark as settled", { about: null, note: null }), "Mark as settled");
+
+  const sheet = source("marked-wrong.tsx");
+  assert.match(sheet, /const spoken = markedWrongSpokenLabel\(action\.label, note\);/);
+  assert.match(sheet, /const buttonLabel = action\.kind === "ready" \? spoken : `\$\{spoken\}\. \$\{action\.why\}`;/);
+  assert.match(sheet, /label=\{buttonLabel\}/);
+});
+
+test("one note's Mark as settled button is ready, says it is settling, or says why it cannot online", () => {
   assert.deepEqual(markedWrongAction({ online: true, settling: false }), {
     kind: "ready",
     label: MARKED_WRONG_SETTLE_LABEL,
     disabled: false,
     why: null,
   });
-  assert.equal(MARKED_WRONG_SETTLE_LABEL, "Settled");
+  assert.equal(MARKED_WRONG_SETTLE_LABEL, "Mark as settled");
   const settling = markedWrongAction({ online: true, settling: true });
   assert.equal(settling.kind, "settling");
   assert.equal(settling.label, MARKED_WRONG_SETTLING_LABEL);
   assert.equal(settling.disabled, true);
   assert.equal(settling.why.length > 0, true);
+  assert.deepEqual(markedWrongAction({ online: false, settling: false }), {
+    kind: "offline",
+    label: MARKED_WRONG_SETTLE_LABEL,
+    disabled: true,
+    why: MARKED_WRONG_OFFLINE_WHY,
+  });
 });
 
 test("settling one note removes only that note and leaves the rest in order", () => {
