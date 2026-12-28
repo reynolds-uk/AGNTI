@@ -1,6 +1,6 @@
 // The schedules section: what runs by itself, with a form to add one and words before ending one.
 import { useEffect, useId, useState } from "react";
-import { CircleAlert, Clock } from "lucide-react";
+import { CircleAlert, Clock, CloudOff } from "lucide-react";
 import { Dialog, Sheet } from "./overlays.tsx";
 import {
   Button,
@@ -14,9 +14,19 @@ import {
   SkeletonRows,
   cx,
   fieldBase,
-  useShowSkeleton,
+  useOnline,
 } from "./ui.tsx";
-import { checkScheduleForm, costLine, scheduleLine } from "./schedule-model.ts";
+import {
+  SCHEDULE_BUSY_WHY,
+  SCHEDULE_ADD_OFFLINE_WHY,
+  SCHEDULE_RETRY_LABEL,
+  checkScheduleForm,
+  costLine,
+  scheduleAnnouncement,
+  scheduleFormAnnouncement,
+  scheduleFormSurface,
+  scheduleSurface,
+} from "./schedule-model.ts";
 import type { ScheduleErrors, ScheduleForm } from "./schedule-model.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedules-api.ts";
 import type { AddScheduleBody, ScheduleRow } from "./schedules-api.ts";
@@ -42,6 +52,9 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
   const [waiting, setWaiting] = useState(false);
   const askId = useId();
   const askBelow = `${askId}-below`;
+  const online = useOnline();
+  const state = scheduleFormSurface({ online, waiting, failure, form });
+  const offline = state.kind === "offline";
 
   const clear = () => {
     setForm({ title: "", lane: "research", ask: "", budget: "", rule: "" });
@@ -64,6 +77,7 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
   };
 
   const submit = async () => {
+    if (!online || waiting) return;
     const checked = checkScheduleForm(form);
     if (!checked.ok) {
       setErrors(checked.errors);
@@ -98,44 +112,53 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
     <Sheet open={open} title="Add a schedule" onClose={close}
       footer={
         <div className="flex w-full flex-col gap-2">
-          {failure && (
-            <p role="alert" className="text-sm flex items-center gap-1 text-danger">
-              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{failure}
+          {state.kind === "error" && (
+            <p role="alert" className="text-md flex items-center gap-1 text-danger">
+              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{state.reason}
             </p>
           )}
-          <Button wide waiting={waiting} onClick={submit}>Add schedule</Button>
+          <Button wide waiting={waiting} disabled={offline}
+            why={offline ? SCHEDULE_ADD_OFFLINE_WHY : undefined} onClick={() => { void submit(); }}>
+            Add schedule
+            {offline && <span className="sr-only">{". "}{SCHEDULE_ADD_OFFLINE_WHY}</span>}
+          </Button>
         </div>
       }>
-      <div className="flex flex-col gap-4">
-        <Field label="Title" value={form.title} onChange={(e) => set("title", e.target.value)} error={errors.title} />
-        <div className="flex flex-col">
-          <Segmented label="Kind of work" value={form.lane === "build" ? "build" : "research"}
-            onChange={(v) => set("lane", v)}
-            options={[{ value: "research", label: "Research" }, { value: "build", label: "Build" }]} />
-          {errors.lane && (
-            <p className="text-sm mt-1 flex items-center gap-1 text-danger">
-              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{errors.lane}
-            </p>
-          )}
+      <p role="status" className="sr-only">{scheduleFormAnnouncement(state)}</p>
+      {offline ? (
+        <Empty icon={CloudOff} title={state.title}>{state.body}</Empty>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <Field label="Title" value={form.title} onChange={(e) => set("title", e.target.value)} error={errors.title} />
+          <div className="flex flex-col">
+            <Segmented label="Kind of work" value={form.lane === "build" ? "build" : "research"}
+              onChange={(v) => set("lane", v)}
+              options={[{ value: "research", label: "Research" }, { value: "build", label: "Build" }]} />
+            {errors.lane && (
+              <p className="text-sm mt-1 flex items-center gap-1 text-danger">
+                <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{errors.lane}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-col">
+            <label htmlFor={askId} className="text-sm mb-2 font-medium text-text">What to do</label>
+            <textarea id={askId} value={form.ask} onChange={(e) => set("ask", e.target.value)}
+              aria-invalid={errors.ask ? true : undefined}
+              aria-describedby={errors.ask ? askBelow : undefined}
+              className={cx(fieldBase, "min-h-28 py-2", errors.ask ? "border-danger hover:border-danger" : "border-border-control")} />
+            {errors.ask && (
+              <p id={askBelow} className="text-sm mt-1 flex items-center gap-1 text-danger">
+                <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{errors.ask}
+              </p>
+            )}
+          </div>
+          <Field label="Budget in pounds" hint="£0 runs without asking. Above £0, each run waits for your yes."
+            inputMode="decimal" value={form.budget} onChange={(e) => set("budget", e.target.value)} error={errors.budget} />
+          <Field label="Rule" hint="daily 06:30, weekdays 07:00 or every 2h"
+            value={form.rule} onChange={(e) => set("rule", e.target.value)} error={errors.rule} />
+          {open && cost && <p className="text-md text-text-secondary">{cost}</p>}
         </div>
-        <div className="flex flex-col">
-          <label htmlFor={askId} className="text-sm mb-2 font-medium text-text">What to do</label>
-          <textarea id={askId} value={form.ask} onChange={(e) => set("ask", e.target.value)}
-            aria-invalid={errors.ask ? true : undefined}
-            aria-describedby={errors.ask ? askBelow : undefined}
-            className={cx(fieldBase, "min-h-28 py-2", errors.ask ? "border-danger hover:border-danger" : "border-border-control")} />
-          {errors.ask && (
-            <p id={askBelow} className="text-sm mt-1 flex items-center gap-1 text-danger">
-              <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{errors.ask}
-            </p>
-          )}
-        </div>
-        <Field label="Budget in pounds" hint="£0 runs without asking. Above £0, each run waits for your yes."
-          inputMode="decimal" value={form.budget} onChange={(e) => set("budget", e.target.value)} error={errors.budget} />
-        <Field label="Rule" hint="daily 06:30, weekdays 07:00 or every 2h"
-          value={form.rule} onChange={(e) => set("rule", e.target.value)} error={errors.rule} />
-        {open && cost && <p className="text-sm text-muted">{cost}</p>}
-      </div>
+      )}
     </Sheet>
   );
 }
@@ -148,7 +171,8 @@ export function SchedulesSection() {
   const [ending, setEnding] = useState<ScheduleRow | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const showSkeleton = useShowSkeleton(loading);
+  const [notice, setNotice] = useState("");
+  const online = useOnline();
 
   const load = async () => {
     setLoading(true);
@@ -168,20 +192,24 @@ export function SchedulesSection() {
   }, []);
 
   const add = async (body: AddScheduleBody) => {
+    setNotice("");
     const row = await addSchedule(body);
     setRows((prev) => (prev ? [...prev, row] : [row]));
+    setNotice("Schedule added.");
     setAdding(false);
   };
 
   const togglePause = async (schedule: ScheduleRow) => {
     const next = !schedule.paused;
     setActionError(null);
+    setNotice("");
     setBusy(`${schedule.id}-pause`);
     try {
       await pauseSchedule(schedule.id, next);
       setRows((prev) =>
         prev ? prev.map((r) => (r.id === schedule.id ? { ...r, paused: next } : r)) : prev,
       );
+      setNotice(next ? "Schedule resumed." : "Schedule paused.");
     } catch (e) {
       setActionError(message(e, next ? "Could not resume the schedule." : "Could not pause the schedule."));
     } finally {
@@ -194,6 +222,7 @@ export function SchedulesSection() {
     if (!schedule) return;
     setEnding(null);
     setActionError(null);
+    setNotice("");
     setBusy(`${schedule.id}-end`);
     try {
       await endSchedule(schedule.id);
@@ -204,6 +233,7 @@ export function SchedulesSection() {
             )
           : prev,
       );
+      setNotice("Schedule ended.");
     } catch (e) {
       setActionError(message(e, "Could not end the schedule."));
     } finally {
@@ -212,52 +242,74 @@ export function SchedulesSection() {
   };
 
   const now = new Date();
+  const surface = scheduleSurface({ online, loading, error: loadError, schedules: rows, now });
+  const count = surface.kind === "empty" || surface.kind === "one" || surface.kind === "many"
+    ? surface.count
+    : undefined;
+  const disabledWhy = SCHEDULE_BUSY_WHY;
 
   return (
     <div>
-      <SectionHeader title="Schedules" count={rows ? rows.filter((r) => r.endedAt === null).length : undefined} />
-      {loadError ? (
-        <ErrorState title="Could not load schedules" reason={loadError} onRetry={() => { void load(); }} />
-      ) : rows === null ? (
-        showSkeleton ? <SkeletonRows rows={2} label="Loading schedules" /> : null
-      ) : rows.length === 0 ? (
-        <Empty icon={Clock} title="Nothing runs by itself yet"
-          action={<Button onClick={() => setAdding(true)}>Add a schedule</Button>}>
-          Add a schedule to run a job at a set time.
+      <SectionHeader title="Schedules" count={count} />
+      <p role="status" className="sr-only">{scheduleAnnouncement(surface)}</p>
+      <p role="status" className="sr-only">{notice}</p>
+      {surface.kind === "offline" && (
+        <Empty icon={CloudOff} title={surface.title}
+          action={<Button look="secondary" disabled why={surface.why}>
+            {SCHEDULE_RETRY_LABEL}<span className="sr-only">{". "}{surface.why}</span>
+          </Button>}>
+          {surface.body}
         </Empty>
-      ) : (
+      )}
+      {surface.kind === "loading" && <SkeletonRows rows={2} label={surface.label} />}
+      {surface.kind === "error" && (
+        <ErrorState title={surface.title} reason={surface.reason} onRetry={() => { void load(); }} />
+      )}
+      {surface.kind === "empty" && (
+        <Empty icon={Clock} title={surface.title}
+          action={<Button onClick={() => setAdding(true)}>{surface.action}</Button>}>
+          {surface.body}
+        </Empty>
+      )}
+      {(surface.kind === "one" || surface.kind === "many") && (
         <>
-          <div className="mb-3 flex justify-end">
-            <Button look="secondary" onClick={() => setAdding(true)}>Add a schedule</Button>
-          </div>
+          {surface.active.length > 0 && (
+            <div className="mb-3 flex justify-end">
+              <Button look="secondary" onClick={() => setAdding(true)}>Add a schedule</Button>
+            </div>
+          )}
           {actionError && (
-            <p role="alert" className="text-sm mb-3 flex items-center gap-1 text-danger">
+            <p role="alert" className="text-md mb-3 flex items-center gap-1 text-danger">
               <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{actionError}
             </p>
           )}
-          <ListGroup label="Schedules">
-            {rows.filter((r) => r.endedAt === null).map((schedule) => (
-              <ListRow key={schedule.id} title={schedule.title} line={scheduleLine(schedule, now)}
-                trailing={schedule.endedAt === null ? (
-                  <>
-                    <Button look="quiet" waiting={busy === `${schedule.id}-pause`}
-                      disabled={busy !== null && busy !== `${schedule.id}-pause`}
-                      onClick={() => { void togglePause(schedule); }}>
-                      {schedule.paused ? "Resume" : "Pause"}
-                    </Button>
-                    <Button look="danger-quiet" waiting={busy === `${schedule.id}-end`}
-                      disabled={busy !== null && busy !== `${schedule.id}-end`}
-                      onClick={() => setEnding(schedule)}>End</Button>
-                  </>
-                ) : undefined} />
-            ))}
-          </ListGroup>
-          {rows.some((r) => r.endedAt !== null) && (
-            <div className="mt-6">
-              <h3 className="text-sm mb-3 font-medium text-text-secondary">Ended</h3>
+          {surface.active.length > 0 && (
+            <ListGroup label="Schedules">
+              {surface.active.map(({ schedule, title, line }) => (
+                <ListRow key={schedule.id} title={title} line={line}
+                  trailing={(
+                    <>
+                      <Button look="quiet" waiting={busy === `${schedule.id}-pause`}
+                        disabled={busy !== null && busy !== `${schedule.id}-pause`}
+                        why={busy !== null && busy !== `${schedule.id}-pause` ? disabledWhy : undefined}
+                        onClick={() => { void togglePause(schedule); }}>
+                        {schedule.paused ? "Resume" : "Pause"}
+                      </Button>
+                      <Button look="danger-quiet" waiting={busy === `${schedule.id}-end`}
+                        disabled={busy !== null && busy !== `${schedule.id}-end`}
+                        why={busy !== null && busy !== `${schedule.id}-end` ? disabledWhy : undefined}
+                        onClick={() => setEnding(schedule)}>End</Button>
+                    </>
+                  )} />
+              ))}
+            </ListGroup>
+          )}
+          {surface.ended.length > 0 && (
+            <div className={surface.active.length > 0 ? "mt-6" : undefined}>
+              <h3 className="text-md mb-3 font-medium text-text-secondary">Ended</h3>
               <ListGroup label="Ended schedules">
-                {rows.filter((r) => r.endedAt !== null).map((schedule) => (
-                  <ListRow key={schedule.id} title={schedule.title} line={scheduleLine(schedule, now)} />
+                {surface.ended.map(({ schedule, title, line }) => (
+                  <ListRow key={schedule.id} title={title} line={line} />
                 ))}
               </ListGroup>
             </div>

@@ -1,15 +1,18 @@
 // Workers: the research and build profiles set on the Record machine (read-only here).
 import { useCallback, useEffect, useState } from 'react';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, CloudOff, Users } from 'lucide-react';
 import { getWorkers } from './profiles-api.ts';
 import type { WorkersReply } from './profiles-api.ts';
-import { workerRows } from './profiles-model.ts';
-import { ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, useShowSkeleton } from './ui.tsx';
+import { WORKERS_RETRY_LABEL, workersAnnouncement, workersSurface } from './profiles-model.ts';
+import type { WorkersSurfaceState } from './profiles-model.ts';
+import { Button, Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, useOnline } from './ui.tsx';
+
+type WorkersLoaded = Extract<WorkersSurfaceState, { kind: 'one' | 'many' }>;
 
 export function Workers() {
   const [data, setData] = useState<WorkersReply | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const skeleton = useShowSkeleton(data === null && error === null);
+  const online = useOnline();
 
   const load = useCallback(async () => {
     setData(null);
@@ -25,48 +28,54 @@ export function Workers() {
     void load();
   }, [load]);
 
+  const state = workersSurface({ online, loading: data === null, error, reply: data });
+
   return (
     <>
       <SectionHeader title="Workers" />
-      {error !== null ? (
-        <ErrorState title="Couldn't load the workers" reason={error} onRetry={() => void load()} />
-      ) : data === null ? (
-        skeleton ? <SkeletonRows rows={2} label="Loading workers" /> : null
-      ) : (
-        <WorkersBody data={data} />
+      <p role="status" className="sr-only">{workersAnnouncement(state)}</p>
+      {state.kind === 'offline' && (
+        <Empty icon={CloudOff} title={state.title}
+          action={<Button look="secondary" disabled why={state.why}>
+            {WORKERS_RETRY_LABEL}<span className="sr-only">{'. '}{state.why}</span>
+          </Button>}>
+          {state.body}
+        </Empty>
       )}
+      {state.kind === 'loading' && <SkeletonRows rows={2} label={state.label} />}
+      {state.kind === 'error' && (
+        <ErrorState title={state.title} reason={state.reason} onRetry={() => void load()} />
+      )}
+      {state.kind === 'empty' && (
+        <Empty icon={Users} title={state.title}>{state.body}</Empty>
+      )}
+      {(state.kind === 'one' || state.kind === 'many') && <WorkersBody state={state} />}
     </>
   );
 }
 
-function WorkersBody({ data }: { data: WorkersReply }) {
-  const rows = workerRows(data);
-  const none = rows.research.length === 0 && rows.build.length === 0;
-
+function WorkersBody({ state }: { state: WorkersLoaded }) {
   return (
     <div className="flex flex-col gap-3">
-      {rows.problems.length > 0 && (
-        <div role="alert" className="flex flex-col gap-1 rounded-card border border-danger bg-danger-bg p-4 text-sm text-danger">
-          {rows.problems.map((problem, index) => (
+      {state.problems.length > 0 && (
+        <div role="alert" className="flex flex-col gap-1 rounded-card border border-danger bg-danger-bg p-4 text-md text-danger">
+          {state.problems.map((problem, index) => (
             <p key={`${index}:${problem}`} className="flex items-center gap-1">
               <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{problem}
             </p>
           ))}
         </div>
       )}
-      {none && rows.problems.length === 0 && (
-        <p className="text-sm text-text-secondary">No workers set up.</p>
-      )}
-      {rows.research.length > 0 && (
+      {state.research.length > 0 && (
         <ListGroup label="Research workers">
-          {rows.research.map((row) => (
+          {state.research.map((row) => (
             <ListRow key={row.key} title={row.title} line={`Research · ${row.line}`} />
           ))}
         </ListGroup>
       )}
-      {rows.build.length > 0 && (
+      {state.build.length > 0 && (
         <ListGroup label="Build workers">
-          {rows.build.map((row) => (
+          {state.build.map((row) => (
             <ListRow key={row.key} title={row.title} line={`Build · ${row.line}`} />
           ))}
         </ListGroup>

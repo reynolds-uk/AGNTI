@@ -1,6 +1,7 @@
 // The schedule form and the plain-language summary of a saved schedule.
 
 import { money, ordinal } from "./dates.ts";
+import type { ScheduleRow } from "./schedules-api.ts";
 import { monthlyCostPence } from "../../../packages/shared/src/schedule-cost.ts";
 
 export interface ScheduleForm {
@@ -160,4 +161,152 @@ export function costLine(rule: string, budgetPence: number, now: Date): string |
 
   const cost = monthlyCostPence(parsed.schedule, budgetPence, year, month);
   return `Up to ${money(cost)} in ${monthName}, if every run spends its budget`;
+}
+
+export const SCHEDULE_LOADING_LABEL = "Loading schedules";
+export const SCHEDULE_ERROR_TITLE = "Couldn't load schedules";
+export const SCHEDULE_ERROR_REASON = "The schedules could not be loaded.";
+export const SCHEDULE_EMPTY_TITLE = "Nothing runs by itself yet";
+export const SCHEDULE_EMPTY_BODY = "Add a schedule to run a job at a set time.";
+export const SCHEDULE_EMPTY_ACTION = "Add a schedule";
+export const SCHEDULE_OFFLINE_TITLE = "You're offline";
+export const SCHEDULE_OFFLINE_BODY = "Schedules can't be reloaded until you're back online.";
+export const SCHEDULE_OFFLINE_WHY = "You're offline";
+export const SCHEDULE_RETRY_LABEL = "Try again";
+export const SCHEDULE_BUSY_WHY = "Wait for the other schedule change to finish.";
+
+export const SCHEDULE_ADD_LOADING_LABEL = "Adding the schedule";
+export const SCHEDULE_ADD_ERROR_TITLE = "Couldn't add the schedule";
+export const SCHEDULE_ADD_ERROR_REASON = "The schedule could not be added.";
+export const SCHEDULE_ADD_OFFLINE_TITLE = "You're offline";
+export const SCHEDULE_ADD_OFFLINE_BODY = "A schedule can't be added until you're back online.";
+export const SCHEDULE_ADD_OFFLINE_WHY = "You're offline";
+
+export interface ScheduleSurfaceInput {
+  online: boolean;
+  loading: boolean;
+  error: string | null;
+  schedules: ScheduleRow[] | null;
+  now: Date;
+}
+
+export type ScheduleEntry = {
+  schedule: ScheduleRow;
+  title: string;
+  line: string;
+};
+
+export type ScheduleSurfaceState =
+  | { kind: "offline"; title: string; body: string; why: string }
+  | { kind: "loading"; label: string }
+  | { kind: "error"; title: string; reason: string }
+  | { kind: "empty"; title: string; body: string; action: string; count: number }
+  | { kind: "one"; active: ScheduleEntry[]; ended: ScheduleEntry[]; count: number }
+  | { kind: "many"; active: ScheduleEntry[]; ended: ScheduleEntry[]; count: number };
+
+/** Which designed state the schedules section is in for any input. Offline wins over all else. */
+export function scheduleSurface(input: ScheduleSurfaceInput): ScheduleSurfaceState {
+  if (!input.online) {
+    return {
+      kind: "offline",
+      title: SCHEDULE_OFFLINE_TITLE,
+      body: SCHEDULE_OFFLINE_BODY,
+      why: SCHEDULE_OFFLINE_WHY,
+    };
+  }
+  if (input.error !== null) {
+    return {
+      kind: "error",
+      title: SCHEDULE_ERROR_TITLE,
+      reason: input.error.trim() === "" ? SCHEDULE_ERROR_REASON : input.error,
+    };
+  }
+  if (input.loading || input.schedules === null) {
+    return { kind: "loading", label: SCHEDULE_LOADING_LABEL };
+  }
+  const rows = input.schedules;
+  if (rows.length === 0) {
+    return {
+      kind: "empty",
+      title: SCHEDULE_EMPTY_TITLE,
+      body: SCHEDULE_EMPTY_BODY,
+      action: SCHEDULE_EMPTY_ACTION,
+      count: 0,
+    };
+  }
+  const active: ScheduleEntry[] = [];
+  const ended: ScheduleEntry[] = [];
+  for (const schedule of rows) {
+    const entry = { schedule, title: schedule.title, line: scheduleLine(schedule, input.now) };
+    if (schedule.endedAt === null) active.push(entry);
+    else ended.push(entry);
+  }
+  const view = { active, ended, count: active.length };
+  return rows.length === 1 ? { kind: "one", ...view } : { kind: "many", ...view };
+}
+
+/** What the live region says when the schedules section changes state. */
+export function scheduleAnnouncement(state: ScheduleSurfaceState): string {
+  switch (state.kind) {
+    case "loading":
+      return state.label;
+    case "offline":
+      return "You're offline.";
+    case "empty":
+    case "one":
+    case "many":
+      return "Schedules loaded.";
+    case "error":
+      return "";
+  }
+}
+
+export interface ScheduleFormSurfaceInput {
+  online: boolean;
+  waiting: boolean;
+  failure: string | null;
+  form: ScheduleForm;
+}
+
+export type ScheduleFormSurfaceState =
+  | { kind: "offline"; title: string; body: string; why: string }
+  | { kind: "loading"; label: string; why: string }
+  | { kind: "error"; title: string; reason: string }
+  | { kind: "empty"; errors: ScheduleErrors }
+  | { kind: "ready"; body: ScheduleBody };
+
+/** Which designed state the Add a schedule sheet is in for any input. Offline wins over all else. */
+export function scheduleFormSurface(input: ScheduleFormSurfaceInput): ScheduleFormSurfaceState {
+  if (!input.online) {
+    return {
+      kind: "offline",
+      title: SCHEDULE_ADD_OFFLINE_TITLE,
+      body: SCHEDULE_ADD_OFFLINE_BODY,
+      why: SCHEDULE_ADD_OFFLINE_WHY,
+    };
+  }
+  if (input.waiting) {
+    return { kind: "loading", label: SCHEDULE_ADD_LOADING_LABEL, why: "Adding the schedule. Wait for it to finish." };
+  }
+  if (input.failure !== null) {
+    const reason = input.failure.trim() === "" ? SCHEDULE_ADD_ERROR_REASON : input.failure;
+    return { kind: "error", title: SCHEDULE_ADD_ERROR_TITLE, reason };
+  }
+  const checked = checkScheduleForm(input.form);
+  if (!checked.ok) return { kind: "empty", errors: checked.errors };
+  return { kind: "ready", body: checked.body };
+}
+
+/** The short announcement for the Add a schedule sheet's live region when its state changes. */
+export function scheduleFormAnnouncement(state: ScheduleFormSurfaceState): string {
+  switch (state.kind) {
+    case "loading":
+      return state.label;
+    case "offline":
+      return "You're offline.";
+    case "error":
+    case "empty":
+    case "ready":
+      return "";
+  }
 }
