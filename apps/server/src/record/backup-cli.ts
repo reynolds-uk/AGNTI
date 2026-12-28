@@ -2,6 +2,7 @@
 // Reads and writes local files only. Opens no network connection.
 import { quietNode } from "../quiet-node.ts";
 import { statfsSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -11,6 +12,22 @@ const { DatabaseSync } = await import("node:sqlite");
 const { backupTo } = await import("./backup.ts");
 const { checkRecord } = await import("./integrity.ts");
 const { RecordStore } = await import("./record.ts");
+
+const USAGE =
+  "usage: node apps/server/src/record/backup-cli.ts <data folder> <backup folder>";
+
+export const HELP = [
+  USAGE,
+  "",
+  "Backs up the record to a new checked .sqlite file in the backup folder.",
+  "",
+  "  <data folder>    the folder that holds record.sqlite",
+  "  <backup folder>  an existing folder outside every repository for the new copy",
+  "  --help           print this help",
+  "",
+  "The backup folder must have free space of at least twice the record file's size.",
+  "An existing backup file is never overwritten.",
+].join("\n");
 
 function backupName(now: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -30,19 +47,69 @@ export function enoughSpace(recordBytes: number, freeBytes: number): boolean {
   return freeBytes >= recordBytes * 2;
 }
 
+function requireText(value: unknown, what: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(`${what} must be text.`);
+  }
+  return value;
+}
+
+function requireDate(value: unknown): Date {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+    throw new Error("The time must be a valid date.");
+  }
+  return value;
+}
+
 export function backupRecord(
   dataDir: string,
   destDir: string,
   now: Date,
 ): { file: string; bytes: number; ok: boolean; problems: string[] } {
-  const dataFile = join(resolve(dataDir), "record.sqlite");
-  const folder = resolve(destDir);
-  const file = join(folder, backupName(now));
+  const dataFolder = resolve(requireText(dataDir, "The data folder"));
+  const folder = resolve(requireText(destDir, "The backup folder"));
+  const when = requireDate(now);
+  const dataFile = join(dataFolder, "record.sqlite");
+  const file = join(folder, backupName(when));
 
-  const recordBytes = statSync(dataFile).size;
-  const space = statfsSync(folder);
-  const freeBytes = space.bavail * space.bsize;
-  if (!enoughSpace(recordBytes, freeBytes)) {
+  let dataFolderStat;
+  try {
+    dataFolderStat = statSync(dataFolder);
+  } catch {
+    dataFolderStat = null;
+  }
+  if (!dataFolderStat || !dataFolderStat.isDirectory()) {
+    throw new Error("The data folder does not exist.");
+  }
+
+  let recordStat;
+  try {
+    recordStat = statSync(dataFile);
+  } catch {
+    recordStat = null;
+  }
+  if (!recordStat || !recordStat.isFile()) {
+    throw new Error("There is no record in that folder.");
+  }
+
+  let folderStat;
+  try {
+    folderStat = statSync(folder);
+  } catch {
+    folderStat = null;
+  }
+  if (!folderStat || !folderStat.isDirectory()) {
+    throw new Error("The backup folder does not exist.");
+  }
+
+  let freeBytes = 0;
+  try {
+    const space = statfsSync(folder);
+    freeBytes = space.bavail * space.bsize;
+  } catch {
+    throw new Error("The free space in the backup folder could not be checked.");
+  }
+  if (!enoughSpace(recordStat.size, freeBytes)) {
     throw new Error("not enough free space for a backup");
   }
 
@@ -65,19 +132,33 @@ export function backupRecord(
   return { file, bytes, ok: checked.ok, problems: checked.problems };
 }
 
-function safeMessage(message: string, args: string[]): string {
-  let clean = message;
-  const paths = [resolve(args[0]), resolve(args[1])]
-    .filter((p) => p.length > 1)
-    .sort((a, b) => b.length - a.length);
-  for (const p of paths) clean = clean.replaceAll(p, "<folder>");
+function safeMessage(error: unknown, args: string[]): string {
+  const raw = error instanceof Error
+    ? error.message
+    : typeof error === "string"
+      ? error
+      : "";
+  let clean = (raw.split(/\r?\n/)[0] ?? "").trim() || "error";
+  const paths = [
+    ...args
+      .filter((arg): arg is string => typeof arg === "string" && arg.trim() !== "")
+      .map((arg) => ({ path: resolve(arg), label: "<folder>" })),
+    { path: homedir(), label: "<folder>" },
+  ]
+    .filter((p) => p.path.length > 1 && p.path !== "/")
+    .sort((a, b) => b.path.length - a.path.length);
+  for (const p of paths) clean = clean.replaceAll(p.path, p.label);
   return clean;
 }
 
 function main(args: string[]): number {
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    console.log(HELP);
+    return 0;
+  }
   if (args.length !== 2) {
-    console.error("usage: node apps/server/src/record/backup-cli.ts <data folder> <backup folder>");
-    return 1;
+    console.error(USAGE);
+    return 2;
   }
   try {
     const result = backupRecord(args[0], args[1], new Date());
@@ -90,7 +171,7 @@ function main(args: string[]): number {
     console.log(`backed up: ${name}, ${kb} KB, check FAILED: ${result.problems.length} problem(s)`);
     return 1;
   } catch (error) {
-    console.error(safeMessage((error as Error).message ?? "error", args));
+    console.error(safeMessage(error, args));
     return 1;
   }
 }

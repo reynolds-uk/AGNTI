@@ -7,8 +7,10 @@ import {
   copyFileSync,
   existsSync,
   renameSync,
+  rmSync,
   statSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -18,6 +20,21 @@ const { DatabaseSync } = await import("node:sqlite");
 const { checkRecord } = await import("./integrity.ts");
 
 type Db = InstanceType<typeof DatabaseSync>;
+
+const USAGE =
+  "usage: node apps/server/src/record/restore-cli.ts <backup file> <data folder>";
+
+export const HELP = [
+  USAGE,
+  "",
+  "Checks a backup and puts it back in place as record.sqlite in the data folder.",
+  "",
+  "  <backup file>  a .sqlite backup made by the backup command",
+  "  <data folder>  an existing folder outside every repository, with the server stopped",
+  "  --help         print this help",
+  "",
+  "An existing record is renamed, never deleted. A backup that fails its check changes nothing.",
+].join("\n");
 
 function keptName(now: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -49,7 +66,14 @@ function checkFile(file: string): { ok: boolean; problems: string[] } {
     db = new DatabaseSync(file, { readOnly: true });
     return checkRecord(db);
   } catch (error) {
-    return { ok: false, problems: [(error as Error).message ?? "cannot read the database"] };
+    const raw = error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "";
+    const line = (raw.split(/\r?\n/)[0] ?? "").trim();
+    const message = line.length > 0 ? line : "cannot read the database";
+    return { ok: false, problems: [message.replaceAll(resolve(file), "<backup>")] };
   } finally {
     if (db) {
       try {
@@ -61,13 +85,28 @@ function checkFile(file: string): { ok: boolean; problems: string[] } {
   }
 }
 
+function requireText(value: unknown, what: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(`${what} must be text.`);
+  }
+  return value;
+}
+
+function requireDate(value: unknown): Date {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+    throw new Error("The time must be a valid date.");
+  }
+  return value;
+}
+
 export function restoreRecord(
   backupFile: string,
   dataDir: string,
   now: Date,
 ): { ok: boolean; kept: string | null; problems: string[] } {
-  const backup = resolve(backupFile);
-  const folder = resolve(dataDir);
+  const backup = resolve(requireText(backupFile, "The backup file"));
+  const folder = resolve(requireText(dataDir, "The data folder"));
+  const when = requireDate(now);
 
   if (!backup.endsWith(".sqlite")) {
     throw new Error("The backup file must end in .sqlite.");
@@ -106,39 +145,78 @@ export function restoreRecord(
 
   const dataFile = join(folder, "record.sqlite");
   let kept: string | null = null;
+  let keptTarget: string | null = null;
   if (existsSync(dataFile)) {
-    const name = keptName(now);
+    const name = keptName(when);
     const target = join(folder, name);
     if (existsSync(target)) {
       throw new Error(`The file ${name} already exists. Move it before restoring.`);
     }
-    renameSync(dataFile, target);
+    try {
+      renameSync(dataFile, target);
+    } catch {
+      throw new Error("The old record could not be moved aside.");
+    }
     kept = name;
+    keptTarget = target;
   }
 
-  copyFileSync(backup, dataFile, constants.COPYFILE_EXCL);
-  chmodSync(dataFile, 0o600);
+  try {
+    copyFileSync(backup, dataFile, constants.COPYFILE_EXCL);
+    chmodSync(dataFile, 0o600);
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    if (code !== "EEXIST" && existsSync(dataFile)) {
+      try {
+        rmSync(dataFile, { force: true });
+      } catch {
+        // A partial copy that cannot be removed is not the old record.
+      }
+    }
+    if (keptTarget !== null && !existsSync(dataFile)) {
+      try {
+        renameSync(keptTarget, dataFile);
+        kept = null;
+      } catch {
+        // The old record stays under its kept name; it is never deleted.
+      }
+    }
+    if (code === "EEXIST") {
+      throw new Error("A record appeared in the data folder while restoring.");
+    }
+    throw new Error("The restored record could not be written.");
+  }
 
   const secondCheck = checkFile(dataFile);
   return { ok: secondCheck.ok, kept, problems: secondCheck.problems };
 }
 
-function safeMessage(message: string, args: string[]): string {
-  let clean = message;
+function safeMessage(error: unknown, args: string[]): string {
+  const raw = error instanceof Error
+    ? error.message
+    : typeof error === "string"
+      ? error
+      : "";
+  let clean = (raw.split(/\r?\n/)[0] ?? "").trim() || "error";
   const paths = [
-    { path: resolve(args[0] ?? ""), label: "<backup>" },
-    { path: resolve(args[1] ?? ""), label: "<folder>" },
+    { path: args[0] && args[0].trim() !== "" ? resolve(args[0]) : "", label: "<backup>" },
+    { path: args[1] && args[1].trim() !== "" ? resolve(args[1]) : "", label: "<folder>" },
+    { path: homedir(), label: "<folder>" },
   ]
-    .filter((p) => p.path.length > 1)
+    .filter((p) => p.path.length > 1 && p.path !== "/")
     .sort((a, b) => b.path.length - a.path.length);
   for (const p of paths) clean = clean.replaceAll(p.path, p.label);
   return clean;
 }
 
 function main(args: string[]): number {
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    console.log(HELP);
+    return 0;
+  }
   if (args.length !== 2) {
-    console.error("usage: node apps/server/src/record/restore-cli.ts <backup file> <data folder>");
-    return 1;
+    console.error(USAGE);
+    return 2;
   }
   try {
     const result = restoreRecord(args[0], args[1], new Date());
@@ -150,7 +228,7 @@ function main(args: string[]): number {
     console.log(`check FAILED: ${result.problems.length} problem(s)`);
     return 1;
   } catch (error) {
-    console.error(safeMessage((error as Error).message ?? "error", args));
+    console.error(safeMessage(error, args));
     return 1;
   }
 }
