@@ -5,7 +5,8 @@ import { api } from "../api.ts";
 import type { JobRow } from "../work-model.ts";
 import { listApprovals } from "../work-api.ts";
 import type { Approval as ServerApproval } from "../work-api.ts";
-import { getBrief } from "../today-api.ts";
+import { getBrief, getToday } from "../today-api.ts";
+import type { Today as TodayData } from "../today-api.ts";
 import type { Brief } from "../brief-model.ts";
 import { BriefCard } from "../brief.tsx";
 import { todayLines } from "../today-model.ts";
@@ -26,8 +27,9 @@ export function Today() {
   const [briefError, setBriefError] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<ServerApproval[] | null>(null);
   const [jobs, setJobs] = useState<JobRow[] | null>(null);
+  const [today, setToday] = useState<TodayData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const loading = (approvals === null || jobs === null) && !loadError;
+  const loading = (approvals === null || jobs === null || today === null) && !loadError;
   const skeleton = useShowSkeleton(loading);
 
   const loadBrief = () => {
@@ -41,18 +43,27 @@ export function Today() {
 
   const load = () => {
     setLoadError(null);
-    return Promise.all([listApprovals(), api.jobs("running"), api.jobs("needs-you"), api.jobs("finished")])
-      .then(([waiting, running, needsYou, finished]) => {
+    return Promise.all([listApprovals(), api.jobs("running"), api.jobs("needs-you"), api.jobs("finished"), getToday()])
+      .then(([waiting, running, needsYou, finished, summary]) => {
         setApprovals(waiting);
         setJobs([...running.jobs, ...needsYou.jobs, ...finished.jobs]);
+        setToday(summary);
       })
       .catch((e) => setLoadError((e as Error).message));
   };
   useEffect(() => { void loadBrief(); }, []);
   useEffect(() => { void load(); }, []);
 
-  const lines = approvals !== null && jobs !== null
-    ? todayLines({ approvals, jobs }, new Date())
+  const lines = approvals !== null && jobs !== null && today !== null
+    ? todayLines({
+      approvals,
+      jobs,
+      stuck: today.stuck,
+      commitments: today.commitments.map((commitment) => ({
+        ...commitment,
+        due: commitment.due ?? null,
+      })),
+    }, new Date())
     : [];
 
   return (
@@ -65,7 +76,7 @@ export function Today() {
       <div className="min-w-0 lg:order-1">
       {skeleton && <SkeletonRows label="Loading Today" />}
       {loadError && <ErrorState title="Couldn't load Today" reason={loadError} onRetry={() => void load()} />}
-      {!loadError && approvals !== null && jobs !== null && lines.length === 0 && (
+      {!loadError && approvals !== null && jobs !== null && today !== null && lines.length === 0 && (
         <Empty icon={Sun} title="Nothing needs you">
           When work finishes, waits for your yes, or a promise falls due, it shows here first.
         </Empty>

@@ -27,11 +27,18 @@ export type TodayCommitment = {
   due?: string | null;
 };
 
+export type TodayStuck = {
+  id: string;
+  title: string;
+  minutes: number;
+};
+
 export type Today = {
   approvals: TodayApproval[];
   needsYou: TodayJob[];
   failed: TodayFailedJob[];
   running: TodayJob[];
+  stuck: TodayStuck[];
   commitments: TodayCommitment[];
 };
 
