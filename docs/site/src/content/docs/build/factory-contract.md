@@ -87,6 +87,16 @@ For each counted diff the tool writes one entry in `waiting`: it counts the file
 
 **What a reader ignores.** Chain lines that do not match the shape, chain entries with no diff file, and lines in a diff that are not headers or hunks (they add no counts).
 
+## A reference factory
+
+`tools/factory-reference.mjs` is a small second factory that keeps the same contract, so anyone can see how little a factory has to do and swap their own in:
+
+```
+node tools/factory-reference.mjs --dir <shared folder> --repo <path to a git repository> --run '<command>'
+```
+
+For each task file that is not held and not already passed, it makes a temporary clone of the repository under the system temp folder, runs the command there with the task file's path in `AGNTI_TASK_FILE`, and removes the clone. When the command exits 0 and changes something, it writes `<dir>/changes/<task>.diff` from `git diff`, adds the task to `<dir>/changes/order.txt` and rewrites `<dir>/factory-status.json` in the shape the server reads. A failed command or a task file missing its `**May touch:**` or `**Done when:**` line gets no diff and a failed status entry. It never pushes, never changes the repository it was given, never follows a path outside the shared folder, and its folder passes `node tools/factory-conformance.mjs --dir <folder>`.
+
 ## Swapping a factory
 
 1. Give the new factory the shared folder, or another folder, and have it read tasks in the shape above and write status and changes in the shapes above, or feed its ledger, task files, patches and order file to `tools/factory-status.mjs`.
