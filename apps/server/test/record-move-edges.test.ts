@@ -253,8 +253,8 @@ test("over the server: after a move the projects list the right items and both v
   assert.equal(versions[1].eventDate, "2026-12-20");
 });
 
-// Flagged: an item can move between a Work project and a Personal one with no word said
-test("over the server: moving between Work and Personal is refused with a plain reason", { skip: "Flagged: an item can move between a Work project and a Personal one with no word said" }, async (t) => {
+// Fault: an item could move between a Work project and a Personal one with no word said (T85-01).
+test("over the server: moving between Work and Personal is refused with a plain reason", async (t) => {
   const { url, cookie } = await start(t);
   const work = await addProject(url, cookie, "Office", "work");
   const personal = await addProject(url, cookie, "Home", "personal");
@@ -263,15 +263,34 @@ test("over the server: moving between Work and Personal is refused with a plain 
   const toPersonal = await call(url, "POST", `/api/records/${inWork.id}/replace`, cookie, {
     text: "The report is ready.", projectId: personal,
   });
-  assert.notEqual(toPersonal.status, 201, "a move from Work to Personal must be refused");
-  assert.equal(typeof toPersonal.body?.error, "string");
+  assert.equal(toPersonal.status, 400, "a move from Work to Personal must be refused");
+  assert.equal(toPersonal.body?.error, "a Work item can only move to another Work project");
 
   const inPersonal = await save(url, cookie, { kind: "note", text: "Buy the bulbs.", projectId: personal });
   const toWork = await call(url, "POST", `/api/records/${inPersonal.id}/replace`, cookie, {
     text: "Buy the bulbs.", projectId: work,
   });
-  assert.notEqual(toWork.status, 201, "a move from Personal to Work must be refused");
-  assert.equal(typeof toWork.body?.error, "string");
+  assert.equal(toWork.status, 400, "a move from Personal to Work must be refused");
+  assert.equal(toWork.body?.error, "a Personal item can only move to another Personal project");
+
+  // Nothing was written by either refusal, and an item in no project may go to either.
+  const stillWork = await call(url, "GET", `/api/records/${inWork.id}`, cookie);
+  assert.equal(stillWork.body.item.projectId, work);
+  assert.equal(stillWork.body.item.supersededBy, null);
+  const stillPersonal = await call(url, "GET", `/api/records/${inPersonal.id}`, cookie);
+  assert.equal(stillPersonal.body.item.projectId, personal);
+  assert.equal(stillPersonal.body.item.supersededBy, null);
+  const loose = await save(url, cookie, { kind: "note", text: "Ring the surveyor." });
+  const filed = await call(url, "POST", `/api/records/${loose.id}/replace`, cookie, {
+    text: "Ring the surveyor.", projectId: personal,
+  });
+  assert.equal(filed.status, 201, filed.text);
+  assert.equal(filed.body.item.projectId, personal);
+  const within = await addProject(url, cookie, "Garden", "personal");
+  const moved = await call(url, "POST", `/api/records/${filed.body.item.id}/replace`, cookie, {
+    text: "Ring the surveyor.", projectId: within,
+  });
+  assert.equal(moved.status, 201, moved.text);
 });
 
 test("over the server: moving without a signed-in session is refused with 401", async (t) => {

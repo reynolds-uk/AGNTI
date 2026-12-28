@@ -178,8 +178,8 @@ test("watched() names exactly the factories of the last tick", () => {
   assert.deepEqual(made.watched(), ["one", "three", "four"]);
 });
 
-// Flagged: watched() keeps a factory's old place when the same names are listed in a new order, though its comment promises the order they were listed.
-test("watched() follows the order of the latest list of factories", { skip: "Flagged: watched() keeps a factory's old place when the same names are listed in a new order, though its comment promises the order they were listed." }, () => {
+// Fault: watched() kept a factory's old place when the same names were listed in a new order (T85-01).
+test("watched() follows the order of the latest list of factories", () => {
   const { box, made } = watchOf({ one: on(status()), two: on(status()) });
   made.tick();
   assert.deepEqual(made.watched(), ["one", "two"]);

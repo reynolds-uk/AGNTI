@@ -33,6 +33,9 @@ export function createFactoriesWatch(options: FactoriesWatchOptions): FactoriesW
   // The kinds already sent in the tick that is running. Two factories with the same news in
   // one reading make one notice: the notice names no factory, so a second would say nothing new.
   let sentNow = new Set<WatchNoticeKind>();
+  // T85-01: the names as the latest list gave them. The map above keeps a name in the place it
+  // first had, so a list given in a new order would be reported in the old one.
+  let order: string[] = [];
 
   const sendOnce = (kind: WatchNoticeKind): void => {
     if (sentNow.has(kind)) return;
@@ -76,6 +79,8 @@ export function createFactoriesWatch(options: FactoriesWatchOptions): FactoriesW
       }
     }
 
+    order = [...seen];
+
     for (const name of seen) {
       const watch = watches.get(name);
       if (watch) watch.tick();
@@ -83,5 +88,5 @@ export function createFactoriesWatch(options: FactoriesWatchOptions): FactoriesW
     return [...sentNow];
   };
 
-  return { tick, watched: () => [...watches.keys()] };
+  return { tick, watched: () => [...order] };
 }

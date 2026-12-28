@@ -6,6 +6,10 @@
 // place is as wrong as one with the wrong words). The move is a new version like any other, so
 // the record still says where the item was and when. The project must exist.
 //
+// T85-01: a move never crosses between Work and Personal. Which of the two an item belongs to
+// is its project's, and whether an item may cross is the owner's to decide, so until it is
+// decided the move is refused in plain words. An item in no project may go to either.
+//
 // A promise is not corrected here. Its due day is read from its words at the moment it was
 // saved, and its done and moved-day marks are kept against its number, so a replacement would
 // quietly move the day and lose the marks. A promise is changed with Done or a new due day.
@@ -21,6 +25,8 @@ export const CORRECT_UNCHANGED = "nothing was changed";
 export const CORRECT_NOT_CURRENT = "this item is no longer current";
 export const CORRECT_NO_UNDO = "a correction cannot be undone; correct it again";
 export const CORRECT_NO_PROJECT = "no such project";
+export const CORRECT_WORK_ONLY = "a Work item can only move to another Work project";
+export const CORRECT_PERSONAL_ONLY = "a Personal item can only move to another Personal project";
 /** The title of the source a corrected item names. */
 export const CORRECT_SOURCE_TITLE = "Corrected in AGNTI";
 
@@ -56,6 +62,13 @@ export function correctItem(
   const moved = projectId !== undefined && projectId !== old.projectId;
   if (old.retractedAt !== null) return { status: 409, body: { error: CORRECT_TAKEN_BACK } };
   if (old.supersededBy !== null) return { status: 409, body: { error: CORRECT_REPLACED } };
+  if (moved && old.projectId !== null) {
+    const from = store.getProject(old.projectId);
+    const to = store.getProject(projectId);
+    if (from && to && from.life !== to.life) {
+      return { status: 400, body: { error: from.life === "personal" ? CORRECT_PERSONAL_ONLY : CORRECT_WORK_ONLY } };
+    }
+  }
   if (text === old.text && newKind === old.kind && !moved) return { status: 409, body: { error: CORRECT_UNCHANGED } };
   try {
     const sourceId = store.addSource({
