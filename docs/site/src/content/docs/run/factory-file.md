@@ -58,4 +58,16 @@ The desk copies the JSON file from wherever it prepares it onto the Record machi
 
 The server reads the file on each request, so a half-written file would be reported as a problem. To avoid that, copy the new file into the same folder under another name and rename it over the target path in one step. The file must stay at or under 256 KB and must be readable by the Record service.
 
+## Writing the file from the desk
+
+The desk builds the file from the loop's ledger and the tasks folder with:
+
+```
+node tools/factory-status.mjs --ledger <ledger file> --tasks <tasks folder> --out <file> [--loop running|paused|stopped]
+```
+
+The ledger has a header line, then one `time|task|model|result|model seconds|tokens|reason|run folder` line per run. The tool only reads the ledger and the task files, opens no network connection, and writes just the fields in the shape above; paths, model names, token counts, reasons and run folders never reach the output. `--loop` defaults to `stopped`.
+
+The output is written through a temporary file in the same folder and renamed into place, so a reader never sees half a file. If the ledger or tasks folder is missing, it prints a plain message on stderr, exits 1 and writes nothing.
+
 The app screen that shows this status is **Planned**. Today the route is available to a signed-in client.
