@@ -141,6 +141,7 @@
   }
   .gallery-state-frame-phone { width: 400px; max-width: 100%; height: 844px; }
   .gallery-state-frame-desk { width: 100%; height: 800px; }
+  .gallery-all-state-frame { height: 70dvh; max-height: 844px; }
 
   /* T51: the overview sheet is a grid of lead states, scaled down to phone or desk frames. */
   .gallery-overview-grid {
