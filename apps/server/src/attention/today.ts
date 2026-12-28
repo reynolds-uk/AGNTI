@@ -5,6 +5,10 @@ import { stuckJobs } from "../jobs/stuck.ts";
 
 type Row = Record<string, unknown>;
 
+function timeMs(value: unknown): number {
+  return typeof value === "string" ? Date.parse(value) : Number.NaN;
+}
+
 export function attention(
   db: DatabaseSync,
   nowIso: string,
@@ -16,15 +20,38 @@ export function attention(
   stuck: { id: string; title: string; minutes: number }[];
   commitments: { id: number; text: string; due: string | null }[];
 } {
+  const nowMs = timeMs(nowIso);
+  const nowIsTime = Number.isFinite(nowMs);
+  const now = new Date(nowIsTime ? nowMs : Number.NaN);
+  const fallbackNow = new Date(nowIsTime ? nowMs : 0);
+
   const approvalRows = db
     .prepare(`
-      SELECT a.id AS id, j.title AS job_title, a.amount_pence AS amount_pence, a.expires_at AS expires_at
+      SELECT a.id AS id, j.title AS job_title, a.amount_pence AS amount_pence,
+             a.expires_at AS expires_at, a.rowid AS position
       FROM approvals a
       JOIN jobs j ON j.id = a.job_id
-      WHERE a.state = 'waiting' AND a.expires_at > ?
-      ORDER BY a.expires_at ASC, a.rowid ASC
+      WHERE a.state = 'waiting'
     `)
-    .all(nowIso) as Row[];
+    .all() as Row[];
+
+  const approvals = approvalRows
+    .map((r) => ({
+      id: String(r.id),
+      jobTitle: String(r.job_title),
+      amountPence: Number(r.amount_pence),
+      expiresAt: String(r.expires_at),
+      expiresMs: timeMs(r.expires_at),
+      position: Number(r.position),
+    }))
+    .filter((a) => nowIsTime && Number.isFinite(a.expiresMs) && a.expiresMs > nowMs)
+    .sort((a, b) => a.expiresMs - b.expiresMs || a.position - b.position)
+    .map((a) => ({
+      id: a.id,
+      jobTitle: a.jobTitle,
+      amountPence: a.amountPence,
+      expiresAt: a.expiresAt,
+    }));
 
   const needsYouRows = db
     .prepare(`
@@ -34,20 +61,36 @@ export function attention(
     `)
     .all() as Row[];
 
-  const cutoff = new Date(Date.parse(nowIso) - 24 * 60 * 60 * 1000).toISOString();
   const failedRows = db
     .prepare(`
-      SELECT id, title, ended_at FROM jobs
-      WHERE status = 'failed' AND ended_at IS NOT NULL AND ended_at >= ?
-      ORDER BY ended_at DESC, rowid DESC
+      SELECT id, title, ended_at, rowid AS position FROM jobs
+      WHERE status = 'failed' AND ended_at IS NOT NULL
     `)
-    .all(cutoff) as Row[];
+    .all() as Row[];
 
-  const stuck = stuckJobs(db, new Date(nowIso)).map((j) => ({
+  const cutoffMs = nowMs - 24 * 60 * 60 * 1000;
+  const failed = failedRows
+    .map((r) => ({
+      id: String(r.id),
+      title: String(r.title),
+      endedAt: String(r.ended_at),
+      endedMs: timeMs(r.ended_at),
+      position: Number(r.position),
+    }))
+    .filter((j) => nowIsTime && Number.isFinite(j.endedMs) && j.endedMs >= cutoffMs)
+    .sort((a, b) => b.endedMs - a.endedMs || b.position - a.position)
+    .map((j) => ({
+      id: j.id,
+      title: j.title,
+      endedAt: j.endedAt,
+    }));
+
+  const stuck = stuckJobs(db, now).map((j) => ({
     id: j.id,
     title: j.title,
     minutes: j.minutes,
   }));
+  stuck.sort((a, b) => b.minutes - a.minutes);
   const stuckIds = new Set(stuck.map((j) => j.id));
 
   const runningRows = (db
@@ -65,22 +108,28 @@ export function attention(
         AND superseded_by IS NULL
         AND retracted_at IS NULL
         AND confidential = 0
-      ORDER BY imported_at DESC, id DESC
-      LIMIT 10
     `)
     .all() as Row[];
 
-  const now = new Date(nowIso);
   const commitments = commitmentRows
     .map((r) => {
       const text = String(r.text);
-      const saved = new Date(String(r.imported_at));
+      const savedMs = timeMs(r.imported_at);
+      const savedIsTime = Number.isFinite(savedMs);
+      const saved = new Date(savedIsTime ? savedMs : fallbackNow.getTime());
       return {
         id: Number(r.id),
         text,
-        due: dueDate(text, Number.isNaN(saved.getTime()) ? now : saved),
+        due: dueDate(text, saved),
+        orderMs: savedIsTime ? savedMs : Number.NEGATIVE_INFINITY,
       };
     })
+    .sort((a, b) => {
+      if (a.orderMs !== b.orderMs) return a.orderMs < b.orderMs ? 1 : -1;
+      return b.id - a.id;
+    })
+    .slice(0, 10)
+    .map((c) => ({ id: c.id, text: c.text, due: c.due }))
     .sort((a, b) => {
       if (a.due === null && b.due === null) return 0;
       if (a.due === null) return 1;
@@ -89,21 +138,12 @@ export function attention(
     });
 
   return {
-    approvals: approvalRows.map((r) => ({
-      id: String(r.id),
-      jobTitle: String(r.job_title),
-      amountPence: Number(r.amount_pence),
-      expiresAt: String(r.expires_at),
-    })),
+    approvals,
     needsYou: needsYouRows.map((r) => ({
       id: String(r.id),
       title: String(r.title),
     })),
-    failed: failedRows.map((r) => ({
-      id: String(r.id),
-      title: String(r.title),
-      endedAt: String(r.ended_at),
-    })),
+    failed,
     running: runningRows.map((r) => ({
       id: String(r.id),
       title: String(r.title),
