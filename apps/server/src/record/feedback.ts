@@ -38,6 +38,54 @@ type Row = Record<string, unknown>;
 
 const KINDS: readonly FeedbackKind[] = ["answer", "job", "screen"];
 
+function own(value: unknown, key: string): unknown {
+  try {
+    if (typeof value !== "object" || value === null) return undefined;
+    return Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function requireInput(value: unknown): Record<string, unknown> {
+  let array = false;
+  try {
+    array = Array.isArray(value);
+  } catch {
+    array = true;
+  }
+  if (typeof value !== "object" || value === null || array) {
+    throw new Error("feedback must be an object");
+  }
+  return value as Record<string, unknown>;
+}
+
+function describe(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+    return String(value);
+  }
+  if (value === null) return "null";
+  if (value === undefined) return "undefined";
+  return typeof value;
+}
+
+function requireDb(db: unknown): DatabaseSync {
+  if (db === null || typeof db !== "object") {
+    throw new Error("The record database is not available.");
+  }
+  let prepare: unknown;
+  try {
+    prepare = (db as { prepare?: unknown }).prepare;
+  } catch {
+    throw new Error("The record database is not available.");
+  }
+  if (typeof prepare !== "function") {
+    throw new Error("The record database is not available.");
+  }
+  return db as DatabaseSync;
+}
+
 function toFeedback(r: Row): Feedback {
   return {
     id: Number(r.id),
@@ -49,16 +97,25 @@ function toFeedback(r: Row): Feedback {
   };
 }
 
-function text(value: string | undefined, max: number, label: string): string | null {
+function text(value: unknown, max: number, label: string): string | null {
   if (value === undefined) return null;
+  if (typeof value !== "string") throw new Error(`${label} must be text`);
   const trimmed = value.trim();
-  if (trimmed.length > max) throw new Error(`${label} is longer than ${max} characters`);
+  if (Array.from(trimmed).length > max) {
+    throw new Error(`${label} is longer than ${max} characters`);
+  }
   return trimmed.length === 0 ? null : trimmed;
 }
 
 function optional(value: unknown): string | null {
   if (value === null || value === undefined) return null;
-  const s = String(value).trim();
+  let s: string;
+  try {
+    s = typeof value === "string" ? value : String(value);
+  } catch {
+    return null;
+  }
+  s = s.trim();
   return s.length === 0 ? null : s;
 }
 
@@ -67,17 +124,32 @@ export class FeedbackStore {
   private readonly now: () => string;
 
   constructor(db: DatabaseSync, now?: () => string) {
-    this.db = db;
+    this.db = requireDb(db);
     this.now = now ?? (() => new Date().toISOString());
   }
 
   add(input: FeedbackInput): Feedback {
-    if (!KINDS.includes(input.kind)) throw new Error(`unknown feedback kind: ${String(input.kind)}`);
-    const about = text(input.about, 120, "about");
-    const note = text(input.note, 500, "note");
-    const asked = text(input.asked ?? input.question, 4000, "asked");
-    const answered = text(input.answered ?? input.answer, 20000, "answered");
-    const model = text(input.model, 200, "model");
+    const source = requireInput(input);
+    const kindValue = own(source, "kind");
+    if (typeof kindValue !== "string" || !KINDS.includes(kindValue as FeedbackKind)) {
+      throw new Error(`unknown feedback kind: ${describe(kindValue)}`);
+    }
+    const kind = kindValue as FeedbackKind;
+    const askedRaw = own(source, "asked");
+    const answeredRaw = own(source, "answered");
+    const about = text(own(source, "about"), 120, "about");
+    const note = text(own(source, "note"), 500, "note");
+    const asked = text(
+      askedRaw === undefined ? own(source, "question") : askedRaw,
+      4000,
+      "asked",
+    );
+    const answered = text(
+      answeredRaw === undefined ? own(source, "answer") : answeredRaw,
+      20000,
+      "answered",
+    );
+    const model = text(own(source, "model"), 200, "model");
     const now = this.now();
     const since = new Date(Date.parse(now) - 24 * 3600_000).toISOString();
     const recent = this.db
@@ -91,7 +163,7 @@ export class FeedbackStore {
     const result = this.db.prepare(`
       INSERT INTO feedback (kind, about, note, created_at)
       VALUES (?, ?, ?, ?)
-    `).run(input.kind, about, note, now);
+    `).run(kind, about, note, now);
     const id = Number(result.lastInsertRowid);
     if (asked !== null || answered !== null || model !== null) {
       this.ensureDetailTable();
@@ -104,6 +176,7 @@ export class FeedbackStore {
   }
 
   get(id: number): Feedback | null {
+    if (typeof id !== "number" || !Number.isSafeInteger(id)) return null;
     const r = this.db.prepare("SELECT * FROM feedback WHERE id = ?").get(id) as Row | undefined;
     return r ? toFeedback(r) : null;
   }
@@ -116,6 +189,7 @@ export class FeedbackStore {
   }
 
   close(id: number): Feedback | null {
+    if (typeof id !== "number" || !Number.isSafeInteger(id)) return null;
     const now = this.now();
     this.db
       .prepare("UPDATE feedback SET closed_at = ? WHERE id = ? AND closed_at IS NULL")
@@ -139,6 +213,19 @@ export class FeedbackStore {
         model       TEXT
       ) STRICT
     `);
+    const columns = tableColumns(this.db, "feedback_context");
+    if (!columns.has("feedback_id")) {
+      this.db.exec("ALTER TABLE feedback_context ADD COLUMN feedback_id INTEGER");
+    }
+    if (!columns.has("asked")) {
+      this.db.exec("ALTER TABLE feedback_context ADD COLUMN asked TEXT");
+    }
+    if (!columns.has("answered")) {
+      this.db.exec("ALTER TABLE feedback_context ADD COLUMN answered TEXT");
+    }
+    if (!columns.has("model")) {
+      this.db.exec("ALTER TABLE feedback_context ADD COLUMN model TEXT");
+    }
   }
 }
 
@@ -159,19 +246,21 @@ function hasTable(db: DatabaseSync, table: string): boolean {
  * question, answer and model. Reads only: it creates no table and changes nothing.
  */
 export function listMisses(db: DatabaseSync, opts: { since?: string } = {}): Miss[] {
-  const columns = tableColumns(db, "feedback");
+  const database = requireDb(db);
+  if (!hasTable(database, "feedback")) return [];
+  const columns = tableColumns(database, "feedback");
   const askedColumn = ["asked", "question"].find((name) => columns.has(name));
   const answeredColumn = ["answered", "answer"].find((name) => columns.has(name));
   const modelColumn = ["model"].find((name) => columns.has(name));
 
-  const detailColumns = hasTable(db, "feedback_context")
-    ? tableColumns(db, "feedback_context")
+  const detailColumns = hasTable(database, "feedback_context")
+    ? tableColumns(database, "feedback_context")
     : new Set<string>();
   const detailAsked = ["asked", "question"].find((name) => detailColumns.has(name));
   const detailAnswered = ["answered", "answer"].find((name) => detailColumns.has(name));
   const detailModel = ["model"].find((name) => detailColumns.has(name));
   const detailStmt = detailColumns.has("feedback_id") && (detailAsked || detailAnswered || detailModel)
-    ? db.prepare(`
+    ? database.prepare(`
         SELECT
           ${detailAsked ? `"${detailAsked}" AS asked` : "NULL AS asked"},
           ${detailAnswered ? `"${detailAnswered}" AS answered` : "NULL AS answered"},
@@ -180,7 +269,7 @@ export function listMisses(db: DatabaseSync, opts: { since?: string } = {}): Mis
       `)
     : null;
 
-  const jobColumns = hasTable(db, "jobs") ? tableColumns(db, "jobs") : new Set<string>();
+  const jobColumns = hasTable(database, "jobs") ? tableColumns(database, "jobs") : new Set<string>();
   const jobsReadable = ["id", "title", "created_at"].every((name) => jobColumns.has(name));
   const jobSelect = [
     jobColumns.has("ask") ? "ask" : "NULL AS ask",
@@ -189,17 +278,18 @@ export function listMisses(db: DatabaseSync, opts: { since?: string } = {}): Mis
     jobColumns.has("model") ? "model" : "NULL AS model",
   ].join(", ");
   const jobById = jobsReadable
-    ? db.prepare(`SELECT ${jobSelect} FROM jobs WHERE id = ?`)
+    ? database.prepare(`SELECT ${jobSelect} FROM jobs WHERE id = ?`)
     : null;
   const jobByTitle = jobsReadable
-    ? db.prepare(
+    ? database.prepare(
       `SELECT ${jobSelect} FROM jobs WHERE title = ? ORDER BY created_at DESC LIMIT 1`,
     )
     : null;
 
-  let rows = db.prepare("SELECT * FROM feedback ORDER BY created_at DESC, id DESC").all() as Row[];
-  if (opts.since !== undefined) {
-    const from = Date.parse(`${opts.since}T00:00:00.000Z`);
+  let rows = database.prepare("SELECT * FROM feedback ORDER BY created_at DESC, id DESC").all() as Row[];
+  const since = own(opts, "since");
+  if (typeof since === "string") {
+    const from = Date.parse(`${since}T00:00:00.000Z`);
     rows = rows.filter((row) => {
       const at = Date.parse(String(row.created_at));
       return Number.isNaN(at) || at >= from;
