@@ -1,8 +1,9 @@
 // The job detail sheet in every state, drawn from the real component with made-up data.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { JobDetailSheet } from "../job-detail.tsx";
 import type { JobApproval, JobDetailInput } from "../job-detail-model.ts";
+import { RESULT_KEEP_LABEL } from "../result-model.ts";
 import { states } from "./job-detail-data.ts";
 
 const GALLERY_NOW = new Date();
@@ -72,20 +73,51 @@ function SyncOnline({ online }: { online: boolean }) {
   return null;
 }
 
+/** Press Keep once after the sheet mounts, for the state that shows the kept result. */
+function AutoKeep({ state, children }: { state: JobDetailState; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const submit = state.state === "Kept in the record";
+  useEffect(() => {
+    if (!submit) return;
+    const container = ref.current;
+    if (!container) return;
+    let frame = 0;
+    let clicked = false;
+    let tries = 0;
+    const tick = () => {
+      if (clicked) return;
+      tries += 1;
+      const button = Array.from(container.querySelectorAll("button"))
+        .find((item) => (item.textContent ?? "").trim().startsWith(RESULT_KEEP_LABEL));
+      if (button) {
+        clicked = true;
+        button.click();
+        return;
+      }
+      if (tries < 300) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [submit, state.state]);
+  return <div ref={ref}>{children}</div>;
+}
+
 export const entries = states.map((state) => ({
   ...state,
   render: (): ReactNode => {
     const job = jobFor(state);
     return (
       <>
-        <JobDetailSheet
-          job={job}
-          open
-          onClose={() => {}}
-          onStop={async () => {}}
-          onRedirect={async () => {}}
-          now={GALLERY_NOW}
-        />
+        <AutoKeep state={state}>
+          <JobDetailSheet
+            job={job}
+            open
+            onClose={() => {}}
+            onStop={async () => {}}
+            onRedirect={async () => {}}
+            now={GALLERY_NOW}
+          />
+        </AutoKeep>
         <SyncOnline online={onlineFor(state)} />
       </>
     );

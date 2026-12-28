@@ -1,6 +1,7 @@
 import { clock, duration, money } from "./dates.ts";
 import { STEPS_EMPTY_ACTION, STEPS_EMPTY_BODY, STEPS_EMPTY_TITLE, stepLines } from "./job-steps-model.ts";
 import type { Step, StepLine } from "./job-steps-model.ts";
+import type { ResultSource } from "./result-model.ts";
 
 export interface JobApproval {
   id: string;
@@ -17,6 +18,7 @@ export interface JobApproval {
 
 export interface JobDetailInput {
   title: string;
+  lane?: string;
   status: "queued" | "running" | "needs-you" | "passed" | "failed" | "stopping" | "stopped";
   lastStep: string | null;
   spentPence: number;
@@ -25,6 +27,13 @@ export interface JobDetailInput {
   endedAt: string | null;
   approvals?: JobApproval[];
   verdict?: string | null;
+  ask?: string | null;
+  projectId?: number | null;
+  projectName?: string | null;
+  result?: string | null;
+  output?: string | null;
+  answer?: string | null;
+  sources?: ResultSource[] | null;
 }
 
 export interface JobDetail {

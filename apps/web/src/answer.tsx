@@ -104,7 +104,7 @@ function InlineText({ text, sources }: { text: string; sources: AnswerSource[] }
   );
 }
 
-function AnswerText({ text, sources }: { text: string; sources: AnswerSource[] }) {
+export function AnswerText({ text, sources }: { text: string; sources: AnswerSource[] }) {
   return (
     <div className="flex min-w-0 max-w-reading flex-col gap-3 text-md">
       {answerBlocks(text).map((block, i) => {
@@ -165,7 +165,7 @@ function SourceList({ items }: { items: ShownSource[] }) {
   );
 }
 
-function CopyButton({ text, sources, used }: { text: string; sources: AnswerSource[]; used: number[] }) {
+export function CopyButton({ text, sources, used }: { text: string; sources: AnswerSource[]; used: number[] }) {
   const [state, setState] = useState<CopyState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 

@@ -1,4 +1,5 @@
 import { duration, money, shortDay } from "./dates.ts";
+import { answerBlocks } from "./cite-split.ts";
 
 export interface ResultJob {
   title: string;
@@ -45,5 +46,319 @@ export function resultCard(
     lines,
     reasons,
     needsYou,
+  };
+}
+
+// T50-06: a finished job's result reads like a document and can be kept.
+// The view model is pure: it turns what the job routes return into the words and lists the sheet shows.
+
+export type ResultTone = "ok" | "danger" | "neutral";
+export type ResultStatus = "passed" | "failed" | "stopped";
+
+export interface ResultSource {
+  n?: number;
+  id?: number | null;
+  kind?: string;
+  text?: string;
+  origin?: "said" | "inferred" | "checked" | string;
+  source?: {
+    title?: string;
+    locator?: string | null;
+    kind?: string;
+  } | null;
+  passage?: string | null;
+  at?: string | null;
+  title?: string;
+  locator?: string | null;
+}
+
+export interface ResultAnswerSource {
+  n: number;
+  id: number;
+  kind: string;
+  text: string;
+  origin: "said" | "inferred" | "checked";
+  source: { title: string; locator: string | null; kind: string };
+  passage: string | null;
+  at: string;
+}
+
+export interface ResultSourceView {
+  key: string;
+  n: number;
+  id: number | null;
+  title: string;
+  kindWords: string;
+  dateWords: string;
+  locator: string | null;
+  passage: string | null;
+  canOpen: boolean;
+  answer: ResultAnswerSource;
+}
+
+export interface ResultRestart {
+  title: string;
+  ask: string;
+  lane: "research" | "build";
+  pounds: string;
+}
+
+export interface ResultViewJob {
+  title: string;
+  lane: "research" | "build";
+  status: string;
+  verdict?: string | null;
+  result?: string | null;
+  output?: string | null;
+  answer?: string | null;
+  sources?: ResultSource[] | null;
+  spentPence: number;
+  budgetPence: number;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  ask?: string | null;
+  projectId?: number | null;
+  projectName?: string | null;
+}
+
+export interface ResultView {
+  title: string;
+  status: ResultStatus;
+  badge: "Passed" | "Failed" | "Stopped";
+  tone: ResultTone;
+  verdictLine: string;
+  reasonLine: string | null;
+  leadLine: string;
+  resultText: string;
+  blocks: ReturnType<typeof answerBlocks>;
+  measure: string | null;
+  emptyResult: boolean;
+  sources: ResultSourceView[];
+  keepText: string;
+  canKeep: boolean;
+  spendLine: string;
+  restart: ResultRestart | null;
+}
+
+export const RESULT_WHAT_IT_USED = "What it used";
+export const RESULT_NO_SOURCES = "No sources were kept for this result.";
+export const RESULT_EMPTY_TEXT = "No result text was kept.";
+export const RESULT_KEEP_LABEL = "Keep in my record";
+export const RESULT_KEEPING_LABEL = "Keeping in the record";
+export const RESULT_KEEPING_WHY = "Keeping the result in the record. Wait for it to finish.";
+export const RESULT_KEEP_ERROR_TITLE = "Couldn't keep it in the record";
+export const RESULT_KEEP_ERROR_REASON = "The result could not be saved. Try again.";
+export const RESULT_KEEP_RETRY_LABEL = "Try again";
+export const RESULT_KEPT_WORD = "Kept in the record";
+export const RESULT_UNDO_LABEL = "Undo";
+export const RESULT_UNDOING_LABEL = "Taking it back";
+export const RESULT_UNDOING_WHY = "Taking the note back. Wait for it to finish.";
+export const RESULT_UNDONE_LINE = "Taken back. It is no longer a current note.";
+export const RESULT_UNDO_ERROR = "The note could not be taken back.";
+export const RESULT_START_AGAIN_LABEL = "Start again";
+export const RESULT_STARTED_LINE = "Started a new job.";
+export const RESULT_OFFLINE_WHY = "You're offline";
+export const RESULT_STOPPED_WHY = "You stopped this job before it finished.";
+export const RESULT_FAILED_WHY = "The job failed without giving a reason.";
+export const RESULT_PASSED_WORD = "This job passed.";
+export const RESULT_FAILED_WORD = "This job failed.";
+export const RESULT_STOPPED_WORD = "This job was stopped.";
+export const RESULT_NOTE_LIMIT = 20_000;
+
+const RESULT_SOURCE_KINDS: Record<string, string> = {
+  note: "Note",
+  decision: "Decision",
+  fact: "Fact",
+  commitment: "Promise",
+  file: "Document",
+  pack: "Pack",
+  web: "Web page",
+  conversation: "Conversation",
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function resultText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function oneLine(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function sentence(value: string): string {
+  const line = oneLine(value);
+  if (line === "") return "";
+  return /[.!?]$/.test(line) ? line : `${line}.`;
+}
+
+function sameWords(a: string, b: string): boolean {
+  const clean = (text: string) => oneLine(text).replace(/[.!?]+$/, "").toLowerCase();
+  return clean(a) !== "" && clean(a) === clean(b);
+}
+
+function sourceKindWords(kind: unknown): string {
+  const key = typeof kind === "string" ? kind.trim().toLowerCase() : "";
+  return RESULT_SOURCE_KINDS[key] ?? "Source";
+}
+
+function validId(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : null;
+}
+
+function sourceFor(raw: unknown, index: number, now: Date): ResultSourceView | null {
+  if (!isRecord(raw)) return null;
+  const inner = isRecord(raw.source) ? raw.source : null;
+  const n = typeof raw.n === "number" && Number.isFinite(raw.n) && raw.n >= 1
+    ? Math.floor(raw.n)
+    : index + 1;
+  const id = validId(raw.id);
+  const sourceKind = typeof inner?.kind === "string" ? inner.kind : typeof raw.kind === "string" ? raw.kind : "";
+  const title = resultText(inner?.title) || resultText(raw.title) || "Source not named";
+  const locator = typeof inner?.locator === "string" && inner.locator.trim() !== ""
+    ? inner.locator.trim()
+    : typeof raw.locator === "string" && raw.locator.trim() !== ""
+      ? raw.locator.trim()
+      : null;
+  const passage = typeof raw.passage === "string" && raw.passage.trim() !== "" ? raw.passage : null;
+  const at = typeof raw.at === "string" ? raw.at : "";
+  const parsedAt = at === "" ? NaN : Date.parse(at);
+  const dateWords = Number.isFinite(parsedAt) ? shortDay(new Date(parsedAt), now) : "";
+  const origin: ResultAnswerSource["origin"] = raw.origin === "checked" || raw.origin === "inferred"
+    ? raw.origin
+    : "said";
+  const answerKind = typeof raw.kind === "string" && raw.kind.trim() !== "" ? raw.kind : "source";
+  const answerSourceKind = sourceKind.trim() !== "" ? sourceKind : "source";
+  const itemWord = sourceKindWords(answerKind);
+  const kindWords = itemWord === "Source" ? sourceKindWords(answerSourceKind) : itemWord;
+  const answerText = typeof raw.text === "string" ? raw.text : "";
+  return {
+    key: `${n}-${id ?? "none"}-${index}`,
+    n,
+    id,
+    title,
+    kindWords,
+    dateWords,
+    locator,
+    passage,
+    canOpen: id !== null,
+    answer: {
+      n,
+      id: id ?? 0,
+      kind: answerKind,
+      text: answerText,
+      origin,
+      source: { title, locator, kind: answerSourceKind },
+      passage,
+      at: typeof raw.at === "string" ? raw.at : "",
+    },
+  };
+}
+
+function resultSources(value: unknown, now: Date): ResultSourceView[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entry, index) => ({ item: sourceFor(entry, index, now), index }))
+    .filter((entry): entry is { item: ResultSourceView; index: number } => entry.item !== null)
+    .sort((a, b) => a.item.n - b.item.n || a.index - b.index)
+    .map((entry) => entry.item);
+}
+
+/** "312 words · 2 minutes to read", or null when there are no words. */
+export function resultMeasure(text: unknown): string | null {
+  const words = typeof text === "string" ? text.trim() : "";
+  if (words === "") return null;
+  const count = words.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+  if (count === 0) return null;
+  const minutes = Math.max(1, Math.ceil(count / 200));
+  return `${count} ${count === 1 ? "word" : "words"} · ${minutes} ${minutes === 1 ? "minute" : "minutes"} to read`;
+}
+
+/** The note body to keep: the result's words, under the record's note limit. */
+export function resultNoteText(text: unknown): string {
+  const words = typeof text === "string" ? text.trim() : "";
+  if (words.length <= RESULT_NOTE_LIMIT) return words;
+  return words.slice(0, RESULT_NOTE_LIMIT).trimEnd();
+}
+
+export function resultTone(status: ResultStatus): ResultTone {
+  if (status === "passed") return "ok";
+  if (status === "failed") return "danger";
+  return "neutral";
+}
+
+/** Where a kept result went: "Kept in the record in Kitchen refit." or "Kept in the record." */
+export function keepResultLine(projectName: unknown): string {
+  const name = typeof projectName === "string" ? oneLine(projectName) : "";
+  return name === "" ? `${RESULT_KEPT_WORD}.` : `${RESULT_KEPT_WORD} in ${name}.`;
+}
+
+/** The form for "Start again": the job's title, ask, lane and cap in pounds, ready to edit. */
+export function resultRestart(job: ResultViewJob): ResultRestart | null {
+  if (job.status !== "failed" && job.status !== "stopped") return null;
+  const title = typeof job.title === "string" ? job.title.trim() : "";
+  const ask = resultText(job.ask) || title;
+  const budget = typeof job.budgetPence === "number" && Number.isFinite(job.budgetPence)
+    ? Math.max(0, Math.round(job.budgetPence))
+    : 0;
+  return {
+    title,
+    ask,
+    lane: job.lane === "build" ? "build" : "research",
+    pounds: String(budget / 100),
+  };
+}
+
+/** The designed result view for a finished job, or null while the job is still going. */
+export function resultView(job: ResultViewJob, now: Date = new Date()): ResultView | null {
+  if (!isRecord(job)) return null;
+  const status = job.status;
+  if (status !== "passed" && status !== "failed" && status !== "stopped") return null;
+  const verdict = resultText(job.verdict);
+  const badge: ResultView["badge"] = status === "passed" ? "Passed" : status === "failed" ? "Failed" : "Stopped";
+  const verdictLine = status === "passed"
+    ? RESULT_PASSED_WORD
+    : status === "failed"
+      ? RESULT_FAILED_WORD
+      : RESULT_STOPPED_WORD;
+  const reasonLine = status === "passed"
+    ? null
+    : status === "failed"
+      ? sentence(verdict !== "" ? verdict : RESULT_FAILED_WHY)
+      : sentence(verdict !== "" ? verdict : RESULT_STOPPED_WHY);
+  const leadLine = reasonLine ?? verdictLine;
+
+  const explicit = resultText(job.result) || resultText(job.output) || resultText(job.answer);
+  let body = "";
+  if (explicit !== "") {
+    body = status !== "passed" && reasonLine !== null && sameWords(explicit, reasonLine) ? "" : explicit;
+  } else if (status === "passed") {
+    body = verdict;
+  }
+  const blocks = answerBlocks(body);
+  const measure = resultMeasure(body);
+  const sources = resultSources(job.sources, now);
+  const keepText = resultNoteText(body !== "" ? body : verdict);
+  const spent = typeof job.spentPence === "number" && Number.isFinite(job.spentPence) ? job.spentPence : 0;
+  const budget = typeof job.budgetPence === "number" && Number.isFinite(job.budgetPence) ? job.budgetPence : 0;
+  return {
+    title: typeof job.title === "string" ? job.title : "",
+    status,
+    badge,
+    tone: resultTone(status),
+    verdictLine,
+    reasonLine,
+    leadLine,
+    resultText: body,
+    blocks,
+    measure,
+    emptyResult: body === "",
+    sources,
+    keepText,
+    canKeep: keepText.length > 0,
+    spendLine: `Spent ${money(spent)} of ${money(budget)}`,
+    restart: resultRestart(job),
   };
 }

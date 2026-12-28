@@ -27,6 +27,7 @@ interface SuccessBody {
   job: ApiDetail["job"];
   approvals: ApiDetail["approvals"];
   steps: NonNullable<ApiDetail["steps"]>;
+  sources?: unknown[];
 }
 
 interface ReadResult {
@@ -46,6 +47,8 @@ const STATE_NAMES = [
   "Running with eight steps",
   "Waiting for approval",
   "Finished with a good verdict",
+  "Finished, long result",
+  "Kept in the record",
   "Finished with a poor verdict",
   "Stopped by the person",
   "Failed with a plain reason",
@@ -67,6 +70,16 @@ const JOB_KEYS = [
   "createdAt",
   "startedAt",
   "endedAt",
+];
+
+const OPTIONAL_JOB_KEYS = [
+  "ask",
+  "projectId",
+  "projectName",
+  "result",
+  "output",
+  "answer",
+  "sources",
 ];
 
 const APPROVAL_KEYS = [
@@ -123,7 +136,7 @@ function standInFetch(replies: State["replies"]): FetchLike {
 }
 
 function jobReply(state: State): { id: string; reply: Reply } {
-  const entries = Object.entries(state.replies);
+  const entries = Object.entries(state.replies).filter(([key]) => key.startsWith("GET /api/jobs/"));
   assert.equal(entries.length, 1, state.state);
   const [key, reply] = entries[0];
   const match = /^GET \/api\/jobs\/(.+)$/.exec(key);
@@ -232,7 +245,7 @@ function resultFor(read: ReadResult) {
   }, new Date());
 }
 
-test("the job detail surface lists all twelve made-up states", () => {
+test("the job detail surface lists all fourteen made-up states", () => {
   assert.equal(states.every((item) => item.surface === "Job detail"), true);
   assert.deepEqual(states.map((item) => item.state), STATE_NAMES);
   for (const state of states) {
@@ -241,15 +254,22 @@ test("the job detail surface lists all twelve made-up states", () => {
   }
 });
 
-test("every job detail state carries one GET job reply key", () => {
+test("every job detail state carries one GET job reply key and only the kept state adds save replies", () => {
   for (const state of states) {
     const keys = Object.keys(state.replies);
-    assert.equal(keys.length, 1, state.state);
-    assert.match(keys[0], /^GET \/api\/jobs\/[a-z0-9-]+$/, state.state);
+    const gets = keys.filter((key) => key.startsWith("GET "));
+    assert.equal(gets.length, 1, state.state);
+    assert.match(gets[0], /^GET \/api\/jobs\/[a-z0-9-]+$/, state.state);
+    const others = keys.filter((key) => !key.startsWith("GET "));
+    if (state.state === "Kept in the record") {
+      assert.deepEqual(others.sort(), ["POST /api/records", "POST /api/records/77/undo"]);
+    } else {
+      assert.deepEqual(others, [], state.state);
+    }
   }
 });
 
-test("every reply has exactly the fields work-api reads and nothing more", () => {
+test("every reply has exactly the fields work-api reads and the result fields this screen reads", () => {
   let successes = 0;
   for (const state of states) {
     const { id, reply } = jobReply(state);
@@ -261,10 +281,20 @@ test("every reply has exactly the fields work-api reads and nothing more", () =>
     }
     successes += 1;
     const body = reply.body as Record<string, unknown>;
-    assert.deepEqual(Object.keys(body).sort(), ["approvals", "job", "steps"], state.state);
+    const topKeys = Object.keys(body).sort();
+    assert.ok(topKeys.includes("approvals"), state.state);
+    assert.ok(topKeys.includes("job"), state.state);
+    assert.ok(topKeys.includes("steps"), state.state);
+    for (const key of topKeys) {
+      assert.ok(["approvals", "job", "steps", "sources"].includes(key), `${state.state}: ${key}`);
+    }
 
     const job = body.job as Record<string, unknown>;
-    assert.deepEqual(Object.keys(job).sort(), [...JOB_KEYS].sort(), state.state);
+    const jobKeys = Object.keys(job);
+    for (const key of JOB_KEYS) assert.ok(jobKeys.includes(key), `${state.state}: ${key}`);
+    for (const key of jobKeys) {
+      assert.ok([...JOB_KEYS, ...OPTIONAL_JOB_KEYS].includes(key), `${state.state}: ${key}`);
+    }
     assert.equal(job.id, id, state.state);
     assert.ok(job.lane === "research" || job.lane === "build", state.state);
     assert.ok(
@@ -296,31 +326,33 @@ test("every reply has exactly the fields work-api reads and nothing more", () =>
       assert.ok((value.line as string).trim().length > 0, state.state);
     }
   }
-  assert.equal(successes, 9);
+  assert.equal(successes, 11);
 });
 
 test("every made-up date is worked out from today when the data loads", () => {
   const today = Date.now();
   const within = 2 * 24 * 60 * 60 * 1000;
   for (const state of states) {
-    for (const reply of Object.values(state.replies)) {
-      const body = successBody(reply);
-      if (!body) continue;
-      const stamps: Array<string | null> = [
-        body.job.createdAt,
-        body.job.startedAt,
-        body.job.endedAt,
-      ];
-      for (const approval of body.approvals) {
-        stamps.push(approval.createdAt, approval.expiresAt, approval.answeredAt);
-      }
-      for (const step of body.steps) stamps.push(step.at);
-      for (const stamp of stamps) {
-        if (stamp === null) continue;
-        const time = Date.parse(stamp);
-        assert.equal(Number.isFinite(time), true, state.state);
-        assert.ok(Math.abs(today - time) < within, `${state.state}: ${stamp} is not near today`);
-      }
+    const { reply } = jobReply(state);
+    const body = successBody(reply);
+    if (!body) continue;
+    const stamps: Array<string | null> = [
+      body.job.createdAt,
+      body.job.startedAt,
+      body.job.endedAt,
+    ];
+    for (const approval of body.approvals) {
+      stamps.push(approval.createdAt, approval.expiresAt, approval.answeredAt);
+    }
+    for (const step of body.steps) stamps.push(step.at);
+    for (const source of (body.sources ?? []) as { at?: string | null }[]) {
+      if (typeof source.at === "string") stamps.push(source.at);
+    }
+    for (const stamp of stamps) {
+      if (stamp === null) continue;
+      const time = Date.parse(stamp);
+      assert.equal(Number.isFinite(time), true, state.state);
+      assert.ok(Math.abs(today - time) < within, `${state.state}: ${stamp} is not near today`);
     }
   }
 });
@@ -333,6 +365,8 @@ test("each state's replies pass through getJob and the model to its named state"
     "Running with eight steps": "many",
     "Waiting for approval": "many",
     "Finished with a good verdict": "many",
+    "Finished, long result": "many",
+    "Kept in the record": "many",
     "Finished with a poor verdict": "many",
     "Stopped by the person": "many",
     "Failed with a plain reason": "one",
