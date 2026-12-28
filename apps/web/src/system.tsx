@@ -53,6 +53,8 @@ import { Diagnostics } from "./diagnostics.tsx";
 import { SystemParts } from "./system-parts.tsx";
 import { SystemHubView, SystemSectionView } from "./system-hub.tsx";
 import { SystemRequests } from "./system-requests.tsx";
+import { SystemApps, useSystemAppsStatus } from "./system-apps.tsx";
+import type { SystemAppsLoad } from "./system-apps.tsx";
 import {
   SYSTEM_SECTION_TITLES,
   settingFromAddress,
@@ -263,7 +265,7 @@ function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
   );
 }
 
-function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheckedAt, changedKeys, settingName }: {
+function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheckedAt, changedKeys, settingName, apps }: {
   view: SystemView;
   section: SystemSection;
   onOpen: (section: SystemSection) => void;
@@ -272,9 +274,10 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
   lastCheckedAt: number | null;
   changedKeys: readonly string[];
   settingName?: string | null;
+  apps: SystemAppsLoad;
 }) {
   if (section === "overview") {
-    const hub = systemHub(view);
+    const hub = systemHub(view, apps.view);
     return (
       <SystemHubView hub={hub} onOpen={onOpen}
         header={<SummaryBlock sentence={hub.sentence} lastCheckedAt={lastCheckedAt} onRefresh={onRefresh} />} />
@@ -301,6 +304,10 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
       )}
       {section === "workers" && <WorkersBlock workers={view.workers} />}
       {section === "parts" && <SystemParts parts={view.parts} />}
+      {section === "apps" && (
+        <SystemApps view={apps.view} lastGood={apps.lastGood} lastGoodAt={apps.lastGoodAt}
+          loading={apps.loading} error={apps.error} onRetry={apps.reload} />
+      )}
     </SystemSectionView>
   );
 }
@@ -327,6 +334,7 @@ export function SystemPage({
   const open = onOpen ?? setOwnSection;
   const online = useOnline();
   const shownLoading = useShownLoading(loading);
+  const apps = useSystemAppsStatus(lastCheckedAt);
   const state = systemSurface({ online, reply, loading: loading || shownLoading, error, now: new Date(), firstDayFacts });
   const live = <p role="status" className="sr-only">{systemAnnouncement(state)}</p>;
   const previousSection = useRef<SystemSection | null>(null);
@@ -361,6 +369,17 @@ export function SystemPage({
     return <>{live}<ErrorState title={state.title} reason={state.reason} onRetry={onRetry} /></>;
   }
   if (state.kind === "offline") {
+    if (shown === "apps") {
+      return (
+        <>
+          {live}
+          <SystemSectionView onBack={() => open("overview")}>
+            <SystemApps view={apps.view} lastGood={apps.lastGood} lastGoodAt={apps.lastGoodAt}
+              loading={apps.loading} error={apps.error} onRetry={apps.reload} />
+          </SystemSectionView>
+        </>
+      );
+    }
     return (
       <>
         {live}
@@ -380,7 +399,7 @@ export function SystemPage({
       {live}
       <ReadyContent view={state.view} section={shown} onOpen={open} onRefresh={onRetry}
         previewEdit={previewEdit} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys}
-        settingName={settingName} />
+        settingName={settingName} apps={apps} />
     </>
   );
 }

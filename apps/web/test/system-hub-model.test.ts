@@ -61,13 +61,17 @@ test("with nothing wrong and set-up finished, the hub says so and set-up goes la
   assert.equal(hub.sentence, "Everything is working.");
   assert.deepEqual(hub.needs, []);
   assert.equal(hub.moreNeeds, 0);
-  assert.deepEqual(hub.doors.map((door) => door.key), ["settings", "health", "workers", "parts", "setup"]);
+  assert.deepEqual(hub.doors.map((door) => door.key), ["settings", "health", "workers", "parts", "setup", "apps"]);
   const byKey = Object.fromEntries(hub.doors.map((door) => [door.key, door]));
   assert.equal(byKey.health.line, "All good.");
   assert.equal(byKey.health.attention, false);
   assert.equal(byKey.setup.line, "All 2 steps done.");
   assert.equal(byKey.workers.line, "None connected.");
   assert.equal(byKey.setup.href, "/system?show=setup");
+  assert.equal(byKey.apps.title, "Other AI apps");
+  assert.equal(byKey.apps.line, "Cannot be read");
+  assert.equal(byKey.apps.attention, false);
+  assert.equal(byKey.apps.href, "/system?show=apps");
 });
 
 test("a step that was never set up is listed once, under set-up, and set-up leads", () => {
@@ -177,7 +181,7 @@ test("the settings and parts doors count what is there", () => {
 });
 
 test("each part of System has its own page title, the overview stays System and Back says System", () => {
-  assert.deepEqual(SYSTEM_SECTION_TITLES, {
+  assert.deepEqual({ ...SYSTEM_SECTION_TITLES }, {
     overview: "System",
     setup: "Set-up checklist",
     settings: "Settings",
@@ -185,9 +189,11 @@ test("each part of System has its own page title, the overview stays System and 
     workers: "Workers",
     parts: "How this is put together",
   });
+  assert.equal(SYSTEM_SECTION_TITLES.apps, "Other AI apps");
   assert.equal(SYSTEM_BACK_LABEL, "System");
-  for (const [section, title] of Object.entries(SYSTEM_SECTION_TITLES)) {
-    assert.equal(systemSectionTitle(section as SystemSection), title, section);
+  const sections: SystemSection[] = ["overview", "setup", "settings", "health", "workers", "parts", "apps"];
+  for (const section of sections) {
+    assert.equal(systemSectionTitle(section), SYSTEM_SECTION_TITLES[section], section);
   }
 });
 
@@ -214,15 +220,38 @@ test("the Settings and Workers pages keep their counts in plain words on their f
 });
 
 test("an address names one part of System, and anything else is the overview", () => {
-  const sections: SystemSection[] = ["setup", "settings", "health", "workers", "parts"];
+  const sections: SystemSection[] = ["setup", "settings", "health", "workers", "parts", "apps"];
   for (const section of sections) {
     assert.equal(systemSectionHref(section), `/system?show=${section}`);
     assert.equal(systemSection(`?show=${section}`), section);
   }
+  assert.equal(systemSection("?section=apps"), "apps");
   assert.equal(systemSectionHref("overview"), "/system");
   assert.equal(systemSection(""), "overview");
   assert.equal(systemSection("?show="), "overview");
   assert.equal(systemSection("?show=nonsense"), "overview");
   assert.equal(systemSection("?item=12&show=health"), "health");
   assert.equal(systemSection(undefined as unknown as string), "overview");
+});
+
+test("the apps door shows the live state and only asks for a look when it is off for a problem", () => {
+  const base = {
+    on: true,
+    reason: null,
+    offers: "work",
+    path: "/mcp",
+    readsToday: 3,
+    lastReadAt: null,
+  };
+  const on = systemHub(view({}), base).doors.find((door) => door.key === "apps");
+  assert.equal(on?.line, "On · Work projects · 3 reads today");
+  assert.equal(on?.attention, false);
+
+  const switchedOff = systemHub(view({}), { ...base, on: false, reason: "switched off", readsToday: 0 });
+  assert.equal(switchedOff.doors.find((door) => door.key === "apps")?.line, "Off");
+  assert.equal(switchedOff.doors.find((door) => door.key === "apps")?.attention, false);
+
+  const broken = systemHub(view({}), { ...base, on: false, reason: "no key file is set" });
+  assert.equal(broken.doors.find((door) => door.key === "apps")?.line, "Off: no key file is set");
+  assert.equal(broken.doors.find((door) => door.key === "apps")?.attention, true);
 });

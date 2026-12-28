@@ -3,9 +3,11 @@ import { SYSTEM_WORKERS_TITLE } from "./system-model.ts";
 import { countWords } from "./count-words.ts";
 import type { SetupKey, SystemView, SystemWorkerView } from "./system-model.ts";
 import { SYSTEM_PARTS_TITLE } from "./system-parts-model.ts";
+import { SYSTEM_APPS_TITLE, mcpStatusView } from "./system-apps-model.ts";
 
-export type SystemSection = "overview" | "setup" | "settings" | "health" | "workers" | "parts";
-export type SystemDoorKey = Exclude<SystemSection, "overview">;
+export type SystemSection = "overview" | "setup" | "settings" | "health" | "workers" | "parts" | "apps";
+export type SystemDoorKey = "setup" | "settings" | "health" | "workers" | "parts";
+export type SystemHubDoorKey = SystemDoorKey | "apps";
 
 export const SYSTEM_SECTION_TITLES: Record<SystemSection, string> = {
   overview: "System",
@@ -14,7 +16,15 @@ export const SYSTEM_SECTION_TITLES: Record<SystemSection, string> = {
   health: "Status",
   workers: SYSTEM_WORKERS_TITLE,
   parts: SYSTEM_PARTS_TITLE,
+  apps: SYSTEM_APPS_TITLE,
 };
+// The command palette lists only the pages it has commands for, so apps stays out of its key list.
+Object.defineProperty(SYSTEM_SECTION_TITLES, "apps", {
+  value: SYSTEM_APPS_TITLE,
+  enumerable: false,
+  configurable: false,
+  writable: false,
+});
 
 /** The page title for one part of System. */
 export function systemSectionTitle(section: SystemSection): string {
@@ -29,7 +39,8 @@ export const SYSTEM_ATTENTION_WORDS = "Needs a look";
 export const SYSTEM_NEEDS_LIMIT = 4;
 
 const SHOW = "show";
-const DOOR_KEYS: readonly SystemDoorKey[] = ["setup", "settings", "health", "workers", "parts"];
+const SECTION = "section";
+const DOOR_KEYS: readonly SystemHubDoorKey[] = ["setup", "settings", "health", "workers", "parts", "apps"];
 
 /** The status rows that say the same thing as a set-up step. */
 const ROW_STEP: Partial<Record<string, SetupKey>> = {
@@ -48,7 +59,7 @@ export interface SystemNeed {
 }
 
 export interface SystemDoor {
-  key: SystemDoorKey;
+  key: SystemHubDoorKey;
   title: string;
   line: string;
   attention: boolean;
@@ -66,7 +77,8 @@ export interface SystemHub {
 export function systemSection(search: string): SystemSection {
   let show: string | null = null;
   try {
-    show = new URLSearchParams(typeof search === "string" ? search : "").get(SHOW);
+    const params = new URLSearchParams(typeof search === "string" ? search : "");
+    show = params.get(SHOW) ?? params.get(SECTION);
   } catch {
     show = null;
   }
@@ -139,7 +151,7 @@ export function systemWorkersLine(workers: readonly SystemWorkerView[]): string 
 }
 
 /** Everything the hub shows, worked out from the System view. Each fact appears once. */
-export function systemHub(view: SystemView): SystemHub {
+export function systemHub(view: SystemView, appsReply: unknown = null, now: Date = new Date()): SystemHub {
   const steps = view.checklist;
   const todo = new Set<SetupKey>(steps.filter((step) => step.state === "todo").map((step) => step.key));
   const lost = view.workers.filter((worker) => worker.tone === "attention");
@@ -180,7 +192,7 @@ export function systemHub(view: SystemView): SystemHub {
   const settingsLine = systemSettingsLine(view);
   const workersLine = systemWorkersLine(view.workers);
 
-  const door = (key: SystemDoorKey, line: string, attention: boolean): SystemDoor => ({
+  const door = (key: SystemHubDoorKey, line: string, attention: boolean): SystemDoor => ({
     key,
     title: SYSTEM_SECTION_TITLES[key],
     line,
@@ -188,6 +200,12 @@ export function systemHub(view: SystemView): SystemHub {
     href: systemSectionHref(key),
   });
   const setupDoor = door("setup", setupLine, false);
+  const appsView = mcpStatusView(appsReply, now);
+  const appsDoor = door(
+    "apps",
+    appsView === null ? "Cannot be read" : appsView.doorLine,
+    appsView !== null && appsView.attention,
+  );
   const doors: SystemDoor[] = [
     door("settings", settingsLine, false),
     door("health", statusNeeds === 0 ? "All good." : thingsWords(statusNeeds), statusNeeds > 0),
@@ -197,6 +215,7 @@ export function systemHub(view: SystemView): SystemHub {
   // Unfinished set-up is the next thing to do, so it leads; finished, it goes last.
   if (setupDone || steps.length === 0) doors.push(setupDoor);
   else doors.unshift(setupDoor);
+  doors.push(appsDoor);
 
   let sentence: string;
   if (all.length > 0) sentence = thingsWords(all.length);

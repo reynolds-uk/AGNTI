@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 const FILES = [
   "system-hub.tsx",
   "system-settings.tsx",
+  "system-apps.tsx",
 ];
 
 function source(name: string): string {

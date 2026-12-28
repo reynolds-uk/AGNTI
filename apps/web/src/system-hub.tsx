@@ -1,6 +1,6 @@
 // The System hub: what needs a look, then the doors to the detail, and the frame a detail page sits in.
 import type { ReactNode } from "react";
-import { Activity, Boxes, ChevronLeft, ChevronRight, Cpu, ListChecks, SlidersHorizontal } from "lucide-react";
+import { Activity, Bot, Boxes, ChevronLeft, ChevronRight, Cpu, ListChecks, SlidersHorizontal } from "lucide-react";
 import { Button, ListGroup, ListRow, SectionHeader } from "./ui.tsx";
 import {
   SYSTEM_ATTENTION_WORDS,
@@ -9,17 +9,18 @@ import {
   SYSTEM_NEEDS_TITLE,
   systemMoreNeedsWords,
 } from "./system-hub-model.ts";
-import type { SystemDoorKey, SystemHub, SystemSection } from "./system-hub-model.ts";
+import type { SystemHub, SystemHubDoorKey, SystemSection } from "./system-hub-model.ts";
 
 const CHEVRON = <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />;
 const DOT = <span aria-hidden className="size-2 shrink-0 rounded-pill bg-attention" />;
 
-const DOOR_ICON: Record<SystemDoorKey, typeof ListChecks> = {
+const DOOR_ICON: Record<SystemHubDoorKey, typeof ListChecks> = {
   setup: ListChecks,
   settings: SlidersHorizontal,
   health: Activity,
   workers: Cpu,
   parts: Boxes,
+  apps: Bot,
 };
 
 export function SystemHubView({ hub, header, onOpen }: {

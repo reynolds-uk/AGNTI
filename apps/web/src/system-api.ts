@@ -4,9 +4,12 @@ import { isSetting, isSystemReply } from "./system-model.ts";
 import type { Setting, SystemReply } from "./system-model.ts";
 import { parseSystemRequests } from "./system-requests-model.ts";
 import type { SystemRequestsReply } from "./system-requests-model.ts";
+import { parseMcpStatus } from "./system-apps-model.ts";
+import type { McpStatus } from "./system-apps-model.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export type { Setting, SystemReply, SystemStatus } from "./system-model.ts";
+export type { McpStatus } from "./system-apps-model.ts";
 
 const UNREADABLE = "The reply could not be read.";
 
@@ -49,6 +52,31 @@ export async function getSystemRequests(
     return null;
   }
   return parseSystemRequests(data);
+}
+
+/** GET /api/mcp/status reads whether other AI apps may read the record. */
+export async function getMcpStatus(
+  fetchFn: FetchLike = fetch,
+): Promise<McpStatus> {
+  const res = await fetchFn("/api/mcp/status", { method: "GET", credentials: "same-origin" });
+  if (res.status === 401) {
+    signedOut();
+    throw new Error(await serverError(res));
+  }
+  if (!res.ok) {
+    throw new Error(await serverError(res));
+  }
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(UNREADABLE);
+  }
+  const status = parseMcpStatus(data);
+  if (status === null) {
+    throw new Error(UNREADABLE);
+  }
+  return status;
 }
 
 export async function getSystem(fetchFn: FetchLike = fetch): Promise<SystemReply> {

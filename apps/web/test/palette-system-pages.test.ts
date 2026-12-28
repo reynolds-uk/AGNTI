@@ -29,7 +29,8 @@ const EMPTY_VIEW: SystemView = {
   parts: [],
 };
 
-const DOORS = systemHub(EMPTY_VIEW).doors;
+// Other AI apps has no palette command yet, so only the older System pages are listed there.
+const DOORS = systemHub(EMPTY_VIEW).doors.filter((door) => door.key !== "apps");
 const SECTIONS = (Object.keys(SYSTEM_SECTION_TITLES) as SystemSection[])
   .filter((section): section is SystemDoorKey => section !== "overview");
 
