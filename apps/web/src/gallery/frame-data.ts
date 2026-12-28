@@ -1,4 +1,4 @@
-// The app frame in every count state, with made-up waiting approvals and promises.
+// The app frame in every state it can be in, with made-up counts near the 20th of December 2026.
 interface GalleryReply {
   status: number;
   body: unknown;
@@ -11,6 +11,8 @@ interface GalleryState {
   state: string;
   note?: string;
   lead?: boolean;
+  phase?: "online" | "offline" | "back";
+  statusAttention?: boolean;
   replies: Record<string, Reply>;
 }
 
@@ -36,25 +38,19 @@ interface TodayBody {
   commitments: TodayCommitment[];
 }
 
-const LOADED_AT = new Date();
-const NOW_MS = LOADED_AT.getTime();
+const NOW = new Date("2026-12-20T12:00:00.000Z");
+const NOW_MS = NOW.getTime();
 
 function hoursFromNow(hours: number): string {
   return new Date(NOW_MS + hours * 60 * 60_000).toISOString();
 }
 
-function dateFromToday(days: number): string {
-  const date = new Date(
-    LOADED_AT.getFullYear(),
-    LOADED_AT.getMonth(),
-    LOADED_AT.getDate() + days,
-  );
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
 function todayReply(body: TodayBody): Reply {
   return { status: 200, body };
+}
+
+function sessionReply(signedIn: boolean): Reply {
+  return { status: 200, body: { signedIn } };
 }
 
 function approval(index: number): TodayApproval {
@@ -83,13 +79,13 @@ const ONE_DUE_TODAY = emptyToday();
 ONE_DUE_TODAY.commitments = [
   {
     id: 701,
-    text: "Send the signed quote to the customer on Mill Lane",
-    due: dateFromToday(0),
+    text: "Send the signed quote to the customer for the kitchen refit",
+    due: "2026-12-20",
   },
   {
     id: 702,
     text: "Book the scaffold delivery for next week",
-    due: dateFromToday(7),
+    due: "2026-12-27",
   },
 ];
 
@@ -103,14 +99,55 @@ THREE_NEED_YOU.approvals = [
 const NINE_PLUS = emptyToday();
 NINE_PLUS.approvals = Array.from({ length: 12 }, (_, index) => approval(index + 1));
 
+const SOMETHING_TO_LOOK_AT = emptyToday();
+SOMETHING_TO_LOOK_AT.approvals = [approval(41)];
+SOMETHING_TO_LOOK_AT.commitments = [
+  {
+    id: 741,
+    text: "Ring the plumber about the leak under the kitchen sink",
+    due: "2026-12-20",
+  },
+];
+
+const BACK_ONLINE = emptyToday();
+BACK_ONLINE.commitments = [
+  {
+    id: 711,
+    text: "Send the revised quote to the joinery firm",
+    due: "2026-12-21",
+  },
+  {
+    id: 712,
+    text: "Confirm the scaffold delivery for Monday",
+    due: "2026-12-22",
+  },
+];
+
 const SERVER_ERROR = "The Record machine did not answer.";
 
 export const states: GalleryState[] = [
   {
     surface: "Frame",
+    state: "Loading",
+    note: "The frame while the session is still being checked, so a skeleton shows.",
+    replies: {
+      "GET /api/session": { wait: true },
+    },
+  },
+  {
+    surface: "Frame",
+    state: "Signed out",
+    note: "The session has ended, so the sign-in screen shows instead of the frame.",
+    replies: {
+      "GET /api/session": sessionReply(false),
+    },
+  },
+  {
+    surface: "Frame",
     state: "Nothing waiting",
     note: "Nothing needs you, so neither tab shows a badge.",
     replies: {
+      "GET /api/session": sessionReply(true),
       "GET /api/today": todayReply(EMPTY_TODAY),
     },
   },
@@ -119,6 +156,7 @@ export const states: GalleryState[] = [
     state: "One due today",
     note: "One promise is due today, so Today shows 1.",
     replies: {
+      "GET /api/session": sessionReply(true),
       "GET /api/today": todayReply(ONE_DUE_TODAY),
     },
   },
@@ -127,6 +165,7 @@ export const states: GalleryState[] = [
     state: "Three need you",
     note: "Three approvals wait for your yes, so Work shows 3.",
     replies: {
+      "GET /api/session": sessionReply(true),
       "GET /api/today": todayReply(THREE_NEED_YOU),
     },
   },
@@ -136,14 +175,36 @@ export const states: GalleryState[] = [
     lead: true,
     note: "Twelve approvals wait for your yes, so Work shows 9+.",
     replies: {
+      "GET /api/session": sessionReply(true),
       "GET /api/today": todayReply(NINE_PLUS),
     },
   },
   {
     surface: "Frame",
-    state: "Error",
-    note: "The count could not be read, so no badge shows.",
+    state: "Something needs a look",
+    statusAttention: true,
+    note: "The System status has a problem, so the account control shows a dot and points to System.",
     replies: {
+      "GET /api/session": sessionReply(true),
+      "GET /api/today": todayReply(SOMETHING_TO_LOOK_AT),
+    },
+  },
+  {
+    surface: "Frame",
+    state: "Back online",
+    phase: "back",
+    note: "The connection has returned, so the frame shows Back online above the screen.",
+    replies: {
+      "GET /api/session": sessionReply(true),
+      "GET /api/today": todayReply(BACK_ONLINE),
+    },
+  },
+  {
+    surface: "Frame",
+    state: "Error",
+    note: "The count could not be read, so no badge shows and Try again sits on the screen.",
+    replies: {
+      "GET /api/session": sessionReply(true),
       "GET /api/today": {
         status: 500,
         body: { error: SERVER_ERROR },
@@ -153,8 +214,10 @@ export const states: GalleryState[] = [
   {
     surface: "Frame",
     state: "Offline",
-    note: "The frame with no connection, so no badge shows.",
+    phase: "offline",
+    note: "The frame with no connection, so the offline line shows and no badge can be read.",
     replies: {
+      "GET /api/session": sessionReply(true),
       "GET /api/today": { fail: true },
     },
   },
