@@ -61,6 +61,8 @@ const STATE_NAMES = [
   "Correction refused",
   "A promise",
   "A confidential correction",
+  "Correct, another project chosen",
+  "Earlier versions after a move",
 ];
 
 const EXPECTED_KINDS: Record<string, string> = {
@@ -84,6 +86,8 @@ const EXPECTED_KINDS: Record<string, string> = {
   "Correction refused": "one",
   "A promise": "one",
   "A confidential correction": "one",
+  "Correct, another project chosen": "one",
+  "Earlier versions after a move": "one",
 };
 
 const EXPECTED_REPLIES: Record<string, string> = {
@@ -107,15 +111,22 @@ const EXPECTED_REPLIES: Record<string, string> = {
   "Correction refused": "GET /api/records/316",
   "A promise": "GET /api/records/317",
   "A confidential correction": "GET /api/records/318",
+  "Correct, another project chosen": "GET /api/records/319",
+  "Earlier versions after a move": "GET /api/records/352",
 };
 
 const EXTRA_REPLIES: Record<string, string[]> = {
   "Three versions, closed": ["GET /api/records/313/history"],
-  "Earlier versions open": ["GET /api/records/323/history"],
-  "Earlier versions loading": ["GET /api/records/333/history"],
-  "Earlier versions failed": ["GET /api/records/343/history"],
+  "Earlier versions open": ["GET /api/records/323/history", "GET /api/projects"],
+  "Earlier versions loading": ["GET /api/records/333/history", "GET /api/projects"],
+  "Earlier versions failed": ["GET /api/records/343/history", "GET /api/projects"],
   "An old version": ["GET /api/records/312/history"],
-  "Correction refused": ["POST /api/records/316/replace"],
+  "Correcting a fact": ["GET /api/projects"],
+  "Correct, nothing changed": ["GET /api/projects"],
+  "Correction refused": ["POST /api/records/316/replace", "GET /api/projects"],
+  "A confidential correction": ["GET /api/projects"],
+  "Correct, another project chosen": ["GET /api/projects"],
+  "Earlier versions after a move": ["GET /api/records/352/history", "GET /api/projects"],
 };
 
 function stateNamed(name: string): GalleryState {
@@ -440,6 +451,42 @@ test("the new item reader states show the versions list and the correction sheet
   );
   assert.match(ITEM_CORRECT_CONFIDENTIAL_LINE, /confidential/);
   assert.equal(confidentialState.correct, "open");
+
+  const movedChoose = stateNamed("Correct, another project chosen");
+  const movedChooseView = await viewFor(movedChoose.state);
+  assert.equal(movedChooseView.project?.id, 8);
+  assert.equal(movedChoose.correct, "move");
+  assert.equal(movedChoose.correctProjectId, 7);
+  const movedDraft = {
+    ...correctStartDraft(movedChooseView),
+    text: movedChoose.correctText ?? "",
+    projectId: movedChoose.correctProjectId,
+    projectName: "Garden room",
+  };
+  assert.deepEqual(checkCorrection(movedDraft), {
+    ok: true,
+    body: { text: movedChoose.correctText, kind: "fact", projectId: 7 },
+  });
+
+  const afterMove = stateNamed("Earlier versions after a move");
+  const afterMoveView = await viewFor(afterMove.state);
+  assert.equal(afterMoveView.project?.id, 7);
+  const afterMoveReply = afterMove.replies["GET /api/records/352/history"];
+  assert.ok(afterMoveReply && "status" in afterMoveReply && afterMoveReply.status === 200);
+  const afterMoveSurface = itemHistorySurface({
+    online: true,
+    view: afterMoveView,
+    open: true,
+    history: afterMoveReply.body,
+    projects: [
+      { id: 6, name: "Kitchen" },
+      { id: 7, name: "Garden room" },
+    ],
+    now: NOW,
+  });
+  assert.equal(afterMoveSurface.kind, "versions");
+  if (afterMoveSurface.kind !== "versions") throw new Error("expected versions");
+  assert.equal(afterMoveSurface.rows[1]?.projectLine, "In Kitchen then");
 });
 
 test("the not-found reply is a plain 404 and every error reply has only error words", () => {
@@ -493,6 +540,8 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     "Correction refused",
     "A promise",
     "A confidential correction",
+    "Correct, another project chosen",
+    "Earlier versions after a move",
   ]) {
     assert.ok(names.includes(special), special);
   }
@@ -524,6 +573,9 @@ test("the entries draw the real reader and open the versions list and correction
   assert.match(entries, /"Save"/);
   assert.match(entries, /state\.openHistory/);
   assert.match(entries, /state\.correctText/);
+  assert.match(entries, /state\.correctProjectId/);
+  assert.match(entries, /querySelector\("select"\)/);
+  assert.match(entries, /setNativeSelectValue/);
 
   const component = readFileSync(fileURLToPath(new URL("../src/item-reader.tsx", import.meta.url)), "utf8");
   assert.match(component, /<Sheet\b/);
@@ -594,6 +646,16 @@ test("every made-up date is near the 20th of December 2026 and the words are pla
       if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
       const label = state.state;
       const value = reply.body as Record<string, unknown>;
+      if (Array.isArray(value.projects)) {
+        for (const project of value.projects) {
+          const entry = project as { id?: unknown; name?: unknown; life?: unknown };
+          assert.equal(typeof entry.id, "number", `${label}: project id`);
+          assert.equal(typeof entry.name, "string", `${label}: project name`);
+          assert.equal(entry.life === "work" || entry.life === "personal", true, `${label}: project life`);
+          assert.doesNotMatch(String(entry.name), /!/, `${label}: project name`);
+        }
+        continue;
+      }
       if (Array.isArray(value.history)) {
         for (const [index, entry] of value.history.entries()) {
           checkItem(entry as CheckedItem, `${label}: version ${index + 1}`);

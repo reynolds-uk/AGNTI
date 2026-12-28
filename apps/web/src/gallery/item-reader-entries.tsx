@@ -26,6 +26,12 @@ function setNativeValue(element: HTMLTextAreaElement, value: string): void {
   element.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+function setNativeSelectValue(element: HTMLSelectElement, value: string): void {
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+  setter?.call(element, value);
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 /** Opens the real earlier versions list or correction sheet for the state it shows. */
 function PreparedReader({ state }: { state: ItemReaderState }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -61,7 +67,7 @@ function PreparedReader({ state }: { state: ItemReaderState }) {
             .find((button) => (button.textContent ?? "").trim() === "Correct");
           if (open) {
             open.click();
-            stage = state.correct === "open" ? 3 : 1;
+            stage = state.correct === "open" ? 4 : 1;
           }
         } else if (stage === 1) {
           const textarea = container.querySelector("textarea");
@@ -69,7 +75,21 @@ function PreparedReader({ state }: { state: ItemReaderState }) {
             setNativeValue(textarea, state.correctText ?? "");
             stage = 2;
           }
-        } else if (stage === 2 && state.correct === "refuse") {
+        } else if (stage === 2) {
+          if (state.correctProjectId === undefined) {
+            stage = 3;
+          } else {
+            const select = container.querySelector("select");
+            const wanted = String(state.correctProjectId);
+            const option = select
+              ? Array.from(select.options).find((item) => item.value === wanted)
+              : undefined;
+            if (select && option) {
+              setNativeSelectValue(select, wanted);
+              stage = 3;
+            }
+          }
+        } else if (stage === 3 && state.correct === "refuse") {
           const save = Array.from(container.querySelectorAll("button"))
             .find((button) => (button.textContent ?? "").trim() === "Save"
               && !button.disabled
@@ -78,7 +98,7 @@ function PreparedReader({ state }: { state: ItemReaderState }) {
             save.click();
             return;
           }
-        } else if (stage >= 2) {
+        } else {
           return;
         }
       }

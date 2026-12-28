@@ -14,6 +14,12 @@ export const ITEM_HISTORY_OFFLINE_WHY = "You're offline";
 export const ITEM_HISTORY_OFFLINE_BODY =
   "Earlier versions can't be loaded until you're back online.";
 export const ITEM_HISTORY_THIS_ONE_LABEL = "This one";
+export const ITEM_HISTORY_NO_PROJECT_THEN = "In no project then";
+
+export interface ItemHistoryProject {
+  id: number;
+  name: string;
+}
 
 const KINDS = new Set<string>(["fact", "decision", "commitment", "note"]);
 
@@ -27,6 +33,40 @@ function isKind(value: unknown): value is Kind {
 
 function textOf(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function projectIdOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+function projectNameMap(projects: unknown): Map<number, string> {
+  const names = new Map<number, string>();
+  const list = Array.isArray(projects)
+    ? projects
+    : isRecord(projects) && Array.isArray(projects.projects)
+      ? projects.projects
+      : null;
+  if (list === null) return names;
+  for (const entry of list) {
+    if (!isRecord(entry)) continue;
+    const id = projectIdOf(entry.id);
+    const name = textOf(entry.name).trim();
+    if (id === null || name === "" || names.has(id)) continue;
+    names.set(id, name);
+  }
+  return names;
+}
+
+/** "In Kitchen then" or "In no project then" when a version was in another project; null otherwise. */
+function projectLineFor(
+  versionProjectId: number | null,
+  currentProjectId: number | null,
+  names: Map<number, string>,
+): string | null {
+  if (versionProjectId === currentProjectId) return null;
+  if (versionProjectId === null) return ITEM_HISTORY_NO_PROJECT_THEN;
+  const name = names.get(versionProjectId);
+  return name === undefined ? null : `In ${name} then`;
 }
 
 function safeDate(value: unknown): Date | null {
@@ -101,6 +141,8 @@ export interface ItemHistoryRow {
   text: string;
   /** "until the 22nd" when this version stopped being current, else null. */
   untilLine: string | null;
+  /** "In Kitchen then" or "In no project then" when this version was in another project, else null. */
+  projectLine: string | null;
   confidential: boolean;
   current: boolean;
   label: string;
@@ -109,9 +151,11 @@ export interface ItemHistoryRow {
 export interface ItemHistoryCurrent {
   id?: number | null;
   kind?: Kind | null;
+  projectId?: number | null;
+  projects?: unknown;
 }
 
-/** Every version as one row, newest first, with its words, kind when new, and when it was current. */
+/** Every version as one row, newest first, with its words, kind when new, project when moved and when it was current. */
 export function itemHistoryRows(
   items: readonly ItemData[],
   current: ItemHistoryCurrent = {},
@@ -121,12 +165,15 @@ export function itemHistoryRows(
   const newestFirst = Array.isArray(items) ? [...items].reverse() : [];
   const currentId = typeof current.id === "number" && Number.isSafeInteger(current.id) ? current.id : null;
   const currentKind = isKind(current.kind) ? current.kind : null;
+  const currentProjectId = projectIdOf(current.projectId);
+  const names = projectNameMap(current.projects);
   return newestFirst.map((item, index) => {
     const kind = isKind(item.kind) ? item.kind : "note";
     const newer = index > 0 ? newestFirst[index - 1] : null;
     const until = safeDate(item.validUntil)
       ?? (newer ? safeDate(newer.validFrom) ?? safeDate(newer.importedAt) : null);
     const untilLine = until ? `until ${shortDay(until, anchor)}` : null;
+    const projectLine = projectLineFor(projectIdOf(item.projectId), currentProjectId, names);
     const words = kindWords(kind);
     const showKind = currentKind !== null && kind !== currentKind;
     const isCurrent = currentId !== null && item.id === currentId;
@@ -135,6 +182,7 @@ export function itemHistoryRows(
       showKind ? words : "",
       textOf(item.text),
       untilLine ?? "",
+      projectLine ?? "",
       isCurrent ? ITEM_HISTORY_THIS_ONE_LABEL : "",
       confidential ? ITEM_READER_CONFIDENTIAL_LABEL : "",
     ].filter((part) => part !== "").join(", ");
@@ -145,6 +193,7 @@ export function itemHistoryRows(
       showKind,
       text: textOf(item.text),
       untilLine,
+      projectLine,
       confidential,
       current: isCurrent,
       label,
@@ -164,6 +213,8 @@ export interface ItemHistorySurfaceInput {
   hasVersions?: boolean;
   currentId?: number | null;
   currentKind?: Kind | null;
+  currentProjectId?: number | null;
+  projects?: unknown;
   now?: Date;
 }
 
@@ -213,9 +264,22 @@ export function itemHistorySurface(input: ItemHistorySurfaceInput): ItemHistoryS
       : null;
   const rawKind = record.currentKind ?? viewRecord?.kind;
   const currentKind = isKind(rawKind) ? rawKind : null;
+  const viewProject = viewRecord !== null && isRecord(viewRecord.project) ? viewRecord.project : null;
+  const currentProjectId = record.currentProjectId !== undefined
+    ? projectIdOf(record.currentProjectId)
+    : viewProject !== null
+      ? projectIdOf(viewProject.id)
+      : viewRecord !== null && viewRecord.projectId !== undefined
+        ? projectIdOf(viewRecord.projectId)
+        : null;
   const anchor = anchorDate(record.now);
   const rows = items !== null
-    ? itemHistoryRows(items, { id: currentId, kind: currentKind }, anchor)
+    ? itemHistoryRows(items, {
+      id: currentId,
+      kind: currentKind,
+      projectId: currentProjectId,
+      projects: record.projects,
+    }, anchor)
     : [];
   const count = items !== null ? rows.length : null;
   const title = ITEM_HISTORY_TITLE;

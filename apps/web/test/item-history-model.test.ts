@@ -8,6 +8,7 @@ import {
   ITEM_HISTORY_ERROR_REASON,
   ITEM_HISTORY_ERROR_TITLE,
   ITEM_HISTORY_LOADING_LINE,
+  ITEM_HISTORY_NO_PROJECT_THEN,
   ITEM_HISTORY_OFFLINE_BODY,
   ITEM_HISTORY_OFFLINE_WHY,
   ITEM_HISTORY_RETRY_LABEL,
@@ -162,6 +163,42 @@ test("a confidential version keeps the Confidential mark and an older date says 
   assert.equal(rows[1]?.confidential, true);
   assert.equal(rows[1]?.untilLine, "until 30th November");
   assert.match(rows[1]?.label ?? "", /Confidential/);
+});
+
+test("a version that was in another project says which project, and an unknown project is left out", () => {
+  const movedOld = version(21, "note", "Order the tiles.", {
+    projectId: 6,
+    importedAt: at(20),
+    validUntil: at(22),
+    supersededBy: 22,
+  });
+  const movedNew = version(22, "note", "Order the tiles and the grout.", {
+    projectId: 7,
+    importedAt: at(22),
+  });
+  const projects = [{ id: 6, name: "Kitchen" }, { id: 7, name: "Garden room" }];
+  const rows = itemHistoryRows([movedOld, movedNew], { id: 22, kind: "note", projectId: 7, projects }, NOW);
+  assert.equal(rows[0]?.projectLine, null);
+  assert.equal(rows[1]?.projectLine, "In Kitchen then");
+  assert.match(rows[1]?.label ?? "", /In Kitchen then/);
+
+  const toNoProject = version(21, "note", "Order the tiles.", { projectId: null });
+  const fromNone = version(21, "note", "Order the tiles.", { projectId: 6 });
+  const nowInProject = itemHistoryRows([toNoProject, movedNew], {
+    id: 22, kind: "note", projectId: 7, projects,
+  }, NOW);
+  assert.equal(nowInProject[1]?.projectLine, ITEM_HISTORY_NO_PROJECT_THEN);
+  assert.equal(ITEM_HISTORY_NO_PROJECT_THEN, "In no project then");
+  const nowNoProject = itemHistoryRows([fromNone, movedNew], {
+    id: 22, kind: "note", projectId: null, projects,
+  }, NOW);
+  assert.equal(nowNoProject[1]?.projectLine, "In Kitchen then");
+
+  const unknown = itemHistoryRows([movedOld, movedNew], {
+    id: 22, kind: "note", projectId: 7, projects: [{ id: 7, name: "Garden room" }],
+  }, NOW);
+  assert.equal(unknown[1]?.projectLine, null);
+  assert.doesNotMatch(unknown[1]?.label ?? "", /In 6|Kitchen/);
 });
 
 test("the section is hidden for one version and for a history in an unexpected shape", () => {

@@ -10,16 +10,27 @@ export interface CorrectKindOption {
   label: string;
 }
 
+export interface CorrectProjectOption {
+  id: number;
+  name: string;
+}
+
 export interface CorrectDraft {
   text: string;
   kind: CorrectKind;
   originalText: string;
   originalKind: CorrectKind;
+  projectId: number | null;
+  projectName: string;
+  originalProjectId: number | null;
+  originalProjectName: string;
 }
 
 export interface CorrectBody {
   text: string;
   kind: CorrectKind;
+  /** Only present when the correction moves the item to another project. */
+  projectId?: number;
 }
 
 export interface CorrectableItem {
@@ -32,12 +43,16 @@ export const ITEM_CORRECT_LABEL = "Correct";
 export const ITEM_CORRECT_TITLE = "Correct the item";
 export const ITEM_CORRECT_TEXT_LABEL = "Words";
 export const ITEM_CORRECT_KIND_LABEL = "Kind";
+export const ITEM_CORRECT_PROJECT_LABEL = "Project";
+export const ITEM_CORRECT_NO_PROJECT_LABEL = "No project";
+export const ITEM_CORRECT_LOADING_PROJECTS_LABEL = "Loading projects";
+export const ITEM_CORRECT_PROJECTS_ERROR = "Projects could not be read.";
 export const ITEM_CORRECT_SAVE_LABEL = "Save";
 export const ITEM_CORRECT_CANCEL_LABEL = "Cancel";
 export const ITEM_CORRECT_TEXT_LIMIT = 20_000;
 export const ITEM_CORRECT_TEXT_EMPTY = "Type the corrected words.";
 export const ITEM_CORRECT_TEXT_TOO_LONG = "Keep the words under 20,000 characters.";
-export const ITEM_CORRECT_UNCHANGED = "Change the words or kind to save.";
+export const ITEM_CORRECT_UNCHANGED = "Change the words, kind or project to save.";
 export const ITEM_CORRECT_HINT = "The earlier version is kept.";
 export const ITEM_CORRECT_CONFIDENTIAL_LINE = "The corrected item stays confidential.";
 export const ITEM_CORRECT_SAVING_LABEL = "Saving the correction";
@@ -91,30 +106,144 @@ function correctKindOf(value: unknown): CorrectKind {
   return value === "fact" || value === "decision" ? value : "note";
 }
 
+function projectIdOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+function projectNameOf(value: unknown): string {
+  return textOf(value).trim();
+}
+
 function characterCount(text: string): number {
   let count = 0;
   for (const _ of new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text)) count += 1;
   return count;
 }
 
-/** A plain draft for any input, with the item's saved words and kind kept for the change check. */
+/** A plain draft for any input, with the item's saved words, kind and project kept for the change check. */
 export function normalizeCorrectDraft(value: unknown): CorrectDraft {
   if (!isRecord(value)) {
-    return { text: "", kind: "note", originalText: "", originalKind: "note" };
+    return {
+      text: "",
+      kind: "note",
+      originalText: "",
+      originalKind: "note",
+      projectId: null,
+      projectName: "",
+      originalProjectId: null,
+      originalProjectName: "",
+    };
   }
   const text = textOf(value.text);
   const kind = correctKindOf(value.kind);
   const originalText = typeof value.originalText === "string" ? value.originalText : text;
   const originalKind = correctKindOf(value.originalKind ?? value.kind);
-  return { text, kind, originalText, originalKind };
+  const projectId = projectIdOf(value.projectId);
+  const originalProjectId = value.originalProjectId !== undefined
+    ? projectIdOf(value.originalProjectId)
+    : projectId;
+  const projectName = projectId === null ? "" : projectNameOf(value.projectName);
+  const originalProjectName = originalProjectId === null
+    ? ""
+    : value.originalProjectName !== undefined
+      ? projectNameOf(value.originalProjectName)
+      : projectName;
+  return {
+    text,
+    kind,
+    originalText,
+    originalKind,
+    projectId,
+    projectName,
+    originalProjectId,
+    originalProjectName,
+  };
 }
 
-/** The draft the correction sheet starts on: the item's own words and kind. */
+/** The draft the correction sheet starts on: the item's own words, kind and project. */
 export function correctStartDraft(item: unknown): CorrectDraft {
   const source = isRecord(item) ? item : {};
   const text = textOf(source.text);
   const kind = correctKindOf(source.kind);
-  return { text, kind, originalText: text, originalKind: kind };
+  const project = isRecord(source.project) ? source.project : null;
+  const projectId = projectIdOf(project?.id ?? source.projectId);
+  const projectName = projectId === null
+    ? ""
+    : projectNameOf(project?.name ?? source.projectName);
+  return {
+    text,
+    kind,
+    originalText: text,
+    originalKind: kind,
+    projectId,
+    projectName,
+    originalProjectId: projectId,
+    originalProjectName: projectName,
+  };
+}
+
+/** The projects offered by the correction sheet: the listed projects and the item's own project. */
+export function correctProjectOptions(
+  projects: unknown,
+  current: { id?: unknown; name?: unknown } | null = null,
+): CorrectProjectOption[] {
+  const out: CorrectProjectOption[] = [];
+  const seen = new Set<number>();
+  if (Array.isArray(projects)) {
+    for (const entry of projects) {
+      if (!isRecord(entry)) continue;
+      const id = projectIdOf(entry.id);
+      const name = projectNameOf(entry.name);
+      if (id === null || name === "" || seen.has(id)) continue;
+      out.push({ id, name });
+      seen.add(id);
+    }
+  }
+  const currentId = projectIdOf(current?.id);
+  const currentName = projectNameOf(current?.name);
+  if (currentId !== null && currentName !== "" && !seen.has(currentId)) {
+    out.unshift({ id: currentId, name: currentName });
+  }
+  return out;
+}
+
+export interface CorrectProjectFieldInput {
+  projects?: unknown;
+  loading?: boolean;
+  error?: string | null;
+  draft?: unknown;
+}
+
+export type CorrectProjectField =
+  | { kind: "error"; label: string; reason: string }
+  | {
+    kind: "choose";
+    label: string;
+    value: number | null;
+    allowNone: boolean;
+    options: CorrectProjectOption[];
+    loadingLabel: string | null;
+  };
+
+/** The Project part of the correction sheet: its choices, or that the projects could not be read. */
+export function correctProjectField(input: CorrectProjectFieldInput): CorrectProjectField {
+  const raw: Partial<CorrectProjectFieldInput> = isRecord(input) ? input : {};
+  const label = ITEM_CORRECT_PROJECT_LABEL;
+  if (raw.error !== null && raw.error !== undefined) {
+    return { kind: "error", label, reason: ITEM_CORRECT_PROJECTS_ERROR };
+  }
+  const draft = normalizeCorrectDraft(raw.draft);
+  const current = draft.projectId !== null && draft.projectName !== ""
+    ? { id: draft.projectId, name: draft.projectName }
+    : null;
+  return {
+    kind: "choose",
+    label,
+    value: draft.projectId,
+    allowNone: draft.originalProjectId === null,
+    options: correctProjectOptions(raw.projects, current),
+    loadingLabel: raw.loading === true ? ITEM_CORRECT_LOADING_PROJECTS_LABEL : null,
+  };
 }
 
 export function correctTextRows(text: unknown): number {
@@ -139,10 +268,13 @@ export function checkCorrection(draft: unknown): CorrectCheck {
   if (characterCount(text) > ITEM_CORRECT_TEXT_LIMIT) {
     return { ok: false, reason: ITEM_CORRECT_TEXT_TOO_LONG, field: "text" };
   }
-  if (text === safe.originalText.trim() && safe.kind === safe.originalKind) {
+  const projectMoved = safe.projectId !== null && safe.projectId !== safe.originalProjectId;
+  if (text === safe.originalText.trim() && safe.kind === safe.originalKind && !projectMoved) {
     return { ok: false, reason: ITEM_CORRECT_UNCHANGED, field: "unchanged" };
   }
-  return { ok: true, body: { text, kind: safe.kind } };
+  const body: CorrectBody = { text, kind: safe.kind };
+  if (projectMoved) body.projectId = safe.projectId as number;
+  return { ok: true, body };
 }
 
 export interface CorrectSurfaceInput {

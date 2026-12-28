@@ -16,7 +16,8 @@ it was created.
 
 The record stores the name, the part of life and the creation time. A record can
 point at a project: **Add a note** offers a **Project** choice and saves the
-note to the chosen project, with **No project** keeping it on its own. A job has
+note to the chosen project, with **No project** keeping it on its own. An item
+is moved to another project from the item reader's **Correct** sheet. A job has
 a project field in the record, but no screen or command sets it yet.
 
 On the Projects screen, projects are grouped under **Work** and **Personal**
@@ -211,7 +212,7 @@ These parts are **Planned** and not switched on in the screens:
   job sheet from the project summary, but the job is saved with no project;
 - filtering jobs by project — the Search sheet offers its own project chips
   after a search;
-- moving a record or job from one project to another.
+- moving a job from one project to another.
 
 ## Where this is in the code
 

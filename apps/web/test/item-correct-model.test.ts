@@ -33,7 +33,16 @@ import type { CorrectDraft } from "../src/item-correct-model.ts";
 const SAVED = "2026-12-26T10:00:00.000Z";
 
 function draft(text: string, kind: CorrectDraft["kind"], originalText = "Use oak cladding.", originalKind: CorrectDraft["kind"] = "decision"): CorrectDraft {
-  return { text, kind, originalText, originalKind };
+  return {
+    text,
+    kind,
+    originalText,
+    originalKind,
+    projectId: null,
+    projectName: "",
+    originalProjectId: null,
+    originalProjectName: "",
+  };
 }
 
 const ITEM_REPLY = {
@@ -84,18 +93,30 @@ test("the correction sheet starts on the item's words and kind, and offers only 
     kind: "fact",
     originalText: "The gate is green.",
     originalKind: "fact",
+    projectId: null,
+    projectName: "",
+    originalProjectId: null,
+    originalProjectName: "",
   });
   assert.deepEqual(correctStartDraft({ kind: "decision", text: "Use oak." }), {
     text: "Use oak.",
     kind: "decision",
     originalText: "Use oak.",
     originalKind: "decision",
+    projectId: null,
+    projectName: "",
+    originalProjectId: null,
+    originalProjectName: "",
   });
   assert.deepEqual(correctStartDraft({ kind: "note", text: "Ask the joiner." }), {
     text: "Ask the joiner.",
     kind: "note",
     originalText: "Ask the joiner.",
     originalKind: "note",
+    projectId: null,
+    projectName: "",
+    originalProjectId: null,
+    originalProjectName: "",
   });
   assert.deepEqual(CORRECT_KIND_OPTIONS.map((option) => option.value), ["note", "decision", "fact"]);
   assert.deepEqual(CORRECT_KIND_OPTIONS.map((option) => option.label), ["Note", "Decision", "Fact"]);
@@ -135,15 +156,15 @@ test("Save is refused for empty words, over 20,000 characters, or nothing change
 
   assert.deepEqual(checkCorrection(draft("Use oak cladding.", "decision")), {
     ok: false,
-    reason: "Change the words or kind to save.",
+    reason: "Change the words, kind or project to save.",
     field: "unchanged",
   });
   assert.deepEqual(checkCorrection(draft("  Use oak cladding.  ", "decision")), {
     ok: false,
-    reason: "Change the words or kind to save.",
+    reason: "Change the words, kind or project to save.",
     field: "unchanged",
   });
-  assert.equal(ITEM_CORRECT_UNCHANGED, "Change the words or kind to save.");
+  assert.equal(ITEM_CORRECT_UNCHANGED, "Change the words, kind or project to save.");
 });
 
 test("the sheet says it is saving, shows the server's plain refusal words, and says it is offline", () => {

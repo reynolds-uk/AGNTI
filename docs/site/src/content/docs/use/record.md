@@ -236,10 +236,13 @@ The database refuses, whoever asks:
 - an item marked `checked` without a passage.
 
 **Correcting an item.** The server replaces an item with corrected words at
-`POST /api/records/<id>/replace`, signed in only, with `{ "text": …, "kind": … }`
-(`kind` is optional). The old item is kept and marked as replaced; the new one
-takes its place, keeps its project, the day it is about and whether it is
-confidential, and names the source `Corrected in AGNTI`.
+`POST /api/records/<id>/replace`, signed in only, with
+`{ "text": …, "kind": … }` (`kind` is optional) and an optional `projectId`
+(an existing project's number). The old item is kept and marked as replaced;
+the new one takes its place, keeps the day it is about and whether it is
+confidential, and names the source `Corrected in AGNTI`. A correction can also
+move the item to another project. The earlier version stays in the project it
+was in, the confidential mark stays as it was, and a promise is not moved.
 `GET /api/records/<id>/history` returns every version, oldest first. The limits:
 
 - The words pass the same check as a new item's: 1 to 20,000 characters.
@@ -259,16 +262,23 @@ item taken back. The reader gives the reason as
 `This version has been replaced: correct the newest one` or
 `This item was taken back`. **Correct** opens **Correct the item**, with the
 item's words in **Words**, a **Kind** choice of **Note**, **Decision** or
-**Fact**, and **Save** and **Cancel**. The sheet says
+**Fact**, a **Project** choice from the same projects list as **Add a note**,
+and **Save** and **Cancel**. **No project** is offered only when the item is
+in no project. If the projects list cannot be read, the Project part says
+**Projects could not be read.** and offers nothing to choose, while the words
+and kind can still be corrected. The sheet says
 **The earlier version is kept.**, and for a confidential item
 **The corrected item stays confidential.**. Before saving it refuses blank words
 (`Type the corrected words.`), more than 20,000 characters
 (`Keep the words under 20,000 characters.`) and an unchanged draft
-(`Change the words or kind to save.`). Offline it says **You're offline** and
+(`Change the words, kind or project to save.`). Offline it says **You're offline** and
 `A correction can't be saved until you're back online. What you type stays here.`;
 while saving it says **Saving the correction**. A failed save says
-**Couldn't save the correction** with the reason. On save the reader opens the
-new version, and the old version stays under **Earlier versions**.
+**Couldn't save the correction** with the server's own reason, keeping what
+was typed and chosen. On save the reader opens the new version, and the old
+version stays under **Earlier versions**. A version that was in another
+project says **In Kitchen then** (using that project's name), or **In no
+project then** when it had none.
 
 The server refuses with plain words:
 
@@ -277,6 +287,7 @@ The server refuses with plain words:
 - words that are blank or over 20,000 characters: 400 `Text must be 1 to 20,000 characters`;
 - a missing number: 404 `no such record`;
 - words and kind that did not change: 409 `nothing was changed`;
+- a project number that does not name an existing project: 404 `no such project`;
 - a version already replaced: 409 `this item has already been replaced`;
 - an item taken back: 409 `this item was taken back`;
 - a version replaced while the request was in flight: 409 `this item is no longer current`;

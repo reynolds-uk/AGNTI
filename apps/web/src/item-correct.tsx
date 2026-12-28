@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { CloudOff } from "lucide-react";
+import { api } from "./api.ts";
 import { replaceItem } from "./item-api.ts";
 import { Sheet } from "./overlays.tsx";
 import {
@@ -22,18 +23,22 @@ import {
   ITEM_CORRECT_ERROR_REASON,
   ITEM_CORRECT_HINT,
   ITEM_CORRECT_KIND_LABEL,
+  ITEM_CORRECT_NO_PROJECT_LABEL,
   ITEM_CORRECT_OFFLINE_WHY,
+  ITEM_CORRECT_PROJECTS_ERROR,
+  ITEM_CORRECT_PROJECT_LABEL,
   ITEM_CORRECT_SAVE_LABEL,
   ITEM_CORRECT_SAVING_WHY,
   ITEM_CORRECT_TEXT_LABEL,
   ITEM_CORRECT_TITLE,
   checkCorrection,
+  correctProjectField,
   correctStartDraft,
   correctTextRows,
   correctionAnnouncement,
   correctionSurface,
 } from "./item-correct-model.ts";
-import type { CorrectDraft, CorrectKind } from "./item-correct-model.ts";
+import type { CorrectDraft, CorrectKind, CorrectProjectOption } from "./item-correct-model.ts";
 import type { ItemReaderView } from "./item-reader-model.ts";
 
 function errorText(error: unknown, fallback: string): string {
@@ -49,12 +54,22 @@ export function CorrectSheet({ open, view, onClose, onCorrected }: {
   const [draft, setDraft] = useState<CorrectDraft>(() => correctStartDraft(view));
   const [failure, setFailure] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
+  const [projects, setProjects] = useState<CorrectProjectOption[] | null>(null);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
   const sending = useRef(false);
   const textId = useId();
   const textBelow = `${textId}-below`;
+  const projectFieldId = useId();
   const online = useOnline();
   const checked = checkCorrection(draft);
   const state = correctionSurface({ online, draft, saving: waiting, failure });
+  const projectField = correctProjectField({
+    projects,
+    loading: projectsLoading,
+    error: projectsError,
+    draft,
+  });
   const textError = !checked.ok && checked.field === "text" ? checked.reason : undefined;
   const why = !online
     ? ITEM_CORRECT_OFFLINE_WHY
@@ -77,9 +92,30 @@ export function CorrectSheet({ open, view, onClose, onCorrected }: {
     setDraft(correctStartDraft(view));
     setFailure(null);
     setWaiting(false);
-  }, [open, view.id, view.text, view.kind]);
+  }, [open, view.id, view.text, view.kind, view.project?.id, view.project?.name]);
 
-  const edit = (patch: Partial<Pick<CorrectDraft, "text" | "kind">>) => {
+  useEffect(() => {
+    if (!open || !online) return;
+    let live = true;
+    setProjectsLoading(true);
+    setProjectsError(null);
+    void api.projects()
+      .then((reply) => {
+        if (!live) return;
+        setProjects(reply.projects.map((project) => ({ id: project.id, name: project.name })));
+      })
+      .catch(() => {
+        if (!live) return;
+        setProjects(null);
+        setProjectsError(ITEM_CORRECT_PROJECTS_ERROR);
+      })
+      .finally(() => {
+        if (live) setProjectsLoading(false);
+      });
+    return () => { live = false; };
+  }, [open, online]);
+
+  const edit = (patch: Partial<Pick<CorrectDraft, "text" | "kind" | "projectId" | "projectName">>) => {
     if (sending.current) return;
     setDraft((prev) => ({ ...prev, ...patch }));
     setFailure(null);
@@ -194,6 +230,38 @@ export function CorrectSheet({ open, view, onClose, onCorrected }: {
                 onChange={(kind: CorrectKind) => edit({ kind })}
                 options={[...CORRECT_KIND_OPTIONS]} />
             </div>
+          </div>
+          <div className="flex flex-col">
+            <label htmlFor={projectFieldId} className="mb-2 block text-sm font-medium text-text">
+              {ITEM_CORRECT_PROJECT_LABEL}
+            </label>
+            {projectField.kind === "error" ? (
+              <p role="status" className="break-words text-sm text-text-secondary">{projectField.reason}</p>
+            ) : (
+              <>
+                <select
+                  id={projectFieldId}
+                  value={draft.projectId === null ? "" : String(draft.projectId)}
+                  disabled={waiting}
+                  onChange={(event) => {
+                    const found = projectField.options.find((item) => String(item.id) === event.target.value) ?? null;
+                    edit({ projectId: found?.id ?? null, projectName: found?.name ?? "" });
+                  }}
+                  className={cx(fieldBase, "h-tap border-border-control active:bg-surface-selected")}>
+                  {projectField.allowNone && (
+                    <option value="">{ITEM_CORRECT_NO_PROJECT_LABEL}</option>
+                  )}
+                  {projectField.options.map((project) => (
+                    <option key={project.id} value={String(project.id)}>{project.name}</option>
+                  ))}
+                </select>
+                {projectField.loadingLabel !== null && (
+                  <p role="status" className="mt-1 break-words text-sm text-text-secondary">
+                    {projectField.loadingLabel}
+                  </p>
+                )}
+              </>
+            )}
           </div>
         </form>
       </div>

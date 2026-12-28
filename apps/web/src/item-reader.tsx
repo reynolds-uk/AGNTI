@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { ChevronDown, ChevronRight, CloudOff } from "lucide-react";
-import { ApiError } from "./api.ts";
+import { ApiError, api } from "./api.ts";
 import { pushAddress, replaceAddress } from "./address.ts";
 import { getItem, getItemHistory, isReadItemReply } from "./item-api.ts";
 import type { ReadItemData } from "./item-api.ts";
@@ -18,6 +18,7 @@ import {
   itemHasHistory,
   itemHistorySurface,
 } from "./item-history-model.ts";
+import type { ItemHistoryProject } from "./item-history-model.ts";
 import {
   ITEM_READER_CONFIDENTIAL_LABEL,
   ITEM_READER_ERROR_REASON,
@@ -125,6 +126,8 @@ function EarlierVersions({ view, online, now }: {
   const [error, setError] = useState<string | null>(null);
   const [offlineFailure, setOfflineFailure] = useState(false);
   const [history, setHistory] = useState<ItemData[] | null>(null);
+  const [projects, setProjects] = useState<ItemHistoryProject[] | null>(null);
+  const projectsAsked = useRef(false);
   const asked = useRef<number | null>(null);
   const requestSeq = useRef(0);
 
@@ -152,6 +155,24 @@ function EarlierVersions({ view, online, now }: {
       });
   }, [started, online, attempt, view.id, history]);
 
+  useEffect(() => {
+    if (!open || !online || projectsAsked.current) return;
+    projectsAsked.current = true;
+    let live = true;
+    void api.projects()
+      .then((reply) => {
+        if (!live) return;
+        setProjects(reply.projects.map((project) => ({ id: project.id, name: project.name })));
+      })
+      .catch(() => {
+        if (live) setProjects(null);
+      });
+    return () => {
+      live = false;
+      projectsAsked.current = false;
+    };
+  }, [open, online]);
+
   useEffect(() => () => { requestSeq.current++; }, []);
   useEffect(() => {
     if (online) setOfflineFailure(false);
@@ -164,6 +185,7 @@ function EarlierVersions({ view, online, now }: {
     error,
     history,
     view,
+    projects,
     now,
   });
   if (surface.kind === "hidden") return null;
@@ -222,10 +244,11 @@ function EarlierVersions({ view, online, now }: {
                       <span className="block line-clamp-3 whitespace-normal break-words text-md text-text">
                         {row.text}
                       </span>
-                      {(row.showKind || row.untilLine !== null || row.current || row.confidential) && (
+                      {(row.showKind || row.untilLine !== null || row.projectLine !== null || row.current || row.confidential) && (
                         <span className="mt-1 flex flex-wrap items-center gap-2 text-sm text-text-secondary">
                           {row.showKind && <span>{row.kindWords}</span>}
                           {row.untilLine !== null && <span>{row.untilLine}</span>}
+                          {row.projectLine !== null && <span>{row.projectLine}</span>}
                           {row.current && <span>{ITEM_HISTORY_THIS_ONE_LABEL}</span>}
                           {row.confidential && <Tag>{ITEM_READER_CONFIDENTIAL_LABEL}</Tag>}
                         </span>

@@ -15,8 +15,9 @@ interface GalleryState {
   lead?: boolean;
   replies: Record<string, Reply>;
   openHistory?: boolean;
-  correct?: "open" | "edit" | "refuse";
+  correct?: "open" | "edit" | "refuse" | "move";
   correctText?: string;
+  correctProjectId?: number;
 }
 
 type Kind = "fact" | "decision" | "commitment" | "note";
@@ -132,6 +133,8 @@ const ROOF_PROJECT: ItemProject = {
   name: "Roof repair and the long garden room quote for the whole summer",
   life: "work",
 };
+const KITCHEN_PROJECT: ItemProject = { id: 6, name: "Kitchen", life: "personal" };
+const ALL_PROJECTS = [GARDEN_PROJECT, ROOF_PROJECT];
 
 const NOTE_ITEM = noteItem({
   id: 302,
@@ -404,6 +407,49 @@ const CONFIDENTIAL_CORRECT_ITEM = noteItem({
   confidential: true,
 });
 
+const MOVE_CHOICE_FACT = noteItem({
+  id: 319,
+  kind: "fact",
+  text: "The scaffold hire is included in the roof quote for two working days.",
+  projectId: ROOF_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Roof quote",
+  sourceLocator: "Page 4",
+  origin: "checked",
+});
+
+const MOVE_CHOICE_FACT_TEXT =
+  "The scaffold hire is included in the roof quote for three working days.";
+
+const MOVED_OLD = noteItem({
+  id: 351,
+  kind: "note",
+  text: "Order the tiles for the kitchen floor.",
+  projectId: KITCHEN_PROJECT.id,
+  importedAt: daysAgo(5),
+  sourceTitle: "Call with the tiler",
+  sourceLocator: "Phone call",
+  validUntil: daysAgo(2),
+  supersededBy: 352,
+});
+
+const MOVED_NEW = noteItem({
+  id: 352,
+  kind: "note",
+  text: "Order the tiles for the kitchen floor and the hall.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(2),
+  sourceTitle: "Call with the tiler",
+  sourceLocator: "Phone call",
+});
+
+const MOVED_OLD_REF = refOf(MOVED_OLD);
+const MOVED_HISTORY = [MOVED_OLD, MOVED_NEW];
+
+function projectsReply(list: ItemProject[]): Reply {
+  return { status: 200, body: { projects: list } };
+}
+
 function itemReply(item: RecordItem, extra: {
   project?: ItemProject | null;
   supersedes?: ItemRef | null;
@@ -554,6 +600,7 @@ export const states: GalleryState[] = [
         status: 200,
         body: { history: VERSION_B_HISTORY },
       },
+      "GET /api/projects": projectsReply(ALL_PROJECTS),
     },
   },
   {
@@ -567,6 +614,7 @@ export const states: GalleryState[] = [
         supersedes: LOADING_VERSION_OLD_REF,
       }),
       "GET /api/records/333/history": { wait: true },
+      "GET /api/projects": projectsReply(ALL_PROJECTS),
     },
   },
   {
@@ -583,6 +631,7 @@ export const states: GalleryState[] = [
         status: 500,
         body: { error: ITEM_HISTORY_ERROR_REASON },
       },
+      "GET /api/projects": projectsReply(ALL_PROJECTS),
     },
   },
   {
@@ -609,6 +658,7 @@ export const states: GalleryState[] = [
     correctText: CORRECT_FACT_TEXT,
     replies: {
       "GET /api/records/314": itemReply(CORRECT_FACT, { project: ROOF_PROJECT }),
+      "GET /api/projects": projectsReply(ALL_PROJECTS),
     },
   },
   {
@@ -618,6 +668,7 @@ export const states: GalleryState[] = [
     correct: "open",
     replies: {
       "GET /api/records/315": itemReply(UNCHANGED_FACT, { project: GARDEN_PROJECT }),
+      "GET /api/projects": projectsReply(ALL_PROJECTS),
     },
   },
   {
@@ -628,6 +679,7 @@ export const states: GalleryState[] = [
     correctText: REFUSED_FACT_TEXT,
     replies: {
       "GET /api/records/316": itemReply(REFUSED_FACT, { project: GARDEN_PROJECT }),
+      "GET /api/projects": projectsReply(ALL_PROJECTS),
       "POST /api/records/316/replace": {
         status: 422,
         body: { error: CORRECTION_REFUSED_WORDS },
@@ -649,6 +701,36 @@ export const states: GalleryState[] = [
     correct: "open",
     replies: {
       "GET /api/records/318": itemReply(CONFIDENTIAL_CORRECT_ITEM, { project: GARDEN_PROJECT }),
+      "GET /api/projects": projectsReply(ALL_PROJECTS),
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Correct, another project chosen",
+    note: "The correction sheet open on a fact with another project chosen, so Save is ready.",
+    correct: "move",
+    correctText: MOVE_CHOICE_FACT_TEXT,
+    correctProjectId: GARDEN_PROJECT.id,
+    replies: {
+      "GET /api/records/319": itemReply(MOVE_CHOICE_FACT, { project: ROOF_PROJECT }),
+      "GET /api/projects": projectsReply(ALL_PROJECTS),
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Earlier versions after a move",
+    note: "An item moved to another project, with its earlier version saying which project it was in.",
+    openHistory: true,
+    replies: {
+      "GET /api/records/352": itemReply(MOVED_NEW, {
+        project: GARDEN_PROJECT,
+        supersedes: MOVED_OLD_REF,
+      }),
+      "GET /api/records/352/history": {
+        status: 200,
+        body: { history: MOVED_HISTORY },
+      },
+      "GET /api/projects": projectsReply([KITCHEN_PROJECT, GARDEN_PROJECT]),
     },
   },
 ];

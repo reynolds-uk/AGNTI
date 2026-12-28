@@ -182,19 +182,22 @@ function isReplaceReply(value: unknown): value is ReplaceItemResult {
     && value.replaced >= 1;
 }
 
-/** POST /api/records/<id>/replace with corrected words and kind; the old item is kept. */
+/** POST /api/records/<id>/replace with corrected words, kind and project when moved; the old item is kept. */
 export async function replaceItem(
   id: number,
-  body: { text: string; kind?: Kind },
+  body: { text: string; kind?: Kind; projectId?: number },
   fetchFn: FetchLike = fetch,
 ): Promise<ReplaceItemResult> {
   if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
     throw new Error("Item number must be a whole number.");
   }
-  const payload: { text: string; kind?: Kind } = {
+  const payload: { text: string; kind?: Kind; projectId?: number } = {
     text: typeof body?.text === "string" ? body.text : "",
   };
   if (body?.kind !== undefined) payload.kind = body.kind;
+  if (typeof body?.projectId === "number" && Number.isSafeInteger(body.projectId) && body.projectId > 0) {
+    payload.projectId = body.projectId;
+  }
   const res = await fetchFn(`/api/records/${encodeURIComponent(String(id))}/replace`, {
     method: "POST",
     credentials: "same-origin",
