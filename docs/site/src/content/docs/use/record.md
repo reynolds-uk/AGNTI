@@ -21,7 +21,7 @@ Each item has:
 | Passage | The words in the source it came from. Required when the origin is `checked`. |
 | Dates | The source's own date, when it was imported, when the event happened, when it is valid from and until, and when it was last checked. |
 | Project | Optional. One of your projects, or none. |
-| Confidential | A flag that keeps the item out of model context, ordinary search, project counts and exports unless the export asks for it. |
+| Confidential | A flag that keeps the item out of model context, ordinary search, project pages and counts, Today's brief and lists, and exports unless the export asks for it. **Since you last looked** shows it as **A confidential item**. |
 
 A source also keeps a fingerprint of its content (a 256-bit hash). The content
 itself is not stored. A source is never deleted.
@@ -56,6 +56,15 @@ Undo window applies.
 The record store accepts another origin, a passage or a chosen source; the
 screens do not send these. **Planned.**
 
+## Marked wrong
+
+**This was wrong**, under a finished answer in Chat, on a finished job and in
+the item reader, keeps a note in the record. Open the sheet from **Account** or
+the command palette; it is titled **Marked wrong** and lists the open notes
+newest first under **To settle**. Each note has **Mark as settled**; choosing it
+removes the note from the list and the line says **Settled. It is kept in your
+record.** The note stays in the record.
+
 ## Add a note from anywhere
 
 Use the quiet **+** in the frame on any screen, press `n` on a desk, or open
@@ -73,21 +82,23 @@ Chat and the **Add a note** sheet can each add a **Note**, a **Decision**, a
 2. Choose **Note**, **Decision**, **Fact** or **Promise**. A promise shows a **Due day**
    field; the sheet writes that day into the promise's words, such as `by the
    5th` or `by 15th December`, so the record works out when it falls due.
-3. Choose the project, or **No project**. The sheet starts on the last project
-   used on this device and you can change it.
+3. Choose the project, or **No project**. A blank sheet starts on the last
+   project used on this device, and you can change it; a draft keeps its own
+   project.
 4. Turn on **Confidential** to keep the note private. The line under the switch
    says **Never sent to a model. Left out of search and of exports unless you
    ask for it.** The switch starts off every time the sheet opens, and the
-   draft kept on the device keeps the words only, never the switch; while it is
-   on the sheet says **The draft keeps the words, not this switch.**
+   draft kept on the device keeps the words, kind, due day and project, never
+   the switch; while it is on the sheet says **The draft keeps the words, not
+   this switch.**
 5. Press **Save**, or press `⌘Enter` / `Ctrl+Enter`. **Cancel** closes the sheet.
 
 After it is saved, a quiet line says **Saved to <project>** (or **Saved to your
 record** when no project is chosen) with **Undo** for ten seconds. When the
 note is confidential, the line says **Saved as confidential** and offers
-**Open it**, which opens the item reader, because search leaves confidential
-items out. The record store's own Undo window is still five minutes after the
-line goes.
+**Open it** as well as **Undo**; **Open it** opens the item reader, because
+search leaves confidential items out. The record store's own Undo window is
+still five minutes after the line goes.
 
 While you are offline the sheet says **You're offline** and **A note can't be
 saved until you're back online. What you type stays here.** What you type is
@@ -97,7 +108,8 @@ too. The sheet sends the chosen project when it saves, so the saved item
 belongs to it.
 
 The **Add a note** surface in the gallery shows every state with made-up data:
-empty, a promise with a due day, saving, saved with Undo, refused and offline.
+empty, a typing draft, a promise with a due day and without, saving, saved with
+Undo, refused and offline.
 
 ## Share to AGNTI from another app
 
@@ -120,7 +132,8 @@ when one was shared.
 **Keep** is the full-width main button and **Don't keep** is the quiet button
 under it. What is kept goes through the same request as Add a note, so the
 chosen kind, project and confidential switch are saved with it, and its source is **Said in AGNTI**.
-After **Keep**, the screen says **Kept as a note in your record** or **Kept as
+After **Keep**, the screen says **Kept as a <kind> in your record** or **Kept as
+a <kind> in <project>**, such as **Kept as a note in your record** or **Kept as
 a promise in <project>**, with **Undo** for ten seconds and **Open item** to
 open the item reader. Taking it back says **Taken back**; if taking it back
 fails, it says **Not taken back** with the reason. **Don't keep** leaves for
@@ -152,7 +165,7 @@ Capitals do not matter, and full-text matching finds accented and unaccented
 spellings alike.
 
 The sheet says how many were found, such as **3 results**, or **5 of 20
-results** when narrowed. Results are grouped under their kind word, with the
+results in decisions** when narrowed. Results are grouped under their kind word, with the
 count for each group: **Note**, **Decision**, **Promise**, **Fact**, or the
 pack's name for an item from a pack. Each row
 shows its words and its source title when there is one, with matched words
@@ -199,6 +212,10 @@ The last search and its results stay in the search sheet for the rest of the
 browser session. Closing and reopening the sheet, or reloading the page, brings
 them back; closing the tab forgets them.
 
+When the words match the name of a project (two or more characters, up to
+three projects), a **Projects** list appears above the results; choosing a
+project opens its page.
+
 What you type is treated as plain words, never as query syntax. The search
 address accepts up to 200 characters, and the full-text match uses up to
 sixteen different words. The record store leaves out superseded and
@@ -239,11 +256,10 @@ The database refuses, whoever asks:
 `POST /api/records/<id>/replace`, signed in only, with
 `{ "text": …, "kind": … }` (`kind` is optional) and an optional `projectId`
 (an existing project's number). The old item is kept and marked as replaced;
-the new one takes its place, keeps the day it is about and whether it is
-confidential, and names the source `Corrected in AGNTI`. A correction can also
-move the item to another project. The earlier version stays in the project it
-was in, the confidential mark stays as it was, and a promise is not moved. An
-item moves only between projects of the same kind, Work or Personal: the server
+the new one takes its place, keeps the day it is about, keeps the project it
+was in unless another is chosen, keeps whether it is confidential, and names
+the source `Corrected in AGNTI`. The earlier version stays as it was. An item
+moves only between projects of the same kind, Work or Personal: the server
 refuses any other move in plain words, and an item in no project may be filed
 in either.
 `GET /api/records/<id>/history` returns every version, oldest first. The limits:
@@ -265,11 +281,15 @@ item taken back. The reader gives the reason as
 `This version has been replaced: correct the newest one` or
 `This item was taken back`. **Correct** opens **Correct the item**, with the
 item's words in **Words**, a **Kind** choice of **Note**, **Decision** or
-**Fact**, a **Project** choice from the same projects list as **Add a note**,
-and **Save** and **Cancel**. **No project** is offered only when the item is
-in no project. If the projects list cannot be read, the Project part says
-**Projects could not be read.** and offers nothing to choose, while the words
-and kind can still be corrected. The sheet says
+**Fact**, a **Project** choice, and **Save** and **Cancel**. The Project choice
+lists only projects of the same part of life as the item, Work or Personal; when
+there are projects of the other part it says **Only Work projects are shown: an
+item stays in Work or in Personal.** or **Only Personal projects are shown: an
+item stays in Work or in Personal.** **No project** is offered only when the
+item is in no project. While the projects load it says **Loading projects**. If
+the projects list cannot be read, the Project part says **Projects could not be
+read.** and offers nothing to choose, while the words and kind can still be
+corrected. The sheet says
 **The earlier version is kept.**, and for a confidential item
 **The corrected item stays confidential.**. Before saving it refuses blank words
 (`Type the corrected words.`), more than 20,000 characters
@@ -290,7 +310,9 @@ The server refuses with plain words:
 - words that are blank or over 20,000 characters: 400 `Text must be 1 to 20,000 characters`;
 - a missing number: 404 `no such record`;
 - words and kind that did not change: 409 `nothing was changed`;
+- a project number that is not a whole number: 400 `project must be a project number`;
 - a project number that does not name an existing project: 404 `no such project`;
+- a move between Work and Personal: 400 `a Work item can only move to another Work project` or `a Personal item can only move to another Personal project`;
 - a version already replaced: 409 `this item has already been replaced`;
 - an item taken back: 409 `this item was taken back`;
 - a version replaced while the request was in flight: 409 `this item is no longer current`;
@@ -334,27 +356,27 @@ it shows: a **Due** or **Recent** row opens that item in the item reader, and a
 **Jobs** row opens that job's detail. Closing the reader or the job's detail
 returns to the project's page.
 
-Under the title is one wrapping row of actions. Their visible words are
-**Ask**, **New job**, **Add a note**, **Find** and **Rename**; the first four
-keep their fuller words as accessible names: **Ask about this project**, **New
-job for this project**, **Add a note to this project** and **Find in this
-project**. **Ask** opens Chat inside that project, and the answer and its
-sources come from that project alone; the line above the composer says `Asking
-in <project name>`, and **Ask the whole record** clears the project. **New job**
-opens the New job sheet on the **Summarise a project** starter filled with the
-project's name. **Add a note** opens that sheet with this project chosen.
-**Find** opens Search narrowed to this project. **Rename** opens the **Rename
-project** sheet to change the name, from 1 to 80 characters. **Projects**
-(whose accessible name is **Back to Projects**) returns to the Projects list.
-See [Using Projects](/use/projects/).
+Under the title, **Projects** (whose accessible name is **Back to Projects**)
+at the left and **Rename** at the right share the top line; **Rename** opens
+the **Rename project** sheet to change the name, from 1 to 80 characters. Below
+them is one row of actions: **Ask**, **Note**, **Job** and a magnifier icon for
+**Find** at the right end. They keep their fuller words as accessible names:
+**Ask about this project**, **Add a note to this project**, **New job for this
+project** and **Find in this project**. **Ask** opens Chat inside that project,
+and the answer and its sources come from that project alone; the line above the
+composer says `Asking in <project name>`, and **Ask the whole record** clears
+the project. **Note** opens the **Add a note** sheet with this project chosen.
+**Job** opens the New job sheet on the **Summarise a project** starter filled
+with the project's name. **Find** opens Search narrowed to this project. See
+[Using Projects](/use/projects/).
 
 Items in the record store can belong to a project, and the store can limit a
 search to one project. The **Add a note** sheet and the share screen remember
 the last project chosen on this device and send the chosen project when
 saving. Chat asks inside a project when **Ask** opens it from that project's
 page, what you keep there is saved in that project, and **Ask the whole
-record** returns to the whole record. **New job** opens the New job sheet for
-that project, but the job is saved with no project. **Planned.**
+record** returns to the whole record. **Job** opens the New job sheet for that
+project, but the job is saved with no project. **Planned.**
 
 ## Where this is in the code
 
@@ -380,8 +402,11 @@ that project, but the job is saved with no project. **Planned.**
 - `apps/web/src/project-page-model.ts`
 - `apps/web/src/result-view.tsx`
 - `apps/web/src/item-history-model.ts`
+- `apps/web/src/marked-wrong.tsx`
+- `apps/web/src/marked-wrong-model.ts`
+- `apps/web/src/account-rows-model.ts`
 - `apps/web/src/item-correct.tsx`
 - `apps/web/src/item-correct-model.ts`
 - `apps/web/src/item-api.ts`
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
