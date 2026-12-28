@@ -5,31 +5,31 @@ sidebar:
   order: 7
 ---
 
-The factory writes a small status file of what it is building. When `AGNTI_FACTORY_FILE` names that file on the Record machine, the account sheet shows a **Being built** entry. Opening it shows the factory's latest status, and lets the owner queue a task for the factory inbox.
+A small status file describes what the factory is building. When `AGNTI_FACTORY_FILE` names that file on the Record machine, the account sheet shows a **Being built** entry. Opening it shows the factory's latest status, and lets the owner queue a task for the factory inbox.
 
 ## What the sheet shows
 
-The **Being built** sheet is opened from the account sheet: the person button on a phone, or **Account** in the side bar on a desk. It reads the status file again by itself while it is open, and goes back to waiting when the page is hidden or offline. It shows, from top to bottom:
+The **Being built** sheet is opened from the account sheet: the person button on a phone, or **Account** in the side bar on a desk. It reads the status file again by itself while it is open, and goes back to waiting when the page is hidden or offline. Apart from the **Needs you** sentence at the top, it shows, from top to bottom:
 
-- one sentence on how the factory is doing, with how old the news is: for example **Working: 2 running, 9 waiting, 190 passed.**, **Idle: nothing is waiting.**, **Stopped.** or **Paused: nothing is waiting.** The freshness line is worked out from the status file's `updatedAt`: **Updated just now** under two minutes, **Updated 14 minutes ago** under an hour, **Updated 3 hours ago** under a day, and **Updated on the 18th** once it is a day old or more. Once the update is older than 60 minutes, the line uses the warning treatment and adds **This may be out of date.** If `updatedAt` is missing, cannot be read, or is more than 5 minutes in the future, the line says **Updated time unknown** with the warning treatment. Today's passed and failed counts sit quietly under it;
-- **Waiting to be applied**: when the status carries a valid `waiting` field, one sentence of totals, for example **190 changes touching 1,204 files are waiting to be applied.** or **1 change touching 3 files is waiting to be applied.**, then the changes newest first. Each change shows its task, when, its counts such as **3 files, 40 lines added, 2 removed**, and opens like a disclosure to show its paths. A change that touches a closed place carries the words **Needs a reader**. If `waiting` is absent or malformed, this group is not shown;
+- one sentence on how the factory is doing, with how old the news is: for example **Working: 2 running, 9 waiting, 190 passed.**, **Idle: nothing is waiting.**, **Stopped.** or **Paused: nothing is waiting.** The freshness line is worked out from the status file's `updatedAt`: **Updated just now** under two minutes, **Updated 14 minutes ago** under an hour, **Updated 3 hours ago** under a day, and **Updated on the 18th** once it is a day old or more. Once the update is older than 60 minutes, the line uses the warning treatment and adds **This may be out of date.** If `updatedAt` is missing, cannot be read, or is more than 5 minutes in the future, the line says **Updated time unknown** with the warning treatment. Today's passed and failed counts, such as **Today: 12 passed, 3 failed**, sit quietly under it;
+- **Waiting to be applied**: when the status carries a valid `waiting` field with a count or changes, one sentence of totals, for example **190 changes touching 1,204 files are waiting to be applied.** or **1 change touching 3 files is waiting to be applied.**, then the changes newest first. Each change shows its task, when, its counts such as **3 files, 40 lines added, 2 removed**, and opens like a disclosure to show its paths. A change that touches a closed place carries the words **Needs a reader**. If `waiting` is absent or malformed, this group is not shown;
 - **Running**: each lane's task and how long it has been running;
 - **Waiting**: the queue in the order it will run, followed by tasks sent from this screen that the factory has not collected yet;
 - **Recent**: passed and failed results, newest first. A failure shows its one plain reason;
 - **Held**: tasks that are held;
 - a quiet line of usage for the week and month, and today's heat stops.
 
-Each group is named with its true count. A group with more than eight rows shows the first eight and a **Show all** button; **Waiting to be applied** shows the first twenty instead. If an older status file does not hold one of the optional fields, or the inbox route is not there, that part says **Not available yet** and the rest of the sheet still works.
+Each group is named with its true count. A group with more than eight rows shows the first eight and a **Show all** button; **Waiting to be applied** shows the first twenty instead. When the status file does not hold `running`, `queue`, `recent`, `held`, `usage` or `heatStopsToday`, that part says **Not available yet** and the rest of the sheet still works. When the inbox route is not there, the sheet says **Inbox: Not available yet.** and sending is disabled with **The factory inbox: Not available yet.**
 
-At the top of the sheet, when the status carries `needsYou`, one sentence counts the tasks that will not run again by themselves, for example **3 tasks will not run again by themselves.** Below it, a **Needs you** group lists the first ten tasks with their reason in plain words (**Failed every try**, **Did not fit with the others**, **Ran out of time** or **Held**) and when, and **Show all** opens the rest. When nothing needs a person and the status carries `idleSince`, that line says **Idle since 05:24. Nothing is waiting.** instead. When neither field is present, the sheet shows neither the sentence nor the group.
+At the top of the sheet, when `needsYou` holds any valid entries, one sentence counts the tasks that will not run again by themselves, for example **3 tasks will not run again by themselves.** Below it, a **Needs you** group lists up to ten tasks with their reason in plain words (**Failed every try**, **Did not fit with the others**, **Ran out of time** or **Held**) and when, and **Show all** opens the rest. When `needsYou` holds none and `idleSince` is a readable time, that line says **Idle since 05:24. Nothing is waiting.** instead. When neither gives a sentence, the sheet shows neither the sentence nor the group.
 
-While the status loads the sheet shows a skeleton sized like the list that will arrive. When there are no tasks, the summary stays and the sheet says **No tasks yet** with one sentence and a **Reload** button that reads the status file again.
+While the status loads the sheet shows a three-row skeleton. When there are no tasks, the summary stays and the sheet says **No tasks yet** with **The status file does not list any tasks yet.** and a **Reload** button that reads the status file again.
 
 If the status cannot load, the sheet shows an error with the plain reason and **Try again**. When the device is offline, the sheet says **You're offline** and disabled actions carry that reason. On a phone the sheet leaves room for the safe area at the bottom.
 
 ## Queuing a task
 
-One primary button, **New task**, opens a sheet for writing one task file for the factory inbox. It has these fields:
+One primary button, **New task**, opens a sheet for writing one task file for the factory inbox; the send button says **Send task**. It has these fields:
 
 - **Title**;
 - **What should be true**: one short paragraph on the goal;
@@ -42,13 +42,13 @@ The title, the goal and each "done looks like" line are plain words, without two
 
 The form checks the same rules as the server before sending. When the server refuses a task, its plain reason sits beside the field it is about, or in one alert when it is about the whole task. When it is sent, the sheet closes and says **Sent to the factory inbox**. The task appears under **Waiting** as **sent, not yet collected** until the factory status file reports it. A task sent from this screen can be held or released from its row: **Hold** moves it aside and **Release** puts it back in the queue. Nothing is ever deleted.
 
-When `AGNTI_FACTORY_INBOX` is unset or empty, the sheet says **The factory inbox is not set up.** and sending is disabled with that reason. The task routes and the file shape are described in [The factory status file](/run/factory-file/).
+When `AGNTI_FACTORY_INBOX` is unset or empty, the sheet says **The factory inbox is not set up.** and sending is disabled with that reason; when the inbox route is not there it says **The factory inbox: Not available yet.** and sending is disabled with that reason. The task routes and the file shape are described in [The factory status file](/run/factory-file/).
 
 ## When the factory is off or has a problem
 
 The server reads the file whose path is in `AGNTI_FACTORY_FILE` on the Record machine. When that setting is unset or empty, the factory is off and the **Being built** entry is not shown in the account sheet.
 
-When a path is set but is not absolute, cannot be read, is not a regular file, is over 256 KB, is not valid JSON or has the wrong shape, the **Being built** entry stays in the account sheet with the line **There is a problem with the factory file**. Opening it shows the problem words the server gave and what to check: that `AGNTI_FACTORY_FILE` is an absolute path to a readable factory status file under 256 KB holding valid JSON.
+When a path is set but is not absolute, cannot be read, is not a regular file, is over 256 KB, is not valid JSON or has the wrong shape, the **Being built** entry stays in the account sheet with the line **There is a problem with the factory file**. Opening it shows the problem words the server gave and **Check AGNTI_FACTORY_FILE on the Record machine: it should be an absolute path to a readable factory status file under 256 KB, holding valid JSON.**
 
 If the request to the server fails, the account sheet shows an error with **Try again** instead of the entry.
 
@@ -99,4 +99,4 @@ Any other fields are dropped. The server never returns the file's path or its co
 - `apps/web/src/factory-task.tsx` shows the **New task** sheet.
 - `apps/web/src/App.tsx` shows the **Being built** entry in the account sheet.
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

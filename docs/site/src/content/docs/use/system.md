@@ -15,11 +15,11 @@ Open the account sheet: the person button on a phone, or **Account** in the side
 
 ## The overview
 
-At the top, one sentence sums the machine up: **Everything is working.** when nothing needs a look and set-up is finished, **N things need a look.** when some do, or **Working. Set-up is not finished.** when only set-up is left. Rows whose state is not known do not count as wrong.
+At the top, one sentence sums the machine up: **Everything is working.** when nothing needs a look and set-up is finished, **1 thing needs a look.** or **N things need a look.** when some do, or **Working. Set-up is not finished.** when only set-up is left. Rows whose state is not known do not count as wrong.
 
 **Needs a look** lists up to four things that were working and are not, each opening the detail that says more; a longer list is cut short with **And N more, under Status.** Under it, **Everything else** lists the doors. Unfinished set-up leads the doors because it is the next thing to do; finished, it goes last.
 
-The **Set-up checklist** page has six lines: **The record is sound**, **A chat model answers**, **A backup has been made**, **A phone can get notices**, **A passkey is added** and **A worker is connected**. Each line says **Done**, **Not done** or **Not known**, with one plain next step and a link to its page in these docs. The record, chat model, backup, phone notices and worker are read from the status already returned; when a passkey cannot be known from the status, the line says **Not known** and does not count as wrong.
+The **Set-up checklist** page has six lines: **The record is sound**, **A chat model answers**, **A backup has been made**, **A phone can get notices**, **A passkey is added** and **A worker is connected**. Each line says **Done**, **Not done** or **Not known**, with one plain next step and a link to its page in these docs. The record, chat model, backup, phone notices and worker are read from the status already returned. The passkey line always says **Not known**, because the status does not carry passkeys; it does not count as wrong, but set-up is finished only when every line says **Done**.
 
 ## Reading the status again
 
@@ -31,9 +31,9 @@ The **Status** page has a short list of status rows. Each has a plain label, a p
 
 - **Record**: `sound` when the record is healthy, or `has a problem` with the server's reason beneath it.
 - **Chat model**: `not set` when no model is named, `<name> answering` when it answers its check, `<name>, not checked` while unknown, or `not reachable` when the check fails.
-- **Workshop**: `not set up` when no helper link is set, `not reachable` when the helper does not answer, `not checked` while unknown, or `on, nothing running` / `on, N running` when on.
+- **Workshop**: `not set up` when no helper link is set, `not reachable` when the helper does not answer, `not checked` while unknown, or `on`, `on, nothing running` / `on, N running` when on.
 - **Phone notices**: `off`, or the number of devices, such as `2 devices`.
-- **Last backup**: when the last backup happened, written through the app's date words, such as `yesterday at 04:15`, or `none yet`.
+- **Last backup**: when the last backup happened, written through the app's date words, such as `yesterday at 04:15`, or `none yet`; `not known` when it cannot be read.
 - **Version**: the running release, or `not set`.
 - **Started**: when the server started, or `not known`.
 - **Factory**: `on` or `not set up`.
@@ -42,28 +42,28 @@ The **Workers** page lists each profile by name with `reachable`, `not reachable
 
 Dates never come from a raw timestamp on screen; they go through the same date words as the rest of the app.
 
-On the **Phone notices** row, **Send a test notice** sends one fixed notice (`AGNTI can reach this device.`) to the push address at most once every 30 seconds, carrying no record text. Its line shows **Sending the test notice.**, **The test notice was sent.**, a count, or a plain reason such as **Phone notices are off.** Offline it is disabled with **You're offline**.
+On the **Phone notices** row, **Send a test notice** sends one fixed notice (`AGNTI can reach this device.`) to the push address at most once every 30 seconds, carrying no record text. Its line starts as **No test notice has been sent yet.**, then shows **Sending the test notice.**, **The test notice was sent.**, a count such as **Sent 2 test notices.**, or a plain reason such as **Phone notices are off.** Offline the button is disabled with **You're offline** and the line says **The test notice can't be sent until you're back online.**
 
-Beneath the status rows, the **Requests** block sums the server's last hour in one calm line and a dot whose colour and screen-reader words match the status rows: **No requests in the last hour.** when there were none, or for example **214 requests in the last hour, none failed.** (good) and **214 requests in the last hour, 3 failed.** (needs attention), with **Slowest: 420 ms** beneath when one was recorded. It reads again with the status, shows nothing while loading or when the server does not offer the count or answers something malformed, and shows no error.
+Beneath the status rows, the **Requests** block sums the server's last hour in one calm line and a small dot: **No requests in the last hour.** when there were none with the quiet tone, or for example **214 requests in the last hour, none failed.** with the good tone and **214 requests in the last hour, 3 failed.** with the attention tone, with **Slowest: 420 ms** beneath when one was recorded. The dot's colour and screen-reader word say its tone: **Good**, **Needs attention** or **Quiet**. It reads again with the status, shows nothing while loading or when the server does not offer the count or answers something malformed, and shows no error.
 
 ## Settings
 
-The **Settings** page lists every setting under its group, in a fixed order: **Record**, **Chat**, **Jobs**, **Workshop**, **Phone notices**, **Sign-in**, **Limits** and **Other**. Each group can be opened or closed. Each row shows:
+The **Settings** page lists every setting under its group, in this fixed order for any group that has settings: **Record**, **Chat**, **Jobs**, **Workshop**, **Phone notices**, **Sign-in**, **Limits** and **Other**. A group with no settings is left out. Each group can be opened or closed. Each row shows:
 
 - the setting's name and what it does;
-- its value, or `not set (default: ...)` when it is unset and has a default, or `empty` when it is set to an empty value;
+- its value, or `not set (default: ...)` when it is unset and has a default, `not set` when it is unset with no default, or `empty` when it is set to an empty value;
 - `kept secret: set` or `kept secret: not set` for a secret setting, whose value is never sent to the browser;
 - `changed here` for a setting kept in the app, or `Set in the configuration file.` for one kept in the file, with no edit control.
 
-The search box filters the settings by name or by the words that describe them. A search with no matches says so in one plain line.
+The search box filters the settings by the words in their name and description. A search with no matches says **No settings match that search.**
 
 ## Change a setting
 
-An editable setting shows **Edit**: choose it to open a field for a number with its unit and range, a switch, or a list of choices, then **Save** or **Cancel**. The value is checked in the app as you type and nothing is sent while it is out of range, while a server refusal shows its plain words and keeps the old value showing. **Back to default** appears when the value differs from the default, a saved change is announced, and a setting that needs a restart says so both before and after the change. `AGNTI_MODEL` offers the models the model server lists plus the current value; if it does not answer, the change is refused with **The model server did not answer, so the model cannot be changed now.**
+An editable setting shows **Edit**: choose it to open a field for a number with its unit and range, an On/Off control, or a list of choices, then **Save** or **Cancel**. The value is checked in the app as you type and nothing is sent while it is out of range, while a server refusal shows its plain words and keeps the saved value in the row. **Back to default** appears when the value differs from the default, **Saved.** appears and is announced to assistive technology, and a setting that needs a restart says **Takes effect after a restart.** `AGNTI_MODEL` offers the models the model server lists plus the current value; if it does not answer, the change is refused with **The model server did not answer, so the model cannot be changed now.**
 
 ## States
 
-While the reply is on its way, the screen shows a loading skeleton sized like the list that will arrive. If the reply cannot be loaded, it shows an error with the server's plain reason and **Try again**. When the device is offline, it shows **You're offline** and its **Refresh** button is disabled with that reason. Pressing **Refresh** or **Try again** shows the loading skeleton again while the request is answered. Pressing **Esc** while changing a setting cancels the change and returns focus to **Edit**.
+While the reply is on its way, the screen shows a loading skeleton of five rows. If the reply cannot be loaded, it shows an error with the server's plain reason and **Try again**. When the device is offline, it shows **You're offline** and its **Refresh** button is disabled with that reason. Pressing **Refresh** or **Try again** shows the loading skeleton again while the request is answered. Pressing **Esc** while changing a setting cancels the change and returns focus to **Edit**.
 
 ## Where this is in the code
 
@@ -72,12 +72,13 @@ While the reply is on its way, the screen shows a loading skeleton sized like th
 - `apps/web/src/system-api.ts` reads `GET /api/system`, changes a setting with `PUT /api/system/settings/<name>` and puts it back to its default with `DELETE /api/system/settings/<name>`, checking each reply's shape. It also reads `GET /api/system/requests` for the **Requests** block, returning nothing when that route is missing or its reply is malformed.
 - `apps/web/src/system-requests-model.ts` checks the requests reply and gives its one line, tone and slowest line.
 - `apps/web/src/system-requests.tsx` draws the **Requests** block beneath the status rows and reads it again with the page's refresh.
-- `apps/web/src/system-model.ts` holds the words, the status rows, the summary sentence, the set-up checklist, the grouping, the search, the screen's states and the pure editing model for one setting.
+- `apps/web/src/system-model.ts` holds the words, the status rows, the set-up checklist, the grouping, the search, the screen's states and the pure editing model for one setting.
 - `apps/web/src/system-pulse-model.ts` holds the 30-second read rhythm, the **Checked ... ago** words, the changed-row marking and the once-a-minute Account attention read.
+- `apps/web/src/system-parts-model.ts` checks the pieces System is put together from and gives their plain state words.
 - `apps/web/src/system-hub-model.ts` works out the overview: the sentence, what needs a look, the doors and the addresses of each page.
 - `apps/web/src/system-hub.tsx` draws the overview, its doors and the way back from a detail page.
 - `apps/web/src/system.tsx` draws the System overview and each detail page, with its settings edit controls.
 - `apps/web/src/frame-model.ts` and `apps/web/src/App.tsx` show the Account attention dot and open it from the frame.
 - `apps/web/src/gallery/system-data.ts` and `apps/web/src/gallery/system-entries.tsx` show it in the gallery in every state, including all well, two problems, a half-done checklist, editing and saving a setting.
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
