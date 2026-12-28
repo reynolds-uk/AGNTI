@@ -16,7 +16,7 @@ switched on today.
 
 | Role | What it runs | What it may reach | State today |
 |---|---|---|---|
-| Record | The server, the record, and chat | The record data, a model on the same machine, and, when set, the helper link and the push address | Server and record are on. Chat is on when `AGNTI_MODEL` names a model and the chat settings are valid. |
+| Record | The server, the record, and chat | The record data, a model server at a local address, and, when set, the helper link and the push address | Server and record are on. Chat is on when `AGNTI_MODEL` names a model and the chat settings are valid. |
 | Workshop | The helper, the sandbox, the engine runner and the gateway | Jobs, the model gateway and built-in checks (**Planned**, not switched on yet) | Helper, sandbox, engine runner and gateway are built, not switched on yet. |
 | Guard | Backups, health checks and alerts | Backup storage, the other two roles | **Planned** and not switched on yet. It runs no agents and no models. |
 
@@ -32,9 +32,11 @@ again when an editable chat setting is changed in the app. It serves `GET`
 and `POST /api/chat` behind sign-in, and `POST` also needs the same-origin
 check. The Chat screen calls it and shows the answer.
 
-The model must be on the same machine as the Record role. `AGNTI_MODEL_URL`
-must point at that machine. Paid and remote models are **Planned** and not
-switched on yet.
+`AGNTI_MODEL_URL` must point at an address on the same machine as the Record
+role (`127.0.0.1`, `localhost` or `[::1]`). A local bridge can forward requests
+to a hosted provider, which sees what Chat sends it. Direct models at remote
+addresses and paid routing through the gateway are **Planned** and not switched
+on yet. See [Models and providers](/run/models/).
 
 ## Workshop role
 
@@ -112,4 +114,4 @@ See also [the gateway](/run/gateway/), [models](/run/models/),
 - The Guard role: **Planned** and not switched on yet.
 - No route from a job to the machine that holds the record across separate machines: **Planned** and not switched on yet.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

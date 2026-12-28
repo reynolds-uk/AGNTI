@@ -29,7 +29,7 @@ The helper README describes the checks made before a job starts, the job user, t
 
 ## Permissions
 
-The job's authority decides what an engine may do. When an engine asks for permission, AGNTI checks the request against that authority and answers either "allow once" or "reject". AGNTI never answers "always". Each request is decided on its own, so one approval never widens what comes next.
+The job's authority decides what an engine may do. When an engine asks for permission, AGNTI checks the request against that authority and answers either "allow once" or "reject". AGNTI never picks an "allow always" option. Each request is decided on its own, so one approval never widens what comes next.
 
 For an engine that speaks the Agent Client Protocol (ACP), the request arrives as `session/request_permission` over standard input and output. See [How AGNTI runs an engine](/reference/engines/) for the protocol messages.
 
@@ -37,14 +37,14 @@ When work is stopped, AGNTI first sends `session/cancel` to the engine, then the
 
 ## What confidential means
 
-An item marked confidential stays out of everything that leaves the record by itself. It can be marked when it is saved, or by loading a pack whose manifest says `confidential: true`.
+An item marked confidential stays out of everything that leaves the record by itself. The record store can mark an item confidential when it is saved, and loading a pack marks every item from it when the manifest says `confidential: true` (or the pack was written from a notes folder with `--confidential`). No screen or server route marks an item confidential yet.
 
-- The morning brief and the Today view leave it out, and so do their model and phone notices.
+- The morning brief leaves it out, and so does the model input it gives. Today's lists leave it out; **Since you last looked** shows only **A confidential item** with no words, and it does not open.
 - Phone notices of every kind carry only fixed words and counts, never record text.
-- Chat leaves it out of the notes it gives the model. The chat model runs on this machine only, and confidential items are still not sent to it.
+- Chat leaves it out of the notes it gives the model. Chat sends only to an address on this machine (`127.0.0.1`, `localhost` or `[::1]`); a local bridge can forward requests to a hosted provider, and confidential items are still left out.
 - A whole-record export leaves it out unless `--include-confidential` is given. A pack export leaves it out unless `--confidential` is given.
 - The server's own log output never includes it.
-- Ordinary search, the context pack and project counts leave it out unless the caller asks for confidential items. The signed-in owner can still open an item by its number, and a search or project list that asks for confidential items returns them marked confidential.
+- Ordinary search, the context pack and project counts leave it out. Code that calls the record store can ask for confidential items in search or a project list, and they come back marked confidential; the server's own search, context and project routes never ask. The signed-in owner can still open an item by its number.
 
 ## What is not a boundary
 
@@ -75,5 +75,6 @@ These parts of the security design are **Planned** and not in the code today:
 - **Checks run outside the agent.** `packages/checks` is empty; nothing is built there yet.
 - **One-shot mode** for an engine that does not speak ACP. It has no session and no live permission requests, so the sandbox and the job user would still limit what the engine can reach.
 - **The web reader.** It will run outside the sandbox, so research jobs will be limited to public material.
+- **Marking an item confidential** from a screen or over the server's record route.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
