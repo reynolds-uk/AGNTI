@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse, Server } from "node:http";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, realpathSync } from "node:fs";
-import { join, resolve, extname, sep } from "node:path";
+import { join, resolve, extname, sep, relative } from "node:path";
 import { RecordStore } from "../record/record.ts";
 import type { Kind } from "../record/record.ts";
 import { buildContext } from "../record/context.ts";
@@ -201,7 +201,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const sessions = sessionFile.load(); // sha256(token) hex -> expiry ms
   const attempts: number[] = [];
   const undoSeconds = opts.undoSeconds ?? 300;
-  const staticRoot = opts.staticDir && existsSync(opts.staticDir) ? realpathSync(opts.staticDir) : null;
+  let staticRoot: string | null = null;
+  if (opts.staticDir) {
+    try {
+      if (statSync(opts.staticDir).isDirectory()) staticRoot = realpathSync(opts.staticDir);
+    } catch {
+      staticRoot = null;
+    }
+  }
   let conversationSource: number | null = null;
   let linkTimer: ReturnType<typeof setInterval> | undefined;
   let approvalTimer: ReturnType<typeof setInterval> | undefined;
@@ -359,21 +366,66 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     return conversationSource;
   };
 
-  const serveStatic = (req: IncomingMessage, res: ServerResponse, path: string) => {
+  const isPageAddress = (path: string): boolean => {
+    const rel = path.replace(/^\/+/, "");
+    if (rel === "") return true;
+    if (rel === "assets" || rel.startsWith("assets/")) return false;
+    const last = rel.split("/").pop() ?? "";
+    return !last.includes(".");
+  };
+
+  const serveStatic = (req: IncomingMessage, res: ServerResponse, rawPath: string) => {
     if (!staticRoot) return send(res, 404, "The app is not built. Run: npm run build:web");
-    let file = resolve(staticRoot, "." + decodeURIComponent(path));
+    if (!rawPath.startsWith("/") || rawPath.startsWith("//")) return send(res, 404, "Not found");
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(rawPath);
+    } catch {
+      return send(res, 404, "Not found");
+    }
+    if (
+      !decoded.startsWith("/") || decoded.startsWith("//") || decoded.includes("\\") ||
+      decoded.includes("\0") || /[\x00-\x1f\x7f]/.test(decoded) ||
+      decoded.split("/").some((part) => part === ".." || part === ".")
+    ) {
+      return send(res, 404, "Not found");
+    }
+    let file = resolve(staticRoot, "." + decoded);
     if (file !== staticRoot && !file.startsWith(staticRoot + sep)) return send(res, 404, "Not found");
-    if (!existsSync(file) || statSync(file).isDirectory()) file = join(staticRoot, "index.html"); // the app's own routes
-    if (!existsSync(file)) return send(res, 404, "Not found");
-    const real = realpathSync(file);
+    let real: string;
+    try {
+      const exists = existsSync(file);
+      if (exists && statSync(file).isDirectory()) {
+        const index = join(file, "index.html");
+        if (!existsSync(index)) return send(res, 404, "Not found");
+        file = index;
+      } else if (!exists) {
+        if (!isPageAddress(decoded)) return send(res, 404, "Not found");
+        file = join(staticRoot, "index.html");
+        if (!existsSync(file)) return send(res, 404, "Not found");
+      }
+      real = realpathSync(file);
+      if (statSync(real).isDirectory()) return send(res, 404, "Not found");
+    } catch {
+      return send(res, 404, "Not found");
+    }
     if (real !== staticRoot && !real.startsWith(staticRoot + sep)) return send(res, 404, "Not found");
-    const immutable = /\/assets\//.test(real);
+    const rel = relative(staticRoot, real).split(sep).join("/");
+    const immutable = rel.startsWith("assets/");
+    const ext = extname(real).toLowerCase();
+    const type = Object.prototype.hasOwnProperty.call(MIME, ext) ? MIME[ext] : "application/octet-stream";
+    let data: Buffer;
+    try {
+      data = readFileSync(real);
+    } catch {
+      return send(res, 404, "Not found");
+    }
     res.writeHead(200, {
       ...SECURITY_HEADERS,
-      "Content-Type": MIME[extname(real)] ?? "application/octet-stream",
+      "Content-Type": type,
       "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
     });
-    res.end(req.method === "HEAD" ? undefined : readFileSync(real));
+    res.end(req.method === "HEAD" ? undefined : data);
   };
 
   const api = async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> => {
@@ -784,10 +836,26 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
   const server = createServer(async (req, res) => {
     try {
-      const url = new URL(req.url ?? "/", "http://local");
-      if (url.pathname.startsWith("/api/")) return await api(req, res, url);
+      const target = req.url ?? "/";
+      if (!target.startsWith("/")) return send(res, 400, "Bad request");
+      const cut = target.search(/[?#]/);
+      const rawPath = cut === -1 ? target : target.slice(0, cut);
+      let url: URL;
+      try {
+        url = new URL(target, "http://local");
+      } catch {
+        return send(res, 400, "Bad request");
+      }
+      let decoded: string | null = null;
+      try {
+        decoded = decodeURIComponent(rawPath);
+      } catch {
+        decoded = null;
+      }
+      const routePath = decoded ?? url.pathname;
+      if (routePath === "/api" || routePath.startsWith("/api/")) return await api(req, res, url);
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed");
-      return serveStatic(req, res, url.pathname);
+      return serveStatic(req, res, rawPath);
     } catch (e) {
       const msg = (e as Error).message ?? "error";
       const client = /JSON|too large|CHECK constraint|UNIQUE|send /.test(msg);
