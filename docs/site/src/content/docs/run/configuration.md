@@ -11,7 +11,7 @@ node tools/settings.mjs explain AGNTI_DATA_DIR
 node tools/settings.mjs check --file deploy/record/record.env.example
 ```
 
-The Record role reads its settings from the environment when it starts. Nothing in the repository holds them. Every setting is plain text; the tables give the type the server expects and the limits it checks.
+The Record role reads its settings from the environment when it starts, and an editable setting changed in the app is kept in the record. Nothing in the repository holds them. Every setting is plain text; the tables give the type the server expects and the limits it checks.
 
 From a terminal, the same setting list the System screen shows can be listed, explained and checked:
 
@@ -21,7 +21,7 @@ From a terminal, the same setting list the System screen shows can be listed, ex
 
 `GET /api/system`, behind sign-in, reports the server's status and the same list of settings in one place. Each setting gives its name, group, type, what it does, default, current value, whether it is set, whether it is secret, whether it is editable, where it lives (`file` or `app`) and whether it needs a restart. A secret setting, such as the path in `AGNTI_HELPER_TOKEN_PATH`, never sends its value: `value` is `null` and `isSet` says whether one is set.
 
-Some settings are safe to change while the server runs. They are marked `editable: true` and `livesIn: "app"`: `AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS`, `AGNTI_CONTEXT_WORDS`, `AGNTI_JOB_TIME_LIMIT_S`, `AGNTI_NOTICE_JOB_FINISHED`, `AGNTI_NOTICE_APPROVAL`, `AGNTI_NOTICE_BRIEF` and `AGNTI_NOTICE_QUIET_HOURS`. `PUT /api/system/settings/<name>` with a JSON body `{ "value": "..." }`, behind sign-in and the app's same-origin check, checks the value against the setting's type and limits, keeps it in the record's `settings` table and answers the changed setting. `AGNTI_MODEL` is a choice whose choices are the model server's list at the time of asking, plus the current value; a `PUT` accepts only a model in that list, and an empty list answers 400 with `The model server did not answer, so the model cannot be changed now.` `AGNTI_NOTICE_QUIET_HOURS` is a choice of `none`, `22:00-07:00` or `20:00-08:00`. `DELETE /api/system/settings/<name>` removes the kept value, putting the setting back to its environment value or default. A bad value answers 400 with a plain reason and changes nothing; a setting that is not editable answers 403; an unknown name answers 404; without sign-in the route answers 401. Each change is written to the server's log as one line with the setting's name and never its value. Code reads an editable setting as the app's kept value if there is one, else the environment's value, else its default. `AGNTI_MODEL_URL`, `AGNTI_MODEL_KEY_PATH` and `AGNTI_MODEL_HEADERS` stay in the service's environment file and changing them needs a restart; all other settings do too.
+Some settings are safe to change while the server runs. They are marked `editable: true` and `livesIn: "app"`: `AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS`, `AGNTI_CONTEXT_WORDS`, `AGNTI_JOB_TIME_LIMIT_S`, `AGNTI_NOTICE_JOB_FINISHED`, `AGNTI_NOTICE_APPROVAL`, `AGNTI_NOTICE_BRIEF` and `AGNTI_NOTICE_QUIET_HOURS`. `PUT /api/system/settings/<name>` with a JSON body `{ "value": "..." }`, behind sign-in and the app's same-origin check, checks the value against the setting's type and limits, keeps it in the record's `settings` table and answers the changed setting. `AGNTI_MODEL` is a choice whose choices on `GET /api/system` are the models the model server lists at the time of asking plus the current value; a `PUT` accepts only a model the server lists, and an empty list answers 400 with `The model server did not answer, so the model cannot be changed now.` `AGNTI_NOTICE_QUIET_HOURS` is a choice of `none`, `22:00-07:00` or `20:00-08:00`. `DELETE /api/system/settings/<name>` removes the kept value, putting the setting back to its environment value or default. A bad value answers 400 with a plain reason and changes nothing; a setting that is not editable answers 403; an unknown name answers 404; without sign-in the route answers 401. Each change is written to the server's log as one line with the setting's name and never its value. Code reads an editable setting as the app's kept value if there is one, else the environment's value, else its default. `AGNTI_MODEL_URL`, `AGNTI_MODEL_KEY_PATH` and `AGNTI_MODEL_HEADERS` stay in the service's environment file and changing them needs a restart; all other settings do too.
 
 ## Server
 
@@ -39,19 +39,19 @@ When the built web app's folder (`apps/web/dist`) is missing, the server still s
 
 ## Chat
 
-Chat is built and on when `AGNTI_MODEL` names a model and the other chat settings are valid. The server reads the chat settings when it starts and again when an editable chat setting is changed in the app. It serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls it and shows the answer. The model address must point at this machine, so `AGNTI_MODEL_URL` must name a local address. When `AGNTI_MODEL` is empty or missing, chat is off and the other chat settings are not read.
+Chat is built and on when `AGNTI_MODEL` names a model and the other chat settings are valid. The server reads the chat settings when it starts and again when an editable chat setting is changed in the app. It serves `GET` and `POST /api/chat` behind sign-in; a `POST` also passes the same-origin check. The Chat screen calls it and shows the answer. The model address must point at this machine, so `AGNTI_MODEL_URL` must name a local address. When `AGNTI_MODEL` is empty or missing, Chat is off; its other chat settings are not checked at start, though the System screen reads them to list models for the choice.
 
 | Setting | Type | Default | Required | What it does |
 |---|---|---|---|---|
-| `AGNTI_MODEL` | model name (choice) | empty (chat off) | No | Names the chat model. Setting it turns chat on when the other chat settings are valid. Can also be changed in the app, choosing from the model server's list at the time of asking plus the current value; an empty list refuses the change with `The model server did not answer, so the model cannot be changed now.` |
+| `AGNTI_MODEL` | model name (choice) | empty (chat off) | No | Names the chat model. Setting it turns chat on when the other chat settings are valid. Can also be changed in the app to a model the model server lists at the time of asking; the current value stays among the choices, and an empty list refuses the change with `The model server did not answer, so the model cannot be changed now.` |
 | `AGNTI_MODEL_URL` | web address (`http://` only) | `http://127.0.0.1:11434` | No | Address of the model on this machine. It must start with `http://`, name one of the hosts `127.0.0.1`, `localhost` or `[::1]`, and include a port from 1 to 65535. It must carry no user, password, path (a single trailing slash is allowed), query or fragment. The server stores the origin without a trailing slash. |
 | `AGNTI_MODEL_KEY_PATH` | file path, secret | none (no key) | No | Absolute path of a plain file owned by the service user that holds the model key. Read at each server start, when an editable chat setting changes in the app and when the model list is asked for, with surrounding white space removed; the key is sent as `Authorization: Bearer <key>`. The file must be readable only by its owner (mode 600 or stricter), not a symbolic link, not missing, empty, over 16 KB or more than one line; otherwise Chat stays off with a plain message that does not print the key or its path. |
-| `AGNTI_MODEL_HEADERS` | list of `Name: value` pairs | empty | No | Extra headers sent to the model, separated by `;`, up to 20. `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused at start, and names or values with line breaks are refused. |
+| `AGNTI_MODEL_HEADERS` | list of `Name: value` pairs | empty | No | Extra headers sent to the model, separated by `;`, up to 20. `Authorization`, `Content-Type`, `Host` and `Content-Length` are refused when the settings are read, and names or values with line breaks are refused. |
 | `AGNTI_MODEL_TIMEOUT_MS` | whole number (milliseconds) | `60000` | No | How long a request to the model may take, from 1000 to 300000. |
 | `AGNTI_MODEL_MAX_TOKENS` | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
 | `AGNTI_CONTEXT_WORDS` | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
 
-For the chat number settings, a missing or empty value falls back to the default. For the chat settings, a wrong value does not stop the server: the server prints one line `chat off: <reason>`, keeps running with Chat off, and the Chat screen shows the plain reason it was refused. The key never appears in an error, a log line, `GET /api/about` or `GET /api/system`. The model, timeout, reply size and context words can also be changed in the app while it runs and take effect on the next chat. The job time limit, `AGNTI_JOB_TIME_LIMIT_S`, is also editable and is read when a job is dispatched.
+For the chat number settings, a missing or empty value falls back to the default. At start, a wrong chat setting does not stop the server when `AGNTI_MODEL` names a model: the server prints one line `chat off: <reason>`, keeps running with Chat off, and the Chat screen shows the plain reason it was refused. The key never appears in an error, a log line, `GET /api/about` or `GET /api/system`. The model, timeout, reply size and context words can also be changed in the app while it runs and take effect on the next chat. The job time limit, `AGNTI_JOB_TIME_LIMIT_S`, is also editable and is read when a job is dispatched.
 
 A made-up example for a hosted provider behind a local address:
 
@@ -106,11 +106,13 @@ The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_
 
 Push is on when `AGNTI_PUSH_URL` is set to a valid address. The server reads the push setting once at start. It sends a push when a job started with `POST /api/jobs` creates a spend approval, when the helper link's tick finishes a job as passed, and when that tick finishes a job as failed. A job started by a schedule does not send an approval notice. A push is sent without holding up the request or tick that caused it.
 
-A push carries a fixed title and the fixed body line `Open AGNTI to see it.` The titles sent today are `A spend needs your yes`, `A job finished` and `A job failed`. It never carries a job's title, ask, verdict or spend, or anything from the record.
+A job or approval notice carries a fixed title (`A spend needs your yes`, `A job finished` or `A job failed`), the fixed body line `Open AGNTI to see it.` and a `Click` header naming the approval or job in Work (`/work?approval=<id>` or `/work?job=<id>`). It never carries a job's title, ask, verdict, spend or any note text.
+
+When `AGNTI_PUSH_URL` is set, `POST /api/notify/test`, behind sign-in and the app's same-origin check, sends one test notice titled and reading `AGNTI can reach this device.` to that address, at most once every 30 seconds.
 
 When `AGNTI_PUSH_URL` is wrong, the server prints one line `push off: <reason>` and keeps running with push off.
 
-The answer is then checked against four editable notice settings kept in the app under the **notices** group, on by default except quiet hours:
+Each notice is then checked against four editable notice settings kept in the app under the **notices** group; the first three are on by default and quiet hours defaults to `none`:
 
 - `AGNTI_NOTICE_JOB_FINISHED`, on by default, allows a notice when a job finished or failed.
 - `AGNTI_NOTICE_APPROVAL`, on by default, allows a notice when a job needs your yes.
@@ -167,10 +169,10 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 
 ## Not yet
 
-- Paid and remote model addresses: **Planned**. Chat still reaches only a local model.
+- Models at remote addresses: **Planned**. Chat sends requests only to a local address. A local bridge to a hosted provider with a key file and extra headers is described under [Chat](#chat); a direct address on another machine and paid routing through the gateway are not switched on.
 - The morning brief's phone notice: **Planned**. The code builds a morning brief notice titled `Your morning brief` and its sender asks `AGNTI_NOTICE_BRIEF`, and `push.ts` has a `Your morning brief is ready` title, but nothing schedules or sends a brief phone notice yet.
 - The Workshop helper and sandbox are built and tested against a stand-in, and the gateway is built and tested; none of them is switched on yet. The helper's privileged steps are under review. Its engine runner runs one job kind today, research from files the owner supplied, through one engine adapter; other engines and build jobs are **Planned**. The workshop probe suite is written and has not run, and the sandbox has not yet run on an actual machine.
 - Linux isolation and built-in checks: **Planned**.
 - The Guard role: **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models.
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

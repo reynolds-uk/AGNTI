@@ -7,7 +7,7 @@ sidebar:
 
 A worker is one place a job can run. On the Record machine a worker is described by one JSON profile file in the folder named by `AGNTI_WORKERS`. The profile gives the worker's name, role, lane, adapter, model, budget, time limit and what it may ask for. The account sheet reads the profiles from that folder, and the System screen lists them in its Workers section.
 
-The Record machine reaches the workshop through the helper link, set by `AGNTI_HELPER_URL`. The helper link and its token are described on [The helper link](/run/helper-link/) page. Workers and the helper link are two views of the same workshop today: one helper address, and one or more worker profiles naming the work each worker takes.
+The Record machine reaches the workshop through the helper link, set by `AGNTI_HELPER_URL`. The helper link and its token are described on [The helper link](/run/helper-link/) page. Workers and the helper link are two views of the same workshop today: one helper address, and one or more worker profiles describing the work each worker can take. Sending a job to a named worker is not switched on yet; see [Not yet](#not-yet).
 
 ## What a worker profile holds
 
@@ -63,7 +63,7 @@ A file that is not valid JSON or breaks these rules is reported by `GET /api/wor
 
 4. Open the System screen or reload the account sheet. Both workers are read from the folder: `GET /api/workers` returns both profiles, and `GET /api/system` lists each worker under `workers` with its `name`, `kinds`, `reachable` and `checkedAt`.
 
-The reachability check asks the configured helper address once, within two seconds, and keeps the answer for 30 seconds, the same check used for the other status rows. The System screen shows each worker with its tone and plain words, and when no profile is set it says **No worker connected. Jobs cannot run yet.** with a link to this page. See [System](/use/system/) for the screen and [Configuration](/run/configuration/) for the settings.
+The reachability check uses the same check as the other status rows: it asks the configured helper address, waits at most two seconds, and keeps the answer for 30 seconds. The System screen shows each worker with its tone and plain words, and when no profile is set it says **No worker connected. Jobs cannot run yet.** with a link to this page. See [System](/use/system/) for the screen and [Configuration](/run/configuration/) for the settings.
 
 ## What is proven
 
@@ -89,4 +89,4 @@ The reachability check asks the configured helper address once, within two secon
 - `apps/web/src/system.tsx`
 - `packages/shared/src/worker-profile.ts`
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
