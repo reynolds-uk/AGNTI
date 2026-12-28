@@ -124,3 +124,16 @@ test("costLine returns null for a zero budget or a bad rule", () => {
   assert.equal(costLine("daily 06:30", 0, now), null);
   assert.equal(costLine("sometimes", 250, now), null);
 });
+
+test("checkScheduleForm refuses a title or ask made only of spaces", () => {
+  const blanks = ["", "   ", "\t", "\n", "\r\n", "\u00a0", " \t\n\u00a0 "];
+  for (const blank of blanks) {
+    const titleResult = checkScheduleForm({ ...validForm, title: blank });
+    assert.equal(titleResult.ok, false, `title ${JSON.stringify(blank)}`);
+    if (!titleResult.ok) assert.equal(titleResult.errors.title, "Give it a short title.");
+
+    const askResult = checkScheduleForm({ ...validForm, ask: blank });
+    assert.equal(askResult.ok, false, `ask ${JSON.stringify(blank)}`);
+    if (!askResult.ok) assert.equal(askResult.errors.ask, "Say what the job should do.");
+  }
+});

@@ -153,6 +153,58 @@ test("schedules: make, read back, pause, end, list ended apart, and refuse a bud
   }
 });
 
+// Fault: addSchedule in apps/server/src/http/schedule-routes.ts accepted a title or ask made only of spaces; it now trims them and refuses blank ones with a plain reason.
+test("POST /api/schedules refuses a blank title or ask with a plain reason and trims the saved text", async () => {
+  const dir = tmp("schedules-spaces");
+  let server: Awaited<ReturnType<typeof startServer>> | null = null;
+  try {
+    server = await startServer({ dataDir: dir.data, port: 0 });
+    const cookie = await signIn(server.url, dir.data);
+    const base = {
+      title: "Limits schedule",
+      lane: "research",
+      ask: "Check limits.",
+      budgetPence: 0,
+      rule: "every 24h",
+    };
+    const blanks = ["", "   ", "\t", "\n", "\r\n", "\u00a0", " \t\n\u00a0 "];
+    for (const [field, other] of [["title", "ask"], ["ask", "title"]] as const) {
+      for (const blank of blanks) {
+        const response = await fetch(`${server.url}/api/schedules`, {
+          method: "POST",
+          headers: { ...H, Origin: server.url, cookie },
+          body: JSON.stringify({ ...base, [field]: blank }),
+        });
+        assert.equal(response.status, 400, `${field} blank ${JSON.stringify(blank)}`);
+        const body = (await response.json()) as { error?: string };
+        assert.match(body.error ?? "", new RegExp(field), `${field} reason names the field`);
+        assert.ok(!(body.error ?? "").includes(other), `${field} reason does not name ${other}`);
+      }
+    }
+
+    const saved = await fetch(`${server.url}/api/schedules`, {
+      method: "POST",
+      headers: { ...H, Origin: server.url, cookie },
+      body: JSON.stringify({
+        ...base,
+        title: "  Research the garden room\u00a0",
+        ask: "\tCheck the garden room. \n",
+      }),
+    });
+    assert.equal(saved.status, 201);
+    const body = (await saved.json()) as { schedule: { title: string; ask: string } };
+    assert.equal(body.schedule.title, "Research the garden room");
+    assert.equal(body.schedule.ask, "Check the garden room.");
+
+    const rows = await listSchedules(webClient(server.url, cookie));
+    assert.equal(rows.length, 1, "blank requests were not saved");
+    assert.equal(rows[0].title, "Research the garden room");
+  } finally {
+    if (server) await server.close();
+    dir.done();
+  }
+});
+
 test("what is due at a given time comes from the supplied clock across midnight, a month end and changes of clocks", async () => {
   const dir = tmp("due");
   let server: Awaited<ReturnType<typeof startServer>> | null = null;

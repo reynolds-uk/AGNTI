@@ -50,15 +50,17 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
 
   const { title, lane, ask, budgetPence, rule } = input;
   if (typeof title !== "string") return fail(400, "title must be text");
-  if (title.length < 1 || title.length > 120) {
+  const cleanTitle = title.trim();
+  if (cleanTitle.length < 1 || cleanTitle.length > 120) {
     return fail(400, "title must be between 1 and 120 characters");
   }
-  if (/[\r\n]/.test(title)) return fail(400, "title must be one line");
+  if (/[\r\n]/.test(cleanTitle)) return fail(400, "title must be one line");
   if (lane !== "research" && lane !== "build") {
     return fail(400, "lane must be research or build");
   }
   if (typeof ask !== "string") return fail(400, "ask must be text");
-  if (ask.length < 1 || ask.length > 4000) {
+  const cleanAsk = ask.trim();
+  if (cleanAsk.length < 1 || cleanAsk.length > 4000) {
     return fail(400, "ask must be between 1 and 4000 characters");
   }
   if (typeof budgetPence !== "number" || !Number.isInteger(budgetPence)) {
@@ -75,7 +77,7 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
 
   let schedule;
   try {
-    schedule = s.add({ title, lane, ask, budgetPence, rule });
+    schedule = s.add({ title: cleanTitle, lane, ask: cleanAsk, budgetPence, rule });
   } catch (error) {
     return fail(400, error instanceof Error ? error.message : String(error));
   }
