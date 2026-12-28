@@ -88,7 +88,7 @@ test("an empty record exports a loose page and an empty record.json", (t) => {
     db.close();
   }
   assert.equal(result.folder, out);
-  assert.deepEqual(result.files, ["no-project.md", "record.json"]);
+  assert.deepEqual(result.files, ["no-project.md", "record.json", "settings.json"]);
   assert.equal(result.items, 0);
   assert.equal(result.confidentialLeftOut, 0);
   assert.equal(result.format, 1);
@@ -240,7 +240,7 @@ test("missing or null options default to the record shape with the same files", 
 
     const baselineOut = join(root, "out-baseline");
     const baseline = exportAll(store, baselineOut, undefined as never);
-    assert.deepEqual(baseline.files, ["Plain Project.md", "no-project.md", "record.json"]);
+    assert.deepEqual(baseline.files, ["Plain Project.md", "no-project.md", "record.json", "settings.json"]);
     assert.equal(baseline.items, 2);
     const expectedTree = tree(baselineOut);
 
@@ -400,6 +400,7 @@ test("names such as toString, __proto__ and constructor stay distinct project fi
       "constructor.md",
       "no-project.md",
       "record.json",
+      "settings.json",
       "toString.md",
     ]);
     for (let index = 0; index < names.length; index++) {
@@ -518,7 +519,7 @@ test("20,000 items export in seconds with flat memory", (t) => {
     growth: number;
   };
   assert.equal(measured.items, 20000);
-  assert.equal(measured.files, 3);
+  assert.equal(measured.files, 4);
   assert.ok(measured.elapsed < 15000, `the export took ${measured.elapsed}ms`);
   assert.ok(measured.growth < 32 * 1024 * 1024, `memory grew by ${measured.growth} bytes`);
   assert.deepEqual(projectPages(out), ["Big Project.md"]);
@@ -671,7 +672,7 @@ test("a target on a path with spaces exports into a new or existing empty folder
     const fresh = join(root, "export folder", "nested with spaces", "my export");
     const freshResult = exportAll(store, fresh);
     assert.equal(freshResult.folder, fresh);
-    assert.deepEqual(freshResult.files, ["Garden Room.md", "no-project.md", "record.json"]);
+    assert.deepEqual(freshResult.files, ["Garden Room.md", "no-project.md", "record.json", "settings.json"]);
     assert.ok(readFileSync(join(fresh, "Garden Room.md"), "utf8").includes("Words in a folder with spaces."));
     assert.equal(statSync(join(fresh, "record.json")).mode & 0o777, 0o600);
 
@@ -810,7 +811,7 @@ test("a record written to during the export is read from one consistent snapshot
     const result = exportAll(wrapped as never, out);
     assert.equal(wrote, true);
     assert.equal(result.items, 1);
-    assert.deepEqual(result.files, ["no-project.md", "record.json"]);
+    assert.deepEqual(result.files, ["no-project.md", "record.json", "settings.json"]);
     assert.ok(writer.listProjects().some((project) => project.name === "Late Project"));
     const page = readFileSync(join(out, "no-project.md"), "utf8");
     assert.ok(page.includes("Before the late write."));
@@ -993,6 +994,7 @@ test("an empty project page stays separate from loose items", (t) => {
       "Other Project.md",
       "no-project.md",
       "record.json",
+      "settings.json",
     ]);
     assert.equal(
       readFileSync(join(out, "Empty Project.md"), "utf8"),

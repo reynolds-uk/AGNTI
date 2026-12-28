@@ -138,12 +138,12 @@ test("an empty record exports no notes, two empty folders and an empty record.js
     const schema = store.schemaVersion();
     const out = join(root, "out");
     const result = exportAll(store, out, { as: "notes" });
-    assert.deepEqual(result.files, ["record.json"]);
+    assert.deepEqual(result.files, ["record.json", "settings.json"]);
     assert.equal(result.items, 0);
     assert.equal(result.confidentialLeftOut, 0);
     assert.equal(result.format, 1);
     assert.equal(result.schema, schema);
-    assert.deepEqual(readdirSync(out).sort(), ["no-project", "record.json"]);
+    assert.deepEqual(readdirSync(out).sort(), ["no-project", "record.json", "settings.json"]);
     assert.deepEqual(readdirSync(join(out, "no-project")), []);
     assert.deepEqual(readJson(join(out, "record.json")), { format: 1, schema, items: [] });
     assert.equal(statSync(join(out, "record.json")).mode & 0o777, 0o600);
@@ -314,7 +314,7 @@ test("missing optional options and fields default safely", (t) => {
 
     const defaultOut = join(root, "default");
     const defaultResult = exportAll(store, defaultOut);
-    assert.deepEqual(defaultResult.files, ["Plain Project.md", "no-project.md", "record.json"]);
+    assert.deepEqual(defaultResult.files, ["Plain Project.md", "no-project.md", "record.json", "settings.json"]);
     assert.equal(existsSync(join(defaultOut, "no-project.md")), true);
   } finally {
     store.close();
@@ -451,7 +451,7 @@ test("names such as toString and __proto__ as project, source and text keys stay
     const out = join(root, "out");
     const result = exportAll(store, out, { as: "notes" });
     assert.equal(result.items, 3);
-    assert.deepEqual(readdirSync(out).sort(), ["__proto__", "constructor", "no-project", "record.json", "toString"]);
+    assert.deepEqual(readdirSync(out).sort(), ["__proto__", "constructor", "no-project", "record.json", "settings.json", "toString"]);
 
     for (let index = 0; index < names.length; index++) {
       const note = findNote(out, ids[index]);
@@ -605,7 +605,7 @@ test("5,000 items in one project export as 5,000 distinct notes in seconds", (t)
     const result = exportAll(store, out, { as: "notes" });
     const elapsed = Date.now() - started;
     assert.equal(result.items, 5000);
-    assert.equal(result.files.length, 5001);
+    assert.equal(result.files.length, 5002);
     const names = noteFiles(out, "Big Project");
     assert.equal(names.length, 5000);
     assert.equal(new Set(names.map((name) => name.toLowerCase())).size, 5000);

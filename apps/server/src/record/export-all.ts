@@ -14,6 +14,7 @@ import {
 import { join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Item, RecordStore } from "./record.ts";
+import { SETTINGS, settingByName } from "../settings/registry.ts";
 
 export const EXPORT_FORMAT = 1;
 
@@ -395,7 +396,11 @@ function notesLayout(
   projects: ProjectRow[],
   groups: Map<number | null, Item[]>,
 ): NotesLayout {
-  const used = new Set<string>([nameKey("no-project"), nameKey("record.json")]);
+  const used = new Set<string>([
+    nameKey("no-project"),
+    nameKey("record.json"),
+    nameKey("settings.json"),
+  ]);
   const folderNames = new Map<number | null, string>();
   for (const project of projects) {
     folderNames.set(project.id, uniqueStem(safeFileStem(project.name), project.id, used));
@@ -499,6 +504,7 @@ export function exportAll(
   let items: Item[];
   let confidentialLeftOut: number;
   let schema: number;
+  let changedSettings: Array<{ name: string; value: string; changedAt: string }> = [];
   const control = dbControl(db);
   let inRead = false;
   try {
@@ -527,6 +533,25 @@ export function exportAll(
     } else {
       const countRow = db.prepare("SELECT COUNT(*) AS n FROM records WHERE confidential = 1").get() as Row | undefined;
       confidentialLeftOut = safeNumber(countRow?.n);
+    }
+    try {
+      const rows = db.prepare(
+        "SELECT name, value, changed_at FROM settings ORDER BY name ASC",
+      ).all() as Row[];
+      changedSettings = [];
+      for (const row of rows) {
+        if (row === null || typeof row !== "object") continue;
+        const name = safeText(row.name);
+        if (settingByName(name)?.secret === true) continue;
+        changedSettings.push({
+          name,
+          value: safeText(row.value),
+          changedAt: safeText(row.changed_at),
+        });
+      }
+    } catch {
+      // A record made before the settings table has no settings kept in the app.
+      changedSettings = [];
     }
     if (inRead) {
       control!.exec("COMMIT");
@@ -573,6 +598,17 @@ export function exportAll(
   outputs.push({
     path: "record.json",
     content: `${JSON.stringify({ format: EXPORT_FORMAT, schema, items }, null, 2)}\n`,
+  });
+  outputs.push({
+    path: "settings.json",
+    content: `${JSON.stringify({
+      changed: changedSettings,
+      registry: SETTINGS.filter((setting) => !setting.secret).map((setting) => ({
+        name: setting.name,
+        group: setting.group,
+        default: setting.default,
+      })),
+    }, null, 2)}\n`,
   });
 
   let created = false;

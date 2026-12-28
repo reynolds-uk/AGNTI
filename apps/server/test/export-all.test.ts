@@ -70,7 +70,7 @@ test("an empty record exports a loose Markdown page and an empty record.json", (
   const db = new DatabaseSync(join(data, "record.sqlite"), { readOnly: true });
   try {
     const result = exportAll(db, out);
-    assert.deepEqual(result.files, ["no-project.md", "record.json"]);
+    assert.deepEqual(result.files, ["no-project.md", "record.json", "settings.json"]);
     assert.equal(result.items, 0);
     assert.equal(result.confidentialLeftOut, 0);
     assert.equal(result.format, 1);
@@ -101,8 +101,8 @@ test("three projects and loose items each go to their own Markdown file", (t) =>
     const out = join(root, "out");
     const result = exportAll(store, out);
     assert.equal(result.items, 6);
-    assert.equal(result.files.length, 5);
-    assert.equal(new Set(result.files).size, 5);
+    assert.equal(result.files.length, 6);
+    assert.equal(new Set(result.files).size, 6);
 
     const gardenText = readFileSync(join(out, "Garden Room.md"), "utf8");
     assert.match(gardenText, /Garden fact one\./);
@@ -239,7 +239,7 @@ test("names with slashes, dots, emoji and 200 characters become safe files", (t)
     const out = join(root, "out");
     exportAll(store, out);
     const entries = readdirSync(out);
-    assert.equal(entries.length, names.length + 2);
+    assert.equal(entries.length, names.length + 3);
     for (const name of entries) {
       assert.ok(name.length > 0);
       assert.ok(!name.startsWith("."), name);
@@ -456,11 +456,12 @@ test("the command prints one line per file and a totals line with the confidenti
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, "");
     const lines = result.stdout.trim().split("\n");
-    assert.equal(lines.length, 4);
+    assert.equal(lines.length, 5);
     assert.match(lines[0], /^wrote .+\.md$/);
     assert.match(lines[1], /^wrote no-project\.md$/);
     assert.equal(lines[2], "wrote record.json");
-    assert.equal(lines[3], "exported 3 files, 1 items, 1 confidential left out");
+    assert.equal(lines[3], "wrote settings.json");
+    assert.equal(lines[4], "exported 4 files, 1 items, 1 confidential left out");
     assert.ok(!result.stdout.includes("Visible item"));
     assert.ok(!result.stderr.includes("Hidden confidential item"));
     assert.ok(!result.stdout.includes(root));
@@ -488,7 +489,7 @@ test("the command includes confidential items when --include-confidential is giv
     assert.equal(result.status, 0, result.stderr);
     assert.match(readFileSync(join(out, "no-project.md"), "utf8"), /A confidential line included on request\./);
     assert.match(readFileSync(join(out, "record.json"), "utf8"), /A confidential line included on request\./);
-    assert.match(result.stdout.trim().split("\n").at(-1) ?? "", /^exported 2 files, 1 items$/);
+    assert.match(result.stdout.trim().split("\n").at(-1) ?? "", /^exported 3 files, 1 items$/);
     assert.ok(!result.stdout.includes("left out"));
   } finally {
     store.close();

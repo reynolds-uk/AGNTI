@@ -139,12 +139,12 @@ test("an empty record writes no notes, an empty no-project folder and record.jso
   } finally {
     db.close();
   }
-  assert.deepEqual(result.files, ["record.json"]);
+  assert.deepEqual(result.files, ["record.json", "settings.json"]);
   assert.equal(result.items, 0);
   assert.equal(result.confidentialLeftOut, 0);
   assert.equal(result.format, 1);
   assert.equal(result.schema, schema);
-  assert.deepEqual(readdirSync(out).sort(), ["no-project", "record.json"]);
+  assert.deepEqual(readdirSync(out).sort(), ["no-project", "record.json", "settings.json"]);
   assert.deepEqual(readdirSync(join(out, "no-project")), []);
   assert.deepEqual(readJson(join(out, "record.json")), { format: 1, schema, items: [] });
   assert.equal(statSync(join(out, "record.json")).mode & 0o777, 0o600);
@@ -176,7 +176,7 @@ test("one note per item carries the six properties for every kind", (t) => {
     const out = join(root, "out");
     const result = exportAll(store, out, { as: "notes", includeConfidential: true });
     assert.equal(result.items, 5);
-    assert.equal(result.files.length, 6);
+    assert.equal(result.files.length, 7);
     assert.equal(readJson(join(out, "record.json")).items.length, 5);
     assert.equal(noteFiles(out, "Garden Room").length, 4);
     assert.equal(noteFiles(out, "no-project").length, 1);
@@ -549,10 +549,11 @@ test("--as notes on the command writes the notes and prints one line per file", 
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, "");
     const lines = result.stdout.trim().split("\n");
-    assert.equal(lines.length, 3);
+    assert.equal(lines.length, 4);
     assert.equal(lines[0], `wrote Garden Room/${findNote(out, saved.id).name}`);
     assert.equal(lines[1], "wrote record.json");
-    assert.equal(lines[2], "exported 2 files, 1 items, 1 confidential left out");
+    assert.equal(lines[2], "wrote settings.json");
+    assert.equal(lines[3], "exported 3 files, 1 items, 1 confidential left out");
     assert.ok(!result.stdout.includes(root));
     assert.ok(!result.stderr.includes(root));
     assert.equal(statSync(join(out, "Garden Room", findNote(out, saved.id).name)).mode & 0o777, 0o600);
@@ -561,7 +562,7 @@ test("--as notes on the command writes the notes and prints one line per file", 
     const equalResult = runCli([`--to=${other}`, "--as=notes", "--include-confidential"], data);
     assert.equal(equalResult.status, 0, equalResult.stderr);
     assert.equal(noteFiles(other, "no-project").length, 1);
-    assert.match(equalResult.stdout.trim().split("\n").at(-1) ?? "", /^exported 3 files, 2 items$/);
+    assert.match(equalResult.stdout.trim().split("\n").at(-1) ?? "", /^exported 4 files, 2 items$/);
   } finally {
     store.close();
   }
