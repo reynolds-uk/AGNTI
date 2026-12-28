@@ -7,6 +7,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } fr
 import { isAbsolute } from "node:path";
 import { appSetting, effectiveSetting } from "../settings/store.ts";
 import type { ModelSettings } from "../model/client.ts";
+import { ERROR_WORDS } from "./events.ts";
 
 export interface ChatSettings {
   baseUrl: string;
@@ -89,8 +90,10 @@ function localBaseUrl(raw: unknown): string {
     throw new Error("AGNTI_MODEL_URL must be text");
   }
   const text = (raw ?? "").trim() || DEFAULT_URL;
+  // An address with an @ may hold a user name or a password, so it is never repeated.
+  const got = text.includes("@") ? "" : `, got: ${text}`;
   const refuse = (why: string) =>
-    new Error(`AGNTI_MODEL_URL ${why}, got: ${text}. Use http://127.0.0.1:<port>, http://localhost:<port> or http://[::1]:<port>`);
+    new Error(`AGNTI_MODEL_URL ${why}${got}. Use http://127.0.0.1:<port>, http://localhost:<port> or http://[::1]:<port>`);
   let url: URL;
   try {
     url = new URL(text);
@@ -230,6 +233,37 @@ export function modelListSettings(env: unknown): ModelSettings | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Where AGNTI looks for the model server, or null when AGNTI_MODEL_URL cannot be used.
+ * Only the scheme, host and port of an address on this machine come back, so it can be shown:
+ * an address that names a user or a password is refused and never returned.
+ */
+export function modelServerAddress(env: unknown): string | null {
+  try {
+    return localBaseUrl(readSetting(env, "AGNTI_MODEL_URL"));
+  } catch {
+    return null;
+  }
+}
+
+const ADDRESS_REFUSED = "The address in AGNTI_MODEL_URL cannot be used. Correct it where AGNTI is started, then start AGNTI again.";
+
+/** Chat's off line when no model is named: what is needed, and where AGNTI looks for it. */
+export function chatOffWords(env: unknown): string {
+  const address = modelServerAddress(env);
+  return `${ERROR_WORDS.off} ${address === null ? ADDRESS_REFUSED : `AGNTI looks for it at ${address}.`}`;
+}
+
+/** Why the chat model cannot be changed when the model server gave no list of models. */
+export function noModelsWords(env: unknown): string {
+  const address = modelServerAddress(env);
+  if (address === null) return `The chat model cannot be changed. ${ADDRESS_REFUSED}`;
+  if (modelListSettings(env) === null) {
+    return "The chat model cannot be changed. The model key file or the extra headers cannot be used. Correct AGNTI_MODEL_KEY_PATH or AGNTI_MODEL_HEADERS where AGNTI is started, then start AGNTI again.";
+  }
+  return `AGNTI asked for a list of models at ${address} and did not get one. Start a model server on this machine, with at least one model in it, then try again.`;
 }
 
 /**

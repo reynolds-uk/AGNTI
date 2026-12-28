@@ -484,7 +484,7 @@ test("chat off gives the off error with plain words", async (t) => {
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "application/x-ndjson");
   const events = await readEvents(res);
-  assert.deepEqual(events, [{ type: "error", kind: "off", message: ERROR_WORDS.off }]);
+  assert.deepEqual(events, [{ type: "error", kind: "off", message: `${ERROR_WORDS.off} AGNTI looks for it at http://127.0.0.1:11434.` }]);
 });
 
 test("an unreachable model gives the unreachable error with plain words", async (t) => {

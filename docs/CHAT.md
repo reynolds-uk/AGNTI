@@ -66,7 +66,7 @@ The kinds of error, and the words the screen shows:
 
 | Kind | Means | Words on screen |
 |---|---|---|
-| `off` | No model is set, or a setting is wrong | Chat is not set up on this machine yet. A refused setting says why. |
+| `off` | No model is set, or a setting is wrong | Chat needs a model server running on this machine, with one of its models chosen. The line then says where AGNTI looks for it. A refused setting says why. |
 | `unreachable` | Nothing answered at the address | The model is not running. |
 | `timeout` | The model took too long | The model took too long to answer. |
 | `refused` | The model answered with an error, not a wrong address | The model refused the request. |

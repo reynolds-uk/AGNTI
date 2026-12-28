@@ -14,7 +14,8 @@ import { clearModelListCache } from "../src/model/list.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const NOW = "2026-12-25T09:00:00.000Z";
-const NO_MODEL = "The model server did not answer, so the model cannot be changed now.";
+const noModel = (url: string) =>
+  `AGNTI asked for a list of models at ${url} and did not get one. Start a model server on this machine, with at least one model in it, then try again.`;
 
 function tmp(label: string) {
   const root = mkdtempSync(join(tmpdir(), `agnti-model-choice-${label}-`));
@@ -288,7 +289,7 @@ test("an empty model list refuses a change with the plain message and changes no
       { value: "model-b" },
     );
     assert.equal(put.status, 400);
-    assert.deepEqual(put.body, { error: NO_MODEL });
+    assert.deepEqual(put.body, { error: noModel(model.url) });
 
     const rows = server.store.db.prepare("SELECT count(*) AS n FROM settings").get() as { n: number };
     assert.equal(Number(rows.n), 0);
@@ -321,7 +322,7 @@ test("an unreachable model server refuses a change with the same plain message",
       { value: "model-b" },
     );
     assert.equal(put.status, 400);
-    assert.deepEqual(put.body, { error: NO_MODEL });
+    assert.deepEqual(put.body, { error: noModel(dead) });
     const rows = server.store.db.prepare("SELECT count(*) AS n FROM settings").get() as { n: number };
     assert.equal(Number(rows.n), 0);
   } finally {
@@ -329,6 +330,80 @@ test("an unreachable model server refuses a change with the same plain message",
     clearModelListCache();
     restoreEnv();
     t.done();
+  }
+});
+
+test("a model server started after a refused change is found within about a second", async () => {
+  clearModelListCache();
+  const probe = await standIn(["model-a"]);
+  const port = Number(new URL(probe.url).port);
+  await probe.close();
+  const restoreEnv = withEnv({ AGNTI_MODEL_URL: probe.url });
+  const t = tmp("late-start");
+  let server: Running | null = null;
+  let late: ReturnType<typeof createServer> | null = null;
+  try {
+    server = await startServer({ dataDir: t.data, port: 0, now: () => NOW });
+    const cookie = await signIn(server.url, t.data);
+    const change = () => call(server!.url, "PUT", "/api/system/settings/AGNTI_MODEL", cookie, { value: "model-a" });
+    const refused = await change();
+    assert.equal(refused.status, 400);
+    assert.deepEqual(refused.body, { error: noModel(probe.url) });
+
+    late = createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ data: [{ id: "model-a" }] }));
+    });
+    await new Promise<void>((resolve) => late!.listen(port, "127.0.0.1", resolve));
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    const taken = await change();
+    assert.equal(taken.status, 200, taken.text);
+    const chat = await call(server.url, "GET", "/api/chat", cookie);
+    assert.deepEqual(chat.body, { on: true, model: "model-a" });
+  } finally {
+    if (server) await server.close();
+    if (late) {
+      late.closeAllConnections();
+      await new Promise<void>((resolve) => late!.close(() => resolve()));
+    }
+    clearModelListCache();
+    restoreEnv();
+    t.done();
+  }
+});
+
+test("an address that names a user and a password is never repeated in a reply", async () => {
+  const marker = "made-up-word";
+  const who = ["person", marker].join(":");
+  for (const address of [
+    `http://${who}@127.0.0.1:11434`,
+    `https://${who}@127.0.0.1:11434`,
+    `http://${who}/more@127.0.0.1:11434`,
+    `${who}@127.0.0.1`,
+  ]) {
+    for (const named of [{}, { AGNTI_MODEL: "model-a" }]) {
+      clearModelListCache();
+      const restoreEnv = withEnv({ ...named, AGNTI_MODEL_URL: address });
+      const t = tmp("credentials");
+      let server: Running | null = null;
+      try {
+        server = await startServer({ dataDir: t.data, port: 0, now: () => NOW });
+        const cookie = await signIn(server.url, t.data);
+        const put = await call(server.url, "PUT", "/api/system/settings/AGNTI_MODEL", cookie, { value: "model-a" });
+        assert.equal(put.status, 400);
+        assert.match(put.body.error, /AGNTI_MODEL_URL cannot be used/);
+        assert.equal(put.text.includes(marker), false);
+        const chat = await call(server.url, "GET", "/api/chat", cookie);
+        assert.equal(chat.body.on, false);
+        assert.match(chat.body.reason, /AGNTI_MODEL_URL/);
+        assert.equal(chat.text.includes(marker), false);
+      } finally {
+        if (server) await server.close();
+        clearModelListCache();
+        restoreEnv();
+        t.done();
+      }
+    }
   }
 });
 

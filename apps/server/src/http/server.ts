@@ -12,7 +12,7 @@ import { firstDayFacts } from "./first-day.ts";
 import { CORRECT_KIND_WORDS, CORRECT_NO_UNDO, correctItem, replacesAnother } from "../record/correct-item.ts";
 import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState } from "../chat/route.ts";
-import { modelListSettings } from "../chat/settings.ts";
+import { modelListSettings, noModelsWords } from "../chat/settings.ts";
 import { chatSuggestions } from "../chat/suggestions.ts";
 import { listModels } from "../model/list.ts";
 import { JobStore } from "../jobs/jobs.ts";
@@ -743,7 +743,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           listedModels = await modelChoices();
           if (listedModels.length === 0) {
             return send(res, 400, {
-              error: "The model server did not answer, so the model cannot be changed now.",
+              error: noModelsWords(process.env),
             });
           }
         }

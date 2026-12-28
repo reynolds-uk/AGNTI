@@ -141,7 +141,7 @@ AGNTI looks for the model server at `http://127.0.0.1:11434`. If yours listens o
 What you should see: the start lines include `Chat model: <model name> answering`, and a question in Chat is answered with its sources.
 If it goes wrong: the start lines say `Chat model: not reachable (<model name>)` and Chat says `The model is not running.` No model server is running at that address. Start it, wait half a minute and open Chat again; AGNTI does not need a restart for that. To test the settings without starting AGNTI, run `AGNTI_MODEL=<model name> node apps/server/src/chat/check.ts`, which prints `chat: on, model <model name>, answered in <n> ms` when it works.
 
-The System screen also has a **Chat model** setting, which needs no restart. It accepts a model only while the model server is running at the address above; with none running it replies `The model server did not answer, so the model cannot be changed now.` The server remembers a failed look for 30 seconds, so wait half a minute after starting the model server. The address cannot be changed in the app.
+The System screen also has a **Chat model** setting, which needs no restart. It accepts a model only while the model server is running at the address above. With none running it refuses the change, names the address where it looked and asks you to start a model server there; you can try again as soon as it is running. The address cannot be changed in the app.
 
 The other chat settings are listed in [Models and providers](/run/models/) and [Configuration](/run/configuration/).
 

@@ -24,7 +24,7 @@ import {
 import { states } from "../src/gallery/chat-data.ts";
 
 const ON: ChatStatus = { on: true, model: "a model" };
-const OFF: ChatStatus = { on: false, reason: "Chat is not set up on this machine yet." };
+const OFF: ChatStatus = { on: false, reason: "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434." };
 
 function source(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
@@ -78,8 +78,8 @@ test("a record with items keeps its suggested questions and shows no empty-recor
 test("no chat model set shows the server's reason once with a System link", () => {
   const guide = chatGuide({ online: true, status: OFF, modelReachable: null, record: "items" });
   assert.ok(guide.model);
-  assert.equal(guide.model.line, "Chat is not set up on this machine yet. Check System.");
-  assert.equal(guide.model.before, "Chat is not set up on this machine yet. Check ");
+  assert.equal(guide.model.line, "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434. Check System.");
+  assert.equal(guide.model.before, "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434. Check ");
   assert.equal(guide.model.linkLabel, CHAT_SYSTEM_LABEL);
   assert.equal(guide.model.linkLabel, "System");
   assert.equal(guide.model.linkHref, CHAT_SYSTEM_HREF);
@@ -100,7 +100,7 @@ test("a chat model that cannot be reached shows the same calm line without an er
 test("an empty record with no chat model shows both the model line and the two rows", () => {
   const guide = chatGuide({ online: true, status: OFF, modelReachable: false, record: "empty" });
   assert.ok(guide.model);
-  assert.equal(guide.model.line, "Chat is not set up on this machine yet. Check System.");
+  assert.equal(guide.model.line, "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434. Check System.");
   assert.equal(guide.record.kind, "empty");
   if (guide.record.kind !== "empty") throw new Error("expected empty record");
   assert.equal(guide.record.line, CHAT_EMPTY_RECORD_LINE);

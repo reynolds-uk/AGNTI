@@ -6,6 +6,8 @@ import type { ModelSettings } from "./client.ts";
 
 export const LIST_LIMIT_MS = 2000;
 export const LIST_KEEP_MS = 30_000;
+/** An empty list is kept only this long, so a model server that has just started is found at once. */
+export const EMPTY_LIST_KEEP_MS = 1_000;
 
 interface ListedModels {
   models: string[];
@@ -20,7 +22,7 @@ interface ListSettings {
 
 const cache = new Map<string, ListedModels>();
 
-/** Clears the 30-second list cache (used by tests). */
+/** Clears the list cache (used by tests). */
 export function clearModelListCache(): void {
   cache.clear();
 }
@@ -143,7 +145,10 @@ async function askForModels(
   return models ?? [];
 }
 
-/** The model names the configured model server lists, kept for 30 seconds; any failure is an empty list. */
+/**
+ * The model names the configured model server lists, kept for 30 seconds. Any failure is an
+ * empty list, and an empty list is kept for one second only.
+ */
 export async function listModels(
   s: ModelSettings,
   fetchFn: typeof fetch = fetch,
@@ -155,7 +160,10 @@ export async function listModels(
     const key = settings.baseUrl.replace(/\/+$/, "");
     const now = clock();
     const kept = cache.get(key);
-    if (kept !== undefined && now - kept.at < LIST_KEEP_MS) return [...kept.models];
+    if (kept !== undefined) {
+      const keepMs = kept.models.length === 0 ? EMPTY_LIST_KEEP_MS : LIST_KEEP_MS;
+      if (now - kept.at < keepMs) return [...kept.models];
+    }
 
     const models = await askForModels(settings, fetchFn);
     cache.set(key, { models: [...models], at: clock() });

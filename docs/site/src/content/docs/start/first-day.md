@@ -34,11 +34,11 @@ If it goes wrong: no kind is chosen, so the arrow button is labelled **Ask**, an
 
 ## 2. Ask a question and see its source
 
-Answers need a model server running on this machine. If you have not set one up, do step 8 of [Get started](/start/install/) first; it gives the two commands. Until then Chat says "Chat is not set up on this machine yet." and you can still keep notes in it.
+Answers need a model server running on this machine. If you have not set one up, do step 8 of [Get started](/start/install/) first; it gives the two commands. Until then Chat says "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434." and you can still keep notes in it.
 
 Once it is set, open **Chat** and leave no kind chosen. On a narrow screen the **Kind** menu says **No kind (ask)**, and the arrow button is labelled **Ask**. Type a question, for example: "Where are we growing tomatoes this year?" Press **Ask**.
 
-What you should see: your question appears in the list, then the answer fills in as pieces arrive. While the first words are on their way the answer area shows a loading skeleton; while an answer is coming you can press **Stop**. Each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it shows the item's kind and day. When the answer finishes, the sources it used are listed underneath, sorted by number. An answer is not kept in your record. If no model is set, the screen says: "Chat is not set up on this machine yet."
+What you should see: your question appears in the list, then the answer fills in as pieces arrive. While the first words are on their way the answer area shows a loading skeleton; while an answer is coming you can press **Stop**. Each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it shows the item's kind and day. When the answer finishes, the sources it used are listed underneath, sorted by number. An answer is not kept in your record. If no model is set, the screen says what Chat needs, as above, and links to **System**.
 
 If it goes wrong: the answer area says **Couldn't get an answer** with `The model is not running.` and offers **Try again**. If nothing answers at `AGNTI_MODEL_URL`, start your local model server; if you change the address, restart the server. If the screen names a refused setting, fix the setting it names and restart.
 

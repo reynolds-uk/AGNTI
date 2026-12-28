@@ -1,5 +1,5 @@
 // The six set-up steps read from what the system status already holds.
-import type { SystemStatus } from "./system-reply-check.ts";
+import type { Setting, SystemStatus } from "./system-reply-check.ts";
 import type { FirstDayFacts } from "./first-day-model.ts";
 
 export type SetupKey = "record" | "chat" | "backup" | "notices" | "passkey" | "worker";
@@ -58,25 +58,53 @@ function passkeyFact(facts: FirstDayFacts | null | undefined): boolean | null {
   }
 }
 
+/**
+ * Where AGNTI looks for the model server, from the settings System already holds, as scheme, host
+ * and port only. An address that names a user or a password, or cannot be read, is null.
+ */
+export function modelServerAddress(settings: readonly Setting[] | null | undefined): string | null {
+  if (!Array.isArray(settings)) return null;
+  const setting = (settings as readonly Setting[]).find((entry) => entry.name === "AGNTI_MODEL_URL");
+  if (setting === undefined || setting.secret) return null;
+  const text = (setting.isSet && setting.value !== null && setting.value.trim() !== ""
+    ? setting.value
+    : setting.default ?? "").trim();
+  if (text === "" || text.includes("@")) return null;
+  try {
+    const url = new URL(text);
+    return url.protocol === "http:" ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The six set-up steps read from what the status already holds. */
-export function systemChecklist(status: SystemStatus, firstDayFacts?: FirstDayFacts | null): SetupItem[] {
+export function systemChecklist(
+  status: SystemStatus,
+  firstDayFacts?: FirstDayFacts | null,
+  settings?: readonly Setting[] | null,
+): SetupItem[] {
   const recordState: SetupState = status.record === "ok" ? "done" : "todo";
   const recordStep = recordState === "done"
     ? ""
     : "Open the record and fix the problem it reports.";
 
   const chatName = status.chatModel.name === null ? "" : status.chatModel.name.trim();
+  const address = modelServerAddress(settings);
+  const looks = address === null
+    ? "AGNTI looks for it at the Chat model address in Settings."
+    : `AGNTI looks for it at ${address}.`;
   let chatState: SetupState;
   let chatStep: string;
   if (chatName === "") {
     chatState = "todo";
-    chatStep = "Name the chat model in the settings.";
+    chatStep = `Start a model server on this machine, then choose its model in Settings. ${looks}`;
   } else if (status.chatModel.reachable === true) {
     chatState = "done";
     chatStep = "";
   } else if (status.chatModel.reachable === false) {
     chatState = "todo";
-    chatStep = "Start the chat model and check that it answers.";
+    chatStep = `Start the model server on this machine and check that it answers. ${looks}`;
   } else {
     chatState = "unknown";
     chatStep = "Check that the chat model is answering.";

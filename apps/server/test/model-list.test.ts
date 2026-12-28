@@ -199,3 +199,34 @@ test("the answer is kept for 30 seconds on the given clock, then asked again", a
     clearModelListCache();
   }
 });
+
+test("an empty answer is kept for one second only, then the model server is asked again", async () => {
+  clearModelListCache();
+  let hits = 0;
+  let ids: string[] = [];
+  const fake = await listen((_req, res) => {
+    hits += 1;
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(listReply(ids));
+  });
+  let now = 1_000_000;
+  const clock = () => now;
+  try {
+    assert.deepEqual(await listModels(settings(fake.url), fetch, clock), []);
+    ids = ["model-a"];
+    now += 999;
+    assert.deepEqual(await listModels(settings(fake.url), fetch, clock), []);
+    assert.equal(hits, 1);
+
+    now += 1;
+    assert.deepEqual(await listModels(settings(fake.url), fetch, clock), ["model-a"]);
+    assert.equal(hits, 2);
+
+    now += 29_999;
+    assert.deepEqual(await listModels(settings(fake.url), fetch, clock), ["model-a"]);
+    assert.equal(hits, 2);
+  } finally {
+    await fake.close();
+    clearModelListCache();
+  }
+});

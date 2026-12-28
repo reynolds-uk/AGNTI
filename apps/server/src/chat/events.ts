@@ -9,7 +9,7 @@ export type ChatEvent =
 type ErrorKind = Extract<ChatEvent, { type: "error" }>["kind"];
 
 const WORDS: Record<ErrorKind, string> = {
-  off: "Chat is not set up on this machine yet.",
+  off: "Chat needs a model server running on this machine, with one of its models chosen.",
   unreachable: "The model is not running.",
   timeout: "The model took too long to answer.",
   refused: "The model refused the request.",

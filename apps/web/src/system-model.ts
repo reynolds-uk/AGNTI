@@ -439,7 +439,7 @@ export function systemView(reply: SystemReply, now: Date, firstDayFacts: FirstDa
     rows,
     workers: workersView(reply.status.workers, now),
     summary: systemSummary(rows),
-    checklist: systemChecklist(reply.status, firstDayFacts),
+    checklist: systemChecklist(reply.status, firstDayFacts, reply.settings),
     groups,
     parts: partsView(reply.parts),
   };

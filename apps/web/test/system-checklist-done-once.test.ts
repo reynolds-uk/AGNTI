@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { systemChecklist } from "../src/system-model.ts";
-import type { SystemStatus } from "../src/system-model.ts";
+import { modelServerAddress } from "../src/system-checklist-model.ts";
+import type { Setting, SystemStatus } from "../src/system-model.ts";
 
 const DONE_FACTS = { hasAddedNotes: true, hasPasskey: true };
 const BACKUP_TIME = "2026-12-24T04:15:00.000Z";
@@ -62,7 +63,7 @@ test("with two steps open they come first in today's order and done steps follow
     "chat", "backup", "record", "notices", "passkey", "worker",
   ]);
   assert.deepEqual(items.slice(0, 2).map((item) => item.state), ["todo", "todo"]);
-  assert.equal(items[0].nextStep, "Start the chat model and check that it answers.");
+  assert.equal(items[0].nextStep, "Start the model server on this machine and check that it answers. AGNTI looks for it at the Chat model address in Settings.");
   assert.equal(items[1].nextStep, "Make a backup of the record.");
   assert.deepEqual(items.slice(2).map((item) => item.state), ["done", "done", "done", "done"]);
 });
@@ -91,4 +92,55 @@ test("with every step done the order is today's", () => {
     "A passkey is added",
     "A worker is connected",
   ]);
+});
+
+function address(overrides: Partial<Setting> = {}): Setting {
+  return {
+    name: "AGNTI_MODEL_URL",
+    group: "chat",
+    what: "The web address of the chat model on this machine.",
+    type: "address",
+    choices: null,
+    min: null,
+    max: null,
+    unit: null,
+    default: "http://127.0.0.1:11434",
+    value: null,
+    isSet: false,
+    secret: false,
+    livesIn: "file",
+    editable: false,
+    needsRestart: true,
+    ...overrides,
+  };
+}
+
+test("with no model named the chat step asks for a model server and says where AGNTI looks", () => {
+  const step = (settings?: Setting[]) => systemChecklist(status({
+    chatModel: { name: null, reachable: null },
+  }), DONE_FACTS, settings)[0];
+  const need = "Start a model server on this machine, then choose its model in Settings.";
+  assert.equal(step([address()]).key, "chat");
+  assert.equal(step([address()]).nextStep, `${need} AGNTI looks for it at http://127.0.0.1:11434.`);
+  assert.equal(
+    step([address({ isSet: true, value: "http://localhost:8080/" })]).nextStep,
+    `${need} AGNTI looks for it at http://localhost:8080.`,
+  );
+  assert.equal(step().nextStep, `${need} AGNTI looks for it at the Chat model address in Settings.`);
+});
+
+test("a model address that names a user or a password is never shown in the chat step", () => {
+  const who = ["person", "made-up-word"].join(":");
+  for (const value of [
+    `http://${who}@127.0.0.1:11434`,
+    `http://${who}/x@127.0.0.1:11434`,
+    "http://person@127.0.0.1:11434",
+    "not an address",
+    "https://127.0.0.1:11434",
+  ]) {
+    assert.equal(modelServerAddress([address({ isSet: true, value })]), null, value);
+  }
+  assert.equal(modelServerAddress([address({ secret: true })]), null);
+  assert.equal(modelServerAddress([]), null);
+  assert.equal(modelServerAddress(null), null);
 });

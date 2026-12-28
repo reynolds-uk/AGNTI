@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import type { RecordStore } from "../record/record.ts";
 import { buildContext } from "../record/context.ts";
 import { buildMessages, MAX_QUESTION } from "./prompt.ts";
-import { chatSettings } from "./settings.ts";
+import { chatOffWords, chatSettings } from "./settings.ts";
 import type { ChatSettings } from "./settings.ts";
 import { Turns } from "./turns.ts";
 import { encodeEvent, ERROR_WORDS } from "./events.ts";
@@ -26,10 +26,10 @@ export interface ChatState {
 /** Reads the settings once, when the server starts. A bad setting turns chat off instead of stopping the server. */
 export function createChatState(env: Record<string, string | undefined> = process.env): ChatState {
   let settings: ChatSettings | null = null;
-  let offReason = ERROR_WORDS.off;
+  let offReason = "";
   try {
     settings = chatSettings(env);
-    if (settings) offReason = "";
+    if (!settings) offReason = chatOffWords(env);
   } catch (e) {
     settings = null;
     offReason = e instanceof Error ? e.message : String(e);

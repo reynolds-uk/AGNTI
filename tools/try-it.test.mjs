@@ -91,7 +91,7 @@ test("the trial starts on 127.0.0.1 with the sample pack, a sign-in code and no 
 
     const chatResponse = await fetch(`${running.url}/api/chat`, { headers: { cookie } });
     assert.equal(chatResponse.status, 200);
-    assert.deepEqual(await chatResponse.json(), { on: false, reason: "Chat is not set up on this machine yet." });
+    assert.deepEqual(await chatResponse.json(), { on: false, reason: "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434." });
 
     const dir = running.dataDir;
     await running.stop();

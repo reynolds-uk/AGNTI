@@ -15,8 +15,8 @@ import {
 import type { ChatStatus } from "../src/chat-status.ts";
 import { states } from "../src/gallery/chat-data.ts";
 
-const REASON = "Chat is not set up on this machine yet.";
-const REASON_LINE = "Chat is not set up on this machine yet. Check System.";
+const REASON = "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434.";
+const REASON_LINE = "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434. Check System.";
 const ON: ChatStatus = { on: true, model: "a model" };
 
 function chatSource(): string {
