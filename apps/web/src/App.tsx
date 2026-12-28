@@ -43,6 +43,7 @@ import { factoryEntryLine } from "./factory-model.ts";
 import { getAbout } from "./about-api.ts";
 import { aboutLine } from "./about-model.ts";
 import type { AboutReply } from "./about-model.ts";
+import { System } from "./system.tsx";
 
 export type { Tab } from "./frame-model.ts";
 
@@ -235,6 +236,7 @@ function MainApp({ path }: { path: string }) {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [theme, setTheme] = useState<ThemeChoice>(readChoice);
   const [account, setAccount] = useState(false);
+  const [systemOpen, setSystemOpen] = useState(() => window.location.pathname === "/system" || window.location.pathname === "/system/");
   const [passkeySetup, setPasskeySetup] = useState(false);
   const [beingBuilt, setBeingBuilt] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -306,6 +308,7 @@ function MainApp({ path }: { path: string }) {
       if (nextShare === null) restoreScroll.current = scrollByTab.current[nextTab] ?? 0;
       setTab(nextTab);
       setShare(nextShare);
+      setSystemOpen(window.location.pathname === "/system" || window.location.pathname === "/system/");
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
@@ -324,11 +327,17 @@ function MainApp({ path }: { path: string }) {
     restoreScroll.current = scrollByTab.current[next] ?? 0;
     setTab(next);
     setShare(null);
+    setSystemOpen(false);
     setSearching(false);
     setAdding(false);
     if (push) window.history.pushState(null, "", `/${next}`);
   };
   const go = (t: Tab) => moveToTab(t, true);
+  const openSystem = () => {
+    setAccount(false);
+    window.history.pushState(null, "", "/system");
+    setSystemOpen(true);
+  };
 
   // The keyboard shortcuts come from SHORTCUTS in keys.ts, so the sheet lists exactly what works.
   useEffect(() => {
@@ -477,7 +486,7 @@ function MainApp({ path }: { path: string }) {
           scrolled || desk ? "border-border" : "border-transparent")}>
           <div className="flex h-top-bar min-w-0 flex-1 items-center">
             <span className={cx("text-lg truncate lg:text-sm lg:font-medium transition-opacity duration-fast",
-              desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{frame.title}</span>
+              desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{systemOpen ? "System" : frame.title}</span>
           </div>
           {desk ? (
             <>
@@ -506,7 +515,9 @@ function MainApp({ path }: { path: string }) {
 
         <div className="lg:flex">
           <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
-            {frame.content.kind === "share" ? (
+            {systemOpen ? (
+              <System />
+            ) : frame.content.kind === "share" ? (
               <ShareNote state={frame.content.state} online={frame.online} offlineWhy={frame.offlineWhy} onKept={keepShared} />
             ) : (
               <>
@@ -538,6 +549,9 @@ function MainApp({ path }: { path: string }) {
             ) : null}
             <div className="mt-4">
               <ListGroup>
+                <ListRow title="System"
+                  onClick={openSystem}
+                  trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
                 <ListRow title="Face ID for approvals"
                   onClick={() => { setAccount(false); setPasskeySetup(true); }}
                   trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />

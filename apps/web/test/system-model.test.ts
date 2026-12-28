@@ -1,0 +1,460 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  SYSTEM_ERROR_REASON,
+  SYSTEM_ERROR_TITLE,
+  SYSTEM_GROUPS,
+  SYSTEM_LOADING_LABEL,
+  SYSTEM_OFFLINE_BODY,
+  SYSTEM_OFFLINE_TITLE,
+  SYSTEM_OFFLINE_WHY,
+  SYSTEM_REFRESH_LABEL,
+  filterSystemGroups,
+  isSystemReply,
+  systemAnnouncement,
+  systemSurface,
+  systemView,
+} from "../src/system-model.ts";
+import type {
+  Setting,
+  SystemReply,
+  SystemStatus,
+} from "../src/system-model.ts";
+import { getSystem } from "../src/system-api.ts";
+import type { FetchLike } from "../src/system-api.ts";
+import { onSignedOut } from "../src/signed-out.ts";
+
+const UNREADABLE = "The reply could not be read.";
+
+type Call = { url: string; init: RequestInit };
+
+function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
+  return {
+    version: "2026.12.24",
+    schema: 9,
+    record: "ok",
+    recordReason: null,
+    chatModel: { name: "local-model", reachable: true },
+    workshop: { configured: true, reachable: true, running: 2 },
+    notices: { configured: true, devices: 2 },
+    lastBackup: null,
+    factory: { configured: true },
+    startedAt: "2026-12-24T08:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function setting(overrides: Partial<Setting> = {}): Setting {
+  return {
+    name: "AGNTI_HOST",
+    group: "record",
+    what: "The network address the server listens on.",
+    type: "address",
+    choices: null,
+    min: null,
+    max: null,
+    unit: null,
+    default: "127.0.0.1",
+    value: null,
+    isSet: false,
+    secret: false,
+    livesIn: "file",
+    editable: false,
+    needsRestart: true,
+    ...overrides,
+  };
+}
+
+function replyOf(overrides: Partial<SystemReply> = {}): SystemReply {
+  return { status: status(), settings: [setting()], ...overrides };
+}
+
+function replyFetch(body: unknown, code = 200): { fetchFn: FetchLike; calls: Call[] } {
+  const calls: Call[] = [];
+  const fetchFn: FetchLike = async (url, init) => {
+    calls.push({ url, init });
+    return new Response(JSON.stringify(body), {
+      status: code,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  return { fetchFn, calls };
+}
+
+function rowNamed(view: ReturnType<typeof systemView>, key: string) {
+  const row = view.rows.find((item) => item.key === key);
+  if (!row) throw new Error(`missing row: ${key}`);
+  return row;
+}
+
+async function outcome(promise: Promise<unknown>): Promise<string> {
+  return Promise.race([
+    promise.then(() => "settled", () => "rejected"),
+    Promise.resolve("pending"),
+  ]);
+}
+
+test("a good reply is accepted and wrong top-level shapes are refused", () => {
+  assert.equal(isSystemReply(replyOf()), true);
+  for (const bad of [null, undefined, [], "text", 42, true, {}, { status: status() }, { settings: [] }]) {
+    assert.equal(isSystemReply(bad), false, JSON.stringify(bad));
+  }
+});
+
+test("a malformed status or setting is refused without throwing", () => {
+  assert.equal(isSystemReply(replyOf({ status: status({ record: "broken" as never }) })), false);
+  assert.equal(isSystemReply(replyOf({ status: status({ schema: -1 }) })), false);
+  assert.equal(isSystemReply(replyOf({ status: status({ schema: 1.5 }) })), false);
+  assert.equal(isSystemReply(replyOf({ status: status({ version: 3 as never }) })), false);
+  assert.equal(isSystemReply(replyOf({ status: status({ recordReason: 7 as never }) })), false);
+  assert.equal(isSystemReply(replyOf({ status: status({ notices: { configured: true, devices: -1 } }) })), false);
+  assert.equal(isSystemReply(replyOf({ status: status({ workshop: { configured: true, reachable: true, running: 1.5 } }) })), false);
+  assert.equal(isSystemReply(replyOf({ settings: [setting({ group: "nope" as never })] })), false);
+  assert.equal(isSystemReply(replyOf({ settings: [setting({ type: "money" as never })] })), false);
+  assert.equal(isSystemReply(replyOf({ settings: [setting({ livesIn: "cloud" as never })] })), false);
+  assert.equal(isSystemReply(replyOf({ settings: [setting({ choices: ["a", 2 as never] })] })), false);
+  assert.equal(isSystemReply(replyOf({ settings: [setting({ min: Infinity })] })), false);
+});
+
+test("a secret setting with a value is refused and the check survives a throwing property", () => {
+  assert.equal(isSystemReply(replyOf({ settings: [setting({ secret: true, isSet: true, value: null })] })), true);
+  assert.equal(isSystemReply(replyOf({ settings: [setting({ secret: true, isSet: true, value: "shown" })] })), false);
+
+  const hostile = {};
+  Object.defineProperty(hostile, "status", {
+    enumerable: true,
+    get() { throw new Error("boom"); },
+  });
+  assert.equal(isSystemReply(hostile), false);
+});
+
+test("getSystem reads /api/system with credentials and returns the clean reply", async () => {
+  const { fetchFn, calls } = replyFetch(replyOf());
+  const reply = await getSystem(fetchFn);
+  assert.deepEqual(reply, replyOf());
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "/api/system");
+  assert.equal(calls[0].init.method, "GET");
+  assert.equal(calls[0].init.credentials, "same-origin");
+  assert.equal(calls[0].init.body, undefined);
+});
+
+test("getSystem drops extra fields from the reply and each setting", async () => {
+  const statusWithExtra = { ...status(), extra: "ignored" };
+  const settingWithExtra = { ...setting(), extra: "ignored" };
+  const { fetchFn } = replyFetch({
+    status: statusWithExtra,
+    settings: [settingWithExtra],
+    extra: "ignored",
+  });
+  const reply = await getSystem(fetchFn);
+  assert.deepEqual(Object.keys(reply).sort(), ["settings", "status"]);
+  assert.deepEqual(Object.keys(reply.status).sort(), [
+    "chatModel", "factory", "lastBackup", "notices", "record", "recordReason",
+    "schema", "startedAt", "version", "workshop",
+  ]);
+  assert.deepEqual(Object.keys(reply.settings[0]).sort(), [
+    "choices", "default", "editable", "group", "isSet", "livesIn", "max", "min",
+    "name", "needsRestart", "secret", "type", "unit", "value", "what",
+  ]);
+});
+
+test("getSystem refuses a malformed or unreadable reply with plain words", async () => {
+  await assert.rejects(getSystem(replyFetch({ status: status() }).fetchFn), { message: UNREADABLE });
+  await assert.rejects(getSystem(replyFetch(null).fetchFn), { message: UNREADABLE });
+  const badJson: FetchLike = async () =>
+    new Response("<html>no</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+  await assert.rejects(getSystem(badJson), { message: UNREADABLE });
+});
+
+test("getSystem reports server errors and signs out on 401", async () => {
+  let signedOutCalls = 0;
+  const off = onSignedOut(() => { signedOutCalls += 1; });
+  try {
+    await assert.rejects(
+      getSystem(replyFetch({ error: "The system route is off." }, 500).fetchFn),
+      { message: "The system route is off." },
+    );
+    assert.equal(signedOutCalls, 0);
+    await assert.rejects(
+      getSystem(replyFetch({ error: "Sign in first." }, 401).fetchFn),
+      { message: "Sign in first." },
+    );
+    assert.equal(signedOutCalls, 1);
+    const plain: FetchLike = async () => new Response("not json", { status: 503 });
+    await assert.rejects(getSystem(plain), { message: "The Record machine answered with status 503." });
+  } finally {
+    off();
+  }
+});
+
+test("getSystem propagates a failed network call and reads a pending one as pending", async () => {
+  const failed: FetchLike = async () => { throw new TypeError("Failed to fetch"); };
+  await assert.rejects(getSystem(failed), TypeError);
+  const waiting: FetchLike = () => new Promise<Response>(() => {});
+  assert.equal(await outcome(getSystem(waiting)), "pending");
+});
+
+test("getSystem without a fetch function uses the global fetch each time", async () => {
+  const original = globalThis.fetch;
+  const calls: Call[] = [];
+  try {
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(input), init: init ?? {} });
+      return new Response(JSON.stringify(replyOf()), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+    const result = await getSystem();
+    assert.deepEqual(result, replyOf());
+    assert.equal(calls[0].url, "/api/system");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("status rows name the record, chat model, workshop, notices and version", () => {
+  const view = systemView(replyOf(), new Date("2026-12-24T10:00:00.000Z"));
+  assert.equal(rowNamed(view, "record").value, "sound");
+  assert.equal(rowNamed(view, "record").tone, "good");
+  assert.equal(rowNamed(view, "chat-model").value, "local-model answering");
+  assert.equal(rowNamed(view, "chat-model").tone, "good");
+  assert.equal(rowNamed(view, "workshop").value, "on, 2 running");
+  assert.equal(rowNamed(view, "workshop").tone, "good");
+  assert.equal(rowNamed(view, "notices").value, "2 devices");
+  assert.equal(rowNamed(view, "version").value, "2026.12.24");
+  assert.equal(rowNamed(view, "factory").value, "on");
+});
+
+test("a missing chat model is off and an unreachable one asks for attention", () => {
+  const offView = systemView(replyOf({
+    status: status({ chatModel: { name: null, reachable: null } }),
+  }), new Date());
+  assert.equal(rowNamed(offView, "chat-model").value, "not set");
+  assert.equal(rowNamed(offView, "chat-model").tone, "off");
+
+  const down = systemView(replyOf({
+    status: status({ chatModel: { name: "local-model", reachable: false } }),
+  }), new Date());
+  assert.equal(rowNamed(down, "chat-model").value, "not reachable");
+  assert.equal(rowNamed(down, "chat-model").tone, "attention");
+  assert.equal(rowNamed(down, "chat-model").detail, "local-model");
+
+  const waiting = systemView(replyOf({
+    status: status({ chatModel: { name: "local-model", reachable: null } }),
+  }), new Date());
+  assert.equal(rowNamed(waiting, "chat-model").value, "local-model, not checked");
+  assert.equal(rowNamed(waiting, "chat-model").tone, "unknown");
+});
+
+test("the workshop row covers not set up, unreachable, idle and unchecked", () => {
+  const offView = systemView(replyOf({
+    status: status({ workshop: { configured: false, reachable: null, running: null } }),
+  }), new Date());
+  assert.equal(rowNamed(offView, "workshop").value, "not set up");
+  assert.equal(rowNamed(offView, "workshop").tone, "off");
+
+  const down = systemView(replyOf({
+    status: status({ workshop: { configured: true, reachable: false, running: 0 } }),
+  }), new Date());
+  assert.equal(rowNamed(down, "workshop").value, "not reachable");
+  assert.equal(rowNamed(down, "workshop").tone, "attention");
+
+  const idle = systemView(replyOf({
+    status: status({ workshop: { configured: true, reachable: true, running: 0 } }),
+  }), new Date());
+  assert.equal(rowNamed(idle, "workshop").value, "on, nothing running");
+
+  const waiting = systemView(replyOf({
+    status: status({ workshop: { configured: true, reachable: null, running: null } }),
+  }), new Date());
+  assert.equal(rowNamed(waiting, "workshop").value, "not checked");
+  assert.equal(rowNamed(waiting, "workshop").tone, "unknown");
+});
+
+test("phone notices show the number of devices or off, with the singular kept", () => {
+  const one = systemView(replyOf({
+    status: status({ notices: { configured: true, devices: 1 } }),
+  }), new Date());
+  assert.equal(rowNamed(one, "notices").value, "1 device");
+  assert.equal(rowNamed(one, "notices").tone, "good");
+
+  const offView = systemView(replyOf({
+    status: status({ notices: { configured: false, devices: 0 } }),
+  }), new Date());
+  assert.equal(rowNamed(offView, "notices").value, "off");
+  assert.equal(rowNamed(offView, "notices").tone, "off");
+});
+
+test("dates go through dates.ts and read as yesterday at a clock time", () => {
+  const now = new Date(2026, 11, 24, 10, 0);
+  const backup = new Date(2026, 11, 23, 4, 15).toISOString();
+  const started = new Date(2026, 11, 24, 8, 30).toISOString();
+  const view = systemView(replyOf({ status: status({ lastBackup: backup, startedAt: started }) }), now);
+  assert.equal(rowNamed(view, "last-backup").value, "yesterday at 04:15");
+  assert.equal(rowNamed(view, "last-backup").tone, "good");
+  assert.equal(rowNamed(view, "started").value, "today at 08:30");
+  assert.equal(rowNamed(view, "last-backup").label, "Last backup");
+});
+
+test("an unknown backup or unreadable date is shown plainly and not as an error", () => {
+  const none = systemView(replyOf({ status: status({ lastBackup: null }) }), new Date());
+  assert.equal(rowNamed(none, "last-backup").value, "none yet");
+  assert.equal(rowNamed(none, "last-backup").tone, "unknown");
+
+  const bad = systemView(replyOf({ status: status({ lastBackup: "not a date" }) }), new Date());
+  assert.equal(rowNamed(bad, "last-backup").value, "not known");
+  assert.equal(rowNamed(bad, "last-backup").tone, "unknown");
+});
+
+test("a record problem carries its plain reason and the other rows keep their words", () => {
+  const view = systemView(replyOf({
+    status: status({ record: "problem", recordReason: "The record's tables are missing." }),
+  }), new Date());
+  assert.equal(rowNamed(view, "record").value, "has a problem");
+  assert.equal(rowNamed(view, "record").tone, "attention");
+  assert.equal(rowNamed(view, "record").detail, "The record's tables are missing.");
+});
+
+test("settings are grouped in the fixed group order with plain group names", () => {
+  const settings = [
+    setting({ name: "AGNTI_OTHER", group: "other", what: "Other thing." }),
+    setting({ name: "AGNTI_PORT", group: "record", what: "Port." }),
+    setting({ name: "AGNTI_MODEL", group: "chat", what: "Model." }),
+    setting({ name: "AGNTI_WORKERS", group: "jobs", what: "Workers." }),
+    setting({ name: "AGNTI_HELPER_URL", group: "workshop", what: "Helper." }),
+    setting({ name: "AGNTI_PUSH_URL", group: "notices", what: "Push." }),
+    setting({ name: "AGNTI_SECURE", group: "sign-in", what: "Cookie." }),
+    setting({ name: "AGNTI_MAX_TOKENS", group: "limits", what: "Tokens." }),
+  ];
+  const view = systemView(replyOf({ settings }), new Date());
+  assert.deepEqual(view.groups.map((group) => group.group), SYSTEM_GROUPS.map((entry) => entry.group));
+  assert.deepEqual(view.groups.map((group) => group.title), [
+    "Record", "Chat", "Jobs", "Workshop", "Phone notices", "Sign-in", "Limits", "Other",
+  ]);
+  assert.deepEqual(view.groups[0].settings.map((entry) => entry.name), ["AGNTI_PORT"]);
+});
+
+test("each setting shows its value, default, empty value or secret state", () => {
+  const settings = [
+    setting({ name: "SET", value: "900", isSet: true }),
+    setting({ name: "UNSET_DEFAULT", default: "60000", isSet: false }),
+    setting({ name: "UNSET_NONE", default: null, isSet: false }),
+    setting({ name: "EMPTY", value: "", isSet: true }),
+    setting({ name: "SECRET_SET", secret: true, isSet: true, value: null }),
+    setting({ name: "SECRET_UNSET", secret: true, isSet: false, value: null }),
+  ];
+  const view = systemView(replyOf({ settings }), new Date());
+  const rows = new Map(view.groups[0].settings.map((entry) => [entry.name, entry.value]));
+  assert.equal(rows.get("SET"), "900");
+  assert.equal(rows.get("UNSET_DEFAULT"), "not set (default: 60000)");
+  assert.equal(rows.get("UNSET_NONE"), "not set");
+  assert.equal(rows.get("EMPTY"), "empty");
+  assert.equal(rows.get("SECRET_SET"), "kept secret: set");
+  assert.equal(rows.get("SECRET_UNSET"), "kept secret: not set");
+});
+
+test("where a setting lives reads as the configuration file or changed here", () => {
+  const view = systemView(replyOf({
+    settings: [
+      setting({ name: "FROM_FILE", livesIn: "file" }),
+      setting({ name: "FROM_APP", livesIn: "app" }),
+    ],
+  }), new Date());
+  const rows = new Map(view.groups[0].settings.map((entry) => [entry.name, entry]));
+  assert.equal(rows.get("FROM_FILE")?.livesInWords, "in the configuration file");
+  assert.equal(rows.get("FROM_APP")?.livesInWords, "changed here");
+});
+
+test("search filters settings by name or words and keeps the group order", () => {
+  const view = systemView(replyOf({
+    settings: [
+      setting({ name: "AGNTI_MODEL", group: "chat", what: "The name of the chat model." }),
+      setting({ name: "AGNTI_PORT", group: "record", what: "The network port." }),
+      setting({ name: "AGNTI_PUSH_URL", group: "notices", what: "Where phone notices go." }),
+    ],
+  }), new Date());
+  assert.equal(filterSystemGroups(view.groups, ""), view.groups);
+  const port = filterSystemGroups(view.groups, "port");
+  assert.deepEqual(port.map((group) => group.group), ["record"]);
+  assert.deepEqual(port[0].settings.map((entry) => entry.name), ["AGNTI_PORT"]);
+  const notices = filterSystemGroups(view.groups, "PHONE notices");
+  assert.deepEqual(notices.map((group) => group.group), ["notices"]);
+  assert.deepEqual(filterSystemGroups(view.groups, "nothing here"), []);
+});
+
+test("the surface is offline first, then error, then loading, then ready", () => {
+  const now = new Date();
+  const offline = systemSurface({ online: false, loading: true, error: "no", reply: replyOf(), now });
+  assert.equal(offline.kind, "offline");
+  if (offline.kind !== "offline") throw new Error("expected offline");
+  assert.equal(offline.title, SYSTEM_OFFLINE_TITLE);
+  assert.equal(offline.body, SYSTEM_OFFLINE_BODY);
+  assert.equal(offline.why, SYSTEM_OFFLINE_WHY);
+
+  const error = systemSurface({ online: true, loading: true, error: "The route is off.", reply: replyOf(), now });
+  assert.equal(error.kind, "error");
+  if (error.kind !== "error") throw new Error("expected error");
+  assert.equal(error.title, SYSTEM_ERROR_TITLE);
+  assert.equal(error.reason, "The route is off.");
+
+  const loading = systemSurface({ online: true, loading: true, error: null, reply: null, now });
+  assert.equal(loading.kind, "loading");
+  if (loading.kind !== "loading") throw new Error("expected loading");
+  assert.equal(loading.label, SYSTEM_LOADING_LABEL);
+
+  const ready = systemSurface({ online: true, loading: false, error: null, reply: replyOf(), now });
+  assert.equal(ready.kind, "ready");
+  if (ready.kind !== "ready") throw new Error("expected ready");
+  assert.equal(ready.view.rows.length, 8);
+});
+
+test("a malformed reply never throws in the surface and falls back to the error state", () => {
+  const surface = systemSurface({
+    online: true,
+    loading: false,
+    error: null,
+    reply: { status: {}, settings: [] } as never,
+    now: new Date(),
+  });
+  assert.equal(surface.kind, "error");
+  if (surface.kind !== "error") throw new Error("expected error");
+  assert.equal(surface.reason, SYSTEM_ERROR_REASON);
+});
+
+test("the live region words are plain for each surface state", () => {
+  const now = new Date();
+  assert.equal(
+    systemAnnouncement({ kind: "loading", label: SYSTEM_LOADING_LABEL }),
+    SYSTEM_LOADING_LABEL,
+  );
+  assert.equal(
+    systemAnnouncement({ kind: "offline", title: SYSTEM_OFFLINE_TITLE, body: SYSTEM_OFFLINE_BODY, why: SYSTEM_OFFLINE_WHY }),
+    "You're offline.",
+  );
+  assert.equal(
+    systemAnnouncement({ kind: "error", title: SYSTEM_ERROR_TITLE, reason: SYSTEM_ERROR_REASON }),
+    "",
+  );
+  assert.equal(
+    systemAnnouncement(systemSurface({ online: true, loading: false, error: null, reply: replyOf(), now })),
+    "System loaded.",
+  );
+});
+
+test("the refresh label and messages are plain and carry no exclamation mark", () => {
+  const words = [
+    SYSTEM_LOADING_LABEL,
+    SYSTEM_ERROR_TITLE,
+    SYSTEM_ERROR_REASON,
+    SYSTEM_OFFLINE_TITLE,
+    SYSTEM_OFFLINE_BODY,
+    SYSTEM_OFFLINE_WHY,
+    SYSTEM_REFRESH_LABEL,
+  ];
+  for (const text of words) {
+    assert.ok(text.trim().length > 0, text);
+    assert.doesNotMatch(text, /!/, text);
+  }
+});

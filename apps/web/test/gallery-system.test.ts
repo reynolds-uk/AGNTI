@@ -1,0 +1,238 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { states } from "../src/gallery/system-data.ts";
+import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
+import { getSystem } from "../src/system-api.ts";
+import type { FetchLike } from "../src/system-api.ts";
+import { clock, recentDay } from "../src/dates.ts";
+import {
+  SYSTEM_ERROR_TITLE,
+  SYSTEM_LOADING_LABEL,
+  SYSTEM_OFFLINE_BODY,
+  SYSTEM_OFFLINE_TITLE,
+  SYSTEM_OFFLINE_WHY,
+  isSystemReply,
+  systemSurface,
+} from "../src/system-model.ts";
+import type { SystemReply, SystemSurfaceState } from "../src/system-model.ts";
+
+type GalleryState = (typeof states)[number];
+type Reply = GalleryState["replies"][string];
+
+const EXPECTED: Record<string, SystemSurfaceState["kind"]> = {
+  Loading: "loading",
+  "All well": "ready",
+  "Workshop not set up": "ready",
+  "Chat model unreachable": "ready",
+  "Record problem": "ready",
+  Error: "error",
+  Offline: "offline",
+};
+
+function stateNamed(name: string): GalleryState {
+  const found = states.find((item) => item.state === name);
+  if (!found) throw new Error(`missing system gallery state: ${name}`);
+  return found;
+}
+
+function standIn(replies: GalleryState["replies"]): FetchLike {
+  return (url, init) => fetchFromGallery(replies, url, init);
+}
+
+async function outcome(promise: Promise<unknown>): Promise<string> {
+  return Promise.race([
+    promise.then(() => "settled", () => "rejected"),
+    Promise.resolve("pending"),
+  ]);
+}
+
+interface Read {
+  online: boolean;
+  loading: boolean;
+  error: string | null;
+  reply: SystemReply | null;
+  pending: boolean;
+}
+
+async function read(state: GalleryState): Promise<Read> {
+  const replies = state.replies;
+  const online = !Object.values(replies).some((reply) => "fail" in reply);
+  const only = replies["GET /api/system"];
+  if (only && "wait" in only) {
+    assert.equal(
+      await outcome(getSystem(standIn(replies))),
+      "pending",
+      `${state.state}: expected a pending call`,
+    );
+    return { online, loading: true, error: null, reply: null, pending: true };
+  }
+  try {
+    const reply = await getSystem(standIn(replies));
+    return { online, loading: false, error: null, reply, pending: false };
+  } catch (error) {
+    return {
+      online,
+      loading: false,
+      error: error instanceof Error && error.message ? error.message : "Unknown error.",
+      reply: null,
+      pending: false,
+    };
+  }
+}
+
+async function surfaceFor(state: GalleryState): Promise<SystemSurfaceState> {
+  const loaded = await read(state);
+  return systemSurface({
+    online: loaded.online,
+    loading: loaded.loading,
+    error: loaded.error,
+    reply: loaded.reply,
+    now: new Date(),
+  });
+}
+
+test("the System gallery lists the seven named states with plain notes and one reply key", () => {
+  assert.deepEqual(states.map((item) => item.state), Object.keys(EXPECTED));
+  assert.equal(states.every((item) => item.surface === "System"), true);
+  for (const state of states) {
+    assert.equal(typeof state.note, "string", state.state);
+    assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
+    assert.doesNotMatch(state.note ?? "", /!/, state.state);
+    assert.deepEqual(Object.keys(state.replies), ["GET /api/system"], state.state);
+  }
+});
+
+test("every made-up reply that succeeds passes the strict shape check", () => {
+  for (const state of states) {
+    for (const reply of Object.values(state.replies)) {
+      if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
+      assert.equal(isSystemReply(reply.body), true, state.state);
+      const body = reply.body as SystemReply;
+      assert.equal(Object.keys(body).sort().join(","), "settings,status", state.state);
+      for (const setting of body.settings) {
+        assert.equal(setting.secret ? setting.value === null : true, true, setting.name);
+      }
+    }
+  }
+});
+
+test("the loading reply leaves the reader pending and reaches the loading state", async () => {
+  const state = stateNamed("Loading");
+  const loaded = await read(state);
+  assert.equal(loaded.loading, true);
+  assert.equal(loaded.reply, null);
+  assert.equal(loaded.error, null);
+  assert.equal(loaded.pending, true);
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "loading");
+  if (surface.kind !== "loading") throw new Error("expected loading");
+  assert.equal(surface.label, SYSTEM_LOADING_LABEL);
+});
+
+test("all well reaches ready with every status row and the grouped settings", async () => {
+  const state = stateNamed("All well");
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+
+  const rows = new Map(surface.view.rows.map((row) => [row.key, row]));
+  assert.equal(rows.get("record")?.value, "sound");
+  assert.equal(rows.get("record")?.tone, "good");
+  assert.equal(rows.get("chat-model")?.value, "qwen-local answering");
+  assert.equal(rows.get("chat-model")?.tone, "good");
+  assert.equal(rows.get("workshop")?.tone, "good");
+  assert.equal(rows.get("notices")?.value, "2 devices");
+  assert.equal(rows.get("factory")?.value, "on");
+
+  const status = (state.replies["GET /api/system"] as { body: { status: { lastBackup: string } } }).body.status;
+  const backupDate = new Date(Date.parse(status.lastBackup));
+  assert.equal(
+    rows.get("last-backup")?.value,
+    `${recentDay(backupDate, new Date())} at ${clock(backupDate)}`,
+  );
+  assert.equal(rows.get("last-backup")?.tone, "good");
+
+  assert.deepEqual(
+    surface.view.groups.map((group) => group.group),
+    ["record", "chat", "jobs", "workshop", "notices", "sign-in", "limits", "other"],
+  );
+  const workshop = surface.view.groups.find((group) => group.group === "workshop");
+  const secret = workshop?.settings.find((entry) => entry.name === "AGNTI_HELPER_TOKEN_PATH");
+  assert.equal(secret?.value, "kept secret: set");
+  assert.equal(secret?.livesInWords, "in the configuration file");
+});
+
+test("the Workshop not set up reply reaches ready with the workshop off", async () => {
+  const surface = await surfaceFor(stateNamed("Workshop not set up"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const rows = new Map(surface.view.rows.map((row) => [row.key, row]));
+  assert.equal(rows.get("workshop")?.value, "not set up");
+  assert.equal(rows.get("workshop")?.tone, "off");
+  assert.equal(rows.get("notices")?.value, "off");
+  assert.equal(rows.get("factory")?.value, "not set up");
+
+  const workshop = surface.view.groups.find((group) => group.group === "workshop");
+  const secret = workshop?.settings.find((entry) => entry.name === "AGNTI_HELPER_TOKEN_PATH");
+  assert.equal(secret?.value, "kept secret: not set");
+});
+
+test("the chat model unreachable reply reaches ready with the chat row asking for attention", async () => {
+  const surface = await surfaceFor(stateNamed("Chat model unreachable"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const row = surface.view.rows.find((item) => item.key === "chat-model");
+  assert.equal(row?.value, "not reachable");
+  assert.equal(row?.tone, "attention");
+});
+
+test("the record problem reply reaches ready with the reason in the record row", async () => {
+  const surface = await surfaceFor(stateNamed("Record problem"));
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const row = surface.view.rows.find((item) => item.key === "record");
+  assert.equal(row?.value, "has a problem");
+  assert.equal(row?.tone, "attention");
+  assert.equal(row?.detail, "The record's tables are missing.");
+});
+
+test("the error reply reaches the error state with the server's plain words", async () => {
+  const state = stateNamed("Error");
+  const loaded = await read(state);
+  assert.equal(loaded.reply, null);
+  assert.equal(loaded.error, "The system status could not be loaded.");
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "error");
+  if (surface.kind !== "error") throw new Error("expected error");
+  assert.equal(surface.title, SYSTEM_ERROR_TITLE);
+  assert.equal(surface.reason, "The system status could not be loaded.");
+});
+
+test("the offline reply fails the reader and reaches the offline state", async () => {
+  const state = stateNamed("Offline");
+  const only: Reply | undefined = state.replies["GET /api/system"];
+  if (!only) throw new Error("expected a reply");
+  assert.equal("fail" in only, true);
+  await assert.rejects(getSystem(standIn(state.replies)), TypeError);
+
+  const loaded = await read(state);
+  assert.equal(loaded.online, false);
+  assert.equal(loaded.reply, null);
+  assert.equal(loaded.pending, false);
+
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "offline");
+  if (surface.kind !== "offline") throw new Error("expected offline");
+  assert.equal(surface.title, SYSTEM_OFFLINE_TITLE);
+  assert.equal(surface.body, SYSTEM_OFFLINE_BODY);
+  assert.equal(surface.why, SYSTEM_OFFLINE_WHY);
+});
+
+test("every state through the model ends at the kind its name says", async () => {
+  for (const state of states) {
+    const surface = await surfaceFor(state);
+    assert.equal(surface.kind, EXPECTED[state.state], state.state);
+  }
+});

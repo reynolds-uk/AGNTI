@@ -1,0 +1,400 @@
+// The System screen in every state, with made-up status and settings.
+interface GalleryReply {
+  status: number;
+  body: unknown;
+}
+
+type Reply = GalleryReply | { fail: true } | { wait: true };
+
+interface GalleryState {
+  surface: string;
+  state: string;
+  note?: string;
+  replies: Record<string, Reply>;
+}
+
+type Group =
+  | "record"
+  | "chat"
+  | "jobs"
+  | "workshop"
+  | "notices"
+  | "sign-in"
+  | "limits"
+  | "other";
+
+type SettingType =
+  | "text"
+  | "number"
+  | "boolean"
+  | "choice"
+  | "list"
+  | "address"
+  | "path";
+
+interface Setting {
+  name: string;
+  group: Group;
+  what: string;
+  type: SettingType;
+  choices: string[] | null;
+  min: number | null;
+  max: number | null;
+  unit: string | null;
+  default: string | null;
+  value: string | null;
+  isSet: boolean;
+  secret: boolean;
+  livesIn: "file" | "app";
+  editable: boolean;
+  needsRestart: boolean;
+}
+
+interface SystemStatus {
+  version: string | null;
+  schema: number;
+  record: "ok" | "problem";
+  recordReason: string | null;
+  chatModel: { name: string | null; reachable: boolean | null };
+  workshop: { configured: boolean; reachable: boolean | null; running: number | null };
+  notices: { configured: boolean; devices: number };
+  lastBackup: string | null;
+  factory: { configured: boolean };
+  startedAt: string;
+}
+
+const LOADED_AT = new Date();
+const HOUR_MS = 60 * 60_000;
+
+function hoursAgo(hours: number): string {
+  return new Date(LOADED_AT.getTime() - hours * HOUR_MS).toISOString();
+}
+
+function setting(
+  input: Pick<Setting, "name" | "group" | "what" | "type"> & Partial<Setting>,
+): Setting {
+  return {
+    choices: null,
+    min: null,
+    max: null,
+    unit: null,
+    default: null,
+    value: null,
+    isSet: false,
+    secret: false,
+    livesIn: "file",
+    editable: false,
+    needsRestart: true,
+    ...input,
+  };
+}
+
+const BASE_SETTINGS: Setting[] = [
+  setting({
+    name: "AGNTI_DATA_DIR",
+    group: "record",
+    what: "The folder that holds the record and the sign-in code.",
+    type: "path",
+    value: "/srv/agnti/record",
+    isSet: true,
+  }),
+  setting({
+    name: "AGNTI_HOST",
+    group: "record",
+    what: "The network address the server listens on.",
+    type: "address",
+    default: "127.0.0.1",
+  }),
+  setting({
+    name: "AGNTI_PORT",
+    group: "record",
+    what: "The network port the server listens on.",
+    type: "number",
+    min: 1,
+    max: 65535,
+    default: "4317",
+    value: "4317",
+    isSet: true,
+  }),
+  setting({
+    name: "AGNTI_MODEL",
+    group: "chat",
+    what: "The name of the chat model; chat is off when this is empty.",
+    type: "text",
+    value: "qwen-local",
+    isSet: true,
+  }),
+  setting({
+    name: "AGNTI_MODEL_URL",
+    group: "chat",
+    what: "The web address of the chat model on this machine.",
+    type: "address",
+    default: "http://model.test:11434",
+  }),
+  setting({
+    name: "AGNTI_MODEL_TIMEOUT_MS",
+    group: "chat",
+    what: "How long, in milliseconds, a chat answer may take before it is stopped.",
+    type: "number",
+    min: 1000,
+    max: 300000,
+    unit: "ms",
+    default: "60000",
+  }),
+  setting({
+    name: "AGNTI_CONTEXT_WORDS",
+    group: "chat",
+    what: "How many words of the record go with a chat question.",
+    type: "number",
+    min: 100,
+    max: 3000,
+    unit: "words",
+    default: "600",
+    value: "900",
+    isSet: true,
+  }),
+  setting({
+    name: "AGNTI_MODEL_RULES",
+    group: "jobs",
+    what: "The path of the file that says which model job types should use.",
+    type: "path",
+  }),
+  setting({
+    name: "AGNTI_WORKERS",
+    group: "jobs",
+    what: "The folder that holds the worker profiles, one file per worker.",
+    type: "path",
+    value: "/srv/agnti/workers",
+    isSet: true,
+  }),
+  setting({
+    name: "AGNTI_JOB_MODELS",
+    group: "jobs",
+    what: "The model names a job may use, separated by commas.",
+    type: "list",
+    value: "qwen-local, small-local",
+    isSet: true,
+  }),
+  setting({
+    name: "AGNTI_JOB_TIME_LIMIT_S",
+    group: "jobs",
+    what: "How many seconds a job may take before it is stopped.",
+    type: "number",
+    min: 60,
+    max: 7200,
+    unit: "seconds",
+    default: "1800",
+  }),
+  setting({
+    name: "AGNTI_HELPER_EVERY_MS",
+    group: "workshop",
+    what: "How often, in milliseconds, the server checks on jobs sent to the Workshop.",
+    type: "number",
+    min: 1000,
+    max: 60000,
+    unit: "ms",
+    default: "5000",
+  }),
+  setting({
+    name: "AGNTI_HELPER_MAX_RUNNING",
+    group: "workshop",
+    what: "The most jobs the server sends to the Workshop at once.",
+    type: "number",
+    min: 1,
+    max: 4,
+    unit: "jobs",
+    default: "1",
+  }),
+  setting({
+    name: "AGNTI_PUSH_URL",
+    group: "notices",
+    what: "The web address phone notices are sent to; notices are off when this is empty.",
+    type: "address",
+    value: "https://push.test/AgntiNotices",
+    isSet: true,
+  }),
+  setting({
+    name: "AGNTI_SECURE",
+    group: "sign-in",
+    what: "Keeps the sign-in cookie to encrypted connections only.",
+    type: "boolean",
+    default: "off",
+  }),
+  setting({
+    name: "AGNTI_ORIGINS",
+    group: "sign-in",
+    what: "The extra web addresses allowed to make changes when a proxy rewrites the server's own address.",
+    type: "list",
+  }),
+  setting({
+    name: "AGNTI_RP_ID",
+    group: "sign-in",
+    what: "The name Face ID and Touch ID use for this site.",
+    type: "text",
+    value: "agnti.test",
+    isSet: true,
+  }),
+  setting({
+    name: "AGNTI_MODEL_MAX_TOKENS",
+    group: "limits",
+    what: "The most tokens a chat answer may use.",
+    type: "number",
+    min: 16,
+    max: 4000,
+    unit: "tokens",
+    default: "800",
+  }),
+  setting({
+    name: "AGNTI_RELEASE",
+    group: "other",
+    what: "The release name shown in the account sheet.",
+    type: "text",
+    value: "2026.12.24",
+    isSet: true,
+  }),
+  setting({
+    name: "AGNTI_FACTORY_FILE",
+    group: "other",
+    what: "The path of the file that shows what the factory is working on today.",
+    type: "path",
+    value: "/srv/agnti/factory.json",
+    isSet: true,
+  }),
+];
+
+const HELPERS_ON: Setting[] = [
+  ...BASE_SETTINGS,
+  setting({
+    name: "AGNTI_HELPER_URL",
+    group: "workshop",
+    what: "The web address of the Workshop helper; the link is off when this is empty.",
+    type: "address",
+    value: "https://workshop.test/helper",
+    isSet: true,
+  }),
+  setting({
+    name: "AGNTI_HELPER_TOKEN_PATH",
+    group: "workshop",
+    what: "The path of the private file that holds the key the server uses to reach the Workshop helper.",
+    type: "path",
+    secret: true,
+    isSet: true,
+  }),
+];
+
+const HELPERS_OFF: Setting[] = [
+  ...BASE_SETTINGS,
+  setting({
+    name: "AGNTI_HELPER_URL",
+    group: "workshop",
+    what: "The web address of the Workshop helper; the link is off when this is empty.",
+    type: "address",
+  }),
+  setting({
+    name: "AGNTI_HELPER_TOKEN_PATH",
+    group: "workshop",
+    what: "The path of the private file that holds the key the server uses to reach the Workshop helper.",
+    type: "path",
+    secret: true,
+    isSet: false,
+  }),
+];
+
+function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
+  return {
+    version: "2026.12.24",
+    schema: 9,
+    record: "ok",
+    recordReason: null,
+    chatModel: { name: "qwen-local", reachable: true },
+    workshop: { configured: true, reachable: true, running: 1 },
+    notices: { configured: true, devices: 2 },
+    lastBackup: hoursAgo(1),
+    factory: { configured: true },
+    startedAt: hoursAgo(6),
+    ...overrides,
+  };
+}
+
+function systemReply(value: SystemStatus, settings: Setting[]): Reply {
+  return { status: 200, body: { status: value, settings } };
+}
+
+function errorReply(message: string): Reply {
+  return { status: 500, body: { error: message } };
+}
+
+export const states: GalleryState[] = [
+  {
+    surface: "System",
+    state: "Loading",
+    note: "The System screen while the status and settings are on their way from the Record machine.",
+    replies: {
+      "GET /api/system": { wait: true },
+    },
+  },
+  {
+    surface: "System",
+    state: "All well",
+    note: "Everything is connected: the record is sound, the chat model answers, the Workshop is reachable and the last backup is recent.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Workshop not set up",
+    note: "The helper link is off, so the Workshop has nothing set up yet.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({
+          workshop: { configured: false, reachable: null, running: null },
+          notices: { configured: false, devices: 0 },
+          factory: { configured: false },
+        }),
+        HELPERS_OFF,
+      ),
+    },
+  },
+  {
+    surface: "System",
+    state: "Chat model unreachable",
+    note: "A chat model is named but it did not answer its check.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({ chatModel: { name: "qwen-local", reachable: false } }),
+        HELPERS_ON,
+      ),
+    },
+  },
+  {
+    surface: "System",
+    state: "Record problem",
+    note: "The record has a problem, with the reason shown in its status row.",
+    replies: {
+      "GET /api/system": systemReply(
+        status({
+          record: "problem",
+          recordReason: "The record's tables are missing.",
+        }),
+        HELPERS_ON,
+      ),
+    },
+  },
+  {
+    surface: "System",
+    state: "Error",
+    note: "The system status and settings could not be loaded from the Record machine.",
+    replies: {
+      "GET /api/system": errorReply("The system status could not be loaded."),
+    },
+  },
+  {
+    surface: "System",
+    state: "Offline",
+    note: "The System screen with no connection.",
+    replies: {
+      "GET /api/system": { fail: true },
+    },
+  },
+];
