@@ -1,5 +1,5 @@
 // The things the owner works on; the record keeps each one apart (DS1 B6, B10, B20).
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { ChevronRight, FolderOpen, Plus } from "lucide-react";
 import { api } from "../api.ts";
@@ -7,11 +7,13 @@ import type { Project } from "../api.ts";
 import { Page, Empty, ErrorState, Button, Field, ListGroup, ListRow, SectionHeader, Segmented, SkeletonRows, useShowSkeleton, useOnline } from "../ui.tsx";
 import { Sheet, Dialog } from "../overlays.tsx";
 import { skeletonCount } from "../skeleton-count.ts";
-import { PACKS_EMPTY, packLines } from "../packs-model.ts";
+import { getPacks } from "../packs-api.ts";
+import { PACKS_EMPTY, orderPacks, packLines, packSheet } from "../packs-model.ts";
+import type { PackSummary } from "../packs-model.ts";
 
 let last: number | null = null;
 
-type PackSummary = { name: string; files: number; items: number; lastImported: string };
+const PACKS_PAGE = "https://docs.agnti.ai/use/packs/";
 
 const LIFE = [
   { value: "work" as const, label: "Work" },
@@ -21,6 +23,8 @@ const LIFE = [
 export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (open: boolean) => void }) {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [packs, setPacks] = useState<PackSummary[] | null>(null);
+  const [packsError, setPacksError] = useState<string | null>(null);
+  const [chosenPack, setChosenPack] = useState<PackSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [life, setLife] = useState<Project["life"]>("work");
@@ -29,6 +33,7 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
   const [discardOpen, setDiscardOpen] = useState(false);
   const [chosen, setChosen] = useState<number | null>(null);
   const skeleton = useShowSkeleton(projects === null && !loadError);
+  const packsSkeleton = useShowSkeleton(packs === null && packsError === null);
   const online = useOnline();
 
   const closeSheet = () => {
@@ -42,16 +47,15 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
   };
   useEffect(() => { void load(); }, []);
 
-  useEffect(() => {
-    let live = true;
-    fetch("/api/packs", { credentials: "same-origin", headers: { "X-AGNTI": "1" } })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("failed"))))
-      .then((data: { packs?: PackSummary[] }) => {
-        if (live && Array.isArray(data.packs)) setPacks(data.packs);
-      })
-      .catch(() => {});
-    return () => { live = false; };
+  const loadPacks = useCallback(() => {
+    setPacksError(null);
+    return getPacks()
+      .then((list) => setPacks(list))
+      .catch((cause) => setPacksError(cause instanceof Error ? cause.message : "The packs could not be loaded."));
   }, []);
+  useEffect(() => { void loadPacks(); }, [loadPacks]);
+
+  useEffect(() => { if (adding) setChosenPack(null); }, [adding]);
 
   const add = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -63,6 +67,9 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
     catch (err) { setSaveError((err as Error).message); }
     finally { setSaving(false); }
   };
+
+  const orderedPacks = packs === null ? [] : orderPacks(packs);
+  const sheet = chosenPack === null ? null : packSheet(chosenPack, new Date());
 
   return (
     <Page title="Projects" wide>
@@ -87,21 +94,46 @@ export function Projects({ adding, onAdding }: { adding: boolean; onAdding: (ope
           ))}
         </ListGroup>
       )}
-      {packs !== null && (
-        <section className="mt-8" aria-label="Packs">
-          <SectionHeader title="Packs" />
-          {packs.length === 0 ? (
-            <p className="rounded-card border border-border bg-surface px-4 py-3 text-md text-text-secondary">{PACKS_EMPTY}</p>
-          ) : (
-            <ListGroup label="Packs">
-              {packLines(packs, new Date()).map((line) => (
-                <ListRow key={line.key} title={line.title} line={line.line} />
-              ))}
-            </ListGroup>
-          )}
-        </section>
-      )}
+      <section className="mt-8" aria-label="Packs">
+        <SectionHeader title="Packs" />
+        {packsError !== null ? (
+          <ErrorState title="Couldn't load your packs" reason={packsError} onRetry={() => void loadPacks()} />
+        ) : packs === null ? (
+          packsSkeleton ? <SkeletonRows rows={2} label="Loading packs" /> : null
+        ) : orderedPacks.length === 0 ? (
+          <div className="rounded-card border border-border bg-surface px-4 py-3 text-md text-text-secondary">
+            <p>{PACKS_EMPTY}</p>
+            <a href={PACKS_PAGE}
+              className="mt-1 inline-flex min-h-tap items-center rounded-control text-md font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
+              How to load a pack
+            </a>
+          </div>
+        ) : (
+          <ListGroup label="Packs">
+            {packLines(orderedPacks, new Date()).map((line, index) => {
+              const pack = orderedPacks[index];
+              if (!pack) return null;
+              return (
+                <ListRow key={`${line.key}:${index}`} title={line.title} line={line.line}
+                  onClick={() => setChosenPack(pack)}
+                  selected={chosenPack === pack}
+                  leading={<FolderOpen aria-hidden className="size-5" strokeWidth={1.75} />}
+                  trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+              );
+            })}
+          </ListGroup>
+        )}
+      </section>
       </div>
+      <Sheet open={chosenPack !== null} title={sheet?.title ?? "Pack"} onClose={() => setChosenPack(null)}>
+        {sheet && (
+          <div className="pt-1">
+            <p className="text-md text-text">{sheet.files} and {sheet.notes}</p>
+            <p className="mt-1 text-sm text-text-secondary">Last loaded {sheet.loaded}</p>
+            <p className="mt-4 text-sm text-text-secondary">{sheet.use}</p>
+          </div>
+        )}
+      </Sheet>
       <Sheet open={adding} title="Add a project" onClose={closeSheet}
         footer={<Button type="submit" onClick={() => void add()} waiting={saving} disabled={!online || !name.trim()} why={!online ? "You're offline" : undefined} wide>Add project</Button>}>
         <form onSubmit={add} className="flex flex-col gap-4 pt-1">

@@ -5,11 +5,11 @@ sidebar:
   order: 5
 ---
 
-A knowledge pack is a folder that holds a project's knowledge as plain files: a `pack.json` manifest and the Markdown files the manifest lists. You can carry the folder between machines without a model or a network connection. Loading a pack copies its items into the record on the Record machine.
+A knowledge pack is a folder that holds a project's knowledge as plain files: a `pack.json` manifest and the Markdown files the manifest lists. You can carry the folder between machines without a model or a network connection. Loading a pack copies its list items into the record on the Record machine.
 
 For the record it writes into, see [The record](/use/record/). For projects, see [Projects](/use/projects/).
 
-After signing in, the app can list loaded packs by name, with file and item counts and when each was last loaded, without showing any item text.
+After signing in, the Projects screen lists loaded packs below your projects by name, with their item and file counts and when each was last loaded, without showing any item text. Choosing a pack row opens a sheet with the pack's name, how many files and notes it holds, and when it was last loaded. The sheet ends by saying to ask Chat about the pack's subject; answers that use its notes show the pack as their source. When no pack is loaded, the section says that packs are loaded on the Record machine with a command and links to this page. If the list of packs cannot be loaded, the section says so and offers **Try again**.
 
 ## The shape of a pack
 
@@ -50,7 +50,7 @@ And `notes.md`:
 - Use cedar cladding for the garden room.
 ```
 
-In a Markdown file, each list item starts with `- `. A line indented by two or more spaces continues the item above. Other lines end the current item. A file must be a regular file inside the pack folder: symbolic links are refused. Each file may be at most 1 MB, and the whole pack at most 20 MB.
+In a Markdown file, each list item starts with `- `. A line indented by two or more spaces continues the item above, joined with a space. Other lines end the current item; lines that do not start a list item are not loaded. A file must be a regular file inside the pack folder: symbolic links are refused. Each file may be at most 1 MB, and the whole pack at most 20 MB.
 
 ## Loading a pack today
 
@@ -66,7 +66,7 @@ For example, with a pack folder called `garden-room` and a data folder called `r
 node apps/server/src/packs/cli.ts garden-room record-data
 ```
 
-The command checks `pack.json`, reads the pack files, opens the record in the data folder, and imports the pack. The command prints only counts, never an item's text:
+The command checks `pack.json`, reads the pack files, creates the data folder if it is missing, opens the record in the data folder, and imports the pack. The command prints only counts for that run, never an item's text:
 
 ```
 pack <name>: <files> files, <items> items, <skipped> unchanged
@@ -74,7 +74,14 @@ pack <name>: <files> files, <items> items, <skipped> unchanged
 
 It exits with 0 on success and 1 with a plain message on any error. Errors include a missing or invalid manifest, a missing or unsafe file, a folder inside a git working copy, and a pack that is too large.
 
-Each loaded item keeps its place: the pack file and line it came from. The load is safe to run again. Files whose contents have not changed since the last load are skipped, and the count line shows how many were unchanged.
+### What the load writes
+
+- If the manifest names a `project`, the load uses that project, creating it with the manifest's `life` if no project has that name. Otherwise the items have no project.
+- Each file becomes a source of kind `pack` with the title `<pack name>/<file path>` and the file's fingerprint as its content hash. No locator is set.
+- Each list item becomes an ordinary record item with the file's `kind`, the manifest's `confidential` flag, and origin `said`. Its passage is `<file path>:<line>`, so it keeps the file and line it came from.
+- The whole load runs in one transaction. If it fails, no part of that run is written.
+
+The load is safe to run again. A file whose content fingerprint and title match a source already in the record is skipped, and the count line shows how many were unchanged. If a file's contents changed, its items are loaded again as a new source and new record items; the earlier source and its items stay in the record.
 
 The command uses only local files and opens no network connection. See [Security](/reference/security/) for the repository's security model.
 
@@ -83,6 +90,14 @@ The repository's invented sample pack is `packs/sample/`. You can try the comman
 ```
 node apps/server/src/packs/cli.ts packs/sample <data folder>
 ```
+
+## Using a loaded pack
+
+Loaded items are ordinary items in the record. Searching your record finds them by their words: exact matches first, then full-text matches. When you ask Chat a question, the context builder searches the record for up to 40 matching items and gives the model the ones that fit the word budget, each with its number, kind, origin and text. See [Using Chat](/use/chat/) for how the model is asked to cite them.
+
+An answer that uses a pack item shows it as a source. The source's title is `<pack name>/<file path>`, its passage is the file and line, and its kind is `pack`, so the answer treats it like a document. The Projects sheet's line about asking Chat describes this: ask about the pack's subject, and the answer shows the pack file as its source.
+
+Items loaded with `confidential` set to `true` are marked confidential. Ordinary search and the context given to Chat leave confidential items out, so they are not used in answers today.
 
 ## Checking a pack
 
@@ -125,8 +140,12 @@ Until then, the command above is the only way to load a pack.
 - `packages/shared/src/pack.ts` checks the manifest against these rules.
 - `apps/server/src/packs/read-pack.ts` reads the folder, fingerprints each file and collects its list items.
 - `apps/server/src/packs/import.ts` writes the items into the record and skips unchanged files.
+- `apps/server/src/packs/list.ts` summarises loaded packs by name, file and item counts, and last import time for `GET /api/packs`.
 - `apps/server/src/packs/cli.ts` is the command that ties the steps together, including checking and exporting a pack.
 - `apps/server/src/packs/export.ts` writes a project back out as a pack folder.
+- `apps/web/src/screens/Projects.tsx` shows loaded packs and opens a pack's sheet.
+- `apps/web/src/packs-api.ts` reads `GET /api/packs`.
+- `apps/web/src/packs-model.ts` holds the pack section and sheet wording and the row summary.
 - `docs/PACKS.md` is the shorter developer note about packs.
 
-<!-- checked against the code: 17th December -->
+<!-- checked against the code: 18th December -->

@@ -1,0 +1,67 @@
+// Reads the loaded packs from apps/server; it only receives names and counts, never item text.
+import { signedOut } from './signed-out.ts';
+import type { PackSummary } from './packs-model.ts';
+
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+const UNREADABLE = 'The reply could not be read.';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function isPack(value: unknown): value is PackSummary {
+  return (
+    isRecord(value) &&
+    typeof value.name === 'string' &&
+    isCount(value.files) &&
+    isCount(value.items) &&
+    typeof value.lastImported === 'string'
+  );
+}
+
+async function serverError(res: Response): Promise<string> {
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (isRecord(data) && typeof data.error === 'string' && data.error.length > 0) {
+    return data.error;
+  }
+  return `Something went wrong (${res.status}).`;
+}
+
+async function send(fetchFn: FetchLike, path: string): Promise<Response> {
+  const res = await fetchFn(path, { method: 'GET', credentials: 'same-origin' });
+  if (res.status === 401) {
+    signedOut();
+    throw new Error(await serverError(res));
+  }
+  if (!res.ok) {
+    throw new Error(await serverError(res));
+  }
+  return res;
+}
+
+async function readReply(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    throw new Error(UNREADABLE);
+  }
+}
+
+export async function getPacks(fetchFn: FetchLike = fetch): Promise<PackSummary[]> {
+  const res = await send(fetchFn, '/api/packs');
+  const data = await readReply(res);
+  if (!isRecord(data) || !Array.isArray(data.packs) || !data.packs.every(isPack)) {
+    throw new Error(UNREADABLE);
+  }
+  return data.packs;
+}
