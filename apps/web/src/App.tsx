@@ -114,10 +114,10 @@ export function FrameTabs({ items, onGo, typing = false, inline = false }: {
         {items.map((item) => {
           const Icon = tabIcon(item.tab);
           return (
-            <li key={item.tab} className="flex-1">
+            <li key={item.tab} className="min-w-0 flex-1">
               <button type="button" onClick={() => onGo(item.tab)} aria-current={item.ariaCurrent ?? undefined}
                 aria-label={item.ariaLabel}
-                className={cx("relative flex h-full w-full flex-col items-center justify-center gap-1 rounded-control text-xs transition-colors duration-fast ease-out active:bg-surface-selected",
+                className={cx("relative flex h-full min-h-tap w-full flex-col items-center justify-center gap-1 rounded-control text-xs transition-colors duration-fast ease-out active:bg-surface-selected",
                   item.current ? "text-text" : "text-text-tertiary active:text-text-secondary")}>
                 {item.current && <span aria-hidden className="absolute top-0 h-0.5 w-4 rounded-pill bg-accent" />}
                 <span className="relative inline-flex shrink-0">
@@ -150,14 +150,14 @@ export function FrameSideNav({ items, onGo, quiet = [], onQuiet }: {
             <li key={item.tab}>
               <button type="button" onClick={() => onGo(item.tab)} aria-current={item.ariaCurrent ?? undefined}
                 aria-label={item.ariaLabel} title={`${item.label} (${item.shortcutHint})`}
-                className={cx("btn relative flex h-9 w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
+                className={cx("btn relative flex h-9 min-h-tap w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out lg:min-h-0",
                   "justify-center xl:justify-start",
                   item.current ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
                 <span className="relative inline-flex shrink-0">
                   <Icon aria-hidden className="size-4" strokeWidth={item.current ? 2 : 1.75} />
                   {item.badge !== null && <NavBadge badge={item.badge} className="absolute -right-1 -top-1" />}
                 </span>
-                <span className="sr-only xl:not-sr-only">{item.label}</span>
+                <span className="sr-only min-w-0 break-words xl:not-sr-only">{item.label}</span>
               </button>
             </li>
           );
@@ -170,11 +170,11 @@ export function FrameSideNav({ items, onGo, quiet = [], onQuiet }: {
             return (
               <li key={item.id}>
                 <button type="button" onClick={() => onQuiet?.(item.id)} title={item.label}
-                  className={cx("btn relative flex h-9 w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
+                  className={cx("btn relative flex h-9 min-h-tap w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out lg:min-h-0",
                     "justify-center xl:justify-start",
                     "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
                   <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-                  <span className="sr-only xl:not-sr-only">{item.label}</span>
+                  <span className="sr-only min-w-0 break-words xl:not-sr-only">{item.label}</span>
                 </button>
               </li>
             );
@@ -249,7 +249,7 @@ export function FramePreview({ counts = null, tab = "work", title, updated = nul
             <IconButton icon={Plus} label={frame.header.addNote.label} onClick={stay} />
             {phone && (
               <button type="button" aria-label={frame.header.accountLabel} onClick={stay}
-                className="relative flex size-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
+                className="relative flex size-tap min-h-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
                 <span className="flex size-7 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
                   <User aria-hidden className="size-4" strokeWidth={1.75} />
                 </span>
@@ -272,7 +272,7 @@ export function NotFoundScreen({ onToday }: { onToday: () => void }) {
   return (
     <Page title={NOT_FOUND_TITLE}>
       <div className="rounded-card border border-border bg-surface p-6">
-        <p className="text-md text-text-secondary">{NOT_FOUND_BODY}</p>
+        <p className="break-words text-md text-text-secondary">{NOT_FOUND_BODY}</p>
         <div className="mt-4">
           <Button onClick={onToday}>{NOT_FOUND_ACTION_LABEL}</Button>
         </div>
@@ -360,7 +360,7 @@ function ShareNote({ state, online, offlineWhy, onKept }: {
             </p>
           )}
         </div>
-        {error !== null && <p role="alert" className="text-md text-danger lg:text-sm">Couldn't keep the note: {error}</p>}
+        {error !== null && <p role="alert" className="break-words text-md text-danger lg:text-sm">Couldn't keep the note: {error}</p>}
         <p role="status" className="sr-only">{busy ? "Keeping the note" : ""}</p>
         <div className="flex justify-end">
           <Button type="submit" waiting={busy} disabled={off} why={reason ?? undefined}>Keep</Button>
@@ -477,7 +477,7 @@ function ConnectionLine({ connection }: { connection: FrameConnection }) {
           connection.tone === "offline" ? "bg-surface-selected text-text-secondary" : "bg-ok-bg text-ok",
         )}>
           {connection.phase === "offline" && <CloudOff aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />}
-          <span>{connection.line}</span>
+          <span className="min-w-0 break-words">{connection.line}</span>
         </p>
       )}
     </div>
@@ -896,7 +896,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     <div className="min-h-full lg:flex">
       <a href={frame.skip.href}
         className={cx("sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-[env(safe-area-inset-top)] focus:z-(--z-toast)",
-          "focus:mt-4 focus:inline-flex focus:min-h-tap focus:items-center focus:rounded-control focus:border focus:border-border-control",
+          "min-h-tap focus:mt-4 focus:inline-flex focus:items-center focus:rounded-control focus:border focus:border-border-control",
           "focus:bg-surface focus:px-4 focus:text-md focus:text-text focus:shadow-menu",
           "focus:hover:bg-surface-hover focus:active:bg-surface-selected",
           "transition-colors duration-fast ease-out")}>
@@ -955,7 +955,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
               {phoneAction.kind === "add-project" && <IconButton icon={Plus} label={phoneAction.label} onClick={() => setAdding(true)} disabled={phoneAction.disabled} why={phoneAction.why ?? undefined} />}
               <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => setCaptureOpen(true)} />
               <button type="button" aria-label={frame.header.accountLabel} onClick={openAccountControl}
-                className="relative flex size-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
+                className="relative flex size-tap min-h-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
                 <span className="flex size-7 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
                   <User aria-hidden className="size-4" strokeWidth={1.75} />
                 </span>
@@ -1036,6 +1036,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                   <SkeletonRows rows={1} label="Checking what's being built" />
                 ) : null}
               </div>
+              {account && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
             </Sheet>
           </ScreenGuard>
           {accountRow === "appearance" && (
@@ -1048,11 +1049,12 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                       options={THEMES.map(({ value, label }) => ({ value, label }))} />
                   </div>
                   {versionLine !== null ? (
-                    <p className="text-sm text-text-secondary">{versionLine}</p>
+                    <p className="break-words text-sm text-text-secondary">{versionLine}</p>
                   ) : aboutSkeleton ? (
                     <SkeletonRows rows={1} label="Checking the version" />
                   ) : null}
                 </div>
+                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
               </Sheet>
             </ScreenGuard>
           )}
@@ -1060,9 +1062,10 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             <ScreenGuard onToday={goToday}>
               <Sheet open title="Notices" onClose={() => setAccountRow(null)}>
                 <div className="flex flex-col gap-2">
-                  <p className="text-md text-text-secondary">Phone notices are sent when a job needs your yes or finishes.</p>
+                  <p className="break-words text-md text-text-secondary">Phone notices are sent when a job needs your yes or finishes.</p>
                   <NoticeTest />
                 </div>
+                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
               </Sheet>
             </ScreenGuard>
           )}
@@ -1070,6 +1073,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             <ScreenGuard onToday={goToday}>
               <Sheet open title="Schedules" onClose={() => setAccountRow(null)}>
                 <SchedulesSection />
+                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
               </Sheet>
             </ScreenGuard>
           )}
@@ -1077,6 +1081,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             <ScreenGuard onToday={goToday}>
               <Sheet open title="Model rules" onClose={() => setAccountRow(null)}>
                 <ModelRules />
+                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
               </Sheet>
             </ScreenGuard>
           )}
@@ -1084,6 +1089,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             <ScreenGuard onToday={goToday}>
               <Sheet open title="Workers" onClose={() => setAccountRow(null)}>
                 <Workers />
+                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
               </Sheet>
             </ScreenGuard>
           )}
@@ -1100,6 +1106,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                   </ListGroup>
                   <Button look="secondary" icon={LogOut} onClick={signOut} disabled={frame.signOut.disabled} why={frame.signOut.why ?? undefined} wide>{frame.signOut.label}</Button>
                 </div>
+                <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
               </Sheet>
             </ScreenGuard>
           )}
