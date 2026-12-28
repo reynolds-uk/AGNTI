@@ -17,6 +17,7 @@ The Record role reads its settings from the environment when it starts. Nothing 
 | `AGNTI_SECURE` | `1` or unset | unset (off) | No | Set to `1` when the server is reached over HTTPS: the session cookie gets the Secure flag. Any other value leaves it off. |
 | `AGNTI_ORIGINS` | comma-separated list of origins | empty | No | Extra origins allowed to make changes, used when a proxy rewrites the Host header. Each entry is trimmed, empty entries are dropped, and each remaining entry must be exactly `https://host[:port]` with no path, query or fragment. |
 | `AGNTI_RP_ID` | host name | first allowed origin's host name, else `localhost` | No | Relying party id for Face ID approvals. When empty it is treated as unset, so the default applies. See [Approvals](/use/approvals/). |
+| `AGNTI_RELEASE` | text: up to 40 letters, digits, `.`, `-` or `_` | empty (not set) | No | The release name shown in the account sheet. Unset or not of that form means no release is known; a wrong form is not an error at start. `GET /api/about`, behind sign-in, answers `release` and the record's `schema` number. |
 
 ## Chat
 

@@ -21,6 +21,9 @@ import { ModelRules } from "./rules.tsx";
 import { Workers } from "./workers.tsx";
 import { BeingBuiltSheet, useFactory } from "./factory.tsx";
 import { factoryEntryLine } from "./factory-model.ts";
+import { getAbout } from "./about-api.ts";
+import { aboutLine } from "./about-model.ts";
+import type { AboutReply } from "./about-model.ts";
 
 export type Tab = "today" | "chat" | "projects" | "work";
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
@@ -68,6 +71,27 @@ function useScrolled(threshold = 4): boolean {
   return s;
 }
 
+function useAbout(active: boolean): { reply: AboutReply | null; loading: boolean; error: string | null } {
+  const [reply, setReply] = useState<AboutReply | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    setLoading(true);
+    setError(null);
+    setReply(null);
+    void getAbout()
+      .then((next) => { if (live) setReply(next); })
+      .catch((cause) => {
+        if (live) setError(cause instanceof Error ? cause.message : "The version could not be loaded.");
+      })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [active]);
+  return { reply, loading, error };
+}
+
 export function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>(tabFromPath);
@@ -86,6 +110,9 @@ export function App() {
   const factory = useFactory(account || beingBuilt);
   const factorySkeleton = useShowSkeleton(account && factory.loading && factory.reply === null && factory.error === null);
   const builtLine = factoryEntryLine(factory.reply);
+  const about = useAbout(account);
+  const versionLine = aboutLine(about.reply);
+  const aboutSkeleton = useShowSkeleton(account && about.loading && about.reply === null && about.error === null);
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
   useEffect(() => followSystem(), []);
@@ -236,6 +263,13 @@ export function App() {
             <p className="text-sm mb-2 font-medium">Theme</p>
             <Segmented label="Theme" value={theme} onChange={pickTheme}
               options={THEMES.map(({ value, label }) => ({ value, label }))} />
+            {versionLine !== null ? (
+              <p className="mt-3 text-sm text-text-secondary">{versionLine}</p>
+            ) : aboutSkeleton ? (
+              <div className="mt-3">
+                <SkeletonRows rows={1} label="Checking the version" />
+              </div>
+            ) : null}
             <div className="mt-4">
               <ListGroup>
                 <ListRow title="Face ID for approvals"

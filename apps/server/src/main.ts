@@ -17,6 +17,7 @@
 //   AGNTI_MODEL_RULES           path of a model rules file, read once at start (optional)
 //   AGNTI_WORKERS                folder of worker profiles, one JSON file each (optional)
 //   AGNTI_FACTORY_FILE           absolute path of the factory status file, read on each request (optional)
+//   AGNTI_RELEASE                release name shown in the account sheet, up to 40 letters, digits, dots, dashes or underscores (optional)
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startServer } from "./http/server.ts";
@@ -48,6 +49,7 @@ const running = await startServer({
   rulesFile: process.env.AGNTI_MODEL_RULES ?? null,
   workersDir: process.env.AGNTI_WORKERS ?? null,
   factoryFile: (process.env.AGNTI_FACTORY_FILE ?? "").trim() || null,
+  release: process.env.AGNTI_RELEASE ?? null,
 });
 console.log(`AGNTI is running at ${running.url}`);
 console.log(`Sign-in code: in ${resolve(dataDir, "sign-in-code.txt")}`);

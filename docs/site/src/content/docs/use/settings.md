@@ -13,6 +13,10 @@ The set-up sheet uses **Face ID** on iPhone and iPad, **Touch ID** on a Mac, and
 
 You can keep up to 10 set-ups.
 
+## Version
+
+The account sheet shows one quiet line with the running release and the record's schema number, and says **Version not set** when `AGNTI_RELEASE` is not set on the Record machine.
+
 ## Model rules
 
 The model rules are read from the file whose path is in `AGNTI_MODEL_RULES` on the Record machine. The file must be at most 16 KB. When `AGNTI_MODEL_RULES` is not set, the account sheet says **No model rules: each job uses the first allowed model.**

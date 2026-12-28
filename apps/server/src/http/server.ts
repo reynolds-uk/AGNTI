@@ -73,6 +73,8 @@ export interface ServerOptions {
   workersDir?: string | null;
   /** Path to the factory status file, read on each request. Optional: unset leaves it off. */
   factoryFile?: string | null;
+  /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
+  release?: string | null;
   /** Milliseconds between checks for due schedules. Default 60000. */
   scheduleEveryMs?: number;
 }
@@ -190,6 +192,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       // A failed notice never holds up or fails the action that sent it.
     }
   };
+  const rawRelease = opts.release !== undefined ? opts.release : (process.env.AGNTI_RELEASE ?? null);
+  const release = typeof rawRelease === "string" && /^[A-Za-z0-9._-]{1,40}$/.test(rawRelease) ? rawRelease : null;
   const codeHash = readSignInCode(dataDir);
   const sessionFile = new SessionFile(join(dataDir, "sessions.json"), Date.now);
   const sessions = sessionFile.load(); // sha256(token) hex -> expiry ms
@@ -397,6 +401,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (!sessionOf(req)) return send(res, 401, { error: "sign in first" });
     if (method !== "GET" && !sameOrigin(req)) return send(res, 403, { error: "not from this app" });
+
+    if (path === "/api/about" && method === "GET") {
+      return send(res, 200, { release, schema: store.schemaVersion() });
+    }
 
     if (path === "/api/packs" && method === "GET") {
       return send(res, 200, { packs: listPacks(store) });
