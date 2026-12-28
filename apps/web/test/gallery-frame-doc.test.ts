@@ -104,6 +104,19 @@ test("the frame document holds this app's tags, the theme and a root, and nothin
   assert.match(galleryFrameDocument([], "sepia" as never), /data-theme="light"/);
 });
 
+test("the gallery writes both of its iframes itself, each with a frame name and document", () => {
+  const source = readFileSync(
+    fileURLToPath(new URL("../src/gallery/index.tsx", import.meta.url)),
+    "utf8",
+  );
+  assert.equal((source.match(/<iframe\b/g) ?? []).length, 2);
+  for (const part of source.split("<iframe").slice(1)) {
+    const frame = part.slice(0, part.indexOf("/>"));
+    assert.match(frame, /srcDoc=\{/);
+    assert.match(frame, /name=\{galleryFrameName\(/);
+  }
+});
+
 test("the gallery writes its own frames and never gives one an address to load", () => {
   for (const file of ["../src/gallery/overview.tsx", "../src/gallery/index.tsx"]) {
     const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");

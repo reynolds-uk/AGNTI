@@ -217,7 +217,7 @@ test("the gallery draws all states in titled iframes of the bare one-state addre
   assert.match(source, /resolved\.view === "all"/);
   assert.match(source, /<iframe\s+title=\{`\$\{surface\.name\}: \$\{item\.state\}`\}/);
   assert.match(source, /galleryHref\(\{ \.\.\.resolved, state: item\.state, view: "one", width: "phone", bare: true \}\)/);
-  assert.match(source, /if \(!resolved\.bare && resolved\.view === "all"\) return;/);
+  assert.match(source, /if \(!resolved\.bare\) return;/);
   assert.match(source, /\{GALLERY_NOT_FOUND_TITLE\}/);
   assert.match(source, /\{GALLERY_BACK_LABEL\}/);
 });

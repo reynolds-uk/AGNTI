@@ -148,7 +148,7 @@ export function Gallery() {
 
   useLayoutEffect(() => {
     if (!entry) return;
-    if (!resolved.bare && resolved.view === "all") return;
+    if (!resolved.bare) return;
     return installFakeFetch(entry.replies);
   }, [entry, resolved.bare, resolved.view]);
 
@@ -370,14 +370,18 @@ export function Gallery() {
                   </Button>
                 </nav>
               </div>
-              <div key={`${resolved.surface}:${resolved.state}`}
+              <iframe
+                title={`${resolved.surface}: ${resolved.state}`}
+                key={`${resolved.surface}:${resolved.state}:${resolved.theme}:${resolved.width}`}
+                name={galleryFrameName(
+                  galleryHref({ ...resolved, view: "one", bare: true }),
+                )}
+                srcDoc={frameDocument}
                 className={cx(
-                  "mx-auto mt-4 w-full overflow-hidden rounded-card border border-border bg-canvas p-2",
-                  resolved.width === "phone" ? "max-w-form" : "max-w-content",
-                  "[&_main]:min-h-0 [&_main]:py-0",
-                )}>
-                {entry.render()}
-              </div>
+                  "gallery-state-frame",
+                  resolved.width === "phone" ? "gallery-state-frame-phone" : "gallery-state-frame-desk",
+                )}
+              />
             </>
           ) : (
             <p className="mt-6 text-md text-text-secondary">No surfaces yet.</p>

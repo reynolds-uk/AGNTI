@@ -147,7 +147,9 @@ test("the gallery keeps two pickers at the phone top, the lists on the desk and 
 test("the phone frame hugs the screen and drops its vertical bands", () => {
   const path = fileURLToPath(new URL("../src/gallery/index.tsx", import.meta.url));
   const source = readFileSync(path, "utf8");
-  assert.match(source, /rounded-card border border-border bg-canvas p-2/);
+  const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
+  assert.match(source, /"gallery-state-frame"/);
+  assert.match(css, /\.gallery-state-frame-phone \{[^}]*width: 400px;[^}]*max-width: 100%;[^}]*height: 844px;/);
   assert.match(source, /"\[&_main\]:min-h-0 \[&_main\]:py-0"/);
   assert.doesNotMatch(source, /bg-canvas p-gutter"\s*,\s*width/);
   assert.doesNotMatch(source, /min-h-\[calc\(100dvh/);
