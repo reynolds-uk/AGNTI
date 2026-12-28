@@ -1,5 +1,6 @@
 // The System screen in every state, with made-up status and settings.
 import type { SystemSection } from "../system-hub-model.ts";
+import type { McpStatus } from "../system-apps-model.ts";
 
 interface GalleryReply {
   status: number;
@@ -93,6 +94,21 @@ const HOUR_MS = 60 * 60_000;
 
 function hoursAgo(hours: number): string {
   return new Date(Date.parse(LOADED_AT) - hours * HOUR_MS).toISOString();
+}
+
+function appsStatus(overrides: Partial<McpStatus> = {}): Reply {
+  return {
+    status: 200,
+    body: {
+      on: true,
+      reason: null,
+      offers: "work",
+      path: "/mcp",
+      readsToday: 3,
+      lastReadAt: hoursAgo(0),
+      ...overrides,
+    },
+  };
 }
 
 function setting(
@@ -559,6 +575,7 @@ export const states: GalleryState[] = [
     note: "Everything is connected: the record is sound, the chat model answers, the Workshop is reachable and the last backup is recent.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),
+      "GET /api/mcp/status": appsStatus(),
     },
   },
   {
@@ -879,4 +896,105 @@ export const states: GalleryState[] = [
       "GET /api/system": { fail: true },
     },
   },
+];
+
+export const appsStates: GalleryState[] = [
+  {
+    surface: "System",
+    state: "Other AI apps, off",
+    section: "apps",
+    note: "Other AI apps are switched off, with the reason shown in the state row.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+      "GET /api/mcp/status": appsStatus({
+        on: false,
+        reason: "switched off",
+        readsToday: 0,
+        lastReadAt: null,
+      }),
+    },
+  },
+  {
+    surface: "System",
+    state: "Other AI apps, off: no key file",
+    section: "apps",
+    note: "Other AI apps are off because no key file is set, so the overview marks the door as needing a look.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+      "GET /api/mcp/status": appsStatus({
+        on: false,
+        reason: "no key file is set",
+        readsToday: 0,
+        lastReadAt: null,
+      }),
+    },
+  },
+  {
+    surface: "System",
+    state: "Other AI apps, off: a long reason",
+    section: "apps",
+    note: "Other AI apps are off for a long reason about the key file's mode, which wraps on a phone.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+      "GET /api/mcp/status": appsStatus({
+        on: false,
+        reason: "the key file must be readable only by its owner, with mode 600 or stricter",
+        readsToday: 0,
+        lastReadAt: null,
+      }),
+    },
+  },
+  {
+    surface: "System",
+    state: "Other AI apps, on",
+    section: "apps",
+    note: "Other AI apps are on for Work projects, with three reads today and a last read today.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+      "GET /api/mcp/status": appsStatus(),
+    },
+  },
+  {
+    surface: "System",
+    state: "Other AI apps, on, nothing read yet",
+    section: "apps",
+    note: "Other AI apps are on for all projects, with no reads today and nothing read yet.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+      "GET /api/mcp/status": appsStatus({
+        offers: "all",
+        readsToday: 0,
+        lastReadAt: null,
+      }),
+    },
+  },
+  {
+    surface: "System",
+    state: "Other AI apps, large counts",
+    section: "apps",
+    note: "Other AI apps are on for personal projects, with 12,480 reads today.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+      "GET /api/mcp/status": appsStatus({
+        offers: "personal",
+        readsToday: 12480,
+      }),
+    },
+  },
+  {
+    surface: "System",
+    state: "Other AI apps, could not load",
+    section: "apps",
+    note: "The other AI apps status could not be loaded, so the page offers Try again.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+      "GET /api/mcp/status": errorReply("The other AI apps status could not be loaded."),
+    },
+  },
+];
+
+export const allStates: GalleryState[] = [
+  ...states.filter((state) => state.state !== "Error" && state.state !== "Offline"),
+  ...appsStates,
+  ...states.filter((state) => state.state === "Error" || state.state === "Offline"),
 ];

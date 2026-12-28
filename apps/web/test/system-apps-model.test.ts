@@ -48,7 +48,7 @@ test("the section's fixed words say what this is and where it is switched on and
     "Another AI app can read your record here. It cannot change anything, and confidential items are never offered.",
   );
   assert.equal(SYSTEM_APPS_CONFIG_LINE, "Other AI apps are switched on and off in the configuration file on the Record machine.");
-  assert.equal(SYSTEM_APPS_DOCS_HREF, "/docs/run/configuration/");
+  assert.equal(SYSTEM_APPS_DOCS_HREF, "/run/configuration/");
   assert.equal(SYSTEM_APPS_DOCS_LABEL, "How other AI apps are set up");
   assert.equal(SYSTEM_APPS_STATE_TITLE, "State");
   assert.equal(SYSTEM_APPS_OFFERS_TITLE, "What is offered");
@@ -147,6 +147,15 @@ test("when it is on the door says what is offered and how many reads happened to
   assert.equal(all?.readsTodayWords, "No reads today");
   assert.equal(all?.lastReadWords, "Nothing has read it yet");
   assert.equal(all?.attention, false);
+});
+
+test("large read counts stay whole in the reads words and the door", () => {
+  const many = mcpStatusView(reply({ offers: "personal", readsToday: 12480 }), NOW);
+  assert.ok(many);
+  assert.equal(many.readsTodayWords, "12480 reads today");
+  assert.equal(many.doorLine, "On · Personal projects · 12480 reads today");
+  assert.equal(many.offersWords, "Personal projects only");
+  assert.equal(many.attention, false);
 });
 
 test("when it is off the door gives the server's reason, and only a real fault needs a look", () => {

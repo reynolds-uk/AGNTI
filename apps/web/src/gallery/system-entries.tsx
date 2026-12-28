@@ -13,9 +13,9 @@ import {
   startSettingEdit,
 } from "../system-model.ts";
 import type { Setting, SettingEditState, SystemReply } from "../system-model.ts";
-import { searchQueries, states } from "./system-data.ts";
+import { searchQueries, allStates } from "./system-data.ts";
 
-type SystemState = (typeof states)[number];
+type SystemState = (typeof allStates)[number];
 
 interface SystemProps {
   online: boolean;
@@ -148,7 +148,7 @@ function PreparedSystem({ state, children }: { state: SystemState; children: Rea
   return <div ref={ref}>{children}</div>;
 }
 
-export const entries = states.map((state) => ({
+export const entries = allStates.map((state) => ({
   ...state,
   render: (): ReactNode => {
     const props = propsFor(state);

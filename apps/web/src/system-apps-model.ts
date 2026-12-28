@@ -12,7 +12,7 @@ export const SYSTEM_APPS_READS_TITLE = "Reads today";
 export const SYSTEM_APPS_LAST_READ_TITLE = "Last read";
 export const SYSTEM_APPS_CONFIG_LINE =
   "Other AI apps are switched on and off in the configuration file on the Record machine.";
-export const SYSTEM_APPS_DOCS_HREF = "/docs/run/configuration/";
+export const SYSTEM_APPS_DOCS_HREF = "/run/configuration/";
 export const SYSTEM_APPS_DOCS_LABEL = "How other AI apps are set up";
 
 export const SYSTEM_APPS_LOADING_LABEL = "Loading other AI apps";

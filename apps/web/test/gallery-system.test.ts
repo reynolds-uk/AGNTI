@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { searchQueries, states } from "../src/gallery/system-data.ts";
+import { allStates as states, appsStates, searchQueries } from "../src/gallery/system-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
-import { getSystem } from "../src/system-api.ts";
+import { getMcpStatus, getSystem } from "../src/system-api.ts";
 import type { FetchLike } from "../src/system-api.ts";
+import { mcpStatusView, parseMcpStatus } from "../src/system-apps-model.ts";
 import { clock, recentDay } from "../src/dates.ts";
 import {
   SYSTEM_EMPTY_SEARCH,
@@ -70,6 +71,13 @@ const EXPECTED: Record<string, SystemSurfaceState["kind"]> = {
   Status: "ready",
   Workers: "ready",
   "How this is put together": "ready",
+  "Other AI apps, off": "ready",
+  "Other AI apps, off: no key file": "ready",
+  "Other AI apps, off: a long reason": "ready",
+  "Other AI apps, on": "ready",
+  "Other AI apps, on, nothing read yet": "ready",
+  "Other AI apps, large counts": "ready",
+  "Other AI apps, could not load": "ready",
   Error: "error",
   Offline: "offline",
 };
@@ -200,7 +208,11 @@ test("the System gallery lists every named state with plain notes and a GET repl
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
     assert.ok("GET /api/system" in state.replies, state.state);
     for (const key of Object.keys(state.replies)) {
-      assert.match(key, /^(?:GET \/api\/system|(?:PUT|DELETE) \/api\/system\/settings\/[A-Za-z0-9_]+)$/, state.state);
+      assert.match(
+        key,
+        /^(?:GET \/api\/system|GET \/api\/mcp\/status|(?:PUT|DELETE) \/api\/system\/settings\/[A-Za-z0-9_]+)$/,
+        state.state,
+      );
     }
   }
 });
@@ -209,6 +221,12 @@ test("every made-up reply that succeeds passes the strict shape check", () => {
   for (const state of states) {
     for (const [key, reply] of Object.entries(state.replies)) {
       if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
+      if (key === "GET /api/mcp/status") {
+        assert.notEqual(parseMcpStatus(reply.body), null, state.state);
+        assert.equal(Object.keys(reply.body as object).sort().join(","),
+          "lastReadAt,offers,on,path,readsToday,reason", state.state);
+        continue;
+      }
       if (key.startsWith("GET ")) {
         assert.equal(isSystemReply(reply.body), true, state.state);
         const body = reply.body as SystemReply;
@@ -497,6 +515,8 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
         ["GET /api/system", `PUT /api/system/settings/${EDIT_SETTING}`].sort(),
         state.state,
       );
+    } else if (state.section === "apps" || state.state === "All well") {
+      assert.deepEqual(keys, ["GET /api/mcp/status", "GET /api/system"].sort(), state.state);
     } else {
       assert.deepEqual(keys, ["GET /api/system"], state.state);
     }
@@ -551,6 +571,13 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     "Status",
     "Workers",
     "How this is put together",
+    "Other AI apps, off",
+    "Other AI apps, off: no key file",
+    "Other AI apps, off: a long reason",
+    "Other AI apps, on",
+    "Other AI apps, on, nothing read yet",
+    "Other AI apps, large counts",
+    "Other AI apps, could not load",
   ]) {
     assert.ok(names.includes(special), special);
   }
@@ -586,6 +613,12 @@ test("every made-up date is an ISO string near the 20th of December 2026 and the
       const label = `${state.state}: ${key}`;
       if (key.startsWith("PUT ")) {
         assert.doesNotMatch(JSON.stringify(reply.body), /[$€]/, `${label}: money in pounds`);
+        continue;
+      }
+      if (key === "GET /api/mcp/status") {
+        const body = reply.body as { lastReadAt: string | null };
+        if (body.lastReadAt !== null) checkIso(body.lastReadAt, `${label}: lastReadAt`);
+        assert.doesNotMatch(JSON.stringify(body), /[$€]/, `${label}: money in pounds`);
         continue;
       }
       const body = reply.body as SystemReply;
@@ -638,6 +671,135 @@ test("the workers detail state has two workers and one not reachable", async () 
       ["build-2", "not reachable", "attention"],
     ],
   );
+});
+
+test("the Other AI apps states open the apps page and their replies are read by the apps model", async () => {
+  const expected = [
+    {
+      name: "Other AI apps, off",
+      stateLine: "Off: switched off",
+      doorLine: "Off",
+      attention: false,
+      offers: "Work projects only",
+      reads: "No reads today",
+      last: "Nothing has read it yet",
+    },
+    {
+      name: "Other AI apps, off: no key file",
+      stateLine: "Off: no key file is set",
+      doorLine: "Off: no key file is set",
+      attention: true,
+      offers: "Work projects only",
+      reads: "No reads today",
+      last: "Nothing has read it yet",
+    },
+    {
+      name: "Other AI apps, off: a long reason",
+      stateLine: "Off: the key file must be readable only by its owner, with mode 600 or stricter",
+      doorLine: "Off: the key file must be readable only by its owner, with mode 600 or stricter",
+      attention: true,
+      offers: "Work projects only",
+      reads: "No reads today",
+      last: "Nothing has read it yet",
+    },
+    {
+      name: "Other AI apps, on",
+      stateLine: "On",
+      doorLine: "On · Work projects · 3 reads today",
+      attention: false,
+      offers: "Work projects only",
+      reads: "3 reads today",
+      last: "today",
+    },
+    {
+      name: "Other AI apps, on, nothing read yet",
+      stateLine: "On",
+      doorLine: "On · All projects · No reads today",
+      attention: false,
+      offers: "All projects, and items in no project",
+      reads: "No reads today",
+      last: "Nothing has read it yet",
+    },
+    {
+      name: "Other AI apps, large counts",
+      stateLine: "On",
+      doorLine: "On · Personal projects · 12480 reads today",
+      attention: false,
+      offers: "Personal projects only",
+      reads: "12480 reads today",
+      last: "today",
+    },
+  ];
+  for (const item of expected) {
+    const state = appsStates.find((entry) => entry.state === item.name);
+    assert.ok(state, item.name);
+    assert.equal(state.section, "apps", item.name);
+    const reply = state.replies["GET /api/mcp/status"];
+    assert.ok(reply && !("wait" in reply) && !("fail" in reply) && reply.status < 400, item.name);
+    const loaded = await getMcpStatus(standIn(state.replies));
+    assert.deepEqual(loaded, parseMcpStatus(reply.body), item.name);
+    const view = mcpStatusView(loaded, NOW);
+    assert.ok(view, item.name);
+    assert.equal(view.stateLine, item.stateLine, item.name);
+    assert.equal(view.doorLine, item.doorLine, item.name);
+    assert.equal(view.attention, item.attention, item.name);
+    assert.equal(view.offersWords, item.offers, item.name);
+    assert.equal(view.readsTodayWords, item.reads, item.name);
+    if (item.last === "today") {
+      assert.ok(loaded.lastReadAt !== null, item.name);
+      assert.equal(
+        view.lastReadWords,
+        `Last read today at ${clock(new Date(Date.parse(loaded.lastReadAt)))}`,
+        item.name,
+      );
+    } else {
+      assert.equal(view.lastReadWords, item.last, item.name);
+    }
+  }
+
+  const longReason = stateNamed("Other AI apps, off: a long reason");
+  const longView = mcpStatusView(
+    (longReason.replies["GET /api/mcp/status"] as { body: unknown }).body,
+    NOW,
+  );
+  assert.ok(longView && longView.stateLine.length > 60);
+  assert.equal(longView.reason, "the key file must be readable only by its owner, with mode 600 or stricter");
+
+  const failed = stateNamed("Other AI apps, could not load");
+  assert.equal(failed.section, "apps");
+  const failedReply = failed.replies["GET /api/mcp/status"];
+  assert.ok(failedReply && !("wait" in failedReply) && !("fail" in failedReply) && failedReply.status >= 400);
+  await assert.rejects(
+    getMcpStatus(standIn(failed.replies)),
+    /The other AI apps status could not be loaded\./,
+  );
+  assert.equal(mcpStatusView(failedReply.body, NOW), null);
+
+  const noKey = stateNamed("Other AI apps, off: no key file");
+  const surface = await surfaceFor(noKey);
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const noKeyReply = noKey.replies["GET /api/mcp/status"];
+  assert.ok(noKeyReply && !("wait" in noKeyReply) && !("fail" in noKeyReply));
+  const noKeyDoor = systemHub(surface.view, noKeyReply.body, NOW).doors.find((door) => door.key === "apps");
+  assert.equal(noKeyDoor?.line, "Off: no key file is set");
+  assert.equal(noKeyDoor?.attention, true);
+});
+
+test("the All well overview shows the sixth door with its Other AI apps line", async () => {
+  const state = stateNamed("All well");
+  const surface = await surfaceFor(state);
+  assert.equal(surface.kind, "ready");
+  if (surface.kind !== "ready") throw new Error("expected ready");
+  const reply = state.replies["GET /api/mcp/status"];
+  assert.ok(reply && !("wait" in reply) && !("fail" in reply) && reply.status < 400);
+  const hub = systemHub(surface.view, reply.body, NOW);
+  assert.equal(hub.doors.length, 6);
+  assert.equal(hub.doors[5]?.key, "apps");
+  const apps = hub.doors.find((door) => door.key === "apps");
+  assert.equal(apps?.title, "Other AI apps");
+  assert.equal(apps?.line, "On · Work projects · 3 reads today");
+  assert.equal(apps?.attention, false);
 });
 
 test("the Settings gallery state opens how to change one configuration-file setting", () => {
