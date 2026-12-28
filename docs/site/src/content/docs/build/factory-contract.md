@@ -1,0 +1,105 @@
+---
+title: The factory contract
+description: The plain-file contract between AGNTI and the factory: tasks in, status out and changes out.
+sidebar:
+  order: 8
+---
+
+AGNTI's build is done by a factory, and the join between them is plain files in one shared folder on the Record machine. Any side can be replaced as long as it reads and writes these files. This is Contract 1, written against the code in `main`.
+
+There are three things: tasks in, status out and changes out. The Record server writes tasks into the inbox and reads the status file. It never runs factory code, never connects to the factory over the network and never applies a change. The factory reads tasks, writes changes and has its status file built by the desk tool `tools/factory-status.mjs`. The desk or a person copies files between machines.
+
+## Tasks in
+
+**Who writes it.** The Record server, through `POST /api/factory/tasks`, and the hold and release routes. **Who reads it.** The factory, and the server's list route. A `HOLD-` prefix on the name holds a task: the factory skips it, and the server renames it rather than deleting it.
+
+Task files live in the folder named by `AGNTI_FACTORY_INBOX`, which must be a real folder (not a link) owned by the server's user. A task file's name is `TA-<yyyymmdd>-<3 digits>-<slug>.md`: a real calendar date, three digits, and a slug of lower-case letters, digits and single dashes. A held file is `HOLD-TA-<yyyymmdd>-<3 digits>-<slug>.md`. Nothing is ever deleted.
+
+The file has this shape, written exclusively with mode 644 so an existing file is never overwritten:
+
+````markdown
+# TA-20261225-001: Add a task
+
+Write one task file into the inbox.
+
+1. The task list shows the task.
+2. Holding the task moves it aside.
+
+**May touch:** `apps/server/src/factory/inbox.ts`, `docs/site/src/content/docs/run/factory-file.md`
+
+**Done when:**
+```
+node --test apps/server/test/factory-inbox.test.ts
+node tools/docs-links.mjs --strict
+```
+````
+
+The first line names the task (`TA-<yyyymmdd>-<3 digits>`) and its title. A task must have the two marked lines: `**May touch:**`, with each path in backticks separated by commas and ` (new)` after a path that does not exist yet, and `**Done when:**`, followed by a fenced block with one shell line per line. Each Done-when line is one of `node --test <paths>`, `node tools/<name>.mjs [flags]`, `test -f <path>` or `grep -q <quoted words> <path>`, with no `;`, `|`, `&`, `>`, `<`, `$`, backtick or newline.
+
+Limits: at most 30 paths in `**May touch:**`, at most 8 lines in `**Done when:**` and at most 6,000 characters in all. The inbox holds at most 20 waiting task files; held files do not count. There are at most 999 task numbers per day.
+
+**Never in it.** No secrets or keys. A path in `**May touch:**` is relative, uses only letters, digits, `.`, `_`, `-`, `/` and `*`, and never starts with a slash, contains `..`, a backtick or a newline. Titles, goals and done lines hold no two stars together and no backtick. Closed places are refused: `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth`, `apps/server/src/http/sessions.ts`, `tools/checks`, `package.json`, `packs` outside `packs/sample`, `apps/web/src/ui.tsx`, and any file named `overlays.tsx` or `tokens.css`.
+
+**What a reader ignores.** Entries whose names do not match the pattern, symlinks and folders. The server lists the rest in name order, takes the title from the first line after `# <id>:` and falls back to the first line.
+
+## Status out
+
+**Who writes it.** The factory side, with the desk tool `tools/factory-status.mjs` building one JSON file from the factory's ledger and task files:
+
+```
+node tools/factory-status.mjs --ledger <ledger file> --tasks <tasks folder> --out <file> [--loop running|paused|stopped] [--usage <usage file>] [--patches <folder> --chain <file>]
+```
+
+**Who reads it.** The Record server, on each request to `GET /api/factory`, when `AGNTI_FACTORY_FILE` names its absolute path. The tool writes through a temporary file in the same folder and renames it into place, so a reader never sees a half-written file. The server never writes it.
+
+The file is a regular file (not a link) of at most 256 KB (262,144 bytes) holding valid UTF-8 JSON. `updatedAt`, `loop`, `today` and `tasks` are required; the rest are optional. A good file answers `{ "on": true, "status": { … } }` with only the fields below. A missing, unreadable or oversized file, invalid UTF-8 or JSON, or a wrong required shape answers `{ "on": true, "problem": "<plain words>" }`. The reply never contains the file's path or content. When the setting is unset or empty the route answers `{ "on": false }`.
+
+| Field | Required | Shape and cap |
+|---|---|---|
+| `updatedAt` | yes | Date-time text: `YYYY-MM-DDTHH:MM` or `YYYY-MM-DDTHH:MM:SS` with an optional decimal fraction, then `Z` or `±HH:MM`; a real calendar date and time. |
+| `loop` | yes | One of `running`, `paused`, `stopped`. |
+| `today` | yes | Object with `passed` and `failed`, whole numbers from 0. |
+| `tasks` | yes | List of at most 200. Each has `id` (text, not empty or only spaces), `title` (text of at most 120 characters, may be empty) and `state` (one of `waiting`, `running`, `passed`, `failed`, `held`). |
+| `running` | no | List of at most 16. Each has `lane` (whole number 1 to 16), `task` (text of at most 160 characters) and `seconds` (whole number from 0 to 2,592,000, 30 days). |
+| `queue` | no | Object with `tasks` (list of at most 50 `{ id, title }`, `id` of at most 160 characters, `title` of at most 120, may be empty) and `rest` (whole number from 0). |
+| `recent` | no | List of at most 30. Each has `task` (text of at most 160 characters), `passed` (`true` or `false`) and `when` (text of at most 40 characters). A failure also has `reason` (text of at most 160 characters). |
+| `held` | no | List of at most 200 `{ id, title }` in the same shape as `queue.tasks`. |
+| `heatStopsToday` | no | Whole number from 0. |
+| `usage` | no | Object with `week` and `month`, numbers from 0 to 100. |
+| `waiting` | no | Object with `total`, `files`, `added` and `removed` (whole numbers from 0) and `changes` (list of at most 400). Each change has `task` (text of at most 160 characters), `at` (text of at most 40), `files`, `added` and `removed` (whole numbers from 0), `paths` (at most 8 relative paths, each at most 200 characters, no control characters, no leading or trailing spaces, not absolute and without `..`) and `closed` (`true` or `false`). |
+| `passesAllTime` | no | Whole number from 0. |
+
+**Never in it.** No secrets or keys, no absolute path or `..` in `waiting.paths`, and no diff text: the tool writes only counts, task ids, times, titles, relative paths, reasons and percentages. It never writes model names, token counts or run folders, and it cuts any path under a home folder in a failure reason to its last two parts.
+
+**What a reader ignores.** Any field it does not know is dropped and never reported. A malformed optional field is dropped on its own and the rest of the status is still reported; an older file without the optional fields still reads.
+
+The ledger and task rules behind the desk tool are on [The factory status file](/run/factory-file/).
+
+## Changes out
+
+**Who writes it.** The factory, which writes a folder of diffs and an order file. **Who reads it.** The desk tool `tools/factory-status.mjs`, when given both `--patches <folder>` and `--chain <file>`, counts them into `waiting`; a person reads and applies them. AGNTI never applies a diff.
+
+The folder holds one `<task>.diff` per passed task, in unified diff form (file headers such as `---` and `+++`, then hunks). The order file has one line per change in the order the changes build on each other, like `20:03 chain + <task> (<short id>, full check passed)`. Only lines shaped `<time> chain + <task>` count; a chain entry whose diff file is missing or unreadable is skipped. A rename counts as one file, and a binary file as one file with no lines.
+
+For each counted diff the tool writes one entry in `waiting`: it counts the files, added lines and removed lines, keeps the first eight relative paths, and marks `closed` when a changed path is under `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth`, `tools/checks`, or is `package.json`. `waiting.total` counts the chain entries that had a diff, and `waiting.changes` keeps the newest 400 in chain order.
+
+**Never in it.** No secrets or keys. Paths in the status file are relative: the tool strips leading slashes, drive letters and home folders, and no diff text ever reaches the status file. AGNTI writes nothing into the diff files.
+
+**What a reader ignores.** Chain lines that do not match the shape, chain entries with no diff file, and lines in a diff that are not headers or hunks (they add no counts).
+
+## Swapping a factory
+
+1. Give the new factory the shared folder, or another folder, and have it read tasks in the shape above and write status and changes in the shapes above, or feed its ledger, task files, patches and order file to `tools/factory-status.mjs`.
+2. Set `AGNTI_FACTORY_FILE` in the Record service's environment file to the absolute path of the new status file, or leave it empty to turn the status read off.
+3. Set `AGNTI_FACTORY_INBOX` in the same file to the absolute path of the folder the new factory collects tasks from: an existing real folder (not a link) owned by the server's user.
+4. If the new factory writes different files or lines, change the desk tool or the reader code first; the code understands only Contract 1.
+5. Stop the old factory's loop so it stops updating the status file and writing changes. Leave its task files in place, since nothing is deleted.
+6. Restart the Record service, open `GET /api/factory` or the [Being built](/use/factory/) screen and check it answers with a status rather than a problem, then queue one task and check that a `TA-...md` file appears in the inbox.
+
+## Not yet
+
+- Review marks coming back in: the server reads no reviewer's pass or hold per change, and any such field in the status file is dropped. The only marker is `waiting[].closed`, which the desk tool sets from the changed paths.
+- Applying changes: AGNTI does not apply `<task>.diff` files or edit task files; a person applies them in chain order.
+- Contacting the factory: nothing is sent over the network; files are copied by the desk or a person.
+
+*Checked against the code on the 25th of December 2026.*

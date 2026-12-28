@@ -162,7 +162,7 @@ Today, Chat does two things. If you pick a kind, it keeps what you type in the r
 - `auth/`: passkeys in the record (retired, never deleted), with challenges and CBOR verification.
 - `brief/`: the morning brief, built from the record and served at `/api/brief`; the Today screen shows it.
 - `chat/`: chat answers: settings read at start, the prompt, route, citations, streamed events and recent turns; also the check command and the ten-question set.
-- `factory/`: reads the factory status file named by `AGNTI_FACTORY_FILE` on each request; served at `/api/factory`; read-only.
+- `factory/`: reads the factory status file named by `AGNTI_FACTORY_FILE` on each request; served at `/api/factory`; read-only. The plain-file join with the factory is [The factory contract](/build/factory-contract/).
 - `http/`: the server shell, sign-ins kept on disk and the route handlers for chat, records, jobs, approvals, passkeys, schedules, rules, workers, today, brief and factory. The routes are wired in `server.ts`; `stage4-routes.ts` holds some of them as plain functions for tests.
 - `jobs/`: jobs in the record, approvals and their expiry, budgets, profiles, schedules, steps, the runner and its helper link client, the first-job command, and the runner tick. The scheduler, approval expiry and helper link run in the server on timers.
 - `model/`: a small client for a local chat model, using Node's own fetch and AbortController.

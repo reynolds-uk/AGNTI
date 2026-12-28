@@ -9,6 +9,8 @@ The factory status file is a JSON file on the Record machine that shows what the
 
 The workshop machine never connects to the Record machine and never sends this file. The desk copies it into a folder on the Record machine, and the server reads it there. The file is never written by the server.
 
+Both sides follow one plain-file contract, written down on [The factory contract](/build/factory-contract/).
+
 ## Settings
 
 | Setting | Type | Default | Required | What it does |
