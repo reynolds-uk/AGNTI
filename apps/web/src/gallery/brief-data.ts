@@ -33,7 +33,11 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/brief": {
         status: 200,
-        body: { headline: "", sections: [], madeAt: MADE_AT_EMPTY },
+        body: {
+          headline: "Nothing needs you this morning.",
+          sections: [],
+          madeAt: MADE_AT_EMPTY,
+        },
       },
     },
   },
@@ -69,15 +73,15 @@ export const states: GalleryState[] = [
           headline: "Ten things need you today.",
           sections: [
             {
-              title: "Today",
+              title: "Needs your yes",
               lines: [
-                "Approve the sample budget for the print run.",
-                "Review the draft notes from the planning meeting.",
+                "Order the bathroom tiles for the family bathroom refit, £64.00",
+                "Price the handmade glazed wall tiles and matching skirting for the family bathroom, £1250000.00",
+                "Approve the sample budget for the print run, £42.00",
                 "Send the updated schedule to the workshop.",
                 "Check the paint colour sample before ordering.",
                 "Answer the question about the delivery date.",
                 "Pick a date for the next review.",
-                "Close the old supply order.",
               ],
             },
             {
@@ -97,7 +101,7 @@ export const states: GalleryState[] = [
   {
     surface: "Brief",
     state: "Error",
-    note: "The brief did not load.",
+    note: "The brief did not load, with a way to try again.",
     replies: {
       "GET /api/brief": {
         status: 500,
