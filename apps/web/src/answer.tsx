@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef } from "react";
 import type { JSX } from "react";
 import { CloudOff, LoaderCircle, MessageSquare } from "lucide-react";
 import { SourceChip } from "./overlays.tsx";
@@ -6,8 +6,8 @@ import type { SourceInfo } from "./overlays.tsx";
 import { Button, Empty, ErrorState, SkeletonRows, useOnline } from "./ui.tsx";
 import { answerBlocks, splitCitations } from "./cite-split.ts";
 import { answerAnnouncement, answerSurface } from "./answer-state.ts";
-import { answerPlainText, COPY_WORDS_MS, copyAnnouncement, copyLabel, copyStateAfter } from "./copy-model.ts";
-import type { CopyState } from "./copy-model.ts";
+import { answerPlainText } from "./copy-model.ts";
+import { useCopyButton } from "./copy.ts";
 import { shortDay } from "./dates.ts";
 import { WrongButton } from "./feedback-button.tsx";
 import { openItem } from "./item-reader.tsx";
@@ -175,30 +175,12 @@ function SourceList({ items }: { items: ShownSource[] }) {
 }
 
 export function CopyButton({ text, sources, used }: { text: string; sources: AnswerSource[]; used: number[] }) {
-  const [state, setState] = useState<CopyState>("idle");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-
-  const copy = async () => {
-    if (timer.current) clearTimeout(timer.current);
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(answerPlainText({ text, sources, used }));
-      ok = true;
-    } catch {
-      ok = false;
-    }
-    setState(copyStateAfter(ok));
-    timer.current = setTimeout(() => setState("idle"), COPY_WORDS_MS);
-  };
+  const { label, announcement, copy } = useCopyButton();
 
   return (
     <>
-      <Button look="quiet" onClick={() => void copy()}>{copyLabel(state)}</Button>
-      <span role="status" className="sr-only">{copyAnnouncement(state)}</span>
+      <Button look="quiet" onClick={() => void copy(answerPlainText({ text, sources, used }))}>{label}</Button>
+      <span role="status" className="sr-only">{announcement}</span>
     </>
   );
 }

@@ -36,8 +36,7 @@ import {
 } from "./ui.tsx";
 import { SettingsList } from "./system-settings.tsx";
 import type { SettingPreview } from "./system-settings.tsx";
-import { COPY_WORDS_MS, copyAnnouncement, copyLabel, copyStateAfter } from "./copy-model.ts";
-import type { CopyState } from "./copy-model.ts";
+import { useCopyButton } from "./copy.ts";
 import {
   RECORD_OUT_COMMAND,
   RECORD_OUT_CONFIDENTIAL,
@@ -197,30 +196,11 @@ function SetupChecklist({ items }: { items: readonly SetupItem[] }) {
 }
 
 function RecordOutCopy({ text }: { text: string }) {
-  const [state, setState] = useState<CopyState>("idle");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-
-  const copy = async () => {
-    if (timer.current) clearTimeout(timer.current);
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      ok = true;
-    } catch {
-      ok = false;
-    }
-    setState(copyStateAfter(ok));
-    timer.current = setTimeout(() => setState("idle"), COPY_WORDS_MS);
-  };
-
+  const { label, announcement, copy } = useCopyButton();
   return (
     <>
-      <Button look="quiet" onClick={() => void copy()}>{copyLabel(state)}</Button>
-      <span role="status" className="sr-only">{copyAnnouncement(state)}</span>
+      <Button look="quiet" onClick={() => void copy(text)}>{label}</Button>
+      <span role="status" className="sr-only">{announcement}</span>
     </>
   );
 }

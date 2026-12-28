@@ -4,14 +4,13 @@ import { Copy } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
 import { Button, useOnline } from "./ui.tsx";
 import {
+  DIAGNOSTICS_BUSY_WHY,
+  DIAGNOSTICS_COPY_LABEL,
+  DIAGNOSTICS_OFFLINE_WHY,
   DIAGNOSTICS_REFUSED,
   DIAGNOSTICS_SIGNED_OUT,
-  DIAGNOSTICS_WORDS_MS,
-  diagnosticsStateAfterCopy,
-  diagnosticsStateAfterWait,
-  diagnosticsSurface,
 } from "./diagnostics-model.ts";
-import type { DiagnosticsState } from "./diagnostics-model.ts";
+import { useCopyButton } from "./copy.ts";
 
 async function readDiagnostics(fetchFn: typeof fetch = fetch): Promise<string> {
   const res = await fetchFn("/api/system/diagnostics", {
@@ -31,61 +30,49 @@ async function readDiagnostics(fetchFn: typeof fetch = fetch): Promise<string> {
 export function Diagnostics() {
   const online = useOnline();
   const [busy, setBusy] = useState(false);
-  const [state, setState] = useState<DiagnosticsState>("idle");
-  const timer = useRef<number | undefined>(undefined);
+  const { label, announcement, copy } = useCopyButton(DIAGNOSTICS_COPY_LABEL);
   const mounted = useRef(true);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      if (timer.current !== undefined) window.clearTimeout(timer.current);
     };
   }, []);
 
-  const copy = async () => {
+  const start = async () => {
     if (busy || !online) return;
-    if (timer.current !== undefined) {
-      window.clearTimeout(timer.current);
-      timer.current = undefined;
-    }
     setBusy(true);
+    let text = "";
     try {
-      const text = await readDiagnostics();
-      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
-        throw new Error(DIAGNOSTICS_REFUSED);
-      }
-      await navigator.clipboard.writeText(text);
-      if (!mounted.current) return;
-      setState(diagnosticsStateAfterCopy(true));
+      text = await readDiagnostics();
     } catch {
-      if (!mounted.current) return;
-      setState(diagnosticsStateAfterCopy(false));
-    } finally {
-      if (mounted.current) {
-        setBusy(false);
-        timer.current = window.setTimeout(() => {
-          timer.current = undefined;
-          setState((current) => diagnosticsStateAfterWait(current, DIAGNOSTICS_WORDS_MS));
-        }, DIAGNOSTICS_WORDS_MS);
-      }
+      text = "";
     }
+    if (!mounted.current) return;
+    setBusy(false);
+    await copy(text);
   };
 
-  const surface = diagnosticsSurface({ online, busy, state });
+  const waiting = online && busy;
+  const disabled = !online || busy;
+  const why = !online ? DIAGNOSTICS_OFFLINE_WHY : busy ? DIAGNOSTICS_BUSY_WHY : undefined;
+  const buttonLabel = disabled ? DIAGNOSTICS_COPY_LABEL : label;
+  const liveWords = disabled ? "" : announcement;
+
   return (
     <>
       <Button
         look="quiet"
         icon={Copy}
-        waiting={surface.waiting}
-        disabled={surface.disabled}
-        why={surface.why ?? undefined}
-        onClick={() => { void copy(); }}
+        waiting={waiting}
+        disabled={disabled}
+        why={why}
+        onClick={() => { void start(); }}
       >
-        {surface.buttonLabel}
+        {buttonLabel}
       </Button>
-      <p role="status" className="sr-only">{surface.announcement}</p>
+      <p role="status" className="sr-only">{liveWords}</p>
     </>
   );
 }

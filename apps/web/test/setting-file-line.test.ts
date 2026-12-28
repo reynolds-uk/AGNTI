@@ -169,11 +169,9 @@ test("the Settings page draws a keyboard button with the mono line and the answe
     new URL("../src/system-settings.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(source, /from "\.\/copy-model\.ts"/);
-  assert.match(source, /copyLabel\(/);
-  assert.match(source, /copyStateAfter\(/);
-  assert.match(source, /copyAnnouncement\(/);
-  assert.match(source, /navigator\.clipboard\.writeText/);
+  assert.match(source, /from "\.\/copy\.ts"/);
+  assert.match(source, /useCopyButton\(/);
+  assert.doesNotMatch(source, /navigator\.clipboard/);
   assert.match(source, /aria-expanded=\{howOpen\}/);
   assert.match(source, /min-h-tap/);
   assert.match(source, /font-mono/);

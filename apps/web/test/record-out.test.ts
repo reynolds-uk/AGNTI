@@ -72,7 +72,7 @@ test("the Status page ends with the block and the gallery's Status state shows i
   assert.match(system, /function RecordOutBlock\(\)/);
   assert.match(system, /<SectionHeader title=\{RECORD_OUT_TITLE\} \/>/);
   assert.match(system, /<code[^>]*>\{RECORD_OUT_COMMAND\}<\/code>/);
-  assert.match(system, /copyLabel\(state\)/);
+  assert.match(system, /useCopyButton\(/);
   assert.match(system, /<a href=\{RECORD_OUT_DOCS_HREF\}/);
 
   const status = states.find((state) => state.state === "Status");
