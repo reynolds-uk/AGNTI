@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALL_SHORTCUTS, CAPTURE_SHORTCUT, SHORTCUTS, actionFor, matchShortcut, nextTab, shortcutKeys } from "../src/keys.ts";
+import { ALL_SHORTCUTS, CAPTURE_SHORTCUT, SHORTCUTS, SOURCES_KEY, SOURCES_SHORTCUT, actionFor, matchShortcut, nextTab, shortcutKeys } from "../src/keys.ts";
 
 test("g then t gives today", () => {
   const first = nextTab(null, "g", 100, 0);
@@ -84,4 +84,14 @@ test("n opens Add a note on a desk only, with no modifiers or typing", () => {
   assert.equal(CAPTURE_SHORTCUT.deskOnly, true);
   assert.equal(shortcutKeys(CAPTURE_SHORTCUT), "N");
   assert.equal(ALL_SHORTCUTS.includes(CAPTURE_SHORTCUT), true);
+});
+
+test("s goes to the sources on a desk and its own shortcut is listed", () => {
+  assert.equal(SOURCES_KEY, "s");
+  assert.equal(SOURCES_SHORTCUT.id, "sources");
+  assert.equal(SOURCES_SHORTCUT.description, "Go to the sources");
+  assert.equal(SOURCES_SHORTCUT.deskOnly, true);
+  assert.equal(shortcutKeys(SOURCES_SHORTCUT), "S");
+  assert.equal(ALL_SHORTCUTS.includes(SOURCES_SHORTCUT), true);
+  assert.deepEqual(actionFor("sources"), { type: "sources" });
 });

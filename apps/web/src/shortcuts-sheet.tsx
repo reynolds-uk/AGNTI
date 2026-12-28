@@ -12,6 +12,7 @@ import {
   CAPTURE_SHORTCUT,
   SHORTCUTS,
   SHORTCUTS_RETRY_LABEL,
+  SOURCES_SHORTCUT,
   shortcutKeys,
   shortcutsAnnouncement,
   shortcutsSurface,
@@ -28,6 +29,7 @@ const GROUP_OF: Record<ShortcutId, string> = {
   work: "Go to",
   shortcuts: "Help",
   capture: "Add",
+  sources: "Chat",
 };
 
 function grouped(rows: readonly ShortcutRow[]): { title: string; rows: ShortcutRow[] }[] {
@@ -113,6 +115,20 @@ export function ShortcutsSheet({ open, onClose, online, loading = false, error =
               </ListGroup>
             </section>
           ))}
+          <section aria-label="Chat">
+            <SectionHeader title="Chat" count={1} />
+            <ListGroup label="Chat">
+              <ListRow
+                leading={
+                  <span className="flex w-36 shrink-0 items-center">
+                    <kbd className="inline-flex min-h-9 items-center whitespace-nowrap rounded-inner border border-border bg-surface-selected px-2 font-mono text-md text-text-secondary lg:min-h-8 lg:text-sm">
+                      {shortcutKeys(SOURCES_SHORTCUT)}
+                    </kbd>
+                  </span>
+                }
+                title={<span className="line-clamp-2 whitespace-normal break-words">{SOURCES_SHORTCUT.description}</span>} />
+            </ListGroup>
+          </section>
           <section aria-label="Add">
             <SectionHeader title="Add" count={1} />
             <ListGroup label="Add">

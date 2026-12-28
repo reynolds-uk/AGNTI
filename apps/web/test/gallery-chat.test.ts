@@ -28,6 +28,7 @@ import { askChat } from "../src/chat-stream.ts";
 import type { ChatEvent } from "../src/chat-stream.ts";
 import { splitCitations } from "../src/cite-split.ts";
 import { answerPlainText, copyAnnouncement, copyLabel, copyStateAfter } from "../src/copy-model.ts";
+import { chatSources } from "../src/chat-sources-model.ts";
 import type { AnswerSource } from "../src/answer.tsx";
 import type { Said } from "../src/chat-store.ts";
 
@@ -635,6 +636,22 @@ test("made-up conversations hold valid fields, plain words and dates relative to
       }
     }
   }
+});
+
+test("Chat's desk gallery has the sources panel rows for the three-source answer and the long thread", () => {
+  const three = chatSources(conversations["Answer with three sources"] ?? []).rows;
+  assert.deepEqual(three.map((row) => row.n), [1, 2, 3]);
+  assert.deepEqual(three.map((row) => row.name), ["Roof repair", "Roof repair quotes", "Roof repair notes"]);
+  assert.equal(three.every((row) => row.date.length > 0), true);
+
+  const long = chatSources(conversations["A long thread"] ?? []).rows;
+  assert.deepEqual(long.map((row) => row.id), [101, 102, 103, 104]);
+  assert.equal(long.every((row) => row.kindLabel.length > 0 && row.name.length > 0 && row.date.length > 0), true);
+
+  const entries = readFileSync(fileURLToPath(new URL("../src/gallery/chat-entries.tsx", import.meta.url)), "utf8");
+  assert.match(entries, /state\.state === "Answer with three sources"/);
+  assert.match(entries, /state\.state === "A long thread"/);
+  assert.match(entries, /<Chat showSources \/>/);
 });
 
 test("the entries file draws the whole Chat screen for every state and no other gallery data", () => {

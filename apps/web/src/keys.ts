@@ -1,6 +1,6 @@
 // Keyboard shortcuts: one list shared by the key handler, the shortcuts sheet and the docs.
 
-export type ShortcutId = "search" | "today" | "chat" | "projects" | "work" | "shortcuts" | "capture";
+export type ShortcutId = "search" | "today" | "chat" | "projects" | "work" | "shortcuts" | "capture" | "sources";
 export type ShortcutTab = "today" | "chat" | "projects" | "work";
 
 export interface KeyStep {
@@ -34,13 +34,22 @@ export const CAPTURE_SHORTCUT: Shortcut = {
   description: "Add a note",
   deskOnly: true,
 };
-export const ALL_SHORTCUTS: readonly Shortcut[] = [...SHORTCUTS, CAPTURE_SHORTCUT];
+/** Go to the sources panel in Chat: its own key, kept out of the old list so the stored sheet stays as it was. */
+export const SOURCES_KEY = "s";
+export const SOURCES_SHORTCUT: Shortcut = {
+  id: "sources",
+  steps: [{ key: SOURCES_KEY }],
+  description: "Go to the sources",
+  deskOnly: true,
+};
+export const ALL_SHORTCUTS: readonly Shortcut[] = [...SHORTCUTS, CAPTURE_SHORTCUT, SOURCES_SHORTCUT];
 
 export type ShortcutAction =
   | { type: "search" }
   | { type: "tab"; tab: ShortcutTab }
   | { type: "shortcuts" }
-  | { type: "capture" };
+  | { type: "capture" }
+  | { type: "sources" };
 
 /** What the app does for a shortcut in SHORTCUTS. */
 export function actionFor(id: ShortcutId): ShortcutAction {
@@ -52,6 +61,7 @@ export function actionFor(id: ShortcutId): ShortcutAction {
     case "work": return { type: "tab", tab: "work" };
     case "shortcuts": return { type: "shortcuts" };
     case "capture": return { type: "capture" };
+    case "sources": return { type: "sources" };
     default:
       throw new TypeError(`Unknown shortcut: ${String(id)}`);
   }

@@ -364,7 +364,7 @@ export const states: GalleryState[] = [
   {
     surface: SURFACE,
     state: "Answer with three sources",
-    note: "A finished answer about the roof quote that cites three notes from the record.",
+    note: "A finished answer about the roof quote that cites three notes, with their sources beside it on a desk.",
     replies: {
       "GET /api/chat": chatOn(),
     },
@@ -380,7 +380,7 @@ export const states: GalleryState[] = [
   {
     surface: SURFACE,
     state: "A long thread",
-    note: "Six exchanges back and forth, with the newest one at the bottom.",
+    note: "Six exchanges back and forth, with the newest one at the bottom and their sources beside them on a desk.",
     replies: {
       "GET /api/chat": chatOn(),
     },

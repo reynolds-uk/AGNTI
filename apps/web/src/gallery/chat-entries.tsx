@@ -21,6 +21,12 @@ function SyncOnline({ online }: { online: boolean }) {
   return null;
 }
 
+/** Chat's desk gallery shows the sources panel for the states that have sources, whatever this device chose. */
+function ChatScreen({ state }: { state: ChatState }) {
+  const keepSources = state.state === "Answer with three sources" || state.state === "A long thread";
+  return keepSources ? <Chat showSources /> : <Chat />;
+}
+
 /** Puts the made-up conversation in the store before the real Chat screen opens. */
 function PreparedChat({ state }: { state: ChatState }) {
   const [ready, setReady] = useState(false);
@@ -38,7 +44,7 @@ function PreparedChat({ state }: { state: ChatState }) {
   if (!ready) return null;
   return (
     <>
-      <Chat />
+      <ChatScreen state={state} />
       <SyncOnline online={isOnline(state)} />
     </>
   );

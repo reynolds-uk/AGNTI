@@ -1,7 +1,7 @@
 // C3 by hand: what you say shows at once, is kept in the record, and can be taken back (DS1 B4, B12, B20).
 // Answers from a model arrive in order A3.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
+import type { FormEvent, KeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
 import { ArrowUp, ChevronDown, ChevronRight, CloudOff, RotateCw } from "lucide-react";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
@@ -23,6 +23,16 @@ import {
   fetchChatSuggestions,
 } from "../chat-suggest-model.ts";
 import type { ChatSuggestion } from "../chat-suggest-model.ts";
+import { isTypingTarget, SOURCES_KEY } from "../keys.ts";
+import { ChatSources } from "../chat-sources.tsx";
+import {
+  CHAT_SOURCES_OPEN_LABEL,
+  chatSources,
+  citationFromMarkLabel,
+  readSourcesClosed,
+  sourceIdFor,
+  writeSourcesClosed,
+} from "../chat-sources-model.ts";
 
 export const KIND_LABEL: Record<Kind, string> = { note: "Note", decision: "Decision", fact: "Fact", commitment: "Promise" };
 const KINDS = (Object.keys(KIND_LABEL) as Kind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
@@ -44,7 +54,7 @@ function toAnswerSource(s: ChatSource): AnswerSource {
   };
 }
 
-export function Chat() {
+export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const { said, conversationId, offWords } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind | null>(null);
@@ -56,11 +66,14 @@ export function Chat() {
   const [suggestions, setSuggestions] = useState<ChatSuggestion[] | null>(null);
   const [suggestError, setSuggestError] = useState<string | null>(null);
   const [suggestTries, setSuggestTries] = useState(0);
+  const [sourcesClosed, setSourcesClosed] = useState(() => !showSources && readSourcesClosed());
+  const [selectedSource, setSelectedSource] = useState<number | null>(null);
   const [, redraw] = useState(0);
   const desk = useDesk();
   const online = useOnline();
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const sourcesPanel = useRef<HTMLElement>(null);
   const kindMenu = useRef<HTMLDivElement>(null);
   const kindTrigger = useRef<HTMLButtonElement>(null);
   const kindItems = useRef<(HTMLButtonElement | null)[]>([]);
@@ -157,6 +170,47 @@ export function Chat() {
   const retrySuggestions = () => setSuggestTries((n) => n + 1);
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
   const sendWhy = chatSendWhy(online, text, kind);
+  const turnsInView = surface.kind === "one" || surface.kind === "many"
+    || surface.kind === "offline" || surface.kind === "error" ? surface.said : [];
+  const sources = chatSources(turnsInView);
+  const canShowSources = desk && sources.rows.length > 0;
+  const sourcesOpen = canShowSources && !sourcesClosed;
+
+  // `s` moves focus to the sources on a desk, once the panel is drawn.
+  useEffect(() => {
+    if (!sourcesOpen) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
+      if (isTypingTarget(e.target)) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (e.key.toLowerCase() !== SOURCES_KEY) return;
+      e.preventDefault();
+      sourcesPanel.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sourcesOpen]);
+
+  const closeSources = () => {
+    setSourcesClosed(true);
+    writeSourcesClosed(true);
+  };
+  const reopenSources = () => {
+    setSourcesClosed(false);
+    writeSourcesClosed(false);
+  };
+  const selectFromMark = (e: ReactMouseEvent<HTMLDivElement>, turn: Said) => {
+    if (!sourcesOpen) return;
+    const target = e.target instanceof Element ? e.target.closest('button[aria-label^="Source "]') : null;
+    if (!target) return;
+    const cite = citationFromMarkLabel(target.getAttribute("aria-label") ?? "");
+    if (cite === null) return;
+    const id = sourceIdFor(turn, cite);
+    if (id === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedSource(id);
+  };
 
   const kindMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = kindItems.current;
@@ -352,16 +406,18 @@ export function Chat() {
               )}
             </div>
             {s.answer && (
-              <div className="mt-2 w-full min-w-0">
-                <Answer
-                  text={s.answer.text}
-                  sources={s.answer.sources}
-                  used={s.answer.used}
-                  writing={s.answer.writing}
-                  error={s.answer.error}
-                  onRetry={() => void ask(s.key, s.text)}
-                  about={s.text}
-                />
+              <div onClickCapture={(e) => selectFromMark(e, s)}>
+                <div className="mt-2 w-full min-w-0">
+                  <Answer
+                    text={s.answer.text}
+                    sources={s.answer.sources}
+                    used={s.answer.used}
+                    writing={s.answer.writing}
+                    error={s.answer.error}
+                    onRetry={() => void ask(s.key, s.text)}
+                    about={s.text}
+                  />
+                </div>
               </div>
             )}
           </li>
@@ -370,9 +426,12 @@ export function Chat() {
     </ol>
   );
 
-  return (
-    <Page title="Chat" bottom="composer">
-      <div className="mb-3 flex justify-end">
+  const conversation = (
+    <>
+      <div className="mb-3 flex items-center justify-end gap-2">
+        {canShowSources && sourcesClosed && (
+          <Button look="quiet" onClick={reopenSources}>{CHAT_SOURCES_OPEN_LABEL}</Button>
+        )}
         <Button look="quiet" onClick={newConversation} disabled={said.length === 0}
           why={said.length === 0 ? CHAT_NEW_WHY : undefined}>
           New conversation
@@ -492,6 +551,32 @@ export function Chat() {
         </div>
         <Toast toast={toast} onGone={() => setToast(null)} above="composer" />
       </form>
+    </>
+  );
+
+  const column = (
+    <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-reading flex-1 flex-col">
+      {conversation}
+    </div>
+  );
+
+  if (desk) {
+    return (
+      <Page title="Chat" bottom="composer" wide>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row lg:items-stretch lg:gap-6">
+          {column}
+          {sourcesOpen && (
+            <ChatSources rows={sources.rows} selectedId={selectedSource} onSelect={setSelectedSource}
+              onClose={closeSources} panelRef={sourcesPanel} />
+          )}
+        </div>
+      </Page>
+    );
+  }
+
+  return (
+    <Page title="Chat" bottom="composer">
+      {column}
     </Page>
   );
 }
