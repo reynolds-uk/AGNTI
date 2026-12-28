@@ -6,7 +6,7 @@
 //
 // Prints one line per broken link and a count. Exits 0 unless --strict is given
 // and the count is over 0, then it exits 1.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -137,21 +137,28 @@ function linksIn(body) {
  * Pure function: pages is a list of { path, text }, where path is relative to
  * the docs folder. Returns a list of { from, link, why }.
  */
-export function findBroken(pages = []) {
+export function findBroken(pages = [], extraUrls = []) {
   const parsed = [];
   const byPath = new Map();
   const byUrl = new Map();
+  const extra = new Set();
+
+  for (const url of extraUrls) {
+    extra.add(normalizeUrlPath("/" + String(url)).slice(1));
+  }
 
   for (const page of pages) {
     const path = sourcePath(page?.path);
     const result = parsePage(page?.text);
-    parsed.push({ path, headings: result.headings, body: result.body });
+    parsed.push({ path, headings: result.headings, body: result.body, generated: page?.generated === true });
     byPath.set(path, result.headings);
     byUrl.set(pageUrlKey(path), path);
   }
 
   const broken = [];
   for (const page of parsed) {
+    // Generated pages are destinations only: their source may live outside the site.
+    if (page.generated) continue;
     const headings = page.headings;
     for (const link of linksIn(page.body)) {
       if (/^(?:https?:|mailto:)/i.test(link)) continue;
@@ -168,6 +175,7 @@ export function findBroken(pages = []) {
       } else if (pathPart.startsWith("/")) {
         const key = normalizeUrlPath(pathPart).slice(1);
         destination = byUrl.get(key) ?? null;
+        if (!destination && extra.has(key)) destination = key;
         if (!destination && /\.mdx?$/i.test(key)) {
           const asSource = sourcePath(key);
           if (byPath.has(asSource)) destination = asSource;
@@ -216,6 +224,44 @@ function readPages(dir) {
   return paths.map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
 }
 
+// scripts/sync.mjs copies the published docs/*.md files into reference/ at build
+// time. Treat those pages as real destinations, with their headings.
+function generatedReferencePages(dir) {
+  const site = resolve(dir, "..", "..", "..");
+  const syncFile = join(site, "scripts", "sync.mjs");
+  if (!existsSync(syncFile)) return [];
+  const match = /const\s+published\s*=\s*\[([\s\S]*?)\]\s*;/.exec(readFileSync(syncFile, "utf8"));
+  if (!match) return [];
+  const docsRoot = resolve(site, "..");
+  const pages = [];
+  for (const item of match[1].matchAll(/(["'])([^"']+)\1/g)) {
+    const name = item[2];
+    const sourceFile = join(docsRoot, name);
+    if (!existsSync(sourceFile)) continue;
+    const lines = readFileSync(sourceFile, "utf8").split(/\r?\n/);
+    const h1 = lines.findIndex((line) => line.startsWith("# "));
+    const title = h1 >= 0 ? lines[h1].slice(2).trim() : name.replace(/\.md$/, "");
+    const body = h1 >= 0 ? lines.slice(h1 + 1).join("\n") : lines.join("\n");
+    const slug = name.replace(/\.md$/, "").toLowerCase();
+    const text = ["---", `title: ${JSON.stringify(title)}`, "---", "", body].join("\n");
+    pages.push({ path: `reference/${slug}.md`, text, generated: true });
+  }
+  return pages;
+}
+
+// scripts/llms.mjs writes these files, and a Markdown copy of every page, after
+// the site build. They exist on the built site even though they are not in source.
+function generatedUrls(dir, pages) {
+  const site = resolve(dir, "..", "..", "..");
+  if (!existsSync(join(site, "scripts", "llms.mjs"))) return [];
+  const urls = ["llms.txt", "llms-full.txt"];
+  for (const page of pages) {
+    const key = pageUrlKey(sourcePath(page?.path));
+    urls.push((key === "" ? "index" : key) + ".md");
+  }
+  return urls;
+}
+
 function parseArgs(argv) {
   const args = { strict: false, docs: DEFAULT_DOCS };
   for (let i = 0; i < argv.length; i++) {
@@ -242,14 +288,17 @@ function main(argv) {
     return 1;
   }
   let pages;
+  let extraUrls;
   try {
     if (!statSync(args.docs).isDirectory()) throw new Error("not a folder");
-    pages = readPages(args.docs);
+    const sourcePages = readPages(args.docs);
+    pages = [...sourcePages, ...generatedReferencePages(args.docs)];
+    extraUrls = generatedUrls(args.docs, pages);
   } catch {
     process.stderr.write("docs-links: the docs folder could not be read\n");
     return 1;
   }
-  const broken = findBroken(pages);
+  const broken = findBroken(pages, extraUrls);
   for (const item of broken) {
     process.stdout.write(`${item.from}: ${item.link} (${item.why})\n`);
   }
