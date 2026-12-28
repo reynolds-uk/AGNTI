@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { approvalCard } from "../src/approval-model.ts";
+import { approvalCard, approvalQuestion, approvalReason } from "../src/approval-model.ts";
 import type { ApprovalRequest } from "../src/approval-model.ts";
 import { clock, money } from "../src/dates.ts";
 
@@ -68,4 +68,41 @@ test("declined state has no labels", () => {
   assert.equal(card.approveLabel, null);
   assert.equal(card.declineLabel, null);
   assert.equal(card.note, "Declined. Nothing was spent.");
+});
+
+// Fault: the card used to repeat the server's reason when it only restated the question.
+test("the reason line is left out when it only repeats the card's question", () => {
+  const jobTitle = "Book the scaffold hire for the roof repair";
+  const amountMinor = 3500;
+  assert.equal(approvalQuestion(jobTitle, amountMinor), "Spend up to £35.00 on Book the scaffold hire for the roof repair?");
+  const same = approvalCard(request({
+    jobTitle,
+    amountMinor,
+    reason: "Spend up to £35.00 on: Book the scaffold hire for the roof repair",
+  }), now);
+  assert.equal(same.reason, "");
+
+  const differentCaseAndPunctuation = approvalCard(request({
+    jobTitle,
+    amountMinor,
+    reason: "  SPEND UP TO £35.00 ON — book   the scaffold hire for the roof repair!! ",
+  }), now);
+  assert.equal(differentCaseAndPunctuation.reason, "");
+});
+
+test("a reason that says something more is kept as given", () => {
+  const jobTitle = "Book the scaffold hire for the roof repair";
+  const reason = "  Two firms need a deposit before they will hold the scaffold.  ";
+  assert.equal(
+    approvalReason(jobTitle, 3500, reason),
+    reason,
+  );
+  const card = approvalCard(request({ jobTitle, amountMinor: 3500, reason }), now);
+  assert.equal(card.reason, reason);
+});
+
+test("an empty or blank reason has no reason line", () => {
+  assert.equal(approvalCard(request({ reason: "" }), now).reason, "");
+  assert.equal(approvalCard(request({ reason: "   " }), now).reason, "");
+  assert.equal(approvalReason("Find suppliers", 1240, "Need a sample"), "Need a sample");
 });

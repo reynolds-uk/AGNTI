@@ -30,6 +30,23 @@ export interface ApprovalCard {
 
 const HOUR_MS = 60 * 60 * 1000;
 
+/** The question an approval card asks, shared by Work and a job's detail. */
+export function approvalQuestion(jobTitle: string, amountMinor: number): string {
+  return `Spend up to ${money(amountMinor)} on ${jobTitle}?`;
+}
+
+function comparisonWords(value: string): string {
+  return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+/** The card's reason line, empty when the reason only repeats the question or is blank. */
+export function approvalReason(jobTitle: string, amountMinor: number, reason: string): string {
+  const words = typeof reason === "string" ? reason : "";
+  if (words.trim() === "") return "";
+  const question = comparisonWords(approvalQuestion(jobTitle, amountMinor));
+  return comparisonWords(words) === question ? "" : words;
+}
+
 function deadlineLine(expiresAt: string, now: Date): { note: string; tone: ApprovalTone } {
   const expires = new Date(expiresAt);
   const expiresMs = expires.getTime();
@@ -55,7 +72,7 @@ function deadlineLine(expiresAt: string, now: Date): { note: string; tone: Appro
 export function approvalCard(r: ApprovalRequest, now: Date): ApprovalCard {
   const title = `Spend for ${r.jobTitle}`;
   const amount = money(r.amountMinor);
-  const reason = r.reason;
+  const reason = approvalReason(r.jobTitle, r.amountMinor, r.reason);
   const top: ApprovalTopRow = {
     mark: "Needs you",
     asked: clock(new Date(r.askedAt)),

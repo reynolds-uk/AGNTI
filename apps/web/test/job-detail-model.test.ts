@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jobDetail } from "../src/job-detail-model.ts";
+import {
+  hasWaitingApproval,
+  jobDetail,
+  jobDetailStopLook,
+  jobDetailVerdictShown,
+} from "../src/job-detail-model.ts";
 import type { JobApproval, JobDetailInput } from "../src/job-detail-model.ts";
 
 const now = new Date(2026, 11, 16, 12, 0, 0);
@@ -224,4 +229,29 @@ test("an ended job splits its verdict into result lines and running jobs ignore 
     endedAt: null,
   }), now);
   assert.deepEqual(running.resultLines, []);
+});
+
+test("the verdict box shows unless an approval card has taken its place", () => {
+  assert.equal(jobDetailVerdictShown(0), true);
+  assert.equal(jobDetailVerdictShown(1), false);
+  assert.equal(jobDetailVerdictShown(2), false);
+  assert.equal(jobDetailVerdictShown(Number.NaN), true);
+});
+
+test("Stop is quiet while an approval waits and full danger for a running job with nothing waiting", () => {
+  const waiting = [approval()];
+  const answered = [approval({ state: "approved" }), approval({ state: "declined" })];
+  assert.equal(hasWaitingApproval(waiting), true);
+  assert.equal(hasWaitingApproval(answered), false);
+  assert.equal(hasWaitingApproval(null), false);
+
+  assert.equal(jobDetailStopLook(job({ status: "running" }), []), "danger");
+  assert.equal(jobDetailStopLook(job({ status: "running" }), answered), "danger");
+  assert.equal(jobDetailStopLook(job({ status: "queued" }), []), "danger");
+  assert.equal(jobDetailStopLook(job({ status: "needs-you" }), waiting), "danger-quiet");
+  assert.equal(jobDetailStopLook(job({ status: "needs-you" }), []), "danger-quiet");
+  assert.equal(jobDetailStopLook(job({ status: "running" }), waiting), "danger-quiet");
+  for (const status of ["stopping", "passed", "failed", "stopped"] as const) {
+    assert.equal(jobDetailStopLook(job({ status }), waiting), "danger", status);
+  }
 });

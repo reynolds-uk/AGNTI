@@ -236,6 +236,31 @@ export function jobDetailApprovals(
   return { cards, lines };
 }
 
+/** Whether any approval in the list is still waiting for an answer. */
+export function hasWaitingApproval(approvals: unknown): boolean {
+  if (!Array.isArray(approvals)) return false;
+  return approvals.some((entry) => {
+    const rec = asRecord(entry);
+    return rec !== null && rec.state === "waiting";
+  });
+}
+
+/** The verdict box is left out while an approval card has taken its place at the top of the sheet. */
+export function jobDetailVerdictShown(approvalCards: number): boolean {
+  return !(Number.isFinite(approvalCards) && approvalCards > 0);
+}
+
+export type StopLook = "danger" | "danger-quiet";
+
+/** Stop is the quiet danger button while an approval waits, and full danger for a running job with nothing waiting. */
+export function jobDetailStopLook(job: JobDetailInput, approvals?: unknown): StopLook {
+  const status = typeof job === "object" && job !== null && !Array.isArray(job) ? text(job.status) : "";
+  const canStop = status === "queued" || status === "running" || status === "needs-you";
+  return canStop && (status === "needs-you" || hasWaitingApproval(approvals))
+    ? "danger-quiet"
+    : "danger";
+}
+
 export type VerdictTone = "ok" | "danger" | "attention" | "accent" | "neutral";
 
 export interface VerdictCard {

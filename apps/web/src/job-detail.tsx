@@ -17,7 +17,9 @@ import {
   jobDetailAnnouncement,
   jobDetailApprovals,
   jobDetailSheetTitle,
+  jobDetailStopLook,
   jobDetailSurface,
+  jobDetailVerdictShown,
   verdictCard,
 } from "./job-detail-model.ts";
 import type { JobDetailInput, VerdictCard, VerdictTone } from "./job-detail-model.ts";
@@ -315,6 +317,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
     ? jobDetailApprovals(detailJob, approvals, now, onAnswer !== undefined)
     : { cards: [], lines: [] };
   const approvalCount = approvalView.cards.length + approvalView.lines.length;
+  const stopLook = jobDetailStopLook(detailJob, approvals);
 
   return (
     <>
@@ -327,8 +330,10 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
                 why={!online ? offlineWhy : busy ? JOB_DETAIL_STOPPING_WHY : undefined}>Redirect</Button>
             )}
             {(detail.canStop || busy) && (
-              <Button look="danger" waiting={busy} onClick={() => setConfirming(true)}
-                disabled={busy || !online} why={!online ? offlineWhy : undefined}>Stop</Button>
+              <div className={cx(stopLook === "danger-quiet" ? "flex justify-end lg:contents" : "contents")}>
+                <Button look={stopLook} waiting={busy} onClick={() => setConfirming(true)}
+                  disabled={busy || !online} why={!online ? offlineWhy : undefined}>Stop</Button>
+              </div>
             )}
           </>
         )}>
@@ -339,7 +344,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
               <span className="text-sm text-text-tertiary">{updated}</span>
             )}
           </header>
-          <JobVerdictCard card={verdict} />
+          {jobDetailVerdictShown(approvalView.cards.length) && <JobVerdictCard card={verdict} />}
           {surface.kind === "offline" && (
             <ListGroup label="Job detail">
               <ListRow

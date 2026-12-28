@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Card, Button, StatusPill, cx } from "./ui.tsx";
 import type { Status } from "./ui.tsx";
 import { money } from "./dates.ts";
+import { approvalQuestion, approvalReason } from "./approval-model.ts";
 import type { ApprovalTone, ApprovalTopRow } from "./approval-model.ts";
 import { jobTimeWords } from "./work-model.ts";
 
@@ -139,8 +140,8 @@ export function approvalFor(a: {
     id: a.id,
     job: a.jobTitle,
     askedAt: Number.isNaN(asked.getTime()) ? new Date(0) : asked,
-    question: `Spend up to ${money(a.amountPence)} on ${a.jobTitle}?`,
-    why: a.reason,
+    question: approvalQuestion(a.jobTitle, a.amountPence),
+    why: approvalReason(a.jobTitle, a.amountPence, a.reason),
     spent: spentPence,
     asks: a.amountPence,
     // Nothing is approved yet: one approval covers the whole budget, so the new limit is the amount asked.
@@ -166,13 +167,17 @@ export function ApprovalCard({ a, top, deadline, tone, onApprove, onRefuse, busy
         <span className="text-sm ml-auto shrink-0 font-mono tabular text-text-tertiary">{top.asked}</span>
       </div>
       <p className="mt-3 break-words text-md font-medium text-text">{a.question}</p>
-      <p className={cx("text-md mt-1 break-words text-text-secondary", !more && "line-clamp-3")}>{a.why}</p>
-      {a.why.length > 160 && (
-        <button type="button" onClick={() => setMore(!more)} aria-expanded={more}
-          aria-label={more ? "Show less of the reason" : "Show more of the reason"}
-          className="text-md -mx-2 inline-flex min-h-tap min-w-tap items-center justify-center px-2 text-accent transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
-          {more ? "Less" : "More"}
-        </button>
+      {a.why.trim() !== "" && (
+        <>
+          <p className={cx("text-md mt-1 break-words text-text-secondary", !more && "line-clamp-3")}>{a.why}</p>
+          {a.why.length > 160 && (
+            <button type="button" onClick={() => setMore(!more)} aria-expanded={more}
+              aria-label={more ? "Show less of the reason" : "Show more of the reason"}
+              className="text-md -mx-2 inline-flex min-h-tap min-w-tap items-center justify-center px-2 text-accent transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
+              {more ? "Less" : "More"}
+            </button>
+          )}
+        </>
       )}
       <p className={cx("text-md mt-2 break-words", tone === "warning" ? "text-attention" : "text-text-secondary")}>{deadline}</p>
       <dl className="text-md mt-3 flex flex-col gap-y-1">
