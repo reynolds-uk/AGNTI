@@ -49,4 +49,17 @@ If the backup or the restored file fails its check, it prints `check FAILED: <n>
 
 After a successful restore, start the server again as usual.
 
-<!-- checked against the code: 18th December -->
+## Rehearse it
+
+Before you need a restore, test that a backup comes back whole. Make an empty scratch folder, run the real backup command and then the real restore command into that empty folder:
+
+```
+node apps/server/src/record/backup-cli.ts <data folder> <backup folder>
+node apps/server/src/record/restore-cli.ts <backup file> <empty data folder>
+```
+
+The backup command writes `<backup folder>/record-YYYYMMDD-HHMM.sqlite` and checks it. Pass that file to the restore command. On success the restore prints `restored, check ok`, and the scratch folder holds a restored `record.sqlite` that passes the integrity check. The test `apps/server/test/journey-restore.test.ts` runs these two commands on a seeded record, restores it into an empty folder, and checks through the server that every item, source, kind, date and search result is the same as before. It also checks that a folder already holding a kept record for that time, or a record still open (`record.sqlite-wal`), is refused, and that a backup with one byte changed is refused and leaves the folder empty.
+
+Remove the scratch folder when you are done. The restore command never deletes a file, so the backup and your live data folder stay as they were.
+
+<!-- checked against the code: 23rd December -->
