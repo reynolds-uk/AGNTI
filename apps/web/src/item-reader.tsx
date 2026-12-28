@@ -1,14 +1,20 @@
 // One item of the record read whole: a sheet on a phone, a side panel on a desk.
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, CloudOff } from "lucide-react";
 import { ApiError } from "./api.ts";
 import { pushAddress, replaceAddress } from "./address.ts";
-import { getItem, isReadItemReply } from "./item-api.ts";
+import { getItem, getItemHistory, isReadItemReply } from "./item-api.ts";
 import type { ReadItemData } from "./item-api.ts";
 import { keepLastGood, readLastGood } from "./last-good.ts";
 import { isOfflineFailure, staleWords } from "./last-good-model.ts";
 import type { LastGoodEntry } from "./last-good-model.ts";
+import {
+  ITEM_HISTORY_ERROR_REASON,
+  ITEM_HISTORY_THIS_ONE_LABEL,
+  itemHasHistory,
+  itemHistorySurface,
+} from "./item-history-model.ts";
 import {
   ITEM_READER_CONFIDENTIAL_LABEL,
   ITEM_READER_ERROR_REASON,
@@ -23,7 +29,7 @@ import {
   itemReaderAnnouncement,
   itemReaderSurface,
 } from "./item-reader-model.ts";
-import type { ItemReaderProjectView, ItemReaderView } from "./item-reader-model.ts";
+import type { ItemData, ItemReaderProjectView, ItemReaderView } from "./item-reader-model.ts";
 import { useCopyButton } from "./copy.ts";
 import { WrongButton } from "./feedback-button.tsx";
 import { Sheet } from "./overlays.tsx";
@@ -35,6 +41,7 @@ import {
   SectionHeader,
   SkeletonRows,
   Tag,
+  cx,
   useOnline,
 } from "./ui.tsx";
 import { useShownLoading } from "./use-shown-loading.ts";
@@ -103,7 +110,141 @@ function ProjectRow({ project }: { project: ItemReaderProjectView }) {
   );
 }
 
-function LoadedItem({ view, stale }: { view: ItemReaderView; stale: boolean }) {
+function EarlierVersions({ view, online, now }: {
+  view: ItemReaderView;
+  online: boolean;
+  now: Date;
+}) {
+  const [open, setOpen] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [offlineFailure, setOfflineFailure] = useState(false);
+  const [history, setHistory] = useState<ItemData[] | null>(null);
+  const asked = useRef<number | null>(null);
+  const requestSeq = useRef(0);
+
+  useEffect(() => {
+    if (!started || !online || history !== null) return;
+    if (asked.current === attempt) return;
+    asked.current = attempt;
+    const seq = ++requestSeq.current;
+    setLoading(true);
+    setError(null);
+    setOfflineFailure(false);
+    void getItemHistory(view.id)
+      .then((items) => {
+        if (requestSeq.current !== seq) return;
+        setLoading(false);
+        setHistory(items ?? []);
+      })
+      .catch((cause) => {
+        if (requestSeq.current !== seq) return;
+        setLoading(false);
+        if (isOfflineFailure(cause)) setOfflineFailure(true);
+        setError(cause instanceof Error && cause.message !== ""
+          ? cause.message
+          : ITEM_HISTORY_ERROR_REASON);
+      });
+  }, [started, online, attempt, view.id, history]);
+
+  useEffect(() => () => { requestSeq.current++; }, []);
+  useEffect(() => {
+    if (online) setOfflineFailure(false);
+  }, [online]);
+
+  const surface = itemHistorySurface({
+    online: online && !offlineFailure,
+    open,
+    loading,
+    error,
+    history,
+    view,
+    now,
+  });
+  if (surface.kind === "hidden") return null;
+
+  const toggle = () => {
+    if (!open) setStarted(true);
+    setOpen(!open);
+  };
+
+  return (
+    <section aria-label={surface.title} className="flex flex-col gap-2">
+      <button type="button" onClick={toggle} aria-expanded={open}
+        className="flex min-h-tap w-full items-center justify-between gap-2 rounded-control px-1 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+        <span className="flex items-center gap-2 text-sm font-medium text-text-secondary">
+          <span>{surface.title}</span>
+          {surface.count !== null && (
+            <span className="font-mono tabular text-text-tertiary">{surface.count}</span>
+          )}
+        </span>
+        <ChevronDown aria-hidden
+          className={cx("size-4 shrink-0 text-text-tertiary transition-transform duration-fast ease-out",
+            open && "rotate-180")} strokeWidth={1.75} />
+      </button>
+      {open && (
+        <div className="flex flex-col gap-2">
+          {surface.kind === "loading" && (
+            <p role="status" className="text-sm text-text-secondary">{surface.label}</p>
+          )}
+          {surface.kind === "offline" && (
+            <p role="status" className="flex items-start gap-2 text-sm text-text-secondary">
+              <CloudOff aria-hidden className="mt-1 size-4 shrink-0" strokeWidth={1.75} />
+              <span className="min-w-0 break-words">
+                <span className="font-medium text-text">{surface.why}.</span> {surface.body}
+              </span>
+            </p>
+          )}
+          {surface.kind === "error" && (
+            <div role="alert" className="flex flex-col items-start gap-2">
+              <p className="break-words text-sm text-text-secondary">
+                <span className="font-medium text-text">{surface.errorTitle}.</span> {surface.reason}
+              </p>
+              <Button look="quiet" onClick={() => setAttempt((n) => n + 1)}>
+                {surface.retryLabel}
+              </Button>
+            </div>
+          )}
+          {surface.kind === "versions" && (
+            <ListGroup label={surface.title}>
+              {surface.rows.map((row) => (
+                <li key={row.id} className="list-row">
+                  <button type="button" onClick={() => openItem(row.id)}
+                    aria-current={row.current || undefined}
+                    className={cx("relative flex min-h-tap w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
+                      row.current && "row-selected bg-surface-selected")}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block line-clamp-3 whitespace-normal break-words text-md text-text">
+                        {row.text}
+                      </span>
+                      {(row.showKind || row.untilLine !== null || row.current || row.confidential) && (
+                        <span className="mt-1 flex flex-wrap items-center gap-2 text-sm text-text-secondary">
+                          {row.showKind && <span>{row.kindWords}</span>}
+                          {row.untilLine !== null && <span>{row.untilLine}</span>}
+                          {row.current && <span>{ITEM_HISTORY_THIS_ONE_LABEL}</span>}
+                          {row.confidential && <Tag>{ITEM_READER_CONFIDENTIAL_LABEL}</Tag>}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ListGroup>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function LoadedItem({ view, stale, online, now }: {
+  view: ItemReaderView;
+  stale: boolean;
+  online: boolean;
+  now: Date;
+}) {
   const extraDates = [
     view.eventDateLine,
     view.checkedLine,
@@ -144,6 +285,7 @@ function LoadedItem({ view, stale }: { view: ItemReaderView; stale: boolean }) {
           )}
         </div>
       </section>
+      {itemHasHistory(view) && <EarlierVersions key={view.id} view={view} online={online} now={now} />}
       <div className="flex flex-wrap items-center gap-2">
         <CopyButton text={view.copyText} />
         {stale ? (
@@ -252,13 +394,14 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
     };
   }, [open, online, offlineFailure]);
 
+  const anchor = now !== undefined && Number.isFinite(now.getTime()) ? now : new Date();
   const surface = itemReaderSurface({
     online: stale !== null ? true : online,
     loading: stale !== null ? false : loading || shownLoading,
     error: stale !== null ? null : error,
     notFound: stale !== null ? false : notFound,
     data: stale !== null ? stale.data : data,
-    now: now ?? new Date(),
+    now: anchor,
   });
   const sheetTitle = surface.kind === "one" ? surface.view.title : ITEM_READER_TITLE;
 
@@ -289,7 +432,9 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
           <ErrorState title={surface.title} reason={surface.reason}
             onRetry={() => setTries((n) => n + 1)} />
         )}
-        {surface.kind === "one" && <LoadedItem view={surface.view} stale={stale !== null} />}
+        {surface.kind === "one" && (
+          <LoadedItem view={surface.view} stale={stale !== null} online={online} now={anchor} />
+        )}
       </div>
       {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>

@@ -1,6 +1,7 @@
 // Reads one item whole from the Record machine: GET /api/records/<id>.
 import { ApiError } from "./api.ts";
 import { signedOut } from "./signed-out.ts";
+import { parseItemHistoryReply } from "./item-history-model.ts";
 import type {
   ItemData,
   ItemProjectData,
@@ -135,6 +136,37 @@ export async function getItem(
   if (!isReadItemReply(data)) throw new Error(UNREADABLE);
   return data;
 }
+
+/** GET /api/records/<id>/history and return every version oldest first, or null when the reply shape is not expected. */
+export async function getItemHistory(
+  id: number,
+  fetchFn: FetchLike = fetch,
+): Promise<ItemData[] | null> {
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
+    throw new Error("Item number must be a whole number.");
+  }
+  const res = await fetchFn(`/api/records/${encodeURIComponent(String(id))}/history`, {
+    method: "GET",
+    credentials: "same-origin",
+  });
+  if (res.status === 401) {
+    signedOut();
+    throw new ApiError(await serverError(res), 401);
+  }
+  if (!res.ok) {
+    throw new ApiError(await serverError(res), res.status);
+  }
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    return null;
+  }
+  return parseItemHistoryReply(data);
+}
+
+export const getRecordHistory = getItemHistory;
+export const fetchItemHistory = getItemHistory;
 
 export const getRecord = getItem;
 export const fetchItem = getItem;
