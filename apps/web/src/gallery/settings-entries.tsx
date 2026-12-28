@@ -4,9 +4,10 @@ import type { ReactNode } from "react";
 import { SchedulesSection } from "../schedules.tsx";
 import { ModelRules } from "../rules.tsx";
 import { Workers } from "../workers.tsx";
-import { addForm, states } from "./settings-data.ts";
+import { addForm, invalidForm, states } from "./settings-data.ts";
 
 type SettingsState = (typeof states)[number];
+type AddMode = "ready" | "refused" | "saving" | "problems" | "offline";
 
 function isOnline(state: SettingsState): boolean {
   return !Object.values(state.replies).some((reply) => "fail" in reply);
@@ -32,8 +33,26 @@ function controlFor(
   return container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[id="${id}"]`);
 }
 
-/** Opens the real add sheet, fills it with the made-up form and submits it to show the refusal. */
-function PreparedSaveRefused() {
+function addMode(state: SettingsState): AddMode | null {
+  if (state.surface !== "Schedules") return null;
+  switch (state.state) {
+    case "Ready to add":
+      return "ready";
+    case "Save refused":
+      return "refused";
+    case "Saving a schedule":
+      return "saving";
+    case "Form problems":
+      return "problems";
+    case "Add sheet offline":
+      return "offline";
+    default:
+      return null;
+  }
+}
+
+/** Opens the real add sheet and fills in the made-up form for the state it shows. */
+function PreparedAddForm({ mode }: { mode: AddMode }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,18 +73,28 @@ function PreparedSaveRefused() {
           stage = 1;
         }
       } else if (stage === 1) {
+        if (mode === "offline") {
+          window.dispatchEvent(new Event("offline"));
+          stage = 4;
+          return;
+        }
         const title = controlFor(container, "Title");
         const ask = controlFor(container, "What to do");
         const budget = controlFor(container, "Budget in pounds");
         const rule = controlFor(container, "Rule");
         if (title && ask && budget && rule) {
-          setNativeValue(title, addForm.title);
-          setNativeValue(ask, addForm.ask);
-          setNativeValue(budget, addForm.budget);
-          setNativeValue(rule, addForm.rule);
+          const form = mode === "problems" ? invalidForm : addForm;
+          setNativeValue(title, form.title);
+          setNativeValue(ask, form.ask);
+          setNativeValue(budget, form.budget);
+          setNativeValue(rule, form.rule);
           stage = 2;
         }
       } else if (stage === 2) {
+        if (mode === "ready") {
+          stage = 4;
+          return;
+        }
         const submit = Array.from(container.querySelectorAll("button"))
           .find((button) => (button.textContent ?? "").trim() === "Add schedule");
         if (submit) {
@@ -82,8 +111,9 @@ function PreparedSaveRefused() {
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
+      if (mode === "offline") window.dispatchEvent(new Event("online"));
     };
-  }, []);
+  }, [mode]);
 
   return (
     <div ref={ref}>
@@ -103,7 +133,8 @@ function SyncOnline({ online }: { online: boolean }) {
 function componentFor(state: SettingsState): ReactNode {
   if (state.surface === "Model rules") return <ModelRules />;
   if (state.surface === "Workers") return <Workers />;
-  if (state.state === "Save refused") return <PreparedSaveRefused />;
+  const mode = addMode(state);
+  if (mode) return <PreparedAddForm mode={mode} />;
   return <SchedulesSection />;
 }
 
@@ -112,7 +143,7 @@ export const entries = states.map((state) => ({
   render: (): ReactNode => (
     <>
       {componentFor(state)}
-      <SyncOnline online={isOnline(state)} />
+      {state.state !== "Add sheet offline" && <SyncOnline online={isOnline(state)} />}
     </>
   ),
 }));

@@ -1,4 +1,4 @@
-// Schedules, model rules and workers in every state, with made-up data relative to today.
+// Schedules, model rules and workers in every state, with made-up data dated near the 20th of December 2026.
 import { nextRun, parseSchedule } from "../../../../packages/shared/src/schedule.ts";
 
 interface GalleryReply {
@@ -63,22 +63,23 @@ interface WorkersBody {
   errors: string[];
 }
 
-const LOADED_AT = new Date();
-const NOW_MS = LOADED_AT.getTime();
+const NOW = new Date("2026-12-20T08:00:00.000Z");
+const NOW_MS = NOW.getTime();
 const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
 
-function hoursAgo(hours: number): string {
+function hoursBefore(hours: number): string {
   return new Date(NOW_MS - hours * HOUR_MS).toISOString();
 }
 
-function daysAgo(days: number): string {
-  return new Date(NOW_MS - days * 24 * HOUR_MS).toISOString();
+function daysBefore(days: number): string {
+  return new Date(NOW_MS - days * DAY_MS).toISOString();
 }
 
 function nextFor(rule: string): string {
   const parsed = parseSchedule(rule);
   if (!parsed.ok) throw new Error(`Bad made-up schedule rule: ${rule}`);
-  return nextRun(parsed.schedule, LOADED_AT).toISOString();
+  return nextRun(parsed.schedule, NOW).toISOString();
 }
 
 function schedule(input: Omit<ScheduleRow, "nextRunAt">): ScheduleRow {
@@ -128,7 +129,7 @@ const TIMBER_DELIVERY: ScheduleRow = schedule({
   rule: "weekdays 07:00",
   lastJobId: "job-timber-delivery",
   paused: false,
-  createdAt: daysAgo(18),
+  createdAt: daysBefore(6),
   endedAt: null,
 });
 
@@ -141,7 +142,7 @@ const FAMILY_WEEK: ScheduleRow = schedule({
   rule: "daily 06:30",
   lastJobId: "job-family-week",
   paused: false,
-  createdAt: daysAgo(11),
+  createdAt: daysBefore(5),
   endedAt: null,
 });
 
@@ -154,7 +155,7 @@ const ROOF_TILES: ScheduleRow = schedule({
   rule: "every 4h",
   lastJobId: "job-roof-tiles",
   paused: true,
-  createdAt: daysAgo(7),
+  createdAt: daysBefore(4),
   endedAt: null,
 });
 
@@ -167,7 +168,72 @@ const SCAFFOLD_SLOT: ScheduleRow = schedule({
   rule: "weekdays 08:30",
   lastJobId: null,
   paused: false,
-  createdAt: hoursAgo(5),
+  createdAt: hoursBefore(5),
+  endedAt: null,
+});
+
+const LOFT_QUOTE: ScheduleRow = schedule({
+  id: 7,
+  title: "Check the loft insulation quote",
+  lane: "research",
+  ask: "Read the loft insulation quote and list the two parts that are missing from it.",
+  budgetPence: 180,
+  rule: "daily 17:00",
+  lastJobId: "job-loft-quote",
+  paused: false,
+  createdAt: daysBefore(3),
+  endedAt: null,
+});
+
+const BATHROOM_TILES: ScheduleRow = schedule({
+  id: 8,
+  title: "Order the bathroom tiles",
+  lane: "build",
+  ask: "Check the tile order against the bathroom plan and list anything still to order.",
+  budgetPence: 300,
+  rule: "weekdays 10:15",
+  lastJobId: null,
+  paused: false,
+  createdAt: daysBefore(2),
+  endedAt: null,
+});
+
+const GARDEN_SHED: ScheduleRow = schedule({
+  id: 9,
+  title: "Sort the garden tool shed",
+  lane: "build",
+  ask: "Plan which garden tools move into the new shed and which ones are no longer needed.",
+  budgetPence: 0,
+  rule: "every 6h",
+  lastJobId: "job-garden-shed",
+  paused: false,
+  createdAt: daysBefore(1),
+  endedAt: null,
+});
+
+const WINDOW_QUOTES: ScheduleRow = schedule({
+  id: 10,
+  title: "Compare the window quotes",
+  lane: "research",
+  ask: "Compare the three window quotes and mark which one includes fitting and the sill.",
+  budgetPence: 450,
+  rule: "daily 12:00",
+  lastJobId: "job-window-quotes",
+  paused: false,
+  createdAt: hoursBefore(10),
+  endedAt: null,
+});
+
+const LONG_SCHEDULE: ScheduleRow = schedule({
+  id: 11,
+  title: "Check the timber delivery note, the roof tile quotes and the scaffold booking for the garden room",
+  lane: "build",
+  ask: "Read the timber delivery note for the garden room, compare the roof tile quotes and check the scaffold delivery window for Thursday morning.",
+  budgetPence: 280,
+  rule: "weekdays 11:30",
+  lastJobId: "job-morning-checks",
+  paused: false,
+  createdAt: daysBefore(2),
   endedAt: null,
 });
 
@@ -180,8 +246,8 @@ const OAK_FLOORING: ScheduleRow = schedule({
   rule: "weekdays 09:00",
   lastJobId: "job-oak-flooring",
   paused: false,
-  createdAt: daysAgo(30),
-  endedAt: daysAgo(20),
+  createdAt: daysBefore(6),
+  endedAt: daysBefore(4),
 });
 
 const MONTHLY_RECEIPTS: ScheduleRow = schedule({
@@ -193,20 +259,53 @@ const MONTHLY_RECEIPTS: ScheduleRow = schedule({
   rule: "daily 19:30",
   lastJobId: "job-receipts",
   paused: false,
-  createdAt: daysAgo(25),
-  endedAt: daysAgo(9),
+  createdAt: daysBefore(5),
+  endedAt: daysBefore(3),
 });
 
 const NO_RULES: ModelRulesBody = { set: false, rules: [], errors: [] };
 
 const ONE_FALLBACK_RULE: ModelRulesBody = { set: true, rules: [], errors: [] };
 
-const THREE_RULES: ModelRulesBody = {
+const SEVERAL_RULES: ModelRulesBody = {
   set: true,
   rules: [
     { lane: "research", maxPence: 250, model: "local-model" },
     { lane: "build", maxPence: null, model: "small-model" },
     { lane: "any", maxPence: null, model: "large-model" },
+    { lane: "research", maxPence: 50, model: "small-model" },
+    { lane: "research", maxPence: 1000, model: "large-model" },
+    { lane: "build", maxPence: null, model: "local-model" },
+    { lane: "research", maxPence: 400, model: "local-model" },
+    { lane: "any", maxPence: null, model: "small-model" },
+    { lane: "research", maxPence: null, model: "large-model" },
+    { lane: "build", maxPence: null, model: "large-model" },
+  ],
+  errors: [],
+};
+
+const LONG_RULES: ModelRulesBody = {
+  set: true,
+  rules: [
+    {
+      lane: "research",
+      maxPence: 1250,
+      model: "local-model-for-long-timber-delivery-notes-and-roof-quote-comparison",
+    },
+    {
+      lane: "build",
+      maxPence: null,
+      model: "small-model-for-long-garden-room-plans-and-bathroom-tile-orders",
+    },
+  ],
+  errors: [],
+};
+
+const LARGE_LIMIT_RULES: ModelRulesBody = {
+  set: true,
+  rules: [
+    { lane: "research", maxPence: 125000000, model: "large-model" },
+    { lane: "build", maxPence: null, model: "small-model" },
   ],
   errors: [],
 };
@@ -268,6 +367,61 @@ const SITE_NOTE_TAKER: WorkerProfile = worker({
   timeLimitSeconds: 900,
 });
 
+const BOILER_CHECKER: WorkerProfile = worker({
+  id: "boiler-checker",
+  role: "Boiler service checker",
+  lane: "research",
+  model: null,
+  budgetPence: 80,
+  timeLimitSeconds: 900,
+  mayAskFor: ["more-time"],
+});
+
+const DELIVERY_READER: WorkerProfile = worker({
+  id: "delivery-reader",
+  role: "Delivery note reader",
+  lane: "research",
+  model: "local-model",
+  budgetPence: 120,
+  timeLimitSeconds: 600,
+});
+
+const PLASTERBOARD_ESTIMATOR: WorkerProfile = worker({
+  id: "plasterboard-estimator",
+  role: "Plasterboard estimator",
+  lane: "build",
+  model: "small-model",
+  budgetPence: 400,
+  timeLimitSeconds: 1200,
+});
+
+const DRIVEWAY_CHECKER: WorkerProfile = worker({
+  id: "driveway-checker",
+  role: "Driveway quote checker",
+  lane: "build",
+  model: "local-model",
+  budgetPence: 320,
+  timeLimitSeconds: 1500,
+});
+
+const LONG_ROLE_PLANNER: WorkerProfile = worker({
+  id: "long-role-planner",
+  role: "Hallway, stairs, landing paint planner",
+  lane: "research",
+  model: "local-model-for-long-hallway-and-staircase-redecoration-plans",
+  budgetPence: 250,
+  timeLimitSeconds: 1500,
+});
+
+const LONG_ROLE_ESTIMATOR: WorkerProfile = worker({
+  id: "long-role-estimator",
+  role: "Garden room timber frame quote estimator",
+  lane: "build",
+  model: "small-model-for-long-garden-room-timber-frame-quotes-and-delivery-dates",
+  budgetPence: 450,
+  timeLimitSeconds: 1800,
+});
+
 /** The valid made-up form the add sheet shows when the Record machine refuses it. */
 export const addForm = {
   title: "Check the tile delivery",
@@ -275,6 +429,15 @@ export const addForm = {
   ask: "Check the tile delivery note for the garden room and list anything that has changed.",
   budget: "1.50",
   rule: "weekdays 07:00",
+};
+
+/** The made-up form with empty and wrong fields that the add sheet lets the person fix. */
+export const invalidForm = {
+  title: "",
+  lane: "research",
+  ask: "",
+  budget: "60",
+  rule: "sometimes",
 };
 
 export const states: GalleryState[] = [
@@ -306,16 +469,44 @@ export const states: GalleryState[] = [
     surface: "Schedules",
     state: "Several",
     lead: true,
-    note: "Four active schedules, one paused, and two ended kept apart.",
+    note: "Eight active schedules, one paused, and two ended kept apart.",
     replies: {
       "GET /api/schedules": schedulesReply([
         TIMBER_DELIVERY,
         FAMILY_WEEK,
         ROOF_TILES,
         SCAFFOLD_SLOT,
+        LOFT_QUOTE,
+        BATHROOM_TILES,
+        GARDEN_SHED,
+        WINDOW_QUOTES,
         OAK_FLOORING,
         MONTHLY_RECEIPTS,
       ]),
+    },
+  },
+  {
+    surface: "Schedules",
+    state: "No active schedules",
+    note: "Two ended schedules and none active, with a quiet row that says so.",
+    replies: {
+      "GET /api/schedules": schedulesReply([OAK_FLOORING, MONTHLY_RECEIPTS]),
+    },
+  },
+  {
+    surface: "Schedules",
+    state: "Long titles",
+    note: "A long schedule title and ask wrap to two lines on a phone.",
+    replies: {
+      "GET /api/schedules": schedulesReply([LONG_SCHEDULE]),
+    },
+  },
+  {
+    surface: "Schedules",
+    state: "Ready to add",
+    note: "The add sheet open with a valid schedule filled in and ready to send.",
+    replies: {
+      "GET /api/schedules": schedulesReply([FAMILY_WEEK]),
     },
   },
   {
@@ -328,6 +519,32 @@ export const states: GalleryState[] = [
         status: 400,
         body: { error: "The schedule could not be saved." },
       },
+    },
+  },
+  {
+    surface: "Schedules",
+    state: "Saving a schedule",
+    note: "The add sheet waiting for the Record machine to save the new schedule.",
+    replies: {
+      "GET /api/schedules": schedulesReply([TIMBER_DELIVERY]),
+      "POST /api/schedules": { wait: true },
+    },
+  },
+  {
+    surface: "Schedules",
+    state: "Form problems",
+    note: "The add sheet with empty or wrong fields and the reasons shown under them.",
+    replies: {
+      "GET /api/schedules": schedulesReply([ROOF_TILES]),
+    },
+  },
+  {
+    surface: "Schedules",
+    state: "Add sheet offline",
+    note: "The add sheet open when the connection drops, with Add schedule disabled.",
+    replies: {
+      "GET /api/schedules": schedulesReply([SCAFFOLD_SLOT]),
+      "POST /api/schedules": { fail: true },
     },
   },
   {
@@ -374,9 +591,25 @@ export const states: GalleryState[] = [
     surface: "Model rules",
     state: "Several",
     lead: true,
-    note: "Three rules for research, build and any job, with the fallback line.",
+    note: "Ten rules for research, build and any job, with the fallback line.",
     replies: {
-      "GET /api/rules": rulesReply(THREE_RULES),
+      "GET /api/rules": rulesReply(SEVERAL_RULES),
+    },
+  },
+  {
+    surface: "Model rules",
+    state: "Long rule lines",
+    note: "Two rules with long model names wrap to two lines on a phone.",
+    replies: {
+      "GET /api/rules": rulesReply(LONG_RULES),
+    },
+  },
+  {
+    surface: "Model rules",
+    state: "Large limit",
+    note: "A research rule with a very large spending limit in pounds.",
+    replies: {
+      "GET /api/rules": rulesReply(LARGE_LIMIT_RULES),
     },
   },
   {
@@ -431,15 +664,38 @@ export const states: GalleryState[] = [
     surface: "Workers",
     state: "Several",
     lead: true,
-    note: "Five workers across research and build, with different models and limits.",
+    note: "Nine workers across research and build, with different models and limits.",
     replies: {
       "GET /api/workers": workersReply([
         COST_CHECKER,
         FAMILY_PLANNER,
         QUOTE_READER,
+        BOILER_CHECKER,
+        DELIVERY_READER,
         TIMBER_ESTIMATOR,
         SITE_NOTE_TAKER,
+        PLASTERBOARD_ESTIMATOR,
+        DRIVEWAY_CHECKER,
       ]),
+    },
+  },
+  {
+    surface: "Workers",
+    state: "Some profiles refused",
+    note: "Two workers still load while one profile file is refused, with its reason shown above them.",
+    replies: {
+      "GET /api/workers": workersReply(
+        [COST_CHECKER, TIMBER_ESTIMATOR],
+        ["bathroom-tile-estimator.json: role must be 1 to 40 characters on one line"],
+      ),
+    },
+  },
+  {
+    surface: "Workers",
+    state: "Long titles",
+    note: "Long worker roles and model names wrap to two lines on a phone.",
+    replies: {
+      "GET /api/workers": workersReply([LONG_ROLE_PLANNER, LONG_ROLE_ESTIMATOR]),
     },
   },
   {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { addForm, states } from "../src/gallery/settings-data.ts";
+import { addForm, invalidForm, states } from "../src/gallery/settings-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { addSchedule, listSchedules } from "../src/schedules-api.ts";
 import type { FetchLike, ScheduleRow } from "../src/schedules-api.ts";
@@ -55,12 +55,53 @@ type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
 const SURFACES = ["Schedules", "Model rules", "Workers"] as const;
-const REFUSED: Record<(typeof SURFACES)[number], string> = {
-  Schedules: "Save refused",
-  "Model rules": "Rules refused",
-  Workers: "Profile refused",
+const ENDPOINTS: Record<(typeof SURFACES)[number], string> = {
+  Schedules: "schedules",
+  "Model rules": "rules",
+  Workers: "workers",
 };
-const EXPECTED_NAMES = ["Loading", "None", "One", "Several", "Error", "Offline"];
+const EXPECTED_NAMES: Record<(typeof SURFACES)[number], string[]> = {
+  Schedules: [
+    "Loading",
+    "None",
+    "One",
+    "Several",
+    "No active schedules",
+    "Long titles",
+    "Ready to add",
+    "Save refused",
+    "Saving a schedule",
+    "Form problems",
+    "Add sheet offline",
+    "Error",
+    "Offline",
+  ],
+  "Model rules": [
+    "Loading",
+    "None",
+    "One",
+    "Several",
+    "Long rule lines",
+    "Large limit",
+    "Rules refused",
+    "Error",
+    "Offline",
+  ],
+  Workers: [
+    "Loading",
+    "None",
+    "One",
+    "Several",
+    "Some profiles refused",
+    "Long titles",
+    "Profile refused",
+    "Error",
+    "Offline",
+  ],
+};
+const NOW = new Date("2026-12-20T08:00:00.000Z");
+const FROM = Date.parse("2026-12-14T00:00:00.000Z");
+const TO = Date.parse("2026-12-27T00:00:00.000Z");
 
 const SCHEDULE_FIELDS = [
   "id",
@@ -90,7 +131,6 @@ const WORKER_FIELDS = [
   "mayAskFor",
 ];
 const ASK_CHOICES = ["more-time", "more-budget", "a-decision"];
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function stateNamed(surface: string, name: string): GalleryState {
   const found = states.find((item) => item.surface === surface && item.state === name);
@@ -135,14 +175,13 @@ async function readSchedules(state: GalleryState): Promise<ScheduleRead> {
   const reply = replies["GET /api/schedules"];
   if (!reply) throw new Error(`missing schedules reply: ${state.state}`);
   const fetchFn = standIn(replies);
-  const now = new Date();
   if ("wait" in reply) {
     assert.equal(await outcome(listSchedules(fetchFn)), "pending", state.state);
     return {
       rows: null,
       error: null,
       pending: true,
-      surface: scheduleSurface({ online, loading: true, error: null, schedules: null, now }),
+      surface: scheduleSurface({ online, loading: true, error: null, schedules: null, now: NOW }),
     };
   }
   if ("fail" in reply) {
@@ -152,7 +191,7 @@ async function readSchedules(state: GalleryState): Promise<ScheduleRead> {
       rows: null,
       error: null,
       pending: false,
-      surface: scheduleSurface({ online: false, loading: false, error: null, schedules: null, now }),
+      surface: scheduleSurface({ online: false, loading: false, error: null, schedules: null, now: NOW }),
     };
   }
   if (reply.status >= 400) {
@@ -167,7 +206,7 @@ async function readSchedules(state: GalleryState): Promise<ScheduleRead> {
         loading: false,
         error: reason,
         schedules: null,
-        now,
+        now: NOW,
       }),
     };
   }
@@ -177,7 +216,7 @@ async function readSchedules(state: GalleryState): Promise<ScheduleRead> {
     rows,
     error: null,
     pending: false,
-    surface: scheduleSurface({ online, loading: false, error: null, schedules: rows, now }),
+    surface: scheduleSurface({ online, loading: false, error: null, schedules: rows, now: NOW }),
   };
 }
 
@@ -188,11 +227,37 @@ interface FormRead {
 }
 
 async function readAddForm(state: GalleryState): Promise<FormRead> {
-  const reply = state.replies["POST /api/schedules"];
-  if (!reply) throw new Error(`missing add-schedule reply: ${state.state}`);
-  const checked = checkScheduleForm(addForm);
+  const form = state.state === "Form problems" ? invalidForm : addForm;
+  if (state.state === "Form problems") {
+    const checked = checkScheduleForm(form);
+    assert.equal(checked.ok, false, "the wrong form must have errors");
+    return {
+      reason: null,
+      pending: false,
+      surface: scheduleFormSurface({
+        online: true,
+        waiting: false,
+        failure: null,
+        form,
+      }),
+    };
+  }
+  const checked = checkScheduleForm(form);
   assert.equal(checked.ok, true, "the made-up add form must be valid");
   if (!checked.ok) throw new Error("expected a valid made-up add form");
+  const reply = state.replies["POST /api/schedules"];
+  if (!reply) {
+    return {
+      reason: null,
+      pending: false,
+      surface: scheduleFormSurface({
+        online: true,
+        waiting: false,
+        failure: null,
+        form,
+      }),
+    };
+  }
   const fetchFn = standIn(state.replies);
   if ("wait" in reply) {
     assert.equal(await outcome(addSchedule(checked.body, fetchFn)), "pending", state.state);
@@ -203,7 +268,7 @@ async function readAddForm(state: GalleryState): Promise<FormRead> {
         online: true,
         waiting: true,
         failure: null,
-        form: addForm,
+        form,
       }),
     };
   }
@@ -217,7 +282,7 @@ async function readAddForm(state: GalleryState): Promise<FormRead> {
         online: false,
         waiting: false,
         failure: null,
-        form: addForm,
+        form,
       }),
     };
   }
@@ -231,7 +296,7 @@ async function readAddForm(state: GalleryState): Promise<FormRead> {
         online: true,
         waiting: false,
         failure: reason,
-        form: addForm,
+        form,
       }),
     };
   }
@@ -244,7 +309,7 @@ async function readAddForm(state: GalleryState): Promise<FormRead> {
       online: true,
       waiting: false,
       failure: null,
-      form: addForm,
+      form,
     }),
   };
 }
@@ -353,24 +418,14 @@ async function readWorkers(state: GalleryState): Promise<WorkersRead> {
   };
 }
 
-test("the settings gallery lists the seven named states for schedules, model rules and workers", () => {
-  assert.equal(states.length >= 21, true);
+test("the settings gallery lists every named state for schedules, model rules and workers", () => {
   assert.deepEqual(
     [...new Set(states.map((state) => state.surface))].sort(),
     [...SURFACES].sort(),
   );
   for (const surface of SURFACES) {
     const group = statesFor(surface);
-    const names = group.map((state) => state.state);
-    const expected = [
-      "Loading",
-      "None",
-      "One",
-      "Several",
-      REFUSED[surface],
-      ...EXPECTED_NAMES.slice(-2),
-    ];
-    assert.deepEqual(names, expected, surface);
+    assert.deepEqual(group.map((state) => state.state), EXPECTED_NAMES[surface], surface);
     for (const state of group) {
       assert.equal(typeof state.note, "string", `${surface}: ${state.state}`);
       assert.ok(state.note && state.note.length > 0, `${surface}: ${state.state}`);
@@ -378,8 +433,9 @@ test("the settings gallery lists the seven named states for schedules, model rul
       assert.doesNotMatch(state.note, /!/, `${surface}: ${state.state}`);
       const keys = Object.keys(state.replies);
       assert.ok(keys.length >= 1, `${surface}: ${state.state}`);
+      const endpoint = ENDPOINTS[surface];
       for (const key of keys) {
-        assert.match(key, /^(GET|POST) \/api\/(schedules|rules|workers)$/, state.state);
+        assert.match(key, new RegExp(`^(?:GET|POST) /api/${endpoint}$`), state.state);
       }
     }
   }
@@ -412,6 +468,7 @@ test("every reply holds only fields its reader knows and every field it needs", 
           assert.ok(Number.isSafeInteger(row.id) && (row.id as number) >= 0, where);
           assert.equal(typeof row.title, "string", where);
           assert.ok((row.title as string).trim().length > 0, where);
+          assert.ok((row.title as string).length <= 120, where);
           assert.ok(row.lane === "research" || row.lane === "build", where);
           assert.equal(typeof row.ask, "string", where);
           assert.ok((row.ask as string).trim().length > 0, where);
@@ -475,6 +532,9 @@ test("every reply holds only fields its reader knows and every field it needs", 
           assert.ok(profile.lane === "research" || profile.lane === "build", where);
           assert.match(String(profile.adapter), /^[a-z0-9-]{1,40}$/, where);
           assert.ok(profile.model === null || typeof profile.model === "string", where);
+          if (typeof profile.model === "string") {
+            assert.match(profile.model, /^[A-Za-z0-9._:/-]{1,80}$/, where);
+          }
           assert.equal(typeof profile.budgetPence, "number", where);
           assert.ok(
             Number.isInteger(profile.budgetPence) &&
@@ -532,13 +592,51 @@ test("the add-schedule form is valid and its refusal reaches the form model with
   assert.doesNotMatch(form.surface.reason, /!/);
 });
 
+test("the add sheet states reach each form state the model can show", async () => {
+  const invalid = checkScheduleForm(invalidForm);
+  assert.equal(invalid.ok, false);
+  if (invalid.ok) throw new Error("expected invalid made-up form");
+  assert.ok(invalid.errors.title);
+  assert.ok(invalid.errors.ask);
+  assert.ok(invalid.errors.budget);
+  assert.ok(invalid.errors.rule);
+
+  const ready = await readAddForm(stateNamed("Schedules", "Ready to add"));
+  assert.equal(ready.surface.kind, "ready");
+  assert.equal(ready.pending, false);
+
+  const saving = await readAddForm(stateNamed("Schedules", "Saving a schedule"));
+  assert.equal(saving.surface.kind, "loading");
+  assert.equal(saving.pending, true);
+
+  const problems = await readAddForm(stateNamed("Schedules", "Form problems"));
+  assert.equal(problems.surface.kind, "empty");
+  if (problems.surface.kind !== "empty") throw new Error("expected empty form");
+  assert.ok(problems.surface.errors.title);
+  assert.ok(problems.surface.errors.ask);
+  assert.ok(problems.surface.errors.budget);
+  assert.ok(problems.surface.errors.rule);
+
+  const offline = await readAddForm(stateNamed("Schedules", "Add sheet offline"));
+  assert.equal(offline.surface.kind, "offline");
+  if (offline.surface.kind !== "offline") throw new Error("expected offline form");
+  assert.equal(offline.surface.title, "You're offline");
+  assert.equal(offline.pending, false);
+});
+
 test("each schedule state's replies pass through the schedules reader and model to its named state", async () => {
   const expected: Record<string, string> = {
     Loading: "loading",
     None: "empty",
     One: "one",
     Several: "many",
+    "No active schedules": "many",
+    "Long titles": "one",
+    "Ready to add": "one",
     "Save refused": "one",
+    "Saving a schedule": "one",
+    "Form problems": "one",
+    "Add sheet offline": "offline",
     Error: "error",
     Offline: "offline",
   };
@@ -567,6 +665,13 @@ test("each schedule state's replies pass through the schedules reader and model 
   assert.equal(one.surface.ended.length, 0);
   assert.equal(one.surface.count, 1);
 
+  const noActive = await readSchedules(stateNamed("Schedules", "No active schedules"));
+  assert.equal(noActive.surface.kind, "many");
+  if (noActive.surface.kind !== "many") throw new Error("expected many");
+  assert.equal(noActive.surface.active.length, 0);
+  assert.equal(noActive.surface.ended.length, 2);
+  assert.equal(noActive.surface.count, 0);
+
   const error = await readSchedules(stateNamed("Schedules", "Error"));
   assert.equal(error.surface.kind, "error");
   if (error.surface.kind !== "error") throw new Error("expected error");
@@ -584,29 +689,29 @@ test("each schedule state's replies pass through the schedules reader and model 
 test("the several schedules state keeps active and ended schedules apart with varied rules", async () => {
   const read = await readSchedules(stateNamed("Schedules", "Several"));
   const rows = read.rows ?? [];
-  assert.equal(rows.length, 6);
+  assert.equal(rows.length, 10);
   const active = rows.filter((row) => row.endedAt === null);
   const ended = rows.filter((row) => row.endedAt !== null);
-  assert.equal(active.length, 4);
+  assert.equal(active.length, 8);
   assert.equal(ended.length, 2);
   assert.equal(active.filter((row) => row.paused).length, 1);
-  assert.equal(new Set(rows.map((row) => row.rule)).size, 6);
+  assert.equal(new Set(rows.map((row) => row.rule)).size, 10);
   assert.ok(rows.some((row) => row.budgetPence === 0));
   assert.ok(rows.some((row) => row.lane === "build"));
   assert.ok(rows.some((row) => row.lane === "research"));
   for (const row of rows) {
-    assert.ok(Date.parse(row.createdAt) < Date.now());
+    assert.ok(Date.parse(row.createdAt) < NOW.getTime());
     if (row.endedAt !== null) {
       assert.ok(Date.parse(row.createdAt) < Date.parse(row.endedAt));
-      assert.ok(Date.parse(row.endedAt) < Date.now());
+      assert.ok(Date.parse(row.endedAt) < NOW.getTime());
     }
   }
 
   assert.equal(read.surface.kind, "many");
   if (read.surface.kind !== "many") throw new Error("expected many");
-  assert.equal(read.surface.active.length, 4);
+  assert.equal(read.surface.active.length, 8);
   assert.equal(read.surface.ended.length, 2);
-  assert.equal(read.surface.count, 4);
+  assert.equal(read.surface.count, 8);
   assert.ok(read.surface.active.some((entry) => entry.line.endsWith(" · paused")));
   for (const entry of read.surface.ended) {
     assert.match(entry.line, / · ended$/);
@@ -623,6 +728,8 @@ test("each rules state's replies pass through the rules reader and model to its 
     None: "empty",
     One: "one",
     Several: "many",
+    "Long rule lines": "many",
+    "Large limit": "many",
     "Rules refused": "error",
     Error: "error",
     Offline: "offline",
@@ -650,12 +757,25 @@ test("each rules state's replies pass through the rules reader and model to its 
   const several = (await readRules(stateNamed("Model rules", "Several"))).surface;
   assert.equal(several.kind, "many");
   if (several.kind !== "many") throw new Error("expected many");
-  assert.deepEqual(several.lines, [
+  assert.equal(several.rules.length, 10);
+  assert.equal(several.lines.length, 11);
+  assert.deepEqual(several.lines.slice(0, 3), [
     "Research jobs under £2.50 use local-model",
     "Build jobs use small-model",
     "Any job uses large-model",
-    "Otherwise: the first allowed model.",
   ]);
+  assert.equal(several.lines[10], "Otherwise: the first allowed model.");
+
+  const longLines = (await readRules(stateNamed("Model rules", "Long rule lines"))).surface;
+  assert.equal(longLines.kind, "many");
+  if (longLines.kind !== "many") throw new Error("expected many");
+  assert.ok(longLines.rules.some((line) => line.length > 60));
+
+  const large = (await readRules(stateNamed("Model rules", "Large limit"))).surface;
+  assert.equal(large.kind, "many");
+  if (large.kind !== "many") throw new Error("expected many");
+  assert.match(large.lines[0] ?? "", /£1250000\.00/);
+  assert.ok(large.rules.length >= 1);
 
   const refused = (await readRules(stateNamed("Model rules", "Rules refused"))).surface;
   assert.equal(refused.kind, "error");
@@ -684,6 +804,8 @@ test("each workers state's replies pass through the workers reader and model to 
     None: "empty",
     One: "one",
     Several: "many",
+    "Some profiles refused": "many",
+    "Long titles": "many",
     "Profile refused": "error",
     Error: "error",
     Offline: "offline",
@@ -715,19 +837,47 @@ test("each workers state's replies pass through the workers reader and model to 
   const several = (await readWorkers(stateNamed("Workers", "Several"))).surface;
   assert.equal(several.kind, "many");
   if (several.kind !== "many") throw new Error("expected many");
-  assert.equal(several.count, 5);
-  assert.equal(several.research.length, 3);
-  assert.equal(several.build.length, 2);
+  assert.equal(several.count, 9);
+  assert.equal(several.research.length, 5);
+  assert.equal(several.build.length, 4);
   assert.deepEqual(
     several.research.map((row) => row.title),
-    ["Cost checker", "Family week planner", "Quote reader"],
+    [
+      "Boiler service checker",
+      "Cost checker",
+      "Delivery note reader",
+      "Family week planner",
+      "Quote reader",
+    ],
   );
   assert.deepEqual(
     several.build.map((row) => row.title),
-    ["Site note taker", "Timber estimator"],
+    [
+      "Driveway quote checker",
+      "Plasterboard estimator",
+      "Site note taker",
+      "Timber estimator",
+    ],
   );
   assert.ok(several.research.some((row) => row.line.startsWith("model by rule")));
   assert.deepEqual(several.problems, []);
+
+  const someRefused = (await readWorkers(stateNamed("Workers", "Some profiles refused"))).surface;
+  assert.equal(someRefused.kind, "many");
+  if (someRefused.kind !== "many") throw new Error("expected many");
+  assert.equal(someRefused.count, 2);
+  assert.equal(someRefused.research.length, 1);
+  assert.equal(someRefused.build.length, 1);
+  assert.deepEqual(someRefused.problems, [
+    "Not loaded: bathroom-tile-estimator.json: role must be 1 to 40 characters on one line",
+  ]);
+
+  const long = (await readWorkers(stateNamed("Workers", "Long titles"))).surface;
+  assert.equal(long.kind, "many");
+  if (long.kind !== "many") throw new Error("expected many");
+  const longRows = [...long.research, ...long.build];
+  assert.ok(longRows.some((row) => row.title.length >= 35));
+  assert.ok(longRows.some((row) => row.detail.split(" · ")[0]?.length > 40));
 
   const refused = (await readWorkers(stateNamed("Workers", "Profile refused"))).surface;
   assert.equal(refused.kind, "error");
@@ -749,8 +899,8 @@ test("each workers state's replies pass through the workers reader and model to 
   assert.equal(offline.why, WORKERS_OFFLINE_WHY);
 });
 
-test("every made-up date is relative to today and the words are plain British English", () => {
-  const now = Date.now();
+test("every made-up date is an ISO string near the 20th of December 2026 and the words are plain British English", () => {
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
   for (const state of states) {
     assert.doesNotMatch(state.note ?? "", /!/, `${state.surface}: ${state.state}`);
     for (const [key, reply] of Object.entries(state.replies)) {
@@ -766,19 +916,22 @@ test("every made-up date is relative to today and the words are plain British En
         for (const row of rows) {
           assert.doesNotMatch(row.title, /!/, state.state);
           assert.doesNotMatch(row.ask, /!/, state.state);
+          assert.match(row.createdAt, iso, state.state);
+          assert.match(row.nextRunAt, iso, state.state);
           const created = Date.parse(row.createdAt);
           const next = Date.parse(row.nextRunAt);
           assert.ok(Number.isFinite(created), state.state);
           assert.ok(Number.isFinite(next), state.state);
-          assert.ok(Math.abs(now - created) < 60 * DAY_MS, state.state);
-          assert.ok(next > now - 60_000, `${state.state}: next run is not ahead`);
-          assert.ok(next < now + 8 * DAY_MS, `${state.state}: next run is too far ahead`);
+          assert.ok(created >= FROM && created <= TO, `${state.state}: created is not near the 20th`);
+          assert.ok(next >= FROM && next <= TO, `${state.state}: next run is not near the 20th`);
+          assert.ok(next > NOW.getTime(), `${state.state}: next run is not ahead`);
           if (row.endedAt !== null) {
+            assert.match(row.endedAt, iso, state.state);
             const ended = Date.parse(row.endedAt);
             assert.ok(Number.isFinite(ended), state.state);
-            assert.ok(Math.abs(now - ended) < 60 * DAY_MS, state.state);
+            assert.ok(ended >= FROM && ended <= TO, `${state.state}: ended is not near the 20th`);
             assert.ok(ended > created, state.state);
-            assert.ok(ended < now, state.state);
+            assert.ok(ended < NOW.getTime(), state.state);
           }
         }
       } else if (key === "GET /api/rules") {
@@ -807,6 +960,135 @@ test("every made-up date is relative to today and the words are plain British En
       }
     }
   }
+});
+
+// Signed out, nothing found and something waiting for a yes cannot happen on any settings sheet: signing out leaves for the Sign in surface, and these sheets have no search or approvals. A very large number cannot happen on Schedules or Workers because budgets stop at £50 and worker time limits at 2 hours; Model rules covers it with Large limit.
+test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", async () => {
+  for (const surface of SURFACES) {
+    const group = statesFor(surface);
+    const names = group.map((state) => state.state);
+    assert.equal(new Set(names).size, names.length, surface);
+
+    const leads = group.filter((state) => state.lead === true);
+    assert.equal(leads.length, 1, surface);
+    assert.equal(leads[0]?.state, "Several", surface);
+    assert.match(leads[0]?.note ?? "", /^[A-Z].*\.$/, surface);
+    assert.doesNotMatch(leads[0]?.note ?? "", /!/, surface);
+  }
+
+  const expectedKinds: Record<string, Record<string, string>> = {
+    Schedules: {
+      Loading: "loading",
+      None: "empty",
+      One: "one",
+      Several: "many",
+      "No active schedules": "many",
+      "Long titles": "one",
+      "Ready to add": "one",
+      "Save refused": "one",
+      "Saving a schedule": "one",
+      "Form problems": "one",
+      "Add sheet offline": "offline",
+      Error: "error",
+      Offline: "offline",
+    },
+    "Model rules": {
+      Loading: "loading",
+      None: "empty",
+      One: "one",
+      Several: "many",
+      "Long rule lines": "many",
+      "Large limit": "many",
+      "Rules refused": "error",
+      Error: "error",
+      Offline: "offline",
+    },
+    Workers: {
+      Loading: "loading",
+      None: "empty",
+      One: "one",
+      Several: "many",
+      "Some profiles refused": "many",
+      "Long titles": "many",
+      "Profile refused": "error",
+      Error: "error",
+      Offline: "offline",
+    },
+  };
+  for (const surface of SURFACES) {
+    const kinds = new Set(Object.values(expectedKinds[surface]));
+    for (const kind of ["loading", "empty", "one", "many", "error", "offline"]) {
+      assert.ok(kinds.has(kind), `${surface}: ${kind}`);
+    }
+  }
+
+  for (const special of [
+    "No active schedules",
+    "Long titles",
+    "Ready to add",
+    "Save refused",
+    "Saving a schedule",
+    "Form problems",
+    "Add sheet offline",
+  ]) {
+    assert.ok(statesFor("Schedules").some((state) => state.state === special), special);
+  }
+  for (const special of ["Long rule lines", "Large limit", "Rules refused"]) {
+    assert.ok(statesFor("Model rules").some((state) => state.state === special), special);
+  }
+  for (const special of ["Some profiles refused", "Long titles", "Profile refused"]) {
+    assert.ok(statesFor("Workers").some((state) => state.state === special), special);
+  }
+
+  const severalSchedules = await readSchedules(stateNamed("Schedules", "Several"));
+  assert.ok((severalSchedules.rows?.length ?? 0) >= 8, "many schedules must scroll on a phone");
+  const severalRules = await readRules(stateNamed("Model rules", "Several"));
+  assert.ok((severalRules.surface.kind === "many" ? severalRules.surface.rules.length : 0) >= 8);
+  const severalWorkers = await readWorkers(stateNamed("Workers", "Several"));
+  assert.equal(severalWorkers.surface.kind, "many");
+  if (severalWorkers.surface.kind === "many") {
+    assert.ok(severalWorkers.surface.count >= 8, "many workers must scroll on a phone");
+  }
+
+  const longSchedule = await readSchedules(stateNamed("Schedules", "Long titles"));
+  assert.ok((longSchedule.rows ?? []).some((row) => row.title.length > 60));
+  const longRules = await readRules(stateNamed("Model rules", "Long rule lines"));
+  assert.equal(longRules.surface.kind, "many");
+  if (longRules.surface.kind === "many") {
+    assert.ok(longRules.surface.rules.some((line) => line.length > 60));
+  }
+  const longWorkers = await readWorkers(stateNamed("Workers", "Long titles"));
+  assert.equal(longWorkers.surface.kind, "many");
+  if (longWorkers.surface.kind === "many") {
+    const rows = [...longWorkers.surface.research, ...longWorkers.surface.build];
+    assert.ok(rows.some((row) => row.title.length >= 35));
+    assert.ok(rows.some((row) => row.detail.split(" · ")[0]?.length > 40));
+  }
+  const large = await readRules(stateNamed("Model rules", "Large limit"));
+  assert.equal(large.surface.kind, "many");
+  if (large.surface.kind === "many") {
+    assert.ok(large.surface.lines.some((line) => line.includes("£1250000.00")));
+  }
+
+  const expectedKeys: Record<string, string[]> = {
+    "Schedules / Save refused": ["GET /api/schedules", "POST /api/schedules"],
+    "Schedules / Saving a schedule": ["GET /api/schedules", "POST /api/schedules"],
+    "Schedules / Add sheet offline": ["GET /api/schedules", "POST /api/schedules"],
+  };
+  for (const state of states) {
+    const expected = expectedKeys[`${state.surface} / ${state.state}`] ?? [
+      `GET /api/${ENDPOINTS[state.surface as (typeof SURFACES)[number]]}`,
+    ];
+    assert.deepEqual(Object.keys(state.replies).sort(), [...expected].sort(), `${state.surface}: ${state.state}`);
+  }
+
+  const pictures = states.map((state) => JSON.stringify({
+    surface: state.surface,
+    replies: Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+  }));
+  assert.equal(new Set(pictures).size, states.length);
 });
 
 function sourceOf(name: string): string {
