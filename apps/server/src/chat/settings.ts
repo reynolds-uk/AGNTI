@@ -1,6 +1,7 @@
 // A3, slice 3: the chat model's settings, read from the environment and checked.
 // The model runs on this machine only, so the address must point at this machine.
-// No imports: this file stands on its own.
+// Input is read defensively: wrong types, wrong shapes and throwing readers
+// become plain Errors instead of TypeErrors. No imports: this file stands on its own.
 
 export interface ChatSettings {
   baseUrl: string;
@@ -18,9 +19,33 @@ const DEFAULT_CONTEXT_WORDS = 600;
 /** The only hosts allowed: this machine, named three ways. */
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
+/** Reads one own setting from env; a wrong shape is nothing set and a throwing reader is a plain error. */
+function readSetting(env: unknown, key: string): unknown {
+  if (env === null || (typeof env !== "object" && typeof env !== "function")) {
+    return undefined;
+  }
+  try {
+    if (!Object.prototype.hasOwnProperty.call(env, key)) return undefined;
+    return (env as Record<string, unknown>)[key];
+  } catch {
+    throw new Error(`${key} could not be read`);
+  }
+}
+
+/** A setting must be text when present; null and undefined mean not set. */
+function settingText(raw: unknown, key: string): string {
+  if (raw === undefined || raw === null) return "";
+  if (typeof raw !== "string") throw new Error(`${key} must be text`);
+  return raw.trim();
+}
+
 /** A whole number from `min` to `max`; a missing or empty value falls back to `fallback`. */
-function whole(raw: string | undefined, name: string, min: number, max: number, fallback: number): number {
-  const text = (raw ?? "").trim();
+function whole(raw: unknown, name: string, min: number, max: number, fallback: number): number {
+  if (raw === undefined || raw === null) return fallback;
+  if (typeof raw !== "string") {
+    throw new Error(`${name} must be a whole number from ${min} to ${max}`);
+  }
+  const text = raw.trim();
   if (!text) return fallback;
   if (!/^\d+$/.test(text)) {
     throw new Error(`${name} must be a whole number from ${min} to ${max}, got: ${text}`);
@@ -32,8 +57,24 @@ function whole(raw: string | undefined, name: string, min: number, max: number, 
   return value;
 }
 
+/** The port written in the address, including the default :80 that URL drops. */
+function writtenPort(text: string): string {
+  const rest = text.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  const authority = rest.split(/[/?#]/, 1)[0] ?? "";
+  const host = authority.slice(authority.lastIndexOf("@") + 1);
+  if (host.startsWith("[")) {
+    const close = host.indexOf("]");
+    return close >= 0 && host[close + 1] === ":" ? host.slice(close + 2) : "";
+  }
+  const colon = host.lastIndexOf(":");
+  return colon >= 0 ? host.slice(colon + 1) : "";
+}
+
 /** The model's address: http on this machine, with a port and nothing else. No trailing slash. */
-function localBaseUrl(raw: string | undefined): string {
+function localBaseUrl(raw: unknown): string {
+  if (raw !== undefined && raw !== null && typeof raw !== "string") {
+    throw new Error("AGNTI_MODEL_URL must be text");
+  }
   const text = (raw ?? "").trim() || DEFAULT_URL;
   const refuse = (why: string) =>
     new Error(`AGNTI_MODEL_URL ${why}, got: ${text}. Use http://127.0.0.1:<port>, http://localhost:<port> or http://[::1]:<port>`);
@@ -49,9 +90,12 @@ function localBaseUrl(raw: string | undefined): string {
   if (url.hash) throw refuse("must not carry a fragment");
   if (url.pathname !== "/") throw refuse("must not carry a path");
   if (!LOCAL_HOSTS.has(url.hostname)) throw refuse("must point at this machine");
-  if (!url.port) throw refuse("must name a port");
-  const port = Number(url.port);
-  if (port < 1 || port > 65_535) throw refuse("must name a port from 1 to 65535");
+  const portText = url.port || writtenPort(text);
+  if (!portText) throw refuse("must name a port");
+  const port = Number(portText);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw refuse("must name a port from 1 to 65535");
+  }
   return url.origin;
 }
 
@@ -59,14 +103,14 @@ function localBaseUrl(raw: string | undefined): string {
  * Reads the chat settings from the environment.
  * null means chat is off (no model named). Throws Error with a plain message when a setting is wrong.
  */
-export function chatSettings(env: Record<string, string | undefined>): ChatSettings | null {
-  const model = (env.AGNTI_MODEL ?? "").trim();
+export function chatSettings(env: unknown): ChatSettings | null {
+  const model = settingText(readSetting(env, "AGNTI_MODEL"), "AGNTI_MODEL");
   if (!model) return null;
   return {
-    baseUrl: localBaseUrl(env.AGNTI_MODEL_URL),
+    baseUrl: localBaseUrl(readSetting(env, "AGNTI_MODEL_URL")),
     model,
-    timeoutMs: whole(env.AGNTI_MODEL_TIMEOUT_MS, "AGNTI_MODEL_TIMEOUT_MS", 1000, 300_000, DEFAULT_TIMEOUT_MS),
-    maxTokens: whole(env.AGNTI_MODEL_MAX_TOKENS, "AGNTI_MODEL_MAX_TOKENS", 16, 4000, DEFAULT_MAX_TOKENS),
-    contextWords: whole(env.AGNTI_CONTEXT_WORDS, "AGNTI_CONTEXT_WORDS", 100, 3000, DEFAULT_CONTEXT_WORDS),
+    timeoutMs: whole(readSetting(env, "AGNTI_MODEL_TIMEOUT_MS"), "AGNTI_MODEL_TIMEOUT_MS", 1000, 300_000, DEFAULT_TIMEOUT_MS),
+    maxTokens: whole(readSetting(env, "AGNTI_MODEL_MAX_TOKENS"), "AGNTI_MODEL_MAX_TOKENS", 16, 4000, DEFAULT_MAX_TOKENS),
+    contextWords: whole(readSetting(env, "AGNTI_CONTEXT_WORDS"), "AGNTI_CONTEXT_WORDS", 100, 3000, DEFAULT_CONTEXT_WORDS),
   };
 }
