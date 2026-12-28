@@ -7,7 +7,13 @@ import { drafts, states } from "./capture-data.ts";
 
 type CaptureState = (typeof states)[number];
 
-const AUTO_SAVE = new Set(["Saving", "Saved with Undo", "Refused"]);
+const AUTO_SAVE = new Set([
+  "Saving",
+  "Saved with Undo",
+  "Saved to your record",
+  "Long project name",
+  "Refused",
+]);
 
 function isOnline(state: CaptureState): boolean {
   return !Object.values(state.replies).some((reply) => "fail" in reply);

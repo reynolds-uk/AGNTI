@@ -23,17 +23,14 @@ interface GalleryProject {
   life: "work" | "personal";
 }
 
-const LOADED_AT = new Date();
-
-function dateDaysFromToday(days: number): string {
-  const date = new Date(
-    LOADED_AT.getFullYear(),
-    LOADED_AT.getMonth(),
-    LOADED_AT.getDate() + days,
-  );
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
+// Made-up dates sit near the 20th of December 2026.
+const LOADED_AT = new Date("2026-12-20T10:00:00.000Z");
+const PROMISE_DUE = "2026-12-23";
+const LONG_PROJECT_NAME =
+  "Repaint the front room, hall, stairs and landing before the family visit";
+const TOO_LONG_TEXT =
+  "Write down the measurements for the kitchen worktop and the hall tiles before the joiner arrives. "
+    .repeat(300);
 
 export const projects: GalleryProject[] = [
   { id: 3, name: "Kitchen refit", life: "work" },
@@ -50,28 +47,59 @@ function project(id: number): { id: number; name: string } {
 function draft(input: {
   text: string;
   kind?: CaptureDraft["kind"];
-  projectId?: number;
+  projectId?: number | null;
+  projectName?: string;
   due?: string;
 }): CaptureDraft {
-  const chosen = project(input.projectId ?? 3);
+  let projectId: number | null;
+  let projectName: string;
+  if (input.projectId === null) {
+    projectId = null;
+    projectName = "";
+  } else if (input.projectName !== undefined) {
+    projectId = input.projectId ?? 3;
+    projectName = input.projectName;
+  } else {
+    const chosen = project(input.projectId ?? 3);
+    projectId = chosen.id;
+    projectName = chosen.name;
+  }
   return {
     text: input.text,
     kind: input.kind ?? "note",
-    projectId: chosen.id,
-    projectName: chosen.name,
+    projectId,
+    projectName,
     due: input.due ?? "",
   };
 }
 
 export const drafts: Record<string, CaptureDraft> = {
   Empty: draft({ text: "" }),
+  "Typing a decision": draft({
+    text: "Use the grey tiles for the kitchen floor.",
+    kind: "decision",
+  }),
   "Typing a promise with a due day": draft({
     text: "Ring the joiner about the worktop template",
     kind: "promise",
-    due: dateDaysFromToday(3),
+    due: PROMISE_DUE,
   }),
-  Saving: draft({ text: "The tile shop has two boxes of the grey tiles in stock." }),
+  "Promise without a due day": draft({
+    text: "Ring the tiler to confirm the start date.",
+    kind: "promise",
+  }),
+  "Note past the limit": draft({ text: TOO_LONG_TEXT }),
+  Saving: draft({ text: "The tile shop has two boxes of the grey tiles in stock for £48." }),
   "Saved with Undo": draft({ text: "Book the scaffold for Thursday morning." }),
+  "Saved to your record": draft({
+    text: "Collect the spare tiles from the timber yard for £36.",
+    projectId: null,
+  }),
+  "Long project name": draft({
+    text: "Order the masking tape and the dust sheets for Monday.",
+    projectId: 9,
+    projectName: LONG_PROJECT_NAME,
+  }),
   Refused: draft({ text: "The customer would like the work finished before Easter." }),
   Offline: draft({ text: "Order the worktop from the timber yard." }),
 };
@@ -107,6 +135,10 @@ function savedReply(state: string, id: number): Reply {
   };
 }
 
+function undoneReply(): Reply {
+  return { status: 200, body: { undone: true } };
+}
+
 export const states: GalleryState[] = [
   {
     surface: "Add a note",
@@ -119,11 +151,41 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Add a note",
+    state: "Typing a decision",
+    note: "A decision chosen and its note typed, with no due day to fill in.",
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+      "POST /api/records": savedReply("Typing a decision", 41),
+    },
+  },
+  {
+    surface: "Add a note",
     state: "Typing a promise with a due day",
     note: "A promise with its due day chosen, shown in words under the field.",
     replies: {
       "GET /api/projects": PROJECTS_REPLY,
       "POST /api/records": savedReply("Typing a promise with a due day", 42),
+    },
+  },
+  {
+    surface: "Add a note",
+    state: "Promise without a due day",
+    note: "A promise with no due day chosen, so the sheet asks for one and Save is off.",
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+      "POST /api/records": {
+        status: 400,
+        body: { error: "Choose a due day for the promise." },
+      },
+    },
+  },
+  {
+    surface: "Add a note",
+    state: "Note past the limit",
+    note: "A note well past 20,000 characters, so the sheet asks for it to be kept under the limit.",
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+      "POST /api/records": { status: 400, body: { error: "Text must be 1 to 20,000 characters" } },
     },
   },
   {
@@ -143,7 +205,27 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/projects": PROJECTS_REPLY,
       "POST /api/records": savedReply("Saved with Undo", 43),
-      "POST /api/records/43/undo": { status: 200, body: { undone: true } },
+      "POST /api/records/43/undo": undoneReply(),
+    },
+  },
+  {
+    surface: "Add a note",
+    state: "Saved to your record",
+    note: "The note is saved with no project chosen, so the line says Saved to your record with Undo.",
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+      "POST /api/records": savedReply("Saved to your record", 44),
+      "POST /api/records/44/undo": undoneReply(),
+    },
+  },
+  {
+    surface: "Add a note",
+    state: "Long project name",
+    note: "The note is saved to a project whose long name wraps beside Undo.",
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+      "POST /api/records": savedReply("Long project name", 45),
+      "POST /api/records/45/undo": undoneReply(),
     },
   },
   {
