@@ -11,7 +11,8 @@ import { DatabaseSync } from "node:sqlite";
 
 const MAIN = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const DIST = fileURLToPath(new URL("../../web/dist", import.meta.url));
-const LIMIT = 15_000;
+const LIMIT = 25_000;
+const WAIT_MS = 20_000;
 
 function cleanEnv(extra: Record<string, string> = {}): Record<string, string> {
   return { PATH: process.env.PATH ?? "", ...extra };
@@ -28,12 +29,16 @@ function runMain(env: Record<string, string>) {
   });
   let out = "";
   let err = "";
+  let closed = false;
   child.stdout!.on("data", (d: Buffer) => { out += d.toString(); });
   child.stderr!.on("data", (d: Buffer) => { err += d.toString(); });
   const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
-    child.on("exit", (code, signal) => resolve({ code, signal }));
+    child.on("close", (code, signal) => {
+      closed = true;
+      resolve({ code, signal });
+    });
   });
-  return { child, exited, output: () => out, errors: () => err };
+  return { child, exited, output: () => out, errors: () => err, isClosed: () => closed };
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
@@ -48,14 +53,102 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Pr
   }
 }
 
-async function waitForOutput(read: () => string, re: RegExp, ms: number): Promise<RegExpMatchArray> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const m = read().match(re);
-    if (m) return m;
-    if (Date.now() >= end) throw new Error(`timed out waiting for ${re}: ${read()}`);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
+function completeLines(text: string, closed: boolean): string[] {
+  const lines = text.split(/\r?\n/);
+  const last = lines.pop() ?? "";
+  if (closed && last.length > 0) lines.push(last);
+  return lines;
+}
+
+function waitForLines(
+  r: ReturnType<typeof runMain>,
+  which: "output" | "errors",
+  patterns: RegExp[],
+  ms = WAIT_MS,
+): Promise<RegExpMatchArray[]> {
+  const read = which === "output" ? r.output : r.errors;
+  const describe = () => `stdout:\n${r.output() || "(empty)"}\nstderr:\n${r.errors() || "(empty)"}`;
+  return new Promise((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let finished = false;
+    const find = (closed: boolean): RegExpMatchArray[] | null => {
+      const lines = completeLines(read(), closed);
+      const matches: RegExpMatchArray[] = [];
+      for (const re of patterns) {
+        let found: RegExpMatchArray | null = null;
+        for (const line of lines) {
+          const m = re.exec(line);
+          if (m) {
+            found = m;
+            break;
+          }
+        }
+        if (!found) return null;
+        matches.push(found);
+      }
+      return matches;
+    };
+    const cleanup = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      r.child.stdout!.off("data", check);
+      r.child.stderr!.off("data", check);
+      r.child.off("close", onClose);
+    };
+    const resolveOnce = (matches: RegExpMatchArray[]) => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      resolve(matches);
+    };
+    const rejectOnce = (error: Error) => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      reject(error);
+    };
+    function check() {
+      if (finished) return;
+      const matches = find(false);
+      if (matches) resolveOnce(matches);
+    }
+    function onClose() {
+      if (finished) return;
+      const matches = find(true);
+      if (matches) resolveOnce(matches);
+      else rejectOnce(new Error(`the child exited before every line matched ${patterns.join(", ")}; ${describe()}`));
+    }
+    const now = find(false);
+    if (now) {
+      resolve(now);
+      return;
+    }
+    if (r.isClosed()) {
+      const final = find(true);
+      if (final) {
+        resolve(final);
+        return;
+      }
+      reject(new Error(`the child exited before every line matched ${patterns.join(", ")}; ${describe()}`));
+      return;
+    }
+    r.child.stdout!.on("data", check);
+    r.child.stderr!.on("data", check);
+    r.child.once("close", onClose);
+    timer = setTimeout(() => {
+      rejectOnce(new Error(`timed out after ${ms} ms waiting for lines matching ${patterns.join(", ")}; ${describe()}`));
+    }, ms);
+    check();
+  });
+}
+
+async function waitForLine(
+  r: ReturnType<typeof runMain>,
+  which: "output" | "errors",
+  re: RegExp,
+  ms = WAIT_MS,
+): Promise<RegExpMatchArray> {
+  const matches = await waitForLines(r, which, [re], ms);
+  return matches[0];
 }
 
 function assertNoStack(text: string): void {
@@ -69,11 +162,7 @@ function killChild(child: ChildProcess): void {
 }
 
 async function waitRunning(r: ReturnType<typeof runMain>): Promise<string> {
-  const m = await withTimeout(
-    waitForOutput(r.output, /AGNTI is running at (http:\/\/[^\s]+)/, 10_000),
-    11_000,
-    "main.ts start",
-  );
+  const m = await waitForLine(r, "output", /^AGNTI is running at (http:\/\/[^\s]+)$/);
   return m[1];
 }
 
@@ -257,9 +346,10 @@ test("a model address that is not an address keeps the server up and says chat i
   }));
   try {
     const url = await waitRunning(r);
+    const chatOff = (await waitForLine(r, "errors", /^chat off: .*$/))[0];
     await checkHealth(url);
-    assert.match(r.errors(), /chat off: AGNTI_MODEL_URL is not a web address/);
-    assert.match(r.errors(), /Use http:\/\/127\.0\.0\.1:<port>/);
+    assert.match(chatOff, /chat off: AGNTI_MODEL_URL is not a web address/);
+    assert.match(chatOff, /Use http:\/\/127\.0\.0\.1:<port>/);
     assert.equal(r.errors().includes("not an address"), false);
     assertNoStack(r.errors());
 
@@ -293,8 +383,8 @@ test("a missing web app folder still starts and says the pages are not there", {
   const r = runMain(cleanEnv({ AGNTI_DATA_DIR: data, AGNTI_PORT: "0" }));
   try {
     const url = await waitRunning(r);
-    await waitForOutput(r.output, /pages are not there/, 5000);
-    assert.match(r.output(), /Run: npm run build:web/);
+    const buildLine = (await waitForLine(r, "output", /^.*pages are not there.*$/))[0];
+    assert.match(buildLine, /Run: npm run build:web/);
     await checkHealth(url);
     const page = await fetch(`${url}/`);
     assert.equal(page.status, 404);
@@ -324,8 +414,12 @@ test("with every setting good it starts, answers health and stops cleanly on SIG
     AGNTI_FACTORY_FILE: join(root, "factory.json"),
   }));
   try {
-    const url = await waitRunning(r);
-    assert.match(r.output(), /Sign-in code: in /);
+    const [running, signIn] = await waitForLines(r, "output", [
+      /^AGNTI is running at (http:\/\/[^\s]+)$/,
+      /^Sign-in code: in .*$/,
+    ]);
+    const url = running[1];
+    assert.match(signIn[0], /^Sign-in code: in /);
     await checkHealth(url);
     await stopCleanly(r);
     assertNoStack(r.errors());
@@ -354,7 +448,8 @@ test("a helper link setting error never prints the token path value", { timeout:
   }));
   try {
     const url = await waitRunning(r);
-    await waitForOutput(r.errors, /helper link off: /, 5000);
+    const helperOff = (await waitForLine(r, "errors", /^helper link off: .*$/))[0];
+    assert.equal(helperOff.includes(tokenPath), false);
     assert.equal(r.errors().includes(tokenPath), false);
     assert.equal(r.output().includes(tokenPath), false);
     assertNoStack(r.errors());

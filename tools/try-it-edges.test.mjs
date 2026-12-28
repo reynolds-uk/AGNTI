@@ -74,23 +74,18 @@ function freePort() {
   });
 }
 
-async function waitForHealth(url, stopped) {
-  const deadline = Date.now() + COMMAND_LIMIT_MS;
-  for (;;) {
-    if (stopped()) return;
-    try {
-      const response = await fetch(`${url}/api/health`, {
-        signal: AbortSignal.timeout(2000),
-      });
-      await response.arrayBuffer();
-      if (response.ok) return;
-    } catch {
-      // The command may not be serving yet.
-    }
-    if (stopped()) return;
-    if (Date.now() >= deadline) throw timedOut("waiting for the try-it command to be ready");
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
+function completeLines(text) {
+  const lines = text.split(/\r?\n/);
+  lines.pop();
+  return lines;
+}
+
+async function waitForHealth(url) {
+  const response = await fetch(`${url}/api/health`, {
+    signal: AbortSignal.timeout(2000),
+  });
+  await response.arrayBuffer();
+  if (!response.ok) throw new Error(`health answered ${response.status}`);
 }
 
 function gitStatus() {
@@ -129,17 +124,24 @@ function startCli(args, tmp, extraEnv = {}) {
     const stop = async () => {
       if (signalling || settled || closed) return;
       signalling = true;
-      const match = stdout.match(/^Open (http:\/\/127\.0\.0\.1:\d+)$/m);
+      const match = completeLines(stdout)
+        .map((line) => line.match(/^Open (http:\/\/127\.0\.0\.1:\d+)$/))
+        .find(Boolean);
+      if (!match) return;
       try {
-        if (match) {
-          await waitForHealth(match[1], () => closed || settled);
-        }
+        await waitForHealth(match[1]);
       } catch (error) {
         failOnce(error instanceof Error ? error : new Error(String(error)));
         return;
       }
       if (settled || closed) return;
       child.kill("SIGINT");
+    };
+    const ready = () => {
+      const lines = completeLines(stdout);
+      return lines.some((line) => /^Open http:\/\/127\.0\.0\.1:\d+$/.test(line))
+        && lines.some((line) => /^Sign in with (?:code: |the code in the temporary folder)/.test(line))
+        && lines.some((line) => line === "Ctrl-C stops it and removes the folder");
     };
     const finish = (status, signal) => {
       closed = true;
@@ -150,7 +152,7 @@ function startCli(args, tmp, extraEnv = {}) {
     };
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString("utf8");
-      if (stdout.split("\n").filter(Boolean).length >= 3) void stop();
+      if (ready()) void stop();
     });
     child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
     child.on("error", (error) => { failOnce(error); });
