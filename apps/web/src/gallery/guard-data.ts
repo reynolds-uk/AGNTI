@@ -19,13 +19,13 @@ export const states: GalleryState[] = [
     surface: "When something breaks",
     state: "Screen breaks",
     lead: true,
-    note: "A screen broke while drawing, so one calm panel stands in its place inside the frame.",
+    note: "A screen broke while drawing, so one calm panel stands in its place inside the frame, with Try again and Go to Today.",
     replies: {},
   },
   {
     surface: "When something breaks",
     state: "Unknown address",
-    note: "An address the app does not know says so inside the frame, with a way to Today.",
+    note: "An address the app does not know says so inside the frame, with Go to Today.",
     replies: {},
   },
 ];
