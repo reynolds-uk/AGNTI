@@ -48,6 +48,14 @@ For the number settings, a missing or empty value falls back to the default. `AG
 |---|---|---|---|---|
 | `AGNTI_WORKERS` | folder path | none | No | Folder of worker profiles, one JSON file each. |
 
+## Factory status
+
+`AGNTI_FACTORY_FILE` is the absolute path of a factory status file on the Record machine. It is optional. When it is set, `GET /api/factory`, behind sign-in, reads the file on each request and reports the status, dropping any other fields. When the file is missing, over 256 KB, not valid JSON or the wrong shape, the route reports a plain problem message instead of the status. The server never writes the file, and the path never appears in a reply or a log. See [The factory status file](/run/factory-file/).
+
+| Setting | Type | Default | Required | What it does |
+|---|---|---|---|---|
+| `AGNTI_FACTORY_FILE` | absolute file path | empty (off) | No | Absolute path of the JSON file the desk copies onto the Record machine, read on each request. When unset or empty, `GET /api/factory` answers `{ "on": false }`. |
+
 ## Helper link
 
 The helper link reads its own settings: `AGNTI_HELPER_URL`, `AGNTI_HELPER_TOKEN_PATH`, `AGNTI_HELPER_EVERY_MS`, `AGNTI_HELPER_MAX_RUNNING`, `AGNTI_ENGINE_RESEARCH`, `AGNTI_ENGINE_BUILD`, `AGNTI_ENGINE_VERSION`, `AGNTI_JOB_MODELS` and `AGNTI_JOB_TIME_LIMIT_S`. The link is off when `AGNTI_HELPER_URL` is unset or empty. Otherwise all of them are checked at start; a wrong value keeps the link off and prints one line `helper link off: <message>`, and the server keeps running. See [The helper link](/run/helper-link/) for each setting, its type, default and limits.
@@ -87,6 +95,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 - `apps/server/src/main.ts` reads the server settings from the environment and starts the server.
 - `apps/server/src/chat/settings.ts` reads and checks the chat settings; an empty `AGNTI_MODEL` returns no settings and chat stays off.
 - `apps/server/src/notify/push.ts` reads and checks the push setting and sends a fixed-title push notice.
+- `apps/server/src/factory/status.ts` reads and checks the factory status file without writing it or revealing its path.
 - `apps/server/src/jobs/link.ts` reads and checks the helper link settings.
 - `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, and sends push notices.
 

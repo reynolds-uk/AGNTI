@@ -1,0 +1,61 @@
+---
+title: The factory status file
+description: What the factory status file holds, how the Record machine reads it, and how the desk copies it.
+sidebar:
+  order: 6
+---
+
+The factory status file is a JSON file on the Record machine that shows what the factory loop is building today. The server only reads it. Setting `AGNTI_FACTORY_FILE` to its absolute path turns the feature on; leaving the setting unset or empty leaves it off.
+
+The Workshop machine never connects to the Record machine and never sends this file. The desk copies it into a folder on the Record machine, and the server reads it there. The file is never written by the server.
+
+## Settings
+
+| Setting | Type | Default | Required | What it does |
+|---|---|---|---|---|
+| `AGNTI_FACTORY_FILE` | absolute file path | empty (off) | No | Absolute path of the factory status file, read on each request. |
+
+The full list of server settings is on [Configuration](/run/configuration/).
+
+## What the route answers
+
+`GET /api/factory` is behind sign-in like every other `/api/` route.
+
+- When the setting is unset or empty, it answers `{ "on": false }`.
+- When the setting is set, it reads the file on each request. A good file answers `{ "on": true, "status": { … } }` with only the fields described below.
+- A missing file, a file over 256 KB, bad JSON or a wrong shape answers `{ "on": true, "problem": "<plain words>" }`. The reply never includes the file's content or path.
+
+The path never appears in a reply or a log.
+
+## The shape of the file
+
+The file is a JSON object with four fields:
+
+```json
+{
+  "updatedAt": "2026-12-18T19:30:00Z",
+  "loop": "running",
+  "today": { "passed": 12, "failed": 3 },
+  "tasks": [
+    { "id": "T22-01", "title": "Chat keeps its conversation", "state": "waiting" }
+  ]
+}
+```
+
+| Field | Type | What it holds |
+|---|---|---|
+| `updatedAt` | date and time | When the desk last updated the file, as an ISO 8601 timestamp. |
+| `loop` | one of `running`, `paused`, `stopped` | What the factory loop is doing. |
+| `today.passed` | whole number from 0 | How many tasks passed today. |
+| `today.failed` | whole number from 0 | How many tasks failed today. |
+| `tasks` | list of at most 200 tasks | The tasks the factory is showing. Each task has `id` (words or digits, not empty), `title` (text of at most 120 characters) and `state` (one of `waiting`, `running`, `passed`, `failed`, `held`). |
+
+Any other fields in the file are dropped: the route never reports them.
+
+## How the desk copies it
+
+The desk copies the JSON file from wherever it prepares it onto the Record machine, using the file transfer already used there. It must land at exactly the absolute path named by `AGNTI_FACTORY_FILE`.
+
+The server reads the file on each request, so a half-written file would be reported as a problem. To avoid that, copy the new file into the same folder under another name and rename it over the target path in one step. The file must stay at or under 256 KB and must be readable by the Record service.
+
+The app screen that shows this status is **Planned**. Today the route is available to a signed-in client.

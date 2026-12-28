@@ -16,6 +16,7 @@
 //   AGNTI_JOB_TIME_LIMIT_S      a job's time limit in seconds, 60 to 7200 (default 1800)
 //   AGNTI_MODEL_RULES           path of a model rules file, read once at start (optional)
 //   AGNTI_WORKERS                folder of worker profiles, one JSON file each (optional)
+//   AGNTI_FACTORY_FILE           absolute path of the factory status file, read on each request (optional)
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startServer } from "./http/server.ts";
@@ -46,6 +47,7 @@ const running = await startServer({
   link,
   rulesFile: process.env.AGNTI_MODEL_RULES ?? null,
   workersDir: process.env.AGNTI_WORKERS ?? null,
+  factoryFile: (process.env.AGNTI_FACTORY_FILE ?? "").trim() || null,
 });
 console.log(`AGNTI is running at ${running.url}`);
 console.log(`Sign-in code: in ${resolve(dataDir, "sign-in-code.txt")}`);

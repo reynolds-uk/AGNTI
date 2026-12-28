@@ -39,6 +39,7 @@ import { briefBody, todayBody } from "./today-routes.ts";
 import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedule-routes.ts";
 import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
+import { readFactoryStatus } from "../factory/status.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter } from "./input-limits.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed";
@@ -70,6 +71,8 @@ export interface ServerOptions {
   rulesFile?: string | null;
   /** Folder of worker profiles, one JSON file each. Optional: unset leaves workers off. */
   workersDir?: string | null;
+  /** Path to the factory status file, read on each request. Optional: unset leaves it off. */
+  factoryFile?: string | null;
   /** Milliseconds between checks for due schedules. Default 60000. */
   scheduleEveryMs?: number;
 }
@@ -500,6 +503,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (path === "/api/workers" && method === "GET") {
       const result = workersBody(opts.workersDir ?? null);
       return send(res, result.status, result.body);
+    }
+
+    if (path === "/api/factory" && method === "GET") {
+      return send(res, 200, readFactoryStatus(opts.factoryFile ?? null));
     }
 
     if (path === "/api/approvals" && method === "GET") {
