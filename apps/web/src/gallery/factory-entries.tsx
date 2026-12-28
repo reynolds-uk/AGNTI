@@ -35,7 +35,7 @@ function propsFor(state: FactoryState): FactoryProps {
     const reason =
       body && typeof body.error === "string" && body.error.trim() !== ""
         ? body.error
-        : `Something went wrong (${reply.status}).`;
+        : `The factory status could not be loaded (${reply.status}).`;
     return { online: true, reply: null, loading: false, error: reason };
   }
   return {
