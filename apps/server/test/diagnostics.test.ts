@@ -127,6 +127,26 @@ test("every status line on the System screen appears in the summary", async () =
   }
 });
 
+// Fault: the summary took "today" from the machine's clock, not the server's own, so the test above
+// passed only on the day it was written (the 25th of December 2026) and failed every check from midnight.
+test("the summary tells the day by the server's own clock, whatever today is", async () => {
+  clearReachabilityCache();
+  const restoreEnv = withEnv();
+  const t = tmp("clock");
+  let server: Running | null = null;
+  try {
+    // A start time years away from any real day: only the server's own clock can call it "today".
+    server = await open(t, { release: "2031.03.04", now: () => "2031-03-04T09:00:00.000Z" });
+    const cookie = await signIn(server.url, t.data);
+    const text = (await diagnostics(server.url, cookie)).text;
+    assert.ok(text.includes("Started: today at 09:00"), text);
+  } finally {
+    if (server) await server.close();
+    restoreEnv();
+    t.done();
+  }
+});
+
 test("secrets, private-looking settings and record items never appear in the bytes", async () => {
   clearReachabilityCache();
   const t = tmp("secrets");

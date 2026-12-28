@@ -604,7 +604,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (path === "/api/system/diagnostics" && method === "GET") {
       const status = await systemStatus();
       const settings = settingsWithStore(settingsStore, process.env);
-      return send(res, 200, diagnosticsSummary({ status, settings }));
+      // The summary says "today" and "yesterday" by the server's own clock, the one every other route uses.
+      return send(res, 200, diagnosticsSummary({ status, settings, now: new Date(now()) }));
     }
 
     const systemSetting = path.match(/^\/api\/system\/settings\/([^/]+)$/);
