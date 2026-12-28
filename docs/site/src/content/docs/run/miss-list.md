@@ -5,7 +5,7 @@ sidebar:
   order: 13
 ---
 
-The **This was wrong** button in Chat, on a finished job and when reading an item keeps a note in the record. A note can be settled in the app: open **Account**, choose **Marked wrong**, and under **To settle** choose **Mark as settled** beside it (the server route is `POST /api/feedback/<id>/close`). Settling keeps the note in the record. The miss list reads every note in the record, so a settled note is still listed. The miss list turns every such note into plain Markdown, so the owner can read them together and use them as the next backlog. It only reads the record: it opens no network connection and needs no sign-in.
+The **This was wrong** button in Chat, on a finished job and when reading an item keeps a note in the record. At most 100 notes are kept in any 24 hours; a further note is refused with `100 notes today is the limit`, and settling a note does not free a place. A note can be settled in the app: open **Account**, choose **Marked wrong**, and under **To settle** choose **Mark as settled** beside it (the server route is `POST /api/feedback/<id>/close`). Settling keeps the note in the record. The miss list reads every note in the record, so a settled note is still listed. The miss list turns every such note into plain Markdown, so the owner can read them together and use them as the next backlog. It only reads the record: it opens no network connection and needs no sign-in.
 
 ## The command
 
@@ -61,4 +61,4 @@ The command never prints the data folder's path, the sign-in code or any token. 
 - `apps/server/test/feedback-cli.test.ts`
 - `apps/server/test/feedback-cli-edges.test.ts`
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
