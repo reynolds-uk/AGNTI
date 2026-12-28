@@ -1,3 +1,4 @@
+import "./quiet-node.ts";
 // Starts the Record role. Settings come from the environment, never from the repository:
 //   AGNTI_DATA_DIR   where the record lives (required; created when missing; outside every repository)
 //   AGNTI_HOST       default 127.0.0.1 (this machine only)
@@ -23,10 +24,14 @@
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accessSync, constants, existsSync, mkdirSync, statSync } from "node:fs";
-import { startServer, assertOutsideRepository } from "./http/server.ts";
+import { createServer as createNetServer } from "node:net";
+import { DatabaseSync } from "node:sqlite";
+import { checkOrigins, startServer, assertOutsideRepository } from "./http/server.ts";
 import { linkSettings } from "./jobs/link.ts";
 import type { LinkSettings } from "./jobs/link.ts";
 import { chatSettings } from "./chat/settings.ts";
+import { recordHealth } from "./record/health.ts";
+import { startSummary } from "./start-summary.ts";
 
 /** Replaces setting values that may hold a key, token, password or address with a placeholder. */
 function redact(message: string): string {
@@ -54,13 +59,15 @@ const PORT_HELP =
   "AGNTI_PORT must be a whole number from 1 to 65535 (0 picks a free port). " +
   "Set AGNTI_PORT to a free port, or leave it unset to use 4317.";
 
-function readPort(raw: string | undefined): number {
-  if (raw === undefined || raw.trim() === "") return 4317;
+function parsePort(raw: string | undefined): { ok: true; port: number } | { ok: false; message: string } {
+  if (raw === undefined || raw.trim() === "") return { ok: true, port: 4317 };
   const text = raw.trim();
-  if (!/^\d+$/.test(text)) fail(PORT_HELP);
+  if (!/^\d+$/.test(text)) return { ok: false, message: PORT_HELP };
   const port = Number(text);
-  if (!Number.isSafeInteger(port) || port < 0 || port > 65535) fail(PORT_HELP);
-  return port;
+  if (!Number.isSafeInteger(port) || port < 0 || port > 65535) {
+    return { ok: false, message: PORT_HELP };
+  }
+  return { ok: true, port };
 }
 
 function dataFolderFailure(error: unknown): string {
@@ -113,92 +120,233 @@ function startFailure(error: unknown, port: number): string {
   return `The server could not start: ${reason}. Check the settings and try again.`;
 }
 
-const dataDir = process.env.AGNTI_DATA_DIR;
-if (!dataDir) {
-  fail("Set AGNTI_DATA_DIR to a folder outside every repository, for example ~/.agnti-data");
-}
-
-const port = readPort(process.env.AGNTI_PORT);
-const dataPath = resolve(dataDir);
-
-process.on("uncaughtException", (error) => {
-  fail(startFailure(error, port));
-});
-process.on("unhandledRejection", (reason) => {
-  fail(startFailure(reason, port));
-});
-
-try {
-  assertOutsideRepository(dataPath);
-  if (existsSync(dataPath)) {
-    if (!statSync(dataPath).isDirectory()) {
-      fail("AGNTI_DATA_DIR points to a file, not a folder. Set AGNTI_DATA_DIR to a folder outside every repository, or remove that file.");
-    }
-  } else {
-    mkdirSync(dataPath, { recursive: true, mode: 0o700 });
-  }
-  accessSync(dataPath, constants.R_OK | constants.W_OK | constants.X_OK);
-} catch (e) {
-  fail(dataFolderFailure(e));
-}
-
-let link: LinkSettings | null = null;
-try {
-  link = linkSettings(process.env);
-} catch (e) {
-  const reason = e instanceof Error ? e.message : String(e);
-  console.error(`helper link off: ${redact(reason)}`);
-}
-
-let chatOff: string | null = null;
-try {
-  chatSettings(process.env);
-} catch (e) {
-  chatOff = redact(e instanceof Error ? e.message : String(e));
-}
-
-const here = dirname(fileURLToPath(import.meta.url));
-const staticDir = resolve(here, "../../web/dist");
-let pagesReady = false;
-try {
-  pagesReady = existsSync(staticDir) && statSync(staticDir).isDirectory();
-} catch {
-  pagesReady = false;
-}
-
-const running = await (async () => {
+function folderProblem(dataPath: string): string | null {
   try {
-    return await startServer({
-      dataDir,
-      staticDir,
-      host: process.env.AGNTI_HOST ?? "127.0.0.1",
-      port,
-      secure: process.env.AGNTI_SECURE === "1",
-      allowedOrigins: (process.env.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
-      rpId: process.env.AGNTI_RP_ID?.trim() || undefined,
-      link,
-      rulesFile: process.env.AGNTI_MODEL_RULES ?? null,
-      workersDir: process.env.AGNTI_WORKERS ?? null,
-      factoryFile: (process.env.AGNTI_FACTORY_FILE ?? "").trim() || null,
-      release: process.env.AGNTI_RELEASE ?? null,
-    });
+    assertOutsideRepository(dataPath);
+    if (existsSync(dataPath)) {
+      if (!statSync(dataPath).isDirectory()) {
+        return "AGNTI_DATA_DIR points to a file, not a folder. Set AGNTI_DATA_DIR to a folder outside every repository, or remove that file.";
+      }
+      accessSync(dataPath, constants.R_OK | constants.W_OK | constants.X_OK);
+      return null;
+    }
+    let parent = dirname(dataPath);
+    while (!existsSync(parent) && dirname(parent) !== parent) parent = dirname(parent);
+    if (!statSync(parent).isDirectory()) {
+      return "The data folder cannot be created or used: its parent is not a folder. Set AGNTI_DATA_DIR to a folder you can write to, outside every repository.";
+    }
+    accessSync(parent, constants.W_OK | constants.X_OK);
+    return null;
   } catch (e) {
-    fail(startFailure(e, port));
+    return dataFolderFailure(e);
   }
-})();
-
-if (chatOff !== null) console.error(`chat off: ${chatOff}`);
-console.log(`AGNTI is running at ${running.url}`);
-console.log(`Sign-in code: in ${resolve(dataDir, "sign-in-code.txt")}`);
-if (!pagesReady) {
-  console.log("The app is not built: the pages are not there. Run: npm run build:web");
 }
 
-let stopping = false;
-for (const sig of ["SIGINT", "SIGTERM"] as const) {
-  process.on(sig, () => {
-    if (stopping) return;
-    stopping = true;
-    running.close().then(() => process.exit(0), () => process.exit(0));
+function existingRecordProblem(dataPath: string): string | null {
+  if (!existsSync(dataPath)) return null;
+  let isFolder = false;
+  try {
+    isFolder = statSync(dataPath).isDirectory();
+  } catch {
+    isFolder = false;
+  }
+  if (!isFolder) return null;
+  const file = resolve(dataPath, "record.sqlite");
+  if (!existsSync(file)) return null;
+  let db: DatabaseSync | null = null;
+  try {
+    db = new DatabaseSync(file, { readOnly: true });
+    const health = recordHealth(db);
+    if (health.ok) return null;
+    const versionProblem = health.problems
+      .map((problem) => /^database version is (\d+), expected (\d+)$/.exec(problem))
+      .find(Boolean);
+    if (versionProblem) {
+      const at = Number(versionProblem[1]);
+      const known = Number(versionProblem[2]);
+      if (at > known) {
+        return `This record was made by a newer AGNTI (schema ${at}; this one knows ${known}). Use that version or a newer one.`;
+      }
+      return `This record has schema ${at}, but this one knows ${known}. Restore this data folder from a backup or choose an empty folder.`;
+    }
+    const reason = health.problems[0] ?? "the record has a problem";
+    return `The record cannot be used: ${reason}. Restore this data folder from a backup or choose an empty folder.`;
+  } catch (e) {
+    return startFailure(e, 0);
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      // The result is already decided.
+    }
+  }
+}
+
+function portProblem(host: string, port: number): Promise<string | null> {
+  return new Promise((finish) => {
+    const probe = createNetServer();
+    let settled = false;
+    const done = (problem: string | null) => {
+      if (settled) return;
+      settled = true;
+      probe.removeAllListeners();
+      if (probe.listening) {
+        probe.close(() => finish(problem));
+      } else {
+        finish(problem);
+      }
+    };
+    probe.once("error", (error) => done(startFailure(error, port)));
+    probe.listen(port, host, () => done(null));
   });
+}
+
+async function runCheck(): Promise<number> {
+  let reason: string | null = null;
+  let dataPath: string | null = null;
+  let port = 4317;
+  const envDataDir = process.env.AGNTI_DATA_DIR;
+  if (!envDataDir) {
+    reason = "Set AGNTI_DATA_DIR to a folder outside every repository, for example ~/.agnti-data";
+  } else {
+    dataPath = resolve(envDataDir);
+    const parsed = parsePort(process.env.AGNTI_PORT);
+    if (!parsed.ok) {
+      reason = parsed.message;
+    } else {
+      port = parsed.port;
+      reason = folderProblem(dataPath);
+      if (reason === null) {
+        try {
+          checkOrigins((process.env.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean));
+        } catch (e) {
+          reason = startFailure(e, port);
+        }
+      }
+      if (reason === null) reason = existingRecordProblem(dataPath);
+      if (reason === null) {
+        reason = await portProblem(process.env.AGNTI_HOST ?? "127.0.0.1", port);
+      }
+    }
+  }
+  if (reason !== null) console.error(redact(reason));
+  const summary = await startSummary({
+    dataDir: dataPath,
+    env: process.env,
+    now: Date.now,
+  });
+  for (const line of summary.lines) console.log(line);
+  return reason === null ? 0 : 1;
+}
+
+async function run(): Promise<void> {
+  const dataDir = process.env.AGNTI_DATA_DIR;
+  if (!dataDir) {
+    fail("Set AGNTI_DATA_DIR to a folder outside every repository, for example ~/.agnti-data");
+  }
+
+  const parsedPort = parsePort(process.env.AGNTI_PORT);
+  if (!parsedPort.ok) fail(parsedPort.message);
+  const port = parsedPort.port;
+  const dataPath = resolve(dataDir);
+
+  process.on("uncaughtException", (error) => {
+    fail(startFailure(error, port));
+  });
+  process.on("unhandledRejection", (reason) => {
+    fail(startFailure(reason, port));
+  });
+
+  try {
+    assertOutsideRepository(dataPath);
+    if (existsSync(dataPath)) {
+      if (!statSync(dataPath).isDirectory()) {
+        fail("AGNTI_DATA_DIR points to a file, not a folder. Set AGNTI_DATA_DIR to a folder outside every repository, or remove that file.");
+      }
+    } else {
+      mkdirSync(dataPath, { recursive: true, mode: 0o700 });
+    }
+    accessSync(dataPath, constants.R_OK | constants.W_OK | constants.X_OK);
+  } catch (e) {
+    fail(dataFolderFailure(e));
+  }
+
+  let link: LinkSettings | null = null;
+  try {
+    link = linkSettings(process.env);
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    console.error(`helper link off: ${redact(reason)}`);
+  }
+
+  let chatOff: string | null = null;
+  try {
+    chatSettings(process.env);
+  } catch (e) {
+    chatOff = redact(e instanceof Error ? e.message : String(e));
+  }
+
+  const here = dirname(fileURLToPath(import.meta.url));
+  const staticDir = resolve(here, "../../web/dist");
+  let pagesReady = false;
+  try {
+    pagesReady = existsSync(staticDir) && statSync(staticDir).isDirectory();
+  } catch {
+    pagesReady = false;
+  }
+
+  const running = await (async () => {
+    try {
+      return await startServer({
+        dataDir,
+        staticDir,
+        host: process.env.AGNTI_HOST ?? "127.0.0.1",
+        port,
+        secure: process.env.AGNTI_SECURE === "1",
+        allowedOrigins: (process.env.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
+        rpId: process.env.AGNTI_RP_ID?.trim() || undefined,
+        link,
+        rulesFile: process.env.AGNTI_MODEL_RULES ?? null,
+        workersDir: process.env.AGNTI_WORKERS ?? null,
+        factoryFile: (process.env.AGNTI_FACTORY_FILE ?? "").trim() || null,
+        release: process.env.AGNTI_RELEASE ?? null,
+      });
+    } catch (e) {
+      fail(startFailure(e, port));
+    }
+  })();
+
+  if (chatOff !== null) console.error(`chat off: ${chatOff}`);
+  console.log(`AGNTI is running at ${running.url}`);
+  console.log(`Sign-in code: in ${resolve(dataDir, "sign-in-code.txt")}`);
+
+  let stopping = false;
+  for (const sig of ["SIGINT", "SIGTERM"] as const) {
+    process.on(sig, () => {
+      if (stopping) return;
+      stopping = true;
+      running.close().then(() => process.exit(0), () => process.exit(0));
+    });
+  }
+
+  try {
+    const summary = await startSummary({
+      dataDir,
+      db: running.store.db,
+      env: process.env,
+      now: Date.now,
+    });
+    for (const line of summary.lines) console.log(line);
+  } catch {
+    // The server is already running; a summary failure never stops it.
+  }
+  if (!pagesReady) {
+    console.log("The app is not built: the pages are not there. Run: npm run build:web");
+  }
+}
+
+if (process.argv.includes("--check")) {
+  process.exitCode = await runCheck();
+} else {
+  await run();
 }

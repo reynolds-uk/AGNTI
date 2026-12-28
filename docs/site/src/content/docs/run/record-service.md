@@ -77,6 +77,34 @@ launchctl print gui/$(id -u)/example.agnti.record
 This shows whether the job is loaded and running. If it is not, read
 `record.err.log` in the data folder.
 
+## What start says
+
+After the address and the sign-in code, the server prints a short block of six
+lines saying where things stand:
+
+```
+AGNTI is running at http://127.0.0.1:4317
+Sign-in code: in ~/.agnti-data/sign-in-code.txt
+Version: 0.0.0
+Record: sound, 0 items
+Chat model: not set
+Workers: none
+Last backup: none yet
+Settings: 0 problems
+```
+
+The lines name the version, whether the record is sound and how many current
+items it holds, whether the chat model is answering, is not reachable or is not
+set, how many worker profiles are in `AGNTI_WORKERS` or `none`, the time of
+the last backup or `none yet`, and how many settings problems there are. When
+settings need a fix the line says `run npm run doctor`. Each check has a
+two-second limit and never stops the server starting.
+
+To check a setup without listening, run `node apps/server/src/main.ts --check`.
+It prints the same block and exits without starting the server or creating the
+data folder. It exits 0 when AGNTI can start and 1 when it cannot, with the
+reason printed first.
+
 ## Stop it
 
 ```
@@ -87,4 +115,4 @@ Replace the label in the check and stop commands if you changed the `Label` in
 your copy. This stops the Record until you load the file again or sign in
 again.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*
