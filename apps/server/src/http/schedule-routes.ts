@@ -1,11 +1,12 @@
 // Schedules as request handlers: plain functions that return a status and a body.
 import { ScheduleStore } from "../jobs/schedules.ts";
 import type { Schedule } from "../jobs/schedules.ts";
+import { parseSchedule } from "../../../../packages/shared/src/schedule.ts";
 
 type Response = { status: number; body: object };
 
 const ALLOWED_KEYS = new Set(["title", "lane", "ask", "budgetPence", "rule"]);
-const DIGITS = /^\d+$/;
+const DIGITS = /^(0|[1-9]\d*)$/;
 export const MAX_SCHEDULES = 50;
 export const MAX_BUDGET_PENCE = 5000;
 
@@ -14,13 +15,58 @@ function fail(status: number, error: string): Response {
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  if (typeof value !== "object" || value === null) return null;
+  try {
+    if (Array.isArray(value)) return null;
+  } catch {
+    return null;
+  }
   return value as Record<string, unknown>;
 }
 
+function ownKeys(record: Record<string, unknown>): string[] | null {
+  try {
+    return Object.keys(record);
+  } catch {
+    return null;
+  }
+}
+
+function own(record: Record<string, unknown>, key: string): unknown {
+  try {
+    if (!Object.prototype.hasOwnProperty.call(record, key)) return undefined;
+    return record[key];
+  } catch {
+    return undefined;
+  }
+}
+
+function characters(text: string): number {
+  return Array.from(text).length;
+}
+
+function errorText(error: unknown, fallback: string): string {
+  try {
+    if (error instanceof Error && typeof error.message === "string" && error.message.length > 0) {
+      return error.message;
+    }
+    if (typeof error === "string" && error.length > 0) return error;
+  } catch {
+    // A hostile thrown value still gets the plain fallback.
+  }
+  return fallback;
+}
+
 function findActive(s: ScheduleStore, id: string) {
-  if (!DIGITS.test(id)) return null;
-  const schedule = s.get(Number(id));
+  if (typeof id !== "string" || !DIGITS.test(id)) return null;
+  const numeric = Number(id);
+  if (!Number.isSafeInteger(numeric)) return null;
+  let schedule: Schedule | null;
+  try {
+    schedule = s.get(numeric);
+  } catch {
+    return null;
+  }
   if (!schedule || schedule.endedAt !== null) return null;
   return schedule;
 }
@@ -38,20 +84,31 @@ function endedSchedules(s: ScheduleStore): Schedule[] {
 }
 
 export function listSchedules(s: ScheduleStore): Response {
-  return { status: 200, body: { schedules: [...s.list(), ...endedSchedules(s)] } };
+  try {
+    return { status: 200, body: { schedules: [...s.list(), ...endedSchedules(s)] } };
+  } catch {
+    return fail(500, "the schedules cannot be read");
+  }
 }
 
 export function addSchedule(s: ScheduleStore, body: unknown): Response {
   const input = asRecord(body);
   if (!input) return fail(400, "the request must be an object");
-  for (const key of Object.keys(input)) {
+  const keys = ownKeys(input);
+  if (!keys) return fail(400, "the request must be an object");
+  for (const key of keys) {
     if (!ALLOWED_KEYS.has(key)) return fail(400, `unexpected field: ${key}`);
   }
 
-  const { title, lane, ask, budgetPence, rule } = input;
+  const title = own(input, "title");
+  const lane = own(input, "lane");
+  const ask = own(input, "ask");
+  const budgetPence = own(input, "budgetPence");
+  const rawRule = own(input, "rule");
   if (typeof title !== "string") return fail(400, "title must be text");
   const cleanTitle = title.trim();
-  if (cleanTitle.length < 1 || cleanTitle.length > 120) {
+  const titleLength = characters(cleanTitle);
+  if (titleLength < 1 || titleLength > 120) {
     return fail(400, "title must be between 1 and 120 characters");
   }
   if (/[\r\n]/.test(cleanTitle)) return fail(400, "title must be one line");
@@ -60,7 +117,8 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
   }
   if (typeof ask !== "string") return fail(400, "ask must be text");
   const cleanAsk = ask.trim();
-  if (cleanAsk.length < 1 || cleanAsk.length > 4000) {
+  const askLength = characters(cleanAsk);
+  if (askLength < 1 || askLength > 4000) {
     return fail(400, "ask must be between 1 and 4000 characters");
   }
   if (typeof budgetPence !== "number" || !Number.isInteger(budgetPence)) {
@@ -69,9 +127,18 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
   if (budgetPence < 0 || budgetPence > MAX_BUDGET_PENCE) {
     return fail(400, "budget must be between 0 and 5000 pence");
   }
-  if (typeof rule !== "string") return fail(400, "rule must be text");
+  if (typeof rawRule !== "string") return fail(400, "rule must be text");
+  const rule = rawRule.trim();
+  const parsedRule = parseSchedule(rule);
+  if (!parsedRule.ok) return fail(400, parsedRule.error);
 
-  if (s.list().length >= MAX_SCHEDULES) {
+  let active;
+  try {
+    active = s.list();
+  } catch {
+    return fail(500, "the schedules cannot be read");
+  }
+  if (active.length >= MAX_SCHEDULES) {
     return fail(409, "You have 50 schedules. End one before adding another.");
   }
 
@@ -79,7 +146,7 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
   try {
     schedule = s.add({ title: cleanTitle, lane, ask: cleanAsk, budgetPence, rule });
   } catch (error) {
-    return fail(400, error instanceof Error ? error.message : String(error));
+    return fail(400, errorText(error, "the schedule could not be saved"));
   }
   return { status: 201, body: { schedule } };
 }
@@ -87,11 +154,13 @@ export function addSchedule(s: ScheduleStore, body: unknown): Response {
 export function pauseSchedule(s: ScheduleStore, id: string, body: unknown): Response {
   const input = asRecord(body);
   if (!input) return fail(400, "the request must be an object");
-  const keys = Object.keys(input);
+  const keys = ownKeys(input);
+  if (!keys) return fail(400, "the request must be an object");
   if (keys.length !== 1 || keys[0] !== "paused") {
     return fail(400, "the request must have only paused");
   }
-  if (typeof input.paused !== "boolean") {
+  const paused = own(input, "paused");
+  if (typeof paused !== "boolean") {
     return fail(400, "paused must be true or false");
   }
 
@@ -100,7 +169,7 @@ export function pauseSchedule(s: ScheduleStore, id: string, body: unknown): Resp
 
   let updated;
   try {
-    updated = s.pause(schedule.id, input.paused);
+    updated = s.pause(schedule.id, paused);
   } catch {
     return fail(404, "no such schedule");
   }
