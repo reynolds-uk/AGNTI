@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SHORTCUTS, actionFor, matchShortcut, nextTab, shortcutKeys } from "../src/keys.ts";
+import { ALL_SHORTCUTS, CAPTURE_SHORTCUT, SHORTCUTS, actionFor, matchShortcut, nextTab, shortcutKeys } from "../src/keys.ts";
 
 test("g then t gives today", () => {
   const first = nextTab(null, "g", 100, 0);
@@ -69,4 +69,19 @@ test("tab actions map back to their screen", () => {
   assert.deepEqual(actionFor("chat"), { type: "tab", tab: "chat" });
   assert.deepEqual(actionFor("projects"), { type: "tab", tab: "projects" });
   assert.deepEqual(actionFor("work"), { type: "tab", tab: "work" });
+});
+
+test("n opens Add a note on a desk only, with no modifiers or typing", () => {
+  assert.deepEqual(matchShortcut(null, { key: "n" }, 100, 0), { id: "capture", pending: null });
+  assert.deepEqual(matchShortcut(null, { key: "N" }, 100, 0), { id: "capture", pending: null });
+  assert.deepEqual(matchShortcut(null, { key: "n" }, 100, 0, { desk: false }), { id: null, pending: null });
+  assert.deepEqual(matchShortcut(null, { key: "n" }, 100, 0, { typing: true }), { id: null, pending: null });
+  assert.deepEqual(matchShortcut(null, { key: "n", mod: true }, 100, 0), { id: null, pending: null });
+  assert.deepEqual(matchShortcut(null, { key: "n", alt: true }, 100, 0), { id: null, pending: null });
+  assert.deepEqual(matchShortcut(null, { key: "n", repeat: true }, 100, 0), { id: null, pending: null });
+  assert.deepEqual(actionFor("capture"), { type: "capture" });
+  assert.equal(CAPTURE_SHORTCUT.description, "Add a note");
+  assert.equal(CAPTURE_SHORTCUT.deskOnly, true);
+  assert.equal(shortcutKeys(CAPTURE_SHORTCUT), "N");
+  assert.equal(ALL_SHORTCUTS.includes(CAPTURE_SHORTCUT), true);
 });

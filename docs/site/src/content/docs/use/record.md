@@ -47,6 +47,35 @@ finds the newer item instead; the database never deletes either.
 The record store accepts another origin, a passage, a chosen source or a
 project; these are not switched on yet in the screens. **Planned.**
 
+## Add a note from anywhere
+
+Use the quiet **+** in the frame on any screen, press `n` on a desk, or open
+the command palette with `⌘K` or `Ctrl+K` and type what you want to add to find
+**Add a note**. The **Keyboard shortcuts** sheet also lists `n`. On a phone `n`
+does nothing.
+
+The sheet has one text box that grows as you type, a kind and a project:
+
+1. Type what you want to keep.
+2. Choose **Note**, **Decision** or **Promise**. A promise asks for its due day;
+   the sheet writes that day into the promise's words, such as `by the 5th` or
+   `by 15th December`, so the record works out when it falls due.
+3. Choose the project. The sheet starts on the last project used on this
+   device and you can change it.
+4. Press **Save**, or press `⌘Enter` / `Ctrl+Enter`. **Cancel** closes the sheet.
+
+After it is saved, a quiet line says **Saved to <project>** with **Undo** for ten
+seconds. The item itself still has the record store's five-minute Undo window.
+
+While you are offline the sheet says plainly that it cannot save now and keeps
+your text. What you type is also kept as a draft on the device, so closing the
+sheet by mistake and opening it again brings the draft back. The last project
+used is kept on the device too. Assigning the saved item to that project in the
+record store is not switched on yet. **Planned.**
+
+The **Add a note** surface in the gallery shows every state with made-up data:
+empty, a promise with a due day, saving, saved with Undo, refused and offline.
+
 ## Find it again
 
 Open **Find in your record** from the top bar.
@@ -132,9 +161,10 @@ The list shows each project's name and whether it is Work or Personal. If you
 close the add sheet after typing a name, the app asks before discarding it.
 
 Items in the record store can belong to a project, and the store can limit a
-search to one project. Choosing a project when saving, and viewing a project's
-items from the Projects screen, are not switched on yet in the screens.
-**Planned.**
+search to one project. The **Add a note** sheet remembers the last project
+chosen on this device. Assigning the saved item to that project in the record
+store, and viewing a project's items from the Projects screen, are not switched
+on yet in the screens. **Planned.**
 
 ## Where this is in the code
 
@@ -150,4 +180,4 @@ items from the Projects screen, are not switched on yet in the screens.
 - `apps/web/src/search-model.ts`
 - `apps/web/src/screens/Projects.tsx`
 
-*Checked against the code on the 23rd of December 2026.*
+*Checked against the code on the 25th of December 2026.*

@@ -25,6 +25,7 @@ export const FRAME_ACCOUNT_LABEL = "Account and theme";
 export const FRAME_ATTENTION_WORDS = "Something needs a look";
 export const FRAME_SIGN_OUT_LABEL = "Sign out";
 export const FRAME_ADD_PROJECT_LABEL = "Add project";
+export const FRAME_ADD_NOTE_LABEL = "Add a note";
 export const FRAME_SHARE_TITLE = "Share to AGNTI";
 export const FRAME_BADGE_LIMIT = 9;
 export const FRAME_COUNTS_REFRESH_MS = 60_000;
@@ -117,6 +118,7 @@ export interface FrameAppView {
   header: {
     title: string;
     search: { label: string; hint: string };
+    addNote: { label: string };
     phoneAction: FrameAction;
     deskAction: FrameAction;
     accountLabel: string;
@@ -519,6 +521,7 @@ export function frameModel(input: FrameInput): FrameView {
     header: {
       title,
       search: { label: FRAME_SEARCH_LABEL, hint: FRAME_SEARCH_HINT },
+      addNote: { label: FRAME_ADD_NOTE_LABEL },
       phoneAction,
       deskAction,
       accountLabel,

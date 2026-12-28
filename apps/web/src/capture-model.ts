@@ -1,0 +1,445 @@
+// The Add a note sheet's draft, checks, stored draft and states. No React here, so the rules can be tested on their own.
+import type { Kind } from "./api.ts";
+import { shortDay } from "./dates.ts";
+
+export type CaptureKind = "note" | "decision" | "promise";
+
+export interface CaptureProject {
+  id: number;
+  name: string;
+}
+
+export interface CaptureDraft {
+  text: string;
+  kind: CaptureKind;
+  projectId: number | null;
+  projectName: string;
+  /** A date written as YYYY-MM-DD, used when the kind is promise. */
+  due: string;
+}
+
+export interface CaptureBody {
+  text: string;
+  kind: Kind;
+  projectId: number | null;
+  projectName: string;
+}
+
+export interface CaptureDraftErrors {
+  text?: string;
+  due?: string;
+}
+
+export const CAPTURE_TITLE = "Add a note";
+export const CAPTURE_SAVE_LABEL = "Save";
+export const CAPTURE_CANCEL_LABEL = "Cancel";
+export const CAPTURE_KIND_LABEL = "Kind";
+export const CAPTURE_TEXT_LABEL = "Note";
+export const CAPTURE_PROJECT_LABEL = "Project";
+export const CAPTURE_DUE_LABEL = "Due day";
+export const CAPTURE_NO_PROJECT_LABEL = "No project";
+export const CAPTURE_LOADING_PROJECTS_LABEL = "Loading projects";
+export const CAPTURE_PROJECTS_ERROR_BODY = "Projects can't be loaded now. The last project stays selected.";
+export const CAPTURE_TEXT_LIMIT = 20_000;
+export const CAPTURE_UNDO_MS = 10_000;
+
+export const CAPTURE_KINDS: readonly { value: CaptureKind; label: string }[] = [
+  { value: "note", label: "Note" },
+  { value: "decision", label: "Decision" },
+  { value: "promise", label: "Promise" },
+];
+
+export const CAPTURE_EMPTY_TITLE = "Nothing to save yet";
+export const CAPTURE_EMPTY_BODY = "Type what to keep.";
+export const CAPTURE_TEXT_EMPTY = "Type what to keep.";
+export const CAPTURE_TEXT_TOO_LONG = "Keep the note under 20,000 characters.";
+export const CAPTURE_DUE_MISSING = "Choose a due day for the promise.";
+export const CAPTURE_CHECK_TITLE = "Check the note";
+
+export const CAPTURE_SAVING_LABEL = "Saving the note";
+export const CAPTURE_SAVING_WHY = "Saving the note. Wait for it to finish.";
+export const CAPTURE_ERROR_TITLE = "Couldn't save the note";
+export const CAPTURE_ERROR_REASON = "The note could not be saved. Try again.";
+export const CAPTURE_OFFLINE_TITLE = "You're offline";
+export const CAPTURE_OFFLINE_BODY =
+  "A note can't be saved until you're back online. What you type stays here.";
+export const CAPTURE_OFFLINE_WHY = "You're offline";
+export const CAPTURE_RETRY_LABEL = "Try again";
+export const CAPTURE_DRAFT_HINT = "Drafts stay on this device until you save.";
+
+export const CAPTURE_DRAFT_KEY = "agnti.capture.draft";
+export const CAPTURE_LAST_PROJECT_KEY = "agnti.capture.project";
+
+type AnyRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is AnyRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function normalizeKind(value: unknown): CaptureKind {
+  return value === "decision" || value === "promise" ? value : "note";
+}
+
+function normalizeProjectId(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+/** A plain draft for any input, so stored or partial data never makes the sheet fail. */
+export function normalizeCaptureDraft(value: unknown): CaptureDraft {
+  if (!isRecord(value)) return emptyCaptureDraft(null);
+  const projectId = normalizeProjectId(value.projectId);
+  const projectName = projectId === null ? "" : textOf(value.projectName).trim();
+  return {
+    text: textOf(value.text),
+    kind: normalizeKind(value.kind),
+    projectId,
+    projectName,
+    due: textOf(value.due),
+  };
+}
+
+export function emptyCaptureDraft(project: CaptureProject | null = null): CaptureDraft {
+  const id = project && normalizeProjectId(project.id) !== null ? project.id : null;
+  return {
+    text: "",
+    kind: "note",
+    projectId: id,
+    projectName: id === null ? "" : textOf(project?.name).trim(),
+    due: "",
+  };
+}
+
+function characterCount(text: string): number {
+  let count = 0;
+  for (const _ of new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text)) count += 1;
+  return count;
+}
+
+export interface ParsedCaptureDue {
+  key: string;
+  date: Date;
+}
+
+/** A real calendar day for the promise, or null when the field is blank or not a day. */
+export function parseCaptureDue(value: unknown): ParsedCaptureDue | null {
+  if (typeof value !== "string") return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!Number.isSafeInteger(year) || year < 1 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  return { key: `${match[1]}-${match[2]}-${match[3]}`, date };
+}
+
+/** The due words shown under the field, through dates.ts: "Due the 5th" or "Due 5th November". */
+export function captureDueLine(due: unknown, now: Date = new Date()): string | null {
+  const parsed = parseCaptureDue(due);
+  if (!parsed) return null;
+  const words = shortDay(parsed.date, now);
+  return words === "" ? null : `Due ${words}`;
+}
+
+function dueWords(parsed: ParsedCaptureDue, now: Date): string {
+  return shortDay(parsed.date, now);
+}
+
+/** The words kept in the record: a promise carries its due day as words the record can read. */
+export function captureRecordText(draft: CaptureDraft, now: Date = new Date()): string {
+  const text = draft.text.trim();
+  if (draft.kind !== "promise") return text;
+  const parsed = parseCaptureDue(draft.due);
+  if (!parsed) return text;
+  const words = dueWords(parsed, now);
+  if (words === "") return text;
+  const sentence = /[.!?…]$/.test(text);
+  return `${text}${sentence ? " By " : ", by "}${words}`;
+}
+
+function kindFor(kind: CaptureKind): Kind {
+  return kind === "promise" ? "commitment" : kind === "decision" ? "decision" : "note";
+}
+
+export function checkCapture(
+  draft: CaptureDraft,
+  now: Date = new Date(),
+): { ok: true; body: CaptureBody } | { ok: false; errors: CaptureDraftErrors } {
+  const safe = normalizeCaptureDraft(draft);
+  const errors: CaptureDraftErrors = {};
+  const text = safe.text.trim();
+
+  if (text === "") {
+    errors.text = CAPTURE_TEXT_EMPTY;
+  } else if (characterCount(captureRecordText(safe, now)) > CAPTURE_TEXT_LIMIT) {
+    errors.text = CAPTURE_TEXT_TOO_LONG;
+  }
+
+  if (safe.kind === "promise" && parseCaptureDue(safe.due) === null) {
+    errors.due = CAPTURE_DUE_MISSING;
+  }
+
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+
+  return {
+    ok: true,
+    body: {
+      text: captureRecordText(safe, now),
+      kind: kindFor(safe.kind),
+      projectId: safe.projectId,
+      projectName: safe.projectId === null ? "" : safe.projectName,
+    },
+  };
+}
+
+/** The quiet words after a save: "Saved to Kitchen refit", or "Saved to your record" with no project. */
+export function savedToLine(projectName: unknown): string {
+  const name = typeof projectName === "string" ? projectName.trim() : "";
+  return name === "" ? "Saved to your record" : `Saved to ${name}`;
+}
+
+export function captureTextRows(text: unknown): number {
+  const value = typeof text === "string" ? text : "";
+  if (value === "") return 3;
+  const lines = value.split("\n").length;
+  const wrapped = Math.max(1, Math.ceil(characterCount(value) / 44));
+  return Math.max(3, Math.min(12, lines + wrapped - 1));
+}
+
+export interface CaptureSaved {
+  id: number;
+  projectName: string;
+  undo: boolean;
+}
+
+export interface CaptureSurfaceInput {
+  online: boolean;
+  draft: CaptureDraft;
+  saving?: boolean;
+  failure?: string | null;
+  saved?: CaptureSaved | null;
+  now?: Date;
+}
+
+export type CaptureSurfaceState =
+  | { kind: "offline"; title: string; body: string; why: string; draft: CaptureDraft }
+  | { kind: "loading"; label: string; why: string; draft: CaptureDraft }
+  | { kind: "saved"; line: string; undo: boolean; projectName: string }
+  | { kind: "error"; title: string; reason: string; draft: CaptureDraft }
+  | { kind: "empty"; title: string; body: string; why: string; draft: CaptureDraft }
+  | { kind: "check"; title: string; reason: string; errors: CaptureDraftErrors; draft: CaptureDraft }
+  | {
+    kind: "ready";
+    title: string;
+    body: CaptureBody;
+    dueLine: string | null;
+    draft: CaptureDraft;
+  };
+
+/** Which designed state the capture sheet is in for any input. Offline wins over all else. */
+export function captureSurface(input: CaptureSurfaceInput): CaptureSurfaceState {
+  const raw: Partial<CaptureSurfaceInput> = isRecord(input) ? input : {};
+  const draft = normalizeCaptureDraft(raw.draft);
+  const now = raw.now instanceof Date && Number.isFinite(raw.now.getTime()) ? raw.now : new Date();
+
+  if (raw.online !== true) {
+    return {
+      kind: "offline",
+      title: CAPTURE_OFFLINE_TITLE,
+      body: CAPTURE_OFFLINE_BODY,
+      why: CAPTURE_OFFLINE_WHY,
+      draft,
+    };
+  }
+  if (raw.saving === true) {
+    return {
+      kind: "loading",
+      label: CAPTURE_SAVING_LABEL,
+      why: CAPTURE_SAVING_WHY,
+      draft,
+    };
+  }
+  if (raw.saved && isRecord(raw.saved)) {
+    const projectName = textOf(raw.saved.projectName);
+    return {
+      kind: "saved",
+      line: savedToLine(projectName),
+      undo: raw.saved.undo === true,
+      projectName,
+    };
+  }
+  if (raw.failure !== null && raw.failure !== undefined) {
+    const reason = textOf(raw.failure).trim();
+    return {
+      kind: "error",
+      title: CAPTURE_ERROR_TITLE,
+      reason: reason === "" ? CAPTURE_ERROR_REASON : reason,
+      draft,
+    };
+  }
+  if (draft.text.trim() === "") {
+    return {
+      kind: "empty",
+      title: CAPTURE_EMPTY_TITLE,
+      body: CAPTURE_EMPTY_BODY,
+      why: CAPTURE_TEXT_EMPTY,
+      draft,
+    };
+  }
+  const checked = checkCapture(draft, now);
+  if (!checked.ok) {
+    const first = checked.errors.text ?? checked.errors.due ?? CAPTURE_EMPTY_BODY;
+    return {
+      kind: "check",
+      title: CAPTURE_CHECK_TITLE,
+      reason: first,
+      errors: checked.errors,
+      draft,
+    };
+  }
+  return {
+    kind: "ready",
+    title: CAPTURE_TITLE,
+    body: checked.body,
+    dueLine: draft.kind === "promise" ? captureDueLine(draft.due, now) : null,
+    draft,
+  };
+}
+
+/** What the live region says when the sheet changes state. Errors use their alert. */
+export function captureAnnouncement(state: CaptureSurfaceState): string {
+  if (!isRecord(state)) return "";
+  switch (state.kind) {
+    case "loading":
+      return typeof state.label === "string" && state.label.length > 0 ? state.label : CAPTURE_SAVING_LABEL;
+    case "saved":
+      return typeof state.line === "string" ? state.line : "";
+    case "offline":
+      return "You're offline.";
+    case "error":
+    case "empty":
+    case "check":
+    case "ready":
+      return "";
+    default:
+      return "";
+  }
+}
+
+export interface CaptureStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+function defaultStorage(): CaptureStorage | null {
+  try {
+    const store = (globalThis as { localStorage?: CaptureStorage }).localStorage;
+    if (!store || typeof store.getItem !== "function" || typeof store.setItem !== "function"
+      || typeof store.removeItem !== "function") {
+      return null;
+    }
+    return store;
+  } catch {
+    return null;
+  }
+}
+
+function isBlankDraft(draft: CaptureDraft): boolean {
+  return draft.text.trim() === "" && draft.kind === "note" && draft.due.trim() === "";
+}
+
+/** The draft kept on the device, or a blank one; bad JSON and blocked storage give a blank draft. */
+export function loadCaptureDraft(storage: CaptureStorage | null = defaultStorage()): CaptureDraft {
+  try {
+    if (!storage) return emptyCaptureDraft(null);
+    const raw = storage.getItem(CAPTURE_DRAFT_KEY);
+    if (typeof raw !== "string" || raw.trim() === "") return emptyCaptureDraft(null);
+    return normalizeCaptureDraft(JSON.parse(raw));
+  } catch {
+    return emptyCaptureDraft(null);
+  }
+}
+
+/** Keep the draft on the device; a blank draft removes the saved copy. Storage failures are ignored. */
+export function saveCaptureDraft(draft: CaptureDraft, storage: CaptureStorage | null = defaultStorage()): void {
+  try {
+    if (!storage) return;
+    const safe = normalizeCaptureDraft(draft);
+    if (isBlankDraft(safe)) storage.removeItem(CAPTURE_DRAFT_KEY);
+    else storage.setItem(CAPTURE_DRAFT_KEY, JSON.stringify(safe));
+  } catch {
+    // A browser that refuses storage still lets the sheet keep the text in memory.
+  }
+}
+
+export function clearCaptureDraft(storage: CaptureStorage | null = defaultStorage()): void {
+  try {
+    if (storage) storage.removeItem(CAPTURE_DRAFT_KEY);
+  } catch {
+    // Nothing to clear when storage is blocked.
+  }
+}
+
+/** The last project used on this device, or null when none was kept. */
+export function loadLastProject(storage: CaptureStorage | null = defaultStorage()): CaptureProject | null {
+  try {
+    if (!storage) return null;
+    const raw = storage.getItem(CAPTURE_LAST_PROJECT_KEY);
+    if (typeof raw !== "string" || raw.trim() === "") return null;
+    const value: unknown = JSON.parse(raw);
+    if (!isRecord(value)) return null;
+    const id = normalizeProjectId(value.id);
+    const name = textOf(value.name).trim();
+    return id === null || name === "" ? null : { id, name };
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastProject(
+  project: CaptureProject | null,
+  storage: CaptureStorage | null = defaultStorage(),
+): void {
+  try {
+    if (!storage) return;
+    const id = project === null ? null : normalizeProjectId(project.id);
+    const name = project === null ? "" : textOf(project.name).trim();
+    if (id === null || name === "") storage.removeItem(CAPTURE_LAST_PROJECT_KEY);
+    else storage.setItem(CAPTURE_LAST_PROJECT_KEY, JSON.stringify({ id, name }));
+  } catch {
+    // The choice still holds for this visit when storage is blocked.
+  }
+}
+
+/** The projects to offer: those loaded, still with the stored project when the list does not include it. */
+export function captureProjects(
+  listed: readonly CaptureProject[] | null | undefined,
+  draft: CaptureDraft,
+): CaptureProject[] {
+  const out: CaptureProject[] = [];
+  const seen = new Set<number>();
+  if (Array.isArray(listed)) {
+    for (const entry of listed) {
+      if (!isRecord(entry)) continue;
+      const id = normalizeProjectId(entry.id);
+      const name = textOf(entry.name).trim();
+      if (id === null || name === "" || seen.has(id)) continue;
+      out.push({ id, name });
+      seen.add(id);
+    }
+  }
+  if (draft.projectId !== null && draft.projectName !== "" && !seen.has(draft.projectId)) {
+    out.unshift({ id: draft.projectId, name: draft.projectName });
+  }
+  return out;
+}

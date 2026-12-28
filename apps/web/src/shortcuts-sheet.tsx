@@ -9,8 +9,10 @@
 import { Sheet } from "./overlays.tsx";
 import { Button, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, useOnline } from "./ui.tsx";
 import {
+  CAPTURE_SHORTCUT,
   SHORTCUTS,
   SHORTCUTS_RETRY_LABEL,
+  shortcutKeys,
   shortcutsAnnouncement,
   shortcutsSurface,
 } from "./keys.ts";
@@ -25,6 +27,7 @@ const GROUP_OF: Record<ShortcutId, string> = {
   projects: "Go to",
   work: "Go to",
   shortcuts: "Help",
+  capture: "Add",
 };
 
 function grouped(rows: readonly ShortcutRow[]): { title: string; rows: ShortcutRow[] }[] {
@@ -110,6 +113,20 @@ export function ShortcutsSheet({ open, onClose, online, loading = false, error =
               </ListGroup>
             </section>
           ))}
+          <section aria-label="Add">
+            <SectionHeader title="Add" count={1} />
+            <ListGroup label="Add">
+              <ListRow
+                leading={
+                  <span className="flex w-36 shrink-0 items-center">
+                    <kbd className="inline-flex min-h-9 items-center whitespace-nowrap rounded-inner border border-border bg-surface-selected px-2 font-mono text-md text-text-secondary lg:min-h-8 lg:text-sm">
+                      {shortcutKeys(CAPTURE_SHORTCUT)}
+                    </kbd>
+                  </span>
+                }
+                title={<span className="line-clamp-2 whitespace-normal break-words">{CAPTURE_SHORTCUT.description}</span>} />
+            </ListGroup>
+          </section>
         </div>
       )}
       {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}

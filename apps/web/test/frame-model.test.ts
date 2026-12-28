@@ -16,6 +16,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   FRAME_ACCOUNT_LABEL,
+  FRAME_ADD_NOTE_LABEL,
   FRAME_ADD_PROJECT_LABEL,
   FRAME_ATTENTION_WORDS,
   FRAME_COUNTS_REFRESH_MS,
@@ -342,4 +343,14 @@ test("an unknown online state stays offline and an unknown tab falls back to Tod
   assert.equal(view.title, "Today");
   assert.equal(view.online, false);
   assert.equal(view.connection.line, OFFLINE_WORDS);
+});
+
+test("every frame carries the quiet Add a note control", () => {
+  assert.equal(FRAME_ADD_NOTE_LABEL, "Add a note");
+  for (const tab of ["today", "chat", "projects", "work"] as const) {
+    const view = appFrame(frameModel(input({ tab })));
+    assert.deepEqual(view.header.addNote, { label: FRAME_ADD_NOTE_LABEL }, tab);
+  }
+  const offline = appFrame(frameModel(input({ phase: "offline" })));
+  assert.deepEqual(offline.header.addNote, { label: FRAME_ADD_NOTE_LABEL });
 });

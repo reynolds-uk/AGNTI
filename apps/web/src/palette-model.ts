@@ -11,7 +11,8 @@ export type PaletteCommandId =
   | "account"
   | "system"
   | "shortcuts"
-  | "gallery";
+  | "gallery"
+  | "add-note";
 
 export type PaletteAction =
   | { type: "tab"; tab: Tab }
@@ -20,7 +21,8 @@ export type PaletteAction =
   | { type: "account" }
   | { type: "system" }
   | { type: "shortcuts" }
-  | { type: "gallery" };
+  | { type: "gallery" }
+  | { type: "capture" };
 
 export interface PaletteCommand {
   id: PaletteCommandId;
@@ -103,6 +105,18 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   },
 ];
 
+/** Add a note, found by typing its name or words about it in the palette. */
+export const PALETTE_CAPTURE_COMMAND: PaletteCommand = {
+  id: "add-note",
+  label: "Add a note",
+  detail: "Keep it in your record",
+  keywords: [
+    "add a note", "add note", "new note", "note", "notes", "capture", "remember",
+    "write", "jot", "quick note", "keep a note",
+  ],
+  action: { type: "capture" },
+};
+
 export const PALETTE_QUERY_MAX = 200;
 export const PALETTE_SEARCH_ROW_ID = "search-record";
 export const PALETTE_SEARCH_DETAIL = "Search the record";
@@ -161,7 +175,7 @@ export function filterPalette(query: string): PaletteCommand[] {
   const tokens = [...new Set(wordsOf(normalized))];
   if (tokens.length === 0) return [];
   const ranked: { command: PaletteCommand; score: number; index: number }[] = [];
-  PALETTE_COMMANDS.forEach((command, index) => {
+  [...PALETTE_COMMANDS, PALETTE_CAPTURE_COMMAND].forEach((command, index) => {
     const score = scoreCommand(command, tokens, normalized);
     if (score !== null) ranked.push({ command, score, index });
   });
@@ -185,6 +199,7 @@ function copyAction(action: PaletteAction): PaletteAction {
     case "system": return { type: "system" };
     case "shortcuts": return { type: "shortcuts" };
     case "gallery": return { type: "gallery" };
+    case "capture": return { type: "capture" };
   }
 }
 

@@ -1,6 +1,6 @@
 // Keyboard shortcuts: one list shared by the key handler, the shortcuts sheet and the docs.
 
-export type ShortcutId = "search" | "today" | "chat" | "projects" | "work" | "shortcuts";
+export type ShortcutId = "search" | "today" | "chat" | "projects" | "work" | "shortcuts" | "capture";
 export type ShortcutTab = "today" | "chat" | "projects" | "work";
 
 export interface KeyStep {
@@ -26,10 +26,21 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: "shortcuts", steps: [{ key: "?" }], description: "Show keyboard shortcuts", deskOnly: true },
 ];
 
+/** Add a note: its own key on a desk, kept out of the old list so the stored shortcuts stay as they were. */
+export const CAPTURE_KEY = "n";
+export const CAPTURE_SHORTCUT: Shortcut = {
+  id: "capture",
+  steps: [{ key: CAPTURE_KEY }],
+  description: "Add a note",
+  deskOnly: true,
+};
+export const ALL_SHORTCUTS: readonly Shortcut[] = [...SHORTCUTS, CAPTURE_SHORTCUT];
+
 export type ShortcutAction =
   | { type: "search" }
   | { type: "tab"; tab: ShortcutTab }
-  | { type: "shortcuts" };
+  | { type: "shortcuts" }
+  | { type: "capture" };
 
 /** What the app does for a shortcut in SHORTCUTS. */
 export function actionFor(id: ShortcutId): ShortcutAction {
@@ -40,6 +51,7 @@ export function actionFor(id: ShortcutId): ShortcutAction {
     case "projects": return { type: "tab", tab: "projects" };
     case "work": return { type: "tab", tab: "work" };
     case "shortcuts": return { type: "shortcuts" };
+    case "capture": return { type: "capture" };
     default:
       throw new TypeError(`Unknown shortcut: ${String(id)}`);
   }
@@ -165,6 +177,9 @@ export function matchShortcut(
       }
     }
     return { id: null, pending: null };
+  }
+  if (prev === null && desk && k === CAPTURE_KEY) {
+    return { id: "capture", pending: null };
   }
   if (prev !== null) {
     for (const shortcut of usable) {

@@ -1,0 +1,168 @@
+// The Add a note sheet in every state, with made-up projects, drafts and replies.
+import { checkCapture } from "../capture-model.ts";
+import type { CaptureDraft } from "../capture-model.ts";
+
+interface GalleryReply {
+  status: number;
+  body: unknown;
+}
+
+type Reply = GalleryReply | { fail: true } | { wait: true };
+
+interface GalleryState {
+  surface: string;
+  state: string;
+  note?: string;
+  replies: Record<string, Reply>;
+}
+
+interface GalleryProject {
+  id: number;
+  name: string;
+  life: "work" | "personal";
+}
+
+const LOADED_AT = new Date();
+
+function dateDaysFromToday(days: number): string {
+  const date = new Date(
+    LOADED_AT.getFullYear(),
+    LOADED_AT.getMonth(),
+    LOADED_AT.getDate() + days,
+  );
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export const projects: GalleryProject[] = [
+  { id: 3, name: "Kitchen refit", life: "work" },
+  { id: 7, name: "Half-term week", life: "personal" },
+];
+
+const PROJECTS_REPLY: Reply = { status: 200, body: { projects } };
+
+function project(id: number): { id: number; name: string } {
+  const found = projects.find((item) => item.id === id) ?? projects[0];
+  return { id: found.id, name: found.name };
+}
+
+function draft(input: {
+  text: string;
+  kind?: CaptureDraft["kind"];
+  projectId?: number;
+  due?: string;
+}): CaptureDraft {
+  const chosen = project(input.projectId ?? 3);
+  return {
+    text: input.text,
+    kind: input.kind ?? "note",
+    projectId: chosen.id,
+    projectName: chosen.name,
+    due: input.due ?? "",
+  };
+}
+
+export const drafts: Record<string, CaptureDraft> = {
+  Empty: draft({ text: "" }),
+  "Typing a promise with a due day": draft({
+    text: "Ring the joiner about the worktop template",
+    kind: "promise",
+    due: dateDaysFromToday(3),
+  }),
+  Saving: draft({ text: "The tile shop has two boxes of the grey tiles in stock." }),
+  "Saved with Undo": draft({ text: "Book the scaffold for Thursday morning." }),
+  Refused: draft({ text: "The customer would like the work finished before Easter." }),
+  Offline: draft({ text: "Order the worktop from the timber yard." }),
+};
+
+/** Older tests and the gallery's other surfaces call these forms; the drafts are the same thing. */
+export const forms = drafts;
+
+function itemFor(state: string, text: string, id: number): Record<string, unknown> {
+  const source = drafts[state];
+  const kind = source?.kind === "promise" ? "commitment" : source?.kind === "decision" ? "decision" : "note";
+  return {
+    id,
+    kind,
+    text,
+    origin: "said",
+    passage: null,
+    importedAt: LOADED_AT.toISOString(),
+    retractedAt: null,
+    source: { title: "Said in AGNTI", locator: null, kind: "conversation" },
+  };
+}
+
+function savedReply(state: string, id: number): Reply {
+  const source = drafts[state] ?? draft({ text: "A note" });
+  const checked = checkCapture(source, LOADED_AT);
+  const text = checked.ok ? checked.body.text : source.text;
+  return {
+    status: 201,
+    body: {
+      item: itemFor(state, text, id),
+      undoUntil: new Date(LOADED_AT.getTime() + 300_000).toISOString(),
+    },
+  };
+}
+
+export const states: GalleryState[] = [
+  {
+    surface: "Add a note",
+    state: "Empty",
+    note: "The sheet with nothing typed yet, on the last project used.",
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+      "POST /api/records": { status: 400, body: { error: "Text must be 1 to 20,000 characters" } },
+    },
+  },
+  {
+    surface: "Add a note",
+    state: "Typing a promise with a due day",
+    note: "A promise with its due day chosen, shown in words under the field.",
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+      "POST /api/records": savedReply("Typing a promise with a due day", 42),
+    },
+  },
+  {
+    surface: "Add a note",
+    state: "Saving",
+    note: "The sheet while the note is on its way to the Record machine.",
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+      "POST /api/records": { wait: true },
+    },
+  },
+  {
+    surface: "Add a note",
+    state: "Saved with Undo",
+    note: "The note is saved, with a quiet Saved to Kitchen refit line and Undo for ten seconds.",
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+      "POST /api/records": savedReply("Saved with Undo", 43),
+      "POST /api/records/43/undo": { status: 200, body: { undone: true } },
+    },
+  },
+  {
+    surface: "Add a note",
+    state: "Refused",
+    note: "The Record machine refused the note, with its reason and the text still here.",
+    replies: {
+      "GET /api/projects": PROJECTS_REPLY,
+      "POST /api/records": {
+        status: 400,
+        body: { error: "The note could not be saved. Try again." },
+      },
+    },
+  },
+  {
+    surface: "Add a note",
+    state: "Offline",
+    note: "The sheet with no connection, saying plainly that it cannot save and keeping the text.",
+    replies: {
+      "GET /api/projects": { fail: true },
+      "POST /api/records": { fail: true },
+    },
+  },
+];

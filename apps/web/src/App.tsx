@@ -44,6 +44,7 @@ import type { PaletteAction } from "./palette-model.ts";
 import { searchStore } from "./search-model.ts";
 import { NewJobSheet } from "./new-job.tsx";
 import type { NewJobBody } from "./new-job-model.ts";
+import { CaptureSheet } from "./capture.tsx";
 import { startJob } from "./work-api.ts";
 import { ModelRules } from "./rules.tsx";
 import { Workers } from "./workers.tsx";
@@ -170,6 +171,9 @@ export function FramePreview({ counts = null, tab = "work", title, children }: {
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex min-h-top-bar items-center border-b border-border bg-canvas px-gutter">
           <h1 className="truncate text-lg lg:text-sm lg:font-medium">{title ?? frame.title}</h1>
+          <div className="ml-auto">
+            <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => undefined} />
+          </div>
         </header>
         {children !== undefined ? children : (
           <main id="main-content" tabIndex={-1} className="px-gutter pb-24 pt-6 focus:outline-none lg:pb-10 lg:pt-10">
@@ -424,6 +428,7 @@ function MainApp({ path }: { path: string }) {
   const [shortcuts, setShortcuts] = useState(false);
   const [palette, setPalette] = useState(false);
   const [newJob, setNewJob] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
   const [searchVersion, setSearchVersion] = useState(0);
   const [workVersion, setWorkVersion] = useState(0);
   const [adding, setAdding] = useState(false);
@@ -522,6 +527,7 @@ function MainApp({ path }: { path: string }) {
     setSystemOpen(false);
     setSearching(false);
     setAdding(false);
+    setCaptureOpen(false);
     if (push) window.history.pushState(null, "", `/${next}`);
   };
   const go = (t: Tab) => moveToTab(t, true);
@@ -532,6 +538,7 @@ function MainApp({ path }: { path: string }) {
     setShortcuts(false);
     setPalette(false);
     setNewJob(false);
+    setCaptureOpen(false);
     setSearching(false);
     setAdding(false);
     moveToTab("today", true);
@@ -550,11 +557,13 @@ function MainApp({ path }: { path: string }) {
     setSearching(false);
     setNewJob(false);
     setAdding(false);
+    setCaptureOpen(false);
     if (action.type === "tab") { go(action.tab); return; }
     if (action.type === "new-job") { setNewJob(true); return; }
     if (action.type === "account") { setAccount(true); return; }
     if (action.type === "system") { openSystem(); return; }
     if (action.type === "shortcuts") { setShortcuts(true); return; }
+    if (action.type === "capture") { setCaptureOpen(true); return; }
     if (action.type === "gallery") {
       setItemId(null);
       window.history.pushState(null, "", "/gallery");
@@ -610,6 +619,7 @@ function MainApp({ path }: { path: string }) {
       if (action.type === "search") { e.preventDefault(); setPalette(true); return; }
       if (action.type === "tab") { go(action.tab); return; }
       if (action.type === "shortcuts") setShortcuts(true);
+      if (action.type === "capture") { e.preventDefault(); setCaptureOpen(true); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -728,11 +738,13 @@ function MainApp({ path }: { path: string }) {
                 <kbd className="inline-flex h-5 items-center rounded-inner border border-border px-1 font-mono text-xs">{frame.header.search.hint}</kbd>
               </button>
               {deskAction.kind === "add-project" && <Button look="secondary" icon={Plus} onClick={() => setAdding(true)} disabled={deskAction.disabled} why={deskAction.why ?? undefined}>{deskAction.label}</Button>}
+              <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => setCaptureOpen(true)} />
             </>
           ) : (
             <>
               {phoneAction.kind === "chat-search" && <IconButton icon={Search} label={phoneAction.label} onClick={() => setSearching(true)} />}
               {phoneAction.kind === "add-project" && <IconButton icon={Plus} label={phoneAction.label} onClick={() => setAdding(true)} disabled={phoneAction.disabled} why={phoneAction.why ?? undefined} />}
+              <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => setCaptureOpen(true)} />
               <button type="button" aria-label={frame.header.accountLabel} onClick={openAccountControl}
                 className="relative flex size-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
                 <span className="flex size-7 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
@@ -838,6 +850,9 @@ function MainApp({ path }: { path: string }) {
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <NewJobSheet open={newJob} onClose={() => setNewJob(false)} onStart={startNewJob} />
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <CaptureSheet open={captureOpen} onClose={() => setCaptureOpen(false)} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <ItemReader open={itemId !== null} id={itemId} onClose={closeItem} />
