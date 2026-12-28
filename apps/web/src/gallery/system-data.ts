@@ -140,6 +140,9 @@ const BASE_SETTINGS: Setting[] = [
     max: 300000,
     unit: "ms",
     default: "60000",
+    editable: true,
+    livesIn: "app",
+    needsRestart: false,
   }),
   setting({
     name: "AGNTI_CONTEXT_WORDS",
@@ -152,6 +155,9 @@ const BASE_SETTINGS: Setting[] = [
     default: "600",
     value: "900",
     isSet: true,
+    editable: true,
+    livesIn: "app",
+    needsRestart: false,
   }),
   setting({
     name: "AGNTI_MODEL_RULES",
@@ -184,6 +190,9 @@ const BASE_SETTINGS: Setting[] = [
     max: 7200,
     unit: "seconds",
     default: "1800",
+    editable: true,
+    livesIn: "app",
+    needsRestart: false,
   }),
   setting({
     name: "AGNTI_HELPER_EVERY_MS",
@@ -243,6 +252,9 @@ const BASE_SETTINGS: Setting[] = [
     max: 4000,
     unit: "tokens",
     default: "800",
+    editable: true,
+    livesIn: "app",
+    needsRestart: false,
   }),
   setting({
     name: "AGNTI_RELEASE",
@@ -320,6 +332,18 @@ function systemReply(value: SystemStatus, settings: Setting[]): Reply {
   return { status: 200, body: { status: value, settings } };
 }
 
+const EDIT_SETTING = "AGNTI_CONTEXT_WORDS";
+const EDIT_NEW_VALUE = "1200";
+const EDIT_REFUSAL = "AGNTI_CONTEXT_WORDS must be a whole number from 100 to 3000";
+
+function changedSetting(name: string, value: string): Setting {
+  const found = HELPERS_ON.find((entry) => entry.name === name);
+  if (!found) throw new Error(`missing made-up setting: ${name}`);
+  return { ...found, value, isSet: true };
+}
+
+const EDIT_CHANGED = changedSetting(EDIT_SETTING, EDIT_NEW_VALUE);
+
 function errorReply(message: string): Reply {
   return { status: 500, body: { error: message } };
 }
@@ -339,6 +363,52 @@ export const states: GalleryState[] = [
     note: "Everything is connected: the record is sound, the chat model answers, the Workshop is reachable and the last backup is recent.",
     replies: {
       "GET /api/system": systemReply(status(), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Editing a number",
+    note: "An editable whole-number setting with its field open for a new value.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Value out of range",
+    note: "The field says the number is outside the setting's range, so nothing is sent.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+    },
+  },
+  {
+    surface: "System",
+    state: "Saving",
+    note: "The new number is on its way to the Record machine.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+      [`PUT /api/system/settings/${EDIT_SETTING}`]: { wait: true },
+    },
+  },
+  {
+    surface: "System",
+    state: "Saved",
+    note: "The new number was saved and the live region announces it.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+      [`PUT /api/system/settings/${EDIT_SETTING}`]: { status: 200, body: EDIT_CHANGED },
+    },
+  },
+  {
+    surface: "System",
+    state: "Refused by the server",
+    note: "The Record machine refused the new number and kept the old value showing.",
+    replies: {
+      "GET /api/system": systemReply(status(), HELPERS_ON),
+      [`PUT /api/system/settings/${EDIT_SETTING}`]: {
+        status: 400,
+        body: { error: EDIT_REFUSAL },
+      },
     },
   },
   {

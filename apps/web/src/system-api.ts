@@ -1,7 +1,7 @@
 // Reads the server's system status and settings.
 import { signedOut } from "./signed-out.ts";
-import { isSystemReply } from "./system-model.ts";
-import type { SystemReply } from "./system-model.ts";
+import { isSetting, isSystemReply } from "./system-model.ts";
+import type { Setting, SystemReply } from "./system-model.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export type { Setting, SystemReply, SystemStatus } from "./system-model.ts";
@@ -81,3 +81,96 @@ export async function getSystem(fetchFn: FetchLike = fetch): Promise<SystemReply
     settings,
   };
 }
+
+function cleanSetting(setting: Setting): Setting {
+  return {
+    name: setting.name,
+    group: setting.group,
+    what: setting.what,
+    type: setting.type,
+    choices: setting.choices === null ? null : [...setting.choices],
+    min: setting.min,
+    max: setting.max,
+    unit: setting.unit,
+    default: setting.default,
+    value: setting.value,
+    isSet: setting.isSet,
+    secret: setting.secret,
+    livesIn: setting.livesIn,
+    editable: setting.editable,
+    needsRestart: setting.needsRestart,
+  };
+}
+
+async function readSettingReply(res: Response): Promise<Setting> {
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(UNREADABLE);
+  }
+  if (!isSetting(data)) {
+    throw new Error(UNREADABLE);
+  }
+  return cleanSetting(data);
+}
+
+async function sendSettingChange(
+  name: string,
+  method: "PUT" | "DELETE",
+  value: string | null,
+  fetchFn: FetchLike,
+): Promise<Setting> {
+  const path = `/api/system/settings/${encodeURIComponent(name)}`;
+  const init: RequestInit = {
+    method,
+    credentials: "same-origin",
+    headers: method === "PUT"
+      ? { "X-AGNTI": "1", "Content-Type": "application/json" }
+      : { "X-AGNTI": "1" },
+  };
+  if (method === "PUT") {
+    init.body = JSON.stringify({ value: value ?? "" });
+  }
+  const res = await fetchFn(path, init);
+  if (res.status === 401) {
+    signedOut();
+    throw new Error(await serverError(res));
+  }
+  if (!res.ok) {
+    throw new Error(await serverError(res));
+  }
+  return readSettingReply(res);
+}
+
+/** PUT /api/system/settings/<name> changes one editable setting and returns it. */
+export async function putSetting(
+  name: string,
+  value: string,
+  fetchFn: FetchLike = fetch,
+): Promise<Setting> {
+  return sendSettingChange(name, "PUT", value, fetchFn);
+}
+
+/** DELETE /api/system/settings/<name> puts one setting back to its default and returns it. */
+export async function deleteSetting(
+  name: string,
+  fetchFn: FetchLike = fetch,
+): Promise<Setting> {
+  return sendSettingChange(name, "DELETE", null, fetchFn);
+}
+
+export const updateSetting = putSetting;
+export const saveSetting = putSetting;
+export const setSetting = putSetting;
+export const changeSetting = putSetting;
+export const setSystemSetting = putSetting;
+export const changeSystemSetting = putSetting;
+export const updateSystemSetting = putSetting;
+export const putSystemSetting = putSetting;
+export const saveSystemSetting = putSetting;
+export const resetSetting = deleteSetting;
+export const resetSystemSetting = deleteSetting;
+export const deleteSystemSetting = deleteSetting;
+export const clearSetting = deleteSetting;
+export const restoreSetting = deleteSetting;

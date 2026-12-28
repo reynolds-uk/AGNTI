@@ -11,6 +11,7 @@ import {
   SYSTEM_OFFLINE_BODY,
   SYSTEM_OFFLINE_TITLE,
   SYSTEM_OFFLINE_WHY,
+  isSetting,
   isSystemReply,
   systemSurface,
 } from "../src/system-model.ts";
@@ -22,6 +23,11 @@ type Reply = GalleryState["replies"][string];
 const EXPECTED: Record<string, SystemSurfaceState["kind"]> = {
   Loading: "loading",
   "All well": "ready",
+  "Editing a number": "ready",
+  "Value out of range": "ready",
+  Saving: "ready",
+  Saved: "ready",
+  "Refused by the server": "ready",
   "Workshop not set up": "ready",
   "Chat model unreachable": "ready",
   "Record problem": "ready",
@@ -91,26 +97,35 @@ async function surfaceFor(state: GalleryState): Promise<SystemSurfaceState> {
   });
 }
 
-test("the System gallery lists the seven named states with plain notes and one reply key", () => {
+test("the System gallery lists every named state with plain notes and a GET reply", () => {
   assert.deepEqual(states.map((item) => item.state), Object.keys(EXPECTED));
   assert.equal(states.every((item) => item.surface === "System"), true);
   for (const state of states) {
     assert.equal(typeof state.note, "string", state.state);
     assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
-    assert.deepEqual(Object.keys(state.replies), ["GET /api/system"], state.state);
+    assert.ok("GET /api/system" in state.replies, state.state);
+    for (const key of Object.keys(state.replies)) {
+      assert.match(key, /^(?:GET \/api\/system|(?:PUT|DELETE) \/api\/system\/settings\/[A-Za-z0-9_]+)$/, state.state);
+    }
   }
 });
 
 test("every made-up reply that succeeds passes the strict shape check", () => {
   for (const state of states) {
-    for (const reply of Object.values(state.replies)) {
+    for (const [key, reply] of Object.entries(state.replies)) {
       if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
-      assert.equal(isSystemReply(reply.body), true, state.state);
-      const body = reply.body as SystemReply;
-      assert.equal(Object.keys(body).sort().join(","), "settings,status", state.state);
-      for (const setting of body.settings) {
-        assert.equal(setting.secret ? setting.value === null : true, true, setting.name);
+      if (key.startsWith("GET ")) {
+        assert.equal(isSystemReply(reply.body), true, state.state);
+        const body = reply.body as SystemReply;
+        assert.equal(Object.keys(body).sort().join(","), "settings,status", state.state);
+        for (const setting of body.settings) {
+          assert.equal(setting.secret ? setting.value === null : true, true, setting.name);
+        }
+      } else {
+        assert.equal(isSetting(reply.body), true, `${state.state}: ${key}`);
+        const setting = reply.body as { secret: boolean; value: string | null };
+        assert.equal(setting.secret ? setting.value === null : true, true, `${state.state}: ${key}`);
       }
     }
   }
