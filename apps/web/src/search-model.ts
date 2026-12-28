@@ -49,8 +49,9 @@ function resultKindWords(item: Hit["item"]): string {
 /** What one result row shows: its kind, words, date, where it came from, and its screen-reader name. */
 export function resultView(hit: Hit, now: Date = new Date()): SearchResult {
   const item = hit.item;
-  const at = new Date(item.importedAt);
-  const validDate = typeof item.importedAt === "string" && !Number.isNaN(at.getTime());
+  const rawDate = item.importedAt;
+  const at = typeof rawDate === "string" ? new Date(rawDate) : new Date(NaN);
+  const validDate = !Number.isNaN(at.getTime());
   const text = typeof item.text === "string" ? item.text : "";
   const sourceTitle = typeof item.source?.title === "string" ? item.source.title : "";
   const kindLabel = resultKindWords(item);
@@ -143,7 +144,8 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function isHit(value: unknown): value is Hit {
   if (!isObject(value) || !isObject(value.item)) return false;
   const item = value.item;
-  return typeof item.id === "number"
+  return (value.match === "exact" || value.match === "words")
+    && typeof item.id === "number"
     && typeof item.kind === "string"
     && Object.hasOwn(KIND_WORDS, item.kind)
     && typeof item.text === "string"
