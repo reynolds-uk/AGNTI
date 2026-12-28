@@ -21,6 +21,8 @@ What you should see: you land on **Today**, the first tab. On a phone the mornin
 
 Use your browser's menu to add AGNTI to your home screen, then open it from there like any other app. On an iPhone, open AGNTI in Safari, tap the Share button, then choose **Add to Home Screen**. On Android, open AGNTI in Chrome, tap the three-dot menu, then choose **Add to Home screen** (it may say **Install app**). Adding to the home screen is your phone browser's own feature; AGNTI cannot do it for you.
 
+Once it is on your home screen, on Android you can share a page or selected text to AGNTI from another app's share sheet; sharing to AGNTI is not yet on iPhone. What you share opens a note with the words filled in and the address it came from, and nothing is kept until you press **Keep**.
+
 If it goes wrong: the page does not load in the phone's browser. Check the HTTPS proxy, that `AGNTI_ORIGINS` names the exact `https://` address you opened, that the server listens on an address the proxy can reach, and that the Record machine's firewall allows the connection.
 
 ## 2. Say a decision in Chat and keep it

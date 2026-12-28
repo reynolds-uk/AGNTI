@@ -63,6 +63,18 @@ test("manifest and page colours match the Light and Dark tokens", () => {
   assert.equal(darkMeta?.content, dark.get("canvas"));
 });
 
+test("the manifest offers a share target for a page, selected text and its address", () => {
+  const manifest = JSON.parse(readFileSync(at("../public/manifest.webmanifest"), "utf8")) as Record<string, unknown>;
+  const share = manifest.share_target as Record<string, unknown>;
+  assert.deepEqual(share, {
+    action: "/share",
+    method: "GET",
+    enctype: "application/x-www-form-urlencoded",
+    params: { title: "title", text: "text", url: "url" },
+  });
+  assert.equal(Object.hasOwn(share, "files"), false);
+});
+
 test("the page links the manifest", () => {
   const html = readFileSync(at("../index.html"), "utf8");
   const links = [...html.matchAll(/<link\b[^>]*>/g)].map((match) => match[0]);

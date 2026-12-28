@@ -1,8 +1,10 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
 import { useEffect, useLayoutEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { Sun, MessageSquare, FolderOpen, Briefcase, Search, Plus, User, LogOut, Monitor, Moon, ChevronRight, CloudOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api.ts";
+import type { Item } from "./api.ts";
 import { SignIn } from "./screens/SignIn.tsx";
 import { Today } from "./screens/Today.tsx";
 import { Chat } from "./screens/Chat.tsx";
@@ -11,8 +13,13 @@ import { Work } from "./screens/Work.tsx";
 import { SearchPanel } from "./screens/Search.tsx";
 import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
-import { Button, IconButton, ListGroup, ListRow, Segmented, SkeletonRows, ErrorState, useShowSkeleton, cx, useDesk } from "./ui.tsx";
-import { Sheet } from "./overlays.tsx";
+import { Button, IconButton, ListGroup, ListRow, Segmented, SkeletonRows, Empty, ErrorState, Page, fieldBase, useShowSkeleton, cx, useDesk } from "./ui.tsx";
+import { Sheet, Toast } from "./overlays.tsx";
+import type { ToastMessage } from "./overlays.tsx";
+import { chatStore } from "./chat-store.ts";
+import type { Said } from "./chat-store.ts";
+import { shareCheck, shareState, shareWordsFromSearch } from "./share-model.ts";
+import type { ShareState } from "./share-model.ts";
 import { PasskeySetupSheet } from "./passkey-setup.tsx";
 import { addPasskey } from "./passkey-api.ts";
 import {
@@ -55,6 +62,86 @@ const tabFromPath = (): Tab => {
   const p = window.location.pathname.replace(/^\//, "");
   return (TABS.some((t) => t.id === p) ? p : "today") as Tab;
 };
+
+const isSharePath = (): boolean => window.location.pathname === "/share" || window.location.pathname === "/share/";
+
+const readShareRoute = (): ShareState | null =>
+  isSharePath() ? shareState(shareWordsFromSearch(window.location.search)) : null;
+
+type SavedNote = { item: Item; undoUntil: string };
+
+function ShareNote({ state, online, onKept }: {
+  state: ShareState;
+  online: boolean;
+  onKept: (saved: SavedNote, text: string) => void;
+}) {
+  const [draft, setDraft] = useState(state.kind === "ready" ? state.text : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (state.kind === "empty") {
+    return (
+      <Page title="Share to AGNTI">
+        <Empty icon={MessageSquare} title={state.title}>{state.body}</Empty>
+      </Page>
+    );
+  }
+  if (state.kind === "too-long") {
+    return (
+      <Page title="Share to AGNTI">
+        <ErrorState title={state.title} reason={state.reason} />
+      </Page>
+    );
+  }
+
+  const check = shareCheck(draft);
+  const reason = !online
+    ? "You're offline"
+    : check.kind === "empty"
+      ? "Type what to keep"
+      : check.kind === "too-long"
+        ? check.reason
+        : null;
+  const off = reason !== null;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const checked = shareCheck(draft);
+    if (busy || !online || checked.kind !== "ready") return;
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await api.save(checked.text, "note");
+      onKept(saved, checked.text);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Page title="Share to AGNTI">
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <div className="rounded-card border border-border bg-surface p-4">
+          <label htmlFor="share-note" className="mb-2 block text-sm font-medium text-text">Note</label>
+          <textarea id="share-note" rows={5} value={draft} aria-label="Note" aria-describedby={state.source ? "share-note-source" : undefined}
+            onChange={(e) => { setDraft(e.target.value); setError(null); }}
+            className={cx(fieldBase, "min-h-tap resize-y py-2")} />
+          {state.source && (
+            <p id="share-note-source" className="mt-3 break-words text-sm text-text-secondary">
+              From <span className="break-all">{state.source}</span>
+            </p>
+          )}
+        </div>
+        {error !== null && <p role="alert" className="text-sm text-danger">Couldn't keep the note: {error}</p>}
+        <p role="status" className="sr-only">{busy ? "Keeping the note" : ""}</p>
+        <div className="flex justify-end">
+          <Button type="submit" waiting={busy} disabled={off} why={reason ?? undefined}>Keep</Button>
+        </div>
+      </form>
+    </Page>
+  );
+}
 
 /** True while a phone's keyboard is likely open: a text field has focus. The tab bar hides then (B7). */
 function useTyping(): boolean {
@@ -125,6 +212,8 @@ function ConnectionLine({ phase }: { phase: OnlinePhase }) {
 export function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>(tabFromPath);
+  const [share, setShare] = useState<ShareState | null>(() => readShareRoute());
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const [theme, setTheme] = useState<ThemeChoice>(readChoice);
   const [account, setAccount] = useState(false);
   const [passkeySetup, setPasskeySetup] = useState(false);
@@ -187,14 +276,14 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [net]);
   useEffect(() => {
-    const back = () => setTab(tabFromPath());
+    const back = () => { setTab(tabFromPath()); setShare(readShareRoute()); };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);
   useEffect(() => {
     document.documentElement.toggleAttribute("data-typing", typing);
   }, [typing]);
-  const go = (t: Tab) => { setTab(t); setSearching(false); setAdding(false); window.history.pushState(null, "", `/${t}`); window.scrollTo(0, 0); };
+  const go = (t: Tab) => { setTab(t); setShare(null); setSearching(false); setAdding(false); window.history.pushState(null, "", `/${t}`); window.scrollTo(0, 0); };
 
   // The keyboard shortcuts come from SHORTCUTS in keys.ts, so the sheet lists exactly what works.
   useEffect(() => {
@@ -223,11 +312,47 @@ export function App() {
   }, [desk]);
   const pickTheme = (c: ThemeChoice) => { applyChoice(c); setTheme(c); };
   const signOut = async () => { await api.signOut().catch(() => undefined); setAccount(false); setSignedIn(false); };
+  const keepShared = (saved: SavedNote, text: string) => {
+    const key = chatStore.nextKey();
+    const undoUntil = Date.parse(saved.undoUntil);
+    const entry: Said = {
+      key,
+      text,
+      kind: "note",
+      state: "kept",
+      item: saved.item,
+      undoUntil: Number.isFinite(undoUntil) ? undoUntil : undefined,
+    };
+    chatStore.set((s) => ({ ...s, said: [...s.said, entry] }));
+    window.history.replaceState(null, "", "/chat");
+    setShare(null);
+    setTab("chat");
+    window.scrollTo(0, 0);
+    setToast({
+      id: key,
+      text: "Kept as a note",
+      onUndo: async () => {
+        try {
+          await api.undo(saved.item.id);
+          chatStore.set((s) => ({
+            ...s,
+            said: s.said.map((one) => (one.key === key ? { ...one, state: "undone" as const } : one)),
+          }));
+        } catch (err) {
+          setToast({
+            id: Date.now(),
+            text: `Not taken back: ${(err as Error).message}`,
+            error: true,
+          });
+        }
+      },
+    });
+  };
 
   if (signedIn === null) return <ShellLoading />;
   if (!signedIn) return <SignIn onDone={() => setSignedIn(true)} />;
 
-  const title = TABS.find((t) => t.id === tab)!.label;
+  const title = share !== null ? "Share to AGNTI" : TABS.find((t) => t.id === tab)!.label;
   const pageAction = tab === "chat"
     ? <IconButton icon={Search} label="Find in your record" onClick={() => setSearching(true)} />
     : tab === "projects" ? <IconButton icon={Plus} label="Add a project" onClick={() => setAdding(true)} disabled={!online} why={!online ? "You're offline" : undefined} /> : null;
@@ -301,10 +426,16 @@ export function App() {
 
         <div className="lg:flex">
           <div className="min-w-0 flex-1">
-            {tab === "today" && <Today />}
-            {tab === "chat" && <Chat />}
-            {tab === "projects" && <Projects adding={adding} onAdding={setAdding} />}
-            {tab === "work" && <Work />}
+            {share !== null ? (
+              <ShareNote state={share} online={online} onKept={keepShared} />
+            ) : (
+              <>
+                {tab === "today" && <Today />}
+                {tab === "chat" && <Chat />}
+                {tab === "projects" && <Projects adding={adding} onAdding={setAdding} />}
+                {tab === "work" && <Work />}
+              </>
+            )}
           </div>
           <SearchPanel open={searching} onClose={() => setSearching(false)} />
         </div>
@@ -386,6 +517,7 @@ export function App() {
           <ShortcutsSheet open={shortcuts} onClose={() => setShortcuts(false)} />
         </>
       )}
+      <Toast toast={toast} onGone={() => setToast(null)} />
     </div>
   );
 }
