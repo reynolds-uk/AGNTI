@@ -38,7 +38,7 @@ The first line names the task (`TA-<yyyymmdd>-<3 digits>`) and its title. A task
 
 Limits: at most 30 paths in `**May touch:**`, at most 8 lines in `**Done when:**` and at most 6,000 characters in all. The inbox holds at most 20 waiting task files; held files do not count. There are at most 999 task numbers per day.
 
-**Never in it.** No secrets or keys. A path in `**May touch:**` is relative, uses only letters, digits, `.`, `_`, `-`, `/` and `*`, and never starts with a slash, contains `..`, a backtick or a newline. Titles, goals and done lines hold no two stars together and no backtick. Closed places are refused: `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth`, `apps/server/src/http/sessions.ts`, `tools/checks`, `package.json`, `packs` outside `packs/sample`, `apps/web/src/ui.tsx`, and any file named `overlays.tsx` or `tokens.css`.
+**Never in it.** No secrets or keys. A path in `**May touch:**` is relative, uses only letters, digits, `.`, `_`, `-`, `/` and `*`, and never starts with a slash, contains `..`, a backtick or a newline. Titles, goals and Done looks like lines hold no two stars together and no backtick. Closed places are refused: `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth`, `apps/server/src/http/sessions.ts`, `tools/checks`, `package.json`, `packs` outside `packs/sample`, `apps/web/src/ui.tsx`, and any file named `overlays.tsx` or `tokens.css`.
 
 **What a reader ignores.** Entries whose names do not match the pattern, symlinks and folders. The server lists the rest in name order, takes the title from the first line after `# <id>:` and falls back to the first line.
 
@@ -61,7 +61,7 @@ The file is a regular file (not a link) of at most 256 KB (262,144 bytes) holdin
 | `today` | yes | Object with `passed` and `failed`, whole numbers from 0. |
 | `tasks` | yes | List of at most 200. Each has `id` (text, not empty or only spaces), `title` (text of at most 120 characters, may be empty) and `state` (one of `waiting`, `running`, `passed`, `failed`, `held`). |
 | `running` | no | List of at most 16. Each has `lane` (whole number 1 to 16), `task` (text of at most 160 characters) and `seconds` (whole number from 0 to 2,592,000, 30 days). |
-| `queue` | no | Object with `tasks` (list of at most 50 `{ id, title }`, `id` of at most 160 characters, `title` of at most 120, may be empty) and `rest` (whole number from 0). |
+| `queue` | no | Object with `tasks` (list of at most 50 `{ id, title }`, `id` text, not empty or only spaces, of at most 160 characters, `title` text of at most 120 characters, may be empty) and `rest` (whole number from 0). |
 | `recent` | no | List of at most 30. Each has `task` (text of at most 160 characters), `passed` (`true` or `false`) and `when` (text of at most 40 characters). A failure also has `reason` (text of at most 160 characters). |
 | `held` | no | List of at most 200 `{ id, title }` in the same shape as `queue.tasks`. |
 | `heatStopsToday` | no | Whole number from 0. |
@@ -85,7 +85,7 @@ For each counted diff the tool writes one entry in `waiting`: it counts the file
 
 **Never in it.** No secrets or keys. Paths in the status file are relative: the tool strips leading slashes, drive letters and home folders, and no diff text ever reaches the status file. AGNTI writes nothing into the diff files.
 
-**What a reader ignores.** Chain lines that do not match the shape, chain entries with no diff file, and lines in a diff that are not headers or hunks (they add no counts).
+**What a reader ignores.** Chain lines that do not match the shape, chain entries with no diff file, and diff lines outside a hunk that are not file headers (they add no counts).
 
 ## A reference factory
 
@@ -112,4 +112,4 @@ For each task file that is not held and not already passed, it makes a temporary
 - Applying changes: AGNTI does not apply `<task>.diff` files or edit task files; a person applies them in chain order.
 - Contacting the factory: nothing is sent over the network; files are copied by the desk or a person.
 
-*Checked against the code on the 25th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

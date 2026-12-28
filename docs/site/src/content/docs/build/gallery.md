@@ -1,11 +1,11 @@
 ---
 title: Gallery
-description: Every screen in every state, with made-up data and no server.
+description: The app's surfaces in their states, with made-up data and no server.
 sidebar:
   order: 6
 ---
 
-The gallery shows every surface in every designed state. It draws the real components with made-up data, answers their calls from a small fake fetch, and never contacts the Record machine. Use it to look through the whole app in Light and Dark, at phone and desk widths.
+The gallery draws the app's surfaces in their designed states. It draws the real components with made-up data, answers their calls from a small fake fetch, and never contacts the Record machine. Use it to look through the whole app in Light and Dark, at phone and desk widths.
 
 ## Open it
 
@@ -13,7 +13,7 @@ Start the web app and go to `/gallery`. The gallery opens on the overview sheet.
 
 ## Views
 
-Overview: the page draws every surface once, in its lead state (the busiest or most telling one), as a scaled-down phone frame with the surface's name under it. The frames load as they scroll into view, and choosing one opens that surface's states. Width changes the frames between phone and desk, and Theme changes the whole sheet between Light and Dark. Print prints the sheet four to a row with the gallery controls left off.
+Overview: the page draws every surface once, in its lead state (the busiest or most telling one), as a scaled-down frame at the chosen width with the surface and state names under it. The frames load as they scroll into view, and choosing one opens that surface's states. Width changes the frames between phone and desk, and Theme changes the whole sheet between Light and Dark. Print prints the sheet four to a row with the gallery controls left off.
 
 Every view draws its states in frames the gallery writes itself, with no address of its own, so the app's "nobody may frame this" header stays as strict as it is. The frame's name carries the state it draws.
 
@@ -46,9 +46,15 @@ A surface has two files in `apps/web/src/gallery/`, and the page finds every `*-
 2. A `GalleryState` has `surface`, `state`, an optional `note`, an optional `lead` and `replies`. Mark exactly one state per surface with `lead: true`: the overview draws that state for the surface.
 3. Each key of `replies` is a method, a space and a path prefix, such as `"GET /api/today"`. The longest matching key wins.
 4. Each reply is `{ status, body }`, `{ fail: true }` for a failed network call, or `{ wait: true }` for a call that never answers.
-5. Put `<surface>-entries.tsx` beside the data file and export `const entries`, one item per state.
+5. Put `<surface>-entries.tsx` beside the data file and export `const entries`, one item per state the gallery draws.
 6. Each entry spreads its state and adds `render: () => ...` drawing the real component from the app, never a copy of it.
 7. A component that fetches for itself is drawn as it is; the gallery page answers its calls from `replies`.
 8. A component that takes props is given made-up props built from the same data.
 9. Add a test that passes every state's made-up reply through the surface's model and shows it reaches the named state.
 10. Do not import one surface's files from another surface. All names, text and numbers in the data must be invented.
+
+## Not yet
+
+- The account sheet in `apps/web/src/App.tsx` is not drawn: `App.tsx` exports nothing that draws it, so its two states in `small-data.ts` are kept for model tests only.
+
+*Checked against the code on the 26th of December 2026.*

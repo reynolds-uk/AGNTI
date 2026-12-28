@@ -9,13 +9,13 @@ AGNTI is meant to have no lock-in: any part underneath it should be replaceable.
 
 | Part | The join | How sure |
 |---|---|---|
-| Chat model | HTTP `POST` to `/v1/chat/completions` on a server on the Record machine, read as a server-sent event stream | Swappable today |
+| Chat model | HTTP `POST` to `/v1/chat/completions` on a server on the Record machine, read as a server-sent event stream | Swappable today, not yet tried with a second one |
 | Engine that does jobs | Agent Client Protocol (JSON-RPC 2.0 over standard input and output) and a row in the profiles table | Swappable by design, not yet tried with a second one |
 | Worker link | HTTP JSON with a Bearer token between the Record and the Workshop helper | Swappable by design, not yet tried with a second one |
 | The record | The SQLite file `<AGNTI_DATA_DIR>/record.sqlite` and the SQL in the record code | Not swappable yet |
-| Phone notices | Outbound HTTPS `POST` with a `Title` header to one topic path | Swappable today |
+| Phone notices | Outbound HTTPS `POST` with a `Title` header to one topic path | Swappable today, not yet tried with a second one |
 | Backups | SQLite's `VACUUM INTO` and the record's own integrity check | Not swappable yet |
-| The factory | A JSON status file and a folder of Markdown task files | Swappable by design, not yet tried with a second one |
+| The factory | A JSON status file and a folder of Markdown task files | Swappable by design, tried with the reference factory |
 
 ## Chat model
 
@@ -25,7 +25,7 @@ AGNTI is meant to have no lock-in: any part underneath it should be replaceable.
 
 **To swap it.** Point `AGNTI_MODEL_URL` at another server on the Record machine that speaks the same endpoint, set `AGNTI_MODEL` to the model's name, and set `AGNTI_MODEL_KEY_PATH` and `AGNTI_MODEL_HEADERS` if it needs them. A different protocol, a model on another machine or a paid model is not supported yet; that needs changes to `apps/server/src/model/client.ts` and `apps/server/src/chat/settings.ts`.
 
-**How sure.** Swappable today.
+**How sure.** Swappable today, not yet tried with a second one.
 
 ## Engine that does jobs
 
@@ -39,7 +39,7 @@ AGNTI is meant to have no lock-in: any part underneath it should be replaceable.
 
 ## Worker link
 
-**What it is today.** When `AGNTI_HELPER_URL` is set, the Record reaches the Workshop helper with `apps/server/src/jobs/dispatch.ts`. It sends `POST /v1/jobs`, `GET /v1/jobs/:id`, and `POST` to `/v1/jobs/:id/stop`, `/v1/jobs/:id/redirect` and `/v1/jobs/:id/result`, as JSON, with a Bearer token. The helper checks the token's SHA-256 digest in constant time. The helper is built and unit-tested but not switched on yet.
+**What it is today.** When `AGNTI_HELPER_URL` is set, the Record reaches the Workshop helper with `apps/server/src/jobs/dispatch.ts`. It sends `POST /v1/jobs`, `GET /v1/jobs/:id`, `POST` to `/v1/jobs/:id/stop` and `/v1/jobs/:id/redirect`, and `GET /v1/jobs/:id/result`, as JSON, with a Bearer token. The helper checks the token's SHA-256 digest in constant time. The helper is built and unit-tested but not switched on yet.
 
 **The join.** HTTP JSON with `Authorization: Bearer <token>`, where the token is read from the private file named by `AGNTI_HELPER_TOKEN_PATH` (owner-only, 20 to 200 characters). `AGNTI_HELPER_URL` must be `https`, or `http` on `127.0.0.1` or `localhost` with a port. The Record polls every `AGNTI_HELPER_EVERY_MS` and sends at most `AGNTI_HELPER_MAX_RUNNING` jobs at once.
 
@@ -53,19 +53,19 @@ AGNTI is meant to have no lock-in: any part underneath it should be replaceable.
 
 **The join.** The SQLite file format and the SQL in the record code, including `VACUUM INTO` for backups and the integrity check in `apps/server/src/record/integrity.ts`. The folder is chosen by `AGNTI_DATA_DIR` and must sit outside every repository.
 
-**To swap it.** To take the data out, run `node apps/server/src/record/export-all-cli.ts --to <folder>` (add `--as notes` for one note per item, `--include-confidential` to include confidential items); it writes Markdown pages plus `record.json` and never changes the record. To bring data in, load a Project Pack with `node apps/server/src/packs/cli.ts <pack folder> <data folder>`, export a project with `node apps/server/src/packs/cli.ts export <project> <out folder> <data folder>`, or restore a backup with `node apps/server/src/record/restore-cli.ts <backup file> <data folder>` after stopping the server. Nothing imports `export-all-cli.ts` output back, and changing the database engine itself means rewriting `record.ts`, `schema.ts`, `backup.ts` and every query.
+**To swap it.** To take the data out, run `node apps/server/src/record/export-all-cli.ts --to <folder>` (add `--as notes` for one note per item, `--include-confidential` to include confidential items); it writes Markdown pages plus `record.json` and never changes the record. To take one project out, run `node apps/server/src/packs/cli.ts export <project> <out folder> <data folder>`. To bring data in, load a Project Pack with `node apps/server/src/packs/cli.ts <pack folder> <data folder>`, or restore a backup with `node apps/server/src/record/restore-cli.ts <backup file> <data folder>` after stopping the server. Nothing imports `export-all-cli.ts` output back, and changing the database engine itself means rewriting `record.ts`, `schema.ts`, `backup.ts` and every query.
 
 **How sure.** Not swappable yet.
 
 ## Phone notices
 
-**What it is today.** `apps/server/src/notify/push.ts` sends a notice when an approval is waiting, a job finished or failed, or the morning brief is ready. Each kind can be switched off, and quiet hours can hold notices.
+**What it is today.** `apps/server/src/notify/push.ts` sends a notice when an approval is waiting, or a job finished or failed. Each kind can be switched off, and quiet hours hold an approval notice until they end and skip the others.
 
-**The join.** An outbound HTTPS `POST` to `AGNTI_PUSH_URL`: `https` only, no user, password, query or fragment, and one topic path of 8 to 64 letters, digits, underscores or dashes, sent with a `Title` header and a plain-text body. The settings are `AGNTI_PUSH_URL`, `AGNTI_NOTICE_APPROVAL`, `AGNTI_NOTICE_JOB_FINISHED`, `AGNTI_NOTICE_BRIEF` and `AGNTI_NOTICE_QUIET_HOURS`.
+**The join.** An outbound HTTPS `POST` to `AGNTI_PUSH_URL`: `https` only, no user, password, query or fragment, and one topic path of 8 to 64 letters, digits, underscores or dashes, sent with a `Title` header (and a `Click` header when it opens a screen) and a plain-text body. The settings are `AGNTI_PUSH_URL`, `AGNTI_NOTICE_APPROVAL`, `AGNTI_NOTICE_JOB_FINISHED`, `AGNTI_NOTICE_BRIEF` and `AGNTI_NOTICE_QUIET_HOURS`.
 
 **To swap it.** Point `AGNTI_PUSH_URL` at another HTTPS endpoint with a matching topic path that accepts a `POST` with a `Title` header and a plain-text body. A different request shape means changing `apps/server/src/notify/push.ts`.
 
-**How sure.** Swappable today.
+**How sure.** Swappable today, not yet tried with a second one.
 
 ## Backups
 
@@ -81,10 +81,14 @@ AGNTI is meant to have no lock-in: any part underneath it should be replaceable.
 
 **What it is today.** The server reads a status file named by `AGNTI_FACTORY_FILE` on each request to `/api/factory`, read-only, and serves a task inbox folder named by `AGNTI_FACTORY_INBOX` at `/api/factory/tasks`. Queueing writes one task file, holding renames it to `HOLD-`, and releasing renames it back; the server never deletes a task file. The folder must be an absolute path owned by the service user.
 
-**The join.** A plain JSON status file (absolute path, plain file of at most 256 KB, fixed shape with `updatedAt`, `loop`, `today`, `tasks` and optional fields) and Markdown task files named `TA-<yyyymmdd>-<3 digits>-<slug>.md` with `title`, `goal`, `doneLooksLike`, `mayTouch` and `doneWhen`.
+**The join.** A plain JSON status file (absolute path, plain file of at most 256 KB, fixed shape with `updatedAt`, `loop`, `today`, `tasks` and optional fields) and Markdown task files named `TA-<yyyymmdd>-<3 digits>-<slug>.md` with a `# <id>: <title>` line, a goal paragraph, a numbered done list, a `**May touch:**` line and a fenced `**Done when:**` block.
 
 **To swap it.** Point `AGNTI_FACTORY_FILE` and `AGNTI_FACTORY_INBOX` at files and a folder written and read by another tool in the same shapes; no code change is needed for the same file contract. A different file shape means changing `apps/server/src/factory/status.ts` or `inbox.ts`.
 
-**How sure.** Swappable by design, not yet tried with a second one.
+**How sure.** Swappable by design, tried with the reference factory.
 
-*Checked against the code on the 25th of December 2026.*
+## Not yet
+
+- Morning brief notices: `apps/server/src/notify/brief-push.ts` builds the brief's notice and `AGNTI_NOTICE_BRIEF` exists, but nothing in the server sends a brief notice yet.
+
+*Checked against the code on the 26th of December 2026.*

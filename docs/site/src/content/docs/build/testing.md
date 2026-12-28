@@ -11,7 +11,7 @@ Tests and checks run from the repository root with Node's built-in test runner. 
 
 ## Run the tests
 
-Run every test file:
+Run every test in the full run:
 
 ```
 npm test
@@ -27,7 +27,7 @@ The full run covers the check tests in `tools/checks/test`, the package tests in
 
 ## Run the repository checks
 
-See [Checks](/build/checks/) for the one command that runs the design, words, accessibility, docs and size tools and the tool tests in one table.
+See [Checks](/build/checks/) for the one command that runs the design, words, accessibility, contrast, docs, settings, size and tool-test checks in one table.
 
 Check every tracked file:
 
@@ -58,4 +58,4 @@ A test that runs a command-line file uses `apps/server/test/run-cli.ts`, which r
 
 When a test finds a fault, mark it with one comment line starting `// Fault:` above the test. The comment records what is broken and why the test is written to show it. A fault is found and written down, not hidden or skipped. Leave the comment in place until the fault is fixed, so the next reader knows the test is deliberate.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 26th of December 2026.*
