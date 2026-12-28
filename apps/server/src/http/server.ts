@@ -624,13 +624,43 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, result.status, result.body);
     }
 
-    if (path === "/api/projects" && method === "GET") return send(res, 200, { projects: store.listProjects() });
+    if (path === "/api/projects" && method === "GET") {
+      return send(res, 200, { projects: store.listProjectSummaries() });
+    }
     if (path === "/api/projects" && method === "POST") {
       const body = await readJson(req);
       const name = projectName(body.name);
       if (!name.ok) return send(res, 400, { error: name.error });
-      const id = store.addProject(name.value, body.life === "personal" ? "personal" : "work");
-      return send(res, 201, { id });
+      const duplicate = "A project with that name already exists.";
+      if (store.listProjects().some((project) => project.name === name.value)) {
+        return send(res, 409, { error: duplicate });
+      }
+      try {
+        const id = store.addProject(name.value, body.life === "personal" ? "personal" : "work");
+        return send(res, 201, { id });
+      } catch (e) {
+        if (e instanceof Error && /UNIQUE constraint failed: projects\.name/.test(e.message)) {
+          return send(res, 409, { error: duplicate });
+        }
+        throw e;
+      }
+    }
+
+    const projectOne = path.match(/^\/api\/projects\/([^/]+)(\/items)?$/);
+    if (projectOne && method === "GET") {
+      let id: number | null = null;
+      try {
+        const raw = decodeURIComponent(projectOne[1]);
+        if (/^\d+$/.test(raw)) {
+          const n = Number(raw);
+          if (Number.isSafeInteger(n) && n >= 1) id = n;
+        }
+      } catch {
+        // A malformed project number has no project.
+      }
+      const project = id === null ? null : store.getProject(id);
+      if (!project) return send(res, 404, { error: "no such project" });
+      return send(res, 200, { project, items: store.listProjectItems(project.id) });
     }
 
     if (path === "/api/search" && method === "GET") {
@@ -638,6 +668,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (!q.ok) return send(res, 400, { error: q.error });
       const project = projectFilter(url.searchParams.get("project"));
       if (!project.ok) return send(res, 400, { error: project.error });
+      if (project.value !== undefined && !store.getProject(project.value)) {
+        return send(res, 404, { error: "no such project" });
+      }
       return send(res, 200, { hits: store.search(q.value, { projectId: project.value }) });
     }
 
@@ -659,6 +692,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         const project = projectFilter(String(body.projectId));
         if (!project.ok) return send(res, 400, { error: project.error });
         projectId = project.value;
+      }
+      if (projectId !== undefined && !store.getProject(projectId)) {
+        return send(res, 404, { error: "no such project" });
       }
       const item = store.save({
         kind: kind as Kind, text: text.value, origin: "said", sourceId: conversation(), projectId,

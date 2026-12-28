@@ -72,6 +72,27 @@ export interface SearchOptions {
   limit?: number;
 }
 
+export interface ProjectCounts {
+  fact: number;
+  decision: number;
+  commitment: number;
+  note: number;
+}
+
+export interface ProjectSummary {
+  id: number;
+  name: string;
+  life: Life;
+  counts: ProjectCounts;
+  /** Current items in the project: the counts added together. */
+  total: number;
+}
+
+export interface ProjectItemOptions {
+  includeSuperseded?: boolean;
+  includeConfidential?: boolean;
+}
+
 export interface RecordOptions {
   /** A file path, or ":memory:" for tests. */
   path: string;
@@ -232,6 +253,58 @@ export class RecordStore {
   listProjects(): { id: number; name: string; life: Life }[] {
     return (this.db.prepare("SELECT id, name, life FROM projects ORDER BY name").all() as Row[])
       .map((r) => ({ id: Number(r.id), name: String(r.name), life: r.life as Life }));
+  }
+
+  private projectSummaries(where: string, args: (string | number)[]): ProjectSummary[] {
+    const rows = this.db.prepare(`
+      SELECT p.id AS id, p.name AS name, p.life AS life,
+             SUM(CASE WHEN r.kind = 'fact' THEN 1 ELSE 0 END) AS fact,
+             SUM(CASE WHEN r.kind = 'decision' THEN 1 ELSE 0 END) AS decision,
+             SUM(CASE WHEN r.kind = 'commitment' THEN 1 ELSE 0 END) AS commitment,
+             SUM(CASE WHEN r.kind = 'note' THEN 1 ELSE 0 END) AS note,
+             COUNT(r.id) AS total
+      FROM projects p
+      LEFT JOIN records r
+        ON r.project_id = p.id
+       AND r.retracted_at IS NULL
+       AND r.superseded_by IS NULL
+       AND r.confidential = 0
+      ${where}
+      GROUP BY p.id
+      ORDER BY p.name`).all(...args) as Row[];
+    return rows.map((r) => ({
+      id: Number(r.id),
+      name: String(r.name),
+      life: r.life as Life,
+      counts: {
+        fact: Number(r.fact),
+        decision: Number(r.decision),
+        commitment: Number(r.commitment),
+        note: Number(r.note),
+      },
+      total: Number(r.total),
+    }));
+  }
+
+  /** Projects with counts of their current items (not taken back, superseded or confidential). */
+  listProjectSummaries(): ProjectSummary[] {
+    return this.projectSummaries("", []);
+  }
+
+  /** One project with its current item counts, or null when no project has that number. */
+  getProject(id: number): ProjectSummary | null {
+    return this.projectSummaries("WHERE p.id = ?", [id])[0] ?? null;
+  }
+
+  /** One project's current items, newest first, each with its source. */
+  listProjectItems(projectId: number, opts: ProjectItemOptions = {}): Item[] {
+    const where = ["r.project_id = ?", "r.retracted_at IS NULL"];
+    const args: (string | number)[] = [projectId];
+    if (!opts.includeSuperseded) where.push("r.superseded_by IS NULL");
+    if (!opts.includeConfidential) where.push("r.confidential = 0");
+    return (this.db.prepare(
+      `${SELECT_ITEM} WHERE ${where.join(" AND ")} ORDER BY r.imported_at DESC, r.id DESC`,
+    ).all(...args) as Row[]).map(toItem);
   }
 
   /** Records that the item was checked against its source again. */

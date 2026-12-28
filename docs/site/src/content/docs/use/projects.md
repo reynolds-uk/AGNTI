@@ -17,6 +17,8 @@ A project has three things:
 
 The record stores the name, the part of life and the creation time. A record can point at a project, and so can a job. On the Projects screen, each row shows the project's name and whether it is Work or Personal.
 
+The record also keeps each project's counts of current items by kind (`fact`, `decision`, `commitment` and `note`) and their total. An item is current when it has not been taken back with Undo, is not superseded and is not confidential. A replacement saved by supersede stays in the old item's project unless another project is given.
+
 ## Make a project
 
 1. Open the Projects screen.
@@ -29,14 +31,28 @@ The form follows these rules:
 
 | Rule | What happens |
 |---|---|
-| Name length | The name must be 1 to 80 characters. Spaces at the start and end are removed before the name is saved. |
+| Name length | The name must be 1 to 80 characters. Spaces at the start and end are removed before the name is saved. An empty name or a name over 80 characters is refused with 400 and `Name must be 1 to 80 characters`. |
 | Name required | The **Add project** button stays disabled while the name is empty. |
-| Unique name | Two projects cannot have the same name. The database enforces this. |
+| Unique name | Two projects cannot have the same name, after spaces are removed. The server refuses a duplicate with 409 and `A project with that name already exists.` |
 | Part of life | The value is Work or Personal; the database refuses anything else. |
 | Offline | The button is disabled, and the screen says you are offline. |
 | Saving | The button shows that it is waiting. If saving fails, the error appears under the name field. |
 
 When the project is saved, the form closes and the list reloads. The name field is cleared.
+
+## What the record answers about projects
+
+Every project address needs sign-in. Without a session the server answers 401 with `sign in first` and saves nothing.
+
+| Address | What it answers |
+|---|---|
+| `GET /api/projects` | The projects in name order, each with its `id`, `name`, `life`, `counts` of current items by kind and `total`. |
+| `GET /api/projects/:id` | One project with its counts and its current items, newest first, each with its source. |
+| `GET /api/projects/:id/items` | One project with its counts and its current items, newest first, each with its source. |
+| `POST /api/projects` | Makes a project from a name and `work` or `personal`, and returns its `id`. |
+| `GET /api/search?q=&project=` | Searches all projects and items with no project when `project` is absent; with a project number, searches only that project. |
+
+An unknown project number, whether in a project address, in a search's `project` value or when saving a record, is refused with 404 and `no such project`, and saves nothing.
 
 ## Before a typed name is discarded
 
@@ -54,16 +70,16 @@ If the name field is empty or holds only spaces, closing the form does not ask.
 
 Below the projects, the Projects screen has a **Packs** section. It lists the packs that are loaded in the record, with each pack's name and its counts: how many items came from how many files, and when the pack was last loaded. It shows names and counts only, never the text of an item.
 
-When no pack is loaded, the section says that packs are loaded on the Record machine with a command, and links to how to load a pack. If the list of packs cannot be loaded, the section says **Couldn't load your packs**, gives the reason and offers **Try again**.
+When a loaded pack names a project, its items join that project, which is created if no project has that name. Each pack file becomes a source titled `<pack name>/<file path>` with kind `pack`, and the project's items show each pack item with that source. A pack with no project leaves its items with no project.
 
 ## What a project does not do yet
 
-These parts are **Planned** and not switched on yet:
+These parts are **Planned** and not switched on yet in the screens:
 
 - renaming a project or changing whether it is Work or Personal;
 - removing a project;
-- a project detail screen that shows its records and jobs;
-- filtering the record or jobs by project;
+- a project detail screen that shows its records and jobs — the server reads a project's current items, but the screen does not show them yet;
+- filtering the Search sheet or jobs by project — the server can limit search to one project, but the screens do not offer it yet;
 - moving a record or job from one project to another.
 
 Today, choosing a project row only marks it as selected on the list. It does not open a detail screen.
@@ -72,11 +88,14 @@ Today, choosing a project row only marks it as selected on the list. It does not
 
 - The Projects screen, its add form, the discard dialog and the Packs section: `apps/web/src/screens/Projects.tsx`
 - The button that opens the add form: `apps/web/src/App.tsx`
+- The project addresses, counts, items, search filter and refusals: `apps/server/src/http/server.ts`
+- Project counts, project items and supersede keeping the project: `apps/server/src/record/record.ts`
 - The rules for a project's name length and trimming: `apps/server/src/http/input-limits.ts`
 - The projects table and its rules for unique names, Work or Personal and creation time: `apps/server/src/record/schema.ts`
 - The Packs section wording and the summary line for each pack: `apps/web/src/packs-model.ts`
 - The list of loaded packs: `apps/server/src/packs/list.ts`
+- The project journey test: `apps/server/test/journey-projects.test.ts`
 
 See also [Concepts](/start/concepts/), [Using the record](/use/record/) and [Using Work](/use/work/).
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 23rd of December 2026.*
