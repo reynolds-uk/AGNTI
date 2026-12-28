@@ -1,0 +1,530 @@
+// Today in every state, with made-up jobs, approvals, promises and briefs relative to today.
+interface GalleryReply {
+  status: number;
+  body: unknown;
+}
+
+type Reply = GalleryReply | { fail: true } | { wait: true };
+
+interface GalleryState {
+  surface: string;
+  state: string;
+  note?: string;
+  replies: Record<string, Reply>;
+}
+
+type Lane = "research" | "build";
+type JobStatus = "queued" | "running" | "needs-you" | "passed" | "failed" | "stopping" | "stopped";
+
+interface JobRow {
+  id: string;
+  title: string;
+  lane: Lane;
+  status: JobStatus;
+  spentPence: number;
+  budgetPence: number;
+  model: string | null;
+  lastStep: string | null;
+  verdict: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+}
+
+interface Approval {
+  id: string;
+  jobId: string;
+  jobTitle: string;
+  amountPence: number;
+  reason: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+interface TodayApproval {
+  id: string;
+  jobTitle: string;
+  amountPence: number;
+  expiresAt: string;
+}
+
+interface TodayJob {
+  id: string;
+  title: string;
+}
+
+interface TodayFailedJob {
+  id: string;
+  title: string;
+  endedAt: string;
+}
+
+interface TodayStuckJob {
+  id: string;
+  title: string;
+  minutes: number;
+}
+
+interface TodayCommitment {
+  id: number;
+  text: string;
+  due: string | null;
+}
+
+interface TodayBody {
+  approvals: TodayApproval[];
+  needsYou: TodayJob[];
+  failed: TodayFailedJob[];
+  running: TodayJob[];
+  stuck: TodayStuckJob[];
+  commitments: TodayCommitment[];
+}
+
+interface BriefSection {
+  title: string;
+  lines: string[];
+}
+
+interface Brief {
+  headline: string;
+  sections: BriefSection[];
+  madeAt: string;
+}
+
+interface PackSummary {
+  name: string;
+  files: number;
+  items: number;
+  lastImported: string;
+}
+
+const LOADED_AT = new Date();
+const NOW_MS = LOADED_AT.getTime();
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+
+function hoursFromNow(hours: number): string {
+  return new Date(NOW_MS + hours * HOUR_MS).toISOString();
+}
+
+function minutesAgo(minutes: number): string {
+  return new Date(NOW_MS - minutes * 60_000).toISOString();
+}
+
+function daysAgo(days: number): string {
+  return new Date(NOW_MS - days * DAY_MS).toISOString();
+}
+
+/** A local calendar date, as the Today model reads promises. */
+function dateFromToday(days: number): string {
+  const date = new Date(
+    LOADED_AT.getFullYear(),
+    LOADED_AT.getMonth(),
+    LOADED_AT.getDate() + days,
+  );
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function todayReply(body: TodayBody): Reply {
+  return { status: 200, body };
+}
+
+function briefReply(brief: Brief): Reply {
+  return { status: 200, body: brief };
+}
+
+function approvalsReply(approvals: Approval[]): Reply {
+  return { status: 200, body: { approvals } };
+}
+
+function jobsReply(jobs: JobRow[]): Reply {
+  return { status: 200, body: { jobs } };
+}
+
+function packsReply(packs: PackSummary[]): Reply {
+  return { status: 200, body: { packs } };
+}
+
+function errorReply(message: string): Reply {
+  return { status: 500, body: { error: message } };
+}
+
+function job(value: JobRow): JobRow {
+  return value;
+}
+
+function approval(value: Approval): Approval {
+  return value;
+}
+
+function todayApprovals(approvals: Approval[]): TodayApproval[] {
+  return approvals.map((entry) => ({
+    id: entry.id,
+    jobTitle: entry.jobTitle,
+    amountPence: entry.amountPence,
+    expiresAt: entry.expiresAt,
+  }));
+}
+
+function todayJobs(jobs: JobRow[]): TodayJob[] {
+  return jobs.map((entry) => ({ id: entry.id, title: entry.title }));
+}
+
+function todayFailed(jobs: JobRow[]): TodayFailedJob[] {
+  return jobs
+    .filter((entry) => entry.status === "failed" && entry.endedAt !== null)
+    .map((entry) => ({
+      id: entry.id,
+      title: entry.title,
+      endedAt: entry.endedAt as string,
+    }));
+}
+
+const EMPTY_TODAY: TodayBody = {
+  approvals: [],
+  needsYou: [],
+  failed: [],
+  running: [],
+  stuck: [],
+  commitments: [],
+};
+
+const EMPTY_BRIEF: Brief = {
+  headline: "Nothing needs you this morning.",
+  sections: [],
+  madeAt: LOADED_AT.toISOString(),
+};
+
+const QUIET_PROMISE: TodayCommitment = {
+  id: 12,
+  text: "Send the signed quote to the customer on Mill Lane",
+  due: dateFromToday(0),
+};
+
+const QUIET_BRIEF: Brief = {
+  headline: "One thing needs you today.",
+  sections: [
+    {
+      title: "Today",
+      lines: ["Send the signed quote to the customer on Mill Lane."],
+    },
+  ],
+  madeAt: LOADED_AT.toISOString(),
+};
+
+const QUIET_PACKS: PackSummary[] = [
+  {
+    name: "Building quotes",
+    files: 3,
+    items: 14,
+    lastImported: daysAgo(2),
+  },
+];
+
+const BUSY_NEEDS_YOU: JobRow[] = [
+  job({
+    id: "job-bathroom-tiles",
+    title: "Order the bathroom tiles",
+    lane: "build",
+    status: "needs-you",
+    spentPence: 0,
+    budgetPence: 6400,
+    model: "small model",
+    lastStep: "Waiting for your yes to pay the tile shop",
+    verdict: null,
+    createdAt: minutesAgo(85),
+    startedAt: minutesAgo(80),
+    endedAt: null,
+  }),
+  job({
+    id: "job-garden-room-frame",
+    title: "Price the timber frame for the garden room",
+    lane: "build",
+    status: "needs-you",
+    spentPence: 65,
+    budgetPence: 4200,
+    model: "small model",
+    lastStep: "Waiting for your yes to pay the timber yard",
+    verdict: null,
+    createdAt: minutesAgo(62),
+    startedAt: minutesAgo(60),
+    endedAt: null,
+  }),
+  job({
+    id: "job-scaffold-slot",
+    title: "Book the scaffold delivery slot",
+    lane: "research",
+    status: "needs-you",
+    spentPence: 120,
+    budgetPence: 2000,
+    model: "local model",
+    lastStep: "Waiting for your yes to pay the hire firm",
+    verdict: null,
+    createdAt: minutesAgo(46),
+    startedAt: minutesAgo(44),
+    endedAt: null,
+  }),
+];
+
+const BUSY_APPROVALS: Approval[] = [
+  approval({
+    id: "approval-bathroom-tiles",
+    jobId: "job-bathroom-tiles",
+    jobTitle: "Order the bathroom tiles",
+    amountPence: 6400,
+    reason: "The tile shop will hold the order until the deposit is paid.",
+    createdAt: minutesAgo(12),
+    expiresAt: hoursFromNow(1),
+  }),
+  approval({
+    id: "approval-timber-frame",
+    jobId: "job-garden-room-frame",
+    jobTitle: "Price the timber frame for the garden room",
+    amountPence: 4200,
+    reason: "The timber yard will only release the cut list once the order is paid.",
+    createdAt: minutesAgo(28),
+    expiresAt: hoursFromNow(3),
+  }),
+  approval({
+    id: "approval-scaffold-slot",
+    jobId: "job-scaffold-slot",
+    jobTitle: "Book the scaffold delivery slot",
+    amountPence: 1800,
+    reason: "The hire firm needs a deposit to keep the morning slot.",
+    createdAt: minutesAgo(41),
+    expiresAt: hoursFromNow(5),
+  }),
+];
+
+const BUSY_RUNNING: JobRow[] = [
+  job({
+    id: "job-damp-report",
+    title: "Summarise the damp survey report",
+    lane: "research",
+    status: "running",
+    spentPence: 240,
+    budgetPence: 600,
+    model: "local model",
+    lastStep: "Reading the survey notes",
+    verdict: null,
+    createdAt: minutesAgo(130),
+    startedAt: minutesAgo(125),
+    endedAt: null,
+  }),
+  job({
+    id: "job-kitchen-units",
+    title: "Check the measurements for the kitchen units",
+    lane: "build",
+    status: "running",
+    spentPence: 380,
+    budgetPence: 900,
+    model: "small model",
+    lastStep: "Checking the wall lengths against the plan",
+    verdict: null,
+    createdAt: minutesAgo(110),
+    startedAt: minutesAgo(105),
+    endedAt: null,
+  }),
+];
+
+const BUSY_STUCK: TodayStuckJob[] = [
+  { id: "job-damp-report", title: "Summarise the damp survey report", minutes: 125 },
+  { id: "job-kitchen-units", title: "Check the measurements for the kitchen units", minutes: 105 },
+];
+
+const BUSY_FINISHED: JobRow[] = [
+  job({
+    id: "job-oak-flooring",
+    title: "Price the oak flooring for the hallway",
+    lane: "research",
+    status: "passed",
+    spentPence: 150,
+    budgetPence: 400,
+    model: "local model",
+    lastStep: null,
+    verdict: "Three quotes compared; the best is £31 per square metre.",
+    createdAt: minutesAgo(240),
+    startedAt: minutesAgo(235),
+    endedAt: minutesAgo(190),
+  }),
+  job({
+    id: "job-window-reply",
+    title: "Draft a reply to the window supplier",
+    lane: "research",
+    status: "failed",
+    spentPence: 95,
+    budgetPence: 300,
+    model: "small model",
+    lastStep: null,
+    verdict: "The quote is missing a delivery date.",
+    createdAt: minutesAgo(180),
+    startedAt: minutesAgo(175),
+    endedAt: minutesAgo(160),
+  }),
+];
+
+const BUSY_COMMITMENTS: TodayCommitment[] = [
+  {
+    id: 501,
+    text: "Pay the deposit for the bathroom tiles",
+    due: dateFromToday(-1),
+  },
+  {
+    id: 502,
+    text: "Send the revised quote to the customer",
+    due: dateFromToday(0),
+  },
+  {
+    id: 503,
+    text: "Book the surveyor for the garden room",
+    due: dateFromToday(1),
+  },
+  {
+    id: 504,
+    text: "Order the replacement hinges for the kitchen cupboards",
+    due: dateFromToday(3),
+  },
+  {
+    id: 505,
+    text: "Ring the timber yard about the delivery slot",
+    due: null,
+  },
+];
+
+const BUSY_TODAY: TodayBody = {
+  approvals: todayApprovals(BUSY_APPROVALS),
+  needsYou: todayJobs(BUSY_NEEDS_YOU),
+  failed: todayFailed(BUSY_FINISHED),
+  running: [],
+  stuck: BUSY_STUCK,
+  commitments: BUSY_COMMITMENTS,
+};
+
+const BUSY_BRIEF: Brief = {
+  headline: "Three things need your yes today.",
+  sections: [
+    {
+      title: "Needs your yes",
+      lines: [
+        "Three approvals are waiting for a yes.",
+        "Two jobs have run longer than expected.",
+      ],
+    },
+    {
+      title: "Today",
+      lines: [
+        "Five promises are on your list, and one is already overdue.",
+        "A quote for the hallway flooring is ready to read.",
+      ],
+    },
+  ],
+  madeAt: LOADED_AT.toISOString(),
+};
+
+const BUSY_PACKS: PackSummary[] = [
+  {
+    name: "Building quotes",
+    files: 3,
+    items: 14,
+    lastImported: daysAgo(2),
+  },
+  {
+    name: "Family week",
+    files: 4,
+    items: 22,
+    lastImported: daysAgo(5),
+  },
+];
+
+const SERVER_ERROR = "The Record machine did not answer.";
+
+export const states: GalleryState[] = [
+  {
+    surface: "Today",
+    state: "Loading",
+    note: "The Today screen while its lists and brief are on their way.",
+    replies: {
+      "GET /api/today": { wait: true },
+      "GET /api/brief": { wait: true },
+      "GET /api/approvals": { wait: true },
+      "GET /api/jobs?filter=running": { wait: true },
+      "GET /api/jobs?filter=needs-you": { wait: true },
+      "GET /api/jobs?filter=finished": { wait: true },
+      "GET /api/packs": { wait: true },
+    },
+  },
+  {
+    surface: "Today",
+    state: "First day",
+    note: "A brand-new record with nothing in it yet, so Start here shows.",
+    replies: {
+      "GET /api/today": todayReply(EMPTY_TODAY),
+      "GET /api/brief": briefReply(EMPTY_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/packs": packsReply([]),
+    },
+  },
+  {
+    surface: "Today",
+    state: "Quiet day",
+    note: "One promise due today with a pack loaded, so Start here stays hidden.",
+    replies: {
+      "GET /api/today": todayReply({
+        ...EMPTY_TODAY,
+        commitments: [QUIET_PROMISE],
+      }),
+      "GET /api/brief": briefReply(QUIET_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/packs": packsReply(QUIET_PACKS),
+    },
+  },
+  {
+    surface: "Today",
+    state: "Busy day",
+    note: "Three jobs need your yes, two jobs are stuck and five promises are due, one overdue.",
+    replies: {
+      "GET /api/today": todayReply(BUSY_TODAY),
+      "GET /api/brief": briefReply(BUSY_BRIEF),
+      "GET /api/approvals": approvalsReply(BUSY_APPROVALS),
+      "GET /api/jobs?filter=running": jobsReply(BUSY_RUNNING),
+      "GET /api/jobs?filter=needs-you": jobsReply(BUSY_NEEDS_YOU),
+      "GET /api/jobs?filter=finished": jobsReply(BUSY_FINISHED),
+      "GET /api/packs": packsReply(BUSY_PACKS),
+    },
+  },
+  {
+    surface: "Today",
+    state: "Error",
+    note: "The Record machine did not answer, with its plain reason.",
+    replies: {
+      "GET /api/today": errorReply(SERVER_ERROR),
+      "GET /api/brief": errorReply(SERVER_ERROR),
+      "GET /api/approvals": errorReply(SERVER_ERROR),
+      "GET /api/jobs?filter=running": errorReply(SERVER_ERROR),
+      "GET /api/jobs?filter=needs-you": errorReply(SERVER_ERROR),
+      "GET /api/jobs?filter=finished": errorReply(SERVER_ERROR),
+      "GET /api/packs": errorReply(SERVER_ERROR),
+    },
+  },
+  {
+    surface: "Today",
+    state: "Offline",
+    note: "The Today screen with no connection.",
+    replies: {
+      "GET /api/today": { fail: true },
+      "GET /api/brief": { fail: true },
+      "GET /api/approvals": { fail: true },
+      "GET /api/jobs?filter=running": { fail: true },
+      "GET /api/jobs?filter=needs-you": { fail: true },
+      "GET /api/jobs?filter=finished": { fail: true },
+      "GET /api/packs": { fail: true },
+    },
+  },
+];
