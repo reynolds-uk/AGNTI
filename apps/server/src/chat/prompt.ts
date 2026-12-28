@@ -123,6 +123,8 @@ function noteBlock(pack: unknown): string {
   for (const line of lines) {
     const match = /^\[(\d+)\]/.exec(line);
     if (!match) {
+      // With confidential notes present, only numbered public lines are safe to keep.
+      if (confidential.size > 0) continue;
       if (used + line.length + 1 <= limit) {
         used += line.length + 1;
         kept.push(line);
@@ -139,6 +141,11 @@ function noteBlock(pack: unknown): string {
   }
 
   if (!sawNote) {
+    if (confidential.size > 0) {
+      // The pack did not use numbered lines, so confidential text cannot be told apart.
+      const omitted = sources.length;
+      return `(${omitted} ${omitted === 1 ? "note" : "notes"} left out.)`;
+    }
     // The pack did not use numbered lines: keep the text within the size limit.
     const body = text.length <= limit ? text : text.slice(0, limit);
     const omitted = Math.max(0, sources.length - selected);

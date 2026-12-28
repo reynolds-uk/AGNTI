@@ -35,6 +35,17 @@ For an engine that speaks the Agent Client Protocol (ACP), the request arrives a
 
 When work is stopped, AGNTI first sends `session/cancel` to the engine, then the helper performs its verified stop. The verified stop kills every process of the job user, ends the user's launchd session and deletes the job's `home/` and `work/`, then checks that no process is left, no socket is open, no file lies outside the job folder and `home/` and `work/` are gone. A check that cannot run counts as **not** stopped. This must hold within 10 s.
 
+## What confidential means
+
+An item marked confidential stays out of everything that leaves the record by itself. It can be marked when it is saved, or by loading a pack whose manifest says `confidential: true`.
+
+- The morning brief and the Today view leave it out, and so do their model and phone notices.
+- Phone notices of every kind carry only fixed words and counts, never record text.
+- Chat leaves it out of the notes it gives the model. The chat model runs on this machine only, and confidential items are still not sent to it.
+- A whole-record export leaves it out unless `--include-confidential` is given. A pack export leaves it out unless `--confidential` is given.
+- The server's own log output never includes it.
+- Ordinary search, the context pack and project counts leave it out unless the caller asks for confidential items. The signed-in owner can still open an item by its number, and a search or project list that asks for confidential items returns them marked confidential.
+
 ## What is not a boundary
 
 - **The agent.** Its instructions and promises are not a security control. Assume it will try anything its permissions allow.
