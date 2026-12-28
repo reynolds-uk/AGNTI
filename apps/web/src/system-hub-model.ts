@@ -1,5 +1,6 @@
 // The System hub: one sentence, what needs a look (each fact once), and doors to the detail.
 import { SYSTEM_WORKERS_TITLE } from "./system-model.ts";
+import { countWords } from "./count-words.ts";
 import type { SetupKey, SystemView, SystemWorkerView } from "./system-model.ts";
 import { SYSTEM_PARTS_TITLE } from "./system-parts-model.ts";
 
@@ -115,7 +116,7 @@ function thingsWords(count: number): string {
 
 /** The words under a cut-short list of needs. */
 export function systemMoreNeedsWords(more: number): string {
-  return more === 1 ? "And 1 more, under Status." : `And ${more} more, under Status.`;
+  return `And ${countWords(more, "more", "more")}, under Status.`;
 }
 
 /** The first line of the Settings page: how many settings there are and how many can be changed here. */
@@ -200,7 +201,7 @@ export function systemHub(view: SystemView): SystemHub {
   let sentence: string;
   if (all.length > 0) sentence = thingsWords(all.length);
   else if (!setupDone && steps.length > 0) {
-    sentence = left === 1 ? "Working. 1 set-up step left." : `Working. ${left} set-up steps left.`;
+    sentence = `Working. ${countWords(left, "set-up step", "set-up steps")} left.`;
   } else sentence = "Everything is working.";
 
   return {

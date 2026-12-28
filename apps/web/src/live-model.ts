@@ -1,5 +1,6 @@
 // The reading rhythm for screens that stay fresh: pure functions on a clock passed in.
 import { shortDay } from "./dates.ts";
+import { countWords } from "./count-words.ts";
 
 export const LIVE_READ_MS = 30_000;
 export const LIVE_BACKOFF_MAX_MS = 5 * 60_000;
@@ -130,11 +131,11 @@ export function updatedWords(lastReadAt: number | null | undefined, now: number)
   if (elapsed < MINUTE_MS) return "Updated just now";
   if (elapsed < HOUR_MS) {
     const minutes = Math.floor(elapsed / MINUTE_MS);
-    return `Updated ${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
+    return `Updated ${countWords(minutes, "minute", "minutes")} ago`;
   }
   if (elapsed < DAY_MS) {
     const hours = Math.floor(elapsed / HOUR_MS);
-    return `Updated ${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    return `Updated ${countWords(hours, "hour", "hours")} ago`;
   }
   return `Updated on ${shortDay(new Date(lastReadAt), new Date(at))}`;
 }

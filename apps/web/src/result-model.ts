@@ -1,4 +1,5 @@
 import { duration, money, shortDay } from "./dates.ts";
+import { countWords } from "./count-words.ts";
 import { answerBlocks } from "./cite-split.ts";
 
 export interface ResultJob {
@@ -273,7 +274,7 @@ export function resultMeasure(text: unknown): string | null {
   const count = words.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
   if (count === 0) return null;
   const minutes = Math.max(1, Math.ceil(count / 200));
-  return `${count} ${count === 1 ? "word" : "words"} · ${minutes} ${minutes === 1 ? "minute" : "minutes"} to read`;
+  return `${countWords(count, "word", "words")} · ${countWords(minutes, "minute", "minutes")} to read`;
 }
 
 /** The note body to keep: the result's words, under the record's note limit. */

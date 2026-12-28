@@ -1,5 +1,6 @@
 // The Projects screen: the list of projects with their counts, and one project's items.
 import { recentDay } from "./dates.ts";
+import { countWords } from "./count-words.ts";
 import { kindWords } from "./search-model.ts";
 import type { Kind } from "./api.ts";
 
@@ -132,11 +133,6 @@ function safeProject(value: unknown): ProjectSummary | null {
   return project;
 }
 
-function countWords(n: number, one: string, many: string): string {
-  const safe = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
-  return `${safe} ${safe === 1 ? one : many}`;
-}
-
 export function itemCountWords(total: number): string {
   return countWords(total, "item", "items");
 }
@@ -212,7 +208,7 @@ export function projectCountsLine(project: Pick<ProjectSummary, "counts" | "tota
   if (!isRecord(project)) throw new TypeError("project must be an object");
   const counts = safeCounts(project.counts);
   const total = safeTotal(project.total, counts);
-  if (total === 0) return "No items yet.";
+  if (total === 0) return countWords(total, "item", "items", "No items yet.");
   const parts = COUNT_ORDER
     .filter((kind) => counts[kind] > 0)
     .map((kind) => {

@@ -1,6 +1,7 @@
 // The factory's optional idleSince and needsYou fields: their checks, the lead
 // sentence and the rows for the **Needs you** group at the top of the sheet.
 import { when } from "./dates.ts";
+import { countWords } from "./count-words.ts";
 import type { FactoryReply, FactoryStatus } from "./factory-model.ts";
 
 export const MAX_NEEDS_YOU = 30;
@@ -137,7 +138,7 @@ function cleanCount(count: number): number {
 }
 
 function taskCountWords(count: number): string {
-  return `${count} ${count === 1 ? "task" : "tasks"}`;
+  return countWords(count, "task", "tasks");
 }
 
 /** One sentence for the tasks that will not run again by themselves. */

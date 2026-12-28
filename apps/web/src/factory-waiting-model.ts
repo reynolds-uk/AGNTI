@@ -1,6 +1,7 @@
 // The waiting patches field on the factory status: its checks, totals and
 // newest-first rows for the **Waiting to be applied** group.
 import { when } from "./dates.ts";
+import { countWords } from "./count-words.ts";
 import type { FactoryReply } from "./factory-model.ts";
 import { REVIEW_MARKS, REVIEW_NOTE_LIMIT, normalizeReviewMark } from "./change-review-model.ts";
 import type { ReviewMark } from "./change-review-model.ts";
@@ -187,9 +188,9 @@ export function waitingMarksWords(total: number, looksRight: number, setAside: n
     ? Math.min(safeTotal - safeLook, Math.max(0, Math.trunc(setAside)))
     : 0;
   const notRead = Math.max(0, safeTotal - safeLook - safeSet);
-  const changeWord = safeTotal === 1 ? "change" : "changes";
-  const lookWord = safeLook === 1 ? "looks right" : "look right";
-  return `${formatCount(safeTotal)} ${changeWord} waiting: ${formatCount(safeLook)} ${lookWord}, ${formatCount(safeSet)} set aside, ${formatCount(notRead)} not read`;
+  const changes = countWords(safeTotal, "change", "changes", undefined, formatCount);
+  const lookWords = countWords(safeLook, "looks right", "look right", undefined, formatCount);
+  return `${changes} waiting: ${lookWords}, ${formatCount(safeSet)} set aside, ${formatCount(notRead)} not read`;
 }
 
 export const waitingCountWords = waitingMarksWords;
@@ -221,17 +222,17 @@ export function formatCount(value: number): string {
 
 /** One sentence of totals for the waiting changes. */
 export function waitingWords(total: number, files: number): string {
-  const changeWord = total === 1 ? "change" : "changes";
-  const fileWord = files === 1 ? "file" : "files";
+  const changes = countWords(total, "change", "changes", undefined, formatCount);
+  const touched = countWords(files, "file", "files", undefined, formatCount);
   const verb = total === 1 ? "is" : "are";
-  return `${formatCount(total)} ${changeWord} touching ${formatCount(files)} ${fileWord} ${verb} waiting to be applied.`;
+  return `${changes} touching ${touched} ${verb} waiting to be applied.`;
 }
 
 /** The counts line for one change. */
 export function changeCounts(files: number, added: number, removed: number): string {
-  const fileWord = files === 1 ? "file" : "files";
-  const lineWord = added === 1 ? "line" : "lines";
-  return `${formatCount(files)} ${fileWord}, ${formatCount(added)} ${lineWord} added, ${formatCount(removed)} removed`;
+  const fileWords = countWords(files, "file", "files", undefined, formatCount);
+  const lineWords = countWords(added, "line", "lines", undefined, formatCount);
+  return `${fileWords}, ${lineWords} added, ${formatCount(removed)} removed`;
 }
 
 function timeKey(at: string): number | null {

@@ -1,6 +1,7 @@
 // The reading rhythm of the System screen and the Account attention dot.
 // Pure functions on a clock passed in, so tests can drive time without waiting.
 import type { SystemStatusRow } from "./system-model.ts";
+import { countWords } from "./count-words.ts";
 
 export const SYSTEM_PULSE_MS = 30_000;
 export const ACCOUNT_STATUS_MS = 60_000;
@@ -79,18 +80,18 @@ export function checkedWords(lastCheckedAt: number | null, now: number): string 
   const seconds = Math.floor(elapsed / 1000);
   if (seconds < 1) return "Checked just now";
   if (seconds < 60) {
-    return `Checked ${seconds} ${seconds === 1 ? "second" : "seconds"} ago`;
+    return `Checked ${countWords(seconds, "second", "seconds")} ago`;
   }
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) {
-    return `Checked ${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
+    return `Checked ${countWords(minutes, "minute", "minutes")} ago`;
   }
   const hours = Math.floor(minutes / 60);
   if (hours < 24) {
-    return `Checked ${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    return `Checked ${countWords(hours, "hour", "hours")} ago`;
   }
   const days = Math.floor(hours / 24);
-  return `Checked ${days} ${days === 1 ? "day" : "days"} ago`;
+  return `Checked ${countWords(days, "day", "days")} ago`;
 }
 
 /** The keys of rows whose words or tone changed since the read before. */

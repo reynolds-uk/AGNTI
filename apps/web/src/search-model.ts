@@ -1,5 +1,6 @@
 // The search sheet's words, view state and last search. No React here, so the rules can be tested on their own.
 import { recentDay, when } from "./dates.ts";
+import { countWords } from "./count-words.ts";
 import type { Hit, Kind } from "./api.ts";
 
 export const SEARCH_ERROR_TITLE = "Couldn't search your record";
@@ -27,7 +28,7 @@ export function kindWords(kind: Kind): string {
 export function foundWords(count: number, total: number = count): string {
   const n = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
   const all = Number.isFinite(total) ? Math.max(n, Math.max(0, Math.floor(total))) : n;
-  if (n === all) return `${all} ${all === 1 ? "result" : "results"}`;
+  if (n === all) return countWords(all, "result", "results");
   return `${n} of ${all} results`;
 }
 

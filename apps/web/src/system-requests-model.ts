@@ -1,5 +1,7 @@
 // T50-10: the System Status page's Requests line: what the server's last hour looks like.
 
+import { countWords } from "./count-words.ts";
+
 export interface SystemRequestsReply {
   lastHour: number;
   errorsLastHour: number;
@@ -35,7 +37,7 @@ function isSince(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "" && Number.isFinite(Date.parse(value));
 }
 
-function countWords(value: number): string {
+function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 }).format(value);
 }
 
@@ -72,13 +74,13 @@ export function systemRequestsView(value: unknown): SystemRequestsView | null {
   if (clean.lastHour === 0) {
     return { line: SYSTEM_REQUESTS_NONE, tone: "quiet", slowest: null };
   }
-  const requests = `${countWords(clean.lastHour)} ${clean.lastHour === 1 ? "request" : "requests"} in the last hour`;
+  const requests = `${countWords(clean.lastHour, "request", "requests", undefined, formatNumber)} in the last hour`;
   const line = clean.errorsLastHour === 0
     ? `${requests}, none failed.`
-    : `${requests}, ${countWords(clean.errorsLastHour)} failed.`;
+    : `${requests}, ${formatNumber(clean.errorsLastHour)} failed.`;
   return {
     line,
     tone: clean.errorsLastHour === 0 ? "good" : "attention",
-    slowest: clean.slowestMs === null ? null : `Slowest: ${countWords(clean.slowestMs)} ms`,
+    slowest: clean.slowestMs === null ? null : `Slowest: ${formatNumber(clean.slowestMs)} ms`,
   };
 }

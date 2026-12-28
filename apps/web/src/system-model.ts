@@ -1,5 +1,6 @@
 // The System screen's model: the server's status and settings in plain words.
 import { clock, recentDay } from "./dates.ts";
+import { countWords } from "./count-words.ts";
 import { partsView } from "./system-parts-model.ts";
 import type { SystemPartRow } from "./system-parts-model.ts";
 import {
@@ -301,7 +302,7 @@ function statusRows(status: SystemStatus, now: Date): SystemStatusRow[] {
     ? {
       key: "notices",
       label: "Phone notices",
-      value: `${status.notices.devices} ${status.notices.devices === 1 ? "device" : "devices"}`,
+      value: countWords(status.notices.devices, "device", "devices"),
       tone: "good",
     }
     : { key: "notices", label: "Phone notices", value: "off", tone: "off" };

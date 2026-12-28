@@ -1,4 +1,5 @@
 import { shortDay } from './dates.ts';
+import { countWords } from './count-words.ts';
 
 export type PackSummary = {
   name: string;
@@ -35,8 +36,8 @@ export function packLines(
   now: Date,
 ): PackLine[] {
   return orderPacks(packs).map((pack) => {
-    const items = `${pack.items} ${pack.items === 1 ? 'item' : 'items'}`;
-    const files = `${pack.files} ${pack.files === 1 ? 'file' : 'files'}`;
+    const items = countWords(pack.items, 'item', 'items');
+    const files = countWords(pack.files, 'file', 'files');
     const loaded = shortDay(new Date(pack.lastImported), now);
     return {
       key: pack.name,
@@ -58,8 +59,8 @@ export type PackSheet = {
 export function packSheet(pack: PackSummary, now: Date): PackSheet {
   return {
     title: pack.name,
-    files: `${pack.files} ${pack.files === 1 ? 'file' : 'files'}`,
-    notes: `${pack.items} ${pack.items === 1 ? 'note' : 'notes'}`,
+    files: countWords(pack.files, 'file', 'files'),
+    notes: countWords(pack.items, 'note', 'notes'),
     loaded: shortDay(new Date(pack.lastImported), now),
     use: PACKS_USE,
   };
