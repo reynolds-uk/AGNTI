@@ -27,7 +27,8 @@ const SEND_FALLBACK = "The task could not be sent.";
 function FieldError({ id, children }: { id: string; children: string }) {
   return (
     <p id={id} className="text-sm mt-1 flex items-center gap-1 text-danger">
-      <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{children}
+      <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+      <span className="min-w-0 break-words">{children}</span>
     </p>
   );
 }
@@ -161,7 +162,8 @@ export function NewTaskSheet({
         {inboxUnavailable && <p className="text-md text-text-secondary">{`The factory inbox: ${NOT_AVAILABLE_YET}.`}</p>}
         {errors.form && (
           <p role="alert" className="flex items-center gap-1 rounded-card border border-danger bg-danger-bg p-4 text-md text-danger">
-            <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />{errors.form}
+            <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+            <span className="min-w-0 break-words">{errors.form}</span>
           </p>
         )}
         <Field label="Title" value={form.title} disabled={waiting}
@@ -199,7 +201,7 @@ export function NewTaskSheet({
         <div className="flex flex-col">
           <p className="text-sm mb-2 font-medium text-text">Preview</p>
           <pre aria-label="Preview" className="max-h-64 overflow-x-auto rounded-card border border-border bg-surface px-4 py-3 text-sm">
-            <code className="block whitespace-pre font-mono text-sm text-text">{preview}</code>
+            <code className="block whitespace-pre-wrap break-words font-mono text-sm text-text lg:whitespace-pre">{preview}</code>
           </pre>
         </div>
       </div>

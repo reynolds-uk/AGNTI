@@ -65,6 +65,11 @@ function wrapTitle(text: string) {
   return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
 }
 
+function wrapLine(text: string | undefined) {
+  if (!text) return undefined;
+  return <span className="break-words">{text}</span>;
+}
+
 function StatusSummary({ view }: { view: FactoryView }) {
   return (
     <div className="flex flex-col gap-1">
@@ -128,7 +133,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
       )}
       {state.kind === "offline" && (
         <ListGroup label="Being built">
-          <ListRow title={wrapTitle(state.title)} line={state.body}
+          <ListRow title={wrapTitle(state.title)} line={wrapLine(state.body)}
             trailing={<Button look="secondary" disabled why={state.why}>
               {FACTORY_RELOAD_LABEL}<span className="sr-only">{". "}{state.why}</span>
             </Button>} />
@@ -139,16 +144,16 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
         <div role="alert" className="flex flex-col gap-2 rounded-card border border-danger bg-danger-bg p-4 text-md text-danger">
           <p className="flex items-center gap-1">
             <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-            <span>{state.problem}</span>
+            <span className="min-w-0 break-words">{state.problem}</span>
           </p>
-          <p>{state.check}</p>
+          <p className="break-words">{state.check}</p>
         </div>
       )}
       {notice !== null && (
-        <p role="status" className="mt-3 rounded-inner bg-ok-bg px-2 py-1 text-md text-ok">{notice}</p>
+        <p role="status" className="mt-3 rounded-inner bg-ok-bg px-2 py-1 text-md text-ok break-words">{notice}</p>
       )}
       {actionError !== null && (
-        <p role="alert" className="mt-3 rounded-inner bg-danger-bg px-2 py-1 text-md text-danger">{actionError}</p>
+        <p role="alert" className="mt-3 rounded-inner bg-danger-bg px-2 py-1 text-md text-danger break-words">{actionError}</p>
       )}
       {view === null && (sentWaiting.length > 0 || sentHeld.length > 0) && (
         <div className="flex flex-col gap-4 pt-3">
@@ -158,7 +163,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
               <ListGroup label="Waiting">
                 {visibleRows(sentWaiting, shown.sentWaiting === true).map((task) => (
                   <ListRow key={`sent-off:${task.name}`} title={wrapTitle(task.title.trim() || task.name)}
-                    line={`${task.name} · sent, not yet collected`}
+                    line={wrapLine(`${task.name} · sent, not yet collected`)}
                     trailing={<Button look="quiet" waiting={busyName === task.name}
                       onClick={() => onHold(task.name)}>Hold</Button>} />
                 ))}
@@ -174,7 +179,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
               <ListGroup label="Held">
                 {visibleRows(sentHeld, shown.sentHeld === true).map((task) => (
                   <ListRow key={`sent-held-off:${task.name}`} title={wrapTitle(task.title.trim() || task.name)}
-                    line={`${task.name} · sent, not yet collected`}
+                    line={wrapLine(`${task.name} · sent, not yet collected`)}
                     trailing={<Button look="quiet" waiting={busyName === task.name}
                       onClick={() => onRelease(task.name)}>Release</Button>} />
                 ))}
@@ -197,7 +202,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
           )}
           {state.kind === "empty" && (
             <ListGroup label="Being built">
-              <ListRow title={wrapTitle(state.title)} line={state.body}
+              <ListRow title={wrapTitle(state.title)} line={wrapLine(state.body)}
                 trailing={<Button look="quiet" onClick={onRetry} waiting={loading}>{FACTORY_RELOAD_LABEL}</Button>} />
             </ListGroup>
           )}
@@ -211,7 +216,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
                 {visibleRows(view.running, shown.running === true).map((lane, index) => (
                   <ListRow key={`${lane.lane}:${lane.task}:${index}`}
                     title={wrapTitle(lane.title)}
-                    line={`${lane.task} · Lane ${lane.lane} · ${lane.duration}`}
+                    line={wrapLine(`${lane.task} · Lane ${lane.lane} · ${lane.duration}`)}
                     trailing={<StatusPill status="running" />} />
                 ))}
               </ListGroup>
@@ -240,11 +245,11 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
               return (
                 <ListGroup label="Waiting">
                   {rows.map((item, index) => item.kind === "queued" ? (
-                    <ListRow key={`queued:${item.id}:${index}`} title={wrapTitle(item.title)} line={item.id}
+                    <ListRow key={`queued:${item.id}:${index}`} title={wrapTitle(item.title)} line={wrapLine(item.id)}
                       trailing={<StatusPill status="queued" />} />
                   ) : (
                     <ListRow key={`sent:${item.task.name}`} title={wrapTitle(item.task.title.trim() || item.task.name)}
-                      line={`${item.task.name} · sent, not yet collected`}
+                      line={wrapLine(`${item.task.name} · sent, not yet collected`)}
                       trailing={<Button look="quiet" waiting={busyName === item.task.name}
                         onClick={() => onHold(item.task.name)}>Hold</Button>} />
                   ))}
@@ -268,7 +273,7 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
               <ListGroup label="Recent">
                 {visibleRows(view.recent, shown.recent === true).map((item, index) => (
                   <ListRow key={`${item.task}:${index}`} title={wrapTitle(item.title)}
-                    line={item.passed ? (item.when ? `Passed · ${item.when}` : "Passed") : item.reason}
+                    line={wrapLine(item.passed ? (item.when ? `Passed · ${item.when}` : "Passed") : item.reason)}
                     trailing={<StatusPill status={item.passed ? "passed" : "failed"} />} />
                 ))}
               </ListGroup>
@@ -297,11 +302,11 @@ function BeingBuiltBody({ reply, loading, error, online, now, onRetry, inboxTask
               return (
                 <ListGroup label="Held">
                   {rows.map((item, index) => item.kind === "held" ? (
-                    <ListRow key={`held:${item.id}:${index}`} title={wrapTitle(item.title)} line={item.id}
+                    <ListRow key={`held:${item.id}:${index}`} title={wrapTitle(item.title)} line={wrapLine(item.id)}
                       trailing={<StatusPill status="stopped" />} />
                   ) : (
                     <ListRow key={`sent-held:${item.task.name}`} title={wrapTitle(item.task.title.trim() || item.task.name)}
-                      line={`${item.task.name} · sent, not yet collected`}
+                      line={wrapLine(`${item.task.name} · sent, not yet collected`)}
                       trailing={<Button look="quiet" waiting={busyName === item.task.name}
                         onClick={() => onRelease(item.task.name)}>Release</Button>} />
                   ))}
