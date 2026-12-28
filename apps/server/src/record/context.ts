@@ -3,6 +3,7 @@
 // so an answer can show its sources one tap away.
 import type { RecordStore, Item, SearchOptions } from "./record.ts";
 import { isFramingWord, questionWords, wordForms } from "../chat/question-words.ts";
+import { effectiveSetting } from "../settings/store.ts";
 
 const KINDS = new Set<Item["kind"]>(["fact", "decision", "commitment", "note"]);
 const ORIGINS = new Set<Item["origin"]>(["said", "inferred", "checked"]);
@@ -111,7 +112,9 @@ export function buildContext(
   store: RecordStore, query: string, opts: { words?: number } & SearchOptions = {},
 ): ContextPack {
   const { words: wordBudget, limit: hitLimit, ...searchOpts } = opts;
-  const budget = wholeNumber(wordBudget, 600, 50, 4000);
+  const configured = Number(effectiveSetting("AGNTI_CONTEXT_WORDS", store.db));
+  const fallback = Number.isSafeInteger(configured) ? configured : 600;
+  const budget = wholeNumber(wordBudget, fallback, 50, 4000);
   const maxHits = wholeNumber(hitLimit, 40, 1, 200);
   const wanted = questionWords(query);
   const hasSubject = wanted.some((word) => !isFramingWord(word));

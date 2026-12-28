@@ -36,9 +36,27 @@ test("every registry entry has the definition fields and valid shapes", () => {
     assert.ok(setting.what.trim().length > 10, `${setting.name} what`);
     assert.equal(setting.choices, null);
     assert.equal(typeof setting.secret, "boolean");
-    assert.equal(setting.livesIn, "file");
-    assert.equal(setting.editable, false);
-    assert.equal(setting.needsRestart, true);
+    if (setting.editable) {
+      assert.equal(setting.livesIn, "app", setting.name);
+      assert.equal(setting.needsRestart, false, setting.name);
+      assert.equal(setting.secret, false, setting.name);
+      assert.ok(["number", "boolean", "choice"].includes(setting.type), setting.name);
+      assert.ok(setting.group !== "sign-in" && setting.group !== "workshop", setting.name);
+      if (setting.type === "choice") {
+        assert.ok(Array.isArray(setting.choices) && setting.choices.length > 0, setting.name);
+      } else {
+        assert.equal(setting.choices, null, setting.name);
+      }
+      if (setting.type === "number") {
+        assert.equal(typeof setting.min, "number", setting.name);
+        assert.equal(typeof setting.max, "number", setting.name);
+        assert.equal(typeof setting.unit, "string", setting.name);
+      }
+    } else {
+      assert.equal(setting.livesIn, "file", setting.name);
+      assert.equal(setting.needsRestart, true, setting.name);
+      assert.equal(setting.choices, null, setting.name);
+    }
     if (setting.min !== null) {
       assert.equal(typeof setting.min, "number");
       assert.equal(Number.isFinite(setting.min), true);

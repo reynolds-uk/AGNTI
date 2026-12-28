@@ -141,6 +141,9 @@ export const SETTINGS: readonly SettingDefinition[] = [
     max: 300000,
     unit: "ms",
     default: "60000",
+    editable: true,
+    livesIn: "app",
+    needsRestart: false,
   }),
   entry({
     name: "AGNTI_MODEL_MAX_TOKENS",
@@ -151,6 +154,9 @@ export const SETTINGS: readonly SettingDefinition[] = [
     max: 4000,
     unit: "tokens",
     default: "800",
+    editable: true,
+    livesIn: "app",
+    needsRestart: false,
   }),
   entry({
     name: "AGNTI_CONTEXT_WORDS",
@@ -161,6 +167,9 @@ export const SETTINGS: readonly SettingDefinition[] = [
     max: 3000,
     unit: "words",
     default: "600",
+    editable: true,
+    livesIn: "app",
+    needsRestart: false,
   }),
   entry({
     name: "AGNTI_MODEL_RULES",
@@ -246,6 +255,9 @@ export const SETTINGS: readonly SettingDefinition[] = [
     max: 7200,
     unit: "seconds",
     default: "1800",
+    editable: true,
+    livesIn: "app",
+    needsRestart: false,
   }),
   entry({
     name: "AGNTI_PUSH_URL",

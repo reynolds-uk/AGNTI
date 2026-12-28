@@ -214,7 +214,7 @@ test("GET /api/system answers the exact Status and Setting shapes", async () => 
   }
 });
 
-test("a brand-new record is ok and every setting starts unset and read-only", async () => {
+test("a brand-new record is ok and every setting starts unset, with editable ones kept in the app", async () => {
   clearReachabilityCache();
   const restoreEnv = withEnv();
   const t = tmp("fresh");
@@ -231,13 +231,18 @@ test("a brand-new record is ok and every setting starts unset and read-only", as
     for (const setting of reply.settings) {
       assert.equal(setting.isSet, false, setting.name);
       assert.equal(setting.value, null, setting.name);
-      assert.equal(setting.editable, false, setting.name);
-      assert.equal(setting.livesIn, "file", setting.name);
-      assert.equal(setting.needsRestart, true, setting.name);
+      if (setting.editable) {
+        assert.equal(setting.livesIn, "app", setting.name);
+        assert.equal(setting.needsRestart, false, setting.name);
+      } else {
+        assert.equal(setting.livesIn, "file", setting.name);
+        assert.equal(setting.needsRestart, true, setting.name);
+      }
       assert.equal(setting.group === "chat" && setting.name === "AGNTI_MODEL_URL"
         ? setting.default === "http://127.0.0.1:11434"
         : true, true);
     }
+    assert.ok(reply.settings.filter((setting) => setting.editable).length >= 4);
   } finally {
     if (server) await server.close();
     restoreEnv();

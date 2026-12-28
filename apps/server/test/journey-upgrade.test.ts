@@ -172,6 +172,7 @@ function expectedRows(version: number): Record<string, number> {
     feedback: version >= 7 ? 1 : 0,
     schedules: version >= 8 ? 1 : 0,
     job_steps: version >= 9 ? 1 : 0,
+    settings: 0,
   };
 }
 

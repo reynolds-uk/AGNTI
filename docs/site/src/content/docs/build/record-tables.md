@@ -161,6 +161,16 @@ A job's steps are the lines it reports as it works, kept oldest first. A step ne
 | `at` | When the step was reported. |
 | `line` | The step's line, 1 to 300 characters. |
 
+### `settings`
+
+A setting changed in the app, kept in the record. One row per setting that differs from its environment value or default; deleting the row puts the setting back to them.
+
+| Column | Meaning |
+|---|---|
+| `name` | The setting's name, the table's key. |
+| `value` | The value chosen in the app. Required. |
+| `changed_at` | When the value was last changed. |
+
 ## Migrations in order
 
 1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record being edited and let a record be superseded only once. The `records` table itself requires a passage for a `checked` record.
@@ -172,6 +182,7 @@ A job's steps are the lines it reports as it works, kept oldest first. A step ne
 7. Creates `feedback` and a trigger that stops feedback being deleted.
 8. Creates `schedules` and a trigger that stops schedules being deleted.
 9. Creates `job_steps`, the `job_steps_by_job` index, and triggers that stop steps being deleted and stop steps changing.
+10. Creates `settings` for values changed in the app.
 
 ## Rules the database itself enforces
 
@@ -226,6 +237,7 @@ A job's steps are the lines it reports as it works, kept oldest first. A step ne
 - `schedules.rule` must be 1 to 40 characters.
 - `schedules.paused` must be 0 or 1.
 - `job_steps.line` must be 1 to 300 characters.
+- `settings.name` is unique and `settings.value` and `settings.changed_at` are required.
 
 Every table except `records_fts`, which is virtual, is `STRICT`.
 

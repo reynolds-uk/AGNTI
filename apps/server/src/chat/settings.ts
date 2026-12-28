@@ -1,7 +1,9 @@
 // A3, slice 3: the chat model's settings, read from the environment and checked.
 // The model runs on this machine only, so the address must point at this machine.
 // Input is read defensively: wrong types, wrong shapes and throwing readers
-// become plain Errors instead of TypeErrors. No imports: this file stands on its own.
+// become plain Errors instead of TypeErrors.
+import type { DatabaseSync } from "node:sqlite";
+import { appSetting, effectiveSetting } from "../settings/store.ts";
 
 export interface ChatSettings {
   baseUrl: string;
@@ -99,18 +101,31 @@ function localBaseUrl(raw: unknown): string {
   return url.origin;
 }
 
+/** A setting an editable value may override: the app's kept value, else the environment's, else the default. */
+function editableRaw(
+  env: unknown,
+  key: string,
+  db: DatabaseSync | null | undefined,
+): unknown {
+  const kept = appSetting(key, db);
+  if (kept !== null) return kept;
+  const raw = readSetting(env, key);
+  if (raw !== undefined && raw !== null && typeof raw !== "string") return raw;
+  return effectiveSetting(key, db, env as Record<string, string | undefined>);
+}
+
 /**
- * Reads the chat settings from the environment.
+ * Reads the chat settings from the environment and any value kept in the app.
  * null means chat is off (no model named). Throws Error with a plain message when a setting is wrong.
  */
-export function chatSettings(env: unknown): ChatSettings | null {
+export function chatSettings(env: unknown, db?: DatabaseSync | null): ChatSettings | null {
   const model = settingText(readSetting(env, "AGNTI_MODEL"), "AGNTI_MODEL");
   if (!model) return null;
   return {
     baseUrl: localBaseUrl(readSetting(env, "AGNTI_MODEL_URL")),
     model,
-    timeoutMs: whole(readSetting(env, "AGNTI_MODEL_TIMEOUT_MS"), "AGNTI_MODEL_TIMEOUT_MS", 1000, 300_000, DEFAULT_TIMEOUT_MS),
-    maxTokens: whole(readSetting(env, "AGNTI_MODEL_MAX_TOKENS"), "AGNTI_MODEL_MAX_TOKENS", 16, 4000, DEFAULT_MAX_TOKENS),
-    contextWords: whole(readSetting(env, "AGNTI_CONTEXT_WORDS"), "AGNTI_CONTEXT_WORDS", 100, 3000, DEFAULT_CONTEXT_WORDS),
+    timeoutMs: whole(editableRaw(env, "AGNTI_MODEL_TIMEOUT_MS", db), "AGNTI_MODEL_TIMEOUT_MS", 1000, 300_000, DEFAULT_TIMEOUT_MS),
+    maxTokens: whole(editableRaw(env, "AGNTI_MODEL_MAX_TOKENS", db), "AGNTI_MODEL_MAX_TOKENS", 16, 4000, DEFAULT_MAX_TOKENS),
+    contextWords: whole(editableRaw(env, "AGNTI_CONTEXT_WORDS", db), "AGNTI_CONTEXT_WORDS", 100, 3000, DEFAULT_CONTEXT_WORDS),
   };
 }

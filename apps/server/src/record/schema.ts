@@ -204,7 +204,16 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'job steps never change');
   END;
   `,
+  // 10: Settings changed in the app. One row per setting that differs from the
+  // environment file and default; deleting a row puts the setting back to them.
+  `
+  CREATE TABLE settings (
+    name        TEXT PRIMARY KEY,
+    value       TEXT NOT NULL,
+    changed_at  TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings"] as const;

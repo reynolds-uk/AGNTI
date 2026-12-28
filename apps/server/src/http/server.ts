@@ -40,7 +40,16 @@ import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedu
 import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
-import { settingsFromEnv, settingByName } from "../settings/registry.ts";
+import { settingByName } from "../settings/registry.ts";
+import {
+  SettingsStore,
+  activateSettingsDb,
+  checkSettingValue,
+  deactivateSettingsDb,
+  effectiveSetting,
+  settingWithStore,
+  settingsWithStore,
+} from "../settings/store.ts";
 import { buildStatus } from "../settings/status.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
 
@@ -138,6 +147,12 @@ export function assertOutsideRepository(dir: string): void {
 
 const sha = (s: string) => createHash("sha256").update(s).digest();
 
+function parseTimeLimit(raw: string | null, fallback: number): number {
+  if (raw === null || !/^\d+$/.test(raw.trim())) return fallback;
+  const value = Number(raw.trim());
+  return Number.isSafeInteger(value) && value >= 60 && value <= 7200 ? value : fallback;
+}
+
 function readSignInCode(dataDir: string): Buffer {
   const file = join(dataDir, "sign-in-code.txt");
   if (!existsSync(file)) {
@@ -155,6 +170,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const now = opts.now ?? (() => new Date().toISOString());
   const startedAt = now();
   const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now });
+  activateSettingsDb(store.db);
+  const settingsStore = new SettingsStore(store.db, now);
   const jobs = new JobStore(store.db, now);
   const approvals = new ApprovalStore(store.db, now);
   const steps = new StepStore(store.db, now);
@@ -162,8 +179,13 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const feedback = new FeedbackStore(store.db, now);
   const challenges = new Challenges();
   const passkeys = new PasskeyStore(store.db, now);
-  // W7: read chat settings once, when the server starts.
+  // W7: read chat settings once, when the server starts; app changes refresh them.
   const chat = createChatState(process.env);
+  const refreshChat = (): void => {
+    const fresh = createChatState(process.env);
+    chat.settings = fresh.settings;
+    chat.offReason = fresh.offReason;
+  };
   // Read the model rules once at start. A missing or bad file leaves rules off.
   const rulesFile = opts.rulesFile ?? null;
   let rules: Rule[] | undefined;
@@ -273,7 +295,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
                 adapterVersion: link.adapterVersion,
                 models: link.models,
                 rules,
-                timeLimitSeconds: link.timeLimitSeconds,
+                timeLimitSeconds: parseTimeLimit(
+                  effectiveSetting("AGNTI_JOB_TIME_LIMIT_S", store.db, process.env, String(link.timeLimitSeconds)),
+                  link.timeLimitSeconds,
+                ),
                 now: new Date(now()),
               });
             },
@@ -498,7 +523,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         noticesConfigured: pushSend !== null,
         factoryFile: opts.factoryFile ?? null,
       });
-      return send(res, 200, { status, settings: settingsFromEnv(process.env) });
+      return send(res, 200, { status, settings: settingsWithStore(settingsStore, process.env) });
     }
 
     const systemSetting = path.match(/^\/api\/system\/settings\/([^/]+)$/);
@@ -519,9 +544,17 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         const keys = onlyKeys(body, ["value"]);
         if (keys) return send(res, 400, { error: keys });
         if (typeof body.value !== "string") return send(res, 400, { error: "value must be text" });
-        return send(res, 400, { error: "changing settings in the app is not built yet" });
+        const checked = checkSettingValue(definition, body.value);
+        if (!checked.ok) return send(res, 400, { error: checked.error });
+        settingsStore.set(name, checked.value);
+        console.log(`setting changed: ${name}`);
+        if (definition.group === "chat") refreshChat();
+        return send(res, 200, settingWithStore(name, settingsStore, process.env));
       }
-      return send(res, 400, { error: "changing settings in the app is not built yet" });
+      settingsStore.delete(name);
+      console.log(`setting reset: ${name}`);
+      if (definition.group === "chat") refreshChat();
+      return send(res, 200, settingWithStore(name, settingsStore, process.env));
     }
 
     if (path === "/api/packs" && method === "GET") {
@@ -823,9 +856,13 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/context" && method === "GET") {
-      const words = contextWords(url.searchParams.get("words"));
-      if (!words.ok) return send(res, 400, { error: words.error });
-      return send(res, 200, buildContext(store, url.searchParams.get("q") ?? "", { words: words.value }));
+      let request: { words?: number } = {};
+      if (url.searchParams.has("words")) {
+        const words = contextWords(url.searchParams.get("words"));
+        if (!words.ok) return send(res, 400, { error: words.error });
+        request = { words: words.value };
+      }
+      return send(res, 200, buildContext(store, url.searchParams.get("q") ?? "", request));
     }
 
     // C3: what the owner says is saved at once, with Undo.
@@ -935,6 +972,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             scheduleTimer = undefined;
           }
           const finish = () => {
+            deactivateSettingsDb(store.db);
             server.close(() => { store.close(); done(); });
             server.closeAllConnections();
           };

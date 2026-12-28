@@ -9,7 +9,9 @@ The Record role reads its settings from the environment when it starts. Nothing 
 
 ## Seeing the settings in the running server
 
-`GET /api/system`, behind sign-in, reports the server's status and the same list of settings in one place. Each setting gives its name, group, type, what it does, default, current value and whether it is set. A secret setting, such as the path in `AGNTI_HELPER_TOKEN_PATH`, never sends its value: `value` is `null` and `isSet` says whether one is set. The route is read-only in this release; all of these settings are kept in the service's environment file, and changing one needs a restart.
+`GET /api/system`, behind sign-in, reports the server's status and the same list of settings in one place. Each setting gives its name, group, type, what it does, default, current value and whether it is set. A secret setting, such as the path in `AGNTI_HELPER_TOKEN_PATH`, never sends its value: `value` is `null` and `isSet` says whether one is set.
+
+Some settings are safe to change while the server runs. They are marked `editable: true` and `livesIn: "app"`: `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS`, `AGNTI_CONTEXT_WORDS` and `AGNTI_JOB_TIME_LIMIT_S`. `PUT /api/system/settings/<name>` with a JSON body `{ "value": "..." }`, behind sign-in and the app's same-origin check, checks the value against the setting's type and limits, keeps it in the record's `settings` table and answers the changed setting. `DELETE /api/system/settings/<name>` removes the kept value, putting the setting back to its environment value or default. A bad value answers 400 with a plain reason and changes nothing; a setting that is not editable answers 403; an unknown name answers 404; without sign-in the route answers 401. Each change is written to the server's log as one line with the setting's name and never its value. Code reads an editable setting as the app's kept value if there is one, else the environment's value, else its default. All other settings are kept in the service's environment file and changing them needs a restart.
 
 ## Server
 
@@ -37,7 +39,7 @@ Chat is built and on when `AGNTI_MODEL` names a model. The server reads the chat
 | `AGNTI_MODEL_MAX_TOKENS` | whole number | `800` | No | The most tokens the model may return, from 16 to 4000. |
 | `AGNTI_CONTEXT_WORDS` | whole number | `600` | No | How many words of record context go with a chat question, from 100 to 3000. |
 
-For the number settings, a missing or empty value falls back to the default. For the chat settings, a wrong value does not stop the server: the server prints one line `chat off: <reason>`, keeps running with Chat off, and the Chat screen names the setting and why it was refused.
+For the number settings, a missing or empty value falls back to the default. For the chat settings, a wrong value does not stop the server: the server prints one line `chat off: <reason>`, keeps running with Chat off, and the Chat screen names the setting and why it was refused. The chat limits, reply size and context words can also be changed in the app while it runs and take effect on the next chat.
 
 ## Model rules
 
@@ -99,7 +101,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 
 ## What is on today
 
-- The Record role serves the built app, the record and, when `AGNTI_MODEL` names a model, chat. It sends push notices when `AGNTI_PUSH_URL` is set to a valid address. It reads these settings once at start, so changing them needs a restart.
+- The Record role serves the built app, the record and, when `AGNTI_MODEL` names a model, chat. It sends push notices when `AGNTI_PUSH_URL` is set to a valid address. It reads most settings once at start; the editable ones can also be changed in the app and kept in the record.
 - The model gateway runs on the Workshop role. It is built and not switched on. See `/run/gateway/` and `/run/models/`.
 - The Workshop helper is built and unit-tested against a stand-in, not switched on; its privileged steps are under review. The sandbox is built and unit-tested against a stand-in, not yet run on an actual machine. The workshop probe suite is written and has not run.
 - The Guard role is **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models. See `/run/roles/`.
@@ -108,11 +110,12 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 
 - `apps/server/src/main.ts` reads the server settings from the environment, checks the data folder and port, and starts the server with plain messages on failure.
 - `apps/server/src/settings/registry.ts` is the one list of every setting, with its group, type, plain description, limits and default.
+- `apps/server/src/settings/store.ts` keeps changed editable settings in the record's `settings` table and reads them as app value, then environment value, then default.
 - `apps/server/src/settings/status.ts` builds the status report and the short reachability checks for the System route.
 - `apps/server/src/chat/settings.ts` reads and checks the chat settings; an empty `AGNTI_MODEL` returns no settings and chat stays off.
 - `apps/server/src/notify/push.ts` reads and checks the push setting and sends a fixed-title push notice.
 - `apps/server/src/factory/status.ts` reads and checks the factory status file without writing it or revealing its path.
 - `apps/server/src/jobs/link.ts` reads and checks the helper link settings.
-- `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, reports `/api/system` and sends push notices.
+- `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, reports `/api/system` and changes editable settings, and sends push notices.
 
 *Checked against the code on the 24th of December 2026.*
