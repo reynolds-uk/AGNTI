@@ -17,7 +17,7 @@ Never share the code in a chat or put it in a document. Anyone who has it can si
 
 A session lasts 12 hours from sign-in, and using the app does not extend it. After that the server treats the device as signed out and you type the code again.
 
-You sign out a device with **Sign out**, inside **This device and sign out** in the Account sheet. Open the Account sheet with the person button labelled **Account and theme** at the top on a phone, or **Account** in the side bar on a desk. Signing out ends that device's session at once and clears the conversation kept in that browser.
+You sign out a device with **Sign out**, inside **This device and sign out** in the Account sheet. Open the Account sheet with the person button labelled **Account and theme** at the top on a phone, or **Account** in the side bar on a desk. Signing out ends that device's session at once and clears what that browser kept from your record: the conversation, the saved copies shown when you are offline, the last search and recent searches, a draft note and the last project used.
 
 ## Staying signed in after a restart
 

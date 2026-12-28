@@ -55,7 +55,7 @@ On an iPhone or iPad, notices only arrive after AGNTI is on the home screen. In 
 
 ## Test a notice
 
-In the account sheet, **Notices** opens a sheet titled **Notices** that says **Phone notices are sent when a job needs your yes or finishes.** and has the quiet **Send a test notice** button. It sends one fixed notice reading `AGNTI can reach this device.` to the push address, with nothing from the record, at most once every 30 seconds. Its line reports **The test notice was sent.**, a sent and failed count, or a plain reason such as **Phone notices are off.** Offline it is disabled with **You're offline** and the line says **The test notice can't be sent until you're back online.** The **Phone notices** status row on System has the same button.
+In the account sheet, **Notices** opens a sheet titled **Notices** that says **Phone notices are sent when a job needs your yes or finishes.** and has the **Send a test notice** button. It sends one fixed notice reading `AGNTI can reach this device.` to the push address, with nothing from the record, at most once every 30 seconds. Its line reports **The test notice was sent.**, a sent and failed count, or a plain reason such as **Phone notices are off.** Offline it is disabled with **You're offline** and the line says **The test notice can't be sent until you're back online.** The **Phone notices** status row on System has the same button, disabled there with the reason when phone notices are off.
 
 ## Not yet
 

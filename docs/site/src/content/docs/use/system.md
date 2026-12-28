@@ -11,7 +11,7 @@ Each door holds one part of what AGNTI is using right now: **Set-up checklist** 
 
 ## Open it
 
-Open the account sheet: the person button labelled **Account and theme** on a phone, or **Account** in the side bar on a desk. Choose **System**; on a desk, **System** is also in the side bar. The screen has its own address, `/system`, and each door has its own: `/system?show=setup`, `/system?show=settings`, `/system?show=health`, `/system?show=workers`, `/system?show=parts` and `/system?show=apps`. On the overview, **Refresh** reads the status, the other AI apps status and the settings again. When the status has a known problem, the Account control shows a small attention dot and says **Something needs a look** to screen readers; choosing it from another screen opens System. The status for that dot is read at most once a minute and never holds up a screen.
+Open the account sheet: the person button labelled **Account and theme** on a phone, or **Account** in the side bar on a desk. Choose **System**; on a desk, **System** is also in the side bar. The screen has its own address, `/system`, and each door has its own: `/system?show=setup`, `/system?show=settings`, `/system?show=health`, `/system?show=workers`, `/system?show=parts` and `/system?show=apps`. On the overview, **Refresh** reads the status, the other AI apps status and the settings again. When the overview would list something under **Needs a look**, the Account control on the other screens shows a small attention dot and says the same words to screen readers, such as **2 things need a look.** Choosing it opens the account sheet, whose first row has the same dot and words and opens System at the page that holds the thing. Set-up steps not yet done do not show the dot. The status for that dot is read at most once a minute and never holds up a screen.
 
 ## The overview
 
@@ -42,7 +42,7 @@ The **Workers** page lists each profile by name with `reachable`, `not reachable
 
 Dates never come from a raw timestamp on screen; they go through the same date words as the rest of the app.
 
-On the **Phone notices** row, **Send a test notice** sends one fixed notice (`AGNTI can reach this device.`) to the push address at most once every 30 seconds, carrying no record text. Its line starts as **No test notice has been sent yet.**, then shows **Sending the test notice.**, **The test notice was sent.**, a count such as **Sent 2 test notices.**, or a plain reason such as **Phone notices are off.** Offline the button is disabled with **You're offline** and the line says **The test notice can't be sent until you're back online.**
+On the **Phone notices** row, **Send a test notice** sends one fixed notice (`AGNTI can reach this device.`) to the push address at most once every 30 seconds, carrying no record text. Its line starts as **No test notice has been sent yet.**, then shows **Sending the test notice.**, **The test notice was sent.**, a count such as **Sent 2 test notices.**, or a plain reason. When phone notices are not set up the button is disabled and the line says **Phone notices are off. Where they are sent is set in System's settings.** Offline the button is disabled with **You're offline** and the line says **The test notice can't be sent until you're back online.**
 
 Beneath the status rows, the **Requests** block sums the server's last hour in one calm line and a small dot: **No requests in the last hour.** when there were none with the quiet tone, or for example **214 requests in the last hour, none failed.** with the good tone and **214 requests in the last hour, 3 failed.** with the attention tone, with **Slowest: 420 ms** beneath when one was recorded. The dot's colour and screen-reader word say its tone: **Good**, **Needs attention** or **Quiet**. It reads again with the status, shows nothing while loading or when the server does not offer the count or answers something malformed, and shows no error.
 
@@ -89,7 +89,7 @@ While the reply is on its way, the screen shows a loading skeleton of five rows.
 - `apps/web/src/system-apps.tsx` shows the **Other AI apps** page.
 - `apps/web/src/record-out-model.ts` holds the words, the export command and the docs link for the quiet block at the foot of **Status**.
 - `apps/web/src/system.tsx` draws the System overview and each detail page, with the settings edit controls, **Copy diagnostics** and the record-out block at the foot of **Status**.
-- `apps/web/src/frame-model.ts` and `apps/web/src/App.tsx` show the Account attention dot and open it from the frame.
+- `apps/web/src/frame-model.ts` and `apps/web/src/App.tsx` show the Account attention dot, and `apps/web/src/account-attention-model.ts` works out its words and the page it opens.
 - `apps/web/src/gallery/system-data.ts` and `apps/web/src/gallery/system-entries.tsx` show it in the gallery in every state, including all well, two problems, a half-done checklist, editing and saving a setting.
 
 *Checked against the code on the 28th of December 2026.*
