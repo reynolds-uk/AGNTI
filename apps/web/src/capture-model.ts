@@ -3,6 +3,7 @@ import type { Kind } from "./api.ts";
 import { shortDay } from "./dates.ts";
 import { ADDABLE_KINDS, recordKind } from "./kinds.ts";
 import type { AddableKind } from "./kinds.ts";
+import { onSignedOut } from "./signed-out.ts";
 
 export type CaptureKind = AddableKind;
 
@@ -438,6 +439,12 @@ export function clearCaptureDraft(storage: CaptureStorage | null = defaultStorag
   }
 }
 
+/** Take the draft and the last project used off this device, as a sign-out does. */
+export function clearCaptureKept(storage: CaptureStorage | null = defaultStorage()): void {
+  clearCaptureDraft(storage);
+  saveLastProject(null, storage);
+}
+
 /** The last project used on this device, or null when none was kept. */
 export function loadLastProject(storage: CaptureStorage | null = defaultStorage()): CaptureProject | null {
   try {
@@ -516,3 +523,8 @@ export function captureProjects(
   }
   return out;
 }
+
+// The words of a draft and the name of a project never stay on this device past a sign-out.
+onSignedOut(() => {
+  clearCaptureKept();
+});

@@ -1,6 +1,7 @@
 // Narrowing search results and the last five searches on this device. No React here, so the rules can be tested on their own.
 import type { Hit, Kind, Project } from "./api.ts";
 import { foundWords } from "./search-model.ts";
+import { onSignedOut } from "./signed-out.ts";
 
 export interface SearchFilterSelection {
   kinds: Kind[];
@@ -338,3 +339,8 @@ function browserDevice(): RecentStorage | null {
 }
 
 export const recentSearchStore = createRecentSearchStore(browserDevice());
+
+// The recent searches never stay on this device past a sign-out.
+onSignedOut(() => {
+  recentSearchStore.clear();
+});

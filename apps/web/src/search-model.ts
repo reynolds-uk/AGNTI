@@ -1,6 +1,7 @@
 // The search sheet's words, view state and last search. No React here, so the rules can be tested on their own.
 import { recentDay, when } from "./dates.ts";
 import { countWords } from "./count-words.ts";
+import { onSignedOut } from "./signed-out.ts";
 import type { Hit, Kind } from "./api.ts";
 
 export const SEARCH_ERROR_TITLE = "Couldn't search your record";
@@ -478,3 +479,8 @@ function browserSession(): SearchStorage | null {
 }
 
 export const searchStore = createSearchStore(browserSession());
+
+// The last search and its results never stay in the browser past a sign-out.
+onSignedOut(() => {
+  searchStore.clear();
+});

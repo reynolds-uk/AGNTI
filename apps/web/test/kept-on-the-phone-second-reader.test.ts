@@ -11,12 +11,14 @@ import {
 } from "../src/last-good-model.ts";
 import { createChatStore } from "../src/chat-store.ts";
 import { readDeviceItem, writeDeviceItem } from "../src/device-store.ts";
-import { createRecentSearchStore } from "../src/search-filters-model.ts";
-import { createSearchStore } from "../src/search-model.ts";
+import { createRecentSearchStore, recentSearchStore } from "../src/search-filters-model.ts";
+import { createSearchStore, searchStore } from "../src/search-model.ts";
+import { api } from "../src/api.ts";
 import {
   clearCaptureDraft,
   loadCaptureDraft,
   saveCaptureDraft,
+  saveLastProject,
 } from "../src/capture-model.ts";
 
 const savedGlobals = new Map<string, PropertyDescriptor | undefined>();
@@ -352,10 +354,8 @@ test("a confidential item's words are never written into the chat store", {
   assert.equal((reopened.get().said[0]?.item?.text ?? "").includes(hiddenWords), false);
 });
 
-// Flagged: search-filters-model never subscribes to signed-out, so recent searches stay in localStorage after a sign-out.
-test("signing out clears the recent searches kept on the device", {
-  skip: "Flagged: recent searches in localStorage are not cleared when the server signs the app out",
-}, async () => {
+// Fault: search-filters-model never subscribes to signed-out, so recent searches stay in localStorage after a sign-out.
+test("signing out clears the recent searches kept on the device", async () => {
   const storage = memoryStorage();
   setGlobal("window", {});
   setGlobal("localStorage", storage);
@@ -373,10 +373,8 @@ test("signing out clears the recent searches kept on the device", {
   }
 });
 
-// Flagged: search-model never subscribes to signed-out, so the last search and its hits stay in sessionStorage after a sign-out.
-test("signing out clears the last search and its hits kept in the session", {
-  skip: "Flagged: the last search and its hits in sessionStorage are not cleared when the server signs the app out",
-}, async () => {
+// Fault: search-model never subscribes to signed-out, so the last search and its hits stay in sessionStorage after a sign-out.
+test("signing out clears the last search and its hits kept in the session", async () => {
   const storage = memoryStorage();
   setGlobal("window", {});
   setGlobal("sessionStorage", storage);
@@ -407,10 +405,8 @@ test("signing out clears the last search and its hits kept in the session", {
   }
 });
 
-// Flagged: capture-model never subscribes to signed-out, so the draft note stays in localStorage after a sign-out.
-test("signing out clears the draft note kept on the device", {
-  skip: "Flagged: the draft note in localStorage is not cleared when the server signs the app out",
-}, async () => {
+// Fault: capture-model never subscribes to signed-out, so the draft note stays in localStorage after a sign-out.
+test("signing out clears the draft note kept on the device", async () => {
   const storage = memoryStorage();
   setGlobal("localStorage", storage);
   try {
@@ -466,4 +462,35 @@ test("a stored last-good book of many valid entries over the size limit is ignor
   const raw = JSON.stringify({ version: 1, entries });
   assert.ok(raw.length > 5_000_000);
   assert.deepEqual(decodeLastGood(raw), {});
+});
+
+// Fault: the Sign out button ends the session without the signed-out signal, so only the stores it names itself were cleared.
+test("the Sign out button clears the searches, the draft note and the last project too", async () => {
+  const storage = memoryStorage();
+  setGlobal("localStorage", storage);
+  const realFetch = globalThis.fetch;
+  const cleared: string[] = [];
+  const clearSearch = searchStore.clear;
+  const clearRecent = recentSearchStore.clear;
+  searchStore.clear = () => { cleared.push("last search"); };
+  recentSearchStore.clear = () => { cleared.push("recent searches"); };
+  try {
+    saveCaptureDraft({ text: "Ring the joiner", kind: "note", projectId: null, projectName: "", due: "" });
+    saveLastProject({ id: 3, name: "Kitchen refit" });
+    storage.items.set("agnti.theme", "dark");
+    globalThis.fetch = (async () => new Response(JSON.stringify({ signedIn: false }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    })) as typeof fetch;
+
+    await api.signOut();
+
+    assert.deepEqual(cleared, ["last search", "recent searches"]);
+    assert.deepEqual([...storage.items.keys()], ["agnti.theme"]);
+  } finally {
+    globalThis.fetch = realFetch;
+    searchStore.clear = clearSearch;
+    recentSearchStore.clear = clearRecent;
+    restoreGlobals();
+  }
 });

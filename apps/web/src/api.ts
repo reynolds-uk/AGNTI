@@ -3,6 +3,9 @@
 import { onSignedOut, signedOut } from "./signed-out.ts";
 import { chatStore } from "./chat-store.ts";
 import { clearLastGood } from "./last-good.ts";
+import { clearCaptureKept } from "./capture-model.ts";
+import { recentSearchStore } from "./search-filters-model.ts";
+import { searchStore } from "./search-model.ts";
 import type { Filter, JobRow } from "./work-model.ts";
 
 // The conversation stays on this device, but never past a sign-out.
@@ -352,6 +355,9 @@ export const api = {
     } finally {
       chatStore.clear();
       clearLastGood();
+      searchStore.clear();
+      recentSearchStore.clear();
+      clearCaptureKept();
     }
   },
   save: async (text: string, kind: Kind, confidential: boolean = false) =>
