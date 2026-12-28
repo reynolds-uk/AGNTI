@@ -15,6 +15,7 @@ AGNTI is in development. This page says what a person can do today, one journey 
 - **Keep projects apart.** Make a **Work** or **Personal** project with a unique name of 1 to 80 characters after trimming. A project's page shows its counts, due promises, recent items and jobs, and search can be narrowed to one project. See [Using Projects](/use/projects/).
 - **Bring your notes in.** Load a knowledge pack, or make a pack from a folder of Markdown notes, with a command on the Record machine. Check the pack, load it into the record, and run it again to skip unchanged files; hidden folders and links are left out, and each item keeps its file and line as its source. See [Knowledge packs](/use/packs/) and [Bringing in a folder of notes](/run/notes-folder-import/).
 - **Back up, restore and export.** Back up the record with a checked copy, restore it into an empty folder, and export a project as a pack or the whole record as Markdown pages, `record.json` and `settings.json` (or one note per item). Restore refuses a changed backup or a record still open and keeps the old record renamed. Confidential items are left out of exports unless asked. See [Backups](/run/backups/), [Restore](/run/restore/) and [Taking everything out](/run/export/).
+- **Let another AI app read your record.** AGNTI can offer the record, read-only, to another AI app over the Model Context Protocol, off until switched on with a key file on the Record machine. See [Let another AI app read your record](/run/other-ai-apps/).
 
 ## Ask
 

@@ -46,6 +46,10 @@ An item marked confidential stays out of everything that leaves the record by it
 - The server's own log output never includes it.
 - Ordinary search, the context pack and project counts leave it out. Code that calls the record store can ask for confidential items in search or a project list, and they come back marked confidential; the server's own search, context and project routes never ask. The signed-in owner can still open an item by its number.
 
+## Other AI apps
+
+With `AGNTI_MCP` set to `on` and a good key file at `AGNTI_MCP_KEY_PATH`, the Record offers its offered projects (Work projects by default), read-only, at `POST /mcp` to another AI app: it can search, read one item, list projects and see newest items, and nothing can be changed through it. Five rules guard it: it is off by default; the key comes from a key file of its own; the sign-in cookie is not accepted; no web page may call it; and confidential items, items taken back and older versions of corrected items are never offered. See [Let another AI app read your record](/run/other-ai-apps/).
+
 ## What is not a boundary
 
 - **The agent.** Its instructions and promises are not a security control. Assume it will try anything its permissions allow.
