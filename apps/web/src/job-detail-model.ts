@@ -24,6 +24,7 @@ export interface JobDetailInput {
   startedAt: string | null;
   endedAt: string | null;
   approvals?: JobApproval[];
+  verdict?: string | null;
 }
 
 export interface JobDetail {
@@ -34,6 +35,10 @@ export interface JobDetail {
   canStop: boolean;
   canRedirect: boolean;
   spentShare: number;
+  nowLine: string | null;
+  timeLine: string | null;
+  spendLine: string;
+  resultLines: string[];
 }
 
 const STATES: Record<JobDetailInput["status"], string> = {
@@ -100,28 +105,34 @@ export function jobDetail(j: JobDetailInput, now: Date): JobDetail {
   if (typeof j !== "object" || j === null || Array.isArray(j)) {
     throw new TypeError("job must be an object");
   }
-  const lines: string[] = [];
   const status = typeof j.status === "string" ? j.status : "";
+  let nowLine: string | null = null;
+  let timeLine: string | null = null;
 
   if (status === "running") {
     const lastStep = text(j.lastStep);
-    if (lastStep.length > 0) lines.push(`Now: ${lastStep}`);
+    if (lastStep.length > 0) nowLine = `Now: ${lastStep}`;
   }
 
   const started = parseTimeOrNull(j.startedAt);
   if (started !== null) {
     const ended = parseTimeOrNull(j.endedAt);
     if (ended !== null) {
-      lines.push(`Took ${duration(ended - started)}`);
+      timeLine = `Took ${duration(ended - started)}`;
     } else {
       const nowMs = now instanceof Date && Number.isFinite(now.getTime()) ? now.getTime() : started;
-      lines.push(`Running for ${duration(nowMs - started)}`);
+      timeLine = `Running for ${duration(nowMs - started)}`;
     }
   }
 
   const spentPence = pence(j.spentPence);
   const budgetPence = pence(j.budgetPence);
-  lines.push(`Spent ${money(spentPence)} of ${money(budgetPence)}`);
+  const spendLine = `Spent ${money(spentPence)} of ${money(budgetPence)}`;
+  const lines = [nowLine, timeLine, spendLine].filter((line): line is string => line !== null);
+  const ended = status === "passed" || status === "failed" || status === "stopped";
+  const resultLines = ended
+    ? text(j.verdict).split("; ").map((line) => line.trim()).filter((line) => line.length > 0)
+    : [];
 
   const share = budgetPence <= 0 ? 0 : spentPence / budgetPence;
   const spentShare = Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0;
@@ -144,6 +155,10 @@ export function jobDetail(j: JobDetailInput, now: Date): JobDetail {
     canStop: status === "queued" || status === "running" || status === "needs-you",
     canRedirect: status === "running",
     spentShare,
+    nowLine,
+    timeLine,
+    spendLine,
+    resultLines,
   };
 }
 

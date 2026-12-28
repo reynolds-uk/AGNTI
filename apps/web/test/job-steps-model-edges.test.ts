@@ -50,7 +50,7 @@ test("51 steps adds an earlier line saying one earlier step", () => {
     line: `Step ${i + 1}`,
   }));
   const out = stepLines(steps, now);
-  assert.equal(out.at(-1)?.line, "and 1 earlier steps");
+  assert.equal(out.at(-1)?.line, "and 1 earlier step");
 });
 
 test("50 valid steps plus one bad time still drops the bad time and counts it earlier", () => {
@@ -61,7 +61,7 @@ test("50 valid steps plus one bad time still drops the bad time and counts it ea
   }));
   steps.push({ at: "not a time", line: "Broken" });
   const out = stepLines(steps, now);
-  assert.deepEqual(out.at(-1), { key: "earlier", time: "", line: "and 1 earlier steps" });
+  assert.deepEqual(out.at(-1), { key: "earlier", time: "", line: "and 1 earlier step" });
 });
 
 test("49 steps have no earlier line", () => {

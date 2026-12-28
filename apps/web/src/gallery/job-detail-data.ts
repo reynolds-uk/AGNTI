@@ -61,6 +61,36 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Job detail",
+    state: "One step",
+    note: "A passed job with one step, one plain result and a small spend.",
+    replies: {
+      "GET /api/jobs/job-one-step": {
+        status: 200,
+        body: {
+          job: {
+            id: "job-one-step",
+            title: "Read the meter readings",
+            lane: "research",
+            status: "passed",
+            model: null,
+            budgetPence: 600,
+            spentPence: 110,
+            lastStep: "Checked the meter reading",
+            verdict: "The meter reading matches the last bill.",
+            createdAt: minutesAgo(80),
+            startedAt: minutesAgo(78),
+            endedAt: minutesAgo(70),
+          },
+          approvals: [],
+          steps: [
+            { at: minutesAgo(76), line: "Read the meter reading from the hallway" },
+          ],
+        },
+      },
+    },
+  },
+  {
+    surface: "Job detail",
     state: "Running with eight steps",
     note: "A running job with eight steps, newest first and a spend so far.",
     replies: {
@@ -261,6 +291,39 @@ export const states: GalleryState[] = [
           approvals: [],
           steps: [
             { at: minutesAgo(35), line: "Started on the snagging list" },
+          ],
+        },
+      },
+    },
+  },
+  {
+    surface: "Job detail",
+    state: "Long titles",
+    note: "A job with a long title, a long last step and long step lines that wrap to two lines.",
+    replies: {
+      "GET /api/jobs/job-long-title": {
+        status: 200,
+        body: {
+          job: {
+            id: "job-long-title",
+            title: "Compare three quotes for repairing the garden wall, replacing the gate and repainting the shed",
+            lane: "build",
+            status: "running",
+            model: null,
+            budgetPence: 2600,
+            spentPence: 390,
+            lastStep: "Checking which quote includes removing the old gate posts and the broken panel",
+            verdict: null,
+            createdAt: minutesAgo(52),
+            startedAt: minutesAgo(49),
+            endedAt: null,
+          },
+          approvals: [],
+          steps: [
+            { at: minutesAgo(49), line: "Started on the garden wall, gate and shed quotes" },
+            { at: minutesAgo(44), line: "Read the measurements for the wall, the gate posts and the shed panels" },
+            { at: minutesAgo(38), line: "Listed what each quote leaves out, including rubble removal and paint" },
+            { at: minutesAgo(30), line: "Checking which quote includes removing the old gate posts and the broken panel" },
           ],
         },
       },

@@ -187,3 +187,41 @@ test("approval lines run oldest first", () => {
     "£2.00 asked at 08:00 · waiting until 09:00",
   ]);
 });
+
+test("progress and spend are split for named groups while lines keep their order", () => {
+  const d = jobDetail(job({
+    status: "running",
+    lastStep: "Reading the brief",
+    spentPence: 250,
+    budgetPence: 1000,
+    startedAt,
+    endedAt: null,
+  }), now);
+  assert.equal(d.nowLine, "Now: Reading the brief");
+  assert.equal(d.timeLine, "Running for 4m 12s");
+  assert.equal(d.spendLine, "Spent £2.50 of £10.00");
+  assert.deepEqual(d.lines, [d.nowLine, d.timeLine, d.spendLine]);
+  assert.deepEqual(d.resultLines, []);
+});
+
+test("an ended job splits its verdict into result lines and running jobs ignore any verdict", () => {
+  const endedAt = new Date(new Date(startedAt).getTime() + 60_000).toISOString();
+  const passed = jobDetail(job({
+    status: "passed",
+    verdict: "Found three suppliers; The best quote is £1,850",
+    startedAt,
+    endedAt,
+  }), now);
+  assert.deepEqual(passed.resultLines, [
+    "Found three suppliers",
+    "The best quote is £1,850",
+  ]);
+
+  const running = jobDetail(job({
+    status: "running",
+    verdict: "Still working",
+    startedAt,
+    endedAt: null,
+  }), now);
+  assert.deepEqual(running.resultLines, []);
+});

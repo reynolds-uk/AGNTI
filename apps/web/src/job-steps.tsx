@@ -1,6 +1,6 @@
 // The steps taken by a job: newest first, with UK times.
 import { ListChecks } from "lucide-react";
-import { Button, Empty, SectionHeader } from "./ui.tsx";
+import { Button, ListGroup, ListRow, SectionHeader } from "./ui.tsx";
 import { stepsSurface } from "./job-steps-model.ts";
 import type { Step } from "./job-steps-model.ts";
 
@@ -13,16 +13,19 @@ export function JobSteps({ steps, now, onCheckAgain, checkAgainWhy }: {
   const state = stepsSurface({ steps, now });
   return (
     <section aria-label="Steps">
-      <SectionHeader title="Steps" count={steps.length} />
+      <SectionHeader title="Steps" count={state.kind === "empty" ? 0 : state.count} />
       {state.kind === "empty" ? (
-        <Empty icon={ListChecks} title={state.title}
-          action={onCheckAgain ? (
-            <Button look="secondary" onClick={onCheckAgain} disabled={!!checkAgainWhy} why={checkAgainWhy}>
-              {state.action}
-            </Button>
-          ) : undefined}>
-          {state.body}
-        </Empty>
+        <ListGroup label="Steps">
+          <ListRow
+            title={<span className="line-clamp-2 whitespace-normal break-words">{state.title}</span>}
+            line={state.body}
+            leading={<ListChecks aria-hidden className="size-4" strokeWidth={1.75} />}
+            trailing={onCheckAgain ? (
+              <Button look="quiet" onClick={onCheckAgain} disabled={!!checkAgainWhy} why={checkAgainWhy}>
+                {state.action}
+              </Button>
+            ) : undefined} />
+        </ListGroup>
       ) : (
         <ol className="flex flex-col gap-2">
           {state.lines.map((item) => (

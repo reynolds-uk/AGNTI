@@ -78,6 +78,10 @@ test("empty steps and approvals give the empty state while an empty job has plai
     canStop: true,
     canRedirect: false,
     spentShare: 0,
+    nowLine: null,
+    timeLine: null,
+    spendLine: "Spent £0.00 of £0.00",
+    resultLines: [],
   });
   assert.deepEqual(stepLines([], now), []);
   assert.equal(stepsSurface({ steps: [], now }).kind, "empty");
@@ -100,7 +104,7 @@ test("50 steps is the largest list without an earlier line and 51 adds one more"
   assert.deepEqual(fiftyOne.at(-1), {
     key: "earlier",
     time: "",
-    line: "and 1 earlier steps",
+    line: "and 1 earlier step",
   });
 });
 

@@ -42,12 +42,14 @@ interface ReadResult {
 const STATE_NAMES = [
   "Loading",
   "Just started",
+  "One step",
   "Running with eight steps",
   "Waiting for approval",
   "Finished with a good verdict",
   "Finished with a poor verdict",
   "Stopped by the person",
   "Failed with a plain reason",
+  "Long titles",
   "Error",
   "Offline",
 ];
@@ -198,6 +200,7 @@ function surfaceInput(read: ReadResult): JobDetailSurfaceInput {
     budgetPence: read.job.budgetPence,
     startedAt: read.job.startedAt,
     endedAt: read.job.endedAt,
+    verdict: read.job.verdict,
   } as JobDetailInput & { id: string };
   const readable = successBody(read.reply) !== null;
   return {
@@ -229,7 +232,7 @@ function resultFor(read: ReadResult) {
   }, new Date());
 }
 
-test("the job detail surface lists all ten made-up states", () => {
+test("the job detail surface lists all twelve made-up states", () => {
   assert.equal(states.every((item) => item.surface === "Job detail"), true);
   assert.deepEqual(states.map((item) => item.state), STATE_NAMES);
   for (const state of states) {
@@ -293,7 +296,7 @@ test("every reply has exactly the fields work-api reads and nothing more", () =>
       assert.ok((value.line as string).trim().length > 0, state.state);
     }
   }
-  assert.equal(successes, 7);
+  assert.equal(successes, 9);
 });
 
 test("every made-up date is worked out from today when the data loads", () => {
@@ -326,12 +329,14 @@ test("each state's replies pass through getJob and the model to its named state"
   const expected: Record<string, string> = {
     Loading: "loading",
     "Just started": "empty",
+    "One step": "one",
     "Running with eight steps": "many",
     "Waiting for approval": "many",
     "Finished with a good verdict": "many",
     "Finished with a poor verdict": "many",
     "Stopped by the person": "many",
     "Failed with a plain reason": "one",
+    "Long titles": "many",
     Error: "error",
     Offline: "offline",
   };
@@ -477,4 +482,26 @@ test("the offline reply rejects getJob and gives the offline state", async () =>
   assert.equal(surface.title, JOB_DETAIL_OFFLINE_TITLE);
   assert.equal(surface.body, JOB_DETAIL_OFFLINE_BODY);
   assert.equal(surface.why, JOB_DETAIL_OFFLINE_WHY);
+});
+
+test("the gallery has a long-titles state and a single-item state", async () => {
+  const long = stateNamed("Long titles");
+  const longRead = await readViaApi(long);
+  assert.ok(longRead.job.title.length > 60);
+  assert.ok(longRead.steps.some((step) => step.line.length > 60));
+  const longSurface = jobDetailSurface(surfaceInput(longRead));
+  assert.equal(longSurface.kind, "many");
+  if (longSurface.kind !== "many") throw new Error("expected many");
+  assert.equal(longSurface.detail.title, longRead.job.title);
+  assert.ok(longSurface.detail.timeLine?.startsWith("Running for "));
+
+  const one = stateNamed("One step");
+  const oneRead = await readViaApi(one);
+  assert.equal(oneRead.steps.length, 1);
+  assert.equal(oneRead.approvals.length, 0);
+  const oneSurface = jobDetailSurface(surfaceInput(oneRead));
+  assert.equal(oneSurface.kind, "one");
+  if (oneSurface.kind !== "one") throw new Error("expected one");
+  assert.equal(oneSurface.steps.length, 1);
+  assert.deepEqual(oneSurface.detail.resultLines, ["The meter reading matches the last bill."]);
 });

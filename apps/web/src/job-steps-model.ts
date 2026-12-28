@@ -114,7 +114,7 @@ export function stepLines(steps: Step[], now: Date): StepLine[] {
     shown.push({
       key: "earlier",
       time: "",
-      line: `and ${earlier} earlier steps`,
+      line: `and ${earlier} earlier ${earlier === 1 ? "step" : "steps"}`,
     });
   }
 
