@@ -403,7 +403,8 @@ function mainError(error: unknown): string {
   return "error";
 }
 
-function main(args: string[]): number {
+/** Runs the command and gives its exit code. Exported so a test can run it without a new process each time. */
+export function main(args: string[]): number {
   if (args.includes("--help") || args.includes("-h")) {
     if (args.length === 1) {
       console.log(USAGE_HELP);

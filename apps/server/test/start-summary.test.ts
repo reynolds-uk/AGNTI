@@ -5,6 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
+import type { AddressInfo } from "node:net";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -224,18 +225,6 @@ function writeProfile(folder: string, id: string, lane: "research" | "build"): v
     timeLimitSeconds: 300,
     mayAskFor: [],
   }));
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = typeof address === "object" && address ? address.port : 0;
-      server.close(() => resolve(port));
-    });
-  });
 }
 
 test("starting prints the six plain lines after the address and sign-in lines", { timeout: LIMIT }, async (t) => {
@@ -469,13 +458,14 @@ test("--check exits 1 with the reason first for a record from a newer version", 
 test("--check exits 1 with the reason first when the port is in use", { timeout: LIMIT }, async (t) => {
   const root = tempRoot(t);
   const data = join(root, "data");
-  const port = await freePort();
+  // The blocker asks for a port and keeps it, so no other test can take it in between.
   const blocker = createNetServer();
   await new Promise<void>((resolve, reject) => {
     blocker.once("error", reject);
-    blocker.listen(port, "127.0.0.1", () => resolve());
+    blocker.listen(0, "127.0.0.1", () => resolve());
   });
   t.after(() => new Promise<void>((resolve) => blocker.close(() => resolve())));
+  const { port } = blocker.address() as AddressInfo;
   const result = spawnSync(process.execPath, [MAIN, "--check"], {
     encoding: "utf8",
     env: cleanEnv({ AGNTI_DATA_DIR: data, AGNTI_PORT: String(port) }),

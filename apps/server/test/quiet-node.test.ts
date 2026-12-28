@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,6 +159,17 @@ function startTryItCommand(web: string, tmp: string, port: number) {
   });
 }
 
+const PORT_TRIES = 5;
+
+/** Starts the try-it command on a free port. Something else can take the port after freePort lets it go: when
+ *  the command says so (EADDRINUSE, in its own words), and only then, it starts again on a new port. */
+async function startOnFreePort(web: string, tmp: string, pick: () => Promise<number> = freePort) {
+  for (let tries = 1; ; tries++) {
+    const result = await startTryItCommand(web, tmp, await pick());
+    if (tries >= PORT_TRIES || result.status === 0 || !/port (?:\d+ )?is already in use/.test(result.stderr)) return result;
+  }
+}
+
 // Fault: Node 22's SQLite experimental warning printed before each command's own output.
 test("the backup command prints no experimental warning", (t) => {
   const root = tempRoot(t);
@@ -230,13 +242,46 @@ test("the try-it command prints no experimental warning", async (t) => {
   const web = join(root, "web");
   mkdirSync(tmp);
   mkdirSync(web);
-  const port = await freePort();
-  const result = await startTryItCommand(web, tmp, port);
+  const result = await startOnFreePort(web, tmp);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.split("\n").filter(Boolean).length, 12);
   assertNoExperimentalWarning(result.stderr);
   assert.equal(result.stderr, "");
   assert.deepEqual(readdirSync(tmp), []);
+});
+
+test("the try-it command is started again only when its port was taken, and not for ever", async (t) => {
+  const root = tempRoot(t);
+  const tmp = join(root, "tmp");
+  const web = join(root, "web");
+  mkdirSync(tmp);
+  mkdirSync(web);
+  const holder = createServer();
+  await new Promise<void>((ok) => holder.listen(0, "127.0.0.1", () => ok()));
+  try {
+    const taken = (holder.address() as AddressInfo).port;
+    let picks = 0;
+    const takenFor = (times: number) => async (): Promise<number> => {
+      picks += 1;
+      return picks <= times ? taken : await freePort();
+    };
+
+    assert.equal((await startOnFreePort(web, tmp, takenFor(2))).status, 0);
+    assert.equal(picks, 3, "two taken ports, then a start");
+
+    picks = 0;
+    const never = await startOnFreePort(web, tmp, takenFor(Infinity));
+    assert.equal(never.status, 1);
+    assert.match(never.stderr, /already in use/);
+    assert.equal(picks, PORT_TRIES);
+
+    picks = 0;
+    const broken = await startOnFreePort(join(root, "missing"), tmp, takenFor(0));
+    assert.equal(broken.status, 1);
+    assert.equal(picks, 1, "any other failure is not tried again");
+  } finally {
+    holder.close();
+  }
 });
 
 // Fault: filtering the SQLite warning must not hide other warnings.

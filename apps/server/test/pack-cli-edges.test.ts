@@ -12,6 +12,8 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { format } from "node:util";
+import { main } from "../src/packs/cli.ts";
 import { runCli, type CliRun } from "./run-cli.ts";
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), "../src/packs/cli.ts");
@@ -52,12 +54,32 @@ function makePack(
   }
 }
 
+/**
+ * Runs the command's own main() here and keeps what it printed. A new process for each of the 70 or
+ * so commands below took over 30 seconds, nearly all of it spent loading the same files again. The
+ * first test holds that this and a process of its own give the same answer.
+ */
+function runHere(args: string[]): CliRun {
+  const out: string[] = [];
+  const err: string[] = [];
+  const { log, error } = console;
+  console.log = (...words: unknown[]) => { out.push(`${format(...words)}\n`); };
+  console.error = (...words: unknown[]) => { err.push(`${format(...words)}\n`); };
+  try {
+    const status = main(args);
+    return { status, stdout: out.join(""), stderr: err.join("") };
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+}
+
 function runCheck(packDir: string): CliRun {
-  return runCli(CLI, ["check", packDir]);
+  return runHere(["check", packDir]);
 }
 
 function runLoad(packDir: string, dataDir: string): CliRun {
-  return runCli(CLI, [packDir, dataDir]);
+  return runHere([packDir, dataDir]);
 }
 
 function runExport(
@@ -66,7 +88,7 @@ function runExport(
   dataDir: string,
   extra: string[] = [],
 ): CliRun {
-  return runCli(CLI, ["export", project, outDir, dataDir, ...extra]);
+  return runHere(["export", project, outDir, dataDir, ...extra]);
 }
 
 function assertNoLeak(result: CliRun, root?: string): void {
@@ -101,9 +123,41 @@ function assertCheckProblems(result: CliRun, patterns: RegExp[], root?: string):
   assertNoLeak(result, root);
 }
 
+test("the command in a process of its own prints and exits just as main() does here", (t) => {
+  const root = makeDir(t, "agnti-pack-cli-own-process-");
+  const good = join(root, "good");
+  const bad = join(root, "bad");
+  makePack(good, { project: "Garden Room" });
+  makePack(bad, {}, "{ not json", {});
+
+  const commands = (at: string): [string, string[], number][] => [
+    ["usage", [], 2],
+    ["help", ["--help"], 0],
+    ["check, ready", ["check", good], 0],
+    ["check, a problem", ["check", bad], 1],
+    ["load", [good, join(at, "data")], 0],
+    ["load, refused", [bad, join(at, "data")], 1],
+    ["export", ["export", "Garden Room", join(at, "out"), join(at, "data")], 0],
+    ["export, refused", ["export", "No Such Project", join(at, "out"), join(at, "data")], 1],
+  ];
+  const own = commands(join(root, "own"));
+  const here = commands(join(root, "here"));
+  for (const [i, [label, args, status]] of own.entries()) {
+    const result = runCli(CLI, args);
+    assert.equal(result.status, status, `${label}: ${result.stderr}`);
+    if (status === 0) assert.equal(result.stderr, "", label);
+    assert.deepEqual(runHere(here[i][1]), result, label);
+    assertNoLeak(result, root);
+  }
+  assert.equal(
+    readFileSync(join(root, "own", "out", "pack.json"), "utf8"),
+    readFileSync(join(root, "here", "out", "pack.json"), "utf8"),
+  );
+});
+
 // Fault: no arguments printed usage and exited 1 instead of 2.
 test("no arguments prints the plain usage on standard error and exits 2", () => {
-  const result = runCli(CLI, []);
+  const result = runHere([]);
   assert.equal(result.status, 2);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /^usage: node \S*packs\/cli\.ts <pack folder> <data folder>\n$/);
@@ -112,7 +166,7 @@ test("no arguments prints the plain usage on standard error and exits 2", () => 
 
 test("an unknown word prints plain usage and exits 2", () => {
   for (const args of [["frobnicate"], ["frobnicate", "one", "two"]]) {
-    const result = runCli(CLI, args);
+    const result = runHere(args);
     assert.equal(result.status, 2, args.join(" "));
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /^usage: node \S*packs\/cli\.ts <pack folder> <data folder>\n$/);
@@ -135,7 +189,7 @@ test("wrong word counts for check and export print usage and exit 2", (t) => {
     [["export", "Garden Room", out, data, "--other"], /export <project>/],
   ];
   for (const [args, expected] of cases) {
-    const result = runCli(CLI, args);
+    const result = runHere(args);
     assert.equal(result.status, 2, args.join(" "));
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /^usage: node \S*packs\/cli\.ts /);
@@ -149,7 +203,7 @@ test("wrong word counts for check and export print usage and exit 2", (t) => {
 // Fault: --help printed a usage error on standard error and exited 1.
 test("--help prints all three usages on standard output and exits 0", () => {
   for (const flag of ["--help", "-h"]) {
-    const result = runCli(CLI, [flag]);
+    const result = runHere([flag]);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.match(result.stdout, /usage: node \S*packs\/cli\.ts <pack folder> <data folder>/);
@@ -757,7 +811,7 @@ test("no failure prints the home folder, a folder path or a stack trace", (t) =>
   makePack(bad, {}, "{ not json", {});
 
   const results: CliRun[] = [
-    runCli(CLI, []),
+    runHere([]),
     runCheck(bad),
     runLoad(bad, data),
     runExport("No Such Project", out, data),
