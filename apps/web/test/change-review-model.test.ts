@@ -7,6 +7,7 @@ import {
   changeFiles,
   changeNote,
   changeSummary,
+  hunkHeading,
   markLine,
   normalizeReviewMark,
   reviewMarkSend,
@@ -143,7 +144,7 @@ test("a file is open when the change has three files or fewer and it has 80 line
   assert.equal(long[0].open, false);
 });
 
-test("hunks keep their header and give each line its sign, spoken word, number and text", () => {
+test("hunks say where they are and give each line its sign, spoken word, number and text", () => {
   const [fileEntry] = changeFiles(
     diff({
       files: [
@@ -161,7 +162,8 @@ test("hunks keep their header and give each line its sign, spoken word, number a
   );
   assert.deepEqual(fileEntry.hunks, [
     {
-      header: "@@ -4,3 +4,3 @@",
+      where: "Lines 4 to 6",
+      inside: "",
       lines: [
         { sign: "", spoken: null, number: 4, text: "same" },
         { sign: "-", spoken: "removed", number: 5, text: "old" },
@@ -169,6 +171,62 @@ test("hunks keep their header and give each line its sign, spoken word, number a
       ],
     },
   ]);
+});
+
+test("a hunk heading reads one line, several lines, or a count left out", () => {
+  assert.deepEqual(hunkHeading("@@ -10,7 +10,8 @@ export function quoteTotal() {", "changed", 1), {
+    where: "Lines 10 to 17",
+    inside: "export function quoteTotal() {",
+  });
+  assert.deepEqual(hunkHeading("@@ -10 +10 @@", "changed", 1), { where: "Line 10", inside: "" });
+  assert.deepEqual(hunkHeading("@@ -10,1 +10,1 @@", "changed", 1), { where: "Line 10", inside: "" });
+  assert.deepEqual(hunkHeading("@@ -3 +3 @@", "changed", 2), { where: "Line 3", inside: "" });
+  assert.deepEqual(hunkHeading("@@ -7,4 +9,2 @@", "changed", 1), { where: "Lines 9 to 10", inside: "" });
+});
+
+test("a deleted file's heading uses the old file's lines", () => {
+  assert.deepEqual(hunkHeading("@@ -1,3 +0,0 @@", "deleted", 1), {
+    where: "Lines 1 to 3",
+    inside: "",
+  });
+  const [fileEntry] = changeFiles(
+    diff({
+      files: [file({ change: "deleted", hunks: [hunk("@@ -1,3 +0,0 @@", [])] })],
+    }),
+  );
+  assert.equal(fileEntry.hunks[0].where, "Lines 1 to 3");
+});
+
+test("a hunk heading carries the text after the marks, trimmed, or none", () => {
+  assert.equal(hunkHeading("@@ -1,2 +1,2 @@   const thing = 1;  ", "changed", 1).inside, "const thing = 1;");
+  assert.equal(hunkHeading("@@ -1,2 +1,2 @@", "changed", 1).inside, "");
+  assert.equal(hunkHeading("@@ -1,2 +1,2 @@   ", "changed", 1).inside, "");
+});
+
+test("a header that is not a hunk gives its place as a part and never throws", () => {
+  assert.deepEqual(hunkHeading("not a hunk header", "changed", 1), { where: "Part 1", inside: "" });
+  assert.deepEqual(hunkHeading("@@ broken @@", "deleted", 3), { where: "Part 3", inside: "" });
+  const [fileEntry] = changeFiles(
+    diff({
+      files: [
+        file({
+          hunks: [
+            hunk("@@ -1 +1 @@", []),
+            hunk("something else", []),
+            hunk("@@ again", []),
+          ],
+        }),
+      ],
+    }),
+  );
+  assert.deepEqual(
+    fileEntry.hunks.map((entry) => ({ where: entry.where, inside: entry.inside })),
+    [
+      { where: "Line 1", inside: "" },
+      { where: "Part 2", inside: "" },
+      { where: "Part 3", inside: "" },
+    ],
+  );
 });
 
 test("a cut whole change gives its note, and an uncut one gives none", () => {

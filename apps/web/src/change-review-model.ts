@@ -38,7 +38,8 @@ export interface ReviewLine {
 }
 
 export interface ReviewHunk {
-  header: string;
+  where: string;
+  inside: string;
   lines: ReviewLine[];
 }
 
@@ -107,8 +108,28 @@ function reviewLine(line: DiffLine): ReviewLine {
   return { sign, spoken, number, text: line.text };
 }
 
-function reviewHunk(hunk: DiffHunk): ReviewHunk {
-  return { header: hunk.header, lines: hunk.lines.map(reviewLine) };
+export interface HunkHeading {
+  where: string;
+  inside: string;
+}
+
+/** The plain-words line range and the text after the marks for one part. */
+export function hunkHeading(header: string, change: DiffFile["change"], part: number): HunkHeading {
+  const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/.exec(header);
+  if (!match) return { where: `Part ${part}`, inside: "" };
+  const oldStart = Number(match[1]);
+  const oldCount = match[2] === undefined ? 1 : Number(match[2]);
+  const newStart = Number(match[3]);
+  const newCount = match[4] === undefined ? 1 : Number(match[4]);
+  const start = change === "deleted" ? oldStart : newStart;
+  const count = change === "deleted" ? oldCount : newCount;
+  const where = count <= 1 ? `Line ${start}` : `Lines ${start} to ${start + count - 1}`;
+  return { where, inside: match[5].trim() };
+}
+
+function reviewHunk(hunk: DiffHunk, change: DiffFile["change"], part: number): ReviewHunk {
+  const { where, inside } = hunkHeading(hunk.header, change, part);
+  return { where, inside, lines: hunk.lines.map(reviewLine) };
 }
 
 function lineCount(file: DiffFile): number {
@@ -127,7 +148,7 @@ export function changeFiles(diff: ParsedDiff): ReviewFile[] {
       countsSpoken: countsSpoken(file),
       note: fileNote(file),
       open: diff.files.length <= OPEN_FILE_LIMIT && lineCount(file) <= OPEN_LINE_LIMIT,
-      hunks: file.hunks.map(reviewHunk),
+      hunks: file.hunks.map((hunk, index) => reviewHunk(hunk, file.change, index + 1)),
     };
   });
 }

@@ -58,8 +58,19 @@ function FileBlock({ file }: { file: ReviewFile }) {
             <p className="break-words px-4 py-3 text-sm text-text-secondary">{file.note}</p>
           ) : (
             file.hunks.map((hunk, hunkIndex) => (
-              <div key={`${hunk.header}:${hunkIndex}`} className="border-t border-border first:border-t-0">
-                <p className="break-all px-4 py-2 font-mono text-xs text-text-tertiary">{hunk.header}</p>
+              <div key={`${hunk.where}:${hunkIndex}`} className="border-t border-border first:border-t-0">
+                <p
+                  title={hunk.inside ? `${hunk.where} ${hunk.inside}` : hunk.where}
+                  className="truncate px-4 py-2 text-xs"
+                >
+                  <span className="text-text-secondary">{hunk.where}</span>
+                  {hunk.inside && (
+                    <>
+                      {" "}
+                      <span className="font-mono text-text-tertiary">{hunk.inside}</span>
+                    </>
+                  )}
+                </p>
                 <ol className="flex flex-col">
                   {hunk.lines.map((line, lineIndex) => (
                     <li
