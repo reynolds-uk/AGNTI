@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as brief from "../src/gallery/brief-data.ts";
 import * as capture from "../src/gallery/capture-data.ts";
+import * as changeReview from "../src/gallery/change-review-data.ts";
 import * as chat from "../src/gallery/chat-data.ts";
 import * as factory from "../src/gallery/factory-data.ts";
 import * as frame from "../src/gallery/frame-data.ts";
@@ -41,6 +42,7 @@ interface DataState extends OverviewEntry {
 const DATA_SETS: readonly (readonly DataState[])[] = [
   brief.states,
   capture.states,
+  changeReview.states,
   chat.states,
   factory.states,
   frame.states,
