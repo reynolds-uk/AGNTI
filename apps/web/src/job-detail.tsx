@@ -5,6 +5,7 @@
 // Design: the empty steps state and the offline state are one quiet row rather than a large card with its own button.
 // Design: only one primary action shows at a time: the Stop dialog, the Redirect sheet or the detail footer, never two together.
 // Design: the spend figure sits under its Spend heading and the progress bar is labelled, so every figure says what it measures.
+// Design: the verdict card says only what the job needs or how it ended; time sits in Progress, spend and the model in Spend, each once.
 import { useEffect, useId, useState } from "react";
 import { ListChecks } from "lucide-react";
 import {
@@ -46,6 +47,13 @@ type LiveJobDetail = ApiJobDetail & {
   };
   sources?: ResultSource[] | null;
 };
+
+function workerWords(job: JobDetailInput): string | undefined {
+  const worker = typeof job.worker === "string" ? job.worker.trim() : "";
+  if (worker !== "") return worker;
+  const model = typeof job.model === "string" ? job.model.trim() : "";
+  return model !== "" ? model : undefined;
+}
 
 const VERDICT_TONE: Record<VerdictTone, { card: string; heading: string }> = {
   ok: { card: "border-ok bg-ok-bg", heading: "text-ok" },
@@ -238,7 +246,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
     now,
   });
   const detail = surface.detail;
-  const verdict = verdictCard(detailJob, now);
+  const verdict: VerdictCard = { ...verdictCard(detailJob, now), facts: [] };
   const ended = detailJob.status === "passed" || detailJob.status === "failed" || detailJob.status === "stopped";
   const resultJob: ResultViewJob & { projectId?: number | null; projectName?: string | null } = {
     title: detailJob.title,
@@ -346,7 +354,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
             <ErrorState title={surface.title} reason={surface.reason} onRetry={retry} />
           )}
           {ended && (
-            <div className="contents [&>section>div:first-of-type]:hidden">
+            <div className="contents [&>section>div:first-of-type]:hidden [&>section>p:last-of-type]:hidden">
               <ResultView job={resultJob} now={now} />
             </div>
           )}
@@ -386,7 +394,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
               )}
             </section>
           )}
-          {!ended && (detail.nowLine !== null || detail.timeLine !== null) && (
+          {(detail.nowLine !== null || detail.timeLine !== null) && (
             <section aria-label="Progress">
               <SectionHeader title="Progress" />
               <ul className="flex flex-col gap-1 break-words text-md text-text-secondary">
@@ -398,12 +406,10 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
           {(surface.kind === "empty" || surface.kind === "one" || surface.kind === "many") && (
             <DetailSteps steps={steps ?? []} now={now} fresh={fresh} onCheckAgain={retry} folded={ended} />
           )}
-          {!ended && (
-            <section aria-label="Spend">
-              <SectionHeader title="Spend" />
-              <BudgetBar spent={detailJob.spentPence} budget={detailJob.budgetPence} />
-            </section>
-          )}
+          <section aria-label="Spend">
+            <SectionHeader title="Spend" />
+            <BudgetBar spent={detailJob.spentPence} budget={detailJob.budgetPence} model={workerWords(detailJob)} />
+          </section>
           {error && <p role="alert" className="break-words text-md text-danger">{error}</p>}
         </div>
         {open && !hasFooter && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
