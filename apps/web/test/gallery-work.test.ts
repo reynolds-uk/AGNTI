@@ -6,7 +6,7 @@ import { api } from "../src/api.ts";
 import { listApprovals } from "../src/work-api.ts";
 import type { FetchLike } from "../src/work-api.ts";
 import { listSchedules } from "../src/schedules-api.ts";
-import { counts, spentToday, workSurface } from "../src/work-model.ts";
+import { counts, needsYouCount, openingFilter, spentToday, workSurface } from "../src/work-model.ts";
 import type { JobRow, WorkSurfaceInput, WorkSurfaceState } from "../src/work-model.ts";
 import type { Approval } from "../src/work-api.ts";
 
@@ -136,13 +136,14 @@ async function surfaceFor(state: GalleryState): Promise<WorkSurfaceState> {
   }
   const online = !Object.values(replies).some((reply) => "fail" in reply);
   const loaded = await readState(replies);
+  const filter = openingFilter(loaded.jobs, loaded.approvals);
   const input: WorkSurfaceInput = {
     online,
     loading: false,
     error: loaded.error,
     jobs: loaded.jobs,
     approvals: loaded.approvals,
-    filter: "running",
+    filter,
   };
   return workSurface(input);
 }
@@ -255,25 +256,29 @@ test("a full day has two approvals, three running jobs, six verdicts and one sto
   assert.equal(stopped[0].verdict, null);
 
   assert.deepEqual(counts(loaded.jobs), { running: 3, "needs-you": 2, finished: 7 });
+  assert.equal(needsYouCount(loaded.jobs, loaded.approvals), 4);
   assert.ok(spentToday(loaded.jobs, new Date()) > 0);
 
   const surface = await surfaceFor(stateNamed("A full day"));
   assert.equal(surface.kind, "many");
   if (surface.kind !== "many") throw new Error("expected many");
-  assert.equal(surface.rows.length, 3);
+  assert.equal(surface.filter, "needs-you");
+  assert.equal(surface.approvals.length, 2);
+  assert.equal(surface.rows.length, 2);
+  assert.equal(surface.approvals.length + surface.rows.length, 4);
+  assert.equal(surface.filter, openingFilter(loaded.jobs, loaded.approvals));
 
-  const waitingSurface = workSurface({
+  const runningSurface = workSurface({
     online: true,
     loading: false,
     error: null,
     jobs: loaded.jobs,
     approvals: loaded.approvals,
-    filter: "needs-you",
+    filter: "running",
   });
-  assert.equal(waitingSurface.kind, "many");
-  if (waitingSurface.kind !== "many") throw new Error("expected many");
-  assert.equal(waitingSurface.approvals.length, 2);
-  assert.equal(waitingSurface.rows.length, 2);
+  assert.equal(runningSurface.kind, "many");
+  if (runningSurface.kind !== "many") throw new Error("expected many");
+  assert.equal(runningSurface.rows.length, 3);
 });
 
 test("a job over its budget reaches the one state with spend above the limit", async () => {

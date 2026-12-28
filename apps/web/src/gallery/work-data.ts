@@ -336,7 +336,7 @@ export const states: GalleryState[] = [
   {
     surface: "Work",
     state: "One job running",
-    note: "One job at work, with its spend so far.",
+    note: "One job running, nothing needs you and nothing finished.",
     replies: {
       "GET /api/jobs?filter=running": jobsReply([ONE_RUNNING_JOB]),
       "GET /api/jobs?filter=needs-you": jobsReply([]),
@@ -348,7 +348,7 @@ export const states: GalleryState[] = [
   {
     surface: "Work",
     state: "A full day",
-    note: "Two approvals waiting, three jobs running, six finished and one stopped.",
+    note: "Four things need you: two approvals and two stuck jobs. Three jobs are running, seven are finished and one of those stopped.",
     replies: {
       "GET /api/jobs?filter=running": jobsReply(FULL_DAY_RUNNING),
       "GET /api/jobs?filter=needs-you": jobsReply(FULL_DAY_WAITING),
@@ -360,7 +360,7 @@ export const states: GalleryState[] = [
   {
     surface: "Work",
     state: "A job over its budget",
-    note: "One running job that has spent past its limit.",
+    note: "One job running over its budget, nothing needs you and nothing finished.",
     replies: {
       "GET /api/jobs?filter=running": jobsReply([OVER_BUDGET_JOB]),
       "GET /api/jobs?filter=needs-you": jobsReply([]),

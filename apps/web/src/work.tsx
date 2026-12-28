@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { Card, Button, StatusPill, cx } from "./ui.tsx";
 import type { Status } from "./ui.tsx";
-import { clock, duration, money } from "./dates.ts";
+import { clock, money } from "./dates.ts";
+import { jobTimeWords } from "./work-model.ts";
 
 export interface Job {
   id: string;
@@ -75,7 +76,11 @@ export function JobCard({ job, onOpen, onStop, onRedirect, current, compact }: {
         <div className="flex items-center gap-2">
           <StatusPill status={job.status} />
           <span className="text-xs truncate text-text-tertiary">{job.lane}</span>
-          <span className="text-sm ml-auto font-mono tabular text-text-secondary">{duration(elapsed)}</span>
+          {!done && (
+            <span className="text-sm ml-auto font-mono tabular whitespace-nowrap text-text-secondary">
+              {jobTimeWords(job.status, elapsed)}
+            </span>
+          )}
         </div>
         {onOpen ? (
           <button type="button" onClick={onOpen}

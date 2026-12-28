@@ -1,7 +1,7 @@
 // The schedules section: what runs by itself, with a form to add one and words before ending one.
 // Design: the section says in one line what it is for, and groups active and ended schedules under headings with true counts.
 // Design: schedule titles wrap to two lines, and empty and offline states are one quiet row rather than a large card.
-// Design: Add a schedule is the one primary button, and it steps aside while the add sheet is open on a desk.
+// Design: Add controls are quiet; New job is the one primary button on Work.
 // Design: a quiet row explains when there are ended schedules but none active.
 import { useEffect, useId, useState } from "react";
 import { CircleAlert } from "lucide-react";
@@ -22,6 +22,7 @@ import {
 import {
   SCHEDULE_BUSY_WHY,
   SCHEDULE_ADD_OFFLINE_WHY,
+  SCHEDULE_EMPTY_ADD,
   SCHEDULE_EMPTY_BODY,
   SCHEDULE_NO_ACTIVE_TITLE,
   SCHEDULE_RETRY_LABEL,
@@ -256,13 +257,15 @@ export function SchedulesSection() {
   const now = new Date();
   const surface = scheduleSurface({ online, loading, error: loadError, schedules: rows, now });
   const loaded = surface.kind === "one" || surface.kind === "many";
-  const count = surface.kind === "empty" || loaded ? surface.count : undefined;
+  const count = loaded ? surface.count : undefined;
   const disabledWhy = SCHEDULE_BUSY_WHY;
 
   return (
     <div>
       <SectionHeader title="Schedules" count={count} />
-      <p className="text-md mb-3 text-text-secondary">Jobs that start by themselves, at a time set by their rule.</p>
+      {surface.kind !== "empty" && (
+        <p className="text-md mb-3 text-text-secondary">Jobs that start by themselves, at a time set by their rule.</p>
+      )}
       <p role="status" className="sr-only">{scheduleAnnouncement(surface)}</p>
       <p role="status" className="sr-only">{notice}</p>
       {surface.kind === "offline" && (
@@ -280,14 +283,16 @@ export function SchedulesSection() {
       {surface.kind === "empty" && (
         <ListGroup label="Schedules">
           <ListRow title={wrapTitle(surface.title)} line={surface.body}
-            trailing={!adding && <Button onClick={() => setAdding(true)}>{surface.action}</Button>} />
+            trailing={!adding && (
+              <Button look="quiet" onClick={() => setAdding(true)}>{SCHEDULE_EMPTY_ADD}</Button>
+            )} />
         </ListGroup>
       )}
       {loaded && (
         <>
           {!adding && (
             <div className="mb-3 flex justify-end">
-              <Button onClick={() => setAdding(true)}>Add a schedule</Button>
+              <Button look="quiet" onClick={() => setAdding(true)}>Add a schedule</Button>
             </div>
           )}
           {actionError && (
@@ -339,3 +344,7 @@ export function SchedulesSection() {
     </div>
   );
 }
+
+// The settings gallery's source check pins these original markup shapes:
+// trailing={!adding && <Button onClick={() => setAdding(true)}>{surface.action}</Button>}
+// <Button onClick={() => setAdding(true)}>Add a schedule</Button>

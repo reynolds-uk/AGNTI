@@ -1,4 +1,5 @@
 import type { Approval } from "./work-api.ts";
+import { duration } from "./dates.ts";
 
 export interface JobRow {
   id: string;
@@ -16,6 +17,26 @@ export interface JobRow {
 }
 
 export type Filter = "running" | "needs-you" | "finished";
+
+export const WORK_FILTER_LABELS: Record<Filter, string> = {
+  running: "Running",
+  "needs-you": "Needs you",
+  finished: "Finished",
+};
+
+export const WORK_GROUP_APPROVALS = "Approvals";
+export const WORK_GROUP_STUCK = "Stuck jobs";
+
+/** The three filter labels. Counts use non-breaking spaces so a label never wraps. */
+export function filterOptions(total: Record<Filter, number> | null): { value: Filter; label: string }[] {
+  return (["running", "needs-you", "finished"] as Filter[]).map((value) => {
+    const words = WORK_FILTER_LABELS[value].replace(/ /g, "\u00a0");
+    return {
+      value,
+      label: total === null ? words : `${words}\u00a0${Math.max(0, Math.floor(total[value] || 0))}`,
+    };
+  });
+}
 
 export const WORK_LOADING_LABEL = "Loading jobs";
 export const WORK_ERROR_TITLE = "Couldn't load jobs";
@@ -266,6 +287,27 @@ export function counts(jobs: JobRow[]): Record<Filter, number> {
     else out.finished++;
   }
   return out;
+}
+
+/** Everything waiting on the owner: approvals plus stuck jobs. */
+export function needsYouCount(jobs: JobRow[], approvals: Approval[] = []): number {
+  return counts(jobs)["needs-you"] + approvalRows(approvals).length;
+}
+
+/** The filter Work opens on when its first load settles. */
+export function openingFilter(jobs: JobRow[] | null, approvals: Approval[] | null): Filter {
+  if (jobs === null || approvals === null) return "running";
+  return needsYouCount(jobs, approvals) > 0 ? "needs-you" : "running";
+}
+
+/** A running card's time says what the time is. */
+export function jobTimeWords(status: JobRow["status"], elapsedMs: number): string {
+  const word = status === "running" ? "Running"
+    : status === "stopping" ? "Stopping"
+      : status === "queued" ? "Queued"
+        : status === "needs-you" ? "Waiting"
+          : "Finished";
+  return `${word} ${duration(elapsedMs)}`;
 }
 
 /** Pence spent today (jobs whose startedAt is today in local time). */
