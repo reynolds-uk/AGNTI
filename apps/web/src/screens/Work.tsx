@@ -45,6 +45,10 @@ import type { LastGoodEntry } from "../last-good-model.ts";
 import { workFocus } from "../work-focus-model.ts";
 import type { WorkFocus } from "../work-focus-model.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
+import { getSpend } from "../spend-api.ts";
+import { parseSpend, spendSummary } from "../spend-model.ts";
+import type { SpendMonth } from "../spend-model.ts";
+import { SpendSheet } from "../spend-sheet.tsx";
 
 const EMPTY_ICONS: Record<Filter, LucideIcon> = {
   running: Briefcase,
@@ -167,6 +171,7 @@ function toApproval(a: ServerApproval, job: JobRow | undefined): Approval {
 interface WorkLoaded {
   rows: JobRow[];
   waiting: ServerApproval[];
+  spend: SpendMonth | null;
 }
 
 interface WorkKept extends WorkLoaded {
@@ -185,6 +190,7 @@ function keptWork(value: unknown): WorkKept | null {
     rows: record.rows as JobRow[],
     waiting: record.waiting as ServerApproval[],
     filter,
+    spend: parseSpend(record.spend),
   };
 }
 
@@ -206,6 +212,7 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
   const [answering, setAnswering] = useState<{ id: string; answer: ApprovalAnswer } | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [spendOpen, setSpendOpen] = useState(false);
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("work"));
   const [offlineFailure, setOfflineFailure] = useState(false);
   const desk = useDesk();
@@ -222,11 +229,12 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
     ],
     read: async () => {
       try {
-        const [running, needsYou, finished, waiting] = await Promise.all([
+        const [running, needsYou, finished, waiting, spend] = await Promise.all([
           api.jobs("running"),
           api.jobs("needs-you"),
           api.jobs("finished"),
           listApprovals(),
+          getSpend().catch(() => null),
         ]);
         const rows = [...running.jobs, ...needsYou.jobs, ...finished.jobs];
         let chosen = filterRef.current;
@@ -252,9 +260,9 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
           }
         }
         setOfflineFailure(false);
-        const kept = keepLastGood("work", { rows, waiting, filter: chosen });
+        const kept = keepLastGood("work", { rows, waiting, filter: chosen, spend });
         if (kept) setLastGood(kept);
-        return { rows, waiting };
+        return { rows, waiting, spend };
       } catch (cause) {
         setOfflineFailure(isOfflineFailure(cause));
         throw cause;
@@ -290,6 +298,9 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
   const shownLoading = useShownLoading(loading);
   const canAct = online && !offlineNow;
   const staleLineText = stale !== null ? staleWords(stale.entry.savedAt) : null;
+  const spendNow = stale !== null ? (cachedWork?.spend ?? null) : (live.data?.spend ?? null);
+  const spend = spendSummary(spendNow);
+  const spendOfflineNote = stale !== null ? staleLineText : null;
   const fresh = new Set<string>(stale === null ? live.newKeys : []);
   const now = new Date();
   const surface = workSurface({
@@ -412,6 +423,15 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
       <Page title="Work" line={(
         updated === null ? undefined : <span className="text-text-tertiary">{updated}</span>
       )}>
+        {spend !== null && (
+          <div className="mb-4">
+            <button type="button" onClick={() => setSpendOpen(true)}
+              className={cx("inline-flex min-h-tap items-center text-left text-sm transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2",
+                spend.tone === "warning" ? "text-attention" : spend.tone === "danger" ? "text-danger" : "text-text-secondary")}>
+              {spend.line}
+            </button>
+          </div>
+        )}
         <p role="status" className="sr-only">{workAnnouncement(surface)}</p>
         {staleLineText !== null && (
           <p role="status" className="mb-4 break-words text-md lg:text-sm text-text-secondary">{staleLineText}</p>
@@ -531,6 +551,9 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
       <NewJobSheet open={newJobOpen && canAct} onClose={() => setNewJobOpen(false)} onStart={start} />
       <JobDetailSheet key={selectedOther?.id ?? "none"} job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} now={now} />
       <FinishedDetailSheet row={selectedDone} open={selectedDone !== null} onClose={() => setSelectedId(null)} now={now} />
+      <SpendSheet open={spendOpen} summary={spend} offlineNote={spendOfflineNote}
+        onClose={() => setSpendOpen(false)}
+        onOpenJob={(id) => { setSpendOpen(false); setSelectedId(id); }} />
       <Toast toast={toast} onGone={() => setToast(null)} />
     </>
   );

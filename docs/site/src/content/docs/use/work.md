@@ -26,7 +26,7 @@ nothing it shows **Nothing running**, **Nothing waits on you** or **Nothing
 finished yet** with **New job** as the next step. On a desk screen, once the lists
 have loaded, it also shows **Spent today** and an amount such as `£4.25`: the
 total spent so far by jobs that started today. Each unfinished job card shows a
-spend bar reading `£x of £y`. When you are offline, **New job** is disabled. With
+spend bar reading `£x of £y`. Under the header, Work also shows a quiet line for what the month has cost so far, such as `Spent £3.20 this month` or, with a monthly limit, `Spent £3.20 of £20.00 this month`; it says `Nothing spent this month` at zero and turns to the warning colour from 80% of the limit and danger at or over it. The line is a button that opens a **This month** sheet with the same line, how many jobs spent anything and the up to three jobs that spent most, each a row that opens that job; it is read again when Work refreshes, and when offline the last known line is shown with the usual offline note in the sheet. When you are offline, **New job** is disabled. With
 no saved copy the screen says **You're offline**, and its **Try again** button is
 disabled with **You're offline** as the reason; the job lists and schedules are
 hidden. With a saved copy, Work shows it under `As of <time>. You are offline.`
@@ -260,6 +260,9 @@ under **Ended**.
 - `apps/web/src/work-model.ts`
 - `apps/web/src/work-focus-model.ts`
 - `apps/web/src/work-api.ts`
+- `apps/web/src/spend-model.ts`
+- `apps/web/src/spend-api.ts`
+- `apps/web/src/spend-sheet.tsx`
 - `apps/web/src/job-detail.tsx`
 - `apps/web/src/job-detail-model.ts`
 - `apps/web/src/job-steps-model.ts`

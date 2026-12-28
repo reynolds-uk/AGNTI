@@ -75,6 +75,17 @@ function schedulesReply(): Reply {
   return { status: 200, body: { schedules: [] } };
 }
 
+interface SpendReplyBody {
+  monthPence: number;
+  jobs: number;
+  top: { id: string; title: string; spentPence: number }[];
+  ceilingPence: number | null;
+}
+
+function spendReply(body: SpendReplyBody): Reply {
+  return { status: 200, body: { ...body, from: "2026-12-01" } };
+}
+
 function errorReply(): Reply {
   return { status: 500, body: { error: "The Record machine did not answer." } };
 }
@@ -673,6 +684,36 @@ const LARGE_NUMBER_RUNNING_JOB: Job = job({
   endedAt: null,
 });
 
+const SPENDING_NO_LIMIT_JOB: Job = job({
+  id: "job-bathroom-taps",
+  title: "Compare the bathroom tap prices",
+  lane: "build",
+  status: "running",
+  spentPence: 320,
+  budgetPence: 900,
+  model: "small model",
+  lastStep: "Reading the two merchant quotes",
+  verdict: null,
+  createdAt: earlierToday(55),
+  startedAt: earlierToday(50),
+  endedAt: null,
+});
+
+const SPENDING_NEAR_LIMIT_JOB: Job = job({
+  id: "job-joinery-quote",
+  title: "Write the joinery quote for the kitchen",
+  lane: "build",
+  status: "running",
+  spentPence: 4200,
+  budgetPence: 5000,
+  model: "small model",
+  lastStep: "Checking the day rate against the plan",
+  verdict: null,
+  createdAt: earlierToday(35),
+  startedAt: earlierToday(30),
+  endedAt: null,
+});
+
 /** The filter each state needs pressed after Work loads, where it is not the opening one. */
 export const filters: Record<string, WorkFilter> = {
   "Nothing waits on you": "needs-you",
@@ -691,6 +732,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": { wait: true },
       "GET /api/approvals": { wait: true },
       "GET /api/schedules": { wait: true },
+      "GET /api/spend": { wait: true },
     },
   },
   {
@@ -703,6 +745,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/approvals": approvalsReply([]),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 0, jobs: 0, top: [], ceilingPence: null }),
     },
   },
   {
@@ -715,6 +758,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply(NOTHING_WAITS_FINISHED),
       "GET /api/approvals": approvalsReply([]),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 320, jobs: 2, top: [{ id: "job-loft-ladder", title: "Compare the loft ladder prices", spentPence: 180 }, { id: "job-soakaway-plan", title: "Check the soakaway plan for the back garden", spentPence: 140 }], ceilingPence: null }),
     },
   },
   {
@@ -727,6 +771,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/approvals": approvalsReply(NOTHING_FINISHED_APPROVALS),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 60, jobs: 1, top: [{ id: "job-grout-quote", title: "Price the grout and sealant for the shower", spentPence: 60 }], ceilingPence: null }),
     },
   },
   {
@@ -739,6 +784,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/approvals": approvalsReply([]),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 45, jobs: 1, top: [{ id: "job-roof-order", title: "Price the roof tile order", spentPence: 45 }], ceilingPence: null }),
     },
   },
   {
@@ -751,6 +797,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/approvals": approvalsReply([WAITING_APPROVAL]),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 40, jobs: 1, top: [{ id: "job-gutter-quote", title: "Check the gutter quote for the back roof", spentPence: 40 }], ceilingPence: null }),
     },
   },
   {
@@ -763,6 +810,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/approvals": approvalsReply([]),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 1840, jobs: 1, top: [{ id: "job-oak-floor", title: "Price the oak flooring for the hallway", spentPence: 1840 }], ceilingPence: null }),
     },
   },
   {
@@ -775,6 +823,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/approvals": approvalsReply([]),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 890, jobs: 10, top: [{ id: "job-hall-lights", title: "Check the hallway light fittings", spentPence: 130 }, { id: "job-window-summary", title: "Summarise the window quote", spentPence: 120 }, { id: "job-fence-panels", title: "Compare the fence panel prices", spentPence: 110 }], ceilingPence: null }),
     },
   },
   {
@@ -791,6 +840,7 @@ export const states: GalleryState[] = [
       ]),
       "GET /api/approvals": approvalsReply([]),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 325, jobs: 3, top: [{ id: "job-skirting-paint", title: "Compare the skirting board paint", spentPence: 190 }, { id: "job-drain-cover", title: "Find the drain cover size", spentPence: 90 }, { id: "job-shed-shelves", title: "Plan the shelves for the shed", spentPence: 45 }], ceilingPence: null }),
     },
   },
   {
@@ -803,6 +853,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/approvals": approvalsReply([LONG_TITLE_APPROVAL]),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 85, jobs: 1, top: [{ id: "job-bathroom-wall-tiles", title: "Order the handmade glazed wall tiles and matching skirting tiles for the family bathroom refit", spentPence: 85 }], ceilingPence: null }),
     },
   },
   {
@@ -815,6 +866,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/approvals": approvalsReply([LARGE_AMOUNT_APPROVAL]),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 1970, jobs: 2, top: [{ id: "job-chimney-stack", title: "Repoint the chimney stack and replace the lead flashing", spentPence: 1450 }, { id: "job-terrace-survey", title: "Review the structural survey for the whole terrace", spentPence: 520 }], ceilingPence: null }),
     },
   },
   {
@@ -828,6 +880,33 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": jobsReply(FULL_DAY_FINISHED),
       "GET /api/approvals": approvalsReply(FULL_DAY_APPROVALS),
       "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 1920, jobs: 11, top: [{ id: "job-kitchen-units", title: "Check the measurements for the kitchen units", spentPence: 380 }, { id: "job-garden-wall", title: "Write the quote for the garden wall", spentPence: 360 }, { id: "job-damp-report", title: "Summarise the damp survey report", spentPence: 240 }], ceilingPence: null }),
+    },
+  },
+  {
+    surface: "Work",
+    state: "Spending, no limit",
+    note: "One job spending this month, with no monthly limit.",
+    replies: {
+      "GET /api/jobs?filter=running": jobsReply([SPENDING_NO_LIMIT_JOB]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 320, jobs: 1, top: [{ id: "job-bathroom-taps", title: "Compare the bathroom tap prices", spentPence: 320 }], ceilingPence: null }),
+    },
+  },
+  {
+    surface: "Work",
+    state: "Spending, near the limit",
+    note: "One job spending near the monthly limit, with the line in warning colour.",
+    replies: {
+      "GET /api/jobs?filter=running": jobsReply([SPENDING_NEAR_LIMIT_JOB]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/schedules": schedulesReply(),
+      "GET /api/spend": spendReply({ monthPence: 4200, jobs: 1, top: [{ id: "job-joinery-quote", title: "Write the joinery quote for the kitchen", spentPence: 4200 }], ceilingPence: 5000 }),
     },
   },
   {
@@ -840,6 +919,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": errorReply(),
       "GET /api/approvals": errorReply(),
       "GET /api/schedules": errorReply(),
+      "GET /api/spend": errorReply(),
     },
   },
   {
@@ -852,6 +932,7 @@ export const states: GalleryState[] = [
       "GET /api/jobs?filter=finished": { fail: true },
       "GET /api/approvals": { fail: true },
       "GET /api/schedules": { fail: true },
+      "GET /api/spend": { fail: true },
     },
   },
 ];

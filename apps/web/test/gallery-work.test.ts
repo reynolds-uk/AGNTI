@@ -60,7 +60,11 @@ const REPLY_KEYS = [
   "GET /api/jobs?filter=finished",
   "GET /api/approvals",
   "GET /api/schedules",
+  "GET /api/spend",
 ];
+
+const SPEND_FIELDS = ["monthPence", "jobs", "from", "top", "ceilingPence"];
+const SPEND_JOB_FIELDS = ["id", "title", "spentPence"];
 
 const EXPECTED_KINDS: Record<string, WorkSurfaceState["kind"]> = {
   Loading: "loading",
@@ -70,6 +74,8 @@ const EXPECTED_KINDS: Record<string, WorkSurfaceState["kind"]> = {
   "One job running": "one",
   "Waiting for your yes": "many",
   "A job over its budget": "one",
+  "Spending, no limit": "one",
+  "Spending, near the limit": "one",
   "Many jobs": "many",
   "Finished jobs": "many",
   "Long titles": "many",
@@ -381,6 +387,29 @@ test("every reply holds only fields its reader knows and every field it needs", 
         const schedules = (reply.body as { schedules: unknown }).schedules;
         assert.ok(Array.isArray(schedules), label);
         for (const schedule of schedules) exactKeys(schedule, SCHEDULE_FIELDS, label);
+      } else if (key === "GET /api/spend") {
+        exactKeys(reply.body, SPEND_FIELDS, label);
+        const spend = reply.body as Record<string, unknown>;
+        assert.equal(typeof spend.monthPence, "number", label);
+        assert.ok(Number.isSafeInteger(spend.monthPence) && (spend.monthPence as number) >= 0, label);
+        assert.equal(typeof spend.jobs, "number", label);
+        assert.ok(Number.isSafeInteger(spend.jobs) && (spend.jobs as number) >= 0, label);
+        assert.equal(typeof spend.from, "string", label);
+        assert.match(spend.from as string, /^\d{4}-\d{2}-\d{2}$/, label);
+        assert.ok(spend.ceilingPence === null || (
+          typeof spend.ceilingPence === "number" &&
+          Number.isSafeInteger(spend.ceilingPence) &&
+          spend.ceilingPence >= 0
+        ), label);
+        assert.ok(Array.isArray(spend.top) && spend.top.length <= 3, label);
+        for (const job of spend.top as unknown[]) {
+          exactKeys(job, SPEND_JOB_FIELDS, label);
+          const row = job as Record<string, unknown>;
+          assert.equal(typeof row.id, "string", label);
+          assert.equal(typeof row.title, "string", label);
+          assert.equal(typeof row.spentPence, "number", label);
+          assert.ok(Number.isSafeInteger(row.spentPence) && (row.spentPence as number) >= 0, label);
+        }
       } else {
         assert.fail(`unexpected reply key: ${key}`);
       }

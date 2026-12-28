@@ -12,6 +12,7 @@ const FILES = [
   "screens/Work.tsx",
   "work.tsx",
   "job-detail.tsx",
+  "spend-sheet.tsx",
 ];
 
 function source(name: string): string {
