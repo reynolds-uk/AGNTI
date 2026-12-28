@@ -5,7 +5,9 @@ sidebar:
   order: 6
 ---
 
-A schedule is a job that starts by itself. The server keeps a list of active schedules, checks for the ones whose time has come, and starts a job for each one. A schedule has a title, a lane (`research` or `build`), an ask, a budget in whole pence and a rule that says when it runs.
+A schedule starts a job by itself, at a time set by its rule. The server checks active schedules every minute for the ones whose time has come and tries to start a job for each one. If starting a job fails, it logs the schedule title and the error and moves that schedule on to its next run.
+
+A schedule has a title, a lane (`research` or `build`), an ask, a budget in whole pence, a rule and whether it is paused. It also keeps when it runs next, when it was made and, if it has ended, when it ended.
 
 ## Write a schedule
 
@@ -13,9 +15,9 @@ There are three ways to write a schedule rule:
 
 - `daily HH:MM`, such as `daily 06:30`, runs every day at that time.
 - `weekdays HH:MM`, such as `weekdays 07:00`, runs Monday to Friday at that time.
-- `every Nh`, such as `every 2h`, runs every N hours, where N is a whole number from 1 to 24. These are real hours, so the gap stays the same when the clocks change.
+- `every Nh`, such as `every 2h`, runs every N real hours at minute 0 of a UTC hour whose hour number is a multiple of N, where N is a whole number from 1 to 24. These are real hours, so the gap stays the same when the clocks change.
 
-Times are UK time. The clock changes are kept, so a daily or weekday schedule keeps its local time when the clocks go forward or back. When the clocks go back, a daily or weekday time that happens twice runs at the first one only.
+Daily and weekday times are UK time. They stay at that UK time when the clocks change. When the clocks go back, a time that happens twice runs at the first one only. A time skipped when the clocks go forward does not run that day.
 
 Add a schedule with `POST /api/schedules` and a JSON body:
 
@@ -29,19 +31,27 @@ Add a schedule with `POST /api/schedules` and a JSON body:
 }
 ```
 
-A good request gets `201` with the saved schedule. `GET /api/schedules` lists the active schedules. You can have up to 50 active schedules. Another request while you have 50 gets `409` with the error `You have 50 schedules. End one before adding another.`
+A good request gets `201` with `{"schedule": ...}`. The title is 1 to 120 characters on one line, the ask is 1 to 4000 characters, and the budget is a whole number of pence, 0 or more. The schedule routes have no upper limit on the budget; the form on the Work screen allows £0 to £50. A bad request gets `400` with the reason.
+
+`GET /api/schedules` lists the active schedules as `{"schedules": [...]}`. You can have up to 50 active schedules, and a paused schedule counts as active. A further valid `POST /api/schedules` while you have 50 gets `409` with the error `You have 50 schedules. End one before adding another.`
+
+## On the Work screen
+
+The schedules are at the bottom of the Work screen, under the jobs. **Add a schedule** opens a form with **Title**, **Kind of work** (`Research` or `Build`), **What to do**, **Budget in pounds** and **Rule**. A priced schedule shows a line such as `Up to £12.00 in December, if every run spends its budget`.
+
+Each active schedule shows its rule and, unless it is paused, when it runs next. It has **Pause** or **Resume**, and **End**. **End** asks first. After you end a schedule, it moves under **Ended** until the screen reloads.
 
 ## A priced job still waits for your yes
 
-A due schedule starts a job with its title, lane, ask and budget. A schedule with a budget of `0` makes a queued job straight away. A schedule with a budget above `0` makes a job that waits for your yes to spend, the same as any other priced job; see [Approvals](/use/approvals/).
+A due schedule starts a job with its title, lane, ask and budget. A schedule with a budget of `0` makes a queued job straight away. A schedule with a budget above `0` makes a job that waits for your yes to spend: it has status `needs-you`, the last step `Waiting for your yes to spend`, and one spend request for its budget. See [Approvals](/use/approvals/).
 
 ## Pause and end
 
-Pause a schedule with `POST /api/schedules/<id>/pause` and a JSON body of `{"paused":true}` or `{"paused":false}`. A paused schedule stays in the list and does not start jobs.
+Pause a schedule with `POST /api/schedules/<id>/pause` and a JSON body of `{"paused":true}` or `{"paused":false}`. A paused schedule stays in the active list and does not start jobs; sending `{"paused":false}` resumes it. Pausing an unknown or ended schedule gets `404` with `no such schedule`.
 
-End a schedule with `POST /api/schedules/<id>/end`. An ended schedule is left out of the list and cannot run again. Schedules are never deleted; end them instead.
+End a schedule with `POST /api/schedules/<id>/end`. An ended schedule is left out of `GET /api/schedules` and cannot run again. Ending an unknown or already ended schedule gets `404` with `no such schedule`. Schedules are never deleted; end them instead.
 
-Every schedule route needs your signed-in session, and a request that changes a schedule also needs the app's own header and a same-origin request.
+Every schedule route needs your signed-in session, and a request that changes a schedule also needs the app's own header (`X-AGNTI: 1`) and a same-origin request.
 
 ## Where this is in the code
 
@@ -50,5 +60,7 @@ Every schedule route needs your signed-in session, and a request that changes a 
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/scheduler.ts`
 - `packages/shared/src/schedule.ts`
+- `apps/web/src/schedules.tsx`
+- `apps/web/src/schedule-model.ts`
 
-<!-- checked against the code: 17th December -->
+*Checked against the code on the 19th of December 2026.*
