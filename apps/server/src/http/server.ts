@@ -51,7 +51,7 @@ import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedu
 import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
-import { createFactoryWatch } from "../factory/watch-run.ts";
+import { createFactoriesWatch } from "../factory/watch-all.ts";
 import { hasFactoryChange, readFactoryChange } from "../factory/changes.ts";
 import { listMarks, markFor, setMark } from "../factory/marks.ts";
 import { factoryPlaces, factorySummary, listFactories } from "../factory/places.ts";
@@ -1345,11 +1345,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       expireNow();
       approvalTimer = setInterval(expireNow, 60_000);
       scheduleTimer = setInterval(runSchedules, opts.scheduleEveryMs ?? 60_000);
-      // T53-13: the factory watch. Off unless a factory file is set and phone notices are set up.
-      // T70-01: it watches the first factory, whichever setting names it.
-      const factoryWatch = firstFactoryFile() !== null && pushSend
-        ? createFactoryWatch({
-          read: () => readFactoryStatus(firstFactoryFile()),
+      // T53-13: the factory watch. Off unless phone notices are set up.
+      // T80-01: it watches every factory there is, asked afresh at each reading, so a factory
+      // added while the server runs is watched too. The notice names a kind only, as before.
+      const factoryWatch = pushSend
+        ? createFactoriesWatch({
+          list: () => listFactories(opts).factories
+            .filter((factory) => factory.file !== null)
+            .map((factory) => ({ name: factory.name, read: () => readFactoryStatus(factory.file) })),
           gate: (kind) => {
             const decision = noticeDecision(kind, new Date(now()));
             if (decision.action === "send") return "send";
