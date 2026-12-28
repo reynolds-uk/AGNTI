@@ -5,13 +5,16 @@ import type { ApprovalRequest } from "../src/approval-model.ts";
 import { clock, money } from "../src/dates.ts";
 
 const now = new Date(2026, 11, 16, 12, 0, 0);
+const askedAt = new Date(2026, 11, 16, 11, 15, 0).toISOString();
 const expiresAt = new Date(2026, 11, 16, 14, 30, 0).toISOString();
+const top = { mark: "Needs you", asked: clock(new Date(askedAt)) };
 
 function request(overrides: Partial<ApprovalRequest> = {}): ApprovalRequest {
   return {
     jobTitle: "Find suppliers",
     amountMinor: 1240,
     reason: "Need a sample",
+    askedAt,
     expiresAt,
     state: "waiting",
     ...overrides,
@@ -45,6 +48,8 @@ test("approved state wins over a past expiry", () => {
     approveLabel: null,
     declineLabel: null,
     note: "Approved",
+    tone: "quiet",
+    top,
   });
 });
 
@@ -80,6 +85,8 @@ test("empty strings and a zero amount are kept as given", () => {
     approveLabel: `Approve ${money(0)}`,
     declineLabel: "Decline",
     note: `Answer by ${clock(new Date(expiresAt))}`,
+    tone: "quiet",
+    top,
   });
 });
 
@@ -94,6 +101,8 @@ test("text with spaces, quotes, emoji and non-English letters is kept", () => {
     approveLabel: `Approve ${money(1240)}`,
     declineLabel: "Decline",
     note: `Answer by ${clock(new Date(expiresAt))}`,
+    tone: "quiet",
+    top,
   });
 });
 

@@ -5,6 +5,7 @@ import type { ApprovalRequest } from "../src/approval-model.ts";
 import { clock, money } from "../src/dates.ts";
 
 const now = new Date(2026, 11, 16, 12, 0, 0);
+const askedAt = new Date(2026, 11, 16, 11, 15, 0).toISOString();
 const expiresAt = new Date(2026, 11, 16, 14, 30, 0).toISOString();
 
 function request(overrides: Partial<ApprovalRequest> = {}): ApprovalRequest {
@@ -12,6 +13,7 @@ function request(overrides: Partial<ApprovalRequest> = {}): ApprovalRequest {
     jobTitle: "Find suppliers",
     amountMinor: 1240,
     reason: "Need a sample",
+    askedAt,
     expiresAt,
     state: "waiting",
     ...overrides,
@@ -27,6 +29,8 @@ test("waiting and not expired shows both labels and the deadline", () => {
   assert.equal(card.approveLabel, `Approve ${amount}`);
   assert.equal(card.declineLabel, "Decline");
   assert.equal(card.note, `Answer by ${clock(new Date(expiresAt))}`);
+  assert.equal(card.tone, "quiet");
+  assert.deepEqual(card.top, { mark: "Needs you", asked: clock(new Date(askedAt)) });
 });
 
 test("amount text equals money(amountMinor)", () => {

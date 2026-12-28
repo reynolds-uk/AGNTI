@@ -476,10 +476,10 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
                       jobTitle: a.jobTitle,
                       amountMinor: a.amountPence,
                       reason: a.reason,
+                      askedAt: a.createdAt,
                       expiresAt: a.expiresAt,
                       state: "waiting",
                     }, now);
-                    const expired = card.approveLabel === null;
                     const target = targetKey === `approval:${a.id}`;
                     return (
                       <li key={a.id} ref={target ? (el) => { targetCardRef.current = el; } : undefined}
@@ -490,13 +490,11 @@ export function Work({ focus = null }: { focus?: WorkFocus | null } = {}) {
                         {fresh.has(`approval:${a.id}`) && (
                           <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
                         )}
-                        <ApprovalCard a={toApproval(a, jobs?.find((j) => j.id === a.jobId))} busy={busy}
+                        <ApprovalCard a={toApproval(a, jobs?.find((j) => j.id === a.jobId))}
+                          top={card.top} deadline={card.note} tone={card.tone} busy={busy}
                           disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}
                           onApprove={() => void answer(a.id, "approve")}
                           onRefuse={() => void answer(a.id, "decline")} />
-                        <p className={expired ? "px-1 break-words text-md text-danger" : "px-1 break-words text-md text-text-secondary"}>
-                          {card.note}
-                        </p>
                       </li>
                     );
                   })}

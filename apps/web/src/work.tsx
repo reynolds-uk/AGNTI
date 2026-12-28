@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { Card, Button, StatusPill, cx } from "./ui.tsx";
 import type { Status } from "./ui.tsx";
-import { clock, money } from "./dates.ts";
+import { money } from "./dates.ts";
+import type { ApprovalTone, ApprovalTopRow } from "./approval-model.ts";
 import { jobTimeWords } from "./work-model.ts";
 
 export interface Job {
@@ -127,8 +128,9 @@ export interface Approval {
 
 const APPROVAL_BUSY_WHY = "Wait for this answer to finish";
 
-export function ApprovalCard({ a, onApprove, onRefuse, busy, disabled, why }: {
-  a: Approval; onApprove: () => void; onRefuse: () => void; busy?: "approve" | "refuse";
+export function ApprovalCard({ a, top, deadline, tone, onApprove, onRefuse, busy, disabled, why }: {
+  a: Approval; top: ApprovalTopRow; deadline: string; tone: ApprovalTone;
+  onApprove: () => void; onRefuse: () => void; busy?: "approve" | "refuse";
   disabled?: boolean; why?: string;
 }) {
   const [more, setMore] = useState(false);
@@ -139,8 +141,7 @@ export function ApprovalCard({ a, onApprove, onRefuse, busy, disabled, why }: {
       <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-attention-bg" />
       <div className="flex items-center gap-2">
         <StatusPill status="needs-you" />
-        <span className="min-w-0 truncate text-sm text-text-secondary">{a.job}</span>
-        <span className="text-sm ml-auto shrink-0 font-mono tabular text-text-tertiary">{clock(a.askedAt)}</span>
+        <span className="text-sm ml-auto shrink-0 font-mono tabular text-text-tertiary">{top.asked}</span>
       </div>
       <p className="mt-3 break-words text-md font-medium text-text">{a.question}</p>
       <p className={cx("text-md mt-1 break-words text-text-secondary", !more && "line-clamp-3")}>{a.why}</p>
@@ -151,6 +152,7 @@ export function ApprovalCard({ a, onApprove, onRefuse, busy, disabled, why }: {
           {more ? "Less" : "More"}
         </button>
       )}
+      <p className={cx("text-md mt-2 break-words", tone === "warning" ? "text-attention" : "text-text-secondary")}>{deadline}</p>
       <dl className="text-md mt-3 flex flex-col gap-y-1">
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-text-secondary">Spent so far</dt>
