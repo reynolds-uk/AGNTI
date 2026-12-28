@@ -1,0 +1,661 @@
+// T87-13: a second reader of the web app's calls to the server in api.ts.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { api, ApiError, API_TIMEOUT_MS } from "../src/api.ts";
+import type { Item, Project } from "../src/api.ts";
+import type { Filter, JobRow } from "../src/work-model.ts";
+import { onSignedOut } from "../src/signed-out.ts";
+
+const realFetch = globalThis.fetch;
+
+const UNREADABLE = "The reply could not be read.";
+const OFFLINE = "You're offline. Try again when you're back online.";
+const TIMED_OUT = "The Record machine took too long to answer. Try again.";
+const UNREACHABLE = "Can't reach AGNTI. Check you're on your private network and try again.";
+const APP_ORIGIN = "https://app.example/";
+
+type Call = { url: string; init: RequestInit };
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function withFetch(fetchFn: typeof fetch, run: () => Promise<void>): Promise<void> {
+  globalThis.fetch = fetchFn;
+  return run().finally(() => {
+    globalThis.fetch = realFetch;
+  });
+}
+
+function item(overrides: Partial<Item> = {}): Item {
+  return {
+    id: 1,
+    kind: "note",
+    text: "The floor is oak.",
+    origin: "said",
+    passage: null,
+    importedAt: "2026-12-20T10:00:00.000Z",
+    retractedAt: null,
+    source: { title: "Said in AGNTI", locator: null, kind: "conversation" },
+    ...overrides,
+  };
+}
+
+function job(overrides: Partial<JobRow> = {}): JobRow {
+  return {
+    id: "job-1",
+    title: "Draft",
+    lane: "research",
+    status: "running",
+    spentPence: 10,
+    budgetPence: 250,
+    model: "a-model",
+    lastStep: "Reading",
+    verdict: null,
+    createdAt: "2026-12-20T10:00:00.000Z",
+    startedAt: "2026-12-20T10:01:00.000Z",
+    endedAt: null,
+    ...overrides,
+  };
+}
+
+function project(overrides: Partial<Project> = {}): Project {
+  return { id: 7, name: "Kitchen", life: "work", ...overrides };
+}
+
+function successFor(url: string, method: string): Response {
+  if (url === "/api/session") return jsonResponse({ signedIn: method !== "DELETE" });
+  if (url === "/api/records") return jsonResponse({ item: item(), undoUntil: "2026-12-20T10:05:00.000Z" }, 201);
+  if (url.endsWith("/undo")) return jsonResponse({ undone: true });
+  if (url.startsWith("/api/search?")) return jsonResponse({ hits: [] });
+  if (url.startsWith("/api/jobs?")) return jsonResponse({ jobs: [] });
+  if (url.startsWith("/api/jobs/")) return jsonResponse({ job: job({ id: "job-1" }) });
+  if (url === "/api/projects" && method === "POST") return jsonResponse({ id: 7 }, 201);
+  if (url === "/api/projects") return jsonResponse({ projects: [project()] });
+  if (url.startsWith("/api/projects/")) return jsonResponse({ id: 7, name: "Pantry" });
+  throw new Error(`unexpected request ${method} ${url}`);
+}
+
+function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
+  return [
+    { name: "session", run: () => api.session() },
+    { name: "signIn", run: () => api.signIn("ABCDE12345FGHIJ67890") },
+    { name: "signOut", run: () => api.signOut() },
+    { name: "save", run: () => api.save("The floor is oak.", "note") },
+    { name: "undo", run: () => api.undo(9) },
+    { name: "search", run: () => api.search("roof") },
+    { name: "jobs", run: () => api.jobs("running") },
+    { name: "job", run: () => api.job("job-1") },
+    { name: "projects", run: () => api.projects() },
+    { name: "addProject", run: () => api.addProject("Kitchen") },
+    { name: "renameProject", run: () => api.renameProject(7, "Pantry") },
+  ];
+}
+
+test("every exported api call goes only to a relative /api/ path on its own origin with X-AGNTI", async () => {
+  const elements = exportedCalls();
+  assert.deepEqual(elements.map((entry) => entry.name).sort(), Object.keys(api).sort());
+
+  const calls: Call[] = [];
+  const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    calls.push({ url, init: init ?? {} });
+    return successFor(url, method);
+  }) as typeof fetch;
+
+  await withFetch(fetchFn, async () => {
+    for (const entry of elements) await entry.run();
+  });
+
+  assert.deepEqual(calls.map((entry) => `${entry.init.method} ${entry.url}`), [
+    "GET /api/session",
+    "POST /api/session",
+    "DELETE /api/session",
+    "POST /api/records",
+    "POST /api/records/9/undo",
+    "GET /api/search?q=roof",
+    "GET /api/jobs?filter=running",
+    "GET /api/jobs/job-1",
+    "GET /api/projects",
+    "POST /api/projects",
+    "PUT /api/projects/7",
+  ]);
+
+  for (const entry of calls) {
+    assert.ok(entry.url.startsWith("/api/"), entry.url);
+    assert.equal(entry.url.includes("://"), false, entry.url);
+    assert.equal(entry.url.startsWith("//"), false, entry.url);
+    const resolved = new URL(entry.url, APP_ORIGIN);
+    assert.equal(resolved.origin, new URL(APP_ORIGIN).origin, entry.url);
+    assert.ok(resolved.pathname.startsWith("/api/"), entry.url);
+    assert.equal(entry.init.credentials, "same-origin");
+    assert.ok(entry.init.signal instanceof AbortSignal);
+    const headers = entry.init.headers as Record<string, string>;
+    assert.equal(headers["X-AGNTI"], "1", entry.url);
+    if (entry.init.body === undefined) {
+      assert.equal(headers["Content-Type"], undefined, entry.url);
+    } else {
+      assert.equal(headers["Content-Type"], "application/json", entry.url);
+      assert.doesNotThrow(() => JSON.parse(String(entry.init.body)), entry.url);
+    }
+  }
+});
+
+test("hostile ids and query words stay encoded inside the segment or query they were meant for", async () => {
+  const hostile = [
+    "../session",
+    "1?x=",
+    "%2e%2e",
+    "1/../../x",
+    "//evil.test/x",
+    "https://evil.test/x",
+    "/api/session",
+    "a#b",
+    "a\\b",
+    "a%2f..%2fadmin",
+    "?#",
+    "a b",
+  ];
+  const calls: Call[] = [];
+  const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    calls.push({ url, init: init ?? {} });
+    if (url.startsWith("/api/search?")) return jsonResponse({ hits: [] });
+    if (url.startsWith("/api/jobs?filter=")) return jsonResponse({ jobs: [] });
+    if (url.startsWith("/api/jobs/")) return jsonResponse({ job: job() });
+    if (url.endsWith("/undo")) return jsonResponse({ undone: true });
+    if (url.startsWith("/api/projects/")) return jsonResponse({ id: 7, name: "Pantry" });
+    throw new Error(`unexpected ${method} ${url}`);
+  }) as typeof fetch;
+
+  await withFetch(fetchFn, async () => {
+    for (const value of hostile) {
+      await api.job(value);
+      await api.search(value);
+      await api.jobs(value as unknown as Filter);
+      await api.undo(value as unknown as number);
+      await api.renameProject(value as unknown as number, "Pantry");
+    }
+  });
+
+  assert.equal(calls.length, hostile.length * 5);
+  hostile.forEach((value, index) => {
+    const enc = encodeURIComponent(value);
+    const expected = [
+      `GET /api/jobs/${enc}`,
+      `GET /api/search?q=${enc}`,
+      `GET /api/jobs?filter=${enc}`,
+      `POST /api/records/${enc}/undo`,
+      `PUT /api/projects/${enc}`,
+    ];
+    const actual = calls.slice(index * 5, index * 5 + 5)
+      .map((entry) => `${entry.init.method} ${entry.url}`);
+    assert.deepEqual(actual, expected, value);
+    for (const entry of calls.slice(index * 5, index * 5 + 5)) {
+      assert.ok(entry.url.startsWith("/api/"), entry.url);
+      const resolved = new URL(entry.url, APP_ORIGIN);
+      assert.equal(resolved.origin, new URL(APP_ORIGIN).origin, entry.url);
+      assert.equal(`${resolved.pathname}${resolved.search}`, entry.url, entry.url);
+    }
+  });
+});
+
+// Flagged: an id of .. or . is not encoded or refused, so URL resolution turns /api/jobs/.. into /api/ and the call can reach the wrong path.
+test.skip("an id of .. or . is encoded or refused before the call so the path stays the one meant", {
+  skip: "Flagged: an id of .. or . is not encoded or refused, so URL resolution turns /api/jobs/.. into /api/ and the call can reach the wrong path.",
+}, async () => {
+  const calls: string[] = [];
+  const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push(String(input));
+    return successFor(String(input), init?.method ?? "GET");
+  }) as typeof fetch;
+
+  await withFetch(fetchFn, async () => {
+    await api.job("..");
+    await api.job(".");
+    await api.undo(".." as unknown as number);
+    await api.renameProject(".." as unknown as number, "Pantry");
+  });
+
+  const paths = calls.map((url) => new URL(url, APP_ORIGIN).pathname);
+  const safe = calls.length === 0 || (
+    paths.filter((path) => path.startsWith("/api/jobs/") && path !== "/api/jobs/").length === 2
+    && paths.some((path) => path.startsWith("/api/records/") && path.endsWith("/undo") && path !== "/api/records/undo")
+    && paths.some((path) => path.startsWith("/api/projects/") && path !== "/api/projects/")
+  );
+  assert.equal(safe, true, `resolved paths were ${paths.join(", ")}`);
+});
+
+test("changing calls use their method, send JSON only with a body, and keep confidential only when true", async () => {
+  const calls: Call[] = [];
+  const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    calls.push({ url, init: init ?? {} });
+    return successFor(url, method);
+  }) as typeof fetch;
+
+  await withFetch(fetchFn, async () => {
+    await api.signIn("ABCDE12345FGHIJ67890");
+    await api.save("plain", "note");
+    await api.save("private", "decision", true);
+    await api.save("also plain", "fact", false);
+    await api.undo(4);
+    await api.addProject("Kitchen", "personal");
+    await api.renameProject(4, "Pantry");
+    await api.signOut();
+  });
+
+  assert.deepEqual(calls.map((entry) => `${entry.init.method} ${entry.url}`), [
+    "POST /api/session",
+    "POST /api/records",
+    "POST /api/records",
+    "POST /api/records",
+    "POST /api/records/4/undo",
+    "POST /api/projects",
+    "PUT /api/projects/4",
+    "DELETE /api/session",
+  ]);
+  const json = { "X-AGNTI": "1", "Content-Type": "application/json" };
+  const bare = { "X-AGNTI": "1" };
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), { code: "ABCDE12345FGHIJ67890" });
+  assert.deepEqual(JSON.parse(String(calls[1]?.init.body)), { text: "plain", kind: "note" });
+  assert.deepEqual(JSON.parse(String(calls[2]?.init.body)), { text: "private", kind: "decision", confidential: true });
+  assert.deepEqual(JSON.parse(String(calls[3]?.init.body)), { text: "also plain", kind: "fact" });
+  assert.deepEqual(JSON.parse(String(calls[5]?.init.body)), { name: "Kitchen", life: "personal" });
+  assert.deepEqual(JSON.parse(String(calls[6]?.init.body)), { name: "Pantry" });
+  assert.deepEqual(calls[0]?.init.headers, json);
+  assert.deepEqual(calls[1]?.init.headers, json);
+  assert.deepEqual(calls[2]?.init.headers, json);
+  assert.deepEqual(calls[4]?.init.headers, bare);
+  assert.deepEqual(calls[5]?.init.headers, json);
+  assert.deepEqual(calls[6]?.init.headers, json);
+  assert.deepEqual(calls[7]?.init.headers, bare);
+  for (const index of [4, 7]) assert.equal(calls[index]?.init.body, undefined);
+});
+
+test("a 401 on any call signs out once, rejects once and never retries; a sign-in refusal does not sign out", async () => {
+  let calls = 0;
+  const fetchFn = (async () => {
+    calls += 1;
+    return jsonResponse({ error: "Please sign in again." }, 401);
+  }) as typeof fetch;
+
+  await withFetch(fetchFn, async () => {
+    for (const entry of exportedCalls()) {
+      calls = 0;
+      let signedOutCalls = 0;
+      const off = onSignedOut(() => {
+        signedOutCalls += 1;
+      });
+      try {
+        let promise: Promise<unknown> | undefined;
+        assert.doesNotThrow(() => {
+          promise = entry.run();
+        }, entry.name);
+        assert.ok(promise instanceof Promise, entry.name);
+        await assert.rejects(promise, (error: unknown) => {
+          assert.ok(error instanceof ApiError, entry.name);
+          assert.equal(error.status, 401, entry.name);
+          assert.equal(error.message, "Please sign in again.", entry.name);
+          return true;
+        });
+        assert.equal(calls, 1, `${entry.name} must not retry`);
+        assert.equal(signedOutCalls, entry.name === "signIn" ? 0 : 1, entry.name);
+      } finally {
+        off();
+      }
+    }
+  });
+});
+
+test("a 401 burst signs out once and a later burst signs out once again", async () => {
+  let calls = 0;
+  let signedOutCalls = 0;
+  const off = onSignedOut(() => {
+    signedOutCalls += 1;
+  });
+  const fetchFn = (async () => {
+    calls += 1;
+    return jsonResponse({ error: "Please sign in again." }, 401);
+  }) as typeof fetch;
+
+  try {
+    await withFetch(fetchFn, async () => {
+      const first = await Promise.allSettled([
+        api.projects(),
+        api.projects(),
+        api.jobs("running"),
+        api.renameProject(7, "Pantry"),
+      ]);
+      assert.equal(first.every((result) => result.status === "rejected"), true);
+      assert.equal(calls, 4);
+      assert.equal(signedOutCalls, 1);
+
+      const second = await Promise.allSettled([api.search("roof"), api.session()]);
+      assert.equal(second.every((result) => result.status === "rejected"), true);
+      assert.equal(calls, 6);
+      assert.equal(signedOutCalls, 2);
+    });
+  } finally {
+    off();
+  }
+});
+
+test("non-JSON, empty and wrong-shape replies give plain errors without throwing out of any call", async () => {
+  let nextResponse: () => Response = () => jsonResponse({});
+  const fetchFn = (async () => nextResponse()) as typeof fetch;
+  const cases: Array<{ name: string; make: () => Response; status: number }> = [
+    {
+      name: "plain text",
+      make: () => new Response("plain text", { status: 200, headers: { "Content-Type": "text/plain" } }),
+      status: 200,
+    },
+    { name: "empty 204", make: () => new Response(null, { status: 204 }), status: 204 },
+    { name: "wrong shape", make: () => jsonResponse({}, 200), status: 200 },
+  ];
+
+  await withFetch(fetchFn, async () => {
+    for (const entry of exportedCalls()) {
+      for (const testCase of cases) {
+        nextResponse = testCase.make;
+        let promise: Promise<unknown> | undefined;
+        assert.doesNotThrow(() => {
+          promise = entry.run();
+        }, `${entry.name} ${testCase.name}`);
+        assert.ok(promise instanceof Promise, `${entry.name} ${testCase.name}`);
+        await assert.rejects(promise, (error: unknown) => {
+          assert.ok(error instanceof ApiError, `${entry.name} ${testCase.name}`);
+          assert.equal(error.message, UNREADABLE, `${entry.name} ${testCase.name}`);
+          assert.equal(error.status, testCase.status, `${entry.name} ${testCase.name}`);
+          return true;
+        });
+      }
+    }
+  });
+});
+
+test("a reply whose json() rejects or whose fields throw gives plain words and not the raw error", async () => {
+  const throwingPayload = {};
+  Object.defineProperty(throwingPayload, "error", {
+    enumerable: true,
+    get() {
+      throw new Error("raw field error");
+    },
+  });
+  const responses: Array<{ name: string; response: () => unknown; run: () => Promise<unknown>; words: string; status: number }> = [
+    {
+      name: "json throws on success",
+      response: () => ({ ok: true, status: 200, json: async () => { throw new Error("raw json error"); } }),
+      run: () => api.renameProject(7, "Pantry"),
+      words: UNREADABLE,
+      status: 200,
+    },
+    {
+      name: "json throws on failure",
+      response: () => ({ ok: false, status: 500, json: async () => { throw new Error("raw json error"); } }),
+      run: () => api.projects(),
+      words: "Something went wrong on the Record machine. Try again.",
+      status: 500,
+    },
+    {
+      name: "error getter throws",
+      response: () => ({ ok: false, status: 400, json: async () => throwingPayload }),
+      run: () => api.projects(),
+      words: "Something went wrong (400).",
+      status: 400,
+    },
+    {
+      name: "reply field getter throws",
+      response: () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          get item(): never {
+            throw new Error("raw field error");
+          },
+          undoUntil: "2026-12-20T10:05:00.000Z",
+        }),
+      }),
+      run: () => api.save("word", "note"),
+      words: UNREADABLE,
+      status: 200,
+    },
+  ];
+
+  for (const entry of responses) {
+    const fetchFn = (async () => entry.response() as Response) as typeof fetch;
+    await withFetch(fetchFn, async () => {
+      await assert.rejects(entry.run(), (error: unknown) => {
+        assert.ok(error instanceof ApiError, entry.name);
+        assert.equal(error.message, entry.words, entry.name);
+        assert.equal(error.status, entry.status, entry.name);
+        assert.doesNotMatch(error.message, /raw /, entry.name);
+        return true;
+      });
+    });
+  }
+});
+
+test("a reply that never arrives or never finishes stops at the time limit for every call", async (t) => {
+  const signals: AbortSignal[] = [];
+  let calls = 0;
+  const fetchFn = (async (_input: string | URL | Request, init?: RequestInit) => {
+    calls += 1;
+    if (init?.signal instanceof AbortSignal) signals.push(init.signal);
+    return new Promise<Response>(() => {});
+  }) as typeof fetch;
+  let signedOutCalls = 0;
+  const off = onSignedOut(() => {
+    signedOutCalls += 1;
+  });
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await withFetch(fetchFn, async () => {
+      for (const entry of exportedCalls()) {
+        const before = calls;
+        const promise = entry.run();
+        const rejection = assert.rejects(promise, (error: unknown) => {
+          assert.ok(error instanceof Error, entry.name);
+          assert.equal(error.message, TIMED_OUT, entry.name);
+          assert.equal(error instanceof ApiError, false, entry.name);
+          return true;
+        });
+        t.mock.timers.tick(API_TIMEOUT_MS);
+        await rejection;
+        assert.equal(calls, before + 1, entry.name);
+      }
+    });
+    assert.equal(signedOutCalls, 0);
+    assert.equal(signals.length, exportedCalls().length);
+    assert.equal(signals.every((signal) => signal.aborted), true);
+  } finally {
+    off();
+    t.mock.timers.reset();
+  }
+});
+
+test("a reply body that never finishes stops at the time limit with plain words and an aborted signal", async (t) => {
+  let calls = 0;
+  let signal: AbortSignal | null = null;
+  const hangingBody = new Response(new ReadableStream({ start() {} }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+  const fetchFn = (async (_input: string | URL | Request, init?: RequestInit) => {
+    calls += 1;
+    if (init?.signal instanceof AbortSignal) signal = init.signal;
+    return hangingBody;
+  }) as typeof fetch;
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await withFetch(fetchFn, async () => {
+      const promise = api.renameProject(7, "Pantry");
+      const rejection = assert.rejects(promise, { message: TIMED_OUT });
+      t.mock.timers.tick(API_TIMEOUT_MS);
+      await rejection;
+    });
+    assert.equal(calls, 1);
+    assert.equal(signal?.aborted, true);
+  } finally {
+    t.mock.timers.reset();
+  }
+});
+
+test("a network failure gives plain words for every call without a raw throw, retry or sign-out", async () => {
+  for (const mode of ["sync throw", "rejected promise"]) {
+    let calls = 0;
+    let signedOutCalls = 0;
+    const off = onSignedOut(() => {
+      signedOutCalls += 1;
+    });
+    const fetchFn = ((_input: string | URL | Request, _init?: RequestInit) => {
+      calls += 1;
+      if (mode === "sync throw") throw new TypeError("Failed to fetch");
+      return Promise.reject(new TypeError("Failed to fetch"));
+    }) as unknown as typeof fetch;
+    try {
+      await withFetch(fetchFn, async () => {
+        for (const entry of exportedCalls()) {
+          const before = calls;
+          let promise: Promise<unknown> | undefined;
+          assert.doesNotThrow(() => {
+            promise = entry.run();
+          }, `${mode} ${entry.name}`);
+          assert.ok(promise instanceof Promise, `${mode} ${entry.name}`);
+          await assert.rejects(promise, (error: unknown) => {
+            assert.ok(error instanceof Error, `${mode} ${entry.name}`);
+            assert.equal(error.message, UNREACHABLE, `${mode} ${entry.name}`);
+            assert.equal(error instanceof ApiError, false, `${mode} ${entry.name}`);
+            return true;
+          });
+          assert.equal(calls, before + 1, `${mode} ${entry.name}`);
+        }
+      });
+      assert.equal(signedOutCalls, 0, mode);
+    } finally {
+      off();
+    }
+  }
+});
+
+test("while offline every exported call is refused with plain words before fetch is made", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  let calls = 0;
+  Object.defineProperty(globalThis, "navigator", {
+    value: { onLine: false },
+    configurable: true,
+  });
+  try {
+    const fetchFn = (async () => {
+      calls += 1;
+      return jsonResponse({ signedIn: true });
+    }) as typeof fetch;
+    await withFetch(fetchFn, async () => {
+      for (const entry of exportedCalls()) {
+        let promise: Promise<unknown> | undefined;
+        assert.doesNotThrow(() => {
+          promise = entry.run();
+        }, entry.name);
+        assert.ok(promise instanceof Promise, entry.name);
+        await assert.rejects(promise, (error: unknown) => {
+          assert.ok(error instanceof Error, entry.name);
+          assert.equal(error.message, OFFLINE, entry.name);
+          assert.equal(error instanceof ApiError, false, entry.name);
+          return true;
+        });
+      }
+    });
+    assert.equal(calls, 0);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "navigator", descriptor);
+    else delete (globalThis as { navigator?: unknown }).navigator;
+  }
+});
+
+test("nothing from a success, failure, 401, malformed reply, network failure or timeout reaches the console", async (t) => {
+  const recorded: unknown[] = [];
+  const names = ["log", "info", "warn", "error", "debug", "trace"] as const;
+  const original = names.map((name) => [name, console[name]] as const);
+  for (const name of names) {
+    (console as unknown as Record<string, (...args: unknown[]) => void>)[name] = (...args: unknown[]) => {
+      recorded.push([name, ...args]);
+    };
+  }
+
+  const hostileName = "line\nwith \u001b[31mred\u001b[0m and %s";
+  const hostileError = "bad\nline \u001b[31mwith console words\u001b[0m";
+  try {
+    await withFetch(
+      (async () => jsonResponse({ projects: [project({ name: hostileName })] })) as typeof fetch,
+      async () => {
+        const reply = await api.projects();
+        assert.equal(reply.projects[0]?.name, hostileName);
+      },
+    );
+    await withFetch(
+      (async () => jsonResponse({ error: hostileError }, 500)) as typeof fetch,
+      async () => {
+        await assert.rejects(api.projects(), { message: hostileError });
+      },
+    );
+    let signedOutCalls = 0;
+    const off = onSignedOut(() => {
+      signedOutCalls += 1;
+    });
+    try {
+      await withFetch(
+        (async () => jsonResponse({ error: "sign in first" }, 401)) as typeof fetch,
+        async () => {
+          await assert.rejects(api.projects(), { message: "sign in first" });
+        },
+      );
+      assert.equal(signedOutCalls, 1);
+    } finally {
+      off();
+    }
+    await withFetch(
+      (async () => new Response("not json", { status: 200 })) as typeof fetch,
+      async () => {
+        await assert.rejects(api.projects(), { message: UNREADABLE });
+      },
+    );
+    await withFetch(
+      (async () => {
+        throw new Error("network words");
+      }) as typeof fetch,
+      async () => {
+        await assert.rejects(api.projects(), { message: UNREACHABLE });
+      },
+    );
+
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      await withFetch(
+        (async () => new Promise<Response>(() => {})) as typeof fetch,
+        async () => {
+          const promise = api.renameProject(7, "Pantry");
+          const rejection = assert.rejects(promise, { message: TIMED_OUT });
+          t.mock.timers.tick(API_TIMEOUT_MS);
+          await rejection;
+        },
+      );
+    } finally {
+      t.mock.timers.reset();
+    }
+  } finally {
+    for (const [name, fn] of original) {
+      (console as unknown as Record<string, unknown>)[name] = fn;
+    }
+    globalThis.fetch = realFetch;
+  }
+
+  assert.deepEqual(recorded, []);
+});
