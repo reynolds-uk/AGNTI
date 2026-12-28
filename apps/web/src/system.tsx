@@ -44,7 +44,7 @@ import { Diagnostics } from "./diagnostics.tsx";
 import { SystemParts } from "./system-parts.tsx";
 import { SystemHubView, SystemSectionView } from "./system-hub.tsx";
 import { SystemRequests } from "./system-requests.tsx";
-import { systemHub, systemSection, systemSectionHref } from "./system-hub-model.ts";
+import { settingFromAddress, systemHub, systemSection, systemSectionHref } from "./system-hub-model.ts";
 import type { SystemSection } from "./system-hub-model.ts";
 
 const TONE_DOT: Record<StatusTone, string> = {
@@ -220,7 +220,7 @@ function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
   );
 }
 
-function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheckedAt, changedKeys }: {
+function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheckedAt, changedKeys, settingName }: {
   view: SystemView;
   section: SystemSection;
   onOpen: (section: SystemSection) => void;
@@ -228,6 +228,7 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
   previewEdit?: SettingPreview;
   lastCheckedAt: number | null;
   changedKeys: readonly string[];
+  settingName?: string | null;
 }) {
   if (section === "overview") {
     const hub = systemHub(view);
@@ -239,7 +240,9 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
   return (
     <SystemSectionView onBack={() => onOpen("overview")}>
       {section === "setup" && <SetupChecklist items={view.checklist} />}
-      {section === "settings" && <SettingsList view={view} previewEdit={previewEdit} />}
+      {section === "settings" && (
+        <SettingsList view={view} previewEdit={previewEdit} settingName={settingName} />
+      )}
       {section === "health" && (
         <>
           <StatusRows view={view} changedKeys={changedKeys} />
@@ -259,7 +262,7 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
 }
 
 export function SystemPage({
-  reply, loading, error, onRetry, previewEdit, lastCheckedAt = null, changedKeys = [], section, onOpen,
+  reply, loading, error, onRetry, previewEdit, lastCheckedAt = null, changedKeys = [], section, onOpen, settingName,
 }: {
   reply: SystemReply | null;
   loading: boolean;
@@ -271,6 +274,8 @@ export function SystemPage({
   /** The part of System to show. Left out, the page keeps its own place, starting at the overview. */
   section?: SystemSection;
   onOpen?: (section: SystemSection) => void;
+  /** The setting named in the address, to open Settings on. */
+  settingName?: string | null;
 }) {
   const [ownSection, setOwnSection] = useState<SystemSection>("overview");
   const shown = section ?? ownSection;
@@ -310,7 +315,8 @@ export function SystemPage({
     <>
       {live}
       <ReadyContent view={state.view} section={shown} onOpen={open} onRefresh={onRetry}
-        previewEdit={previewEdit} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />
+        previewEdit={previewEdit} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys}
+        settingName={settingName} />
     </>
   );
 }
@@ -318,19 +324,25 @@ export function SystemPage({
 export function System() {
   const { reply, loading, error, lastCheckedAt, changedKeys, reload } = useSystem();
   const [section, setSection] = useState<SystemSection>(() => systemSection(window.location.search));
+  const [settingName, setSettingName] = useState<string | null>(() => settingFromAddress(window.location.search));
   useEffect(() => {
-    const onPop = () => setSection(systemSection(window.location.search));
+    const onPop = () => {
+      setSection(systemSection(window.location.search));
+      setSettingName(settingFromAddress(window.location.search));
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   const open = (next: SystemSection) => {
     pushAddress(systemSectionHref(next));
     setSection(next);
+    setSettingName(null);
     window.scrollTo(0, 0);
   };
   return (
     <Page title="System">
       <SystemPage reply={reply} loading={loading} error={error} section={section} onOpen={open}
+        settingName={settingName}
         onRetry={() => { void reload(); }} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />
     </Page>
   );

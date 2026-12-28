@@ -72,6 +72,37 @@ export function systemSectionHref(section: SystemSection): string {
   return DOOR_KEYS.some((key) => key === section) ? `/system?${SHOW}=${section}` : "/system";
 }
 
+export const SETTING_PARAM = "setting";
+const SETTING_NAME_MAX = 64;
+
+/** True only for a setting's variable name: AGNTI_, capitals, digits and underscores, at most 64 characters. */
+export function isSettingName(value: unknown): value is string {
+  return typeof value === "string" &&
+    value.length <= SETTING_NAME_MAX &&
+    /^AGNTI_[A-Z0-9_]*$/.test(value);
+}
+
+/** The setting named in a System address, or null when it is missing or not a variable name. */
+export function settingFromAddress(search: unknown): string | null {
+  if (typeof search !== "string") return null;
+  let name: string | null = null;
+  try {
+    name = new URLSearchParams(search).get(SETTING_PARAM);
+  } catch {
+    return null;
+  }
+  return isSettingName(name) ? name : null;
+}
+
+export const settingName = settingFromAddress;
+export const readSettingName = settingFromAddress;
+
+/** The address of the Settings page on one setting. */
+export function settingHref(name: string): string {
+  const base = systemSectionHref("settings");
+  return isSettingName(name) ? `${base}&${SETTING_PARAM}=${encodeURIComponent(name)}` : base;
+}
+
 function thingsWords(count: number): string {
   return count === 1 ? "1 thing needs a look." : `${count} things need a look.`;
 }

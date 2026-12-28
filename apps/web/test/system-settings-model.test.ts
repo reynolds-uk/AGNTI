@@ -8,8 +8,11 @@ import {
   SETTING_CHOICE_CHANGE,
   SETTING_DEFAULT_NOTE,
   SETTING_FILE_RESTART_NOTE,
+  findSettingView,
   settingCanChangeHere,
   settingChoiceCounts,
+  settingChoiceFor,
+  settingChoiceForName,
   settingChoiceOptions,
   settingGroupsForChoice,
   settingGroupsToShow,
@@ -219,6 +222,31 @@ test("change here shows only editable app settings and leaves out groups with no
   assert.deepEqual(all.map((group) => group.group), ["record", "chat", "jobs"]);
   assert.equal(all[0].settings.length, 2);
   assert.equal(all[1].settings.length, 2);
+});
+
+test("a named setting needs Change here when it can be changed in the app and All otherwise", () => {
+  const groups = groupsOf([
+    setting({ name: "AGNTI_CONTEXT_WORDS", group: "chat" }),
+    setting({ name: "AGNTI_HOST", group: "record", livesIn: "file", editable: false }),
+    setting({ name: "AGNTI_LOCKED", group: "other", editable: false }),
+  ]);
+  assert.equal(settingChoiceForName(groups, "AGNTI_CONTEXT_WORDS"), "change");
+  assert.equal(settingChoiceForName(groups, "AGNTI_HOST"), "all");
+  assert.equal(settingChoiceForName(groups, "AGNTI_LOCKED"), "all");
+  assert.equal(settingChoiceFor(groups, "AGNTI_HOST"), "all");
+  assert.equal(settingChoiceForName(groups, "AGNTI_MISSING"), null);
+  assert.equal(settingChoiceForName(groups, null), null);
+  assert.equal(settingChoiceForName(groups, ""), null);
+  assert.equal(findSettingView(groups, "AGNTI_HOST")?.name, "AGNTI_HOST");
+  assert.equal(findSettingView(groups, "AGNTI_MISSING"), null);
+
+  for (const name of ["AGNTI_CONTEXT_WORDS", "AGNTI_HOST", "AGNTI_LOCKED"]) {
+    const choice = settingChoiceForName(groups, name);
+    assert.ok(choice !== null);
+    const shown = settingGroupsForChoice(groups, choice);
+    const names = shown.flatMap((group) => group.settings.map((view) => view.name));
+    assert.ok(names.includes(name), `${choice} holds ${name}`);
+  }
 });
 
 test("search works inside the chosen choice and matches labels, names and descriptions", () => {

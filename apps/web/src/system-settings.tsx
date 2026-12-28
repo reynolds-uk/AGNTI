@@ -37,9 +37,12 @@ import type {
 } from "./system-model.ts";
 import {
   SETTING_CHOICE_LABEL,
+  SETTING_HIGHLIGHT_MS,
   SETTING_HOW_LABEL,
+  findSettingView,
   initialSettingChoice,
   settingCanChangeHere,
+  settingChoiceForName,
   settingChoiceOptions,
   settingFileHelp,
   settingGroupsToShow,
@@ -93,14 +96,17 @@ function SettingFileCopy({ text }: { text: string }) {
   );
 }
 
-function SettingItem({ view, preview, previewHow }: {
+function SettingItem({ view, preview, previewHow, marked: target }: {
   view: SettingView;
   preview?: SettingEditState;
   previewHow?: boolean;
+  marked?: boolean;
 }) {
   const source = view.setting;
   const [edit, setEdit] = useState<SettingEditState>(() => preview ?? restingSettingEdit(source));
   const [howOpen, setHowOpen] = useState(previewHow === true);
+  const [marked, setMarked] = useState(false);
+  const rowRef = useRef<HTMLLIElement>(null);
   const howId = useId();
   const sourceKey = `${source.name}|${source.label ?? ""}|${source.value ?? ""}|${source.isSet}|${source.default ?? ""}|${source.editable}|${source.needsRestart}`;
   const lastSourceKey = useRef(sourceKey);
@@ -132,6 +138,25 @@ function SettingItem({ view, preview, previewHow }: {
   const editing = edit.kind === "editing" || edit.kind === "checking" || edit.kind === "refused";
   const saving = edit.kind === "saving";
   const open = editing || saving;
+
+  useEffect(() => {
+    if (!target) {
+      setMarked(false);
+      return;
+    }
+    const row = rowRef.current;
+    if (!row) return;
+    const reduced = typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+    const first = row.querySelector<HTMLElement>(
+      "button, a[href], input, select, textarea, [tabindex]:not([tabindex=\"-1\"])",
+    );
+    first?.focus({ preventScroll: true });
+    setMarked(true);
+    const timer = window.setTimeout(() => setMarked(false), SETTING_HIGHLIGHT_MS);
+    return () => window.clearTimeout(timer);
+  }, [target]);
 
   useEffect(() => {
     if (editing && !wasEditing.current) {
@@ -270,7 +295,11 @@ function SettingItem({ view, preview, previewHow }: {
       : null;
 
   return (
-    <li className="min-w-0 border-t border-border first:border-t-0">
+    <li ref={rowRef}
+      className={cx(
+        "min-w-0 border-t border-border first:border-t-0 transition-colors duration-slow ease-out",
+        marked && "bg-surface-selected",
+      )}>
       <div className="flex min-w-0 flex-col gap-1 px-4 py-3" onKeyDown={onKeyDown}>
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="break-words text-md text-text">{heading.title}</p>
@@ -381,9 +410,10 @@ export interface SettingPreview {
   howOpen?: boolean;
 }
 
-function SettingGroupCard({ group, previewEdit }: {
+function SettingGroupCard({ group, previewEdit, targetName }: {
   group: SystemSettingGroup;
   previewEdit?: SettingPreview;
+  targetName?: string | null;
 }) {
   const [open, setOpen] = useState(true);
   return (
@@ -400,7 +430,8 @@ function SettingGroupCard({ group, previewEdit }: {
           {group.settings.map((setting) => (
             <SettingItem key={setting.name} view={setting}
               preview={previewEdit?.name === setting.name ? previewEdit.state : undefined}
-              previewHow={previewEdit?.name === setting.name ? previewEdit.howOpen : undefined} />
+              previewHow={previewEdit?.name === setting.name ? previewEdit.howOpen : undefined}
+              marked={targetName === setting.name} />
           ))}
         </ul>
       </details>
@@ -408,12 +439,19 @@ function SettingGroupCard({ group, previewEdit }: {
   );
 }
 
-export function SettingsList({ view, previewEdit }: {
+export function SettingsList({ view, previewEdit, settingName }: {
   view: SystemView;
   previewEdit?: SettingPreview;
+  settingName?: string | null;
 }) {
   const [query, setQuery] = useState("");
-  const [choice, setChoice] = useState<SettingChoice>(() => initialSettingChoice(view.groups));
+  const [choice, setChoice] = useState<SettingChoice>(() =>
+    settingChoiceForName(view.groups, settingName) ?? initialSettingChoice(view.groups));
+  useEffect(() => {
+    const needed = settingChoiceForName(view.groups, settingName);
+    if (needed !== null) setChoice(needed);
+  }, [settingName, view.groups]);
+  const targetName = findSettingView(view.groups, settingName) === null ? null : settingName ?? null;
   const shown = settingGroupsToShow(view.groups, choice, query);
   const total = view.groups.reduce((sum, group) => sum + group.settings.length, 0);
   return (
@@ -430,7 +468,8 @@ export function SettingsList({ view, previewEdit }: {
       ) : (
         <div className="flex min-w-0 flex-col gap-3">
           {shown.map((group) => (
-            <SettingGroupCard key={group.group} group={group} previewEdit={previewEdit} />
+            <SettingGroupCard key={group.group} group={group} previewEdit={previewEdit}
+              targetName={targetName} />
           ))}
         </div>
       )}

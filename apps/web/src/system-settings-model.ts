@@ -1,5 +1,5 @@
 // The settings model: each setting's title, lines, checking and edit state, and the Settings page's choices.
-import type { Setting, SettingGroup, SystemSettingGroup } from "./system-model.ts";
+import type { Setting, SettingGroup, SettingView, SystemSettingGroup } from "./system-model.ts";
 
 export const SYSTEM_GROUPS: readonly { group: SettingGroup; title: string }[] = [
   { group: "record", title: "Record" },
@@ -338,6 +338,35 @@ export function settingChoiceOptions(
 export function initialSettingChoice(groups: readonly SystemSettingGroup[]): SettingChoice {
   return settingChoiceCounts(groups).change > 0 ? "change" : "all";
 }
+
+/** A setting by its variable name across the groups, or null when no setting has that name. */
+export function findSettingView(
+  groups: readonly SystemSettingGroup[],
+  name: string | null | undefined,
+): SettingView | null {
+  if (typeof name !== "string" || name === "") return null;
+  for (const group of groups) {
+    for (const view of group.settings) {
+      if (view.name === name) return view;
+    }
+  }
+  return null;
+}
+
+/** The view that holds a named setting: Change here when it can be changed in the app, else All. */
+export function settingChoiceForName(
+  groups: readonly SystemSettingGroup[],
+  name: string | null | undefined,
+): SettingChoice | null {
+  const found = findSettingView(groups, name);
+  if (found === null) return null;
+  return settingCanChangeHere(found.setting) ? SETTING_CHOICE_CHANGE : SETTING_CHOICE_ALL;
+}
+
+export const settingChoiceFor = settingChoiceForName;
+
+/** How long a named setting's row is marked after the page opens on it. */
+export const SETTING_HIGHLIGHT_MS = 3000;
 
 /** The groups to draw for the chosen scope with the search applied inside it. */
 export function settingGroupsToShow(
