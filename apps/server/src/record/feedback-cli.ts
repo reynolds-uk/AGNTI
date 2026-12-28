@@ -38,6 +38,21 @@ function oneLine(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
+/** Escape Markdown syntax so the record's own words show as text, not as layout. */
+function asText(value: string): string {
+  return value.replace(/[\\`*_\[\]<>()#+|~!]/g, "\\$&");
+}
+
+function text(value: string): string {
+  return asText(oneLine(value));
+}
+
+/** Cut by code points, so a long answer never ends in half an emoji. */
+function clip(value: string, max: number): string {
+  const chars = Array.from(value);
+  return chars.length > max ? chars.slice(0, max).join("") : value;
+}
+
 /** The misses as plain Markdown, newest first, with each answer cut to 400 characters. */
 export function renderMisses(misses: Miss[]): string {
   const lines = ["# Miss list", ""];
@@ -47,14 +62,14 @@ export function renderMisses(misses: Miss[]): string {
   }
   misses.forEach((miss, index) => {
     if (index > 0) lines.push("");
-    lines.push(`## ${missDate(miss.createdAt)}`);
+    lines.push(`## ${text(missDate(miss.createdAt))}`);
     lines.push("");
-    lines.push(`- Kind: ${miss.kind}`);
-    lines.push(`- What was asked: ${miss.asked ? oneLine(miss.asked) : "(not recorded)"}`);
-    const answered = miss.answered ? oneLine(miss.answered).slice(0, 400) : "(not recorded)";
+    lines.push(`- Kind: ${text(String(miss.kind))}`);
+    lines.push(`- What was asked: ${miss.asked ? text(miss.asked) : "(not recorded)"}`);
+    const answered = miss.answered ? asText(clip(oneLine(miss.answered), 400)) : "(not recorded)";
     lines.push(`- What was answered: ${answered}`);
-    if (miss.note) lines.push(`- Note: ${oneLine(miss.note)}`);
-    if (miss.model) lines.push(`- Model: ${oneLine(miss.model)}`);
+    if (miss.note) lines.push(`- Note: ${text(miss.note)}`);
+    if (miss.model) lines.push(`- Model: ${text(miss.model)}`);
   });
   return lines.join("\n") + "\n";
 }
@@ -152,9 +167,13 @@ function main(args: string[]): number {
 
   if (opts.out) {
     try {
-      writeFileSync(resolve(opts.out), text, "utf8");
-    } catch {
-      console.error("The output file could not be written.");
+      writeFileSync(resolve(opts.out), text, { encoding: "utf8", flag: "wx" });
+    } catch (error) {
+      if ((error as { code?: string }).code === "EEXIST") {
+        console.error("The output file already exists.");
+      } else {
+        console.error("The output file could not be written.");
+      }
       return 1;
     }
   }

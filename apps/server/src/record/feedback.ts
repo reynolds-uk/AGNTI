@@ -142,33 +142,58 @@ export class FeedbackStore {
   }
 }
 
+function tableColumns(db: DatabaseSync, table: string): Set<string> {
+  return new Set(
+    (db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((row) => String(row.name)),
+  );
+}
+
+function hasTable(db: DatabaseSync, table: string): boolean {
+  return Boolean(
+    db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?").get(table),
+  );
+}
+
 /**
  * Every miss in the record, newest first, with what the record knows about the
  * question, answer and model. Reads only: it creates no table and changes nothing.
  */
 export function listMisses(db: DatabaseSync, opts: { since?: string } = {}): Miss[] {
-  const columns = new Set(
-    (db.prepare("PRAGMA table_info(feedback)").all() as Row[]).map((row) => String(row.name)),
-  );
+  const columns = tableColumns(db, "feedback");
   const askedColumn = ["asked", "question"].find((name) => columns.has(name));
   const answeredColumn = ["answered", "answer"].find((name) => columns.has(name));
   const modelColumn = ["model"].find((name) => columns.has(name));
 
-  const hasDetail = Boolean(
-    db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'feedback_context'").get(),
-  );
-  const hasJobs = Boolean(
-    db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'jobs'").get(),
-  );
-  const detailStmt = hasDetail
-    ? db.prepare("SELECT asked, answered, model FROM feedback_context WHERE feedback_id = ?")
+  const detailColumns = hasTable(db, "feedback_context")
+    ? tableColumns(db, "feedback_context")
+    : new Set<string>();
+  const detailAsked = ["asked", "question"].find((name) => detailColumns.has(name));
+  const detailAnswered = ["answered", "answer"].find((name) => detailColumns.has(name));
+  const detailModel = ["model"].find((name) => detailColumns.has(name));
+  const detailStmt = detailColumns.has("feedback_id") && (detailAsked || detailAnswered || detailModel)
+    ? db.prepare(`
+        SELECT
+          ${detailAsked ? `"${detailAsked}" AS asked` : "NULL AS asked"},
+          ${detailAnswered ? `"${detailAnswered}" AS answered` : "NULL AS answered"},
+          ${detailModel ? `"${detailModel}" AS model` : "NULL AS model"}
+        FROM feedback_context WHERE feedback_id = ?
+      `)
     : null;
-  const jobById = hasJobs
-    ? db.prepare("SELECT ask, verdict, last_step, model FROM jobs WHERE id = ?")
+
+  const jobColumns = hasTable(db, "jobs") ? tableColumns(db, "jobs") : new Set<string>();
+  const jobsReadable = ["id", "title", "created_at"].every((name) => jobColumns.has(name));
+  const jobSelect = [
+    jobColumns.has("ask") ? "ask" : "NULL AS ask",
+    jobColumns.has("verdict") ? "verdict" : "NULL AS verdict",
+    jobColumns.has("last_step") ? "last_step" : "NULL AS last_step",
+    jobColumns.has("model") ? "model" : "NULL AS model",
+  ].join(", ");
+  const jobById = jobsReadable
+    ? db.prepare(`SELECT ${jobSelect} FROM jobs WHERE id = ?`)
     : null;
-  const jobByTitle = hasJobs
+  const jobByTitle = jobsReadable
     ? db.prepare(
-      "SELECT ask, verdict, last_step, model FROM jobs WHERE title = ? ORDER BY created_at DESC LIMIT 1",
+      `SELECT ${jobSelect} FROM jobs WHERE title = ? ORDER BY created_at DESC LIMIT 1`,
     )
     : null;
 
