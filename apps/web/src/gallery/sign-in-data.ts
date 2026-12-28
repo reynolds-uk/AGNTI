@@ -1,4 +1,4 @@
-// The sign-in screen and passkey setup sheet in every state, with made-up data relative to today.
+// The sign-in screen and passkey setup sheet in every state, with made-up data near the 20th of December 2026.
 import { dayMonth, shortDay } from "../dates.ts";
 
 interface GalleryReply {
@@ -26,12 +26,14 @@ export interface SignInSetup {
   available: boolean;
   prompt: "ok" | "cancel";
   done: boolean;
+  /** Hold the browser support check open so the checking state can be seen. */
+  checking?: boolean;
 }
 
 const SURFACE = "Sign-in and passkey setup";
-const LOADED_AT = new Date();
-const YESTERDAY = new Date(LOADED_AT.getFullYear(), LOADED_AT.getMonth(), LOADED_AT.getDate() - 1);
-const TOMORROW = new Date(LOADED_AT.getFullYear(), LOADED_AT.getMonth(), LOADED_AT.getDate() + 1);
+const LOADED_AT = new Date("2026-12-20T09:15:00.000Z");
+const YESTERDAY = new Date("2026-12-19T09:15:00.000Z");
+const TOMORROW = new Date("2026-12-21T09:15:00.000Z");
 
 // A browser description for each phone or desk, never a machine name.
 export const agents = {
@@ -46,10 +48,11 @@ function code(parts: [string, string, string, string]): string {
     .join("-");
 }
 
-const CODE_READY = code([`OAK${String(LOADED_AT.getDate()).padStart(2, "0")}`, "TIMBER", "JOINER", "B7K9"]);
+const CODE_READY = code([`OAK${String(LOADED_AT.getUTCDate()).padStart(2, "0")}`, "TIMBER", "JOINER", "B7K9"]);
 const CODE_SIGNING_IN = code(["HOME7", "WEEK9", "SUNDAY", "ROAST"]);
-const CODE_EXPIRED = code([`OLD${String(YESTERDAY.getDate()).padStart(2, "0")}`, "FAMILY", "WEEK", "M4T2"]);
+const CODE_EXPIRED = code([`OLD${String(YESTERDAY.getUTCDate()).padStart(2, "0")}`, "FAMILY", "WEEK", "M4T2"]);
 const CODE_REFUSED = code(["BRICK", "MORTAR", "QUOTE", "D6P8"]);
+const CODE_UNREACHABLE = code(["QUAY", "HARBOR", "FERRY", "N8T4"]);
 const CODE_TOO_MANY = code(["PLANK", "LEVEL", "SITE", "H3N5"]);
 const CODE_OFFLINE = code(["ROOF", "SLATE", "LADDER", "K9W3"]);
 
@@ -76,6 +79,17 @@ function refused(status: number, error: string): Reply {
 const SITE_ERROR = `Face ID could not be saved. Try again after ${dayMonth(TOMORROW)}.`;
 
 export const setups: Record<string, SignInSetup> = {
+  "No code yet": {
+    component: "sign-in",
+    online: true,
+    code: "",
+    submits: false,
+    name: "This phone",
+    userAgent: agents.faceId,
+    available: true,
+    prompt: "ok",
+    done: false,
+  },
   Ready: {
     component: "sign-in",
     online: true,
@@ -120,6 +134,17 @@ export const setups: Record<string, SignInSetup> = {
     prompt: "ok",
     done: false,
   },
+  "Can't reach AGNTI": {
+    component: "sign-in",
+    online: true,
+    code: CODE_UNREACHABLE,
+    submits: true,
+    name: "This phone",
+    userAgent: agents.faceId,
+    available: true,
+    prompt: "ok",
+    done: false,
+  },
   "Too many tries": {
     component: "sign-in",
     online: true,
@@ -141,6 +166,29 @@ export const setups: Record<string, SignInSetup> = {
     available: true,
     prompt: "ok",
     done: false,
+  },
+  "A name that is too long": {
+    component: "passkey",
+    online: true,
+    code: CODE_READY,
+    submits: false,
+    name: "The very long name for the phone on the kitchen table",
+    userAgent: agents.faceId,
+    available: true,
+    prompt: "ok",
+    done: false,
+  },
+  "Checking this browser": {
+    component: "passkey",
+    online: true,
+    code: CODE_READY,
+    submits: false,
+    name: "This phone",
+    userAgent: agents.faceId,
+    available: true,
+    prompt: "ok",
+    done: false,
+    checking: true,
   },
   "Waiting for Face ID": {
     component: "passkey",
@@ -213,6 +261,12 @@ export const setups: Record<string, SignInSetup> = {
 export const states: GalleryState[] = [
   {
     surface: SURFACE,
+    state: "No code yet",
+    note: "The sign-in screen before a code is typed, with the button off and its reason shown.",
+    replies: {},
+  },
+  {
+    surface: SURFACE,
     state: "Ready",
     note: "A made-up code from the joinery firm's folder, typed in and ready to try.",
     replies: {
@@ -245,6 +299,14 @@ export const states: GalleryState[] = [
   },
   {
     surface: SURFACE,
+    state: "Can't reach AGNTI",
+    note: "The browser is online but the Record machine cannot be reached, so the screen says to check the private network.",
+    replies: {
+      "POST /api/session": { fail: true },
+    },
+  },
+  {
+    surface: SURFACE,
     state: "Too many tries",
     note: "Five tries have gone past, so the sign-in asks for a minute's wait.",
     replies: {
@@ -260,6 +322,18 @@ export const states: GalleryState[] = [
       "POST /api/passkeys/options": options("family-week"),
       "POST /api/passkeys": saved("BwgJ-EjsO-thur-sday"),
     },
+  },
+  {
+    surface: SURFACE,
+    state: "A name that is too long",
+    note: "A name longer than 40 characters wraps in the field, and the set-up button is off with its reason shown.",
+    replies: {},
+  },
+  {
+    surface: SURFACE,
+    state: "Checking this browser",
+    note: "The passkey sheet while the browser checks whether it can set up Face ID.",
+    replies: {},
   },
   {
     surface: SURFACE,

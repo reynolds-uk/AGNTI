@@ -57,7 +57,7 @@ function credentialsFor(prompt: SignInSetup["prompt"]): PasskeyDeps["credentials
 }
 
 /** Stub the browser description and passkey support for the state being shown. */
-function stubBrowser(userAgent: string, available: boolean): () => void {
+function stubBrowser(userAgent: string, available: boolean, checking: boolean): () => void {
   const previousAgent = typeof navigator === "undefined"
     ? undefined
     : Object.getOwnPropertyDescriptor(navigator, "userAgent");
@@ -74,7 +74,10 @@ function stubBrowser(userAgent: string, available: boolean): () => void {
       Object.defineProperty(window, "PublicKeyCredential", {
         configurable: true,
         value: available
-          ? { isUserVerifyingPlatformAuthenticatorAvailable: async () => true }
+          ? {
+            isUserVerifyingPlatformAuthenticatorAvailable: () =>
+              checking ? new Promise<boolean>(() => {}) : Promise.resolve(true),
+          }
           : undefined,
       });
     }
@@ -98,10 +101,10 @@ function Prepared({ state }: { state: GalleryEntry }) {
   const [stubbed, setStubbed] = useState(0);
 
   useLayoutEffect(() => {
-    const restore = stubBrowser(setup.userAgent, setup.available);
+    const restore = stubBrowser(setup.userAgent, setup.available, setup.checking === true);
     setStubbed((n) => n + 1);
     return restore;
-  }, [setup.userAgent, setup.available]);
+  }, [setup.userAgent, setup.available, setup.checking]);
 
   useEffect(() => {
     if (!stubbed) return;
@@ -121,16 +124,28 @@ function Prepared({ state }: { state: GalleryEntry }) {
         if (second) cancelAnimationFrame(second);
       };
     }
-    fill(root, PASSKEY_NAME_LABEL, setup.name);
-    if (!setup.submits) return;
+    if (setup.checking === true || !setup.available) return;
     let frame = 0;
     let tries = 0;
+    let filled = false;
     const tick = () => {
-      const button = Array.from(root.querySelectorAll("button"))
-        .find((item) => (item.textContent ?? "").trim().startsWith("Set up "));
-      if (button) {
-        button.click();
-        return;
+      if (!filled) {
+        const field = controlFor(root, PASSKEY_NAME_LABEL);
+        if (field) {
+          setNativeValue(field, setup.name);
+          filled = true;
+          if (!setup.submits) return;
+          frame = requestAnimationFrame(tick);
+          return;
+        }
+      }
+      if (filled) {
+        const button = Array.from(root.querySelectorAll("button"))
+          .find((item) => (item.textContent ?? "").trim().startsWith("Set up "));
+        if (button) {
+          button.click();
+          return;
+        }
       }
       if (tries < 120) {
         tries += 1;

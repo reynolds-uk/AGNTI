@@ -6,15 +6,17 @@ import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { api } from "../src/api.ts";
 import { addPasskey } from "../src/passkey-api.ts";
 import type { PasskeyDeps } from "../src/passkey-api.ts";
-import { deviceWords, passkeySurface } from "../src/device-words.ts";
+import { PASSKEY_CHECKING_LABEL, PASSKEY_NAME_ERROR, deviceWords, passkeySurface } from "../src/device-words.ts";
 import type { PasskeySurfaceState } from "../src/device-words.ts";
 import {
   OTHER_LINE,
+  SIGN_IN_EMPTY_WHY,
   SIGN_IN_LOADING_LABEL,
   SIGN_IN_OFFLINE_BODY,
   SIGN_IN_OFFLINE_TITLE,
   SIGN_IN_OFFLINE_WHY,
   TOO_MANY_LINE,
+  UNREACHABLE_LINE,
   WRONG_CODE_LINE,
   signInFailure,
   signInSurface,
@@ -26,13 +28,20 @@ type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
 const REQUIRED = [
+  "No code yet",
   "Ready",
+  "Signing in",
+  "The code expired",
+  "The server refused",
+  "Can't reach AGNTI",
+  "Too many tries",
+  "Passkey setup offered",
+  "A name that is too long",
+  "Checking this browser",
   "Waiting for Face ID",
   "Cancelled by the person",
   "This device has no passkey support",
-  "The server refused",
-  "The code expired",
-  "Passkey setup offered",
+  "Couldn't set up Face ID",
   "Passkey setup done",
   "Offline",
 ];
@@ -45,18 +54,41 @@ interface Expected {
 }
 
 const EXPECTED: Record<string, Expected> = {
+  "No code yet": { signIn: "empty" },
   Ready: { signIn: "ready" },
   "Signing in": { signIn: "loading" },
   "The code expired": { signIn: "error", failure: "wrong-code" },
   "The server refused": { signIn: "error", failure: "other" },
+  "Can't reach AGNTI": { signIn: "error", failure: "unreachable" },
   "Too many tries": { signIn: "error", failure: "too-many" },
   "Passkey setup offered": { passkey: "ready" },
+  "A name that is too long": { passkey: "ready" },
+  "Checking this browser": { passkey: "loading", phase: "checking" },
   "Waiting for Face ID": { passkey: "loading", phase: "saving" },
   "Cancelled by the person": { passkey: "ready" },
   "This device has no passkey support": { passkey: "empty" },
   "Couldn't set up Face ID": { passkey: "error" },
   "Passkey setup done": { passkey: "done" },
   Offline: { signIn: "offline", passkey: "offline" },
+};
+
+const EXPECTED_REPLIES: Record<string, string[]> = {
+  "No code yet": [],
+  Ready: ["POST /api/session"],
+  "Signing in": ["POST /api/session"],
+  "The code expired": ["POST /api/session"],
+  "The server refused": ["POST /api/session"],
+  "Can't reach AGNTI": ["POST /api/session"],
+  "Too many tries": ["POST /api/session"],
+  "Passkey setup offered": ["POST /api/passkeys/options", "POST /api/passkeys"],
+  "A name that is too long": [],
+  "Checking this browser": [],
+  "Waiting for Face ID": ["POST /api/passkeys/options", "POST /api/passkeys"],
+  "Cancelled by the person": ["POST /api/passkeys/options"],
+  "This device has no passkey support": ["POST /api/session"],
+  "Couldn't set up Face ID": ["POST /api/passkeys/options", "POST /api/passkeys"],
+  "Passkey setup done": ["POST /api/passkeys/options", "POST /api/passkeys"],
+  Offline: ["POST /api/session", "POST /api/passkeys/options", "POST /api/passkeys"],
 };
 
 const OPTIONS_FIELDS = ["challenge", "rpId", "userId", "userName"];
@@ -195,7 +227,7 @@ async function drive(state: GalleryState): Promise<Driven> {
           driven.promptOutcome = "signed-in";
         }
       }
-    } else if (state.state !== "Offline") {
+    } else if (setup.code.trim() !== "" && state.state !== "Offline") {
       const read = await readSession(state.replies, code);
       assert.equal(read.error, null, state.state);
       driven.promptOutcome = "signed-in";
@@ -277,7 +309,7 @@ async function drive(state: GalleryState): Promise<Driven> {
   driven.passkeyFailure = passkeyFailure;
   driven.passkey = passkeySurface({
     online: setup.online,
-    checking: false,
+    checking: setup.checking === true,
     available: setup.available,
     name: setup.name,
     saving,
@@ -299,15 +331,23 @@ test("the sign-in and passkey setup gallery lists the named states with plain no
     assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
     const keys = Object.keys(state.replies);
-    assert.ok(keys.length > 0, state.state);
+    assert.deepEqual(keys.sort(), [...(EXPECTED_REPLIES[state.state] ?? [])].sort(), state.state);
     for (const key of keys) {
       assert.match(key, /^POST \/api\/(session|passkeys(?:\/options)?)$/, `${state.state}: ${key}`);
     }
     const setup = setupFor(state.state);
     assert.ok(setup.component === "sign-in" || setup.component === "passkey", state.state);
-    assert.match(setup.code, /^[A-Z0-9]{5}(?:-[A-Z0-9]{5}){3}$/, state.state);
+    if (state.state === "No code yet") {
+      assert.equal(setup.code, "", state.state);
+    } else {
+      assert.match(setup.code, /^[A-Z0-9]{5}(?:-[A-Z0-9]{5}){3}$/, state.state);
+    }
     assert.ok(typeof setup.name === "string" && setup.name.length > 0, state.state);
-    assert.ok(setup.name.length <= 40, state.state);
+    if (state.state === "A name that is too long") {
+      assert.ok(setup.name.length > 40, state.state);
+    } else {
+      assert.ok(setup.name.length <= 40, state.state);
+    }
   }
 });
 
@@ -315,7 +355,16 @@ test("every reply holds only the fields its reader knows and the fields it needs
   for (const state of states) {
     for (const [key, reply] of Object.entries(state.replies)) {
       const label = `${state.state}: ${key}`;
-      if ("wait" in reply || "fail" in reply) continue;
+      if ("wait" in reply) {
+        exactKeys(reply, ["wait"], label);
+        assert.equal(reply.wait, true, label);
+        continue;
+      }
+      if ("fail" in reply) {
+        exactKeys(reply, ["fail"], label);
+        assert.equal(reply.fail, true, label);
+        continue;
+      }
       assert.equal(typeof reply.status, "number", label);
       if (reply.status >= 400) {
         exactKeys(reply.body, ["error"], label);
@@ -395,7 +444,8 @@ test("the code expired reply clears the field and reaches the wrong-code error s
   assert.equal(driven.signIn.failure.words, WRONG_CODE_LINE);
   assert.equal(driven.failure?.clearCode, true);
   assert.match(state.note ?? "", new RegExp(shortDay(
-    new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() - 1),
+    new Date("2026-12-19T09:15:00.000Z"),
+    new Date("2026-12-20T09:15:00.000Z"),
   )));
 });
 
@@ -498,7 +548,7 @@ test("couldn't set up Face ID shows the server's plain reason and reaches the er
   const reply = state.replies["POST /api/passkeys"];
   if (!("status" in reply) || reply.status !== 409) throw new Error("expected a 409 reply");
   const reason = (bodyOf(reply) as { error: string }).error;
-  const tomorrow = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 1);
+  const tomorrow = new Date("2026-12-21T09:15:00.000Z");
   assert.equal(reason, `Face ID could not be saved. Try again after ${dayMonth(tomorrow)}.`);
   assert.match(state.note ?? "", new RegExp(dayMonth(tomorrow)));
 
@@ -550,4 +600,105 @@ test("every state passes through the readers and models to the state it is named
     }
     if (expected.failure) assert.equal(driven.failure?.kind, expected.failure, state.state);
   }
+});
+
+test("no code yet leaves sign-in empty with its reason and asks nothing", async () => {
+  const state = stateNamed("No code yet");
+  const setup = setupFor(state.state);
+  assert.equal(setup.code, "");
+  assert.deepEqual(state.replies, {});
+
+  const driven = await drive(state);
+  assert.equal(driven.signIn?.kind, "empty");
+  if (driven.signIn?.kind !== "empty") throw new Error("expected empty sign-in");
+  assert.equal(driven.signIn.why, SIGN_IN_EMPTY_WHY);
+  assert.equal(driven.failure, null);
+});
+
+test("can't reach AGNTI puts sign-in in the unreachable error with the plain network words", async () => {
+  const state = stateNamed("Can't reach AGNTI");
+  const setup = setupFor(state.state);
+  const read = await readSession(state.replies, setup.code);
+  assert.equal(read.error instanceof Error, true);
+  assert.equal(signInFailure(read.error).kind, "unreachable");
+  assert.equal(signInFailure(read.error).words, UNREACHABLE_LINE);
+
+  const driven = await drive(state);
+  assert.equal(driven.failure?.kind, "unreachable");
+  assert.equal(driven.signIn?.kind, "error");
+  if (driven.signIn?.kind !== "error") throw new Error("expected sign-in error");
+  assert.equal(driven.signIn.failure.words, UNREACHABLE_LINE);
+  assert.equal(driven.promptOutcome, "rejected");
+});
+
+test("checking this browser shows the checking loading state before the sheet can be used", async () => {
+  const state = stateNamed("Checking this browser");
+  const setup = setupFor(state.state);
+  assert.equal(setup.checking, true);
+  assert.deepEqual(state.replies, {});
+
+  const driven = await drive(state);
+  assert.equal(driven.passkey?.kind, "loading");
+  if (driven.passkey?.kind !== "loading") throw new Error("expected loading passkey");
+  assert.equal(driven.passkey.phase, "checking");
+  assert.equal(driven.passkey.label, PASSKEY_CHECKING_LABEL);
+});
+
+test("a name that is too long is refused in the field and turns the set-up button off", async () => {
+  const state = stateNamed("A name that is too long");
+  const setup = setupFor(state.state);
+  assert.ok(setup.name.length > 40);
+  assert.equal(setup.submits, false);
+  assert.deepEqual(state.replies, {});
+
+  const driven = await drive(state);
+  assert.equal(driven.passkey?.kind, "ready");
+  if (driven.passkey?.kind !== "ready") throw new Error("expected ready passkey");
+  assert.equal(driven.passkey.nameError, PASSKEY_NAME_ERROR);
+  assert.equal(driven.passkey.canSubmit, false);
+  assert.equal(driven.passkey.words, "Face ID");
+  assert.equal(driven.passkey.action, "Set up Face ID");
+});
+
+// One item and many items cannot happen here: the sign-in screen has one code field and the passkey sheet one name field, with no list to fill. Signed out, nothing found, something waiting for a yes and a very large number cannot happen as separate states: signing out opens this sign-in screen, and neither the screen nor the sheet has search, approvals or counts.
+test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", () => {
+  const names = states.map((state) => state.state);
+  assert.equal(new Set(names).size, names.length);
+  for (const name of names) {
+    assert.match(name, /^[A-Z]/, name);
+    assert.doesNotMatch(name, /!/, name);
+    assert.doesNotMatch(name, /^state-/i, name);
+  }
+  for (const name of Object.keys(EXPECTED)) assert.ok(names.includes(name), name);
+
+  const leads = states.filter((state) => state.lead === true);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]?.state, "Passkey setup offered");
+
+  const kinds = new Set<string>();
+  for (const state of states) {
+    const expected = EXPECTED[state.state];
+    assert.ok(expected, state.state);
+    if (expected.signIn) kinds.add(`signIn:${expected.signIn}`);
+    if (expected.passkey) kinds.add(`passkey:${expected.passkey}`);
+  }
+  for (const kind of ["loading", "empty", "error", "offline"]) {
+    assert.ok(kinds.has(`signIn:${kind}`) || kinds.has(`passkey:${kind}`), kind);
+  }
+
+  for (const state of states) {
+    assert.deepEqual(
+      Object.keys(state.replies).sort(),
+      [...EXPECTED_REPLIES[state.state]].sort(),
+      state.state,
+    );
+  }
+
+  const pictures = states.map((state) => JSON.stringify({
+    setup: setups[state.state],
+    replies: Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+  }));
+  assert.equal(new Set(pictures).size, states.length);
 });
