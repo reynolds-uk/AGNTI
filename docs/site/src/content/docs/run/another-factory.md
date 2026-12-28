@@ -50,6 +50,12 @@ With two or more factories, a picker sits under the **Factory** sheet's title sh
 
 The command palette has a **Factory: <name>** command for each factory, up to eight, with that factory's one plain line; choosing one opens `/factory` on that factory. On Today, the **Factory** row speaks for every factory: it names the one that needs you, has stopped or needs a look, and choosing it opens `/factory` on that factory. [Factory](/use/factory/) describes the screen.
 
+## Phone notices
+
+Every connected factory is watched, including one added to the factories folder while the server runs: it is watched from its next reading, with no restart.
+
+A notice names a kind only: **The factory has run out of work** or **The factory needs you**. It never names which factory, a task or a count, and a tap opens the Factory, where the person sees which one. The same news from two factories at one reading makes one notice. A factory's first reading after it appears, or after the server starts, is a starting point: old news is not repeated. Quiet hours and the one switch in Settings, **When the factory needs you**, apply to every factory alike.
+
 ## When the factory is on another machine
 
 AGNTI sends nothing over the network. The desk or a person copies the files between machines:
@@ -62,7 +68,6 @@ The server reads the folder names in the factories folder on each request and ne
 
 ## Not yet
 
-- **Phone notices.** A phone notice watches only the first factory.
 - **Pass or hold fields.** Any pass or hold field in the status file itself is dropped; the only marker there is `waiting[].closed`, which the desk tool sets from the changed paths.
 - **Applying changes.** AGNTI does not apply `<task>.diff` files or edit task files; a person applies them in chain order.
 - **Contacting the factory.** Nothing is sent over the network; files are copied by the desk or a person.
