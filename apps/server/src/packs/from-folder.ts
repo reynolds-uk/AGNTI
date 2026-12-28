@@ -1,0 +1,528 @@
+// Turns an existing folder of Markdown notes into a Project Pack manifest.
+// Reads local files only and changes none of them.
+import { lstatSync, readdirSync, statSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+
+export const MAX_FILES = 500;
+export const MAX_FILE_BYTES = 1024 * 1024;
+export const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
+export const MAX_PATH_CHARS = 200;
+export const MAX_NAME_CHARS = 80;
+export const MAX_PROJECT_CHARS = 80;
+
+export type Life = "work" | "personal";
+
+export interface PackFileEntry {
+  path: string;
+  kind: "note";
+}
+
+export interface PackManifest {
+  packVersion: 1;
+  name: string;
+  project?: string;
+  life: Life;
+  confidential: boolean;
+  files: PackFileEntry[];
+}
+
+export interface SkippedFile {
+  path: string;
+  reason: string;
+}
+
+export interface PackFromFolder {
+  manifest: PackManifest;
+  skipped: SkippedFile[];
+  bytes: number;
+}
+
+export interface FromFolderOptions {
+  name?: string;
+  project?: string | null;
+  life: Life;
+  confidential: boolean;
+}
+
+export interface NoteParts {
+  properties: Record<string, string | string[]>;
+  tags: string[];
+  aliases: string[];
+  body: string;
+  bodyStartLine: number;
+}
+
+export interface FoundItem {
+  line: number;
+  kind: string;
+  text: string;
+}
+
+function clipName(text: string, max: number): string {
+  let out = "";
+  let size = 0;
+  for (const char of text) {
+    if (size + char.length > max) break;
+    out += char;
+    size += char.length;
+  }
+  return out;
+}
+
+function unquote(value: string): string {
+  const text = value.trim();
+  if (
+    text.length >= 2 &&
+    ((text.startsWith('"') && text.endsWith('"')) ||
+      (text.startsWith("'") && text.endsWith("'")))
+  ) {
+    return text.slice(1, -1);
+  }
+  return text;
+}
+
+function parseInlineList(value: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  let quote: string | null = null;
+  for (const char of value) {
+    if (quote !== null) {
+      if (char === quote) quote = null;
+      else current += char;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      continue;
+    }
+    if (char === ",") {
+      const item = current.trim();
+      if (item !== "") out.push(item);
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  const item = current.trim();
+  if (item !== "") out.push(item);
+  return out;
+}
+
+function splitAliases(value: string | string[] | undefined): string[] {
+  if (value === undefined) return [];
+  const values = Array.isArray(value) ? value : value.split(",");
+  const out: string[] = [];
+  for (const entry of values) {
+    const alias = entry.trim();
+    if (alias !== "") out.push(alias);
+  }
+  return out;
+}
+
+function splitTagList(value: string | string[] | undefined): string[] {
+  if (value === undefined) return [];
+  const values = Array.isArray(value) ? value : [value];
+  const out: string[] = [];
+  for (const entry of values) {
+    for (const part of entry.split(/[,\s]+/)) {
+      const tag = part.trim().replace(/^#/, "");
+      if (tag !== "") out.push(tag);
+    }
+  }
+  return out;
+}
+
+/**
+ * Reads a YAML-like front-matter block at the top of a note. The block itself
+ * is skipped from the body; tags and aliases are returned when present.
+ */
+export function parseFrontMatter(text: string): NoteParts {
+  const lines = text.split(/\r?\n/);
+  const first = (lines[0] ?? "").replace(/^\uFEFF/, "").trim();
+  if (first !== "---") {
+    return {
+      properties: {},
+      tags: [],
+      aliases: [],
+      body: text,
+      bodyStartLine: 1,
+    };
+  }
+
+  let end = -1;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (line === "---" || line === "...") {
+      end = i;
+      break;
+    }
+  }
+  if (end === -1) {
+    return {
+      properties: {},
+      tags: [],
+      aliases: [],
+      body: text,
+      bodyStartLine: 1,
+    };
+  }
+
+  const properties: Record<string, string | string[]> = {};
+  let currentKey: string | null = null;
+  for (let i = 1; i < end; i++) {
+    const line = lines[i];
+    if (line.trim() === "" || line.trim().startsWith("#")) continue;
+
+    const listItem = /^\s*-\s*(.*)$/.exec(line);
+    if (listItem && currentKey !== null) {
+      const value = unquote(listItem[1]);
+      const existing = properties[currentKey];
+      if (Array.isArray(existing)) existing.push(value);
+      else if (existing === undefined || existing === "") properties[currentKey] = [value];
+      else properties[currentKey] = [existing, value];
+      continue;
+    }
+
+    const pair = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
+    if (pair) {
+      const key = pair[1];
+      const raw = pair[2].trim();
+      currentKey = key;
+      if (raw === "") {
+        properties[key] = [];
+      } else if (raw.startsWith("[") && raw.endsWith("]")) {
+        properties[key] = parseInlineList(raw.slice(1, -1));
+      } else {
+        properties[key] = unquote(raw);
+      }
+      continue;
+    }
+    currentKey = null;
+  }
+
+  const tags = splitTagList(properties.tags);
+  const aliases = splitAliases(properties.aliases ?? properties.alias);
+  const body = lines.slice(end + 1).join("\n");
+  return {
+    properties,
+    tags,
+    aliases,
+    body,
+    bodyStartLine: end + 2,
+  };
+}
+
+function mapOutsideInlineCode(text: string, change: (part: string) => string): string {
+  const out: string[] = [];
+  const pattern = /(`+)([^`]*?)\1/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    out.push(change(text.slice(last, match.index)));
+    out.push(match[0]);
+    last = match.index + match[0].length;
+  }
+  out.push(change(text.slice(last)));
+  return out.join("");
+}
+
+function embedName(inner: string): string {
+  const target = inner.split("|")[0].split("#")[0].trim();
+  if (target === "") return "";
+  const parts = target.split(/[\\/]/);
+  return parts[parts.length - 1] ?? target;
+}
+
+function wikiWords(inner: string): string {
+  const pipe = inner.indexOf("|");
+  if (pipe !== -1) {
+    const shown = inner.slice(pipe + 1).trim();
+    if (shown !== "") return shown;
+  }
+  const target = inner.split("|")[0].split("#")[0].trim();
+  return target.replace(/\.md$/i, "");
+}
+
+function plainInline(text: string): string {
+  return mapOutsideInlineCode(text, (part) =>
+    part
+      .replace(/!\[\[([^\]]+)\]\]/g, (_whole, inner: string) => embedName(inner))
+      .replace(/\[\[([^\]]+)\]\]/g, (_whole, inner: string) => wikiWords(inner)),
+  );
+}
+
+function fenceMarker(line: string): { char: string; length: number } | null {
+  const match = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+  if (!match) return null;
+  return { char: match[1][0], length: match[1].length };
+}
+
+function closesFence(line: string, fence: { char: string; length: number }): boolean {
+  const match = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+  return (
+    match !== null &&
+    match[1][0] === fence.char &&
+    match[1].length >= fence.length
+  );
+}
+
+/**
+ * Plain text of a note for a pack: front matter is dropped, wikilinks show
+ * their words, embeds show their file's name, and task boxes lose their box.
+ * Code blocks and inline code are left as written.
+ */
+export function cleanNoteText(text: string): string {
+  const parts = parseFrontMatter(text);
+  const lines = parts.body.split(/\r?\n/);
+  const out: string[] = [];
+  let fence: { char: string; length: number } | null = null;
+
+  for (const line of lines) {
+    if (fence !== null) {
+      out.push(line);
+      if (closesFence(line, fence)) fence = null;
+      continue;
+    }
+    const marker = fenceMarker(line);
+    if (marker !== null) {
+      fence = marker;
+      out.push(line);
+      continue;
+    }
+    let processed = mapOutsideInlineCode(line, plainInline);
+    processed = processed.replace(/^(\s*[-*+]\s+)\[[ xX]\]\s+/, "$1");
+    out.push(processed);
+  }
+
+  return out.join("\n");
+}
+
+/** All tags in a note: front-matter tags plus inline #tags outside code. */
+export function tagsFromNote(text: string): string[] {
+  const parts = parseFrontMatter(text);
+  const found = new Set(parts.tags);
+  const lines = parts.body.split(/\r?\n/);
+  let fence: { char: string; length: number } | null = null;
+  for (const line of lines) {
+    if (fence !== null) {
+      if (closesFence(line, fence)) fence = null;
+      continue;
+    }
+    const marker = fenceMarker(line);
+    if (marker !== null) {
+      fence = marker;
+      continue;
+    }
+    const outside = line.replace(/(`+)([^`]*?)\1/g, " ");
+    for (const match of outside.matchAll(/(^|\s)#([A-Za-z0-9_/-]+)/g)) {
+      found.add(match[2]);
+    }
+  }
+  return [...found];
+}
+
+/**
+ * Finds top-level list items in a note. Front matter, fenced code blocks and
+ * callout lines are never scanned. Task boxes become plain items.
+ */
+export function findListItems(text: string, kind = "note"): FoundItem[] {
+  const parts = parseFrontMatter(text);
+  const lines = text.split(/\r?\n/);
+  const items: FoundItem[] = [];
+  let current: { line: number; parts: string[] } | null = null;
+  let fence: { char: string; length: number } | null = null;
+
+  const flush = () => {
+    if (current === null) return;
+    const joined = current.parts.join(" ").trim();
+    if (joined !== "") items.push({ line: current.line, kind, text: joined });
+    current = null;
+  };
+
+  for (let i = parts.bodyStartLine - 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (fence !== null) {
+      if (closesFence(line, fence)) fence = null;
+      continue;
+    }
+    const marker = fenceMarker(line);
+    if (marker !== null) {
+      flush();
+      fence = marker;
+      continue;
+    }
+
+    if (current !== null && /^ {2,}/.test(line)) {
+      const continuation = line.trim();
+      if (continuation !== "") current.parts.push(plainInline(continuation));
+      continue;
+    }
+
+    const item = /^[-*+]\s+(.*)$/.exec(line);
+    if (item) {
+      flush();
+      let first = item[1].trim();
+      const box = /^\[[ xX]\]\s*(.*)$/.exec(first);
+      if (box) first = box[1].trim();
+      current = {
+        line: i + 1,
+        parts: first === "" ? [] : [plainInline(first)],
+      };
+      continue;
+    }
+
+    flush();
+  }
+  flush();
+  return items;
+}
+
+function expectedText(value: unknown, field: string, max: number): string {
+  if (typeof value !== "string") throw new Error(`${field} must be text`);
+  if (value.trim() === "") throw new Error(`${field} must not be empty`);
+  if (value.includes("\0")) throw new Error(`${field} is not valid`);
+  if (value.length > max) {
+    throw new Error(`${field} must be at most ${max} characters`);
+  }
+  return value;
+}
+
+function folderName(root: string, chosen: string | undefined): string {
+  if (chosen !== undefined) {
+    const text = expectedText(chosen, "pack name", MAX_NAME_CHARS).trim();
+    if (text === "") throw new Error("pack name must not be empty");
+    return text;
+  }
+  const raw = basename(root).replace(/[\r\n]+/g, " ").trim();
+  const name = raw === "" ? "Notes" : raw;
+  return clipName(name, MAX_NAME_CHARS);
+}
+
+function pathValidForPack(path: string): boolean {
+  return (
+    path.length > 0 &&
+    path.length <= MAX_PATH_CHARS &&
+    path.endsWith(".md") &&
+    !path.startsWith("/") &&
+    !path.includes("\\") &&
+    !path.includes("..") &&
+    !path.includes("\0")
+  );
+}
+
+/**
+ * Lists the Markdown files under a folder and returns the pack.json content
+ * the pack format needs. Hidden folders and links are not followed. Files over
+ * the pack's count or size limits are left out and listed in skipped.
+ */
+export function packFromFolder(folder: string, options: FromFolderOptions): PackFromFolder {
+  if (typeof folder !== "string" || folder.trim() === "") {
+    throw new Error("the notes folder path must be text");
+  }
+  if (folder.includes("\0")) throw new Error("the notes folder path is not valid");
+  if (options === null || typeof options !== "object" || Array.isArray(options)) {
+    throw new Error("the pack options must be an object");
+  }
+  if (options.life !== "work" && options.life !== "personal") {
+    throw new Error('life must be "work" or "personal"');
+  }
+  if (typeof options.confidential !== "boolean") {
+    throw new Error("confidential must be true or false");
+  }
+  let project: string | null = null;
+  if (options.project !== undefined && options.project !== null) {
+    project = expectedText(options.project, "project", MAX_PROJECT_CHARS);
+  }
+
+  const root = resolve(folder);
+  let rootInfo;
+  try {
+    rootInfo = statSync(root);
+  } catch {
+    throw new Error("the notes folder cannot be read");
+  }
+  if (!rootInfo.isDirectory()) throw new Error("the notes folder is not a folder");
+
+  const name = folderName(root, options.name);
+  const entries: PackFileEntry[] = [];
+  const skipped: SkippedFile[] = [];
+  let bytes = 0;
+
+  const walk = (dir: string, prefix: string): void => {
+    let children;
+    try {
+      children = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      throw new Error("the notes folder cannot be read");
+    }
+    children.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+    for (const child of children) {
+      if (child.name.startsWith(".")) continue;
+      const relative = prefix === "" ? child.name : `${prefix}/${child.name}`;
+      const full = join(dir, child.name);
+
+      if (child.isSymbolicLink()) {
+        skipped.push({ path: relative, reason: "symbolic link not followed" });
+        continue;
+      }
+      if (child.isDirectory()) {
+        walk(full, relative);
+        continue;
+      }
+      if (!child.isFile()) continue;
+      if (!child.name.endsWith(".md")) continue;
+
+      if (!pathValidForPack(relative)) {
+        skipped.push({ path: relative, reason: "path is not valid for a pack" });
+        continue;
+      }
+
+      let info;
+      try {
+        info = lstatSync(full);
+      } catch {
+        skipped.push({ path: relative, reason: "cannot be read" });
+        continue;
+      }
+      if (info.isSymbolicLink()) {
+        skipped.push({ path: relative, reason: "symbolic link not followed" });
+        continue;
+      }
+      if (!info.isFile()) continue;
+      if (info.size > MAX_FILE_BYTES) {
+        skipped.push({ path: relative, reason: "over 1 MB" });
+        continue;
+      }
+      if (entries.length >= MAX_FILES) {
+        skipped.push({ path: relative, reason: "over the 500 file limit" });
+        continue;
+      }
+      if (bytes + info.size > MAX_TOTAL_BYTES) {
+        skipped.push({ path: relative, reason: "over the 20 MB pack limit" });
+        continue;
+      }
+
+      entries.push({ path: relative, kind: "note" });
+      bytes += info.size;
+    }
+  };
+
+  walk(root, "");
+
+  if (entries.length === 0) {
+    throw new Error("no Markdown files were found in the folder");
+  }
+
+  const manifest: PackManifest = {
+    packVersion: 1,
+    name,
+    ...(project === null ? {} : { project }),
+    life: options.life,
+    confidential: options.confidential,
+    files: entries,
+  };
+  return { manifest, skipped, bytes };
+}
+
+export const fromFolder = packFromFolder;
