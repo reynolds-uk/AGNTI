@@ -24,6 +24,8 @@ import { shareCheck, shareState, shareWordsFromSearch } from "./share-model.ts";
 import type { ShareState } from "./share-model.ts";
 import { PasskeySetupSheet } from "./passkey-setup.tsx";
 import { addPasskey } from "./passkey-api.ts";
+import { InstallHint, InstallHintSheet, useInstallHint } from "./install-hint.tsx";
+import type { InstallHintControl } from "./install-hint.tsx";
 import {
   initialOnline,
   onBrowserOffline,
@@ -394,6 +396,7 @@ function ConnectionLine({ connection }: { connection: FrameConnection }) {
 }
 
 export function App() {
+  const installHint = useInstallHint();
   const [path, setPath] = useState(() => window.location.pathname);
   useEffect(() => {
     const on = () => setPath(window.location.pathname);
@@ -409,10 +412,10 @@ export function App() {
     galleryAddress: path,
   });
   if (frame.kind === "gallery") return <GalleryRoute />;
-  return <MainApp path={path} />;
+  return <MainApp path={path} installHint={installHint} />;
 }
 
-function MainApp({ path }: { path: string }) {
+function MainApp({ path, installHint }: { path: string; installHint: InstallHintControl }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>(() => routeTab(routeFromPath(path)));
   const [share, setShare] = useState<ShareState | null>(() => readShareRoute(path));
@@ -528,6 +531,7 @@ function MainApp({ path }: { path: string }) {
     setSearching(false);
     setAdding(false);
     setCaptureOpen(false);
+    installHint.closeSheet();
     if (push) window.history.pushState(null, "", `/${next}`);
   };
   const go = (t: Tab) => moveToTab(t, true);
@@ -535,6 +539,7 @@ function MainApp({ path }: { path: string }) {
     setAccount(false);
     setBeingBuilt(false);
     setPasskeySetup(false);
+    installHint.closeSheet();
     setShortcuts(false);
     setPalette(false);
     setNewJob(false);
@@ -808,6 +813,8 @@ function MainApp({ path }: { path: string }) {
                   <ListRow title="Face ID for approvals"
                     onClick={() => { setAccount(false); setPasskeySetup(true); }}
                     trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                  <InstallHint control={installHint}
+                    onOpen={() => { setAccount(false); installHint.openSheet(); }} />
                 </ListGroup>
               </div>
               {factory.error !== null ? (
@@ -839,6 +846,9 @@ function MainApp({ path }: { path: string }) {
           <ScreenGuard onToday={goToday}>
             <PasskeySetupSheet open={passkeySetup} onClose={() => setPasskeySetup(false)}
               onAdd={async (name) => { await addPasskey(name); }} />
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <InstallHintSheet control={installHint} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <BeingBuiltSheet open={beingBuilt} reply={factory.reply} loading={factory.loading}

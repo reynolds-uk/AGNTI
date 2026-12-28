@@ -2,6 +2,17 @@
 
 const IPHONE_OR_IPAD = /\b(?:iPhone|iPad)\b(?!\s+OS\b)/i;
 const MAC = /\bMacintosh\b/i;
+const ANDROID = /\bAndroid\b/i;
+
+export type PlatformFamily = "ios" | "android" | "desk";
+
+/** The device family the browser names, for words and steps that differ by device. */
+export function platformFamily(userAgent: string): PlatformFamily {
+  if (typeof userAgent !== "string") return "desk";
+  if (IPHONE_OR_IPAD.test(userAgent)) return "ios";
+  if (ANDROID.test(userAgent)) return "android";
+  return "desk";
+}
 
 export function deviceWords(userAgent: string): string {
   if (typeof userAgent !== "string") return "your device's sign-in";
