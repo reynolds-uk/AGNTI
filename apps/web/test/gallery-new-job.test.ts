@@ -31,8 +31,10 @@ const REQUIRED_STATES = [
   "Empty",
   "Filled in and ready",
   "Long titles",
+  "Title over the limit",
   "One item",
   "Title of only spaces",
+  "Missing what to do",
   "Budget over the limit",
   "Sending",
   "Refused by the server",
@@ -45,8 +47,10 @@ const EXPECTED_KINDS: Record<string, NewJobSurfaceState["kind"]> = {
   Empty: "empty",
   "Filled in and ready": "ready",
   "Long titles": "ready",
+  "Title over the limit": "empty",
   "One item": "ready",
   "Title of only spaces": "empty",
+  "Missing what to do": "empty",
   "Budget over the limit": "empty",
   Sending: "loading",
   "Refused by the server": "error",
@@ -246,6 +250,27 @@ test("the refused forms give their plain reasons and the ready, sending, error a
   if (!("status" in spacesReply)) throw new Error("expected a reply");
   assert.deepEqual(spacesReply.body, { error: "Give it a short title." });
 
+  const overTitleForm = formFor(stateNamed("Title over the limit"));
+  assert.ok(overTitleForm.title.length > 120);
+  const overTitle = checkNewJob(overTitleForm);
+  assert.equal(overTitle.ok, false);
+  if (!overTitle.ok) assert.equal(overTitle.errors.title, "Keep the title under 120 characters.");
+  const overTitleReply = stateNamed("Title over the limit").replies["POST /api/jobs"];
+  assert.ok("status" in overTitleReply && overTitleReply.status >= 400);
+  if (!("status" in overTitleReply)) throw new Error("expected a reply");
+  assert.deepEqual(overTitleReply.body, { error: "Keep the title under 120 characters." });
+
+  const missingAskForm = formFor(stateNamed("Missing what to do"));
+  assert.equal(missingAskForm.title.trim().length > 0, true);
+  assert.equal(missingAskForm.ask.trim(), "");
+  const missingAsk = checkNewJob(missingAskForm);
+  assert.equal(missingAsk.ok, false);
+  if (!missingAsk.ok) assert.equal(missingAsk.errors.ask, "Say what the job should do.");
+  const missingAskReply = stateNamed("Missing what to do").replies["POST /api/jobs"];
+  assert.ok("status" in missingAskReply && missingAskReply.status >= 400);
+  if (!("status" in missingAskReply)) throw new Error("expected a reply");
+  assert.deepEqual(missingAskReply.body, { error: "Say what the job should do." });
+
   const overForm = formFor(stateNamed("Budget over the limit"));
   const over = checkNewJob(overForm);
   assert.equal(over.ok, false);
@@ -331,7 +356,7 @@ test("the gallery has a long-titles state and a single-item state", () => {
   assert.equal(body.approvalId, null);
 });
 
-test("the ready reply carries a made-up job with today's date and believable words", () => {
+test("the ready reply carries a made-up job dated near the 20th of December 2026 and believable words", () => {
   const state = stateNamed("Filled in and ready");
   const reply = state.replies["POST /api/jobs"];
   assert.ok("status" in reply && reply.status === 201);
@@ -362,9 +387,8 @@ test("the ready reply carries a made-up job with today's date and believable wor
   assert.equal(body.job.verdict, null);
   assert.equal(body.job.startedAt, null);
   assert.equal(body.job.endedAt, null);
-  assert.ok(Number.isFinite(Date.parse(body.job.createdAt)));
-  assert.equal(new Date(body.job.createdAt).toDateString(), new Date().toDateString());
-  assert.ok(Math.abs(Date.now() - Date.parse(body.job.createdAt)) < 60_000);
+  assert.match(body.job.createdAt, /^2026-12-20T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.ok(Math.abs(Date.parse(body.job.createdAt) - Date.parse("2026-12-20T12:00:00.000Z")) < 7 * 24 * 60 * 60 * 1000);
   assert.ok(body.job.title.length > 0);
   assert.ok(body.job.ask.length > 0);
   assert.doesNotMatch(`${body.job.title} ${body.job.ask}`, /!/);
@@ -373,4 +397,66 @@ test("the ready reply carries a made-up job with today's date and believable wor
   for (const form of Object.values(forms)) {
     assert.doesNotMatch(`${form.title} ${form.ask}`, /!/);
   }
+});
+
+test("every made-up date is an ISO string near the 20th of December 2026", () => {
+  const from = Date.parse("2026-12-14T00:00:00.000Z");
+  const to = Date.parse("2026-12-27T00:00:00.000Z");
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+  for (const state of states) {
+    const reply = state.replies["POST /api/jobs"];
+    if (!reply || "wait" in reply || "fail" in reply || reply.status >= 400) continue;
+    const job = (reply.body as { job: Record<string, unknown> }).job;
+    for (const field of ["createdAt", "startedAt", "endedAt"]) {
+      const stamp = job[field];
+      if (stamp === null) continue;
+      assert.equal(typeof stamp, "string", `${state.state}: ${field}`);
+      assert.match(String(stamp), iso, `${state.state}: ${field}`);
+      const time = Date.parse(String(stamp));
+      assert.equal(Number.isFinite(time), true, `${state.state}: ${field}`);
+      assert.ok(time >= from && time <= to, `${state.state}: ${field} is not near the 20th of December 2026`);
+    }
+  }
+});
+
+// Many items, nothing found, signed out, something waiting for a yes and a very large number cannot happen on the New job sheet: it fills in one job at a time with a fixed short starter list and no job list, search or approvals, signing out leaves for the Sign in screen, and the budget stops at £50.
+test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", () => {
+  const names = states.map((state) => state.state);
+  assert.equal(new Set(names).size, names.length);
+
+  const leads = states.filter((state) => state.lead === true);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]?.state, "Filled in and ready");
+
+  const kinds = new Set(Object.values(EXPECTED_KINDS));
+  for (const kind of ["loading", "empty", "error", "offline", "ready"]) {
+    assert.ok(kinds.has(kind as NewJobSurfaceState["kind"]), kind);
+  }
+  for (const special of [
+    "Choosing a starter",
+    "Starter chosen",
+    "Long titles",
+    "Title over the limit",
+    "One item",
+    "Title of only spaces",
+    "Missing what to do",
+    "Budget over the limit",
+    "Refused by the server",
+  ]) {
+    assert.ok(names.includes(special), special);
+  }
+
+  for (const state of states) {
+    assert.deepEqual(Object.keys(state.replies), ["POST /api/jobs"], state.state);
+    assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
+    assert.doesNotMatch(state.note ?? "", /!/, state.state);
+  }
+
+  const pictures = states.map((state) => JSON.stringify({
+    replies: Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+    form: formFor(state),
+  }));
+  assert.equal(new Set(pictures).size, states.length);
 });

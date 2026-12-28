@@ -10,11 +10,15 @@ import { forms, states } from "./new-job-data.ts";
 type NewJobState = (typeof states)[number];
 
 const AUTO_SUBMIT = new Set([
+  "Title over the limit",
   "Title of only spaces",
+  "Missing what to do",
   "Budget over the limit",
   "Sending",
   "Refused by the server",
 ]);
+
+const START_FROM_NOTHING = new Set(["Empty"]);
 
 function isOnline(state: NewJobState): boolean {
   return !Object.values(state.replies).some((reply) => "fail" in reply);
@@ -55,7 +59,12 @@ function fill(container: HTMLElement, form: NewJobForm): void {
 }
 
 /** Drives the real sheet into the state's form, then submits it where that is the state. */
-function PreparedSheet({ name, submit, starter }: { name: string; submit: boolean; starter?: string }) {
+function PreparedSheet({ name, submit, starter, fromNothing }: {
+  name: string;
+  submit: boolean;
+  starter?: string;
+  fromNothing?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const form = forms[name];
 
@@ -65,6 +74,12 @@ function PreparedSheet({ name, submit, starter }: { name: string; submit: boolea
     if (starter) {
       const row = Array.from(container.querySelectorAll("button"))
         .find((button) => (button.textContent ?? "").includes(starter));
+      row?.click();
+      return;
+    }
+    if (fromNothing) {
+      const row = Array.from(container.querySelectorAll("button"))
+        .find((button) => (button.textContent ?? "").trim() === "Start from nothing");
       row?.click();
       return;
     }
@@ -83,7 +98,7 @@ function PreparedSheet({ name, submit, starter }: { name: string; submit: boolea
       cancelAnimationFrame(first);
       if (second) cancelAnimationFrame(second);
     };
-  }, [form, submit, starter]);
+  }, [form, submit, starter, fromNothing]);
 
   return (
     <div ref={ref}>
@@ -105,7 +120,8 @@ export const entries = states.map((state) => ({
   render: (): ReactNode => (
     <>
       <PreparedSheet name={state.state} submit={AUTO_SUBMIT.has(state.state)}
-        starter={state.state === "Starter chosen" ? JOB_STARTERS[0].name : undefined} />
+        starter={state.state === "Starter chosen" ? JOB_STARTERS[0].name : undefined}
+        fromNothing={START_FROM_NOTHING.has(state.state)} />
       <SyncOnline online={isOnline(state)} />
     </>
   ),

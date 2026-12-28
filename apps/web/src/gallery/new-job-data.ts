@@ -34,8 +34,8 @@ interface JobReply {
   endedAt: string | null;
 }
 
-const LOADED_AT = new Date();
-const CREATED_AT = LOADED_AT.toISOString();
+// Made-up dates sit near the 20th of December 2026, written as ISO strings.
+const CREATED_AT = "2026-12-20T09:30:00.000Z";
 
 function madeUpJob(input: {
   id: string;
@@ -88,6 +88,20 @@ const LONG_TITLE_FORM: NewJobForm = {
   pounds: "35",
 };
 
+const TITLE_OVER_LIMIT_FORM: NewJobForm = {
+  title: "Compare the quotes for repairing the garden wall, replacing the gate, repainting the shed, clearing the ivy from the back fence and fitting a new latch to the side door",
+  ask: "Compare the three quotes and list what each one leaves out.",
+  lane: "build",
+  pounds: "30",
+};
+
+const MISSING_ASK_FORM: NewJobForm = {
+  title: "Ring the tiler about the start date",
+  ask: "   ",
+  lane: "research",
+  pounds: "0",
+};
+
 const ONE_ITEM_FORM: NewJobForm = {
   title: "Check the plan",
   ask: "Summarise the open questions.",
@@ -137,8 +151,10 @@ export const forms: Record<string, NewJobForm> = {
   Empty: EMPTY_FORM,
   "Filled in and ready": READY_FORM,
   "Long titles": LONG_TITLE_FORM,
+  "Title over the limit": TITLE_OVER_LIMIT_FORM,
   "One item": ONE_ITEM_FORM,
   "Title of only spaces": SPACES_TITLE_FORM,
+  "Missing what to do": MISSING_ASK_FORM,
   "Budget over the limit": OVER_LIMIT_FORM,
   Sending: SENDING_FORM,
   "Refused by the server": REFUSED_FORM,
@@ -153,7 +169,7 @@ export const states: GalleryState[] = [
     replies: {
       "POST /api/jobs": {
         status: 400,
-        body: { error: "Give the job a title and say what to do." },
+        body: { error: "Pick a starter or start from nothing." },
       },
     },
   },
@@ -234,6 +250,17 @@ export const states: GalleryState[] = [
   },
   {
     surface: "New job sheet",
+    state: "Title over the limit",
+    note: "A title past 120 characters, refused with the reason under the field.",
+    replies: {
+      "POST /api/jobs": {
+        status: 400,
+        body: { error: "Keep the title under 120 characters." },
+      },
+    },
+  },
+  {
+    surface: "New job sheet",
     state: "One item",
     note: "One short ask with the default research kind and no spend.",
     replies: {
@@ -261,6 +288,17 @@ export const states: GalleryState[] = [
       "POST /api/jobs": {
         status: 400,
         body: { error: "Give it a short title." },
+      },
+    },
+  },
+  {
+    surface: "New job sheet",
+    state: "Missing what to do",
+    note: "A job with a title but nothing to do yet, so the ask has its plain reason.",
+    replies: {
+      "POST /api/jobs": {
+        status: 400,
+        body: { error: "Say what the job should do." },
       },
     },
   },
