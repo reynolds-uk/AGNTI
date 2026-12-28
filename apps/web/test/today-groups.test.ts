@@ -98,7 +98,7 @@ test("a stuck row says how long it has run and a promise row shows its due day",
   const future = lines.find((line) => line.key === "commitment-3");
   const undated = lines.find((line) => line.key === "commitment-4");
 
-  assert.equal(stuck?.detail, "Running for 2 hours");
+  assert.equal(stuck?.detail, "Running for 2 hours 5 minutes");
   assert.equal(overdue?.detail, "Due the 15th");
   assert.equal(overdue?.overdue, true);
   assert.equal(overdue?.words.includes("Overdue"), true);

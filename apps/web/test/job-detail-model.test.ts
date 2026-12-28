@@ -72,20 +72,20 @@ test("running with a last step, duration and spend", () => {
   );
   assert.deepEqual(d.lines, [
     "Now: Reading the brief",
-    "Running for 4m 12s",
+    "Running for 4 minutes",
     "Spent £2.50 of £10.00",
   ]);
 });
 
 test("running without a last step leaves out the now line", () => {
   const d = jobDetail(job({ status: "running", startedAt }), now);
-  assert.deepEqual(d.lines, ["Running for 4m 12s", "Spent £0.00 of £10.00"]);
+  assert.deepEqual(d.lines, ["Running for 4 minutes", "Spent £0.00 of £10.00"]);
 });
 
 test("an ended job shows how long it took", () => {
   const endedAt = new Date(new Date(startedAt).getTime() + 65_000).toISOString();
   const d = jobDetail(job({ status: "passed", startedAt, endedAt }), now);
-  assert.deepEqual(d.lines, ["Took 1m 05s", "Spent £0.00 of £10.00"]);
+  assert.deepEqual(d.lines, ["Took 1 minute", "Spent £0.00 of £10.00"]);
 });
 
 test("stop and redirect controls follow the status", () => {
@@ -198,7 +198,7 @@ test("progress and spend are split for named groups while lines keep their order
     endedAt: null,
   }), now);
   assert.equal(d.nowLine, "Now: Reading the brief");
-  assert.equal(d.timeLine, "Running for 4m 12s");
+  assert.equal(d.timeLine, "Running for 4 minutes");
   assert.equal(d.spendLine, "Spent £2.50 of £10.00");
   assert.deepEqual(d.lines, [d.nowLine, d.timeLine, d.spendLine]);
   assert.deepEqual(d.resultLines, []);

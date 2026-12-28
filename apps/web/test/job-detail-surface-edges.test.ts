@@ -392,7 +392,7 @@ test("a missing or invalid now never throws or shows NaN in either model", () =>
   const invalid = jobDetail(running, new Date("not a date"));
   assert.deepEqual(invalid.lines, [
     "Now: Reading the brief",
-    "Running for 0s",
+    "Running for less than a minute",
     "Spent £2.50 of £10.00",
   ]);
 

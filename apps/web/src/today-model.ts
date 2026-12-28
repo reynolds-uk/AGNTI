@@ -1,4 +1,5 @@
 import { clock, money, shortDay } from "./dates.ts";
+import { durationWords } from "./duration-words.ts";
 import type { Brief } from "./brief-model.ts";
 import type { FirstDayRow } from "./first-day-model.ts";
 import { workApprovalAddress, workJobAddress } from "./work-focus-model.ts";
@@ -62,12 +63,10 @@ function blankTo(text: string, fallback: string): string {
   return text.trim() === "" ? fallback : text;
 }
 
-/** A stuck job's time in words: "1 minute", "45 minutes", "3 hours". */
+/** A stuck job's time in words: "less than a minute", "45 minutes", "1 hour 30 minutes", "2 days". */
 export function runFor(minutes: number): string {
   const value = typeof minutes === "number" && Number.isFinite(minutes) ? minutes : 0;
-  const m = Math.max(0, Math.floor(value));
-  if (m < 120) return m === 1 ? "1 minute" : `${m} minutes`;
-  return `${Math.floor(m / 60)} hours`;
+  return durationWords(Math.max(0, value) * 60_000);
 }
 
 export interface TodayInput {

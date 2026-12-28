@@ -487,7 +487,7 @@ const BUSY_TODAY: TodayBody = {
 };
 
 const BUSY_BRIEF: Brief = {
-  headline: "Three things need your yes today.",
+  headline: "Three things are waiting for your yes today.",
   sections: [
     {
       title: "Needs your yes",

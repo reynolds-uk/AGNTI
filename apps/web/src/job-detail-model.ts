@@ -1,4 +1,5 @@
-import { clock, duration, money } from "./dates.ts";
+import { clock, money } from "./dates.ts";
+import { durationWords } from "./duration-words.ts";
 import { STEPS_EMPTY_ACTION, STEPS_EMPTY_BODY, STEPS_EMPTY_TITLE, stepLines } from "./job-steps-model.ts";
 import type { Step, StepLine } from "./job-steps-model.ts";
 import type { ResultSource } from "./result-model.ts";
@@ -127,10 +128,10 @@ export function jobDetail(j: JobDetailInput, now: Date): JobDetail {
   if (started !== null) {
     const ended = parseTimeOrNull(j.endedAt);
     if (ended !== null) {
-      timeLine = `Took ${duration(ended - started)}`;
+      timeLine = `Took ${durationWords(ended - started)}`;
     } else {
       const nowMs = now instanceof Date && Number.isFinite(now.getTime()) ? now.getTime() : started;
-      timeLine = `Running for ${duration(nowMs - started)}`;
+      timeLine = `Running for ${durationWords(nowMs - started)}`;
     }
   }
 

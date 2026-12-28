@@ -598,6 +598,25 @@ test("a busy day has three things needing you, two stuck jobs and five promises 
   assert.deepEqual(surface.startHereRows, []);
 });
 
+test("every gallery brief headline naming things needing a yes matches its Needs your yes group", async () => {
+  const numbers: Record<string, number> = {
+    one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  };
+  for (const state of states) {
+    const reply = state.replies["GET /api/brief"];
+    if (!reply || !("status" in reply) || reply.status >= 400) continue;
+    const headline = (reply.body as { headline?: unknown }).headline;
+    if (typeof headline !== "string") continue;
+    const match = /\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+things?\b.*\byes\b/i.exec(headline);
+    if (!match) continue;
+    const raw = match[1].toLowerCase();
+    const expected = /^\d+$/.test(raw) ? Number(raw) : numbers[raw];
+    const loaded = await loadFromReplies(state.replies);
+    const group = todayGroups(loaded.lines ?? []).find((entry) => entry.title === "Needs your yes");
+    assert.equal(group?.lines.length ?? 0, expected, `${state.state}: ${headline}`);
+  }
+});
+
 test("long titles state has long job and promise names that wrap", async () => {
   const state = stateNamed("Long titles");
   const loaded = await loadFromReplies(state.replies);
@@ -615,7 +634,7 @@ test("large amounts state shows a very large approval figure and a long stuck ti
   assert.equal(loaded.error, null);
   const lines = loaded.lines ?? [];
   assert.ok(lines.some((line) => line.group === "yes" && line.figure === "£1250000.00"));
-  assert.ok(lines.some((line) => line.group === "stuck" && line.detail === "Running for 205 hours"));
+  assert.ok(lines.some((line) => line.group === "stuck" && line.detail === "Running for 8 days"));
   const surface = surfaceFromLoaded(loaded);
   assert.equal(surface.kind, "many");
 });

@@ -60,7 +60,7 @@ export function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
         {(line.detail || line.overdue || isNew) && detail}
       </span>
       {line.figure && (
-        <span className="shrink-0 text-right font-mono tabular text-md text-text">{line.figure}</span>
+        <span className="ml-auto shrink-0 text-right font-mono tabular text-md text-text">{line.figure}</span>
       )}
     </>
   );

@@ -116,7 +116,7 @@ test("missing fields in rows become plain safe values", () => {
     lines.map((line) => [line.key, line.words]),
     [
       ["approval:a1", `A job · ${money(0)} · by ${clock(new Date(expiresAt))}`],
-      ["stuck-s1", "A job · Running for 0 minutes"],
+      ["stuck-s1", "A job · Running for less than a minute"],
       ["commitment-2", "A promise · Due today"],
       ["commitment-1", "A promise · No due day"],
     ],
@@ -147,7 +147,7 @@ test("wrong field types in rows are ignored or shown as plain text", () => {
   ]);
   assert.equal(lines[0]?.title, "A job");
   assert.equal(lines[0]?.figure, money(0));
-  assert.equal(lines[1]?.detail, "Running for 0 minutes");
+  assert.equal(lines[1]?.detail, "Running for less than a minute");
   assert.equal(lines[2]?.title, "A promise");
   assert.equal(lines[2]?.detail, "No due day");
 });
@@ -453,18 +453,18 @@ test("finished jobs are left out of Today even at the edge of the last day", () 
 
 // Fault: a non-finite or non-number duration produced NaN or Infinity in the words; it now falls back to 0 minutes.
 test("runFor gives plain words for zero, one, small, large and wrong values", () => {
-  assert.equal(runFor(0), "0 minutes");
+  assert.equal(runFor(0), "less than a minute");
   assert.equal(runFor(1), "1 minute");
   assert.equal(runFor(59), "59 minutes");
   assert.equal(runFor(60), "60 minutes");
-  assert.equal(runFor(119), "119 minutes");
+  assert.equal(runFor(119), "1 hour 59 minutes");
   assert.equal(runFor(120), "2 hours");
   assert.equal(runFor(180), "3 hours");
-  assert.equal(runFor(-5), "0 minutes");
+  assert.equal(runFor(-5), "less than a minute");
   assert.equal(runFor(1.9), "1 minute");
-  assert.equal(runFor(Number.NaN), "0 minutes");
-  assert.equal(runFor(Number.POSITIVE_INFINITY), "0 minutes");
-  assert.equal(runFor("45" as unknown as number), "0 minutes");
+  assert.equal(runFor(Number.NaN), "less than a minute");
+  assert.equal(runFor(Number.POSITIVE_INFINITY), "less than a minute");
+  assert.equal(runFor("45" as unknown as number), "less than a minute");
 });
 
 test("an invalid date or an unusable max gives no lines", () => {
