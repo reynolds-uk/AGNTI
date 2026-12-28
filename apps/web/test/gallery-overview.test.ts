@@ -9,6 +9,7 @@ import * as chat from "../src/gallery/chat-data.ts";
 import * as factory from "../src/gallery/factory-data.ts";
 import * as frame from "../src/gallery/frame-data.ts";
 import * as guard from "../src/gallery/guard-data.ts";
+import * as installHint from "../src/gallery/install-hint-data.ts";
 import * as itemReader from "../src/gallery/item-reader-data.ts";
 import * as jobDetail from "../src/gallery/job-detail-data.ts";
 import * as newJob from "../src/gallery/new-job-data.ts";
@@ -48,6 +49,7 @@ const DATA_SETS: readonly (readonly DataState[])[] = [
   factory.states,
   frame.states,
   guard.states,
+  installHint.states,
   itemReader.states,
   jobDetail.states,
   newJob.states,
