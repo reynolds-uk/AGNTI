@@ -19,6 +19,7 @@ import type { ActivityRow } from "../activity-model.ts";
 import type { Brief } from "../brief-model.ts";
 import { BriefCard } from "../brief.tsx";
 import {
+  TODAY_BAD_DATA_REASON,
   TODAY_EMPTY_ACTION,
   TODAY_RETRY_LABEL,
   todayAnnouncement,
@@ -33,8 +34,9 @@ import type { FirstDayRow } from "../first-day-model.ts";
 import { PasskeySetupSheet } from "../passkey-setup.tsx";
 import { addPasskey } from "../passkey-api.ts";
 import { Sheet } from "../overlays.tsx";
-import { Page, Button, Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, cx, useOnline } from "../ui.tsx";
+import { Page, Button, Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, Tag, cx, useOnline } from "../ui.tsx";
 import { longDay } from "../dates.ts";
+import { useLive, useLiveUpdated } from "../live.ts";
 
 const PACKS_DOCS = "https://docs.agnti.ai/use/packs/";
 
@@ -48,13 +50,14 @@ function openWork(go: TodayLine["go"]) {
   openPath(go === "approval" ? "/work?filter=needs-you" : "/work");
 }
 
-function ActivityRowView({ row, onOpen }: { row: ActivityRow; onOpen?: () => void }) {
+function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boolean; onOpen?: () => void }) {
   const body = (
     <>
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 text-md text-text">{row.title}</span>
         <span className="mt-0.5 block text-sm text-text-secondary">{row.detail}</span>
       </span>
+      {isNew && <span className="shrink-0"><Tag>New</Tag></span>}
       {row.opens !== null && (
         <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
       )}
@@ -73,7 +76,7 @@ function ActivityRowView({ row, onOpen }: { row: ActivityRow; onOpen?: () => voi
   );
 }
 
-function TodayRow({ line, onOpen }: { line: TodayLine; onOpen: () => void }) {
+function TodayRow({ line, isNew, onOpen }: { line: TodayLine; isNew?: boolean; onOpen: () => void }) {
   return (
     <li className="list-row">
       <button type="button" onClick={onOpen}
@@ -92,6 +95,7 @@ function TodayRow({ line, onOpen }: { line: TodayLine; onOpen: () => void }) {
             </span>
           )}
         </span>
+        {isNew && <span className="shrink-0"><Tag>New</Tag></span>}
         {line.figure && (
           <span className="shrink-0 text-right font-mono tabular text-md text-text">{line.figure}</span>
         )}
@@ -101,14 +105,36 @@ function TodayRow({ line, onOpen }: { line: TodayLine; onOpen: () => void }) {
   );
 }
 
+interface TodayLoaded {
+  approvals: ServerApproval[];
+  jobs: JobRow[];
+  today: TodayData;
+  activity: ActivityEvent[];
+}
+
+function todayLinesFor(data: TodayLoaded) {
+  return todayLines({
+    approvals: data.approvals,
+    jobs: data.jobs,
+    stuck: data.today.stuck,
+    commitments: data.today.commitments.map((commitment) => ({
+      ...commitment,
+      due: commitment.due ?? null,
+    })),
+  }, new Date());
+}
+
+function todayKeys(data: TodayLoaded): readonly string[] {
+  return [
+    ...todayLinesFor(data).map((line) => line.key),
+    ...activityRows(data.activity).map((row) => `activity:${row.key}`),
+  ];
+}
+
 export function Today() {
   const [brief, setBrief] = useState<Brief | null>(null);
   const [briefLoading, setBriefLoading] = useState(true);
   const [briefError, setBriefError] = useState<string | null>(null);
-  const [approvals, setApprovals] = useState<ServerApproval[] | null>(null);
-  const [jobs, setJobs] = useState<JobRow[] | null>(null);
-  const [today, setToday] = useState<TodayData | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [packCount, setPackCount] = useState<number | null>(null);
   const [passkeySetup, setPasskeySetup] = useState(false);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
@@ -116,43 +142,58 @@ export function Today() {
   // Read once when Today opens; only leaving Today moves the time on.
   const lastLooked = useRef<string | null>(null);
   if (lastLooked.current === null) lastLooked.current = readLastLooked();
+  const hasBrief = useRef(false);
+  const activityRef = useRef<ActivityEvent[]>([]);
   const online = useOnline();
-  const loading = (approvals === null || jobs === null || today === null) && !loadError;
 
-  const loadBrief = () => {
-    setBriefError(null);
-    setBriefLoading(true);
-    return getBrief()
-      .then((data) => setBrief(data))
-      .catch((e) => setBriefError((e as Error).message))
-      .finally(() => setBriefLoading(false));
-  };
-
-  const load = () => {
-    setLoadError(null);
-    return Promise.all([listApprovals(), api.jobs("running"), api.jobs("needs-you"), api.jobs("finished"), getToday()])
-      .then(([waiting, running, needsYou, finished, summary]) => {
-        setApprovals(waiting);
-        setJobs([...running.jobs, ...needsYou.jobs, ...finished.jobs]);
-        setToday(summary);
-      })
-      .catch((e) => setLoadError((e as Error).message));
-  };
-  useEffect(() => { void loadBrief(); }, []);
+  const live = useLive<TodayLoaded>({
+    online,
+    errorFallback: TODAY_BAD_DATA_REASON,
+    keys: todayKeys,
+    read: async () => {
+      const briefTask = getBrief()
+        .then((data) => {
+          hasBrief.current = true;
+          setBrief(data);
+          setBriefError(null);
+        })
+        .catch((cause) => {
+          if (!hasBrief.current) setBriefError((cause as Error).message);
+        })
+        .finally(() => setBriefLoading(false));
+      const packsTask = getPacks()
+        .then((packs) => { setPackCount(packs.length); })
+        .catch(() => { /* Unknown stays unknown, so the row is left out. */ });
+      const mainTask = Promise.all([
+        listApprovals(),
+        api.jobs("running"),
+        api.jobs("needs-you"),
+        api.jobs("finished"),
+        getToday(),
+      ]).then(([waiting, running, needsYou, finished, summary]) => ({
+        approvals: waiting,
+        jobs: [...running.jobs, ...needsYou.jobs, ...finished.jobs],
+        today: summary,
+      }));
+      const activityTask = getActivity(fetch, lastLooked.current)
+        .then((reply) => {
+          const events = Array.isArray(reply.events) ? reply.events : [];
+          activityRef.current = events;
+          setActivity(events);
+          return events;
+        })
+        .catch(() => activityRef.current);
+      const [main, activityEvents] = await Promise.all([mainTask, activityTask, briefTask, packsTask]);
+      return { ...main, activity: activityEvents };
+    },
+  });
+  const updated = useLiveUpdated(live.lastReadAt);
+  const load = () => live.reload();
   useEffect(() => { void load(); }, []);
-  useEffect(() => {
-    void getActivity(fetch, lastLooked.current)
-      .then((reply) => setActivity(Array.isArray(reply.events) ? reply.events : []))
-      .catch(() => setActivity([]));
-  }, []);
   useEffect(() => () => writeLastLooked(), []);
-  useEffect(() => {
-    let live = true;
-    void getPacks()
-      .then((packs) => { if (live) setPackCount(packs.length); })
-      .catch(() => { /* Unknown stays unknown, so the row is left out. */ });
-    return () => { live = false; };
-  }, []);
+
+  const loadError = live.error;
+  const loading = live.loading;
 
   // The server reports loaded packs at /api/packs. It does not yet report how many notes the
   // record holds or whether a passkey is set up, so those facts stay unknown and their rows
@@ -167,17 +208,7 @@ export function Today() {
     else setPasskeySetup(true);
   };
 
-  const lines = approvals !== null && jobs !== null && today !== null
-    ? todayLines({
-      approvals,
-      jobs,
-      stuck: today.stuck,
-      commitments: today.commitments.map((commitment) => ({
-        ...commitment,
-        due: commitment.due ?? null,
-      })),
-    }, new Date())
-    : null;
+  const lines = live.data === null ? null : todayLinesFor(live.data);
 
   const surface = todaySurface({
     online,
@@ -194,12 +225,18 @@ export function Today() {
     ? todayGroups(surface.lines)
     : [];
   const activitySection = surface.kind === "offline" ? null : activityGroup(activity);
+  const fresh = new Set<string>(live.newKeys);
   const groupTitles = groups.map((group) => group.title);
   const emptyWelcome = surface.kind === "empty" && surface.startHereRows.length > 0;
   const showStartHere = surface.kind !== "offline" && surface.kind !== "error" && surface.startHereRows.length > 0;
 
   return (
-    <Page title="Today" line={longDay(new Date())} wide>
+    <Page title="Today" line={(
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span>{longDay(new Date())}</span>
+        {updated !== null && <span className="text-text-tertiary">{updated}</span>}
+      </span>
+    )} wide>
       <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
       {surface.kind === "offline" ? (
         <Empty icon={CloudOff} title={surface.title}
@@ -213,11 +250,11 @@ export function Today() {
               {surface.brief.kind === "loading" && <SkeletonRows label={surface.brief.label} />}
               {surface.brief.kind === "error" && (
                 <ErrorState title={surface.brief.title} reason={surface.brief.reason}
-                  onRetry={() => void loadBrief()} />
+                  onRetry={() => void load()} />
               )}
               {surface.brief.kind === "ready" && (
                 <BriefCard brief={surface.brief.brief} now={new Date()} loading={false} error={null}
-                  onRetry={() => void loadBrief()} groupTitles={groupTitles} hideEmpty />
+                  onRetry={() => void load()} groupTitles={groupTitles} hideEmpty />
               )}
             </div>
           )}
@@ -239,7 +276,8 @@ export function Today() {
                     <SectionHeader title={group.title} count={group.lines.length} />
                     <ListGroup label={group.title}>
                       {group.lines.map((line) => (
-                        <TodayRow key={line.key} line={line} onOpen={() => openWork(line.go)} />
+                        <TodayRow key={line.key} line={line} isNew={fresh.has(line.key)}
+                          onOpen={() => openWork(line.go)} />
                       ))}
                     </ListGroup>
                   </section>
@@ -252,6 +290,7 @@ export function Today() {
                 <ListGroup label={activitySection.title}>
                   {activitySection.rows.map((row) => (
                     <ActivityRowView key={row.key} row={row}
+                      isNew={fresh.has(`activity:${row.key}`)}
                       onOpen={row.opens === null ? undefined : () => openPath(row.opens as string)} />
                   ))}
                 </ListGroup>
@@ -283,6 +322,7 @@ export function Today() {
         <ListGroup label={ACTIVITY_GROUP_TITLE}>
           {activityRows(activity).map((row) => (
             <ActivityRowView key={row.key} row={row}
+              isNew={fresh.has(`activity:${row.key}`)}
               onOpen={row.opens === null ? undefined : () => { setActivityOpen(false); openPath(row.opens as string); }} />
           ))}
         </ListGroup>

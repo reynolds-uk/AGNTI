@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Briefcase, CircleCheck, CloudOff, Hand, Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "../api.ts";
-import { Button, Card, Empty, ErrorState, Page, SectionHeader, Segmented, SkeletonCard, StatusPill, useDesk, useOnline } from "../ui.tsx";
+import { Button, Card, Empty, ErrorState, Page, SectionHeader, Segmented, SkeletonCard, StatusPill, Tag, useDesk, useOnline } from "../ui.tsx";
 import type { Status } from "../ui.tsx";
 import { ApprovalCard, BudgetBar, JobCard } from "../work.tsx";
 import type { Approval, Job } from "../work.tsx";
@@ -29,6 +29,7 @@ import {
   spentToday,
   workAnnouncement,
   workSurface,
+  WORK_ERROR_REASON,
   WORK_GROUP_APPROVALS,
   WORK_GROUP_STUCK,
   WORK_OFFLINE_WHY,
@@ -37,6 +38,7 @@ import {
 import type { Filter, JobRow } from "../work-model.ts";
 import { money } from "../dates.ts";
 import { approvalCard } from "../approval-model.ts";
+import { useLive, useLiveUpdated } from "../live.ts";
 
 const EMPTY_ICONS: Record<Filter, LucideIcon> = {
   running: Briefcase,
@@ -156,49 +158,51 @@ function toApproval(a: ServerApproval, job: JobRow | undefined): Approval {
   };
 }
 
+interface WorkLoaded {
+  rows: JobRow[];
+  waiting: ServerApproval[];
+}
+
 export function Work() {
   const [filter, setFilter] = useState<Filter>("running");
   const opened = useRef(false);
-  const [jobs, setJobs] = useState<JobRow[] | null>(null);
-  const [approvals, setApprovals] = useState<ServerApproval[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [newJobOpen, setNewJobOpen] = useState(false);
   const [answering, setAnswering] = useState<{ id: string; answer: ApprovalAnswer } | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const loading = jobs === null || approvals === null;
   const desk = useDesk();
   const online = useOnline();
 
-  const load = () => {
-    setLoadError(null);
-    return Promise.all([api.jobs("running"), api.jobs("needs-you"), api.jobs("finished"), listApprovals()])
-      .then(([running, needsYou, finished, waiting]) => {
-        const rows = [...running.jobs, ...needsYou.jobs, ...finished.jobs];
-        setJobs(rows);
-        setApprovals(waiting);
-        if (!opened.current) {
-          opened.current = true;
-          setFilter(openingFilter(rows, waiting));
-        }
-      })
-      .catch((e) => setLoadError((e as Error).message));
-  };
+  const live = useLive<WorkLoaded>({
+    online,
+    errorFallback: WORK_ERROR_REASON,
+    keys: (data) => [
+      ...data.rows.map((job) => `job:${job.id}`),
+      ...data.waiting.map((approval) => `approval:${approval.id}`),
+    ],
+    read: async () => {
+      const [running, needsYou, finished, waiting] = await Promise.all([
+        api.jobs("running"),
+        api.jobs("needs-you"),
+        api.jobs("finished"),
+        listApprovals(),
+      ]);
+      const rows = [...running.jobs, ...needsYou.jobs, ...finished.jobs];
+      if (!opened.current) {
+        opened.current = true;
+        setFilter(openingFilter(rows, waiting));
+      }
+      return { rows, waiting };
+    },
+  });
+  const updated = useLiveUpdated(live.lastReadAt);
+  const load = () => live.reload();
   useEffect(() => { void load(); }, []);
 
   const pickFilter = (next: Filter) => {
     opened.current = true;
     setFilter(next);
   };
-
-  const hasLive = jobs?.some((j) => j.status === "running" || j.status === "stopping") ?? false;
-  useEffect(() => {
-    if (!hasLive || !online) return;
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, 10000);
-    return () => clearInterval(t);
-  }, [hasLive, online]);
 
   useEffect(() => {
     if (!online) {
@@ -207,6 +211,11 @@ export function Work() {
     }
   }, [online]);
 
+  const jobs = live.data?.rows ?? null;
+  const approvals = live.data?.waiting ?? null;
+  const loadError = live.error;
+  const loading = live.loading;
+  const fresh = new Set<string>(live.newKeys);
   const now = new Date();
   const surface = workSurface({ online, loading, error: loadError, jobs, approvals, filter });
   const selected = selectedId === null || surface.kind === "offline"
@@ -289,7 +298,9 @@ export function Work() {
 
   return (
     <>
-      <Page title="Work">
+      <Page title="Work" line={(
+        updated === null ? undefined : <span className="text-text-tertiary">{updated}</span>
+      )}>
         <p role="status" className="sr-only">{workAnnouncement(surface)}</p>
         <div className="mb-4 flex flex-col gap-3 lg:max-w-form">
           <div>
@@ -346,7 +357,10 @@ export function Work() {
                     }, now);
                     const expired = card.approveLabel === null;
                     return (
-                      <li key={a.id} className="flex flex-col gap-1">
+                      <li key={a.id} className="relative flex flex-col gap-1">
+                        {fresh.has(`approval:${a.id}`) && (
+                          <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
+                        )}
                         <ApprovalCard a={toApproval(a, jobs?.find((j) => j.id === a.jobId))} busy={busy}
                           onApprove={() => void answer(a.id, "approve")}
                           onRefuse={() => void answer(a.id, "decline")} />
@@ -366,7 +380,10 @@ export function Work() {
                 )}
                 <ul className="flex flex-col gap-3" aria-label={rowsLabel}>
                   {surface.rows.map((j) => (
-                    <li key={j.id}>
+                    <li key={j.id} className="relative">
+                      {fresh.has(`job:${j.id}`) && (
+                        <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
+                      )}
                       {surface.filter === "finished"
                         ? <FinishedJobCard row={j} now={now} onOpen={() => setSelectedId(j.id)} />
                         : <JobCard job={toJob(j)} onOpen={() => setSelectedId(j.id)} />}
@@ -380,7 +397,7 @@ export function Work() {
         {surface.kind !== "offline" && <div className="mt-8"><SchedulesSection /></div>}
       </Page>
       <NewJobSheet open={newJobOpen && online} onClose={() => setNewJobOpen(false)} onStart={start} />
-      <JobDetailSheet job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} now={now} />
+      <JobDetailSheet key={selectedOther?.id ?? "none"} job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} now={now} />
       <FinishedDetailSheet row={selectedDone} open={selectedDone !== null} onClose={() => setSelectedId(null)} now={now} />
       <Toast toast={toast} onGone={() => setToast(null)} />
     </>

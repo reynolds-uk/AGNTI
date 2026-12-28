@@ -6,7 +6,9 @@
 // Design: only one primary action shows at a time: the Stop dialog, the Redirect sheet or the detail footer, never two together.
 // Design: the spend figure sits under its Spend heading and the progress bar is labelled, so every figure says what it measures.
 import { useEffect, useId, useState } from "react";
+import { ListChecks } from "lucide-react";
 import {
+  JOB_DETAIL_ERROR_REASON,
   JOB_DETAIL_RETRY_LABEL,
   JOB_DETAIL_SEND_OFFLINE_BODY,
   JOB_DETAIL_SENT_WHY,
@@ -14,13 +16,61 @@ import {
   jobDetailAnnouncement,
   jobDetailSurface,
 } from "./job-detail-model.ts";
-import type { JobApproval, JobDetailInput } from "./job-detail-model.ts";
-import { JobSteps } from "./job-steps.tsx";
+import type { JobDetailInput } from "./job-detail-model.ts";
+import { stepLines } from "./job-steps-model.ts";
+import { stepsSurface } from "./job-steps-model.ts";
+import type { Step } from "./job-steps-model.ts";
 import { WrongButton } from "./feedback-button.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
-import { Button, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, StatusPill, cx, fieldBase, useOnline } from "./ui.tsx";
+import { Button, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, StatusPill, Tag, cx, fieldBase, useOnline } from "./ui.tsx";
 import { getJob } from "./work-api.ts";
+import type { JobDetail as ApiJobDetail } from "./work-api.ts";
 import { BudgetBar } from "./work.tsx";
+import { useLive, useLiveUpdated } from "./live.ts";
+
+function DetailSteps({ steps, now, fresh, onCheckAgain }: {
+  steps: Step[];
+  now: Date;
+  fresh: ReadonlySet<string>;
+  onCheckAgain?: () => void;
+}) {
+  const state = stepsSurface({ steps, now });
+  return (
+    <section aria-label="Steps">
+      <SectionHeader title="Steps" count={state.kind === "empty" ? 0 : state.count} />
+      {state.kind === "empty" ? (
+        <ListGroup label="Steps">
+          <ListRow
+            title={<span className="line-clamp-2 whitespace-normal break-words">{state.title}</span>}
+            line={state.body}
+            leading={<ListChecks aria-hidden className="size-4" strokeWidth={1.75} />}
+            trailing={onCheckAgain ? (
+              <Button look="quiet" onClick={onCheckAgain}>{state.action}</Button>
+            ) : undefined} />
+        </ListGroup>
+      ) : (
+        <ol className="flex flex-col gap-2">
+          {state.lines.map((item) => {
+            const mark = `${item.time}\u0000${item.line}`;
+            return (
+              <li key={item.key} className="flex items-baseline gap-3 text-md">
+                {item.time !== "" && (
+                  <span className="shrink-0 font-mono tabular text-sm text-text-secondary">{item.time}</span>
+                )}
+                <span className={item.key === "earlier" ? "min-w-0 text-text-secondary" : "min-w-0 text-text"}>
+                  {item.line}
+                </span>
+                {item.key !== "earlier" && fresh.has(mark) && (
+                  <span className="ml-auto shrink-0"><Tag>New</Tag></span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
 
 export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: {
   job: JobDetailInput | null;
@@ -38,38 +88,28 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
   const [redirecting, setRedirecting] = useState(false);
   const [redirectError, setRedirectError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
-  const [approvals, setApprovals] = useState<JobApproval[]>([]);
-  const [steps, setSteps] = useState<{ at: string; line: string }[]>([]);
-  const [extra, setExtra] = useState<"loading" | "ready" | "error">("loading");
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [tries, setTries] = useState(0);
   const redirectId = useId();
   const online = useOnline();
   const jobId = job ? (job as JobDetailInput & { id?: string }).id ?? null : null;
 
+  const live = useLive<ApiJobDetail>({
+    active: open && jobId !== null,
+    online,
+    errorFallback: JOB_DETAIL_ERROR_REASON,
+    keys: (result) => stepLines(result.steps ?? [], new Date())
+      .map((line) => `${line.time}\u0000${line.line}`),
+    read: () => {
+      if (jobId === null) return Promise.reject(new Error(JOB_DETAIL_ERROR_REASON));
+      return getJob(jobId);
+    },
+  });
+  const reload = live.reload;
+  const updated = useLiveUpdated(live.lastReadAt);
+
   useEffect(() => {
-    if (!open || !jobId) return;
-    let cancelled = false;
-    setApprovals([]);
-    setSteps([]);
-    setLoadError(null);
-    setExtra("loading");
-    getJob(jobId)
-      .then((result) => {
-        if (cancelled) return;
-        setApprovals(result.approvals as unknown as JobApproval[]);
-        setSteps(result.steps ?? []);
-        setExtra("ready");
-      })
-      .catch((cause) => {
-        if (cancelled) return;
-        setLoadError(cause instanceof Error && cause.message ? cause.message : null);
-        setExtra("error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, jobId, tries]);
+    if (!open || jobId === null) return;
+    void reload();
+  }, [open, jobId, reload]);
 
   useEffect(() => {
     if (!open) {
@@ -80,10 +120,6 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
       setRedirectError(null);
       setRedirecting(false);
       setSent(false);
-      setLoadError(null);
-      setApprovals([]);
-      setSteps([]);
-      setExtra("loading");
     }
   }, [open]);
 
@@ -104,24 +140,37 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
 
   if (!job) return null;
 
+  const freshJob = live.data?.job;
+  const detailJob: JobDetailInput = freshJob === undefined ? job : {
+    ...job,
+    title: freshJob.title,
+    status: freshJob.status as JobDetailInput["status"],
+    lastStep: freshJob.lastStep,
+    spentPence: freshJob.spentPence,
+    budgetPence: freshJob.budgetPence,
+    startedAt: freshJob.startedAt,
+    endedAt: freshJob.endedAt,
+    verdict: freshJob.verdict,
+  };
+  const approvals = live.data?.approvals ?? null;
+  const steps = live.data?.steps ?? null;
   const surface = jobDetailSurface({
     online,
-    loading: extra === "loading",
-    error: extra === "error" ? loadError ?? "" : null,
-    job,
+    loading: live.loading,
+    error: live.error,
+    job: detailJob,
     approvals,
     steps,
     now,
   });
   const detail = surface.detail;
-  const ended = job.status === "passed" || job.status === "failed" || job.status === "stopped";
+  const ended = detailJob.status === "passed" || detailJob.status === "failed" || detailJob.status === "stopped";
   const hasFooter = !redirectOpen && !confirming && (detail.canStop || detail.canRedirect || busy);
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
+  const fresh = new Set<string>(live.newKeys);
 
   const retry = () => {
-    setLoadError(null);
-    setExtra("loading");
-    setTries((n) => n + 1);
+    void live.reload();
   };
 
   const stop = async () => {
@@ -179,8 +228,11 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
         <div className="flex flex-col gap-4 pt-2">
           <p role="status" className="sr-only">{jobDetailAnnouncement(surface)}</p>
           <header className="flex flex-col gap-2">
-            <span className="w-fit"><StatusPill status={job.status} /></span>
+            <span className="w-fit"><StatusPill status={detailJob.status} /></span>
             <h3 className="line-clamp-2 whitespace-normal break-words text-lg font-medium text-text">{detail.title}</h3>
+            {updated !== null && (
+              <span className="text-sm text-text-tertiary">{updated}</span>
+            )}
           </header>
           {surface.kind === "offline" && (
             <ListGroup label="Job detail">
@@ -222,14 +274,14 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, now }: 
             </section>
           )}
           {(surface.kind === "empty" || surface.kind === "one" || surface.kind === "many") && (
-            <JobSteps steps={steps} now={now} onCheckAgain={retry} />
+            <DetailSteps steps={steps ?? []} now={now} fresh={fresh} onCheckAgain={retry} />
           )}
           <section aria-label="Spend">
             <SectionHeader title="Spend" />
-            <BudgetBar spent={job.spentPence} budget={job.budgetPence} />
+            <BudgetBar spent={detailJob.spentPence} budget={detailJob.budgetPence} />
           </section>
           {error && <p role="alert" className="text-md text-danger">{error}</p>}
-          {ended && <WrongButton kind="job" about={job.title} />}
+          {ended && <WrongButton kind="job" about={detailJob.title} />}
         </div>
         {open && !hasFooter && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
       </Sheet>
