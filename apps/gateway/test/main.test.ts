@@ -116,6 +116,35 @@ async function stop(child: ChildProcess | undefined) {
   await waitForExit(child, 2000).catch(() => {});
 }
 
+const PORT_TRIES = 5;
+
+interface Started {
+  child: ChildProcess;
+  output: { stdout: string; stderr: string };
+}
+
+/** Starts the gateway on two free ports and waits for its address line. Something else can take a port after
+ *  freePorts lets it go: when the gateway says so (EADDRINUSE), and only then, it starts again on new ports. */
+async function startOnFreePorts(base: NodeJS.ProcessEnv, pick: () => Promise<[number, number]> = freePorts): Promise<Started> {
+  for (let tries = 1; ; tries++) {
+    const [jobsPort, adminPort] = await pick();
+    const env = { ...base, AGNTI_GW_PORT: String(jobsPort), AGNTI_GW_ADMIN_PORT: String(adminPort) };
+    const output = { stdout: "", stderr: "" };
+    const child = spawn(process.execPath, [MAIN], { env, stdio: ["ignore", "pipe", "pipe"] });
+    const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
+    child.stdout?.on("data", (chunk: Buffer) => { output.stdout += chunk.toString("utf8"); });
+    child.stderr?.on("data", (chunk: Buffer) => { output.stderr += chunk.toString("utf8"); });
+    try {
+      await waitFor(child, () => output.stdout.includes("gateway: jobs at"), () => output.stdout + output.stderr, 5000, "the jobs address line");
+      return { child, output };
+    } catch (e) {
+      await stop(child);
+      await closed; // all of its stderr has arrived
+      if (tries >= PORT_TRIES || !output.stderr.includes("EADDRINUSE")) throw e;
+    }
+  }
+}
+
 for (const name of ["AGNTI_GW_PRICES", "AGNTI_GW_UPSTREAM", "AGNTI_GW_ADMIN_TOKEN"]) {
   test(`starting without ${name} exits 1 and says set ${name}`, { timeout: 15_000 }, async () => {
     const f = await fixture();
@@ -140,28 +169,52 @@ test("starts, prints the jobs address, keeps the admin token out of output, and 
   const f = await fixture();
   let child: ChildProcess | undefined;
   try {
-    const [jobsPort, adminPort] = await freePorts();
-    const env = {
-      ...f.env,
-      AGNTI_GW_PORT: String(jobsPort),
-      AGNTI_GW_ADMIN_PORT: String(adminPort),
-    };
-    let stdout = "";
-    let stderr = "";
-    child = spawn(process.execPath, [MAIN], { env, stdio: ["ignore", "pipe", "pipe"] });
-    child.stdout?.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
-    child.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
-    await waitFor(child, () => stdout.includes("gateway: jobs at"), () => stdout + stderr, 5000, "the jobs address line");
+    const started = await startOnFreePorts(f.env);
+    child = started.child;
     // Give the process time to register its SIGTERM handler after printing the line.
     await delay(300);
     child.kill("SIGTERM");
     const ended = await waitForExit(child, 5000);
     assert.ok(ended.code !== null || ended.signal !== null);
     assert.equal(ended.code, 0);
-    assert.ok(!stdout.includes(f.adminToken), "admin token must not appear in stdout");
-    assert.ok(!stderr.includes(f.adminToken), "admin token must not appear in stderr");
+    assert.ok(!started.output.stdout.includes(f.adminToken), "admin token must not appear in stdout");
+    assert.ok(!started.output.stderr.includes(f.adminToken), "admin token must not appear in stderr");
   } finally {
     await stop(child);
+    f.cleanup();
+  }
+});
+
+test("a start is tried again only when a port was taken, and not for ever", { timeout: 25_000 }, async () => {
+  const f = await fixture();
+  const holder = createNetServer();
+  let child: ChildProcess | undefined;
+  try {
+    await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", () => resolve()));
+    const taken = (holder.address() as AddressInfo).port;
+    let picks = 0;
+    const takenFor = (times: number) => async (): Promise<[number, number]> => {
+      const [jobs, admin] = await freePorts();
+      picks += 1;
+      return picks <= times ? [jobs, taken] : [jobs, admin];
+    };
+
+    child = (await startOnFreePorts(f.env, takenFor(2))).child;
+    assert.equal(picks, 3, "two taken ports, then a start");
+    await stop(child);
+
+    picks = 0;
+    await assert.rejects(startOnFreePorts(f.env, takenFor(Infinity)), /exited before the jobs address line/);
+    assert.equal(picks, PORT_TRIES);
+
+    picks = 0;
+    const broken = { ...f.env };
+    delete broken.AGNTI_GW_PRICES;
+    await assert.rejects(startOnFreePorts(broken, takenFor(0)), /exited before the jobs address line/);
+    assert.equal(picks, 1, "any other failure is not tried again");
+  } finally {
+    await stop(child);
+    holder.close();
     f.cleanup();
   }
 });
