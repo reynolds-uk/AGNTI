@@ -16,6 +16,9 @@ export const MAX_PAGES = 4;
 /** Small on purpose: a model on one's own machine reads slowly, and may silently drop what is past its limit. */
 export const PAGE_CHARS = 3000;
 
+/** Stands where a part of the page was left out. */
+export const LEFT_OUT_HERE = "[...]";
+
 export interface FoundPage {
   url: string;
   title: string;
@@ -65,11 +68,14 @@ export function webSources(pages: readonly FoundPage[], question: string, phrase
   const places = new Map<string, { title: string; url: string }>();
   for (const page of pages) {
     if (files.length >= Math.min(MAX_PAGES, MAX_FILES)) break;
-    const text = partsAbout(page.text, words, Math.min(PAGE_CHARS, MAX_FILE_CHARS));
+    const text = partsAbout(page.text, words, Math.min(PAGE_CHARS, MAX_FILE_CHARS), LEFT_OUT_HERE);
     if (text === "") continue;
     const name = `page-${files.length + 1}`;
     files.push({ name, text });
-    places.set(name, { title: oneLine(page.title, 200) || page.url, url: page.url });
+    // The answer writes a title and its address on one line, and the screen reads them apart again. A page chooses its
+    // own title, so a title may not hold an address: the link shown would be the one it named and not the page read.
+    const title = oneLine(page.title.replace(/:\/\//g, ": //"), 200);
+    places.set(name, { title: title || page.url.slice(0, 200), url: page.url });
   }
   return { files, places };
 }

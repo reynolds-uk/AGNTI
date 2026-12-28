@@ -86,11 +86,18 @@ const filesResultSchema: Schema = (() => {
   return s;
 })();
 
-/** Pulls the JSON out of the engine's answer: drops a model's thinking and a code fence, then takes the outermost braces. */
+/** Pulls the JSON out of the engine's answer: drops a model's thinking, then takes the outermost braces. */
 export function answerJson(text: string): string | null {
-  let t = text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-  const fence = /^```(?:json)?\s*\n([\s\S]*?)\n```\s*$/.exec(t);
-  if (fence) t = fence[1].trim();
+  // One pass and no patterns: the engine's answer is untrusted, and 200,000 characters of the right kind held the
+  // whole helper for many seconds. A fence needs no step of its own, since only what is between the braces is taken.
+  let t = "";
+  let at = 0;
+  for (let end = 0; end >= 0;) {
+    const open = text.indexOf("<think>", at);
+    end = open < 0 ? -1 : text.indexOf("</think>", open);
+    t += text.slice(at, end < 0 ? undefined : open);
+    at = end + "</think>".length;
+  }
   const start = t.indexOf("{");
   const end = t.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
@@ -139,14 +146,21 @@ export function judgeFilesAnswer(text: string, files: InputFile[]): FilesVerdict
 }
 
 /** The result as the owner reads it: the answer, each claim with its numbers, each source with its quote.
- * places: for files that came from the web, the page each one is. */
-export function filesAnswerText(result: ResearchResult, places?: ReadonlyMap<string, { title: string; url: string }>): string {
-  const lines = [result.answer.trim(), ""];
-  for (const c of result.claims) lines.push(`- ${c.text.trim()} [${c.sources.join(", ")}]`);
+ * places: for files that came from the web, the page each one is.
+ * mask: done to every word but a page's address. An address is long and looks like a secret, and a masked one leads
+ * somewhere else; this software read the page there itself, and the engine was never told it. */
+export function filesAnswerText(
+  result: ResearchResult, places?: ReadonlyMap<string, { title: string; url: string }>, mask: (text: string) => string = (t) => t,
+): string {
+  const lines = [mask(result.answer.trim()), ""];
+  for (const c of result.claims) lines.push(`- ${mask(c.text.trim())} [${c.sources.join(", ")}]`);
   lines.push("", "Sources:");
   for (const s of result.sources) {
     const place = places?.get(s.url.slice(5));
-    lines.push(`${s.n}. ${place ? `${place.title}, ${place.url}` : s.url.slice(5)}: "${s.quote.trim()}"`);
+    // From the web, a quote is one line: with a line of its own inside it, it could write another source into the list.
+    lines.push(place
+      ? `${s.n}. ${mask(place.title)}, ${place.url}: "${mask(s.quote.replace(/\s+/g, " ").trim())}"`
+      : `${s.n}. ${mask(s.url.slice(5))}: "${mask(s.quote.trim())}"`);
   }
   return lines.join("\n");
 }

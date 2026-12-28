@@ -239,6 +239,12 @@ function validId(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : null;
 }
 
+/** A plain https address that a browser can read, or null: the screen takes its host's name out of it. */
+function pageHref(kind: string, locator: string | null): string | null {
+  if (kind !== "web" || locator === null || !/^https:\/\/[^\s"<>]+$/.test(locator)) return null;
+  try { return new URL(locator).hostname === "" ? null : locator; } catch { return null; }
+}
+
 function sourceFor(raw: unknown, index: number, now: Date): ResultSourceView | null {
   if (!isRecord(raw)) return null;
   const inner = isRecord(raw.source) ? raw.source : null;
@@ -275,7 +281,7 @@ function sourceFor(raw: unknown, index: number, now: Date): ResultSourceView | n
     locator,
     passage,
     canOpen: id !== null,
-    href: sourceKind === "web" && locator !== null && /^https:\/\/[^\s"<>]+$/.test(locator) ? locator : null,
+    href: pageHref(sourceKind, locator),
     answer: {
       n,
       id: id ?? 0,

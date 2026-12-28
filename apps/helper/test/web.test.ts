@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { createServer as createSocketServer } from "node:net";
 import { request } from "node:http";
-import { MAX_PAGE_BYTES, Web, getOnce, isPublicAddress, readableUrl } from "../src/web.ts";
+import { MAX_PAGE_BYTES, Web, getOnce, isOwnNetwork, isPublicAddress, readableUrl } from "../src/web.ts";
 import type { Reply, WebDeps } from "../src/web.ts";
 
 const open: { close(): void }[] = [];
@@ -132,4 +133,52 @@ test("the search is asked on this machine alone; one page to a site, best result
   assert.equal(asked[0], "/search?q=one&format=json&safesearch=1");
   await assert.rejects(web.gather(["down"], 3, signal()), /answered 500/);
   await assert.rejects(web.gather(["odd"], 3, signal()), /could not be read/);
+});
+
+test("a reply that is no reply still ends, and one sent a byte at a time costs no more than any other", async () => {
+  const say: Record<string, string> = {
+    "/switch": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n",
+    "/bytes": `HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n${"1\r\na\r\n".repeat(3000)}0\r\n\r\n`,
+  };
+  const s = createSocketServer((c) => { c.on("error", () => {}); c.once("data", (b) => c.write(say[b.toString().split(" ")[1]])); });
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", () => r()));
+  open.push(s);
+  const go = (path: string) => getOnce(request, { host: "127.0.0.1", port: (s.address() as AddressInfo).port, path }, { maxBytes: 2000, timeoutMs: 1000 }, signal());
+  const late = new Promise((r) => { const t = setTimeout(() => r("never settled"), 5000); t.unref(); });
+  let connections = 0;
+  s.on("connection", () => { connections++; });
+  await assert.rejects(getOnce(request, { host: "127.0.0.1", port: (s.address() as AddressInfo).port, path: "/bytes" }, { maxBytes: 2000, timeoutMs: 1000 }, AbortSignal.abort()));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(connections, 0, "nothing is opened once the job has ended");
+  assert.equal(await Promise.race([go("/switch").catch(() => "refused"), late]), "refused");
+  const bytes = await go("/bytes");
+  assert.deepEqual([bytes.body.toString(), bytes.cut], ["a".repeat(2000), true]);
+});
+
+test("a name that is never looked up, and pages that are never sent, end in time; what was read is kept", async () => {
+  const keep = setInterval(() => {}, 1000);
+  try {
+    const never = new Promise<never>(() => {});
+    const times = { lookupMs: 50, gatherMs: 400 };
+    const lost = new Web(1, { resolve: () => never, get: () => never }, times);
+    assert.deepEqual(await lost.read("https://example.org/", signal()), { ok: false, why: "it did not answer" });
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 20);
+    assert.equal((await new Web(1, { resolve: () => never, get: () => never }).read("https://example.org/", stop.signal)).ok, false);
+    const port = await serve((_req, res) => { res.end(JSON.stringify({ results: ["a", "b", "c"].map((h) => ({ url: `https://${h}.example.org/` })) })); });
+    const slow = new Web(port, {
+      resolve: async () => ["93.184.215.14"],
+      get: (url, _a, _l, s) => url.hostname.startsWith("a.") ? Promise.resolve(page(`<p>${WORDS}</p>`)) : new Promise((_r, no) => s.addEventListener("abort", () => no(new Error("ended")))),
+    }, times);
+    const g = await slow.gather(["x"], 3, signal());
+    assert.deepEqual([g.pages.length, g.tried], [1, 2]);
+  } finally { clearInterval(keep); }
+});
+
+test("an address on this machine's own network is refused, public or not", () => {
+  const nets = { en0: [{ address: "2606:4700:1:2::5", netmask: "", family: "IPv6" as const, mac: "", internal: false, scopeid: 0, cidr: "2606:4700:1:2::5/64" }], lo0: undefined };
+  assert.equal(isOwnNetwork("2606:4700:1:2::9", nets), true);
+  assert.equal(isOwnNetwork("2606:4700:1:3::9", nets), false);
+  assert.equal(isOwnNetwork("8.8.8.8", nets), false);
+  assert.equal(readableUrl(`https://example.org/${"\u00e9".repeat(900)}`), null, "too long once it is written out in full");
 });

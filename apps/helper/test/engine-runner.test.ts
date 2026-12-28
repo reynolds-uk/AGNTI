@@ -468,3 +468,14 @@ test("web: refused where it is not switched on, and never together with files", 
   await assert.rejects(on.runner.start(job({ jobId: "research-web5", environment: { network: "gateway-and-search", timeLimitSeconds: 30 } }), "q", () => {}, undefined, true), /gateway door and nothing else/);
   assert.equal(off.fake.calls.length + on.fake.calls.length, 0, "nothing run");
 });
+
+test("web: a page's address reaches the owner whole, and what looks like a secret in the words does not", async () => {
+  const url = "https://pumps.example.org/how-much-does-a-heat-pump-really-cost-to-buy-and-fit-in-2026";
+  model.phrases = "";
+  model.answer = webAnswer("about nine thousand pounds").replace("About £9,000.", `About £9,000. ${"k".repeat(50)}`);
+  const { runner } = setup({}, { web: { gather: async () => ({ pages: [{ url, title: "Cost", text: PUMP }], tried: 1 }) } });
+  const r = await runner.start(job({ jobId: "research-web6" }), "What does a heat pump cost?", () => {}, undefined, true);
+  assert.equal(r.verdict, "passed", r.reasons.join("; "));
+  assert.ok(r.output.includes(`1. Cost, ${url}: "about nine thousand pounds"`), r.output);
+  assert.doesNotMatch(r.output, /k{50}/);
+});

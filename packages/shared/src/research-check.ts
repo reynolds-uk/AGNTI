@@ -20,6 +20,21 @@ function plain(text: string): string {
     .trim();
 }
 
+/** True when a number runs on from a into b: "£9" is not what a page says when it says "£9,000". */
+function cutsNumber(a: string, b: string): boolean {
+  return /\d$/.test(a) ? /^[.,]?\d/.test(b) : /\d[.,]$/.test(a) && /^\d/.test(b);
+}
+
+/** Whether the quote is in the text, with no number at either end of it cut short. */
+function holds(text: string, quote: string): boolean {
+  for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+    const end = at + quote.length;
+    if (!cutsNumber(text.slice(Math.max(0, at - 2), at), quote) && !cutsNumber(quote.slice(-2), text.slice(end, end + 2))) return true;
+    if (quote === "") return true;
+  }
+  return false;
+}
+
 /** pages: the text fetched for each source url by the search door, keyed by url. */
 export function checkSources(result: Result, pages: Record<string, string>): Finding[] {
   const findings: Finding[] = [];
@@ -71,7 +86,7 @@ export function checkSources(result: Result, pages: Record<string, string>): Fin
         normalizedPages.set(s.url, text);
       }
       const quote = plain(s.quote);
-      if (!text.includes(quote)) {
+      if (!holds(text, quote)) {
         findings.push({ level: "fail", what: `source ${s.n} quote does not appear in its page` });
       }
     }

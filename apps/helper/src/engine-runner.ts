@@ -338,7 +338,8 @@ export function engineRunner(d: EngineRunnerDeps) {
     let output = "";
     if (answer.trim().length > 0) {
       const j = judgeFilesAnswer(answer, reading);
-      output = j.result ? filesAnswerText(j.result, places) : answer;
+      const mask = (t: string) => maskCredentials(t, known);
+      output = j.result && places ? filesAnswerText(j.result, places, mask) : mask(j.result ? filesAnswerText(j.result) : answer);
       if (j.verdict === "failed") reasons.push(...j.reasons);
       if (j.verdict === "needs-you") reasons.push(...j.reasons.map((r) => `needs you: ${r}`));
     } else if (reasons.length === 0) {
@@ -349,7 +350,7 @@ export function engineRunner(d: EngineRunnerDeps) {
     return {
       verdict,
       reasons: reasons.map((r) => maskCredentials(r, known)),
-      output: maskCredentials(output, known).slice(0, MAX_OUTPUT),
+      output: output.slice(0, MAX_OUTPUT),
       pence: use ? use.spent : hadKey ? manifest.budget.limitMinor : 0,
       usage: { requests: use?.requests ?? 0, overshoots: use?.overshoots ?? 0, known: use !== null || !hadKey },
     };

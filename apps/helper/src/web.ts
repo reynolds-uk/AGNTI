@@ -13,6 +13,7 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { RequestOptions } from "node:https";
 import { BlockList, isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 import { pageText, pageTitle } from "../../../packages/engines/src/web-text.ts";
 import type { FoundPage } from "../../../packages/engines/src/web-research.ts";
 
@@ -35,6 +36,18 @@ export function isPublicAddress(address: string): boolean {
   return false;
 }
 
+/** True for an address on a network this machine is itself on. A home has public addresses too: every machine on it may
+ * have one of version 6, and being public it would pass the check above. */
+export function isOwnNetwork(address: string, nets: ReturnType<typeof networkInterfaces> = networkInterfaces()): boolean {
+  const kind = isIP(address);
+  const own = new BlockList();
+  for (const n of Object.values(nets).flatMap((list) => list ?? [])) {
+    const bits = Number(n.cidr?.split("/")[1]);
+    if (n.cidr && bits > 0 && isPublicAddress(n.address)) own.addSubnet(n.address, bits, isIP(n.address) === 4 ? "ipv4" : "ipv6");
+  }
+  return kind !== 0 && own.check(address, kind === 4 ? "ipv4" : "ipv6");
+}
+
 /** The address of a page that may be read, or null. Whether its host is public is checked when it is looked up. */
 export function readableUrl(value: unknown, base?: string): URL | null {
   if (typeof value !== "string" || value.length > 2000) return null;
@@ -44,7 +57,8 @@ export function readableUrl(value: unknown, base?: string): URL | null {
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (host.startsWith("[") || isIP(host) !== 0 || !host.includes(".") || /\.(local|localhost|internal|home|lan|arpa|test|invalid|onion)$/.test(host)) return null;
   url.hash = "";
-  return url;
+  // Written out in full an address can be much longer than it was given.
+  return url.href.length > 2000 ? null : url;
 }
 
 export interface Reply {
@@ -67,23 +81,41 @@ const PAGE_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
 const MAX_SEARCH_BYTES = 2_000_000;
 const SEARCH_TIMEOUT_MS = 25_000;
+/** How long a host's name may take to be looked up: the system's own lookup cannot be ended, only left. */
+const LOOKUP_TIMEOUT_MS = 10_000;
+/** All the searching and reading for one job. What has been read by then is what the job gets. */
+const GATHER_TIMEOUT_MS = 120_000;
 /** Pages tried for one job, whether or not they can be read. */
 const MAX_TRIED = 10;
+
+/** The promise, or a rejection as soon as the signal says so. What the promise does later is nobody's concern. */
+function unlessEnded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const end = () => reject(new Error("there was no answer in time"));
+    if (signal.aborted) end();
+    signal.addEventListener("abort", end, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", end));
+  });
+}
 
 /** One request, read up to a limit. Nothing compressed is asked for, so what arrives is what is counted. */
 export function getOnce(
   send: typeof httpRequest, options: RequestOptions, limits: { maxBytes: number; timeoutMs: number }, signal: AbortSignal,
 ): Promise<Reply> {
-  return new Promise((resolve, reject) => {
-    const both = AbortSignal.any([signal, AbortSignal.timeout(limits.timeoutMs)]);
+  // Ended already: not even a connection is opened.
+  if (signal.aborted) return Promise.reject(new Error("there was no answer in time"));
+  const both = AbortSignal.any([signal, AbortSignal.timeout(limits.timeoutMs)]);
+  // Settled by the signal too, whatever the request says: a reply can end one without any event that tells of it.
+  return unlessEnded(new Promise<Reply>((resolve, reject) => {
     const req = send({ ...options, method: "GET", agent: false, signal: both, maxHeaderSize: 32_768 }, (res) => {
-      const parts: Buffer[] = [];
+      // One buffer, so a reply sent a byte at a time costs no more than any other.
+      const body = Buffer.allocUnsafe(limits.maxBytes);
       let size = 0;
       const finish = (cut: boolean) => resolve({
         status: res.statusCode ?? 0,
         type: String(res.headers["content-type"] ?? ""),
         location: typeof res.headers.location === "string" ? res.headers.location : null,
-        body: Buffer.concat(parts),
+        body: body.subarray(0, size),
         cut,
       });
       if (res.headers["content-encoding"] !== undefined && res.headers["content-encoding"] !== "identity") {
@@ -92,17 +124,18 @@ export function getOnce(
         return;
       }
       res.on("data", (b: Buffer) => {
-        const room = limits.maxBytes - size;
-        if (b.length > room) { parts.push(b.subarray(0, room)); finish(true); res.destroy(); return; }
-        parts.push(b);
-        size += b.length;
+        const over = b.length > limits.maxBytes - size;
+        size += b.copy(body, size);
+        if (over) { finish(true); res.destroy(); }
       });
       res.on("end", () => finish(false));
       res.on("error", reject);
     });
     req.on("error", reject);
+    // A server may answer "switching protocols". Nobody asked it to, and with no listener nothing at all is said.
+    req.on("upgrade", (_res, socket) => { socket.destroy(); reject(new Error("the page is not a page")); });
     req.end();
-  });
+  }), both);
 }
 
 export const nodeWebDeps: WebDeps = {
@@ -127,10 +160,12 @@ function decoded(reply: Reply): string {
 export class Web {
   private readonly searchPort: number;
   private readonly deps: WebDeps;
+  private readonly times: { lookupMs: number; gatherMs: number };
 
-  constructor(searchPort: number, deps: WebDeps = nodeWebDeps) {
+  constructor(searchPort: number, deps: WebDeps = nodeWebDeps, times = { lookupMs: LOOKUP_TIMEOUT_MS, gatherMs: GATHER_TIMEOUT_MS }) {
     this.searchPort = searchPort;
     this.deps = deps;
+    this.times = times;
   }
 
   /** The addresses the private search on this machine gives for a phrase. Throws when it does not answer. */
@@ -159,8 +194,8 @@ export class Web {
     for (let hop = 0; url !== null && hop <= MAX_REDIRECTS; hop++) {
       let reply: Reply;
       try {
-        const addresses = await this.deps.resolve(url.hostname);
-        if (addresses.length === 0 || !addresses.every(isPublicAddress)) return { ok: false, why: "its address is not on the public web" };
+        const addresses = await unlessEnded(this.deps.resolve(url.hostname), AbortSignal.any([signal, AbortSignal.timeout(this.times.lookupMs)]));
+        if (addresses.length === 0 || !addresses.every((a) => isPublicAddress(a) && !isOwnNetwork(a))) return { ok: false, why: "its address is not on the public web" };
         reply = await this.deps.get(url, addresses[0], { maxBytes: MAX_PAGE_BYTES, timeoutMs: PAGE_TIMEOUT_MS }, signal);
       } catch {
         return { ok: false, why: "it did not answer" };
@@ -181,7 +216,8 @@ export class Web {
   }
 
   /** Searches each phrase, then reads the best results in turn until there are enough. */
-  async gather(phrases: readonly string[], want: number, signal: AbortSignal): Promise<{ pages: FoundPage[]; tried: number }> {
+  async gather(phrases: readonly string[], want: number, ended: AbortSignal): Promise<{ pages: FoundPage[]; tried: number }> {
+    const signal = AbortSignal.any([ended, AbortSignal.timeout(this.times.gatherMs)]);
     const lists: { url: string; title: string }[][] = [];
     let failure: unknown = null;
     for (const phrase of phrases) {

@@ -6,11 +6,12 @@ const LEFT_OUT = new Set(["script", "style", "noscript", "template", "svg", "mat
 /** Elements that sit inside a line. Any other element starts a new one. */
 const IN_LINE = new Set(["a", "abbr", "b", "bdi", "cite", "code", "data", "del", "dfn", "em", "font", "i", "img", "ins", "kbd", "mark", "q", "s", "samp", "small", "span", "strong", "sub", "sup", "time", "u", "var", "wbr"]);
 const NAMED: Record<string, string> = {
+  shy: "",
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”",
   hellip: "…", pound: "£", euro: "€", copy: "©", reg: "®", deg: "°", middot: "·", bull: "•", times: "×", eacute: "é", egrave: "è", uuml: "ü", ouml: "ö", auml: "ä",
 };
 // Control characters, and the ones that hide or turn round what follows them.
-const UNSEEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu;
+const UNSEEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u180E\uFE00-\uFE0F\u{E0080}-\u{E01EF}\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu;
 
 function entities(text: string): string {
   return text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]{2,8}));/g, (all, dec, hex, name) => {
@@ -29,11 +30,17 @@ function tidy(text: string): string {
     .join("\n");
 }
 
+/** Lower case for finding tags. Only the letters tags are made of: some others grow when lowered (a dotted capital I
+ * becomes two), and every place found after one would then be the wrong place in the page itself. */
+function lowered(html: string): string {
+  return html.replace(/[A-Z]+/g, (s) => s.toLowerCase());
+}
+
 /** The words of a page a reader would see, one block to a line. */
 export function pageText(html: string): string {
   let out = "";
   let at = 0;
-  const lower = html.toLowerCase();
+  const lower = lowered(html);
   while (at < html.length) {
     const open = html.indexOf("<", at);
     if (open < 0) { out += html.slice(at).replace(/\n/g, " "); break; }
@@ -68,7 +75,7 @@ export function pageText(html: string): string {
 
 /** A page's own title, or null. */
 export function pageTitle(html: string): string | null {
-  const lower = html.toLowerCase();
+  const lower = lowered(html);
   const open = lower.indexOf("<title");
   if (open < 0) return null;
   const start = html.indexOf(">", open);
@@ -89,22 +96,25 @@ export function subjectWords(text: string): string[] {
 const MAX_BLOCK = 1200;
 
 /** The parts of a page that share the most words with the question, in the page's own order, up to `most` characters.
- * When no part shares a word, the page from its start. */
-export function partsAbout(text: string, words: readonly string[], most: number): string {
-  const blocks = text.split("\n").filter((b) => b.length >= 40).slice(0, 5000)
-    .map((b, i) => {
+ * When no part shares a word, the page from its start. gap: a line put where something between two parts was left out,
+ * so that no quote can run from one to the other as if the page had them together. */
+export function partsAbout(text: string, words: readonly string[], most: number, gap = ""): string {
+  const between = gap === "" ? 0 : gap.length + 1;
+  const blocks = text.split("\n").map((b, i) => ({ b, i })).filter(({ b }) => b.length >= 40).slice(0, 5000)
+    .map(({ b, i }) => {
       const block = b.slice(0, MAX_BLOCK);
       const has = block.toLowerCase();
-      return { i, block, score: words.reduce((n, w) => n + (has.includes(w) ? 1 : 0), 0) };
+      return { i, block, cut: b.length > MAX_BLOCK, score: words.reduce((n, w) => n + (has.includes(w) ? 1 : 0), 0) };
     });
   const about = blocks.some((b) => b.score > 0) ? blocks.filter((b) => b.score > 0) : blocks;
   const chosen: typeof blocks = [];
   let room = most;
   for (const b of about.sort((x, y) => y.score - x.score || x.i - y.i)) {
-    if (b.block.length + 1 > room) continue;
+    if (b.block.length + 1 + between > room) continue;
     chosen.push(b);
-    room -= b.block.length + 1;
+    room -= b.block.length + 1 + between;
     if (room < 200) break;
   }
-  return chosen.sort((x, y) => x.i - y.i).map((b) => b.block).join("\n");
+  return chosen.sort((x, y) => x.i - y.i)
+    .map((b, k, all) => (gap !== "" && k > 0 && (all[k - 1].cut || all[k - 1].i !== b.i - 1) ? `${gap}\n${b.block}` : b.block)).join("\n");
 }

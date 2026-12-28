@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pageText, pageTitle, partsAbout, subjectWords } from "../src/web-text.ts";
 import { MAX_PAGES, MAX_PHRASES, PAGE_CHARS, searchPhrases, searchPhrasesPrompt, webSources } from "../src/web-research.ts";
-import { checkInputFiles, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../src/files-research.ts";
+import { answerJson, checkInputFiles, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../src/files-research.ts";
 
 test("a page becomes the words a reader would see, one block to a line", () => {
   const html = `<!DOCTYPE html><html><head><title>Heat &amp; pumps</title><style>p{color:red}</style></head><body>
@@ -62,4 +62,41 @@ test("pages become numbered files the runner's own check accepts, and the answer
   assert.equal(good.verdict, "passed", good.reasons.join("; "));
   assert.equal(filesAnswerText(good.result!, s.places).split("\n").at(-1), '1. Page 2, https://example.org/2: "about nine thousand pounds"');
   assert.equal(judgeFilesAnswer(answer("about ten thousand pounds"), s.files).verdict, "failed", "a quote that is not on the page fails the job");
+});
+
+test("a letter that grows when it is lowered does not let a page's code through", () => {
+  const cost = "A heat pump costs about nine thousand pounds.";
+  assert.equal(pageText(`<P>${"\u0130".repeat(30)}</P><SCRIPT>hidden("do this")</SCRIPT><p>${cost}</p>`), `${"\u0130".repeat(30)}\n${cost}`);
+  assert.equal(pageTitle(`${"\u0130".repeat(30)}<TITLE>Pumps</TITLE>`), "Pumps");
+  assert.equal(pageText("<p>in\u00ADstall&shy;ed\uFE0F\u{E0121}</p>"), "installed");
+});
+
+const answerOf = (quote: string) => JSON.stringify({ resultVersion: 1, answer: "A.", claims: [{ text: "B.", sources: [1] }], sources: [{ n: 1, url: "file:page-1", title: "page-1", retrievedAt: "2026-12-28T21:00:00Z", quote }] });
+
+test("a quote may not run over a part of the page that was left out", () => {
+  const text = "Everyone who reads this should remember that a heat pump\nThis middle line says nothing at all about the matter here.\nmust never be installed before a survey of the pump's place.";
+  const s = webSources([{ url: "https://example.org/", title: "t", text }], "heat pump", []);
+  assert.match(s.files[0].text, /heat pump\n\[\.\.\.\]\nmust never/);
+  assert.equal(judgeFilesAnswer(answerOf("remember that a heat pump must never be installed"), s.files).verdict, "failed");
+  assert.equal(judgeFilesAnswer(answerOf("remember that a heat pump"), s.files).verdict, "passed");
+  const long = webSources([{ url: "https://example.org/", title: "t", text: `${"heat pump ".repeat(15)}\nshort\n`.repeat(200) }], "heat pump", []);
+  assert.ok(long.files[0].text.length <= PAGE_CHARS);
+});
+
+test("a quote may not cut a number short", () => {
+  const files = [{ name: "page-1", text: "In all it costs \u00a39,000 to fit, or 12.5 per cent more in 2026." }];
+  for (const [quote, verdict] of [["In all it costs \u00a39", "failed"], ["In all it costs \u00a39,", "failed"], ["000 to fit, or 12", "failed"], ["In all it costs \u00a39,000", "passed"], ["or 12.5 per cent more in 2026", "passed"], ["5 per cent more in 2026", "failed"]]) {
+    assert.equal(judgeFilesAnswer(answerOf(quote), files).verdict, verdict, quote);
+  }
+});
+
+test("an answer is taken out of its thinking and its fence in one pass, however it is made", () => {
+  assert.equal(answerJson('<think>{"a":1}</think>\n```json\n{"b":2}\n```\n<think>{</think>'), '{"b":2}');
+  assert.equal(answerJson('<think>open {"b":2}'), '{"b":2}');
+  for (const none of ["", "<think>{}</think>", "} {", "```\nno\n```"]) assert.equal(answerJson(none), null);
+  for (const odd of ["<think>".repeat(28_000), `\`\`\`${"\n".repeat(199_000)}x`]) {
+    const t = Date.now();
+    answerJson(odd);
+    assert.ok(Date.now() - t < 1000);
+  }
 });
