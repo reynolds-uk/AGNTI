@@ -566,11 +566,11 @@ export function projectPageAnnouncement(state: ProjectPageSurfaceState): string 
 }
 
 export const PROJECTS_TAB_TITLE = "Projects · AGNTI";
+export const PROJECT_PAGE_TAB_TITLE = "Project · AGNTI";
 
-/** The browser tab's name while one project's page shows. */
-export function projectPageTabTitle(name: string): string {
-  const clean = typeof name === "string" ? name.trim() : "";
-  return `${clean === "" ? "Project" : clean} · AGNTI`;
+/** The browser tab's name while one project's page shows; fixed words only. */
+export function projectPageTabTitle(): string {
+  return PROJECT_PAGE_TAB_TITLE;
 }
 
 /** A project page reply with only the project's name changed, leaving every group and count in place. */

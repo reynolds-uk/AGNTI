@@ -121,8 +121,9 @@ are offline, the sheet says **A project can't be renamed until you're back
 online.** and **Save** is disabled with **You're offline** as the reason.
 
 When the name is saved, the sheet closes and the page's title changes to the
-new name without a reload. The browser tab's name and the Projects list show
-the new name too. Nothing else on the page moves: its counts, promises, items
+new name without a reload. The Projects list shows the new name too. The
+browser tab's title stays `Project · AGNTI`, whatever the project is called.
+Nothing else on the page moves: its counts, promises, items
 and jobs stay where they are. A draft note being written for the project on
 this device shows the new name the next time **Add a note** opens. Only the
 name changes; the project keeps its Work or Personal choice and its items.

@@ -179,7 +179,7 @@ test("renaming asks PUT /api/projects/:id with the trimmed name and reads the re
   }
 });
 
-test("a page reply renamed in place keeps its groups, counts and items and changes its tab name", () => {
+test("a page reply renamed in place keeps its groups, counts and items and leaves the tab title fixed", () => {
   const reply = {
     project: {
       id: 7,
@@ -209,8 +209,7 @@ test("a page reply renamed in place keeps its groups, counts and items and chang
   assert.equal(reply.project.name, "Kitchen", "the old reply is left alone");
   assert.equal(renameProjectInPageReply(reply, "Kitchen"), reply);
   assert.equal(projectPageHeader(parsed.project, NOW).name, "Pantry");
-  assert.equal(projectPageTabTitle("Pantry"), "Pantry · AGNTI");
-  assert.equal(projectPageTabTitle("  "), "Project · AGNTI");
+  assert.equal(projectPageTabTitle(), "Project · AGNTI");
 });
 
 test("renaming a project updates the remembered draft note project and the last project on the device", () => {
@@ -246,12 +245,13 @@ test("renaming a project updates the remembered draft note project and the last 
   assert.deepEqual(loadLastProject(other), { id: 9, name: "Roof" });
 });
 
-test("the project page and sheet wire the quiet Rename action, the save and the title change", () => {
+test("the project page and sheet wire the quiet Rename action, the save and the fixed tab title", () => {
   const page = source("project-page.tsx");
   assert.match(page, /import \{ ChevronLeft, MessageSquare, Plus, Search \} from "lucide-react"/);
   assert.match(page, /<IconButton icon=\{Search\} label=\{PROJECT_PAGE_FIND_ARIA_LABEL\}/);
   assert.match(page, /<Button look="quiet" label=\{PROJECT_RENAME_LABEL\}[\s\S]*?\{PROJECT_RENAME_LABEL\}/);
-  assert.match(page, /document\.title = projectPageTabTitle\(pageName\)/);
+  assert.match(page, /document\.title = PROJECT_PAGE_TAB_TITLE/);
+  assert.doesNotMatch(page, /projectPageTabTitle\(pageName\)/);
   assert.match(page, /renameProjectInPageReply\(current, clean\)/);
   assert.match(page, /renameCaptureProject\(id, clean\)/);
   assert.match(page, /<ProjectRenameSheet[\s\S]*?open=\{renameOpen\}/);

@@ -47,13 +47,13 @@ import {
   PROJECT_PAGE_OPEN_ITEM_LABEL,
   PROJECT_PAGE_OPEN_JOB_LABEL,
   PROJECT_PAGE_RETRY_LABEL,
+  PROJECT_PAGE_TAB_TITLE,
   PROJECTS_TAB_TITLE,
   parseProjectPageReply,
   projectJobLineWords,
   projectPageAnnouncement,
   projectPageRowAction,
   projectPageSurface,
-  projectPageTabTitle,
   renameProjectInPageReply,
 } from "./project-page-model.ts";
 import type {
@@ -215,13 +215,10 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
   const selectedJob: JobRow | null = selectedJobId === null
     ? null
     : jobLines.find((line) => line.job?.id === selectedJobId)?.job ?? null;
-  const pageName = state.kind === "empty" || state.kind === "one" || state.kind === "many"
-    ? state.header.name
-    : "";
   useEffect(() => {
-    if (pageName === "" || typeof document === "undefined") return;
-    document.title = projectPageTabTitle(pageName);
-  }, [pageName]);
+    if (typeof document === "undefined") return;
+    document.title = PROJECT_PAGE_TAB_TITLE;
+  }, [state.kind, fetching]);
   useEffect(() => () => {
     if (typeof document !== "undefined") document.title = PROJECTS_TAB_TITLE;
   }, []);
