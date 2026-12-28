@@ -60,14 +60,14 @@ test("keeps out-of-order citations in the order given", () => {
 
 test("handles spaces quotes emoji and non-English letters", () => {
   assert.deepEqual(splitCitations('He said "hi" \u{1F600} caf\u00e9 [1]', 3), [
-    { text: 'He said "hi" \u{1F600} caf\u00e9 ' },
+    { text: 'He said "hi" \u{1F600} caf\u00e9' },
     { cite: 1 },
   ]);
 });
 
 test("handles very long input", () => {
   const long = "a".repeat(10000);
-  assert.deepEqual(splitCitations(long + " [1]", 3), [{ text: long + " " }, { cite: 1 }]);
+  assert.deepEqual(splitCitations(long + " [1]", 3), [{ text: long }, { cite: 1 }]);
 });
 
 test("returns the same parts when called twice with the same input", () => {

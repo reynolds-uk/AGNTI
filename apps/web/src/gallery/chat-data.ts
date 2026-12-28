@@ -129,6 +129,93 @@ const LONG_ANSWER = [
   "The builder's quote for the garden room is still open, so ring on Thursday to confirm the start date.",
 ].join("\n");
 
+const LONG_THREAD: ChatTurn[] = [
+  {
+    key: 1,
+    text: "What did we decide about the roof quote?",
+    kind: "note",
+    state: "kept",
+    asked: true,
+    answer: {
+      text: "Accept the joinery firm's quote [1].",
+      sources: [THREE_SOURCES[0]],
+      used: [1],
+      writing: false,
+      error: null,
+    },
+  },
+  {
+    key: 2,
+    text: "Is scaffold hire part of the quote?",
+    kind: "note",
+    state: "kept",
+    asked: true,
+    answer: {
+      text: "The quote includes scaffold hire for two days [2].",
+      sources: [THREE_SOURCES[1]],
+      used: [2],
+      writing: false,
+      error: null,
+    },
+  },
+  {
+    key: 3,
+    text: "Does it include clearing the gutter?",
+    kind: "note",
+    state: "kept",
+    asked: true,
+    answer: {
+      text: "The roof quote leaves the gutter clearance out [3]. Ask for it to be added before work starts.",
+      sources: [THREE_SOURCES[2]],
+      used: [3],
+      writing: false,
+      error: null,
+    },
+  },
+  {
+    key: 4,
+    text: "When should I ring the builder?",
+    kind: "note",
+    state: "kept",
+    asked: true,
+    answer: {
+      text: "Ring the builder on Thursday about the garden room quote.",
+      sources: [],
+      used: [],
+      writing: false,
+      error: null,
+    },
+  },
+  {
+    key: 5,
+    text: "What is on for Wednesday?",
+    kind: "note",
+    state: "kept",
+    asked: true,
+    answer: {
+      text: "Keep Wednesday morning free for the boiler service [1].",
+      sources: [FAMILY_SOURCE],
+      used: [1],
+      writing: false,
+      error: null,
+    },
+  },
+  {
+    key: 6,
+    text: "Can you sum up the week?",
+    kind: "note",
+    state: "kept",
+    asked: true,
+    answer: {
+      text: "Keep Wednesday morning for the boiler service, ring the builder on Thursday, and take the library books back on Friday.",
+      sources: [],
+      used: [],
+      writing: false,
+      error: null,
+    },
+  },
+];
+
 const KEPT_ID = 501;
 const KEPT_TEXT = "Ring the builder on Thursday about the garden room quote.";
 const KEPT_UNDO_MS = NOW_MS + 4 * MINUTE_MS;
@@ -191,6 +278,7 @@ export const conversations: Record<string, ChatTurn[]> = {
       },
     },
   ],
+  "A long thread": LONG_THREAD,
   "Answer marked unsupported": [
     {
       key: 1,
@@ -285,6 +373,14 @@ export const states: GalleryState[] = [
     surface: SURFACE,
     state: "Long answer with list and code",
     note: "A longer answer about the family's week with a list and a code block.",
+    replies: {
+      "GET /api/chat": chatOn(),
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "A long thread",
+    note: "Six exchanges back and forth, with the newest one at the bottom.",
     replies: {
       "GET /api/chat": chatOn(),
     },

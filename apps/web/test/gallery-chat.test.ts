@@ -42,6 +42,7 @@ const STATE_NAMES = [
   "Answer on its way",
   "Answer with three sources",
   "Long answer with list and code",
+  "A long thread",
   "Answer marked unsupported",
   "Model not reachable",
   "Note kept with Undo",
@@ -55,6 +56,7 @@ const EXPECTED_CHAT: Record<string, ChatSurfaceState["kind"]> = {
   "Answer on its way": "one",
   "Answer with three sources": "one",
   "Long answer with list and code": "one",
+  "A long thread": "many",
   "Answer marked unsupported": "one",
   "Model not reachable": "one",
   "Note kept with Undo": "one",
@@ -65,6 +67,7 @@ const EXPECTED_ANSWER: Record<string, AnswerSurfaceState["kind"]> = {
   "Answer on its way": "loading",
   "Answer with three sources": "many",
   "Long answer with list and code": "one",
+  "A long thread": "one",
   "Answer marked unsupported": "error",
   "Model not reachable": "error",
 };
@@ -194,8 +197,8 @@ function validateItem(value: unknown, label: string): void {
   validateSourceRef(item.source, label);
 }
 
-test("the chat gallery lists the ten named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 10);
+test("the chat gallery lists the eleven named states with plain notes and reply keys", () => {
+  assert.equal(states.length, 11);
   assert.equal(states.every((state) => state.surface === "Chat"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -634,14 +637,14 @@ test("made-up conversations hold valid fields, plain words and dates relative to
   }
 });
 
-test("the entries file draws the real Chat and Answer components and no other gallery data", () => {
+test("the entries file draws the whole Chat screen for every state and no other gallery data", () => {
   const path = fileURLToPath(new URL("../src/gallery/chat-entries.tsx", import.meta.url));
   const source = readFileSync(path, "utf8");
   assert.match(source, /export const entries/);
   assert.match(source, /from "\.\.\/screens\/Chat\.tsx"/);
-  assert.match(source, /from "\.\.\/answer\.tsx"/);
   assert.match(source, /<Chat\b/);
-  assert.match(source, /<Answer\b/);
+  assert.doesNotMatch(source, /PreparedAnswer|ANSWER_ONLY|<Answer\b/);
+  assert.match(source, /conversations\[state\.state\]/);
   assert.match(source, /from "\.\/chat-data\.ts"/);
   assert.doesNotMatch(source, /from "\.\/(?!chat-data\.ts)[a-z-]+-data\.ts"/);
 });

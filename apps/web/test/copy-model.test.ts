@@ -62,7 +62,7 @@ test("an empty answer gives empty plain text", () => {
 });
 
 test("the button words follow the copy state", () => {
-  assert.equal(copyLabel("idle"), "Copy answer");
+  assert.equal(copyLabel("idle"), "Copy");
   assert.equal(copyLabel("copied"), "Copied");
   assert.equal(copyLabel("failed"), "Couldn't copy");
   assert.equal(copyStateAfter(true), "copied");

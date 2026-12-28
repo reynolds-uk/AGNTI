@@ -4,9 +4,9 @@ import { splitCitations } from "../src/cite-split.ts";
 
 test("splits text and citation numbers", () => {
   assert.deepEqual(splitCitations("Yes [1]. And [2, 3].", 3), [
-    { text: "Yes " },
+    { text: "Yes" },
     { cite: 1 },
-    { text: ". And " },
+    { text: ". And" },
     { cite: 2 },
     { cite: 3 },
     { text: "." },
@@ -20,7 +20,7 @@ test("adjacent citations stay separate", () => {
 test("drops an out-of-range number and the space before an empty bracket", () => {
   assert.deepEqual(splitCitations("Yes [9].", 3), [{ text: "Yes." }]);
   assert.deepEqual(splitCitations("Yes [2, 9].", 3), [
-    { text: "Yes " },
+    { text: "Yes" },
     { cite: 2 },
     { text: "." },
   ]);

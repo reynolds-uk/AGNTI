@@ -2,7 +2,7 @@
 // 1. Spacing comes only from the 4 px scale through existing spacing classes; no arbitrary bracket values and no inline style: met already.
 // 2. Type comes only from existing type classes; body text is never under 16 px on a phone: changed the empty and error states to the design-system Empty and ErrorState (text-md body) and the offline notice to text-md; answer words already use text-md and citation and source labels stay metadata.
 // 3. Radius and border come from tokens; colour comes from tokens only in Light and Dark, with no hex or named colour: met already through the design-system components and tokens.
-// 4. Every control has rest, hover, pressed, keyboard focus, disabled with a screen-reader reason, and waiting where it can wait: changed offline Try again and This was wrong to disabled Buttons with the reason; citation chips, Stop and Copy already have their states and Try again shows loading at once.
+// 4. Every control has rest, hover, pressed, keyboard focus, disabled with a screen-reader reason, and waiting where it can wait: changed offline Try again and This was wrong to disabled Buttons with the reason; source marks, Stop, Copy and This was wrong are quiet buttons with their states, and Try again shows loading at once.
 // 5. Every surface state is designed and none is blank: loading skeleton, empty with a next step, one item, many items, error with Try again, and offline: changed by adding answerSurface and drawing every state from it.
 // 6. Touch targets are at least 44 px and nothing is closer than 8 px to another target: changed the sources list so each citation chip is at least 44 px wide; the other controls and gaps were already at least 44 px and 8 px.
 // 7. Real controls only, reachable in reading order; Enter and Space act; Esc closes a sheet and focus returns; the sheet traps focus: met already; the answer has real buttons in reading order and no sheet of its own.
@@ -167,7 +167,7 @@ test("loading moves to each other state and back", () => {
 });
 
 test("copy's three states keep their words and announce them without exclamation marks", () => {
-  assert.equal(copyLabel("idle"), "Copy answer");
+  assert.equal(copyLabel("idle"), "Copy");
   assert.equal(copyLabel("copied"), "Copied");
   assert.equal(copyLabel("failed"), "Couldn't copy");
   assert.equal(copyAnnouncement("idle"), "");

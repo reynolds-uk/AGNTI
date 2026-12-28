@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { JSX } from "react";
-import { Check, CircleAlert, CloudOff, Copy, LoaderCircle, MessageSquare } from "lucide-react";
+import { CloudOff, LoaderCircle, MessageSquare } from "lucide-react";
 import { SourceChip } from "./overlays.tsx";
 import type { SourceInfo } from "./overlays.tsx";
-import { Button, Empty, ErrorState, IconButton, SkeletonRows, Tag, useOnline } from "./ui.tsx";
-import { splitCitations } from "./cite-split.ts";
+import { Button, Empty, ErrorState, SkeletonRows, useOnline } from "./ui.tsx";
+import { answerBlocks, splitCitations } from "./cite-split.ts";
 import { answerAnnouncement, answerSurface } from "./answer-state.ts";
 import { answerPlainText, COPY_WORDS_MS, copyAnnouncement, copyLabel, copyStateAfter } from "./copy-model.ts";
 import type { CopyState } from "./copy-model.ts";
@@ -44,38 +44,109 @@ function sourceInfo(s: AnswerSource): SourceInfo {
   };
 }
 
-function AnswerText({ text, sources, onCite }: {
-  text: string;
-  sources: AnswerSource[];
-  onCite: (n: number) => void;
-}) {
-  const byNumber = new Map(sources.map((s) => [s.n, s]));
+function SourceDetail({ source }: { source: AnswerSource }) {
+  const kind = KIND_WORD[source.kind] ?? "Source";
+  const date = shortDay(new Date(source.at));
   return (
-    <div className="text-md w-full whitespace-pre-wrap break-words">{splitCitations(text, sources.length).map((part, i) => {
-      if ("text" in part) return part.text;
-      const source = byNumber.get(part.cite);
-      if (!source) return null;
-      const kind = KIND_WORD[source.kind] ?? "Source";
-      const date = shortDay(new Date(source.at));
-      return (
-        <button key={i} type="button" onClick={() => onCite(part.cite)}
-          aria-label={`Source: ${kind}, ${date}`}
-          className="relative inline-flex items-center rounded-pill align-baseline transition-colors duration-fast ease-out hover:[&>span]:bg-surface-hover active:[&>span]:bg-surface-selected focus-visible:-outline-offset-2 before:absolute before:inset-x-0 before:-inset-y-3 before:content-['']">
-          <Tag>{kind}{"\u2009"}{date}</Tag>
-        </button>
-      );
-    })}</div>
+    <span className="flex flex-col gap-1">
+      <span className="text-sm font-medium text-text">{source.source.title}</span>
+      <span className="text-sm text-text-secondary">{kind} · {date}</span>
+      {source.source.locator && <span className="text-sm text-text-secondary">{source.source.locator}</span>}
+      {source.passage && (
+        <span className="text-sm mt-2 border-l-2 border-border-strong pl-3 text-text-secondary">{source.passage}</span>
+      )}
+    </span>
   );
 }
 
-function SourceList({ items }: { items: SourceInfo[] }) {
+function InlineText({ text, sources }: { text: string; sources: AnswerSource[] }) {
+  const base = useId();
+  const byNumber = new Map(sources.map((s) => [s.n, s]));
+  const highest = sources.reduce((max, s) => (s.n > max ? s.n : max), 0);
+
+  const show = (id: string) => {
+    if (typeof document === "undefined") return;
+    const el = document.getElementById(id);
+    if (!(el instanceof HTMLElement)) return;
+    try {
+      if (!el.matches(":popover-open") && typeof el.showPopover === "function") el.showPopover();
+    } catch {
+      // A browser without the popover API simply keeps the mark as a plain number.
+    }
+  };
+
+  return (
+    <>
+      {splitCitations(text, highest).map((part, i) => {
+        if ("text" in part) return <Fragment key={i}>{part.text}</Fragment>;
+        const source = byNumber.get(part.cite);
+        if (!source) return null;
+        const kind = KIND_WORD[source.kind] ?? "Source";
+        const date = shortDay(new Date(source.at));
+        const id = `${base}-cite-${i}`;
+        return (
+          <Fragment key={i}>
+            <button type="button"
+              aria-label={`Source ${part.cite}: ${kind}, ${source.source.title}, ${date}`}
+              onFocus={() => show(id)} onClick={() => show(id)}
+              className="relative inline-flex items-center justify-center align-super rounded-inner font-mono text-xs leading-none text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:-inset-y-4 before:content-['']">
+              {part.cite}
+            </button>
+            <div id={id} popover="auto" className="source-pop">
+              <SourceDetail source={source} />
+            </div>
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+function AnswerText({ text, sources }: { text: string; sources: AnswerSource[] }) {
+  return (
+    <div className="flex min-w-0 max-w-reading flex-col gap-3 text-md">
+      {answerBlocks(text).map((block, i) => {
+        if (block.kind === "code") {
+          return (
+            <pre key={i} className="max-w-full overflow-x-auto rounded-card border border-border bg-surface px-4 py-3 text-md lg:text-sm">
+              <code className="block whitespace-pre font-mono text-md text-text lg:text-sm">{block.text}</code>
+            </pre>
+          );
+        }
+        if (block.kind === "list") {
+          return (
+            <ul key={i} className="flex list-disc flex-col gap-1 pl-6">
+              {block.items.map((item, j) => (
+                <li key={j} className="whitespace-pre-wrap break-words">
+                  <InlineText text={item} sources={sources} />
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        return (
+          <p key={i} className="whitespace-pre-wrap break-words">
+            <InlineText text={block.text} sources={sources} />
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+interface ShownSource {
+  n: number;
+  info: SourceInfo;
+}
+
+function SourceList({ items }: { items: ShownSource[] }) {
   if (items.length === 0) return null;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       <span aria-hidden className="text-xs text-text-tertiary">Sources</span>
       <ul aria-label="Sources" className="flex flex-wrap items-center gap-2 [&>li>button]:min-w-tap">
-        {items.map((s, i) => (
-          <li key={i}><SourceChip source={s} number={items.length > 1 ? i + 1 : undefined} /></li>
+        {items.map((item) => (
+          <li key={item.n}><SourceChip source={item.info} number={item.n} /></li>
         ))}
       </ul>
     </div>
@@ -103,11 +174,9 @@ function CopyButton({ text, sources, used }: { text: string; sources: AnswerSour
     timer.current = setTimeout(() => setState("idle"), COPY_WORDS_MS);
   };
 
-  const Icon = state === "copied" ? Check : state === "failed" ? CircleAlert : Copy;
   return (
     <>
-      <IconButton icon={Icon} label={copyLabel(state)} tone={state === "failed" ? "text-danger" : undefined}
-        onClick={() => void copy()} />
+      <Button look="quiet" onClick={() => void copy()}>{copyLabel(state)}</Button>
       <span role="status" className="sr-only">{copyAnnouncement(state)}</span>
     </>
   );
@@ -124,26 +193,20 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, a
   about?: string;
 }): JSX.Element {
   const online = useOnline();
-  const sourcesList = useRef<HTMLDivElement>(null);
   const usedSet = new Set(used);
   const shownSources = sources
     .filter((s) => usedSet.has(s.n))
     .sort((a, b) => a.n - b.n);
-  const shown = shownSources.map(sourceInfo);
+  const shown: ShownSource[] = shownSources.map((s) => ({ n: s.n, info: sourceInfo(s) }));
   const surface = answerSurface({ online, text, sources, used, writing, error });
+  const visibleSources = writing && usedSet.size === 0 ? sources : shownSources;
   const done = surface.kind === "one" || surface.kind === "many"
     || (surface.kind === "offline" && surface.view.kind === "done");
 
-  const openSource = (n: number) => {
-    const index = shownSources.findIndex((s) => s.n === n);
-    if (index < 0) return;
-    sourcesList.current?.querySelectorAll<HTMLButtonElement>("button[popovertarget]")[index]?.click();
-  };
-
   return (
-    <div className="flex w-full flex-col items-stretch text-left">
+    <div className="flex w-full min-w-0 flex-col items-stretch text-left">
       <p role="status" className="sr-only">{answerAnnouncement(surface)}</p>
-      {text.trim() !== "" && <AnswerText text={text} sources={sources} onCite={openSource} />}
+      {text.trim() !== "" && <AnswerText text={text} sources={visibleSources} />}
       {surface.kind === "loading" && surface.view.kind === "thinking" && (
         <div className="mt-2">
           <SkeletonRows rows={1} label={surface.label} />
@@ -157,11 +220,9 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, a
           {onStop && <Button look="quiet" onClick={onStop}>Stop</Button>}
         </div>
       )}
-      {done && shown.length > 0 && (
-        <div ref={sourcesList}><SourceList items={shown} /></div>
-      )}
+      {done && shown.length > 0 && <SourceList items={shown} />}
       {done && (
-        <div className="mt-2 flex flex-wrap items-start gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <CopyButton text={text} sources={sources} used={used} />
           {about && (surface.kind === "offline"
             ? <Button look="quiet" disabled why={surface.why}>This was wrong</Button>

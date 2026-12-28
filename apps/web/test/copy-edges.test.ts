@@ -249,14 +249,14 @@ test("unused sources are left out and used sources are sorted by number", () => 
 
 test("the copy button words follow every state and the duration is two seconds", () => {
   assert.equal(COPY_WORDS_MS, 2000);
-  assert.equal(copyLabel("idle"), "Copy answer");
+  assert.equal(copyLabel("idle"), "Copy");
   assert.equal(copyLabel("copied"), "Copied");
   assert.equal(copyLabel("failed"), "Couldn't copy");
   assert.equal(copyStateAfter(true), "copied");
   assert.equal(copyStateAfter(false), "failed");
 });
 
-test("an unknown copy state falls back to Copy answer", () => {
-  assert.equal(copyLabel("waiting" as CopyState), "Copy answer");
-  assert.equal(copyLabel(null as unknown as CopyState), "Copy answer");
+test("an unknown copy state falls back to Copy", () => {
+  assert.equal(copyLabel("waiting" as CopyState), "Copy");
+  assert.equal(copyLabel(null as unknown as CopyState), "Copy");
 });

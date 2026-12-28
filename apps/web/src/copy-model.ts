@@ -5,7 +5,7 @@ import type { AnswerSource } from "./answer.tsx";
 
 export type CopyState = "idle" | "copied" | "failed";
 
-/** How long the button says Copied or Couldn't copy before returning to Copy answer. */
+/** How long the button says Copied or Couldn't copy before returning to Copy. */
 export const COPY_WORDS_MS = 2000;
 
 export function copyStateAfter(ok: boolean): CopyState {
@@ -15,7 +15,7 @@ export function copyStateAfter(ok: boolean): CopyState {
 export function copyLabel(state: CopyState): string {
   if (state === "copied") return "Copied";
   if (state === "failed") return "Couldn't copy";
-  return "Copy answer";
+  return "Copy";
 }
 
 /** What the live region says after a copy: "" at rest, "Copied." or "Couldn't copy.". */
@@ -40,7 +40,7 @@ export function answerPlainText(a: CopyAnswer): string {
   const byNumber = new Map(a.sources.map((s) => [s.n, s]));
   const highest = a.sources.reduce((max, s) => (s.n > max ? s.n : max), 0);
   let words = "";
-  for (const part of splitCitations(a.text, highest)) {
+  for (const part of splitCitations(a.text, highest, { keepSpaceBefore: true })) {
     if ("text" in part) {
       words += part.text;
     } else if (byNumber.has(part.cite)) {

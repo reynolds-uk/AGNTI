@@ -65,7 +65,19 @@ export function Chat() {
   const kindTrigger = useRef<HTMLButtonElement>(null);
   const kindItems = useRef<(HTMLButtonElement | null)[]>([]);
 
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [said.length]);
+  const newest = said[said.length - 1];
+  const newestAnswer = newest?.answer;
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [
+    said.length,
+    newest?.key,
+    newestAnswer?.text.length,
+    newestAnswer?.writing,
+    newestAnswer?.error,
+    newestAnswer?.sources.length,
+    newestAnswer?.used.length,
+  ]);
   // Check once, when the screen opens, whether chat is on; notes are kept either way.
   useEffect(() => {
     if (!online) return;
@@ -304,6 +316,7 @@ export function Chat() {
   };
 
   const kindName = kind === null ? "No kind (ask)" : KIND_LABEL[kind];
+  const writingTurn = [...said].reverse().find((s) => s.answer?.writing);
 
   const turnList = (items: Said[]) => (
     <ol className="flex flex-col gap-3" aria-label="What you said" aria-live="polite">
@@ -311,41 +324,41 @@ export function Chat() {
         const asked = isAsked(s);
         const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
         return (
-          <li key={s.key} className="flex flex-col">
-            <div className={cx("flex flex-col", !s.answer && "ml-auto max-w-form items-end")}>
-              <div className={cx("max-w-form whitespace-pre-wrap break-words rounded-card bg-surface-selected px-4 py-2 text-md",
-                s.answer && "ml-auto",
+          <li key={s.key} className="flex min-w-0 flex-col">
+            <div className="flex w-full flex-col items-end">
+              <div className={cx("max-w-form whitespace-pre-wrap break-words rounded-card bg-surface-selected px-4 py-2 text-md text-text",
                 s.state === "undone" && "text-text-tertiary line-through", s.state === "sending" && "text-text-secondary")}>
                 {s.text}
               </div>
-              <div className={cx("text-md mt-1 flex min-h-6 w-fit flex-wrap items-center gap-2 text-text-tertiary lg:text-sm", s.answer && "ml-auto")}>
-                {!asked && s.state === "sending" && <span>Keeping…</span>}
-                {!asked && s.state === "kept" && <><Tag>{KIND_LABEL[s.kind]}</Tag><span>Kept</span></>}
-                {!asked && s.state === "undone" && <span>Taken back</span>}
-                {!asked && s.state === "failed" && <span className="text-danger">Not kept</span>}
-                {!asked && s.state === "failed" && (
-                  <Button look="quiet" icon={RotateCw} disabled={!online} why={offlineWhy}
-                    onClick={() => { patch(s.key, { state: "sending" }); void send(s.text, s.kind, s.key); }}>
-                    Retry
-                  </Button>
-                )}
-                {open && s.item && (
-                  <Button look="quiet" waiting={undoing === s.key} disabled={!online} why={offlineWhy}
-                    onClick={() => { void undo(s.key, s.item!.id); }}>
-                    Undo
-                  </Button>
-                )}
-              </div>
+              {!asked && (
+                <div className="text-md mt-1 flex min-h-6 w-fit flex-wrap items-center justify-end gap-2 text-text-tertiary lg:text-sm">
+                  {s.state === "sending" && <span>Keeping…</span>}
+                  {s.state === "kept" && <><Tag>{KIND_LABEL[s.kind]}</Tag><span>Kept</span></>}
+                  {s.state === "undone" && <span>Taken back</span>}
+                  {s.state === "failed" && <span className="text-danger">Not kept</span>}
+                  {s.state === "failed" && (
+                    <Button look="quiet" icon={RotateCw} disabled={!online} why={offlineWhy}
+                      onClick={() => { patch(s.key, { state: "sending" }); void send(s.text, s.kind, s.key); }}>
+                      Retry
+                    </Button>
+                  )}
+                  {open && s.item && (
+                    <Button look="quiet" waiting={undoing === s.key} disabled={!online} why={offlineWhy}
+                      onClick={() => { void undo(s.key, s.item!.id); }}>
+                      Undo
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
             {s.answer && (
-              <div className="mt-2 w-full">
+              <div className="mt-2 w-full min-w-0">
                 <Answer
                   text={s.answer.text}
                   sources={s.answer.sources}
                   used={s.answer.used}
                   writing={s.answer.writing}
                   error={s.answer.error}
-                  onStop={() => stop(s.key)}
                   onRetry={() => void ask(s.key, s.text)}
                   about={s.text}
                 />
@@ -470,7 +483,12 @@ export function Chat() {
               </div>
             )}
           </div>
-          <SendButton label={kind ? "Keep" : "Ask"} why={sendWhy} offline={!online} />
+          <div className="ml-auto flex items-center gap-2">
+            {writingTurn && (
+              <Button look="quiet" onClick={() => stop(writingTurn.key)}>Stop</Button>
+            )}
+            <SendButton label={kind ? "Keep" : "Ask"} why={sendWhy} offline={!online} />
+          </div>
         </div>
         <Toast toast={toast} onGone={() => setToast(null)} above="composer" />
       </form>
