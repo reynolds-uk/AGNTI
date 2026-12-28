@@ -14,6 +14,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   JOB_DETAIL_EMPTY_ACTION,
   JOB_DETAIL_EMPTY_BODY,
@@ -25,7 +27,9 @@ import {
   JOB_DETAIL_OFFLINE_TITLE,
   JOB_DETAIL_OFFLINE_WHY,
   JOB_DETAIL_RETRY_LABEL,
+  JOB_DETAIL_TITLE,
   jobDetailAnnouncement,
+  jobDetailSheetTitle,
   jobDetailSurface,
 } from "../src/job-detail-model.ts";
 import type { JobApproval, JobDetailInput, JobDetailSurfaceInput } from "../src/job-detail-model.ts";
@@ -268,6 +272,45 @@ test("the steps section is empty, one or many with the same empty words and next
   if (many.kind !== "many") throw new Error("expected many");
   assert.equal(many.count, 3);
   assert.deepEqual(many.lines.map((line) => line.line), ["Read the brief", "Opened the brief", "Started"]);
+});
+
+test("the sheet title is the whole job title once read and Job while loading or unreadable", () => {
+  assert.equal(JOB_DETAIL_TITLE, "Job");
+  const longTitle = "Compare three quotes for repairing the garden wall, replacing the gate and repainting the shed";
+  const loaded = jobDetailSurface(input({
+    approvals: [],
+    steps: [{ at: stepAt, line: "Read the brief" }],
+    job: job({ title: longTitle }),
+  }));
+  assert.equal(jobDetailSheetTitle(loaded), longTitle);
+
+  const empty = jobDetailSurface(input({ approvals: [], steps: [] }));
+  assert.equal(jobDetailSheetTitle(empty), "Find suppliers");
+
+  for (const state of [
+    jobDetailSurface(input()),
+    jobDetailSurface(input({ error: "The job's steps could not be loaded." })),
+    jobDetailSurface(input({ online: false })),
+  ]) {
+    assert.equal(jobDetailSheetTitle(state), "Job", state.kind);
+  }
+
+  const untitled = jobDetailSurface(input({
+    approvals: [],
+    steps: [],
+    job: job({ title: "   " }),
+  }));
+  assert.equal(jobDetailSheetTitle(untitled), "Job");
+  assert.equal(jobDetailSheetTitle(null as never), "Job");
+});
+
+test("the sheet passes the job title to its heading, keeps the updated line and draws no second title heading", () => {
+  const detail = readFileSync(fileURLToPath(new URL("../src/job-detail.tsx", import.meta.url)), "utf8");
+  assert.match(detail, /<Sheet\s+open=\{open\}\s+title=\{sheetTitle\}/);
+  assert.match(detail, /const sheetTitle = jobDetailSheetTitle\(surface\);/);
+  assert.doesNotMatch(detail, /title="Job detail"/);
+  assert.doesNotMatch(detail, /<h[1-6][^>]*>\{detail\.title\}<\/h[1-6]>/);
+  assert.match(detail, /\{updated !== null && \(\s*<span className="text-sm text-text-tertiary">\{updated\}<\/span>\s*\)\}/);
 });
 
 test("the surface is pure and leaves its input unchanged", () => {

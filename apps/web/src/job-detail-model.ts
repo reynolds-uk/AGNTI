@@ -356,6 +356,7 @@ export function verdictCard(j: JobDetailInput, now: Date): VerdictCard {
 
 export const jobVerdict = verdictCard;
 
+export const JOB_DETAIL_TITLE = "Job";
 export const JOB_DETAIL_LOADING_LABEL = "Loading steps";
 export const JOB_DETAIL_ERROR_TITLE = "Couldn't load the steps";
 export const JOB_DETAIL_ERROR_REASON = "The job's steps and approvals did not load.";
@@ -432,6 +433,21 @@ export function jobDetailSurface(input: JobDetailSurfaceInput): JobDetailSurface
   return count === 1
     ? { kind: "one", detail, approvals, steps }
     : { kind: "many", detail, approvals, steps };
+}
+
+/** The sheet heading: the job's own title once it can be read, otherwise Job. */
+export function jobDetailSheetTitle(state: JobDetailSurfaceState): string {
+  if (typeof state !== "object" || state === null) return JOB_DETAIL_TITLE;
+  switch (state.kind) {
+    case "empty":
+    case "one":
+    case "many": {
+      const title = state.detail?.title;
+      return typeof title === "string" && title.trim() !== "" ? title : JOB_DETAIL_TITLE;
+    }
+    default:
+      return JOB_DETAIL_TITLE;
+  }
 }
 
 /** What the live region says when the job detail sheet changes state. Errors are alerts. */

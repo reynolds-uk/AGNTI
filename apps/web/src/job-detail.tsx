@@ -1,7 +1,7 @@
 // Design: state and the job title come first, with the result or what needs a yes, then steps, then spend.
 // Design: progress and spend sit under named headings instead of look-alike rows with no groups.
 // Design: the Steps heading counts the rows below it, including the earlier-steps row.
-// Design: job titles wrap to two lines in the sheet body, and the sheet heading is a short fixed label so no title is cut.
+// Design: the sheet heading is the job's own title, cut when long with the whole title read to a screen reader; it says Job until the job can be read.
 // Design: the empty steps state and the offline state are one quiet row rather than a large card with its own button.
 // Design: only one primary action shows at a time: the Stop dialog, the Redirect sheet or the detail footer, never two together.
 // Design: the spend figure sits under its Spend heading and the progress bar is labelled, so every figure says what it measures.
@@ -16,6 +16,7 @@ import {
   JOB_DETAIL_STOPPING_WHY,
   jobDetailAnnouncement,
   jobDetailApprovals,
+  jobDetailSheetTitle,
   jobDetailSurface,
   verdictCard,
 } from "./job-detail-model.ts";
@@ -246,6 +247,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
     now,
   });
   const detail = surface.detail;
+  const sheetTitle = jobDetailSheetTitle(surface);
   const verdict: VerdictCard = { ...verdictCard(detailJob, now), facts: [] };
   const ended = detailJob.status === "passed" || detailJob.status === "failed" || detailJob.status === "stopped";
   const resultJob: ResultViewJob & { projectId?: number | null; projectName?: string | null } = {
@@ -316,7 +318,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
 
   return (
     <>
-      <Sheet open={open} title="Job detail" onClose={onClose}
+      <Sheet open={open} title={sheetTitle} onClose={onClose}
         footer={hasFooter && (
           <>
             {detail.canRedirect && (
@@ -333,7 +335,6 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
         <div className="flex flex-col gap-4 pt-2">
           <p role="status" className="sr-only">{jobDetailAnnouncement(surface)}</p>
           <header className="flex flex-col gap-2">
-            <h3 className="line-clamp-2 whitespace-normal break-words text-lg font-medium text-text">{detail.title}</h3>
             {updated !== null && (
               <span className="text-sm text-text-tertiary">{updated}</span>
             )}
