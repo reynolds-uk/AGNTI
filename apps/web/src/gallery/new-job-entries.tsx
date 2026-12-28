@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { NewJobSheet } from "../new-job.tsx";
 import { startJob } from "../work-api.ts";
 import type { NewJobForm } from "../new-job-model.ts";
+import { JOB_STARTERS } from "../job-starters.ts";
 import { forms, states } from "./new-job-data.ts";
 
 type NewJobState = (typeof states)[number];
@@ -54,13 +55,20 @@ function fill(container: HTMLElement, form: NewJobForm): void {
 }
 
 /** Drives the real sheet into the state's form, then submits it where that is the state. */
-function PreparedSheet({ name, submit }: { name: string; submit: boolean }) {
+function PreparedSheet({ name, submit, starter }: { name: string; submit: boolean; starter?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const form = forms[name];
 
   useEffect(() => {
     const container = ref.current;
-    if (!container || !form) return;
+    if (!container) return;
+    if (starter) {
+      const row = Array.from(container.querySelectorAll("button"))
+        .find((button) => (button.textContent ?? "").includes(starter));
+      row?.click();
+      return;
+    }
+    if (!form) return;
     fill(container, form);
     if (!submit) return;
     let second = 0;
@@ -75,7 +83,7 @@ function PreparedSheet({ name, submit }: { name: string; submit: boolean }) {
       cancelAnimationFrame(first);
       if (second) cancelAnimationFrame(second);
     };
-  }, [form, submit]);
+  }, [form, submit, starter]);
 
   return (
     <div ref={ref}>
@@ -96,7 +104,8 @@ export const entries = states.map((state) => ({
   ...state,
   render: (): ReactNode => (
     <>
-      <PreparedSheet name={state.state} submit={AUTO_SUBMIT.has(state.state)} />
+      <PreparedSheet name={state.state} submit={AUTO_SUBMIT.has(state.state)}
+        starter={state.state === "Starter chosen" ? JOB_STARTERS[0].name : undefined} />
       <SyncOnline online={isOnline(state)} />
     </>
   ),

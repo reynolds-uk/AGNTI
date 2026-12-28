@@ -19,12 +19,15 @@ import {
 import type { NewJobForm, NewJobSurfaceState } from "../src/new-job-model.ts";
 import { startJob } from "../src/work-api.ts";
 import type { FetchLike, StartJobBody } from "../src/work-api.ts";
+import { JOB_STARTERS, starterForm } from "../src/job-starters.ts";
 
 type GalleryState = (typeof states)[number];
 type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
 const REQUIRED_STATES = [
+  "Choosing a starter",
+  "Starter chosen",
   "Empty",
   "Filled in and ready",
   "Long titles",
@@ -37,6 +40,8 @@ const REQUIRED_STATES = [
 ];
 
 const EXPECTED_KINDS: Record<string, NewJobSurfaceState["kind"]> = {
+  "Choosing a starter": "empty",
+  "Starter chosen": "ready",
   Empty: "empty",
   "Filled in and ready": "ready",
   "Long titles": "ready",
@@ -281,6 +286,23 @@ test("the refused forms give their plain reasons and the ready, sending, error a
   assert.equal(offline.title, NEW_JOB_OFFLINE_TITLE);
   assert.equal(offline.body, NEW_JOB_OFFLINE_BODY);
   assert.equal(offline.why, NEW_JOB_OFFLINE_WHY);
+});
+
+test("the gallery opens on the starters and has a chosen starter that fills the form", () => {
+  const choosing = stateNamed("Choosing a starter");
+  assert.equal(checkNewJob(formFor(choosing)).ok, false);
+  assert.ok(JOB_STARTERS.length > 0);
+
+  const chosen = stateNamed("Starter chosen");
+  assert.deepEqual(formFor(chosen), starterForm(JOB_STARTERS[0]));
+  assert.equal(checkNewJob(formFor(chosen)).ok, true);
+  const reply = chosen.replies["POST /api/jobs"];
+  assert.ok("status" in reply && reply.status === 201);
+  if (!("status" in reply)) throw new Error("expected a reply");
+  const job = (reply.body as { job: { title: string; ask: string; budgetPence: number } }).job;
+  assert.equal(job.title, starterForm(JOB_STARTERS[0]).title);
+  assert.equal(job.ask, starterForm(JOB_STARTERS[0]).ask);
+  assert.equal(job.budgetPence, 200);
 });
 
 test("the gallery has a long-titles state and a single-item state", () => {

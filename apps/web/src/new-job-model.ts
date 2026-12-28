@@ -73,11 +73,11 @@ export function checkNewJob(f: NewJobForm): { ok: true; body: NewJobBody } | { o
   return { ok: true, body: { title, lane, ask, budgetPence } };
 }
 
-/** The spend cap in plain money, or null while the amount is not valid pounds. */
+/** The spend cap in plain money and what it means, or null while the amount is not valid pounds. */
 export function newJobCapLine(text: string): string | null {
   const pence = typeof text === "string" ? penceFromPounds(text) : null;
   if (pence === null) return null;
-  return `It may spend up to ${money(pence)}.`;
+  return `Stops at ${money(pence)}.`;
 }
 
 export const NEW_JOB_EMPTY_TITLE = "Nothing to start yet";

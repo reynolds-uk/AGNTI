@@ -1,4 +1,5 @@
 // The New job sheet in every state, with made-up jobs and replies.
+import { JOB_STARTERS, starterForm } from "../job-starters.ts";
 import type { NewJobForm } from "../new-job-model.ts";
 
 interface GalleryReply {
@@ -68,6 +69,10 @@ const EMPTY_FORM: NewJobForm = {
   pounds: "",
 };
 
+const CHOSEN_STARTER = JOB_STARTERS[0];
+const STARTER_FORM: NewJobForm = starterForm(CHOSEN_STARTER);
+const STARTER_PENCE = Math.round(Number(STARTER_FORM.pounds) * 100);
+
 const READY_FORM: NewJobForm = {
   title: "Price the oak flooring for the hallway",
   ask: "Find two local suppliers for the oak boards, compare the delivery dates and set out the cost for the hallway.",
@@ -126,6 +131,8 @@ const OFFLINE_FORM: NewJobForm = {
 
 /** The made-up form fields each state's sheet is showing. */
 export const forms: Record<string, NewJobForm> = {
+  "Choosing a starter": EMPTY_FORM,
+  "Starter chosen": STARTER_FORM,
   Empty: EMPTY_FORM,
   "Filled in and ready": READY_FORM,
   "Long titles": LONG_TITLE_FORM,
@@ -138,6 +145,38 @@ export const forms: Record<string, NewJobForm> = {
 };
 
 export const states: GalleryState[] = [
+  {
+    surface: "New job sheet",
+    state: "Choosing a starter",
+    note: "A new job sheet that has just opened on a short list of starters.",
+    replies: {
+      "POST /api/jobs": {
+        status: 400,
+        body: { error: "Give the job a title and say what to do." },
+      },
+    },
+  },
+  {
+    surface: "New job sheet",
+    state: "Starter chosen",
+    note: "The form filled in from a starter, with the blank in the ask ready to type over.",
+    replies: {
+      "POST /api/jobs": {
+        status: 201,
+        body: {
+          job: madeUpJob({
+            id: "job-research-notes",
+            title: STARTER_FORM.title,
+            lane: STARTER_FORM.lane,
+            ask: STARTER_FORM.ask,
+            budgetPence: STARTER_PENCE,
+            waitsForYes: true,
+          }),
+          approvalId: "job-research-notes-spend",
+        },
+      },
+    },
+  },
   {
     surface: "New job sheet",
     state: "Empty",

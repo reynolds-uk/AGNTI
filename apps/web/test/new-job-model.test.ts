@@ -42,10 +42,10 @@ test("amounts outside £0 to £50 or with too many decimals are refused", () => 
 });
 
 test("the spend cap is written in plain money", () => {
-  assert.equal(newJobCapLine(""), "It may spend up to £0.00.");
-  assert.equal(newJobCapLine("0"), "It may spend up to £0.00.");
-  assert.equal(newJobCapLine("12.5"), "It may spend up to £12.50.");
-  assert.equal(newJobCapLine(" 50 "), "It may spend up to £50.00.");
+  assert.equal(newJobCapLine(""), "Stops at £0.00.");
+  assert.equal(newJobCapLine("0"), "Stops at £0.00.");
+  assert.equal(newJobCapLine("12.5"), "Stops at £12.50.");
+  assert.equal(newJobCapLine(" 50 "), "Stops at £50.00.");
   for (const bad of ["50.01", "-1", "abc"]) {
     assert.equal(newJobCapLine(bad), null, bad);
   }

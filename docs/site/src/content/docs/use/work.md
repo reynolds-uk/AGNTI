@@ -56,11 +56,19 @@ approval's id. A bad request gets `400` with the reason it was refused.
 At most 20 jobs may be waiting at once: jobs that are `queued` or `needs-you`.
 A 21st waiting job is refused.
 
-The Work screen has a **New job** button. It opens the **New job** sheet, where
-you give the job's **Title**, **What to do**, its **Kind of work** (**Research**
-or **Build**) and **Most it may spend (£)**, with the hint **Anything above £0
-asks for your yes first.** **Start job** sends `POST /api/jobs` and reloads the
-screen.
+The Work screen has a **New job** button. It opens the **New job** sheet on a
+short list of starters: **Research from my notes**, **Summarise a project**,
+**Compare options**, **Draft a reply** and **Check a document against my
+notes**. Each starter says what comes back, its kind of work and its spend cap
+in plain money, such as `stops at £2.00`. Choosing one fills in the form and
+puts the cursor in the blank in **What to do**. Everything stays editable.
+**Start from nothing** is the quiet last row and opens an empty form.
+
+The form takes the job's **Title**, **What to do**, its **Kind of work**
+(**Research** or **Build**) and **Most it may spend (£)**, with the hint
+**Anything above £0 asks for your yes first.** While the amount is valid, a
+line under it says what the cap means, such as **Stops at £2.00.** **Start job**
+sends `POST /api/jobs` and reloads the screen.
 
 - With a budget of 0, the job is saved as `queued`, the screen switches to
   **Running** and a toast says **Started**.
@@ -251,7 +259,9 @@ listed under **Ended**.
 - `apps/web/src/job-detail.tsx`
 - `apps/web/src/job-detail-model.ts`
 - `apps/web/src/job-steps-model.ts`
+- `apps/web/src/job-starters.ts`
 - `apps/web/src/new-job.tsx`
+- `apps/web/src/new-job-model.ts`
 - `apps/web/src/work.tsx`
 - `apps/web/src/result-model.ts`
 - `apps/web/src/approval-model.ts`
@@ -263,4 +273,4 @@ listed under **Ended**.
 - `apps/server/test/start-waiting-limit.test.ts`
 - `apps/server/test/approvals.test.ts`
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 25th of December 2026.*

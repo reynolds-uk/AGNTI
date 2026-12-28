@@ -202,6 +202,16 @@ test("the spend cap shows in plain money under its field and there is one primar
   assert.doesNotMatch(source, /<Button look="primary"/);
 });
 
+test("the sheet opens on the starters, with Start from nothing as a quiet last row", () => {
+  const source = sourceOf("new-job");
+  assert.match(source, /useState<"choose" \| "edit">\("choose"\)/);
+  assert.match(source, /<ListGroup label="Starters">/);
+  assert.match(source, /JOB_STARTERS\.map\(/);
+  assert.match(source, /<Button look="quiet" wide onClick=\{startFromNothing\}>Start from nothing<\/Button>/);
+  assert.match(source, /starterFill\(starter\)/);
+  assert.match(source, /setSelectionRange\(target\.start, target\.end\)/);
+});
+
 test("the surface does not change the form it is given", () => {
   const form: NewJobForm = { ...good };
   const snapshot = { ...form };
