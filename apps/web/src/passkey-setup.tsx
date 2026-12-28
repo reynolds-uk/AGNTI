@@ -1,8 +1,9 @@
-// T14-08: a small sheet to set up Face ID for approvals.
+// T14-08: a small sheet to set up Face ID or Touch ID for approvals.
 import { useEffect, useState } from "react";
 import { Sheet } from "./overlays.tsx";
 import { Button, Field } from "./ui.tsx";
 import { passkeysAvailable } from "./passkey.ts";
+import { deviceWords } from "./device-words.ts";
 
 export function PasskeySetupSheet({ open, onClose, onAdd }: {
   open: boolean;
@@ -15,6 +16,8 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [done, setDone] = useState(false);
+  const words = deviceWords(typeof navigator === "undefined" ? "" : navigator.userAgent);
+  const titled = words.charAt(0).toUpperCase() + words.slice(1);
 
   useEffect(() => {
     let live = true;
@@ -61,14 +64,14 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
   };
 
   return (
-    <Sheet open={open} title="Face ID for approvals" onClose={onClose}>
+    <Sheet open={open} title={`${titled} for approvals`} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <p role="status" className="text-sm text-text-secondary">
           {!available
-            ? "This browser can't use Face ID, so approvals here go through without it."
+            ? `This browser can't use ${words}, so approvals here go through without it.`
             : done
-              ? "Face ID is set up. Approving a spend on this phone will ask for it."
-              : "Approving a spend will ask for Face ID on this phone."}
+              ? `${titled} is set up. Approving a spend on this phone will ask for it.`
+              : `Approving a spend will ask for ${words} on this phone.`}
         </p>
         <Field
           label="Name for this phone"
@@ -83,10 +86,10 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
           onClick={submit}
           waiting={waiting}
           disabled={!available || done}
-          why={!available ? "This browser cannot use Face ID." : undefined}
+          why={!available ? `This browser cannot use ${words}.` : undefined}
           wide
         >
-          {done ? "Done" : "Set up Face ID"}
+          {done ? "Done" : `Set up ${words}`}
         </Button>
       </div>
     </Sheet>

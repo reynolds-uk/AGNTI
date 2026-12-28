@@ -7,9 +7,11 @@ sidebar:
 
 The account sheet shows the model rules in force and the workers, both read-only. On a phone it opens from the person button at the top; on a desk, from **Account** in the side bar. To change either, set it on the Record machine.
 
-## Face ID
+## Face ID and Touch ID
 
-You can keep up to 10 Face ID set-ups.
+The set-up sheet says **Face ID** on iPhone and iPad, **Touch ID** on a Mac, and **your device's sign-in** anywhere else, and its messages use the same words.
+
+You can keep up to 10 set-ups.
 
 ## Model rules
 
@@ -23,4 +25,4 @@ The workers are read from the folder whose path is in `AGNTI_WORKERS` on the Rec
 
 If a worker profile has a problem, the account sheet shows the problem. In that case nothing from that profile is used.
 
-<!-- checked against the code: 17th December -->
+<!-- checked against the code: 18th December -->
