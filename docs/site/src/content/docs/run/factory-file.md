@@ -58,6 +58,23 @@ The file is a JSON object with these fields. `updatedAt`, `loop`, `today` and `t
   ],
   "heatStopsToday": 1,
   "usage": { "week": 42, "month": 17 },
+  "waiting": {
+    "total": 2,
+    "files": 3,
+    "added": 70,
+    "removed": 12,
+    "changes": [
+      {
+        "task": "T22-07",
+        "at": "19:10",
+        "files": 1,
+        "added": 40,
+        "removed": 2,
+        "paths": ["apps/server/src/factory/status.ts"],
+        "closed": false
+      }
+    ]
+  },
   "passesAllTime": 120
 }
 ```
@@ -75,6 +92,7 @@ The file is a JSON object with these fields. `updatedAt`, `loop`, `today` and `t
 | `held` | list of at most 200 entries | Task files whose names start `HOLD-`. Each entry has `id` and `title`. |
 | `heatStopsToday` | whole number from 0 | How many `HEAT` lines today's ledger holds. |
 | `usage` | object, optional | Percent of the week and of the month, each a number from 0 to 100, read from the last line of the file given with `--usage`. |
+| `waiting` | object, optional | Patches waiting to be applied, written only when the tool is given both `--patches` and `--chain`. `total` counts all waiting changes, and `files`, `added` and `removed` are their totals. `changes` holds at most the newest 400 changes, in chain order. Each has `task`, `at` (the time on its chain line, up to 40 characters), `files`, `added`, `removed`, `paths` (the first eight file paths, each relative) and `closed` (`true` when a path is under `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth` or `tools/checks`, or is `package.json`). |
 | `passesAllTime` | whole number from 0 | How many different tasks have a `PASS` line in the ledger. |
 
 Any other fields in the file are dropped: the route never reports them. A malformed optional field (the wrong type, wrong shape or over its limit) is dropped on its own without failing the whole file; the rest of the status is still reported. An older file without the optional fields still reads and reports just the fields it has.
@@ -90,16 +108,18 @@ The server reads the file on each request, so a half-written file would be repor
 The desk builds the file from the loop's ledger and the tasks folder with:
 
 ```
-node tools/factory-status.mjs --ledger <ledger file> --tasks <tasks folder> --out <file> [--loop running|paused|stopped] [--usage <usage file>]
+node tools/factory-status.mjs --ledger <ledger file> --tasks <tasks folder> --out <file> [--loop running|paused|stopped] [--usage <usage file>] [--patches <folder> --chain <file>]
 ```
 
-`--ledger`, `--tasks` and `--out` are required. `--loop` defaults to `stopped`. `--usage` is optional; when it is given, the file must be readable, and its last non-empty line names the week and month percents, for example `week 42% month 17%` or `2026-12-18, 42%, 17%`. If the last line holds no valid percents, the `usage` field is left out.
+`--ledger`, `--tasks` and `--out` are required. `--loop` defaults to `stopped`. `--usage` is optional; when it is given, the file must be readable, and its last non-empty line names the week and month percents, for example `week 42% month 17%` or `2026-12-18, 42%, 17%`. If the last line holds no valid percents, the `usage` field is left out. `--patches` and `--chain` are optional; when both are given, the file also holds `waiting`.
+
+`--patches` names a folder of `<task>.diff` files, one per passed task. `--chain` names a file whose lines read like `20:03 chain + <task> (<short id>, full check passed)` in the order the changes build on each other. For each such line whose diff file exists, the tool counts the files, added lines and removed lines from the diff, keeps the first eight relative file paths, marks `closed` when any path is under `apps/helper`, `apps/gateway`, `packages/isolation`, `packages/engines`, `apps/server/src/jobs`, `apps/server/src/auth` or `tools/checks`, or is `package.json`, and keeps the newest 400 changes while `total` counts all of them. A rename counts as one file, a binary file as one file with no lines, and a chain line whose diff is missing is skipped. No diff text and no absolute path is ever written to the status file.
 
 The ledger has a header line, then one `time|task|model|result|model seconds|tokens|reason|run folder` line per try. In the result column, `PASS` marks a task passed, `FAIL`, `ERROR` or `STOPPED` marks it failed, and `RUNNING` marks it running (as older ledgers used). `HEAT` and `NOT TRIED` are not failures and leave a task's result unchanged; `HEAT` lines today are counted in `heatStopsToday`. A `PASS` line always wins, otherwise the last result line for a task wins. A task file named `HOLD-...` with no ledger result is held, and any other task with no ledger result is waiting. The tool cuts a task's title to its first 120 characters and keeps the last 200 tasks when the folder holds more.
 
 `recent` keeps the last 30 tried results (`PASS`, `FAIL`, `ERROR`, `STOPPED`) in ledger order. A failure's reason comes from the ledger's reason column, is made plain on one line, cut to 160 characters, and any path under a home folder in it is cut to its last two parts. Model names, token counts and run folders never reach the output. `queue` lists waiting tasks in id order, at most 50, with the rest counted. `held` lists the task files named `HOLD-...`. `running` lists at most 16 running lanes in ledger order, with the task id and how long it has been running. `passesAllTime` counts the different tasks with a `PASS` line. The tool only reads the ledger, tasks and optional usage file, opens no network connection, and writes just the fields in the shape above.
 
-The output is written through a temporary file in the same folder and renamed into place, so a reader never sees half a file. If a required option is missing, `--loop` is not `running`, `paused` or `stopped`, the ledger, tasks folder or the usage file given with `--usage` cannot be read, or the output cannot be written, it prints a plain message on stderr, exits 1 and writes nothing.
+The output is written through a temporary file in the same folder and renamed into place, so a reader never sees half a file. If a required option is missing, `--loop` is not `running`, `paused` or `stopped`, the ledger, tasks folder, usage file, chain file or patches folder cannot be read, or the output cannot be written, it prints a plain message on stderr, exits 1 and writes nothing.
 
 ## Queuing a task for the factory
 

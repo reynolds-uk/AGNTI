@@ -3,6 +3,7 @@
 // Reads local files only and writes one JSON file. It opens no network connection.
 //
 //   node tools/factory-status.mjs --ledger <file> --tasks <folder> --out <file> [--loop running|paused|stopped] [--usage <file>]
+//   [--patches <folder> --chain <file>]
 
 import { readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -17,8 +18,20 @@ export const MAX_QUEUE = 50;
 export const MAX_RECENT = 30;
 export const MAX_REASON = 160;
 export const MAX_HELD = 200;
+export const MAX_WAITING = 400;
+export const MAX_PATHS = 8;
+export const MAX_PATH = 200;
 export const MAX_WHEN = 40;
 export const MAX_SECONDS = 30 * 24 * 60 * 60;
+export const CLOSED_PREFIXES = [
+  "apps/helper",
+  "apps/gateway",
+  "packages/isolation",
+  "packages/engines",
+  "apps/server/src/jobs",
+  "apps/server/src/auth",
+  "tools/checks",
+];
 export const FACTORY_LOOPS = ["running", "paused", "stopped"];
 export const FACTORY_TASK_STATES = ["waiting", "running", "passed", "failed", "held"];
 const LOOPS = new Set(FACTORY_LOOPS);
@@ -146,6 +159,174 @@ export function parseUsage(usageText) {
   return { week, month };
 }
 
+/** True when a path is in a place a reviewer must read before it is applied. */
+export function isClosedPath(path) {
+  const value = String(path ?? "")
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "")
+    .replace(/^\/+/, "");
+  if (value === "package.json") return true;
+  return CLOSED_PREFIXES.some((prefix) => value === prefix || value.startsWith(`${prefix}/`));
+}
+
+function cleanDiffPath(raw, stripPrefix) {
+  let value = String(raw ?? "").trim();
+  if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
+  value = value.replace(/\\/g, "/");
+  if (value === "/dev/null" || value === "dev/null") return null;
+  if (stripPrefix && (value.startsWith("a/") || value.startsWith("b/"))) value = value.slice(2);
+  value = value.replace(/^\.\/+/, "").replace(/^\/+/, "");
+  value = value.replace(/^[A-Za-z]:\//, "");
+  if (value === "") return null;
+  return shortenHomePaths(value).slice(0, MAX_PATH);
+}
+
+/** Counts files, added and removed lines and paths in one unified diff. */
+export function parseDiff(diffText) {
+  const lines = String(diffText ?? "").split(/\r?\n/);
+  const entries = [];
+  let current = null;
+  let inHunk = false;
+  let added = 0;
+  let removed = 0;
+
+  const startEntry = (path = "", oldPath = "") => {
+    current = { path, oldPath, headers: false };
+    entries.push(current);
+    inHunk = false;
+    return current;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    if (line.startsWith("diff --git ")) {
+      const rest = line.slice("diff --git ".length);
+      const match = / b\/(.+)$/.exec(rest);
+      const raw = match ? match[1] : rest.trim().split(/\s+/).pop() ?? "";
+      startEntry(cleanDiffPath(raw, true) ?? "", "");
+      continue;
+    }
+
+    if (line.startsWith("@@")) {
+      if (current === null) startEntry();
+      inHunk = true;
+      continue;
+    }
+
+    const isHeaderPair = line.startsWith("--- ") && (lines[i + 1] ?? "").startsWith("+++ ");
+    if (line.startsWith("--- ") && (!inHunk || isHeaderPair)) {
+      if (current === null || current.headers || inHunk) startEntry();
+      current.headers = true;
+      const path = cleanDiffPath(line.slice(4), true);
+      if (path !== null) current.oldPath = path;
+      continue;
+    }
+    if (line.startsWith("+++ ") && !inHunk) {
+      if (current === null) startEntry();
+      current.headers = true;
+      const path = cleanDiffPath(line.slice(4), true);
+      if (path !== null) current.path = path;
+      continue;
+    }
+    if (line.startsWith("rename from ") || line.startsWith("copy from ")) {
+      if (current === null) startEntry();
+      const path = cleanDiffPath(line.replace(/^(?:rename|copy) from /, ""), false);
+      if (path !== null) current.oldPath = path;
+      continue;
+    }
+    if (line.startsWith("rename to ") || line.startsWith("copy to ")) {
+      if (current === null) startEntry();
+      const path = cleanDiffPath(line.replace(/^(?:rename|copy) to /, ""), false);
+      if (path !== null) current.path = path;
+      continue;
+    }
+
+    if (inHunk) {
+      if (line.startsWith("+")) {
+        added++;
+        continue;
+      }
+      if (line.startsWith("-")) {
+        removed++;
+        continue;
+      }
+      if (line.startsWith(" ") || line.startsWith("\\")) continue;
+      inHunk = false;
+    }
+  }
+
+  const paths = [];
+  for (const entry of entries) {
+    const path = entry.path || entry.oldPath;
+    if (path === "") continue;
+    paths.push(path);
+  }
+  const closed = entries.some((entry) =>
+    (entry.path !== "" && isClosedPath(entry.path)) ||
+    (entry.oldPath !== "" && isClosedPath(entry.oldPath)),
+  );
+  return {
+    files: paths.length,
+    added,
+    removed,
+    paths,
+    closed,
+  };
+}
+
+/** Reads the added-task lines of a chain file, in order. */
+export function parseChain(chainText) {
+  const out = [];
+  for (const raw of String(chainText ?? "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === "") continue;
+    const match = /^(\S+)\s+chain\s+\+\s+([^\s(]+)/.exec(line);
+    if (match === null) continue;
+    const task = match[2].replace(/[.,;:]+$/, "");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(task)) continue;
+    out.push({ at: clip(match[1], MAX_WHEN), task: clip(task, MAX_ID) });
+  }
+  return out;
+}
+
+/** Counts the waiting patch files named by a chain file. */
+export function buildWaiting(chainText, diffTexts) {
+  const read = (task) => {
+    if (diffTexts instanceof Map) return diffTexts.get(task);
+    if (diffTexts && typeof diffTexts === "object") return diffTexts[task];
+    return undefined;
+  };
+  let files = 0;
+  let added = 0;
+  let removed = 0;
+  const changes = [];
+  for (const entry of parseChain(chainText)) {
+    const diffText = read(entry.task);
+    if (typeof diffText !== "string") continue;
+    const parsed = parseDiff(diffText);
+    files += parsed.files;
+    added += parsed.added;
+    removed += parsed.removed;
+    changes.push({
+      task: entry.task,
+      at: entry.at,
+      files: parsed.files,
+      added: parsed.added,
+      removed: parsed.removed,
+      paths: parsed.paths.slice(0, MAX_PATHS),
+      closed: parsed.closed,
+    });
+  }
+  return {
+    total: changes.length,
+    files,
+    added,
+    removed,
+    changes: changes.slice(-MAX_WAITING),
+  };
+}
+
 function parseLedger(ledgerText, now) {
   const lines = String(ledgerText ?? "").split(/\r?\n/);
   const results = new Map();
@@ -229,6 +410,8 @@ export function buildStatus({
   loop = "stopped",
   now = new Date(),
   usageText = undefined,
+  chainText = undefined,
+  diffTexts = undefined,
 } = {}) {
   const updatedAt = now instanceof Date
     ? now.toISOString()
@@ -296,6 +479,10 @@ export function buildStatus({
   const tasks = records.map(({ id, title, state }) => ({ id, title, state }));
   const kept = tasks.length > MAX_TASKS ? tasks.slice(-MAX_TASKS) : tasks;
   const usage = usageText === undefined ? null : parseUsage(usageText);
+  const waitingPatches =
+    chainText !== undefined && diffTexts !== undefined
+      ? buildWaiting(chainText, diffTexts)
+      : null;
 
   return {
     updatedAt,
@@ -308,6 +495,7 @@ export function buildStatus({
     held,
     heatStopsToday: ledger.heatStopsToday,
     ...(usage === null ? {} : { usage }),
+    ...(waitingPatches === null ? {} : { waiting: waitingPatches }),
     passesAllTime: ledger.passesAllTime,
   };
 }
@@ -380,16 +568,36 @@ function main(argv) {
   if (args.usage !== undefined && (!args.usage || !isFile(args.usage))) {
     return fail("factory-status: the usage file could not be read");
   }
+  if (args.patches !== undefined && (!args.patches || !isFolder(args.patches))) {
+    return fail("factory-status: the patches folder could not be read");
+  }
+  if (args.chain !== undefined && (!args.chain || !isFile(args.chain))) {
+    return fail("factory-status: the chain file could not be read");
+  }
 
   let ledgerText;
   let taskFiles;
   let usageText;
+  let chainText;
+  let diffTexts;
   try {
     ledgerText = readFileSync(args.ledger, "utf8");
     taskFiles = readTaskFiles(args.tasks);
     if (args.usage !== undefined) usageText = readFileSync(args.usage, "utf8");
+    if (args.patches !== undefined && args.chain !== undefined) {
+      chainText = readFileSync(args.chain, "utf8");
+      diffTexts = new Map();
+      for (const entry of parseChain(chainText)) {
+        if (diffTexts.has(entry.task)) continue;
+        const diffPath = join(args.patches, `${entry.task}.diff`);
+        if (!isFile(diffPath)) continue;
+        try {
+          diffTexts.set(entry.task, readFileSync(diffPath, "utf8"));
+        } catch { /* skip an unreadable patch */ }
+      }
+    }
   } catch {
-    return fail("factory-status: the ledger or tasks folder could not be read");
+    return fail("factory-status: the ledger, tasks folder, chain file or patches folder could not be read");
   }
 
   const status = buildStatus({
@@ -398,6 +606,7 @@ function main(argv) {
     loop: args.loop ?? "stopped",
     now: new Date(),
     usageText,
+    ...(chainText === undefined ? {} : { chainText, diffTexts }),
   });
   const text = `${JSON.stringify(status, null, 2)}\n`;
   const outPath = resolve(args.out);

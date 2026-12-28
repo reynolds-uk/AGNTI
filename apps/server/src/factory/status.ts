@@ -12,6 +12,9 @@ export const MAX_QUEUE = 50;
 export const MAX_RECENT = 30;
 export const MAX_REASON = 160;
 export const MAX_HELD = 200;
+export const MAX_WAITING = 400;
+export const MAX_PATHS = 8;
+export const MAX_PATH = 200;
 export const MAX_WHEN = 40;
 export const MAX_SECONDS = 30 * 24 * 60 * 60;
 
@@ -67,6 +70,24 @@ export interface FactoryUsage {
   month: number;
 }
 
+export interface FactoryWaitingChange {
+  task: string;
+  at: string;
+  files: number;
+  added: number;
+  removed: number;
+  paths: string[];
+  closed: boolean;
+}
+
+export interface FactoryWaiting {
+  total: number;
+  files: number;
+  added: number;
+  removed: number;
+  changes: FactoryWaitingChange[];
+}
+
 export interface FactoryStatus {
   updatedAt: string;
   loop: FactoryLoop;
@@ -78,6 +99,7 @@ export interface FactoryStatus {
   held?: FactoryTaskSummary[];
   heatStopsToday?: number;
   usage?: FactoryUsage;
+  waiting?: FactoryWaiting;
   passesAllTime?: number;
 }
 
@@ -206,6 +228,56 @@ function checkUsage(value: unknown): FactoryUsage | undefined {
   return { week, month };
 }
 
+function isRelativePath(value: unknown): value is string {
+  if (typeof value !== "string" || value === "" || value.length > MAX_PATH) return false;
+  if (value !== value.trim()) return false;
+  if (/[\u0000-\u001f\u007f]/.test(value)) return false;
+  if (value.startsWith("/") || value.startsWith("\\") || /^[A-Za-z]:/.test(value)) return false;
+  const parts = value.split(/[\\/]/);
+  if (parts.includes("..")) return false;
+  return true;
+}
+
+function checkWaiting(value: unknown): FactoryWaiting | undefined {
+  if (!isObject(value)) return undefined;
+  const { total, files, added, removed, changes } = value;
+  if (!isCount(total) || !isCount(files) || !isCount(added) || !isCount(removed)) return undefined;
+  if (!Array.isArray(changes) || changes.length > MAX_WAITING) return undefined;
+  const kept: FactoryWaitingChange[] = [];
+  for (const item of changes) {
+    if (!isObject(item)) return undefined;
+    const {
+      task,
+      at,
+      files: itemFiles,
+      added: itemAdded,
+      removed: itemRemoved,
+      paths,
+      closed,
+    } = item;
+    if (!isText(task, MAX_ID)) return undefined;
+    if (!isText(at, MAX_WHEN)) return undefined;
+    if (!isCount(itemFiles) || !isCount(itemAdded) || !isCount(itemRemoved)) return undefined;
+    if (!Array.isArray(paths) || paths.length > MAX_PATHS) return undefined;
+    const keptPaths: string[] = [];
+    for (const path of paths) {
+      if (!isRelativePath(path)) return undefined;
+      keptPaths.push(path);
+    }
+    if (typeof closed !== "boolean") return undefined;
+    kept.push({
+      task,
+      at,
+      files: itemFiles,
+      added: itemAdded,
+      removed: itemRemoved,
+      paths: keptPaths,
+      closed,
+    });
+  }
+  return { total, files, added, removed, changes: kept };
+}
+
 /** Checks a parsed factory status value and keeps only the fields the route reports. */
 export function checkFactoryStatus(
   value: unknown,
@@ -251,7 +323,7 @@ export function checkFactoryStatus(
     tasks: keptTasks,
   };
 
-  const { running, queue, recent, held, heatStopsToday, usage, passesAllTime } = value;
+  const { running, queue, recent, held, heatStopsToday, usage, waiting, passesAllTime } = value;
   if (running !== undefined) {
     const checked = checkRunning(running);
     if (checked !== undefined) status.running = checked;
@@ -274,6 +346,10 @@ export function checkFactoryStatus(
   if (usage !== undefined) {
     const checked = checkUsage(usage);
     if (checked !== undefined) status.usage = checked;
+  }
+  if (waiting !== undefined) {
+    const checked = checkWaiting(waiting);
+    if (checked !== undefined) status.waiting = checked;
   }
   if (passesAllTime !== undefined && isCount(passesAllTime)) {
     status.passesAllTime = passesAllTime;

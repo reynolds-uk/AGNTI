@@ -378,3 +378,194 @@ test("usage reads week and month percents from the last line and the command wri
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function diffFile(path, addedLines = 0, removedLines = 0, extra = "") {
+  const lines = [`diff --git a/${path} b/${path}`];
+  if (extra) lines.push(extra);
+  lines.push(`--- a/${path}`, `+++ b/${path}`);
+  const oldCount = Math.max(removedLines, 1);
+  const newCount = Math.max(addedLines, 1);
+  lines.push(`@@ -1,${oldCount} +1,${newCount} @@`);
+  for (let i = 0; i < removedLines; i++) lines.push(`-old line ${i}`);
+  for (let i = 0; i < addedLines; i++) lines.push(`+new line ${i}`);
+  return lines.join("\n") + "\n";
+}
+
+test("waiting counts a new file, a deleted file, a rename, a binary file and several files", () => {
+  const chain = [
+    "20:01 chain + T60-01-new (abc123, full check passed)",
+    "20:02 chain + T60-02-deleted (def456, full check passed)",
+    "20:03 chain + T60-03-rename (ghi789, full check passed)",
+    "20:04 chain + T60-04-binary (jkl012, full check passed)",
+    "20:05 chain + T60-05-many (mno345, full check passed)",
+    "20:06 not a chain line",
+  ].join("\n") + "\n";
+  const diffs = {
+    "T60-01-new": [
+      "diff --git a/apps/server/src/new.ts b/apps/server/src/new.ts",
+      "new file mode 100644",
+      "index 0000000..1111111",
+      "--- /dev/null",
+      "+++ b/apps/server/src/new.ts",
+      "@@ -0,0 +1,2 @@",
+      "+const a = 1;",
+      "+const b = 2;",
+    ].join("\n") + "\n",
+    "T60-02-deleted": [
+      "diff --git a/old.txt b/old.txt",
+      "deleted file mode 100644",
+      "--- a/old.txt",
+      "+++ /dev/null",
+      "@@ -1,2 +0,0 @@",
+      "-one",
+      "-two",
+    ].join("\n") + "\n",
+    "T60-03-rename": [
+      "diff --git a/old-name.ts b/new-name.ts",
+      "similarity index 100%",
+      "rename from old-name.ts",
+      "rename to new-name.ts",
+    ].join("\n") + "\n",
+    "T60-04-binary": [
+      "diff --git a/assets/logo.png b/assets/logo.png",
+      "new file mode 100644",
+      "index 0000000..1111111",
+      "Binary files /dev/null and b/assets/logo.png differ",
+    ].join("\n") + "\n",
+    "T60-05-many": diffFile("apps/web/a.tsx", 3, 1, "index 1..2 100644") + diffFile("apps/server/b.ts", 2, 4),
+  };
+  const status = buildStatus({ ledgerText: ledger(), now: NOW, chainText: chain, diffTexts: diffs });
+  assert.equal(status.waiting.total, 5);
+  assert.deepEqual(status.waiting.changes.map((change) => [
+    change.task,
+    change.at,
+    change.files,
+    change.added,
+    change.removed,
+    change.paths,
+    change.closed,
+  ]), [
+    ["T60-01-new", "20:01", 1, 2, 0, ["apps/server/src/new.ts"], false],
+    ["T60-02-deleted", "20:02", 1, 0, 2, ["old.txt"], false],
+    ["T60-03-rename", "20:03", 1, 0, 0, ["new-name.ts"], false],
+    ["T60-04-binary", "20:04", 1, 0, 0, ["assets/logo.png"], false],
+    ["T60-05-many", "20:05", 2, 5, 5, ["apps/web/a.tsx", "apps/server/b.ts"], false],
+  ]);
+  assert.equal(status.waiting.files, 6);
+  assert.equal(status.waiting.added, 7);
+  assert.equal(status.waiting.removed, 7);
+});
+
+test("waiting marks closed places, keeps eight paths, skips missing diffs and keeps the newest 400", () => {
+  const closedDiff = diffFile("apps/gateway/index.ts", 1, 0) + diffFile("package.json", 1, 1);
+  const openDiff = ["tools/a.mjs", "packages/x/b.ts", "docs/c.md", "apps/d.ts", "packs/e.md", "deploy/f", "README.md", "apps/web/g.tsx", "apps/web/h.tsx"]
+    .map((path) => diffFile(path, 1, 0)).join("");
+  const chainLines = [
+    "19:00 chain + T61-01-closed (aaa, full check passed)",
+    "19:01 chain + T61-02-open (bbb, full check passed)",
+    "19:02 chain + T61-03-missing (ccc, full check passed)",
+  ];
+  const diffs = {
+    "T61-01-closed": closedDiff,
+    "T61-02-open": openDiff,
+  };
+  const status = buildStatus({
+    ledgerText: ledger(),
+    now: NOW,
+    chainText: chainLines.join("\n") + "\n",
+    diffTexts: diffs,
+  });
+  assert.equal(status.waiting.total, 2);
+  assert.equal(status.waiting.changes[0].closed, true);
+  assert.equal(status.waiting.changes[1].closed, false);
+  assert.equal(status.waiting.changes[1].files, 9);
+  assert.equal(status.waiting.changes[1].paths.length, 8);
+  assert.equal(status.waiting.changes[1].paths[7], "apps/web/g.tsx");
+
+  const manyChain = [];
+  const manyDiffs = new Map();
+  for (let i = 1; i <= 405; i++) {
+    const task = `T62-${String(i).padStart(3, "0")}`;
+    manyChain.push(`20:00 chain + ${task} (id, full check passed)`);
+    manyDiffs.set(task, diffFile(`tools/file-${i}.txt`, 1, 0));
+  }
+  const many = buildStatus({
+    ledgerText: ledger(),
+    now: NOW,
+    chainText: manyChain.join("\n") + "\n",
+    diffTexts: manyDiffs,
+  });
+  assert.equal(many.waiting.total, 405);
+  assert.equal(many.waiting.changes.length, 400);
+  assert.equal(many.waiting.changes[0].task, "T62-006");
+  assert.equal(many.waiting.changes[399].task, "T62-405");
+  assert.equal(many.waiting.files, 405);
+  assert.equal(many.waiting.added, 405);
+});
+
+test("the command writes waiting from --patches and --chain without any diff text or absolute path", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-factory-status-"));
+  try {
+    const ledgerPath = join(dir, "ledger.txt");
+    const tasksFolder = join(dir, "tasks");
+    const patchesFolder = join(dir, "patches");
+    const chainPath = join(dir, "chain.txt");
+    const outPath = join(dir, "status.json");
+    mkdirSync(tasksFolder);
+    mkdirSync(patchesFolder);
+    writeFileSync(ledgerPath, ledger());
+    writeFileSync(chainPath, [
+      "20:03 chain + T63-01-waiting (abc123, full check passed)",
+      "20:04 chain + T63-02-missing (def456, full check passed)",
+    ].join("\n") + "\n");
+    const marker = "diff-content-marker-xyz";
+    writeFileSync(join(patchesFolder, "T63-01-waiting.diff"), [
+      "diff --git a/apps/helper/run.sh b/apps/helper/run.sh",
+      "--- a/apps/helper/run.sh",
+      "+++ b/apps/helper/run.sh",
+      "@@ -1 +1 @@",
+      `-${marker}`,
+      `+${marker}-changed`,
+    ].join("\n") + "\n");
+
+    const without = spawnSync(process.execPath, [
+      TOOL, "--ledger", ledgerPath, "--tasks", tasksFolder, "--out", outPath,
+    ], { encoding: "utf8" });
+    assert.equal(without.status, 0, without.stderr);
+    assert.equal("waiting" in JSON.parse(readFileSync(outPath, "utf8")), false);
+
+    const withBoth = spawnSync(process.execPath, [
+      TOOL, "--ledger", ledgerPath, "--tasks", tasksFolder, "--out", outPath,
+      "--patches", patchesFolder, "--chain", chainPath,
+    ], { encoding: "utf8" });
+    assert.equal(withBoth.status, 0, withBoth.stderr);
+    const text = readFileSync(outPath, "utf8");
+    const status = JSON.parse(text);
+    assert.deepEqual(status.waiting, {
+      total: 1,
+      files: 1,
+      added: 1,
+      removed: 1,
+      changes: [{
+        task: "T63-01-waiting",
+        at: "20:03",
+        files: 1,
+        added: 1,
+        removed: 1,
+        paths: ["apps/helper/run.sh"],
+        closed: true,
+      }],
+    });
+    assert.equal(text.includes(marker), false);
+    assert.equal(text.includes(dir), false);
+
+    const missingPool = spawnSync(process.execPath, [
+      TOOL, "--ledger", ledgerPath, "--tasks", tasksFolder, "--out", outPath,
+      "--patches", join(dir, "missing"), "--chain", chainPath,
+    ], { encoding: "utf8" });
+    assert.equal(missingPool.status, 1);
+    assert.ok(missingPool.stderr.trim().length > 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
