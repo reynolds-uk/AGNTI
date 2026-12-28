@@ -20,8 +20,6 @@ const NO_SCREEN_NEEDED: Record<string, string> = {
 const NO_SCREEN_YET: Record<string, string> = {
   "GET /api/first-day": "Today's first-day steps and System's checklist do not read it yet; that is the next task",
   "GET /api/context": "the context pack is built inside the server for Chat; no screen calls this address",
-  "GET /api/feedback": "the open feedback list has no screen; the miss-list command reads the record directly",
-  "GET /api/records/:id/history": "an item's earlier versions have no screen; replacing items from the screens is planned",
 };
 
 interface Route {
@@ -415,4 +413,23 @@ test("each route listed with a reason names a real route and gives words for it"
     assert.ok(known.has(key), `listed route is not in the server: ${key}`);
     assert.ok(reason.trim().length >= 3, `listed route needs a plain reason: ${key}`);
   }
+});
+
+test("a route listed as having no screen is not asked for by a screen", () => {
+  const sources = readWebSources(WEB_SOURCE);
+  const sourceTexts = new Map(sources.map((source) => [source.path, source.text]));
+  const candidates = candidateAddresses(sources);
+  const stale: string[] = [];
+  for (const key of Object.keys(NO_SCREEN_YET)) {
+    const routePath = key.slice(key.indexOf(" ") + 1);
+    const asked = candidates.some((candidate) =>
+      routeIsAskedFor(routePath, candidate, sourceTexts),
+    );
+    if (asked) stale.push(key);
+  }
+  assert.deepEqual(
+    stale,
+    [],
+    `Routes listed as having no screen are asked for by a screen; remove them from the list:\n${stale.join("\n")}`,
+  );
 });
