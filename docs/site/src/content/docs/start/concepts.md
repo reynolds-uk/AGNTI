@@ -7,6 +7,10 @@ sidebar:
 
 AGNTI is in development. These are the words the app and server use today, each in plain terms. Anything not switched on yet is marked.
 
+## Roles
+
+AGNTI has three roles: the **Record** role keeps the record, serves the app and answers Chat; the **Workshop** role is built to run jobs in a sandbox and holds the gateway; the **Guard** role is **Planned** to pull backups, check the other two roles and send alerts. A role is not a separate computer: one machine can hold every role, and separate machines are an option for people who want the record and the place jobs run kept apart.
+
 ## Record
 
 The record is the one place that keeps what you know, decided and promised, each item with its source. Plain software saves and finds it, and the database never deletes an item: a newer item supersedes an old one, and an item taken back with Undo is kept and marked.
@@ -21,11 +25,11 @@ Every note has a source: where it came from, with a title and an optional locato
 
 ## Packs
 
-A knowledge pack is a folder of plain files: a `pack.json` manifest and the Markdown files it lists. Loading a pack is a command on the Record machine that copies its list items into the record with a pack source; loading one from the app or over the network is not switched on yet (**Planned**).
+A knowledge pack is a folder of plain files: a `pack.json` manifest and the Markdown files it lists. Loading a pack is a command in the Record role that copies its list items into the record with a pack source; loading one from the app or over the network is not switched on yet (**Planned**).
 
 ## Jobs
 
-A job is one piece of work with a title, a lane (`research` or `build`), an ask and a budget in whole pence, kept in the record and never deleted. You can start a job from Work or `POST /api/jobs`, but running jobs on the workshop machine through the helper is not switched on yet, and real engines are **Planned**.
+A job is one piece of work with a title, a lane (`research` or `build`), an ask and a budget in whole pence, kept in the record and never deleted. You can start a job from Work or `POST /api/jobs`, but running jobs in the Workshop role through the helper is not switched on yet, and real engines are **Planned**.
 
 ## Approvals
 
@@ -66,4 +70,4 @@ A worker profile is one JSON file in the folder whose path is in `AGNTI_WORKERS`
 - `packages/shared/src/schedule.ts`
 - `packages/shared/src/approval.ts`
 
-<!-- checked against the code: 18th December -->
+<!-- checked against the code: 24th December -->

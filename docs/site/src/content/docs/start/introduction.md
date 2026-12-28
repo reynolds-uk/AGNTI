@@ -15,6 +15,8 @@ The engines and models underneath are borrowed. Each one can be replaced. AGNTI 
 
 The word **record** means one place that keeps what you know, what you decided and what you promised, with where each item came from. The word **gateway** means the single door every metered model call will pass through, with a budget for each job.
 
+AGNTI has three roles. The **Record** role keeps the record, serves the app and answers Chat. The **Workshop** role is built to run jobs in a sandbox and holds the gateway, the one door a job reaches a model through. The **Guard** role is **Planned** to pull backups, check the other two roles and send alerts. A role describes a job, not a separate computer: one machine can hold every role, and separate machines are an option for people who want the record and the place jobs run kept apart.
+
 ## Who it is for, and who it is not for
 
 AGNTI is for one person who runs several projects and wants a record they can trust, bounds on what an agent can reach, and proof that a job stopped.
@@ -37,9 +39,9 @@ What exists in the code today, from the repository's own notes:
 
 | Part | Role | What is in the code |
 |---|---|---|
-| `apps/server` | The Record machine | A server shell with sign-in and a strict content security policy; a record with sources, history, undo and full-text search on the database built into Node; projects; an address that builds the context a model reads (`/api/context`); and routes behind sign-in for chat (`GET` and `POST /api/chat`, with the chat settings read once at start; chat is on when `AGNTI_MODEL` is set and its settings are valid), records (`/api/records`), search (`/api/search`), projects (`/api/projects`), today and brief (`/api/today`, `/api/brief`), jobs (`/api/jobs`), schedules (`/api/schedules`), approvals (`/api/approvals`), passkeys (`/api/passkeys`), feedback (`/api/feedback`), model rules (`/api/rules`), workers (`/api/workers`), packs (`/api/packs`) and the factory status (`/api/factory`); changes also pass the same-origin check |
+| `apps/server` | The Record role | A server shell with sign-in and a strict content security policy; a record with sources, history, undo and full-text search on the database built into Node; projects; an address that builds the context a model reads (`/api/context`); and routes behind sign-in for chat (`GET` and `POST /api/chat`, with the chat settings read once at start; chat is on when `AGNTI_MODEL` is set and its settings are valid), records (`/api/records`), search (`/api/search`), projects (`/api/projects`), today and brief (`/api/today`, `/api/brief`), jobs (`/api/jobs`), schedules (`/api/schedules`), approvals (`/api/approvals`), passkeys (`/api/passkeys`), feedback (`/api/feedback`), model rules (`/api/rules`), workers (`/api/workers`), packs (`/api/packs`) and the factory status (`/api/factory`); changes also pass the same-origin check |
 | `apps/web` | The wrapper | Today, Chat, Projects and Work screens on phone and desk, in Light and Dark or following the system; search over the record; an account sheet on phone and desk with theme, passkey setup, model rules and workers; what you type in Chat with a kind is kept in the record at once, with Undo for five minutes, while a question without a kind is sent to chat and its answer shown when chat is on and is not kept in the record |
-| `apps/helper` | The Workshop machine | Starting a job in the sandbox, keeping its lease, stopping it and proving it stopped; built and unit-tested against a stand-in for macOS and not switched on yet, with its privileged steps under review. The workshop probe suite is written and has not run |
+| `apps/helper` | The Workshop role | Starting a job in the sandbox, keeping its lease, stopping it and proving it stopped; built and unit-tested against a stand-in for macOS and not switched on yet, with its privileged steps under review. The workshop probe suite is written and has not run |
 | `apps/gateway` | The Workshop role's door to a model | Checking a job's key, model, request size and budget; holding the worst-case cost before forwarding and charging after; logs without prompts or keys; built, not switched on yet |
 | `packages/shared` | Shared types | The job manifest schema, its validator and the job stages, plus approvals, model rules, schedules, worker profiles and pack checks |
 | `packages/isolation` | Isolation adapters | macOS sandbox settings built by code and checked before writing, and masking of credentials in evidence; built and unit-tested against a stand-in, not switched on yet, and has not run on a Mac; Linux is **Planned** and not switched on yet |
@@ -51,9 +53,9 @@ These parts are **Planned** or built but not switched on yet:
 - `packages/checks`: built-in checks run outside the agent. The package is empty so far (**Planned**, not switched on yet).
 - `packages/engines`: engine adapters. One adapter is built for research from files the owner supplied and is not switched on yet; other engines and build jobs are **Planned** and not switched on yet.
 - `packages/isolation` on Linux: **Planned** and not switched on yet.
-- `packs`: the sample Project Pack is in `packs/sample` and loads by command on the Record machine. Loading a pack from a screen or over the network is **Planned** and not switched on yet.
+- `packs`: the sample Project Pack is in `packs/sample` and loads by command in the Record role. Loading a pack from a screen or over the network is **Planned** and not switched on yet.
 - `deploy`: example service files, environment examples and the pack import script, as templates only. AGNTI does not install a service for you.
-- Paid and remote models: **Planned** and not switched on yet. Chat reaches only a model on the same machine: `AGNTI_MODEL_URL` must point at this machine.
+- Paid and remote models: **Planned** and not switched on yet. Chat reaches only a model on the same machine as the Record role: `AGNTI_MODEL_URL` must point at that machine.
 - The gateway: built, and its code passed review on the 16th. It is not switched on yet. Before it is, it needs its own user, a file holding the provider key that only that user can read, and outbound traffic limited outside the gateway.
 
 ## How to read these docs
@@ -86,4 +88,4 @@ For the repository's own documents, see [Developing](/reference/developing/), [S
 - `deploy/README.md`
 - `docs/site/README.md`
 
-*Checked against the code on the 19th of December 2026.*
+*Checked against the code on the 24th of December 2026.*

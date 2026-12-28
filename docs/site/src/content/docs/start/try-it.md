@@ -1,11 +1,11 @@
 ---
 title: Try it in a minute
-description: Start AGNTI on one machine with an invented record and remove it when you are done.
+description: The quickest way to look at AGNTI before installing, with an invented record you can remove when you are done.
 sidebar:
   order: 4
 ---
 
-To see AGNTI quickly on one machine, without touching your own record or settings, build the web app once and run one command:
+This is the quickest way to look at AGNTI before installing. It needs no setup and does not touch your own record or settings: build the web app once and run one command:
 
 ```
 npm run build:web
@@ -58,4 +58,4 @@ Press Ctrl-C (or send SIGTERM) to stop the server and remove the temporary folde
 - [Your first day](/start/first-day/) for what to try once you are signed in.
 - [Knowledge packs](/use/packs/) to make a pack of your own.
 
-*Checked against the code on the 23rd of December 2026.*
+*Checked against the code on the 24th of December 2026.*
