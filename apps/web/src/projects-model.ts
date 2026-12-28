@@ -29,6 +29,8 @@ export type ProjectItem = {
 export const PROJECTS_LOADING_LABEL = "Loading projects";
 export const PROJECTS_ERROR_TITLE = "Couldn't load your projects";
 export const PROJECTS_ERROR_REASON = "The projects could not be loaded.";
+export const PROJECTS_BAD_DATA_REASON =
+  "The projects reply from the Record machine could not be read.";
 export const PROJECTS_EMPTY_TITLE = "No projects yet";
 export const PROJECTS_EMPTY_BODY =
   "Add the things you are working on; the record keeps each one apart.";
@@ -44,6 +46,8 @@ export const PROJECTS_ADDED = "Project added.";
 export const PROJECT_DETAIL_LOADING_LABEL = "Loading project items";
 export const PROJECT_DETAIL_ERROR_TITLE = "Couldn't load the project";
 export const PROJECT_DETAIL_ERROR_REASON = "The project's items could not be loaded.";
+export const PROJECT_DETAIL_BAD_DATA_REASON =
+  "The project reply from the Record machine could not be read.";
 export const PROJECT_DETAIL_EMPTY_TITLE = "No items yet";
 export const PROJECT_DETAIL_EMPTY_BODY = "Items that belong to this project show here.";
 export const PROJECT_DETAIL_EMPTY_ACTION = "Close";
@@ -60,6 +64,57 @@ const COUNT_WORDS: Record<keyof ProjectCounts, [string, string]> = {
   commitment: ["promise", "promises"],
   note: ["note", "notes"],
 };
+
+type AnyRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is AnyRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function countOf(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.floor(value))
+    : 0;
+}
+
+function safeCounts(value: unknown): ProjectCounts {
+  const counts = isRecord(value) ? value : {};
+  return {
+    fact: countOf(counts.fact),
+    decision: countOf(counts.decision),
+    commitment: countOf(counts.commitment),
+    note: countOf(counts.note),
+  };
+}
+
+function safeTotal(value: unknown, counts: ProjectCounts): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.max(0, Math.floor(value));
+  }
+  return counts.fact + counts.decision + counts.commitment + counts.note;
+}
+
+function safeKind(value: unknown): Kind {
+  return value === "fact" || value === "decision" || value === "commitment" || value === "note"
+    ? value
+    : "note";
+}
+
+function safeProject(value: unknown): ProjectSummary | null {
+  if (!isRecord(value)) return null;
+  const counts = safeCounts(value.counts);
+  return {
+    id: typeof value.id === "number" && Number.isFinite(value.id) ? value.id : 0,
+    name: textOf(value.name),
+    life: value.life === "personal" ? "personal" : "work",
+    counts,
+    total: safeTotal(value.total, counts),
+  };
+}
 
 function countWords(n: number, one: string, many: string): string {
   const safe = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
@@ -83,24 +138,33 @@ export type ProjectLine = {
 };
 
 export function projectLines(projects: ProjectSummary[]): ProjectLine[] {
-  return projects.map((project) => ({
-    key: `project:${project.id}`,
-    id: project.id,
-    title: project.name,
-    line: `${lifeWords(project.life)} · ${itemCountWords(project.total)}`,
-    project,
-  }));
+  if (!Array.isArray(projects)) throw new TypeError("projects must be a list");
+  const lines: ProjectLine[] = [];
+  for (const entry of projects) {
+    const project = safeProject(entry);
+    if (project === null) continue;
+    lines.push({
+      key: `project:${project.id}`,
+      id: project.id,
+      title: project.name,
+      line: `${lifeWords(project.life)} · ${itemCountWords(project.total)}`,
+      project,
+    });
+  }
+  return lines;
 }
 
 /** The counts by kind in one plain line, or "No items yet." when the project is empty. */
 export function projectCountsLine(project: Pick<ProjectSummary, "counts" | "total">): string {
-  const total = Number.isFinite(project.total) ? Math.max(0, Math.floor(project.total)) : 0;
+  if (!isRecord(project)) throw new TypeError("project must be an object");
+  const counts = safeCounts(project.counts);
+  const total = safeTotal(project.total, counts);
   if (total === 0) return "No items yet.";
   const parts = COUNT_ORDER
-    .filter((kind) => (project.counts[kind] ?? 0) > 0)
+    .filter((kind) => counts[kind] > 0)
     .map((kind) => {
       const [one, many] = COUNT_WORDS[kind];
-      return countWords(project.counts[kind], one, many);
+      return countWords(counts[kind], one, many);
     });
   if (parts.length === 0) return itemCountWords(total);
   return `${itemCountWords(total)}: ${parts.join(", ")}`;
@@ -117,19 +181,25 @@ export interface ProjectItemView {
 }
 
 export function projectItemView(item: ProjectItem, now: Date): ProjectItemView {
-  const at = new Date(item.importedAt);
+  if (!isRecord(item)) throw new TypeError("project item must be an object");
+  const rawDate = item.importedAt;
+  const at = typeof rawDate === "string" ? new Date(rawDate) : new Date(NaN);
   const validDate = !Number.isNaN(at.getTime());
-  const kindLabel = kindWords(item.kind);
-  const dateWords = validDate ? recentDay(at, now) : "";
-  const sourceTitle = item.source?.title ?? "";
+  const validNow = now instanceof Date && !Number.isNaN(now.getTime());
+  const kind = safeKind(item.kind);
+  const kindLabel = kindWords(kind);
+  const dateWords = validDate && validNow ? recentDay(at, now) : "";
+  const source = isRecord(item.source) ? item.source : null;
+  const sourceTitle = textOf(source?.title);
+  const text = textOf(item.text);
   return {
-    id: item.id,
-    kind: item.kind,
+    id: typeof item.id === "number" && Number.isFinite(item.id) ? item.id : 0,
+    kind,
     kindWords: kindLabel,
-    text: item.text,
+    text,
     sourceTitle,
     dateWords,
-    label: [kindLabel, dateWords, item.text, sourceTitle].filter((part) => part !== "").join(", "),
+    label: [kindLabel, dateWords, text, sourceTitle].filter((part) => part !== "").join(", "),
   };
 }
 
@@ -150,7 +220,9 @@ export type ProjectsSurfaceState =
 
 /** Which designed state the list of projects is in for any input. Offline wins over all else. */
 export function projectsSurface(input: ProjectsSurfaceInput): ProjectsSurfaceState {
-  if (!input.online) {
+  const value: unknown = input;
+  if (!isRecord(value)) throw new TypeError("projects surface input must be an object");
+  if (value.online !== true) {
     return {
       kind: "offline",
       title: PROJECTS_OFFLINE_TITLE,
@@ -158,17 +230,31 @@ export function projectsSurface(input: ProjectsSurfaceInput): ProjectsSurfaceSta
       why: PROJECTS_OFFLINE_WHY,
     };
   }
-  if (input.error !== null) {
+  if (value.error !== null && value.error !== undefined) {
+    const reason = typeof value.error === "string" && value.error.trim() !== ""
+      ? value.error
+      : PROJECTS_ERROR_REASON;
     return {
       kind: "error",
       title: PROJECTS_ERROR_TITLE,
-      reason: input.error.trim() === "" ? PROJECTS_ERROR_REASON : input.error,
+      reason,
     };
   }
-  if (input.loading || input.projects === null) {
+  if (
+    Boolean(value.loading) ||
+    value.projects === null ||
+    value.projects === undefined
+  ) {
     return { kind: "loading", label: PROJECTS_LOADING_LABEL };
   }
-  const projects = input.projects.slice();
+  if (!Array.isArray(value.projects)) {
+    return { kind: "error", title: PROJECTS_ERROR_TITLE, reason: PROJECTS_BAD_DATA_REASON };
+  }
+  const projects: ProjectSummary[] = [];
+  for (const entry of value.projects) {
+    const project = safeProject(entry);
+    if (project !== null) projects.push(project);
+  }
   if (projects.length === 0) {
     return {
       kind: "empty",
@@ -185,17 +271,25 @@ export function projectsSurface(input: ProjectsSurfaceInput): ProjectsSurfaceSta
 
 /** What the live region says when the Projects list changes state. Errors are alerts. */
 export function projectsAnnouncement(state: ProjectsSurfaceState): string {
-  switch (state.kind) {
+  const value: unknown = state;
+  if (!isRecord(value)) return "";
+  switch (value.kind) {
     case "loading":
-      return state.label;
+      return typeof value.label === "string" && value.label.length > 0
+        ? value.label
+        : PROJECTS_LOADING_LABEL;
     case "offline":
       return "You're offline.";
     case "empty":
-      return `${state.title}.`;
+      return typeof value.title === "string" && value.title.length > 0
+        ? `${value.title}.`
+        : "";
     case "one":
     case "many":
       return "Projects loaded.";
     case "error":
+      return "";
+    default:
       return "";
   }
 }
@@ -219,7 +313,9 @@ export type ProjectDetailSurfaceState =
 
 /** Which designed state one project's panel is in for any input. Offline wins over all else. */
 export function projectDetailSurface(input: ProjectDetailSurfaceInput): ProjectDetailSurfaceState {
-  if (!input.online) {
+  const value: unknown = input;
+  if (!isRecord(value)) throw new TypeError("project detail surface input must be an object");
+  if (value.online !== true) {
     return {
       kind: "offline",
       title: PROJECT_DETAIL_OFFLINE_TITLE,
@@ -227,19 +323,39 @@ export function projectDetailSurface(input: ProjectDetailSurfaceInput): ProjectD
       why: PROJECT_DETAIL_OFFLINE_WHY,
     };
   }
-  if (input.error !== null) {
+  if (value.error !== null && value.error !== undefined) {
+    const reason = typeof value.error === "string" && value.error.trim() !== ""
+      ? value.error
+      : PROJECT_DETAIL_ERROR_REASON;
     return {
       kind: "error",
       title: PROJECT_DETAIL_ERROR_TITLE,
-      reason: input.error.trim() === "" ? PROJECT_DETAIL_ERROR_REASON : input.error,
+      reason,
     };
   }
-  if (input.loading || input.project === null || input.items === null) {
+  if (
+    Boolean(value.loading) ||
+    value.project === null ||
+    value.project === undefined ||
+    value.items === null ||
+    value.items === undefined
+  ) {
     return { kind: "loading", label: PROJECT_DETAIL_LOADING_LABEL };
   }
-  const project = input.project;
-  const items = input.items;
-  if (items.length === 0) {
+  const project = safeProject(value.project);
+  if (project === null || !Array.isArray(value.items)) {
+    return {
+      kind: "error",
+      title: PROJECT_DETAIL_ERROR_TITLE,
+      reason: PROJECT_DETAIL_BAD_DATA_REASON,
+    };
+  }
+  const views: ProjectItemView[] = [];
+  for (const entry of value.items) {
+    if (!isRecord(entry)) continue;
+    views.push(projectItemView(entry as unknown as ProjectItem, value.now as Date));
+  }
+  if (views.length === 0) {
     return {
       kind: "empty",
       project,
@@ -248,7 +364,6 @@ export function projectDetailSurface(input: ProjectDetailSurfaceInput): ProjectD
       action: PROJECT_DETAIL_EMPTY_ACTION,
     };
   }
-  const views = items.map((item) => projectItemView(item, input.now));
   const countsLine = projectCountsLine(project);
   return views.length === 1
     ? { kind: "one", project, countsLine, items: views }
@@ -257,17 +372,25 @@ export function projectDetailSurface(input: ProjectDetailSurfaceInput): ProjectD
 
 /** What the live region says when a project's panel changes state. Errors are alerts. */
 export function projectDetailAnnouncement(state: ProjectDetailSurfaceState): string {
-  switch (state.kind) {
+  const value: unknown = state;
+  if (!isRecord(value)) return "";
+  switch (value.kind) {
     case "loading":
-      return state.label;
+      return typeof value.label === "string" && value.label.length > 0
+        ? value.label
+        : PROJECT_DETAIL_LOADING_LABEL;
     case "offline":
       return "You're offline.";
     case "empty":
-      return `${state.title}.`;
+      return typeof value.title === "string" && value.title.length > 0
+        ? `${value.title}.`
+        : "";
     case "one":
     case "many":
       return "Project loaded.";
     case "error":
+      return "";
+    default:
       return "";
   }
 }
