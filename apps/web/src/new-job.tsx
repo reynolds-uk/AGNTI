@@ -5,14 +5,14 @@
 // Design: kind of work has a visible label and comes first, because it decides what the rest asks for.
 // Design: a refused Start puts the focus on the first thing to put right, with its reason beside it.
 // Design: offline is one quiet row rather than a large card, and Start job stays the only primary button.
-// Design: on a desk Choose notes takes this panel's place and gives it back; on a phone it rises over it.
+// Design: Choose notes rises over this sheet on a phone; on a desk it stands beside it, or in its place where there is no room.
 import { useEffect, useId, useReducer, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { CircleAlert } from "lucide-react";
 import { ChooseNotesSheet } from "./lazy.tsx";
 import { Sheet } from "./overlays.tsx";
 import {
-  Button, ErrorState, Field, ListGroup, ListRow, Segmented, cx, fieldBase, useDesk, useOnline,
+  Button, ErrorState, Field, ListGroup, ListRow, Segmented, cx, fieldBase, useOnline,
 } from "./ui.tsx";
 import {
   JOB_STARTERS,
@@ -27,7 +27,6 @@ import type { NotesAction } from "./job-notes-model.ts";
 import { money } from "./dates.ts";
 import {
   ASK_LABEL,
-  BUILD_AGAIN_LINE,
   BUILD_LINE,
   NEW_JOB_ERROR_REASON,
   QUESTION_LABEL,
@@ -80,10 +79,8 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
   const chooseRef = useRef<HTMLButtonElement>(null);
   const focusTarget = useRef(open ? cursorFor(initial) : null);
   const wasOpen = useRef(open);
-  const wasChoosing = useRef(false);
   const askId = useId();
   const askBelow = `${askId}-below`;
-  const desk = useDesk();
   const online = useOnline();
   const form: NewJobForm = {
     title, ask, lane, pounds, notes: notes.chosen, notesPublic: notes.saidPublic,
@@ -133,13 +130,6 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
     field.setSelectionRange(target.start, target.end);
   }, [stage, focusTick]);
 
-  // Back from Choose notes, the focus is on the row that opened it.
-  useEffect(() => {
-    const back = wasChoosing.current && !choosing;
-    wasChoosing.current = choosing;
-    if (back && open) chooseRef.current?.focus();
-  }, [choosing]);
-
   // A refused Start goes to the first thing to put right; the switch takes the focus on its own Off.
   useEffect(() => {
     if (refusals === 0) return;
@@ -171,24 +161,6 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
     clear();
     onClose();
   };
-
-  // On a desk every open panel hears Esc. While this one is open only the last thing opened closes:
-  // Choose notes first, then this sheet, and never a job's sheet behind it.
-  const escape = useRef(() => {});
-  escape.current = () => {
-    if (choosing) setChoosing(false);
-    else close();
-  };
-  useEffect(() => {
-    if (!open || !desk) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
-      event.preventDefault();
-      escape.current();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, desk]);
 
   const edited = () => {
     if (failure !== null) setFailure(null);
@@ -276,13 +248,16 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
   };
 
   const offlineWhy = state.kind === "offline" ? state.why : undefined;
+  // Under Build the sheet says that nothing can run it, whether or not a workshop is connected.
+  // The line about connecting one would say it twice, and would promise that connecting one is enough.
+  const showWorkshopLine = workshopLine !== null && (stage === "choose" || research);
   const showFooter = state.kind === "offline" || stage === "edit";
-  const line = research ? (again ? RESEARCH_AGAIN_LINE : RESEARCH_LINE) : (again ? BUILD_AGAIN_LINE : BUILD_LINE);
+  const line = research ? (again ? RESEARCH_AGAIN_LINE : RESEARCH_LINE) : BUILD_LINE;
   const askName = research ? QUESTION_LABEL : ASK_LABEL;
 
   return (
     <>
-      <Sheet open={open && !(desk && choosing)} title={again ? "Start again" : "New job"} onClose={close}
+      <Sheet open={open} title={again ? "Start again" : "New job"} onClose={close}
         footer={showFooter ? (
           <div className="flex w-full flex-col gap-2">
             <Button wide waiting={starting} disabled={state.kind === "offline"} why={offlineWhy}
@@ -300,7 +275,7 @@ export function NewJobSheet({ open, onClose, onStart, initial, again = false }: 
               line={state.body} />
           </ListGroup>
         )}
-        {state.kind !== "offline" && workshopLine !== null && (
+        {state.kind !== "offline" && showWorkshopLine && (
           <p role="status" className="mb-4 break-words text-md text-text">{workshopLine}</p>
         )}
         {state.kind !== "offline" && stage === "choose" && (

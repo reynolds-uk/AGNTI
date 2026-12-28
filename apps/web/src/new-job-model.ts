@@ -164,8 +164,8 @@ export function newJobCapLine(text: string): string | null {
 
 export const RESEARCH_LINE = "The checked answer is kept in your record.";
 export const RESEARCH_AGAIN_LINE = "The question and the notes are the same as before. Change anything you like.";
-export const BUILD_LINE = "Write what to do and set the most it may spend.";
-export const BUILD_AGAIN_LINE = "Change anything before you start it again.";
+/** True with a workshop connected or not: the one engine runner reads chosen notes, and turns a build job down. */
+export const BUILD_LINE = "Nothing can run a build job yet. AGNTI only keeps it in Work.";
 export const QUESTION_LABEL = "Your question";
 export const ASK_LABEL = "What to do";
 export const TITLE_HINT = "Leave it blank to use your question.";

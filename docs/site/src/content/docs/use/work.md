@@ -42,6 +42,11 @@ says **You're offline**, and its **Try again** button is disabled with **You're
 offline** as the reason; the job lists and schedules are hidden. With a saved
 copy, Work shows it under `As of <time>. You are offline.`
 
+On a desk, a job, a note, a schedule or the **New job** sheet opens as a panel
+beside the page. A window 1600 px wide or more has room for two panels, a narrower
+one for one. When there is no room, the newest panel takes the place of the one
+before it. Closing it, or pressing Escape, brings the other back where you left it.
+
 ## Start a job
 
 A job takes:
@@ -83,7 +88,7 @@ When no workshop is set up, the sheet says so before anything else: **Nothing is
 switched on to run jobs yet. You can write a job down here, and it will wait
 until a workshop, the part of AGNTI that runs jobs, is connected.** The app reads
 this from the same status the System screen shows. If that status cannot be read,
-the line is left out.
+the line is left out. Under **Build** it gives way to Build's own line, below.
 
 The form starts with the **Kind of work**, **Research** or **Build**. What
 follows depends on it. **Start job** sends `POST /api/jobs` and reloads the
@@ -119,6 +124,12 @@ What you type and choose here is never kept in the browser. Closing the sheet
 clears it.
 
 ### Build
+
+No worker runs a build job, with a workshop connected or not, and the sheet says
+so: **Nothing can run a build job yet. AGNTI only keeps it in Work.** With no
+workshop connected the job stays queued. With one connected, the workshop turns it
+down and it shows as **Failed**, with nothing spent. A build job with a budget
+still asks for your yes first.
 
 Build takes **What to do**, a **Title** and **Most it may spend (£)**, with the
 hint **Anything above £0 asks for your yes first.** While the amount is valid, a
@@ -380,6 +391,8 @@ schedule?** that says **It will not run again. It stays in the record.** with
 - `apps/web/src/choose-notes.tsx`
 - `apps/web/src/choose-notes-model.ts`
 - `apps/web/src/job-answer-model.ts`
+- `apps/web/src/panel-room.ts`
+- `apps/web/src/panel-room-model.ts`
 - `apps/web/src/result-view.tsx`
 - `apps/web/src/work.tsx`
 - `apps/web/src/workshop-model.ts`

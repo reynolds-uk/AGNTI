@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { capitalFirst } from "../src/capital-first.ts";
 import { verdictCard } from "../src/job-detail-model.ts";
-import { newJobSurface } from "../src/new-job-model.ts";
+import { BUILD_LINE, newJobSurface } from "../src/new-job-model.ts";
 
 const source = (name: string) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
 
@@ -77,4 +77,12 @@ test("on a desk an open sheet stands beside Work and a project's page, not under
   for (const name of ["screens/Work.tsx", "project-page.tsx"]) {
     assert.match(source(name), /<div className="lg:flex \[&>main\]:min-w-0">\s*<Page title=/, name);
   }
+});
+
+test("Build says that nothing can run it, in the place research says where its answer goes, and only once", () => {
+  assert.equal(BUILD_LINE, "Nothing can run a build job yet. AGNTI only keeps it in Work.");
+  const sheet = source("new-job.tsx");
+  assert.match(sheet, /const line = research \? \(again \? RESEARCH_AGAIN_LINE : RESEARCH_LINE\) : BUILD_LINE;/);
+  assert.match(sheet, /const showWorkshopLine = workshopLine !== null && \(stage === "choose" \|\| research\);/);
+  assert.match(sheet, /state\.kind !== "offline" && showWorkshopLine && \(/);
 });
