@@ -27,7 +27,7 @@ The other chat settings come from the environment:
 
 See [Configuration](/run/configuration/) for how settings are given to the server.
 
-The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. The screen checks once when it opens and shows a status line when answers are off. `POST` takes a question and a conversation name, and sends the reply as newline-delimited JSON: the notes found, then pieces of the answer, then the numbers used, or an error.
+The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. The screen checks once when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button, and when answers are off it shows the reason in a status line. `POST` takes a question and a conversation name, and sends the reply as newline-delimited JSON: the notes found, then pieces of the answer, then the numbers used, or an error.
 
 To ask a question:
 
@@ -58,7 +58,11 @@ After a copy the button says **Copied** for 2 seconds and a screen reader announ
 
 Chat keeps what you said and what was answered in this browser on this device, so closing the tab or the app and opening it again shows the same conversation. It is never sent anywhere new. At most the last 50 entries are kept; older ones drop off first.
 
-Press **New conversation** above the conversation to clear what is on screen. Items already kept in your record are not touched; only the on-screen conversation is cleared. Signing out also clears it, so the next person on the device does not see it.
+With no turns yet, the screen says **Ask, or tell me something to keep**, with one sentence about what is kept and a **Start typing** button that moves focus to the box.
+
+Press **New conversation** above the conversation to clear what is on screen. It is disabled with the reason **No turns to clear** while the list is empty. Items already kept in your record are not touched; only the on-screen conversation is cleared. Signing out also clears it, so the next person on the device does not see it.
+
+When the device is offline, the screen says **You're offline**. **Ask**, **Keep**, **Undo** and **Retry** are disabled with that reason, and what you type stays in the box until you are back online.
 
 If the browser storage is missing, full or refuses access, Chat still works and simply does not keep the conversation. An answer that was still being written when the app closed shows as an error with **Try again** when you come back.
 

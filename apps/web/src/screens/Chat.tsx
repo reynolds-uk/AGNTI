@@ -7,12 +7,13 @@ import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
 import type { ChatSource } from "../chat-stream.ts";
-import { chatStatusLine, fetchChatStatus } from "../chat-status.ts";
+import { chatAnnouncement, chatSendWhy, chatSurface, CHAT_NEW_WHY, fetchChatStatus } from "../chat-status.ts";
+import type { ChatStatus } from "../chat-status.ts";
 import { Answer } from "../answer.tsx";
 import type { AnswerSource } from "../answer.tsx";
 import { chatStore } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
-import { Button, Empty, Page, Segmented, Tag, cx, useDesk, useOnline } from "../ui.tsx";
+import { Button, Empty, ErrorState, Page, Segmented, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 
@@ -41,24 +42,33 @@ export function Chat() {
   const [kind, setKind] = useState<Kind | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [kindMenuOpen, setKindMenuOpen] = useState(false);
-  const [statusLine, setStatusLine] = useState<string | null>(null);
+  const [status, setStatus] = useState<ChatStatus | null>(null);
+  const [statusTries, setStatusTries] = useState(0);
+  const [undoing, setUndoing] = useState<number | null>(null);
   const [, redraw] = useState(0);
+  const desk = useDesk();
+  const online = useOnline();
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const kindMenu = useRef<HTMLDivElement>(null);
   const kindTrigger = useRef<HTMLButtonElement>(null);
   const kindItems = useRef<(HTMLButtonElement | null)[]>([]);
-  const desk = useDesk();
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [said.length]);
   // Check once, when the screen opens, whether chat is on; notes are kept either way.
   useEffect(() => {
+    if (!online) return;
     let live = true;
-    void fetchChatStatus().then((status) => {
-      if (live) setStatusLine(chatStatusLine(status));
+    setStatus(null);
+    void fetchChatStatus().then((next) => {
+      if (live) setStatus(next);
     });
     return () => { live = false; };
-  }, []);
+  }, [statusTries, online]);
+  // No network button stays offered while the device is offline.
+  useEffect(() => {
+    if (!online) setToast(null);
+  }, [online]);
   // Re-draw once when the next Undo window closes; no ticking clock.
   useEffect(() => {
     const open = said.filter((s) => s.state === "kept" && s.undoUntil && s.undoUntil > Date.now());
@@ -67,12 +77,12 @@ export function Chat() {
     const t = setTimeout(() => redraw((n) => n + 1), next + 50);
     return () => clearTimeout(t);
   }, [said]);
-  // The text area grows from one line to six (24 to 144 px), then scrolls.
+  // The text area grows from one line to six (24 to 144 px of words, 160 px with its padding), then scrolls.
   useEffect(() => {
     const el = box.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text]);
   // The kind menu closes on Esc or a press outside it.
   useEffect(() => {
@@ -97,6 +107,10 @@ export function Chat() {
     kindItems.current[checked]?.focus();
   }, [kindMenuOpen]);
 
+  const surface = chatSurface({ online, status, said, offWords });
+  const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
+  const sendWhy = chatSendWhy(online, text, kind);
+
   const kindMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = kindItems.current;
     const count = KINDS.length + 1;
@@ -105,6 +119,10 @@ export function Chat() {
       e.preventDefault();
       setKindMenuOpen(false);
       kindTrigger.current?.focus();
+      return;
+    }
+    if (e.key === "Tab") {
+      setKindMenuOpen(false);
       return;
     }
     let next: number;
@@ -130,19 +148,50 @@ export function Chat() {
     said: snap.said.map((s) => (s.key === key && s.answer ? { ...s, answer: fn(s.answer) } : s)),
   }));
 
-  const undo = async (key: number, id: number) => {
-    await api.undo(id);
-    patch(key, { state: "undone" });
+  const retryStatus = () => {
+    setStatus(null);
+    setStatusTries((n) => n + 1);
   };
 
-  const send = async (words: string, k: Kind, key: number) => {
+  const undo = async (key: number, id: number): Promise<boolean> => {
+    setUndoing(key);
+    try {
+      await api.undo(id);
+      patch(key, { state: "undone" });
+      return true;
+    } catch (err) {
+      if (!(typeof navigator !== "undefined" && navigator.onLine === false)) {
+        setToast({
+          id: key,
+          text: `Not taken back: ${(err as Error).message}`,
+          error: true,
+          onRetry: () => { setToast(null); void undo(key, id); },
+        });
+      }
+      return false;
+    } finally {
+      setUndoing(null);
+    }
+  };
+
+  const send = async (words: string, k: Kind, key: number): Promise<void> => {
     try {
       const r = await api.save(words, k);
       patch(key, { state: "kept", item: r.item, undoUntil: Date.parse(r.undoUntil) });
-      setToast({ id: key, text: `Kept as a ${KIND_LABEL[k].toLowerCase()}`, onUndo: () => undo(key, r.item.id) });
+      setToast({
+        id: key,
+        text: `Kept as a ${KIND_LABEL[k].toLowerCase()}`,
+        onUndo: async () => { if (!(await undo(key, r.item.id))) throw new Error("Not taken back"); },
+      });
     } catch (err) {
       patch(key, { state: "failed" });
-      setToast({ id: key, text: `Not kept: ${(err as Error).message}`, error: true, onRetry: () => { setToast(null); patch(key, { state: "sending" }); void send(words, k, key); } });
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      setToast({
+        id: key,
+        text: `Not kept: ${(err as Error).message}`,
+        error: true,
+        onRetry: () => { setToast(null); patch(key, { state: "sending" }); void send(words, k, key); },
+      });
     }
   };
 
@@ -185,7 +234,6 @@ export function Chat() {
     chatStore.newConversation();
   };
 
-  const online = useOnline();
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     const words = text.trim();
@@ -210,96 +258,126 @@ export function Chat() {
 
   const kindName = kind === null ? "No kind (ask)" : KIND_LABEL[kind];
 
+  const turnList = (items: Said[]) => (
+    <ol className="flex flex-col gap-3" aria-label="What you said" aria-live="polite">
+      {items.map((s) => {
+        const asked = isAsked(s);
+        const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
+        return (
+          <li key={s.key} className="flex flex-col">
+            <div className={cx("flex flex-col", !s.answer && "ml-auto max-w-form items-end")}>
+              <div className={cx("max-w-form whitespace-pre-wrap break-words rounded-card bg-surface-selected px-4 py-2 text-md",
+                s.answer && "ml-auto",
+                s.state === "undone" && "text-text-tertiary line-through", s.state === "sending" && "text-text-secondary")}>
+                {s.text}
+              </div>
+              <div className={cx("text-md mt-1 flex min-h-6 w-fit flex-wrap items-center gap-2 text-text-tertiary lg:text-sm", s.answer && "ml-auto")}>
+                {!asked && s.state === "sending" && <span>Keeping…</span>}
+                {!asked && s.state === "kept" && <><Tag>{KIND_LABEL[s.kind]}</Tag><span>Kept</span></>}
+                {!asked && s.state === "undone" && <span>Taken back</span>}
+                {!asked && s.state === "failed" && <span className="text-danger">Not kept</span>}
+                {!asked && s.state === "failed" && (
+                  <Button look="quiet" icon={RotateCw} disabled={!online} why={offlineWhy}
+                    onClick={() => { patch(s.key, { state: "sending" }); void send(s.text, s.kind, s.key); }}>
+                    Retry{offlineWhy && <span className="sr-only">{". "}{offlineWhy}</span>}
+                  </Button>
+                )}
+                {open && s.item && (
+                  <Button look="quiet" waiting={undoing === s.key} disabled={!online} why={offlineWhy}
+                    onClick={() => { void undo(s.key, s.item!.id); }}>
+                    Undo{offlineWhy && <span className="sr-only">{". "}{offlineWhy}</span>}
+                  </Button>
+                )}
+              </div>
+            </div>
+            {s.answer && (
+              <div className="mt-2 w-full">
+                <Answer
+                  text={s.answer.text}
+                  sources={s.answer.sources}
+                  used={s.answer.used}
+                  writing={s.answer.writing}
+                  error={s.answer.error}
+                  onStop={() => stop(s.key)}
+                  onRetry={() => void ask(s.key, s.text)}
+                  about={s.text}
+                />
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+
   return (
     <Page title="Chat" bottom="composer">
       <div className="mb-3 flex justify-end">
-        <Button look="quiet" onClick={newConversation} disabled={said.length === 0}>New conversation</Button>
+        <Button look="quiet" onClick={newConversation} disabled={said.length === 0}
+          why={said.length === 0 ? CHAT_NEW_WHY : undefined}>
+          New conversation{said.length === 0 && <span className="sr-only">{". "}{CHAT_NEW_WHY}</span>}
+        </Button>
       </div>
-      {said.length === 0 ? (
-        <Empty icon={MessageSquare} title="Ask, or tell me something to keep">
-          What you say here is kept in your record at once, and can be taken back for five minutes. Answers from a model come next.
-        </Empty>
-      ) : (
-        <ol className="flex flex-col gap-3" aria-label="What you said" aria-live="polite">
-          {said.map((s) => {
-            const asked = isAsked(s);
-            const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
-            return (
-              <li key={s.key} className="flex flex-col">
-                <div className={cx("flex flex-col", !s.answer && "ml-auto max-w-[85%] items-end")}>
-                  <div className={cx("rounded-card bg-surface-selected px-4 py-2 text-md",
-                    s.answer && "ml-auto max-w-[85%]",
-                    s.state === "undone" && "text-text-tertiary line-through", s.state === "sending" && "text-text-secondary")}>
-                    {s.text}
-                  </div>
-                  <div className={cx("text-sm mt-1 flex min-h-6 items-center gap-2 text-text-tertiary", s.answer && "ml-auto")}>
-                    {!asked && s.state === "sending" && <span>Keeping…</span>}
-                    {!asked && s.state === "kept" && <><Tag>{KIND_LABEL[s.kind]}</Tag><span>Kept</span></>}
-                    {!asked && s.state === "undone" && <span>Taken back</span>}
-                    {!asked && s.state === "failed" && <span className="text-danger">Not kept</span>}
-                    {!asked && s.state === "failed" && (
-                      <button type="button" className="-my-2 inline-flex min-h-tap items-center gap-1 px-1 font-medium text-text hover:underline"
-                        onClick={() => { patch(s.key, { state: "sending" }); void send(s.text, s.kind, s.key); }}>
-                        <RotateCw aria-hidden className="size-4" strokeWidth={1.75} />Retry
-                      </button>
-                    )}
-                    {open && s.item && (
-                      <button type="button" className="-my-2 min-h-tap px-1 font-medium text-text hover:underline"
-                        onClick={() => undo(s.key, s.item!.id)}>Undo</button>
-                    )}
-                  </div>
-                </div>
-                {s.answer && (
-                  <div className="mt-2 w-full">
-                    <Answer
-                      text={s.answer.text}
-                      sources={s.answer.sources}
-                      used={s.answer.used}
-                      writing={s.answer.writing}
-                      error={s.answer.error}
-                      onStop={() => stop(s.key)}
-                      onRetry={() => void ask(s.key, s.text)}
-                      about={s.text}
-                    />
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+      <p role="status" className="sr-only">{chatAnnouncement(surface)}</p>
+      {surface.kind === "loading" && <SkeletonRows rows={surface.rows} label={surface.label} />}
+      {surface.kind === "error" && (
+        <div className="flex flex-col gap-3">
+          <ErrorState title={surface.title} reason={surface.reason} onRetry={retryStatus} />
+          {surface.said.length > 0 && turnList(surface.said)}
+        </div>
       )}
-      {(offWords ?? statusLine) && (
-        <p role="status" className="mt-3 text-sm text-text-secondary">
-          {offWords ?? statusLine}
-        </p>
+      {surface.kind === "offline" && (
+        <div className="flex flex-col gap-3">
+          {surface.said.length === 0 ? (
+            <Empty icon={CloudOff} title={surface.title}>{surface.body}</Empty>
+          ) : (
+            <>
+              <div className="flex items-start gap-2 rounded-card border border-border bg-surface px-4 py-3 text-md text-text-secondary">
+                <CloudOff aria-hidden className="mt-1 size-4 shrink-0" strokeWidth={1.75} />
+                <p><span className="font-medium text-text">{surface.title}.</span> {surface.body}</p>
+              </div>
+              {turnList(surface.said)}
+            </>
+          )}
+        </div>
+      )}
+      {surface.kind === "empty" && (
+        <Empty icon={MessageSquare} title={surface.title}
+          action={<Button look="secondary" onClick={() => box.current?.focus()}>{surface.action}</Button>}>
+          {surface.body}
+        </Empty>
+      )}
+      {(surface.kind === "one" || surface.kind === "many") && turnList(surface.said)}
+      {(surface.kind === "empty" || surface.kind === "one" || surface.kind === "many") && surface.line && (
+        <p className="mt-3 text-md text-text-secondary">{surface.line}</p>
       )}
       <div ref={end} className="h-6 shrink-0" />
 
       {/* B4: the composer. Sits above the tab bar on a phone, on the keyboard while typing, at the column's foot on desk. */}
       <form onSubmit={submit} className="composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface p-3 transition-colors duration-fast focus-within:border-accent">
-        {!online && <p className="mb-2 text-xs text-text-secondary">Offline. What you type stays here until you're back.</p>}
+        {surface.kind === "offline" && <p className="mb-2 text-md text-text-secondary">{surface.body}</p>}
         <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder="Ask, or pick a kind to keep something"
           value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
-          className="block max-h-36 w-full resize-none bg-transparent text-md text-text placeholder:text-text-tertiary focus:outline-none" />
+          className="block max-h-40 min-h-tap w-full resize-none bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:-outline-offset-2" />
         <div className="mt-2 flex items-center justify-between gap-2">
-          <div className="kind-segments">
+          <div className="kind-segments min-w-0">
             <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={KINDS} />
           </div>
           <div ref={kindMenu} className="kind-compact relative">
             <button ref={kindTrigger} type="button" aria-label={`Kind: ${kindName}`} aria-haspopup="menu" aria-expanded={kindMenuOpen}
               onClick={() => setKindMenuOpen((open) => !open)} onMouseDown={(e) => e.preventDefault()}
-              className="btn inline-flex h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-xs font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2">
+              className="btn inline-flex h-tap shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm">
               {kindName}
               <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
             </button>
             {kindMenuOpen && (
               <div role="menu" aria-label="Kind" onKeyDown={kindMenuKeyDown}
-                className="absolute bottom-full left-0 z-30 mb-2 flex min-w-full flex-col gap-1 rounded-card bg-surface-raised p-1 shadow-menu">
+                className="absolute bottom-full left-0 z-30 mb-2 flex min-w-full flex-col gap-2 rounded-card bg-surface-raised p-1 shadow-menu">
                 <button type="button" role="menuitemradio" aria-checked={kind === null} tabIndex={-1}
                   ref={(el) => { kindItems.current[0] = el; }}
                   onClick={() => { setKind(null); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
                   onMouseDown={(e) => e.preventDefault()}
-                  className={cx("flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left text-sm transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
+                  className={cx("text-md flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm",
                     kind === null ? "bg-surface-selected text-text" : "text-text-secondary")}>
                   No kind (ask)
                 </button>
@@ -308,7 +386,7 @@ export function Chat() {
                     ref={(el) => { kindItems.current[i + 1] = el; }}
                     onClick={() => { setKind(o.value); setKindMenuOpen(false); kindTrigger.current?.focus(); }}
                     onMouseDown={(e) => e.preventDefault()}
-                    className={cx("flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left text-sm transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
+                    className={cx("text-md flex min-h-tap w-full items-center whitespace-nowrap rounded-control px-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2 lg:text-sm",
                       o.value === kind ? "bg-surface-selected text-text" : "text-text-secondary")}>
                     {o.label}
                   </button>
@@ -316,7 +394,7 @@ export function Chat() {
               </div>
             )}
           </div>
-          <SendButton disabled={!text.trim()} offline={!online} label={kind ? "Keep" : "Ask"} />
+          <SendButton label={kind ? "Keep" : "Ask"} why={sendWhy} offline={!online} />
         </div>
         <Toast toast={toast} onGone={() => setToast(null)} above="composer" />
       </form>
@@ -324,14 +402,15 @@ export function Chat() {
   );
 }
 
-function SendButton({ disabled, offline, label }: { disabled: boolean; offline: boolean; label: "Ask" | "Keep" }) {
-  const name = offline ? "You're offline. Your words stay in the box" : label;
+function SendButton({ label, why, offline }: { label: "Ask" | "Keep"; why: string | null; offline: boolean }) {
+  const off = why !== null;
+  const name = off ? `${label}. ${why}` : label;
   return (
-    <button type="submit" aria-label={name} title={name} disabled={disabled && !offline} aria-disabled={offline ? true : undefined}
-      onClick={offline ? (e) => e.preventDefault() : undefined} onMouseDown={(e) => e.preventDefault()}
-      className={cx("btn relative flex size-9 shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out before:absolute before:-inset-1 before:content-['']",
-        offline ? "cursor-not-allowed bg-surface-selected text-text-disabled"
-          : "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled disabled:cursor-not-allowed")}>
+    <button type="submit" aria-label={name} title={name} aria-disabled={off ? true : undefined}
+      onClick={off ? (e) => e.preventDefault() : undefined} onMouseDown={(e) => e.preventDefault()}
+      className={cx("btn relative flex size-tap shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out focus-visible:-outline-offset-2 lg:size-9",
+        off ? "cursor-not-allowed bg-surface-selected text-text-disabled"
+          : "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed")}>
       {offline ? <CloudOff aria-hidden className="size-5" strokeWidth={2} /> : <ArrowUp aria-hidden className="size-5" strokeWidth={2} />}
     </button>
   );
