@@ -59,9 +59,9 @@ AGNTI is meant to have no lock-in: any part underneath it should be replaceable.
 
 ## Phone notices
 
-**What it is today.** `apps/server/src/notify/push.ts` sends a notice when an approval is waiting, or a job finished or failed. Each kind can be switched off, and quiet hours hold an approval notice until they end and skip the others.
+**What it is today.** `apps/server/src/notify/push.ts` sends a fixed notice when an approval is waiting, a job finished or failed, or the factory runs out of work or needs you. The factory notice needs both `AGNTI_FACTORY_FILE` and `AGNTI_PUSH_URL`, and its first status reading only sets the starting point. Each kind can be switched off, and quiet hours hold an approval notice until they end and skip the others.
 
-**The join.** An outbound HTTPS `POST` to `AGNTI_PUSH_URL`: `https` only, no user, password, query or fragment, and one topic path of 8 to 64 letters, digits, underscores or dashes, sent with a `Title` header (and a `Click` header when it opens a screen) and a plain-text body. The settings are `AGNTI_PUSH_URL`, `AGNTI_NOTICE_APPROVAL`, `AGNTI_NOTICE_JOB_FINISHED`, `AGNTI_NOTICE_BRIEF` and `AGNTI_NOTICE_QUIET_HOURS`.
+**The join.** An outbound HTTPS `POST` to `AGNTI_PUSH_URL`: `https` only, no user, password, query or fragment, and one topic path of 8 to 64 letters, digits, underscores or dashes, sent with a `Title` header (and a `Click` header when it opens a screen) and a plain-text body. The settings are `AGNTI_PUSH_URL`, `AGNTI_NOTICE_APPROVAL`, `AGNTI_NOTICE_JOB_FINISHED`, `AGNTI_NOTICE_BRIEF`, `AGNTI_NOTICE_FACTORY` and `AGNTI_NOTICE_QUIET_HOURS`.
 
 **To swap it.** Point `AGNTI_PUSH_URL` at another HTTPS endpoint with a matching topic path that accepts a `POST` with a `Title` header and a plain-text body. A different request shape means changing `apps/server/src/notify/push.ts`.
 
@@ -79,11 +79,15 @@ AGNTI is meant to have no lock-in: any part underneath it should be replaceable.
 
 ## The factory
 
-**What it is today.** The server reads a status file named by `AGNTI_FACTORY_FILE` on each request to `/api/factory`, read-only, and serves a task inbox folder named by `AGNTI_FACTORY_INBOX` at `/api/factory/tasks`. Queueing writes one task file, holding renames it to `HOLD-`, and releasing renames it back; the server never deletes a task file. The folder must be an absolute path owned by the service user.
+**What it is today.** The Record server and the factory exchange plain files only; the server never runs factory code and never connects to the factory over the network. The server writes task files into the inbox folder named by `AGNTI_FACTORY_INBOX`, and lists, holds and releases them at `/api/factory/tasks`: holding renames a file to `HOLD-`, releasing renames it back, and nothing is ever deleted. The inbox must be an absolute real folder, not a link, owned by the service user. The server reads the status file named by `AGNTI_FACTORY_FILE` on each request to `/api/factory`, read-only, and never writes it; its path never appears in a reply or a log.
 
-**The join.** A plain JSON status file (absolute path, plain file of at most 256 KB, fixed shape with `updatedAt`, `loop`, `today`, `tasks` and optional fields) and Markdown task files named `TA-<yyyymmdd>-<3 digits>-<slug>.md` with a `# <id>: <title>` line, a goal paragraph, a numbered done list, a `**May touch:**` line and a fenced `**Done when:**` block.
+**The join.** Three plain-file joins:
 
-**To swap it.** Point `AGNTI_FACTORY_FILE` and `AGNTI_FACTORY_INBOX` at files and a folder written and read by another tool in the same shapes; no code change is needed for the same file contract. A different file shape means changing `apps/server/src/factory/status.ts` or `inbox.ts`.
+- **Tasks in.** Markdown task files named `TA-<yyyymmdd>-<3 digits>-<slug>.md` (held files `HOLD-TA-...md`) with a `# <id>: <title>` line, a goal paragraph, a numbered done list, a `**May touch:**` line and a fenced `**Done when:**` block. The server writes and reads them for queueing, listing, holding and releasing; the factory reads them and skips held files.
+- **Status out.** A JSON status file at an absolute path: a plain regular file of at most 256 KB, with required `updatedAt`, `loop`, `today` and `tasks` and the optional fields in [The factory status file](/run/factory-file/). On each request the server reads and checks it with `apps/server/src/factory/status.ts`, drops fields it does not know, drops a malformed optional field on its own, and answers `{ "on": true, "status": { … } }` or `{ "on": true, "problem": "<plain words>" }`. The factory side builds it with `tools/factory-status.mjs` from the ledger and task files.
+- **Changes out.** The factory writes one `<task>.diff` per passed task and a chain order file. `tools/factory-status.mjs --patches <folder> --chain <file>` counts them into the status file's `waiting` field: totals for files, added and removed lines, and at most the newest 400 changes, each with its task, time, counts, first eight relative paths and `closed`. The server reads and reports `waiting` from the status file; it never applies a diff.
+
+**To swap it.** Point `AGNTI_FACTORY_FILE` and `AGNTI_FACTORY_INBOX` at files and a folder written and read by another tool in the same shapes; no code change is needed for the same file contract. A different status, inbox or task file shape means changing `apps/server/src/factory/status.ts` or `inbox.ts`; a different diff or chain layout means changing the factory and the desk tool. A new factory can write `<task>.diff` files and a chain order file for `tools/factory-status.mjs`, or write the `waiting` field into its status file directly.
 
 **How sure.** Swappable by design, tried with the reference factory.
 
