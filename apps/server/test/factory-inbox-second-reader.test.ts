@@ -420,70 +420,58 @@ test("a link named like a task is neither listed nor held nor released", (t) => 
   assert.deepEqual(readdirSync(dir).sort(), [`HOLD-${name}`, name]);
 });
 
-const HOLD_NON_REGULAR = "Flagged: holdTask checks destinationExists only for regular files and renameLink treats an EEXIST link failure as success, so a directory or link at the held name makes hold answer 500 instead of a clean 409 and leaves the source in place.";
-// Flagged: holdTask checks destinationExists only for regular files and renameLink treats an EEXIST link failure as success, so a directory or link at the held name makes hold answer 500 instead of a clean 409 and leaves the source in place.
-test(
-  "hold over a directory or link at the held name is a clean refusal",
-  { skip: HOLD_NON_REGULAR },
-  (t) => {
-    const { root, dir } = makeInbox(t);
-    const made = queueTask(dir, task(), NOW);
-    assert.equal(made.status, 201);
-    const name = made.body.task.name as string;
-    const outside = join(root, "outside.md");
-    writeFileSync(outside, "outside stays\n");
-    symlinkSync(outside, join(dir, `HOLD-${name}`));
+// Fault: holdTask checked for a destination regular file only and renameLink treated EEXIST as success,
+// so a directory or link at the held name made hold answer 500 instead of a clean 409.
+test("hold over a directory or link at the held name is a clean refusal", (t) => {
+  const { root, dir } = makeInbox(t);
+  const made = queueTask(dir, task(), NOW);
+  assert.equal(made.status, 201);
+  const name = made.body.task.name as string;
+  const outside = join(root, "outside.md");
+  writeFileSync(outside, "outside stays\n");
+  symlinkSync(outside, join(dir, `HOLD-${name}`));
 
-    const reply = holdTask(dir, name);
-    assert.equal(reply.status, 409);
-    assert.match(errorOf(reply), /already there|could not be held/);
-    assert.deepEqual(readdirSync(dir).sort(), [`HOLD-${name}`, name]);
-    assert.equal(readFileSync(outside, "utf8"), "outside stays\n");
-  },
-);
+  const reply = holdTask(dir, name);
+  assert.equal(reply.status, 409);
+  assert.match(errorOf(reply), /already there|could not be held/);
+  assert.deepEqual(readdirSync(dir).sort(), [`HOLD-${name}`, name]);
+  assert.equal(readFileSync(outside, "utf8"), "outside stays\n");
+});
 
-const RELEASE_NON_REGULAR = "Flagged: releaseTask checks activeExists only for regular files and renameLink treats an EEXIST link failure as success, so a directory or link at the active name makes release answer 500 instead of a clean 409 and leaves the task held.";
-// Flagged: releaseTask checks activeExists only for regular files and renameLink treats an EEXIST link failure as success, so a directory or link at the active name makes release answer 500 instead of a clean 409 and leaves the task held.
-test(
-  "release over a directory or link at the active name is a clean refusal",
-  { skip: RELEASE_NON_REGULAR },
-  (t) => {
-    const { dir } = makeInbox(t);
-    const made = queueTask(dir, task(), NOW);
-    assert.equal(made.status, 201);
-    const name = made.body.task.name as string;
-    const held = holdTask(dir, name);
-    assert.equal(held.status, 200, JSON.stringify(held.body));
-    mkdirSync(join(dir, name));
+// Fault: releaseTask checked for an active regular file only and renameLink treated EEXIST as success,
+// so a directory or link at the active name made release answer 500 instead of a clean 409.
+test("release over a directory or link at the active name is a clean refusal", (t) => {
+  const { dir } = makeInbox(t);
+  const made = queueTask(dir, task(), NOW);
+  assert.equal(made.status, 201);
+  const name = made.body.task.name as string;
+  const held = holdTask(dir, name);
+  assert.equal(held.status, 200, JSON.stringify(held.body));
+  mkdirSync(join(dir, name));
 
-    const reply = releaseTask(dir, name);
-    assert.equal(reply.status, 409);
-    assert.match(errorOf(reply), /already in the inbox|could not be released/);
-    assert.deepEqual(readdirSync(dir).sort(), [`HOLD-${name}`, name]);
-  },
-);
+  const reply = releaseTask(dir, name);
+  assert.equal(reply.status, 409);
+  assert.match(errorOf(reply), /already in the inbox|could not be released/);
+  assert.deepEqual(readdirSync(dir).sort(), [`HOLD-${name}`, name]);
+});
 
-const BAD_DATE_LISTED = "Flagged: waitingNames and heldNames match TASK_FILE_PATTERN alone instead of parseTaskName, so a file with an impossible date like month 13 is listed and counts toward the 20-task limit even though hold and release refuse that name.";
-// Flagged: waitingNames and heldNames match TASK_FILE_PATTERN alone instead of parseTaskName, so a file with an impossible date like month 13 is listed and counts toward the 20-task limit even though hold and release refuse that name.
-test(
-  "a file with an impossible date is not listed and does not block a save",
-  { skip: BAD_DATE_LISTED },
-  (t) => {
-    const { dir } = makeInbox(t);
-    for (let i = 1; i <= 19; i += 1) {
-      const name = `TA-20261225-${String(i).padStart(3, "0")}-waiting-${i}.md`;
-      writeFileSync(join(dir, name), `# TA-20261225-${String(i).padStart(3, "0")}: Waiting ${i}\n`);
-    }
-    writeFileSync(join(dir, "TA-20261301-001-ghost.md"), "# TA-20261301-001: Ghost\n");
+// Fault: waitingNames and heldNames matched TASK_FILE_PATTERN alone instead of parseTaskName, so a
+// file with an impossible date like month 13 was listed and counted toward the 20-task limit.
+test("a file with an impossible date is not listed and does not block a save", (t) => {
+  const { dir } = makeInbox(t);
+  for (let i = 1; i <= 19; i += 1) {
+    const name = `TA-20261225-${String(i).padStart(3, "0")}-waiting-${i}.md`;
+    writeFileSync(join(dir, name), `# TA-20261225-${String(i).padStart(3, "0")}: Waiting ${i}\n`);
+  }
+  writeFileSync(join(dir, "TA-20261301-001-ghost.md"), "# TA-20261301-001: Ghost\n");
 
-    const listed = listTasks(dir);
-    assert.equal(listed.status, 200);
-    const names = (listed.body as { tasks: Array<{ name: string }> }).tasks.map((item) => item.name);
-    assert.equal(names.includes("TA-20261301-001-ghost.md"), false);
-    assert.equal(names.length, 19);
+  const listed = listTasks(dir);
+  assert.equal(listed.status, 200);
+  const names = (listed.body as { tasks: Array<{ name: string }> }).tasks.map((item) => item.name);
+  assert.equal(names.includes("TA-20261301-001-ghost.md"), false);
+  assert.equal(names.length, 19);
 
-    const reply = queueTask(dir, task(), NOW);
-    assert.equal(reply.status, 201, JSON.stringify(reply.body));
-    assert.equal(reply.body.task.name, "TA-20261225-020-say-hello.md");
-  },
-);
+  const reply = queueTask(dir, task(), NOW);
+  assert.equal(reply.status, 201, JSON.stringify(reply.body));
+  assert.equal(reply.body.task.name, "TA-20261225-020-say-hello.md");
+});

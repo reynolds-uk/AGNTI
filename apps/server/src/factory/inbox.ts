@@ -446,10 +446,19 @@ function isRegularFile(file: string): boolean {
   }
 }
 
+function hasEntry(file: string): boolean {
+  try {
+    lstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function waitingNames(dir: string): string[] {
   const names: string[] = [];
   for (const name of readEntries(dir)) {
-    if (!TASK_FILE_PATTERN.test(name)) continue;
+    if (parseTaskName(name) === null) continue;
     if (isRegularFile(join(dir, name))) names.push(name);
   }
   return names;
@@ -460,7 +469,7 @@ function heldNames(dir: string): string[] {
   for (const entry of readEntries(dir)) {
     if (!entry.startsWith("HOLD-")) continue;
     const base = entry.slice("HOLD-".length);
-    if (!TASK_FILE_PATTERN.test(base)) continue;
+    if (parseTaskName(base) === null) continue;
     if (isRegularFile(join(dir, entry))) names.push(base);
   }
   return names;
@@ -634,8 +643,8 @@ function parseActionName(raw: string): string | null {
 function renameLink(source: string, destination: string): boolean {
   try {
     linkSync(source, destination);
-  } catch (error) {
-    return (error as { code?: unknown } | null)?.code === "EEXIST";
+  } catch {
+    return false;
   }
   try {
     unlinkSync(source);
@@ -671,7 +680,9 @@ export function holdTask(setting: string | null, rawName: string): Reply {
   } catch {
     return fail(404, "That task is not in the inbox.");
   }
-  if (destinationExists) return fail(409, "A held file with that name is already there.");
+  if (hasEntry(destination)) {
+    return fail(409, "A held file with that name is already there.");
+  }
   if (!renameLink(source, destination)) {
     return fail(409, "The task could not be held.");
   }
@@ -701,7 +712,9 @@ export function releaseTask(setting: string | null, rawName: string): Reply {
   } catch {
     return fail(404, "That task is not in the inbox.");
   }
-  if (activeExists) return fail(409, "A task with that name is already in the inbox.");
+  if (hasEntry(destination)) {
+    return fail(409, "A task with that name is already in the inbox.");
+  }
   if (!renameLink(source, destination)) {
     return fail(409, "The task could not be released.");
   }
