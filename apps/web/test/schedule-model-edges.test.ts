@@ -171,7 +171,7 @@ test("scheduleLine gives ended priority over paused and ignores nextRunAt for bo
     nextRunAt: "not a date",
     paused: true,
     endedAt: null,
-  }, now), "Every 2 hours · paused");
+  }, now), "Every 2 hours");
 });
 
 test("scheduleLine gives the same answer twice regardless of now", () => {

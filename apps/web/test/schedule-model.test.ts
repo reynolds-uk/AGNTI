@@ -91,14 +91,14 @@ test("scheduleLine describes tomorrow's run in UK time", () => {
   }, now), "Every day at 06:30 · next Thu 18th, 06:30");
 });
 
-test("scheduleLine describes a paused schedule", () => {
+test("scheduleLine gives a paused schedule its rule alone", () => {
   const now = new Date("2026-12-17T12:00:00.000Z");
   assert.equal(scheduleLine({
     rule: "weekdays 07:00",
     nextRunAt: "2026-12-18T07:00:00.000Z",
     paused: true,
     endedAt: null,
-  }, now), "Weekdays at 07:00 · paused");
+  }, now), "Weekdays at 07:00");
 });
 
 test("scheduleLine describes an ended schedule", () => {

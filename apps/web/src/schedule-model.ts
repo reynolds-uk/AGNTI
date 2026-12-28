@@ -169,7 +169,7 @@ export function scheduleLine(
   const words = safeRuleWords(own(record, "rule"));
   const endedAt = own(record, "endedAt");
   if (endedAt !== null && endedAt !== undefined) return `${words} · ended`;
-  if (own(record, "paused") === true) return `${words} · paused`;
+  if (own(record, "paused") === true) return words;
   return `${words} · next ${nextRunWords(own(record, "nextRunAt"))}`;
 }
 

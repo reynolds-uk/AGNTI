@@ -52,12 +52,13 @@ test("the row shows a running schedule with its rule and next start and no pause
   });
 });
 
-test("the row shows a quiet Paused badge for a paused schedule", () => {
+test("a paused row's line is its rule alone and the badge says Paused once", () => {
   const view = scheduleRow(row({ paused: true }), NOW);
   assert.equal(view.paused, true);
   assert.equal(view.badge, SCHEDULE_PAUSED_BADGE);
   assert.equal(view.badge, "Paused");
-  assert.equal(view.line, "Weekdays at 07:00 · paused");
+  assert.equal(view.line, "Weekdays at 07:00");
+  assert.doesNotMatch(view.line, /paused/i);
 });
 
 test("the row does not badge an ended schedule as paused", () => {
@@ -153,6 +154,8 @@ test("a schedule row has no action buttons and the sheet holds Pause, Resume and
   assert.match(sheet, /<Sheet\b/);
   assert.match(sheet, /state\.actionLabel/);
   assert.match(sheet, /state\.endLabel/);
-  assert.match(sheet, /look="danger"/);
+  assert.match(sheet, /look="danger-quiet"/);
+  assert.doesNotMatch(sheet, /look="danger"/);
+  assert.doesNotMatch(sheet, /wide look="danger-quiet"/);
   assert.match(sheet, /SCHEDULE_BUSY_WHY/);
 });

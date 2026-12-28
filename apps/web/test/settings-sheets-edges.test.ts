@@ -428,7 +428,7 @@ test("a schedule with no title, an impossible hour or every day off stays plain"
     paused: true,
     endedAt: null,
   }, NOW);
-  assert.equal(paused, "Every day at 06:30 · paused");
+  assert.equal(paused, "Every day at 06:30");
 
   const ended = scheduleLine({
     rule: "weekdays 07:00",

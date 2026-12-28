@@ -40,7 +40,7 @@ export function ScheduleSheet({ schedule, online, busy, actionError, lastRun, no
             {state.actionLabel}
           </Button>
           <div className="border-t border-border pt-3">
-            <Button wide look="danger" waiting={endWaiting} disabled={state.disabled || endBlocked}
+            <Button look="danger-quiet" waiting={endWaiting} disabled={state.disabled || endBlocked}
               why={state.why ?? (endBlocked ? SCHEDULE_BUSY_WHY : undefined)}
               onClick={() => onEnd(schedule)}>
               {state.endLabel}

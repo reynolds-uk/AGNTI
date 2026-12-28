@@ -212,8 +212,9 @@ test("schedules many keep ended ones apart from the active count", () => {
   assert.equal(state.count, 1);
   assert.deepEqual(state.active.map((entry) => entry.title), ["Weekday check"]);
   assert.deepEqual(state.ended.map((entry) => entry.title), ["Old check"]);
-  assert.match(state.active[0]?.line ?? "", /paused/);
-  assert.match(state.ended[0]?.line ?? "", /ended/);
+  assert.equal(state.active[0]?.line, "Weekdays at 07:00");
+  assert.equal(state.active[0]?.badge, "Paused");
+  assert.equal(state.ended[0]?.line, "Every 2 hours · ended");
 });
 
 test("schedules offline wins and gives the disabled reason", () => {

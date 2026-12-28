@@ -714,7 +714,7 @@ test("the several schedules state keeps active and ended schedules apart with va
   assert.equal(read.surface.active.length, 8);
   assert.equal(read.surface.ended.length, 2);
   assert.equal(read.surface.count, 8);
-  assert.ok(read.surface.active.some((entry) => entry.line.endsWith(" · paused")));
+  assert.ok(read.surface.active.some((entry) => entry.paused && entry.line === "Every 4 hours" && entry.badge === "Paused"));
   for (const entry of read.surface.ended) {
     assert.match(entry.line, / · ended$/);
   }
@@ -1122,7 +1122,8 @@ test("the schedules surface groups rows with true counts, wraps titles and opens
   assert.match(sheet, /state\.lines\.map/);
   assert.match(sheet, /state\.actionLabel/);
   assert.match(sheet, /state\.endLabel/);
-  assert.match(sheet, /look="danger"/);
+  assert.match(sheet, /look="danger-quiet"/);
+  assert.doesNotMatch(sheet, /wide look="danger-quiet"/);
   assert.match(sheet, /role="alert"/);
 });
 
