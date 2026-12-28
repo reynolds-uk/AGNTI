@@ -1159,8 +1159,13 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     // C3: what the owner says is saved at once, with Undo.
     if (path === "/api/records" && method === "POST") {
       const body = await readJson(req);
-      const keys = onlyKeys(body, ["kind", "text", "projectId"]);
+      const keys = onlyKeys(body, ["kind", "text", "projectId", "confidential"]);
       if (keys) return send(res, 400, { error: keys });
+      // T73-01: an item may be marked confidential as it is saved. It is a plain yes or no;
+      // anything else is refused, so a slip can never save an item as open by mistake.
+      if (body.confidential !== undefined && typeof body.confidential !== "boolean") {
+        return send(res, 400, { error: "confidential must be true or false" });
+      }
       const kind = body.kind === undefined ? "note" : body.kind;
       if (typeof kind !== "string" || !KINDS.has(kind)) {
         return send(res, 400, { error: "kind must be fact, decision, commitment or note" });
@@ -1181,13 +1186,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       }
       const item = store.save({
         kind: kind as Kind, text: text.value, origin: "said", sourceId: conversation(), projectId,
+        confidential: body.confidential === true,
       });
       const undoUntil = new Date(Date.parse(item.importedAt) + undoSeconds * 1000).toISOString();
       return send(res, 201, { item, undoUntil });
     }
 
     // T71-02: correct an item. The old one is kept and marked as replaced.
-    const replace = path.match(new RegExp("^/api/records/(\\d+)/replace$"));
+    const replace = path.match(/^\/api\/records\/(\d+)\/replace$/);
     if (replace && method === "POST") {
       const body = await readJson(req);
       const keys = onlyKeys(body, ["text", "kind"]);
