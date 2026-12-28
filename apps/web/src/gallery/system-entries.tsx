@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { SystemPage } from "../system.tsx";
+import { Page } from "../ui.tsx";
 import {
   changeSettingEdit,
   refusedSettingEdit,
@@ -138,13 +139,15 @@ export const entries = states.map((state) => ({
   render: (): ReactNode => {
     const props = propsFor(state);
     return (
-      <PreparedSystem state={state}>
-        <SystemPage reply={props.reply} loading={props.loading} error={props.error}
-          onRetry={() => {}} previewEdit={previewFor(state)}
-          lastCheckedAt={props.reply !== null ? Date.now() : null}
-          section={state.section} />
-        <SyncOnline online={props.online} />
-      </PreparedSystem>
+      <Page title="System">
+        <PreparedSystem state={state}>
+          <SystemPage reply={props.reply} loading={props.loading} error={props.error}
+            onRetry={() => {}} previewEdit={previewFor(state)}
+            lastCheckedAt={props.reply !== null ? Date.now() : null}
+            section={state.section} />
+          <SyncOnline online={props.online} />
+        </PreparedSystem>
+      </Page>
     );
   },
 }));

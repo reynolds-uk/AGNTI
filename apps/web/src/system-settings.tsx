@@ -339,8 +339,10 @@ export function SettingsList({ view, previewEdit }: {
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <SectionHeader title="Settings" count={total} />
-      <Segmented label={SETTING_CHOICE_LABEL} value={choice}
-        onChange={setChoice} options={settingChoiceOptions(view.groups)} />
+      <div className="w-full lg:w-fit">
+        <Segmented label={SETTING_CHOICE_LABEL} value={choice}
+          onChange={setChoice} options={settingChoiceOptions(view.groups)} />
+      </div>
       <Field label="Search settings" type="search" placeholder="Name or words"
         value={query} onChange={(event) => setQuery(event.target.value)} />
       {shown.length === 0 ? (
