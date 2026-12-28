@@ -152,8 +152,7 @@ test("the factory route answers no such factory for a 200 character name, a null
   assert.equal(good.body.status.today.passed, 3);
 });
 
-// Flagged: listFactories in apps/server/src/factory/places.ts checks lstatSync on the path as written, so a link followed by a trailing slash resolves to its target and its factories are listed instead of reporting that the factories folder cannot be read.
-test("a factories folder that is a link is refused even when written with a trailing slash", { skip: "Flagged: listFactories in apps/server/src/factory/places.ts checks lstatSync on the path as written, so a link followed by a trailing slash resolves to its target and its factories are listed instead of reporting that the factories folder cannot be read." }, (t) => {
+test("a factories folder that is a link is refused even when written with a trailing slash", (t) => {
   const dir = tempDir(t);
   const real = join(dir, "real");
   mkdirSync(real);

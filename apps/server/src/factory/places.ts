@@ -81,13 +81,16 @@ export function listFactories(opts: FactoryOptions): FactoryList {
   if (root === null) return { factories, more: 0, problem: null };
   if (!isAbsolute(root)) return { factories, more: 0, problem: FACTORIES_NOT_ABSOLUTE };
 
+  // A trailing slash makes lstat see the link's target, so check the path without one.
+  const trimmed = root.replace(/[\\/]+$/, "");
+  const folder = trimmed === "" ? root.slice(0, 1) : trimmed;
   let names: string[];
   try {
-    const info = lstatSync(root);
+    const info = lstatSync(folder);
     if (info.isSymbolicLink() || !info.isDirectory()) {
       return { factories, more: 0, problem: FACTORIES_UNREADABLE };
     }
-    names = readdirSync(root, { withFileTypes: true })
+    names = readdirSync(folder, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && FACTORY_NAME.test(entry.name))
       .map((entry) => entry.name)
       .sort();
@@ -101,9 +104,9 @@ export function listFactories(opts: FactoryOptions): FactoryList {
   for (const name of names.slice(0, room)) {
     factories.push({
       name,
-      file: join(root, name, FACTORY_STATUS_FILE),
-      inbox: join(root, name, FACTORY_INBOX_FOLDER),
-      changes: join(root, name, FACTORY_CHANGES_FOLDER),
+      file: join(folder, name, FACTORY_STATUS_FILE),
+      inbox: join(folder, name, FACTORY_INBOX_FOLDER),
+      changes: join(folder, name, FACTORY_CHANGES_FOLDER),
     });
   }
   return { factories, more: Math.max(0, names.length - room), problem: null };
