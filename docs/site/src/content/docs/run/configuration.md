@@ -7,6 +7,10 @@ sidebar:
 
 The Record role reads its settings from the environment when it starts. Nothing in the repository holds them. Every setting is plain text; the tables give the type the server expects and the limits it checks.
 
+## Seeing the settings in the running server
+
+`GET /api/system`, behind sign-in, reports the server's status and the same list of settings in one place. Each setting gives its name, group, type, what it does, default, current value and whether it is set. A secret setting, such as the path in `AGNTI_HELPER_TOKEN_PATH`, never sends its value: `value` is `null` and `isSet` says whether one is set. The route is read-only in this release; all of these settings are kept in the service's environment file, and changing one needs a restart.
+
 ## Server
 
 | Setting | Type | Default | Required | What it does |
@@ -95,10 +99,12 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 ## Where this is in the code
 
 - `apps/server/src/main.ts` reads the server settings from the environment and starts the server.
+- `apps/server/src/settings/registry.ts` is the one list of every setting, with its group, type, plain description, limits and default.
+- `apps/server/src/settings/status.ts` builds the status report and the short reachability checks for the System route.
 - `apps/server/src/chat/settings.ts` reads and checks the chat settings; an empty `AGNTI_MODEL` returns no settings and chat stays off.
 - `apps/server/src/notify/push.ts` reads and checks the push setting and sends a fixed-title push notice.
 - `apps/server/src/factory/status.ts` reads and checks the factory status file without writing it or revealing its path.
 - `apps/server/src/jobs/link.ts` reads and checks the helper link settings.
-- `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, and sends push notices.
+- `apps/server/src/http/server.ts` checks the allowed origins, serves the app, the API and `/api/chat`, reports `/api/system` and sends push notices.
 
 *Checked against the code on the 24th of December 2026.*

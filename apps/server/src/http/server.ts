@@ -40,6 +40,8 @@ import { addSchedule, endSchedule, listSchedules, pauseSchedule } from "./schedu
 import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
+import { settingsFromEnv, settingByName } from "../settings/registry.ts";
+import { buildStatus } from "../settings/status.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed";
@@ -151,6 +153,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   assertOutsideRepository(dataDir);
   const now = opts.now ?? (() => new Date().toISOString());
+  const startedAt = now();
   const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now });
   const jobs = new JobStore(store.db, now);
   const approvals = new ApprovalStore(store.db, now);
@@ -478,6 +481,47 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/about" && method === "GET") {
       return send(res, 200, { release, schema: store.schemaVersion() });
+    }
+
+    if (path === "/api/system" && method === "GET") {
+      const status = await buildStatus({
+        release,
+        startedAt,
+        db: store.db,
+        chat: { settings: chat.settings },
+        chatModelName: chat.settings?.model
+          ?? (typeof process.env.AGNTI_MODEL === "string" && process.env.AGNTI_MODEL.trim() !== ""
+            ? process.env.AGNTI_MODEL.trim()
+            : null),
+        link: opts.link ?? null,
+        jobs,
+        noticesConfigured: pushSend !== null,
+        factoryFile: opts.factoryFile ?? null,
+      });
+      return send(res, 200, { status, settings: settingsFromEnv(process.env) });
+    }
+
+    const systemSetting = path.match(/^\/api\/system\/settings\/([^/]+)$/);
+    if (systemSetting && (method === "PUT" || method === "DELETE")) {
+      let name: string;
+      try {
+        name = decodeURIComponent(systemSetting[1]);
+      } catch {
+        return send(res, 404, { error: "no such setting" });
+      }
+      const definition = settingByName(name);
+      if (!definition) return send(res, 404, { error: "no such setting" });
+      if (!definition.editable) {
+        return send(res, 403, { error: "this setting cannot be changed in the app" });
+      }
+      if (method === "PUT") {
+        const body = await readJson(req);
+        const keys = onlyKeys(body, ["value"]);
+        if (keys) return send(res, 400, { error: keys });
+        if (typeof body.value !== "string") return send(res, 400, { error: "value must be text" });
+        return send(res, 400, { error: "changing settings in the app is not built yet" });
+      }
+      return send(res, 400, { error: "changing settings in the app is not built yet" });
     }
 
     if (path === "/api/packs" && method === "GET") {
