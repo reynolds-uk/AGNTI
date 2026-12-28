@@ -1,4 +1,4 @@
-// Today in every state, with made-up jobs, approvals, promises and briefs relative to today.
+// Today in every state, with made-up jobs, approvals, promises and briefs near the 20th of December 2026.
 interface GalleryReply {
   status: number;
   body: unknown;
@@ -107,7 +107,7 @@ interface ActivityEvent {
   opens: string | null;
 }
 
-const LOADED_AT = new Date();
+const LOADED_AT = new Date("2026-12-26T08:00:00.000Z");
 const NOW_MS = LOADED_AT.getTime();
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -468,7 +468,7 @@ const BUSY_COMMITMENTS: TodayCommitment[] = [
   {
     id: 504,
     text: "Order the replacement hinges for the kitchen cupboards",
-    due: dateFromToday(3),
+    due: dateFromToday(1),
   },
   {
     id: 505,
@@ -575,6 +575,187 @@ const BACK_AFTER_TWO_DAYS_EVENTS: ActivityEvent[] = [
   },
 ];
 
+const WAITING_JOB: JobRow = job({
+  id: "job-front-door",
+  title: "Paint the front door and replace the letterbox",
+  lane: "build",
+  status: "needs-you",
+  spentPence: 40,
+  budgetPence: 7500,
+  model: "small model",
+  lastStep: "Waiting for your yes to pay the painter",
+  verdict: null,
+  createdAt: minutesAgo(50),
+  startedAt: minutesAgo(48),
+  endedAt: null,
+});
+
+const WAITING_APPROVAL: Approval = approval({
+  id: "approval-front-door",
+  jobId: "job-front-door",
+  jobTitle: "Paint the front door and replace the letterbox",
+  amountPence: 12500,
+  reason: "The painter needs the deposit before booking the two mornings.",
+  createdAt: minutesAgo(15),
+  expiresAt: hoursFromNow(2),
+});
+
+const WAITING_TODAY: TodayBody = {
+  approvals: todayApprovals([WAITING_APPROVAL]),
+  needsYou: todayJobs([WAITING_JOB]),
+  failed: [],
+  running: [],
+  stuck: [],
+  commitments: [],
+};
+
+const WAITING_BRIEF: Brief = {
+  headline: "One thing needs your yes today.",
+  sections: [
+    {
+      title: "Needs your yes",
+      lines: ["Paint the front door and replace the letterbox, £125.00"],
+    },
+  ],
+  madeAt: LOADED_AT.toISOString(),
+};
+
+const BRIEF_FAILED_REASON = "The brief could not be loaded.";
+
+const LONG_TITLE_JOB: JobRow = job({
+  id: "job-bathroom-wall-tiles",
+  title: "Order the handmade glazed wall tiles and matching skirting tiles for the family bathroom refit",
+  lane: "build",
+  status: "needs-you",
+  spentPence: 85,
+  budgetPence: 8400,
+  model: "small model",
+  lastStep: "Waiting for your yes to pay the tile shop",
+  verdict: null,
+  createdAt: minutesAgo(72),
+  startedAt: minutesAgo(70),
+  endedAt: null,
+});
+
+const LONG_TITLE_APPROVAL: Approval = approval({
+  id: "approval-bathroom-wall-tiles",
+  jobId: "job-bathroom-wall-tiles",
+  jobTitle: "Order the handmade glazed wall tiles and matching skirting tiles for the family bathroom refit",
+  amountPence: 4800,
+  reason: "The tile shop will hold the handmade order once the deposit is paid.",
+  createdAt: minutesAgo(20),
+  expiresAt: hoursFromNow(3),
+});
+
+const LONG_TITLE_STUCK_JOB: JobRow = job({
+  id: "job-timber-delivery",
+  title: "Compare the delivery dates and fitting costs for the timber frame and roof panels",
+  lane: "research",
+  status: "running",
+  spentPence: 120,
+  budgetPence: 500,
+  model: "local model",
+  lastStep: "Reading the last supplier quote",
+  verdict: null,
+  createdAt: minutesAgo(150),
+  startedAt: minutesAgo(145),
+  endedAt: null,
+});
+
+const LONG_TITLE_PROMISE: TodayCommitment = {
+  id: 701,
+  text: "Send the signed drawing and updated delivery date to the joinery workshop before the Christmas break",
+  due: dateFromToday(0),
+};
+
+const LONG_TITLES_TODAY: TodayBody = {
+  approvals: todayApprovals([LONG_TITLE_APPROVAL]),
+  needsYou: todayJobs([LONG_TITLE_JOB]),
+  failed: [],
+  running: [],
+  stuck: [{
+    id: "job-timber-delivery",
+    title: "Compare the delivery dates and fitting costs for the timber frame and roof panels",
+    minutes: 145,
+  }],
+  commitments: [LONG_TITLE_PROMISE],
+};
+
+const LONG_TITLES_BRIEF: Brief = {
+  headline: "Two things need you today.",
+  sections: [
+    {
+      title: "Needs your yes",
+      lines: ["Order the handmade glazed wall tiles and matching skirting tiles for the family bathroom refit, £48.00"],
+    },
+  ],
+  madeAt: LOADED_AT.toISOString(),
+};
+
+const LARGE_AMOUNT_JOB: JobRow = job({
+  id: "job-chimney-stack",
+  title: "Repoint the chimney stack and replace the lead flashing",
+  lane: "build",
+  status: "needs-you",
+  spentPence: 1450,
+  budgetPence: 125000000,
+  model: "small model",
+  lastStep: "Waiting for your yes to pay the roofing firm",
+  verdict: null,
+  createdAt: minutesAgo(60),
+  startedAt: minutesAgo(58),
+  endedAt: null,
+});
+
+const LARGE_AMOUNT_APPROVAL: Approval = approval({
+  id: "approval-chimney-stack",
+  jobId: "job-chimney-stack",
+  jobTitle: "Repoint the chimney stack and replace the lead flashing",
+  amountPence: 125000000,
+  reason: "The roofing firm asks for the full amount up front for the scaffold and materials.",
+  createdAt: minutesAgo(20),
+  expiresAt: hoursFromNow(4),
+});
+
+const LARGE_NUMBER_STUCK_JOB: JobRow = job({
+  id: "job-terrace-survey",
+  title: "Review the structural survey for the whole terrace",
+  lane: "research",
+  status: "running",
+  spentPence: 520,
+  budgetPence: 900,
+  model: "local model",
+  lastStep: "Checking the last page of the survey",
+  verdict: null,
+  createdAt: minutesAgo(12360),
+  startedAt: minutesAgo(12345),
+  endedAt: null,
+});
+
+const LARGE_AMOUNTS_TODAY: TodayBody = {
+  approvals: todayApprovals([LARGE_AMOUNT_APPROVAL]),
+  needsYou: todayJobs([LARGE_AMOUNT_JOB]),
+  failed: [],
+  running: [],
+  stuck: [{
+    id: "job-terrace-survey",
+    title: "Review the structural survey for the whole terrace",
+    minutes: 12345,
+  }],
+  commitments: [],
+};
+
+const LARGE_AMOUNTS_BRIEF: Brief = {
+  headline: "Two things need you today.",
+  sections: [
+    {
+      title: "Needs your yes",
+      lines: ["Repoint the chimney stack and replace the lead flashing, £1250000.00"],
+    },
+  ],
+  madeAt: LOADED_AT.toISOString(),
+};
+
 const SERVER_ERROR = "The Record machine did not answer.";
 
 export const states: GalleryState[] = [
@@ -610,6 +791,21 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Today",
+    state: "Nothing needs you",
+    note: "No approvals, jobs or promises need you, with a pack loaded so Start here stays hidden.",
+    replies: {
+      "GET /api/today": todayReply(EMPTY_TODAY),
+      "GET /api/brief": briefReply(EMPTY_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
+      "GET /api/packs": packsReply(QUIET_PACKS),
+    },
+  },
+  {
+    surface: "Today",
     state: "Quiet day",
     note: "One promise due today with a pack loaded, so Start here stays hidden.",
     replies: {
@@ -621,6 +817,21 @@ export const states: GalleryState[] = [
       "GET /api/approvals": approvalsReply([]),
       "GET /api/jobs?filter=running": jobsReply([]),
       "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
+      "GET /api/packs": packsReply(QUIET_PACKS),
+    },
+  },
+  {
+    surface: "Today",
+    state: "Waiting for your yes",
+    note: "One approval is waiting for your yes, with nothing stuck and no promises due.",
+    replies: {
+      "GET /api/today": todayReply(WAITING_TODAY),
+      "GET /api/brief": briefReply(WAITING_BRIEF),
+      "GET /api/approvals": approvalsReply([WAITING_APPROVAL]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([WAITING_JOB]),
       "GET /api/jobs?filter=finished": jobsReply([]),
       "GET /api/activity": activityReply([]),
       "GET /api/packs": packsReply(QUIET_PACKS),
@@ -663,6 +874,36 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Today",
+    state: "Long titles",
+    note: "Long job and promise names wrap across lines in the approvals, stuck and due groups.",
+    replies: {
+      "GET /api/today": todayReply(LONG_TITLES_TODAY),
+      "GET /api/brief": briefReply(LONG_TITLES_BRIEF),
+      "GET /api/approvals": approvalsReply([LONG_TITLE_APPROVAL]),
+      "GET /api/jobs?filter=running": jobsReply([LONG_TITLE_STUCK_JOB]),
+      "GET /api/jobs?filter=needs-you": jobsReply([LONG_TITLE_JOB]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
+      "GET /api/packs": packsReply(QUIET_PACKS),
+    },
+  },
+  {
+    surface: "Today",
+    state: "Large amounts",
+    note: "One approval with a very large amount and one job stuck for many hours.",
+    replies: {
+      "GET /api/today": todayReply(LARGE_AMOUNTS_TODAY),
+      "GET /api/brief": briefReply(LARGE_AMOUNTS_BRIEF),
+      "GET /api/approvals": approvalsReply([LARGE_AMOUNT_APPROVAL]),
+      "GET /api/jobs?filter=running": jobsReply([LARGE_NUMBER_STUCK_JOB]),
+      "GET /api/jobs?filter=needs-you": jobsReply([LARGE_AMOUNT_JOB]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
+      "GET /api/packs": packsReply(QUIET_PACKS),
+    },
+  },
+  {
+    surface: "Today",
     state: "Back after two days",
     note: "Eight things changed while you were away, so five show with Show all for the rest.",
     replies: {
@@ -683,6 +924,24 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/today": todayReply(ONLY_PROMISES_TODAY),
       "GET /api/brief": briefReply(ONLY_PROMISES_BRIEF),
+      "GET /api/approvals": approvalsReply([]),
+      "GET /api/jobs?filter=running": jobsReply([]),
+      "GET /api/jobs?filter=needs-you": jobsReply([]),
+      "GET /api/jobs?filter=finished": jobsReply([]),
+      "GET /api/activity": activityReply([]),
+      "GET /api/packs": packsReply(QUIET_PACKS),
+    },
+  },
+  {
+    surface: "Today",
+    state: "Brief did not load",
+    note: "The Today lists loaded while the brief failed, with Try again on the brief.",
+    replies: {
+      "GET /api/today": todayReply({
+        ...EMPTY_TODAY,
+        commitments: [QUIET_PROMISE],
+      }),
+      "GET /api/brief": errorReply(BRIEF_FAILED_REASON),
       "GET /api/approvals": approvalsReply([]),
       "GET /api/jobs?filter=running": jobsReply([]),
       "GET /api/jobs?filter=needs-you": jobsReply([]),

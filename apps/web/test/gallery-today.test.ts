@@ -33,10 +33,30 @@ type GalleryState = (typeof states)[number];
 type Replies = GalleryState["replies"];
 type Reply = Replies[string];
 
+const NOW = new Date("2026-12-26T08:00:00.000Z");
+
 const STATE_NAMES = [
-  "Loading", "First day", "Quiet day", "Just marked one done", "Busy day",
-  "Back after two days", "Only promises", "Error", "Offline",
+  "Loading", "First day", "Nothing needs you", "Quiet day", "Waiting for your yes",
+  "Just marked one done", "Busy day", "Long titles", "Large amounts",
+  "Back after two days", "Only promises", "Brief did not load", "Error", "Offline",
 ];
+
+const EXPECTED_KINDS: Record<string, TodaySurfaceState["kind"]> = {
+  Loading: "loading",
+  "First day": "empty",
+  "Nothing needs you": "empty",
+  "Quiet day": "one",
+  "Waiting for your yes": "one",
+  "Just marked one done": "one",
+  "Busy day": "many",
+  "Long titles": "many",
+  "Large amounts": "many",
+  "Back after two days": "empty",
+  "Only promises": "many",
+  "Brief did not load": "one",
+  Error: "error",
+  Offline: "offline",
+};
 
 const REPLY_KEYS = [
   "GET /api/today",
@@ -215,7 +235,7 @@ async function loadFromReplies(replies: Replies): Promise<Loaded> {
           due: commitment.due ?? null,
         })),
       },
-      new Date(),
+      NOW,
     )
     : null;
 
@@ -411,8 +431,8 @@ function validatePacks(body: unknown, label: string): void {
   }
 }
 
-test("the today gallery lists the nine named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 9);
+test("the today gallery lists the named states with plain notes and reply keys", () => {
+  assert.equal(states.length, 14);
   assert.equal(states.every((state) => state.surface === "Today"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -471,6 +491,28 @@ test("the first day replies are empty and show the Start here row", async () => 
   assert.equal(surface.startHereRows[0].go, "packs");
 });
 
+test("nothing needs you is empty with a pack loaded and no Start here row", async () => {
+  const state = stateNamed("Nothing needs you");
+  const loaded = await loadFromReplies(state.replies);
+  assert.equal(loaded.error, null);
+  assert.deepEqual(loaded.today, {
+    approvals: [],
+    needsYou: [],
+    failed: [],
+    running: [],
+    stuck: [],
+    commitments: [],
+  });
+  assert.ok((loaded.packs?.length ?? 0) > 0);
+  assert.deepEqual(loaded.lines, []);
+  assert.deepEqual(loaded.startHereRows, []);
+
+  const surface = surfaceFromLoaded(loaded);
+  assert.equal(surface.kind, "empty");
+  if (surface.kind !== "empty") throw new Error("expected empty");
+  assert.deepEqual(surface.startHereRows, []);
+});
+
 test("a quiet day reads one promise due today and reaches the one state", async () => {
   const state = stateNamed("Quiet day");
   const loaded = await loadFromReplies(state.replies);
@@ -488,6 +530,23 @@ test("a quiet day reads one promise due today and reaches the one state", async 
   if (surface.kind !== "one") throw new Error("expected one");
   assert.equal(surface.lines.length, 1);
   assert.deepEqual(surface.startHereRows, []);
+});
+
+test("waiting for your yes shows one approval with its amount and no promises", async () => {
+  const state = stateNamed("Waiting for your yes");
+  const loaded = await loadFromReplies(state.replies);
+  assert.equal(loaded.error, null);
+  assert.equal(loaded.approvals?.length, 1);
+  assert.equal(loaded.today?.needsYou.length, 1);
+  assert.equal(loaded.today?.needsYou[0]?.id, loaded.approvals?.[0]?.jobId);
+  assert.equal(loaded.today?.commitments.length, 0);
+
+  const surface = surfaceFromLoaded(loaded);
+  assert.equal(surface.kind, "one");
+  if (surface.kind !== "one") throw new Error("expected one");
+  assert.equal(surface.lines.length, 1);
+  assert.equal(surface.lines[0]?.group, "yes");
+  assert.equal(surface.lines[0]?.figure, "£125.00");
 });
 
 test("a busy day has three things needing you, two stuck jobs and five promises with one overdue", async () => {
@@ -511,8 +570,7 @@ test("a busy day has three things needing you, two stuck jobs and five promises 
   }
 
   const pad = (value: number) => String(value).padStart(2, "0");
-  const now = new Date();
-  const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const todayKey = `${NOW.getFullYear()}-${pad(NOW.getMonth() + 1)}-${pad(NOW.getDate())}`;
   const overdue = (loaded.today?.commitments ?? []).filter(
     (commitment) => commitment.due !== null && commitment.due < todayKey,
   );
@@ -540,6 +598,28 @@ test("a busy day has three things needing you, two stuck jobs and five promises 
   assert.deepEqual(surface.startHereRows, []);
 });
 
+test("long titles state has long job and promise names that wrap", async () => {
+  const state = stateNamed("Long titles");
+  const loaded = await loadFromReplies(state.replies);
+  assert.equal(loaded.error, null);
+  assert.ok((loaded.lines ?? []).some((line) => line.group === "yes" && line.title.length > 60));
+  assert.ok((loaded.lines ?? []).some((line) => line.group === "stuck" && line.title.length > 60));
+  assert.ok((loaded.lines ?? []).some((line) => line.group === "due" && line.title.length > 60));
+  const surface = surfaceFromLoaded(loaded);
+  assert.equal(surface.kind, "many");
+});
+
+test("large amounts state shows a very large approval figure and a long stuck time", async () => {
+  const state = stateNamed("Large amounts");
+  const loaded = await loadFromReplies(state.replies);
+  assert.equal(loaded.error, null);
+  const lines = loaded.lines ?? [];
+  assert.ok(lines.some((line) => line.group === "yes" && line.figure === "£1250000.00"));
+  assert.ok(lines.some((line) => line.group === "stuck" && line.detail === "Running for 205 hours"));
+  const surface = surfaceFromLoaded(loaded);
+  assert.equal(surface.kind, "many");
+});
+
 test("an only-promises day shows no approvals or stuck group and one overdue promise", async () => {
   const state = stateNamed("Only promises");
   const loaded = await loadFromReplies(state.replies);
@@ -555,6 +635,24 @@ test("an only-promises day shows no approvals or stuck group and one overdue pro
   assert.deepEqual(groups.map((group) => group.title), ["Due"]);
   assert.equal(groups[0]?.lines.filter((line) => line.overdue).length, 1);
   assert.equal(surfaceFromLoaded(loaded).kind, "many");
+});
+
+test("brief did not load keeps the lists working while the brief shows its error and retry", async () => {
+  const state = stateNamed("Brief did not load");
+  const loaded = await loadFromReplies(state.replies);
+  assert.equal(loaded.error, null);
+  assert.ok((loaded.lines?.length ?? 0) > 0);
+  assert.equal(typeof loaded.briefError, "string");
+  assert.ok((loaded.briefError ?? "").length > 0);
+  assert.equal(loaded.brief, null);
+
+  const surface = surfaceFromLoaded(loaded);
+  assert.equal(surface.kind, "one");
+  if (surface.kind !== "one") throw new Error("expected one");
+  assert.equal(surface.brief.kind, "error");
+  if (surface.brief.kind !== "error") throw new Error("expected a brief error");
+  assert.equal(surface.brief.title, "The brief did not load");
+  assert.ok(surface.brief.reason.length > 0);
 });
 
 test("just marked one done has a promise to act on, its done reply and the action in Since you last looked", async () => {
@@ -708,49 +806,122 @@ test("every reply holds only fields its reader knows and every field it needs", 
   }
 });
 
-test("every made-up date is valid, relative to today and written in plain British words", async () => {
-  for (const name of ["First day", "Quiet day", "Just marked one done", "Busy day", "Only promises"]) {
-    const state = stateNamed(name);
-    const loaded = await loadFromReplies(state.replies);
-    assert.equal(loaded.error, null, name);
+// Signed out and nothing found cannot happen here: signing out leaves for the Sign in surface, and Today has no search.
+test("the gallery covers every kind of state, one lead, unique names, the replies each screen asks for and a different picture for every state", async () => {
+  const names = states.map((state) => state.state);
+  assert.equal(new Set(names).size, names.length);
 
-    const nowMs = Date.now();
+  const leads = states.filter((state) => state.lead === true);
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]?.state, "Busy day");
+
+  const kinds = new Set(Object.values(EXPECTED_KINDS));
+  for (const kind of ["loading", "empty", "one", "many", "error", "offline"]) {
+    assert.ok(kinds.has(kind as TodaySurfaceState["kind"]), kind);
+  }
+  for (const special of [
+    "Nothing needs you",
+    "Waiting for your yes",
+    "Just marked one done",
+    "Long titles",
+    "Large amounts",
+    "Back after two days",
+    "Only promises",
+    "Brief did not load",
+  ]) {
+    assert.ok(names.includes(special), special);
+  }
+
+  const busy = await loadFromReplies(stateNamed("Busy day").replies);
+  assert.ok((busy.lines?.length ?? 0) >= 8, "many items must be enough to scroll on a phone");
+
+  const todaySource = readFileSync(
+    new URL("../src/screens/Today.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(todaySource, /<ErrorState[\s\S]*?onRetry=\{\(\) => void load\(\)\}/);
+
+  for (const state of states) {
+    const expected = state.state === "Just marked one done"
+      ? [...REPLY_KEYS, DONE_ACTION_KEY].sort()
+      : [...REPLY_KEYS].sort();
+    assert.deepEqual(Object.keys(state.replies).sort(), expected, state.state);
+  }
+
+  for (const state of states) {
+    const surface = await surfaceFor(state);
+    assert.equal(surface.kind, EXPECTED_KINDS[state.state], state.state);
+  }
+
+  const pictures = states.map((state) => JSON.stringify(
+    Object.entries(state.replies)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
+  ));
+  assert.equal(new Set(pictures).size, states.length);
+});
+
+test("every made-up date is an ISO string near the 20th of December 2026 and the words are plain British English", async () => {
+  const from = Date.parse("2026-12-14T00:00:00.000Z");
+  const to = Date.parse("2026-12-27T00:00:00.000Z");
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+  const checkIso = (value: string, label: string) => {
+    assert.match(value, iso, label);
+    const time = Date.parse(value);
+    assert.equal(Number.isFinite(time), true, label);
+    assert.ok(time >= from && time <= to, label);
+  };
+
+  for (const state of states) {
+    if (state.state === "Loading" || state.state === "Offline") continue;
+    const loaded = await loadFromReplies(state.replies);
+    const label = state.state;
+    assert.ok(loaded.error === null || label === "Error", label);
+    if (label === "Error") continue;
+
     for (const approval of loaded.approvals ?? []) {
-      assert.ok(Number.isFinite(Date.parse(approval.createdAt)), name);
-      assert.ok(Number.isFinite(Date.parse(approval.expiresAt)), name);
-      assert.ok(Date.parse(approval.expiresAt) > nowMs, name);
-      assert.doesNotMatch(approval.reason, /!/, name);
+      checkIso(approval.createdAt, `${label}: ${approval.id} created`);
+      checkIso(approval.expiresAt, `${label}: ${approval.id} expires`);
+      assert.ok(Date.parse(approval.expiresAt) > NOW.getTime(), label);
+      assert.doesNotMatch(approval.reason, /!/, label);
     }
     for (const job of loaded.jobs ?? []) {
-      assert.ok(Number.isFinite(Date.parse(job.createdAt)), name);
-      if (job.startedAt !== null) assert.ok(Number.isFinite(Date.parse(job.startedAt)), name);
-      if (job.endedAt !== null) assert.ok(Number.isFinite(Date.parse(job.endedAt)), name);
-      assert.doesNotMatch(job.title, /!/, name);
+      checkIso(job.createdAt, `${label}: ${job.id} created`);
+      if (job.startedAt !== null) checkIso(job.startedAt, `${label}: ${job.id} started`);
+      if (job.endedAt !== null) checkIso(job.endedAt, `${label}: ${job.id} ended`);
+      assert.doesNotMatch(job.title, /!/, label);
     }
     for (const commitment of loaded.today?.commitments ?? []) {
       if (commitment.due !== null) {
-        assert.match(commitment.due, /^\d{4}-\d{2}-\d{2}$/, name);
+        assert.match(commitment.due, /^\d{4}-\d{2}-\d{2}$/, label);
         const [year, month, day] = commitment.due.split("-").map(Number);
         const date = new Date(year, month - 1, day);
-        assert.equal(date.getFullYear(), year, name);
-        assert.equal(date.getMonth(), month - 1, name);
-        assert.equal(date.getDate(), day, name);
+        assert.equal(date.getFullYear(), year, label);
+        assert.equal(date.getMonth(), month - 1, label);
+        assert.equal(date.getDate(), day, label);
+        const dueTime = Date.parse(commitment.due);
+        assert.ok(dueTime >= from && dueTime <= to, label);
       }
-      assert.doesNotMatch(commitment.text, /!/, name);
+      assert.doesNotMatch(commitment.text, /!/, label);
     }
     for (const failed of loaded.today?.failed ?? []) {
-      assert.ok(Number.isFinite(Date.parse(failed.endedAt)), name);
+      checkIso(failed.endedAt, `${label}: ${failed.id} ended`);
     }
     if (loaded.brief !== null) {
-      assert.ok(Number.isFinite(Date.parse(loaded.brief.madeAt)), name);
-      assert.doesNotMatch(loaded.brief.headline, /!/, name);
+      checkIso(loaded.brief.madeAt, `${label}: brief made`);
+      assert.doesNotMatch(loaded.brief.headline, /!/, label);
       for (const section of loaded.brief.sections) {
-        assert.doesNotMatch(section.title, /!/, name);
-        for (const line of section.lines) assert.doesNotMatch(line, /!/, name);
+        assert.doesNotMatch(section.title, /!/, label);
+        for (const line of section.lines) assert.doesNotMatch(line, /!/, label);
       }
     }
+    for (const event of loaded.activity ?? []) {
+      checkIso(event.at, `${label}: ${event.title} at`);
+      assert.doesNotMatch(event.title, /!/, label);
+    }
     for (const pack of loaded.packs ?? []) {
-      assert.ok(Number.isFinite(Date.parse(pack.lastImported)), name);
+      checkIso(pack.lastImported, `${label}: ${pack.name} imported`);
+      assert.doesNotMatch(pack.name, /!/, label);
     }
   }
 });
