@@ -9,7 +9,7 @@ AGNTI is a small layer of its own over programs other people wrote. This page sh
 
 ## The four parts
 
-AGNTI has three roles: the **Record**, the **Workshop** and the **Guard**. A role is a job, not a separate computer: one machine can hold every role, and separate machines are an option. The **Chat model** is a fourth part to know about, though it is not a role of its own: it is a separate program on the same machine that the Record role calls. Only the Record role and, when `AGNTI_MODEL` names a model and the chat settings are valid, Chat are switched on today.
+AGNTI has three roles: the **Record**, the **Workshop** and the **Guard**. A role is a job, not a separate computer: one machine can hold every role, and separate machines are an option. The **Chat model** is a fourth part to know about, though it is not a role of its own: it is a separate program on the same machine that the Record role calls. Only the Record role and, when `AGNTI_MODEL` names a model and the chat settings are valid, Chat are switched on today. The Record role can also offer the record, read-only, to another AI app at `POST /mcp`, switched off unless the owner turns it on with a key file; confidential items are never offered, and nothing can be changed through it. See [Let another AI app read your record](/run/other-ai-apps/).
 
 | Part | What it does | Borrowed part that does the work | What AGNTI adds on top |
 |---|---|---|---|
@@ -64,6 +64,8 @@ Settings come from the environment of the service, or for the few editable ones 
 - `apps/server/src/record/correct-item.ts`
 - `apps/server/src/record/context.ts`
 - `apps/server/src/chat/route.ts`
+- `apps/server/src/mcp/tools.ts`
+- `apps/server/src/mcp/gate.ts`
 - `apps/server/src/model/client.ts`
 - `apps/server/src/jobs/runner.ts`
 - `apps/server/src/jobs/link.ts`
@@ -95,4 +97,4 @@ Settings come from the environment of the service, or for the few editable ones 
 - **Starting a job from a worker profile.** The server shows the profiles read-only in the account sheet; starting a job for a worker is **Planned**.
 - **Keeping a job off the Record machine.** Separate machines and the firewall are the option for keeping them apart; AGNTI does not set up a private network between them. The boundary meant to leave a job with no route to the record is **Planned** and not in the code today.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*

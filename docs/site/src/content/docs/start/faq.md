@@ -17,9 +17,13 @@ The software is free and open source under the Apache License 2.0. A model on th
 
 Not by itself. AGNTI runs on machines you control and sends no telemetry of its own. Chat sends requests only to the address in `AGNTI_MODEL_URL`, which must be on this machine (`127.0.0.1`, `localhost` or `[::1]`). A model that runs there keeps the data on this machine. If that address is a local bridge to a hosted provider, the bridge forwards each request and what Chat sends leaves the machine.
 
-If you set `AGNTI_PUSH_URL` to an `https://` address with one topic path, the server sends fixed phone notices to that address. They carry a fixed title and line and a link to the approval or job in Work; they carry no notes, job titles or spend. See [Rules and workers](/use/settings/).
+If you set `AGNTI_PUSH_URL` to an `https://` address with one topic path, the server sends fixed phone notices to that address. They carry a fixed title and line, with a link to an approval or job in Work, to the Factory, or none for the morning brief; they carry no notes, job titles or spend. See [Rules and workers](/use/settings/).
 
 For Chat, the local model client logs nothing and keeps no copy of the messages. The server keeps the most recent turns in memory only to give the next question context, not in the record, and the Chat screen keeps the conversation in this browser on this device (the last 50 entries). [Using Chat](/use/chat/) says how to clear it.
+
+## Can another AI app read my record?
+
+Not unless you switch it on. With `AGNTI_MCP=on` and a good key file at `AGNTI_MCP_KEY_PATH`, AGNTI offers the record, read-only, through the Model Context Protocol at `POST /mcp`; the app can only read, and confidential items, items taken back and older versions of corrected items are never offered. See [Let another AI app read your record](/run/other-ai-apps/).
 
 ## Which models can it use?
 
@@ -29,7 +33,7 @@ Chat uses one model at an address on the same machine, named by `AGNTI_MODEL`. C
 
 ## Can an agent spend more than I allow?
 
-Not today. No job runs on a real engine yet, and the gateway that would cap a job's spend is built but not switched on. A spending key cannot cap subscription plans. See [Not yet](#not-yet) and [Gateway and spending caps](/run/gateway/).
+Not today. No job runs on a real engine yet, and the gateway that would cap a job's spend is built but not switched on. A spending key cannot cap subscription plans, and a monthly spending ceiling is **Planned** and not checked by the running server. See [Not yet](#not-yet) and [Gateway and spending caps](/run/gateway/).
 
 ## Is it safe to point it at my real files?
 
@@ -61,6 +65,8 @@ Yes. Read [Developing](/reference/developing/) for what you need, the commands t
 - `apps/server/src/chat/settings.ts`
 - `apps/server/src/chat/route.ts`
 - `apps/server/src/chat/turns.ts`
+- `apps/server/src/mcp/tools.ts`
+- `apps/server/src/mcp/gate.ts`
 - `apps/server/src/settings/store.ts`
 - `apps/server/src/notify/push.ts`
 - `packages/shared/src/manifest.ts`
@@ -73,4 +79,4 @@ Yes. Read [Developing](/reference/developing/) for what you need, the commands t
 - **Showing subscription use beside the money.** A spending key cannot cap subscription plans; showing their use beside the money is **Planned**.
 - **The Guard role.** **Planned** and not switched on yet; it will pull backups, check the other two roles and send alerts.
 
-*Checked against the code on the 27th of December 2026.*
+*Checked against the code on the 28th of December 2026.*
