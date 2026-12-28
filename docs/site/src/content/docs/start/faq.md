@@ -11,27 +11,29 @@ No, not yet. AGNTI is in development and there is nothing to install yet. See [G
 
 ## What does it cost?
 
-The software is free and open source under the Apache License 2.0. Today you pay nothing: Chat uses a model on the same machine. Hosted models are **Planned** and not switched on yet. When they are, you will pay only for the hosted models you choose, through their own providers. The [third-party list](/reference/third-party/) lists the borrowed parts and their licences.
+The software is free and open source under the Apache License 2.0. A model on this machine costs nothing to run here. If you set up a local bridge to a hosted provider, that provider may charge you; AGNTI itself bills nothing. The [third-party list](/reference/third-party/) lists the borrowed parts and their licences.
 
 ## Does it send my data anywhere?
 
-Not by itself. AGNTI runs on machines you control. Chat calls only a model on the same machine, so nothing leaves that machine. If you set `AGNTI_PUSH_URL`, the server sends fixed push notices to that address; they carry no notes, job titles or spend. Hosted models are **Planned** and not switched on yet. When they are, a hosted model you choose will receive what you send it, and anything sent to it leaves your machine. For chat, the local model client logs nothing and keeps no copy of the messages. The [security policy](/reference/security/) sets out what is and is not a boundary.
+Not by itself. AGNTI runs on machines you control and sends no telemetry of its own. Chat sends requests only to the address in `AGNTI_MODEL_URL`, which must be on this machine (`127.0.0.1`, `localhost` or `[::1]`). A model that runs there keeps the data on this machine. If that address is a local bridge to a hosted provider, the bridge forwards each request and what Chat sends leaves the machine.
+
+If you set `AGNTI_PUSH_URL` to an `https://` address with one topic path, the server sends fixed phone notices to that address. They carry a fixed title and line and a link to the approval or job in Work; they carry no notes, job titles or spend. See [Rules and workers](/use/settings/).
+
+For Chat, the local model client logs nothing and keeps no copy of the messages. The server keeps the most recent turns in memory only to give the next question context, not in the record, and the Chat screen keeps the conversation in this browser on this device (the last 50 entries). [Using Chat](/use/chat/) says how to clear it.
 
 ## Which models can it use?
 
-Chat uses one model on the same machine, named by `AGNTI_MODEL`. Chat answers are built and on when `AGNTI_MODEL` is set and the other chat settings are valid. The server reads the chat settings once at start and serves `GET` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. The Chat screen calls it and shows the answer.
+Chat uses one model at an address on the same machine, named by `AGNTI_MODEL`. Chat answers are built and on when `AGNTI_MODEL` is set and the other chat settings are valid. The server reads the chat settings at start and again when an editable chat setting is changed in the app. It serves `GET` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. The Chat screen calls it and shows the answer.
 
-`AGNTI_MODEL_URL` defaults to `http://127.0.0.1:11434`. When set, it must be `http://` on `127.0.0.1`, `localhost` or `[::1]` with a port and no path, query, fragment, user or password. Paid and remote models are **Planned** and not switched on yet.
-
-When hosted models are switched on, every job call will go through the gateway. Its price table lists each allowed model in whole pence per million tokens, input and output, and a model with no price is refused. The gateway is built and its code passed review on the 16th. It is not switched on yet: it still needs its own user, a file holding the provider key that only that user can read, and outbound traffic limited outside the gateway. See [Models](/run/models/) for details.
+`AGNTI_MODEL_URL` defaults to `http://127.0.0.1:11434`. When set, it must be `http://` on `127.0.0.1`, `localhost` or `[::1]` with a port, and no path (a single trailing slash is allowed), query, fragment, user or password. `AGNTI_MODEL_KEY_PATH` and `AGNTI_MODEL_HEADERS` can give a local model server or local bridge a key and extra headers. Chat reaches only an address on this machine. See [Not yet](#not-yet).
 
 ## Can an agent spend more than I allow?
 
-The gateway's budget per job is meant to stop that. It checks the job's key, the allowed model, the request size and the money. Before forwarding a request, it holds the worst-case cost; after the reply, it settles the real cost. A charge above the hold closes the key. Each job's manifest and spending key carry its budget. A spending key cannot cap subscription plans; showing their use beside the money is **Planned** and not switched on yet. The gateway is built but not switched on yet. Before it is, it needs its own user, a file holding the provider key that only that user can read, and outbound traffic limited outside the gateway. See [Gateway and spending caps](/run/gateway/) for what is still required.
+Not today. No job runs on a real engine yet, and the gateway that would cap a job's spend is built but not switched on. A spending key cannot cap subscription plans. See [Not yet](#not-yet) and [Gateway and spending caps](/run/gateway/).
 
 ## Is it safe to point it at my real files?
 
-Not yet. Some boundaries are built and unit-tested against a stand-in, but none is switched on yet. A job is meant to run under a separate user and a sandbox that limits its files and network. Until these boundaries are switched on, do not point AGNTI at real files. See [Security](/run/security/) for what exists today.
+Not yet. Until the separate job user and the sandbox are switched on, do not point AGNTI at real files. See [Not yet](#not-yet) and [Security](/run/security/).
 
 ## Who makes it, and is there support?
 
@@ -58,8 +60,17 @@ Yes. Read [Developing](/reference/developing/) for what you need, the commands t
 - `apps/server/src/model/client.ts`
 - `apps/server/src/chat/settings.ts`
 - `apps/server/src/chat/route.ts`
+- `apps/server/src/chat/turns.ts`
+- `apps/server/src/settings/store.ts`
 - `apps/server/src/notify/push.ts`
 - `packages/shared/src/manifest.ts`
 - `packages/isolation/src/settings.ts`
 
-*Checked against the code on the 19th of December 2026.*
+## Not yet
+
+- **The helper, sandbox and gateway.** The Workshop role's helper, engine runner, sandbox and gateway are built and tested against stand-ins and not switched on yet. The helper's privileged steps are under review, and the workshop probe suite is written and has not run. No job runs on a real engine today. Some security boundaries are built and unit-tested against a stand-in, but none is switched on yet.
+- **The gateway and paid or remote models.** The gateway is built and its code passed review on the 16th of December; it is not switched on yet. Before it is, it needs its own user, a file holding the provider key that only that user can read, and outbound traffic limited outside the gateway. A model at a remote address is **Planned**. When the gateway is switched on, every job call to a model will go through it; its pinned price table lists each allowed model in whole pence per million tokens, input and output, and a model with no price is refused. It holds the worst-case cost before forwarding and refuses a request that would pass the job's budget; after the reply it charges the real cost and releases the rest. If no usage can be read, the whole hold is charged. A charge above the hold closes the key, but that charge is taken in full and can pass the job's budget. Each job's manifest and spending key carry its budget. See [Gateway and spending caps](/run/gateway/).
+- **Showing subscription use beside the money.** A spending key cannot cap subscription plans; showing their use beside the money is **Planned**.
+- **The Guard role.** **Planned** and not switched on yet; it will pull backups, check the other two roles and send alerts.
+
+*Checked against the code on the 26th of December 2026.*
