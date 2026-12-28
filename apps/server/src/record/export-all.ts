@@ -95,11 +95,35 @@ export function noteStem(text: string, id: number): string {
 
 const YAML_PLAIN_UNSAFE =
   /[:#\[\]{},&*!|>'"%@`\\\r\n\t]|(?:^\s)|(?:\s$)|^---$|^\.\.\.$|^-[ \t]|^\?[ \t]|^(?:true|false|null|~|yes|no|on|off)$|^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/i;
+const YAML_PLAIN_SAFE = /^[\p{L}][\p{L}\p{N} ._/-]*$/u;
+const YAML_ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+const YAML_ESCAPE = /[\u007f-\u009f\u2028\u2029]/g;
+
+function yamlQuote(text: string): string {
+  return JSON.stringify(text).replace(
+    YAML_ESCAPE,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
 
 /** A string as a plain YAML scalar, or double-quoted when plain would be ambiguous. */
 function yamlScalar(value: string): string {
   const text = String(value ?? "");
-  return text === "" || YAML_PLAIN_UNSAFE.test(text) ? JSON.stringify(text) : text;
+  if (
+    text === ""
+    || text.trim() !== text
+    || !YAML_PLAIN_SAFE.test(text)
+    || YAML_PLAIN_UNSAFE.test(text)
+  ) {
+    return yamlQuote(text);
+  }
+  return text;
+}
+
+/** An ISO date stays plain; anything else is quoted so the front matter stays valid. */
+function yamlDate(value: string): string {
+  const text = String(value ?? "");
+  return YAML_ISO_DATE.test(text) ? text : yamlScalar(text);
 }
 
 function nameKey(stem: string): string {
@@ -161,7 +185,7 @@ function rowToItem(r: Row): Item {
     source: {
       id: Number(r.source_id),
       kind: r.source_kind as Item["source"]["kind"],
-      title: String(r.source_title),
+      title: nullableText(r.source_title) ?? "",
       locator: nullableText(r.source_locator),
       contentHash: nullableText(r.source_hash),
       sourceDate: nullableText(r.source_date),
@@ -279,7 +303,7 @@ function renderNote(
   const lines = [
     "---",
     `kind: ${yamlScalar(item.kind)}`,
-    `said: ${said}`,
+    `said: ${yamlDate(said)}`,
     `project: ${yamlScalar(projectName)}`,
     `source: ${yamlScalar(item.source.title)}`,
     `status: ${status}`,
@@ -399,8 +423,7 @@ export function exportAll(
     confidentialLeftOut = includeConfidential
       ? 0
       : Number((db.prepare("SELECT COUNT(*) AS n FROM records WHERE confidential = 1").get() as Row).n);
-  } catch (error) {
-    if (error instanceof Error && error.message.startsWith("The ")) throw error;
+  } catch {
     throw new Error("The record could not be read.");
   }
 
