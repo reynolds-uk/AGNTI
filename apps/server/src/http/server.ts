@@ -50,12 +50,13 @@ import { rulesBody } from "./rules-routes.ts";
 import { workersBody } from "./profiles-routes.ts";
 import { readFactoryStatus } from "../factory/status.ts";
 import { createFactoryWatch } from "../factory/watch-run.ts";
-import { changesSetting, hasFactoryChange, readFactoryChange } from "../factory/changes.ts";
+import { hasFactoryChange, readFactoryChange } from "../factory/changes.ts";
 import { listMarks, markFor, setMark } from "../factory/marks.ts";
+import { factoryPlaces, factorySummary, listFactories } from "../factory/places.ts";
+import type { FactoryPick } from "../factory/places.ts";
 import { noticeDecision } from "../notify/notice-rules.ts";
 import {
   holdTask,
-  inboxSetting,
   listTasks,
   queueTask,
   releaseTask,
@@ -114,6 +115,8 @@ export interface ServerOptions {
   factoryInbox?: string | null;
   /** Folder of waiting changes, one `<task>.diff` each, read only. Optional: unset comes from AGNTI_FACTORY_CHANGES. */
   factoryChanges?: string | null;
+  /** Folder that holds one folder for each further factory. Optional: unset comes from AGNTI_FACTORIES. */
+  factories?: string | null;
   /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
   release?: string | null;
   /** Milliseconds between checks for due schedules. Default 60000. */
@@ -296,6 +299,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let approvalTimer: ReturnType<typeof setInterval> | undefined;
   let scheduleTimer: ReturnType<typeof setInterval> | undefined;
   let factoryTimer: ReturnType<typeof setInterval> | undefined;
+  // T70-01: the status file of the first factory, whichever setting names it; null when there is none.
+  const firstFactoryFile = (): string | null => {
+    const pick = factoryPlaces(opts, null);
+    return pick.ok ? pick.places.file : null;
+  };
   let linkInFlight: Promise<void> | null = null;
   let linkStopping = false;
   let scheduleStopping = false;
@@ -536,7 +544,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       link: opts.link ?? null,
       jobs,
       noticesConfigured: pushSend !== null,
-      factoryFile: opts.factoryFile ?? null,
+      factoryFile: firstFactoryFile(),
     });
   };
 
@@ -809,14 +817,35 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, result.status, result.body);
     }
 
+    // T70-01: which factory this request is about. With no name it is the first, as before.
+    const factoryOf = (): FactoryPick =>
+      factoryPlaces(opts, url.searchParams.has("factory") ? url.searchParams.get("factory") : null);
+
+    // T70-01: every factory this server knows, each with the few things a list shows.
+    if (path === "/api/factories" && method === "GET") {
+      const list = listFactories(opts);
+      return send(res, 200, {
+        factories: list.factories.map((factory) => ({
+          name: factory.name,
+          ...factorySummary(readFactoryStatus(factory.file)),
+        })),
+        more: list.more,
+        problem: list.problem,
+      });
+    }
+
     if (path === "/api/factory" && method === "GET") {
-      return send(res, 200, readFactoryStatus(opts.factoryFile ?? null));
+      const pick = factoryOf();
+      if (!pick.ok) return send(res, pick.status, { error: pick.error });
+      return send(res, 200, readFactoryStatus(pick.places.file));
     }
 
     // T63-04: one waiting change, read for the review screen. Read-only.
     const factoryChange = path.match(/^\/api\/factory\/changes\/([^/]+)$/);
     if (factoryChange && method === "GET") {
-      const folder = changesSetting(opts);
+      const pick = factoryOf();
+      if (!pick.ok) return send(res, pick.status, { error: pick.error });
+      const folder = pick.places.changes;
       if (folder === null) return send(res, 409, { error: "Reviewing changes is not set up." });
       let name: string;
       try {
@@ -827,7 +856,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const change = readFactoryChange(folder, name);
       if (!change.found) return send(res, 404, { error: "no such change" });
       // T63-08: the mark kept for this change, if marks are kept here; never a reason to fail.
-      const marked = markFor(inboxSetting(opts), change.task);
+      const marked = markFor(pick.places.inbox, change.task);
       return send(res, 200, {
         task: change.task,
         tooLarge: change.tooLarge,
@@ -840,8 +869,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     // T63-08: the marks kept on waiting changes. The list is read-only.
     if (path === "/api/factory/changes" && method === "GET") {
-      if (changesSetting(opts) === null) return send(res, 409, { error: "Reviewing changes is not set up." });
-      return send(res, 200, listMarks(inboxSetting(opts)));
+      const pick = factoryOf();
+      if (!pick.ok) return send(res, pick.status, { error: pick.error });
+      if (pick.places.changes === null) return send(res, 409, { error: "Reviewing changes is not set up." });
+      return send(res, 200, listMarks(pick.places.inbox));
     }
 
     // T63-08: keep, change or clear one mark. Writes one file in the factory inbox and nothing else.
@@ -850,7 +881,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const body = await readJson(req);
       const keys = onlyKeys(body, ["mark", "note"]);
       if (keys) return send(res, 400, { error: keys });
-      const folder = changesSetting(opts);
+      const pick = factoryOf();
+      if (!pick.ok) return send(res, pick.status, { error: pick.error });
+      const folder = pick.places.changes;
       if (folder === null) return send(res, 409, { error: "Reviewing changes is not set up." });
       let name: string;
       try {
@@ -859,18 +892,22 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return send(res, 404, { error: "no such change" });
       }
       if (!hasFactoryChange(folder, name)) return send(res, 404, { error: "no such change" });
-      const result = setMark(inboxSetting(opts), name, body, now());
+      const result = setMark(pick.places.inbox, name, body, now());
       return send(res, result.status, result.body);
     }
 
     if (path === "/api/factory/tasks") {
       if (method === "GET") {
-        const result = listTasks(inboxSetting(opts));
+        const pick = factoryOf();
+        if (!pick.ok) return send(res, pick.status, { error: pick.error });
+        const result = listTasks(pick.places.inbox);
         return send(res, result.status, result.body);
       }
       if (method === "POST") {
         const body = await readJson(req);
-        const result = queueTask(inboxSetting(opts), body, now());
+        const pick = factoryOf();
+        if (!pick.ok) return send(res, pick.status, { error: pick.error });
+        const result = queueTask(pick.places.inbox, body, now());
         return send(res, result.status, result.body);
       }
     }
@@ -880,9 +917,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const body = await readJson(req);
       const keys = onlyKeys(body, []);
       if (keys) return send(res, 400, { error: keys });
+      const pick = factoryOf();
+      if (!pick.ok) return send(res, pick.status, { error: pick.error });
       const result = factoryTaskAction[2] === "hold"
-        ? holdTask(inboxSetting(opts), factoryTaskAction[1])
-        : releaseTask(inboxSetting(opts), factoryTaskAction[1]);
+        ? holdTask(pick.places.inbox, factoryTaskAction[1])
+        : releaseTask(pick.places.inbox, factoryTaskAction[1]);
       return send(res, result.status, result.body);
     }
 
@@ -1200,9 +1239,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       approvalTimer = setInterval(expireNow, 60_000);
       scheduleTimer = setInterval(runSchedules, opts.scheduleEveryMs ?? 60_000);
       // T53-13: the factory watch. Off unless a factory file is set and phone notices are set up.
-      const factoryWatch = opts.factoryFile && pushSend
+      // T70-01: it watches the first factory, whichever setting names it.
+      const factoryWatch = firstFactoryFile() !== null && pushSend
         ? createFactoryWatch({
-          read: () => readFactoryStatus(opts.factoryFile ?? null),
+          read: () => readFactoryStatus(firstFactoryFile()),
           gate: (kind) => {
             const decision = noticeDecision(kind, new Date(now()));
             if (decision.action === "send") return "send";

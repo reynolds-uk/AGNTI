@@ -250,6 +250,13 @@ export const SETTINGS: readonly SettingDefinition[] = [
     type: "path",
   }),
   entry({
+    name: "AGNTI_FACTORIES",
+    label: "Factories folder",
+    group: "other",
+    what: "A folder that holds one folder for each further factory, each with its status file, inbox and changes.",
+    type: "path",
+  }),
+  entry({
     name: "AGNTI_HELPER_URL",
     label: "Workshop address",
     group: "workshop",

@@ -94,12 +94,15 @@ The key file holds only the key, is owned by the service user and has mode 600. 
 
 `AGNTI_FACTORY_CHANGES` is the absolute path of a folder on the Record machine that holds the changes waiting to be applied, one `<task>.diff` each. It is optional and lives in the service's environment file; it cannot be changed in the app. The server never writes to it. When it is unset or empty, `GET /api/factory/changes/<task>` answers 409 with "Reviewing changes is not set up."
 
+`AGNTI_FACTORIES` is the absolute path of a folder on the Record machine that holds one folder for each further factory. It is optional and lives in the service's environment file; it cannot be changed in the app. Each folder inside it whose name is small letters, digits and hyphens (at most 41 characters, not starting with a hyphen) is one factory, with its parts in fixed places: `factory-status.json`, `inbox/` and `changes/`. Links, files and folders with other names are passed over; at most 20 factories are listed. `GET /api/factories` lists them, and every factory route takes `?factory=<name>` to speak to one of them. See [More than one factory](/build/factory-contract/#more-than-one-factory).
+
 `POST /api/factory/tasks`, behind sign-in, writes one `TA-<yyyymmdd>-<3 digits>-<slug>.md` file exclusively (never over an existing file, mode 644). `GET /api/factory/tasks` lists the `TA-` files with their name, title, when written and whether they are held. Holding renames one to `HOLD-<name>` and releasing renames it back; nothing is ever deleted. See [The factory status file](/run/factory-file/#queuing-a-task-for-the-factory) for the task file shape and what is refused.
 
 | Setting | Label | Type | Default | Required | What it does |
 |---|---|---|---|---|---|
 | `AGNTI_FACTORY_INBOX` | Factory inbox folder | absolute folder path | empty (queuing off) | No | Folder where tasks queued through `POST /api/factory/tasks` wait for the factory to collect them. The marks put on waiting changes are kept there too, in `review-marks.json`. |
 | `AGNTI_FACTORY_CHANGES` | Factory changes folder | absolute folder path | empty (reviewing off) | No | Folder of changes waiting to be applied, one `<task>.diff` each. The server only reads it, one change at a time, for `GET /api/factory/changes/<task>`. |
+| `AGNTI_FACTORIES` | Factories folder | absolute folder path | empty (one factory, set by the three settings above) | No | Folder that holds one folder for each further factory, each with `factory-status.json`, `inbox/` and `changes/`. The server reads the folder names on each request and never writes there, except task files and the marks file inside a factory's own `inbox/`. |
 
 ## Helper link
 

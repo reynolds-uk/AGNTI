@@ -111,6 +111,28 @@ The desk tool `tools/factory-marks.mjs --dir <shared folder> [--only looks-right
 
 The conformance tool `tools/factory-conformance.mjs` checks the marks file when it is there: its shape, a plain file of at most 512 KB, and notes any mark whose change is no longer in the changes folder.
 
+## More than one factory
+
+One server can speak to several factories at once: a second machine, a virtual machine, a cloud runner, or another tool that keeps this contract. Each factory is one folder that holds the contract's parts in fixed places, and one setting, `AGNTI_FACTORIES`, names the folder that holds those folders:
+
+```
+<AGNTI_FACTORIES>/
+  desk-two/
+    factory-status.json    status out
+    inbox/                 tasks in, and review-marks.json
+    changes/               changes out: <task>.diff and order.txt
+  cloud-runner/
+    …
+```
+
+- A factory's name is its folder's name: small letters, digits and hyphens, at most 41 characters, not starting with a hyphen. A link, a file, or a folder with any other kind of name is passed over. At most 20 factories are listed, in name order; `more` counts the rest.
+- These are the same places `tools/factory-reference.mjs --dir <folder>` and `tools/factory-conformance.mjs --dir <folder>` use, so either can be pointed at one factory's folder as it is.
+- The factory set by `AGNTI_FACTORY_FILE`, `AGNTI_FACTORY_INBOX` and `AGNTI_FACTORY_CHANGES` is still there. Its name is `factory` and it is always first. While any of those three is set, a folder named `factory` inside the factories folder gives way to it.
+- `GET /api/factories`, signed in only, lists every factory: `{ "factories": [{ "name": …, "on": …, "loop": …, "updatedAt": …, "running": …, "waiting": …, "needsYou": … }], "more": 0, "problem": null }`. A factory whose status file cannot be read has `problem` in place of the numbers. `problem` at the top says, in plain words, why the factories folder itself could not be used.
+- Every factory route takes `?factory=<name>`: `GET /api/factory`, the task routes, the change routes and the mark route. The name is checked against the rule and looked up in the list before any path is used; a name that is not listed answers 404, "no such factory". **With no name a route speaks to the first factory, exactly as it did when there was only one.**
+- Each factory's inbox is checked as the single inbox is: a real folder, not a link, owned by the server's user. Everything else about tasks, status, changes and marks is as written above, for each factory on its own.
+- The factories folder itself should be writable only by whoever runs the server: anyone who can make a folder there adds a factory to the list.
+
 ## A reference factory
 
 `tools/factory-reference.mjs` is a small second factory that keeps the same contract, so anyone can see how little a factory has to do and swap their own in:
@@ -132,6 +154,7 @@ For each task file that is not held and not already passed, it makes a temporary
 
 ## Not yet
 
+- More than one factory on screen: the server lists and speaks to every factory (see **More than one factory**), but the Factory screen still shows only the first. Phone notices watch only the first factory.
 - Pass or hold fields: any pass or hold field in the status file itself is dropped; the only marker there is `waiting[].closed`, which the desk tool sets from the changed paths.
 - Applying changes: AGNTI does not apply `<task>.diff` files or edit task files; a person applies them in chain order.
 - Contacting the factory: nothing is sent over the network; files are copied by the desk or a person.
