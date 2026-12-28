@@ -565,14 +565,6 @@ export function projectPageAnnouncement(state: ProjectPageSurfaceState): string 
   }
 }
 
-/** The words put in the Chat composer for this project. */
-export function askAboutProjectPrompt(name: string): string {
-  const clean = typeof name === "string" ? name.trim() : "";
-  return `About ${clean === "" ? "this project" : clean}: `;
-}
-
-export const projectAskPrompt = askAboutProjectPrompt;
-
 export const PROJECTS_TAB_TITLE = "Projects · AGNTI";
 
 /** The browser tab's name while one project's page shows. */

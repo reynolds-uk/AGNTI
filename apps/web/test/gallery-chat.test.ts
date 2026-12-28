@@ -43,8 +43,10 @@ const STATE_NAMES = [
   "New conversation",
   "Empty, with suggestions",
   "Empty record",
+  "Asking in a project",
   "Answer on its way",
   "Answer with three sources",
+  "Answer in a project",
   "Long answer with list and code",
   "A long thread",
   "Answer marked unsupported",
@@ -59,8 +61,10 @@ const EXPECTED_CHAT: Record<string, ChatSurfaceState["kind"]> = {
   "New conversation": "loading",
   "Empty, with suggestions": "empty",
   "Empty record": "empty",
+  "Asking in a project": "empty",
   "Answer on its way": "one",
   "Answer with three sources": "one",
+  "Answer in a project": "one",
   "Long answer with list and code": "one",
   "A long thread": "many",
   "Answer marked unsupported": "one",
@@ -75,8 +79,10 @@ const EXPECTED_REPLIES: Record<string, string[]> = {
   "New conversation": ["GET /api/chat", "GET /api/chat/suggestions"],
   "Empty, with suggestions": ["GET /api/chat", "GET /api/chat/suggestions"],
   "Empty record": ["GET /api/chat", "GET /api/chat/suggestions"],
+  "Asking in a project": ["GET /api/chat", "GET /api/chat/suggestions"],
   "Answer on its way": ["GET /api/chat", "POST /api/chat"],
   "Answer with three sources": ["GET /api/chat"],
+  "Answer in a project": ["GET /api/chat"],
   "Long answer with list and code": ["GET /api/chat"],
   "A long thread": ["GET /api/chat"],
   "Answer marked unsupported": ["GET /api/chat"],
@@ -103,6 +109,7 @@ function checkIso(value: string, label: string): void {
 const EXPECTED_ANSWER: Record<string, AnswerSurfaceState["kind"]> = {
   "Answer on its way": "loading",
   "Answer with three sources": "many",
+  "Answer in a project": "one",
   "Long answer with list and code": "one",
   "A long thread": "one",
   "Answer marked unsupported": "error",
@@ -238,8 +245,8 @@ function validateItem(value: unknown, label: string): void {
   validateSourceRef(item.source, label);
 }
 
-test("the chat gallery lists the thirteen named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 13);
+test("the chat gallery lists the fifteen named states with plain notes and reply keys", () => {
+  assert.equal(states.length, 15);
   assert.equal(states.every((state) => state.surface === "Chat"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -734,8 +741,10 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     "New conversation",
     "Empty, with suggestions",
     "Empty record",
+    "Asking in a project",
     "Answer on its way",
     "Answer with three sources",
+    "Answer in a project",
     "Long answer with list and code",
     "A long thread",
     "Answer marked unsupported",
@@ -765,6 +774,7 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, reply]) => [key, "status" in reply ? [reply.status, reply.body] : reply]),
     said: conversations[state.state],
+    project: state.project ?? null,
   }));
   assert.equal(new Set(pictures).size, states.length);
 });

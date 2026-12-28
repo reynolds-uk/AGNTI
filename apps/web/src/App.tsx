@@ -71,6 +71,7 @@ import { ConnectionLine, NotFoundScreen } from "./frame-parts.tsx";
 import { ShareNote } from "./share-note.tsx";
 import type { SavedNote } from "./share-note.tsx";
 import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping, setFieldValue } from "./frame-hooks.ts";
+import { chatStore } from "./chat-store.ts";
 
 export type { Tab } from "./frame-model.ts";
 export { routeFromPath };
@@ -153,7 +154,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [searchVersion, setSearchVersion] = useState(0);
   const [workVersion, setWorkVersion] = useState(0);
   const [adding, setAdding] = useState(false);
-  const [chatPrefill, setChatPrefill] = useState<string | null>(null);
+  const [chatFocus, setChatFocus] = useState(false);
   const [newJobFor, setNewJobFor] = useState<string | null>(null);
   const [net, setNet] = useState(() => initialOnline(typeof navigator === "undefined" || navigator.onLine !== false));
   const scrollByTab = useRef<Record<Tab, number>>({ today: 0, chat: 0, projects: 0, work: 0 });
@@ -266,9 +267,9 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   useEffect(() => {
     document.documentElement.toggleAttribute("data-typing", typing);
   }, [typing]);
-  // The project page asks Chat a question for this project: fill the composer once Chat is open.
+  // The project page asks about this project: focus the empty composer once Chat is open.
   useEffect(() => {
-    if (tab !== "chat" || chatPrefill === null) return;
+    if (tab !== "chat" || !chatFocus) return;
     let live = true;
     let frame = 0;
     let tries = 0;
@@ -284,16 +285,15 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
         }
         return;
       }
-      setFieldValue(box, chatPrefill);
       box.focus();
-      setChatPrefill(null);
+      setChatFocus(false);
     };
     frame = requestAnimationFrame(fill);
     return () => {
       live = false;
       cancelAnimationFrame(frame);
     };
-  }, [tab, chatPrefill]);
+  }, [tab, chatFocus]);
   // A new job opened from a project page starts from the project summary starter, filled with its name.
   useEffect(() => {
     if (!newJob && newJobFor !== null) {
@@ -686,8 +686,12 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                       id={projectId}
                       refreshKey={projectRefresh}
                       onBack={() => go("projects")}
-                      onAsk={(prompt) => {
-                        setChatPrefill(prompt);
+                      onAsk={(project) => {
+                        chatStore.set((snap) => ({
+                          ...snap,
+                          project: { id: project.id, name: project.name },
+                        }));
+                        setChatFocus(true);
                         moveToTab("chat", true);
                       }}
                       onNewJob={(name) => {

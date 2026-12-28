@@ -2,13 +2,19 @@
 // Answers from a model arrive in order A3.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { ChevronDown, ChevronRight, CloudOff, RotateCw } from "lucide-react";
+import { ChevronDown, ChevronRight, CloudOff, RotateCw, X } from "lucide-react";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
 import { chatAnnouncement, chatGuide, chatSendWhy, chatSurface, CHAT_NEW_WHY, fetchChatStatus } from "../chat-status.ts";
 import type { ChatStatus } from "../chat-status.ts";
-import { CHAT_COMPOSER_HINT, composerOpen } from "../chat-composer-model.ts";
+import {
+  CHAT_COMPOSER_HINT,
+  CHAT_WHOLE_RECORD_LABEL,
+  chatProjectLine,
+  composerOpen,
+  isNoSuchProject,
+} from "../chat-composer-model.ts";
 import { Answer } from "../answer.tsx";
 import { chatStore } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
@@ -40,7 +46,7 @@ const KINDS = ADDABLE_KINDS.map((item) => ({ value: item.record, label: item.lab
 const isAsked = (s: Said) => (s as Said & { asked?: boolean }).asked === true;
 
 export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
-  const { said, conversationId, offWords } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
+  const { said, conversationId, offWords, project } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind | null>(null);
   const [focused, setFocused] = useState(false);
@@ -308,6 +314,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
     chatStore.controls.get(key)?.abort();
     const control = new AbortController();
     chatStore.controls.set(key, control);
+    const projectId = chatStore.get().project?.id;
     updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null }));
     await askChat(question, conversationId, (e) => {
       if (chatStore.controls.get(key) !== control) return;
@@ -322,10 +329,15 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
           chatStore.set((snap) => ({ ...snap, offWords: snap.offWords ?? e.message }));
           patch(key, { answer: undefined });
         } else {
+          if (isNoSuchProject(e.kind, e.message)) {
+            chatStore.set((snap) => ({ ...snap, project: null }));
+            setText(question);
+            box.current?.focus();
+          }
           patchAnswer(key, { writing: false, error: e.message });
         }
       }
-    }, control.signal);
+    }, control.signal, projectId);
     if (chatStore.controls.get(key) === control) {
       chatStore.controls.delete(key);
       patchAnswer(key, { writing: false });
@@ -341,6 +353,11 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const newConversation = () => {
     setToast(null);
     chatStore.newConversation();
+  };
+
+  const clearProject = () => {
+    chatStore.set((snap) => ({ ...snap, project: null }));
+    box.current?.focus();
   };
 
   const openCapture = () => {
@@ -563,6 +580,15 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
         }
       }} className={cx("composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface focus-within:border-accent",
         composerIsOpen ? "p-3" : "p-2")}>
+        {project && (
+          <div className="mb-2 flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-md text-text-secondary lg:text-sm">{chatProjectLine(project.name)}</span>
+            <button type="button" aria-label={CHAT_WHOLE_RECORD_LABEL} title={CHAT_WHOLE_RECORD_LABEL}
+              onClick={clearProject} className="answer-action size-11 shrink-0">
+              <X aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
         {surface.kind === "offline" && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
         <div className={composerIsOpen ? undefined : "flex items-center gap-2"}>
           <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder={CHAT_COMPOSER_HINT}

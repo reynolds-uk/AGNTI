@@ -21,10 +21,17 @@ export interface Said {
   answer?: Reply;
 }
 
+export interface ChatProject {
+  id: number;
+  name: string;
+}
+
 export interface ChatSnapshot {
   said: Said[];
   conversationId: string;
   offWords: string | null;
+  /** The project this conversation is asking inside, or null for the whole record. */
+  project: ChatProject | null;
 }
 
 const KEY = "agnti.chat.v1";
@@ -106,7 +113,7 @@ function isSaid(value: unknown): value is Said {
     && (value.answer === undefined || isReply(value.answer));
 }
 
-function isSnapshot(value: unknown): value is { said: unknown[]; conversationId: string; offWords: string | null } {
+function isSnapshot(value: unknown): value is { said: unknown[]; conversationId: string; offWords: string | null; project?: unknown } {
   return isObject(value)
     && Array.isArray(value.said)
     && typeof value.conversationId === "string"
@@ -114,8 +121,15 @@ function isSnapshot(value: unknown): value is { said: unknown[]; conversationId:
     && (value.offWords === null || typeof value.offWords === "string");
 }
 
+/** A kept project is only a positive whole number and a non-empty name; anything else is ignored. */
+function projectOf(value: unknown): ChatProject | null {
+  if (!isObject(value) || !isKey(value.id) || typeof value.name !== "string") return null;
+  const name = value.name.trim();
+  return name === "" ? null : { id: value.id, name };
+}
+
 function fresh(): ChatSnapshot {
-  return { said: [], conversationId: crypto.randomUUID(), offWords: null };
+  return { said: [], conversationId: crypto.randomUUID(), offWords: null, project: null };
 }
 
 function restore(value: unknown): ChatSnapshot | null {
@@ -130,7 +144,12 @@ function restore(value: unknown): ChatSnapshot | null {
     }
     said.push(next);
   }
-  return { said, conversationId: value.conversationId, offWords: value.offWords };
+  return {
+    said,
+    conversationId: value.conversationId,
+    offWords: value.offWords,
+    project: projectOf(value.project),
+  };
 }
 
 function maxKey(said: Said[]): number {

@@ -37,6 +37,7 @@ function PreparedChat({ state }: { state: ChatState }) {
       conversationId: CONVERSATION_ID,
       said: conversations[state.state] ?? [],
       offWords: null,
+      project: state.project ?? null,
     }));
     setReady(true);
   }, [state]);

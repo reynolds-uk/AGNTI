@@ -76,20 +76,24 @@ function isAbort(err: unknown, signal?: AbortSignal): boolean {
   return isObject(err) && err.name === "AbortError";
 }
 
-/** POSTs { question, conversationId } to /api/chat with the app's header (X-AGNTI: 1, as in api.ts) and calls onEvent for each line. */
+/** POSTs { question, conversationId } to /api/chat, adding projectId when one is chosen, with the app's header (X-AGNTI: 1, as in api.ts) and calls onEvent for each line. */
 export async function askChat(
   question: string,
   conversationId: string,
   onEvent: (e: ChatEvent) => void,
   signal?: AbortSignal,
+  projectId?: number | null,
 ): Promise<void> {
+  const body = projectId === undefined || projectId === null
+    ? { question, conversationId }
+    : { question, conversationId, projectId };
   let res: Response;
   try {
     res = await fetch("/api/chat", {
       method: "POST",
       credentials: "same-origin",
       headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
-      body: JSON.stringify({ question, conversationId }),
+      body: JSON.stringify(body),
       signal,
     });
   } catch (err) {

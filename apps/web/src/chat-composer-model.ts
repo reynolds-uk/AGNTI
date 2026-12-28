@@ -17,3 +17,22 @@ export function composerOpen({ focused, text, kind }: ComposerOpenInput): boolea
   if (kind !== null && kind !== undefined) return true;
   return typeof text === "string" && text.trim() !== "";
 }
+
+/** The quiet line above the composer while a question is asked inside one project. */
+export function chatProjectLine(name: string): string {
+  const clean = typeof name === "string" ? name.trim() : "";
+  return `Asking in ${clean === "" ? "this project" : clean}`;
+}
+
+/** The clear control beside the project line. */
+export const CHAT_WHOLE_RECORD_LABEL = "Ask the whole record";
+
+/** The server's words when the chosen project no longer exists. */
+export const CHAT_NO_SUCH_PROJECT = "no such project";
+
+/** True when a chat refusal is the server saying the project is gone. */
+export function isNoSuchProject(kind: string, message: string): boolean {
+  return kind === "refused"
+    && typeof message === "string"
+    && message.trim().toLowerCase() === CHAT_NO_SUCH_PROJECT;
+}

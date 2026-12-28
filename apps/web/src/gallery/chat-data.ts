@@ -1,7 +1,7 @@
 // Chat in every state, with made-up data relative to today.
 import type { Item } from "../api.ts";
 import type { AnswerSource } from "../answer.tsx";
-import type { Said } from "../chat-store.ts";
+import type { ChatProject, Said } from "../chat-store.ts";
 
 interface GalleryReply {
   status: number;
@@ -15,6 +15,7 @@ interface GalleryState {
   state: string;
   note?: string;
   lead?: boolean;
+  project?: ChatProject;
   replies: Record<string, Reply>;
 }
 
@@ -109,6 +110,17 @@ const FAMILY_SOURCE: AnswerSource = {
   source: { title: "Family week", locator: null, kind: "conversation" },
   passage: null,
   at: hoursAgo(20),
+};
+
+const KITCHEN_SOURCE: AnswerSource = {
+  n: 1,
+  id: 105,
+  kind: "decision",
+  text: "Use a quartz worktop for the kitchen.",
+  origin: "said",
+  source: { title: "Kitchen refit", locator: null, kind: "conversation" },
+  passage: null,
+  at: daysAgo(1),
 };
 
 const LONG_ANSWER = [
@@ -244,6 +256,23 @@ export const conversations: Record<string, ChatTurn[]> = {
   "New conversation": [],
   "Empty, with suggestions": [],
   "Empty record": [],
+  "Asking in a project": [],
+  "Answer in a project": [
+    {
+      key: 1,
+      text: "What did we agree about the worktop?",
+      kind: "note",
+      state: "kept",
+      asked: true,
+      answer: {
+        text: "We agreed to use a quartz worktop [1].",
+        sources: [KITCHEN_SOURCE],
+        used: [1],
+        writing: false,
+        error: null,
+      },
+    },
+  ],
   "Answer on its way": [
     {
       key: 1,
@@ -394,6 +423,16 @@ export const states: GalleryState[] = [
   },
   {
     surface: SURFACE,
+    state: "Asking in a project",
+    project: { id: 1, name: "Kitchen refit" },
+    note: "An empty Chat asking inside Kitchen refit, with the project line above the composer.",
+    replies: {
+      "GET /api/chat": chatOn(),
+      "GET /api/chat/suggestions": suggestionsReply(SUGGESTIONS),
+    },
+  },
+  {
+    surface: SURFACE,
     state: "Answer on its way",
     note: "A question sent, with the answer still being written and Stop ready.",
     replies: {
@@ -405,6 +444,15 @@ export const states: GalleryState[] = [
     surface: SURFACE,
     state: "Answer with three sources",
     note: "A finished answer about the roof quote that cites three notes, with their sources beside it on a desk.",
+    replies: {
+      "GET /api/chat": chatOn(),
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Answer in a project",
+    project: { id: 1, name: "Kitchen refit" },
+    note: "An answer given inside Kitchen refit, with the project line above the composer.",
     replies: {
       "GET /api/chat": chatOn(),
     },

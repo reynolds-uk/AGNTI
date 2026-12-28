@@ -48,7 +48,6 @@ import {
   PROJECT_PAGE_OPEN_JOB_LABEL,
   PROJECT_PAGE_RETRY_LABEL,
   PROJECTS_TAB_TITLE,
-  askAboutProjectPrompt,
   parseProjectPageReply,
   projectJobLineWords,
   projectPageAnnouncement,
@@ -75,7 +74,7 @@ import { useShownLoading } from "./use-shown-loading.ts";
 export interface ProjectPageProps {
   id: number;
   onBack?: () => void;
-  onAsk?: (prompt: string) => void;
+  onAsk?: (project: { id: number; name: string }) => void;
   onNewJob?: (projectName: string) => void;
   onAddNote?: (project: { id: number; name: string }) => void;
   onFind?: (project: { id: number; name: string }) => void;
@@ -351,7 +350,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onFind, on
   const actions = (project: { id: number; name: string }) => (
     <div className="mb-6 flex flex-wrap items-center gap-x-1 gap-y-2">
       <Button icon={MessageSquare} label={PROJECT_PAGE_ASK_ARIA_LABEL}
-        onClick={() => onAsk?.(askAboutProjectPrompt(project.name))}
+        onClick={() => onAsk?.(project)}
         disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
         {PROJECT_PAGE_ASK_LABEL}
       </Button>

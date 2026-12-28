@@ -27,7 +27,6 @@ import {
   PROJECT_PAGE_RECENT_TITLE,
   PROJECT_PAGE_SHOW_ALL_LABEL,
   PROJECT_PAGE_SHOW_FEWER_LABEL,
-  askAboutProjectPrompt,
   parseProjectPageReply,
   projectDueWords,
   projectPageAddress,
@@ -342,7 +341,7 @@ test("each project page row names the item address or job it opens", () => {
   assert.equal(projectPageRowAction(7, { key: "empty", title: "", line: "" }), null);
 });
 
-test("a good reply parses, a broken one is refused, and the ask words and address are exact", () => {
+test("a good reply parses, a broken one is refused, and the address is exact", () => {
   const parsed = parseProjectPageReply({
     project: project(),
     due: [{ id: 1, text: "Order tiles.", due: day(1) }],
@@ -365,9 +364,6 @@ test("a good reply parses, a broken one is refused, and the ask words and addres
   assert.equal(PROJECT_PAGE_FIND_LABEL, "Find");
   assert.equal(PROJECT_PAGE_BACK_LABEL, "Projects");
   assert.equal(PROJECT_PAGE_BACK_ARIA_LABEL, "Back to Projects");
-  assert.equal(askAboutProjectPrompt("Kitchen refit"), "About Kitchen refit: ");
-  assert.equal(askAboutProjectPrompt("  Porch steps  "), "About Porch steps: ");
-  assert.equal(askAboutProjectPrompt(""), "About this project: ");
   assert.equal(projectPageAddress(7), "/projects/7");
   assert.equal(readProjectPageId("/projects/7"), 7);
   assert.equal(readProjectPageId("/projects/0"), null);

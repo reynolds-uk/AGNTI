@@ -124,7 +124,7 @@ test("a conversation shows the question right, the answer full width and Stop in
 });
 
 test("the gallery draws the whole Chat screen in every state and adds A long thread", () => {
-  assert.equal(states.length, 13);
+  assert.equal(states.length, 15);
   const entry = states.find((item) => item.state === "A long thread");
   assert.ok(entry);
   assert.match(entry.note ?? "", /six exchanges/i);
