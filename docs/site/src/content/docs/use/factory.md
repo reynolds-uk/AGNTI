@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-The factory is what builds AGNTI's own code from tasks. A small status file describes what the factory is building. When `AGNTI_FACTORY_FILE` names that file on the Record machine, the account sheet shows a **Factory** entry, and the **Factory** sheet has its own address, `/factory`, which opens it over Today. Opening it shows the factory's latest status, and lets the owner queue a task for the factory inbox. The command palette has **Open the factory** when the factory is set up; with two or more factories it also has one **Factory: <name>** command for each, up to eight, with that factory's one plain line.
+The factory is what builds AGNTI's own code from tasks. A small status file describes what the factory is building. When `AGNTI_FACTORY_FILE` names that file on the Record machine, or a factory is set up through `AGNTI_FACTORIES`, the account sheet shows a **Factory** entry, and the **Factory** sheet has its own address, `/factory`, which opens it over Today. Opening it shows the factory's latest status, and lets the owner queue a task for the factory inbox. The command palette has **Open the factory** when the factory is set up; with two or more factories it also has one **Factory: <name>** command for each, up to eight, with that factory's one plain line.
 
 One server can speak to several factories through `AGNTI_FACTORIES`; with one factory the Factory sheet is unchanged. With two or more, a picker sits under the sheet's title showing the chosen factory's name and its one plain line; choosing it opens a list labelled **Factories** with each factory's name and line and a tick on the chosen one. Choosing a factory remembers it on this device and the sheet shows that factory's status, tasks, changes and marks. When the list leaves factories out, a quiet line under it says **1 more factory.** or **3 more factories.**; when the factories folder cannot be used, the problem words are shown there. To connect another factory, see [Connect another factory](/run/another-factory/).
 
@@ -60,7 +60,7 @@ When `AGNTI_FACTORY_INBOX` is unset or empty, the sheet says **The factory inbox
 
 ## When the factory is off or has a problem
 
-The server reads the file whose path is in `AGNTI_FACTORY_FILE` on the Record machine. When that setting is unset or empty, the factory is off and the **Factory** entry is not shown in the account sheet or in the desk side list.
+The server reads the file whose path is in `AGNTI_FACTORY_FILE` on the Record machine. When that setting is unset or empty and `AGNTI_FACTORIES` names no factory, the factory is off and the **Factory** entry is not shown in the account sheet or in the desk side list.
 
 When a path is set but is not absolute, cannot be read, is not a regular file, is over 256 KB, is not valid JSON or has the wrong shape, the **Factory** entry stays in the account sheet with the line **There is a problem with the factory file**, and **Factory** stays in the desk side list. Opening it shows the problem words the server gave and **Check AGNTI_FACTORY_FILE on the Record machine: it should be an absolute path to a readable factory status file under 256 KB, holding valid JSON.**
 
@@ -122,6 +122,6 @@ Any other fields are dropped. The server never returns the file's path or its co
 
 ## A notice on your phone
 
-When phone notices are set up and a factory status file is set, AGNTI sends a notice when the factory runs out of work, and when the number of tasks that will not run again by themselves goes up. The first reading after a restart is only a starting point and sends nothing. Each notice is a fixed title and the fixed line `Open AGNTI to see it.` and nothing else: no task name and no count leaves the machine. A tap on it opens the Factory (`/factory`). A notice is not sent twice for the same state, it waits for quiet hours to end, and it can be switched off in **System**, **Settings**: **When the factory needs you** (`AGNTI_NOTICE_FACTORY`).
+When phone notices are set up and a factory status file is set, AGNTI sends a notice when the factory runs out of work, and when the number of tasks that will not run again by themselves goes up. With more than one factory, only the first factory is watched. The first reading after a restart is only a starting point and sends nothing. Each notice is a fixed title and the fixed line `Open AGNTI to see it.` and nothing else: no task name and no count leaves the machine. A tap on it opens the Factory (`/factory`). A notice is not sent twice for the same state, it waits for quiet hours to end, and it can be switched off in **System**, **Settings**: **When the factory needs you** (`AGNTI_NOTICE_FACTORY`).
 
 *Checked against the code on the 27th of December 2026.*
