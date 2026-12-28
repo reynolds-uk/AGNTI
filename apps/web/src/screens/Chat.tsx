@@ -60,6 +60,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   const [undoing, setUndoing] = useState<number | null>(null);
   const [suggestions, setSuggestions] = useState<ChatSuggestion[] | null>(null);
   const [suggestError, setSuggestError] = useState<string | null>(null);
+  const [suggestFor, setSuggestFor] = useState<number | null>(null);
   const [suggestTries, setSuggestTries] = useState(0);
   const [sourcesClosed, setSourcesClosed] = useState(() => !showSources && readSourcesClosed());
   const [selectedSource, setSelectedSource] = useState<number | null>(null);
@@ -115,13 +116,15 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   useEffect(() => {
     if (!online) setToast(null);
   }, [online]);
-  // An empty Chat asks the record for questions to offer, without using a model.
+  // An empty Chat asks the record for questions to offer, narrowed to its chosen project, without using a model.
+  const projectForSuggestions = project?.id ?? null;
   useEffect(() => {
     if (!online || said.length > 0) return;
     let live = true;
     setSuggestions(null);
     setSuggestError(null);
-    void fetchChatSuggestions().then((reply) => {
+    setSuggestFor(projectForSuggestions);
+    void fetchChatSuggestions(projectForSuggestions).then((reply) => {
       if (!live) return;
       if (reply.kind === "ready") {
         setSuggestions(reply.suggestions);
@@ -131,7 +134,7 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
       }
     });
     return () => { live = false; };
-  }, [online, said.length, suggestTries]);
+  }, [online, said.length, suggestTries, projectForSuggestions]);
   // Re-draw once when the next Undo window closes; no ticking clock.
   useEffect(() => {
     const open = said.filter((s) => s.state === "kept" && s.undoUntil && s.undoUntil > Date.now());
@@ -171,11 +174,14 @@ export function Chat({ showSources = false }: { showSources?: boolean } = {}) {
   }, [kindMenuOpen]);
 
   const checkedSurface = chatSurface({ online, status, said, offWords });
+  // Never show questions fetched for another project while the new ones load.
+  const currentSuggestions = suggestFor === projectForSuggestions ? suggestions : null;
+  const currentSuggestError = suggestFor === projectForSuggestions ? suggestError : null;
   const checkedSuggestions = chatSuggestionsSurface({
     online,
-    loading: suggestions === null && suggestError === null,
-    error: suggestError,
-    suggestions,
+    loading: currentSuggestions === null && currentSuggestError === null,
+    error: currentSuggestError,
+    suggestions: currentSuggestions,
   });
   const loading = checkedSurface.kind === "loading"
     || (checkedSurface.kind === "empty" && checkedSuggestions.kind === "loading");

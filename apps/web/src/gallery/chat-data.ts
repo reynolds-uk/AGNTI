@@ -44,7 +44,7 @@ function chatOn(): Reply {
 
 const SUGGESTIONS = [
   {
-    text: "What do I still owe on Ring the builder about the garden room quote?",
+    text: 'What is still to do on "Ring the builder about the garden room quote"?',
     about: "Ring the builder about the garden room quote",
   },
   {
@@ -52,7 +52,26 @@ const SUGGESTIONS = [
     about: "Kitchen refit",
   },
   {
-    text: "Why did we decide Use a quartz worktop?",
+    text: 'Why did we decide "Use a quartz worktop"?',
+    about: "Use a quartz worktop",
+  },
+  {
+    text: "Summarise Kitchen plan",
+    about: "Kitchen plan",
+  },
+];
+
+const PROJECT_SUGGESTIONS = [
+  {
+    text: 'What is still to do on "Fit the quartz worktop"?',
+    about: "Fit the quartz worktop",
+  },
+  {
+    text: "Where did we get to on Kitchen refit?",
+    about: "Kitchen refit",
+  },
+  {
+    text: 'Why did we decide "Use a quartz worktop"?',
     about: "Use a quartz worktop",
   },
   {
@@ -428,7 +447,7 @@ export const states: GalleryState[] = [
     note: "An empty Chat asking inside Kitchen refit, with the project line above the composer.",
     replies: {
       "GET /api/chat": chatOn(),
-      "GET /api/chat/suggestions": suggestionsReply(SUGGESTIONS),
+      "GET /api/chat/suggestions": suggestionsReply(PROJECT_SUGGESTIONS),
     },
   },
   {

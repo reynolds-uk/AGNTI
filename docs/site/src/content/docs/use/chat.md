@@ -85,10 +85,12 @@ After a copy the copy icon becomes a tick, its label becomes **Copied** for 2 se
 
 An empty Chat starts from what the record holds. The server serves `GET /api/chat/suggestions` behind sign-in; no model is used. It answers `{ "suggestions": [{ "text", "about" }] }` with at most four questions: `text` is the question to send and `about` is the record subject it is about. They are built by plain rules and in this order:
 
-1. **What do I still owe on <title>?** for the promise due soonest.
+1. **What is still to do on "<title>"?** for the promise due soonest.
 2. **Where did we get to on <project>?** for the project changed most recently.
-3. **Why did we decide <title>?** for the newest decision.
+3. **Why did we decide "<title>"?** for the newest decision.
 4. **Summarise <name>** for the newest source.
+
+Inside a project the screen asks `GET /api/chat/suggestions?project=<number>`, and every question offered is about that project alone, for example **Why did we decide "Use a quartz worktop"?**. When that project has no questions to offer, the screen shows the empty message and two rows below instead of the whole record's questions.
 
 Confidential items are never used. A project with only confidential items, and a source whose items are all confidential, are left out too. An empty record gives an empty list. A title that is too long is cut cleanly to at most 60 characters.
 

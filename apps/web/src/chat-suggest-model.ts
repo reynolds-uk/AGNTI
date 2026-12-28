@@ -87,12 +87,25 @@ export type ChatSuggestionsStatus =
   | { kind: "ready"; suggestions: ChatSuggestion[] }
   | { kind: "error"; reason: string };
 
-/** GETs /api/chat/suggestions and returns its list; any failure gives the plain error reason. Never throws. */
+function positiveProject(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+/** GETs /api/chat/suggestions, narrowed to a project when a positive whole number is given; any failure gives the plain error reason. Never throws. */
+export function fetchChatSuggestions(fetchFn?: typeof fetch): Promise<ChatSuggestionsStatus>;
+export function fetchChatSuggestions(
+  project?: number | null,
+  fetchFn?: typeof fetch,
+): Promise<ChatSuggestionsStatus>;
 export async function fetchChatSuggestions(
+  project?: number | null | typeof fetch,
   fetchFn: typeof fetch = fetch,
 ): Promise<ChatSuggestionsStatus> {
   try {
-    const res = await fetchFn("/api/chat/suggestions", {
+    const only = typeof project === "function" ? null : positiveProject(project);
+    const target = typeof project === "function" ? project : fetchFn;
+    const path = only === null ? "/api/chat/suggestions" : `/api/chat/suggestions?project=${only}`;
+    const res = await target(path, {
       method: "GET",
       credentials: "same-origin",
     });

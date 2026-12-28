@@ -578,9 +578,9 @@ test("every reply holds only fields its reader knows and every field it needs", 
         }
         if (state.state === "Empty, with suggestions") {
           assert.equal(list.length, 4, label);
-          assert.match((list[0] as { text: string }).text, /^What do I still owe on /, label);
+          assert.match((list[0] as { text: string }).text, /^What is still to do on ".*"\?$/, label);
           assert.match((list[1] as { text: string }).text, /^Where did we get to on /, label);
-          assert.match((list[2] as { text: string }).text, /^Why did we decide /, label);
+          assert.match((list[2] as { text: string }).text, /^Why did we decide ".*"\?$/, label);
           assert.match((list[3] as { text: string }).text, /^Summarise /, label);
         }
         if (state.state === "Empty record") assert.equal(list.length, 0, label);
