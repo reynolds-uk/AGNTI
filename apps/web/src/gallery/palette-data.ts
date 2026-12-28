@@ -61,6 +61,16 @@ const TWO_FACTORIES: Reply = {
   },
 };
 
+const TWO_PROJECTS: Reply = {
+  status: 200,
+  body: {
+    projects: [
+      { id: 3, name: "Kitchen", life: "work" },
+      { id: 7, name: "Half-term week", life: "personal" },
+    ],
+  },
+};
+
 export const states: GalleryState[] = [
   {
     surface: "The command palette",
@@ -109,6 +119,15 @@ export const states: GalleryState[] = [
       "GET /api/factories": TWO_FACTORIES,
     },
     query: "",
+  },
+  {
+    surface: "The command palette",
+    state: "A project found by name",
+    note: "Typing kitchen finds the Kitchen project, with Work beneath its name.",
+    replies: {
+      "GET /api/projects": TWO_PROJECTS,
+    },
+    query: "kitchen",
   },
   {
     surface: "The command palette",

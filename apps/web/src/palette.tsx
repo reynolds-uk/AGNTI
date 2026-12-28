@@ -16,13 +16,15 @@ import {
   paletteAnnouncement,
   paletteKey,
   paletteNeedsSettings,
+  paletteProjectsLoader,
   paletteRows,
 } from "./palette-model.ts";
-import type { PaletteAction, PaletteRow, PaletteState } from "./palette-model.ts";
+import type { PaletteAction, PaletteProject, PaletteRow, PaletteState } from "./palette-model.ts";
 import { paletteFactoriesLoader } from "./palette-settings-model.ts";
 import { usePaletteSettings } from "./system-hooks.ts";
 
 const paletteFactories = paletteFactoriesLoader();
+const paletteProjects = paletteProjectsLoader();
 
 /** Loads the factory list once when the palette opens and keeps it while the app is open. */
 function usePaletteFactories(active: boolean): readonly FactoryChoice[] {
@@ -38,6 +40,22 @@ function usePaletteFactories(active: boolean): readonly FactoryChoice[] {
     };
   }, [active]);
   return factories;
+}
+
+/** Loads the project list once when the palette opens and keeps it while the app is open. */
+function usePaletteProjects(active: boolean): readonly PaletteProject[] {
+  const [projects, setProjects] = useState<readonly PaletteProject[]>([]);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    void paletteProjects.load().then((next) => {
+      if (live) setProjects(next);
+    });
+    return () => {
+      live = false;
+    };
+  }, [active]);
+  return projects;
 }
 
 function paletteStart(initialQuery?: string): PaletteState {
@@ -64,8 +82,10 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
   const factory = useFactory(open);
   const factoryReady = factory.error === null && factoryEntryLine(factory.reply) !== null;
   const factories = usePaletteFactories(open);
+  const projects = usePaletteProjects(open);
   const settings = usePaletteSettings(open && paletteNeedsSettings(state.query));
-  const options = useMemo(() => ({ factory: factoryReady, factories, settings }), [factoryReady, factories, settings]);
+  const baseOptions = useMemo(() => ({ factory: factoryReady, factories, settings }), [factoryReady, factories, settings]);
+  const options = useMemo(() => ({ ...baseOptions, projects }), [baseOptions, projects]);
   const rows = useMemo(() => paletteRows(state.query, options), [state.query, options]);
   const active = clampPaletteActive(state.active, rows.length);
   const activeRow = rows[active] ?? null;
@@ -170,8 +190,18 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
                       selected && "bg-surface-selected",
                     )}>
                     <span className="min-w-0 flex-1">
-                      <span className="block line-clamp-2 whitespace-normal break-words text-md text-text">{row.label}</span>
-                      <span className="block line-clamp-2 whitespace-normal break-words text-sm text-text-secondary">{row.detail}</span>
+                      <span className={cx(
+                        "block text-md text-text",
+                        row.singleLine === true
+                          ? "truncate"
+                          : "line-clamp-2 whitespace-normal break-words",
+                      )}>{row.label}</span>
+                      <span className={cx(
+                        "block text-sm text-text-secondary",
+                        row.singleLine === true
+                          ? "truncate"
+                          : "line-clamp-2 whitespace-normal break-words",
+                      )}>{row.detail}</span>
                     </span>
                   </button>
                 </li>

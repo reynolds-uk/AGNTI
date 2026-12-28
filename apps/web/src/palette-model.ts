@@ -1,6 +1,8 @@
 // The command palette's commands, ranking, rows and keys. No React here, so the rules can be tested on their own.
 import type { Tab } from "./frame-model.ts";
+import { api } from "./api.ts";
 import type { FactoryChoice } from "./factories-model.ts";
+import { lifeWords } from "./projects-model.ts";
 import type { Setting } from "./system-model.ts";
 import { settingCanChangeHere, settingTitle } from "./system-settings-model.ts";
 import { SYSTEM_SECTION_TITLES } from "./system-hub-model.ts";
@@ -18,6 +20,7 @@ export type PaletteCommandId =
   | `system-${SystemDoorKey}`
   | "factory"
   | `factory-${string}`
+  | `project-${string}`
   | "shortcuts"
   | "gallery"
   | "add-note";
@@ -30,6 +33,7 @@ export type PaletteAction =
   | { type: "system"; section?: SystemDoorKey }
   | { type: "setting"; name: string }
   | { type: "factory"; name?: string }
+  | { type: "project"; id: number }
   | { type: "shortcuts" }
   | { type: "gallery" }
   | { type: "capture" };
@@ -171,6 +175,8 @@ export interface PaletteOptions {
   factory?: boolean;
   /** The factories the palette may offer by name, loaded once when the palette opens. */
   factories?: readonly FactoryChoice[];
+  /** The projects the palette may offer by name, loaded once when the palette opens. */
+  projects?: readonly PaletteProject[];
   /** The settings the palette may offer by name, loaded once while the app is open. */
   settings?: readonly PaletteSetting[];
 }
@@ -179,10 +185,22 @@ export const PALETTE_SETTING_MIN = 3;
 export const PALETTE_SETTING_MAX = 5;
 export const PALETTE_SETTING_DETAIL = "Setting";
 export const PALETTE_FACTORY_MAX = 8;
+export const PALETTE_PROJECT_MAX = 8;
+
+export interface PaletteProject {
+  id: number;
+  name: string;
+  life: "work" | "personal";
+}
 
 function factoriesIn(options?: PaletteOptions | boolean): readonly FactoryChoice[] {
   if (typeof options !== "object" || options === null) return [];
   return Array.isArray(options.factories) ? options.factories : [];
+}
+
+function projectsIn(options?: PaletteOptions | boolean): readonly PaletteProject[] {
+  if (typeof options !== "object" || options === null) return [];
+  return Array.isArray(options.projects) ? options.projects : [];
 }
 
 function settingsIn(options?: PaletteOptions | boolean): readonly PaletteSetting[] {
@@ -260,6 +278,119 @@ export function paletteFactoryCommands(
     });
   }
   return commands;
+}
+
+function usableProject(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const project = value as { id?: unknown; name?: unknown };
+  if (typeof project.id !== "number" || !Number.isFinite(project.id) || project.id < 1) return false;
+  if (typeof project.name !== "string" || project.name.trim() === "") return false;
+  return true;
+}
+
+function listedProjects(projects?: readonly PaletteProject[] | null): PaletteProject[] {
+  if (!Array.isArray(projects)) return [];
+  const out: PaletteProject[] = [];
+  const seen = new Set<number>();
+  for (const project of projects) {
+    if (!usableProject(project)) continue;
+    const id = Math.trunc(project.id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: project.name,
+      life: project.life === "personal" ? "personal" : "work",
+    });
+    if (out.length >= PALETTE_PROJECT_MAX) break;
+  }
+  return out;
+}
+
+/** Projects whose name holds the typed text, without regard to capitals, at most eight. */
+export function filterPaletteProjects<T extends PaletteProject>(
+  projects: readonly T[] | null | undefined,
+  query: string,
+): T[] {
+  if (!Array.isArray(projects)) return [];
+  const normalized = normalizeQuery(query);
+  if (normalized === "") return [];
+  const needle = normalized.toLowerCase();
+  const tokens = [...new Set(wordsOf(normalized))];
+  const matches: T[] = [];
+  const seen = new Set<number>();
+  for (const project of projects) {
+    if (!usableProject(project)) continue;
+    if (seen.has(project.id)) continue;
+    const plain = project.name.trim().replace(/\s+/g, " ");
+    const haystack = plain.toLowerCase();
+    const words = wordsOf(plain).join(" ");
+    const matched = haystack.includes(needle)
+      || (tokens.length > 0 && tokens.every((token) => words.includes(token)));
+    if (!matched) continue;
+    seen.add(project.id);
+    matches.push(project);
+    if (matches.length >= PALETTE_PROJECT_MAX) break;
+  }
+  return matches;
+}
+
+/** One command for each matching project: its name as written and whether it is Work or Personal. */
+export function paletteProjectCommands(
+  projects?: readonly PaletteProject[] | null,
+  query?: string,
+): PaletteCommand[] {
+  const chosen = query === undefined
+    ? listedProjects(projects)
+    : filterPaletteProjects(projects, query);
+  return chosen.map((project) => ({
+    id: `project-${project.id}`,
+    label: `Project: ${project.name}`,
+    detail: lifeWords(project.life),
+    keywords: [
+      project.name, "project", "open project", "go to project", "projects",
+    ],
+    action: { type: "project", id: project.id },
+  }));
+}
+
+export interface PaletteProjectsLoader {
+  load: () => Promise<readonly PaletteProject[]>;
+}
+
+function projectsFromReply(reply: unknown): PaletteProject[] {
+  if (typeof reply !== "object" || reply === null || Array.isArray(reply)) return [];
+  const list = (reply as { projects?: unknown }).projects;
+  if (!Array.isArray(list)) return [];
+  return listedProjects(list as readonly PaletteProject[]);
+}
+
+/** One loader asks for the projects once, keeps them while the app is open and never reports an error. */
+export function paletteProjectsLoader(
+  read: () => Promise<unknown> = () => api.projects(),
+): PaletteProjectsLoader {
+  let outcome: readonly PaletteProject[] | null = null;
+  let inFlight: Promise<readonly PaletteProject[]> | null = null;
+  const empty: readonly PaletteProject[] = [];
+  const load = (): Promise<readonly PaletteProject[]> => {
+    if (outcome !== null) return Promise.resolve(outcome);
+    if (inFlight !== null) return inFlight;
+    inFlight = Promise.resolve()
+      .then(read)
+      .then((reply) => {
+        outcome = projectsFromReply(reply);
+        return outcome;
+      })
+      .catch(() => {
+        outcome = empty;
+        return empty;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+    return inFlight;
+  };
+  return { load };
 }
 
 /** The palette's commands, with Open the factory only when the factory is set up. */
@@ -348,7 +479,8 @@ export function filterPalette(query: string, options?: PaletteOptions | boolean)
   const tokens = [...new Set(wordsOf(normalized))];
   if (tokens.length === 0) return [];
   const ranked: { command: PaletteCommand; score: number; index: number }[] = [];
-  [...commands, PALETTE_CAPTURE_COMMAND].forEach((command, index) => {
+  const projectCommands = paletteProjectCommands(projectsIn(options), normalized);
+  [...commands, ...projectCommands, PALETTE_CAPTURE_COMMAND].forEach((command, index) => {
     const score = scoreCommand(command, tokens, normalized);
     if (score !== null) ranked.push({ command, score, index });
   });
@@ -361,6 +493,8 @@ export interface PaletteRow {
   label: string;
   detail: string;
   action: PaletteAction;
+  /** True when the row stays on one line and a long label ends with an ellipsis. */
+  singleLine?: boolean;
 }
 
 function copyAction(action: PaletteAction): PaletteAction {
@@ -372,6 +506,7 @@ function copyAction(action: PaletteAction): PaletteAction {
     case "system": return action.section === undefined ? { type: "system" } : { type: "system", section: action.section };
     case "setting": return { type: "setting", name: action.name };
     case "factory": return action.name === undefined ? { type: "factory" } : { type: "factory", name: action.name };
+    case "project": return { type: "project", id: action.id };
     case "shortcuts": return { type: "shortcuts" };
     case "gallery": return { type: "gallery" };
     case "capture": return { type: "capture" };
@@ -379,12 +514,14 @@ function copyAction(action: PaletteAction): PaletteAction {
 }
 
 function commandRow(command: PaletteCommand): PaletteRow {
-  return {
+  const row: PaletteRow = {
     id: command.id,
     label: command.label,
     detail: command.detail,
     action: copyAction(command.action),
   };
+  if (command.action.type === "project") row.singleLine = true;
+  return row;
 }
 
 /** The rows to draw: matching commands, or one row that searches the record for the text. */

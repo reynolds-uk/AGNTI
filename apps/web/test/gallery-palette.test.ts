@@ -12,6 +12,7 @@ import {
   PALETTE_SEARCH_DETAIL,
   PALETTE_SEARCH_ROW_ID,
   filterPalette,
+  paletteProjectsLoader,
   paletteRows,
   paletteSearchLabel,
 } from "../src/palette-model.ts";
@@ -25,6 +26,7 @@ const STATE_NAMES = [
   "A word that finds nothing",
   "Factory set up",
   "Two factories set up",
+  "A project found by name",
   "A very long word",
 ];
 
@@ -34,7 +36,7 @@ function stateNamed(name: string): GalleryState {
   return found;
 }
 
-test("the palette gallery lists its seven named states with one lead", () => {
+test("the palette gallery lists its eight named states with one lead", () => {
   assert.equal(states.every((state) => state.surface === "The command palette"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   assert.equal(new Set(states.map((state) => state.state)).size, states.length);
@@ -134,6 +136,18 @@ test("each state's query and replies are what its name says", async () => {
   assert.deepEqual(namedRows.map((row) => row.detail), ["Working: 2 running", "Idle"]);
   assert.deepEqual(namedRows[1]?.action, { type: "factory", name: "desk-two" });
   assert.equal(paletteRows("desk", options)[0]?.label, "Factory: desk-two");
+
+  const projectState = stateNamed("A project found by name");
+  assert.equal(projectState.query, "kitchen");
+  assert.deepEqual(Object.keys(projectState.replies), ["GET /api/projects"]);
+  const projectReply = projectState.replies["GET /api/projects"];
+  assert.ok(projectReply && "status" in projectReply);
+  const projectLoader = paletteProjectsLoader(async () => projectReply.body);
+  const projectOptions = { projects: await projectLoader.load() };
+  const projectRows = paletteRows(projectState.query, projectOptions);
+  assert.equal(projectRows[0]?.label, "Project: Kitchen");
+  assert.equal(projectRows[0]?.detail, "Work");
+  assert.deepEqual(projectRows[0]?.action, { type: "project", id: 3 });
 });
 
 test("the entries draw the real palette from the data", () => {

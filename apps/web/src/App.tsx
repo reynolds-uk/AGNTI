@@ -451,6 +451,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (action.type === "system") { openSystem(action.section); return; }
     if (action.type === "setting") { openSystem("settings", action.name); return; }
     if (action.type === "factory") { openFactoryFor(action.name); return; }
+    if (action.type === "project") { openProject(action.id); return; }
     if (action.type === "shortcuts") { setShortcuts(true); return; }
     if (action.type === "capture") { openCapture(); return; }
     if (action.type === "gallery") {
