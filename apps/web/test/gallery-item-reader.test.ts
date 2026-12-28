@@ -5,7 +5,29 @@ import { fileURLToPath } from "node:url";
 import { states } from "../src/gallery/item-reader-data.ts";
 import { fetchFromGallery } from "../src/gallery/fake-fetch.ts";
 import { ApiError } from "../src/api.ts";
-import { getItem } from "../src/item-api.ts";
+import { getItem, getItemHistory, replaceItem } from "../src/item-api.ts";
+import {
+  ITEM_HISTORY_ERROR_REASON,
+  ITEM_HISTORY_ERROR_TITLE,
+  ITEM_HISTORY_LOADING_LINE,
+  ITEM_HISTORY_RETRY_LABEL,
+  ITEM_HISTORY_TITLE,
+  ITEM_HISTORY_THIS_ONE_LABEL,
+  itemHasHistory,
+  itemHistorySurface,
+  parseItemHistoryReply,
+} from "../src/item-history-model.ts";
+import {
+  ITEM_CORRECT_CONFIDENTIAL_LINE,
+  ITEM_CORRECT_ERROR_TITLE,
+  ITEM_CORRECT_PROMISE_WHY,
+  ITEM_CORRECT_REPLACED_WHY,
+  ITEM_CORRECT_UNCHANGED,
+  checkCorrection,
+  correctionOffer,
+  correctionSurface,
+  correctStartDraft,
+} from "../src/item-correct-model.ts";
 import {
   ITEM_READER_ERROR_REASON,
   ITEM_READER_ERROR_TITLE,
@@ -29,6 +51,16 @@ const STATE_NAMES = [
   "Not found",
   "Couldn't load the item",
   "Offline",
+  "Three versions, closed",
+  "Earlier versions open",
+  "Earlier versions loading",
+  "Earlier versions failed",
+  "An old version",
+  "Correcting a fact",
+  "Correct, nothing changed",
+  "Correction refused",
+  "A promise",
+  "A confidential correction",
 ];
 
 const EXPECTED_KINDS: Record<string, string> = {
@@ -42,6 +74,16 @@ const EXPECTED_KINDS: Record<string, string> = {
   "Not found": "not-found",
   "Couldn't load the item": "error",
   Offline: "offline",
+  "Three versions, closed": "one",
+  "Earlier versions open": "one",
+  "Earlier versions loading": "one",
+  "Earlier versions failed": "one",
+  "An old version": "one",
+  "Correcting a fact": "one",
+  "Correct, nothing changed": "one",
+  "Correction refused": "one",
+  "A promise": "one",
+  "A confidential correction": "one",
 };
 
 const EXPECTED_REPLIES: Record<string, string> = {
@@ -55,6 +97,25 @@ const EXPECTED_REPLIES: Record<string, string> = {
   "Not found": "GET /api/records/306",
   "Couldn't load the item": "GET /api/records/308",
   Offline: "GET /api/records/307",
+  "Three versions, closed": "GET /api/records/313",
+  "Earlier versions open": "GET /api/records/323",
+  "Earlier versions loading": "GET /api/records/333",
+  "Earlier versions failed": "GET /api/records/343",
+  "An old version": "GET /api/records/312",
+  "Correcting a fact": "GET /api/records/314",
+  "Correct, nothing changed": "GET /api/records/315",
+  "Correction refused": "GET /api/records/316",
+  "A promise": "GET /api/records/317",
+  "A confidential correction": "GET /api/records/318",
+};
+
+const EXTRA_REPLIES: Record<string, string[]> = {
+  "Three versions, closed": ["GET /api/records/313/history"],
+  "Earlier versions open": ["GET /api/records/323/history"],
+  "Earlier versions loading": ["GET /api/records/333/history"],
+  "Earlier versions failed": ["GET /api/records/343/history"],
+  "An old version": ["GET /api/records/312/history"],
+  "Correction refused": ["POST /api/records/316/replace"],
 };
 
 function stateNamed(name: string): GalleryState {
@@ -63,15 +124,16 @@ function stateNamed(name: string): GalleryState {
   return found;
 }
 
-function keyFor(state: GalleryState): string {
-  const keys = Object.keys(state.replies);
+function itemKeyFor(state: GalleryState): string {
+  const keys = Object.keys(state.replies)
+    .filter((key) => /^GET \/api\/records\/\d+$/.test(key));
   assert.equal(keys.length, 1, state.state);
   return keys[0]!;
 }
 
 function idFor(state: GalleryState): number {
-  const match = /^GET \/api\/records\/(\d+)$/.exec(keyFor(state));
-  if (!match) throw new Error(`unexpected item reader reply key: ${keyFor(state)}`);
+  const match = /^GET \/api\/records\/(\d+)$/.exec(itemKeyFor(state));
+  if (!match) throw new Error(`unexpected item reader reply key: ${itemKeyFor(state)}`);
   return Number(match[1]);
 }
 
@@ -81,7 +143,7 @@ function fetchFn(state: GalleryState): typeof fetch {
 }
 
 async function surfaceFor(state: GalleryState) {
-  const reply = Object.values(state.replies)[0];
+  const reply = state.replies[itemKeyFor(state)];
   if (!reply) throw new Error(`missing item reader reply: ${state.state}`);
   if ("wait" in reply) {
     return itemReaderSurface({ online: true, loading: true, now: NOW });
@@ -107,14 +169,21 @@ async function surfaceFor(state: GalleryState) {
   }
 }
 
-test("the item reader gallery lists its ten named states with plain notes and one reply each", () => {
+async function viewFor(name: string) {
+  const surface = await surfaceFor(stateNamed(name));
+  assert.equal(surface.kind, "one", name);
+  if (surface.kind !== "one") throw new Error(`expected one for ${name}`);
+  return surface.view;
+}
+
+test("the item reader gallery lists its twenty named states with plain notes and an item reply each", () => {
   assert.equal(states.every((state) => state.surface === "Item reader"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
     assert.equal(typeof state.note, "string", state.state);
     assert.match(state.note ?? "", /^[A-Z].*\.$/, state.state);
     assert.doesNotMatch(state.note ?? "", /!/, state.state);
-    const key = keyFor(state);
+    const key = itemKeyFor(state);
     assert.equal(key, EXPECTED_REPLIES[state.state], state.state);
     assert.match(key, /^GET \/api\/records\/\d+$/);
     assert.ok(idFor(state) >= 1);
@@ -143,13 +212,13 @@ test("every state passes through the item reader and gets its named state", asyn
   assert.equal(note.view.dateWords, "yesterday");
 
   const long = await stateNamed("A long source");
-  const longReply = long.replies[keyFor(long)];
+  const longReply = long.replies[itemKeyFor(long)];
   if (!longReply || !("status" in longReply)) throw new Error("expected a reply");
   const longData = await getItem(idFor(long), fetchFn(long));
   assert.ok((longData.item.source.locator ?? "").length > 40);
   assert.ok((longData.item.passage ?? "").length > 100);
   assert.ok(longData.item.source.title.length > 40);
-  assert.ok((longData.item.text.length + (longData.item.passage ?? "").length) > 300);
+  assert.ok(longData.item.text.length + (longData.item.passage ?? "").length > 300);
   const longSurface = await surfaceFor(long);
   if (longSurface.kind !== "one") throw new Error("expected one");
   assert.match(longSurface.view.source.locator ?? "", /line 42/);
@@ -198,22 +267,197 @@ test("every state passes through the item reader and gets its named state", asyn
   assert.equal(offline.why, ITEM_READER_OFFLINE_WHY);
 });
 
+test("the new item reader states show the versions list and the correction sheet", async () => {
+  const closed = stateNamed("Three versions, closed");
+  const closedView = await viewFor(closed.state);
+  assert.equal(itemHasHistory(closedView), true);
+  assert.deepEqual(itemHistorySurface({ online: true, view: closedView, open: false, now: NOW }), {
+    kind: "closed",
+    title: ITEM_HISTORY_TITLE,
+    count: null,
+  });
+  const closedReply = closed.replies["GET /api/records/313/history"];
+  assert.ok(closedReply && "status" in closedReply && closedReply.status === 200);
+  const closedItems = parseItemHistoryReply(closedReply.body);
+  assert.equal(closedItems?.length, 3);
+  assert.deepEqual(closedItems?.map((item) => item.id), [311, 312, 313]);
+
+  const openState = stateNamed("Earlier versions open");
+  const openView = await viewFor(openState.state);
+  const openReply = openState.replies["GET /api/records/323/history"];
+  assert.ok(openReply && "status" in openReply && openReply.status === 200);
+  const openItems = parseItemHistoryReply(openReply.body);
+  assert.equal(openItems?.length, 3);
+  const openSurface = itemHistorySurface({
+    online: true,
+    view: openView,
+    open: true,
+    history: openReply.body,
+    now: NOW,
+  });
+  assert.equal(openSurface.kind, "versions");
+  if (openSurface.kind !== "versions") throw new Error("expected versions");
+  assert.equal(openSurface.count, 3);
+  assert.deepEqual(openSurface.rows.map((row) => row.id), [323, 322, 321]);
+  assert.equal(openSurface.rows[0]?.current, true);
+  assert.equal(openSurface.rows[0]?.text, openView.text);
+  assert.equal(openSurface.rows[1]?.showKind, true);
+  assert.match(openSurface.rows[1]?.untilLine ?? "", /^until /);
+  assert.match(openSurface.rows[0]?.label ?? "", new RegExp(ITEM_HISTORY_THIS_ONE_LABEL));
+
+  const loadingState = stateNamed("Earlier versions loading");
+  const loadingReply = loadingState.replies["GET /api/records/333/history"];
+  assert.ok(loadingReply && "wait" in loadingReply && loadingReply.wait === true);
+  const loadingView = await viewFor(loadingState.state);
+  const loadingSurface = itemHistorySurface({ online: true, view: loadingView, open: true, now: NOW });
+  assert.equal(loadingSurface.kind, "loading");
+  if (loadingSurface.kind !== "loading") throw new Error("expected loading");
+  assert.equal(loadingSurface.label, ITEM_HISTORY_LOADING_LINE);
+
+  const failedState = stateNamed("Earlier versions failed");
+  const failedReply = failedState.replies["GET /api/records/343/history"];
+  assert.ok(failedReply && "status" in failedReply);
+  assert.equal(failedReply.status, 500);
+  assert.deepEqual(failedReply.body, { error: ITEM_HISTORY_ERROR_REASON });
+  await assert.rejects(
+    () => getItemHistory(idFor(failedState), fetchFn(failedState)),
+    (error: unknown) =>
+      error instanceof ApiError
+      && error.status === 500
+      && error.message === ITEM_HISTORY_ERROR_REASON,
+  );
+  const failedView = await viewFor(failedState.state);
+  const failedSurface = itemHistorySurface({
+    online: true,
+    view: failedView,
+    open: true,
+    error: ITEM_HISTORY_ERROR_REASON,
+    now: NOW,
+  });
+  assert.equal(failedSurface.kind, "error");
+  if (failedSurface.kind !== "error") throw new Error("expected error");
+  assert.equal(failedSurface.errorTitle, ITEM_HISTORY_ERROR_TITLE);
+  assert.equal(failedSurface.reason, ITEM_HISTORY_ERROR_REASON);
+  assert.equal(failedSurface.retryLabel, ITEM_HISTORY_RETRY_LABEL);
+
+  const oldView = await viewFor("An old version");
+  assert.equal(oldView.supersededBy?.id, 313);
+  assert.match(oldView.replacedLine ?? "", /^Replaced by Decision: Use birch/);
+  assert.deepEqual(
+    correctionOffer({
+      kind: oldView.kind,
+      supersededBy: oldView.supersededBy,
+      retracted: oldView.retracted,
+    }),
+    { offered: false, why: ITEM_CORRECT_REPLACED_WHY },
+  );
+  assert.match(ITEM_CORRECT_REPLACED_WHY, /^This version has been replaced/);
+
+  const factState = stateNamed("Correcting a fact");
+  const factView = await viewFor(factState.state);
+  assert.equal(factView.kind, "fact");
+  assert.deepEqual(
+    correctionOffer({
+      kind: factView.kind,
+      supersededBy: factView.supersededBy,
+      retracted: factView.retracted,
+    }),
+    { offered: true },
+  );
+  assert.equal(factState.correct, "edit");
+  assert.ok((factState.correctText ?? "").length > 0);
+  const editedDraft = { ...correctStartDraft(factView), text: factState.correctText ?? "" };
+  assert.equal(checkCorrection(editedDraft).ok, true);
+  assert.equal(correctionSurface({ online: true, draft: editedDraft }).kind, "ready");
+
+  const unchangedState = stateNamed("Correct, nothing changed");
+  const unchangedView = await viewFor(unchangedState.state);
+  const unchangedDraft = correctStartDraft(unchangedView);
+  assert.deepEqual(checkCorrection(unchangedDraft), {
+    ok: false,
+    reason: ITEM_CORRECT_UNCHANGED,
+    field: "unchanged",
+  });
+  const unchangedSurface = correctionSurface({ online: true, draft: unchangedDraft });
+  assert.equal(unchangedSurface.kind, "check");
+  if (unchangedSurface.kind !== "check") throw new Error("expected check");
+  assert.equal(unchangedSurface.reason, ITEM_CORRECT_UNCHANGED);
+  assert.equal(unchangedSurface.field, "unchanged");
+  assert.equal(unchangedState.correct, "open");
+
+  const refusedState = stateNamed("Correction refused");
+  const refusedReply = refusedState.replies["POST /api/records/316/replace"];
+  assert.ok(refusedReply && "status" in refusedReply);
+  assert.equal(refusedReply.status, 422);
+  const refusedBody = refusedReply.body as { error: string };
+  assert.equal(typeof refusedBody.error, "string");
+  assert.ok(refusedBody.error.trim().length > 0);
+  assert.doesNotMatch(refusedBody.error, /!/);
+  await assert.rejects(
+    () => replaceItem(
+      idFor(refusedState),
+      { text: refusedState.correctText ?? "", kind: "fact" },
+      fetchFn(refusedState),
+    ),
+    (error: unknown) =>
+      error instanceof ApiError
+      && error.status === 422
+      && error.message === refusedBody.error,
+  );
+  const refusedView = await viewFor(refusedState.state);
+  const refusedDraft = { ...correctStartDraft(refusedView), text: refusedState.correctText ?? "" };
+  const refusedSurface = correctionSurface({
+    online: true,
+    draft: refusedDraft,
+    failure: refusedBody.error,
+  });
+  assert.equal(refusedSurface.kind, "error");
+  if (refusedSurface.kind !== "error") throw new Error("expected error");
+  assert.equal(refusedSurface.title, ITEM_CORRECT_ERROR_TITLE);
+  assert.equal(refusedSurface.reason, refusedBody.error);
+
+  const promiseView = await viewFor("A promise");
+  assert.equal(promiseView.kind, "commitment");
+  assert.deepEqual(
+    correctionOffer({
+      kind: promiseView.kind,
+      supersededBy: promiseView.supersededBy,
+      retracted: promiseView.retracted,
+    }),
+    { offered: false, why: ITEM_CORRECT_PROMISE_WHY },
+  );
+
+  const confidentialState = stateNamed("A confidential correction");
+  const confidentialView = await viewFor(confidentialState.state);
+  assert.equal(confidentialView.confidential, true);
+  assert.deepEqual(
+    correctionOffer({
+      kind: confidentialView.kind,
+      supersededBy: confidentialView.supersededBy,
+      retracted: confidentialView.retracted,
+    }),
+    { offered: true },
+  );
+  assert.match(ITEM_CORRECT_CONFIDENTIAL_LINE, /confidential/);
+  assert.equal(confidentialState.correct, "open");
+});
+
 test("the not-found reply is a plain 404 and every error reply has only error words", () => {
   const missing = stateNamed("Not found");
-  const reply = Object.values(missing.replies)[0];
+  const reply = missing.replies[itemKeyFor(missing)];
   assert.ok(reply && "status" in reply);
   assert.equal(reply.status, 404);
   assert.deepEqual(reply.body, { error: "no such record" });
   assert.equal(ITEM_READER_ERROR_TITLE, "Couldn't load the item");
 
   const failed = stateNamed("Couldn't load the item");
-  const failedReply = Object.values(failed.replies)[0];
+  const failedReply = failed.replies[itemKeyFor(failed)];
   assert.ok(failedReply && "status" in failedReply);
   assert.equal(failedReply.status, 500);
   assert.deepEqual(failedReply.body, { error: ITEM_READER_ERROR_REASON });
 
   const readable = stateNamed("A note");
-  const itemReply = Object.values(readable.replies)[0];
+  const itemReply = readable.replies[itemKeyFor(readable)];
   if (!itemReply || !("status" in itemReply)) throw new Error("expected a reply");
   assert.equal(itemReply.status, 200);
   assert.doesNotMatch(JSON.stringify(itemReply.body), /!/);
@@ -239,6 +483,16 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     "A confidential note",
     "A taken-back item",
     "Not found",
+    "Three versions, closed",
+    "Earlier versions open",
+    "Earlier versions loading",
+    "Earlier versions failed",
+    "An old version",
+    "Correcting a fact",
+    "Correct, nothing changed",
+    "Correction refused",
+    "A promise",
+    "A confidential correction",
   ]) {
     assert.ok(names.includes(special), special);
   }
@@ -247,7 +501,8 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
   assert.ok(failedReply && "status" in failedReply && failedReply.status >= 400, "failure can be tried again");
 
   for (const state of states) {
-    assert.deepEqual(Object.keys(state.replies), [EXPECTED_REPLIES[state.state]], state.state);
+    const expected = [EXPECTED_REPLIES[state.state]!, ...(EXTRA_REPLIES[state.state] ?? [])].sort();
+    assert.deepEqual(Object.keys(state.replies).sort(), expected, state.state);
   }
 
   const pictures = states.map((state) => JSON.stringify(
@@ -256,11 +511,19 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
   assert.equal(new Set(pictures).size, states.length);
 });
 
-test("the entries draw the real reader and the component has its plain reader parts", () => {
+test("the entries draw the real reader and open the versions list and correction sheet", () => {
   const entries = readFileSync(fileURLToPath(new URL("../src/gallery/item-reader-entries.tsx", import.meta.url)), "utf8");
   assert.match(entries, /from "\.\.\/item-reader\.tsx"/);
   assert.match(entries, /<ItemReader\b/);
   assert.match(entries, /SyncOnline/);
+  assert.match(entries, /requestAnimationFrame/);
+  assert.match(entries, /querySelectorAll\("button"\)/);
+  assert.match(entries, /Earlier versions/);
+  assert.match(entries, /"Correct"/);
+  assert.match(entries, /querySelector\("textarea"\)/);
+  assert.match(entries, /"Save"/);
+  assert.match(entries, /state\.openHistory/);
+  assert.match(entries, /state\.correctText/);
 
   const component = readFileSync(fileURLToPath(new URL("../src/item-reader.tsx", import.meta.url)), "utf8");
   assert.match(component, /<Sheet\b/);
@@ -301,41 +564,55 @@ test("every made-up date is near the 20th of December 2026 and the words are pla
     assert.ok(time >= from && time <= to, `${label}: ${value}`);
   };
 
+  interface CheckedItem {
+    text: string;
+    importedAt: string;
+    validFrom: string;
+    eventDate: string | null;
+    validUntil: string | null;
+    lastChecked: string | null;
+    retractedAt: string | null;
+    passage: string | null;
+    source: { title: string; locator: string | null; importedAt: string };
+  }
+
+  const checkItem = (item: CheckedItem, label: string) => {
+    checkIso(item.importedAt, `${label}: importedAt`);
+    checkIso(item.validFrom, `${label}: validFrom`);
+    checkIso(item.source.importedAt, `${label}: source importedAt`);
+    if (item.eventDate !== null) checkDay(item.eventDate, `${label}: eventDate`);
+    if (item.validUntil !== null) checkIso(item.validUntil, `${label}: validUntil`);
+    if (item.lastChecked !== null) checkIso(item.lastChecked, `${label}: lastChecked`);
+    if (item.retractedAt !== null) checkIso(item.retractedAt, `${label}: retractedAt`);
+    assert.doesNotMatch(item.text, /!/, label);
+    assert.doesNotMatch(item.source.title, /!/, label);
+    assert.doesNotMatch(item.passage ?? "", /!/, label);
+  };
+
   for (const state of states) {
     for (const reply of Object.values(state.replies)) {
       if ("wait" in reply || "fail" in reply || reply.status >= 400) continue;
+      const label = state.state;
+      const value = reply.body as Record<string, unknown>;
+      if (Array.isArray(value.history)) {
+        for (const [index, entry] of value.history.entries()) {
+          checkItem(entry as CheckedItem, `${label}: version ${index + 1}`);
+        }
+        assert.doesNotMatch(JSON.stringify(value), /[$€]/, `${label}: money in pounds`);
+        continue;
+      }
       const body = reply.body as {
-        item: {
-          text: string;
-          importedAt: string;
-          validFrom: string;
-          eventDate: string | null;
-          validUntil: string | null;
-          lastChecked: string | null;
-          retractedAt: string | null;
-          passage: string | null;
-          source: { title: string; locator: string | null; importedAt: string };
-        };
+        item: CheckedItem;
         project: { name: string } | null;
         source: { title: string; importedAt: string };
         supersedes: { text: string; importedAt: string } | null;
         supersededBy: { text: string; importedAt: string } | null;
       };
-      const label = state.state;
-      checkIso(body.item.importedAt, `${label}: importedAt`);
-      checkIso(body.item.validFrom, `${label}: validFrom`);
-      checkIso(body.item.source.importedAt, `${label}: source importedAt`);
+      checkItem(body.item, label);
       checkIso(body.source.importedAt, `${label}: top source importedAt`);
-      if (body.item.eventDate !== null) checkDay(body.item.eventDate, `${label}: eventDate`);
-      if (body.item.validUntil !== null) checkIso(body.item.validUntil, `${label}: validUntil`);
-      if (body.item.lastChecked !== null) checkIso(body.item.lastChecked, `${label}: lastChecked`);
-      if (body.item.retractedAt !== null) checkIso(body.item.retractedAt, `${label}: retractedAt`);
       for (const ref of [body.supersedes, body.supersededBy]) {
         if (ref !== null) checkIso(ref.importedAt, `${label}: ref importedAt`);
       }
-      assert.doesNotMatch(body.item.text, /!/, label);
-      assert.doesNotMatch(body.item.source.title, /!/, label);
-      assert.doesNotMatch(body.item.passage ?? "", /!/, label);
       assert.doesNotMatch(body.project?.name ?? "", /!/, label);
       assert.doesNotMatch(JSON.stringify(body), /[$€]/, `${label}: money in pounds`);
     }

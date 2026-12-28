@@ -1,5 +1,5 @@
 // The item reader in every state, drawn from the real component with made-up data.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { ItemReader } from "../item-reader.tsx";
 import { states } from "./item-reader-data.ts";
@@ -20,6 +20,84 @@ function isOnline(state: ItemReaderState): boolean {
   return !Object.values(state.replies).some((reply) => "fail" in reply);
 }
 
+function setNativeValue(element: HTMLTextAreaElement, value: string): void {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+  setter?.call(element, value);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** Opens the real earlier versions list or correction sheet for the state it shows. */
+function PreparedReader({ state }: { state: ItemReaderState }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const id = itemIdOf(state);
+  const wantHistory = state.openHistory === true;
+  const wantCorrect = state.correct !== undefined;
+
+  useEffect(() => {
+    const container = ref.current;
+    if (!container || (!wantHistory && !wantCorrect)) return;
+    let frame = 0;
+    let tries = 0;
+    let cancelled = false;
+    let stage = 0;
+    const tick = () => {
+      if (cancelled) return;
+      tries += 1;
+      if (wantHistory) {
+        if (stage === 0) {
+          const toggle = Array.from(container.querySelectorAll("button"))
+            .find((button) => (button.textContent ?? "").includes("Earlier versions"));
+          if (toggle) {
+            toggle.click();
+            stage = 1;
+            return;
+          }
+        } else {
+          return;
+        }
+      } else if (wantCorrect) {
+        if (stage === 0) {
+          const open = Array.from(container.querySelectorAll("button"))
+            .find((button) => (button.textContent ?? "").trim() === "Correct");
+          if (open) {
+            open.click();
+            stage = state.correct === "open" ? 3 : 1;
+          }
+        } else if (stage === 1) {
+          const textarea = container.querySelector("textarea");
+          if (textarea) {
+            setNativeValue(textarea, state.correctText ?? "");
+            stage = 2;
+          }
+        } else if (stage === 2 && state.correct === "refuse") {
+          const save = Array.from(container.querySelectorAll("button"))
+            .find((button) => (button.textContent ?? "").trim() === "Save"
+              && !button.disabled
+              && button.getAttribute("aria-disabled") !== "true");
+          if (save) {
+            save.click();
+            return;
+          }
+        } else if (stage >= 2) {
+          return;
+        }
+      }
+      if (tries < 300) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [state, wantHistory, wantCorrect]);
+
+  return (
+    <div ref={ref}>
+      <ItemReader open id={id} onClose={() => {}} now={GALLERY_NOW} />
+    </div>
+  );
+}
+
 /** Keep the browser's online flag in step with the state being shown. */
 function SyncOnline({ online }: { online: boolean }) {
   useEffect(() => {
@@ -30,13 +108,10 @@ function SyncOnline({ online }: { online: boolean }) {
 
 export const entries = states.map((state) => ({
   ...state,
-  render: (): ReactNode => {
-    const id = itemIdOf(state);
-    return (
-      <>
-        <ItemReader open id={id} onClose={() => {}} now={GALLERY_NOW} />
-        <SyncOnline online={isOnline(state)} />
-      </>
-    );
-  },
+  render: (): ReactNode => (
+    <>
+      <PreparedReader state={state} />
+      <SyncOnline online={isOnline(state)} />
+    </>
+  ),
 }));

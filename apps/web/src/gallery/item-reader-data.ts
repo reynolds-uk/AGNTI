@@ -1,4 +1,6 @@
 // The item reader in every state, with made-up items of a small building firm's record.
+import { ITEM_HISTORY_ERROR_REASON } from "../item-history-model.ts";
+
 interface GalleryReply {
   status: number;
   body: unknown;
@@ -12,6 +14,9 @@ interface GalleryState {
   note?: string;
   lead?: boolean;
   replies: Record<string, Reply>;
+  openHistory?: boolean;
+  correct?: "open" | "edit" | "refuse";
+  correctText?: string;
 }
 
 type Kind = "fact" | "decision" | "commitment" | "note";
@@ -215,6 +220,190 @@ const RETRACTED_ITEM = noteItem({
   retractedAt: hoursAgo(4),
 });
 
+function refOf(item: RecordItem): ItemRef {
+  return { id: item.id, kind: item.kind, text: item.text, importedAt: item.importedAt };
+}
+
+const VERSION_A_OLD = noteItem({
+  id: 311,
+  kind: "decision",
+  text: "Use cedar cladding on the garden room.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(6),
+  sourceTitle: "Garden room plan",
+  sourceLocator: "Page 2",
+  validUntil: daysAgo(4),
+  supersededBy: 312,
+});
+
+const VERSION_A_MIDDLE = noteItem({
+  id: 312,
+  kind: "note",
+  text: "The cedar cladding quote is held until Friday.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(4),
+  sourceTitle: "Call with the joiner",
+  sourceLocator: "Phone call",
+  validUntil: daysAgo(1),
+  supersededBy: 313,
+});
+
+const VERSION_A_NEW = noteItem({
+  id: 313,
+  kind: "decision",
+  text: "Use birch cladding on the garden room instead of cedar.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Garden room plan",
+  sourceLocator: "Page 4",
+  eventDate: dateDaysFromToday(-2),
+});
+
+const VERSION_A_OLD_REF = refOf(VERSION_A_OLD);
+const VERSION_A_MIDDLE_REF = refOf(VERSION_A_MIDDLE);
+const VERSION_A_NEW_REF = refOf(VERSION_A_NEW);
+const VERSION_A_HISTORY = [VERSION_A_OLD, VERSION_A_MIDDLE, VERSION_A_NEW];
+
+const VERSION_B_OLD = noteItem({
+  id: 321,
+  kind: "fact",
+  text: "The scaffold hire is priced separately from the roof quote.",
+  projectId: ROOF_PROJECT.id,
+  importedAt: daysAgo(6),
+  sourceTitle: "Roof quote",
+  sourceLocator: "Page 1",
+  origin: "checked",
+  validUntil: daysAgo(4),
+  supersededBy: 322,
+});
+
+const VERSION_B_MIDDLE = noteItem({
+  id: 322,
+  kind: "note",
+  text: "The hire yard said the scaffold would arrive on Monday.",
+  projectId: ROOF_PROJECT.id,
+  importedAt: daysAgo(4),
+  sourceTitle: "Call with the hire yard",
+  sourceLocator: "Phone call",
+  validUntil: daysAgo(1),
+  supersededBy: 323,
+});
+
+const VERSION_B_NEW = noteItem({
+  id: 323,
+  kind: "fact",
+  text: "The scaffold hire is included in the roof quote for two working days.",
+  projectId: ROOF_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Roof quote",
+  sourceLocator: "Page 4",
+  origin: "checked",
+});
+
+const VERSION_B_MIDDLE_REF = refOf(VERSION_B_MIDDLE);
+const VERSION_B_HISTORY = [VERSION_B_OLD, VERSION_B_MIDDLE, VERSION_B_NEW];
+
+const LOADING_VERSION_OLD_REF: ItemRef = {
+  id: 332,
+  kind: "fact",
+  text: "The porch quote was checked from memory.",
+  importedAt: daysAgo(4),
+};
+
+const LOADING_VERSION_ITEM = noteItem({
+  id: 333,
+  kind: "fact",
+  text: "The porch quote was checked against the plans.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Porch plans",
+  sourceLocator: "Page 2",
+  origin: "checked",
+});
+
+const FAILED_VERSION_OLD_REF: ItemRef = {
+  id: 342,
+  kind: "fact",
+  text: "The gutter clearing was included in the quote.",
+  importedAt: daysAgo(4),
+};
+
+const FAILED_VERSION_ITEM = noteItem({
+  id: 343,
+  kind: "fact",
+  text: "The gutter clearing is priced separately from the quote.",
+  projectId: ROOF_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Roof quote",
+  sourceLocator: "Page 5",
+  origin: "checked",
+});
+
+const CORRECT_FACT = noteItem({
+  id: 314,
+  kind: "fact",
+  text: "The scaffold hire is included in the roof quote for two working days.",
+  projectId: ROOF_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Roof quote",
+  sourceLocator: "Page 4",
+  origin: "checked",
+});
+
+const CORRECT_FACT_TEXT =
+  "The scaffold hire is included in the roof quote for three working days.";
+
+const UNCHANGED_FACT = noteItem({
+  id: 315,
+  kind: "fact",
+  text: "The oak bench is ready to collect from the timber yard on Friday morning.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Call with the joiner",
+  sourceLocator: "Phone call",
+  eventDate: dateDaysFromToday(1),
+});
+
+const CORRECTION_REFUSED_WORDS =
+  "The item changed while this correction was being written. Read it again and try once more.";
+
+const REFUSED_FACT = noteItem({
+  id: 316,
+  kind: "fact",
+  text: "The porch door quote includes the frame and the fitting.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Porch quote",
+  sourceLocator: "Page 1",
+  origin: "checked",
+});
+
+const REFUSED_FACT_TEXT =
+  "The porch door quote includes the frame, the fitting and the delivery.";
+
+const PROMISE_ITEM = noteItem({
+  id: 317,
+  kind: "commitment",
+  text: "Call the joiner back about the oak bench on Friday morning.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Call with the joiner",
+  sourceLocator: "Phone call",
+  eventDate: dateDaysFromToday(1),
+});
+
+const CONFIDENTIAL_CORRECT_ITEM = noteItem({
+  id: 318,
+  kind: "fact",
+  text: "The revised quote for the porch door is £1,240, and the firm asked for it to stay private until the contract is signed.",
+  projectId: GARDEN_PROJECT.id,
+  importedAt: daysAgo(1),
+  sourceTitle: "Call about the porch quote",
+  sourceLocator: "Phone call",
+  eventDate: dateDaysFromToday(-1),
+  confidential: true,
+});
+
 function itemReply(item: RecordItem, extra: {
   project?: ItemProject | null;
   supersedes?: ItemRef | null;
@@ -334,6 +523,132 @@ export const states: GalleryState[] = [
     note: "The item reader with no connection.",
     replies: {
       "GET /api/records/307": { fail: true },
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Three versions, closed",
+    note: "An item with three versions, with its earlier versions list closed.",
+    replies: {
+      "GET /api/records/313": itemReply(VERSION_A_NEW, {
+        project: GARDEN_PROJECT,
+        supersedes: VERSION_A_MIDDLE_REF,
+      }),
+      "GET /api/records/313/history": {
+        status: 200,
+        body: { history: VERSION_A_HISTORY },
+      },
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Earlier versions open",
+    note: "An item with three versions and its earlier versions list open, newest first.",
+    openHistory: true,
+    replies: {
+      "GET /api/records/323": itemReply(VERSION_B_NEW, {
+        project: ROOF_PROJECT,
+        supersedes: VERSION_B_MIDDLE_REF,
+      }),
+      "GET /api/records/323/history": {
+        status: 200,
+        body: { history: VERSION_B_HISTORY },
+      },
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Earlier versions loading",
+    note: "The earlier versions list open while its versions are on their way.",
+    openHistory: true,
+    replies: {
+      "GET /api/records/333": itemReply(LOADING_VERSION_ITEM, {
+        project: GARDEN_PROJECT,
+        supersedes: LOADING_VERSION_OLD_REF,
+      }),
+      "GET /api/records/333/history": { wait: true },
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Earlier versions failed",
+    note: "The earlier versions list open when its versions could not be read, with a plain reason and a way to try again.",
+    openHistory: true,
+    replies: {
+      "GET /api/records/343": itemReply(FAILED_VERSION_ITEM, {
+        project: ROOF_PROJECT,
+        supersedes: FAILED_VERSION_OLD_REF,
+      }),
+      "GET /api/records/343/history": {
+        status: 500,
+        body: { error: ITEM_HISTORY_ERROR_REASON },
+      },
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "An old version",
+    note: "An old version being read, with the new version ready to open and the line that says it has been replaced.",
+    replies: {
+      "GET /api/records/312": itemReply(VERSION_A_MIDDLE, {
+        project: GARDEN_PROJECT,
+        supersedes: VERSION_A_OLD_REF,
+        supersededBy: VERSION_A_NEW_REF,
+      }),
+      "GET /api/records/312/history": {
+        status: 200,
+        body: { history: VERSION_A_HISTORY },
+      },
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Correcting a fact",
+    note: "The correction sheet open on a fact, with new words typed and Save ready.",
+    correct: "edit",
+    correctText: CORRECT_FACT_TEXT,
+    replies: {
+      "GET /api/records/314": itemReply(CORRECT_FACT, { project: ROOF_PROJECT }),
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Correct, nothing changed",
+    note: "The correction sheet on a fact with nothing changed, so Save is off and says why.",
+    correct: "open",
+    replies: {
+      "GET /api/records/315": itemReply(UNCHANGED_FACT, { project: GARDEN_PROJECT }),
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "Correction refused",
+    note: "The correction sheet after the server refused the correction, with its words.",
+    correct: "refuse",
+    correctText: REFUSED_FACT_TEXT,
+    replies: {
+      "GET /api/records/316": itemReply(REFUSED_FACT, { project: GARDEN_PROJECT }),
+      "POST /api/records/316/replace": {
+        status: 422,
+        body: { error: CORRECTION_REFUSED_WORDS },
+      },
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "A promise",
+    note: "A promise, with no Correct button and the line that says why.",
+    replies: {
+      "GET /api/records/317": itemReply(PROMISE_ITEM, { project: GARDEN_PROJECT }),
+    },
+  },
+  {
+    surface: "Item reader",
+    state: "A confidential correction",
+    note: "The correction sheet open on a confidential item, with the line that says it stays confidential.",
+    correct: "open",
+    replies: {
+      "GET /api/records/318": itemReply(CONFIDENTIAL_CORRECT_ITEM, { project: GARDEN_PROJECT }),
     },
   },
 ];
