@@ -175,7 +175,7 @@ function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEd
   const control = () => {
     if (current.type === "boolean") {
       if (saving) {
-        return <p className="text-md text-text">{isOn(editValue) ? "On" : "Off"}</p>;
+        return <p className="min-w-0 break-words text-md text-text">{isOn(editValue) ? "On" : "Off"}</p>;
       }
       return (
         <Segmented
@@ -191,7 +191,7 @@ function SettingItem({ view, preview }: { view: SettingView; preview?: SettingEd
     }
     if (current.type === "choice" && (current.choices?.length ?? 0) > 0) {
       if (saving) {
-        return <p className="text-md text-text">{editValue}</p>;
+        return <p className="min-w-0 break-words text-md text-text">{editValue}</p>;
       }
       const choices = current.choices ?? [];
       return (
@@ -344,7 +344,7 @@ export function SettingsList({ view, previewEdit }: {
       <Field label="Search settings" type="search" placeholder="Name or words"
         value={query} onChange={(event) => setQuery(event.target.value)} />
       {shown.length === 0 ? (
-        <p role="status" className="text-md text-text-secondary">{SYSTEM_EMPTY_SEARCH}</p>
+        <p role="status" className="break-words text-md text-text-secondary">{SYSTEM_EMPTY_SEARCH}</p>
       ) : (
         <div className="flex min-w-0 flex-col gap-3">
           {shown.map((group) => (

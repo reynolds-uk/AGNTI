@@ -28,10 +28,10 @@ export function SystemHubView({ hub, header, onOpen }: {
   onOpen: (section: SystemSection) => void;
 }) {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       {header}
       {hub.needs.length > 0 && (
-        <section className="flex flex-col">
+        <section className="flex min-w-0 flex-col">
           <SectionHeader title={SYSTEM_NEEDS_TITLE} count={hub.needs.length + hub.moreNeeds} />
           <ListGroup label={SYSTEM_NEEDS_TITLE}>
             {hub.needs.map((need) => (
@@ -44,7 +44,7 @@ export function SystemHubView({ hub, header, onOpen }: {
           )}
         </section>
       )}
-      <section className="flex flex-col">
+      <section className="flex min-w-0 flex-col">
         {hub.needs.length > 0 && <SectionHeader title={SYSTEM_DOORS_TITLE} />}
         <ListGroup label={SYSTEM_DOORS_TITLE}>
           {hub.doors.map((door) => {
@@ -75,7 +75,7 @@ export function SystemHubView({ hub, header, onOpen }: {
 /** One detail page of System, with the way back above it. */
 export function SystemSectionView({ onBack, children }: { onBack: () => void; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="-ml-2">
         <Button look="quiet" icon={ChevronLeft} onClick={onBack}>{SYSTEM_BACK_LABEL}</Button>
       </div>
