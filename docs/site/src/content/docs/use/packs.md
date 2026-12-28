@@ -9,7 +9,7 @@ A knowledge pack is a folder that holds a project's knowledge as plain files: a 
 
 For the record it writes into, see [The record](/use/record/). For projects, see [Projects](/use/projects/).
 
-After signing in, the Projects screen lists loaded packs below your projects by name, with their item and file counts and when each was last loaded, without showing any item text. While the packs are loading, the section shows loading rows. Choosing a pack row opens a sheet with the pack's name, how many files and notes it holds, and when it was last loaded. The sheet ends by saying to ask Chat about the pack's subject; answers that use its notes show the pack as their source. When no pack is loaded, the section says that packs are loaded on the Record machine with a command and links to this page. If the list of packs cannot be loaded, the section says so and offers **Try again**. When you are offline, the section says so and **Try again** is disabled with the reason.
+After signing in, the Projects screen lists loaded packs below your projects by name, with their item and file counts and when each was last loaded, without showing any item text. While the packs are loading, the section shows loading rows. Choosing a pack row opens a sheet with the pack's name, how many notes it holds in how many files, and `Last loaded <day>`. The sheet ends with `Ask Chat about the pack's subject, and answers will show the pack as their source.` When no pack is loaded, the section says **No packs loaded** and `Packs are loaded on the Record machine with a command.`, and links **How to load a pack** to this page. If the list of packs cannot be loaded, the section says **Couldn't load your packs** with the reason and offers **Try again**. When you are offline, the section says **You're offline** and `Packs can't be reloaded until you're back online.`, and **Try again** is disabled with **You're offline** as the reason.
 
 ## The shape of a pack
 
@@ -117,7 +117,7 @@ To write a project back out as a pack folder, run:
 node apps/server/src/packs/cli.ts export <project> <out folder> <data folder> [--confidential]
 ```
 
-The command writes `notes.md`, `decisions.md`, `facts.md`, `promises.md` and `pack.json` into the output folder. It leaves out retracted and superseded records, and it leaves out confidential records unless you pass `--confidential`. The manifest's `confidential` flag is `true` when at least one exported item is confidential.
+The command writes `notes.md`, `decisions.md`, `facts.md`, `promises.md` and `pack.json` into the output folder. Its `pack.json` has `packVersion`, `name`, `life`, `confidential` and `files`, with no `project` field; its `files` is an object mapping `notes`, `decisions`, `facts` and `promises` to `notes.md`, `decisions.md`, `facts.md` and `promises.md` in that order instead of a list of entries, so the check and load commands above refuse it. It leaves out retracted and superseded records, and it leaves out confidential records unless you pass `--confidential`. The manifest's `confidential` flag is `true` when at least one exported item is confidential.
 
 The output folder and the data folder must sit outside a git working copy. If the output folder already exists it must be empty. The command prints only counts, never an item's text:
 
@@ -127,7 +127,7 @@ project <project>: <files> files, <items> items written
 
 The file count includes `pack.json`. It exits with 0 on success and 1 with a plain message on any error.
 
-## What is planned
+## Not yet
 
 - Loading a pack from a screen or web route is **Planned**.
 - Automatic reloading, watching the pack folder for changes, is **Planned**.
@@ -148,4 +148,4 @@ Until then, the command above is the only way to load a pack.
 - `apps/web/src/packs-model.ts` holds the pack section and sheet wording and the row summary.
 - `docs/PACKS.md` is the shorter developer note about packs.
 
-*Checked against the code on the 23rd of December 2026.*
+*Checked against the code on the 26th of December 2026.*

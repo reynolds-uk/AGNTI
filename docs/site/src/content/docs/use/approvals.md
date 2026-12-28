@@ -80,15 +80,17 @@ On the Work screen, **Approve** tries Face ID when the browser can use it. If no
 - `apps/web/src/approval-model.ts`
 - `apps/web/src/approve-flow.ts`
 - `apps/web/src/job-detail-model.ts`
+- `apps/server/src/notify/push.ts`
+- `apps/server/src/notify/notice-rules.ts`
 
 ## Phone notices
 
-When push is set up on the Record machine with `AGNTI_PUSH_URL`, a job that asks for your yes sends one phone notice titled `A spend needs your yes` with the fixed line `Open AGNTI to see it.`; it sends nothing when push is off. A phone notice never includes the job's title, ask, reason or amount, note text, result text or any other content from the record. See [Rules and workers](/use/settings/) for the other notices.
+When push is set up on the Record machine with `AGNTI_PUSH_URL`, a job started with `POST /api/jobs` that asks for your yes sends one phone notice titled `A spend needs your yes` with the fixed line `Open AGNTI to see it.`; it sends nothing when push is off, and a job started by a schedule does not send an approval notice. The notice is not sent when `AGNTI_NOTICE_APPROVAL` is off, which is on by default. In `AGNTI_NOTICE_QUIET_HOURS`, an approval notice is held until quiet hours end and sent then only if an approval it was held for is still waiting; a notice not sent is logged with its kind and why, never its words. A phone notice never includes the job's title, ask, reason or amount, note text, result text or any other content from the record. See [Rules and workers](/use/settings/) for the other notices and settings.
 
 ## Not yet
 
 - The monthly ceiling is **Planned** and not switched on yet. There is no monthly limit setting today, and the server does not pass a ceiling when it starts a job or runs a schedule, so no monthly limit is checked. The helpers in `apps/server/src/jobs/money.ts` and the optional check in `startJob` are ready for when it is switched on.
-- Per-phone registration, quiet hours and a notices-off setting: **Planned**. There is no such setting today.
-- The morning brief's phone notice: **Planned**. The code builds a brief title and text, but nothing sends a brief notice yet.
+- Per-phone registration: **Planned**. There is no such setting today.
+- The morning brief's phone notice: **Planned**. The code builds a brief title and text and its sender asks `AGNTI_NOTICE_BRIEF`, but the running server never sends a brief notice.
 
-*Checked against the code on the 24th of December 2026.*
+*Checked against the code on the 26th of December 2026.*

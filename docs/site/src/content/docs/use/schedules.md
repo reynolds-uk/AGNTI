@@ -31,15 +31,15 @@ Add a schedule with `POST /api/schedules` and a JSON body:
 }
 ```
 
-A good request gets `201` with `{"schedule": ...}`. The title is 1 to 120 characters on one line, the ask is 1 to 4000 characters, and the budget is a whole number of pence from 0 to 5000 (up to £50); the form on the Work screen also allows £0 to £50. A bad request gets `400` with the reason. A rule that is not one of the three forms above, such as an hour that does not exist or a start date in the past, is refused with `400` and the reason.
+A good request gets `201` with `{"schedule": ...}`. The title is 1 to 120 characters on one line, the ask is 1 to 4000 characters, and the budget is a whole number of pence from 0 to 5000 (up to £50); the form on the Work screen also allows £0 to £50. A bad request gets `400` with the reason. A rule that is not one of the three forms above, such as an hour that does not exist, is refused with `400` and `Write a schedule as "daily 06:30", "weekdays 07:00" or "every 2h".`
 
 `GET /api/schedules` lists the active and ended schedules as `{"schedules": [...]}`. Each schedule has `endedAt`: `null` while it is active, or the time it ended. The Work screen lists active schedules under **Schedules** and ended ones apart under **Ended**. You can have up to 50 active schedules, and a paused schedule counts as active. Ended schedules do not count toward the 50. A further valid `POST /api/schedules` while you have 50 active schedules gets `409` with the error `You have 50 schedules. End one before adding another.`
 
 ## On the Work screen
 
-The schedules are at the bottom of the Work screen, under the jobs. **Add a schedule** opens a form with **Title**, **Kind of work** (`Research` or `Build`), **What to do**, **Budget in pounds** and **Rule**. With a budget above £0 and a valid rule, the form shows a live estimate such as `Up to £12.00 in December, if every run spends its budget`; saved schedules do not show this line.
+The schedules are at the bottom of the Work screen, under the jobs. An empty list offers **Add**, and once there are schedules **Add a schedule** sits above them; either opens a form with **Title**, **Kind of work** (`Research` or `Build`), **What to do**, **Budget in pounds** and **Rule**. With a budget above £0 and a valid rule, the form shows a live estimate such as `Up to £12.00 in December, if every run spends its budget`; saved schedules do not show this line.
 
-Each active schedule shows its rule and, unless it is paused, when it runs next. It has **Pause** or **Resume**, and **End**. **End** asks first. After you end a schedule, it moves under **Ended** and stays there after the screen reloads.
+Each active schedule shows its rule; an unpaused one also shows `next` with the day and time it runs next, and a paused one says `paused`. It has **Pause** or **Resume**, and **End**. **End** opens **End this schedule?** with the line `It will not run again. It stays in the record.` and **End** and **Keep**. After you end a schedule, it moves under **Ended**, says `ended`, and stays there after the screen reloads.
 
 ## A priced job still waits for your yes
 
@@ -60,7 +60,8 @@ Every schedule route needs your signed-in session, and a request that changes a 
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/scheduler.ts`
 - `packages/shared/src/schedule.ts`
+- `packages/shared/src/schedule-cost.ts`
 - `apps/web/src/schedules.tsx`
 - `apps/web/src/schedule-model.ts`
 
-*Checked against the code on the 23rd of December 2026.*
+*Checked against the code on the 26th of December 2026.*
