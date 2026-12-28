@@ -168,6 +168,16 @@ test("by default the demo leaves three distinct projects, five promises, a super
     assert.ok(events.some((event) => event.kind === "added"));
     assert.ok(events.some((event) => event.title.includes("spare key")), "a made-up change is shown");
 
+    const daySince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { events: dayEvents } = await get(`/api/activity?since=${encodeURIComponent(daySince)}`);
+    assert.ok(dayEvents.length >= 3, `changes in the last day: ${dayEvents.length}`);
+    assert.ok(
+      commitments
+        .filter((commitment) => commitment.due !== null)
+        .every((commitment) => /\b\d{1,2}(?:st|nd|rd|th)\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/.test(commitment.text)),
+      "demo promise titles use ordinal dates",
+    );
+
     const system = await get("/api/system");
     const changed = system.settings.find((setting) => setting.name === "AGNTI_CONTEXT_WORDS");
     assert.equal(changed.isSet, true);

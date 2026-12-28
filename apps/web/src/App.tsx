@@ -116,9 +116,11 @@ export function FrameTabs({ items, onGo, typing = false, inline = false }: {
                 className={cx("relative flex h-full w-full flex-col items-center justify-center gap-1 rounded-control text-xs transition-colors duration-fast ease-out active:bg-surface-selected",
                   item.current ? "text-text" : "text-text-tertiary active:text-text-secondary")}>
                 {item.current && <span aria-hidden className="absolute top-0 h-0.5 w-4 rounded-pill bg-accent" />}
-                <Icon aria-hidden className="size-5" strokeWidth={item.current ? 2 : 1.75} />
+                <span className="relative inline-flex shrink-0">
+                  <Icon aria-hidden className="size-5" strokeWidth={item.current ? 2 : 1.75} />
+                  {item.badge !== null && <NavBadge badge={item.badge} className="absolute -right-1 -top-1" />}
+                </span>
                 <span>{item.label}</span>
-                {item.badge !== null && <NavBadge badge={item.badge} className="absolute right-2 top-1" />}
               </button>
             </li>
           );
@@ -147,9 +149,11 @@ export function FrameSideNav({ items, onGo, quiet = [], onQuiet }: {
                 className={cx("btn relative flex h-9 w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out",
                   "justify-center xl:justify-start",
                   item.current ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
-                <Icon aria-hidden className="size-4 shrink-0" strokeWidth={item.current ? 2 : 1.75} />
+                <span className="relative inline-flex shrink-0">
+                  <Icon aria-hidden className="size-4" strokeWidth={item.current ? 2 : 1.75} />
+                  {item.badge !== null && <NavBadge badge={item.badge} className="absolute -right-1 -top-1" />}
+                </span>
                 <span className="sr-only xl:not-sr-only">{item.label}</span>
-                {item.badge !== null && <NavBadge badge={item.badge} className="absolute right-1 top-1 xl:static xl:ml-auto" />}
               </button>
             </li>
           );

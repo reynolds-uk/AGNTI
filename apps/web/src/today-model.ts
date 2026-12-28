@@ -22,6 +22,12 @@ export const TODAY_BRIEF_ERROR_REASON = "The brief could not be loaded.";
 export const TODAY_GROUP_YES = "Needs your yes";
 export const TODAY_GROUP_STUCK = "Stuck";
 export const TODAY_GROUP_DUE = "Due";
+export const TODAY_GROUP_COMING_UP = "Coming up";
+export const TODAY_GROUP_NO_DATE = "No date";
+export const TODAY_COMING_UP_DAYS = 7;
+export const TODAY_DEFAULT_MAX = Number.MAX_SAFE_INTEGER;
+export const TODAY_GROUP_SHOW = "Show";
+export const TODAY_GROUP_HIDE = "Hide";
 
 type AnyRecord = Record<string, unknown>;
 
@@ -75,7 +81,8 @@ export interface TodayInput {
   commitments?: { id: number; text: string; due: string | null }[];
 }
 
-export type TodayGroupId = "yes" | "stuck" | "due";
+export type TodayGroupId = "yes" | "stuck" | "due" | "coming-up" | "no-date";
+export type TodayPromiseGroup = "due" | "coming-up" | "no-date";
 
 export interface TodayLine {
   key: string;
@@ -90,6 +97,8 @@ export interface TodayLine {
   detail?: string;
   /** True for a promise past its due day. */
   overdue?: boolean;
+  /** Which promise group a commitment line belongs to. */
+  dueGroup?: TodayPromiseGroup;
   /** The promise's record number, so Today can act on it. */
   promiseId?: number;
 }
@@ -98,6 +107,10 @@ export interface TodayGroup {
   id: TodayGroupId;
   title: string;
   lines: TodayLine[];
+  /** True when the group starts closed. */
+  folded?: boolean;
+  /** True for the quieter second promise group. */
+  quiet?: boolean;
 }
 
 export type TodayBriefState =
@@ -241,30 +254,44 @@ function dateKey(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-const GROUP_ORDER: { id: TodayGroupId; title: string }[] = [
+const GROUP_ORDER: { id: TodayGroupId; title: string; folded?: boolean; quiet?: boolean }[] = [
   { id: "yes", title: TODAY_GROUP_YES },
   { id: "stuck", title: TODAY_GROUP_STUCK },
   { id: "due", title: TODAY_GROUP_DUE },
+  { id: "coming-up", title: TODAY_GROUP_COMING_UP, quiet: true },
+  { id: "no-date", title: TODAY_GROUP_NO_DATE, folded: true },
 ];
+
+function groupIdFor(entry: AnyRecord): unknown {
+  const group = own(entry, "group");
+  if (group !== "due") return group;
+  const bucket = own(entry, "dueGroup");
+  return bucket === "coming-up" || bucket === "no-date" ? bucket : group;
+}
 
 /** The named groups in their fixed order, leaving out any group with nothing in it. */
 export function todayGroups(lines: TodayLine[]): TodayGroup[] {
   const raw = Array.isArray(lines) ? lines : [];
-  const groups: TodayGroup[] = GROUP_ORDER.map((group) => ({
-    id: group.id,
-    title: group.title,
-    lines: [],
-  }));
+  const groups: TodayGroup[] = GROUP_ORDER.map((group) => {
+    const out: TodayGroup = {
+      id: group.id,
+      title: group.title,
+      lines: [],
+    };
+    if (group.folded) out.folded = true;
+    if (group.quiet) out.quiet = true;
+    return out;
+  });
   for (const entry of raw) {
     if (!isRecord(entry)) continue;
-    const id = own(entry, "group");
+    const id = groupIdFor(entry);
     const found = groups.find((group) => group.id === id);
     if (found) found.lines.push(entry as TodayLine);
   }
   return groups.filter((group) => group.lines.length > 0);
 }
 
-export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
+export function todayLines(i: TodayInput, now: Date, max = TODAY_DEFAULT_MAX): TodayLine[] {
   const limit = Number.isFinite(max) ? Math.max(0, Math.floor(max)) : 0;
   if (limit === 0) return [];
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return [];
@@ -319,7 +346,11 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
   }
 
   const today = dateKey(now);
-  const dated: { id: string; promiseId?: number; text: string; due: string; dueDate: Date }[] = [];
+  const comingCutoff = dateKey(
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + TODAY_COMING_UP_DAYS),
+  );
+  const duePromises: { id: string; promiseId?: number; text: string; due: string; dueDate: Date }[] = [];
+  const comingPromises: { id: string; promiseId?: number; text: string; due: string; dueDate: Date }[] = [];
   const undated: { id: string; promiseId?: number; text: string }[] = [];
 
   for (const entry of listOf(own(record, "commitments"))) {
@@ -337,12 +368,15 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
       undated.push({ id, promiseId, text });
       continue;
     }
-    dated.push({ id, promiseId, text, due: rawDue, dueDate: due });
+    const commitment = { id, promiseId, text, due: rawDue, dueDate: due };
+    if (rawDue <= today) duePromises.push(commitment);
+    else if (rawDue <= comingCutoff) comingPromises.push(commitment);
   }
 
-  dated.sort((a, b) => a.due.localeCompare(b.due));
+  duePromises.sort((a, b) => a.due.localeCompare(b.due));
+  comingPromises.sort((a, b) => a.due.localeCompare(b.due));
 
-  for (const commitment of dated) {
+  for (const commitment of duePromises) {
     const overdue = commitment.due < today;
     const detail =
       commitment.due === today
@@ -352,11 +386,27 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
     lines.push({
       key: `commitment-${commitment.id}`,
       group: "due",
+      dueGroup: "due",
       title,
       words: overdue ? `${title} · Overdue · ${detail}` : `${title} · ${detail}`,
       go: "work",
       detail,
       overdue,
+      promiseId: commitment.promiseId,
+    });
+  }
+
+  for (const commitment of comingPromises) {
+    const detail = `Due ${shortDay(commitment.dueDate, now)}`;
+    const title = blankTo(commitment.text, "A promise");
+    lines.push({
+      key: `commitment-${commitment.id}`,
+      group: "due",
+      dueGroup: "coming-up",
+      title,
+      words: `${title} · ${detail}`,
+      go: "work",
+      detail,
       promiseId: commitment.promiseId,
     });
   }
@@ -367,6 +417,7 @@ export function todayLines(i: TodayInput, now: Date, max = 7): TodayLine[] {
     lines.push({
       key: `commitment-${commitment.id}`,
       group: "due",
+      dueGroup: "no-date",
       title,
       words: `${title} · ${detail}`,
       go: "work",

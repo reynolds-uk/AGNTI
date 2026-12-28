@@ -1,7 +1,9 @@
 // What Today says and sends when a promise is marked done or moved later.
 
-export const PROMISE_DONE_LABEL = "Done";
+export const PROMISE_DONE_LABEL = "Mark done";
 export const PROMISE_LATER_LABEL = "Later";
+export const PROMISE_OPEN_LABEL = "Open";
+export const PROMISE_ACTIONS_TITLE = "Promise actions";
 export const PROMISE_DONE_NOTICE = "Marked done.";
 export const PROMISE_LATER_NOTICE = "Moved later.";
 export const PROMISE_UNDO_LABEL = "Undo";

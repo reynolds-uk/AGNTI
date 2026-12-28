@@ -35,8 +35,7 @@ function AutoDone({ state, children }: { state: TodayState; children: ReactNode 
       if (clicked) return;
       tries += 1;
       const button = Array.from(container.querySelectorAll("button"))
-        .find((item) => (item.textContent ?? "").trim() === PROMISE_DONE_LABEL
-          && (item.getAttribute("aria-label") ?? "").startsWith(`${PROMISE_DONE_LABEL}: `));
+        .find((item) => (item.getAttribute("aria-label") ?? "").startsWith(`${PROMISE_DONE_LABEL}: `));
       if (button) {
         clicked = true;
         button.click();

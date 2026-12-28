@@ -31,6 +31,11 @@ test("demoData has two made-up projects with different amounts and times relativ
     const recent = project.items.filter((item) => now.getTime() - Date.parse(item.savedAt) <= 2 * 24 * 60 * 60 * 1000);
     assert.ok(recent.length >= 6, `${project.name} has changes in the last two days`);
   }
+  const lastDay = demo.projects
+    .flatMap((project) => project.items)
+    .filter((item) => now.getTime() - Date.parse(item.savedAt) <= 24 * 60 * 60 * 1000);
+  assert.ok(lastDay.length >= 3, "at least three changes in the last day for Since you last looked");
+  assert.ok(lastDay.some((item) => item.kind === "note"), "at least one recent note");
 });
 
 test("demoData promises are one overdue, two due today and two later, with matching due days", () => {
@@ -45,6 +50,16 @@ test("demoData promises are one overdue, two due today and two later, with match
       assert.ok(Number.isFinite(Date.parse(promise.savedAt)));
       const computed = dueDate(promise.text, new Date(promise.savedAt), "Europe/London");
       assert.equal(computed, promise.due, `${iso}: ${promise.text}`);
+      assert.match(
+        promise.text,
+        /\b\d{1,2}(?:st|nd|rd|th)\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/,
+        `ordinal date in: ${promise.text}`,
+      );
+      assert.doesNotMatch(
+        promise.text,
+        /\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/,
+        `date without an ordinal in: ${promise.text}`,
+      );
       dates.push(promise.due);
     }
     assert.equal(dates.filter((due) => due < demo.today).length, 1, "one overdue");

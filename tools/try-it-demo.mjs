@@ -6,6 +6,12 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 
+const ordinal = (day) => {
+  const tens = day % 100;
+  if (tens >= 11 && tens <= 13) return `${day}th`;
+  return `${day}${["th", "st", "nd", "rd"][day % 10] ?? "th"}`;
+};
+
 const BUILDING_FIRM = {
   name: "Building firm's week",
   life: "work",
@@ -59,7 +65,8 @@ const SCHEDULE = {
   rule: "weekdays 07:00",
 };
 
-// Hours before now for ordinary items, so the trial always has changes in the last two days.
+// Hours before now for ordinary items, so the trial always has changes in the last two days,
+// with plenty in the last day for Since you last looked on first open.
 const RECENT_HOURS = [1, 2, 4, 7, 11, 16, 22, 30, 40, 55, 72];
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -95,7 +102,7 @@ export function demoData(now = new Date()) {
     const pad = (value) => String(value).padStart(2, "0");
     return `${date.year}-${pad(date.month)}-${pad(date.day)}`;
   };
-  const phrase = (date) => `${date.day} ${MONTHS[date.month - 1]}`;
+  const phrase = (date) => `${ordinal(date.day)} ${MONTHS[date.month - 1]}`;
   const dateOfIso = (iso) => londonDate(new Date(iso));
 
   const today = londonDate(base);

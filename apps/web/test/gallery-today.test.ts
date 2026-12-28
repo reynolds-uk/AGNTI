@@ -520,10 +520,18 @@ test("a busy day has three things needing you, two stuck jobs and five promises 
 
   assert.ok((loaded.lines?.length ?? 0) > 1);
   const groups = todayGroups(loaded.lines ?? []);
-  assert.deepEqual(groups.map((group) => group.title), ["Needs your yes", "Stuck", "Due"]);
-  assert.equal(groups[0]?.lines.length, 3);
-  assert.equal(groups[1]?.lines.length, 2);
+  assert.deepEqual(groups.map((group) => group.title), [
+    "Needs your yes",
+    "Stuck",
+    "Due",
+    "Coming up",
+    "No date",
+  ]);
+  assert.deepEqual(groups.map((group) => group.lines.length), [3, 2, 2, 2, 1]);
   assert.equal(groups[2]?.lines.some((line) => line.overdue), true);
+  assert.equal(groups[2]?.lines.every((line) => line.overdue || line.detail === "Due today"), true);
+  assert.equal(groups[3]?.lines.every((line) => line.detail?.startsWith("Due ") === true), true);
+  assert.equal(groups[4]?.folded, true);
   assert.ok(groups[0]?.lines.some((line) => line.title.length > 40));
   const surface = surfaceFromLoaded(loaded);
   assert.equal(surface.kind, "many");

@@ -70,6 +70,28 @@ function greeting(now: Date): BriefView["title"] {
   return "Good evening";
 }
 
+function dayPart(now: Date): "morning" | "afternoon" | "evening" | null {
+  const time = timeOf(now);
+  if (Number.isNaN(time)) return null;
+  const hour = new Date(time).getHours();
+  if (hour < 12) return "morning";
+  if (hour < 18) return "afternoon";
+  return "evening";
+}
+
+/** A headline's time of day follows the clock it is read at, never a stale one. */
+export function headlineAt(headline: string, now: Date): string {
+  const part = dayPart(now);
+  if (part === null || headline === "") return headline;
+  return headline.replace(/\b(morning|afternoon|evening)\b/gi, (word) => {
+    if (word === word.toUpperCase()) return part.toUpperCase();
+    if (word.charAt(0) === word.charAt(0).toUpperCase()) {
+      return part.charAt(0).toUpperCase() + part.slice(1);
+    }
+    return part;
+  });
+}
+
 function normalizedTitle(text: string): string {
   return text.trim().toLowerCase();
 }
@@ -107,7 +129,7 @@ export function briefView(b: Brief, now: Date, groupTitles: string[] = []): Brie
     : sections.filter((section) => !briefSectionRepeatsGroup(section.title, groups));
   return {
     title: greeting(now),
-    headline: textOf(own(record, "headline")),
+    headline: headlineAt(textOf(own(record, "headline")), now),
     time,
     sections: shown,
     stale: nowMs - madeAt > staleMs,

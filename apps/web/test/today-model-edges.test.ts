@@ -34,22 +34,22 @@ test("empty input and an answer with every list empty give no lines", () => {
   );
 });
 
-test("seven lines is the largest the default answer shows and an eighth is left out", () => {
+test("the default answer keeps every line, while an explicit max still caps the list", () => {
   const stuck = Array.from({ length: 8 }, (_, index) => ({
     id: `job-${index + 1}`,
     title: `Job ${index + 1}`,
     minutes: 45,
   }));
-  const seven = todayLines({ approvals: [], jobs: [], stuck: stuck.slice(0, 7) }, NOW);
-  assert.equal(seven.length, 7);
+  const all = todayLines({ approvals: [], jobs: [], stuck }, NOW);
+  assert.equal(all.length, 8);
   assert.deepEqual(
-    seven.map((line) => [line.key, line.rank]),
-    stuck.slice(0, 7).map((job, index) => [`stuck-${job.id}`, index + 1]),
+    all.map((line) => [line.key, line.rank]),
+    stuck.map((job, index) => [`stuck-${job.id}`, index + 1]),
   );
 
-  const eight = todayLines({ approvals: [], jobs: [], stuck }, NOW);
-  assert.equal(eight.length, 7);
-  assert.equal(eight[6]?.key, "stuck-job-7");
+  const seven = todayLines({ approvals: [], jobs: [], stuck }, NOW, 7);
+  assert.equal(seven.length, 7);
+  assert.equal(seven[6]?.key, "stuck-job-7");
   assert.equal(todayLines({ approvals: [], jobs: [], stuck }, NOW, 8).length, 8);
 });
 
@@ -257,7 +257,7 @@ test("repeated calls give the same answer and leave the input unchanged", () => 
   assert.deepEqual(todayLines(input, NOW, 20), second);
 });
 
-test("a list of three hundred stuck jobs gives three hundred lines when asked and seven by default", () => {
+test("a list of three hundred stuck jobs gives three hundred lines by default or when asked", () => {
   const stuck = Array.from({ length: 300 }, (_, index) => ({
     id: `job-${index + 1}`,
     title: `Job ${index + 1}`,
@@ -271,7 +271,11 @@ test("a list of three hundred stuck jobs gives three hundred lines when asked an
   assert.equal(all[299]?.key, "stuck-job-300");
   assert.equal(all[299]?.words, "Job 300 · Running for 45 minutes");
 
-  const capped = todayLines({ approvals: [], jobs: [], stuck }, NOW);
+  const uncapped = todayLines({ approvals: [], jobs: [], stuck }, NOW);
+  assert.equal(uncapped.length, 300);
+  assert.equal(uncapped[0]?.key, "stuck-job-1");
+
+  const capped = todayLines({ approvals: [], jobs: [], stuck }, NOW, 7);
   assert.equal(capped.length, 7);
   assert.equal(capped[6]?.key, "stuck-job-7");
 });

@@ -1,6 +1,6 @@
 // What needs you, laid out by what it asks of you: the brief, then groups for approvals, stuck jobs and promises, then what changed while you were away.
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, CloudOff, Sun } from "lucide-react";
+import { Check, ChevronRight, CloudOff, Sun } from "lucide-react";
 import { api } from "../api.ts";
 import type { JobRow } from "../work-model.ts";
 import { listApprovals } from "../work-api.ts";
@@ -25,16 +25,18 @@ import type { LastGoodEntry } from "../last-good-model.ts";
 import {
   TODAY_BAD_DATA_REASON,
   TODAY_EMPTY_ACTION,
+  TODAY_GROUP_HIDE,
+  TODAY_GROUP_SHOW,
   TODAY_RETRY_LABEL,
   todayAnnouncement,
   todayGroups,
   todayLines,
   todaySurface,
 } from "../today-model.ts";
-import type { TodayLine } from "../today-model.ts";
+import type { TodayGroup, TodayLine } from "../today-model.ts";
 import {
+  PROMISE_ACTIONS_TITLE,
   PROMISE_DAY_REQUIRED,
-  PROMISE_DONE_LABEL,
   PROMISE_DONE_NOTICE,
   PROMISE_FAILED_REASON,
   PROMISE_LATER_CHOICES,
@@ -43,6 +45,7 @@ import {
   PROMISE_LATER_TITLE,
   PROMISE_MOVE_LABEL,
   PROMISE_OFFLINE_WHY,
+  PROMISE_OPEN_LABEL,
   PROMISE_UNDO_FAILED_REASON,
   PROMISE_UNDO_LABEL,
   PROMISE_UNDO_MS,
@@ -52,6 +55,7 @@ import {
   promiseLaterLabel,
   promiseLaterRequest,
 } from "../promise-actions-model.ts";
+import { itemAddress } from "../item-reader-model.ts";
 import type { PromiseLaterChoice } from "../promise-actions-model.ts";
 import { getPacks } from "../packs-api.ts";
 import { FIRST_DAY_TITLE, firstDayRows } from "../first-day-model.ts";
@@ -87,6 +91,16 @@ function openPath(path: string) {
   window.history.pushState(null, "", path);
   window.dispatchEvent(new PopStateEvent("popstate"));
   window.scrollTo(0, 0);
+}
+
+function openItem(id: number) {
+  if (typeof window === "undefined" || !Number.isSafeInteger(id) || id < 1) return;
+  const next = itemAddress(window.location.pathname, window.location.search, id);
+  const current = `${window.location.pathname}${window.location.search}`;
+  if (next !== current) {
+    window.history.pushState(null, "", `${next}${window.location.hash}`);
+  }
+  window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
 function openWork(go: TodayLine["go"]) {
@@ -125,41 +139,39 @@ function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boo
   );
 }
 
-function TodayRow({ line, isNew, onOpen, onDone, onLater, busy, offline }: {
+function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
   line: TodayLine;
   isNew?: boolean;
   onOpen: () => void;
   onDone?: () => void;
-  onLater?: () => void;
   busy?: boolean;
   offline?: boolean;
 }) {
+  const detail = (
+    <span className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-text-secondary">
+      {line.overdue && (
+        <span className="inline-flex h-5 shrink-0 items-center rounded-pill bg-danger-bg px-2 text-xs text-danger">
+          Overdue
+        </span>
+      )}
+      {line.detail && <span className="min-w-0 truncate">{line.detail}</span>}
+      {isNew && <span className="shrink-0"><Tag>New</Tag></span>}
+    </span>
+  );
   const body = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-md text-text">{line.title}</span>
-        {(line.detail || line.overdue) && (
-          <span className="mt-0.5 flex items-center gap-2 text-sm text-text-secondary">
-            {line.overdue && (
-              <span className="inline-flex h-5 shrink-0 items-center rounded-pill bg-danger-bg px-2 text-xs text-danger">
-                Overdue
-              </span>
-            )}
-            {line.detail && <span>{line.detail}</span>}
-          </span>
-        )}
+        <span className="block line-clamp-2 break-words text-md text-text">{line.title}</span>
+        {(line.detail || line.overdue || isNew) && detail}
       </span>
-      {isNew && <span className="shrink-0"><Tag>New</Tag></span>}
       {line.figure && (
         <span className="shrink-0 text-right font-mono tabular text-md text-text">{line.figure}</span>
       )}
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
     </>
   );
   const openClass = cx(
-    "relative flex min-h-tap items-center gap-3 py-3 text-left",
+    "relative flex min-h-tap min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left",
     "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
-    line.promiseId === undefined ? "w-full px-4" : "min-w-0 flex-1 pl-4 pr-2",
   );
   const openButton = (
     <button type="button" onClick={onOpen} className={openClass}>{body}</button>
@@ -167,23 +179,53 @@ function TodayRow({ line, isNew, onOpen, onDone, onLater, busy, offline }: {
   if (line.promiseId === undefined) {
     return <li className="list-row">{openButton}</li>;
   }
+  const off = Boolean(offline || busy);
   const why = offline ? PROMISE_OFFLINE_WHY : busy ? PROMISE_WORKING_WHY : undefined;
   return (
     <li className="list-row">
       <div className="flex min-h-tap items-center">
         {openButton}
-        <div className="flex shrink-0 items-center gap-1 pr-2">
-          <Button look="quiet" label={promiseDoneLabel(line.title)}
-            disabled={offline || busy} why={why} onClick={onDone}>
-            {PROMISE_DONE_LABEL}
-          </Button>
-          <Button look="quiet" label={promiseLaterLabel(line.title)}
-            disabled={offline || busy} why={why} onClick={onLater}>
-            {PROMISE_LATER_LABEL}
-          </Button>
-        </div>
+        <span className="flex shrink-0 items-center pr-2">
+          <button type="button"
+            aria-label={promiseDoneLabel(line.title)}
+            disabled={off && !why}
+            aria-disabled={off && why ? true : undefined}
+            title={off ? why : undefined}
+            onClick={off ? undefined : onDone}
+            className={cx(
+              "btn inline-flex size-tap shrink-0 items-center justify-center rounded-pill text-text-secondary",
+              "transition-colors duration-fast ease-out",
+              "enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
+              "focus-visible:-outline-offset-2 disabled:text-text-disabled aria-disabled:text-text-disabled",
+              "disabled:cursor-not-allowed aria-disabled:cursor-not-allowed",
+            )}>
+            <Check aria-hidden className="size-5" strokeWidth={1.75} />
+          </button>
+        </span>
       </div>
     </li>
+  );
+}
+
+function PromiseGroupHeader({ group, open, onToggle }: {
+  group: TodayGroup;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="mb-3 flex min-h-tap items-center justify-between gap-2">
+      <h2 className="text-sm flex items-center gap-2 font-medium text-text-secondary">
+        {group.title}
+        <span className="font-mono tabular text-text-tertiary">{group.lines.length}</span>
+      </h2>
+      <button type="button" aria-expanded={open} onClick={onToggle}
+        className={cx("btn h-tap rounded-control px-3 text-md font-medium text-text-secondary",
+          "transition-colors duration-fast ease-out",
+          "enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected",
+          "focus-visible:-outline-offset-2")}>
+        {open ? TODAY_GROUP_HIDE : TODAY_GROUP_SHOW}
+      </button>
+    </div>
   );
 }
 
@@ -293,10 +335,13 @@ export function Today() {
   const [promiseUndoBusy, setPromiseUndoBusy] = useState(false);
   const [promiseNotice, setPromiseNotice] = useState<PromiseNotice | null>(null);
   const [laterLine, setLaterLine] = useState<TodayLine | null>(null);
+  const [promiseMenu, setPromiseMenu] = useState<TodayLine | null>(null);
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [chosenDay, setChosenDay] = useState("");
   const [laterError, setLaterError] = useState<string | null>(null);
   const [laterBusy, setLaterBusy] = useState(false);
   const noticeId = useRef(0);
+  const leaveWrite = useRef<number | null>(null);
   // Read once when Today opens; only leaving Today moves the time on.
   const lastLooked = useRef<string | null>(null);
   if (lastLooked.current === null) lastLooked.current = readLastLooked();
@@ -395,7 +440,19 @@ export function Today() {
       .catch(() => { /* The last activity stays until the next full load. */ });
   };
   useEffect(() => { void load(); }, []);
-  useEffect(() => () => writeLastLooked(), []);
+  useEffect(() => {
+    if (leaveWrite.current !== null) {
+      window.clearTimeout(leaveWrite.current);
+      leaveWrite.current = null;
+    }
+    return () => {
+      // A short deferral keeps React's development remount from counting as leaving Today.
+      leaveWrite.current = window.setTimeout(() => {
+        leaveWrite.current = null;
+        writeLastLooked();
+      }, 0);
+    };
+  }, []);
 
   useEffect(() => {
     if (promiseNotice === null || promiseNotice.kind === "error") return;
@@ -459,6 +516,15 @@ export function Today() {
     setChosenDay("");
     setLaterError(null);
     setLaterLine(line);
+  };
+
+  const toggleGroup = (id: string) => {
+    setOpenGroups((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
   const moveLater = async (choice: PromiseLaterChoice) => {
@@ -647,21 +713,32 @@ export function Today() {
             )}
             {(surface.kind === "one" || surface.kind === "many") && (
               <div className="flex flex-col gap-6">
-                {groups.map((group) => (
-                  <section key={group.id} aria-label={group.title}>
-                    <SectionHeader title={group.title} count={group.lines.length} />
-                    <ListGroup label={group.title}>
-                      {group.lines.map((line) => (
-                        <TodayRow key={line.key} line={line} isNew={fresh.has(line.key)}
-                          busy={line.promiseId !== undefined && promiseBusy === line.promiseId}
-                          offline={!canAct}
-                          onOpen={() => openWork(line.go)}
-                          onDone={() => { void markDone(line); }}
-                          onLater={() => openLater(line)} />
-                      ))}
-                    </ListGroup>
-                  </section>
-                ))}
+                {groups.map((group) => {
+                  const open = !group.folded || openGroups.has(group.id);
+                  return (
+                    <section key={group.id} aria-label={group.title}>
+                      {group.folded ? (
+                        <PromiseGroupHeader group={group} open={open} onToggle={() => toggleGroup(group.id)} />
+                      ) : (
+                        <SectionHeader title={group.title} count={group.lines.length} />
+                      )}
+                      {open && (
+                        <ListGroup label={group.title}>
+                          {group.lines.map((line) => (
+                            <TodayRow key={line.key} line={line} isNew={fresh.has(line.key)}
+                              busy={line.promiseId !== undefined && promiseBusy === line.promiseId}
+                              offline={!canAct}
+                              onOpen={() => {
+                                if (line.promiseId !== undefined) setPromiseMenu(line);
+                                else openWork(line.go);
+                              }}
+                              onDone={() => { void markDone(line); }} />
+                          ))}
+                        </ListGroup>
+                      )}
+                    </section>
+                  );
+                })}
               </div>
             )}
             {activitySection !== null && (
@@ -706,6 +783,34 @@ export function Today() {
               onOpen={row.opens === null ? undefined : () => { setActivityOpen(false); openPath(row.opens as string); }} />
           ))}
         </ListGroup>
+      </Sheet>
+      <Sheet open={promiseMenu !== null} title={PROMISE_ACTIONS_TITLE} onClose={() => setPromiseMenu(null)}>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-text-secondary">{promiseMenu?.title ?? ""}</p>
+          <div className="flex flex-col gap-2">
+            {promiseMenu?.promiseId !== undefined && (
+              <Button look="secondary" wide onClick={() => {
+                const line = promiseMenu;
+                setPromiseMenu(null);
+                if (line?.promiseId !== undefined) openItem(line.promiseId);
+              }}>
+                {PROMISE_OPEN_LABEL}
+              </Button>
+            )}
+            <Button look="secondary" wide
+              label={promiseMenu === null ? undefined : promiseLaterLabel(promiseMenu.title)}
+              disabled={!canAct || laterBusy}
+              why={!canAct ? PROMISE_OFFLINE_WHY : laterBusy ? PROMISE_WORKING_WHY : undefined}
+              onClick={() => {
+                const line = promiseMenu;
+                if (line === null) return;
+                setPromiseMenu(null);
+                openLater(line);
+              }}>
+              {PROMISE_LATER_LABEL}
+            </Button>
+          </div>
+        </div>
       </Sheet>
       <Sheet open={laterLine !== null} title={PROMISE_LATER_TITLE} onClose={() => setLaterLine(null)}>
         <div className="flex flex-col gap-4">

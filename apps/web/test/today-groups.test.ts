@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { clock, money, when } from "../src/dates.ts";
 import {
+  TODAY_GROUP_COMING_UP,
   TODAY_GROUP_DUE,
+  TODAY_GROUP_NO_DATE,
   TODAY_GROUP_STUCK,
   TODAY_GROUP_YES,
   todayGroups,
@@ -49,12 +51,22 @@ test("groups Today in named order, each with its count, and omits empty groups",
     TODAY_GROUP_YES,
     TODAY_GROUP_STUCK,
     TODAY_GROUP_DUE,
+    TODAY_GROUP_COMING_UP,
+    TODAY_GROUP_NO_DATE,
   ]);
-  assert.deepEqual(groups.map((group) => group.lines.length), [2, 1, 4]);
-  assert.deepEqual(groups.map((group) => group.id), ["yes", "stuck", "due"]);
+  assert.deepEqual(groups.map((group) => group.lines.length), [2, 1, 2, 1, 1]);
+  assert.deepEqual(groups.map((group) => group.id), [
+    "yes",
+    "stuck",
+    "due",
+    "coming-up",
+    "no-date",
+  ]);
   assert.equal(groups[0]?.lines.every((line) => line.group === "yes"), true);
   assert.equal(groups[1]?.lines.every((line) => line.group === "stuck"), true);
   assert.equal(groups[2]?.lines.every((line) => line.group === "due"), true);
+  assert.equal(groups[3]?.quiet, true);
+  assert.equal(groups[4]?.folded, true);
 
   const onlyDue = todayLines({ approvals: [], jobs: [], commitments: [
     { id: 9, text: "Send the revised quote", due: "2026-12-16" },

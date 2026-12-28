@@ -842,9 +842,9 @@ test("today, brief and search with data: lines, sections, truncation and search 
       stuck: today.stuck,
       commitments: today.commitments,
     }, at);
-    assert.equal(lines.length, 7, "Today shows at most seven lines");
+    assert.equal(lines.length, 10, "Today shows every line and keeps true group counts");
     assert.ok(lines[0].words.startsWith("Waiting check 0 · £1.50"));
-    assert.deepEqual(lines.map((line) => line.rank), [1, 2, 3, 4, 5, 6, 7]);
+    assert.deepEqual(lines.map((line) => line.rank), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     const todayState = todaySurface({
       online: true,
       loading: false,

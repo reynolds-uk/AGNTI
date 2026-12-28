@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  PROMISE_ACTIONS_TITLE,
   PROMISE_CHOOSE_DAY_LABEL,
   PROMISE_DAY_PAST,
   PROMISE_DAY_REQUIRED,
@@ -9,6 +10,7 @@ import {
   PROMISE_LATER_CHOICES,
   PROMISE_LATER_LABEL,
   PROMISE_LATER_NOTICE,
+  PROMISE_OPEN_LABEL,
   PROMISE_UNDO_LABEL,
   PROMISE_UNDO_MS,
   calendarDayKey,
@@ -21,16 +23,18 @@ import {
   promiseLaterRequest,
 } from "../src/promise-actions-model.ts";
 
-test("the Done and Later controls are named with the promise title and the notice offers Undo for ten seconds", () => {
-  assert.equal(PROMISE_DONE_LABEL, "Done");
+test("the Mark done and Later actions are named with the promise title and the notice offers Undo for ten seconds", () => {
+  assert.equal(PROMISE_DONE_LABEL, "Mark done");
   assert.equal(PROMISE_LATER_LABEL, "Later");
+  assert.equal(PROMISE_OPEN_LABEL, "Open");
+  assert.equal(PROMISE_ACTIONS_TITLE, "Promise actions");
   assert.equal(PROMISE_DONE_NOTICE, "Marked done.");
   assert.equal(PROMISE_LATER_NOTICE, "Moved later.");
   assert.equal(PROMISE_UNDO_LABEL, "Undo");
   assert.equal(PROMISE_UNDO_MS, 10_000);
-  assert.equal(promiseDoneLabel("Send the quote"), "Done: Send the quote");
+  assert.equal(promiseDoneLabel("Send the quote"), "Mark done: Send the quote");
   assert.equal(promiseLaterLabel("Send the quote"), "Later: Send the quote");
-  assert.equal(promiseDoneLabel("   "), "Done: A promise");
+  assert.equal(promiseDoneLabel("   "), "Mark done: A promise");
   assert.equal(promiseLaterLabel(null), "Later: A promise");
   assert.deepEqual(PROMISE_LATER_CHOICES.map((choice) => choice.label), [
     "Tomorrow",
