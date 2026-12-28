@@ -53,6 +53,7 @@ import {
   cx,
   useOnline,
 } from "./ui.tsx";
+import { frontPanel } from "./panel-room.ts";
 import { useShownLoading } from "./use-shown-loading.ts";
 
 /** Opens the reader for an item, putting its number in the address so a reload keeps it. */
@@ -65,6 +66,7 @@ export function openItem(id: number): void {
     pushAddress(`${next}${window.location.hash}`);
   }
   window.dispatchEvent(new PopStateEvent("popstate"));
+  frontPanel("item");
 }
 
 /** Closes the reader and takes its number out of the address. */
@@ -562,7 +564,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
 
   return (
     <Sheet open={open} title={sheetTitle} onClose={onClose}>
-      <div className="flex flex-col gap-3">
+      <div data-panel="item" className="flex flex-col gap-3">
         <p role="status" className="sr-only">{itemReaderAnnouncement(surface)}</p>
         {staleLineText !== null && (
           <p role="status" className="text-md lg:text-sm text-text-secondary">{staleLineText}</p>

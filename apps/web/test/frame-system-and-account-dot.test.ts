@@ -156,7 +156,7 @@ test("the button's name says the words, and it always opens the account sheet", 
   assert.equal(frame({ attentionWords: "Chat model needs a look" }).header.accountLabel, FRAME_ACCOUNT_LABEL);
 
   const app = source("App.tsx");
-  assert.match(app, /const openAccountControl = \(\) => setAccount\(true\);/);
+  assert.match(app, /const openAccountControl = \(\) => \{ setAccount\(true\); frontPanel\("Account"\); \};/);
   assert.equal((app.match(/frame\.header\.accountLabel/g) ?? []).length, 3);
 });
 

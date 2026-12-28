@@ -6,6 +6,7 @@ import { Button, ListGroup, ListRow, SectionHeader, Segmented, cx, fieldBase } f
 import { applyChoice } from "../theme.ts";
 import { replaceAddress } from "../address.ts";
 import { isTypingTarget } from "../keys.ts";
+import { usePanelRoom } from "../panel-room.ts";
 import { installFakeFetch } from "./fake-fetch.ts";
 import {
   FRAME_ASSET_SELECTOR,
@@ -117,6 +118,7 @@ function readWindowAddress(): GalleryAddress {
 
 export function Gallery() {
   const [address, setAddress] = useState<GalleryAddress>(readWindowAddress);
+  usePanelRoom();
   const place = galleryPlace(SURFACES, address);
   const resolved = place.kind === "state" ? place.address : address;
   const surface = place.kind === "state"

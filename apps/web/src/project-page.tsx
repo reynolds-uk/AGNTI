@@ -17,6 +17,7 @@ import { nextStep } from "./approve-flow.ts";
 import type { FlowState } from "./approve-flow.ts";
 import { approveWithPasskey } from "./passkey-api.ts";
 import { passkeysAvailable } from "./passkey.ts";
+import { frontPanel } from "./panel-room.ts";
 import {
   Button,
   ErrorState,
@@ -437,7 +438,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
             ? () => onOpenItem?.(action.id)
             : () => {
               if (onOpenJob) onOpenJob(action.id);
-              else setSelectedJobId(action.id);
+              else { setSelectedJobId(action.id); frontPanel("job"); }
             }}
         trailing={action === null ? (trailing ?? undefined) : (
           <>
@@ -506,12 +507,12 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
           ))}
         </div>
       )}
-      <ProjectRenameSheet
-        open={renameOpen}
-        project={state.project}
-        onClose={() => setRenameOpen(false)}
-        onRenamed={renamed} />
     </Page>
+    <ProjectRenameSheet
+      open={renameOpen}
+      project={state.project}
+      onClose={() => setRenameOpen(false)}
+      onRenamed={renamed} />
     <JobDetailSheet
       key={selectedJob?.id ?? "none"}
       job={selectedJob}

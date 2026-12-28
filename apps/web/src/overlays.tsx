@@ -1,6 +1,7 @@
 // Things that float: toast, sheet (side panel on desk), dialog, and the source chip's card (DS1 B10 to B12, B17).
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X, FileText, MessageSquare, Globe, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button, IconButton, cx, useDesk } from "./ui.tsx";
@@ -68,6 +69,13 @@ export function Toast({ toast, onGone, above }: { toast: ToastMessage | null; on
 
 // ---------------------------------------------------------------- B10 sheet / side panel
 
+/** The place beside the page where the frame draws a desk's side panels, whichever screen opens them. */
+export const DESK_PANELS_ID = "desk-panels";
+
+function deskPanels(): HTMLElement | null {
+  return typeof document === "undefined" ? null : document.getElementById(DESK_PANELS_ID);
+}
+
 /** True inside a desk side panel, where another sheet covers that panel rather than being squeezed into it. */
 const InPanel = createContext(false);
 
@@ -79,6 +87,8 @@ export function Sheet({ open, title, onClose, children, footer }: {
   const inPanel = useContext(InPanel);
   const ref = useRef<HTMLDialogElement>(null);
   const asideRef = useRef<HTMLElement>(null);
+  // Chosen once each time it opens, so an open panel never moves and loses what was typed.
+  const placeRef = useRef<HTMLElement | null | undefined>(undefined);
   const openerRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
@@ -122,8 +132,12 @@ export function Sheet({ open, title, onClose, children, footer }: {
   );
 
   if (desk) {
-    if (!open) return null;
-    return (
+    if (!open) {
+      placeRef.current = undefined;
+      return null;
+    }
+    if (placeRef.current === undefined) placeRef.current = inPanel ? null : deskPanels();
+    const panel = (
       <aside ref={asideRef} aria-label={title} className={cx(
         "flex max-h-[calc(100dvh-var(--spacing-top-bar))] w-detail-pane shrink-0 flex-col border-l border-border bg-surface",
         inPanel ? "absolute -left-px top-0 z-10 min-h-full" : "sticky top-top-bar self-start",
@@ -132,9 +146,10 @@ export function Sheet({ open, title, onClose, children, footer }: {
         <InPanel.Provider value={true}>
           <div className="flex-1 overflow-y-auto px-4 pb-4">{children}</div>
         </InPanel.Provider>
-        {footer && <div className="flex justify-end gap-2 border-t border-border p-4">{footer}</div>}
+        {footer && <div className="flex flex-col gap-2 border-t border-border p-4">{footer}</div>}
       </aside>
     );
+    return placeRef.current ? createPortal(panel, placeRef.current) : panel;
   }
   return (
     <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}

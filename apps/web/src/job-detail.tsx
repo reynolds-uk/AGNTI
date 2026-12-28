@@ -340,7 +340,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
             )}
           </>
         )}>
-        <div className="flex flex-col gap-4 pt-2">
+        <div data-panel="job" className="flex flex-col gap-4 pt-2">
           <p role="status" className="sr-only">{jobDetailAnnouncement(surface)}</p>
           <header className="flex flex-col gap-2">
             {updated !== null && (

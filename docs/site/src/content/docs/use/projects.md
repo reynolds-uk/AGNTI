@@ -79,6 +79,9 @@ accessible names:
   chip widens it to every project. Closing Search returns to the project's
   page.
 
+On a desk, a job, a note or **Rename** opens as a panel beside the page, with the
+same room for one or two panels as [Work](/use/work/).
+
 The actions share one row, each at least 44 px high. When offline **Ask**,
 **Note**, **Job** and **Find** are disabled with **You're offline** as the
 reason. **Rename** stays available, and its sheet says **A project can't be

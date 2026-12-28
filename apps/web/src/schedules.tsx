@@ -4,6 +4,7 @@
 // Design: Add controls are quiet; New job is the one primary button on Work.
 // Design: a quiet row explains when there are ended schedules but none active.
 import { useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { CircleAlert, ChevronRight } from "lucide-react";
 import { Dialog, Sheet } from "./overlays.tsx";
 import {
@@ -18,8 +19,10 @@ import {
   Tag,
   cx,
   fieldBase,
+  useDesk,
   useOnline,
 } from "./ui.tsx";
+import { frontPanel } from "./panel-room.ts";
 import { ScheduleSheet } from "./schedule-sheet.tsx";
 import {
   SCHEDULE_ADD_OFFLINE_WHY,
@@ -178,7 +181,11 @@ function AddScheduleSheet({ open, onClose, onAdd }: {
   );
 }
 
-export function SchedulesSection() {
+export function SchedulesSection({ beside = null }: {
+  /** Where a desk draws the schedule sheets: beside the page. Without it they are drawn in place. */
+  beside?: HTMLElement | null;
+} = {}) {
+  const desk = useDesk();
   const [rows, setRows] = useState<ScheduleRow[] | null>(null);
   const [fetching, setFetching] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -274,7 +281,18 @@ export function SchedulesSection() {
   const openSchedule = (schedule: ScheduleRow) => {
     setActionError(null);
     setSelectedId(schedule.id);
+    frontPanel("schedule");
   };
+
+  const sheets = (
+    <>
+      <AddScheduleSheet open={adding} onClose={() => setAdding(false)} onAdd={add} />
+      <ScheduleSheet schedule={selected} online={online} busy={busy} actionError={actionError}
+        now={now} onClose={() => setSelectedId(null)}
+        onTogglePause={(schedule) => { void togglePause(schedule); }}
+        onEnd={(schedule) => setEnding(schedule)} />
+    </>
+  );
 
   return (
     <div>
@@ -341,11 +359,7 @@ export function SchedulesSection() {
           )}
         </>
       )}
-      <AddScheduleSheet open={adding} onClose={() => setAdding(false)} onAdd={add} />
-      <ScheduleSheet schedule={selected} online={online} busy={busy} actionError={actionError}
-        now={now} onClose={() => setSelectedId(null)}
-        onTogglePause={(schedule) => { void togglePause(schedule); }}
-        onEnd={(schedule) => setEnding(schedule)} />
+      {desk && beside ? createPortal(sheets, beside) : sheets}
       <Dialog open={ending !== null} title="End this schedule?"
         body="It will not run again. It stays in the record." action="End" cancel="Keep" danger
         onAction={() => { void confirmEnd(); }} onCancel={() => setEnding(null)} />

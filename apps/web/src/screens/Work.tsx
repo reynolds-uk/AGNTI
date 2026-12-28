@@ -44,6 +44,7 @@ import { isOfflineFailure, staleWords } from "../last-good-model.ts";
 import type { LastGoodEntry } from "../last-good-model.ts";
 import { workFocus } from "../work-focus-model.ts";
 import type { WorkFocus } from "../work-focus-model.ts";
+import { frontPanel } from "../panel-room.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
 import { getSpend } from "../spend-api.ts";
 import { parseSpend, spendLineParts, spendSummary } from "../spend-model.ts";
@@ -200,6 +201,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [spendOpen, setSpendOpen] = useState(false);
+  const [beside, setBeside] = useState<HTMLElement | null>(null);
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("work"));
   const [offlineFailure, setOfflineFailure] = useState(false);
   const online = useOnline();
@@ -330,6 +332,10 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   const selectedDone = selected !== null && isFinished(selected.status) ? selected : null;
   const selectedOther = selectedDone === null ? selected : null;
 
+  // A panel already open may be put away behind a newer one, so asking for it again shows it.
+  const openJob = (id: string) => { setSelectedId(id); frontPanel("job"); };
+  const openNewJob = () => { setNewJobOpen(true); frontPanel("New job"); };
+
   const stop = async () => {
     if (!canAct || selectedId === null) return;
     await stopJob(selectedId);
@@ -424,7 +430,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
         )}
         <div className="mb-4 flex flex-col gap-3 lg:max-w-form">
           <div>
-            <Button icon={Plus} onClick={() => setNewJobOpen(true)}
+            <Button icon={Plus} onClick={openNewJob}
               disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}>New job</Button>
           </div>
           <Segmented label="Show" small value={filter} onChange={pickFilter} options={options} />
@@ -459,7 +465,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
           <Empty icon={EMPTY_ICONS[surface.filter]} title={surface.title}
             action={<Button look="secondary" icon={Plus} disabled={!canAct}
               why={!canAct ? WORK_OFFLINE_WHY : undefined}
-              onClick={() => setNewJobOpen(true)}>{surface.action}</Button>}>
+              onClick={openNewJob}>{surface.action}</Button>}>
             {surface.body}
           </Empty>
         )}
@@ -518,8 +524,8 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
                           <span className="pointer-events-none absolute -top-2 right-4 z-10"><Tag>New</Tag></span>
                         )}
                         {surface.filter === "finished"
-                          ? <FinishedJobCard row={j} now={now} current={target} onOpen={() => setSelectedId(j.id)} />
-                          : <JobCard job={toJob(j)} current={target} waitingLine={queuedWorkshopLine(j.status, workshopSetUp)} onOpen={() => setSelectedId(j.id)} />}
+                          ? <FinishedJobCard row={j} now={now} current={target} onOpen={() => openJob(j.id)} />
+                          : <JobCard job={toJob(j)} current={target} waitingLine={queuedWorkshopLine(j.status, workshopSetUp)} onOpen={() => openJob(j.id)} />}
                       </li>
                     );
                   })}
@@ -528,14 +534,15 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
             )}
           </>
         )}
-        {surface.kind !== "offline" && <div className="mt-8"><SchedulesSection /></div>}
+        {surface.kind !== "offline" && <div className="mt-8"><SchedulesSection beside={beside} /></div>}
       </Page>
+      <div ref={setBeside} className="contents" />
       <NewJobSheet open={newJobOpen && canAct} onClose={() => setNewJobOpen(false)} onStart={start} />
       <JobDetailSheet key={selectedOther?.id ?? "none"} job={selectedOther} open={selectedOther !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} onAnswer={answer} answering={answering} now={now} />
       <FinishedDetailSheet row={selectedDone} open={selectedDone !== null} onClose={() => setSelectedId(null)} now={now} />
       <SpendSheet open={spendOpen} summary={spend} offlineNote={spendOfflineNote}
         onClose={() => setSpendOpen(false)}
-        onOpenJob={(id) => { setSpendOpen(false); setSelectedId(id); }} />
+        onOpenJob={(id) => { setSpendOpen(false); openJob(id); }} />
       <Toast toast={toast} onGone={() => setToast(null)} />
     </>
   );

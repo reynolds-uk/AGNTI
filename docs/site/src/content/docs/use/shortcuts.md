@@ -7,7 +7,7 @@ sidebar:
 
 On a desk, press `?` to open the **Keyboard shortcuts** sheet. When you are online, the sheet lists every shortcut, with the keys on the left as key caps and what they do on the right. The sheet scrolls inside itself if it is taller than the window. Press Esc to close it, and focus returns to where it was. On a phone-width screen `?`, `N` and `S` do nothing.
 
-Every screen keeps the same keyboard rules: everything can be reached with Tab, the focused thing is always marked, and Escape closes a sheet and returns focus to where it was.
+Every screen keeps the same keyboard rules: everything can be reached with Tab, the focused thing is always marked, and Escape closes a sheet and returns focus to where it was. With more than one panel open on a desk, Escape closes the newest.
 
 Press `⌘K` on a Mac or `Ctrl+K` elsewhere to open the command palette. With nothing typed, the list starts with up to three jobs that need an answer, each reading **Needs you: <job title>**; when more are waiting, a final row in that group counts them and opens **Work**. The list then offers the screens **Today**, **Chat**, **Projects** and **Work**, then **New job**, **Search**, **Account**, **Marked wrong**, **System** and its pages — **Set-up checklist**, **Settings**, **Status**, **Workers** and **How this is put together** — **Shortcuts** and **Gallery**. When a factory is set up it also offers **Open the factory**; with two or more factories it has one **Factory: <name>** command for each, up to eight, showing that factory's one plain line.
 

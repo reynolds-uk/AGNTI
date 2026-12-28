@@ -49,7 +49,7 @@ export function ScheduleSheet({ schedule, online, busy, actionError, lastRun, no
         </div>
       ) : undefined}>
       {state && (
-        <dl className="flex flex-col gap-4">
+        <dl data-panel="schedule" className="flex flex-col gap-4">
           {state.lines.map((line) => (
             <div key={line.label} className="flex flex-col gap-1">
               <dt className="text-sm text-text-secondary">{line.label}</dt>

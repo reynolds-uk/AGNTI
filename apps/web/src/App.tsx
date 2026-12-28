@@ -15,7 +15,7 @@ import { itemAddress, readItemId } from "./item-reader-model.ts";
 import { applyChoice, followSystem, readChoice } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
 import { Button, IconButton, useShowSkeleton, cx, useDesk } from "./ui.tsx";
-import { Toast } from "./overlays.tsx";
+import { DESK_PANELS_ID, Toast } from "./overlays.tsx";
 import type { ToastMessage } from "./overlays.tsx";
 import { shareDontKeep, shareState, shareWordsFromSearch } from "./share-model.ts";
 import type { ShareState } from "./share-model.ts";
@@ -42,6 +42,7 @@ import { searchStore } from "./search-model.ts";
 import { NewJobSheet } from "./new-job.tsx";
 import type { NewJobBody } from "./new-job-model.ts";
 import { CaptureSheet } from "./capture.tsx";
+import { CAPTURE_TITLE } from "./capture-model.ts";
 import type { CaptureProject } from "./capture-model.ts";
 import { startJob } from "./work-api.ts";
 import { workshopSetUpNow } from "./workshop-hook.ts";
@@ -75,6 +76,7 @@ import type { StartGo } from "./start-rows.tsx";
 import { ShareNote } from "./share-note.tsx";
 import type { SavedNote } from "./share-note.tsx";
 import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping, setFieldValue } from "./frame-hooks.ts";
+import { frontPanel, usePanelRoom } from "./panel-room.ts";
 import { chatStore } from "./chat-store.ts";
 
 export type { Tab } from "./frame-model.ts";
@@ -166,6 +168,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const restoreScroll = useRef<number | null>(null);
   const view = useRef({ tab, share, itemId });
   const desk = useDesk();
+  usePanelRoom();
   const typing = useTyping() && !desk;
   const scrolled = useScrolled();
   const scrolledTitle = useScrolled(40);
@@ -183,6 +186,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setBringIn(null);
     setCaptureProject(project);
     setCaptureOpen(true);
+    frontPanel(CAPTURE_TITLE);
   };
   const closeCapture = () => {
     setCaptureOpen(false);
@@ -201,6 +205,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const openSearch = (project: { id: number; name: string } | null = null) => {
     setSearchProject(project);
     setSearching(true);
+    frontPanel("Find in your record");
   };
 
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
@@ -468,8 +473,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setAdding(false);
     closeCapture();
     if (action.type === "tab") { go(action.tab); return; }
-    if (action.type === "new-job") { setNewJob(true); return; }
-    if (action.type === "account") { setAccount(true); return; }
+    if (action.type === "new-job") { setNewJob(true); frontPanel("New job"); return; }
+    if (action.type === "account") { openAccountControl(); return; }
     if (action.type === "marked-wrong") { setAccountRow("marked-wrong"); return; }
     if (action.type === "system") { openSystem(action.section); return; }
     if (action.type === "setting") { openSystem("settings", action.name); return; }
@@ -532,7 +537,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       const action = actionFor(next.id);
       if (action.type === "search") { e.preventDefault(); setPalette(true); return; }
       if (action.type === "tab") { go(action.tab); return; }
-      if (action.type === "shortcuts") setShortcuts(true);
+      if (action.type === "shortcuts") { setShortcuts(true); frontPanel("Keyboard shortcuts"); }
       if (action.type === "capture") { e.preventDefault(); openCapture(); }
     };
     window.addEventListener("keydown", key);
@@ -545,6 +550,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     const next = itemAddress(window.location.pathname, window.location.search, id);
     if (next !== current) pushAddress(`${next}${window.location.hash}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
+    frontPanel("item");
   };
   const openSharedItem = (saved: SavedNote) => {
     openItem(saved.item.id);
@@ -609,10 +615,10 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (id === "system") openSystem();
     if (id === "factory") openFactory();
   };
-  const openAccountControl = () => setAccount(true);
+  const openAccountControl = () => { setAccount(true); frontPanel("Account"); };
 
   return (
-    <div className="min-h-full lg:flex">
+    <div className="min-h-full overflow-x-clip lg:flex">
       <a href={frame.skip.href}
         className={cx("sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-[env(safe-area-inset-top)] focus:z-(--z-toast)",
           "min-h-tap focus:mt-4 focus:inline-flex focus:items-center focus:rounded-control focus:border focus:border-border-control",
@@ -718,6 +724,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                       onNewJob={(name) => {
                         setNewJobFor(name);
                         setNewJob(true);
+                        frontPanel("New job");
                       }}
                       onAddNote={(project) => openCapture(project)}
                       onBringIn={(project) => openBringIn(project.id)}
@@ -807,6 +814,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
           <ScreenGuard onToday={goToday}>
             <Palette open={palette} onClose={() => setPalette(false)} onRun={runPalette} />
           </ScreenGuard>
+          <div id={DESK_PANELS_ID} className="contents" />
         </>
       )}
       <Toast toast={frame.toast.visible ? toast : null} onGone={() => setToast(null)} />

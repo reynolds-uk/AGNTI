@@ -151,7 +151,7 @@ function safeItem(value: unknown): ProjectItem | null {
     kind: safeKind(value.kind),
     text,
     importedAt,
-    source: { title: textOf(source.title) },
+    source: { title: textOf(source.title), ...(typeof source.kind === "string" ? { kind: source.kind } : {}) },
   };
 }
 
