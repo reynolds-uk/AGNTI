@@ -63,4 +63,4 @@ On shutdown the server stops the timer and waits for a running tick to finish be
 - **The Workshop helper, its engine runner and the sandbox are not switched on yet.** They are built and tested against stand-ins, and the helper's privileged steps are under review. The helper's door has a dry runner and an engine runner. The engine runner runs one job kind today, research from files the owner supplied, through one engine adapter; other engines and build jobs are **Planned**. See [Running AGNTI: the three roles](/run/roles/) and [Architecture](/build/architecture/).
 - **The gateway is built, not switched on yet.** See [Gateway and spending caps](/run/gateway/).
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

@@ -57,6 +57,8 @@ If that reserve would take the job past its budget, the request is refused. Requ
 
 After the reply, the reserve is **settled** to the real cost and the rest is released. If a reply carries no usage, the stream is cut, or the model fails, the **whole reserve is charged**. If a cost ever goes over the reserve, the key is closed.
 
+When the job ends, the helper reads the key back as it closes it. If it cannot, the job fails with `what the job spent could not be read back`, and its whole budget is counted as spent.
+
 ## What is refused
 
 The jobs' door accepts only these fields: `model`, `messages`, `max_tokens`, `max_completion_tokens`, `stream`, `stream_options`, `temperature`, `top_p`, `stop`, `tools`, `tool_choice` and `seed`. `stream_options` is accepted only as `{"include_usage": true}` or `{"include_usage": false}`; the caller's value is never forwarded. With `stream: true` the gateway sends its own `{"include_usage": true}`; without `stream` it sends none.
@@ -106,6 +108,5 @@ For how the parts fit together, see [Architecture](/build/architecture/). For th
 ## Not yet
 
 - The gateway is **not switched on yet**. Before it is switched on, these must be in place: it runs as its own user; the provider key is in a file only that user can read; outbound traffic is limited, outside the gateway, to the model's host. Its code was read and passed by review on 16th December. What remains are the switch-on proofs on the Workshop machine.
-- **Planned:** the Record side will treat a gateway key it cannot read back as fully spent.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

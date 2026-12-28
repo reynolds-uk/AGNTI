@@ -100,4 +100,4 @@ A model at a remote address and the gateway are not switched on yet; a hosted mo
 - **Adding an engine**: add one row to the profiles table in `packages/engines/src/profiles.ts`. A profile holds the adapter name, the ACP arguments (or `null` when the engine has no ACP), the one-shot arguments and the version command. The helper requires the engine binary to be an absolute path. Pin its version exactly, and add the tests that cover its start, permissions, result and stop. An engine that speaks ACP uses the protocol messages. The full steps are in `docs/ENGINES.md`.
 - **The Guard role**: **Planned** and not switched on. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models. Roles are described on `/run/roles/`.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
