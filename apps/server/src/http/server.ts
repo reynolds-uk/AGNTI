@@ -1147,7 +1147,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             if (decision.action === "send") return "send";
             return decision.reason === "quiet-hours" ? "wait" : "drop";
           },
-          send: (kind) => notify(kind),
+          send: (kind) => notify(kind, "/factory"),
         })
         : null;
       const factoryTick = (): string[] => (factoryWatch === null ? [] : factoryWatch.tick());

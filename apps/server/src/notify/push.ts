@@ -62,6 +62,8 @@ export interface PushNoticeOptions extends NoticeGateOptions {
 function openPath(value: unknown): string | null {
   if (typeof value !== "string") return null;
   if (value.length < 2 || value.length > 512) return null;
+  // The Factory's own address, exactly: it carries nothing about any task.
+  if (value === "/factory") return value;
   if (!value.startsWith("/work?") || /[\s\r\n]/.test(value)) return null;
   return value;
 }

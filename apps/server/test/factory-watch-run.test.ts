@@ -209,11 +209,25 @@ test("the server reads the factory file and sends the notice through its own pus
     assert.deepEqual(server.factoryTick(), ["factory-idle", "factory-needs-you"]);
     assert.deepEqual(server.factoryTick(), []);
     assert.deepEqual(sent, ["factory-idle", "factory-needs-you"]);
-    assert.deepEqual(opens, [undefined, undefined]);
+    assert.deepEqual(opens, ["/factory", "/factory"]);
   } finally {
     if (server) await server.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a factory notice may open the Factory's own address and nothing near it", async () => {
+  const clicks: (string | undefined)[] = [];
+  const fakeFetch = (async (_url: unknown, init?: { headers?: Record<string, string> }) => {
+    clicks.push(init?.headers?.Click);
+    return { ok: true } as Response;
+  }) as typeof fetch;
+  const target = { url: "https://push.example/" + "t".repeat(12) };
+  const at = { env: {}, now: new Date(2026, 11, 24, 12, 0, 0) };
+  for (const open of ["/factory", "/factory/", "/factory?task=T90-01", "/factoryx", "//factory", "/Factory", " /factory"]) {
+    assert.equal(await pushNotice(target, "factory-idle", fakeFetch, { ...at, open }), true);
+  }
+  assert.deepEqual(clicks, ["/factory", undefined, undefined, undefined, undefined, undefined, undefined]);
 });
 
 test("with no factory file, or no push set up, the watch is off", async () => {
