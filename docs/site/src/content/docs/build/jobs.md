@@ -48,7 +48,7 @@ The lists in the record group the states like this:
 
 `startJob` checks the waiting limit and any monthly ceiling, then makes the job row. It expects a request already checked by `checkStart`: a title, a lane (`research` or `build`), an ask and a whole number of pence from 0 to 5000, and optionally a model. The new job starts at `queued` with the given budget.
 
-`startJob` also refuses when 20 jobs are already waiting: the count is queued jobs plus jobs in `needs-you`, and the error says `20 jobs are already waiting. Let some finish or stop them first.` When a monthly ceiling is given, it also needs the database and checks the new budget against the ceiling. It counts the budgets of jobs created in the current UTC month as reserved, except `stopped` jobs whose verdict is `Not approved` or `Not approved in time`; if the budget does not fit, it throws a message giving the ceiling and what is left.
+`startJob` also refuses when 20 jobs are already waiting: the count is queued jobs plus jobs in `needs-you`, and the error says `20 jobs are already waiting. Let some finish or stop them first.` The server's `POST /api/jobs` route answers that refusal with `400` and the same message. When a monthly ceiling is given, it also needs the database and checks the new budget against the ceiling. It counts the budgets of jobs created in the current UTC month as reserved, except `stopped` jobs whose verdict is `Not approved` or `Not approved in time`; if the budget does not fit, it throws a message giving the ceiling and what is left.
 
 - **Budget of 0.** No approval is made. The job stays `queued` and `startJob` returns `approvalId: null`.
 - **Budget above 0.** An approval is made with id `<jobId>-spend`, kind `spend`, the full budget as its amount, and a reason of the form `Spend up to £<amount> on: <title>` with the amount in pounds to two decimal places. It expires 24 hours after the start time. The job then moves to `needs-you` with the line `Waiting for your yes to spend`, and its approval id is returned.
@@ -65,7 +65,7 @@ An approval is created at `waiting`. `answer` records the decision (`approved`, 
 
 An answered approval never changes. `answer` refuses an approval that is not `waiting` with "this was already answered", and `decide` returns the current state unchanged for any state other than `waiting`. The `waiting` list leaves out anything whose expiry has passed; it does not rewrite the row.
 
-In the running server, approving a job that is `needs-you` releases it to `queued`, and declining it finishes it as `stopped` with the verdict `Not approved`. An answer sent after expiry marks it `expired` and finishes the job as `stopped` with the verdict `Not approved`. `expireDue` runs once at start and then every minute: it marks a waiting approval past its expiry `expired` and finishes a job still in `needs-you` as `stopped` with the verdict `Not approved in time`.
+The Work screen and a job's detail sheet answer a waiting approval in place with **Approve** and **Refuse**. In the running server, approving a job that is `needs-you` releases it to `queued`, and declining it finishes it as `stopped` with the verdict `Not approved`. An answer sent after expiry marks it `expired` and finishes the job as `stopped` with the verdict `Not approved`. `expireDue` runs once at start and then every minute: it marks a waiting approval past its expiry `expired` and finishes a job still in `needs-you` as `stopped` with the verdict `Not approved in time`.
 
 ## One tick of the runner
 
@@ -138,11 +138,11 @@ The running server reads this folder on each `GET /api/workers` call when `AGNTI
 
 ## What is wired and what is planned
 
-- **Job store, approvals, expiry, schedules, starts, worker profile list, manifest building, runner adapter and runner tick.** These are in the code with tests. In the running server, SQLite keeps jobs, approvals, schedules, steps and worker profiles; the server expires due approvals and runs due schedules on timers, serves the job, approval, schedule, rules and worker routes behind sign-in, and uses the runner tick and dispatch when the helper link is set. The money functions in `money.ts` have tests, and `startJob` and `runDue` check a ceiling when one is passed, but the running server passes none.
+- **Job store, approvals, expiry, schedules, starts, worker profile list, manifest building, runner adapter and runner tick.** These are in the code with tests. In the running server, SQLite keeps jobs, approvals, schedules and steps; worker profiles are read from their folder on each `GET /api/workers` call. The server expires due approvals and runs due schedules on timers, serves the job, approval, schedule, rules and worker routes behind sign-in, and uses the runner tick and dispatch when the helper link is set. The money functions in `money.ts` have tests, and `startJob` and `runDue` check a ceiling when one is passed, but the running server passes none.
 - **The helper link (wired in the Record server).** When `AGNTI_HELPER_URL` is set and its settings and token file are good, the server reads the token once at start and ticks the runner on a timer (`AGNTI_HELPER_EVERY_MS`, default 5000 ms). The tick sends queued jobs to the helper, copies steps, settles results and asks the helper to stop a `stopping` job. For a running job, the redirect route sends a new instruction through the same link and answers 503 when the link is off. When `AGNTI_HELPER_URL` is unset or empty, the link is off and queued jobs stay in the record. A bad link setting or token file logs `helper link off: <message>` and leaves the server running with the link off.
 - **The helper and its runners (not switched on yet).** The helper door has a dry runner and an engine runner. The dry runner is a stand-in: it returns steps and a verdict and runs nothing, and tests use it and a fake helper door. The engine runner has tests against a stand-in and is not switched on yet. It runs one job kind only, research from files the owner supplied, through one engine adapter. It refuses a job with no files, any network other than `gateway`, and every tool permission (its authority is empty). No build job runs today; other engines and running build jobs are **Planned** and not switched on yet.
 - **Worker profiles.** The loader is wired to `GET /api/workers` when `AGNTI_WORKERS` is set. `applyProfile` and `startForWorker` are not called by the server yet; starting a job for a worker is **Planned** and not switched on yet.
-- **Built-in checks (Planned; not switched on yet).** The checks package is empty; it exports only `part`. Its README describes built-in checks run outside the agent in a second sandbox. Nothing here is built or switched on yet.
+- **Built-in checks (Planned; not switched on yet).** The checks package is empty; it exports only `part`. Its README describes built-in checks run outside the agent: a brief, a result and evidence in; pass, fail or needs a person out. Nothing here is built or switched on yet.
 
 ## Where this is in the code
 
@@ -181,4 +181,4 @@ The running server reads this folder on each `GET /api/workers` call when `AGNTI
 - `packages/shared/src/schedule.ts`
 - `packages/shared/src/worker-profile.ts`
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*

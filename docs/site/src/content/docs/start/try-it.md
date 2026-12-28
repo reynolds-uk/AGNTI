@@ -78,4 +78,4 @@ Press Ctrl-C (or send SIGTERM) to stop the server and remove the temporary folde
 - [Your first day](/start/first-day/) for what to try once you are signed in.
 - [Knowledge packs](/use/packs/) to make a pack of your own.
 
-*Checked against the code on the 26th of December 2026.*
+*Checked against the code on the 27th of December 2026.*
