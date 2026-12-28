@@ -24,6 +24,7 @@ import type { ToastMessage } from "../overlays.tsx";
 import {
   counts,
   filterOptions,
+  inFilter,
   openingFilter,
   spentToday,
   workAnnouncement,
@@ -31,6 +32,10 @@ import {
   WORK_ERROR_REASON,
   WORK_GROUP_APPROVALS,
   WORK_GROUP_JOBS,
+  WORK_JUST_FINISHED,
+  WORK_WATCH_MS,
+  justFinished,
+  justFinishedWords,
   needsYouCount,
   WORK_OFFLINE_WHY,
   WORK_RETRY_LABEL,
@@ -225,6 +230,16 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   const load = () => live.reload();
   useEffect(() => { void load(); }, []);
 
+  // A job at work moves in seconds, so while one runs the list is read again every few seconds, not every thirty.
+  const atWork = online && (live.data?.rows ?? []).some((j) => inFilter(j, "running"));
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (!atWork) return;
+    const timer = window.setInterval(() => { if (!document.hidden) void loadRef.current(); }, WORK_WATCH_MS);
+    return () => window.clearInterval(timer);
+  }, [atWork]);
+
   const pickFilter = (next: Filter) => {
     opened.current = true;
     setFilter(next);
@@ -263,6 +278,8 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
     approvals,
     filter,
   });
+  const ended = filter === "running" && (surface.kind === "empty" || surface.kind === "one" || surface.kind === "many")
+    ? justFinished(jobs, now) : [];
   const focusState = workFocus({ focus, jobs, approvals });
   const targetKey = focusState.kind === "target" ? focusState.card.key : null;
   const focusAddress = focus?.address ?? null;
@@ -387,7 +404,9 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
             </button>
           </div>
         )}
-        <p role="status" className="sr-only">{workAnnouncement(surface)}</p>
+        <p role="status" className="sr-only">
+          {surface.kind === "empty" && ended.length > 0 ? justFinishedWords(ended) : workAnnouncement(surface)}
+        </p>
         {staleLineText !== null && (
           <p role="status" className="mb-4 break-words text-md lg:text-sm text-text-secondary">{staleLineText}</p>
         )}
@@ -424,7 +443,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
         {surface.kind === "error" && (
           <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
         )}
-        {surface.kind === "empty" && (
+        {surface.kind === "empty" && ended.length === 0 && (
           <Empty icon={EMPTY_ICONS[surface.filter]} title={surface.title}
             action={<Button look="secondary" icon={Plus} disabled={!canAct}
               why={!canAct ? WORK_OFFLINE_WHY : undefined}
@@ -496,6 +515,14 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
               </section>
             )}
           </>
+        )}
+        {ended.length > 0 && (
+          <section aria-label={WORK_JUST_FINISHED} className={surface.kind === "empty" ? undefined : "mt-6"}>
+            <SectionHeader title={WORK_JUST_FINISHED} />
+            <ul className="flex flex-col gap-3" aria-label={WORK_JUST_FINISHED}>
+              {ended.map((j) => <li key={j.id}><FinishedJobCard row={j} now={now} onOpen={() => openJob(j.id)} /></li>)}
+            </ul>
+          </section>
         )}
         {surface.kind !== "offline" && <div className="mt-8"><SchedulesSection beside={beside} /></div>}
       </Page>

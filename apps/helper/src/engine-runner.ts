@@ -24,7 +24,7 @@ import type { Manifest } from "../../../packages/shared/src/manifest.ts";
 import { AcpSession } from "../../../packages/engines/src/acp/client.ts";
 import type { RunOutcome } from "../../../packages/engines/src/acp/client.ts";
 import { acpLaunchArgv } from "../../../packages/engines/src/launch.ts";
-import { checkInputFiles, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../../../packages/engines/src/files-research.ts";
+import { checkInputFiles, correctionPrompt, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../../../packages/engines/src/files-research.ts";
 import type { InputFile } from "../../../packages/engines/src/files-research.ts";
 import { MAX_PAGES, PAGES_NOTE, searchPhrases, searchPhrasesPrompt, webSources } from "../../../packages/engines/src/web-research.ts";
 import type { WebSources } from "../../../packages/engines/src/web-research.ts";
@@ -266,11 +266,21 @@ export function engineRunner(d: EngineRunnerDeps) {
           frozen = freeze(reading);
           step(`read ${reading.length} of ${found.tried} pages`);
         }
-        let writing = false;
-        return s.prompt(filesResearchPrompt(question, reading, new Date().toISOString(), fromWeb ? PAGES_NOTE : undefined), {
-          onStep: (line) => step(line),
-          onText: () => { if (!writing) { writing = true; step("writing the answer"); } },
-        });
+        const write = (words: string, says: string) => {
+          let writing = false;
+          return s.prompt(words, {
+            onStep: (line) => step(line),
+            onText: () => { if (!writing) { writing = true; step(says); } },
+          });
+        };
+        const first = await write(filesResearchPrompt(question, reading, new Date().toISOString(), fromWeb ? PAGES_NOTE : undefined), "writing the answer");
+        // One chance to put right what the check finds. The last answer given is the one judged below.
+        const found = first.stopReason === "end_turn" && !stopRequested ? judgeFilesAnswer(first.text, reading) : null;
+        if (found === null || found.verdict === "passed") return first;
+        step(`the check found ${found.reasons.length === 1 ? "something" : `${found.reasons.length} things`} to put right`);
+        // When asking again does not work (no budget left, an engine that ends), the first answer stands, with its reasons.
+        const again = await write(correctionPrompt(found.reasons), "writing it again").catch(() => null);
+        return again !== null && again.stopReason === "end_turn" ? again : first;
       })();
       let leaseTimer: ReturnType<typeof setTimeout> | undefined;
       const lease = new Promise<"lease">((r) => { leaseTimer = setTimeout(() => r("lease"), leaseS * 1000); });

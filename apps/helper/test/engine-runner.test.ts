@@ -59,14 +59,15 @@ const goodAnswer = JSON.stringify({
 });
 
 // The stand-in model server behind the gateway: 100 tokens in, 50 out, the answer the test sets.
-const model: { answer: string; calls: number; phrases: string; asked: string[] } = { answer: goodAnswer, calls: 0, phrases: "", asked: [] };
+// "again" is what it answers when it is asked to put its answer right; the same answer when a test sets nothing.
+const model: { answer: string; again?: string; calls: number; phrases: string; asked: string[] } = { answer: goodAnswer, calls: 0, phrases: "", asked: [] };
 const upstream = createServer((req, res) => {
   let asked = "";
   req.on("data", (b: Buffer) => { asked += b.toString("utf8"); });
   req.on("end", () => {
     model.calls++;
     model.asked.push(asked);
-    const content = asked.includes("# Search phrases") ? model.phrases : model.answer;
+    const content = asked.includes("# Search phrases") ? model.phrases : asked.includes("checked by plain software") ? model.again ?? model.answer : model.answer;
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content } }], usage: { prompt_tokens: 100, completion_tokens: 50 } }));
   });
@@ -228,6 +229,32 @@ test("R1: an answer whose quote is not in the file it names fails, with the reas
   const r = await runner.start(job({ jobId: "research-0002" }), "What is left to do?", () => {}, files);
   assert.equal(r.verdict, "failed");
   assert.ok(r.reasons.includes("source 2 quote does not appear in its page"), r.reasons.join("; "));
+});
+
+test("an answer the check finds wanting is asked for once more, with what was found; the second is judged as strictly", async (t) => {
+  t.after(() => { model.answer = goodAnswer; model.again = undefined; });
+  const bad = goodAnswer.replace("repaired on the 3rd of May by Hale and Sons", "repaired on the 4th of May");
+  model.answer = bad;
+  model.again = goodAnswer;
+  let calls = model.calls;
+  const steps: string[] = [];
+  const good = await setup().runner.start(job({ jobId: "research-0061" }), "What needs doing?", (l) => steps.push(l), files);
+  assert.equal(good.verdict, "passed", good.reasons.join("; "));
+  assert.equal(model.calls - calls, 2);
+  assert.ok(model.asked.at(-1)!.includes("source 1 quote does not appear in its page"), "it is told what was found");
+  assert.ok(steps.includes("the check found something to put right") && steps.includes("writing it again"), steps.join(" | "));
+
+  model.again = bad;
+  calls = model.calls;
+  const still = await setup().runner.start(job({ jobId: "research-0062" }), "What needs doing?", () => {}, files);
+  assert.equal(still.verdict, "failed");
+  assert.deepEqual(still.reasons, ["source 1 quote does not appear in its page"]);
+  assert.equal(model.calls - calls, 2, "once more, and never again");
+
+  model.answer = goodAnswer;
+  calls = model.calls;
+  assert.equal((await setup().runner.start(job({ jobId: "research-0063" }), "What needs doing?", () => {}, files)).verdict, "passed");
+  assert.equal(model.calls - calls, 1, "a good answer is not asked for twice");
 });
 
 test("R1: an answer that is not JSON fails; the answer still comes back to read", async () => {

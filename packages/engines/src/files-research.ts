@@ -124,7 +124,10 @@ export function judgeFilesAnswer(text: string, files: InputFile[]): FilesVerdict
   if (problems.length > 0) {
     return { verdict: "failed", reasons: problems.slice(0, 10).map((p) => `${p.path}: ${p.message}`), result: null };
   }
-  const result = parsed as ResearchResult;
+  const whole = parsed as ResearchResult;
+  // A file that was read and that no claim rests on is no fault in the answer: it is left out, and never shown as a source.
+  const cited = new Set(whole.claims.flatMap((c) => c.sources));
+  const result: ResearchResult = { ...whole, sources: whole.sources.filter((s) => cited.has(s.n)) };
   const reasons: string[] = [];
   if (result.answer.trim().length === 0) reasons.push("the answer is empty");
   const pages: Record<string, string> = {};
@@ -137,12 +140,22 @@ export function judgeFilesAnswer(text: string, files: InputFile[]): FilesVerdict
   for (const s of result.sources) {
     if (solid(s.quote) < Math.min(MIN_QUOTE, solid(pages[s.url] ?? "")) || solid(s.quote) === 0) reasons.push(`source ${s.n} quote is too short to show anything`);
   }
-  const findings = checkSources(result, pages).filter((f) => !f.what.includes("has no fetched page"));
+  // The engine writes the time of reading itself. It is never shown, and this software knows when the files were read.
+  const findings = checkSources(result, pages).filter((f) => !f.what.includes("has no fetched page") && !f.what.endsWith("was retrieved in the future"));
   for (const f of findings) if (f.level === "fail") reasons.push(f.what);
   if (reasons.length > 0) return { verdict: "failed", reasons, result };
   const warns = findings.filter((f) => f.level === "warn").map((f) => f.what);
   if (warns.length > 0) return { verdict: "needs-you", reasons: warns, result };
   return { verdict: "passed", reasons: [], result };
+}
+
+/** Said to the engine once, when the check finds its answer wanting. The check then judges what comes back, as strictly. */
+export function correctionPrompt(reasons: readonly string[]): string {
+  return [
+    "Your answer was checked by plain software, word for word against the files. It found this:",
+    reasons.slice(0, 10).map((r) => `- ${r.replace(/\s+/g, " ").slice(0, 300)}`).join("\n"),
+    "Send the whole answer again, put right: JSON only, in the same shape. Copy each quote from the file it names, word for word and in one unbroken piece. Leave out a claim that no file supports, and change the answer to match. Do not use any tool.",
+  ].join("\n\n");
 }
 
 /** The result as the owner reads it: the answer, each claim with its numbers, each source with its quote.

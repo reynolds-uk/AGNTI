@@ -279,6 +279,29 @@ export function visible(jobs: JobRow[], f: Filter): JobRow[] {
   return [];
 }
 
+/** How often Work reads its list again while a job runs. */
+export const WORK_WATCH_MS = 5_000;
+
+export const WORK_JUST_FINISHED = "Just finished";
+const JUST_FINISHED_MS = 30 * 60_000;
+
+/** What ended in the last half hour, newest first and three at most: a job being watched must not vanish as it ends. */
+export function justFinished(jobs: JobRow[] | null, now: Date): JobRow[] {
+  if (jobs === null || !(now instanceof Date) || Number.isNaN(now.getTime())) return [];
+  return visible(jobs, "finished").filter((j) => {
+    const ended = j.endedAt === null ? Number.NaN : Date.parse(j.endedAt);
+    // A little into the future is still "just now": the phone's clock and the server's are not the same clock.
+    return !Number.isNaN(ended) && now.getTime() - ended < JUST_FINISHED_MS && ended - now.getTime() < JUST_FINISHED_MS;
+  }).slice(0, 3);
+}
+
+/** Said aloud when nothing runs any more and something has just ended. */
+export function justFinishedWords(rows: JobRow[]): string {
+  const [last] = rows;
+  if (last === undefined) return "";
+  return `${last.status === "passed" ? "Passed" : last.status === "failed" ? "Failed" : "Stopped"}: ${last.title}`;
+}
+
 export function counts(jobs: JobRow[]): Record<Filter, number> {
   const out: Record<Filter, number> = { running: 0, "needs-you": 0, finished: 0 };
   for (const j of jobRows(jobs)) {

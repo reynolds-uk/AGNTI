@@ -10,6 +10,7 @@ const update = (sessionId, body) => send({ jsonrpc: "2.0", method: "session/upda
 let cancel = () => {};
 const waiting = new Map();
 let asked = 0;
+let lastQuestion = "";
 const ask = (params) => new Promise((resolve) => {
   const id = `ask-${++asked}`;
   waiting.set(id, resolve);
@@ -19,7 +20,9 @@ const ask = (params) => new Promise((resolve) => {
 async function prompt(id, params) {
   const sessionId = params?.sessionId ?? "s1";
   const text = (params?.prompt ?? []).map((b) => b?.text ?? "").join("");
-  const question = /Question: (.*)/.exec(text)?.[1] ?? "";
+  // Asked to put its answer right, it is still on the same question.
+  const question = /Question: (.*)/.exec(text)?.[1] ?? lastQuestion;
+  lastQuestion = question;
   if (question.includes("CRASH")) process.exit(3);
   if (question.includes("HANG")) return;
   if (question.includes("FLOOD")) {

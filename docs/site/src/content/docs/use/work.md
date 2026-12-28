@@ -18,7 +18,12 @@ Work opens on **Needs you** when anything waits there (a waiting approval or a
 job with status `needs-you`), otherwise on **Running**. The **Needs you** count
 includes the waiting approvals. The lists read again by themselves as described
 under [Keeping screens fresh](/use/today/): at once, then every 30 seconds while
-open and visible. Rows new since the previous read carry a **New** tag.
+open and visible. While a job runs they read again every 5 seconds. Rows new
+since the previous read carry a **New** tag.
+
+A job that has ended stays in view: **Running** shows it under **Just finished**
+for half an hour, with its verdict, and a tap opens it. It shows the three
+newest. **Finished** has them all.
 
 While the jobs load the Work screen shows a skeleton. If they cannot load it
 shows **Couldn't load jobs** with **Try again**. When the selected filter has
@@ -127,7 +132,8 @@ phrases from your question, a private search looks for them, and up to four page
 are read. Words from your question go to public search sites, so leave out
 anything private. Your notes are never part of it. The answer names each page,
 links to it and quotes it, and each quote is checked against the page. When a
-quote is not there, the job fails and its answer is not kept. A quote that is
+quote is not there, the agent is told and may put its answer right, once. If it
+is still not there, the job fails and its answer is not kept. A quote that is
 there does not make the page right, and the answer says so: read the page before
 you rely on it.
 

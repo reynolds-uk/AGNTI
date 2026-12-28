@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerJson, checkInputFiles, filesAnswerText, filesResearchPrompt, judgeFilesAnswer, MAX_FILE_CHARS, MAX_TOTAL_CHARS } from "../src/files-research.ts";
+import { answerJson, checkInputFiles, correctionPrompt, filesAnswerText, filesResearchPrompt, judgeFilesAnswer, MAX_FILE_CHARS, MAX_TOTAL_CHARS } from "../src/files-research.ts";
 
 const files = [
   { name: "a.md", text: "The shed was painted green in June." },
@@ -76,8 +76,26 @@ test("judge: a file that was not supplied, a web address, no sources, bad JSON: 
   assert.equal(judgeFilesAnswer(JSON.stringify(result({ extra: 1 })), files).verdict, "failed");
 });
 
-test("judge: a source no claim cites needs the owner, it does not pass", () => {
-  const j = judgeFilesAnswer(JSON.stringify(result({ claims: [{ text: "The shed is painted.", sources: [1] }] })), files);
-  assert.equal(j.verdict, "needs-you");
-  assert.deepEqual(j.reasons, ["source 2 is not cited by any claim"]);
+test("judge: a source no claim rests on is left out, and does not fail the answer (the first real job, 28th December)", () => {
+  const one = { claims: [{ text: "The shed is painted.", sources: [1] }] };
+  const j = judgeFilesAnswer(JSON.stringify(result(one)), files);
+  assert.equal(j.verdict, "passed", j.reasons.join("; "));
+  assert.deepEqual(j.result!.sources.map((s) => s.n), [1]);
+  assert.ok(!filesAnswerText(j.result!).includes("b.txt"), "what no claim rests on is never shown as a source");
+  // What is left out is not judged either; what a claim rests on still is.
+  const [a, b] = result().sources;
+  assert.equal(judgeFilesAnswer(JSON.stringify(result({ ...one, sources: [a, { ...b, quote: "words that are nowhere in it" }] })), files).verdict, "passed");
+  assert.equal(judgeFilesAnswer(JSON.stringify(result({ ...one, sources: [{ ...a, quote: "words that are nowhere in it" }, b] })), files).verdict, "failed");
+});
+
+test("judge: a claim that rests on nothing does not pass, and an odd reading time is not a reason", () => {
+  assert.notEqual(judgeFilesAnswer(JSON.stringify(result({ claims: [{ text: "The shed is painted.", sources: [1] }, { text: "It is tall.", sources: [] }] })), files).verdict, "passed");
+  const later = result().sources.map((s) => ({ ...s, retrievedAt: "2099-01-01T00:00:00Z" }));
+  assert.equal(judgeFilesAnswer(JSON.stringify(result({ sources: later })), files).verdict, "passed");
+});
+
+test("the correction says what was found, on one line each, and no more than ten", () => {
+  const words = correctionPrompt(["source 1 quote does not\nappear in its page", ...Array.from({ length: 20 }, (_, i) => `r${i}`)]);
+  assert.match(words, /- source 1 quote does not appear in its page/);
+  assert.equal(words.split("\n").filter((l) => l.startsWith("- ")).length, 10);
 });
