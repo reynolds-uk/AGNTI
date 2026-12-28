@@ -11,6 +11,140 @@ import { exportPack } from "./export.ts";
 import { importPack } from "./import.ts";
 import { readPack } from "./read-pack.ts";
 
+class PackRefusal extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PackRefusal";
+  }
+}
+
+function tidy(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function requireOutsideRepository(dir: string, which: string): void {
+  try {
+    assertOutsideRepository(dir);
+  } catch {
+    throw new PackRefusal(
+      `the ${which} is inside a repository; move the ${which} outside any repository and run again`,
+    );
+  }
+}
+
+// Turns a refusal from checkPack or readPack into plain words: the rule that
+// was broken, then what to do about it. Always one line, never file content.
+function explainPackProblem(rawInput: string): string {
+  const raw = tidy(rawInput);
+
+  const fileMatch = /^file (\d+): (.*)$/.exec(raw);
+  if (fileMatch) {
+    const where = `file ${fileMatch[1]}`;
+    const rest = fileMatch[2];
+    if (rest === "must be an object") {
+      return `${where}: each file entry must be an object; write it as {"path": "notes.md", "kind": "note"} in pack.json`;
+    }
+    const unknown = /^unknown key "(.*)"$/.exec(rest);
+    if (unknown) {
+      return `${where}: unknown key "${unknown[1]}"; remove that key from the file entry (only path and kind are allowed)`;
+    }
+    const duplicate = /^path "(.*)" appears more than once$/.exec(rest);
+    if (duplicate) {
+      return `${where}: path "${duplicate[1]}" appears more than once; list each file only once in pack.json`;
+    }
+    const entryFixes: Record<string, string> = {
+      "path is required": "add a path ending in .md to this file entry in pack.json",
+      "path must be text": "write the path as text in pack.json",
+      "path must not be empty": "give the file a name ending in .md in pack.json",
+      "path must be at most 200 characters": "shorten the path in pack.json to 200 characters or fewer",
+      'path must not start with "/"': 'remove the leading "/" so the path is relative to the pack folder',
+      'path must not contain "\\"': "use a plain path with no backslash (for example notes.md)",
+      'path must not contain ".."': 'keep the file inside the pack folder and remove ".." from its path in pack.json',
+      'path must end with ".md"': 'change the path in pack.json to end with ".md"',
+      "kind is required": "add a kind to this file entry in pack.json",
+      "kind must be note, decision, fact or commitment":
+        "change the kind in pack.json to note, decision, fact or commitment",
+    };
+    const fix = entryFixes[rest];
+    if (fix) return `${where}: ${rest}; ${fix}`;
+    return `${where}: ${rest}; check this file entry in pack.json and run again`;
+  }
+
+  const topFixes: Record<string, string> = {
+    "the pack must be an object":
+      "write pack.json as one JSON object with packVersion, name, life, confidential and files",
+    "packVersion is required": 'add "packVersion": 1 to pack.json',
+    "packVersion must be 1": 'set "packVersion" to 1 in pack.json',
+    "name is required": "add a name of 1 to 80 characters to pack.json",
+    "name must be text": "set name to text in pack.json",
+    "name must be 1 to 80 characters": "use a name of 1 to 80 characters in pack.json",
+    "project must be text": "set project to text or remove project from pack.json",
+    "project must be 1 to 80 characters": "use a project name of 1 to 80 characters or remove project from pack.json",
+    "life is required": 'add "life" to pack.json as "work" or "personal"',
+    'life must be "work" or "personal"': 'set life to "work" or "personal" in pack.json',
+    "confidential must be given as true or false": 'add "confidential": true or false to pack.json',
+    "confidential must be true or false": "set confidential to true or false in pack.json",
+    "files is required": 'add a "files" list to pack.json',
+    "files must be a list": "set files to a list of file entries in pack.json",
+    "files must have at least 1 file": "list at least 1 file in pack.json",
+    "files must have at most 500 files": "list at most 500 files in pack.json",
+    "the pack has no readable pack.json": "put a readable pack.json in the pack folder and run again",
+    "pack.json is not valid JSON": "fix the JSON syntax in pack.json (check commas, quotes and brackets)",
+    "pack.json must be a JSON object": "write pack.json as one JSON object",
+    "pack.json is missing a name": 'add a non-empty "name" to pack.json',
+    'pack.json life must be "work" or "personal"': 'set "life" in pack.json to "work" or "personal"',
+    "pack.json is missing confidential": 'add "confidential": true or false to pack.json',
+    "pack.json project must be a string": 'set "project" to text or remove it from pack.json',
+    "pack.json is missing files": 'add a "files" list to pack.json',
+    "pack.json has an invalid file entry": 'make each entry in "files" an object with path and kind',
+    "pack.json has a file entry without a path": "give every file entry a path ending in .md",
+    "pack.json has a file entry without a kind":
+      "give every file entry a kind: note, decision, fact or commitment",
+    "the pack folder cannot be read": "check the pack folder exists and can be read",
+    "the pack is over 20 MB in all": "split it into smaller packs of 20 MB or less",
+  };
+  const topFix = topFixes[raw];
+  if (topFix) return `${raw}; ${topFix}`;
+
+  const topUnknown = /^unknown key "(.*)"$/.exec(raw);
+  if (topUnknown) {
+    return `${raw}; remove that key from pack.json (allowed keys are packVersion, name, project, life, confidential and files)`;
+  }
+
+  const missing = /^pack file is missing: (.*)$/.exec(raw);
+  if (missing) {
+    return `${raw}; add that file to the pack folder or remove it from pack.json`;
+  }
+  const outside = /^pack file resolves outside the pack folder: (.*)$/.exec(raw);
+  if (outside) {
+    return `${raw}; keep the file inside the pack folder and use a path without ".." in pack.json`;
+  }
+  const link = /^pack file is a symbolic link: (.*)$/.exec(raw);
+  if (link) {
+    return `${raw}; replace the link with a real file inside the pack folder (links are not allowed)`;
+  }
+  const notFile = /^pack file is not a regular file: (.*)$/.exec(raw);
+  if (notFile) {
+    return `${raw}; use a plain .md file, not a folder`;
+  }
+  const cannotRead = /^pack file cannot be read: (.*)$/.exec(raw);
+  if (cannotRead) {
+    return `${raw}; check the file is readable and inside the pack folder`;
+  }
+  const overOne = /^pack file is over 1 MB: (.*)$/.exec(raw);
+  if (overOne) {
+    return `${raw}; split it into files of 1 MB or less`;
+  }
+
+  return `${raw}; check the pack folder and run again`;
+}
+
+function problemText(error: unknown): string {
+  if (error instanceof PackRefusal) return tidy(error.message);
+  if (error instanceof Error) return explainPackProblem(error.message);
+  return explainPackProblem(String(error));
+}
+
 function readManifestJson(packDir: string): unknown {
   let raw: string;
   try {
@@ -29,7 +163,11 @@ function readManifestJson(packDir: string): unknown {
 function readManifest(packDir: string): void {
   const data = readManifestJson(packDir);
   const result = checkPack(data);
-  if (!result.ok) throw new Error(`pack.json is not valid: ${result.errors.join("; ")}`);
+  if (!result.ok) {
+    throw new PackRefusal(
+      `pack.json is not valid: ${result.errors.map(explainPackProblem).join("; ")}`,
+    );
+  }
 }
 
 export interface PackCheckResult {
@@ -38,11 +176,20 @@ export interface PackCheckResult {
 }
 
 function header(name: string, files: number, items: number): string {
-  return `pack ${name}: ${files} files, ${items} items`;
+  return `pack ${tidy(name) || "unknown"}: ${files} files, ${items} items`;
 }
 
 export function runPackCheckCli(packFolder: string): PackCheckResult {
   const packDir = resolve(packFolder);
+
+  try {
+    requireOutsideRepository(packDir, "pack folder");
+  } catch (error) {
+    return {
+      ready: false,
+      lines: [header("unknown", 0, 0), `problem: ${problemText(error)}`],
+    };
+  }
 
   let data: unknown;
   try {
@@ -50,7 +197,7 @@ export function runPackCheckCli(packFolder: string): PackCheckResult {
   } catch (error) {
     return {
       ready: false,
-      lines: [header("unknown", 0, 0), `problem: ${(error as Error).message ?? "error"}`],
+      lines: [header("unknown", 0, 0), `problem: ${problemText(error)}`],
     };
   }
 
@@ -65,7 +212,10 @@ export function runPackCheckCli(packFolder: string): PackCheckResult {
   if (!checked.ok) {
     return {
       ready: false,
-      lines: [header(rawName, rawFiles, 0), ...checked.errors.map((error) => `problem: ${error}`)],
+      lines: [
+        header(rawName, rawFiles, 0),
+        ...checked.errors.map((error) => `problem: ${explainPackProblem(error)}`),
+      ],
     };
   }
 
@@ -82,29 +232,33 @@ export function runPackCheckCli(packFolder: string): PackCheckResult {
       ready: false,
       lines: [
         header(checked.pack.name, checked.pack.files.length, 0),
-        `problem: ${(error as Error).message ?? "error"}`,
+        `problem: ${problemText(error)}`,
       ],
     };
   }
 }
 
 export function runPackCli(packFolder: string, dataFolder: string): string {
-  const packDir = resolve(packFolder);
-  const dataDir = resolve(dataFolder);
-
-  assertOutsideRepository(packDir);
-  assertOutsideRepository(dataDir);
-
-  readManifest(packDir);
-  const pack = readPack(packDir);
-
-  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const store = new RecordStore({ path: join(dataDir, "record.sqlite") });
   try {
-    const counts = importPack(store, pack);
-    return `pack ${pack.name}: ${counts.files} files, ${counts.items} items, ${counts.skipped} unchanged`;
-  } finally {
-    store.close();
+    const packDir = resolve(packFolder);
+    const dataDir = resolve(dataFolder);
+
+    requireOutsideRepository(packDir, "pack folder");
+    requireOutsideRepository(dataDir, "data folder");
+
+    readManifest(packDir);
+    const pack = readPack(packDir);
+
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    const store = new RecordStore({ path: join(dataDir, "record.sqlite") });
+    try {
+      const counts = importPack(store, pack);
+      return `pack ${pack.name}: ${counts.files} files, ${counts.items} items, ${counts.skipped} unchanged`;
+    } finally {
+      store.close();
+    }
+  } catch (error) {
+    throw new Error(`refused: ${problemText(error)}`);
   }
 }
 

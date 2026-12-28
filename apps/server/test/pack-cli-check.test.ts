@@ -73,8 +73,14 @@ test("a pack with a .. path and a bad kind lists both problems", (t) => {
   assert.equal(result.status, 1);
   const output = result.stdout + result.stderr;
   assert.match(output, /^pack Bad Pack: 1 files, 0 items$/m);
-  assert.match(output, /^problem: file 1: path must not contain "\.\."$/m);
-  assert.match(output, /^problem: file 1: kind must be note, decision, fact or commitment$/m);
+  assert.match(
+    output,
+    /^problem: file 1: path must not contain "\.\."; keep the file inside the pack folder and remove "\.\." from its path in pack\.json$/m,
+  );
+  assert.match(
+    output,
+    /^problem: file 1: kind must be note, decision, fact or commitment; change the kind in pack\.json to note, decision, fact or commitment$/m,
+  );
   assert.equal(output.includes("ready to load"), false);
   assert.equal(output.includes("Hidden item text that must not be printed."), false);
 });
