@@ -25,6 +25,18 @@ function run(db: DatabaseSync, sql: string, ...args: Value[]): void {
   db.prepare(sql).run(...args);
 }
 
+function refused(action: () => void, label?: string): void {
+  assert.throws(
+    action,
+    (error: unknown) => {
+      const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
+      if (error instanceof TypeError && code === "ERR_INVALID_ARG_TYPE") return true;
+      return error instanceof Error && code === "ERR_SQLITE_ERROR";
+    },
+    label,
+  );
+}
+
 function one(db: DatabaseSync, sql: string, ...args: Value[]): Record<string, unknown> | undefined {
   return db.prepare(sql).get(...args) as Record<string, unknown> | undefined;
 }
@@ -399,6 +411,7 @@ test("the longest allowed words, titles and passages fit, and one character more
   }
 });
 
+// A wrong type may be refused while binding (ERR_INVALID_ARG_TYPE) or by the strict table, depending on the Node version, so both refusals are accepted.
 test("wrong types and wrong shapes are refused by the strict tables", () => {
   const dir = tempDir("types");
   try {
@@ -408,25 +421,24 @@ test("wrong types and wrong shapes are refused by the strict tables", () => {
 
     run(db, "INSERT INTO projects (name, created_at) VALUES (?, ?)", 42, NOW);
     assert.equal(one(db, "SELECT name FROM projects")!.name, "42.0");
-    run(db, "INSERT INTO projects (name, created_at) VALUES (?, ?)", true as unknown as Value, NOW);
-    assert.equal(one(db, "SELECT name FROM projects WHERE name = '1'")!.name, "1");
 
     const attempts: [string, string, Value[]][] = [
       ["a blob for a title", "INSERT INTO sources (kind, title, imported_at) VALUES ('conversation', ?, ?)", [new Uint8Array([65, 66]), NOW]],
       ["null for record text", "INSERT INTO records (kind, text, origin, source_id, valid_from, imported_at) VALUES ('note', ?, 'said', ?, ?, ?)", [null, source, NOW, NOW]],
       ["text for a source id", "INSERT INTO records (kind, text, origin, source_id, valid_from, imported_at) VALUES ('note', 'a', 'said', ?, ?, ?)", ["one", NOW, NOW]],
+      ["a boolean for a life", "INSERT INTO projects (name, life, created_at) VALUES ('Garden', ?, ?)", [true as unknown as Value, NOW]],
       ["text for a budget", "INSERT INTO jobs (id, title, lane, status, budget_pence, created_at) VALUES ('j1', 't', 'research', 'queued', ?, ?)", ["lots", NOW]],
       ["a symbol for a name", "INSERT INTO projects (name, created_at) VALUES (?, ?)", [Symbol("name") as unknown as Value, NOW]],
-      ["an object for a count", "INSERT INTO passkeys (credential_id, public_key_jwk, sign_count, name, created_at) VALUES ('pk', '{}', ?, 'Desk key', ?)", [{} as unknown as Value, NOW]],
+      ["an object for a count", "INSERT INTO passkeys (credential_id, public_key_jwk, name, created_at, sign_count) VALUES ('pk', '{}', 'Desk key', ?, ?)", [NOW, {} as unknown as Value]],
       ["a fraction for a count", "INSERT INTO passkeys (credential_id, public_key_jwk, sign_count, name, created_at) VALUES ('pk', '{}', ?, 'Desk key', ?)", [1.5, NOW]],
       ["infinity for a budget", "INSERT INTO jobs (id, title, lane, status, budget_pence, created_at) VALUES ('j1', 't', 'research', 'queued', ?, ?)", [Infinity, NOW]],
-      ["an array for a name", "INSERT INTO projects (name, created_at) VALUES (?, ?)", [["Garden"] as unknown as Value, NOW]],
+      ["an array for a name", "INSERT INTO projects (created_at, name) VALUES (?, ?)", [NOW, ["Garden"] as unknown as Value]],
     ];
 
     for (const [label, sql, args] of attempts) {
-      assert.throws(() => run(db, sql, ...args), undefined, label);
+      refused(() => run(db, sql, ...args), label);
     }
-    assert.equal(count(db, "projects"), 2);
+    assert.equal(count(db, "projects"), 1);
     assert.equal(count(db, "sources"), 1);
     assert.equal(count(db, "records"), 0);
     assert.equal(count(db, "jobs"), 0);
