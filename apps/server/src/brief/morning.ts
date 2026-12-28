@@ -11,6 +11,30 @@ export interface Brief {
   sections: { title: string; lines: string[] }[];
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function asArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function asString(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+function own(record: Record<string, unknown>, key: string): unknown {
+  try {
+    return Object.hasOwn(record, key) ? record[key] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function quietBrief(): Brief {
+  return { headline: 'Nothing needs you this morning.', sections: [] };
+}
+
 const londonDateFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/London',
   year: 'numeric',
@@ -26,7 +50,10 @@ const londonTimeFormatter = new Intl.DateTimeFormat('en-GB', {
 });
 
 function londonDate(ms: number): string {
-  const parts = londonDateFormatter.formatToParts(new Date(ms));
+  if (!Number.isFinite(ms)) return '';
+  const when = new Date(ms);
+  if (Number.isNaN(when.getTime())) return '';
+  const parts = londonDateFormatter.formatToParts(when);
   let year = '';
   let month = '';
   let day = '';
@@ -40,8 +67,10 @@ function londonDate(ms: number): string {
 
 function londonTime(iso: string): string {
   const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return iso;
-  const parts = londonTimeFormatter.formatToParts(new Date(ms));
+  if (!Number.isFinite(ms)) return iso;
+  const when = new Date(ms);
+  if (Number.isNaN(when.getTime())) return iso;
+  const parts = londonTimeFormatter.formatToParts(when);
   let hour = '';
   let minute = '';
   for (const part of parts) {
@@ -51,15 +80,23 @@ function londonTime(iso: string): string {
   return `${hour}:${minute}`;
 }
 
-function dueDate(due: string): string | null {
+function dueDate(due: unknown): string | null {
+  if (typeof due !== 'string') return null;
   const trimmed = due.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const ms = Date.parse(`${trimmed}T00:00:00Z`);
+    if (!Number.isFinite(ms)) return null;
+    const date = new Date(ms);
+    if (Number.isNaN(date.getTime())) return null;
+    return date.toISOString().slice(0, 10) === trimmed ? trimmed : null;
+  }
   const ms = Date.parse(trimmed);
-  if (Number.isNaN(ms)) return null;
-  return londonDate(ms);
+  if (!Number.isFinite(ms)) return null;
+  return londonDate(ms) || null;
 }
 
-function formatPence(pence: number): string {
+function formatPence(pence: unknown): string | null {
+  if (typeof pence !== 'number' || !Number.isFinite(pence)) return null;
   const sign = pence < 0 ? '-' : '';
   const absolute = Math.abs(Math.trunc(pence));
   const pounds = Math.floor(absolute / 100);
@@ -67,8 +104,8 @@ function formatPence(pence: number): string {
   return `${sign}£${pounds}.${String(remainder).padStart(2, '0')}`;
 }
 
-function statusWords(status: string): string {
-  const value = (status ?? '').trim();
+function statusWords(status: unknown): string {
+  const value = (typeof status === 'string' ? status : '').trim();
   const lower = value.toLowerCase();
   if (lower === 'passed' || lower === 'pass' || lower === 'succeeded' || lower === 'success') {
     return 'passed';
@@ -79,9 +116,9 @@ function statusWords(status: string): string {
   return value;
 }
 
-function jobLine(job: BriefInput['jobs'][number]): string {
-  const status = (job.status ?? '').trim().toLowerCase();
-  const verdict = (job.verdict ?? '').trim();
+function jobLine(title: string, statusText: string, verdictText: string): string {
+  const status = statusText.trim().toLowerCase();
+  const verdict = verdictText.trim();
   const lowerVerdict = verdict.toLowerCase();
 
   const verdictPassed =
@@ -103,58 +140,85 @@ function jobLine(job: BriefInput['jobs'][number]): string {
     status === 'finished';
 
   if (statusPassed || (statusUndecided && verdictPassed)) {
-    return `${job.title}: passed`;
+    return `${title}: passed`;
   }
 
   let reason = verdict ? verdict.split('; ')[0].trim() : '';
   if (/^failed(?:\s*[:\-]\s*)/i.test(reason)) {
     reason = reason.replace(/^failed(?:\s*[:\-]\s*)/i, '').trim();
   }
-  return reason ? `${job.title}: failed, ${reason}` : `${job.title}: failed`;
+  return reason ? `${title}: failed, ${reason}` : `${title}: failed`;
 }
 
 export function morningBrief(i: BriefInput): Brief {
+  if (!isRecord(i)) return quietBrief();
+  const input = i as unknown as Record<string, unknown>;
   const sections: { title: string; lines: string[] }[] = [];
 
-  const approvalLines = i.approvals.map(
-    (approval) =>
-      `${formatPence(approval.amountPence)} for ${approval.jobTitle}, by ${londonTime(approval.expiresAt)}`,
-  );
+  const approvalLines: string[] = [];
+  for (const entry of asArray(own(input, 'approvals'))) {
+    if (!isRecord(entry)) continue;
+    const jobTitle = asString(own(entry, 'jobTitle'));
+    const expiresAt = asString(own(entry, 'expiresAt'));
+    const amount = formatPence(own(entry, 'amountPence'));
+    if (jobTitle === null || expiresAt === null || amount === null) continue;
+    approvalLines.push(
+      `${amount} for ${jobTitle}, by ${londonTime(expiresAt)}`,
+    );
+  }
   if (approvalLines.length > 0) {
     sections.push({ title: 'Needs your yes', lines: approvalLines });
   }
 
-  const nowMs = Date.parse(i.now);
-  const cutoff = nowMs - 24 * 60 * 60 * 1000;
+  const nowText = asString(own(input, 'now'));
+  const nowMs = nowText === null ? Number.NaN : Date.parse(nowText);
+  const nowValid = Number.isFinite(nowMs);
+  const cutoff = nowValid ? nowMs - 24 * 60 * 60 * 1000 : Number.NaN;
   const finishedLines: string[] = [];
-  for (const job of i.jobs) {
-    if (!job.endedAt) continue;
-    const endedMs = Date.parse(job.endedAt);
-    if (Number.isNaN(endedMs)) continue;
-    if (endedMs < cutoff || endedMs > nowMs) continue;
-    finishedLines.push(jobLine(job));
+  if (nowValid) {
+    for (const entry of asArray(own(input, 'jobs'))) {
+      if (!isRecord(entry)) continue;
+      const title = asString(own(entry, 'title'));
+      const endedAt = asString(own(entry, 'endedAt'));
+      const status = asString(own(entry, 'status'));
+      if (title === null || endedAt === null || endedAt === '' || status === null) continue;
+      const endedMs = Date.parse(endedAt);
+      if (!Number.isFinite(endedMs)) continue;
+      if (endedMs < cutoff || endedMs > nowMs) continue;
+      const verdict = asString(own(entry, 'verdict')) ?? '';
+      finishedLines.push(jobLine(title, status, verdict));
+    }
   }
   if (finishedLines.length > 0) {
     sections.push({ title: 'Finished since yesterday', lines: finishedLines });
   }
 
-  const scheduled = i.scheduled ?? [];
-  if (scheduled.length > 0) {
-    sections.push({
-      title: 'Ran by schedule',
-      lines: scheduled.map((run) => `${run.title}: ${statusWords(run.status)}`),
-    });
+  const scheduledLines: string[] = [];
+  for (const entry of asArray(own(input, 'scheduled'))) {
+    if (!isRecord(entry)) continue;
+    const title = asString(own(entry, 'title'));
+    const status = asString(own(entry, 'status'));
+    if (title === null || status === null) continue;
+    scheduledLines.push(`${title}: ${statusWords(status)}`);
+  }
+  if (scheduledLines.length > 0) {
+    sections.push({ title: 'Ran by schedule', lines: scheduledLines });
   }
 
-  const today = londonDate(nowMs);
+  const today = nowValid ? londonDate(nowMs) : '';
   const dueLines: string[] = [];
   const overdueLines: string[] = [];
-  for (const commitment of i.commitments) {
-    if (!commitment.due) continue;
-    const date = dueDate(commitment.due);
-    if (!date) continue;
-    if (date === today) dueLines.push(commitment.text);
-    else if (date < today) overdueLines.push(commitment.text);
+  if (today !== '') {
+    for (const entry of asArray(own(input, 'commitments'))) {
+      if (!isRecord(entry)) continue;
+      const text = asString(own(entry, 'text'));
+      const due = asString(own(entry, 'due'));
+      if (text === null || due === null || due === '') continue;
+      const date = dueDate(due);
+      if (!date) continue;
+      if (date === today) dueLines.push(text);
+      else if (date < today) overdueLines.push(text);
+    }
   }
   if (dueLines.length > 0) {
     sections.push({ title: 'Due today', lines: dueLines });
@@ -163,7 +227,7 @@ export function morningBrief(i: BriefInput): Brief {
     sections.push({ title: 'Overdue', lines: overdueLines });
   }
 
-  const count = i.approvals.length + dueLines.length + overdueLines.length;
+  const count = approvalLines.length + dueLines.length + overdueLines.length;
   let headline: string;
   if (count === 0) {
     headline = 'Nothing needs you this morning.';
