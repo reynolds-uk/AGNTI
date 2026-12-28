@@ -1,17 +1,24 @@
 // Find in your record: a sheet on a phone, a side panel on desk. Opened from the top bar (B9, B20).
 import { useReducer } from "react";
 import type { FormEvent } from "react";
-import { Search } from "lucide-react";
+import { CloudOff, MessageSquare, Search } from "lucide-react";
 import { api } from "../api.ts";
 import { Sheet } from "../overlays.tsx";
-import { Button, Empty, ErrorState, SkeletonRows, Tag, fieldBase, cx, useShowSkeleton, useOnline } from "../ui.tsx";
-import { initialSearchState, searchReducer, searchStore, searchView } from "../search-model.ts";
+import { Button, Empty, ErrorState, SkeletonCard, Tag, fieldBase, cx, useOnline } from "../ui.tsx";
+import {
+  initialSearchState,
+  searchAnnouncement,
+  searchFindReason,
+  searchReducer,
+  searchStore,
+  searchSurface,
+} from "../search-model.ts";
 
 export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [state, dispatch] = useReducer(searchReducer, null, () => initialSearchState(searchStore.read()));
-  const skeleton = useShowSkeleton(state.loading);
   const online = useOnline();
-  const view = searchView(state);
+  const surface = searchSurface({ online, state });
+  const why = searchFindReason(state, online) ?? undefined;
 
   const find = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -28,6 +35,13 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
     }
   };
 
+  const askInChat = () => {
+    onClose();
+    window.history.pushState(null, "", "/chat");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.scrollTo(0, 0);
+  };
+
   return (
     <Sheet open={open} title="Find in your record" onClose={onClose}>
       <form onSubmit={find} role="search" className="mb-4 flex gap-2">
@@ -37,21 +51,33 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
             onChange={(e) => dispatch({ type: "query", value: e.target.value })} enterKeyHint="search" autoFocus
             className={cx(fieldBase, "h-tap border-border-control pl-9 lg:h-9")} />
         </div>
-        <Button type="submit" look="secondary" disabled={!online || !state.query.trim()} why={!online ? "You're offline" : undefined} waiting={state.loading}>Find</Button>
+        <Button type="submit" look="secondary" disabled={why !== undefined} why={why} waiting={state.loading}>Find</Button>
       </form>
-      {skeleton && <SkeletonRows />}
-      {view.kind === "error" && (
-        <ErrorState title={view.title} reason={view.reason} onRetry={() => void find()} />
+      <p role="status" className="sr-only">{searchAnnouncement(surface)}</p>
+      {surface.kind === "loading" && (
+        <div aria-busy="true" className="flex flex-col gap-3">
+          <span className="sr-only">{surface.label}</span>
+          {Array.from({ length: 3 }, (_, i) => <SkeletonCard key={i} />)}
+        </div>
       )}
-      {view.kind === "empty" && (
-        <Empty icon={Search} title={view.title}>{view.body}</Empty>
+      {surface.kind === "error" && (
+        <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void find()} />
       )}
-      {view.kind === "found" && (
+      {surface.kind === "offline" && (
+        <Empty icon={CloudOff} title={surface.title}>{surface.body}</Empty>
+      )}
+      {surface.kind === "empty" && (
+        <Empty icon={Search} title={surface.title}
+          action={<Button look="secondary" icon={MessageSquare} onClick={askInChat}>Ask in Chat</Button>}>
+          {surface.body}
+        </Empty>
+      )}
+      {(surface.kind === "one" || surface.kind === "many") && (
         <>
-          <p role="status" className="mb-2 text-sm text-text-secondary">{view.count}</p>
+          <p className="mb-2 text-sm text-text-secondary">{surface.count}</p>
           <ul className="flex flex-col gap-3" aria-label="Found">
-            {view.results.map((result) => (
-              <li key={result.id} aria-label={result.label} className="rounded-card border border-border bg-surface p-4">
+            {surface.results.map((result) => (
+              <li key={result.id} aria-label={result.label} className="rounded-card border border-border bg-surface p-4 lg:p-5">
                 <div className="mb-1 flex flex-wrap items-center gap-2">
                   <Tag>{result.kindWords}</Tag>
                   {result.dateWords !== "" && (
@@ -59,12 +85,13 @@ export function SearchPanel({ open, onClose }: { open: boolean; onClose: () => v
                   )}
                 </div>
                 <p className="text-md">{result.text}</p>
-                <p className="mt-2 break-words text-sm text-text-secondary">{result.sourceTitle}</p>
+                <p className="mt-2 break-words text-md text-text-secondary">{result.sourceTitle}</p>
               </li>
             ))}
           </ul>
         </>
       )}
+      {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
   );
 }

@@ -6,6 +6,12 @@ export const SEARCH_ERROR_TITLE = "Couldn't search your record";
 export const SEARCH_EMPTY_TITLE = "Nothing found";
 export const SEARCH_EMPTY_BODY =
   "Try fewer words, or the words you used when you said it. You can ask in Chat instead.";
+export const SEARCH_LOADING_LABEL = "Searching your record";
+export const SEARCH_OFFLINE_TITLE = "You're offline";
+export const SEARCH_OFFLINE_BODY =
+  "Search can't run until you're back online. What you type stays here.";
+export const SEARCH_OFFLINE_WHY = "You're offline";
+export const SEARCH_BLANK_WHY = "Type what you're looking for";
 
 const KIND_WORDS: Record<Kind, string> = {
   note: "Note",
@@ -131,6 +137,73 @@ export function searchView(state: SearchState, now: Date = new Date()): SearchVi
     count: foundWords(state.hits.length),
     results: state.hits.map((hit) => resultView(hit, now)),
   };
+}
+
+export interface SearchSurfaceInput {
+  online: boolean;
+  state: SearchState;
+  now?: Date;
+}
+
+export type SearchSurfaceState =
+  | { kind: "idle" }
+  | { kind: "offline"; title: string; body: string; why: string }
+  | { kind: "loading"; label: string }
+  | { kind: "error"; title: string; reason: string }
+  | { kind: "empty"; title: string; body: string }
+  | { kind: "one"; count: string; results: SearchResult[] }
+  | { kind: "many"; count: string; results: SearchResult[] };
+
+/** Which designed state the Search surface is in for any online setting and search state. */
+export function searchSurface(input: SearchSurfaceInput): SearchSurfaceState {
+  if (!input.online) {
+    return {
+      kind: "offline",
+      title: SEARCH_OFFLINE_TITLE,
+      body: SEARCH_OFFLINE_BODY,
+      why: SEARCH_OFFLINE_WHY,
+    };
+  }
+  const view = searchView(input.state, input.now);
+  switch (view.kind) {
+    case "idle":
+      return { kind: "idle" };
+    case "loading":
+      return { kind: "loading", label: SEARCH_LOADING_LABEL };
+    case "error":
+      return { kind: "error", title: view.title, reason: view.reason };
+    case "empty":
+      return { kind: "empty", title: view.title, body: view.body };
+    case "found":
+      return view.results.length === 1
+        ? { kind: "one", count: view.count, results: view.results }
+        : { kind: "many", count: view.count, results: view.results };
+  }
+}
+
+/** Why Find is disabled, or null when it can run. */
+export function searchFindReason(state: SearchState, online: boolean): string | null {
+  if (!online) return SEARCH_OFFLINE_WHY;
+  if (state.query.trim() === "") return SEARCH_BLANK_WHY;
+  return null;
+}
+
+/** What the live region says when the Search surface changes state. Errors are alerts. */
+export function searchAnnouncement(state: SearchSurfaceState): string {
+  switch (state.kind) {
+    case "loading":
+      return state.label;
+    case "offline":
+      return "You're offline.";
+    case "empty":
+      return "Nothing found.";
+    case "one":
+    case "many":
+      return `${state.count} found.`;
+    case "idle":
+    case "error":
+      return "";
+  }
 }
 
 type SearchStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;

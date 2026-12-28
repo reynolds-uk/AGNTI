@@ -65,11 +65,13 @@ pack's name. The date is when it was imported, written as **today**,
 **yesterday**, **the 5th** or **5th November**, with the year added when it is
 from another year. A result with no date shows no date. Results stay in the
 order the server returned them, and a screen reader reads each result's kind and
-date as part of its row name. While a search runs the sheet shows loading rows.
-If it fails, it says **Couldn't search your record**, gives the reason and
-offers **Try again**. If nothing matches, it says **Nothing found** and suggests
-trying fewer words or the words you used when you said it, or asking in Chat
-instead.
+date as part of its row name. Find is disabled with the reason while the field
+is blank or you are offline. While a search runs the sheet shows loading cards
+shaped like the results. If it fails, it says **Couldn't search your record**,
+gives the reason and offers **Try again**. If nothing matches, it says
+**Nothing found**, suggests trying fewer words or the words you used when you
+said it, and offers **Ask in Chat**. While you are offline the sheet says so and
+what you type stays there until you are back online.
 
 The last search and its results stay in the search sheet for the rest of the
 browser session. Closing and reopening the sheet, or reloading the page, brings

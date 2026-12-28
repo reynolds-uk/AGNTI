@@ -1,0 +1,190 @@
+// Design pass for Search: one line for each of the twelve rules.
+// 1. Spacing comes only from the 4 px scale through existing spacing classes; no arbitrary bracket values and no inline style: met already.
+// 2. Type comes only from existing type classes; body text is never under 16 px on a phone: changed the result source line from text-sm to text-md so result words and source title both use text-md on a phone; kind and date metadata keep the existing smaller classes.
+// 3. Radius and border come from tokens; colour comes from tokens only in Light and Dark, with no hex or named colour: met already.
+// 4. Every control has rest, hover, pressed, keyboard focus, disabled with a screen-reader reason, and waiting where it can wait: changed Find to give a reason when the query is blank as well as when offline; hover, pressed, focus and waiting were already there.
+// 5. Every surface state is designed and none is blank: changed by adding searchSurface and drawing every state from it, with loading cards shaped like results, an offline state and Ask in Chat as the empty state's next step.
+// 6. Touch targets are at least 44 px and nothing is closer than 8 px to another target: met already through h-tap controls, the 44 px sheet close button and gap-2 between the field and Find.
+// 7. Real controls only, reachable in Tab order; Enter and Space act; Esc closes the sheet and focus returns; the sheet traps focus: met already through Sheet, the form and Button.
+// 8. Every control has a name, status changes are announced through a live region, and lists are lists: changed by adding the searchAnnouncement live region; names and list markup were already there.
+// 9. On a desk the surface uses the side-panel width; on a phone it respects the safe areas: changed by adding the bottom safe-area spacer on phones; desk width comes from Sheet.
+// 10. Feedback within 100 ms of a tap shows pressed or waiting before the network answers: changed by drawing the loading cards at once instead of after a delay; the Find button already shows its waiting ring at once.
+// 11. Motion only through the existing motion classes, and none when reduced motion is asked for: met already.
+// 12. Plain sentence-case words, no jargon or exclamation marks, the same word for the same thing, dates through dates.ts: changed by adding plain offline words and Ask in Chat; dates stay in the model through dates.ts.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  SEARCH_BLANK_WHY,
+  SEARCH_EMPTY_BODY,
+  SEARCH_EMPTY_TITLE,
+  SEARCH_ERROR_TITLE,
+  SEARCH_LOADING_LABEL,
+  SEARCH_OFFLINE_BODY,
+  SEARCH_OFFLINE_TITLE,
+  SEARCH_OFFLINE_WHY,
+  initialSearchState,
+  resultView,
+  searchAnnouncement,
+  searchFindReason,
+  searchReducer,
+  searchSurface,
+} from "../src/search-model.ts";
+import type { Hit, Item } from "../src/api.ts";
+
+const NOW = new Date(2026, 11, 16, 12, 0);
+
+function item(overrides: Partial<Item> = {}): Item {
+  return {
+    id: 1,
+    kind: "note",
+    text: "The roof budget is two thousand pounds.",
+    origin: "said",
+    passage: null,
+    importedAt: new Date(2026, 11, 16, 9, 0).toISOString(),
+    retractedAt: null,
+    source: { title: "Roof conversation", locator: null, kind: "conversation" },
+    ...overrides,
+  };
+}
+
+function hit(overrides: Partial<Item> = {}): Hit {
+  return { item: item(overrides), match: "exact" };
+}
+
+function surfaceFor(hits: Hit[], online = true) {
+  const state = searchReducer(initialSearchState(), { type: "found", hits });
+  return searchSurface({ online, state, now: NOW });
+}
+
+test("before any search the surface is idle", () => {
+  assert.deepEqual(searchSurface({ online: true, state: initialSearchState(), now: NOW }), {
+    kind: "idle",
+  });
+});
+
+test("a running search is loading with its announcement label", () => {
+  const state = searchReducer(initialSearchState(), { type: "query", value: "roof" });
+  const started = searchReducer(state, { type: "start" });
+  assert.deepEqual(searchSurface({ online: true, state: started, now: NOW }), {
+    kind: "loading",
+    label: SEARCH_LOADING_LABEL,
+  });
+});
+
+test("a failed search is the error state with its plain reason", () => {
+  let state = searchReducer(initialSearchState(), { type: "start" });
+  state = searchReducer(state, { type: "failed", error: "Network is down." });
+  assert.deepEqual(searchSurface({ online: true, state, now: NOW }), {
+    kind: "error",
+    title: SEARCH_ERROR_TITLE,
+    reason: "Network is down.",
+  });
+});
+
+test("no results is the empty state with its Chat next step in the words", () => {
+  const state = searchSurface({ online: true, state: searchReducer(initialSearchState(), {
+    type: "found",
+    hits: [],
+  }), now: NOW });
+  assert.deepEqual(state, {
+    kind: "empty",
+    title: SEARCH_EMPTY_TITLE,
+    body: SEARCH_EMPTY_BODY,
+  });
+  assert.match(SEARCH_EMPTY_BODY, /Chat/);
+});
+
+test("one result is the one-item state with a singular count and its row", () => {
+  const only = hit({ id: 9, kind: "decision", text: "Use the cheaper quote." });
+  const state = surfaceFor([only]);
+  assert.equal(state.kind, "one");
+  if (state.kind !== "one") throw new Error("expected one");
+  assert.equal(state.count, "1 note");
+  assert.deepEqual(state.results, [resultView(only, NOW)]);
+  assert.equal(state.results[0].kindWords, "Decision");
+});
+
+test("two or more results are the many-items state in server order", () => {
+  const hits = [hit({ id: 30 }), hit({ id: 10 }), hit({ id: 20 })];
+  const state = surfaceFor(hits);
+  assert.equal(state.kind, "many");
+  if (state.kind !== "many") throw new Error("expected many");
+  assert.equal(state.count, "3 notes");
+  assert.deepEqual(state.results, hits.map((entry) => resultView(entry, NOW)));
+  assert.deepEqual(state.results.map((entry) => entry.id), [30, 10, 20]);
+});
+
+test("offline is its own state and says so with the reason Find is disabled", () => {
+  const states = [
+    initialSearchState(),
+    searchReducer(initialSearchState(), { type: "start" }),
+    searchReducer(
+      searchReducer(initialSearchState(), { type: "start" }),
+      { type: "failed", error: "Network is down." },
+    ),
+    searchReducer(initialSearchState(), { type: "found", hits: [] }),
+    searchReducer(initialSearchState(), { type: "found", hits: [hit()] }),
+    searchReducer(initialSearchState(), { type: "found", hits: [hit({ id: 1 }), hit({ id: 2 })] }),
+  ];
+  for (const state of states) {
+    assert.deepEqual(searchSurface({ online: false, state, now: NOW }), {
+      kind: "offline",
+      title: SEARCH_OFFLINE_TITLE,
+      body: SEARCH_OFFLINE_BODY,
+      why: SEARCH_OFFLINE_WHY,
+    });
+  }
+  assert.equal(SEARCH_OFFLINE_TITLE, "You're offline");
+  assert.equal(SEARCH_OFFLINE_WHY, "You're offline");
+  assert.doesNotMatch(SEARCH_OFFLINE_BODY, /!/);
+});
+
+test("loading moves to each other state", () => {
+  const started = searchReducer(initialSearchState(), { type: "start" });
+  assert.equal(searchSurface({ online: true, state: started, now: NOW }).kind, "loading");
+
+  const failed = searchReducer(started, { type: "failed", error: "Network is down." });
+  const empty = searchReducer(started, { type: "found", hits: [] });
+  const one = searchReducer(started, { type: "found", hits: [hit({ id: 1 })] });
+  const many = searchReducer(started, {
+    type: "found",
+    hits: [hit({ id: 1 }), hit({ id: 2 })],
+  });
+
+  assert.equal(searchSurface({ online: true, state: failed, now: NOW }).kind, "error");
+  assert.equal(searchSurface({ online: true, state: empty, now: NOW }).kind, "empty");
+  assert.equal(searchSurface({ online: true, state: one, now: NOW }).kind, "one");
+  assert.equal(searchSurface({ online: true, state: many, now: NOW }).kind, "many");
+  assert.equal(searchSurface({ online: false, state: started, now: NOW }).kind, "offline");
+});
+
+test("Find has a plain reason when blank or offline and no reason when ready", () => {
+  const blank = searchReducer(initialSearchState(), { type: "query", value: "   " });
+  const asked = searchReducer(initialSearchState(), { type: "query", value: "roof" });
+  assert.equal(searchFindReason(blank, true), SEARCH_BLANK_WHY);
+  assert.equal(searchFindReason(blank, false), SEARCH_OFFLINE_WHY);
+  assert.equal(searchFindReason(asked, false), SEARCH_OFFLINE_WHY);
+  assert.equal(searchFindReason(asked, true), null);
+});
+
+test("the live region announces loading, found counts, empty and offline, leaving errors to alerts", () => {
+  const started = searchReducer(initialSearchState(), { type: "start" });
+  assert.equal(
+    searchAnnouncement(searchSurface({ online: true, state: started, now: NOW })),
+    SEARCH_LOADING_LABEL,
+  );
+  assert.equal(searchAnnouncement(surfaceFor([])), "Nothing found.");
+  assert.equal(searchAnnouncement(surfaceFor([hit({ id: 1 })])), "1 note found.");
+  assert.equal(searchAnnouncement(surfaceFor([hit({ id: 1 }), hit({ id: 2 })])), "2 notes found.");
+  assert.equal(searchAnnouncement(surfaceFor([hit()], false)), "You're offline.");
+  assert.equal(
+    searchAnnouncement(searchSurface({ online: true, state: initialSearchState(), now: NOW })),
+    "",
+  );
+  const failed = searchReducer(started, { type: "failed", error: "Network is down." });
+  assert.equal(
+    searchAnnouncement(searchSurface({ online: true, state: failed, now: NOW })),
+    "",
+  );
+});
