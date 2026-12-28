@@ -242,7 +242,10 @@ The database refuses, whoever asks:
 the new one takes its place, keeps the day it is about and whether it is
 confidential, and names the source `Corrected in AGNTI`. A correction can also
 move the item to another project. The earlier version stays in the project it
-was in, the confidential mark stays as it was, and a promise is not moved.
+was in, the confidential mark stays as it was, and a promise is not moved. An
+item moves only between projects of the same kind, Work or Personal: the server
+refuses any other move in plain words, and an item in no project may be filed
+in either.
 `GET /api/records/<id>/history` returns every version, oldest first. The limits:
 
 - The words pass the same check as a new item's: 1 to 20,000 characters.

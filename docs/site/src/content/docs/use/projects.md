@@ -18,7 +18,9 @@ The record stores the name, the part of life and the creation time. A record can
 point at a project: **Add a note** offers a **Project** choice and saves the
 note to the chosen project, with **No project** keeping it on its own. An item
 is moved to another project from the item reader's **Correct** sheet; a promise
-is not moved. A job has a project field in the record, but no screen or command
+is not moved. An item moves only between projects of the same kind, Work or
+Personal: the server refuses any other move in plain words, and an item in no
+project may be filed in either. A job has a project field in the record, but no screen or command
 sets it yet.
 
 On the Projects screen, projects are grouped under **Work** and **Personal**

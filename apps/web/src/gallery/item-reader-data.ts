@@ -736,7 +736,7 @@ export const states: GalleryState[] = [
     correctProjectId: GARDEN_PROJECT.id,
     replies: {
       "GET /api/records/319": itemReply(MOVE_CHOICE_FACT, { project: ROOF_PROJECT }),
-      "GET /api/projects": projectsReply(ALL_PROJECTS),
+      "GET /api/projects": projectsReply([GARDEN_PROJECT, ROOF_PROJECT, KITCHEN_PROJECT]),
     },
   },
   {

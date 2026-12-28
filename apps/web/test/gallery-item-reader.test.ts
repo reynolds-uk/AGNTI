@@ -20,12 +20,14 @@ import {
 import {
   ITEM_CORRECT_CONFIDENTIAL_LINE,
   ITEM_CORRECT_ERROR_TITLE,
+  ITEM_CORRECT_ONLY_WORK_NOTE,
   ITEM_CORRECT_PROMISE_WHY,
   ITEM_CORRECT_REPLACED_WHY,
   ITEM_CORRECT_UNCHANGED,
   checkCorrection,
   correctionOffer,
   correctionSurface,
+  correctProjectField,
   correctStartDraft,
 } from "../src/item-correct-model.ts";
 import {
@@ -479,6 +481,19 @@ test("the new item reader states show the versions list and the correction sheet
     ok: true,
     body: { text: movedChoose.correctText, kind: "fact", projectId: 7 },
   });
+  const movedProjectsReply = movedChoose.replies["GET /api/projects"];
+  assert.ok(movedProjectsReply && "status" in movedProjectsReply && movedProjectsReply.status === 200);
+  const movedProjects = (movedProjectsReply.body as {
+    projects: { id: number; name: string; life: "work" | "personal" }[];
+  }).projects;
+  assert.ok(movedProjects.some((project) => project.life === "work"));
+  assert.ok(movedProjects.some((project) => project.life === "personal"));
+  const movedField = correctProjectField({ projects: movedProjects, draft: movedDraft });
+  assert.equal(movedField.kind, "choose");
+  if (movedField.kind !== "choose") throw new Error("expected choices");
+  assert.equal(movedField.notice, ITEM_CORRECT_ONLY_WORK_NOTE);
+  assert.equal(movedField.options.every((option) => option.life === "work"), true);
+  assert.deepEqual(movedField.options.map((option) => option.id), [7, 8]);
 
   const afterMove = stateNamed("Earlier versions after a move");
   const afterMoveView = await viewFor(afterMove.state);

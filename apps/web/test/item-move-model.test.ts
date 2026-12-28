@@ -9,6 +9,7 @@ import {
   ITEM_CORRECT_CONFIDENTIAL_LINE,
   ITEM_CORRECT_LOADING_PROJECTS_LABEL,
   ITEM_CORRECT_NO_PROJECT_LABEL,
+  ITEM_CORRECT_ONLY_PERSONAL_NOTE,
   ITEM_CORRECT_PROJECTS_ERROR,
   ITEM_CORRECT_PROJECT_LABEL,
   ITEM_CORRECT_UNCHANGED,
@@ -97,7 +98,8 @@ test("the correction sheet starts on the item's project and offers no No project
   assert.equal(field.allowNone, false);
   assert.equal(field.allowNone ? ITEM_CORRECT_NO_PROJECT_LABEL : "", "");
   assert.equal(field.value, 8);
-  assert.deepEqual(field.options.map((option) => option.name), ["Garden room", "Kitchen"]);
+  assert.deepEqual(field.options.map((option) => option.name), ["Kitchen"]);
+  assert.equal(field.notice, ITEM_CORRECT_ONLY_PERSONAL_NOTE);
 
   const noProject = draftFor(null);
   assert.equal(noProject.projectId, null);
@@ -107,24 +109,26 @@ test("the correction sheet starts on the item's project and offers no No project
   if (free.kind !== "choose") throw new Error("expected choices");
   assert.equal(free.allowNone, true);
   assert.equal(free.value, null);
+  assert.equal(free.notice, null);
+  assert.deepEqual(free.options.map((option) => option.name), ["Garden room", "Kitchen"]);
   assert.equal(ITEM_CORRECT_NO_PROJECT_LABEL, "No project");
 });
 
 test("the project choices come from the same projects list and keep the item's own project", () => {
   const options = correctProjectOptions(
     [
-      { id: 7, name: " Garden room " },
-      { id: 7, name: "Duplicate" },
-      { id: 0, name: "Bad" },
-      { id: 8, name: "Kitchen" },
-      { id: 9, name: "" },
+      { id: 7, name: " Garden room ", life: "work" },
+      { id: 7, name: "Duplicate", life: "personal" },
+      { id: 0, name: "Bad", life: "work" },
+      { id: 8, name: "Kitchen", life: "personal" },
+      { id: 9, name: "", life: "work" },
     ],
-    { id: 12, name: "Loft" },
+    { id: 12, name: "Loft", life: "personal" },
   );
   assert.deepEqual(options, [
-    { id: 12, name: "Loft" },
-    { id: 7, name: "Garden room" },
-    { id: 8, name: "Kitchen" },
+    { id: 12, name: "Loft", life: "personal" },
+    { id: 7, name: "Garden room", life: "work" },
+    { id: 8, name: "Kitchen", life: "personal" },
   ]);
   assert.deepEqual(correctProjectOptions(null, null), []);
 });
@@ -200,7 +204,7 @@ test("when the projects list cannot be read the Project part says so and offers 
   if (loading.kind !== "choose") throw new Error("expected choices");
   assert.equal(loading.loadingLabel, ITEM_CORRECT_LOADING_PROJECTS_LABEL);
   assert.equal(loading.allowNone, false);
-  assert.deepEqual(loading.options, [{ id: 8, name: "Kitchen" }]);
+  assert.deepEqual(loading.options, [{ id: 8, name: "Kitchen", life: "work" }]);
 
   const ready = checkCorrection({ ...draft, text: "The shed gets a new roof." });
   assert.equal(ready.ok, true);

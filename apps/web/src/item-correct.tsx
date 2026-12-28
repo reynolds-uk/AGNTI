@@ -102,7 +102,7 @@ export function CorrectSheet({ open, view, onClose, onCorrected }: {
     void api.projects()
       .then((reply) => {
         if (!live) return;
-        setProjects(reply.projects.map((project) => ({ id: project.id, name: project.name })));
+        setProjects(reply.projects.map((project) => ({ id: project.id, name: project.name, life: project.life })));
       })
       .catch(() => {
         if (!live) return;
@@ -255,6 +255,11 @@ export function CorrectSheet({ open, view, onClose, onCorrected }: {
                     <option key={project.id} value={String(project.id)}>{project.name}</option>
                   ))}
                 </select>
+                {projectField.notice !== null && (
+                  <p className="mt-1 break-words text-sm text-text-secondary">
+                    {projectField.notice}
+                  </p>
+                )}
                 {projectField.loadingLabel !== null && (
                   <p role="status" className="mt-1 break-words text-sm text-text-secondary">
                     {projectField.loadingLabel}

@@ -10,9 +10,12 @@ export interface CorrectKindOption {
   label: string;
 }
 
+export type ProjectLife = "work" | "personal";
+
 export interface CorrectProjectOption {
   id: number;
   name: string;
+  life: ProjectLife;
 }
 
 export interface CorrectDraft {
@@ -45,6 +48,10 @@ export const ITEM_CORRECT_TEXT_LABEL = "Words";
 export const ITEM_CORRECT_KIND_LABEL = "Kind";
 export const ITEM_CORRECT_PROJECT_LABEL = "Project";
 export const ITEM_CORRECT_NO_PROJECT_LABEL = "No project";
+export const ITEM_CORRECT_ONLY_WORK_NOTE =
+  "Only Work projects are shown: an item stays in Work or in Personal.";
+export const ITEM_CORRECT_ONLY_PERSONAL_NOTE =
+  "Only Personal projects are shown: an item stays in Work or in Personal.";
 export const ITEM_CORRECT_LOADING_PROJECTS_LABEL = "Loading projects";
 export const ITEM_CORRECT_PROJECTS_ERROR = "Projects could not be read.";
 export const ITEM_CORRECT_SAVE_LABEL = "Save";
@@ -112,6 +119,10 @@ function projectIdOf(value: unknown): number | null {
 
 function projectNameOf(value: unknown): string {
   return textOf(value).trim();
+}
+
+function projectLifeOf(value: unknown): ProjectLife {
+  return value === "personal" ? "personal" : "work";
 }
 
 function characterCount(text: string): number {
@@ -185,7 +196,7 @@ export function correctStartDraft(item: unknown): CorrectDraft {
 /** The projects offered by the correction sheet: the listed projects and the item's own project. */
 export function correctProjectOptions(
   projects: unknown,
-  current: { id?: unknown; name?: unknown } | null = null,
+  current: { id?: unknown; name?: unknown; life?: unknown } | null = null,
 ): CorrectProjectOption[] {
   const out: CorrectProjectOption[] = [];
   const seen = new Set<number>();
@@ -194,15 +205,16 @@ export function correctProjectOptions(
       if (!isRecord(entry)) continue;
       const id = projectIdOf(entry.id);
       const name = projectNameOf(entry.name);
+      const life = projectLifeOf(entry.life);
       if (id === null || name === "" || seen.has(id)) continue;
-      out.push({ id, name });
+      out.push({ id, name, life });
       seen.add(id);
     }
   }
   const currentId = projectIdOf(current?.id);
   const currentName = projectNameOf(current?.name);
   if (currentId !== null && currentName !== "" && !seen.has(currentId)) {
-    out.unshift({ id: currentId, name: currentName });
+    out.unshift({ id: currentId, name: currentName, life: projectLifeOf(current?.life) });
   }
   return out;
 }
@@ -222,6 +234,7 @@ export type CorrectProjectField =
     value: number | null;
     allowNone: boolean;
     options: CorrectProjectOption[];
+    notice: string | null;
     loadingLabel: string | null;
   };
 
@@ -236,12 +249,28 @@ export function correctProjectField(input: CorrectProjectFieldInput): CorrectPro
   const current = draft.projectId !== null && draft.projectName !== ""
     ? { id: draft.projectId, name: draft.projectName }
     : null;
+  const listed = correctProjectOptions(raw.projects, null);
+  const allOptions = correctProjectOptions(raw.projects, current);
+  const own = draft.originalProjectId === null
+    ? undefined
+    : listed.find((option) => option.id === draft.originalProjectId);
+  let options = allOptions;
+  let notice: string | null = null;
+  if (own) {
+    options = allOptions.filter((option) => option.life === own.life);
+    if (listed.some((option) => option.life !== own.life)) {
+      notice = own.life === "personal"
+        ? ITEM_CORRECT_ONLY_PERSONAL_NOTE
+        : ITEM_CORRECT_ONLY_WORK_NOTE;
+    }
+  }
   return {
     kind: "choose",
     label,
     value: draft.projectId,
     allowNone: draft.originalProjectId === null,
-    options: correctProjectOptions(raw.projects, current),
+    options,
+    notice,
     loadingLabel: raw.loading === true ? ITEM_CORRECT_LOADING_PROJECTS_LABEL : null,
   };
 }
