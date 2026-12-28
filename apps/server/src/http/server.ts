@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, realpathS
 import { join, resolve, extname, sep, relative } from "node:path";
 import { RecordStore } from "../record/record.ts";
 import type { Kind } from "../record/record.ts";
+import { firstDayFacts } from "./first-day.ts";
 import { CORRECT_KIND_WORDS, CORRECT_NO_UNDO, correctItem, replacesAnother } from "../record/correct-item.ts";
 import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState } from "../chat/route.ts";
@@ -765,6 +766,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const result = startJob(jobs, approvals, checked.input, new Date(now()));
       if (result.approvalId) notify("approval", workApprovalAddress(result.approvalId));
       return send(res, 201, result);
+    }
+
+    // T74-01: whether the person has kept a note and whether a passkey is set up, as yes or no.
+    if (path === "/api/first-day" && method === "GET") {
+      return send(res, 200, firstDayFacts(store.db));
     }
 
     if (path === "/api/today" && method === "GET") {
