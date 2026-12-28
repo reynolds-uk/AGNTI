@@ -1,6 +1,7 @@
 // C4: loads a Project Pack from a folder on the Record machine into its record.
 // Also checks a pack before loading it, and writes a project back out as a pack.
 // Reads local files and writes the local record. Opens no network connection.
+import { quietNode } from "../quiet-node.ts";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,6 +11,8 @@ import { RecordStore } from "../record/record.ts";
 import { exportPack } from "./export.ts";
 import { importPack } from "./import.ts";
 import { readPack } from "./read-pack.ts";
+
+quietNode();
 
 class PackRefusal extends Error {
   constructor(message: string) {

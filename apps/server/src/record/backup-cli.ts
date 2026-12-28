@@ -1,5 +1,6 @@
 // A command that backs up the record and checks the copy.
 // Reads and writes local files only. Opens no network connection.
+import { quietNode } from "../quiet-node.ts";
 import { statfsSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -7,6 +8,8 @@ import { pathToFileURL } from "node:url";
 import { backupTo } from "./backup.ts";
 import { checkRecord } from "./integrity.ts";
 import { RecordStore } from "./record.ts";
+
+quietNode();
 
 function backupName(now: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {

@@ -6,6 +6,7 @@
 // It makes a fresh folder under the system temp folder, loads the sample pack
 // from packs/sample into a new record there, and starts the Record role on
 // 127.0.0.1. Ctrl-C stops the server and removes the folder.
+import { quietNode } from "../apps/server/src/quiet-node.ts";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -16,6 +17,8 @@ import { RecordStore } from "../apps/server/src/record/record.ts";
 import { importPack } from "../apps/server/src/packs/import.ts";
 import { readPack } from "../apps/server/src/packs/read-pack.ts";
 import { chatSettings } from "../apps/server/src/chat/settings.ts";
+
+quietNode();
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 // Internal overrides for the edge tests; neither is a user option.

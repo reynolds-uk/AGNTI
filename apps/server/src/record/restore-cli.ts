@@ -1,5 +1,6 @@
 // A command that puts a backup back in place after checking it.
 // Reads and writes local files only. Opens no network connection.
+import { quietNode } from "../quiet-node.ts";
 import {
   chmodSync,
   constants,
@@ -12,6 +13,8 @@ import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { checkRecord } from "./integrity.ts";
+
+quietNode();
 
 function keptName(now: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {

@@ -1,11 +1,14 @@
 // A command that reads the record's "this was wrong" notes and prints them as Markdown.
 // Reads only. Opens no network connection and needs no sign-in.
+import { quietNode } from "../quiet-node.ts";
 import { statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { listMisses } from "./feedback.ts";
 import type { Miss } from "./feedback.ts";
+
+quietNode();
 
 const USAGE =
   "usage: node apps/server/src/record/feedback-cli.ts --data <folder> [--since YYYY-MM-DD] [--out <file>]";
