@@ -1,8 +1,8 @@
 // Runs one tool for one question: an empty folder, a short list of environment names, the question on its input,
 // and the whole family of programs it starts stopped when it ends, is stopped, goes quiet or reaches for a tool.
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { accessSync, constants, mkdtempSync, rmSync, statSync } from "node:fs";
+import { accessSync, constants, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import { failureOf, lineReader, plain, readStatus } from "./readers.ts";
@@ -50,6 +50,31 @@ export function toolEnv(tool: ToolSpec, folders: string[], tmp: string, base: Re
   return { ...out, ...tool.env };
 }
 
+/** The programs in a list from `lsof -Fpn` that work in `folder` or below it. */
+export function workingIn(folder: string, listed: string): number[] {
+  const found = new Set<number>();
+  let pid = 0;
+  for (const line of listed.split("\n")) {
+    if (line.startsWith("p")) pid = Number.parseInt(line.slice(1), 10);
+    else if (line.startsWith("n") && pid > 1 && (line.slice(1) === folder || line.startsWith(`n${folder}/`))) found.add(pid);
+  }
+  return [...found];
+}
+
+/** Every program that works in this folder, whatever started it and whatever it shows of itself. */
+function atWorkIn(folder: string): number[] {
+  try {
+    const real = realpathSync(folder);
+    if (process.platform !== "linux") {
+      const r = spawnSync("/usr/sbin/lsof", ["-w", "-n", "-P", "-a", "-u", String(process.getuid?.() ?? 0), "-d", "cwd", "-Fpn"], { encoding: "utf8", maxBuffer: 32_000_000, timeout: 5_000 });
+      return workingIn(real, r.stdout ?? "");
+    }
+    return readdirSync("/proc").filter((name) => /^\d+$/.test(name)).filter((pid) => {
+      try { const at = readlinkSync(`/proc/${pid}/cwd`); return at === real || at.startsWith(`${real}/`); } catch { return false; }
+    }).map(Number);
+  } catch { return []; }
+}
+
 const PS = ["-axo", "pid=,ppid=,lstart="];
 const LOOK_MS = 1_000;
 
@@ -92,12 +117,18 @@ export class Family {
     return new Map([...all].map(([pid, p]) => [pid, p.began]));
   }
 
-  /** Those with this run's own folder in their environment, whoever started them. Some system programs do not show theirs. */
+  /**
+   * Those with this run's own folder in their environment, and those that work in it, whoever started them. macOS shows
+   * nobody the environment of its own programs, such as a shell, so the folder they work in is what gives them away there.
+   */
   private marked(): number[] {
-    if (this.folder === null) return [];
+    return this.folder === null ? [] : [...new Set([...this.named(this.folder), ...atWorkIn(this.folder)])].filter((pid) => pid !== process.pid);
+  }
+
+  private named(folder: string): number[] {
     try {
       const out = execFileSync("ps", process.platform === "darwin" ? ["-axEww", "-o", "pid=,command="] : ["axeww", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 32_000_000, timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] });
-      const mark = ` TMPDIR=${this.folder}`;
+      const mark = ` TMPDIR=${folder}`;
       return out.split("\n").filter((l) => l.includes(`${mark} `) || l.trimEnd().endsWith(mark)).map((l) => Number.parseInt(l, 10)).filter((pid) => pid > 1 && pid !== process.pid);
     } catch { return []; }
   }

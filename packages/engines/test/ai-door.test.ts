@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { startDoor } from "../src/ai-door/door.ts";
 import { failureOf, lineReader, readStatus } from "../src/ai-door/readers.ts";
 import type { ReaderName } from "../src/ai-door/readers.ts";
-import { ask, noFileMarks, readSignInCode, toolEnv } from "../src/ai-door/run.ts";
+import { ask, noFileMarks, readSignInCode, toolEnv, workingIn } from "../src/ai-door/run.ts";
 import { TOOLS, extraTools } from "../src/ai-door/tools.ts";
 import type { ToolSpec } from "../src/ai-door/tools.ts";
 import { callProof, doorProof, newNonce } from "../src/ai-door/proof.ts";
@@ -153,6 +153,25 @@ test("a helper that leaves its group is stopped too, and one that holds the pipe
     const holds = script(dir, "holds", `sleep 5 &\necho '{"type":"item.completed","item":{"type":"agent_message","text":"Hi"}}'`);
     assert.deepEqual(await run(dir, holds), { r: { ok: true }, text: "Hi" });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a helper whose environment nobody can see is found by the folder it works in", async () => {
+  const dir = here();
+  try {
+    // As on a Mac, where the system's own programs show their environment to nobody: this helper has none to show.
+    writeFileSync(join(dir, "away.mjs"), `import { spawn } from "node:child_process"; const c = spawn("sh", ["-c", "echo $$ > ${dir}/pid; exec sleep 30"], { detached: true, stdio: "ignore", env: { PATH: process.env.PATH } }); c.unref();`);
+    const tool = script(dir, "hides", `"${process.execPath}" ${dir}/away.mjs\nwhile [ ! -s ${dir}/pid ]; do sleep 0.1; done\necho '{"type":"item.started","item":{"type":"command_execution"}}'; sleep 30`);
+    assert.deepEqual((await run(dir, tool)).r, { ok: false, why: "used-a-tool" });
+    const pid = Number(readFileSync(join(dir, "pid"), "utf8"));
+    const alive = (): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    for (let i = 0; i < 50 && alive(); i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.equal(alive(), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("only programs that work in the run's own folder are picked out", () => {
+  const listed = "p501\nfcwd\nn/private/var/x/run-1\np502\nfcwd\nn/private/var/x/run-1/deep\np503\nfcwd\nn/private/var/x/run-10\np504\nfcwd\nn/\np1\nfcwd\nn/private/var/x/run-1\n";
+  assert.deepEqual(workingIn("/private/var/x/run-1", listed), [501, 502]);
 });
 
 test("a tool that cannot be started is one failed question, and the door goes on", async () => {
