@@ -13,6 +13,7 @@ import { firstDayFacts } from "./first-day.ts";
 import { CORRECT_KIND_WORDS, CORRECT_NO_UNDO, correctItem, replacesAnother } from "../record/correct-item.ts";
 import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState, chosenFor, keptFor, localAnswerer } from "../chat/route.ts";
+import { across } from "../brief/across.ts";
 import { BriefKeeper } from "../brief/keeper.ts";
 import { costsNothingMore } from "../ais/answerer.ts";
 import { chatRoute, questionLimit, wordsLimit } from "../chat/routes.ts";
@@ -1432,6 +1433,19 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (!page) return send(res, 404, { error: "no such project" });
       const brief = keeper.view(project.id);
       return send(res, 200, { ...page, brief, ...(holdsSample(store.db, project.id) ? { sample: true } : {}) });
+    }
+
+    // Every project on one page. Asking for it to be written is the owner's own press, so an AI paid by use may do it too.
+    if (path === "/api/across" && (method === "GET" || method === "POST")) {
+      const emptied = emptiedBySample(store.db);
+      const list = (): ReturnType<typeof across> => across(store, new Date(now())).filter((p) => !emptied.has(p.id));
+      if (method === "POST") {
+        const keys = onlyKeys(await readJson(req), []);
+        if (keys) return send(res, 400, { error: keys });
+        const started = keeper.startAll(list().filter((p) => p.readable).map((p) => p.id));
+        if (!started.ok) return send(res, started.status, { error: started.error });
+      }
+      return send(res, method === "POST" ? 202 : 200, { projects: list(), ...keeper.state() });
     }
 
     // Where a project stands, written again by an AI from its notes and conversations.

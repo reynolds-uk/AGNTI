@@ -34,11 +34,12 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 const whole = (v: unknown): number => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0);
 
+export const parseBriefWriter = (v: unknown): BriefView["writer"] => (isObj(v) && text(v.name) !== null ? { name: v.name as string, outside: v.outside === true, instead: text(v.instead) } : null);
+
 /** The brief out of a reply, or null when there is none in it, as in a reply an earlier version gave. */
 export function parseBrief(v: unknown): BriefView | null {
   if (!isObj(v) || (v.state !== "none" && v.state !== "writing" && v.state !== "ready") || !Array.isArray(v.lines)) return null;
-  const writer = isObj(v.writer) && text(v.writer.name) !== null
-    ? { name: v.writer.name as string, outside: v.writer.outside === true, instead: text(v.writer.instead) } : null;
+  const writer = parseBriefWriter(v.writer);
   return {
     state: v.state, writer, by: text(v.by), madeAt: text(v.madeAt), notes: whole(v.notes), talks: whole(v.talks), since: whole(v.since), readable: v.readable !== false, problem: text(v.problem), off: text(v.off),
     lines: v.lines.flatMap((l: unknown) => (isObj(l) && PARTS.has(String(l.part)) && text(l.text) !== null

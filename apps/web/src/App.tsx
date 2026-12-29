@@ -701,7 +701,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                     />
                   </ScreenGuard>
                 ) : (
-                  <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} onStart={openStart} refreshKey={projectRefresh} /></ScreenGuard>
+                  <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} onStart={openStart} refreshKey={projectRefresh}
+                    onAskAll={() => { chatStore.set((snap) => ({ ...snap, project: null })); setChatFocus(true); moveToTab("chat", true); }} /></ScreenGuard>
                 ))}
                 {frame.content.tab === "work" && <ScreenGuard onToday={goToday}><Work key={workVersion} focus={workFocus} /></ScreenGuard>}
               </>

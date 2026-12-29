@@ -9,6 +9,17 @@ function timeMs(value: unknown): number {
   return typeof value === "string" ? Date.parse(value) : Number.NaN;
 }
 
+/** How many open promises are read, the newest first, to find the ones that have a day. */
+export const PROMISES_READ = 2_000;
+const DATED_SHOWN = 50;
+const SHOWN = 10;
+
+/** Promises with a day, the soonest first, and then the newest without one, up to ten in all. One that is due is never pushed out by newer ones. */
+export function promisesShown(all: { id: number; text: string; due: string | null }[]): { id: number; text: string; due: string | null }[] {
+  const dated = all.filter((c) => c.due !== null).sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : 0)).slice(0, DATED_SHOWN);
+  return [...dated, ...all.filter((c) => c.due === null).slice(0, Math.max(0, SHOWN - dated.length))];
+}
+
 export function attention(
   db: DatabaseSync,
   nowIso: string,
@@ -110,28 +121,17 @@ export function attention(
         AND confidential = 0
       ORDER BY CASE WHEN julianday(imported_at) IS NULL THEN 1 ELSE 0 END,
                julianday(imported_at) DESC, id DESC
-      LIMIT 10
+      LIMIT ${PROMISES_READ}
     `)
     .all() as Row[];
 
-  const commitments = commitmentRows
-    .map((r) => {
-      const text = String(r.text);
-      const savedMs = timeMs(r.imported_at);
-      const savedIsTime = Number.isFinite(savedMs);
-      const saved = new Date(savedIsTime ? savedMs : fallbackNow.getTime());
-      return {
-        id: Number(r.id),
-        text,
-        due: dueDate(text, saved),
-      };
-    })
-    .sort((a, b) => {
-      if (a.due === null && b.due === null) return 0;
-      if (a.due === null) return 1;
-      if (b.due === null) return -1;
-      return a.due < b.due ? -1 : a.due > b.due ? 1 : 0;
-    });
+  const commitments = promisesShown(commitmentRows.map((r) => {
+    const text = String(r.text);
+    const savedMs = timeMs(r.imported_at);
+    const savedIsTime = Number.isFinite(savedMs);
+    const saved = new Date(savedIsTime ? savedMs : fallbackNow.getTime());
+    return { id: Number(r.id), text, due: dueDate(text, saved) };
+  }));
 
   return {
     approvals,

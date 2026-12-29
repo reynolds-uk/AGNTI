@@ -1,9 +1,9 @@
 ---
 title: AGNTI docs
-description: How to install, use and run AGNTI, the layer you own.
+description: How to install, use and run AGNTI.
 ---
 
-AGNTI is the part of AI that should belong to you. It is an open-source app that runs on a machine you own, and it keeps five things there: your Record, your Attention, your Rules, your Money and the Verdict on finished work. Any agent engine or model plugs in underneath, and you can swap one for another without losing what AGNTI keeps. The Record, Today, Chat, Projects, search and System work today. Jobs run by agents, the spending gate and the verdict are built and tested and are not switched on yet.
+AGNTI is an app for people who look after a lot at once. It runs on your own computer and keeps your notes, decisions and promises there, and the AI you choose can answer from them. When you change to another AI, you do not start again.
 
 **AGNTI is in development, and you can install it on one machine today.** [Get started](/start/install/) has the steps, and [Try it in a minute](/start/try-it/) shows it with made-up data first. These pages describe what exists in the code today, and mark anything else as **Planned** or not switched on yet.
 

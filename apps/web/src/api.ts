@@ -1,5 +1,7 @@
 // Talks to apps/server. Every change carries the app's own header, so the server knows it came from here.
 
+import { parseAcross } from "./across-model.ts";
+import type { AcrossView } from "./across-model.ts";
 import { parseBrief } from "./project-brief-model.ts";
 import type { BriefView } from "./project-brief-model.ts";
 import { onSignedOut, signedOut } from "./signed-out.ts";
@@ -399,9 +401,13 @@ async function request<T>(
 }
 
 const isBrief = (value: unknown): value is BriefView => parseBrief(value) !== null;
+const isAcross = (value: unknown): value is Record<string, unknown> => parseAcross(value) !== null;
 
 export const api = {
   brief: async (id: number) => parseBrief(await call("GET", `/api/projects/${id}/brief`, undefined, isBrief))!,
+  // Every project on one page, and the asking for each to be read by the AI the owner chose.
+  across: async (): Promise<AcrossView> => parseAcross(await call("GET", "/api/across", undefined, isAcross))!,
+  readAll: async (): Promise<AcrossView> => parseAcross(await call("POST", "/api/across", {}, isAcross))!,
   writeBrief: async (id: number) => parseBrief(await call("POST", `/api/projects/${id}/brief`, {}, isBrief))!,
   session: async () => call<SessionReply>("GET", "/api/session", undefined, isSessionReply),
   signIn: async (code: string) => {

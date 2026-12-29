@@ -69,7 +69,7 @@ AGNTI and the door each prove that they hold the same password, and never send i
 | `AGNTI_AI_DOOR_URL` | Its address on this computer, such as `http://127.0.0.1:4910` |
 | `AGNTI_AI_DOOR_TOKEN_PATH` | A file with its password that only AGNTI's user can read |
 
-The tests run stand-ins in place of the tools. One real tool has also been run, against a stand-in for its company's server.
+The tests run stand-ins in place of the tools. Two of the four plans have also answered on real accounts, and the README says which.
 
 ## When the list cannot be read
 

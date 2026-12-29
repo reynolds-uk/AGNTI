@@ -25,8 +25,23 @@ sets it yet.
 
 On the Projects screen, projects are grouped under **Work** and **Personal**
 headings, each with its count of projects. Each row shows the project's name and
-a line such as `4 items · last changed today`, or only `4 items` when the record
-gives no change time.
+a line such as `4 items, last changed today`.
+
+## All your projects at once
+
+Under each name the row says where the project stands: **Now**, **Stuck** and
+**Next**, one line of each, out of [the page an AI wrote of it](#where-it-stands).
+What asks for you is on yellow: promises that are due, and two notes that do not
+agree. In each group the projects that need you come first, then the ones that are
+stuck, then the one you touched last. One sentence over the list counts them.
+
+**Read them all** has the AI you chose read every project that has something new,
+one after another, and it goes on if you leave the page. Before you press it, the
+page says how many it would read, who reads them and where their notes go. Later
+the button is called **Bring up to date**. If the AI cannot answer for one project,
+or you choose another AI meanwhile, the rest are left as they are.
+
+**Ask about all of them** opens Chat on everything you keep, with no project chosen.
 
 The record also keeps each project's counts of current items by kind (`fact`,
 `decision`, `commitment` and `note`) and their total. An item is current when it

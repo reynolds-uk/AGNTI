@@ -2,7 +2,7 @@
 // Undo takes the fact back, so the promise is exactly as it was.
 import type { DatabaseSync } from "node:sqlite";
 import type { Item, RecordStore } from "./record.ts";
-import { attention } from "../attention/today.ts";
+import { attention, promisesShown, PROMISES_READ } from "../attention/today.ts";
 import { lastDaysJobs } from "../brief/from-record.ts";
 import { morningBrief } from "../brief/morning.ts";
 import { dueDate } from "../../../../packages/shared/src/due.ts";
@@ -19,7 +19,6 @@ export interface PromiseActionResult {
   body: object;
 }
 
-const COMMITMENT_LIMIT = 10;
 const ACTION_LOCATOR = /^promise:(\d+):(done|due)(?::(\d{4}-\d{2}-\d{2}))?$/;
 const TODAY_TIME_ZONE = "Europe/London";
 
@@ -157,25 +156,18 @@ function currentCommitments(
     ORDER BY CASE WHEN julianday(imported_at) IS NULL THEN 1 ELSE 0 END,
              julianday(imported_at) DESC, id DESC
     LIMIT ?
-  `).all(...doneIds, COMMITMENT_LIMIT) as Row[];
+  `).all(...doneIds, PROMISES_READ) as Row[];
   // A promise whose saved time cannot be read is dated from now, as attention() does.
   const nowMs = Date.parse(nowIso);
   const fallbackMs = Number.isFinite(nowMs) ? nowMs : 0;
-  const commitments = rows.map((row) => {
+  return promisesShown(rows.map((row) => {
     const id = Number(row.id);
     const text = String(row.text);
     const savedMs = typeof row.imported_at === "string" ? Date.parse(row.imported_at) : Number.NaN;
     const saved = new Date(Number.isFinite(savedMs) ? savedMs : fallbackMs);
     const moved = actions.get(id)?.due ?? null;
     return { id, text, due: moved ?? dueDate(text, saved) };
-  });
-  commitments.sort((a, b) => {
-    if (a.due === null && b.due === null) return 0;
-    if (a.due === null) return 1;
-    if (b.due === null) return -1;
-    return a.due < b.due ? -1 : a.due > b.due ? 1 : 0;
-  });
-  return commitments;
+  }));
 }
 
 /** Today's attention, with done promises left out and moved due days applied. */

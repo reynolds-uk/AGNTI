@@ -14,21 +14,21 @@ const SMALL_PER_KIND = 2_000;
 const SMALL_FOCUS = 800;
 const OPEN_PROMISES = 300;
 const LIMITS = {
-  today: 10,
-  brief: 10,
+  today: 50,
+  brief: 50,
   projects: 200,
   projectItems: 200,
   search: 20,
   context: 40,
 } as const;
 const MAX_CHARS = {
-  today: 2_000,
+  today: 8_000,
   projects: 10_000,
   projectItems: 150_000,
   searchCommon: 20_000,
   searchRare: 2_000,
   context: 20_000,
-  brief: 2_000,
+  brief: 8_000,
 } as const;
 
 interface Reply<T> {
@@ -283,8 +283,8 @@ test("the big record holds twenty thousand of every kind across forty projects w
   assert.notEqual(big.rareId, small.rareId);
 });
 
-// Fault: Today loaded every current promise before keeping ten; the query now returns only the ten newest.
-test("Today returns only ten promises on the 2,000 and 20,000 records", async () => {
+// Fault: Today loaded every current promise before keeping ten. It now keeps the fifty that fall due first, so that one that is due is never pushed out by newer ones.
+test("Today returns only fifty promises on the 2,000 and 20,000 records", async () => {
   const counts: number[] = [];
   for (const fixture of [small, big]) {
     const { body, chars } = await answer<{
@@ -373,8 +373,8 @@ test("the context for a question stays within its limits on the 2,000 and 20,000
   }
 });
 
-// Fault: the morning brief's promise list came from the unbounded Today query; it now reads only the ten newest promises.
-test("the morning brief's data keeps ten promises on the 2,000 and 20,000 records", async () => {
+// Fault: the morning brief's promise list came from the unbounded Today query; it now has the fifty that fall due first.
+test("the morning brief's data keeps fifty promises on the 2,000 and 20,000 records", async () => {
   for (const fixture of [small, big]) {
     const { body, chars } = await answer<{
       headline: string;

@@ -1,53 +1,49 @@
 # AGNTI
 
-**The layer you own.**
+**Keep track of everything you run.**
 
-AGNTI is the part of AI that should belong to you.
-It is an open-source app that runs on a machine you own, and it keeps five things there.
-Any agent engine or model plugs in underneath, and you can swap one for another without losing what AGNTI keeps.
-It is made for one person who runs several projects.
+AGNTI is for people with several ventures, clients or products on the go.
+It keeps your notes, decisions and promises together, tells you where each project stands, and lets any AI you choose work from them.
+It all stays on your own computer, in one file you own.
 
-The agent work underneath is done by other open-source projects.
-[The third-party list](docs/THIRD-PARTY.md#agents-and-tools-agnti-is-built-to-run) names each one and says how far it is connected today.
+[Website](https://agnti.ai) · [Install](#install) · [How it works](#how-it-works) · [What works today](#what-works-today) · [Documentation](#documentation)
 
-| Part | What it keeps on your machine |
-|---|---|
-| Record | Your notes, decisions, facts and promises, each with its source |
-| Attention | One short list a day of what needs you |
-| Rules | What each agent may read, change and send |
-| Money | A budget on every job, and your yes before it spends |
-| Verdict | Finished work checked from outside the agent that did it |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/projects-dark.webp">
+  <img src="docs/images/projects-light.webp" alt="The Projects page. It says that one of three projects needs the owner and one is stuck. Each project has a line for now, for what is stuck and for what comes next.">
+</picture>
 
-## What works today
+## What you can do with it
 
-You can use these parts now. The full list is in [What works today](docs/site/src/content/docs/start/what-works-today.md).
+- **See every project on one page.** An AI you choose reads each project and says what is going on, what is stuck and what comes next. It also says when two of your notes do not agree.
+- **Ask any AI about your work.** Use a ChatGPT, Claude, Google AI or OpenCode Go plan you already pay for, an AI with a key, or one on your own computer. When you change to another AI, you don't start again.
+- **Say a thing once.** Keep a note, a decision or a promise, and it goes with every later question. A promise comes back on the day it is due.
+- **Decide who reads what.** Every outside AI starts with no access to your notes. You allow them one at a time.
+- **Use it on your phone.** You open it with Face ID, over your own private network.
 
-- **Record.** You keep a note, a decision, a fact or a promise. Each item keeps its source and its earlier versions, and no item is ever deleted.
-- **Today.** One page shows the promises that are due and what changed since you last looked.
-- **Chat.** You ask a question and the answer is written from your own record, with numbered sources. Your conversations are kept, on every device you sign in on, until you delete them. The model runs on your own machine, or you connect another AI under **System**, **Your AIs**, which sees your notes only if you say so. Chat is off until you choose who answers.
-- **Projects and search.** You keep work and personal projects apart, and you search the whole record or one project.
-- **System.** It shows the machine's status, the settings and a set-up checklist.
-- **A read-only door for other AI apps.** Another AI app can search and read your record through the Model Context Protocol. The door is off until you switch it on with a key file.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.webp">
+  <img src="docs/images/chat-light.webp" alt="A question in Chat, answered by ChatGPT. The sentences that come from the owner's notes are marked in yellow and numbered, and the notes are listed below.">
+</picture>
 
-These parts are built and tested. Two research jobs have run on the project's own Macs with a person watching, and the first failed its check. The tests with deliberately bad jobs passed on a Mac on the 29th of December 2026. No job has been left to run without a person watching, and there is no guide to set these parts up yet, so treat them as not ready for you:
+*In an answer, the marked words come from your own notes, and each number opens the note. The rest is the AI's.*
 
-- **Jobs run by agents inside a sandbox.** You can write a job down and set its budget. With no second machine set up to run it, it waits in the queue.
-- **The spending gate.** It caps what a job may spend on a model. Only a free local model has been used so far.
-- **The verdict.** It checks a finished research job against the files or the web pages it read.
+## Install
 
-## Start here
-
-You need a Mac or a Linux computer, [Node](https://nodejs.org) 22.18 or newer, and git. In Terminal:
+You need a Mac or a Linux computer that stays on, with git and [Node](https://nodejs.org) 22.18 or newer. In Terminal:
 
 ```
-git clone <address of this repository> ~/agnti
+git clone https://github.com/reynolds-uk/AGNTI ~/agnti
 ~/agnti/setup
 ```
 
-The address is the one in your browser's address bar when you are on this repository's front page.
-The second line builds the app, makes a private folder for your record, starts AGNTI and keeps it running, and opens it in your browser. Your sign-in code is put on the clipboard: paste it into the sign-in page and nowhere else.
+The second line builds the app, makes a private folder for your notes and opens AGNTI in your browser. Your sign-in code is put on the clipboard: paste it into the sign-in page and nowhere else.
 
-Then choose who answers you, under **System**, **Your AIs**: a plan you already pay for (on a Mac only, for now), any AI with a key, or a model on your own computer.
+Then, in the app:
+
+1. Open **System**, **Your AIs**, and choose who answers.
+2. Open **Projects** and press **Bring in notes** for the text or Markdown files you already have.
+3. Press **Read them all** to see where each project stands, or ask a question in **Chat**.
 
 | To | Run |
 |---|---|
@@ -55,63 +51,74 @@ Then choose who answers you, under **System**, **Your AIs**: a plan you already 
 | Get the newest version | `~/agnti/setup update` |
 | Stop it and keep everything | `~/agnti/setup off` |
 
-`./setup` is new: its tests use stand-ins for a Mac's own programs, and it has not yet been run on a real Mac or a real Linux computer. [Set up by hand](docs/site/src/content/docs/run/by-hand.md) has every step if it stops.
+To look first with made-up data, run `npm ci`, `npm run build:web` and `node tools/try-it.mjs` in the folder. If `setup` stops, [every step is written down](docs/site/src/content/docs/run/by-hand.md).
 
-To look at AGNTI with made-up data first, run `node tools/try-it.mjs` once `npm ci` and `npm run build:web` have run.
-It makes a temporary record, prints an address and a sign-in code, and removes the record when you press Ctrl+C.
+## How it works
 
-### A model on your own computer
-
-This is free, and nothing you type leaves the computer. It needs a model server, a program that runs a model on your own machine. AGNTI does not install or start one.
-Any model server will do if it listens at `http://127.0.0.1:11434` and answers the common chat requests at `/v1/models` and `/v1/chat/completions`.
-The one AGNTI's own Chat has been run with is named in the [third-party list](docs/THIRD-PARTY.md#model-servers).
-
-Install one, download a model with it and leave it running. Then open **System**, **Settings**, **Chat model** in AGNTI and pick the model. For another address, see [Chat models](docs/site/src/content/docs/run/models.md).
-
-## Bring your notes in
-
-You can type notes into the app. **Bring in notes** on Projects takes text and Markdown files, and **Look around with the sample** on Today loads a made-up project that you can take out again.
-A whole folder of files is loaded with commands. The folder must be outside every git repository.
-These three commands load a folder of Markdown notes. Replace `~/notes` with your folder:
-
-```
-node apps/server/src/packs/from-folder-cli.ts --folder ~/notes --project "My notes" --write
-node apps/server/src/packs/cli.ts check ~/notes
-node apps/server/src/packs/cli.ts ~/notes ~/.agnti-data
+```mermaid
+flowchart LR
+  you["You, on a phone<br>or at a desk"] -->|a question| agnti
+  subgraph computer["Your own computer"]
+    agnti["AGNTI finds what<br>bears on the question"]
+    record[("Your notes, decisions<br>and promises")]
+    ownai["An AI on this computer"]
+    record --> agnti
+    agnti --> ownai
+  end
+  agnti -->|"only if you allowed it"| plans["Plans you pay for"]
+  agnti -->|"only if you allowed it"| keys["AIs with a key"]
 ```
 
-The first of these writes one file, `pack.json`, into the notes folder and changes none of your notes.
-With these commands only bullet points and numbered lines become items. Add `--paragraphs` to the first one to bring in paragraphs too, as **Bring in notes** in the app does. Each command says how many lines it left out of each file.
+Plain software chooses what goes with a question, and it numbers each note, so an answer can show what it rests on. AGNTI runs each company's own official tool, unchanged, and you sign in with the company yourself.
 
-## Docs
+| | The AI on your computer | An AI you allowed | Any other AI |
+|---|---|---|---|
+| The question you ask it | Yes | Yes | Yes |
+| Your notes and projects | Yes | What bears on the question | No |
+| Notes marked confidential | No | No | No |
 
-The docs site is not live yet, so the pages are files in this repository. Links inside those pages are written for the site and do not open from a file, so use this table.
+AGNTI sends no usage data. The record is one [SQLite](https://sqlite.org) file, the server has no packages of its own to install, and one command writes everything out as Markdown.
 
-| Page | File |
+## What works today
+
+AGNTI is in development. One person builds it, and it comes with no support.
+
+| Works | Being built now |
 |---|---|
-| Install | [start/install.md](docs/site/src/content/docs/start/install.md), and [by hand, step by step](docs/site/src/content/docs/run/by-hand.md) |
-| Try it in a minute | [start/try-it.md](docs/site/src/content/docs/start/try-it.md) |
-| Your first day and key concepts | [start/first-day.md](docs/site/src/content/docs/start/first-day.md), [start/concepts.md](docs/site/src/content/docs/start/concepts.md) |
-| Chat models and every setting | [run/models.md](docs/site/src/content/docs/run/models.md), [run/configuration.md](docs/site/src/content/docs/run/configuration.md) |
-| Backups and upgrading | [run/backups.md](docs/site/src/content/docs/run/backups.md), [start/upgrade.md](docs/site/src/content/docs/start/upgrade.md) |
-| Security and developing | [docs/SECURITY.md](docs/SECURITY.md), [docs/DEVELOPING.md](docs/DEVELOPING.md) |
+| Chat with any AI you connect, with sources, pictures and files | Building software from Chat: an AI works on a copy, your tests run, and you accept the change or throw it away |
+| Notes, decisions, facts and promises, with search and every earlier version | Standing jobs, such as a report every Monday |
+| Every project on one page, and a page for each | Research by strong AIs, with checked sources |
+| Today, with what is due and what changed | A monthly spending limit that stops at the figure |
+| Bringing notes in, and taking everything out | |
+| Letting another AI app read your notes, off until you switch it on | |
 
-## Tests
+**What to know before you rely on it:**
 
-```
-npm test
-```
+- Using a plan you pay for works on a Mac only, for now.
+- ChatGPT and OpenCode Go have been used with real accounts. Claude and Google AI have been tested against stand-ins only.
+- `setup` is new. Its tests use stand-ins for a Mac's own programs, and it has not yet been run on a clean computer.
+- Jobs that run by themselves in a sandbox are built and tested, and are not switched on. Two have run, with a person watching.
 
-This runs Node's test runner over `tools/checks/test`, `packages/*/test` and `apps/*/test`, and takes about five minutes.
-Run it as an ordinary user, because nine tests of file permissions fail for root. `npm run check` looks through every tracked file for secrets, personal details and product names.
+[What works today](docs/site/src/content/docs/start/what-works-today.md) has the full list, one task at a time.
 
-## Licence
+## Documentation
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party parts are listed in [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
-AGNTI is an independent project. It is not affiliated with, endorsed by or sponsored by any company or product it works with.
+| If you want to | Read |
+|---|---|
+| Get going | [Install](docs/site/src/content/docs/start/install.md), [Your first day](docs/site/src/content/docs/start/first-day.md) |
+| Connect your AIs | [Your AIs](docs/site/src/content/docs/run/your-ais.md), [A model on your own computer](docs/site/src/content/docs/run/models.md) |
+| Bring in a folder of notes | [Notes from a folder](docs/site/src/content/docs/run/notes-folder-import.md) |
+| Keep it safe | [Backups](docs/site/src/content/docs/run/backups.md), [Security](docs/SECURITY.md) |
+| Understand it or change it | [How it fits together](docs/site/src/content/docs/start/how-it-fits.md), [Developing](docs/DEVELOPING.md) |
 
-## Status
+The pages are written for a site that is not live yet, so links inside them may not open from GitHub.
 
-In development. One person builds AGNTI, and it comes with no support.
+## Taking part
 
-<!-- checked against the code: 28th December -->
+Questions, faults and ideas are welcome as [issues](https://github.com/reynolds-uk/AGNTI/issues). Please open one before a large change. For a security problem, follow the [security policy](docs/SECURITY.md) and do not open an issue.
+
+`npm test` runs every test in about five minutes. Run it as an ordinary user, because some tests of file permissions fail for root. `npm run check` looks for secrets and personal details in every tracked file.
+
+## Licence and credits
+
+[Apache License 2.0](LICENSE). AGNTI is built on other people's open-source work, and the [third-party list](docs/THIRD-PARTY.md) names each project. It is independent, and not affiliated with or endorsed by any company or product it works with. Product names belong to their owners.

@@ -91,6 +91,7 @@ const VENDOR_ALLOWED = [
   /(^|\/)adapters\//,
   /^\.github\//,
   /^docs\/THIRD-PARTY\.md$/,
+  /^README\.md$/, // the front page says which AIs a person can use, by name
   /^NOTICE$/,
   /^tools\/checks\//,
   /^apps\/helper\/priv\/runtime-env\.ts$/, // the sandbox runtime's own variable names; agnti-priv is installed flat, so no adapters folder

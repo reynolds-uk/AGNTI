@@ -1,7 +1,7 @@
 # Vendor and product names that may appear only inside an adapter.
 # One name per line. Matched as a whole word, ignoring case.
 # Allowed places are listed in run.mjs (VENDOR_ALLOWED): adapters, CI files,
-# the third-party list, NOTICE, and these checks.
+# the README, the third-party list, NOTICE, and these checks.
 anthropic
 claude
 openai

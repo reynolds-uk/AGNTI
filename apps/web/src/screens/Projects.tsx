@@ -10,6 +10,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ChevronRight, FileUp, Plus } from "lucide-react";
 import { api } from "../api.ts";
+import { ProjectRow, AcrossHead, useAcross } from "../across.tsx";
+import { inOrder } from "../across-model.ts";
 import { putInRows } from "../first-day-model.ts";
 import { useSample } from "../sample.tsx";
 import { StartRows } from "../start-rows.tsx";
@@ -104,13 +106,15 @@ async function fetchProject(id: number): Promise<{ project: ProjectSummary; item
   return data as { project: ProjectSummary; items: ProjectItem[] };
 }
 
-export function Projects({ adding, onAdding, onOpenProject, onStart, refreshKey = 0 }: {
+export function Projects({ adding, onAdding, onOpenProject, onStart, onAskAll, refreshKey = 0 }: {
   adding: boolean;
   onAdding: (open: boolean) => void;
   /** When given, choosing a project opens its own page at /projects/<id>. */
   onOpenProject?: (id: number) => void;
   /** Opens the shell's own sheet, here the one that brings in notes. */
   onStart?: (go: StartGo) => void;
+  /** Opens Chat on the whole record. */
+  onAskAll?: () => void;
   /** Changes when notes were kept or brought in, so the counts are read again. */
   refreshKey?: number;
 }) {
@@ -138,6 +142,8 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, refreshKey 
   const projectsRef = useRef<ProjectSummary[] | null>(null);
   const packsRef = useRef<PackSummary[] | null>(null);
   const sample = useSample();
+  // Where each one stands is asked for after the list, which never waits for it.
+  const across = useAcross(refreshKey);
   const online = useOnline();
   const canAct = online && !projectsFailure && !packsFailure;
   const packsLoading = packs === null && packsError === null;
@@ -359,18 +365,15 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, refreshKey 
         </div>
       )}
       {(projectsState.kind === "one" || projectsState.kind === "many") && (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-8">
+          {!projectsStale && <AcrossHead across={across} onAskAll={onAskAll} why={canAct ? undefined : PROJECTS_OFFLINE_WHY} />}
           {projectsState.groups.map((group) => (
             <section key={group.key} aria-label={group.title}>
               <SectionHeader title={group.title} count={group.count} />
               <ListGroup label={group.title}>
-                {group.lines.map((line) => (
-                  <ListRow key={line.key}
-                    title={<span className="line-clamp-2 whitespace-normal break-words text-lg">{line.title}</span>}
-                    line={line.line}
-                    onClick={() => openProject(line.id)}
-                    selected={selectedId === line.id}
-                    trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
+                {inOrder(group.lines, projectsStale ? new Map() : across.view?.stands ?? new Map()).map((line) => (
+                  <ProjectRow key={line.key} line={line} stand={projectsStale ? undefined : across.view?.stands.get(line.id)}
+                    onOpen={() => openProject(line.id)} selected={selectedId === line.id} />
                 ))}
               </ListGroup>
             </section>

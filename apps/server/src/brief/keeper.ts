@@ -50,6 +50,8 @@ export class BriefKeeper {
   private writing: { projectId: number; control: AbortController; done: Promise<void> } | null = null;
   private readonly problems = new Map<number, string>();
   private ending = false;
+  /** The projects still to be written, one after another, and by whom. */
+  private line: { ids: number[]; by: string } | null = null;
 
   constructor(d: KeeperDeps) { this.d = d; }
 
@@ -92,17 +94,54 @@ export class BriefKeeper {
       if (control.signal.aborted) return;
       const words = e instanceof Error && e.message === NOTHING_TRACED ? e.message : w.by.words !== null ? w.by.words(e) : ERROR_WORDS[e instanceof ModelError ? e.kind : "bad-reply"];
       this.problems.set(projectId, words);
+      // An AI that cannot answer for one cannot for the next either, and asking on would use up the plan.
+      if (words !== NOTHING_TRACED) this.line = null;
       // Never what was read or written.
       console.error("a project's brief could not be written");
-    }).finally(() => { this.writing = null; });
+    }).finally(() => { this.writing = null; this.following(); });
     this.writing = { projectId, control, done };
     return { ok: true };
   }
 
-  /** Waits for what is being written. */
-  async settled(): Promise<void> { await this.writing?.done; }
+  /** Whether these can be written now, and how far that is. */
+  state(): { writing: number | null; left: number; writer: BriefView["writer"]; off: string | null } {
+    const w = this.writer();
+    return {
+      writing: this.writing?.projectId ?? null, left: (this.line?.ids.length ?? 0) + (this.writing === null ? 0 : 1),
+      writer: w.ok ? { name: w.by.outside || w.by.name !== "" ? w.by.name : "Local AI", outside: w.by.outside, instead: w.instead } : null, off: w.ok ? null : w.reason,
+    };
+  }
 
-  stop(): void { this.ending = true; this.writing?.control.abort(); }
+  /** Writes the brief of every one of these projects that has none or has something new, one after another, by the AI chosen now. */
+  startAll(ids: number[]): { ok: true; asked: number } | { ok: false; status: number; error: string } {
+    const w = this.writer();
+    if (!w.ok) return { ok: false, status: 409, error: w.reason };
+    if (this.line !== null) return { ok: true, asked: this.line.ids.length };
+    const wanted = ids.filter((id) => {
+      const brief = readBrief(this.d.store, id);
+      return id !== this.writing?.projectId && newSince(this.d.store.db, brief ?? { projectId: id, uptoItem: 0, uptoTurn: 0 }) > 0;
+    });
+    const asked = wanted.length;
+    this.line = { ids: wanted, by: w.by.id };
+    this.following();
+    return { ok: true, asked };
+  }
+
+  /** The next one in line, when nothing is being written. */
+  private following(): void {
+    while (this.line !== null && this.writing === null && !this.ending) {
+      const id = this.line.ids.shift();
+      if (id === undefined) { this.line = null; return; }
+      const started = this.start(id, this.line.by);
+      // A project that was emptied meanwhile is passed over. When the AI is no longer the one that was asked, the rest are not written.
+      if (!started.ok && started.error !== NOTHING_KEPT) this.line = null;
+    }
+  }
+
+  /** Waits for what is being written, and for all that is in line after it. */
+  async settled(): Promise<void> { while (this.writing !== null) await this.writing.done; }
+
+  stop(): void { this.ending = true; this.line = null; this.writing?.control.abort(); }
 
   private gather(project: { id: number; name: string }, by: Answerer, last: ProjectBrief | null): ReturnType<typeof material> {
     const { store } = this.d;
@@ -141,7 +180,7 @@ export class BriefKeeper {
 
   /** Called now and then: writes one brief again, when it is a day old and something is new. */
   async daily(): Promise<number | null> {
-    if (this.writing !== null || this.ending) return null;
+    if (this.writing !== null || this.line !== null || this.ending) return null;
     const rows = this.d.store.db.prepare("SELECT project_id FROM project_briefs ORDER BY made_at").all() as { project_id: number }[];
     for (const { project_id: id } of rows) {
       const brief = readBrief(this.d.store, id);

@@ -1,0 +1,88 @@
+// Where every project stands, on the Projects screen. A row says what is going on, what is stuck and what comes next.
+// What asks for the owner stands on yellow, and those projects come first.
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, MessageSquare } from "lucide-react";
+import { api } from "./api.ts";
+import { ACROSS_AGAIN, ACROSS_ASK, ACROSS_OFFER, ACROSS_WRITE, acrossWords, leftWords, needWords, readerWords, toRead } from "./across-model.ts";
+import type { AcrossView, StandView } from "./across-model.ts";
+import { itemCountWords, lastChangedWords } from "./projects-model.ts";
+import type { ProjectLine } from "./projects-model.ts";
+import { Button, cx } from "./ui.tsx";
+
+const LOOK_MS = 2_500;
+
+export interface Across { view: AcrossView | null; asking: boolean; failed: string | null; readAll: () => void }
+
+export function useAcross(refreshKey: number): Across {
+  const [view, setView] = useState<AcrossView | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const look = (): void => { void api.across().then((v) => { if (live.current) setView(v); }).catch(() => { /* the list stands without it */ }); };
+  useEffect(look, [refreshKey]);
+  const busy = view !== null && view.left > 0;
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(look, LOOK_MS);
+    return () => clearInterval(timer);
+  }, [busy]);
+  const readAll = (): void => {
+    setAsking(true);
+    setFailed(null);
+    void api.readAll().then((v) => { if (live.current) setView(v); })
+      .catch((e: unknown) => { if (live.current) setFailed(e instanceof Error ? e.message : "They could not be read. Try again."); })
+      .finally(() => { if (live.current) setAsking(false); });
+  };
+  return { view, asking, failed, readAll };
+}
+
+/** Over the list: how many need the owner, asking about all of them, and having them read again. */
+export function AcrossHead({ across, onAskAll, why }: { across: Across; onAskAll?: () => void; why?: string }) {
+  const { view, asking, failed, readAll } = across;
+  if (view === null) return null;
+  const all = [...view.stands.values()];
+  const busy = view.left > 0;
+  const none = all.every((s) => s.madeAt === null);
+  const words = acrossWords(all);
+  const canRead = view.writer !== null && toRead(all) > 0;
+  if (all.length < 2 && !canRead && !busy) return null;
+  return (
+    <section aria-label="All your projects" className="flex flex-col items-start gap-3">
+      {words !== "" ? <p className="text-lg font-medium text-text">{words}</p> : none && !busy && <p className="text-md text-text-secondary">{ACROSS_OFFER}</p>}
+      <div className="flex flex-wrap gap-2">
+        {all.length > 1 && onAskAll && <Button icon={MessageSquare} onClick={onAskAll} disabled={why !== undefined} why={why}>{ACROSS_ASK}</Button>}
+        {!busy && canRead && <Button look="secondary" waiting={asking} onClick={readAll} disabled={why !== undefined} why={why}>{none ? ACROSS_WRITE : ACROSS_AGAIN}</Button>}
+      </div>
+      <p role="status" className="text-sm text-text-secondary">{busy ? leftWords(view.left) : readerWords(view)}</p>
+      {failed !== null && <p role="alert" className="text-md text-danger break-words">{failed}</p>}
+    </section>
+  );
+}
+
+/** One project: its name, what needs the owner, and where it stands. */
+export function ProjectRow({ line, stand, onOpen, selected }: { line: ProjectLine; stand: StandView | undefined; onOpen: () => void; selected: boolean }) {
+  const need = needWords(stand);
+  const parts = stand === undefined ? [] : [
+    { name: "Now", text: stand.now ?? stand.goal }, { name: "Stuck", text: stand.stuck }, { name: "Next", text: stand.next },
+  ].filter((p): p is { name: string; text: string } => p.text !== null);
+  return (
+    <li className="list-row">
+      <button type="button" onClick={onOpen} aria-current={selected || undefined}
+        className={cx("relative flex min-h-tap w-full items-start gap-3 px-4 py-4 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2", selected && "row-selected bg-surface-selected")}>
+        <span className="flex min-w-0 flex-1 flex-col gap-2">
+          <span className="line-clamp-2 break-words text-lg text-text">{line.title}</span>
+          {need !== "" && <span className="self-start rounded-inner bg-mark px-2 py-1 text-sm font-medium text-mark-text">{need}</span>}
+          {parts.map((p) => (
+            <span key={p.name} className="flex gap-3 text-md">
+              <span className="w-12 shrink-0 text-text-tertiary">{p.name}</span>
+              <span className="line-clamp-3 min-w-0 break-words text-text">{p.text}</span>
+            </span>
+          ))}
+          <span className="text-sm text-text-secondary">{stand?.lastChanged ? `${itemCountWords(line.project.total)}, ${lastChangedWords({ lastChanged: stand.lastChanged })}` : line.line}</span>
+        </span>
+        <ChevronRight aria-hidden className="mt-1 size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />
+      </button>
+    </li>
+  );
+}

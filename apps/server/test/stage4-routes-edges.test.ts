@@ -798,7 +798,7 @@ test("two calls at once give the same answers and distinct saved schedules", asy
   }
 });
 
-test("a record of five thousand promises gives only the ten newest in today and the brief", () => {
+test("a record of five thousand promises gives only fifty in today and the brief", () => {
   const { deps, store, done } = open();
   try {
     const sourceId = store.addSource({ kind: "conversation", title: "Edge notes" });
@@ -823,9 +823,9 @@ test("a record of five thousand promises gives only the ten newest in today and 
     const commitments = (today?.body as {
       commitments: { text: string; due: string | null }[];
     }).commitments;
-    assert.equal(commitments.length, 10);
+    assert.equal(commitments.length, 50);
     assert.equal(commitments[0].text, "Commitment 4999 today");
-    assert.equal(commitments[9].text, "Commitment 4990 today");
+    assert.equal(commitments[49].text, "Commitment 4950 today");
     assert.ok(commitments.every((c) => c.due === "2026-12-16"));
 
     const brief = get(deps, "/api/brief");
@@ -833,11 +833,11 @@ test("a record of five thousand promises gives only the ten newest in today and 
       headline: string;
       sections: { title: string; lines: string[] }[];
     };
-    assert.equal(briefBody.headline, "10 things need you this morning.");
+    assert.equal(briefBody.headline, "50 things need you this morning.");
     assert.deepEqual(briefBody.sections, [
       {
         title: "Due today",
-        lines: Array.from({ length: 10 }, (_, i) => `Commitment ${4999 - i} today`),
+        lines: Array.from({ length: 50 }, (_, i) => `Commitment ${4999 - i} today`),
       },
     ]);
   } finally {

@@ -82,6 +82,8 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "POST", path: "/api/factory/tasks/T63-01/release", body: {} },
   { method: "GET", path: "/api/approvals" },
   { method: "POST", path: "/api/session/device-code" },
+  { method: "GET", path: "/api/across" },
+  { method: "POST", path: "/api/across" },
   { method: "GET", path: "/api/projects/1/brief" },
   { method: "POST", path: "/api/projects/1/brief" },
   { method: "GET", path: "/api/passkeys" },
