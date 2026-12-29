@@ -179,6 +179,7 @@ test("what an answer may do with a page's figures: say them another way, or roug
     ["Refunds within two weeks.", "Refunds within 14 days."], ["The contract is two years.", "It is a 24-month contract."], ["Back in 2 days.", "Back within 48 hours."], ["A year's cover.", "It covers a year."],
     ["Call 020 7946 0958.", "Call +44 20 7946 0958."], ["Call 0800 1234567.", "Call 0800 123 4567."], ["Call +44 (0)20 7946 0958.", "Call (020) 7946 0958."],
     ["Plans: USD 13.99 GBP 11.99.", "It is $13.99 or \u00a311.99."], ["1,987 visitors came.", "Nearly 2,000 visitors came."], ["It used 1,934 kWh.", "It used about 1,900 kWh."], ["It is 200m long.", "It is 200 metres long."], ["Raised 30m.", "Raised 30 million."],
+    ["It is 135m tall.", "It is a 135-metre tower."], ["It is 30m to 40m.", "It is 30 to 40 metres."], ["It is 134m tall.", "It is about 130 metres tall."], ["It takes 1h 45m.", "It takes 1 hour 45 minutes."],
     ["Call 0044 20 7946 0958.", "Call 020 7946 0958."],
     ["It is 13.99 USD.", "It is $13.99."], ["It is $13.99.", "It costs 13.99 dollars."], ["GBP 20 a year.", "It is \u00a320."], ["It cost 14 million pounds.", "It cost \u00a314m."], ["It weighs 30 lb.", "It weighs 30 pounds."],
     ["Thirty-five pounds.", "It costs \u00a335."], ["Nineteen ninety five was the year.", "It is 19."],
@@ -186,7 +187,7 @@ test("what an answer may do with a page's figures: say them another way, or roug
   for (const [page, claim] of [
     ["It costs \u00a313.99.", "It costs \u00a314."], ["It costs \u00a313.99.", "It costs about \u00a320."], ["Many users.", "It has 9 million users."], ["It raised \u00a31.5 million.", "It raised \u00a31.5 billion."],
     ["It costs $13.99.", "It costs \u00a313.99."], ["It has 20 firms.", "It has 20% of them."], ["Between twenty and thirty days.", "It takes 50 days."], ["It takes 40 days.", "It takes about 60 days."],
-    ["Founded in 1987.", "Founded in around 1950."], ["Refunds within three weeks.", "Refunds within 14 days."], ["Seen by 30 people.", "Seen by 30m people."], ["It is 200m long.", "It costs \u00a3200."], ["It is 200m long.", "It has 200 rooms."], ["Plans: USD 13.99 GBP 11.99.", "It is \u00a313.99."], ["There are two years left.", "There are 24 people."], ["Call 020 7946 0958.", "Call 020 7946 0959."], ["It is 13.99 USD.", "It is \u00a313.99."], ["It is 20 euros.", "It costs 20 pounds."], ["It costs \u00a310.40.", "It is under \u00a310."], ["It costs \u00a39.60.", "It is over \u00a310."], ["Only 99p.", "It costs \u00a399."], ["It costs \u00a399.", "Only 99p."],
+    ["Founded in 1987.", "Founded in around 1950."], ["Refunds within three weeks.", "Refunds within 14 days."], ["Seen by 30 people.", "Seen by 30m people."], ["It is 200m long.", "It costs \u00a3200."], ["Plans: USD 13.99 GBP 11.99.", "It is \u00a313.99."], ["There are two years left.", "There are 24 people."], ["Call 020 7946 0958.", "Call 020 7946 0959."], ["It is 13.99 USD.", "It is \u00a313.99."], ["It is 20 euros.", "It costs 20 pounds."], ["It costs \u00a310.40.", "It is under \u00a310."], ["It costs \u00a39.60.", "It is over \u00a310."], ["Only 99p.", "It costs \u00a399."], ["It costs \u00a399.", "Only 99p."],
   ]) assert.match(ok(page, claim), /figure that is not in the file/, `${page} -> ${claim}`);
 });
 

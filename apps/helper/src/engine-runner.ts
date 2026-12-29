@@ -340,7 +340,7 @@ export function engineRunner(d: EngineRunnerDeps) {
         } catch { /* evidence is best effort; the stop report is in the result */ }
       }
       running.delete(jobId);
-      finished(stop.verified ? null : stop.left.slice(0, 5).join("; ") || "no report");
+      finished(stop.verified ? null : stop.left.slice(0, 5).join(", ") || "no report");
     }
 
     // 8. The verdict: plain software only.

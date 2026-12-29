@@ -46,6 +46,13 @@ interface Job {
   startedAt: string;
   endedAt: string | null;
   result: JobResult | null;
+  /** What a stop that was not verified said was left. Kept, so that asking again can never turn it into a clean stop. */
+  notStopped?: string;
+}
+
+/** Why this job may not be called stopped: an owner's stop, or its own at its end, could not be verified. */
+function notStopped(job: Job): string | null {
+  return job.notStopped ?? job.result?.reasons.find((r) => r.startsWith("the stop was not verified")) ?? null;
 }
 
 const MAX_BODY = 256 * 1024;
@@ -239,12 +246,25 @@ export function startHelperApi(o: {
         send(res, 404, { error: "unknown job" }, log);
         return;
       }
+      // The first answer may have been lost on the way, and this be the second time of asking: it gets the same answer.
+      const before = notStopped(job);
+      if (before !== null) {
+        send(res, 500, { error: `stop failed: ${before}` }, log);
+        return;
+      }
       if (job.state === "running") {
         try {
           await o.runner.stop(job.jobId);
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
+          job.notStopped = message;
           send(res, 500, { error: `stop failed: ${message}` }, log);
+          return;
+        }
+        // Another asker's stop may have failed while this one waited.
+        const since = notStopped(job);
+        if (since !== null) {
+          send(res, 500, { error: `stop failed: ${since}` }, log);
           return;
         }
         job.state = "stopped";

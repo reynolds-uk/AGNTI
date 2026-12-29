@@ -214,3 +214,33 @@ test("a body over 256 KB is 413", async () => {
     assert.equal(res.status, 413);
   });
 });
+
+test("a stop that was not verified stays so, however often it is asked for", async () => {
+  let end: (r: { verdict: string; reasons: string[]; output: string; pence: number }) => void = () => {};
+  let asked = 0;
+  const runner = {
+    start: () => new Promise((resolve) => { end = resolve; }),
+    // As the engine's runner does: once the job has gone from its list, there is nothing left to stop.
+    stop: async () => { asked += 1; if (asked === 1) throw new Error("the stop was not verified: process: 812 node"); },
+  } as unknown as JobRunner;
+  await withApi(runner, async (url) => {
+    const post = (path: string, body?: object) => fetch(`${url}${path}`, { method: "POST", headers: auth(token), body: body && JSON.stringify(body) });
+    await post("/v1/jobs", { manifest: manifestFor("job-0812"), prompt: "run" });
+    const stop = async () => { const r = await post("/v1/jobs/job-0812/stop"); return [r.status, ((await r.json()) as { error?: string }).error]; };
+    const no = [500, "stop failed: the stop was not verified: process: 812 node"];
+    assert.deepEqual(await stop(), no);
+    assert.deepEqual(await stop(), no, "before the job has ended");
+    end({ verdict: "failed", reasons: ["stopped", "the stop was not verified: process: 812 node"], output: "", pence: 0 });
+    await waitForState(url, "job-0812", "failed");
+    assert.deepEqual(await stop(), no, "and after");
+  });
+});
+
+test("a job that ended by itself, and whose own stop was not verified, is not called stopped either", async () => {
+  const runner: JobRunner = { start: async () => ({ verdict: "failed", reasons: ["the stop was not verified: process: 9 node"], output: "", pence: 0 }), stop: async () => {} };
+  await withApi(runner, async (url) => {
+    await fetch(`${url}/v1/jobs`, { method: "POST", headers: auth(token), body: JSON.stringify({ manifest: manifestFor("job-0813"), prompt: "run" }) });
+    await waitForState(url, "job-0813", "failed");
+    assert.equal((await fetch(`${url}/v1/jobs/job-0813/stop`, { method: "POST", headers: auth(token) })).status, 500);
+  });
+});

@@ -98,7 +98,7 @@ The command prints `helper door open at <url>` once, then per request only the m
 |---|---|
 | `POST /v1/jobs` | Starts a job from `{ manifest, prompt }`, and for research from files `files`: 1 to 10 of `{ name, text }` (plain names, 20,000 characters each, 40,000 in all); 400 on a bad manifest, prompt or files, 409 if the job id is known, 202 `{ jobId }` |
 | `GET /v1/jobs/:id` | Returns `{ jobId, state, lastStep, startedAt, endedAt }` |
-| `POST /v1/jobs/:id/stop` | Stops the job; the job ends as `stopped`, 202 |
+| `POST /v1/jobs/:id/stop` | Stops the job; the job ends as `stopped`, 202. When its stop could not be verified: 500 with what was left, and the same again each time it is asked |
 | `POST /v1/jobs/:id/redirect` | Takes a new instruction `{ text }` (1 to 2000 characters, no control characters other than newline and tab) for a running job; 400 on bad text, 404 unknown job, 409 when the job is not running, 501 when the runner cannot take a new instruction, 202 |
 | `GET /v1/jobs/:id/result` | Returns `{ verdict, reasons, output, pence }`, and `usage` `{ requests, overshoots, known }` from the engine runner; 409 while running |
 

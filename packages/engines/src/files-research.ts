@@ -252,7 +252,7 @@ function seen(known: readonly Figures[], value: number, sign: string): boolean {
   return known.some((k) => {
     const signs = k.get(value);
     if (signs === undefined) return false;
-    if (signs.size === 1 && signs.has("m")) return false;
+    if (signs.size === 1 && signs.has("m")) return sign === "";
     return sign === "" || signs.has(sign) || signs.has("word") || (sign !== "%" && signs.has(""));
   });
 }
