@@ -139,6 +139,8 @@ export interface ResultViewJob {
   web?: boolean;
   /** The item its checked answer was kept as. */
   answerItemId?: number | null;
+  /** What a failed job wrote. It did not pass its check, and is in no record. */
+  unpassed?: string | null;
 }
 
 export interface ResultView {
@@ -162,6 +164,8 @@ export interface ResultView {
   wasGiven: boolean;
   /** What the answer quotes from each note it was given. */
   quotes: AnswerQuote[];
+  /** The words shown did not pass their check: they stand under a heading and a warning of their own. */
+  unpassed: boolean;
   /** What to say when there is no answer to show. */
   emptyLine: string;
   spendLine: string;
@@ -170,6 +174,9 @@ export interface ResultView {
 
 export const RESULT_WHAT_IT_USED = "What it used";
 export const RESULT_PAGES_LINE = "Each quote was found on its page. Whether the page is right is for you to judge.";
+export const RESULT_UNPASSED_TITLE = "What it wrote";
+export const RESULT_UNPASSED_LINE = "This did not pass, for the reason above. It is not in your record, and Chat will never use it. Read the pages before you rely on any of it.";
+export const RESULT_UNPASSED_NOTES_LINE = "This did not pass, for the reason above. It is not in your record, and Chat will never use it. Check it against your notes before you rely on any of it.";
 export const RESULT_NO_SOURCES = "No sources were kept for this result.";
 export const RESULT_EMPTY_TEXT = "No result text was kept.";
 export const RESULT_ANSWER_GONE = "The answer was taken back, so it is not shown here.";
@@ -399,7 +406,8 @@ export function resultView(job: ResultViewJob, now: Date = new Date()): ResultVi
       : sentence(verdict !== "" ? verdict : RESULT_STOPPED_WHY);
   const leadLine = reasonLine ?? verdictLine;
 
-  const explicit = resultText(job.result) || resultText(job.output) || resultText(job.answer);
+  const turnedDown = status === "failed" ? resultText(job.unpassed) : "";
+  const explicit = turnedDown || resultText(job.result) || resultText(job.output) || resultText(job.answer);
   const given = givenNotes(job.given);
   const keptItemId = status === "passed" ? validId(job.answerItemId) : null;
   let body = "";
@@ -429,13 +437,15 @@ export function resultView(job: ResultViewJob, now: Date = new Date()): ResultVi
     blocks,
     measure,
     emptyResult: body === "",
+    unpassed: turnedDown !== "" && body !== "",
     sources,
     keepText,
     // A job that was given notes keeps its own answer when it passes, so keeping it by hand is never offered.
     canKeep: given === null && job.web !== true && keptItemId === null && keepText.length > 0,
     keptItemId,
     wasGiven: given !== null,
-    quotes: answer.quotes,
+    // Under a note, a quote reads as one that was found there.
+    quotes: turnedDown === "" ? answer.quotes : [],
     emptyLine: given === null && job.web !== true ? RESULT_EMPTY_TEXT : status === "passed" ? RESULT_ANSWER_GONE : RESULT_NO_ANSWER,
     spendLine: `Spent ${money(spent)} of ${money(budget)}`,
     restart: resultRestart(job),

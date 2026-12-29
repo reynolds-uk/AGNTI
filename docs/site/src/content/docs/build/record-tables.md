@@ -91,6 +91,7 @@ A job is one piece of work, kept for good. A job is never deleted.
 | `ask` | What the job was asked to do. Added by migration 5. |
 | `given_items` | The numbers of the record items the job was given to read, as a JSON list such as `[12,15]`, or empty when it was given none. Written when the job is made and never changed. Added by migration 11. |
 | `reads_web` | 1 when the owner chose the web for the job to read, else 0. Written when the job is made and never changed. Added by migration 12. |
+| `unpassed` | What a failed job wrote, at most 20,000 characters, else null. Written once. It is not an item: search, Chat and the exports never read it. Added by migration 13. |
 
 A passed job that was given items, or the web, has its answer kept as a record of kind `note` and origin `inferred`, with a new `sources` row: kind `job`, title `Job: <the job's title>`, locator `job:<job id>` and the hash of the answer's text. See [Jobs](/build/jobs/).
 
@@ -193,6 +194,7 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 10. Creates `settings` for values changed in the app.
 11. Adds `given_items` to `jobs` and a trigger that stops it changing.
 12. Adds `reads_web` to `jobs`, 0 for every job already there, and a trigger that stops it changing.
+13. Adds `unpassed` to `jobs`, null for every job already there, and a trigger that stops it changing once written.
 
 ## Rules the database itself enforces
 
@@ -216,6 +218,7 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 - Changing any column of a job step is refused: "job steps never change".
 - Changing a job's `given_items` is refused: "what a job was given does not change".
 - Changing a job's `reads_web` is refused: "what a job may read does not change".
+- Changing a job's `unpassed` once it is written is refused: "what a failed job wrote does not change".
 
 ### Checks
 
@@ -237,6 +240,7 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 - `jobs.spent_pence` must be 0 or more.
 - `jobs.given_items` must be absent or 3 to 200 characters.
 - `jobs.reads_web` must be 0 or 1.
+- `jobs.unpassed` must be null or 1 to 20,000 characters.
 - `approvals.kind` must be `spend`.
 - `approvals.amount_pence` must be above 0.
 - `approvals.state` must be one of `waiting`, `approved`, `declined` or `expired`.

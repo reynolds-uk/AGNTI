@@ -2,7 +2,8 @@
 //
 // Only one kind of answer is kept: the answer of a job that read items from the record, or the web, when the
 // Workshop's check said passed. It is saved as one item with a source of its own that names the job,
-// so the record always says where the words came from. A failed job's answer is never saved.
+// so the record always says where the words came from. A failed job's answer is never saved in the record: what it
+// wrote stands on the job alone (keepUnpassed), to be read beside the reason it did not pass.
 //
 // The answer is a model's writing. The check outside the agent proved that each quote in it is
 // really in the item or the page it names; it did not prove the claims. So the item's origin is "inferred",
@@ -39,6 +40,24 @@ function answerIdOf(db: DatabaseSync, jobId: string): number | null {
 export function answerOf(record: RecordStore, jobId: string): Item | null {
   const id = answerIdOf(record.db, jobId);
   return id === null ? null : record.get(id);
+}
+
+/**
+ * Keeps what a job wrote when its check did not pass, on the job and nowhere else, so that the owner can see what was
+ * turned down. Nothing is kept for a job that was given neither items nor the web, or when what came back is no answer
+ * to read (nothing at all, too long, or the engine's own notation). Never throws: a job that failed has failed already.
+ */
+export function keepUnpassedAnswer(jobs: JobStore, jobId: string, output: unknown): boolean {
+  if (typeof output !== "string") return false;
+  try {
+    if (jobs.givenItems(jobId) === null && !jobs.readsWeb(jobId)) return false;
+    const text = withoutNull(output).replace(CONTROL, "").trim();
+    if (text.length === 0 || [...text].length > MAX_ANSWER_CHARS || /^[{[`]/.test(text)) return false;
+    jobs.keepUnpassed(jobId, text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

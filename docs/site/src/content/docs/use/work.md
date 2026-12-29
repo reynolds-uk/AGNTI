@@ -73,7 +73,7 @@ are each refused with `400` and the item's number. When the job passes, its
 checked answer is kept in the record as an item whose source is the job, and
 the job's detail sends the answer's words in `job.result`, what the job was
 given in `given` and the kept item's number in `answerItemId`. A failed job
-keeps no answer. The **New job** sheet makes this kind of job for you, as
+keeps no answer in the record; what it wrote comes in `unpassed`. The **New job** sheet makes this kind of job for you, as
 described below; see also [Jobs](/build/jobs/#a-job-that-is-given-items).
 
 A research job with a budget of 0 can read the web instead: `web: true`, and no
@@ -349,7 +349,9 @@ For a job that was given notes and passed:
 - if you have since taken that answer back, the sheet says so and does not show
   its words.
 
-A job that failed or was stopped keeps no answer. For any other finished job,
+A job that failed or was stopped keeps no answer in your record. When a failed
+job wrote one, its page shows it under **What it wrote**, beside the reason it did
+not pass, for you to judge. Chat and search never use it. For any other finished job,
 **Keep in my record** saves the result as a note, with **Undo**.
 
 **Start again** on a failed or stopped job opens the form with the same values. A

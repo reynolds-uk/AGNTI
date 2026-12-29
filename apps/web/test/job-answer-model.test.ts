@@ -125,3 +125,16 @@ test("an address no browser can read is shown as words, never as a link", () => 
   const view = resultView(job({ web: true, given: null, result: 'A.\n\nSources:\n1. T, https://%/: "q"' }));
   assert.deepEqual(view.sources.map((s) => s.href), [null]);
 });
+
+test("what a failed job wrote is shown under a warning of its own, and can never be kept or called found", () => {
+  const wrote = "It costs £9.\n\n- So says one page. [1]\n\nSources:\n1. Prices, https://example.org/p: \"£9 a year\"";
+  const job = { title: "Cost", lane: "research" as const, status: "failed", verdict: "source 1 quote does not appear in its page", spentPence: 0, budgetPence: 0, web: true, unpassed: wrote };
+  const view = resultView(job)!;
+  assert.equal(view.unpassed, true);
+  assert.match(view.resultText, /^It costs £9\./);
+  assert.equal(view.sources[0].href, "https://example.org/p");
+  assert.deepEqual([view.canKeep, view.keptItemId, view.quotes.length], [false, null, 0]);
+  assert.equal(resultView({ ...job, unpassed: null })!.emptyLine, RESULT_NO_ANSWER);
+  assert.equal(resultView({ ...job, status: "stopped" })!.unpassed, false);
+  assert.equal(resultView({ ...job, status: "passed" })!.unpassed, false, "a passed job shows only what the record holds");
+});

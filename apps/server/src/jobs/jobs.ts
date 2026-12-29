@@ -140,6 +140,18 @@ export class JobStore {
     return Number(r.reads_web) === 1;
   }
 
+  /** Keeps what a job wrote that did not pass its check, once. It never becomes an item of the record. */
+  keepUnpassed(id: string, text: string): void {
+    this.require(id);
+    this.db.prepare("UPDATE jobs SET unpassed = ? WHERE id = ? AND unpassed IS NULL").run(text, id);
+  }
+
+  /** What a failed job wrote, or null. Only ever shown with the reason it did not pass. */
+  unpassed(id: string): string | null {
+    const r = this.db.prepare("SELECT unpassed FROM jobs WHERE id = ? AND status = 'failed'").get(id) as Row | undefined;
+    return typeof r?.unpassed === "string" ? r.unpassed : null;
+  }
+
   start(id: string): Job {
     const job = this.require(id);
     if (job.status === "passed" || job.status === "failed" || job.status === "stopped") {

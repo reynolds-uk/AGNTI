@@ -43,6 +43,7 @@ export interface JobDetailInput {
   given?: GivenNote[] | null;
   web?: boolean;
   answerItemId?: number | null;
+  unpassed?: string | null;
 }
 
 export interface JobDetail {

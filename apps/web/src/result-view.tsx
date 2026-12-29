@@ -25,6 +25,9 @@ import {
   RESULT_OFFLINE_WHY,
   RESULT_OPEN_KEPT_LABEL,
   RESULT_ASK_AGAIN_LABEL,
+  RESULT_UNPASSED_LINE,
+  RESULT_UNPASSED_NOTES_LINE,
+  RESULT_UNPASSED_TITLE,
   RESULT_START_AGAIN_LABEL,
   RESULT_STARTED_LINE,
   RESULT_UNDOING_LABEL,
@@ -232,6 +235,12 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
         <p className="break-words text-md text-text-secondary">{view.emptyLine}</p>
       ) : (
         <div className="flex flex-col gap-2">
+          {view.unpassed && (
+            <>
+              <SectionHeader title={RESULT_UNPASSED_TITLE} />
+              <p className="break-words text-sm text-text-secondary">{view.wasGiven ? RESULT_UNPASSED_NOTES_LINE : RESULT_UNPASSED_LINE}</p>
+            </>
+          )}
           {view.measure !== null && (
             <p className="break-words text-sm text-text-secondary">{view.measure}</p>
           )}
@@ -294,7 +303,7 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
       {!view.wasGiven && (
         <section aria-label={RESULT_WHAT_IT_USED}>
           <SectionHeader title={RESULT_WHAT_IT_USED} count={view.sources.length > 0 ? view.sources.length : undefined} />
-          {view.sources.some((source) => source.href !== null) && (
+          {!view.unpassed && view.sources.some((source) => source.href !== null) && (
             <p className="mb-2 break-words text-sm text-text-secondary">{RESULT_PAGES_LINE}</p>
           )}
           {view.sources.length === 0 ? (

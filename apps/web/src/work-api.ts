@@ -72,6 +72,8 @@ export type JobDetail = {
   /** The job reads the web. */
   web?: boolean;
   answerItemId?: number | null;
+  /** What a failed job wrote: it did not pass its check and is in no record. */
+  unpassed?: string | null;
 };
 
 const UNREADABLE = 'The reply could not be read.';

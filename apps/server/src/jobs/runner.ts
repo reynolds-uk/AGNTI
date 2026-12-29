@@ -19,6 +19,8 @@ export interface RunnerJobs {
    * Never called for a job that did not pass.
    */
   keep?(id: string, output: string): number | null;
+  /** Keeps what a job wrote that did not pass, on the job alone. Never throws. */
+  keepUnpassed?(id: string, output: string): void;
 }
 
 export interface RunnerDispatch {
@@ -160,6 +162,7 @@ export async function tick(
           verdict = `the check passed but the answer was not kept in the record: ${messageOf(e)}`;
         }
       }
+      if (status === "failed" && typeof r.output === "string") jobs.keepUnpassed?.(current.id, r.output);
       jobs.finish(current.id, status, verdict);
       lines.push(`${current.id}: ${status}`);
     } else {

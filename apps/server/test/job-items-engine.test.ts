@@ -179,7 +179,7 @@ test("a job made from the app with two items runs on the stand-in workshop, pass
   }
 });
 
-test("a failed check keeps no answer: the job fails with the reason and the record holds nothing new", async () => {
+test("a failed check keeps no answer in the record: what it wrote stands on the job alone, beside the reason", async () => {
   const loud = quiet();
   const t = await open();
   try {
@@ -192,6 +192,9 @@ test("a failed check keeps no answer: the job fails with the reason and the reco
     assert.equal(done.job.verdict, "source 1 quote does not appear in its page");
     assert.equal(done.answerItemId, null);
     assert.equal("result" in done.job, false, "a failed job's sheet is sent no answer");
+    assert.match((done as { unpassed?: string }).unpassed ?? "", /repaired on the 4th of June/, "what it wrote is sent apart, under its own name");
+    const found = await fetch(`${t.server.url}/api/search?q=4th`, { headers: { cookie: t.cookie } }).then((r) => r.text());
+    assert.doesNotMatch(found, /repaired on the 4th/, "and no search finds it");
     const sources = t.server.store.db.prepare("SELECT COUNT(*) AS n FROM sources WHERE kind = 'job'").get() as { n: number };
     assert.equal(sources.n, 0);
     const records = t.server.store.db.prepare("SELECT COUNT(*) AS n FROM records").get() as { n: number };

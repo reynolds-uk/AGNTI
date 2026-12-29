@@ -261,6 +261,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
     given: givenNotes(live.data?.given),
     web: live.data?.web === true,
     answerItemId: live.data?.answerItemId ?? null,
+    unpassed: live.data?.unpassed ?? null,
   };
   const approvals = live.data?.approvals ?? null;
   const steps = live.data?.steps ?? null;
@@ -298,6 +299,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
     given: detailJob.given ?? null,
     web: detailJob.web === true,
     answerItemId: detailJob.answerItemId ?? null,
+    unpassed: detailJob.unpassed ?? null,
   };
   const hasFooter = !redirectOpen && !confirming && (detail.canStop || detail.canRedirect || busy);
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;

@@ -4,7 +4,7 @@ import { NotSent } from "./runner.ts";
 import type { RunnerFile, RunnerInput, RunnerJobs } from "./runner.ts";
 import { manifestFor } from "./manifest-for.ts";
 import { givenFiles, sentLine, WEB_SENT_LINE } from "./job-files.ts";
-import { keepAnswer } from "./job-answer.ts";
+import { keepAnswer, keepUnpassedAnswer } from "./job-answer.ts";
 import type { RecordStore } from "../record/record.ts";
 import { modelFor } from "../../../../packages/shared/src/model-rules.ts";
 import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
@@ -17,6 +17,9 @@ export function runnerJobs(store: JobStore, record?: RecordStore): RunnerJobs {
     ...(record === undefined ? {} : {
       keep(id: string, output: string): number | null {
         return keepAnswer(record, store, id, output);
+      },
+      keepUnpassed(id: string, output: string): void {
+        keepUnpassedAnswer(store, id, output);
       },
     }),
     listQueued() {
