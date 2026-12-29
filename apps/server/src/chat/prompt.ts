@@ -1,6 +1,6 @@
 // L3-03: the messages for an answer, built from the record's context pack.
 // Plain software decides what the model reads; the model only writes the answer.
-import type { ChatMessage } from "../model/client.ts";
+import type { ChatMessage, Picture } from "../model/client.ts";
 import type { ContextPack } from "../record/context.ts";
 
 export type { ChatMessage };
@@ -84,7 +84,8 @@ function cleanEarlier(value: unknown): ChatMessage[] {
     const content = own(entry, "content");
     if (typeof role !== "string" || !ROLES.has(role as ChatMessage["role"])) continue;
     if (typeof content !== "string") continue;
-    out.push({ role: role as ChatMessage["role"], content });
+    const pictures = own(entry, "pictures");
+    out.push({ role: role as ChatMessage["role"], content, ...(Array.isArray(pictures) ? { pictures: pictures as Picture[] } : {}) });
   }
   return out.slice(-MAX_EARLIER);
 }

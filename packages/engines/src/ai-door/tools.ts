@@ -18,10 +18,12 @@ export interface ToolSpec {
   /** Program names looked for in the door's folders, or one absolute path. */
   bins: string[];
   /** The words after the program's name. `model` is null for the tool's own choice. */
-  ask: (o: { model: string | null; system: string }) => string[];
+  ask: (o: { model: string | null; system: string; pictures: string[] }) => string[];
   /** Whether the instructions go in the words above; otherwise they go at the top of what is written to the tool. */
   systemInArgs: boolean;
   env: Record<string, string>;
+  /** How it is handed a picture: files named in its words, or with the question on its input. Null when it takes none. */
+  pictures: "files" | "input" | null;
   /** How the question is written to the program's input. It is never in the words of a command. */
   input: "text" | "json-event";
   reader: ReaderName;
@@ -41,13 +43,14 @@ export const TOOLS: readonly ToolSpec[] = [
     name: "ChatGPT",
     company: "OpenAI",
     bins: ["codex"],
-    ask: ({ model }) => [
-      "exec", "--json", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+    ask: ({ model, pictures }) => [
+      "exec", ...pictures.map((p) => `--image=${p}`), "--json", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules",
       "--skip-git-repo-check", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false",
       ...(model === null ? [] : ["--model", model]), "-",
     ],
     systemInArgs: false,
     env: {},
+    pictures: "files",
     input: "text",
     reader: "codex",
     status: { argv: ["login", "status"], reader: "codex" },
@@ -61,14 +64,15 @@ export const TOOLS: readonly ToolSpec[] = [
     name: "Claude",
     company: "Anthropic",
     bins: ["claude"],
-    ask: ({ model, system }) => [
-      "-p", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+    ask: ({ model, system, pictures }) => [
+      "-p", ...(pictures.length > 0 ? ["--input-format", "stream-json"] : []), "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
       "--output-format", "stream-json", "--include-partial-messages", "--verbose",
       ...(model === null ? [] : ["--model", model]), "--system-prompt", system, "--tools", "",
     ],
     systemInArgs: true,
     // Without the first, this tool opens any file named after an @ in the question and sends it along.
     env: { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1", DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1", DISABLE_AUTOUPDATER: "1" },
+    pictures: "input",
     input: "text",
     reader: "claude",
     status: { argv: ["auth", "status"], reader: "claude" },
@@ -89,6 +93,7 @@ export const TOOLS: readonly ToolSpec[] = [
     ],
     systemInArgs: false,
     env: {},
+    pictures: null,
     input: "json-event",
     reader: "antigravity",
     status: null,
@@ -109,6 +114,7 @@ export const TOOLS: readonly ToolSpec[] = [
       OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { "*": "deny" }, share: "disabled", autoupdate: false }),
       OPENCODE_DISABLE_AUTOUPDATE: "1",
     },
+    pictures: null,
     input: "text",
     reader: "opencode",
     status: null,
@@ -160,7 +166,7 @@ export function extraTools(path: string | null): { tools: ToolSpec[]; problems: 
     taken.add(id);
     tools.push({
       id, name, company: line(o.company, 40) ?? name, bins: [program],
-      ask: () => [...(words as string[])], systemInArgs: false, env: {}, input: "text", reader: "text", status: null,
+      ask: () => [...(words as string[])], systemInArgs: false, env: {}, pictures: null, input: "text", reader: "text", status: null,
       signIn: { how: "command", command: line(o.signIn, 200) ?? program }, models: [], page: null, note: null,
     });
   });

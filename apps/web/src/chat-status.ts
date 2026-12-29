@@ -11,7 +11,8 @@ import type { ChatRecordGuide } from "./chat-suggest-model.ts";
 export interface ChatAi { name: string; outside: boolean; notes: boolean }
 
 export type ChatStatus =
-  | { on: true; model: string; ai?: ChatAi; limit?: number }
+  /** `words`: the most a question and its files hold together. `pictures`: false when the AI that answers can be given none. */
+  | { on: true; id?: string; model: string; ai?: ChatAi; limit?: number; words?: number; pictures?: boolean }
   | { on: false; reason: string }
   | { on: "unknown"; reason: string };
 
@@ -32,11 +33,16 @@ function parseStatus(value: unknown): ChatStatus | null {
   if (value.on === true && hasOwn(value, "model") && typeof value.model === "string") {
     const ai = hasOwn(value, "ai") ? value.ai : undefined;
     const longest = hasOwn(value, "limit") && typeof value.limit === "number" && Number.isSafeInteger(value.limit) && value.limit > 0 ? { limit: value.limit } : {};
+    const files = {
+      ...(hasOwn(value, "id") && typeof value.id === "string" ? { id: value.id } : {}),
+      ...(hasOwn(value, "words") && typeof value.words === "number" && Number.isSafeInteger(value.words) && value.words > 0 ? { words: value.words } : {}),
+      ...(hasOwn(value, "pictures") && typeof value.pictures === "boolean" ? { pictures: value.pictures } : {}),
+    };
     if (isObject(ai) && typeof ai.name === "string") {
       // Only a plain no means the notes are kept from it.
-      return { on: true, model: value.model, ai: { name: ai.name, outside: ai.outside !== false, notes: ai.notes !== false }, ...longest };
+      return { on: true, model: value.model, ai: { name: ai.name, outside: ai.outside !== false, notes: ai.notes !== false }, ...longest, ...files };
     }
-    return { on: true, model: value.model, ...longest };
+    return { on: true, model: value.model, ...longest, ...files };
   }
   if (value.on === false && hasOwn(value, "reason") && typeof value.reason === "string") {
     return { on: false, reason: value.reason };

@@ -10,6 +10,7 @@ import type { ChatSurfaceState } from "../chat-status.ts";
 import { CHAT_COMPOSER_HINT, composerOpen } from "../chat-composer-model.ts";
 import { answerSurface } from "../answer-state.ts";
 import type { AnswerSource } from "../answer.tsx";
+import { AddFiles } from "../chat-files.tsx";
 import type { Reply } from "../chat-store.ts";
 import { answerPlainText, COPY_ANSWER_LABEL } from "../copy-model.ts";
 import { copyAnnouncement, useCopyButton } from "../copy.ts";
@@ -33,6 +34,8 @@ export function ChatComposer({
   onToastGone,
   onSubmit,
   actions,
+  files,
+  onFiles,
 }: {
   box: RefObject<HTMLTextAreaElement | null>;
   children: ReactNode;
@@ -47,6 +50,9 @@ export function ChatComposer({
   onToastGone: () => void;
   onSubmit: (e?: FormEvent) => void;
   actions: ReactNode;
+  /** What stands in place of the kinds while files are in the box: a question takes files, a note does not. */
+  files: { count: number; line: string; over: boolean };
+  onFiles: (files: File[]) => void;
 }) {
   const [focused, setFocused] = useState(false);
   const [kindMenuOpen, setKindMenuOpen] = useState(false);
@@ -113,7 +119,7 @@ export function ChatComposer({
   };
 
   const kindName = kind === null ? "No kind (ask)" : KIND_LABEL[kind];
-  const composerIsOpen = composerOpen({ focused, text, kind });
+  const composerIsOpen = composerOpen({ focused, text, kind, files: files.count });
 
   return (
     <form onSubmit={onSubmit} onFocus={() => setFocused(true)} onBlur={(e) => {
@@ -125,16 +131,29 @@ export function ChatComposer({
         setKindMenuOpen(false);
       });
     }} className={cx("composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface focus-within:border-accent has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-accent",
-      composerIsOpen ? "p-3" : "p-2")}>
+      files.over && "border-accent bg-surface-hover", composerIsOpen ? "p-3" : "p-2")}>
       {children}
       {surface.kind === "offline" && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
-      <div className={composerIsOpen ? undefined : "flex items-center gap-2"}>
+      {/* The send button keeps its place as the box opens and grows, so a thumb on its way to it does not miss. */}
+      <div className="flex min-w-0 items-end gap-1">
+        <AddFiles onAdd={onFiles} disabled={surface.kind === "offline"} />
         <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder={CHAT_COMPOSER_HINT}
-          value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
-          className={cx("block max-h-40 min-h-tap bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:outline-none",
-            composerIsOpen ? "w-full resize-none" : "min-w-0 flex-1 resize-none")} />
-        {composerIsOpen ? (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown}
+          onPaste={(e) => {
+            const pasted = [...e.clipboardData.files];
+            // A copied piece of a page or a sheet comes with a picture of itself: its words are what was meant.
+            if (pasted.length === 0 || e.clipboardData.getData("text/plain") !== "") return;
+            e.preventDefault();
+            onFiles(pasted);
+          }} enterKeyHint={desk ? "send" : "enter"}
+          className="block max-h-40 min-h-tap min-w-0 flex-1 resize-none bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:outline-none" />
+        <div className="ml-1 flex min-h-tap shrink-0 items-center gap-2">
+          {actions}
+        </div>
+      </div>
+      {composerIsOpen && files.count > 0 && <p className="mt-2 break-words text-sm text-text-secondary">{files.line}</p>}
+      {composerIsOpen && files.count === 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <div className="kind-segments min-w-0">
               <Segmented label="Kind" small keepFocus allowNone value={kind} onChange={setKind} options={kinds} />
             </div>
@@ -169,16 +188,8 @@ export function ChatComposer({
                 </div>
               )}
             </div>
-            <div className="ml-auto flex items-center gap-2">
-              {actions}
-            </div>
           </div>
-        ) : (
-          <div className="flex shrink-0 items-center gap-2">
-            {actions}
-          </div>
-        )}
-      </div>
+      )}
       <Toast toast={toast} onGone={onToastGone} above="composer" />
     </form>
   );

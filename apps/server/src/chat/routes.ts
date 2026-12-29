@@ -1,13 +1,13 @@
 // The conversations kept in Chat: listed, opened, named, deleted, and an answer stopped.
 import type { RecordStore } from "../record/record.ts";
-import { keptFor, questionLimit } from "./route.ts";
+import { keptFor, questionLimit, wordsLimit } from "./route.ts";
 import type { ChatState } from "./route.ts";
 import { closedTurns, MAX_TITLE, mayRead, sourceNow } from "./conversations.ts";
 import type { Turn } from "./conversations.ts";
 import { LOCAL_ID } from "../ais/store.ts";
 
 export interface ChatRouteDeps { store: RecordStore; chat: ChatState }
-export interface ChatReply { status: number; body: unknown }
+export interface ChatReply { status: number; body: unknown; picture?: { type: string; data: Buffer } }
 type ReadBody = (keys: string[]) => Promise<Record<string, unknown> | string>;
 
 const ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -30,7 +30,7 @@ function turnBody(deps: ChatRouteDeps, turn: Turn, before: Turn | undefined, clo
   }
   const project = turn.projectId === null ? null : deps.store.getProject(turn.projectId);
   return {
-    id: turn.id, asked: turn.asked, answer: running ?? turn.answer, state: lost ? "failed" : turn.state, problem: lost ? "The end of this answer could not be saved." : turn.problem, at: turn.askedAt,
+    id: turn.id, asked: turn.asked, ...(turn.files.length > 0 ? { files: turn.files } : {}), answer: running ?? turn.answer, state: lost ? "failed" : turn.state, problem: lost ? "The end of this answer could not be saved." : turn.problem, at: turn.askedAt,
     project: project ? { id: project.id, name: project.name } : null,
     ...(turn.by.id === LOCAL_ID ? {} : { by: { name: turn.by.name, notes: turn.by.notes } }),
     unseen: before !== undefined && !mayRead(turn.by, turn.projectId, before),
@@ -62,6 +62,14 @@ export async function chatRoute(deps: ChatRouteDeps, method: string, path: strin
     return { status: 200, body: kept.list(words, before) };
   }
 
+  const file = /^\/api\/chats\/([A-Za-z0-9-]{1,64})\/files\/([1-9]\d{0,14})\/([1-9]\d?)$/.exec(path);
+  if (file) {
+    if (method !== "GET") return null;
+    const found = kept.file(file[1]!, Number(file[2]), Number(file[3]));
+    if (found === null) return { status: 404, body: { error: "no such file" } };
+    return found.type === "text" ? { status: 200, body: { name: found.name, words: found.words } } : { status: 200, body: null, picture: { type: found.type, data: found.picture } };
+  }
+
   const one = /^\/api\/chats\/([A-Za-z0-9-]{1,64})(\/name)?$/.exec(path);
   if (!one) return null;
   const id = one[1]!;
@@ -89,4 +97,4 @@ export async function chatRoute(deps: ChatRouteDeps, method: string, path: strin
   return null;
 }
 
-export { questionLimit };
+export { questionLimit, wordsLimit };

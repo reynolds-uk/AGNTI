@@ -174,6 +174,7 @@ function expectedRows(version: number): Record<string, number> {
     job_steps: version >= 9 ? 1 : 0,
     chats: 0,
     chat_turns: 0,
+    chat_files: 0,
     settings: 0,
   };
 }

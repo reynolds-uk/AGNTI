@@ -18,6 +18,8 @@ import { SETTINGS, settingByName } from "../settings/registry.ts";
 import { Conversations, restingOn, titleOf } from "../chat/conversations.ts";
 
 export const EXPORT_FORMAT = 1;
+/** The folder the pictures of Chat are written in. */
+const CHAT_PICTURES = "conversation-pictures";
 
 export interface ExportAllOptions {
   includeConfidential?: boolean;
@@ -351,7 +353,7 @@ function renderLoose(items: Item[], byId: Map<number, Item>): string {
 
 interface Output {
   path: string;
-  content: string;
+  content: string | Buffer;
 }
 
 interface NotesLayout {
@@ -406,6 +408,7 @@ function notesLayout(
     nameKey("settings.json"),
     nameKey("conversations.md"),
     nameKey("conversations.json"),
+    nameKey(CHAT_PICTURES),
   ]);
   const folderNames = new Map<number | null, string>();
   for (const project of projects) {
@@ -490,7 +493,7 @@ function checkTarget(folder: string): boolean {
 
 let partNumber = 0;
 
-function writeNewOutput(folder: string, relative: string, content: string): void {
+function writeNewOutput(folder: string, relative: string, content: string | Buffer): void {
   const part = join(folder, `.agnti-part-${++partNumber}`);
   try {
     writeFileSync(part, content, {
@@ -508,11 +511,13 @@ function writeNewOutput(folder: string, relative: string, content: string): void
   }
 }
 
-interface ExportedTurn { at: string; asked: string; answer: string; answeredBy: string; ended: string }
+/** What went with a question. A picture is written as a file of its own, and named here. */
+interface ExportedFile { name: string; words?: string; picture?: string }
+interface ExportedTurn { at: string; asked: string; files?: ExportedFile[]; answer: string; answeredBy: string; ended: string }
 interface ExportedChat { id: string; title: string; startedAt: string; turns: ExportedTurn[] }
 
 /** The conversations in Chat. A turn that rests on an item that is confidential now is left out, as the item is, with those that read it. */
-function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: ExportedChat[]; leftOut: number } {
+function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: ExportedChat[]; leftOut: number; pictures: { path: string; data: Buffer }[] } {
   const items = new Map((db.prepare("SELECT id, superseded_by, confidential FROM records").all() as Row[])
     .map((r) => [safeNumber(r.id), { next: nullableNumber(r.superseded_by), confidential: safeNumber(r.confidential) === 1 }]));
   const hidden = (id: number): boolean => {
@@ -526,6 +531,13 @@ function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: Exp
   };
   const kept = new Conversations(db);
   const chats: ExportedChat[] = [];
+  const pictures: { path: string; data: Buffer }[] = [];
+  const filesOf = (turnId: number): ExportedFile[] => kept.filesOf(turnId).map((f, i) => {
+    if (f.type === "text") return { name: f.name, words: f.words };
+    const path = `${CHAT_PICTURES}/${turnId}-${i + 1}.${f.type === "image/jpeg" ? "jpg" : f.type.slice(6)}`;
+    pictures.push({ path, data: f.picture });
+    return { name: f.name, picture: path };
+  });
   let leftOut = 0;
   for (const r of db.prepare("SELECT id, title, created_at FROM chats ORDER BY created_at ASC, id ASC").all() as Row[]) {
     const all = kept.turns(safeText(r.id));
@@ -539,16 +551,16 @@ function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: Exp
       // A conversation is named by a question. When that question is left out, so is the name.
       title: all.some((t) => out.has(t.id) && titleOf(t.asked) === title) ? "A conversation" : title,
       startedAt: safeText(r.created_at),
-      turns: turns.map((t) => ({ at: t.askedAt, asked: t.asked, answer: t.answer, answeredBy: t.by.name || "Local AI", ended: t.state })),
+      turns: turns.map((t) => ({ at: t.askedAt, asked: t.asked, ...(t.files.length > 0 ? { files: filesOf(t.id) } : {}), answer: t.answer, answeredBy: t.by.name || "Local AI", ended: t.state })),
     });
   }
-  return { chats, leftOut };
+  return { chats, leftOut, pictures };
 }
 
 function renderChats(chats: ExportedChat[]): string {
   const quoted = (text: string): string => text.split("\n").map((line) => (line === "" ? ">" : `> ${line}`)).join("\n");
   return chats.map((chat) => [`# ${oneLine(chat.title)}`, `Started ${plainDate(chat.startedAt)}`,
-    ...chat.turns.flatMap((t) => [quoted(t.asked), `${t.answeredBy}, ${plainDate(t.at)}:`, t.answer === "" ? "(no answer)" : t.answer])].join("\n\n")).join("\n\n---\n\n") + "\n";
+    ...chat.turns.flatMap((t) => [quoted(t.asked), ...(t.files ?? []).map((f) => (f.picture === undefined ? `With the file: ${oneLine(f.name)} (its words are in conversations.json)` : `With the picture: ${oneLine(f.name)} (${f.picture})`)), `${t.answeredBy}, ${plainDate(t.at)}:`, t.answer === "" ? "(no answer)" : t.answer])].join("\n\n")).join("\n\n---\n\n") + "\n";
 }
 
 export function exportAll(
@@ -573,7 +585,7 @@ export function exportAll(
   let confidentialLeftOut: number;
   let schema: number;
   let changedSettings: Array<{ name: string; value: string; changedAt: string }> = [];
-  let talk: ReturnType<typeof readChats> = { chats: [], leftOut: 0 };
+  let talk: ReturnType<typeof readChats> = { chats: [], leftOut: 0, pictures: [] };
   const control = dbControl(db);
   let inRead = false;
   try {
@@ -688,6 +700,8 @@ export function exportAll(
   if (talk.chats.length > 0) {
     outputs.push({ path: "conversations.md", content: renderChats(talk.chats) });
     outputs.push({ path: "conversations.json", content: `${JSON.stringify({ format: EXPORT_FORMAT, conversations: talk.chats, turnsLeftOut: talk.leftOut }, null, 2)}\n` });
+    if (talk.pictures.length > 0) subfolders = [...subfolders, CHAT_PICTURES];
+    for (const p of talk.pictures) outputs.push({ path: p.path, content: p.data });
   }
 
   let created = false;

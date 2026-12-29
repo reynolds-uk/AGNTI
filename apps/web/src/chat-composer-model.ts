@@ -9,11 +9,13 @@ export interface ComposerOpenInput {
   focused: boolean;
   text: string;
   kind: Kind | null;
+  /** How many files are in the box. */
+  files?: number;
 }
 
-/** True while the composer is in use: its field has focus, it holds words, or a kind is chosen. */
-export function composerOpen({ focused, text, kind }: ComposerOpenInput): boolean {
-  if (focused === true) return true;
+/** True while the composer is in use: its field has focus, it holds words or files, or a kind is chosen. */
+export function composerOpen({ focused, text, kind, files = 0 }: ComposerOpenInput): boolean {
+  if (focused === true || files > 0) return true;
   if (kind !== null && kind !== undefined) return true;
   return typeof text === "string" && text.trim() !== "";
 }

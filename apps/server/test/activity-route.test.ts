@@ -161,7 +161,7 @@ test("activity reads each existing table, newest first, with its title, project 
     const tables = (s.server.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[])
       .map((row) => row.name);
     assert.equal(tables.some((name) => name.includes("activity")), false);
-    assert.equal(s.server.store.schemaVersion(), 14);
+    assert.equal(s.server.store.schemaVersion(), 15);
   } finally {
     await s.server.close();
     s.done();

@@ -223,7 +223,7 @@ test("PUT a listed model makes the next chat request name it with no restart", a
 
     const chat = await call(server.url, "GET", "/api/chat", cookie);
     assert.equal(chat.status, 200);
-    assert.deepEqual(chat.body, { on: true, model: "model-b", limit: 8000 });
+    assert.deepEqual(chat.body, { on: true, id: "local", model: "model-b", limit: 8000, words: 8000, pictures: true });
 
     await ask(server.url, cookie, "Second question.", "chat-2");
     assert.deepEqual(model.seen.map((entry) => entry.model), ["model-a", "model-b"]);
@@ -359,7 +359,7 @@ test("a model server started after a refused change is found within about a seco
     const taken = await change();
     assert.equal(taken.status, 200, taken.text);
     const chat = await call(server.url, "GET", "/api/chat", cookie);
-    assert.deepEqual(chat.body, { on: true, model: "model-a", limit: 8000 });
+    assert.deepEqual(chat.body, { on: true, id: "local", model: "model-a", limit: 8000, words: 8000, pictures: true });
   } finally {
     if (server) await server.close();
     if (late) {
@@ -512,7 +512,7 @@ test("choosing a model in the app turns chat on when the file names none, and DE
     assert.equal(put.body.value, "model-b");
 
     const on = await call(server.url, "GET", "/api/chat", cookie);
-    assert.deepEqual(on.body, { on: true, model: "model-b", limit: 8000 });
+    assert.deepEqual(on.body, { on: true, id: "local", model: "model-b", limit: 8000, words: 8000, pictures: true });
     await ask(server.url, cookie, "A question.", "chat-1");
     assert.deepEqual(model.seen.map((entry) => entry.model), ["model-b"]);
 

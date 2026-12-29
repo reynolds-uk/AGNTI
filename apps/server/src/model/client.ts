@@ -1,7 +1,16 @@
 // A small client for a local chat model. No packages: Node's own fetch and AbortController.
 // Nothing is logged here, and no copy of the messages is kept.
 
-export interface ChatMessage { role: "system" | "user" | "assistant"; content: string }
+/** A picture shown to an AI with a message. `data` is base64. */
+export interface Picture { type: "image/jpeg" | "image/png" | "image/webp"; data: string }
+export interface ChatMessage { role: "system" | "user" | "assistant"; content: string; pictures?: Picture[] }
+
+/** A message as the common chat request writes it. */
+function wire({ role, content, pictures }: ChatMessage): unknown {
+  return pictures === undefined || pictures.length === 0 ? { role, content }
+    : { role, content: [{ type: "text", text: content }, ...pictures.map((p) => ({ type: "image_url", image_url: { url: `data:${p.type};base64,${p.data}` } }))] };
+}
+
 export interface ModelSettings {
   baseUrl: string;
   model: string;
@@ -219,7 +228,7 @@ async function open(
       headers: requestHeaders(settings),
       body: JSON.stringify({
         model: settings.model,
-        messages,
+        messages: messages.map(wire),
         stream,
         [outside ? settings.limitWord : "max_tokens"]: settings.maxTokens,
         ...(outside ? {} : { reasoning_effort: "none" }),

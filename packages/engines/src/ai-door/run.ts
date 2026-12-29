@@ -2,7 +2,7 @@
 // and the whole family of programs it starts stopped when it ends, is stopped, goes quiet or reaches for a tool.
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { accessSync, constants, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync } from "node:fs";
+import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import { failureOf, lineReader, plain, readStatus } from "./readers.ts";
@@ -169,6 +169,34 @@ export function noFileMarks(text: string): string {
   return text.replace(/(?<![A-Za-z0-9._%+-])@|@(?=[/~.\\"'])/g, "@\u2060");
 }
 
+/**
+ * Clears what a door that was killed left behind: a run's folder can hold a picture. Each folder names the door it belongs
+ * to, so one that is still open keeps its own.
+ */
+export function clearLeftovers(root = tmpdir()): number {
+  let cleared = 0;
+  let names: string[] = [];
+  try { names = readdirSync(root); } catch { return 0; }
+  for (const name of names) {
+    const door = Number(/^agnti-ask-(\d+)-/.exec(name)?.[1] ?? 0);
+    if (door === 0 || door === process.pid) continue;
+    try { process.kill(door, 0); continue; } catch (e) { if ((e as { code?: string }).code !== "ESRCH") continue; }
+    const folder = join(root, name);
+    try {
+      const info = lstatSync(folder);
+      if (!info.isDirectory() || info.uid !== process.getuid?.()) continue;
+      for (const pid of atWorkIn(folder)) if (pid !== process.pid) try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+      rmSync(folder, { recursive: true, force: true });
+      cleared += 1;
+    } catch { /* gone meanwhile */ }
+  }
+  return cleared;
+}
+
+/** A picture handed to a tool. `data` is base64. */
+export interface DoorPicture { type: "image/jpeg" | "image/png" | "image/webp"; data: string }
+const ENDING: Record<DoorPicture["type"], string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
 export interface AskOptions {
   tool: ToolSpec;
   program: string;
@@ -176,6 +204,7 @@ export interface AskOptions {
   model: string | null;
   system: string;
   prompt: string;
+  pictures?: DoorPicture[];
   onPiece: (text: string) => void;
   signal?: AbortSignal;
   totalMs?: number;
@@ -186,19 +215,27 @@ export interface AskOptions {
 export type AskResult = { ok: true } | { ok: false; why: AskFailure | "stopped" };
 
 /** What is written to the tool. A tool that takes its instructions in its words is given the question alone. */
-export function toolInput(tool: ToolSpec, system: string, prompt: string): string {
+export function toolInput(tool: ToolSpec, system: string, prompt: string, pictures: DoorPicture[] = []): string {
   const text = noFileMarks(tool.systemInArgs ? prompt : `${system}\n\n${prompt}`);
+  if (tool.pictures === "input" && pictures.length > 0) {
+    const content = [{ type: "text", text }, ...pictures.map((p) => ({ type: "image", source: { type: "base64", media_type: p.type, data: p.data } }))];
+    return `${JSON.stringify({ type: "user", message: { role: "user", content }, parent_tool_use_id: null })}\n`;
+  }
   return tool.input === "json-event" ? `${JSON.stringify({ event: "user", message: { content: text } })}\n` : text;
 }
 
 export function ask(o: AskOptions): Promise<AskResult> {
   return new Promise((resolve) => {
     if (o.signal?.aborted) { resolve({ ok: false, why: "stopped" }); return; }
-    const folder = mkdtempSync(join(tmpdir(), "agnti-ask-"));
+    const folder = mkdtempSync(join(tmpdir(), `agnti-ask-${process.pid}-`));
     const tidy = (): void => { try { rmSync(folder, { recursive: true, force: true }); } catch { /* the system clears its own temporary folder */ } };
     let child: ChildProcess;
     try {
-      child = spawn(o.program, o.tool.ask({ model: o.model, system: o.system }), {
+      const pictures = o.pictures ?? [];
+      // The folder is empty but for these, and goes away with them.
+      const named = o.tool.pictures === null ? [] : pictures.map((p, i) => join(folder, `picture-${i + 1}.${ENDING[p.type]}`));
+      if (o.tool.pictures === "files") named.forEach((path, i) => writeFileSync(path, Buffer.from(pictures[i]!.data, "base64"), { mode: 0o600 }));
+      child = spawn(o.program, o.tool.ask({ model: o.model, system: o.system, pictures: named }), {
         cwd: folder, env: toolEnv(o.tool, o.folders, folder, o.env), stdio: ["pipe", "pipe", "pipe"], detached: true,
       });
     } catch {
@@ -282,7 +319,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
     child.on("close", end);
     // What it printed last may still be on its way when it ends; a helper that holds the pipe is not waited for.
     child.on("exit", (code) => { setTimeout(() => end(code), 1_000).unref(); });
-    child.stdin!.end(toolInput(o.tool, o.system, o.prompt));
+    child.stdin!.end(toolInput(o.tool, o.system, o.prompt, o.pictures));
   });
 }
 

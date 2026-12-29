@@ -12,7 +12,7 @@ model that runs on the same machine as AGNTI and the other chat settings are
 valid.
 
 The composer at the bottom is one row at rest: the box shows the placeholder
-**Ask, or keep a note** and the send button sits beside it. It
+**Ask, or keep a note** and the send button sits beside it, with a paperclip on the other side. It
 opens the kind controls under the box when the box has focus, holds words, or a
 kind is chosen; the box grows from one line to six, then scrolls. On a desk,
 Enter sends and Shift+Enter adds a new line. On a phone, the keyboard's Enter
@@ -43,7 +43,7 @@ These are the chat settings:
 
 `AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS` and `AGNTI_CONTEXT_WORDS` can also be changed in the app's settings. See [Configuration](/run/configuration/) for how settings are given to the server.
 
-The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button. When answers are off, one calm line above the composer says why, with **System** linking to the System screen. With no AI chosen, the line says **To ask a question, first choose who answers, in Your AIs.**, with **Your AIs** linking there. When a setting was refused, the line shows the server's reason, then **Check System.** When a model is named but cannot be reached, the line says **No chat model is answering. Check System.**, with **System** linking to the System screen. Asking with no kind is then disabled with that line as the reason, while keeping a note with a kind still works. The suggested questions are not shown while no model is answering. `POST` takes a question and a conversation id, and a project's number as `projectId` when one is chosen, and sends the reply as newline-delimited JSON: the number the question is kept under, the sources it may cite, then pieces of the answer, then the numbers used, or an error.
+The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button. When answers are off, one calm line above the composer says why, with **System** linking to the System screen. With no AI chosen, the line says **To ask a question, first choose who answers, in Your AIs.**, with **Your AIs** linking there. When a setting was refused, the line shows the server's reason, then **Check System.** When a model is named but cannot be reached, the line says **No chat model is answering. Check System.**, with **System** linking to the System screen. Asking with no kind is then disabled with that line as the reason, while keeping a note with a kind still works. The suggested questions are not shown while no model is answering. `POST` takes a question and a conversation id, with any files, and a project's number as `projectId` when one is chosen, and sends the reply as newline-delimited JSON: the number the question is kept under, the sources it may cite, then pieces of the answer, then the numbers used, or an error.
 
 To ask a question:
 
@@ -72,6 +72,27 @@ What the screen shows:
 - When the device is offline, an answer that already has its words stays readable and **Copy answer** still works; its **This was wrong** button is disabled with the reason **You're offline**. An answer that is not yet finished, empty or in error says **You're offline** and its **Try again** button is disabled with that reason.
 
 An answer is not kept as an item in your record: it is never searched, never used as a source and never shown to another app. Only what you choose to keep with a kind is saved in your record.
+
+## Ask about a picture or a file
+
+1. Press the paperclip beside the box, labelled **Add pictures or files**, and choose. On a desk you can also drop files anywhere on Chat, or paste a picture into the box.
+2. Read the line under the box. It says who the files go to.
+3. Type your question and press **Ask**.
+
+| What | How it is taken |
+|---|---|
+| Pictures | Made smaller on your device, to at most 1,568 pixels on the longer side, and saved again as a JPEG. What the camera wrote in the file, such as the place it was taken, is not sent |
+| Word documents (`.docx`) | Their words, with each table row on one line. Headers, footers, footnotes, comments and pictures in them are left out |
+| Files of plain words | As they are: text, Markdown, CSV, code and the like |
+| PDFs | Not yet. Copy the words into the box, or add a picture of the page |
+
+- A question takes up to six files. It and its files hold up to 8,000 characters for the local AI and 200,000 for another AI; a line over the box says when it is too much.
+- Files are read on your device. Only the words, or the smaller picture, are sent to AGNTI, and from there to the AI that answers. If another AI has been chosen since, on this device or another, nothing is sent until you press again. The local AI may read them later in the same conversation; no other AI is given them. Some companies' own tools take no pictures from AGNTI; Chat says so before you ask.
+- An AI that can look things up on the web by itself, as [Your AIs](/run/your-ais/) says of one, can do so while it reads a file. Take care with a file from somebody you do not trust when that AI may also read your notes.
+- They stand over your question. Press one to see it as the AI was given it.
+- They go again with your next questions in the same conversation, as far as there is room, because an AI keeps nothing between questions. A picture goes again only to the model that was given it. Start a new conversation to leave them behind.
+- They are kept on the Record machine with the question, and are deleted with the conversation. They are not notes: they are never searched, never a source, and never shown to another app. A backup holds them too, so many pictures make it larger.
+- A note takes no files, so the kinds are not shown while there are files in the box.
 
 ## Ask inside one project
 
@@ -112,7 +133,7 @@ Under one line, **Ask about your record**, the screen shows these as tappable ro
 
 Every question and its answer are kept on the Record machine, in the same file as your record but apart from it. A conversation started on your phone is there on your desk.
 
-Press **Conversations**, the clock at the top of Chat, to see them, newest first, under the day or month they were last used in. **Find a conversation** looks through names, questions and answers. Choose one to go on with it.
+Press **Conversations**, the clock at the top of Chat, to see them, newest first, under the day or month they were last used in. **Find a conversation** looks through names, questions and answers, and not through files. Choose one to go on with it.
 
 Press the three dots beside a conversation to name it or to delete it. A conversation is named by its first question until you name it. **Delete conversation** asks first, then removes it from every device. It cannot be brought back. Notes you kept while talking stay in your record, and a backup made earlier still holds the conversation.
 
@@ -211,6 +232,10 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/web/src/answer-text.tsx`
 - `apps/web/src/answer-shape.ts`
 - `apps/web/src/chats.tsx`
+- `apps/web/src/chat-files.tsx`
+- `apps/web/src/chat-files-model.ts`
+- `apps/web/src/chat-files-read.ts`
+- `apps/server/src/chat/files.ts`
 - `apps/web/src/chats-api.ts`
 - `apps/server/src/model/client.ts`
 

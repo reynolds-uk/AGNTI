@@ -13,7 +13,7 @@ import { firstDayFacts } from "./first-day.ts";
 import { CORRECT_KIND_WORDS, CORRECT_NO_UNDO, correctItem, replacesAnother } from "../record/correct-item.ts";
 import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState } from "../chat/route.ts";
-import { chatRoute, questionLimit } from "../chat/routes.ts";
+import { chatRoute, questionLimit, wordsLimit } from "../chat/routes.ts";
 import { Conversations } from "../chat/conversations.ts";
 import { modelListSettings, noModelsWords } from "../chat/settings.ts";
 import { chatSuggestions } from "../chat/suggestions.ts";
@@ -173,8 +173,8 @@ export interface Running {
 const SESSION_COOKIE = "agnti_session";
 const SESSION_HOURS = 12;
 const MAX_BODY = 64 * 1024;
-// A question may be a pasted document of 60,000 characters, in any language.
-const CHAT_MAX_BODY = 400 * 1024;
+// A question, the words of its files in any language, and six pictures.
+const CHAT_MAX_BODY = 10 * 1024 * 1024;
 const KINDS = new Set(["fact", "decision", "commitment", "note"]);
 /** The most current items a project panel loads at once. */
 const PROJECT_ITEMS_LIMIT = 200;
@@ -850,8 +850,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (path === "/api/chat" && method === "GET") {
       const chosen = chat.pick!();
       if (!chosen.ok) return send(res, 200, { on: false, reason: chosen.reason });
-      const { id, name, outside, notes, model } = chosen.answerer;
-      return send(res, 200, { on: true, model: model ?? name, limit: questionLimit(id), ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }) });
+      const { id, name, outside, notes, model, pictures } = chosen.answerer;
+      return send(res, 200, { on: true, id, model: model ?? name, limit: questionLimit(id), words: wordsLimit(id), pictures, ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }) });
     }
 
     if (path === "/api/ais" || path.startsWith("/api/ais/")) {
@@ -878,7 +878,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/chat" && method === "POST") {
       const body = await readJson(req, CHAT_MAX_BODY);
-      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead"]);
+      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead", "files", "to"]);
       if (keys) return send(res, 400, { error: keys });
       await handleChat({ req, store, chat }, body, res);
       return;
@@ -889,7 +889,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
-      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
+      if (answer === null) return send(res, 404, { error: "not found" });
+      if (answer.picture === undefined) return send(res, answer.status, answer.body);
+      // Only ever a picture, told from its own bytes when it was taken in. It is not kept in a cache that outlives a deletion.
+      res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": answer.picture.type, "Content-Length": answer.picture.data.length, "Cache-Control": "no-store", "Content-Disposition": "inline" });
+      res.end(answer.picture.data);
+      return;
     }
 
     if (path === "/api/feedback" && method === "POST") {

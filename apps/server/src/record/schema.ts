@@ -276,7 +276,20 @@ export const MIGRATIONS: readonly string[] = [
 
   CREATE INDEX chat_turns_by_chat ON chat_turns (chat_id, id);
   `,
+  // 15: what goes with a question in Chat: a file's words, or a picture. It is deleted with its question.
+  `
+  CREATE TABLE chat_files (
+    turn_id     INTEGER NOT NULL REFERENCES chat_turns(id) ON DELETE CASCADE,
+    n           INTEGER NOT NULL CHECK (n BETWEEN 1 AND 20),
+    name        TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 400),
+    type        TEXT NOT NULL CHECK (type IN ('text', 'image/jpeg', 'image/png', 'image/webp')),
+    words       TEXT CHECK (words IS NULL OR length(words) <= 1000000),
+    picture     BLOB CHECK (picture IS NULL OR length(picture) <= 10000000),
+    CHECK ((type = 'text') = (words IS NOT NULL) AND (type = 'text') = (picture IS NULL)),
+    PRIMARY KEY (turn_id, n)
+  ) STRICT;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings", "chats", "chat_turns"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings", "chats", "chat_turns", "chat_files"] as const;

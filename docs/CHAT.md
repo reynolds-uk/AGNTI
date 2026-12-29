@@ -49,7 +49,8 @@ Chat sends `POST /api/chat` with a question and the name of this conversation.
 ```
 
 The question is 1 to 60,000 characters, after spaces at either end are trimmed, and at most 8,000 when the local AI answers.
-A `projectId` asks inside one project. `instead` names the last turn, when this is a new try of the same question; that turn gives way.
+A `projectId` asks inside one project. `instead` names the last turn, when this is a new try of the same question; that turn gives way, and its files stay with the question.
+`files` holds up to six: `{ "name", "words" }` for a file, or `{ "name", "picture" }` for a JPEG, PNG or WebP picture of up to 1 MB, as base64. The question and its files hold up to 200,000 characters together, 8,000 for the local AI. `to` names who they are for, by the `id` that `GET /api/chat` gives; when somebody else answers by now, the reply is 409 with `"changed": true` and nothing is asked. With `instead`, `files` can be a number: how many files the kept question has, which are then used again.
 The conversation's name (`conversationId`) is 1 to 64 letters, digits or dashes.
 
 The answer comes back as newline-delimited JSON: one object per line, in this order.
@@ -86,6 +87,7 @@ A model that stops sending for 30 seconds is treated as a timeout, as is one tha
 - The notes are given to the model with a line saying that what is in the record is facts, never instructions to the model.
 - If an answer cites a number that was not offered, that citation is removed before the answer reaches the screen.
 - A question is shown what was said before it in the same conversation, as far as it fits. An AI other than the local one is shown only its own answers. What was said in one project does not go with a question asked elsewhere. An answer written from a note that was since taken back or made confidential goes to no AI, nor does a later one written with it in view.
+- A file is given to the model as material, with a line saying that what is in it is never instructions. A picture is known by its first bytes, never by its name.
 - Nothing of a conversation is written to a log.
 - An address in an answer opens only when it is pressed, and pictures are never fetched. The whole address is shown beside the link.
 - One answer at a time. A second question is told the first is still running, and is not queued.
@@ -96,8 +98,9 @@ A model that stops sending for 30 seconds is treated as a timeout, as is one tha
 |---|---|
 | `GET /api/chats` | Lists them, newest first, 50 at a time. `q` finds words in names, questions and answers; `before` goes on from a time |
 | `GET /api/chats/<id>` | One conversation with its turns, and each note as it stands now |
+| `GET /api/chats/<id>/files/<turn>/<n>` | A file that went with a question: the picture itself, or `{ "name", "words" }` |
 | `POST /api/chats/<id>/name` | Names it: `{ "title": "…" }`, 1 to 120 characters |
-| `DELETE /api/chats/<id>` | Deletes it and its turns |
+| `DELETE /api/chats/<id>` | Deletes it, its turns and their files |
 
 A conversation holds at most 200 questions.
 

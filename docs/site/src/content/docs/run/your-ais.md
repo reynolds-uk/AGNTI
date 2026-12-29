@@ -34,6 +34,17 @@ The local AI reads the notes that match your question. Every other AI starts wit
 | Notes marked confidential | Never sent to any AI |
 | What was said before in a conversation | An AI is shown only its own earlier answers, never another's, and those written with your notes only while it may read them. The local AI may read the whole conversation, because nothing leaves your computer |
 | The question itself | Sent, always. Do not type what the company should not have |
+| Pictures and files you add to a question | Sent to the AI that answers. No other outside AI is given them; the local AI may read them later in the same conversation. They go again with your next questions in that conversation, because an AI keeps nothing between questions |
+
+## Which ones can see a picture
+
+| Who answers | Pictures in Chat |
+|---|---|
+| The local AI | Yes, when its model can see. Many small ones cannot, and the answer then says so |
+| A plan you pay for, through its company's own tool | Some. When the tool takes none from AGNTI, Chat says so before you send |
+| An AI with a key | Yes, when its model can see |
+
+Every one of them can be given files of words.
 
 ## Where a key is kept
 

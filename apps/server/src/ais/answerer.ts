@@ -1,12 +1,13 @@
 // Who answers in Chat, and what it may be shown. One AI is chosen by the owner; when it cannot answer, Chat says so.
 // It never turns to another AI by itself, because another AI may be a company the owner did not choose for this question.
-import type { ChatMessage, ModelSettings } from "../model/client.ts";
+import type { ChatMessage, ModelSettings, Picture } from "../model/client.ts";
 import { ModelError, streamChat } from "../model/client.ts";
 import type { ChatSettings } from "../chat/settings.ts";
 import { isHere } from "./address.ts";
 import { LOCAL_ID } from "./store.ts";
 import type { AiStore, Keyed } from "./store.ts";
 import type { DoorClient } from "./door-client.ts";
+import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
 import { failureWords } from "./words.ts";
 
 export const LOCAL_NAME = "Local AI";
@@ -23,6 +24,8 @@ export interface Answerer {
   /** Whether it may be shown the owner's notes. */
   notes: boolean;
   model: string | null;
+  /** Whether it can be handed a picture. Some models still refuse one. */
+  pictures: boolean;
   /** Null for the local AI, which keeps its own words for what went wrong. */
   words: ((e: unknown) => string) | null;
   stream: (messages: ChatMessage[], signal: AbortSignal) => AsyncGenerator<string>;
@@ -37,12 +40,14 @@ export function keyedSettings(ai: Keyed, key: string | null, model = ai.model ??
 }
 
 /** The conversation as one piece of writing, for a tool that takes a single question. */
-export function asOneQuestion(messages: ChatMessage[]): { system: string; prompt: string } {
+export function asOneQuestion(messages: ChatMessage[]): { system: string; prompt: string; pictures: Picture[] } {
   const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
   const talk = messages.filter((m) => m.role !== "system");
   const last = talk.at(-1)?.content ?? "";
   const before = talk.slice(0, -1).map((m) => `${m.role === "user" ? "Me" : "You"}: ${m.content}`).join("\n\n");
-  return { system, prompt: before === "" ? last : `Our conversation so far:\n\n${before}\n\nMy message now:\n\n${last}` };
+  // In the order their names stand in the words.
+  const pictures = talk.flatMap((m) => m.pictures ?? []);
+  return { system, pictures, prompt: before === "" ? last : `Our conversation so far:\n\n${before}\n\nMy message now:\n\n${last}` };
 }
 
 /** Pieces from an AI that may want the answer's length said the other way; it is asked again once, and the way is kept. */
@@ -62,7 +67,7 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, local: ChatSett
   const id = ais.chat;
   if (id === LOCAL_ID) {
     if (local === null) return { ok: false, id, name: LOCAL_NAME, reason: localOff };
-    return { ok: true, answerer: { id, name: LOCAL_NAME, outside: false, notes: true, model: local.model, words: null, stream: (m, s) => streamChat(local, m, s) } };
+    return { ok: true, answerer: { id, name: LOCAL_NAME, outside: false, notes: true, model: local.model, pictures: true, words: null, stream: (m, s) => streamChat(local, m, s) } };
   }
   if (id.startsWith(TOOL_PREFIX)) {
     const tool = id.slice(TOOL_PREFIX.length);
@@ -70,7 +75,7 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, local: ChatSett
     if (choice === undefined) return { ok: false, id, name: tool, reason: "The AI chosen for Chat is no longer here. Pick another under Your AIs." };
     const name = choice.name;
     return { ok: true, answerer: {
-      id, name, outside: true, notes: choice.notes, model: choice.model, words: (e) => failureWords(e, name),
+      id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, words: (e) => failureWords(e, name),
       stream: (m, s) => door.ask({ tool, model: choice.model, ...asOneQuestion(m) }, s),
     } };
   }
@@ -80,7 +85,7 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, local: ChatSett
   const key = ai.hasKey ? store.readKey(ai.id) : null;
   if (ai.hasKey && key === null) return { ok: false, id, name: ai.name, reason: `The key for ${ai.name} cannot be read. Put it in again under Your AIs.` };
   return { ok: true, answerer: {
-    id, name: ai.name, outside: !isHere(ai.root), notes: ai.notes, model: ai.model, words: (e) => failureWords(e, ai.name),
+    id, name: ai.name, outside: !isHere(ai.root), notes: ai.notes, model: ai.model, pictures: true, words: (e) => failureWords(e, ai.name),
     stream: (m, s) => streamKeyed(ai, key, m, s, (w) => { store.change((x) => { const k = x.keyed.find((y) => y.id === id); if (k) k.limitWord = w; }); }),
   } };
 }

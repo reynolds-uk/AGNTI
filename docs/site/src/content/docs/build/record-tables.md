@@ -211,6 +211,18 @@ One row per question in a conversation, with its answer. Deleting a conversation
 | `used` | The numbers the answer cites. |
 | `asked_at`, `ended_at` | When it was asked and when the answer ended. |
 
+### `chat_files`
+
+One row per picture or file that went with a question. Deleting the conversation deletes them.
+
+| Column | Meaning |
+|---|---|
+| `turn_id`, `n` | The question it went with, and its place among that question's files. |
+| `name` | What the file was called. |
+| `type` | `text`, `image/jpeg`, `image/png` or `image/webp`. |
+| `words` | The words of a file. Null for a picture. |
+| `picture` | The picture, as the app made it smaller. Null for a file of words. |
+
 ## Migrations in order
 
 1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record's fixed fields being edited and let a record be superseded only once. The `records` table itself requires a passage for a `checked` record.
@@ -227,6 +239,7 @@ One row per question in a conversation, with its answer. Deleting a conversation
 12. Adds `reads_web` to `jobs`, 0 for every job already there, and a trigger that stops it changing.
 13. Adds `unpassed` to `jobs`, null for every job already there, and a trigger that stops it being rewritten once written; it may be cleared.
 14. Creates `chats` and `chat_turns`, with the `chats_by_last` and `chat_turns_by_chat` indexes. Deleting a conversation deletes its turns.
+15. Creates `chat_files`. Deleting a turn deletes its files.
 
 ## Rules the database itself enforces
 
@@ -291,6 +304,7 @@ One row per question in a conversation, with its answer. Deleting a conversation
 - `chat_turns.asked` must be 1 to 100,000 characters and `chat_turns.answer` up to 400,000.
 - `chat_turns.state` must be `writing`, `done`, `stopped` or `failed`.
 - `chat_turns.problem` must be null or 1 to 500 characters, and `chat_turns.ai_notes` 0 or 1.
+- `chat_files` holds either words or a picture in a row, never both, and at most 20 rows for a question.
 - `settings.name` is unique and `settings.value` and `settings.changed_at` are required.
 
 Every table except `records_fts`, which is virtual, is `STRICT`.

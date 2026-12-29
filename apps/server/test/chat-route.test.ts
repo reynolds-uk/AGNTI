@@ -186,7 +186,7 @@ test("off when no model is named or the address is outside this machine, and oth
       assert.match(badEvents[0].message, /this machine/);
       const health = await fetch(`${s.url}/api/health`);
       assert.equal(health.status, 200);
-      assert.deepEqual(await health.json(), { ok: true, schema: 14, record: "ok" });
+      assert.deepEqual(await health.json(), { ok: true, schema: 15, record: "ok" });
       await s.close();
       s = undefined;
     } finally {
@@ -270,7 +270,7 @@ test("one answer at a time: busy while writing, free after it ends", async () =>
   }
 });
 
-test("chat needs a session and the app header, and refuses a body over 400 KB", async () => {
+test("chat needs a session and the app header, and refuses a body over 10 MB", async () => {
   const restoreEnv = withEnv({});
   const t = tmp();
   let s: Running | undefined;
@@ -281,8 +281,8 @@ test("chat needs a session and the app header, and refuses a body over 400 KB", 
     const noHeader = await ask(s.url, cookie, "hello", "chat-1", { headers: { "X-AGNTI": "" } });
     assert.equal(noHeader.status, 403);
 
-    const huge = JSON.stringify({ question: "x".repeat(410 * 1024), conversationId: "chat-1" });
-    assert.ok(Buffer.byteLength(huge) > 400 * 1024);
+    const huge = JSON.stringify({ question: "x".repeat(10.5 * 1024 * 1024), conversationId: "chat-1" });
+    assert.ok(Buffer.byteLength(huge) > 10 * 1024 * 1024);
     const refused = await ask(s.url, cookie, "", "chat-1", { raw: huge });
     assert.equal(refused.status, 400);
     assert.match((await refused.json()).error, /too large/);

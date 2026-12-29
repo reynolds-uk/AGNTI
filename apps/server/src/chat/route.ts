@@ -3,11 +3,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { RecordStore } from "../record/record.ts";
 import { buildContext } from "../record/context.ts";
-import { buildMessages, LOCAL_MAX_QUESTION, MAX_NOTES_CHARS, MAX_QUESTION, outsidePrompt } from "./prompt.ts";
+import { buildMessages, LOCAL_MAX_QUESTION, MAX_QUESTION, outsidePrompt } from "./prompt.ts";
 import { chatOffWords, chatSettings } from "./settings.ts";
 import type { ChatSettings } from "./settings.ts";
 import { Conversations, CUT_BY_RESTART, earlierFor, MAX_ANSWER, mayRead } from "./conversations.ts";
 import type { TurnBy } from "./conversations.ts";
+import { hasPicture, MAX_FILES, OUTSIDE_WORDS, readFiles, withFiles, wordsIn } from "./files.ts";
 import { encodeEvent, ERROR_WORDS } from "./events.ts";
 import { validCitations, stripInvalid } from "./citations.ts";
 import { streamChat, ModelError } from "../model/client.ts";
@@ -35,7 +36,7 @@ function chosenFor(chat: ChatState): Chosen {
   if (chat.pick !== undefined) return chat.pick();
   const settings = chat.settings;
   if (settings === null) return { ok: false, id: LOCAL_ID, name: "", reason: chat.offReason };
-  return { ok: true, answerer: { id: LOCAL_ID, name: "", outside: false, notes: true, model: settings.model, words: null, stream: (m, s) => streamChat(settings, m, s) } };
+  return { ok: true, answerer: { id: LOCAL_ID, name: "", outside: false, notes: true, model: settings.model, pictures: true, words: null, stream: (m, s) => streamChat(settings, m, s) } };
 }
 
 const NO_NOTES = { text: "", sources: [], words: 0, budget: 0 };
@@ -75,8 +76,6 @@ export interface ChatDeps {
 /** How many characters of what was said before go with a question. A small local model holds far less than a company's. */
 export const LOCAL_ROOM = 8_000;
 export const OUTSIDE_ROOM = 80_000;
-/** The program that hands a question to a company's own tool takes 400 KB in all. */
-const OUTSIDE_BYTES = 380 * 1024;
 const FULL = "This conversation is full. Start a new one.";
 
 /** The longest question the AI that answers can take. */
@@ -88,22 +87,21 @@ export function keptFor(chat: ChatState, store: RecordStore): Conversations {
   return chat.kept ??= new Conversations(store.db);
 }
 
-function roomFor(id: string, question: string): number {
-  if (id === LOCAL_ID) return Math.max(0, LOCAL_ROOM - question.length);
-  // Three bytes is the most one character of a language takes here.
-  return Math.max(0, Math.min(OUTSIDE_ROOM, Math.floor((OUTSIDE_BYTES - Buffer.byteLength(question) - MAX_NOTES_CHARS * 3) / 3)));
+/** The most words a question and its files can hold together, for the AI that answers. */
+export function wordsLimit(id: string): number {
+  return id === LOCAL_ID ? LOCAL_MAX_QUESTION : OUTSIDE_WORDS;
 }
 
 const NDJSON = "application/x-ndjson";
 
-function jsonError(res: ServerResponse, status: number, error: string): void {
+function jsonError(res: ServerResponse, status: number, error: string, more: Record<string, unknown> = {}): void {
   if (res.headersSent) return;
   res.writeHead(status, {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   });
-  res.end(JSON.stringify({ error }));
+  res.end(JSON.stringify({ error, ...more }));
 }
 
 function startNdjson(res: ServerResponse): void {
@@ -140,6 +138,17 @@ function bodyKeys(value: unknown): string[] | null {
   }
 }
 
+/** Something is not as the app last knew it, so nothing was asked. */
+function changed(res: ServerResponse, error: string): void {
+  jsonError(res, 409, error, { changed: true });
+}
+
+/** The files of the turn being tried again, when it is the same question. */
+function againFiles(kept: Conversations, chatId: string, turnId: number, question: string): ReturnType<Conversations["filesOf"]> {
+  const turn = kept.turns(chatId).find((t) => t.id === turnId);
+  return turn !== undefined && turn.asked === question ? kept.filesOf(turnId) : [];
+}
+
 /**
  * Answers one chat request. Validation failures are HTTP 400 JSON; once a chat starts, events are newline-delimited JSON:
  * turn, sources, delta..., then done or error. The question is kept before it is answered, and the answer is written to its
@@ -149,7 +158,7 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   const keys = bodyKeys(body);
   if (keys === null) return jsonError(res, 400, "send a JSON object");
   for (const key of keys) {
-    if (key !== "question" && key !== "conversationId" && key !== "projectId" && key !== "instead") return jsonError(res, 400, "unexpected field");
+    if (key !== "question" && key !== "conversationId" && key !== "projectId" && key !== "instead" && key !== "files" && key !== "to") return jsonError(res, 400, "unexpected field");
   }
   const rawQuestion = own(body, "question");
   const question = typeof rawQuestion === "string" ? rawQuestion.replace(/\u0000/g, "").trim() : "";
@@ -171,6 +180,11 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   if (rawInstead !== undefined && (typeof rawInstead !== "number" || !Number.isSafeInteger(rawInstead) || rawInstead < 1)) {
     return jsonError(res, 400, "instead must be a turn's number");
   }
+  // A number means the files AGNTI already keeps with the question that is tried again.
+  const rawFiles = own(body, "files");
+  const expected = typeof rawFiles === "number" ? rawFiles : null;
+  const given = readFiles(expected === null ? rawFiles : undefined);
+  if (typeof given === "string") return jsonError(res, 400, given);
 
   const chat = deps.chat;
   const chosen = chosenFor(chat);
@@ -186,6 +200,20 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   if (question.length > limit) {
     return jsonError(res, 400, `This is longer than the local AI can read. Keep it to ${limit.toLocaleString("en-GB")} characters, or choose another AI.`);
   }
+  const instead = typeof rawInstead === "number" ? rawInstead : null;
+  // A question tried again brings its files along, when the app no longer has them.
+  const files = given.length > 0 || instead === null ? given : againFiles(keptFor(chat, deps.store), conversationId, instead, question);
+  if (expected !== null && files.length !== expected) return changed(res, "This question was changed or deleted on another device, so its files are not here. Add them and ask again.");
+  // The app names who it said the files would go to. The choice may have been changed since, on another device.
+  if (files.length > 0 && own(body, "to") !== by.id) {
+    const now = by.id === LOCAL_ID ? "The local AI" : by.name;
+    return changed(res, `${now} answers in Chat now. Nothing was sent. Try again to send this question and its files to ${by.id === LOCAL_ID ? "the local AI" : by.name}.`);
+  }
+  const most = wordsLimit(by.id);
+  if (question.length + wordsIn(files) > most) {
+    return jsonError(res, 400, `Your question and its files are longer than ${by.id === LOCAL_ID ? "the local AI" : by.name} can read here. Together they can hold ${most.toLocaleString("en-GB")} characters.`);
+  }
+  if (hasPicture(files) && !by.pictures) return jsonError(res, 400, `${by.name} can't be given pictures from here. Choose another AI, or take the picture away.`);
   if (chat.busy) return refuse("busy", ERROR_WORDS.busy, chat.running?.chatId);
 
   chat.busy = true;
@@ -205,15 +233,21 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
     }) : NO_NOTES;
     const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes };
     const place = projectId ?? null;
-    const instead = typeof rawInstead === "number" ? rawInstead : null;
     const turns = kept.turns(conversationId);
-    const earlier = earlierFor(store, turns, who, place, roomFor(by.id, question), instead);
-    const messages = by.id === LOCAL_ID ? buildMessages(question, pack, earlier.messages)
+    const local = by.id === LOCAL_ID;
+    const held = question.length + wordsIn(files);
+    const from = kept;
+    const earlier = earlierFor(store, turns, who, place, local ? Math.max(0, LOCAL_ROOM - held) : OUTSIDE_ROOM, instead, {
+      of: (id) => from.filesOf(id), words: Math.max(0, most - held), shared: local,
+      pictures: by.pictures ? Math.max(0, MAX_FILES - files.filter((f) => f.type !== "text").length) : 0,
+    });
+    const messages = local ? buildMessages(question, pack, earlier.messages)
       : buildMessages(question, pack, earlier.messages, outsidePrompt(by.notes, dayWords(new Date())));
+    if (files.length > 0) messages.push(withFiles(messages.pop()!.content, files, { words: most, pictures: MAX_FILES }));
     const sources = pack.sources.map((source) => ({ ...source, at: store.get(source.id)?.importedAt ?? null }));
 
     offered = sources.length;
-    turnId = kept.ask(conversationId, question, who, place, pack.sources.map((s) => ({ n: s.n, id: s.id })), instead, earlier.turns);
+    turnId = kept.ask(conversationId, question, who, place, pack.sources.map((s) => ({ n: s.n, id: s.id })), instead, earlier.turns, files);
     if (turnId === null) return jsonError(res, 409, FULL);
 
     const control = new AbortController();
@@ -251,7 +285,8 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
         writeEvent(res, { type: "done", used });
       } else {
         const kind = e instanceof ModelError ? e.kind : by.words !== null ? "refused" : "bad-reply";
-        const message = by.words !== null ? by.words(e) : ERROR_WORDS[kind];
+        const seen = hasPicture(files) && e instanceof ModelError && (e.status === 400 || e.status === 404 || e.status === 415 || e.status === 422 || e.status === 500);
+        const message = `${by.words !== null ? by.words(e) : ERROR_WORDS[kind]}${seen ? " A picture was sent, and not every model can see one. Try without it, or choose another model." : ""}`;
         // Never the question, the notes or the answer.
         console.error(by.words !== null ? "the chosen AI could not answer" : e instanceof ModelError ? e.kind : "chat error");
         kept.end(turnId, "failed", written(), [], message);

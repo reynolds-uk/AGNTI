@@ -1,6 +1,8 @@
 // The conversations AGNTI keeps: the calls, and the shape of what comes back. No React here, so it can be tested on its own.
 import type { AnswerSource } from "./answer.tsx";
 import type { ChatProject, Said } from "./chat-store.ts";
+import { filesMark, readSaidFiles } from "./chat-files-model.ts";
+import type { SaidFile } from "./chat-files-model.ts";
 import { signedOut } from "./signed-out.ts";
 
 export interface ChatLine { id: string; title: string; lastAt: string; turns: number; found: string | null }
@@ -8,6 +10,7 @@ export interface ChatList { chats: ChatLine[]; more: boolean }
 export interface KeptTurn {
   id: number; asked: string; answer: string; state: "writing" | "done" | "stopped" | "failed"; problem: string | null;
   at: string; project: ChatProject | null; by?: { name: string; notes: boolean }; unseen: boolean; sources: AnswerSource[]; used: number[];
+  files?: SaidFile[];
   /** It rests on a note made confidential or taken back since. */
   closed?: true;
 }
@@ -54,6 +57,7 @@ function readTurn(v: unknown): KeptTurn | null {
     // Only a plain no means the notes were kept from it.
     ...(isObj(v.by) && typeof v.by.name === "string" ? { by: { name: v.by.name, notes: v.by.notes !== false } } : {}),
     unseen: v.unseen === true, sources: sources as AnswerSource[], used: Array.isArray(v.used) ? v.used.filter(whole) : [],
+    ...(readSaidFiles(v.files) === undefined ? {} : { files: readSaidFiles(v.files) }),
     ...(v.closed === true ? { closed: true as const } : {}),
   };
 }
@@ -110,7 +114,7 @@ export function saidOf(turn: KeptTurn, key: number): Said {
   const error = turn.state === "failed" ? turn.problem ?? "The answer could not be finished."
     : turn.state === "stopped" && turn.answer.trim() === "" ? STOPPED : null;
   return {
-    key, text: turn.asked, kind: "note", state: "kept", asked: true, turnId: turn.id, askedInProject: turn.project !== null, ...(turn.closed ? { closed: true as const } : {}),
+    key, text: turn.asked, kind: "note", state: "kept", asked: true, turnId: turn.id, askedInProject: turn.project !== null, ...(turn.files === undefined ? {} : { files: turn.files }), ...(turn.closed ? { closed: true as const } : {}),
     answer: {
       text: turn.answer, sources: turn.sources, used: turn.used, writing: turn.state === "writing", error,
       ...(turn.by === undefined ? {} : { by: turn.by }), ...(turn.unseen ? { unseen: true } : {}),
@@ -132,7 +136,7 @@ export function mergeSaid(here: Said[], turns: KeptTurn[], nextKey: () => number
     && !(s.answer && !s.answer.writing && s.answer.error === null && s.answer.text.trim() !== "")).reverse();
   for (const turn of [...turns].reverse()) {
     if (keys.has(turn.id)) continue;
-    const same = unsent.find((s) => !places.has(s.key) && s.text === turn.asked);
+    const same = unsent.find((s) => !places.has(s.key) && s.text === turn.asked && filesMark(s.files) === filesMark(turn.files));
     if (same) { keys.set(turn.id, same.key); places.set(same.key, turn.id); }
   }
   const after = new Map<number, Said[]>();

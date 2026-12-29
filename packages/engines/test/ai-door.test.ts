@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startDoor } from "../src/ai-door/door.ts";
 import { failureOf, lineReader, readStatus } from "../src/ai-door/readers.ts";
 import type { ReaderName } from "../src/ai-door/readers.ts";
-import { ask, noFileMarks, readSignInCode, toolEnv, workingIn } from "../src/ai-door/run.ts";
+import { ask, noFileMarks, readSignInCode, toolEnv, toolInput, workingIn, clearLeftovers } from "../src/ai-door/run.ts";
 import { TOOLS, extraTools } from "../src/ai-door/tools.ts";
 import type { ToolSpec } from "../src/ai-door/tools.ts";
 import { callProof, doorProof, newNonce } from "../src/ai-door/proof.ts";
@@ -63,7 +64,7 @@ test("a tool is given no key from the door's own environment", () => {
 
 test("the question and the system words that hold it are never in a known tool's command", () => {
   for (const tool of TOOLS) {
-    const words = tool.ask({ model: "m", system: "SYSTEM" });
+    const words = tool.ask({ model: "m", system: "SYSTEM", pictures: [] });
     assert.equal(words.some((w) => w.includes("PROMPT")), false);
     assert.equal(words.includes("SYSTEM"), tool.systemInArgs, tool.id);
   }
@@ -229,4 +230,51 @@ test("a tool put on the computer is seen at the next look, and the list says whe
     assert.equal((await first()).installed, true);
     assert.ok(TOOLS.every((t) => new URL(t.page!).protocol === "https:"));
   } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a picture is handed to a tool the way its company takes one, and to no tool that takes none", async () => {
+  const dir = here();
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const say = `cat > ${dir}/given; for a in "$@"; do echo "$a" >> ${dir}/args; done; case "$2" in --image=*) cp "\${2#--image=}" ${dir}/copy;; esac; echo '{"type":"item.completed","item":{"type":"agent_message","text":"Hi"}}'; echo '{"type":"turn.completed"}'`;
+  const files = { ...script(dir, "files", say), ask: TOOLS[0].ask };
+  const picture = { type: "image/png" as const, data: png };
+  try {
+    assert.deepEqual(await run(dir, files, { pictures: [picture] }), { r: { ok: true }, text: "Hi" });
+    assert.equal(readFileSync(join(dir, "copy")).toString("base64"), png);
+    const path = /--image=(.*)/.exec(readFileSync(join(dir, "args"), "utf8"))![1]!;
+    assert.equal(existsSync(path), false, "it goes with the folder");
+    assert.equal(readFileSync(join(dir, "args"), "utf8").trim().split("\n").at(-1), "-", "the question still comes on its input");
+
+    const claude = TOOLS.find((t) => t.pictures === "input")!;
+    const line = JSON.parse(toolInput(claude, "S", "P", [picture])) as { message: { content: { type: string; source?: { data: string } }[] } };
+    assert.deepEqual(line.message.content.map((c) => c.type), ["text", "image"]);
+    assert.equal(line.message.content[1]!.source!.data, png);
+    assert.ok(claude.ask({ model: null, system: "S", pictures: ["x"] }).join(" ").includes("--input-format stream-json"));
+    assert.ok(!claude.ask({ model: null, system: "S", pictures: [] }).includes("--input-format"));
+
+    const door = await startDoor({ token: words, tools: [{ ...files, id: "none", pictures: null }, files], folders: [dir] });
+    const asked = (tool: string, pictures: unknown) => call(door.port, "POST", "/v1/ask", JSON.stringify({ tool, prompt: "x", system: "", pictures }));
+    try {
+      assert.equal((await asked("none", [picture])).res.status, 409);
+      assert.equal((await asked("files", [{ type: "image/svg+xml", data: "AAAA" }])).res.status, 400);
+      assert.equal((await asked("files", Array(7).fill(picture))).res.status, 400);
+      assert.equal((await asked("files", [picture])).res.status, 200);
+    } finally { await door.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("what a killed door left behind is cleared by the next one, and nobody else's is touched", async () => {
+  const root = mkdtempSync(join(tmpdir(), "agnti-left-"));
+  const dead = spawn("true");
+  await new Promise((done) => dead.on("close", done));
+  const made = (name: string): string => { const at = join(root, name); mkdirSync(at); writeFileSync(join(at, "picture-1.png"), "x"); return at; };
+  try {
+    const left = made(`agnti-ask-${dead.pid}-abc`);
+    const [mine, others, old] = [made(`agnti-ask-${process.pid}-abc`), made(`agnti-ask-${process.ppid}-abc`), made("agnti-ask-abc")];
+    const stray = spawn("sleep", ["60"], { cwd: left, detached: true, stdio: "ignore" });
+    const over = new Promise((done) => stray.on("close", done));
+    assert.equal(clearLeftovers(root), 1);
+    await over;
+    assert.deepEqual([left, mine, others, old].map((p) => existsSync(p)), [false, true, true, true]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

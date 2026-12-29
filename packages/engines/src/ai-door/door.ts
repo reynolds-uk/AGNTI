@@ -1,17 +1,21 @@
 // The AI door: a small server on this computer only, that lets AGNTI ask a company's own tool a question.
 // It runs as a different user from the record, so a tool it starts cannot open the record. It keeps no question
-// and no answer, and logs neither.
+// and no answer, and logs neither. A tool that takes a picture as a file finds it in a folder of its own, which goes with the run.
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { tmpdir } from "node:os";
 import { Family, ask, findProgram, readSignInCode, signedIn, toolEnv } from "./run.ts";
+import type { DoorPicture } from "./run.ts";
 import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "./proof.ts";
 import type { SignInCode } from "./run.ts";
 import type { ToolSpec } from "./tools.ts";
 
-const MAX_BODY = 400 * 1024;
+// A question with its files in any language, and six pictures.
+const MAX_BODY = 10 * 1024 * 1024;
+const MAX_PICTURES = 6;
+const PICTURES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_ASKS = 2;
 const SIGN_IN_MS = 15 * 60_000;
 const STATUS_KEEP_MS = 20_000;
@@ -92,6 +96,13 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       send(res, 400, { error: "a question is needed" });
       return;
     }
+    const pictures = body.pictures === undefined ? [] : body.pictures;
+    if (!Array.isArray(pictures) || pictures.length > MAX_PICTURES || !pictures.every((p: unknown): p is DoorPicture => typeof p === "object" && p !== null
+      && PICTURES.has(String((p as DoorPicture).type)) && typeof (p as DoorPicture).data === "string" && /^[A-Za-z0-9+/]+={0,2}$/.test((p as DoorPicture).data))) {
+      send(res, 400, { error: "a picture could not be read" });
+      return;
+    }
+    if (pictures.length > 0 && tool.pictures === null) { send(res, 409, { error: "it takes no pictures" }); return; }
     res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     const line = (value: unknown): void => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(value)}\n`); };
     const program = findProgram(tool, o.folders);
@@ -103,7 +114,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     res.on("close", gone);
     try {
       const result = await ask({
-        tool, program, folders: o.folders, model, system: body.system, prompt: body.prompt,
+        tool, program, folders: o.folders, model, system: body.system, prompt: body.prompt, pictures,
         onPiece: (text) => line({ piece: text }), signal: control.signal,
       });
       if (result.ok) line({ done: true });

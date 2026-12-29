@@ -6,7 +6,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { delimiter, isAbsolute } from "node:path";
 import { startDoor } from "./door.ts";
-import { defaultFolders } from "./run.ts";
+import { clearLeftovers, defaultFolders } from "./run.ts";
 import { TOOLS, extraTools } from "./tools.ts";
 
 function fail(words: string): never { console.error(words); process.exit(1); }
@@ -25,9 +25,10 @@ const folders = (process.env.AGNTI_AI_DOOR_FOLDERS ?? "").split(delimiter).filte
 const extra = extraTools(process.env.AGNTI_AI_DOOR_TOOLS ?? null);
 for (const words of extra.problems) console.error(words);
 const stamp = (): string => new Date().toISOString();
+clearLeftovers();
 const door = await startDoor({
   token, port, tools: [...TOOLS, ...extra.tools], folders: folders.length > 0 ? folders : defaultFolders(),
   log: (line) => console.log(`${stamp()} ${line}`),
 }).catch(() => fail(`The door could not open on port ${port}. Something else may be using it.`));
 console.log(`${stamp()} the AI door is open on 127.0.0.1:${door.port}`);
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => { void door.close().then(() => process.exit(0)); });
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => { void door.close().then(() => process.exit(0)); });

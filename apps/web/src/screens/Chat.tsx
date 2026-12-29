@@ -19,6 +19,10 @@ import {
   chatWholeRecordOfferShown,
   isNoSuchProject,
 } from "../chat-composer-model.ts";
+import { AddedFiles, FileSheet, QuestionFiles, useAddedFiles, useDrop } from "../chat-files.tsx";
+import type { OpenedFile } from "../chat-files.tsx";
+import { DROP_LINE, fileName, FILES_GONE, filesGoLine, filesWhy, isPicture, otherAiLine, PUT_BACK_LABEL } from "../chat-files-model.ts";
+import type { ChatFile } from "../chat-files-model.ts";
 import { Answer } from "../answer.tsx";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
@@ -76,6 +80,8 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
   const { said, conversationId, offWords, project } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind | null>(null);
+  const { added, faults, add, remove, clear, putBack } = useAddedFiles();
+  const [opened, setOpened] = useState<OpenedFile | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [statusTries, setStatusTries] = useState(0);
@@ -91,6 +97,8 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
   const [history, setHistory] = useState(false);
   const [outOfReach, setOutOfReach] = useState(false);
   const [followed, setFollowed] = useState(0);
+  /** Who each question with files was first sent to, by its key. */
+  const sentTo = useRef(new Map<number, string>());
   const sample = useSample();
   const [, redraw] = useState(0);
   const desk = useDesk();
@@ -274,7 +282,16 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
   const noModel = guide.model !== null;
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
   const limit = status !== null && status.on === true ? status.limit ?? CHAT_ASK_LIMIT : CHAT_ASK_LIMIT;
-  const sendWhy = chatSendWhy(online, text, kind, noModel, guide.model?.why, limit);
+  const filesLine = filesWhy(text, added, status);
+  const sendWhy = chatSendWhy(online, text, kind, noModel, guide.model?.why, limit) ?? filesLine;
+  const addFiles = (files: File[]) => {
+    if (files.length === 0) return;
+    // A note is kept as words alone, so what has files is a question.
+    setKind(null);
+    void add(files);
+    box.current?.focus();
+  };
+  const over = useDrop(online, addFiles);
   const tooLong = kind === null && status !== null && status.on === true ? chatTooLongLine(text, limit, status.ai === undefined) : null;
   const turnsInView = surface.kind === "one" || surface.kind === "many"
     || surface.kind === "offline" || surface.kind === "error" ? surface.said : [];
@@ -373,11 +390,28 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
   };
 
   const ask = async (key: number, question: string) => {
+    const projectId = chatStore.get().project?.id;
+    const turn = chatStore.get().said.find((s) => s.key === key);
+    const instead = turn?.turnId;
+    const files = chatStore.held.get(key);
+    const answers = status !== null && status.on === true ? status : null;
+    if (turn?.files !== undefined && answers?.id !== undefined) {
+      const first = sentTo.current.get(key);
+      sentTo.current.set(key, answers.id);
+      // Files offered to one AI go to another only after that was said.
+      if (first !== answers.id && (first !== undefined || instead !== undefined)) {
+        patchAnswer(key, { writing: false, error: otherAiLine(answers.ai?.name ?? null) });
+        return;
+      }
+    }
+    // What AGNTI has of the question, it asks again with. What never got there is sent from here, if it is still here.
+    if (instead === undefined && turn?.files !== undefined && files === undefined) {
+      patchAnswer(key, { writing: false, error: FILES_GONE });
+      return;
+    }
     chatStore.controls.get(key)?.abort();
     const control = new AbortController();
     chatStore.controls.set(key, control);
-    const projectId = chatStore.get().project?.id;
-    const instead = chatStore.get().said.find((s) => s.key === key)?.turnId;
     let kept = false;
     updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null, by: undefined, unseen: undefined, waitsOn: undefined }));
     await askChat(question, conversationId, (e) => {
@@ -394,6 +428,8 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
         updateAnswer(key, (a) => ({ ...a, text: a.text + e.text }), chatStore.flow);
       } else if (e.type === "done") {
         patchAnswer(key, { used: e.used, writing: false });
+        // AGNTI has them now, and gives them back when they are looked at.
+        chatStore.held.delete(key);
       } else if (e.type === "error") {
         if (e.kind === "off") {
           chatStore.set((snap) => ({ ...snap, offWords: snap.offWords ?? e.message }));
@@ -405,13 +441,14 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
         } else {
           if (isNoSuchProject(e.kind, e.message)) {
             chatStore.set((snap) => ({ ...snap, project: null }));
-            setText(question);
+            if (turn?.files === undefined) setText(question);
             box.current?.focus();
           }
+          if (e.kind === "changed") void fetchChatStatus().then((next) => { if (next.on === true) { sentTo.current.set(key, next.id ?? ""); setStatus(next); } });
           patchAnswer(key, { writing: false, error: e.message, ...(e.other !== undefined && e.other !== conversationId ? { waitsOn: e.other } : {}) });
         }
       }
-    }, control.signal, projectId, instead);
+    }, control.signal, projectId, instead, files ?? turn?.files?.length, answers?.id);
     if (chatStore.controls.get(key) === control) {
       chatStore.controls.delete(key);
       // The end never came: AGNTI is asked how the answer stands.
@@ -455,13 +492,30 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
     await ask(key, question);
   };
 
+  /** What went with these questions goes back in the box, and what cannot is named. */
+  const filesBack = (questions: Said[]) => {
+    const withFiles = questions.filter((s) => s.files !== undefined);
+    if (withFiles.length === 0) return;
+    // A note takes no files: the button would keep the words and leave the files.
+    setKind(null);
+    putBack(withFiles.flatMap((s) => chatStore.held.get(s.key) ?? []), withFiles.flatMap((s) => (chatStore.held.has(s.key) ? [] : s.files!.map((f) => f.name))));
+  };
+  const backInBox = (s: Said) => {
+    setText((words) => (words.includes(s.text) ? words : words.trim() === "" ? s.text : `${words}\n\n${s.text}`));
+    filesBack([s]);
+    if (s.turnId === undefined) chatStore.set((snap) => ({ ...snap, said: snap.said.filter((x) => x.key !== s.key) }));
+    box.current?.focus();
+  };
+
   const openChat = async (id: string) => {
     const chat = await chatsApi.open(id);
     const now = chatStore.get();
     if (id !== now.conversationId) {
       if (now.said.some((s) => s.state === "failed")) throw new Error(NOT_KEPT_HERE);
       // Questions that never got an answer go back in the box rather than away, after what is there.
-      const unsent = now.said.filter(isUnsent).map((s) => s.text);
+      const left = now.said.filter(isUnsent);
+      const unsent = left.map((s) => s.text);
+      filesBack(left);
       if (unsent.length > 0) setText((words) => [...(words.trim() === "" ? [] : [words]), ...unsent.filter((t) => !words.includes(t))].join("\n\n"));
     }
     setToast(null);
@@ -491,13 +545,15 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
     else window.dispatchEvent(new KeyboardEvent("keydown", { key: CAPTURE_KEY, bubbles: true }));
   };
 
-  const sendWords = (words: string, chosen: Kind | null) => {
+  const sendWords = (words: string, chosen: Kind | null, files: ChatFile[] = []) => {
     if (!words || !online) return;
     const key = chatStore.nextKey();
     // Asked words stay in the conversation without being kept; the store keeps a placeholder kind.
     const next: Said = chosen
       ? { key, text: words, kind: chosen, state: "sending" }
-      : { key, text: words, kind: "note", state: "kept", asked: true, askedInProject: chatStore.get().project !== null, answer: { text: "", sources: [], used: [], writing: true, error: null } };
+      : { key, text: words, kind: "note", state: "kept", asked: true, askedInProject: chatStore.get().project !== null,
+        ...(files.length === 0 ? {} : { files: files.map((f, i) => ({ n: i + 1, name: fileName(f.name), picture: isPicture(f) })) }), answer: { text: "", sources: [], used: [], writing: true, error: null } };
+    if (files.length > 0) chatStore.held.set(key, files);
     // Shown at once (rule 10); the server's answer follows.
     chatStore.set((s) => ({ ...s, said: [...s.said, next] }));
     if (chosen) void send(words, chosen, key);
@@ -511,7 +567,9 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
     if (sendWhy !== null) return;
     setText("");
     setKind(null);
-    sendWords(words, kind);
+    const files = added.flatMap((a) => (a.file === null ? [] : [a.file]));
+    clear();
+    sendWords(words, kind, files);
   };
 
   const pickSuggestion = (words: string) => {
@@ -543,6 +601,9 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
         return (
           <li key={s.key} className="flex min-w-0 flex-col">
             <div className="flex w-full flex-col items-end">
+              {s.files !== undefined && (
+                <QuestionFiles files={s.files} held={chatStore.held.get(s.key)} chatId={conversationId} turnId={s.turnId} onOpen={setOpened} />
+              )}
               <div className={cx("max-w-form whitespace-pre-wrap break-words rounded-card bg-surface-selected px-4 py-2 text-md text-text",
                 s.state === "undone" && "text-text-tertiary line-through", s.state === "sending" && "text-text-secondary")}>
                 {s.text}
@@ -592,6 +653,9 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
                     links
                     numbers={!plain}
                   />
+                  {s.files !== undefined && s.answer.error !== null && !s.answer.writing && (
+                    <div className="mt-2"><Button look="quiet" onClick={() => backInBox(s)}>{PUT_BACK_LABEL}</Button></div>
+                  )}
                   {s.answer.waitsOn !== undefined && !s.answer.writing && online && (
                     <div className="mt-2"><Button look="secondary" onClick={() => void askInstead(s.key, s.text, s.answer!.waitsOn!)}>Stop that one and ask this</Button></div>
                   )}
@@ -604,10 +668,10 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
                       sources={numbered?.sources ?? s.answer.sources}
                       used={numbered?.used ?? s.answer.used}
                       about={s.text}
-                      onWeb={onWeb && online ? () => onWeb(s.text) : undefined}
+                      onWeb={onWeb && online && s.files === undefined ? () => onWeb(s.text) : undefined}
                     />
                   )}
-                  {chatWholeRecordOfferShown({ askedInProject: s.askedInProject === true, answer: s.answer }) && (
+                  {chatWholeRecordOfferShown({ askedInProject: s.askedInProject === true && s.files === undefined, answer: s.answer }) && (
                     <div className="mt-1">
                       <Button look="quiet" onClick={() => askWholeRecord(s.text)}>{CHAT_WHOLE_RECORD_LABEL}</Button>
                     </div>
@@ -728,7 +792,13 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
         onToastGone={() => setToast(null)}
         onSubmit={submit}
         actions={composerActions}
+        files={{ count: added.length, line: filesGoLine(added.length, status), over }}
+        onFiles={addFiles}
       >
+        {over && <p role="status" className="mb-2 text-md font-medium text-text">{DROP_LINE}</p>}
+        {faults.length > 0 && <div role="alert" className="mb-2 flex flex-col gap-1 text-sm text-danger">{faults.map((f, i) => <p key={i} className="break-words">{f}</p>)}</div>}
+        {added.some((a) => a.file !== null) && filesLine !== null && added.every((a) => a.file !== null) && <p role="status" className="mb-2 break-words text-sm text-danger">{filesLine}</p>}
+        <AddedFiles added={added} onRemove={remove} />
         {tooLong !== null && <p role="status" className="mb-2 break-words text-sm text-danger">{tooLong}</p>}
         {project && (
           <div className="mb-2 flex min-w-0 items-center gap-2">
@@ -744,6 +814,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
   );
 
   const chosen = (<>
+    <FileSheet file={opened} onClose={() => setOpened(null)} />
     <ChatsSheet open={history} current={conversationId} onClose={() => setHistory(false)} onOpen={openChat}
       onDeleted={(id) => { if (id === chatStore.get().conversationId) newConversation(); }} />
     <ChooseAiSheet open={choosing} onClose={() => setChoosing(false)} onMore={onAis}

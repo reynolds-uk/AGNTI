@@ -2,6 +2,8 @@
 // No React here, so it can be tested on its own.
 import type { Item, Kind } from "./api.ts";
 import type { AnswerSource } from "./answer.tsx";
+import { readSaidFiles } from "./chat-files-model.ts";
+import type { ChatFile, SaidFile } from "./chat-files-model.ts";
 import { recordChanged } from "./record-changed.ts";
 import { signedOut } from "./signed-out.ts";
 
@@ -33,6 +35,8 @@ export interface Said {
   asked?: boolean;
   /** The number AGNTI keeps the question under. Without one, it never got there. */
   turnId?: number;
+  /** What went with the question. Their names alone are written to this device. */
+  files?: SaidFile[];
   /** It rests on a note made confidential or taken back since, so it is not written to this device. */
   closed?: true;
 }
@@ -136,6 +140,7 @@ function isSaid(value: unknown): value is Said {
     && (value.askedInProject === undefined || typeof value.askedInProject === "boolean")
     && (value.asked === undefined || typeof value.asked === "boolean")
     && (value.turnId === undefined || isKey(value.turnId))
+    && (value.files === undefined || readSaidFiles(value.files) !== undefined)
     && (value.closed === undefined || value.closed === true);
 }
 
@@ -282,6 +287,8 @@ export function createChatStore(storage: ChatStorage | null) {
 
   const subscribers = new Set<() => void>();
   const controls = new Map<number, AbortController>();
+  /** The files of the questions asked from this screen, by the question's key: kept in memory alone, to be sent again if need be. */
+  const held = new Map<number, ChatFile[]>();
 
   function capped(s: ChatSnapshot): ChatSnapshot {
     if (s.said.length <= MAX_SAID) return s;
@@ -324,6 +331,7 @@ export function createChatStore(storage: ChatStorage | null) {
   function newConversation(): void {
     for (const control of controls.values()) control.abort();
     controls.clear();
+    held.clear();
     forget();
     publish({ ...fresh(), offWords: snapshot.offWords });
   }
@@ -332,6 +340,8 @@ export function createChatStore(storage: ChatStorage | null) {
   function show(conversationId: string, said: Said[], project: ChatProject | null): void {
     for (const control of controls.values()) control.abort();
     controls.clear();
+    const stays = new Set(said.map((s) => s.key));
+    for (const key of [...held.keys()]) if (!stays.has(key)) held.delete(key);
     forget();
     publish({ said, conversationId, offWords: snapshot.offWords, project });
   }
@@ -364,6 +374,7 @@ export function createChatStore(storage: ChatStorage | null) {
       return key;
     },
     controls,
+    held,
   };
 }
 

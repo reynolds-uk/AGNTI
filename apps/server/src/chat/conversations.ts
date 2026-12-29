@@ -4,6 +4,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Item, RecordStore } from "../record/record.ts";
 import type { ChatMessage } from "../model/client.ts";
 import { LOCAL_ID } from "../ais/store.ts";
+import { withFiles } from "./files.ts";
+import type { TurnFile } from "./files.ts";
 
 /** A conversation holds this many questions at most, so that it still opens at once on a phone. */
 export const MAX_TURNS = 200;
@@ -32,6 +34,8 @@ export interface Turn {
   earlier: number[];
   used: number[];
   askedAt: string;
+  /** What went with the question, by name. `filesOf` has what is in it. */
+  files: { n: number; name: string; picture: boolean }[];
 }
 
 export interface ChatLine { id: string; title: string; lastAt: string; turns: number; found: string | null }
@@ -65,6 +69,7 @@ function toTurn(r: Row): Turn {
     earlier: parsed(r.earlier).filter(whole),
     used: parsed(r.used).filter(whole),
     askedAt: String(r.asked_at),
+    files: [],
   };
 }
 
@@ -120,7 +125,25 @@ export class Conversations {
 
   /** The turns of one conversation, oldest first. */
   turns(id: string): Turn[] {
-    return (this.db.prepare("SELECT * FROM chat_turns WHERE chat_id = ? ORDER BY id ASC").all(id) as Row[]).map(toTurn);
+    const turns = (this.db.prepare("SELECT * FROM chat_turns WHERE chat_id = ? ORDER BY id ASC").all(id) as Row[]).map(toTurn);
+    const byId = new Map(turns.map((t) => [t.id, t]));
+    const files = this.db.prepare("SELECT f.turn_id, f.n, f.name, f.type FROM chat_files f JOIN chat_turns t ON t.id = f.turn_id WHERE t.chat_id = ? ORDER BY f.turn_id, f.n").all(id) as Row[];
+    for (const f of files) byId.get(Number(f.turn_id))?.files.push({ n: Number(f.n), name: String(f.name), picture: f.type !== "text" });
+    return turns;
+  }
+
+  /** What went with a question, and what is in it. */
+  filesOf(turnId: number): TurnFile[] {
+    return (this.db.prepare("SELECT name, type, words, picture FROM chat_files WHERE turn_id = ? ORDER BY n").all(turnId) as Row[]).map((r) => (r.type === "text"
+      ? { name: String(r.name), type: "text", words: String(r.words) }
+      : { name: String(r.name), type: r.type as Exclude<TurnFile["type"], "text">, picture: Buffer.from(r.picture as Uint8Array) }));
+  }
+
+  /** One file of one conversation. */
+  file(chatId: string, turnId: number, n: number): TurnFile | null {
+    if (this.db.prepare("SELECT 1 FROM chat_turns WHERE id = ? AND chat_id = ?").get(turnId, chatId) === undefined) return null;
+    const at = (this.db.prepare("SELECT n FROM chat_files WHERE turn_id = ? ORDER BY n").all(turnId) as Row[]).findIndex((r) => Number(r.n) === n);
+    return at === -1 ? null : this.filesOf(turnId)[at]!;
   }
 
   /** How many conversations there are. */
@@ -155,7 +178,7 @@ export class Conversations {
    * A question is kept before it is answered. `instead` names an earlier turn this one is a new try of: only the last turn of
    * the same conversation, with the same words, is taken away for it. Nothing else is being written when this is called. Null when the conversation is full.
    */
-  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = []): number | null {
+  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = [], files: readonly TurnFile[] = []): number | null {
     const at = this.now();
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -173,8 +196,11 @@ export class Conversations {
       const made = this.db.prepare(`INSERT INTO chat_turns (chat_id, project_id, asked, state, ai, ai_name, ai_model, ai_notes, sources, earlier, asked_at)
         VALUES (?, ?, ?, 'writing', ?, ?, ?, ?, ?, ?, ?)`)
         .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify(sources.map(({ n: number, id }) => ({ n: number, id }))), JSON.stringify(earlier), at);
+      const turnId = Number(made.lastInsertRowid);
+      const put = this.db.prepare("INSERT INTO chat_files (turn_id, n, name, type, words, picture) VALUES (?, ?, ?, ?, ?, ?)");
+      files.forEach((f, i) => put.run(turnId, i + 1, f.name, f.type, f.type === "text" ? f.words : null, f.type === "text" ? null : f.picture));
       this.db.exec("COMMIT");
-      return Number(made.lastInsertRowid);
+      return turnId;
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
@@ -264,12 +290,26 @@ export function closedTurns(store: RecordStore, turns: Turn[]): Set<number> {
 /**
  * What was said before, for the next question: the newest turns that fit in `room` characters, in the order they were said.
  * `without` is the turn being tried again. It is left out, yet a turn that rests on it still counts as resting on it.
+ * What went with an earlier question goes again while `files` has room for it: an AI remembers nothing by itself.
  */
-export function earlierFor(store: RecordStore, turns: Turn[], by: TurnBy, projectId: number | null, room: number, without: number | null = null): { messages: ChatMessage[]; turns: number[] } {
+export function earlierFor(store: RecordStore, turns: Turn[], by: TurnBy, projectId: number | null, room: number, without: number | null = null,
+  files: { of: (turnId: number) => TurnFile[]; words: number; pictures: number; /** The files take of the same room as the talk. */ shared?: boolean } = { of: () => [], words: 0, pictures: 0 }): { messages: ChatMessage[]; turns: number[] } {
   const out: ChatMessage[] = [];
   const shown: number[] = [];
   const closed = closedTurns(store, turns);
   let left = room;
+  const asSaid = (asked: string, turn: Turn): ChatMessage => {
+    if (turn.files.length === 0) return { role: "user", content: asked };
+    const had = files.shared ? Math.min(files.words, Math.max(0, left)) : files.words;
+    // A picture goes again only to the model that was given it: another may not be able to see one.
+    const same = turn.by.id === by.id && turn.by.model === by.model;
+    const space = { words: had, pictures: same ? files.pictures : 0 };
+    const said = withFiles(asked, files.of(turn.id), space);
+    files.words -= had - space.words;
+    if (same) files.pictures = space.pictures;
+    if (files.shared) left -= said.content.length - asked.length;
+    return said;
+  };
   for (const turn of [...turns].reverse()) {
     if ((turn.state !== "done" && turn.state !== "stopped") || turn.answer.trim() === "" || !mayRead(by, projectId, turn)) continue;
     if (closed.has(turn.id) || turn.id === without) continue;
@@ -280,13 +320,15 @@ export function earlierFor(store: RecordStore, turns: Turn[], by: TurnBy, projec
       if (out.length > 0 || left < 400) break;
       const half = Math.floor(left / 2);
       const asked = turn.asked.slice(0, Math.max(half, left - answer.length));
-      out.unshift({ role: "user", content: asked }, { role: "assistant", content: answer.slice(0, left - asked.length) });
+      const rest = answer.slice(0, left - asked.length);
+      left = 0;
+      out.unshift(asSaid(asked, turn), { role: "assistant", content: rest });
       shown.push(turn.id);
       break;
     }
     left -= size;
     shown.push(turn.id);
-    out.unshift({ role: "user", content: turn.asked }, { role: "assistant", content: answer });
+    out.unshift(asSaid(turn.asked, turn), { role: "assistant", content: answer });
   }
   return { messages: out, turns: shown.reverse() };
 }

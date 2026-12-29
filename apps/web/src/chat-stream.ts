@@ -1,6 +1,7 @@
 // The reply to POST /api/chat: newline-delimited JSON, one event per line.
 // No React and no DOM here beyond fetch, so the parser can be tested on its own.
 
+import type { ChatFile } from "./chat-files-model.ts";
 import { signedOut } from "./signed-out.ts";
 
 export interface ChatSource {
@@ -93,10 +94,15 @@ export async function askChat(
   projectId?: number | null,
   /** The turn this is a new try of. */
   instead?: number,
+  /** What goes with it, or how many files AGNTI keeps with the turn that is tried again. */
+  files?: readonly ChatFile[] | number,
+  /** Who the files were said to go to. AGNTI refuses when somebody else answers by now. */
+  to?: string,
 ): Promise<void> {
   const body = {
     question, conversationId,
     ...(projectId === undefined || projectId === null ? {} : { projectId }), ...(instead === undefined ? {} : { instead }),
+    ...(files === undefined || typeof files !== "number" && files.length === 0 ? {} : { ...(to === undefined ? {} : { to }), files: typeof files === "number" ? files : files.map((f) => ("words" in f ? { name: f.name, words: f.words } : { name: f.name, picture: f.picture })) }),
   };
   let res: Response;
   try {
@@ -119,11 +125,13 @@ export async function askChat(
       return;
     }
     let message = `error ${res.status}`;
+    let kind = "refused";
     try {
       const text = await res.text();
       if (text) {
         try {
           const data: unknown = JSON.parse(text);
+          if (isObject(data) && data.changed === true) kind = "changed";
           message = isObject(data) && typeof data.error === "string" && data.error
             ? data.error
             : text;
@@ -135,7 +143,7 @@ export async function askChat(
       if (isAbort(null, signal)) return;
     }
     if (isAbort(null, signal)) return;
-    onEvent({ type: "error", kind: "refused", message });
+    onEvent({ type: "error", kind, message });
     return;
   }
 
