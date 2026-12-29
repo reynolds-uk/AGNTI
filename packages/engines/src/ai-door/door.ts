@@ -121,7 +121,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       else {
         // A tool that has just said it is signed out is asked again at once, not after the kept answer goes stale.
         if (result.why === "signed-out") seen.delete(tool.id);
-        line({ error: result.why });
+        line({ error: result.why, ...(result.said === undefined ? {} : { said: result.said }) });
       }
       log(`asked ${tool.id}: ${result.ok ? "answered" : result.why}`);
       res.end();

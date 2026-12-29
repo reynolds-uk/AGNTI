@@ -5,7 +5,7 @@ import type { ChildProcess } from "node:child_process";
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
-import { failureOf, lineReader, plain, readStatus } from "./readers.ts";
+import { failureOf, lineReader, plain, readStatus, saidBy } from "./readers.ts";
 import type { AskFailure, SignedIn } from "./readers.ts";
 import type { ToolSpec } from "./tools.ts";
 
@@ -212,7 +212,7 @@ export interface AskOptions {
   env?: Record<string, string | undefined>;
 }
 
-export type AskResult = { ok: true } | { ok: false; why: AskFailure | "stopped" };
+export type AskResult = { ok: true } | { ok: false; why: AskFailure | "stopped"; /** The tool's own words. */ said?: string };
 
 /** What is written to the tool. A tool that takes its instructions in its words is given the question alone. */
 export function toolInput(tool: ToolSpec, system: string, prompt: string, pictures: DoorPicture[] = []): string {
@@ -262,6 +262,11 @@ export function ask(o: AskOptions): Promise<AskResult> {
       clearTimeout(quiet);
       quiet = setTimeout(() => settle({ ok: false, why: "timeout" }), o.quietMs ?? QUIET_MS);
     };
+    // What it gives as its reason is what counts. The rest it prints is noise, and a number in it can look like a reason.
+    const failure = (words: string): AskResult => {
+      const said = saidBy(words) ?? saidBy(errors.trim().split("\n").at(-1) ?? "");
+      return { ok: false, why: failureOf(words.trim() === "" ? errors : words), ...(said === null ? {} : { said }) };
+    };
     const onAbort = (): void => settle({ ok: false, why: "stopped" });
 
     const take = (line: string): void => {
@@ -273,7 +278,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
           if (text !== "") o.onPiece(text);
           if (chars >= MAX_ANSWER) { finished = true; settle({ ok: true }); return; }
         } else if (h.kind === "reached") { settle({ ok: false, why: "used-a-tool" }); return; }
-        else if (h.kind === "failed") { settle({ ok: false, why: failureOf(`${h.words}\n${errors}`) }); return; }
+        else if (h.kind === "failed") { settle(failure(h.words)); return; }
         else if (h.kind === "done") { finished = true; settle(chars > 0 ? { ok: true } : { ok: false, why: "empty" }); return; }
       }
     };
@@ -293,7 +298,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
       family.stop();
       letGo(child);
       tidy();
-      if (over === null) over = code === 0 && chars > 0 ? { ok: true } : { ok: false, why: code === 0 ? "empty" : failureOf(errors) };
+      if (over === null) over = code === 0 && chars > 0 ? { ok: true } : code === 0 ? { ok: false, why: "empty" } : failure("");
       resolve(over);
     }
 

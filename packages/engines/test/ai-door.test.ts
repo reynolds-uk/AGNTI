@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startDoor } from "../src/ai-door/door.ts";
-import { failureOf, lineReader, readStatus } from "../src/ai-door/readers.ts";
+import { failureOf, lineReader, readStatus, saidBy } from "../src/ai-door/readers.ts";
 import type { ReaderName } from "../src/ai-door/readers.ts";
 import { ask, noFileMarks, readSignInCode, toolEnv, toolInput, workingIn, clearLeftovers } from "../src/ai-door/run.ts";
 import { TOOLS, extraTools } from "../src/ai-door/tools.ts";
@@ -46,6 +46,12 @@ test("what went wrong is told from the words, which stay behind", () => {
   assert.equal(failureOf("You've hit your usage limit"), "limit");
   assert.equal(failureOf("The model gpt-x does not exist"), "model");
   assert.equal(failureOf("boom"), "failed");
+  // OpenCode's own words when nobody is signed in to it. They say nothing about a plan the owner pays for.
+  assert.equal(failureOf("Free usage exceeded, subscribe to Go"), "free-used");
+  assert.equal(failureOf("FreeUsageLimitError: Rate limit exceeded. Please try again later."), "free-used");
+  assert.equal(saidBy("\u001b[31mYou've hit your limit\u001b[0m, me@example.com.\n See https://example.com/a/b?c=d id sk-abcdefghijklmnopqrstuvwxyz"),
+    "You've hit your limit, (an email address) See https://example.com id (left out)");
+  assert.equal(saidBy(" \n "), null);
 });
 
 test("a sign-in code is shown only with an address of the company's own", () => {
@@ -277,4 +283,15 @@ test("what a killed door left behind is cleared by the next one, and nobody else
     await over;
     assert.deepEqual([left, mine, others, old].map((p) => existsSync(p)), [false, true, true, true]);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("a failure is told from the reason the tool gives, not from a number in what else it prints, and its words come along", async () => {
+  const dir = here();
+  try {
+    const tool = script(dir, "noisy", `echo 'took 429 ms' >&2; echo '{"type":"turn.failed","error":{"message":"The moon is in the way"}}'`);
+    const { r } = await run(dir, { ...tool, reader: "codex" });
+    assert.deepEqual(r, { ok: false, why: "failed", said: "The moon is in the way" });
+    const plain = script(dir, "limit", `echo 'took 401 ms' >&2; echo '{"type":"turn.failed","error":{"message":"You have hit your usage limit. Try again at 3:36 PM."}}'`);
+    assert.deepEqual((await run(dir, { ...plain, reader: "codex" })).r, { ok: false, why: "limit", said: "You have hit your usage limit. Try again at 3:36 PM." });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

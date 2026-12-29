@@ -34,7 +34,9 @@ function readTool(v: unknown): DoorTool | null {
 
 export class DoorError extends Error {
   readonly why: string;
-  constructor(why: string) { super(`the AI door said: ${why}`); this.why = why; }
+  /** The tool's own words, when it gave any. */
+  readonly said: string | null;
+  constructor(why: string, said: string | null = null) { super(`the AI door said: ${why}`); this.why = why; this.said = said; }
 }
 
 export class DoorClient {
@@ -105,7 +107,7 @@ export class DoorClient {
           let e: unknown;
           try { e = JSON.parse(line); } catch { throw new DoorError("failed"); }
           if (!isObj(e)) throw new DoorError("failed");
-          if (typeof e.error === "string") throw new DoorError(e.error);
+          if (typeof e.error === "string") throw new DoorError(e.error, word(e.said, 200));
           if (e.done === true) return;
           if (typeof e.piece === "string") yield e.piece;
         }

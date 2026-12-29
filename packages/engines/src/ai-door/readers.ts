@@ -162,11 +162,25 @@ export function readStatus(name: StatusReader, output: string, ok: boolean): Sig
   return { signedIn: true, billed: plan !== "" ? "plan" : /key|console/i.test(str(e.authMethod)) ? "use" : null, plan: /^[a-z0-9_ -]{1,24}$/i.test(plan) ? plan : null };
 }
 
-export type AskFailure = "signed-out" | "limit" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy";
+export type AskFailure = "signed-out" | "free-used" | "limit" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy";
 
-/** What went wrong, from the tool's own words. The words themselves stay here: they may hold an address or a name. */
+/**
+ * The tool's own words for what went wrong, fit to be shown to the owner: without an email address, the tail of a web
+ * address or anything as long as a key. AGNTI's own reading of them can be wrong, and then these are all there is to go by.
+ */
+export function saidBy(words: string): string | null {
+  const said = plain(words).replace(/\s+/g, " ").trim()
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, "(an email address)")
+    .replace(/(https?:\/\/[^/\s"']+)[^\s"']*/g, "$1")
+    .replace(/[A-Za-z0-9_\-+/=]{24,}/g, "(left out)");
+  return said === "" ? null : [...said].slice(0, 200).join("");
+}
+
+/** What went wrong, from the tool's own words. */
 export function failureOf(words: string): AskFailure {
   const w = words.toLowerCase();
+  // Not signed in, this company lends its tool a little for nothing. That says nothing about a plan the owner pays for.
+  if (/free usage|free (tier|allowance|messages)|freeusagelimit/.test(w)) return "free-used";
   if (/not (logged|signed) in|log ?in|sign ?in|authentication|unauthori[sz]ed|\b401\b|expired|oauth/.test(w)) return "signed-out";
   if (/usage limit|rate.?limit|\b429\b|quota|limit reached|hit your limit|too many requests|credit balance/.test(w)) return "limit";
   if (/model/.test(w) && /not (found|supported|available|exist)|unknown|invalid|does not exist|no access/.test(w)) return "model";
