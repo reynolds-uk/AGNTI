@@ -5,7 +5,7 @@ import { STEPS_EMPTY_ACTION, STEPS_EMPTY_BODY, STEPS_EMPTY_TITLE, stepLines } fr
 import type { Step, StepLine } from "./job-steps-model.ts";
 import type { GivenNote } from "./job-notes-model.ts";
 import type { ResultSource } from "./result-model.ts";
-import { plainReasons, plainVerdict } from "./verdict-words.ts";
+import { leftOutLine, plainReasons, plainVerdict } from "./verdict-words.ts";
 import { queuedWorkshopLine } from "./workshop-model.ts";
 
 export interface JobApproval {
@@ -329,7 +329,7 @@ function verdictSentence(j: JobDetailInput, status: string, workshopSetUp: boole
   const verdict = cleanSentence(plainVerdict(text(j.verdict)));
   switch (status) {
     case "passed":
-      return "Every check passed.";
+      return leftOutLine(text(j.verdict)) || "Every check passed.";
     case "failed":
       return verdict !== "" ? verdict : "It did not finish and gave no reason.";
     case "stopped":

@@ -24,7 +24,7 @@ import type { Manifest } from "../../../packages/shared/src/manifest.ts";
 import { AcpSession } from "../../../packages/engines/src/acp/client.ts";
 import type { RunOutcome } from "../../../packages/engines/src/acp/client.ts";
 import { acpLaunchArgv } from "../../../packages/engines/src/launch.ts";
-import { checkInputFiles, correctionPrompt, dayWords, filesAnswerText, filesResearchPrompt, judgeFilesAnswer, noLinks } from "../../../packages/engines/src/files-research.ts";
+import { checkInputFiles, correctionPrompt, dayWords, filesAnswerText, filesResearchPrompt, judgeFilesAnswer, keepWhatHolds, noLinks } from "../../../packages/engines/src/files-research.ts";
 import type { InputFile } from "../../../packages/engines/src/files-research.ts";
 import { PAGES_NOTE, READ_PAGES, searchPhrases, searchPhrasesPrompt, webSources } from "../../../packages/engines/src/web-research.ts";
 import type { WebSources } from "../../../packages/engines/src/web-research.ts";
@@ -367,8 +367,18 @@ export function engineRunner(d: EngineRunnerDeps) {
     if (use !== null && use.overshoots > 0) reasons.push("the job went over its budget");
     const known: string[] = [];
     let output = "";
+    /** Said beside a verdict of passed: what is shown holds, and it is not all that was written. */
+    let leftOut: string | null = null;
     if (answer.trim().length > 0) {
-      const j = judgeFilesAnswer(answer, reading, told());
+      let j = judgeFilesAnswer(answer, reading, told());
+      // Only an answer the engine finished, and that no stop or limit cut short, is worth keeping a part of.
+      let kept: ReturnType<typeof keepWhatHolds> = null;
+      try { if (j.verdict !== "passed" && reasons.length === 0) kept = keepWhatHolds(answer, reading, told()); } catch { /* the answer fails, as it would have */ }
+      if (kept !== null) {
+        j = { verdict: "passed", reasons: [], result: kept.result };
+        leftOut = kept.left === 0 ? (kept.summary ? null : "left out the summary, which did not hold") : `left out ${kept.left} of ${kept.of} points that did not hold`;
+        if (leftOut !== null) step(leftOut);
+      }
       const mask = (t: string) => maskCredentials(t, known);
       // Words that are no answer of the right shape may be shown beside the reason they failed. No address in them is a page
       // this software read, so none may come out as a link, as a source made up by a page would.
@@ -383,7 +393,7 @@ export function engineRunner(d: EngineRunnerDeps) {
     return {
       verdict,
       // Each reason is one reason, and holds none of the job's own words: they may be a note's, and a reason is kept with the job.
-      reasons: reasons.map((r) => maskCredentials(r, known).replace(/;\s/g, ", ")
+      reasons: verdict === "passed" && leftOut !== null ? [leftOut] : reasons.map((r) => maskCredentials(r, known).replace(/;\s/g, ", ")
         .replace(/^((?:needs you: )?claim (?:has no sources|cites number \d+ with no source)): .*$/s, "$1").replace(/^(the answer is not valid JSON): .*$/s, "$1")),
       output: output.slice(0, MAX_OUTPUT),
       pence: use ? use.spent : hadKey ? manifest.budget.limitMinor : 0,

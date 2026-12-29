@@ -29,11 +29,11 @@ You can use these parts now. The full list is in [What works today](docs/site/sr
 - **System.** It shows the machine's status, the settings and a set-up checklist.
 - **A read-only door for other AI apps.** Another AI app can search and read your record through the Model Context Protocol. The door is off until you switch it on with a key file.
 
-These parts are built and tested, and they are not switched on, so you cannot use them yet:
+These parts are built and tested. Two research jobs have run on the project's own Macs with a person watching, and the first failed its check. The tests with deliberately bad jobs have not run on a Mac, and there is no guide to set these parts up yet, so treat them as not ready for you:
 
-- **Jobs run by agents inside a sandbox.** You can write a job down and set its budget. It then waits in the queue, because nothing is switched on to run it.
-- **The spending gate.** It will cap what a job may spend on a model.
-- **The verdict.** It will check a finished research job against the files the job was given.
+- **Jobs run by agents inside a sandbox.** You can write a job down and set its budget. With no second machine set up to run it, it waits in the queue.
+- **The spending gate.** It caps what a job may spend on a model. Only a free local model has been used so far.
+- **The verdict.** It checks a finished research job against the files or the web pages it read.
 
 ## Start here
 

@@ -203,7 +203,7 @@ A bad `AGNTI_PUSH_URL` does not stop the server either. It prints `push off: <re
 
 - Models at remote addresses: **Planned**. Chat sends requests only to a local address. A local bridge to a hosted provider with a key file and extra headers is described under [Chat](#chat); a direct address on another machine and paid routing through the gateway are not switched on.
 - The morning brief's headline written by a model: **Planned**. `runMorningBrief` in `apps/server/src/http/stage4-routes.ts` and `brief-push.ts`'s text with counts are still called by nothing. The hour cannot be changed in the app.
-- The Workshop helper and sandbox are built and tested against a stand-in, and the gateway is built and tested; none of them is switched on yet. The helper's privileged steps are under review. Its engine runner runs one job kind today, research from files the owner supplied, through one engine adapter; other engines and build jobs are **Planned**. The workshop probe suite is written and has not run, and the sandbox has not yet run on an actual machine.
+- The Workshop helper and sandbox are built and tested against a stand-in, and the gateway is built and tested; none of them is switched on yet. The helper's privileged steps are under review. Its engine runner runs one job kind today, research from files the owner supplied, through one engine adapter; other engines and build jobs are **Planned**. The workshop probe suite has run on one of the project's own Macs, and so has the sandbox.
 - Linux isolation and built-in checks: **Planned**.
 - The Guard role: **Planned** and not switched on yet. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models.
 

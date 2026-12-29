@@ -164,8 +164,8 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - **Choosing a model for each question** — **Planned**. Chat asks the one model set by `AGNTI_MODEL` for every question; it can be changed in System, not chosen per question.
 - **The gateway** — built, not switched on. It runs on the Workshop role.
 - **The helper** — built and unit-tested against a stand-in, not switched on. Its privileged steps are under review.
-- **The sandbox** — built and unit-tested against a stand-in, not switched on yet, and not yet run on a real machine.
-- **The workshop probe suite** — written and has not run.
+- **The sandbox** — built and unit-tested against a stand-in, not switched on yet, and run on one of the project's own Macs.
+- **The workshop probe suite** — run on one of the project's own Macs.
 - **The Guard role** — **Planned**. When built, it will pull backups, check the other two roles and send alerts. It runs no agents and no models.
 
 ## Where this is in the code

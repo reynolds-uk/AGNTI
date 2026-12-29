@@ -84,7 +84,7 @@ export function givenLine(ids: number[]): string {
 
 /** The steps kept on a job that reads the web: what the owner chose, and what left this machine. */
 export const WEB_CHOSEN_LINE = "You chose the web for this job to read";
-export const WEB_SENT_LINE = "Sent to the workshop: the question alone, to search the web, no tools, may spend £0.00";
+export const WEB_SENT_LINE = "Sent your question to search the web. Nothing from your record goes with it, and it may spend nothing";
 
 /** The step kept on a job when it is sent: what left this machine and under which rules. */
 export function sentLine(ids: number[]): string {

@@ -48,10 +48,9 @@ The Workshop role is built to run the work. None of it is switched on yet.
   under review. Its door has a dry runner and an engine runner; the engine
   runner runs one job kind today, research from files the owner supplied,
   through one engine adapter, and is not switched on yet. Other engines and
-  build jobs are **Planned**. The workshop probe suite is written and has not
-  run.
+  build jobs are **Planned**. The workshop probe suite has run on one of the project's own Macs.
 - The macOS sandbox is built and unit-tested against a stand-in. It is not
-  switched on yet and has not yet run on a Mac. Linux isolation is **Planned**
+  switched on yet and has run on one of the project's own Macs. Linux isolation is **Planned**
   and not switched on yet.
 - The gateway is the Workshop role's only door to a model. It is built, not
   switched on yet.

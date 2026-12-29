@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { asksForFigures, pageText, pageTitle, partsAbout, subjectWords } from "../src/web-text.ts";
 import { MAX_PAGES, MAX_PHRASES, PAGE_CHARS, searchPhrases, searchPhrasesPrompt, webSources } from "../src/web-research.ts";
-import { answerJson, checkInputFiles, filesAnswerText, filesResearchPrompt, judgeFilesAnswer, noLinks } from "../src/files-research.ts";
+import { answerJson, checkInputFiles, filesAnswerText, keepWhatHolds, filesResearchPrompt, judgeFilesAnswer, noLinks } from "../src/files-research.ts";
 
 test("a page becomes the words a reader would see, one block to a line", () => {
   const html = `<!DOCTYPE html><html><head><title>Heat &amp; pumps</title><style>p{color:red}</style></head><body>
@@ -245,4 +245,42 @@ test("on an answer from the web, only an address this software read can be a lin
   const kept = filesAnswerText(j.result!, places).replace(/[\u0001-\u0008]/g, "");
   assert.deepEqual(kept.match(/\S*:\/\/\S*/g), ["https://pumps.example/cost:"]);
   assert.equal(noLinks("https:\u0000//a").includes("://"), false);
+});
+
+test("what holds is kept, what does not is left out, and what is left passes the same check as any answer", () => {
+  const files = [{ name: "page-1", text: "A .com costs \u00a310.40 a year. Renewal is \u00a313.99 a year at Pumpkin." }, { name: "page-2", text: "A .uk costs \u00a36.99 a year at Turnip, and renews at the same price." }];
+  const at = "2026-12-29T01:00:00Z";
+  const src = [{ n: 1, url: "file:page-1", title: "t", retrievedAt: at, quote: "A .com costs \u00a310.40 a year" }, { n: 2, url: "file:page-2", title: "t", retrievedAt: at, quote: "A .uk costs \u00a36.99 a year" }];
+  const claims = [{ text: "A .com costs \u00a310.40 a year.", sources: [1] }, { text: "A .uk costs \u00a36.99 a year", sources: [2] }, { text: "Pumpkin renews at \u00a313.99.", sources: [1] }];
+  const make = (o: object) => JSON.stringify({ resultVersion: 1, answer: "Expect \u00a36.99 to \u00a313.99 a year. Move to Turnip first.", claims, sources: src, ...o });
+  const keep = (o: object) => {
+    const kept = keepWhatHolds(make(o), files);
+    if (kept !== null) assert.equal(judgeFilesAnswer(JSON.stringify(kept.result), files, { asked: "1 2 3 4 5 6 7 8" }).verdict, "passed");
+    return kept;
+  };
+  // A figure in a claim: the claim goes, and so does the summary, which may have rested on it.
+  const one = keep({ claims: [...claims.slice(0, 2), { text: "Pumpkin renews at \u00a315.", sources: [1] }] })!;
+  assert.deepEqual([one.left, one.of, one.summary], [1, 3, false]);
+  assert.equal(one.result.answer, "2 of 3 points passed the check, and they are below. The summary was left out, as it may have rested on the one that did not.");
+  // A figure in the summary alone: it goes whole, for a sentence taken out can change what the next one means.
+  const said = keep({ answer: "Expect \u00a36.99 to \u00a313.99 a year. The average is \u00a310.46. That is the most to pay." })!;
+  assert.deepEqual([said.left, said.summary, said.result.claims.length], [0, false, 3]);
+  assert.equal(said.result.answer, "These points passed the check. The summary of them did not, and was left out.");
+  // A quote made up: its source goes, and each claim that named it, whatever else the claim named.
+  const both = { text: "Turnip gives a free .uk for life.", sources: [1, 2] };
+  const quote = keep({ claims: [claims[0], claims[2], both], sources: [src[0], { ...src[1], quote: "A .uk is free of charge" }] })!;
+  assert.deepEqual([quote.left, quote.result.sources.map((s) => s.n), quote.result.claims.length], [1, [1], 2]);
+  // One number on two sources: neither is kept, for nobody can say which was meant.
+  assert.equal(keep({ sources: [src[0], { ...src[1], n: 1 }] }), null);
+  // Two sources from one page: the first is kept. A claim or a summary that names the other, by number or in words, is not.
+  const more = [...src, { ...src[0], n: 3, quote: "Renewal is \u00a313.99 a year at Pumpkin" }];
+  const twice = keep({ claims: [claims[0], claims[1], { ...claims[2], sources: [3] }], sources: more })!;
+  assert.deepEqual([twice.left, twice.summary, twice.result.sources.map((s) => s.n)], [1, false, [1, 2]]);
+  const named = keep({ claims: [claims[0], claims[1], { ...claims[2], text: "Source 3 says Pumpkin renews at \u00a313.99." }], sources: more })!;
+  assert.equal(named.left, 1);
+  assert.equal(keep({ answer: "Source 3 says \u00a313.99.", sources: more })!.summary, false);
+  // More than half wrong, nothing right, or not an answer at all: nothing is kept.
+  assert.equal(keep({ sources: [{ ...src[0], quote: "A .com is free of charge" }, src[1]] }), null);
+  assert.equal(keep({ claims: [{ text: "It is \u00a399.", sources: [1] }] }), null);
+  assert.equal(keepWhatHolds("I could not do it.", files), null);
 });

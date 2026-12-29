@@ -83,7 +83,7 @@ test("a job that read the web shows each page as a link with its words, and star
 
 test("a job that may spend nothing says so, and one that ended on another day gives the day", () => {
   const free = resultCard(job({ spentPence: 0, budgetPence: 0 }), new Date(2026, 11, 20, 12));
-  assert.deepEqual(free.lines, ["Research", "Took 4m 12s", "Cost nothing", "Finished the 16th"]);
+  assert.deepEqual(free.lines, ["Research", "Took 4m 12s", "Finished the 16th"]);
   assert.ok(resultCard(job({ spentPence: 3, budgetPence: 0 }), now).lines.includes("Cost £0.03 of £0.00"));
 });
 

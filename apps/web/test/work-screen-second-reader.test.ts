@@ -348,7 +348,7 @@ test("Result text with markup, control characters and a right-to-left override s
   assert.equal(view.resultText, text.trim());
   assert.equal(view.blocks[0]?.kind, "paragraph");
   assert.ok(view.resultText.includes("<b>bold</b>"));
-  assert.equal(resultMeasure("<b>bold</b>"), "3 words · 1 minute to read");
+  assert.equal(resultMeasure("<b>bold</b>"), null);
   assert.equal(resultMeasure("   "), null);
   assert.equal(resultMeasure("\u0000\u202e"), null);
 });

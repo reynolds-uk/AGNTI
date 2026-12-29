@@ -84,7 +84,7 @@ test("a passed result reads in order with its verdict tone, text blocks, measure
   assert.equal(view.blocks[0]?.kind === "paragraph" && view.blocks[0].text, "The paint matches the front door.");
   assert.deepEqual(view.blocks[1]?.kind === "list" && view.blocks[1].items, ["Satin finish", "One coat covers the rail"]);
   assert.equal(view.blocks[2]?.kind === "code" && view.blocks[2].text, "porch + rail = 2");
-  assert.equal(view.measure, "16 words · 1 minute to read");
+  assert.equal(view.measure, null);
   assert.equal(view.spendLine, "Spent £2.10 of £8.00");
   assert.equal(view.restart, null);
   assert.equal(view.sources.length, 2);
@@ -225,10 +225,10 @@ test("sources keep only readable entries, sort by number and mark whether the it
 test("the readable measure counts words and minutes and the note text stays under the record limit", () => {
   assert.equal(resultMeasure(""), null);
   assert.equal(resultMeasure("   "), null);
-  assert.equal(resultMeasure("one"), "1 word · 1 minute to read");
+  assert.equal(resultMeasure("one"), null);
   assert.equal(resultMeasure(Array.from({ length: 200 }, (_, i) => `word${i}`).join(" ")), "200 words · 1 minute to read");
   assert.equal(resultMeasure(Array.from({ length: 201 }, (_, i) => `word${i}`).join(" ")), "201 words · 2 minutes to read");
-  assert.equal(resultMeasure("  two   words  "), "2 words · 1 minute to read");
+  assert.equal(resultMeasure(Array.from({ length: 199 }, () => "a").join(" ")), null);
 
   const long = "x".repeat(25_000);
   assert.equal(resultNoteText(long).length, 20_000);
@@ -281,7 +281,6 @@ test("the gallery's long result and kept result carry the document, sources and 
   assert.ok(longView.resultText.length > 250);
   assert.ok(longView.blocks.some((block) => block.kind === "list"));
   assert.ok(longView.blocks.some((block) => block.kind === "code"));
-  assert.ok(longView.measure !== null && longView.measure.includes("to read"));
   assert.deepEqual(longView.sources.map((source) => source.n), [1, 2]);
   assert.equal(longView.restart, null);
 

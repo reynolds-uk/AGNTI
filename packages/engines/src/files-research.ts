@@ -359,6 +359,51 @@ export function judgeFilesAnswer(text: string, files: InputFile[], told: Told = 
   return { verdict: "passed", reasons: [], result };
 }
 
+/** What is left of an answer once the points that did not hold are taken out of it. */
+export interface Kept {
+  result: ResearchResult;
+  /** How many of its claims were left out, of how many. */
+  left: number;
+  of: number;
+  /** True when the engine's own summary was kept, whole. */
+  summary: boolean;
+}
+
+/**
+ * One wrong figure should not cost the reader six right points. Takes out each source whose quote is not in its file and
+ * each claim that rested on one or does not hold by itself. Nothing is mended, and nothing is added but a line that says what
+ * was left out. What remains has to pass `judgeFilesAnswer`, whole, like any other answer. Null when it does not, or when
+ * fewer than half of the claims are left: that is not a slip.
+ */
+export function keepWhatHolds(text: string, files: InputFile[], told: Told = {}): Kept | null {
+  const { result: whole } = judgeFilesAnswer(text, files, told);
+  if (whole === null) return null;
+  const alone = (claims: ResearchResult["claims"], sources: ResearchResult["sources"], answer: string) =>
+    judgeFilesAnswer(JSON.stringify({ ...whole, claims, sources, answer }), files, told).verdict === "passed";
+  // A source is tried by itself, under a claim that says nothing. Of a number used twice, nobody can say which was meant; of
+  // two sources from one file, the first is kept.
+  const sources = whole.sources.filter((s, i) => whole.sources.filter((x) => x.n === s.n).length === 1 && whole.sources.findIndex((x) => x.url === s.url) === i
+    && alone([{ text: "It is there.", sources: [s.n] }], [s], "It is there."));
+  const stands = (n: number) => sources.some((s) => s.n === n);
+  // "Source 2 says" points at a source as [2] does. With source 2 gone, it would come to point at another page.
+  const points = (t: string) => [...t.matchAll(/\bsources? (\d{1,2})\b/gi)].every((m) => stands(Number(m[1])));
+  // A claim that names a source which did not hold may have come from it alone. It goes, whatever else it names.
+  const claims = whole.claims.filter((c) => c.sources.length > 0 && c.sources.every(stands) && points(c.text)
+    && alone([c], sources.filter((s) => c.sources.includes(s.n)), "It is there."));
+  const of = whole.claims.length;
+  const left = of - claims.length;
+  if (claims.length === 0 || claims.length * 2 < of) return null;
+  const used = sources.filter((s) => claims.some((c) => c.sources.includes(s.n)));
+  // The summary may rest on a claim that has gone, in words no software can check; and a sentence taken out of it can change
+  // what the next one means. It is kept whole, when every claim held and it does too, or not at all.
+  const summary = left === 0 && points(whole.answer) && alone(claims, used, whole.answer);
+  if (!alone(claims, used, summary ? whole.answer : "These points passed.")) return null;
+  const answer = summary ? whole.answer
+    : left === 0 ? "These points passed the check. The summary of them did not, and was left out."
+    : `${claims.length} of ${of} points passed the check, and ${claims.length === 1 ? "it is" : "they are"} below. The summary was left out, as it may have rested on ${left === 1 ? "the one that did not" : "those that did not"}.`;
+  return { result: { ...whole, claims, sources: used, answer }, left, of, summary };
+}
+
 /** Said to the engine once, when the check finds its answer wanting. The check then judges what comes back, as strictly. */
 export function correctionPrompt(reasons: readonly string[]): string {
   return [

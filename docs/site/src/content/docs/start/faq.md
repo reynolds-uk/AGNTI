@@ -33,7 +33,7 @@ Chat uses one model at an address on the same machine, named by `AGNTI_MODEL`. C
 
 ## Can an agent spend more than I allow?
 
-Not today. No job runs on a real engine yet, and the gateway that would cap a job's spend is built but not switched on. A spending key cannot cap subscription plans, and a monthly spending ceiling is **Planned** and not checked by the running server. See [Not yet](#not-yet) and [Gateway and spending caps](/run/gateway/).
+Not today. No job runs on a real engine without a person watching yet, and the gateway that would cap a job's spend is built but not switched on. A spending key cannot cap subscription plans, and a monthly spending ceiling is **Planned** and not checked by the running server. See [Not yet](#not-yet) and [Gateway and spending caps](/run/gateway/).
 
 ## Is it safe to point it at my real files?
 
@@ -74,7 +74,7 @@ Yes. Read [Developing](/reference/developing/) for what you need, the commands t
 
 ## Not yet
 
-- **The helper, sandbox and gateway.** The Workshop role's helper, engine runner, sandbox and gateway are built and tested against stand-ins and not switched on yet. The helper's privileged steps are under review, and the workshop probe suite is written and has not run. No job runs on a real engine today. Some security boundaries are built and unit-tested against a stand-in, but none is switched on yet.
+- **The helper, sandbox and gateway.** The Workshop role's helper, engine runner, sandbox and gateway are built and tested against stand-ins and not switched on yet. The helper's privileged steps are under review, and the workshop probe suite has run on one of the project's own Macs. No job runs on a real engine without a person watching today. Some security boundaries are built and unit-tested against a stand-in, but none is switched on yet.
 - **The gateway and paid or remote models.** The gateway is built and its code passed review on the 16th of December; it is not switched on yet. Before it is, it needs its own user, a file holding the provider key that only that user can read, and outbound traffic limited outside the gateway. A model at a remote address is **Planned**. When the gateway is switched on, every job call to a model will go through it; its pinned price table lists each allowed model in whole pence per million tokens, input and output, and a model with no price is refused. It holds the worst-case cost before forwarding and refuses a request that would pass the job's budget; after the reply it charges the real cost and releases the rest. If no usage can be read, the whole hold is charged. A charge above the hold closes the key, but that charge is taken in full and can pass the job's budget. Each job's manifest and spending key carry its budget. See [Gateway and spending caps](/run/gateway/).
 - **Showing subscription use beside the money.** A spending key cannot cap subscription plans; showing their use beside the money is **Planned**.
 - **The Guard role.** **Planned** and not switched on yet; it will pull backups, check the other two roles and send alerts.

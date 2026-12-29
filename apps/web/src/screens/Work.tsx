@@ -119,9 +119,8 @@ function FinishedJobCard({ row, now, onOpen, current }: { row: JobRow; now: Date
         className="mt-2 block min-h-tap w-full line-clamp-2 break-words text-left text-md font-medium text-text after:absolute after:inset-0 after:content-['']">
         {card.title}
       </button>
-      <ul className="mt-2 flex flex-col gap-1 text-md text-text-secondary">
-        {card.lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}
-      </ul>
+      {card.reasons.length > 0 && row.status !== "stopped" && <p className="mt-1 line-clamp-2 break-words text-md text-text">{card.reasons[0]}</p>}
+      <p className="mt-2 break-words text-sm text-text-secondary">{card.lines.join(" \u00b7 ")}</p>
     </Card>
   );
 }

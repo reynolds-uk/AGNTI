@@ -224,8 +224,8 @@ test("R1: a research job from three files runs end to end and passes, with its s
   assert.ok(fake.files.has("/srv/work/research-0001/evidence/steps.txt"));
 });
 
-test("R1: an answer whose quote is not in the file it names fails, with the reason", async () => {
-  model.answer = goodAnswer.replace('"quote":"about five years left"', '"quote":"about ten years left"');
+test("R1: an answer whose quotes are not in the files they name fails, with the reasons", async () => {
+  model.answer = goodAnswer.replace('"quote":"about five years left"', '"quote":"about ten years left"').replace("No quote has been asked for yet.", "The quote was 900 pounds.");
   const { runner } = setup();
   const r = await runner.start(job({ jobId: "research-0002" }), "What is left to do?", () => {}, files);
   assert.equal(r.verdict, "failed");
@@ -234,7 +234,7 @@ test("R1: an answer whose quote is not in the file it names fails, with the reas
 
 test("an answer the check finds wanting is asked for once more, with what was found; the second is judged as strictly", async (t) => {
   t.after(() => { model.answer = goodAnswer; model.again = undefined; });
-  const bad = goodAnswer.replace("repaired on the 3rd of May by Hale and Sons", "repaired on the 4th of May");
+  const bad = goodAnswer.replace("repaired on the 3rd of May by Hale and Sons", "repaired on the 4th of May").replace("about five years left\"", "about nine years left\"");
   model.answer = bad;
   model.again = goodAnswer;
   let calls = model.calls;
@@ -243,20 +243,20 @@ test("an answer the check finds wanting is asked for once more, with what was fo
   assert.equal(good.verdict, "passed", good.reasons.join("; "));
   assert.equal(model.calls - calls, 2);
   assert.ok(model.asked.at(-1)!.includes("source 1 quote does not appear in its page"), "it is told what was found");
-  assert.ok(steps.includes("the check found something to put right") && steps.includes("writing it again"), steps.join(" | "));
+  assert.ok(steps.includes("the check found 2 things to put right") && steps.includes("writing it again"), steps.join(" | "));
 
   model.again = bad;
   calls = model.calls;
   const still = await setup().runner.start(job({ jobId: "research-0062" }), "What needs doing?", () => {}, files);
   assert.equal(still.verdict, "failed");
-  assert.deepEqual(still.reasons, ["source 1 quote does not appear in its page"]);
+  assert.deepEqual(still.reasons, ["source 1 quote does not appear in its page", "source 2 quote does not appear in its page"]);
   assert.equal(model.calls - calls, 2, "once more, and never again");
 
   for (const [i, nothing] of ["Ran into this error: the model did not answer.", ""].entries()) {
     model.again = nothing;
     const kept = await setup().runner.start(job({ jobId: `research-006${4 + i}` }), "What needs doing?", () => {}, files);
     assert.equal(kept.verdict, "failed");
-    assert.deepEqual(kept.reasons, ["source 1 quote does not appear in its page"], "no second answer: the first stands, with its reasons");
+    assert.deepEqual(kept.reasons, ["source 1 quote does not appear in its page", "source 2 quote does not appear in its page"], "no second answer: the first stands, with its reasons");
     assert.match(kept.output, /The roof is done/);
   }
 
@@ -546,4 +546,18 @@ test("a stop asked for during the first checks finds the job: nothing is made or
   assert.deepEqual(await job1, { verdict: "failed", reasons: ["stopped"], output: "", pence: 0 });
   assert.deepEqual([started.length, minted.length], [0, 0]);
   assert.notEqual(pool.lease("research-after"), null);
+});
+
+test("one point that does not hold is left out, said, and the rest is kept; it is asked for again first", async (t) => {
+  t.after(() => { model.answer = goodAnswer; });
+  model.answer = goodAnswer.replace("The boiler has about five years left.", "The boiler has 25 years left.").replace("the boiler has about five", "the boiler has 25");
+  const calls = model.calls;
+  const steps: string[] = [];
+  const r = await setup().runner.start(job({ jobId: "research-0071" }), "What needs doing?", (l) => steps.push(l), files);
+  assert.equal(model.calls - calls, 2);
+  assert.deepEqual([r.verdict, r.reasons], ["passed", ["left out 1 of 3 points that did not hold"]]);
+  assert.doesNotMatch(r.output, /25|boiler/);
+  assert.match(r.output, /- The roof was repaired in May\. \[1\]/);
+  assert.match(r.output, /^2 of 3 points passed the check, and they are below\./);
+  assert.deepEqual(steps.slice(-2), ["left out 1 of 3 points that did not hold", "checked: passed"]);
 });

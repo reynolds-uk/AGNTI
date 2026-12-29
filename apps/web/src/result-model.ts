@@ -36,7 +36,8 @@ export function resultCard(
   if (job.startedAt !== null && job.endedAt !== null) {
     lines.push(`Took ${duration(Date.parse(job.endedAt) - Date.parse(job.startedAt))}`);
   }
-  lines.push(job.spentPence === 0 && job.budgetPence === 0 ? "Cost nothing" : `Cost ${money(job.spentPence)} of ${money(job.budgetPence)}`);
+  // What a job cost is worth a place when it cost something, or could have.
+  if (job.spentPence !== 0 || job.budgetPence !== 0) lines.push(`Cost ${money(job.spentPence)} of ${money(job.budgetPence)}`);
   if (job.endedAt !== null) {
     const ended = new Date(job.endedAt);
     lines.push(recentDay(ended, now) === "today" ? `Finished at ${clock(ended)}` : `Finished ${shortDay(ended, now)}`);
@@ -340,12 +341,12 @@ function pageSources(pages: PageQuote[]): ResultSource[] {
   }));
 }
 
-/** "312 words · 2 minutes to read", or null when there are no words. */
+/** "312 words · 2 minutes to read", or null when there is not a minute's reading: its length is then plain to see. */
 export function resultMeasure(text: unknown): string | null {
   const words = typeof text === "string" ? text.trim() : "";
   if (words === "") return null;
   const count = words.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
-  if (count === 0) return null;
+  if (count < 200) return null;
   const minutes = Math.max(1, Math.ceil(count / 200));
   return `${countWords(count, "word", "words")} · ${countWords(minutes, "minute", "minutes")} to read`;
 }

@@ -45,7 +45,7 @@ Chat talks to a model server that you install and run yourself. AGNTI does not i
 
 ## Agents and tools AGNTI is built to run
 
-AGNTI is a layer over other people's projects: they do the agent work, and AGNTI keeps the record, the rules, the budget and the check. The owner installs each one on the Workshop machine. None is included in this repository, and **none is connected to the app yet**: jobs are not switched on.
+AGNTI is a layer over other people's projects: they do the agent work, and AGNTI keeps the record, the rules, the budget and the check. The owner installs each one on the Workshop machine. None is included in this repository, and **none is switched on for normal use yet**: two research jobs have run through them on the project's own Macs, with a person watching.
 
 | Name | Pinned version | Licence | Source | What it is for | Where it stands |
 |---|---|---|---|---|---|

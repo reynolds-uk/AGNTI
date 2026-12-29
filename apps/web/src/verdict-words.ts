@@ -16,6 +16,8 @@ const SAYINGS: readonly (readonly [RegExp, (m: RegExpExecArray) => string])[] = 
   [/^more than one source has (number|url) /, (m) => `Two of its sources have the same ${m[1] === "url" ? "address" : "number"}.`],
   [/^the answer (?:holds no JSON$|is not valid JSON\b)/, () => NOT_CHECKABLE],
   [/^\$[^\s:]*: /, () => NOT_CHECKABLE],
+  [/^left out (\d+) of (\d+) points that did not hold$/, (m) => `${m[1]} of its ${m[2]} points did not hold and ${m[1] === "1" ? "was" : "were"} left out. The rest passed every check.`],
+  [/^left out the summary, which did not hold$/, () => "Its summary did not hold and was left out. The points passed every check."],
   [/^the job ran past its time limit$/, () => "It ran out of time."],
   [/^the engine gave no answer$/, () => "It gave no answer."],
   [/^the engine ended early: /, () => "It stopped before it had finished."],
@@ -35,6 +37,11 @@ const NEVER_COUNTED = /^the stop was not verified|^what the job spent|over its b
 /** The most reasons said in full. The rest are counted, but for those above. */
 const MOST = 3;
 
+/** A passed job's note that part of what was written was left out, or "" when nothing was. */
+export function leftOutLine(verdict: string | null | undefined): string {
+  return typeof verdict === "string" && /^left out /.test(verdict) ? plainReason(verdict) : "";
+}
+
 /** One reason, as a sentence without its last full stop where it had none. */
 export function plainReason(reason: string): string {
   const line = reason.trim();
@@ -48,7 +55,11 @@ export function plainReason(reason: string): string {
 /** A job's reasons, each said once. */
 export function plainReasons(verdict: string | null | undefined): string[] {
   if (typeof verdict !== "string") return [];
-  const raw = verdict.split("; ").map((line) => line.trim());
+  const split = verdict.split("; ").map((line) => line.trim());
+  // The same fault in several sources is one reason.
+  const misquoted = split.flatMap((line) => /^source (\d+) quote does not appear in its page$/.exec(line)?.[1] ?? []);
+  const raw = misquoted.length < 2 ? split : [...new Set(split.map((line) => (/^source \d+ quote does not/.test(line)
+    ? `It quotes words that are not in sources ${misquoted.slice(0, -1).join(", ")} and ${misquoted.at(-1)}.` : line)))];
   const first = raw.filter((line) => NEVER_COUNTED.test(line));
   return [...new Set([...first, ...raw.filter((line) => !first.includes(line))].map(plainReason).filter((line) => line !== ""))];
 }

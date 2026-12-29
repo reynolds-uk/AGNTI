@@ -331,13 +331,13 @@ redirect fails, the sheet stays open and shows the error's words. When offline,
 
 The **Finished** filter lists jobs that passed, failed or stopped, newest ended
 first. Each card shows its badge (**Passed**, **Failed** or **Stopped**), its
-title and these lines: its lane (**Research** or **Build**); `Took ...` when it
-has both a start and an end time; `Cost £x of £y`; and `Finished ...` with the
-day it finished when it has an end time. When a job has no start or end time,
-the matching line is left out.
+title, the first reason when it failed or part of its answer was left out, and one
+line: its lane (**Research** or **Build**); `Took ...` when it has both a start and
+an end time; `Cost £x of £y` when it spent or could have spent anything; and
+`Finished ...` when it has an end time.
 
 Pressing a finished job's card opens the same detail sheet as any other job. The
-verdict card says how it ended, with its reasons in plain words, three at most and the rest counted. Under it are
+verdict card says how it ended, with its reasons in plain words, three at most and the rest counted. A passed job whose answer had a point that did not hold says how many were left out. Under it are
 the result's words with **Copy** and **This was wrong**, then `Took ...`, its
 steps folded away, and its spending. The result shows once the job has been read
 from the record; if it can't be read, the sheet offers **Try again**.
