@@ -167,13 +167,13 @@ The money functions work in whole pence and refuse negative or non-whole amounts
 - `canReserve(ceiling, reserved, spent, ask)` says `{ ok: true }` when the ask fits in what is left, or `{ ok: false, short }` with how many pence the ask is short. What is left is never below 0.
 - `settle(reserved, held, actual)` returns the reserved amount left after releasing the held amount, the amount to add as spend, and whether the actual was more than the held amount. The returned figures never go below 0.
 
-`GET /api/spend` is a read-only route behind sign-in that answers `{ monthPence, jobs, from, top, ceilingPence }` for the calendar month, in UTC, of the server's clock. `monthPence` is the sum of `spent_pence` for jobs started in that month, `jobs` is how many of them spent anything, `from` is the month's first day as an ISO date, `top` is the three jobs that spent most (each with `id`, `title` and `spentPence`, most first), and `ceilingPence` is the monthly limit the server is running with or `null` when there is none.
+`GET /api/spend`, behind sign-in, answers `{ monthPence, jobs, from, top, ceilingPence }` for the calendar month, in UTC, of the server's clock. `monthPence` is the sum of `spent_pence` for jobs started in that month, `jobs` is how many of them spent anything, `from` is the month's first day as an ISO date, `top` is the three jobs that spent most (each with `id`, `title` and `spentPence`, most first), `ceilingPence` is the monthly limit, and `ais` is what each AI that is paid by use has cost (`name` and `pence`), which `monthPence` includes. `PUT /api/spend` with `{ limitPence }` sets the limit, from 0 to 100000.
 
 ## Scheduled jobs
 
 `runDue` takes the schedule store, the job store and the approvals store, plus the current time and an optional monthly ceiling. For each unpaused, ended-null schedule whose time has come, it starts a job with the schedule's title, lane, ask and budget by calling `startJob`, passing the ceiling and the schedule database when a ceiling is given. It records that the schedule ran, with the new job id or `null` when the start failed, and collects a line of the form `<schedule title>: <message>` for each error. It returns the started job ids and the errors.
 
-In the running server, `runDue` runs on a timer (every 60 seconds by default) and logs each error with the prefix `schedule: `; it is called without a monthly ceiling.
+In the running server, `runDue` runs on a timer (every 60 seconds by default) and logs each error with the prefix `schedule: `; it is called with what the monthly limit leaves after what the AIs have cost.
 
 ## Worker profiles
 

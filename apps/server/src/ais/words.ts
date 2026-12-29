@@ -2,6 +2,7 @@
 // repeat a part of that key. What a company's own tool says is, once the door has taken out what could be private.
 import { ModelError } from "../model/client.ts";
 import { DoorError } from "./door-client.ts";
+import { OverLimit } from "./meter.ts";
 
 const DOOR: Record<string, (name: string) => string> = {
   "signed-out": (n) => `${n} is not signed in. Sign in under Your AIs.`,
@@ -23,6 +24,7 @@ export function failureWords(e: unknown, name: string): string {
     const words = (DOOR[e.why] ?? ((n: string) => `${n} could not answer.`))(name);
     return e.said !== null && (e.why === "limit" || e.why === "failed" || e.why === "model") ? `${words} It said: "${e.said.replace(/"/g, "'")}"` : words;
   }
+  if (e instanceof OverLimit) return e.words;
   if (e instanceof ModelError) {
     if (e.kind === "timeout") return `${name} took too long to answer.`;
     if (e.kind === "unreachable") return `${name} could not be reached.`;

@@ -366,7 +366,7 @@ test("a profile cap above the server's own is refused, and the server's monthly 
     );
     assert.equal(result.ok, false);
     if (!result.ok) {
-      assert.match(result.error, /monthly limit of £1\.00/);
+      assert.match(result.error, /monthly limit: £1\.00 is left/);
     }
     const count = store.db.prepare("SELECT COUNT(*) AS n FROM jobs").get() as { n: number };
     assert.equal(count.n, 0);

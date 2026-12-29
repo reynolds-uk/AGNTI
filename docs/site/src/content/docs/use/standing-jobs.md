@@ -32,7 +32,7 @@ A job is shown what it said last time, and is asked to say what changed since. W
 
 A job on the web is given no notes because what an AI knows can end up in what it searches for.
 
-The AI is the one you chose when you made the job. It does not change when you choose another one for Chat. Only an AI that adds nothing to a bill can run a standing job: one on your own computer, or a plan you already pay for. An AI you pay by use cannot, until AGNTI can stop at a monthly limit. This is looked at again before every run.
+The AI is the one you chose when you made the job. It does not change when you choose another one for Chat. An AI on your own computer and a plan you already pay for add nothing to a bill. An AI you pay by use stops at your [monthly limit](/run/your-ais/#your-monthly-limit). A plan's tool that is signed in with a key cannot run one, because AGNTI cannot see what that costs. This is looked at again before every run.
 
 ## Pause, run now, or end
 

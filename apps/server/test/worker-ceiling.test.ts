@@ -76,7 +76,7 @@ test("a £3 job with a £2 ceiling throws the ceiling's words and makes no row",
     const result = startForWorker(jobs, approvals, builder(), input(300), new Date("2026-12-16T09:00:00Z"), 200);
     assert.equal(result.ok, false);
     if (result.ok) return;
-    assert.match(result.error, /pass the monthly limit of £2\.00/);
+    assert.match(result.error, /pass the monthly limit: £/);
     assert.match(result.error, /£2\.00 is left/);
     assert.equal(jobCount(), 0);
   } finally {

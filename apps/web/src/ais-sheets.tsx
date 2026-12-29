@@ -3,10 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ChevronRight } from "lucide-react";
 import { addAi, aiModels, changeAi, chooseForChat, takeAwayAi, signInAi, stopSignIn, tryAi } from "./ais-api.ts";
-import type { Ai, AiCompany, Ais } from "./ais-api.ts";
+import type { Ai, AiCompany, AiPrice, Ais } from "./ais-api.ts";
 import {
-  AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, NOTES_PRIVATE, NOTES_SHARED, aiLine, aiState, aiUsable, costSentence, matchModels, modelWords,
-  notesQuestion, notesQuestionBody, notesSentence, notesWords, siteWords, toolMissing,
+  AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, NOTES_PRIVATE, NOTES_SHARED, PRICE_LINE, aiLine, aiState, aiUsable, costSentence, matchModels, modelWords,
+  notesQuestion, notesQuestionBody, notesSentence, notesWords, priceWords, readTypedPrice, siteWords, toolMissing,
 } from "./ais-model.ts";
 import { AiMark, ChoiceRow, Choices, CopyRow, Part, TextLink, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
@@ -67,6 +67,26 @@ function ModelPicker({ models, value, own, busy, onPick }: {
   );
 }
 
+/** What it costs, in the two numbers a company's price page gives. */
+function PriceForm({ price, busy, onSave }: { price: AiPrice | null; busy: boolean; onSave: (price: AiPrice) => void }) {
+  const [sent, setSent] = useState(price === null ? "" : String(price.in));
+  const [written, setWritten] = useState(price === null ? "" : String(price.out));
+  const typed = readTypedPrice(sent, written);
+  return (
+    <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (typed !== null) onSave(typed); }}>
+      <p className="text-md text-text-secondary lg:text-sm">{PRICE_LINE}</p>
+      <div className="flex gap-3">
+        <div className="min-w-0 flex-1"><Field label="Input, in dollars" inputMode="decimal" autoComplete="off" value={sent} onChange={(e) => setSent(e.target.value)} /></div>
+        <div className="min-w-0 flex-1"><Field label="Output, in dollars" inputMode="decimal" autoComplete="off" value={written} onChange={(e) => setWritten(e.target.value)} /></div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" look="primary" waiting={busy} disabled={typed === null}>Save it</Button>
+        <Button look="quiet" onClick={() => onSave({ in: 0, out: 0 })}>It costs nothing</Button>
+      </div>
+    </form>
+  );
+}
+
 function SignInCode({ ai, onDone }: { ai: Ai; onDone: () => void }) {
   const { doing, wrong, setWrong, run } = useWork();
   const [shown, setShown] = useState<{ url: string; code: string } | null>(null);
@@ -108,9 +128,11 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
   const { doing, wrong, run, setWrong } = useWork();
   const [look, setLook] = useState<Look>("home");
   const [models, setModels] = useState<string[]>([]);
+  const [prices, setPrices] = useState<Record<string, AiPrice>>({});
+  const [pricing, setPricing] = useState(false);
   const [asking, setAsking] = useState<"notes" | "away" | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
-  useEffect(() => { setLook("home"); setAsking(null); setNewKey(null); setWrong(null); }, [ai?.id]);
+  useEffect(() => { setLook("home"); setAsking(null); setNewKey(null); setPricing(false); setWrong(null); }, [ai?.id]);
   if (ai === null) return <Sheet open={false} title="" onClose={onClose}>{null}</Sheet>;
   const answers = ai.id === ais.chat;
   const usable = aiUsable(ai);
@@ -121,7 +143,7 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
   };
   const openModels = async (): Promise<void> => {
     if (ai.kind !== "key") { setModels(ai.models); setLook("model"); return; }
-    if (await run("models", async () => setModels(await aiModels(ai.id)))) setLook("model");
+    if (await run("models", async () => { const m = await aiModels(ai.id); setModels(m.models); setPrices(m.prices); })) setLook("model");
   };
   const close = (): void => { if (look === "model") { setLook("home"); return; } onClose(); };
   const saveKey = async (e: FormEvent): Promise<void> => {
@@ -142,7 +164,7 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
       {look === "model" ? (
         <div className="flex flex-col gap-3">
           <ModelPicker models={models} value={ai.model} own={ai.kind === "tool" && ai.needsModel !== true} busy={doing}
-            onPick={(m) => void change(`model:${m ?? ""}`, { model: m }).then((ok) => { if (ok) setLook("home"); })} />
+            onPick={(m) => void change(`model:${m ?? ""}`, { model: m, ...(m !== null && ai.kind === "key" && ai.outside && prices[m] ? { price: prices[m] } : {}) }).then((ok) => { if (ok) setLook("home"); })} />
           {wrong !== null && <Wrong words={wrong} />}
         </div>
       ) : (
@@ -180,7 +202,7 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
             </Part>
           )}
 
-          {(usable || ai.state === "needs-model") && (
+          {(usable || ai.state === "needs-model" || ai.state === "needs-price") && (
             <Part title="Your notes">
               {ai.kind !== "local" && (
                 <Segmented label="Your notes" value={ai.notes ? "shared" : "private"} options={[{ value: "private", label: NOTES_PRIVATE }, { value: "shared", label: NOTES_SHARED }]}
@@ -190,13 +212,21 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
             </Part>
           )}
 
-          {(usable || ai.state === "needs-model") && (
+          {(usable || ai.state === "needs-model" || ai.state === "needs-price") && (
             <Part title="Model">
               <ListGroup label="Model">
                 {ai.kind === "local" ? <ListRow title={modelWords(ai)} line="Changed under Settings, Chat model" /> : (
                   <ListRow title={modelWords(ai)} trailing={CHEVRON} onClick={() => void openModels()} line={doing === "models" ? "Asking which it has" : undefined} />
                 )}
               </ListGroup>
+            </Part>
+          )}
+
+          {ai.price !== undefined && ai.state !== "needs-model" && (
+            <Part title="What it costs">
+              {ai.state === "needs-price" || pricing
+                ? <PriceForm key={`${ai.id}:${ai.model}`} price={ai.price} busy={doing === "price"} onSave={(price) => void change("price", { price }).then((ok) => { if (ok) setPricing(false); })} />
+                : <ListGroup label="What it costs"><ListRow title={priceWords(ai.price)} line="For a million tokens" trailing={CHEVRON} onClick={() => setPricing(true)} /></ListGroup>}
             </Part>
           )}
 
@@ -241,7 +271,7 @@ export function AddSheet({ open, companies, onClose, onAdded, start = null }: {
   const [address, setAddress] = useState("");
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
-  const [added, setAdded] = useState<{ id: string; models: string[] } | null>(null);
+  const [added, setAdded] = useState<{ id: string; models: string[]; prices: Record<string, AiPrice> } | null>(null);
   useEffect(() => { if (open) { setCompany(start); setAddress(""); setName(""); setKey(""); setAdded(null); setWrong(null); } }, [open]);
   const chosen = companies.find((c) => c.id === company) ?? null;
   const other = company === "other";
@@ -260,7 +290,7 @@ export function AddSheet({ open, companies, onClose, onAdded, start = null }: {
   };
   const useModel = async (model: string | null): Promise<void> => {
     if (added === null || model === null) return;
-    if (await run(`model:${model}`, async () => { await changeAi(added.id, { model }); await tryAi(added.id); })) onAdded(added.id);
+    if (await run(`model:${model}`, async () => { const price = added.prices[model]; await changeAi(added.id, { model, ...(price === undefined ? {} : { price }) }); await tryAi(added.id); })) onAdded(added.id);
   };
   const title = added !== null ? "Choose its model" : company === null ? "Add an AI" : other ? "Another AI" : chosen?.name ?? "Add an AI";
   return (

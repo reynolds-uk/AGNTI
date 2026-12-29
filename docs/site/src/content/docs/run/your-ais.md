@@ -48,6 +48,23 @@ The local AI is told where your projects stand and reads the notes that match yo
 
 Every one of them can be given files of words.
 
+## Your monthly limit
+
+An AI you added with a key is billed for each use. AGNTI keeps one figure for the month and stops before it is passed. It is £10 to begin with. Change it on **Work**: press the line about spending under the title. At £0 nothing that is paid by use is asked.
+
+1. When you add an AI with a key, say what it costs: the two prices for a million tokens on the company's price page. A company that lists its prices fills them in for you. Without a price the AI is not asked, apart from the short question that tries it.
+2. Before each question, AGNTI works out the dearest the answer could be and sets that much aside. If it does not fit under the limit, nothing is sent and Chat says so.
+3. Afterwards, what the company says was used takes its place. When the company does not say, the dearest stays counted.
+
+| | |
+|---|---|
+| What counts | Every question to an AI with a key: Chat, where a project stands, and standing jobs. What jobs on a second computer spent counts too |
+| What does not | Plans you already pay for, the AI on your own computer, and anything you do outside AGNTI with the same key |
+| Dollars | Companies charge in dollars. AGNTI counts a dollar as a pound, so it stops a little early |
+| When it starts again | On the first of the month, in UTC |
+
+The count is kept in `ais/spent.json` beside your record. If that file cannot be read, nothing that costs money is asked. The limit rests on the prices you gave, so change them when the company does. Set a limit on the company's own site as well if it has one.
+
 ## Where a key is kept
 
 A key is kept in a file of its own in the `ais` folder beside your record, readable only by the user AGNTI runs as. It is not in the record, in a backup of the record, in a reply or in a log, and the app never shows it again. It is not encrypted by AGNTI; the computer's own disk encryption covers it.

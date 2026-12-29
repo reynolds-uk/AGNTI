@@ -14,6 +14,8 @@ export interface SpendMonth {
   from: string;
   top: SpendJob[];
   ceilingPence: number | null;
+  /** What each AI that is paid by use has cost. */
+  ais: { name: string; pence: number }[];
 }
 
 export type SpendTone = "ordinary" | "warning" | "danger";
@@ -85,7 +87,8 @@ export function parseSpend(value: unknown): SpendMonth | null {
   if (typeof from !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
   if (top === null) return null;
   if (ceilingPence !== null && !isWholePence(ceilingPence)) return null;
-  return { monthPence, jobs, from, top, ceilingPence };
+  const ais = Array.isArray(value.ais) ? value.ais.filter((a): a is { name: string; pence: number } => isRecord(a) && typeof a.name === "string" && isWholePence(a.pence)).map(({ name, pence }) => ({ name, pence })) : [];
+  return { monthPence, jobs, from, top, ceilingPence, ais };
 }
 
 function spendLinePartsFor(
@@ -123,7 +126,7 @@ export function spendSummary(value: unknown, todayPence: unknown = 0): SpendSumm
   const { monthPence, ceilingPence } = spend;
   const today = isWholePence(todayPence) ? todayPence : 0;
   let tone: SpendTone = "ordinary";
-  if (ceilingPence !== null) {
+  if (ceilingPence !== null && monthPence > 0) {
     if (monthPence >= ceilingPence) tone = "danger";
     else if (monthPence * 5 >= ceilingPence * 4) tone = "warning";
   }
@@ -131,6 +134,18 @@ export function spendSummary(value: unknown, todayPence: unknown = 0): SpendSumm
     .map((part) => part.text)
     .join("");
   return { ...spend, todayPence: today, line, tone };
+}
+
+export const SPEND_LIMIT_LABEL = "Monthly limit, in pounds";
+export const SPEND_LIMIT_LINE = "AGNTI stops asking anything that is paid by use before this is passed. Plans you pay for and the AI on your own computer don't count towards it.";
+export const SPEND_DOLLAR_LINE = "Companies charge in dollars. AGNTI counts a dollar as a pound, so it stops a little early and never late.";
+export const SPEND_LIMIT_WRONG = "Write an amount from £0 to £1,000, such as 20.";
+/** Whole pence from what was typed, or null. */
+export function readLimit(typed: string): number | null {
+  const t = typed.replace(/[£,\s]/g, "");
+  if (!/^\d{1,4}(\.\d{1,2})?$/.test(t)) return null;
+  const pence = Math.round(Number(t) * 100);
+  return pence <= 100_000 ? pence : null;
 }
 
 /** How many jobs spent anything this month, as a plain sentence. */

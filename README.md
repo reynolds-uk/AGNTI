@@ -109,9 +109,10 @@ AGNTI is in development.
 | Works | Being built now |
 |---|---|
 | Chat with any AI you connect, with sources, pictures and files | Building software from Chat: an AI works on a copy, your tests run, and you accept the change or throw it away |
-| Notes, decisions, facts and promises, with search and every earlier version | A monthly spending limit that stops at the figure |
-| Every project on one page, and a page for each | Standing jobs on an AI you pay by use, once there is a limit |
+| Notes, decisions, facts and promises, with search and every earlier version | |
+| Every project on one page, and a page for each | |
 | Standing jobs, from your notes or from the web | |
+| A monthly limit that stops AIs you pay by use | |
 | Today, with what is due, what is ready to read and what changed | |
 | Bringing notes in, and taking everything out | |
 | Letting another AI app read your notes, off until you switch it on | After the first release: your calendar and email, for reading only |

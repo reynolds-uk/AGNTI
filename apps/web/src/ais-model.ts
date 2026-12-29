@@ -1,5 +1,5 @@
 // The words of the AIs screen: which AI answers, what each one costs, and what each may see. No React here.
-import type { Ai, Ais, AiTried } from "./ais-api.ts";
+import type { Ai, AiPrice, Ais, AiTried } from "./ais-api.ts";
 
 export const AIS_TITLE = "Your AIs";
 export const AIS_DOOR_LINE = "Who answers, and what each one may see.";
@@ -29,6 +29,7 @@ export function aiState(ai: Ai): { words: string; tone: AiTone } {
     case "untried": return { words: "Not tried yet", tone: "off" };
     case "failing": return { words: "Needs a look", tone: "attention" };
     case "sign-in": return { words: "Not signed in", tone: "off" };
+    case "needs-price": return { words: "Say what it costs", tone: "attention" };
     case "needs-model": return { words: "Choose a model", tone: "attention" };
     case "not-installed":
     case "off": return { words: "Not set up", tone: "off" };
@@ -67,7 +68,7 @@ export function costSentence(ai: Ai): string {
   if (ai.billed === "free") return "Free, unless you set it up to pass questions on. AGNTI asks it on your own computer and nowhere else.";
   if (ai.billed === "use") return ai.kind === "tool"
     ? `Signed in with a key, so ${ai.by} bills you for each use.`
-    : `Billed for each use by ${ai.by}. Set a monthly limit on its own site if you want one.`;
+    : `Billed for each use by ${ai.by}. AGNTI stops asking it when your monthly limit is reached.`;
   if (ai.kind === "tool") return `Uses the plan you already pay ${ai.by} for, through the company's own tool.`;
   return "AGNTI asks it on your own computer. Whether it passes your words on is up to what runs there.";
 }
@@ -77,6 +78,21 @@ export function triedWords(tried: AiTried): string {
   if (tried.ms === null) return "It answered.";
   const s = tried.ms / 1000;
   return `It answered in ${s < 10 ? s.toFixed(1) : String(Math.round(s))} seconds.`;
+}
+
+/** "$2.50 sent, $10 written", or what is missing. */
+export function priceWords(price: AiPrice | null | undefined): string {
+  if (!price) return "Not said yet";
+  if (price.in === 0 && price.out === 0) return "It costs nothing";
+  const d = (n: number): string => `$${Number.isInteger(n) ? n : n === Number(n.toFixed(2)) ? n.toFixed(2) : n}`;
+  return `${d(price.in)} for what is sent, ${d(price.out)} for what it writes`;
+}
+export const PRICE_LINE = "The company's price page gives two prices in dollars for a million tokens: input is what is sent, output is what it writes. AGNTI needs both to stop at your monthly limit.";
+/** A price as typed. A dollar sign and a comma for a point are taken as they are meant. */
+export function readTypedPrice(sent: string, written: string): AiPrice | null {
+  const n = (v: string): number => { const t = v.replace(/[$\s]/g, "").replace(",", "."); return /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? Number(t) : Number.NaN; };
+  const price = { in: n(sent), out: n(written) };
+  return price.in <= 10_000 && price.out <= 10_000 ? price : null;
 }
 
 export const NOTES_PRIVATE = "Keep private";

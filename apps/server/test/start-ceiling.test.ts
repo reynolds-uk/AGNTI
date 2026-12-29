@@ -67,7 +67,7 @@ test("a job one penny over the monthly ceiling is refused with the words", () =>
     startJob(jobs, approvals, { ...valid(), budgetPence: 400 }, NOW, 500, store.db);
     assert.throws(
       () => startJob(jobs, approvals, { ...valid(), budgetPence: 101 }, NOW, 500, store.db),
-      { message: "This would pass the monthly limit of £5.00; £1.00 is left." },
+      { message: "This would pass the monthly limit: £1.00 is left of it for jobs." },
     );
     assert.equal(jobs.list("needs-you").length, 1);
   } finally {

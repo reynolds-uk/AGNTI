@@ -93,7 +93,6 @@ Settings come from the environment of the service, or for the few editable ones 
 - **The gateway and paid models.** The gateway is built and its code passed review on the 16th; it is not switched on yet. Before it is, it needs its own user, a file holding the provider key that only that user can read, and outbound traffic limited outside the gateway to the model's host. Paid and remote models are **Planned** and not switched on yet; Chat reaches only a local model today. Showing subscription use beside the money is **Planned**.
 - **The Guard role.** **Planned**, not built and not switched on. Backups today are made by the Record's backup command and nightly backup template, not pulled by a Guard.
 - **Built-in checks.** `packages/checks` exports only `part` and holds no checks. Checks that run outside the agent in a second sandbox are **Planned**.
-- **Monthly spending ceiling.** The money functions and tests exist, and `startJob` can check a ceiling, but the running server starts jobs and schedules without one. It is **Planned** and not switched on.
 - **Starting a job from a worker profile.** The server shows the profiles read-only in the account sheet; starting a job for a worker is **Planned**.
 - **Keeping a job off the Record machine.** Separate machines and the firewall are the option for keeping them apart; AGNTI does not set up a private network between them. The boundary meant to leave a job with no route to the record is **Planned** and not in the code today.
 

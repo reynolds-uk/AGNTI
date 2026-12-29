@@ -26,7 +26,7 @@ function nameOf(ask: string): string {
 /** The AIs a job can be given to, with what each may do. Whether one costs nothing more is looked at when it is asked. */
 function choices(d: StandingRouteDeps): { id: string; name: string; web: boolean; notes: boolean; outside: boolean }[] {
   const ais = d.ais.get();
-  return [LOCAL_ID, ...Object.keys(ais.tools).map((t) => `${TOOL_PREFIX}${t}`)].flatMap((id) => {
+  return [LOCAL_ID, ...Object.keys(ais.tools).map((t) => `${TOOL_PREFIX}${t}`), ...ais.keyed.map((k) => k.id)].flatMap((id) => {
     const c = d.named(id);
     return c.ok ? [{ id, name: c.answerer.name === "" ? LOCAL_NAME : c.answerer.name, web: c.answerer.web === true, notes: c.answerer.notes, outside: c.answerer.outside }] : [];
   });

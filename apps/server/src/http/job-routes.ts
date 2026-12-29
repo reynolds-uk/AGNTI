@@ -91,7 +91,7 @@ export function jobDetail(d: JobDeps, id: string): Response {
  * `approvalId` is repeated beside the body so the caller can send its notice.
  */
 export function startRoute(
-  d: JobDeps & { record: RecordStore },
+  d: JobDeps & { record: RecordStore; /** What this month's limit leaves for jobs, whatever they have taken of it already. */ leftForJobsPence?: number },
   request: unknown,
   now: Date,
 ): Response & { approvalId: string | null } {
@@ -104,11 +104,12 @@ export function startRoute(
   }
   let result: ReturnType<typeof startJob>;
   try {
-    result = startJob(d.jobs, d.approvals, checked.input, now);
+    // A job that may spend nothing passes no limit.
+    result = d.leftForJobsPence === undefined || checked.input.budgetPence === 0 ? startJob(d.jobs, d.approvals, checked.input, now) : startJob(d.jobs, d.approvals, checked.input, now, d.leftForJobsPence, d.record.db);
   } catch (e) {
     // T75-05: too many jobs waiting is the person's to fix, not a fault here, so it is
     // answered with the reason in plain words and not as "something went wrong".
-    if (e instanceof Error && e.message.startsWith(`${MAX_WAITING} jobs are already waiting`)) {
+    if (e instanceof Error && (e.message.startsWith(`${MAX_WAITING} jobs are already waiting`) || e.message.startsWith("This would pass the monthly limit"))) {
       return { status: 400, body: { error: e.message }, approvalId: null };
     }
     throw e;

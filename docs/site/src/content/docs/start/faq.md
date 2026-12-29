@@ -33,7 +33,7 @@ Chat uses one model at an address on the same machine, named by `AGNTI_MODEL`. C
 
 ## Can an agent spend more than I allow?
 
-Not today. No job runs on a real engine without a person watching yet, and the gateway that would cap a job's spend is built but not switched on. A spending key cannot cap subscription plans, and a monthly spending ceiling is **Planned** and not checked by the running server. See [Not yet](#not-yet) and [Gateway and spending caps](/run/gateway/).
+Not today. No job runs on a real engine without a person watching yet, and the gateway that would cap a job's spend is built but not switched on. A spending key cannot cap subscription plans. The [monthly limit](/run/your-ais/#your-monthly-limit) does stop the AIs you pay for by use. See [Not yet](#not-yet) and [Gateway and spending caps](/run/gateway/).
 
 ## Is it safe to point it at my real files?
 

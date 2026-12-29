@@ -94,7 +94,6 @@ For the repository's own documents, see [Developing](/reference/developing/), [S
 - **The Guard role.** **Planned** and not switched on yet. It will pull backups, check the other two roles and send alerts. It runs no agents and no models.
 - **Engines and build jobs.** One adapter is built for research from files the owner supplied and is not switched on yet; build helpers, a build spec check and a build report exist and are unit-tested against a stand-in, but no real engine runs a build job, and other engines and running build jobs are **Planned**.
 - **Jobs on models beyond this machine.** **Planned** and not switched on yet. In Chat you can connect a company's AI yourself; see [Your AIs](/run/your-ais/). Subscription use shown beside the money is **Planned**.
-- **The monthly spending ceiling.** **Planned** and not checked by the running server.
 - **Loading a pack from a screen or over the network.** **Planned**. Automatic reloading of a pack folder is **Planned**; the command on the Record machine is the only loader.
 - **Starting a job from a worker profile or sending it to a named worker.** **Planned**.
 

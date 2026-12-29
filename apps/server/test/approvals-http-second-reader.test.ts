@@ -40,7 +40,7 @@ type Spend = {
   jobs: number;
   from: string;
   top: { id: string; title: string; spentPence: number }[];
-  ceilingPence: null;
+  ceilingPence: number;
 };
 
 type Clock = { now: () => string; set: (value: string) => void };
@@ -529,6 +529,9 @@ test("a budget of zero queues with no approval, and every bad budget is refused 
 
 test("the top budget of 5000 pence is accepted and asks for the whole amount, and one penny asks for £0.01", async () => {
   await withServer(START, async (server, cookie) => {
+    // The monthly limit starts lower than the largest budget, so the owner raises it first.
+    const raised = await fetch(`${server.url}/api/spend`, { method: "PUT", headers: { cookie, "Content-Type": "application/json", "X-AGNTI": "1", Origin: server.url }, body: JSON.stringify({ limitPence: 10_000 }) });
+    assert.equal(raised.status, 200);
     const top = await startPaidJob(server, cookie, 5000, "Top budget job");
     assert.ok(top.approvalId);
     assert.equal(top.approvalId, `${top.job.id}-spend`);
@@ -612,7 +615,8 @@ test("the monthly spending figure across midnight at the month's end follows the
       jobs: 1,
       from: "2026-12-01",
       top: [{ id: "job-dec", title: "December job", spentPence: 321 }],
-      ceilingPence: null,
+      ceilingPence: 1000,
+      ais: [],
     });
 
     clock.set("2027-01-01T00:00:00.000Z");
@@ -621,7 +625,8 @@ test("the monthly spending figure across midnight at the month's end follows the
       jobs: 1,
       from: "2027-01-01",
       top: [{ id: "job-jan", title: "January job", spentPence: 654 }],
-      ceilingPence: null,
+      ceilingPence: 1000,
+      ais: [],
     });
   });
 });

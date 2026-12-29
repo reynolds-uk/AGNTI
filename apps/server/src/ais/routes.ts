@@ -5,15 +5,16 @@ import type { ChatSettings } from "../chat/settings.ts";
 import { COMPANIES } from "./adapters/companies.ts";
 import type { Company } from "./adapters/companies.ts";
 import { isHere, readAddress, siteOf } from "./address.ts";
-import { LOCAL_NAME, TOOL_PREFIX, chooseAnswerer, streamKeyed } from "./answerer.ts";
+import { LOCAL_NAME, TOOL_PREFIX, askKeyed, chooseAnswerer, streamKeyed } from "./answerer.ts";
+import type { Meter } from "./meter.ts";
 import type { DoorClient, DoorState, DoorTool } from "./door-client.ts";
-import { LOCAL_ID, MAX_KEYED } from "./store.ts";
-import type { AiStore, Keyed, Tried } from "./store.ts";
+import { LOCAL_ID, MAX_KEYED, readPrice } from "./store.ts";
+import type { AiStore, Keyed, Price, Tried } from "./store.ts";
 import { streamChat } from "../model/client.ts";
 import { failureWords } from "./words.ts";
 import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
 
-export type AiState = "ready" | "untried" | "failing" | "sign-in" | "not-installed" | "needs-model" | "off";
+export type AiState = "ready" | "untried" | "failing" | "sign-in" | "not-installed" | "needs-model" | "needs-price" | "off";
 
 export interface AiView {
   id: string; kind: "local" | "tool" | "key"; name: string; by: string; outside: boolean; notes: boolean; state: AiState;
@@ -23,13 +24,15 @@ export interface AiView {
   /** Where the owner gets the company\'s tool. */
   page: string | null;
   signIn: DoorTool["signIn"] | null; tried: Tried | null; company: string | null;
+  /** Dollars for a million tokens, for one that is paid by use. */
+  price?: Price | null;
 }
 export interface AisReply {
   chat: string; ais: AiView[]; door: DoorState["state"]; companies: { id: string; name: string; keyPage: string }[]; damaged: boolean;
 }
 export interface Answer { status: number; body: unknown }
 export interface AiDeps {
-  store: AiStore; door: DoorClient; ownModel: () => { settings: ChatSettings | null; offReason: string };
+  store: AiStore; door: DoorClient; meter: Meter; ownModel: () => { settings: ChatSettings | null; offReason: string };
   now: () => string; fetchFn?: typeof fetch; log?: (line: string) => void;
 }
 
@@ -44,7 +47,7 @@ function stateOf(tried: Tried | null): AiState { return tried === null ? "untrie
 function keyedView(k: Keyed): AiView {
   const here = isHere(k.root);
   return {
-    id: k.id, kind: "key", name: k.name, by: siteOf(k.root), outside: !here, notes: k.notes, state: k.model === null ? "needs-model" : stateOf(k.tried),
+    id: k.id, kind: "key", name: k.name, by: siteOf(k.root), outside: !here, notes: k.notes, state: k.model === null ? "needs-model" : !here && k.price === null ? "needs-price" : stateOf(k.tried), ...(here ? {} : { price: k.price }),
     model: k.model, models: [], billed: here ? null : "use", plan: null, note: null, page: null, signIn: null, tried: k.tried, company: k.company,
   };
 }
@@ -92,7 +95,18 @@ async function tryKey(ai: Keyed, key: string): Promise<string | null> {
   } catch (e) { return failureWords(e, ai.name); }
 }
 
-type Listed = { kind: "models"; models: string[] } | { kind: "no-list" } | { kind: "refused"; error: string };
+type Listed = { kind: "models"; models: string[]; /** What each costs, from the few that say so in their list. */ prices: Record<string, Price> } | { kind: "no-list" } | { kind: "refused"; error: string };
+
+/** A price for one token, as a company that lists them writes it, turned into one for a million. */
+function pricesIn(data: unknown[]): Record<string, Price> {
+  const out: Record<string, Price> = {};
+  for (const m of data as { id?: unknown; pricing?: { prompt?: unknown; completion?: unknown } | null }[]) {
+    const one = (v: unknown): number => (typeof v === "string" && /^\d+(\.\d+)?(e-?\d+)?$/i.test(v) ? Math.round(Number(v) * 1e6 * 1e6) / 1e6 : Number.NaN);
+    const price = typeof m?.pricing === "object" && m.pricing !== null ? readPrice({ in: one(m.pricing.prompt), out: one(m.pricing.completion) }) : null;
+    if (typeof m?.id === "string" && price !== null) out[m.id] = price;
+  }
+  return out;
+}
 
 /** Asks an AI which models it has. It costs nothing, and it shows at once whether a key is right. */
 export async function askForModels(root: string, key: string | null, company: Company | undefined, name: string, fetchFn: typeof fetch): Promise<Listed> {
@@ -114,7 +128,7 @@ export async function askForModels(root: string, key: string | null, company: Co
     if (!Array.isArray(data)) return { kind: "no-list" };
     const models = data.map((m: unknown) => (typeof m === "object" && m !== null ? (m as { id?: unknown }).id : null))
       .filter((m): m is string => typeof m === "string" && MODEL.test(m) && !NOT_CHAT.test(m)).map((m) => m.replace(/^models\//, ""));
-    return models.length === 0 ? { kind: "no-list" } : { kind: "models", models: [...new Set(models)].slice(0, 1000) };
+    return models.length === 0 ? { kind: "no-list" } : { kind: "models", models: [...new Set(models)].slice(0, 1000), prices: pricesIn(data) };
   } catch { return { kind: "no-list" }; }
 }
 
@@ -141,18 +155,18 @@ async function add(d: AiDeps, body: Record<string, unknown>): Promise<Answer> {
   if (k.key !== null) d.store.saveKey(id, k.key);
   try {
     d.store.change((s) => { s.keyed.push({
-      id, name: name.slice(0, 40), company: company?.id ?? null, root, model: null, notes: false, limitWord: "max_tokens", hasKey: k.key !== null, addedAt: d.now(), tried: null,
+      id, name: name.slice(0, 40), company: company?.id ?? null, root, model: null, notes: false, price: null, saysUsed: true, limitWord: "max_tokens", hasKey: k.key !== null, addedAt: d.now(), tried: null,
     }); });
   } catch (e) { d.store.removeKey(id); throw e; }
   d.log?.(`an AI was added: ${id}`);
-  return { status: 201, body: { id, models: listed.kind === "models" ? listed.models : [] } };
+  return { status: 201, body: { id, models: listed.kind === "models" ? listed.models : [], prices: listed.kind === "models" ? listed.prices : {} } };
 }
 
 async function models(d: AiDeps, ai: Keyed): Promise<Answer> {
   const key = ai.hasKey ? d.store.readKey(ai.id) : null;
   const listed = await askForModels(ai.root, key, COMPANIES.find((c) => c.id === ai.company), ai.name, d.fetchFn ?? fetch);
   if (listed.kind === "refused") return bad(listed.error, 502);
-  return { status: 200, body: { models: listed.kind === "models" ? listed.models : [] } };
+  return { status: 200, body: { models: listed.kind === "models" ? listed.models : [], prices: listed.kind === "models" ? listed.prices : {} } };
 }
 
 async function change(d: AiDeps, id: string, body: Record<string, unknown>): Promise<Answer> {
@@ -167,6 +181,8 @@ async function change(d: AiDeps, id: string, body: Record<string, unknown>): Pro
     else if (typeof body.model === "string" && MODEL.test(body.model.trim())) model = body.model.trim();
     else return bad("That model name cannot be used.");
   }
+  const price = body.price === undefined ? undefined : readPrice(body.price);
+  if (price === null || (price !== undefined && !ai)) return bad("A price is two numbers, in dollars for a million tokens.");
   const name = body.name === undefined ? undefined : typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim() : "";
   if (name !== undefined && (!ai || name === "" || name.length > 40)) return bad("A name is 1 to 40 characters.");
   if (body.key !== undefined) {
@@ -195,7 +211,9 @@ async function change(d: AiDeps, id: string, body: Record<string, unknown>): Pro
     if (!k) return;
     if (typeof body.notes === "boolean") k.notes = body.notes;
     if (name !== undefined) k.name = name;
-    if (typeof model === "string" && model !== k.model) { k.model = model; k.tried = null; }
+    // Another model has another price.
+    if (typeof model === "string" && model !== k.model) { k.model = model; k.tried = null; k.price = null; }
+    if (price !== undefined) k.price = price;
     if (body.key !== undefined) { k.hasKey = true; k.tried = null; }
   });
   return { status: 200, body: {} };
@@ -234,8 +252,7 @@ async function tryIt(d: AiDeps, id: string): Promise<Answer> {
     if (!ai) return bad("no such AI", 404);
     if (ai.model === null) return bad("Choose a model first.", 409);
     name = ai.name;
-    const learnt = (w: Keyed["limitWord"]): void => { d.store.change((s) => { const k = s.keyed.find((x) => x.id === id); if (k) k.limitWord = w; }); };
-    pieces = streamKeyed(ai, ai.hasKey ? d.store.readKey(id) : null, QUESTION, signal, learnt);
+    pieces = askKeyed(d.store, d.meter, ai, ai.hasKey ? d.store.readKey(id) : null, QUESTION, signal);
     keep = (t) => { d.store.change((s) => { const k = s.keyed.find((x) => x.id === id); if (k && k.model === ai.model) k.tried = t; }); };
   }
   let tried: Tried;
@@ -258,6 +275,7 @@ async function choose(d: AiDeps, body: Record<string, unknown>): Promise<Answer>
   if (view.state === "not-installed") return bad(`${view.name} is not installed on this computer yet.`, 409);
   if (view.state === "sign-in") return bad(`Sign in to ${view.name} first.`, 409);
   if (view.state === "needs-model") return bad(`Choose a model for ${view.name} first.`, 409);
+  if (view.state === "needs-price") return bad(`Say what ${view.name} costs first.`, 409);
   d.store.change((s) => {
     s.chat = view.id;
     if (view.kind === "tool") {
@@ -270,7 +288,7 @@ async function choose(d: AiDeps, body: Record<string, unknown>): Promise<Answer>
 }
 
 const ALLOWED: Record<string, readonly string[]> = {
-  add: ["company", "address", "name", "key"], change: ["name", "model", "notes", "key"], choose: ["id"], none: [],
+  add: ["company", "address", "name", "key"], change: ["name", "model", "notes", "key", "price"], choose: ["id"], none: [],
 };
 
 /** Answers a request under /api/ais, or null when it is not one. `read` gives the body, once the path is known. */

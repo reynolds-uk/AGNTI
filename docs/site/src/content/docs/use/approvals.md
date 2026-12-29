@@ -89,7 +89,7 @@ When push is set up on the Record machine with `AGNTI_PUSH_URL`, a job started w
 
 ## Not yet
 
-- The monthly ceiling is **Planned** and not switched on yet. There is no monthly limit setting today, and the server does not pass a ceiling when it starts a job or runs a schedule, so no monthly limit is checked. The helpers in `apps/server/src/jobs/money.ts` and the optional ceiling in `startJob` and `runDue` are ready for when it is switched on.
+- The [monthly limit](/run/your-ais/#your-monthly-limit) is checked when a job with a budget starts: a budget larger than what is left of it is refused.
 - Per-phone registration: **Planned**. Phone notices go to the one address in `AGNTI_PUSH_URL`; there is no per-phone setting today.
 - The morning brief's headline written by a model: **Planned**. `runMorningBrief` in `apps/server/src/http/stage4-routes.ts` and `brief-push.ts`'s text with counts are still called by nothing. The hour cannot be changed in the app.
 

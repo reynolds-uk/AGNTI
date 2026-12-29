@@ -36,11 +36,12 @@ a spend bar reading `£x of £y`.
 Under the title, Work shows one quiet line for what has been spent, today and
 this month, such as `Spent £4.25 today, £12.60 this month` or `Nothing spent
 today, £12.60 this month`. Today counts jobs that started today. At zero it says
-`Nothing spent this month`. There is no monthly limit today, so the line shows
-no limit and no warning colour; see **Not yet**. The line is a button that opens a **This month** sheet
+`Nothing spent this month`. Once something is spent it also says
+`of £10.00`, your monthly limit, with a warning colour from 80% and a danger colour at the limit. The line is a button that opens a **This month** sheet
 with the same line, how many jobs spent anything this month (such as `2 jobs
 spent something this month`) and, in a list labelled **Jobs that spent most**,
-the up to three jobs that spent most, each a row that opens that job. It is read again when
+the up to three jobs that spent most, each a row that opens that job. It also lists what each AI that is paid by use has cost, and
+holds the [monthly limit](/run/your-ais/#your-monthly-limit). It is read again when
 Work refreshes, and when offline the last known line is shown with the usual
 offline note in the sheet.
 
@@ -381,11 +382,6 @@ schedule?** that says **It will not run again. It stays in the record.** with
 
 ## Not yet
 
-- A monthly limit setting: no setting sets a monthly limit today, and
-  `GET /api/spend` always sends `ceilingPence: null`, so the line under Work's
-  title shows today's and this month's spending without a limit. The screen's
-  code can show a limit, with a warning colour from 80% and a danger colour at
-  the limit, but the running server never sends one.
 - Research on the web, and a build job that runs. The one engine runner in the
   code reads notes you choose.
 - Running a job on the workshop machine. The helper, its engine runner, the

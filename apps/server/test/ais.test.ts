@@ -15,6 +15,8 @@ import { TOOLS } from "../../../packages/engines/src/ai-door/tools.ts";
 import type { ToolSpec } from "../../../packages/engines/src/ai-door/tools.ts";
 import { readAddress } from "../src/ais/address.ts";
 import { AiStore } from "../src/ais/store.ts";
+import { Meter } from "../src/ais/meter.ts";
+import { streamKeyed, chooseAnswerer } from "../src/ais/answerer.ts";
 import type { AisReply } from "../src/ais/routes.ts";
 
 const KEY = ["made-up", "for-this-test", "0001"].join("-");
@@ -376,4 +378,55 @@ test("the program that runs the tools looks at the web only through a tool that 
     assert.equal(words.length, 2, "the one that cannot was never started");
     assert.deepEqual(words.map((w) => w.includes("web_search")), [true, false]);
   } finally { await open.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a company says what an answer used, is asked without that when it refuses the question, and is not asked at all without a price", async () => {
+  const asked: Record<string, unknown>[] = [];
+  let strict = false;
+  const server = createServer((req, res) => { let raw = ""; req.on("data", (c) => { raw += c; }); req.on("end", () => {
+    const body = JSON.parse(raw); asked.push(body);
+    if (strict && body.stream_options !== undefined) { res.writeHead(400); return res.end('{"error":"unknown field stream_options"}'); }
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "Hi" }, finish_reason: "stop" }] })}\n\n`);
+    if (body.stream_options) res.write(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 40 } })}\n\n`);
+    res.end("data: [DONE]\n\n");
+  }); });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const ai = { id: "key-aaaaaaaaaa", name: "Paid AI", company: null, root: `http://127.0.0.1:${(server.address() as { port: number }).port}`, model: "m", notes: false, price: null, saysUsed: true, limitWord: "max_tokens" as const, hasKey: false, addedAt: "", tried: null };
+  const used: unknown[] = [], learnt: unknown[] = [];
+  const say = async (): Promise<string> => { let all = ""; for await (const p of streamKeyed(ai, null, [{ role: "user", content: "x" }], undefined, (w) => learnt.push(w), (u) => used.push(u))) all += p; return all; };
+  try {
+    assert.equal(await say(), "Hi");
+    assert.deepEqual(used, [{ in: 10, out: 30 }], "thinking that is only in the total is counted as written");
+    strict = true;
+    assert.equal(await say(), "Hi");
+    assert.deepEqual(learnt, [{ limitWord: "max_tokens", saysUsed: false }]);
+    assert.deepEqual(asked.map((b) => b.stream_options !== undefined), [true, true, false]);
+  } finally { server.closeAllConnections(); server.close(); }
+  const dir = mkdtempSync(join(tmpdir(), "agnti-price-"));
+  const store = new AiStore(dir);
+  const meter = new Meter(dir, () => new Date("2026-12-29T10:00:00Z"), () => 0);
+  store.change((s) => { s.keyed.push({ ...ai, root: "https://ai.example.com/v1" }); });
+  const pick = () => chooseAnswerer(store, {} as DoorClient, meter, null, "off", ai.id);
+  assert.match((pick() as { reason: string }).reason, /Say what Paid AI costs/);
+  store.change((s) => { s.keyed[0]!.price = { in: 1000, out: 1000 }; });
+  const now = pick();
+  assert.ok(now.ok);
+  meter.setLimit(1);
+  await assert.rejects(async () => { for await (const _ of now.answerer.stream([{ role: "user", content: "x" }], new AbortController().signal)) { /* nothing comes */ } }, (e) => now.answerer.words!(e).includes("monthly limit"));
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("the monthly limit is one figure the owner sets", async () => {
+  const s = await start();
+  try {
+    assert.deepEqual([(await s.call("GET", "/api/spend")).body.ceilingPence, (await s.call("GET", "/api/spend")).body.ais], [1000, []]);
+    assert.equal((await s.call("PUT", "/api/spend", { limitPence: 2550 })).body.ceilingPence, 2550);
+    for (const limitPence of [-1, 1.5, 100_001, "20", null]) assert.equal((await s.call("PUT", "/api/spend", { limitPence })).status, 400);
+    assert.equal((await s.call("GET", "/api/spend")).body.ceilingPence, 2550);
+    const over = await s.call("POST", "/api/jobs", { title: "Dear", lane: "build", ask: "Do it", budgetPence: 2600 });
+    assert.equal(over.status, 400);
+    assert.match(over.body.error, /monthly limit/);
+    assert.equal((await s.call("POST", "/api/jobs", { title: "Cheap", lane: "build", ask: "Do it", budgetPence: 0 })).status, 201);
+  } finally { await s.done(); }
 });

@@ -94,6 +94,7 @@ import { diagnosticsSummary } from "../settings/diagnostics.ts";
 import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
 import { projectPage } from "../record/project-page.ts";
 import { monthSpend } from "../record/spend.ts";
+import { Meter, MOST_LIMIT_PENCE } from "../ais/meter.ts";
 import { createMcpMeter, mcpSettings, originAllowed, tokenMatches } from "../mcp/gate.ts";
 import { handleMcp } from "../mcp/protocol.ts";
 import { AiStore, LOCAL_ID } from "../ais/store.ts";
@@ -284,13 +285,21 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // The AIs the owner has connected. Their keys are in files of their own beside the record.
   const aiStore = new AiStore(dataDir);
   if (aiStore.damaged) console.error("the list of AIs cannot be read: ais/ais.json in the data folder");
+  const meter = new Meter(dataDir, () => new Date(now()), () => monthSpend(store.db, new Date(now())).monthPence);
+  if (meter.damaged) console.error("what was spent cannot be read: ais/spent.json in the data folder");
   const aiDeps: AiDeps = {
-    store: aiStore, door: new DoorClient(opts.aiEnv ?? process.env), now, log: (line) => console.log(line),
+    store: aiStore, meter, door: new DoorClient(opts.aiEnv ?? process.env), now, log: (line) => console.log(line),
     ownModel: () => ({ settings: chat.settings, offReason: chat.offReason }),
   };
   const keeper = new BriefKeeper({ store, kept: () => keptFor(chat, store), chosen: () => chosenFor(chat), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id) });
   const damagedAis = { ok: false as const, id: "", name: "", reason: "The list of your AIs cannot be read. Look at Your AIs." };
-  const namedAi = (id: string): ReturnType<typeof chooseAnswerer> => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, chat.settings, chat.offReason, id));
+  const namedAi = (id: string): ReturnType<typeof chooseAnswerer> => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason, id));
+  /** The month: what the jobs spent and what the AIs that are paid by use cost, against the one figure. */
+  const spendView = (): Record<string, unknown> => {
+    const month = monthSpend(store.db, new Date(now()));
+    const named = new Map(aiStore.get().keyed.map((k) => [k.id, k.name]));
+    return { ...month, monthPence: month.monthPence + meter.spentPence(), ceilingPence: meter.limitPence, ais: meter.byAi().map((a) => ({ name: named.get(a.id) ?? "An AI you took away", pence: a.pence })) };
+  };
   const standingJobs = new StandingStore(store.db, () => new Date(now()));
   const standing = new StandingRunner({
     store, chat, jobs: standingJobs, named: namedAi, paid: (id) => howPaid(aiDeps.door, id),
@@ -298,7 +307,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   });
   chat.pick = () => aiStore.damaged
     ? { ok: false, id: "", name: "", reason: "The list of your AIs cannot be read, so Chat does not know which one you chose. Look under Your AIs in System." }
-    : chooseAnswerer(aiStore, aiDeps.door, chat.settings, chat.offReason);
+    : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason);
   const modelChoices = async (): Promise<string[]> => {
     const settings = modelListSettings(process.env);
     if (settings === null) return [];
@@ -415,7 +424,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const runSchedules = (): void => {
     if (scheduleStopping) return;
     try {
-      const result = runDue({ schedules, jobs, approvals }, new Date(now()));
+      const result = runDue({ schedules, jobs, approvals }, new Date(now()), Math.max(0, meter.limitPence - meter.spentPence()));
       for (const line of result.errors) console.error(`schedule: ${line}`);
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
@@ -1056,14 +1065,22 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/spend" && method === "GET") {
-      const month = monthSpend(store.db, new Date(now()));
-      // The running server has no monthly ceiling yet, so this is null.
-      return send(res, 200, { ...month, ceilingPence: null });
+      return send(res, 200, spendView());
+    }
+    if (path === "/api/spend" && method === "PUT") {
+      const body = await readJson(req);
+      const wrong = onlyKeys(body, ["limitPence"]);
+      if (wrong) return send(res, 400, { error: wrong });
+      const pence = body.limitPence;
+      if (typeof pence !== "number" || !Number.isSafeInteger(pence) || pence < 0 || pence > MOST_LIMIT_PENCE) return send(res, 400, { error: `A limit is from £0 to £${(MOST_LIMIT_PENCE / 100).toLocaleString("en-GB")}.` });
+      if (meter.damaged) return send(res, 409, { error: "What was spent this month cannot be read. Look at ais/spent.json in AGNTI's data folder." });
+      meter.setLimit(pence);
+      return send(res, 200, spendView());
     }
 
     if (path === "/api/jobs" && method === "POST") {
       const body = await readJson(req);
-      const result = startRoute({ jobs, approvals, steps, record: store }, body, new Date(now()));
+      const result = startRoute({ jobs, approvals, steps, record: store, leftForJobsPence: Math.max(0, meter.limitPence - meter.spentPence()) }, body, new Date(now()));
       if (result.approvalId) notify("approval", workApprovalAddress(result.approvalId));
       return send(res, result.status, result.body);
     }

@@ -41,3 +41,12 @@ export async function getSpend(fetchFn: FetchLike = fetch): Promise<SpendMonth> 
   if (spend === null) throw new Error(UNREADABLE);
   return spend;
 }
+
+export async function setSpendLimit(limitPence: number, fetchFn: FetchLike = fetch): Promise<SpendMonth> {
+  const res = await fetchFn("/api/spend", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-AGNTI": "1" }, body: JSON.stringify({ limitPence }) });
+  if (res.status === 401) signedOut();
+  if (!res.ok) throw new Error(await serverError(res));
+  const spend = parseSpend(await res.json().catch(() => null));
+  if (spend === null) throw new Error(UNREADABLE);
+  return spend;
+}

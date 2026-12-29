@@ -187,7 +187,7 @@ export function startJob(
     if (!check.ok) {
       const left = available(ceilingPence, reserved, 0);
       throw new Error(
-        `This would pass the monthly limit of £${(ceilingPence / 100).toFixed(2)}; £${(left / 100).toFixed(2)} is left.`,
+        `This would pass the monthly limit: £${(left / 100).toFixed(2)} is left of it for jobs.`,
       );
     }
   }

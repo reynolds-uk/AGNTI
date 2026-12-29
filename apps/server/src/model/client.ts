@@ -30,7 +30,12 @@ export interface ModelSettings {
   root?: string;
   /** What this AI calls the most an answer may be. Only with `root`. */
   limitWord?: "max_tokens" | "max_completion_tokens";
+  /** Asks how much the answer used, and is told. Only with `root`. */
+  askUsed?: boolean;
+  used?: (u: Used) => void;
 }
+/** Tokens, as the AI counted them. */
+export interface Used { in: number; out: number }
 
 const MAX_LINE = 4_000_000;
 
@@ -67,6 +72,7 @@ interface StreamLine {
   content: string | null;
   /** The AI said why it stopped. Some then end the stream without the usual last line. */
   ended?: boolean;
+  used?: Used;
 }
 
 function endpoint(settings: OpenSettings): string {
@@ -91,6 +97,7 @@ interface OpenSettings {
   headers: Array<[string, string]>;
   root: string | null;
   limitWord: "max_tokens" | "max_completion_tokens";
+  askUsed: boolean;
 }
 
 /** Reads the settings safely; a missing or wrong-typed value is null, never a raw throw. */
@@ -130,7 +137,7 @@ function readSettings(s: unknown): OpenSettings | null {
     const root = r.root === undefined ? null : r.root;
     if (root !== null && (typeof root !== "string" || !/^https?:\/\/[^\s]+[^/\s]$/.test(root))) return null;
     const limitWord = r.limitWord === "max_completion_tokens" ? "max_completion_tokens" : "max_tokens";
-    return { baseUrl, model, timeoutMs, maxTokens, gapMs, apiKey, headers, root, limitWord };
+    return { baseUrl, model, timeoutMs, maxTokens, gapMs, apiKey, headers, root, limitWord, askUsed: r.askUsed === true };
   } catch {
     return null;
   }
@@ -232,6 +239,7 @@ async function open(
         stream,
         [outside ? settings.limitWord : "max_tokens"]: settings.maxTokens,
         ...(outside ? {} : { reasoning_effort: "none" }),
+        ...(outside && stream && settings.askUsed ? { stream_options: { include_usage: true } } : {}),
       }),
       redirect: "manual",
       signal: ctrl.signal,
@@ -299,9 +307,10 @@ function readStreamLine(raw: string, outside = false): StreamLine {
   } catch {
     throw new ModelError("bad-reply", "model sent a stream line that is not JSON");
   }
+  const used = outside && isRecord(parsed) ? usedIn(parsed.usage) : undefined;
   // Some AIs end with a line that only counts what was used.
   if (outside && isRecord(parsed) && !isRecord(parsed.error) && (!Array.isArray(parsed.choices) || parsed.choices.length === 0)) {
-    return { done: false, content: null };
+    return { done: false, content: null, used };
   }
   if (!isRecord(parsed) || !Array.isArray(parsed.choices) || parsed.choices.length === 0) {
     throw new ModelError("bad-reply", "model sent an unexpected stream line");
@@ -310,12 +319,21 @@ function readStreamLine(raw: string, outside = false): StreamLine {
   if (!isRecord(choice)) throw new ModelError("bad-reply", "model sent an unexpected stream choice");
   const ended = outside && typeof choice.finish_reason === "string";
   const delta = choice.delta;
-  if (delta === undefined || (ended && delta === null)) return { done: false, content: null, ended };
+  if (delta === undefined || (ended && delta === null)) return { done: false, content: null, ended, used };
   if (!isRecord(delta)) throw new ModelError("bad-reply", "model sent an unexpected stream delta");
   const content = delta.content;
-  if (content === undefined || content === null) return { done: false, content: null, ended };
+  if (content === undefined || content === null) return { done: false, content: null, ended, used };
   if (typeof content !== "string") throw new ModelError("bad-reply", "model sent non-text content");
-  return { done: false, content, ended };
+  return { done: false, content, ended, used };
+}
+
+function usedIn(v: unknown): Used | undefined {
+  if (!isRecord(v)) return undefined;
+  const n = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : -1);
+  const out = { in: n(v.prompt_tokens), out: n(v.completion_tokens) };
+  // A total larger than its two parts holds thinking that is charged as writing.
+  if (out.in < 0 || out.out < 0) return undefined;
+  return { in: out.in, out: Math.max(out.out, n(v.total_tokens) - out.in) };
 }
 
 /** Streams the answer as text pieces. Ends when the model sends `[DONE]`. */
@@ -348,6 +366,7 @@ export async function* streamChat(
             if (finished) break;
             const parsed = readStreamLine(line, outside);
             if (parsed.ended) ended = true;
+            if (parsed.used) s.used?.(parsed.used);
             if (parsed.done) finished = true;
             else if (parsed.content !== null) yield parsed.content;
           }
@@ -362,6 +381,7 @@ export async function* streamChat(
         buffer = buffer.slice(nl + 1);
         const parsed = readStreamLine(line, outside);
         if (parsed.ended) ended = true;
+        if (parsed.used) s.used?.(parsed.used);
         if (parsed.done) {
           finished = true;
           break;

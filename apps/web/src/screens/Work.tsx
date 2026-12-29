@@ -528,7 +528,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
       <NewJobSheet open={newJobOpen && canAct} onClose={() => setNewJobOpen(false)} onStart={start} />
       <JobDetailSheet key={selected?.id ?? "none"} job={selected} open={selected !== null} onClose={() => setSelectedId(null)} onStop={stop} onRedirect={redirect} onAnswer={answer} answering={answering} now={now} />
       <SpendSheet open={spendOpen} summary={spend} offlineNote={spendOfflineNote}
-        onClose={() => setSpendOpen(false)}
+        onClose={() => setSpendOpen(false)} onChanged={() => void load()}
         onOpenJob={(id) => { setSpendOpen(false); openJob(id); }} />
       <Toast toast={toast} onGone={() => setToast(null)} />
     </div>

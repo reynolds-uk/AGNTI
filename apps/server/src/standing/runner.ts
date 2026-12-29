@@ -1,10 +1,10 @@
 // Runs the standing jobs, one at a time, each with the AI the owner chose for it and no other. A job that looks on the web
-// is not given the owner's notes, so that nothing of theirs can end up in a search or an address. Until there is a limit on
-// what may be spent, only an AI that costs nothing more is asked: one on this computer, or a plan already paid for.
+// is not given the owner's notes, so that nothing of theirs can end up in a search or an address. Only an AI whose
+// cost is known to be held is asked: one on this computer, a plan already paid for, or one that the monthly limit stops.
 import type { RecordStore } from "../record/record.ts";
 import type { ChatState } from "../chat/route.ts";
 import { answerTurn, keptFor } from "../chat/route.ts";
-import type { Answerer, Chosen } from "../ais/answerer.ts";
+import type { Answerer, Chosen, Paid } from "../ais/answerer.ts";
 import { ruleWords } from "../../../../packages/shared/src/standing-rule.ts";
 import type { StandingJob, StandingStore } from "./store.ts";
 
@@ -14,12 +14,12 @@ const AGAIN_MS = 60 * 60_000;
 export interface StandingDeps {
   store: RecordStore; chat: ChatState; jobs: StandingStore;
   named: (id: string) => Chosen;
-  paid: (id: string) => Promise<"nothing more" | "by use" | "away" | "signed out">;
+  paid: (id: string) => Promise<Paid>;
   /** Something is ready to read, or did not work. Never says what. */
   tell: (went: "ready" | "failed", job: StandingJob) => void;
 }
 
-export const paidWords = (name: string): string => `${name} is paid for by use, and a standing job runs when you are not there. Choose a plan you pay for already, or the AI on your own computer.`;
+export const paidWords = (name: string): string => `${name} is signed in with a key, so AGNTI cannot see or stop what it costs. Sign it in to your plan under Your AIs, or choose another AI for this job.`;
 export const awayWords = (name: string): string => `The program that runs ${name} could not be reached. AGNTI tries again by itself.`;
 export const signedOutWords = (name: string): string => `${name} is signed out. Sign in again under Your AIs.`;
 export const noNotesWords = (name: string): string => `${name} may not read your notes, so it would have nothing to go on. Allow it under Your AIs, or choose another AI for this job.`;
@@ -52,7 +52,7 @@ export class StandingRunner {
     if (!web && !by.notes) return { ok: false, error: noNotesWords(by.name) };
     const paid = await this.d.paid(ai).catch(() => "away" as const);
     if (paid === "away") return { ok: false, error: awayWords(by.name), away: true };
-    if (paid !== "nothing more") return { ok: false, error: paid === "signed out" ? signedOutWords(by.name) : paidWords(by.name) };
+    if (paid !== "nothing more" && paid !== "limited") return { ok: false, error: paid === "signed out" ? signedOutWords(by.name) : paidWords(by.name) };
     return { ok: true, by };
   }
 

@@ -1,12 +1,13 @@
 // Who answers in Chat, and what it may be shown. One AI is chosen by the owner; when it cannot answer, Chat says so.
 // It never turns to another AI by itself, because another AI may be a company the owner did not choose for this question.
-import type { ChatMessage, ModelSettings, Picture } from "../model/client.ts";
+import type { ChatMessage, ModelSettings, Picture, Used } from "../model/client.ts";
 import { ModelError, streamChat } from "../model/client.ts";
 import type { ChatSettings } from "../chat/settings.ts";
 import { isHere } from "./address.ts";
 import { LOCAL_ID } from "./store.ts";
 import type { AiStore, Keyed } from "./store.ts";
 import type { DoorClient } from "./door-client.ts";
+import type { Meter } from "./meter.ts";
 import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
 import { failureWords } from "./words.ts";
 
@@ -52,20 +53,36 @@ export function asOneQuestion(messages: ChatMessage[]): { system: string; prompt
   return { system, pictures, prompt: before === "" ? last : `Our conversation so far:\n\n${before}\n\nMy message now:\n\n${last}` };
 }
 
-/** Pieces from an AI that may want the answer's length said the other way; it is asked again once, and the way is kept. */
-export async function* streamKeyed(ai: Keyed, key: string | null, messages: ChatMessage[], signal: AbortSignal | undefined, learnt: (w: Keyed["limitWord"]) => void): AsyncGenerator<string> {
-  try {
-    yield* streamChat(keyedSettings(ai, key), messages, signal);
-  } catch (e) {
-    const other = ai.limitWord === "max_tokens" ? "max_completion_tokens" : "max_tokens";
-    if (!(e instanceof ModelError) || e.status !== 400 || !e.detail.includes(ai.limitWord)) throw e;
-    yield* streamChat(keyedSettings({ ...ai, limitWord: other }, key), messages, signal);
-    learnt(other);
+export type Learnt = Partial<Pick<Keyed, "limitWord" | "saysUsed">>;
+
+/** Pieces from an AI that may want something said another way: how long an answer may be, or that it is not asked how much it used. It is asked again, and the way is kept. */
+export async function* streamKeyed(ai: Keyed, key: string | null, messages: ChatMessage[], signal: AbortSignal | undefined, learnt: (w: Learnt) => void, used?: (u: Used) => void): AsyncGenerator<string> {
+  let now = ai;
+  for (let tries = 0; ; tries++) {
+    try {
+      yield* streamChat({ ...keyedSettings(now, key), askUsed: now.saysUsed, used }, messages, signal);
+      if (now !== ai) learnt({ limitWord: now.limitWord, saysUsed: now.saysUsed });
+      return;
+    } catch (e) {
+      if (!(e instanceof ModelError) || e.status === null || e.status < 400 || e.status >= 500 || tries >= 2) throw e;
+      if (now.saysUsed && /stream_options|include_usage/.test(e.detail)) now = { ...now, saysUsed: false };
+      else if (now.limitWord === ai.limitWord && e.status === 400 && e.detail.includes(now.limitWord)) now = { ...now, limitWord: now.limitWord === "max_tokens" ? "max_completion_tokens" : "max_tokens" };
+      else throw e;
+    }
   }
 }
 
+/** One AI with a key, asked through the month's figure when it is a company's. */
+export function askKeyed(store: AiStore, meter: Meter, ai: Keyed, key: string | null, messages: ChatMessage[], signal: AbortSignal | undefined): AsyncGenerator<string> {
+  const learnt = (w: Learnt): void => { store.change((x) => { const k = x.keyed.find((y) => y.id === ai.id); if (k) Object.assign(k, w); }); };
+  if (isHere(ai.root)) return streamKeyed(ai, key, messages, signal, learnt);
+  return meter.through({ id: ai.id, name: ai.name, price: ai.price ?? { in: 0, out: 0 } }, messages, OUTSIDE_MAX_TOKENS, (used) => streamKeyed(ai, key, messages, signal, learnt, used));
+}
+
+export const priceWords = (name: string): string => `Say what ${name} costs under Your AIs, so that AGNTI can stop at your monthly limit.`;
+
 /** The AI chosen for Chat, or the one that is named. */
-export function chooseAnswerer(store: AiStore, door: DoorClient, local: ChatSettings | null, localOff: string, named: string | null = null): Chosen {
+export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, local: ChatSettings | null, localOff: string, named: string | null = null): Chosen {
   const ais = store.get();
   const id = named ?? ais.chat;
   if (id === LOCAL_ID) {
@@ -85,21 +102,24 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, local: ChatSett
   const ai = ais.keyed.find((k) => k.id === id);
   if (!ai) return { ok: false, id, name: "This AI", reason: "The AI chosen for Chat is no longer here. Pick another under Your AIs." };
   if (ai.model === null) return { ok: false, id, name: ai.name, reason: `Choose a model for ${ai.name} under Your AIs.` };
+  if (!isHere(ai.root) && ai.price === null) return { ok: false, id, name: ai.name, reason: priceWords(ai.name) };
   const key = ai.hasKey ? store.readKey(ai.id) : null;
   if (ai.hasKey && key === null) return { ok: false, id, name: ai.name, reason: `The key for ${ai.name} cannot be read. Put it in again under Your AIs.` };
   return { ok: true, answerer: {
     id, name: ai.name, outside: !isHere(ai.root), notes: ai.notes, model: ai.model, pictures: true, words: (e) => failureWords(e, ai.name),
-    stream: (m, s) => streamKeyed(ai, key, m, s, (w) => { store.change((x) => { const k = x.keyed.find((y) => y.id === id); if (k) k.limitWord = w; }); }),
+    stream: (m, s) => askKeyed(store, meter, ai, key, m, s),
   } };
 }
 
 /** Whether asking this AI adds to no bill: the local one, or a company's tool that is signed in to a plan and says so, or asks only the plan's own models. */
+export type Paid = "nothing more" | "limited" | "by use" | "away" | "signed out";
+
 export const costsNothingMore = async (door: DoorClient, id: string): Promise<boolean> => (await howPaid(door, id)) === "nothing more";
 
-/** What asking this AI would add to a bill, or that nobody can say just now: its program cannot be reached, or it is signed out. */
-export async function howPaid(door: DoorClient, id: string): Promise<"nothing more" | "by use" | "away" | "signed out"> {
+/** What asking this AI would add to a bill: nothing, something that the monthly limit stops, something it cannot see; or that nobody can say just now: its program cannot be reached, or it is signed out. */
+export async function howPaid(door: DoorClient, id: string): Promise<Paid> {
   if (id === LOCAL_ID) return "nothing more";
-  if (!id.startsWith(TOOL_PREFIX)) return "by use";
+  if (!id.startsWith(TOOL_PREFIX)) return "limited";
   const name = id.slice(TOOL_PREFIX.length);
   const state = await door.look();
   const tool = state.state === "open" ? state.tools.find((t) => t.id === name) : undefined;

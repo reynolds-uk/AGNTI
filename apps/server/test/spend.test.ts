@@ -158,7 +158,7 @@ test("the spend route is behind sign-in", async () => {
   }
 });
 
-test("the spend route uses the server clock and has exactly five keys", async () => {
+test("the spend route uses the server clock and has exactly six keys", async () => {
   const dir = tmpDir("keys");
   const server = await startServer({
     dataDir: dir.data,
@@ -175,6 +175,7 @@ test("the spend route uses the server clock and has exactly five keys", async ()
     assert.equal(response.status, 200);
     const body = (await response.json()) as Record<string, unknown>;
     assert.deepEqual(Object.keys(body).sort(), [
+      "ais",
       "ceilingPence",
       "from",
       "jobs",
@@ -186,7 +187,8 @@ test("the spend route uses the server clock and has exactly five keys", async ()
       jobs: 1,
       from: "2031-03-01",
       top: [{ id: "job-far", title: "Far month", spentPence: 420 }],
-      ceilingPence: null,
+      ceilingPence: 1000,
+      ais: [],
     });
   } finally {
     await server.close();

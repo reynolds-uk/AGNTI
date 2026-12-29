@@ -3,7 +3,7 @@
 // is not part of a backup of the record.
 import { chmodSync, closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export const LOCAL_ID = "local";
 export const MAX_KEYED = 20;
@@ -15,8 +15,15 @@ export interface Tried { at: string; ok: boolean; ms: number | null; words: stri
 /** How this AI wants the answer's length said: found out by trying it. */
 export type LimitWord = "max_tokens" | "max_completion_tokens";
 
+/** Dollars for a million tokens, sent and written, as the company's own page gives them. */
+export interface Price { in: number; out: number }
+
 export interface Keyed {
   id: string; name: string; company: string | null; root: string; model: string | null; notes: boolean;
+  /** Null until the owner said it, and then it is not asked anything. One on this computer needs none. */
+  price: Price | null;
+  /** False when it refuses to be asked how much it used. */
+  saysUsed: boolean;
   limitWord: LimitWord; hasKey: boolean; addedAt: string; tried: Tried | null;
 }
 /** What the owner chose for a company's own tool. The sign-in stays with the tool. */
@@ -43,10 +50,17 @@ function readKeyed(v: unknown): Keyed | null {
   return {
     id, name, root, company: text(v.company, 40), model: text(v.model, 200),
     // Anything but a plain yes is a no: a damaged file never opens the owner's notes.
-    notes: v.notes === true,
+    notes: v.notes === true, price: readPrice(v.price), saysUsed: v.saysUsed !== false,
     limitWord: v.limitWord === "max_completion_tokens" ? "max_completion_tokens" : "max_tokens",
     hasKey: v.hasKey === true, addedAt: text(v.addedAt, 40) ?? "", tried: readTried(v.tried),
   };
+}
+
+/** A price that makes sense, or null. */
+export function readPrice(v: unknown): Price | null {
+  if (!isObj(v)) return null;
+  const ok = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 10_000;
+  return ok(v.in) && ok(v.out) ? { in: v.in, out: v.out } : null;
 }
 
 export class AiStore {
@@ -124,15 +138,19 @@ export class AiStore {
   }
   removeKey(id: string): void { rmSync(this.keyFile(id), { force: true }); }
 
-  private write(path: string, words: string): void {
-    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    chmodSync(this.dir, 0o700);
-    const part = `${path}.${randomBytes(6).toString("hex")}.part`;
-    const fd = openSync(part, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);
-    try { writeSync(fd, words); fsyncSync(fd); } catch (e) { closeSync(fd); rmSync(part, { force: true }); throw e; }
-    closeSync(fd);
-    renameSync(part, path);
-  }
+  private write(path: string, words: string): void { writePrivate(path, words); }
+}
+
+/** Writes a file that only its owner can read, whole or not at all, in a folder of the same kind. */
+export function writePrivate(path: string, words: string): void {
+  const dir = dirname(path);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o700);
+  const part = `${path}.${randomBytes(6).toString("hex")}.part`;
+  const fd = openSync(part, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);
+  try { writeSync(fd, words); fsyncSync(fd); } catch (e) { closeSync(fd); rmSync(part, { force: true }); throw e; }
+  closeSync(fd);
+  renameSync(part, path);
 }
 
 /** Reads a plain file that only its owner can read. */

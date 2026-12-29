@@ -6,11 +6,11 @@ import { StandingStore } from "../src/standing/store.ts";
 import { StandingRunner } from "../src/standing/runner.ts";
 import { standingRoute } from "../src/standing/routes.ts";
 import { activitySince } from "../src/attention/activity.ts";
-import type { Answerer, Chosen } from "../src/ais/answerer.ts";
+import type { Answerer, Chosen, Paid } from "../src/ais/answerer.ts";
 import type { AiStore } from "../src/ais/store.ts";
 
 function kit() {
-  const box = { now: new Date(2026, 11, 29, 16, 30), say: "It is quiet." as string | Error, plan: "nothing more" as "nothing more" | "by use" | "away" | "signed out", notes: true, web: true, hold: null as Promise<void> | null };
+  const box = { now: new Date(2026, 11, 29, 16, 30), say: "It is quiet." as string | Error, plan: "nothing more" as Paid, notes: true, web: true, hold: null as Promise<void> | null };
   const store = new RecordStore({ path: ":memory:", now: () => box.now.toISOString() });
   const src = store.addSource({ kind: "conversation", title: "Said in the app", content: "x" });
   const chat = createChatState({});
@@ -107,7 +107,7 @@ test("a job that looks on the web is given none of the owner's notes", async () 
 test("only an AI that costs nothing more, and that can do the job, is taken, when it is made and each time it runs", async () => {
   const k = kit();
   k.box.plan = "by use";
-  assert.match((await k.make()).body.error, /paid for by use/);
+  assert.match((await k.make()).body.error, /cannot see or stop what it costs/);
   k.box.plan = "nothing more"; k.box.web = false;
   assert.match((await k.make({ web: true })).body.error, /cannot look at the web/);
   k.box.web = true; k.box.notes = false;
@@ -122,7 +122,7 @@ test("only an AI that costs nothing more, and that can do the job, is taken, whe
   k.runner.tick();
   await k.runner.settled();
   assert.equal(k.asked.length, 1, "it was not asked");
-  assert.match(k.jobs.list()[0]!.problem!, /paid for by use/);
+  assert.match(k.jobs.list()[0]!.problem!, /cannot see or stop what it costs/);
   assert.equal(k.jobs.list()[0]!.nextRunAt, new Date(2027, 0, 11, 7).toISOString(), "it is tried again at its next time");
   k.store.close();
 });
