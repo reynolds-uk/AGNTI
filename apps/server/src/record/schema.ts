@@ -234,11 +234,12 @@ export const MIGRATIONS: readonly string[] = [
   END;
   `,
   // 13: What a failed job wrote. It did not pass its check, so it is no item of the record: it is not searched, not
-  // given to Chat and not exported as a note. It stands on the job alone, for the owner to read beside the reason.
+  // given to Chat and not exported as a note. It stands on the job alone, for the owner to read beside the reason. It may be taken away, and never
+  // rewritten.
   `
   ALTER TABLE jobs ADD COLUMN unpassed TEXT CHECK (unpassed IS NULL OR length(unpassed) BETWEEN 1 AND 20000);
 
-  CREATE TRIGGER jobs_unpassed_once BEFORE UPDATE OF unpassed ON jobs WHEN OLD.unpassed IS NOT NULL BEGIN
+  CREATE TRIGGER jobs_unpassed_once BEFORE UPDATE OF unpassed ON jobs WHEN OLD.unpassed IS NOT NULL AND NEW.unpassed IS NOT NULL BEGIN
     SELECT RAISE(ABORT, 'what a failed job wrote does not change');
   END;
   `,

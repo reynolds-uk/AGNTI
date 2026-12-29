@@ -355,7 +355,9 @@ export function engineRunner(d: EngineRunnerDeps) {
     if (answer.trim().length > 0) {
       const j = judgeFilesAnswer(answer, reading, told());
       const mask = (t: string) => maskCredentials(t, known);
-      output = j.result && places ? filesAnswerText(j.result, places, mask) : mask(j.result ? filesAnswerText(j.result) : answer);
+      // Words that are no answer of the right shape may be shown beside the reason they failed. No address in them is a page
+      // this software read, so none may come out as a link, as a source made up by a page would.
+      output = j.result && places ? filesAnswerText(j.result, places, mask) : mask(j.result ? filesAnswerText(j.result) : answer.replace(/:\/\//g, ": //"));
       if (j.verdict === "failed") reasons.push(...j.reasons);
       if (j.verdict === "needs-you") reasons.push(...j.reasons.map((r) => `needs you: ${r}`));
     } else if (reasons.length === 0) {

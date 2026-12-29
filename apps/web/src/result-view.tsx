@@ -25,6 +25,7 @@ import {
   RESULT_OFFLINE_WHY,
   RESULT_OPEN_KEPT_LABEL,
   RESULT_ASK_AGAIN_LABEL,
+  RESULT_UNPASSED_COPY,
   RESULT_UNPASSED_LINE,
   RESULT_UNPASSED_NOTES_LINE,
   RESULT_UNPASSED_TITLE,
@@ -248,7 +249,7 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {!view.emptyResult && <CopyButton text={view.resultText} sources={sources} used={used} />}
+        {!view.emptyResult && <CopyButton text={view.unpassed ? `${RESULT_UNPASSED_COPY}\n\n${view.resultText}` : view.resultText} sources={sources} used={used} />}
         {view.canKeep && offerKeep && (
           <Button look="quiet" waiting={keeping} disabled={!online} why={keepingWhy}
             onClick={() => { void keep(); }}>

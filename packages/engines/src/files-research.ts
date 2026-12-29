@@ -173,8 +173,10 @@ function numbersIn(raw: string): Figures {
   for (const m of text.matchAll(/([£$€]\s?)?(\d[\d,]*(?:\.\d+)?)(?:(\s?%|\s?per ?cent\b)|\s?(k|m|bn|thousand|million|billion)\b|(\s?p|\s?pence)\b)?/gi)) {
     const sign = m[1]?.trim() ?? (m[3] === undefined ? "" : "%");
     const value = valueOf(m[2]);
-    if (m[4] === undefined) add(value, sign); else add(times(value, SCALE[m[4].toLowerCase()]), sign);
-    if (m[5] !== undefined) { add(value, "£"); add(times(value, 0.01), "£"); }
+    // "30m" with no money sign may be metres.
+    if (m[4] === undefined || (m[4].toLowerCase() === "m" && sign === "")) add(value, m[5] === undefined ? sign : "p");
+    if (m[4] !== undefined) add(times(value, SCALE[m[4].toLowerCase()]), sign);
+    if (m[5] !== undefined) { add(value, "p"); add(times(value, 0.01), "£"); }
     // Numbers in a row with no space between them: 2023,2024,2025.
     if (m[2].includes(",") && !/^\d{1,3}(?:,\d{2,3})*(?:\.\d+)?$/.test(m[2])) for (const one of m[2].split(",").slice(0, 100)) if (one !== "") add(Number(one), sign);
     // How much of the world writes 9.99 and 1,200.
@@ -183,6 +185,8 @@ function numbersIn(raw: string): Figures {
   }
   // £8-14k is eight thousand to fourteen thousand.
   for (const m of text.matchAll(/([£$€]\s?)?(\d[\d,]{0,15}(?:\.\d{1,6})?)\s?(?:-|\u2013|to)\s?[£$€]?\d[\d,]{0,15}(?:\.\d{1,6})?\s?(k|m|bn|thousand|million|billion)\b/gi)) add(times(valueOf(m[2]), SCALE[m[3].toLowerCase()]), m[1]?.trim() ?? "");
+  // 15 to 20 per cent is two shares.
+  for (const m of text.matchAll(/(\d{1,9}(?:\.\d{1,6})?)\s?(?:-|\u2013|to|and|or)\s?\d{1,9}(?:\.\d{1,6})?(?:\s?%|\s?per ?cent\b)/gi)) add(Number(m[1]), "%");
   for (const m of text.matchAll(/([£$€]\s?)?\b(\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,4})\b/g)) add(Number(m[2].replace(/\D/g, "")), m[1]?.trim() ?? "");
   for (const m of text.matchAll(/\b(\d{1,2}):(\d\d)(?!\d)/g)) { add(Number(`${m[1]}.${m[2]}`)); if (Number(m[1]) > 12) add(Number(`${Number(m[1]) - 12}.${m[2]}`)); }
   for (const m of text.matchAll(/\b((?:19|20)\d\d)\s?[/\u2013-]\s?(\d\d)\b/g)) add(Number(m[1].slice(0, 2) + m[2]));
@@ -203,8 +207,9 @@ function numbersIn(raw: string): Figures {
     if (small >= 0) { if (open && (SMALL.includes(last) || (TENS.includes(last) && small > 9))) end(); part += small; open = true; }
     else if (ten >= 0) { if (open && (SMALL.includes(last) || TENS.includes(last))) end(); part += (ten + 2) * 10; open = true; }
     else if (!open && (last === "a" || last === "an") && w.length > 2 && Object.hasOwn(SCALE, w)) { open = true; if (w === "hundred") part = 100; else whole = SCALE[w]; }
+    else if (open && w === "hundred" && part > 100) { const n = part % 100; add(whole + part - n, "word"); whole = 0; part = n * 100; }
     else if (open && w === "hundred") part = (part || 1) * 100;
-    else if (open && Object.hasOwn(SCALE, w) && w.length > 2) { whole += (part || 1) * SCALE[w]; part = 0; }
+    else if (open && Object.hasOwn(SCALE, w) && w.length > 2) { if (whole >= SCALE[w]) { add(whole, "word"); whole = 0; } whole += (part || 1) * SCALE[w]; part = 0; }
     else if (!(open && w === "and")) end();
     last = w;
   }
@@ -227,22 +232,34 @@ function seen(known: readonly Figures[], value: number, sign: string): boolean {
  * somewhere. "About £14" may stand for £13.99. */
 function strayFigures(words: string, known: readonly Figures[]): string[] {
   const stray: string[] = [];
+  const note = (said: string) => { if (!stray.includes(said.trim())) stray.push(said.trim()); };
   // Round the clock is nobody's figure, and a time is one figure and not two: 9:30 is 9.30, and 17:45 is 5.45.
   const plain = plainHalves(words).replace(MARK, " ").replace(/\b24\/7\b/g, " ")
     .replace(/\b(\d{1,2}):(\d\d)(?!\d)/g, (_, h: string, m: string) => `${Number(h) > 12 ? Number(h) - 12 : Number(h)}.${m}`);
   for (const m of plain.matchAll(FIGURE)) {
+    if (stray.length === 3) break;
     const bare = valueOf(m[2]);
     const value = m[4] === undefined ? bare : times(bare, SCALE[m[4].toLowerCase()]);
     const sign = m[1] ?? (m[3] !== undefined ? "%" : "");
     const matters = sign !== "" || m[5] !== undefined || !Number.isInteger(value) || value > 12;
-    if (!matters || seen(known, value, sign)) continue;
-    if (m[5] !== undefined && (seen(known, value, "£") || seen(known, times(value, 0.01), "£"))) continue;
-    if (sign === "£" && value < 1 && seen(known, times(value, 100), "£")) continue;
-    if (ROUGHLY.test(plain.slice(Math.max(0, m.index - 40), m.index))
-      && known.some((k) => [...k.keys()].some((v) => v !== 0 && Math.abs(v - value) <= NEAR * v && seen([k], v, sign)))) continue;
-    const said = m[0].trim();
-    if (!stray.includes(said)) stray.push(said);
-    if (stray.length === 3) break;
+    if (!matters) continue;
+    // Pence are pence or a hundredth of a pound, and never pounds.
+    if (m[5] !== undefined) {
+      if (!seen(known, value, "p") && !seen(known, times(value, 0.01), "£")) note(m[0]);
+      continue;
+    }
+    if (seen(known, value, sign)) continue;
+    if (m[4]?.toLowerCase() === "m" && sign === "" && seen(known, bare, "")) continue;
+    // £3-5 million and £8-14k: the first is as large as the second says.
+    const by = /^\s?(?:-|\u2013|to|and)\s?[£$€]?\d[\d,.]{0,15}\s?(k|m|bn|thousand|million|billion)\b/i.exec(plain.slice(m.index + m[0].length, m.index + m[0].length + 40));
+    if (by !== null && m[4] === undefined && seen(known, times(bare, SCALE[by[1].toLowerCase()]), sign)) continue;
+    // A year is a year: five per cent of one is a century.
+    const year = sign === "" && value >= 1900 && value < 2100;
+    const roughly = year ? null : ROUGHLY.exec(plain.slice(Math.max(0, m.index - 40), m.index));
+    const side = roughly?.[1].toLowerCase();
+    if (roughly && known.some((k) => [...k.keys()].some((v) => v !== 0 && Math.abs(v - value) <= NEAR * v
+      && (side === "over" ? v >= value : side === "under" ? v <= value : true) && seen([k], v, sign)))) continue;
+    note(m[0]);
   }
   return stray;
 }
@@ -332,7 +349,7 @@ export function filesAnswerText(
   // "page-3" is this software's own name for a file, and means nothing to a reader: the site's name is put in its place.
   const named = (t: string) => t
     .replace(/\bpage-(\d{1,2})\b/g, (all) => { const at = places?.get(all)?.url; return at === undefined ? all : new URL(at).hostname.replace(/^www\./, ""); })
-    .replace(/\b(source) (\d{1,2})\b/gi, (all, word: string, n: string) => (order.includes(Number(n)) ? `${word} ${as(Number(n))}` : all));
+    .replace(/\b(source) (\d{1,2})(?=\s+(?:says|said|agrees|gives|shows|puts|has|lists|states)\b|[.,;:)]|$)/gi, (all, word: string, n: string) => (order.includes(Number(n)) ? `${word} ${as(Number(n))}` : all));
   const renumbered = (t: string) => named(t).replace(MARK, (all, list: string) => {
     const ns = list.split(",").map(Number);
     return ns.every((n) => order.includes(n)) ? `[${ns.map(as).join(", ")}]` : all;

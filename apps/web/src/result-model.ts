@@ -175,6 +175,8 @@ export interface ResultView {
 export const RESULT_WHAT_IT_USED = "What it used";
 export const RESULT_PAGES_LINE = "Each quote was found on its page. Whether the page is right is for you to judge.";
 export const RESULT_UNPASSED_TITLE = "What it wrote";
+/** Put before the words when they are copied, so that they never travel without it. */
+export const RESULT_UNPASSED_COPY = "This did not pass its check.";
 export const RESULT_UNPASSED_LINE = "This did not pass, for the reason above. It is not in your record, and Chat will never use it. Read the pages before you rely on any of it.";
 export const RESULT_UNPASSED_NOTES_LINE = "This did not pass, for the reason above. It is not in your record, and Chat will never use it. Check it against your notes before you rely on any of it.";
 export const RESULT_NO_SOURCES = "No sources were kept for this result.";

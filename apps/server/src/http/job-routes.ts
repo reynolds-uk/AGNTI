@@ -67,10 +67,12 @@ export function jobDetail(d: JobDeps, id: string): Response {
   if (given === null && !web) return { status: 200, body };
 
   // A job that was given items, or the web, also says what it was given and, once it has passed and its answer
-  // is kept, the answer's words and the item that holds them. A failed job
-  // carries what it wrote apart from any answer, so that nothing can take it for one.
+  // is kept, the answer's words and the item that holds them. A failed job carries
+  // what it wrote apart from any answer, so that nothing can take it for one.
   const answer = job.status === "passed" ? answerOf(d.record, id) : null;
   const kept = answer !== null && answer.retractedAt === null;
+  // What a failed job wrote may quote what it was given: once one of those is confidential or taken back, it is not shown.
+  const mayShow = given === null || given.every((n) => { const item = d.record!.get(n); return item !== null && !item.confidential && item.retractedAt === null; });
   return {
     status: 200,
     body: {
@@ -78,7 +80,7 @@ export function jobDetail(d: JobDeps, id: string): Response {
       job: kept ? { ...job, result: answer.text } : job,
       ...(given === null ? { web: true } : { given: givenList(d.record, given) }),
       answerItemId: kept ? answer.id : null,
-      ...(job.status === "failed" ? { unpassed: d.jobs.unpassed(id) } : {}),
+      ...(job.status === "failed" ? { unpassed: mayShow ? d.jobs.unpassed(id) : null } : {}),
     },
   };
 }

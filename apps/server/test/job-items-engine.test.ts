@@ -195,6 +195,9 @@ test("a failed check keeps no answer in the record: what it wrote stands on the 
     assert.match((done as { unpassed?: string }).unpassed ?? "", /repaired on the 4th of June/, "what it wrote is sent apart, under its own name");
     const found = await fetch(`${t.server.url}/api/search?q=4th`, { headers: { cookie: t.cookie } }).then((r) => r.text());
     assert.doesNotMatch(found, /repaired on the 4th/, "and no search finds it");
+    assert.equal(t.server.store.retract(roof, 3600), true);
+    const later = await t.finished(made.body.job!.id);
+    assert.equal((later as { unpassed?: string | null }).unpassed, null, "once a note it was given is taken back, neither are its words shown here");
     const sources = t.server.store.db.prepare("SELECT COUNT(*) AS n FROM sources WHERE kind = 'job'").get() as { n: number };
     assert.equal(sources.n, 0);
     const records = t.server.store.db.prepare("SELECT COUNT(*) AS n FROM records").get() as { n: number };

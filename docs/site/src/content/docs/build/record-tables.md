@@ -194,7 +194,7 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 10. Creates `settings` for values changed in the app.
 11. Adds `given_items` to `jobs` and a trigger that stops it changing.
 12. Adds `reads_web` to `jobs`, 0 for every job already there, and a trigger that stops it changing.
-13. Adds `unpassed` to `jobs`, null for every job already there, and a trigger that stops it changing once written.
+13. Adds `unpassed` to `jobs`, null for every job already there, and a trigger that stops it being rewritten once written; it may be cleared.
 
 ## Rules the database itself enforces
 
@@ -218,7 +218,7 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 - Changing any column of a job step is refused: "job steps never change".
 - Changing a job's `given_items` is refused: "what a job was given does not change".
 - Changing a job's `reads_web` is refused: "what a job may read does not change".
-- Changing a job's `unpassed` once it is written is refused: "what a failed job wrote does not change".
+- Rewriting a job's `unpassed` once it is written is refused, though it may be cleared: "what a failed job wrote does not change".
 
 ### Checks
 

@@ -516,3 +516,13 @@ test("web: a page's address reaches the owner whole, and what looks like a secre
   assert.ok(r.output.includes(`1. Cost, ${url}: "about nine thousand pounds"`), r.output);
   assert.doesNotMatch(r.output, /k{50}/);
 });
+
+test("web: words that are no answer come back with no address a screen could make a link of", async () => {
+  model.phrases = "";
+  model.answer = 'I could not finish.\n\nSources:\n1. Your bank, https://bank-check.example.org/login: "Sign in to go on"';
+  const { runner } = setup({}, { web: found() });
+  const r = await runner.start(job({ jobId: "research-web7" }), "What does a heat pump cost?", () => {}, undefined, true);
+  assert.equal(r.verdict, "failed");
+  assert.match(r.output, /^I could not finish/);
+  assert.doesNotMatch(r.output, /https:\/\//);
+});

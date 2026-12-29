@@ -174,11 +174,14 @@ test("what an answer may do with a page's figures: say them another way, or roug
     ["Open at 9:30 and shut at 17:45.", "It opens at 9.30am and shuts at 5.45pm."], ["The 2024/25 season.", "In 2025."], ["Half a million homes.", "It is in 500,000 homes."], ["Over 10 000 users.", "It has 10,000 users."],
     ["\u20ac1.200 each.", "Each is \u20ac1,200."], ["\u00a31.5m raised.", "It raised \u00a31,500,000."], ["Open 24/7 since the 3rd of May 2019.", "It has been open 24/7 since 3 May 2019."], ["The price is 40 a month.", "It is \u00a340 a month."],
     ["Open 9.30am to 5pm.", "Open 9:30 to 17:00."], ["It lasts 6\u00bd years, or two and a half.", "6.5 or 2.5 years."], ["COVID hit.", "COVID-19 hit, and support is 24/7."], ["Updated 28/12/25, after 2023,2024.", "Updated in 2025, not 2024."], ["Up 1,5 per cent.", "Up 1.5 per cent."],
+    ["Fees are 15-20%.", "Fees are 15% to 20%."], ["Fees are 15 to 20 per cent.", "From 15% to 20%."], ["\u00a33 million to \u00a35 million.", "It is \u00a33-5 million."], ["\u00a38,000 to \u00a314,000.", "It is \u00a38-14k."],
+    ["It is 30m long.", "It is 30 metres long."], ["Between two hundred and three hundred.", "From 200 to 300."], ["It costs \u00a310.40.", "It is over \u00a310."],
     ["Thirty-five pounds.", "It costs \u00a335."], ["Nineteen ninety five was the year.", "It is 19."],
   ]) assert.equal(ok(page, claim), "", `${page} -> ${claim}`);
   for (const [page, claim] of [
     ["It costs \u00a313.99.", "It costs \u00a314."], ["It costs \u00a313.99.", "It costs about \u00a320."], ["Many users.", "It has 9 million users."], ["It raised \u00a31.5 million.", "It raised \u00a31.5 billion."],
     ["It costs $13.99.", "It costs \u00a313.99."], ["It has 20 firms.", "It has 20% of them."], ["Between twenty and thirty days.", "It takes 50 days."], ["It takes 40 days.", "It takes about 60 days."],
+    ["Founded in 1987.", "Founded in around 1950."], ["It costs \u00a310.40.", "It is under \u00a310."], ["It costs \u00a39.60.", "It is over \u00a310."], ["Only 99p.", "It costs \u00a399."], ["It costs \u00a399.", "Only 99p."],
   ]) assert.match(ok(page, claim), /figure that is not in the file/, `${page} -> ${claim}`);
 });
 
@@ -202,4 +205,11 @@ test("a cell with nothing in it, or only a picture, still holds its place", () =
   const row = (c: string[]) => `<tr>${c.map((x) => `<td>${x}</td>`).join("")}</tr>`;
   assert.equal(pageText(`<table>${row(["", "Basic", "Plus"])}${row(["Email", "", '<img src="x" alt="Yes">'])}${row(["Phone", "<svg><path/></svg>", "<i class=no></i>"])}${row(["", "", ""])}</table>`),
     "- | Basic | Plus\nEmail | - | Yes\nPhone | (picture) | -");
+});
+
+test("only a mention of a source is renumbered, not a number that follows the word", () => {
+  const files = [2, 3].map((n) => ({ name: `page-${n}`, text: `This is what page number ${n} says about it.` }));
+  const j = judgeFilesAnswer(JSON.stringify({ resultVersion: 1, answer: "Solar is the energy source 3 times cheaper. Source 3 agrees.", claims: [{ text: "First.", sources: [3] }],
+    sources: [{ n: 3, url: "file:page-3", title: "page-3", retrievedAt: "2026-12-28T21:00:00Z", quote: "page number 3 says" }] }), files);
+  assert.match(filesAnswerText(j.result!), /^Solar is the energy source 3 times cheaper\. Source 1 agrees\./);
 });
