@@ -64,6 +64,8 @@ function openPath(value: unknown): string | null {
   if (value.length < 2 || value.length > 512) return null;
   // The Factory's own address, exactly: it carries nothing about any task.
   if (value === "/factory") return value;
+  // A standing job's conversation, by a name made at random.
+  if (/^\/chat\/standing-[0-9a-f-]{36}$/.test(value)) return value;
   if (!value.startsWith("/work?") || /[\s\r\n]/.test(value)) return null;
   return value;
 }

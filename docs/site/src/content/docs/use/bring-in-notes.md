@@ -1,17 +1,28 @@
 ---
 title: Bringing in notes
-description: Choose text or Markdown files on a phone or a desk, see what comes in, and keep it.
+description: Bring in text or Markdown files, or what another AI knows about your work.
 sidebar:
   order: 6
 ---
 
-**Bring in notes** takes notes you already have, as text or Markdown files, into the record. Open it from the **Projects** screen, or from the page of a project with nothing in it, which chooses that project for you.
+**Bring in notes** takes notes you already have, as text or Markdown files, into the record. It can also take [what another AI knows](#from-another-ai) about your work. Open it from the **Projects** screen, or from the page of a project with nothing in it, which chooses that project for you.
 
 1. Press **Choose files** and pick one or more files. On a phone they come from its files; on a desk you can also drop them on the app while the sheet is open.
 2. Read what would come in. Nothing is kept yet. The sheet says how many notes come from how many files, such as `23 notes from 3 files`, and lists each file with its count, the lines left out, and why a whole file stays out.
 3. Choose where they go: a project you have, or a new one with a name and **Work** or **Personal**. One file offers its own name for the project. A project keeps the part of life it has.
 4. Turn on **Confidential** if they are. Search, lists and answers leave confidential notes out.
 5. Press **Bring in 23 notes**. When they are in, **See them** opens the project. For confidential notes **Open the first one** opens that note, because a project's list does not show them.
+
+## From another AI
+
+The AI app you use now may remember a lot about your work. To move that into your own notes:
+
+1. Open **Bring in notes** and choose **Another AI**.
+2. Press **Copy the question** and paste it into the other AI. It asks for what you told it, one part for each project, and tells it to leave out guesses, passwords and account numbers.
+3. Copy its whole answer, paste it under **Paste its answer**, and press **See what comes in**.
+4. Press **Bring in**. When the answer is about several projects, each becomes a project of its own. A project you already have by that name is added to.
+
+Each note says that it came from another AI. An AI can remember wrongly, so read them through and correct what is not right. AGNTI sends nothing to the other AI: you copy and paste both ways yourself.
 
 ## What becomes a note
 

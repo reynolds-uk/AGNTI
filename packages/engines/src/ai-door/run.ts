@@ -11,6 +11,8 @@ import type { ToolSpec } from "./tools.ts";
 
 export const TOTAL_MS = 300_000;
 export const QUIET_MS = 120_000;
+export const WEB_TOTAL_MS = 900_000;
+export const WEB_QUIET_MS = 300_000;
 export const MAX_ANSWER = 200_000;
 const MAX_LINE = 4_000_000;
 const KEEP_ERRORS = 8_000;
@@ -205,6 +207,8 @@ export interface AskOptions {
   system: string;
   prompt: string;
   pictures?: DoorPicture[];
+  /** Look things up on the web as it is now. That takes longer, so more time is given. */
+  web?: boolean;
   onPiece: (text: string) => void;
   signal?: AbortSignal;
   totalMs?: number;
@@ -235,7 +239,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
       // The folder is empty but for these, and goes away with them.
       const named = o.tool.pictures === null ? [] : pictures.map((p, i) => join(folder, `picture-${i + 1}.${ENDING[p.type]}`));
       if (o.tool.pictures === "files") named.forEach((path, i) => writeFileSync(path, Buffer.from(pictures[i]!.data, "base64"), { mode: 0o600 }));
-      child = spawn(o.program, o.tool.ask({ model: o.model, system: o.system, pictures: named }), {
+      child = spawn(o.program, o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web === true }), {
         cwd: folder, env: toolEnv(o.tool, o.folders, folder, o.env), stdio: ["pipe", "pipe", "pipe"], detached: true,
       });
     } catch {
@@ -256,11 +260,11 @@ export function ask(o: AskOptions): Promise<AskResult> {
 
     // Once it is settled nothing more is waited for: not the program's end, and not a pipe that something still holds.
     const settle = (result: AskResult): void => { if (over !== null) return; over = result; end(null); };
-    const total = setTimeout(() => settle({ ok: false, why: "timeout" }), o.totalMs ?? TOTAL_MS);
+    const total = setTimeout(() => settle({ ok: false, why: "timeout" }), o.totalMs ?? (o.web === true ? WEB_TOTAL_MS : TOTAL_MS));
     let quiet: ReturnType<typeof setTimeout>;
     const heard = (): void => {
       clearTimeout(quiet);
-      quiet = setTimeout(() => settle({ ok: false, why: "timeout" }), o.quietMs ?? QUIET_MS);
+      quiet = setTimeout(() => settle({ ok: false, why: "timeout" }), o.quietMs ?? (o.web === true ? WEB_QUIET_MS : QUIET_MS));
     };
     // What it gives as its reason is what counts. The rest it prints is noise, and a number in it can look like a reason.
     const failure = (words: string): AskResult => {

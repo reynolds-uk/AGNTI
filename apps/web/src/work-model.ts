@@ -294,6 +294,7 @@ export function watchWork(read: () => Promise<void>, hidden: () => boolean): () 
   return () => clearInterval(timer);
 }
 
+export const WORK_OTHER_TITLE = "Jobs on another computer";
 export const WORK_JUST_FINISHED = "Just finished";
 const JUST_FINISHED_MS = 30 * 60_000;
 

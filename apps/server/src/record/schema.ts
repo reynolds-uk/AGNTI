@@ -306,7 +306,32 @@ export const MIGRATIONS: readonly string[] = [
     made_at     TEXT NOT NULL
   ) STRICT;
   `,
+  // 17: standing jobs: something the owner has asked for again and again, at a time they set. The answers are a conversation.
+  `
+  CREATE TABLE standing_jobs (
+    id          INTEGER PRIMARY KEY,
+    title       TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+    ask         TEXT NOT NULL CHECK (length(ask) BETWEEN 1 AND 60000),
+    project_id  INTEGER REFERENCES projects(id),
+    web         INTEGER NOT NULL CHECK (web IN (0, 1)),
+    every       TEXT NOT NULL CHECK (every IN ('day', 'weekday', 'week', 'month')),
+    day         INTEGER CHECK ((every = 'week' AND day BETWEEN 0 AND 6) OR (every = 'month' AND day BETWEEN 1 AND 28) OR (every IN ('day', 'weekday') AND day IS NULL)),
+    hour        INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+    minute      INTEGER NOT NULL CHECK (minute BETWEEN 0 AND 59),
+    ai          TEXT NOT NULL,
+    ai_name     TEXT NOT NULL,
+    chat_id     TEXT NOT NULL,
+    next_run_at TEXT,
+    paused      INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
+    created_at  TEXT NOT NULL,
+    ended_at    TEXT,
+    last_turn   INTEGER,
+    seen_turn   INTEGER,
+    last_at     TEXT,
+    problem     TEXT
+  ) STRICT;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings", "chats", "chat_turns", "chat_files", "project_briefs"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings", "chats", "chat_turns", "chat_files", "project_briefs", "standing_jobs"] as const;

@@ -18,7 +18,9 @@ export interface ToolSpec {
   /** Program names looked for in the door's folders, or one absolute path. */
   bins: string[];
   /** The words after the program's name. `model` is null for the tool's own choice. */
-  ask: (o: { model: string | null; system: string; pictures: string[] }) => string[];
+  ask: (o: { model: string | null; system: string; pictures: string[]; web?: boolean }) => string[];
+  /** Whether it can be asked to look things up on the web as it is now, through its own company. */
+  web?: true;
   /** Whether the instructions go in the words above; otherwise they go at the top of what is written to the tool. */
   systemInArgs: boolean;
   env: Record<string, string>;
@@ -48,9 +50,12 @@ export const TOOLS: readonly ToolSpec[] = [
     name: "ChatGPT",
     company: "OpenAI",
     bins: ["codex"],
-    ask: ({ model, pictures }) => [
+    web: true,
+    ask: ({ model, pictures, web }) => [
       "exec", ...pictures.map((p) => `--image=${p}`), "--json", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules",
       "--skip-git-repo-check", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "approval_policy=\"never\"",
+      // Left alone, it looks in its company's own store of pages. Asked to, it reads the web as it is now.
+      ...(web === true ? ["-c", "web_search=\"live\""] : []),
       ...(model === null ? [] : ["--model", model]), "-",
     ],
     systemInArgs: false,

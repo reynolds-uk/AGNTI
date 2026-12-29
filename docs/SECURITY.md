@@ -14,7 +14,6 @@ The boundaries below describe the design. Some of them are built: the sandbox se
 Report it privately: open this repository's **Security** tab and choose **Report a vulnerability**.
 Say what you found, how to reproduce it, and what it could let someone do.
 
-AGNTI is run by one person and comes with no support.
 You will get a reply, but there is no fixed response time.
 
 Problems in a program AGNTI borrows belong to that program's own project.

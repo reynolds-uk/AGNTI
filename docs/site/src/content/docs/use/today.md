@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Today is the first tab and the screen the app opens on by default. It opens with one sentence that says how things stand, such as **Two things need you today.**, **One thing is ready to read.** or **Nothing needs you.** What needs you comes next, each on yellow, with jobs that finished since you last looked in outline beside it. The morning brief is at the end. If one part cannot load, the others still show. On a wide screen **The week ahead** shows seven days with the promises that fall on each. **Ask, or keep a note** at the foot opens Chat, ready to type. Amounts are written as `£64.00`, times as `14:00` on a 24-hour clock, and dates as `the 19th` or `15th December`.
+Today is the first tab and the screen the app opens on by default. It opens with one sentence that says how things stand, such as **Two things need you today.**, **One thing is ready to read.** or **Nothing needs you.** What needs you comes next, each on yellow, with what is ready to read in outline beside it: jobs that finished since you last looked, and what a [standing job](/use/standing-jobs/) wrote until you open it. The morning brief is at the end. If one part cannot load, the others still show. On a wide screen **The week ahead** shows seven days with the promises that fall on each. **Ask, or keep a note** at the foot opens Chat, ready to type. Amounts are written as `£64.00`, times as `14:00` on a 24-hour clock, and dates as `the 19th` or `15th December`.
 
 ## The morning brief
 

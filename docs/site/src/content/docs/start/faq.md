@@ -41,7 +41,7 @@ Not yet. Until the separate job user and the sandbox are switched on, do not poi
 
 ## Who makes it, and is there support?
 
-AGNTI is run by one person. It comes with no support. You will get a reply to a reported problem, but there is no fixed response time. The [security policy](/reference/security/) states this plainly.
+It is an open-source project, made in the open. There is no support service: you report a problem as an issue and get a reply, with no fixed response time. The [security policy](/reference/security/) states this plainly.
 
 ## How do I report a security problem?
 

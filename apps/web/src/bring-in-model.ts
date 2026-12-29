@@ -113,13 +113,13 @@ export function withReports(chosen: Chosen, checked: readonly BringInFile[]): Ch
 export const notesIn = (reports: readonly BringInFile[]) => reports.reduce((sum, file) => sum + file.notes, 0);
 
 /** "23 notes from 3 files", counting only the files that give any. */
-export function summaryWords(reports: readonly BringInFile[]): string {
+export function summaryWords(reports: readonly BringInFile[], into: "files" | "projects" | "answer" = "files"): string {
   const notes = notesIn(reports);
   if (notes === 0) {
     return reports.some((file) => file.why === "same" || file.already > 0) ? BRING_IN_NOTHING_NEW_TITLE : BRING_IN_NOTHING_TITLE;
   }
   const files = reports.filter((file) => file.notes > 0).length;
-  return `${howMany(notes, "note", "notes")} from ${howMany(files, "file", "files")}`;
+  return into === "answer" ? `${howMany(notes, "note", "notes")} in the answer` : into === "projects" ? `${howMany(notes, "note", "notes")} for ${howMany(files, "project", "projects")}` : `${howMany(notes, "note", "notes")} from ${howMany(files, "file", "files")}`;
 }
 
 const WHOLE: Record<BringInWhy, string> = {
@@ -166,11 +166,14 @@ export function savedLine(notes: number, confidential: boolean): string {
     : "Each one names the file it came from.";
 }
 
+/** The project an answer is about, when it names one. */
+export const titleIn = (fileName: string): string => (fileName === `${NO_NAME}.md` ? "" : fileName.replace(/, from another AI\.md$/, ""));
+
 /** A name to start from: the file's own when there is one file, and a plain one when there are more. */
 export function suggestedName(reports: readonly BringInFile[]): string {
   const from = reports.filter((file) => file.notes > 0);
   if (from.length !== 1) return SEVERAL_NAME;
-  const name = from[0]!.name.replace(/\.[^.]+$/, "").trim();
+  const name = titleIn(from[0]!.name).replace(/\.[^.]+$/, "").trim();
   return name === "" ? SEVERAL_NAME : Array.from(name).slice(0, NAME_CHARACTERS).join("");
 }
 
@@ -204,3 +207,76 @@ export function placeWhy(place: Place): string | null {
 export function lifeLine(life: Project["life"]): string {
   return life === "personal" ? "This is a Personal project." : "This is a Work project.";
 }
+
+// ------------------------------------------------------- What another AI knows
+
+export const OTHER_AI_TAB = "Another AI";
+export const FILES_TAB = "Files";
+export const OTHER_AI_LINE = "The AI you use now remembers what you told it. Ask it for that, paste the answer here, and any AI can go on from it.";
+export const OTHER_AI_COPY = "Copy the question";
+export const OTHER_AI_COPIED = "Copied. Paste it into the other AI.";
+export const OTHER_AI_COPY_FAILED = "It could not be copied. Select the question and copy it yourself.";
+export const OTHER_AI_PASTE_LABEL = "Paste its answer";
+export const OTHER_AI_SEE = "See what comes in";
+export const OTHER_AI_EMPTY = "Paste the answer first";
+export const OTHER_AI_CHECK = "Each one says that it came from another AI. An AI can remember wrongly, so read them through and correct what is not right.";
+export const OTHER_AI_AGAIN = "Paste another answer";
+const NO_NAME = "What another AI knows";
+
+/** What the owner gives to the other AI. About one project when the sheet was opened from it, and about everything when not. */
+export function questionFor(project: string | null): string {
+  const about = project === null ? "my work" : `my project "${project}"`;
+  const parts = project === null
+    ? "Write one part for each project, venture or client. Start each part with its name as a heading, like this:\n\n# Name of the project\n\nIn each part use these headings, and leave out any that would be empty:"
+    : "Use these headings, and leave out any that would be empty:";
+  return `Write down what you know about ${about}, so that I can keep it in my own notes. Look in your memory and in our past chats. Use only what I told you or what we decided together. Do not guess, and leave out what you are not sure of.
+
+${parts}
+
+## What it is for
+## Where it stands
+## Decisions (with the reason and the date, where you know them)
+## To do and promised (with the day it is due)
+## Facts (people, amounts, names)
+
+Put one thing on each line as a bullet point, in a full sentence that makes sense on its own. Write dates in full. Leave out passwords, keys and account numbers. Put everything in one Markdown code block, so that I can copy it.`;
+}
+
+/** The answer without what stands round it: the words before a code block, and the block's own marks. */
+export function bareAnswer(text: string): string {
+  const clean = text.replace(/\r\n?/g, "\n").trim();
+  const block = /(?:^|\n)(`{3,}|~{3,})[^\n]*\n([\s\S]*)\n\1[ \t]*(?=\n|$)/.exec(clean);
+  // Only when the block is nearly all of it: an answer can hold a small block of its own.
+  return block !== null && block[2]!.length > clean.length / 2 ? block[2]!.trim() : clean;
+}
+
+export interface Part { title: string; text: string }
+
+/** The answer cut into projects at its top headings. One part, with no name, when it has fewer than two. */
+export function partsOf(answer: string): Part[] {
+  const lines = bareAnswer(answer).split("\n");
+  const parts: Part[] = [];
+  let before = "";
+  for (const line of lines) {
+    const title = /^#\s+(.+?)\s*#*$/.exec(line)?.[1]?.replace(/[*_`]/g, "").trim();
+    if (title) {
+      const same = parts.find((p) => p.title.toLowerCase() === title.toLowerCase());
+      // The one being written to stands last.
+      if (same) { parts.splice(parts.indexOf(same), 1); parts.push(same); } else parts.push({ title: Array.from(title).slice(0, NAME_CHARACTERS).join(""), text: "" });
+    } else if (parts.length === 0) before += `${line}\n`;
+    else parts.at(-1)!.text += `${line}\n`;
+  }
+  const full = parts.map((p) => ({ ...p, text: p.text.trim() })).filter((p) => p.text !== "");
+  if (full.length < 2) return [{ title: full[0]?.title ?? "", text: [before.trim(), full[0]?.text ?? ""].filter((t) => t !== "").join("\n\n") }].filter((p) => p.text !== "");
+  return before.trim() === "" ? full : [{ ...full[0]!, text: `${before.trim()}\n\n${full[0]!.text}` }, ...full.slice(1)];
+}
+
+/** The parts as files, so that they go the same way as notes chosen from a folder. */
+export function asFiles(parts: readonly Part[]): PickedFile[] {
+  return parts.map((p) => {
+    const bytes = new TextEncoder().encode(p.text);
+    return { name: `${p.title === "" ? NO_NAME : `${p.title.replace(/[\\/]+/g, " and ")}, from another AI`}.md`, size: bytes.length, arrayBuffer: async () => bytes.buffer as ArrayBuffer };
+  });
+}
+
+export const severalLine = (n: number): string => `It wrote about ${n} projects. Each becomes a project here, and one you already have is added to.`;

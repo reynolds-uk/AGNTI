@@ -65,7 +65,7 @@ import {
   closeItem,
   useAccountAttention,
 } from "./lazy.tsx";
-import { FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
+import { readChatLink, FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
 import { settingHref, systemSectionHref } from "./system-hub-model.ts";
 import type { SystemDoorKey } from "./system-hub-model.ts";
 import { parseWorkFocus, workJobAddress } from "./work-focus-model.ts";
@@ -164,6 +164,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [workVersion, setWorkVersion] = useState(0);
   const [adding, setAdding] = useState(false);
   const [chatFocus, setChatFocus] = useState(false);
+  const [chatOpen, setChatOpen] = useState<string | null>(() => readChatLink(window.location.pathname));
   const [newJobFor, setNewJobFor] = useState<string | null>(null);
   const [newJobAsk, setNewJobAsk] = useState<string | null>(null);
   const [net, setNet] = useState(() => initialOnline(typeof navigator === "undefined" || navigator.onLine !== false));
@@ -270,6 +271,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       if (nextShare === null) restoreScroll.current = scrollByTab.current[nextTab] ?? 0;
       setProjectId(nextProject);
       setTab(nextTab);
+      setChatOpen(readChatLink(window.location.pathname));
       setShare(nextShare);
       setUnknown(nextProject === null && nextRoute.kind === "not-found");
       setItemId(nextItemId);
@@ -674,7 +676,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
               <>
                 {frame.content.tab === "today" && <ScreenGuard onToday={goToday}><Today onStart={openStart} refreshKey={projectRefresh}
                   onAsk={() => { moveToTab("chat", true); setChatFocus(true); }} /></ScreenGuard>}
-                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat onStart={openStart} onWeb={openWebJob} onAis={() => openSystem("ais")} refreshKey={projectRefresh} /></ScreenGuard>}
+                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat open={chatOpen} onOpened={() => { setChatOpen(null); if (readChatLink(window.location.pathname) !== null) replaceAddress("/chat"); }} onStart={openStart} onWeb={openWebJob} onAis={() => openSystem("ais")} refreshKey={projectRefresh} /></ScreenGuard>}
                 {frame.content.tab === "projects" && (projectId !== null ? (
                   <ScreenGuard onToday={goToday}>
                     <ProjectPage

@@ -26,9 +26,11 @@ export interface Answerer {
   model: string | null;
   /** Whether it can be handed a picture. Some models still refuse one. */
   pictures: boolean;
+  /** Whether it can be asked to look things up on the web as it is now. */
+  web?: boolean;
   /** Null for the local AI, which keeps its own words for what went wrong. */
   words: ((e: unknown) => string) | null;
-  stream: (messages: ChatMessage[], signal: AbortSignal) => AsyncGenerator<string>;
+  stream: (messages: ChatMessage[], signal: AbortSignal, web?: boolean) => AsyncGenerator<string>;
 }
 export type Chosen = { ok: true; answerer: Answerer } | { ok: false; id: string; name: string; reason: string };
 
@@ -62,9 +64,10 @@ export async function* streamKeyed(ai: Keyed, key: string | null, messages: Chat
   }
 }
 
-export function chooseAnswerer(store: AiStore, door: DoorClient, local: ChatSettings | null, localOff: string): Chosen {
+/** The AI chosen for Chat, or the one that is named. */
+export function chooseAnswerer(store: AiStore, door: DoorClient, local: ChatSettings | null, localOff: string, named: string | null = null): Chosen {
   const ais = store.get();
-  const id = ais.chat;
+  const id = named ?? ais.chat;
   if (id === LOCAL_ID) {
     if (local === null) return { ok: false, id, name: LOCAL_NAME, reason: localOff };
     return { ok: true, answerer: { id, name: LOCAL_NAME, outside: false, notes: true, model: local.model, pictures: true, words: null, stream: (m, s) => streamChat(local, m, s) } };
@@ -75,8 +78,8 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, local: ChatSett
     if (choice === undefined) return { ok: false, id, name: tool, reason: "The AI chosen for Chat is no longer here. Pick another under Your AIs." };
     const name = choice.name;
     return { ok: true, answerer: {
-      id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, words: (e) => failureWords(e, name),
-      stream: (m, s) => door.ask({ tool, model: choice.model, ...asOneQuestion(m) }, s),
+      id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, web: TOOLS.find((t) => t.id === tool)?.web === true, words: (e) => failureWords(e, name),
+      stream: (m, s, web) => door.ask({ tool, model: choice.model, ...asOneQuestion(m), ...(web === true ? { web: true } : {}) }, s),
     } };
   }
   const ai = ais.keyed.find((k) => k.id === id);
@@ -91,12 +94,17 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, local: ChatSett
 }
 
 /** Whether asking this AI adds to no bill: the local one, or a company's tool that is signed in to a plan and says so, or asks only the plan's own models. */
-export async function costsNothingMore(door: DoorClient, id: string): Promise<boolean> {
-  if (id === LOCAL_ID) return true;
-  if (!id.startsWith(TOOL_PREFIX)) return false;
+export const costsNothingMore = async (door: DoorClient, id: string): Promise<boolean> => (await howPaid(door, id)) === "nothing more";
+
+/** What asking this AI would add to a bill, or that nobody can say just now: its program cannot be reached, or it is signed out. */
+export async function howPaid(door: DoorClient, id: string): Promise<"nothing more" | "by use" | "away" | "signed out"> {
+  if (id === LOCAL_ID) return "nothing more";
+  if (!id.startsWith(TOOL_PREFIX)) return "by use";
   const name = id.slice(TOOL_PREFIX.length);
   const state = await door.look();
   const tool = state.state === "open" ? state.tools.find((t) => t.id === name) : undefined;
-  if (tool === undefined || tool.signedIn === false || tool.billed === "use") return false;
-  return tool.billed === "plan" || TOOLS.find((t) => t.id === name)?.planOnly !== undefined;
+  if (tool === undefined) return "away";
+  if (tool.signedIn === false) return "signed out";
+  if (tool.billed === "use") return "by use";
+  return tool.billed === "plan" || TOOLS.find((t) => t.id === name)?.planOnly !== undefined ? "nothing more" : "by use";
 }

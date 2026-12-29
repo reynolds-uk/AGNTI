@@ -237,6 +237,22 @@ Where each project stands, as an AI last read it. One row for a project; the nex
 | `seen` | The items and turns it was given to read. When one of them is closed, nothing of the brief is shown and its lines are taken out. |
 | `made_at` | When it was written. |
 
+### `standing_jobs`
+
+One row per standing job. What it wrote is a conversation in `chats`. Ending a job keeps its row.
+
+| Column | Meaning |
+|---|---|
+| `title`, `ask` | Its name, and what it asks each time. |
+| `project_id` | The project it is asked in. Null for none. |
+| `web` | 1 when it looks on the web, and then it is given no notes. |
+| `every`, `day`, `hour`, `minute` | When it runs, on the computer's own clock: `day`, `weekday`, `week` or `month`. `day` is 0 to 6 from Sunday for a week, and 1 to 28 for a month. |
+| `ai`, `ai_name` | Which AI does it. |
+| `chat_id` | Its conversation. |
+| `next_run_at` | When it runs next. Null until a run has worked. |
+| `paused`, `created_at`, `ended_at` | Whether it is paused, when it was made, and when it was ended. |
+| `last_turn`, `seen_turn`, `last_at`, `problem` | The last answer, the last one that was opened, when it last ran, and why that did not work. |
+
 ## Migrations in order
 
 1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record's fixed fields being edited and let a record be superseded only once. The `records` table itself requires a passage for a `checked` record.
@@ -255,6 +271,7 @@ Where each project stands, as an AI last read it. One row for a project; the nex
 14. Creates `chats` and `chat_turns`, with the `chats_by_last` and `chat_turns_by_chat` indexes. Deleting a conversation deletes its turns.
 15. Creates `chat_files`. Deleting a turn deletes its files.
 16. Creates `project_briefs`.
+17. Creates `standing_jobs`.
 
 ## Rules the database itself enforces
 

@@ -135,6 +135,29 @@ export function activitySince(
     });
   }
 
+  // What a standing job wrote stays here until its conversation is opened, however long that is. One that did not work is news like the rest.
+  const standingRows = db.prepare(`
+    SELECT s.title AS title, s.chat_id AS chat_id, s.problem AS problem, s.last_at AS last_at, p.name AS project_name
+    FROM standing_jobs s
+    LEFT JOIN projects p ON p.id = s.project_id
+    WHERE s.last_at IS NOT NULL AND s.ended_at IS NULL
+      AND (s.problem IS NOT NULL OR (s.last_turn IS NOT s.seen_turn AND EXISTS (SELECT 1 FROM chat_turns t WHERE t.id = s.last_turn AND t.chat_id = s.chat_id)))
+  `).all() as Row[];
+  for (const row of standingRows) {
+    const atMs = ms(row.last_at);
+    const failed = row.problem !== null;
+    if (!Number.isFinite(atMs) || (failed && atMs < cutoffMs)) continue;
+    events.push({
+      at: String(row.last_at),
+      atMs,
+      order: order++,
+      kind: failed ? "job-stopped" : "job-finished",
+      title: shortTitle(row.title),
+      project: projectOf(row),
+      opens: failed ? "/work" : `/chat/${String(row.chat_id)}`,
+    });
+  }
+
   const approvalRows = db.prepare(`
     SELECT a.created_at AS created_at, j.title AS job_title, p.name AS project_name
     FROM approvals a

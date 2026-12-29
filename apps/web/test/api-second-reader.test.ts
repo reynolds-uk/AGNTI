@@ -67,6 +67,7 @@ function project(overrides: Partial<Project> = {}): Project {
 }
 
 function successFor(url: string, method: string): Response {
+  if (url.startsWith("/api/standing")) return jsonResponse({ jobs: [], ais: [], chat: "local" });
   if (url === "/api/across") return jsonResponse({ projects: [], writing: null, left: 0, writer: null, off: "No AI." });
   if (url === "/api/projects/7/brief") return jsonResponse({ state: "none", lines: [], by: null, madeAt: null, notes: 0, talks: 0, since: 0, problem: null, writer: null, off: "No AI." });
   if (url === "/api/passkeys") return jsonResponse({ passkeys: [{ id: "BwgJ", name: "iPhone", addedAt: "2026-12-20T10:05:00.000Z", usedAt: null }] });
@@ -95,6 +96,9 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "deviceCode", run: () => api.deviceCode() },
     { name: "brief", run: () => api.brief(7) },
     { name: "writeBrief", run: () => api.writeBrief(7) },
+    { name: "standing", run: () => api.standing() },
+    { name: "standingAdd", run: () => api.standingAdd({ ask: "What changed?", web: false, every: "day", day: null, hour: 7, minute: 0, projectId: null, ai: "local" }) },
+    { name: "standingDo", run: () => api.standingDo(3, "run") },
     { name: "across", run: () => api.across() },
     { name: "readAll", run: () => api.readAll() },
     { name: "passkeys", run: () => api.passkeys() },
@@ -138,6 +142,9 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "POST /api/session/device-code",
     "GET /api/projects/7/brief",
     "POST /api/projects/7/brief",
+    "GET /api/standing",
+    "POST /api/standing",
+    "POST /api/standing/3/run",
     "GET /api/across",
     "POST /api/across",
     "GET /api/passkeys",

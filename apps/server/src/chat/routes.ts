@@ -1,12 +1,12 @@
 // The conversations kept in Chat: listed, opened, named, deleted, and an answer stopped.
 import type { RecordStore } from "../record/record.ts";
-import { keptFor, questionLimit, wordsLimit } from "./route.ts";
+import { keptFor, questionLimit, wordsLimit, writingIn } from "./route.ts";
 import type { ChatState } from "./route.ts";
 import { closedTurns, MAX_TITLE, mayRead, sourceNow } from "./conversations.ts";
 import type { Turn } from "./conversations.ts";
 import { LOCAL_ID } from "../ais/store.ts";
 
-export interface ChatRouteDeps { store: RecordStore; chat: ChatState }
+export interface ChatRouteDeps { store: RecordStore; chat: ChatState; /** A conversation was opened, so what is in it has been read. */ opened?: (id: string) => void }
 export interface ChatReply { status: number; body: unknown; picture?: { type: string; data: Buffer } }
 type ReadBody = (keys: string[]) => Promise<Record<string, unknown> | string>;
 
@@ -16,7 +16,7 @@ const no = (error: string): ChatReply => ({ status: 400, body: { error } });
 
 /** One turn for the screen, with each note as it stands today. */
 function turnBody(deps: ChatRouteDeps, turn: Turn, before: Turn | undefined, closed: boolean): Record<string, unknown> {
-  const running = deps.chat.running?.turnId === turn.id ? deps.chat.running.text : null;
+  const running = [deps.chat.running, deps.chat.standing].find((r) => r?.turnId === turn.id)?.text ?? null;
   // Nobody is writing it: its end could not be saved. The app must not wait for it.
   const lost = turn.state === "writing" && running === null;
   const sources: Record<string, unknown>[] = [];
@@ -49,9 +49,9 @@ export async function chatRoute(deps: ChatRouteDeps, method: string, path: strin
     const sent = await body(["conversationId"]);
     if (typeof sent === "string") return no(sent);
     if (typeof sent.conversationId !== "string" || !ID.test(sent.conversationId)) return no("conversationId must be 1 to 64 letters, digits or dashes");
-    const mine = chat.running?.chatId === sent.conversationId;
-    if (mine) chat.running!.stop();
-    return { status: 200, body: { stopped: mine } };
+    const mine = writingIn(chat, sent.conversationId);
+    mine?.stop();
+    return { status: 200, body: { stopped: mine !== undefined } };
   }
 
   if (path === "/api/chats" && method === "GET") {
@@ -84,6 +84,7 @@ export async function chatRoute(deps: ChatRouteDeps, method: string, path: strin
   if (method === "GET") {
     const title = kept.title(id);
     if (title === null) return NO_CHAT;
+    deps.opened?.(id);
     const turns = kept.turns(id);
     const closed = closedTurns(store, turns);
     return { status: 200, body: { id, title, turns: turns.map((turn, i) => turnBody(deps, turn, turns[i - 1], closed.has(turn.id))) } };
@@ -91,7 +92,7 @@ export async function chatRoute(deps: ChatRouteDeps, method: string, path: strin
   if (method === "DELETE") {
     const sent = await body([]);
     if (typeof sent === "string") return no(sent);
-    if (chat.running?.chatId === id) chat.running.stop();
+    writingIn(chat, id)?.stop();
     return kept.remove(id) ? { status: 200, body: { deleted: true } } : NO_CHAT;
   }
   return null;

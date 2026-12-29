@@ -68,7 +68,10 @@ const MAYBE_LOST = "The question may not have reached AGNTI.";
 const isUnsent = (s: Said) => s.state === "failed" || (isAsked(s) && s.turnId === undefined && s.answer?.error != null);
 const OUT_OF_REACH = "Can't reach AGNTI just now. The answer goes on there, and shows here when you are back.";
 
-export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 0 }: {
+export function Chat({ open = null, onOpened, showSources = false, onStart, onWeb, onAis, refreshKey = 0 }: {
+  /** A conversation to open, asked for by an address. */
+  open?: string | null;
+  onOpened?: () => void;
   showSources?: boolean;
   /** Opens the shell's own sheet for one of the ways to put something in. */
   onStart?: (go: StartGo) => void;
@@ -523,6 +526,11 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
     setToast(null);
     chatStore.show(id, mergeSaid(id === now.conversationId ? now.said : [], chat.turns, chatStore.nextKey), chat.turns.at(-1)?.project ?? null);
   };
+
+  useEffect(() => {
+    if (open === null || !online) return;
+    void openChat(open).catch((e: unknown) => setToast({ id: Date.now(), text: e instanceof NoSuchChat ? "That conversation is not there any more." : e instanceof Error ? e.message : "It could not be opened.", error: true })).finally(() => onOpened?.());
+  }, [open, online]);
 
   const newConversation = () => {
     setToast(null);

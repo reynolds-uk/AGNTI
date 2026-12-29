@@ -11,6 +11,7 @@ import { chatOffWords, chatSettings } from "./settings.ts";
 import type { ChatSettings } from "./settings.ts";
 import { Conversations, CUT_BY_RESTART, earlierFor, MAX_ANSWER, mayRead } from "./conversations.ts";
 import type { TurnBy } from "./conversations.ts";
+import type { TurnFile } from "./files.ts";
 import { hasPicture, MAX_FILES, OUTSIDE_WORDS, readFiles, withFiles, wordsIn } from "./files.ts";
 import { encodeEvent, ERROR_WORDS } from "./events.ts";
 import { validCitations, stripInvalid } from "./citations.ts";
@@ -19,6 +20,8 @@ import type { Answerer, Chosen } from "../ais/answerer.ts";
 import { LOCAL_ID } from "../ais/store.ts";
 
 const CONVERSATION_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+export interface Running { chatId: string; turnId: number; text: string; stop: () => void; /** AGNTI is stopping: what is there is kept. */ cut: () => void }
 
 export interface ChatState {
   /** null when chat is off: no model named, or settings refused. */
@@ -29,7 +32,9 @@ export interface ChatState {
   kept?: Conversations;
   busy: boolean;
   /** The answer being written now. It goes on when the app is closed, and ends when it is stopped. */
-  running?: { chatId: string; turnId: number; text: string; stop: () => void; /** AGNTI is stopping: what is there is kept. */ cut: () => void };
+  running?: Running;
+  /** What a standing job is writing. It has a place of its own, so that it never keeps the owner waiting. */
+  standing?: Running;
   /** Writes where each project stands. */
   keeper?: BriefKeeper;
   /** The AI the owner chose for Chat. Left out, the local AI answers. */
@@ -67,6 +72,9 @@ export function createChatState(env: Record<string, string | undefined> = proces
     busy: false,
   };
 }
+
+/** What is being written in one conversation, by whichever of the two. */
+export const writingIn = (chat: ChatState, chatId: string): Running | undefined => [chat.running, chat.standing].find((r) => r?.chatId === chatId);
 
 export interface ChatDeps {
   req: IncomingMessage;
@@ -215,10 +223,38 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
     return jsonError(res, 400, `Your question and its files are longer than ${by.id === LOCAL_ID ? "the local AI" : by.name} can read here. Together they can hold ${most.toLocaleString("en-GB")} characters.`);
   }
   if (hasPicture(files) && !by.pictures) return jsonError(res, 400, `${by.name} can't be given pictures from here. Choose another AI, or take the picture away.`);
-  if (chat.busy) return refuse("busy", ERROR_WORDS.busy, chat.running?.chatId);
+  if (chat.busy || chat.standing?.chatId === conversationId) return refuse("busy", ERROR_WORDS.busy, chat.running?.chatId ?? conversationId);
 
   chat.busy = true;
-  const { store } = deps;
+  try {
+    // Nothing is listened to on the connection: a write to an app that has gone is dropped, and the answer goes on.
+    res.on("error", () => {});
+    const end = await answerTurn(chat, deps.store, by, { question, conversationId, place: projectId ?? null, instead, files, lane: "running" }, (event) => { startNdjson(res); writeEvent(res, event); });
+    if (end === "full") return jsonError(res, 409, FULL);
+    if (!res.headersSent) jsonError(res, 500, "something went wrong");
+    else if (!res.writableEnded) res.end();
+  } finally {
+    chat.busy = false;
+  }
+}
+
+export interface TurnAsk {
+  question: string; conversationId: string;
+  /** The project it is asked in, or none. */
+  place: number | null;
+  instead: number | null; files: TurnFile[];
+  /** Whose place it is written in: the owner's own question, or a standing job. */
+  lane: "running" | "standing";
+  /** What the AI is told beside its usual instructions. */
+  told?: string;
+  /** Look things up on the web. */
+  web?: boolean;
+}
+
+/** Asks one question of one AI, and keeps it with its answer. "full" when the conversation takes no more, and then nothing was asked. */
+export async function answerTurn(chat: ChatState, store: RecordStore, by: Answerer, o: TurnAsk, emit: (event: Parameters<typeof encodeEvent>[0]) => void): Promise<"full" | { turnId: number | null; state: "done" | "stopped" | "failed"; problem: string | null }> {
+  const { question, conversationId, place, instead, files } = o;
+  const most = wordsLimit(by.id);
   let turnId: number | null = null;
   let kept: Conversations | null = null;
   let answer = "";
@@ -228,7 +264,6 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   try {
     kept = keptFor(chat, store);
     const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes };
-    const place = projectId ?? null;
     const turns = kept.turns(conversationId);
     const local = by.id === LOCAL_ID;
     // An AI that may not see the notes is not shown them, and the record is not even searched for it.
@@ -245,46 +280,47 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
     });
     const messages = local ? buildMessages(question, pack, earlier.messages)
       : buildMessages(question, pack, earlier.messages, outsidePrompt(by.notes, dayWords(new Date())));
+    if (o.told !== undefined) messages[0] = { ...messages[0]!, content: `${messages[0]!.content}\n\n${o.told}` };
     if (files.length > 0) messages.push(withFiles(messages.pop()!.content, files, { words: most, pictures: MAX_FILES }));
     const sources = pack.sources.map((source) => ({ ...source, at: store.get(source.id)?.importedAt ?? null }));
 
     offered = sources.length;
     turnId = kept.ask(conversationId, question, who, place, pack.sources.map((s) => ({ n: s.n, id: s.id })), instead, earlier.turns, files, pack.rests);
-    if (turnId === null) return jsonError(res, 409, FULL);
+    if (turnId === null) return "full";
 
     const control = new AbortController();
     const mine = turnId;
-    const running = {
+    const running: Running = {
       chatId: conversationId, turnId, text: "", stop: () => control.abort(),
       cut: () => { kept!.end(mine, "failed", written(), [], CUT_BY_RESTART); control.abort(); },
     };
-    chat.running = running;
-    // Nothing is listened to on the connection: a write to an app that has gone is dropped, and the answer goes on.
-    res.on("error", () => {});
-    startNdjson(res);
+    chat[o.lane] = running;
     const last = turns.filter((turn) => turn.id !== instead).at(-1);
-    writeEvent(res, { type: "turn", id: turnId, unseen: last !== undefined && !mayRead(who, place, last) });
-    if (by.id !== LOCAL_ID) writeEvent(res, { type: "by", name: by.name, outside: by.outside, notes: by.notes });
-    writeEvent(res, { type: "sources", sources });
+    emit({ type: "turn", id: turnId, unseen: last !== undefined && !mayRead(who, place, last) });
+    if (by.id !== LOCAL_ID) emit({ type: "by", name: by.name, outside: by.outside, notes: by.notes });
+    emit({ type: "sources", sources });
 
     try {
-      for await (const piece of by.stream(messages, control.signal)) {
+      for await (const piece of by.stream(messages, control.signal, o.web)) {
         if (control.signal.aborted) break;
         const fits = piece.slice(0, MAX_ANSWER - answer.length);
         answer += fits;
         running.text = answer;
-        writeEvent(res, { type: "delta", text: fits });
+        emit({ type: "delta", text: fits });
         // Leaving the loop closes the line to the AI.
         if (answer.length >= MAX_ANSWER) break;
       }
       const used = validCitations(answer, offered);
-      kept.end(turnId, control.signal.aborted ? "stopped" : "done", written(), used);
-      writeEvent(res, { type: "done", used });
+      const state = control.signal.aborted ? "stopped" : "done";
+      kept.end(turnId, state, written(), used);
+      emit({ type: "done", used });
+      return { turnId, state, problem: null };
     } catch (e) {
       if (control.signal.aborted) {
         const used = validCitations(answer, offered);
         kept.end(turnId, "stopped", written(), used);
-        writeEvent(res, { type: "done", used });
+        emit({ type: "done", used });
+        return { turnId, state: "stopped", problem: null };
       } else {
         const kind = e instanceof ModelError ? e.kind : by.words !== null ? "refused" : "bad-reply";
         const seen = hasPicture(files) && e instanceof ModelError && (e.status === 400 || e.status === 404 || e.status === 415 || e.status === 422 || e.status === 500);
@@ -292,10 +328,10 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
         // Never the question, the notes or the answer.
         console.error(by.words !== null ? "the chosen AI could not answer" : e instanceof ModelError ? e.kind : "chat error");
         kept.end(turnId, "failed", written(), [], message);
-        writeEvent(res, { type: "error", kind, message });
+        emit({ type: "error", kind, message });
+        return { turnId, state: "failed", problem: message };
       }
     }
-    if (!res.writableEnded) res.end();
   } catch {
     console.error("chat");
     try {
@@ -303,13 +339,9 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
     } catch {
       // The record cannot be written: the start of the server closes what was left open.
     }
-    if (!res.headersSent) jsonError(res, 500, "something went wrong");
-    else {
-      writeEvent(res, { type: "error", kind: "bad-reply", message: ERROR_WORDS["bad-reply"] });
-      if (!res.writableEnded) res.end();
-    }
+    if (turnId !== null) emit({ type: "error", kind: "bad-reply", message: ERROR_WORDS["bad-reply"] });
+    return { turnId, state: "failed", problem: ERROR_WORDS["bad-reply"] };
   } finally {
-    chat.running = undefined;
-    chat.busy = false;
+    chat[o.lane] = undefined;
   }
 }

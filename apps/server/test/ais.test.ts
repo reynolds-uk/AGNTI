@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../src/http/server.ts";
 import type { Running } from "../src/http/server.ts";
+import { DoorClient } from "../src/ais/door-client.ts";
 import { startDoor } from "../../../packages/engines/src/ai-door/door.ts";
 import { TOOLS } from "../../../packages/engines/src/ai-door/tools.ts";
 import type { ToolSpec } from "../../../packages/engines/src/ai-door/tools.ts";
@@ -355,4 +356,24 @@ test("only the local AI and a plan are asked without a press", async () => {
   const all = door([tool("a", "plan"), tool("b", "use"), tool("c", null), tool(own, null)]);
   assert.deepEqual(await Promise.all(["a", "b", "c", own, "gone"].map((t) => costsNothingMore(all, `tool:${t}`))), [true, false, false, true, false]);
   assert.equal(await costsNothingMore(door([tool(own, null, false)]), `tool:${own}`), false);
+});
+
+test("the program that runs the tools looks at the web only through a tool that can", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-web-"));
+  const token = "t".repeat(40);
+  writeFileSync(join(dir, "door.token"), token, { mode: 0o600 });
+  writeFileSync(join(dir, "ai"), `#!/bin/sh\necho "$@" >> "${dir}/words"\ncat > /dev/null\ncat <<'X'\n${SAID}\nX\n`, { mode: 0o755 });
+  const can = { ...TOOLS[0]!, id: "can", bins: [join(dir, "ai")], status: null };
+  const { web: _, ...rest } = can;
+  const open = await startDoor({ token, tools: [can, { ...rest, id: "cannot" }], folders: [dir, "/usr/bin", "/bin"] });
+  const client = new DoorClient({ AGNTI_AI_DOOR_URL: `http://127.0.0.1:${open.port}`, AGNTI_AI_DOOR_TOKEN_PATH: join(dir, "door.token") });
+  const say = async (tool: string, web: boolean): Promise<string> => { let all = ""; for await (const piece of client.ask({ tool, model: null, system: "s", prompt: "p", web }, new AbortController().signal)) all += piece; return all; };
+  try {
+    assert.equal((await say("can", true)).trim(), "Said by the tool.");
+    await say("can", false);
+    await assert.rejects(say("cannot", true));
+    const words = readFileSync(join(dir, "words"), "utf8").trim().split("\n");
+    assert.equal(words.length, 2, "the one that cannot was never started");
+    assert.deepEqual(words.map((w) => w.includes("web_search")), [true, false]);
+  } finally { await open.close(); rmSync(dir, { recursive: true, force: true }); }
 });

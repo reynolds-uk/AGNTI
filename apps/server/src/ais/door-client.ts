@@ -90,7 +90,7 @@ export class DoorClient {
     } catch { return { state: "closed" }; }
   }
 
-  async *ask(o: { tool: string; model: string | null; system: string; prompt: string; pictures?: { type: string; data: string }[] }, signal: AbortSignal): AsyncGenerator<string> {
+  async *ask(o: { tool: string; model: string | null; system: string; prompt: string; pictures?: { type: string; data: string }[]; web?: boolean }, signal: AbortSignal): AsyncGenerator<string> {
     const res = await this.call("/v1/ask", "POST", o, signal);
     if (!res.ok || !res.body) { void res.body?.cancel().catch(() => {}); throw new DoorError(res.status === 401 ? "closed" : "failed"); }
     const reader = res.body.getReader();

@@ -105,6 +105,9 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
       return;
     }
     if (pictures.length > 0 && tool.pictures === null) { send(res, 409, { error: "it takes no pictures" }); return; }
+    if (body.web !== undefined && typeof body.web !== "boolean") { send(res, 400, { error: "web must be yes or no" }); return; }
+    const web = body.web === true;
+    if (web && tool.web !== true) { send(res, 409, { error: "it cannot look at the web from here" }); return; }
     res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     const line = (value: unknown): void => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(value)}\n`); };
     const program = findProgram(tool, o.folders);
@@ -123,7 +126,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     res.on("close", gone);
     try {
       const result = await ask({
-        tool, program, folders: o.folders, model, system: body.system, prompt: body.prompt, pictures,
+        tool, program, folders: o.folders, model, system: body.system, prompt: body.prompt, pictures, web,
         onPiece: (text) => line({ piece: text }), signal: control.signal,
       });
       if (result.ok) line({ done: true });

@@ -31,6 +31,11 @@ const TAB_ROUTES: Readonly<Record<string, Tab>> = {
   "/work": "work",
 };
 
+/** The conversation an address names, or null. A notice and Today open one this way. */
+export function readChatLink(address: string): string | null {
+  return /^\/chat\/([A-Za-z0-9-]{1,64})$/.exec(address)?.[1] ?? null;
+}
+
 /** The route a pathname asks for, without reading the window. */
 export function routeFromAddress(address: unknown): Route {
   if (typeof address !== "string") return { kind: "not-found", path: "" };
@@ -45,6 +50,7 @@ export function routeFromAddress(address: unknown): Route {
   if (Object.hasOwn(TAB_ROUTES, address)) {
     return { kind: "tab", tab: TAB_ROUTES[address], path: address };
   }
+  if (readChatLink(address) !== null) return { kind: "tab", tab: "chat", path: address };
   if (parseWorkFocus(address) !== null) {
     return { kind: "tab", tab: "work", path: address };
   }

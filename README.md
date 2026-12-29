@@ -1,10 +1,11 @@
 # AGNTI
 
-**Keep track of everything you run.**
+**An AI chief of staff you run yourself.**
 
-AGNTI is for people with several ventures, clients or products on the go.
-It keeps your notes, decisions and promises together, tells you where each project stands, and lets any AI you choose work from them.
-It all stays on your own computer, in one file you own.
+AGNTI keeps track of every venture, client and project you have on the go. It tells you where each one stands and what needs you, and answers questions from your own notes with any AI you choose.
+It runs on your own computers, and everything it knows is kept there in one file.
+
+Building software from Chat is [being built now](#what-works-today).
 
 [Website](https://agnti.ai) · [Install](#install) · [How it works](#how-it-works) · [What works today](#what-works-today) · [Documentation](#documentation)
 
@@ -17,6 +18,7 @@ It all stays on your own computer, in one file you own.
 
 - **See every project on one page.** An AI you choose reads each project and says what is going on, what is stuck and what comes next. It also says when two of your notes do not agree.
 - **Ask any AI about your work.** Use a ChatGPT, Claude, Google AI or OpenCode Go plan you already pay for, an AI with a key, or one on your own computer. When you change to another AI, you don't start again.
+- **Have work done while you are away.** Set a standing job, such as "every Monday at seven, tell me what changed at these three competitors". What it writes waits for you on Today.
 - **Say a thing once.** Keep a note, a decision or a promise, and it goes with every later question. A promise comes back on the day it is due.
 - **Decide who reads what.** Every outside AI starts with no access to your notes. You allow them one at a time.
 - **Use it on your phone.** You open it with Face ID, over your own private network.
@@ -27,6 +29,21 @@ It all stays on your own computer, in one file you own.
 </picture>
 
 *In an answer, the marked words come from your own notes, and each number opens the note. The rest is the AI's.*
+
+## How it compares with the ChatGPT or Claude app
+
+AGNTI uses the same AIs. What changes is who holds what they know about you.
+
+| | AGNTI | An AI company's app |
+|---|---|---|
+| Which AIs you can use | Any you connect | Their own |
+| What it knows about you | In a file on your computer | In your account with them |
+| If you change to another AI | It carries on where you were | You move your history yourself |
+| Getting started | A computer that stays on, and two lines in Terminal | You sign up and it works |
+| Updates and backups | You look after them | They look after them |
+| Voice, video and making pictures | No | Often |
+
+It is made for one person. It does not suit a team, or anyone without a computer that can stay on.
 
 ## Install
 
@@ -42,7 +59,7 @@ The second line builds the app, makes a private folder for your notes and opens 
 Then, in the app:
 
 1. Open **System**, **Your AIs**, and choose who answers.
-2. Open **Projects** and press **Bring in notes** for the text or Markdown files you already have.
+2. Open **Projects** and press **Bring in notes** for the text or Markdown files you already have. **Another AI** in the same place brings over what ChatGPT or Claude knows about your work: you copy a question, and paste the answer.
 3. Press **Read them all** to see where each project stands, or ask a question in **Chat**.
 
 | To | Run |
@@ -52,6 +69,12 @@ Then, in the app:
 | Stop it and keep everything | `~/agnti/setup off` |
 
 To look first with made-up data, run `npm ci`, `npm run build:web` and `node tools/try-it.mjs` in the folder. If `setup` stops, [every step is written down](docs/site/src/content/docs/run/by-hand.md).
+
+## Where it runs
+
+- **On one computer.** A Mac or a Linux computer that stays on is enough.
+- **On a rented Linux server.** Use AIs that need a key, because plans you pay for need a Mac. The company that rents the server to you can reach its disk.
+- **On several.** Notes on one computer and jobs on another. This is built and tested, and is not switched on yet.
 
 ## How it works
 
@@ -81,21 +104,22 @@ AGNTI sends no usage data. The record is one [SQLite](https://sqlite.org) file, 
 
 ## What works today
 
-AGNTI is in development. One person builds it, and it comes with no support.
+AGNTI is in development.
 
 | Works | Being built now |
 |---|---|
 | Chat with any AI you connect, with sources, pictures and files | Building software from Chat: an AI works on a copy, your tests run, and you accept the change or throw it away |
-| Notes, decisions, facts and promises, with search and every earlier version | Standing jobs, such as a report every Monday |
-| Every project on one page, and a page for each | Research by strong AIs, with checked sources |
-| Today, with what is due and what changed | A monthly spending limit that stops at the figure |
+| Notes, decisions, facts and promises, with search and every earlier version | A monthly spending limit that stops at the figure |
+| Every project on one page, and a page for each | Standing jobs on an AI you pay by use, once there is a limit |
+| Standing jobs, from your notes or from the web | |
+| Today, with what is due, what is ready to read and what changed | |
 | Bringing notes in, and taking everything out | |
-| Letting another AI app read your notes, off until you switch it on | |
+| Letting another AI app read your notes, off until you switch it on | After the first release: your calendar and email, for reading only |
 
 **What to know before you rely on it:**
 
 - Using a plan you pay for works on a Mac only, for now.
-- ChatGPT and OpenCode Go have been used with real accounts. Claude and Google AI have been tested against stand-ins only.
+- ChatGPT and OpenCode Go have been used with real accounts. Claude and Google AI have been tested against stand-ins only, and so has looking at the web through ChatGPT.
 - `setup` is new. Its tests use stand-ins for a Mac's own programs, and it has not yet been run on a clean computer.
 - Jobs that run by themselves in a sandbox are built and tested, and are not switched on. Two have run, with a person watching.
 

@@ -5,7 +5,9 @@ sidebar:
   order: 3
 ---
 
-Work is where jobs live. A job is one piece of work with a title, a lane, an ask
+[Standing jobs](/use/standing-jobs/) are at the top of Work: things AGNTI does again and again with an AI you chose. The rest of this page is about the other kind, jobs for a second computer. They show under **Jobs on another computer**, and only when a second computer is set up or such jobs were kept.
+
+A job of this kind is one piece of work with a title, a lane, an ask
 and a budget. The record keeps every job and never deletes it.
 
 Every route below needs your signed-in session. A request that changes something

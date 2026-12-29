@@ -67,7 +67,7 @@ With `AGNTI_MCP` set to `on` and a good key file at `AGNTI_MCP_KEY_PATH` (a plai
 
 Do not open a public issue for a security problem. Report it privately through the public repository's **Security** tab and choose **Report a vulnerability**. Say what you found, how to reproduce it, and what it could let someone do.
 
-AGNTI is run by one person and comes with no support. You will get a reply, but there is no fixed response time. Problems in a program AGNTI borrows belong to that program's own project; if you are not sure, report it here. See [Security policy](/reference/security/) for the full policy.
+You will get a reply, but there is no fixed response time. Problems in a program AGNTI borrows belong to that program's own project; if you are not sure, report it here. See [Security policy](/reference/security/) for the full policy.
 
 ## Where this is in the code
 

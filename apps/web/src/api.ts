@@ -2,6 +2,8 @@
 
 import { parseAcross } from "./across-model.ts";
 import type { AcrossView } from "./across-model.ts";
+import { parseStanding } from "./standing-model.ts";
+import type { StandingBody, StandingView } from "./standing-model.ts";
 import { parseBrief } from "./project-brief-model.ts";
 import type { BriefView } from "./project-brief-model.ts";
 import { onSignedOut, signedOut } from "./signed-out.ts";
@@ -403,7 +405,13 @@ async function request<T>(
 const isBrief = (value: unknown): value is BriefView => parseBrief(value) !== null;
 const isAcross = (value: unknown): value is Record<string, unknown> => parseAcross(value) !== null;
 
+const isStanding = (value: unknown): value is Record<string, unknown> => parseStanding(value) !== null;
+
 export const api = {
+  // Standing jobs: something asked for once and done again and again.
+  standing: async (): Promise<StandingView> => parseStanding(await call("GET", "/api/standing", undefined, isStanding))!,
+  standingAdd: async (body: StandingBody): Promise<StandingView> => parseStanding(await call("POST", "/api/standing", body, isStanding))!,
+  standingDo: async (id: number, what: "run" | "pause" | "resume" | "end"): Promise<StandingView> => parseStanding(await call("POST", `/api/standing/${id}/${what}`, {}, isStanding))!,
   brief: async (id: number) => parseBrief(await call("GET", `/api/projects/${id}/brief`, undefined, isBrief))!,
   // Every project on one page, and the asking for each to be read by the AI the owner chose.
   across: async (): Promise<AcrossView> => parseAcross(await call("GET", "/api/across", undefined, isAcross))!,

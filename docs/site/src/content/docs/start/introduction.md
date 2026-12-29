@@ -23,7 +23,7 @@ AGNTI is for one person who runs several projects and wants a record they can tr
 
 It is not for:
 
-- **A team or an organisation.** AGNTI is run by one person and comes with no support.
+- **A team or an organisation.** AGNTI is made for one person, and there is no support service.
 - **Anyone wanting hosted service.** It is self-hosted. You run it on machines you control.
 - **Anyone wanting a finished product today.** AGNTI is in development. The Record, Today, Chat, Projects, search and System work now. Jobs run by agents are not switched on yet.
 - **Anyone wanting a guarantee over hosted models.** A company's AI answers in Chat only if you connect it, and sees your notes only if you say so; see [Your AIs](/run/your-ais/). Jobs do not use one yet. Anything sent to a hosted model, including through a local bridge you set up, leaves your machine. Subscription plans cannot be capped; showing their use beside the money is **Planned**.

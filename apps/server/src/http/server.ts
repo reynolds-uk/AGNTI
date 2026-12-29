@@ -15,7 +15,10 @@ import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState, chosenFor, keptFor, localAnswerer } from "../chat/route.ts";
 import { across } from "../brief/across.ts";
 import { BriefKeeper } from "../brief/keeper.ts";
-import { costsNothingMore } from "../ais/answerer.ts";
+import { StandingStore } from "../standing/store.ts";
+import { StandingRunner } from "../standing/runner.ts";
+import { standingRoute } from "../standing/routes.ts";
+import { costsNothingMore, howPaid } from "../ais/answerer.ts";
 import { chatRoute, questionLimit, wordsLimit } from "../chat/routes.ts";
 import { Conversations } from "../chat/conversations.ts";
 import { modelListSettings, noModelsWords } from "../chat/settings.ts";
@@ -286,6 +289,13 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     ownModel: () => ({ settings: chat.settings, offReason: chat.offReason }),
   };
   const keeper = new BriefKeeper({ store, kept: () => keptFor(chat, store), chosen: () => chosenFor(chat), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id) });
+  const damagedAis = { ok: false as const, id: "", name: "", reason: "The list of your AIs cannot be read. Look at Your AIs." };
+  const namedAi = (id: string): ReturnType<typeof chooseAnswerer> => (aiStore.damaged ? damagedAis : chooseAnswerer(aiStore, aiDeps.door, chat.settings, chat.offReason, id));
+  const standingJobs = new StandingStore(store.db, () => new Date(now()));
+  const standing = new StandingRunner({
+    store, chat, jobs: standingJobs, named: namedAi, paid: (id) => howPaid(aiDeps.door, id),
+    tell: (went, job) => notify(went === "ready" ? "job-finished" : "job-failed", `/chat/${job.chatId}`),
+  });
   chat.pick = () => aiStore.damaged
     ? { ok: false, id: "", name: "", reason: "The list of your AIs cannot be read, so Chat does not know which one you chose. Look under Your AIs in System." }
     : chooseAnswerer(aiStore, aiDeps.door, chat.settings, chat.offReason);
@@ -375,6 +385,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let factoryTimer: ReturnType<typeof setInterval> | undefined;
   let briefTimer: ReturnType<typeof setInterval> | undefined;
   let keeperTimer: ReturnType<typeof setInterval> | undefined;
+  let standingTimer: ReturnType<typeof setInterval> | undefined;
   // T81-01: the day the morning brief's notice was last dealt with; set when the server starts.
   let briefNoticeDay: string | null = null;
   // T70-01: the status file of the first factory, whichever setting names it; null when there is none.
@@ -971,7 +982,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/chat/stop" || path === "/api/chats" || path.startsWith("/api/chats/")) {
-      const answer = await chatRoute({ store, chat }, method, path, url.searchParams, async (keys) => {
+      const answer = await chatRoute({ store, chat, opened: (id) => standingJobs.seen(id) }, method, path, url.searchParams, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
@@ -981,6 +992,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": answer.picture.type, "Content-Length": answer.picture.data.length, "Cache-Control": "no-store", "Content-Disposition": "inline" });
       res.end(answer.picture.data);
       return;
+    }
+
+    if (path === "/api/standing" || path.startsWith("/api/standing/")) {
+      const answer = await standingRoute({ store, jobs: standingJobs, runner: standing, ais: aiStore, named: namedAi, has: (id) => keptFor(chat, store).has(id) }, method, path, async (keys) => {
+        const body = await readJson(req);
+        return onlyKeys(body, keys) ?? body;
+      });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 
     if (path === "/api/feedback" && method === "POST") {
@@ -1732,6 +1751,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (pushSend) briefTimer = setInterval(briefTick, 60_000);
       keeperTimer = setInterval(() => { void keeper.daily().catch(() => { /* tried again in an hour */ }); }, 60 * 60_000);
       keeperTimer.unref();
+      standingTimer = setInterval(() => standing.tick(), opts.scheduleEveryMs ?? 60_000);
+      standingTimer.unref();
       if (opts.link) startLink(opts.link);
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
@@ -1742,7 +1763,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         briefTick,
         close: () => new Promise<void>((done) => {
           try {
+            standing.stop();
             chat.running?.cut();
+            chat.standing?.cut();
           } catch {
             // The start closes what could not be closed here.
           }
@@ -1765,6 +1788,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             factoryTimer = undefined;
           }
           clearInterval(keeperTimer);
+          clearInterval(standingTimer);
           keeper.stop();
           if (briefTimer !== undefined) {
             clearInterval(briefTimer);
@@ -1775,7 +1799,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             server.close(() => { store.close(); done(); });
             server.closeAllConnections();
           };
-          void Promise.all([linkInFlight, keeper.settled()]).then(finish, finish);
+          void Promise.all([linkInFlight, keeper.settled(), standing.settled()]).then(finish, finish);
         }),
       });
     });

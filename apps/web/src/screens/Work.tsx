@@ -10,6 +10,7 @@ import { ApprovalCard, JobCard, approvalFor } from "../work.tsx";
 import type { Job } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
 import { SchedulesSection } from "../schedules.tsx";
+import { StandingSection } from "../standing.tsx";
 import type { NewJobBody } from "../new-job-model.ts";
 import { answerApproval, listApprovals, redirectJob, startJob, stopJob } from "../work-api.ts";
 import type { Approval as ServerApproval, ApprovalAnswer } from "../work-api.ts";
@@ -39,6 +40,7 @@ import {
   justFinishedWords,
   needsYouCount,
   WORK_OFFLINE_WHY,
+  WORK_OTHER_TITLE,
   WORK_RETRY_LABEL,
 } from "../work-model.ts";
 import type { Filter, JobRow } from "../work-model.ts";
@@ -375,6 +377,8 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
     }
   };
 
+  // The jobs of a second computer have a place here only where there is one, or where some were kept.
+  const other = workshopSetUp !== false || (jobs ?? []).length > 0 || (approvals ?? []).length > 0;
   const waiting = approvals ?? [];
   const base = jobs === null ? null : counts(jobs);
   const total = base === null || jobs === null ? null : { ...base, "needs-you": needsYouCount(jobs, waiting) };
@@ -403,9 +407,12 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
         {staleLineText !== null && (
           <p role="status" className="mb-4 break-words text-md lg:text-sm text-text-secondary">{staleLineText}</p>
         )}
-        <div className="mb-8 flex flex-col gap-6 lg:flex-row-reverse lg:items-center lg:justify-between">
+        <StandingSection beside={beside} online={canAct} now={now} />
+        {other && <>
+        <div className="mt-16"><SectionHeader title={WORK_OTHER_TITLE} /></div>
+        <div className="mb-8 mt-3 flex flex-col gap-6 lg:flex-row-reverse lg:items-center lg:justify-between">
           <div>
-            <Button icon={Plus} onClick={openNewJob}
+            <Button look="secondary" icon={Plus} onClick={openNewJob}
               disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}>New job</Button>
           </div>
           <Segmented label="Show" small value={filter} onChange={pickFilter} options={options} />
@@ -515,6 +522,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
           </section>
         )}
         {surface.kind !== "offline" && <div className="mt-12"><SchedulesSection beside={beside} /></div>}
+        </>}
       </Page>
       <div ref={setBeside} className="contents" />
       <NewJobSheet open={newJobOpen && canAct} onClose={() => setNewJobOpen(false)} onStart={start} />
