@@ -6,7 +6,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { tmpdir } from "node:os";
-import { Family, ask, findProgram, readSignInCode, signedIn, toolEnv } from "./run.ts";
+import { Family, ask, findProgram, planModels, readSignInCode, signedIn, toolEnv } from "./run.ts";
 import type { DoorPicture } from "./run.ts";
 import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "./proof.ts";
 import type { SignInCode } from "./run.ts";
@@ -23,7 +23,7 @@ export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
 
 export interface DoorTool {
   id: string; name: string; company: string; installed: boolean; signedIn: boolean | null;
-  billed: "plan" | "use" | null; plan: string | null; models: string[]; page: string | null; note: string | null;
+  billed: "plan" | "use" | null; plan: string | null; models: string[]; needsModel: boolean; page: string | null; note: string | null;
   signIn: { how: "code" } | { how: "command"; command: string };
 }
 
@@ -78,8 +78,10 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     // One tool that will not start is one tool that cannot say; it does not take the others with it.
     const s = program === null ? { signedIn: false, billed: null, plan: null }
       : await signedIn(tool, program, o.folders).catch(() => ({ signedIn: null, billed: null, plan: null }));
+    const offered = program === null || tool.planOnly === undefined || s.signedIn === false ? [] : await planModels(tool, program, o.folders).catch(() => []);
+    if (tool.planOnly !== undefined && offered.length > 0) s.signedIn = true;
     const found: DoorTool = {
-      id: tool.id, name: tool.name, company: tool.company, installed: program !== null, ...s, models: [...tool.models], page: tool.page, note: tool.note,
+      id: tool.id, name: tool.name, company: tool.company, installed: program !== null, ...s, models: tool.planOnly === undefined ? [...tool.models] : offered, needsModel: tool.planOnly !== undefined, page: tool.page, note: tool.note,
       signIn: tool.signIn.how === "code" ? { how: "code" } : { how: "command", command: tool.signIn.command },
     };
     seen.set(tool.id, { at: Date.now(), tool: found });
@@ -107,6 +109,13 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     const line = (value: unknown): void => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(value)}\n`); };
     const program = findProgram(tool, o.folders);
     if (program === null) { line({ error: "not-installed" }); res.end(); return; }
+    if (tool.planOnly !== undefined) {
+      // Asked without a sign-in, or without a model of the plan, this tool would hand the question to a free model.
+      if ((await look(tool)).signedIn !== true) seen.delete(tool.id);
+      const now = await look(tool);
+      const why = now.signedIn !== true ? "signed-out" : model === null || !now.models.includes(model) ? "needs-model" : null;
+      if (why !== null) { seen.delete(tool.id); line({ error: why }); log(`asked ${tool.id}: ${why}`); res.end(); return; }
+    }
     if (running.size >= MAX_ASKS) { line({ error: "busy" }); res.end(); return; }
     const control = new AbortController();
     running.add(control);

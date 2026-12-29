@@ -29,6 +29,11 @@ export interface ToolSpec {
   reader: ReaderName;
   status: { argv: string[]; reader: StatusReader } | null;
   signIn: SignIn;
+  /**
+   * For a tool that turns to free models, whose makers may keep what is asked, when nobody is signed in or no model is named:
+   * how the models of the plan begin, and the words that list them. Nothing is asked of any other model.
+   */
+  planOnly?: { models: string; list: string[] };
   /** Model names offered on the screen; any other may be typed. */
   models: string[];
   /** The company's own page about the tool, where the owner gets it. */
@@ -45,7 +50,7 @@ export const TOOLS: readonly ToolSpec[] = [
     bins: ["codex"],
     ask: ({ model, pictures }) => [
       "exec", ...pictures.map((p) => `--image=${p}`), "--json", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules",
-      "--skip-git-repo-check", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false",
+      "--skip-git-repo-check", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "approval_policy=\"never\"",
       ...(model === null ? [] : ["--model", model]), "-",
     ],
     systemInArgs: false,
@@ -117,7 +122,8 @@ export const TOOLS: readonly ToolSpec[] = [
     pictures: null,
     input: "text",
     reader: "opencode",
-    status: null,
+    status: { argv: ["auth", "list"], reader: "opencode" },
+    planOnly: { models: "opencode-go/", list: ["models"] },
     signIn: { how: "command", command: "opencode auth login" },
     page: "https://opencode.ai/docs",
     models: [],

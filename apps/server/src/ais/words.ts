@@ -8,6 +8,7 @@ const DOOR: Record<string, (name: string) => string> = {
   "free-used": (n) => `${n} is not signed in to your plan. It used the small free allowance it gives everybody, and that has run out. Sign in under Your AIs.`,
   limit: (n) => `${n} says a limit has been reached. Try again later, or pick another AI under Your AIs.`,
   model: (n) => `${n} does not offer that model on your plan. Pick another under Your AIs.`,
+  "needs-model": (n) => `Choose one of the models of your ${n} plan under Your AIs. Without one, its tool would use a free model, and those may keep what you type.`,
   "used-a-tool": (n) => `${n} tried to do something on the computer instead of answering, so it was stopped.`,
   timeout: (n) => `${n} took too long to answer.`,
   empty: (n) => `${n} gave no answer.`,

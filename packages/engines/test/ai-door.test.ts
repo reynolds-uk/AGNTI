@@ -295,3 +295,30 @@ test("a failure is told from the reason the tool gives, not from a number in wha
     assert.deepEqual((await run(dir, { ...plain, reader: "codex" })).r, { ok: false, why: "limit", said: "You have hit your usage limit. Try again at 3:36 PM." });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a tool that would turn to a free model is asked nothing until it is signed in and a model of the plan is chosen", async () => {
+  const dir = here();
+  const tool: ToolSpec = {
+    ...script(dir, "free", `case "$1" in auth) cat ${dir}/list;; models) cat ${dir}/models;; *) echo asked >> ${dir}/asked; echo '{"type":"text","part":{"text":"Hi"}}';; esac`),
+    ask: () => ["run"], reader: "opencode", status: { argv: ["auth", "list"], reader: "opencode" }, planOnly: { models: "go/", list: ["models"] },
+  };
+  const door = await startDoor({ token: words, tools: [tool], folders: ["/usr/bin", "/bin"] });
+  const put = (list: string, models: string): void => { writeFileSync(join(dir, "list"), list); writeFileSync(join(dir, "models"), models); };
+  const asks = async (model: string | null) => (await call(door.port, "POST", "/v1/ask", JSON.stringify({ tool: "free", prompt: "x", system: "", model }))).res.text();
+  try {
+    put("No authenticated integrations\n", "free/one\n");
+    assert.match(await asks("free/one"), /signed-out/);
+    // Signed in to something else, it still has no model of the plan.
+    put("Another\n", "free/one\n");
+    assert.match(await asks(null), /signed-out/);
+    assert.equal(existsSync(join(dir, "asked")), false);
+    // The next press after a sign-in is not held up by what was known before.
+    put("Its own\n", "free/one\n\u001b[1mgo/kimi\u001b[0m\ngo/glm\n");
+    for (const model of [null, "free/one", "go/other"]) assert.match(await asks(model), /needs-model/);
+    assert.equal(existsSync(join(dir, "asked")), false);
+    assert.match(await asks("go/kimi"), /"piece":"Hi"/);
+    const [seen] = (await (await call(door.port, "GET", "/v1/tools")).res.json() as { tools: { signedIn: boolean; needsModel: boolean; models: string[] }[] }).tools;
+    assert.deepEqual([seen!.signedIn, seen!.needsModel, seen!.models], [true, true, ["go/kimi", "go/glm"]]);
+  } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
+  assert.ok(TOOLS.find((t) => t.reader === "opencode")!.planOnly);
+});

@@ -6,7 +6,7 @@ export interface AiTried { at: string; ok: boolean; ms: number | null; words: st
 export type AiSignIn = { how: "code" } | { how: "command"; command: string };
 export interface Ai {
   id: string; kind: "local" | "tool" | "key"; name: string; by: string; outside: boolean; notes: boolean; state: AiState;
-  model: string | null; models: string[]; billed: "free" | "plan" | "use" | null; plan: string | null; note: string | null;
+  model: string | null; models: string[]; needsModel?: boolean; billed: "free" | "plan" | "use" | null; plan: string | null; note: string | null;
   page: string | null; signIn: AiSignIn | null; tried: AiTried | null; company: string | null;
 }
 export interface AiCompany { id: string; name: string; keyPage: string }
@@ -34,7 +34,7 @@ function readAi(v: unknown): Ai | null {
   return {
     id: v.id, kind: v.kind, name: v.name, by: orNull(v.by) ?? "", outside: v.outside !== false,
     // Only a plain yes is a yes: the screen never says an AI is kept from the notes when it cannot tell.
-    notes: v.notes !== false, state: v.state as AiState, model: orNull(v.model), models: strings(v.models),
+    notes: v.notes !== false, state: v.state as AiState, model: orNull(v.model), models: strings(v.models), ...(v.needsModel === true ? { needsModel: true } : {}),
     billed: v.billed === "free" || v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: orNull(v.plan), note: orNull(v.note), page: webPage(v.page),
     signIn: how === null ? null : how.how === "command" && typeof how.command === "string" ? { how: "command", command: how.command } : { how: "code" },
     tried: readTried(v.tried), company: orNull(v.company),

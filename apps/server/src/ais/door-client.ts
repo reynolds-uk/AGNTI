@@ -6,7 +6,7 @@ import { readPrivate } from "./store.ts";
 
 export interface DoorTool {
   id: string; name: string; company: string; installed: boolean; signedIn: boolean | null;
-  billed: "plan" | "use" | null; plan: string | null; models: string[]; page: string | null; note: string | null;
+  billed: "plan" | "use" | null; plan: string | null; models: string[]; needsModel: boolean; page: string | null; note: string | null;
   signIn: { how: "code" } | { how: "command"; command: string };
 }
 export type DoorState = { state: "not-set-up" } | { state: "closed" } | { state: "open"; tools: DoorTool[] };
@@ -28,7 +28,7 @@ function readTool(v: unknown): DoorTool | null {
     id, name, company, installed: v.installed === true, signedIn: typeof v.signedIn === "boolean" ? v.signedIn : null,
     billed: v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: word(v.plan, 40),
     models: Array.isArray(v.models) ? v.models.map((m) => word(m, 100)).filter((m): m is string => m !== null).slice(0, 50) : [],
-    page: webPage(v.page), note: word(v.note, 300), signIn: v.signIn.how === "code" || command === null ? { how: "code" } : { how: "command", command },
+    needsModel: v.needsModel === true, page: webPage(v.page), note: word(v.note, 300), signIn: v.signIn.how === "code" || command === null ? { how: "code" } : { how: "command", command },
   };
 }
 

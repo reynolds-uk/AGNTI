@@ -17,6 +17,8 @@ export type AiState = "ready" | "untried" | "failing" | "sign-in" | "not-install
 
 export interface AiView {
   id: string; kind: "local" | "tool" | "key"; name: string; by: string; outside: boolean; notes: boolean; state: AiState;
+  /** Whether it is asked nothing until a model is chosen. */
+  needsModel?: boolean;
   model: string | null; models: string[]; billed: "free" | "plan" | "use" | null; plan: string | null; note: string | null;
   /** Where the owner gets the company\'s tool. */
   page: string | null;
@@ -57,14 +59,14 @@ export async function aisView(d: AiDeps): Promise<AisReply> {
   }];
   // With the door shut, the known tools are still named, so the owner can see what is possible.
   const tools: DoorTool[] = door.state === "open" ? door.tools : TOOLS.map((t) => ({
-    id: t.id, name: t.name, company: t.company, installed: false, signedIn: null, billed: null, plan: null, models: [], page: t.page, note: t.note, signIn: { how: "code" },
+    id: t.id, name: t.name, company: t.company, installed: false, signedIn: null, billed: null, plan: null, models: [], needsModel: false, page: t.page, note: t.note, signIn: { how: "code" },
   }));
   for (const t of tools) {
     const c = ais.tools[t.id];
-    const state: AiState = door.state !== "open" ? "off" : !t.installed ? "not-installed" : t.signedIn === false ? "sign-in" : stateOf(c?.tried ?? null);
+    const state: AiState = door.state !== "open" ? "off" : !t.installed ? "not-installed" : t.signedIn === false || (t.needsModel && t.signedIn !== true) ? "sign-in" : t.needsModel && !t.models.includes(c?.model ?? "") ? "needs-model" : stateOf(c?.tried ?? null);
     list.push({
       id: `${TOOL_PREFIX}${t.id}`, kind: "tool", name: t.name, by: t.company, outside: true, notes: c?.notes === true, state,
-      model: c?.model ?? null, models: t.models, billed: t.billed, plan: t.plan, note: t.note, page: t.page, signIn: t.signIn, tried: c?.tried ?? null, company: null,
+      model: c?.model ?? null, models: t.models, needsModel: t.needsModel, billed: t.billed, plan: t.plan, note: t.note, page: t.page, signIn: t.signIn, tried: c?.tried ?? null, company: null,
     });
   }
   list.push(...ais.keyed.map(keyedView));

@@ -21,7 +21,9 @@ Open **System**, then **Your AIs**. Adding an AI is a setting, never code.
 
 **Research** is done by the local AI only, and **building software** is not on yet.
 
-If the AI you chose cannot answer, Chat says why. It never asks another AI in its place.
+If the AI you chose cannot answer, Chat says why, in the company's own words when there are any. It never asks another AI in its place.
+
+**A Go plan needs a model.** Without a sign-in, or without a model of the plan, that company's tool turns to free models, and some of those may keep what you type. So AGNTI asks it nothing until you have signed in and chosen one of the plan's models.
 
 ## What each one may see
 

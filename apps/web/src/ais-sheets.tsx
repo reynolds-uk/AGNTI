@@ -141,7 +141,7 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
     <Sheet open title={look === "model" ? `${ai.name}: model` : ai.name} onClose={close} footer={footer}>
       {look === "model" ? (
         <div className="flex flex-col gap-3">
-          <ModelPicker models={models} value={ai.model} own={ai.kind === "tool"} busy={doing}
+          <ModelPicker models={models} value={ai.model} own={ai.kind === "tool" && ai.needsModel !== true} busy={doing}
             onPick={(m) => void change(`model:${m ?? ""}`, { model: m }).then((ok) => { if (ok) setLook("home"); })} />
           {wrong !== null && <Wrong words={wrong} />}
         </div>

@@ -2,7 +2,7 @@
 // a piece of the answer, the end, a refusal, or that the tool tried to use a tool of its own, which stops the run.
 
 export type ReaderName = "codex" | "claude" | "antigravity" | "opencode" | "text";
-export type StatusReader = "codex" | "claude";
+export type StatusReader = "codex" | "claude" | "opencode";
 
 export type Heard =
   | { kind: "piece"; text: string }
@@ -152,6 +152,8 @@ export function readStatus(name: StatusReader, output: string, ok: boolean): Sig
     if (!ok || !/logged in/i.test(text)) return UNKNOWN;
     return { signedIn: true, billed: /api key/i.test(text) ? "use" : "plan", plan: null };
   }
+  // It names those signed in, of any company. Only that there are none is a plain answer.
+  if (name === "opencode") return ok && /\bno (authenticated|credentials|integrations)|\b0 (credentials|integrations)/i.test(text) ? { signedIn: false, billed: null, plan: null } : UNKNOWN;
   const from = text.indexOf("{");
   if (from < 0) return UNKNOWN;
   let e: Obj;
@@ -162,7 +164,7 @@ export function readStatus(name: StatusReader, output: string, ok: boolean): Sig
   return { signedIn: true, billed: plan !== "" ? "plan" : /key|console/i.test(str(e.authMethod)) ? "use" : null, plan: /^[a-z0-9_ -]{1,24}$/i.test(plan) ? plan : null };
 }
 
-export type AskFailure = "signed-out" | "free-used" | "limit" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy";
+export type AskFailure = "signed-out" | "free-used" | "limit" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy" | "needs-model";
 
 /**
  * The tool's own words for what went wrong, fit to be shown to the owner: without an email address, the tail of a web

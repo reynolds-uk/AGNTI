@@ -354,6 +354,14 @@ export async function signedIn(tool: ToolSpec, program: string, folders: string[
   return readStatus(tool.status.reader, output, ok);
 }
 
+/** The models of the owner's plan, as the tool lists them. There are none while nobody is signed in to it. */
+export async function planModels(tool: ToolSpec, program: string, folders: string[]): Promise<string[]> {
+  if (tool.planOnly === undefined) return [];
+  const { ok, output } = await shortRun(tool, program, tool.planOnly.list, folders, 9_000);
+  const { models } = tool.planOnly;
+  return ok ? [...new Set(plain(output.replace(/\r?\n/g, " ")).split(/\s+/).filter((m) => m.startsWith(models) && /^[\w./:-]{1,100}$/.test(m)))].slice(0, 50) : [];
+}
+
 export interface SignInCode { url: string; code: string }
 
 /** The address and the short code in what a tool printed, only when the address is one of the company's own. */
