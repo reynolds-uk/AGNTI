@@ -51,7 +51,7 @@ export type { SettingPreview };
 import { NoticeTest } from "./notice-test.tsx";
 import { Diagnostics } from "./diagnostics.tsx";
 import { SystemParts } from "./system-parts.tsx";
-import { SystemHubView, SystemSectionView } from "./system-hub.tsx";
+import { SystemBack, SystemHubView, SystemSectionView } from "./system-hub.tsx";
 import { SystemRequests } from "./system-requests.tsx";
 import { AisScreen } from "./ais.tsx";
 import { SystemApps, useSystemAppsStatus } from "./system-apps.tsx";
@@ -87,10 +87,10 @@ function StatusRows({ view, changedKeys }: {
   const changed = new Set(changedKeys ?? []);
   return (
     <section className="flex flex-col">
-      <ul className="overflow-hidden rounded-card border border-border bg-surface">
+      <ul className="min-w-0">
         {view.rows.map((row) => (
           <li key={row.key}
-            className="flex items-start gap-3 border-t border-border px-4 py-3 first:border-t-0">
+            className="flex items-start gap-3 border-t border-border py-3 first:border-t-0">
             <span aria-hidden
               className={cx("mt-2 size-2 shrink-0 rounded-pill", TONE_DOT[row.tone])} />
             <span className="sr-only">{TONE_WORDS[row.tone]}</span>
@@ -153,11 +153,11 @@ function SummaryBlock({ sentence, lastCheckedAt, onRefresh }: {
 }) {
   return (
     <section aria-label="Summary" className="flex flex-col gap-2">
-      <p className="break-words text-xl font-medium text-text">{sentence}</p>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="break-words text-lg text-text">{sentence}</p>
+      <div className="flex flex-wrap items-center gap-1">
         <CheckedLine lastCheckedAt={lastCheckedAt} />
-        <span className="ml-auto flex flex-wrap items-center gap-2">
-          <Button look="secondary" icon={RefreshCw} onClick={onRefresh}>
+        <span className="flex flex-wrap items-center gap-2">
+          <Button look="quiet" icon={RefreshCw} onClick={onRefresh}>
             {SYSTEM_REFRESH_LABEL}
           </Button>
         </span>
@@ -175,10 +175,10 @@ const SETUP_DOT: Record<SetupState, string> = {
 function SetupChecklist({ items }: { items: readonly SetupItem[] }) {
   return (
     <section className="flex flex-col">
-      <ul className="overflow-hidden rounded-card border border-border bg-surface">
+      <ul className="min-w-0">
         {items.map((item) => (
           <li key={item.key}
-            className="flex items-start gap-3 border-t border-border px-4 py-3 first:border-t-0">
+            className="flex items-start gap-3 border-t border-border py-3 first:border-t-0">
             <span aria-hidden
               className={cx("mt-2 size-2 shrink-0 rounded-pill", SETUP_DOT[item.state])} />
             <span className="min-w-0 flex-1">
@@ -215,9 +215,9 @@ function RecordOutBlock() {
   return (
     <section className="flex min-w-0 flex-col">
       <SectionHeader title={RECORD_OUT_TITLE} />
-      <div className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface px-4 py-3">
+      <div className="flex min-w-0 flex-col gap-2">
         <p className="break-words text-md text-text-secondary">{RECORD_OUT_LEAD}</p>
-        <div className="flex min-w-0 items-start gap-2">
+        <div className="flex min-w-0 items-center gap-2 rounded-card bg-field py-2 pl-4 pr-2">
           <code className="min-w-0 flex-1 break-all font-mono text-sm text-text">{RECORD_OUT_COMMAND}</code>
           <RecordOutCopy text={RECORD_OUT_COMMAND} />
         </div>
@@ -236,7 +236,7 @@ function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
     <section className="flex flex-col">
       <p className="mb-3 break-words text-sm text-text-secondary">{systemWorkersLine(workers)}</p>
       {workers.length === 0 ? (
-        <div className="rounded-card border border-border bg-surface px-4 py-3">
+        <div>
           <p className="text-md text-text-secondary">{SYSTEM_NO_WORKERS}</p>
           <a href={SYSTEM_WORKERS_DOCS_HREF}
             className="mt-1 inline-flex min-h-tap items-center text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
@@ -244,10 +244,10 @@ function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
           </a>
         </div>
       ) : (
-        <ul className="overflow-hidden rounded-card border border-border bg-surface">
+        <ul className="min-w-0">
           {workers.map((worker) => (
             <li key={worker.key}
-              className="flex items-start gap-3 border-t border-border px-4 py-3 first:border-t-0">
+              className="flex items-start gap-3 border-t border-border py-3 first:border-t-0">
               <span aria-hidden
                 className={cx("mt-2 size-2 shrink-0 rounded-pill", TONE_DOT[worker.tone])} />
               <span className="sr-only">{TONE_WORDS[worker.tone]}</span>
@@ -285,7 +285,7 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
     );
   }
   return (
-    <SystemSectionView onBack={() => onOpen("overview")}>
+    <SystemSectionView>
       {section === "setup" && <SetupChecklist items={view.checklist} />}
       {section === "settings" && (
         <SettingsList view={view} previewEdit={previewEdit} settingName={settingName} />
@@ -359,7 +359,7 @@ export function SystemPage({
   }, [shown]);
 
   // The AIs have a reading of their own, so they never wait for the rest of System.
-  if (shown === "ais") return <SystemSectionView onBack={() => open("overview")}><AisScreen /></SystemSectionView>;
+  if (shown === "ais") return <AisScreen />;
   if (state.kind === "loading") {
     return (
       <>
@@ -376,7 +376,7 @@ export function SystemPage({
       return (
         <>
           {live}
-          <SystemSectionView onBack={() => open("overview")}>
+          <SystemSectionView>
             <SystemApps view={apps.view} lastGood={apps.lastGood} lastGoodAt={apps.lastGoodAt}
               loading={apps.loading} error={apps.error} onRetry={apps.reload} />
           </SystemSectionView>
@@ -433,7 +433,7 @@ export function System() {
     window.scrollTo(0, 0);
   };
   return (
-    <Page title={pageTitle}>
+    <Page title={pageTitle} over={section === "overview" ? undefined : <SystemBack onBack={() => open("overview")} />}>
       <SystemPage reply={reply} loading={loading} error={error} section={section} onOpen={open}
         settingName={settingName} firstDayFacts={firstDayFacts}
         onRetry={() => { void reload(); }} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />

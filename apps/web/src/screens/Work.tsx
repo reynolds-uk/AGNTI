@@ -43,7 +43,7 @@ import {
 } from "../work-model.ts";
 import type { Filter, JobRow } from "../work-model.ts";
 import { approvalCard } from "../approval-model.ts";
-import { useLive, useLiveUpdated } from "../live.ts";
+import { useLive } from "../live.ts";
 import { keepLastGood, readLastGood } from "../last-good.ts";
 import { isOfflineFailure, staleWords } from "../last-good-model.ts";
 import type { LastGoodEntry } from "../last-good-model.ts";
@@ -113,10 +113,10 @@ function FinishedJobCard({ row, now, onOpen, current }: { row: JobRow; now: Date
   if (!card) return null;
   return (
     <Card label={card.title} current={current}
-      className="relative transition-colors duration-fast ease-out has-[button:hover]:border-border-strong has-[button:active]:bg-surface-hover">
+      className="relative">
       <StatusPill status={BADGE_STATUS[card.badge]} />
       <button type="button" onClick={onOpen}
-        className="mt-2 block min-h-tap w-full line-clamp-2 break-words text-left text-md font-medium text-text after:absolute after:inset-0 after:content-['']">
+        className="mt-2 block min-h-tap w-full line-clamp-2 break-words text-left text-lg text-text decoration-2 underline-offset-4 hover:underline active:text-text-secondary after:absolute after:inset-0 after:content-['']">
         {card.title}
       </button>
       {card.reasons.length > 0 && row.status !== "stopped" && <p className="mt-1 line-clamp-2 break-words text-md text-text">{card.reasons[0]}</p>}
@@ -226,7 +226,6 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
       }
     },
   });
-  const updated = useLiveUpdated(live.lastReadAt);
   const load = () => live.reload();
   useEffect(() => { void load(); }, []);
 
@@ -389,27 +388,22 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   return (
     // On a desk an open sheet stands beside the page, not under it.
     <div className="lg:flex [&>main]:min-w-0">
-      <Page title="Work" line={(
-        updated === null ? undefined : <span className="text-text-tertiary">{updated}</span>
+      <Page title="Work" line={spend !== null && (
+        <button type="button" onClick={() => setSpendOpen(true)}
+          className={cx("inline-block max-w-full min-h-tap py-2 text-left underline decoration-border-strong underline-offset-4 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary",
+            spend.tone === "warning" ? "text-attention" : spend.tone === "danger" ? "text-danger" : "text-text-secondary")}>
+          {spendLineParts(spend).map((part, index) => part.figure
+            ? <span key={index} className="tabular font-medium text-text">{part.text}</span>
+            : <span key={index}>{part.text}</span>)}
+        </button>
       )}>
-        {spend !== null && (
-          <div className="mb-4">
-            <button type="button" onClick={() => setSpendOpen(true)}
-              className={cx("inline-block max-w-full min-h-tap py-3 text-left text-sm transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2",
-                spend.tone === "warning" ? "text-attention" : spend.tone === "danger" ? "text-danger" : "text-text-secondary")}>
-              {spendLineParts(spend).map((part, index) => part.figure
-                ? <span key={index} className="font-mono tabular text-text">{part.text}</span>
-                : <span key={index}>{part.text}</span>)}
-            </button>
-          </div>
-        )}
         <p role="status" className="sr-only">
           {surface.kind === "empty" && ended.length > 0 ? justFinishedWords(ended) : workAnnouncement(surface)}
         </p>
         {staleLineText !== null && (
           <p role="status" className="mb-4 break-words text-md lg:text-sm text-text-secondary">{staleLineText}</p>
         )}
-        <div className="mb-4 flex flex-col gap-3 lg:max-w-form">
+        <div className="mb-8 flex flex-col gap-6 lg:flex-row-reverse lg:items-center lg:justify-between">
           <div>
             <Button icon={Plus} onClick={openNewJob}
               disabled={!canAct} why={!canAct ? WORK_OFFLINE_WHY : undefined}>New job</Button>
@@ -443,10 +437,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
           <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
         )}
         {surface.kind === "empty" && ended.length === 0 && (
-          <Empty icon={EMPTY_ICONS[surface.filter]} title={surface.title}
-            action={<Button look="secondary" icon={Plus} disabled={!canAct}
-              why={!canAct ? WORK_OFFLINE_WHY : undefined}
-              onClick={openNewJob}>{surface.action}</Button>}>
+          <Empty icon={EMPTY_ICONS[surface.filter]} title={surface.title}>
             {surface.body}
           </Empty>
         )}
@@ -523,7 +514,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
             </ul>
           </section>
         )}
-        {surface.kind !== "offline" && <div className="mt-8"><SchedulesSection beside={beside} /></div>}
+        {surface.kind !== "offline" && <div className="mt-12"><SchedulesSection beside={beside} /></div>}
       </Page>
       <div ref={setBeside} className="contents" />
       <NewJobSheet open={newJobOpen && canAct} onClose={() => setNewJobOpen(false)} onStart={start} />

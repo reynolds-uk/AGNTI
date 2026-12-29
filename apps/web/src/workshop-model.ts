@@ -2,7 +2,7 @@
 
 /** First on the New job sheet, before anything is filled in. */
 export const NO_WORKSHOP_NEW_JOB =
-  "Nothing is switched on to run jobs yet. You can write a job down here, and it will wait until a workshop, the part of AGNTI that runs jobs, is connected.";
+  "Nothing is switched on to run jobs yet. You can write a job down here, and it will wait until a job runner is connected.";
 
 /** On a queued job's card, on Work and in its detail sheet. */
 export const NO_WORKSHOP_QUEUED = "It is waiting because nothing is switched on to run jobs yet.";

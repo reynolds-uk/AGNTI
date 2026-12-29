@@ -50,10 +50,10 @@ export class ScreenGuard extends Component<ScreenGuardProps, ScreenGuardState> {
     const view = screenGuardView();
     return (
       <Page title={view.title}>
-        <section role="alert" className="rounded-card border border-border bg-surface px-6 py-12 text-center">
-          <div className="mx-auto max-w-form">
+        <section role="alert" className="max-w-reading">
+          <div>
             <p className="break-words text-md text-text-secondary">{view.body}</p>
-            <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <div className="mt-6 flex flex-wrap gap-2">
               <Button onClick={this.retry}>{view.tryAgainLabel}</Button>
               <Button look="secondary" onClick={this.goToday}>{view.goTodayLabel}</Button>
             </div>

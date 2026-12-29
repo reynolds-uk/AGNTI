@@ -87,9 +87,7 @@ export function JobCard({ job, waitingLine, onOpen, onStop, onRedirect, current,
   return (
     <article className="relative">
       <Card current={current} label={job.title}
-        className={cx("relative", current && "border-border-strong",
-          onOpen && "transition-colors duration-fast ease-out has-[button:hover]:border-border-strong has-[button:active]:bg-surface-hover",
-          actions && "rounded-b-none")}>
+        className="relative">
         <div className="flex items-center gap-2">
           <StatusPill status={job.status} />
           <span className="min-w-0 truncate text-xs text-text-tertiary">{job.lane}</span>
@@ -101,11 +99,11 @@ export function JobCard({ job, waitingLine, onOpen, onStop, onRedirect, current,
         </div>
         {onOpen ? (
           <button type="button" onClick={onOpen}
-            className="mt-2 min-h-tap block w-full min-w-0 line-clamp-2 break-words text-left text-md font-medium text-text after:absolute after:inset-0 after:content-['']">
+            className="mt-2 min-h-tap block w-full min-w-0 line-clamp-2 break-words text-left text-lg text-text decoration-2 underline-offset-4 hover:underline active:text-text-secondary after:absolute after:inset-0 after:content-['']">
             {job.title}
           </button>
         ) : (
-          <p className="mt-2 line-clamp-2 break-words text-md font-medium text-text">{job.title}</p>
+          <p className="mt-2 line-clamp-2 break-words text-lg text-text">{job.title}</p>
         )}
         {!done && !compact && <div className="mt-3"><BudgetBar spent={job.spent} budget={job.budget} model={job.model} /></div>}
         {job.status === "queued" && waitingLine && !compact && (
@@ -123,7 +121,7 @@ export function JobCard({ job, waitingLine, onOpen, onStop, onRedirect, current,
       </Card>
       {/* Actions sit outside the pressable card, so a button is never inside a button. */}
       {actions && (
-        <div className="relative z-10 grid grid-cols-2 gap-2 rounded-b-card border border-t-0 border-border bg-surface px-4 pb-4 pt-3 lg:flex lg:justify-end lg:px-5">
+        <div className="relative z-10 grid grid-cols-2 gap-2 pb-4 pt-3 lg:flex">
           {onRedirect && <Button look="secondary" onClick={onRedirect} disabled={job.status === "stopping"}
             why={job.status === "stopping" ? "The job is stopping" : undefined}>Redirect</Button>}
           {onStop && <Button look="danger-quiet" onClick={onStop} waiting={job.status === "stopping"}>Stop job</Button>}
@@ -178,13 +176,12 @@ export function ApprovalCard({ a, top, deadline, tone, onApprove, onRefuse, onOp
   const approveWhy = disabled ? why : busy === "refuse" ? APPROVAL_BUSY_WHY : undefined;
   const refuseWhy = disabled ? why : busy === "approve" ? APPROVAL_BUSY_WHY : undefined;
   return (
-    <section aria-label={a.question} className="approval relative overflow-hidden rounded-card border bg-surface p-4 lg:p-5">
-      <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-attention-bg" />
+    <section aria-label={a.question} className="on-mark rounded-card bg-mark p-4 text-mark-text lg:p-5">
       <div className="flex items-center gap-2">
-        <StatusPill status="needs-you" />
-        <span className="text-sm ml-auto shrink-0 font-mono tabular text-text-tertiary">{top.asked}</span>
+        <span className="text-sm font-semibold text-text">Needs you</span>
+        <span className="text-sm ml-auto shrink-0 tabular text-text-secondary">{top.asked}</span>
       </div>
-      <p className="mt-3 break-words text-md font-medium text-text">{a.question}</p>
+      <p className="mt-3 break-words text-lg text-text">{a.question}</p>
       {a.why.trim() !== "" && (
         <>
           <p className={cx("text-md mt-1 break-words text-text-secondary", !more && "line-clamp-3")}>{a.why}</p>

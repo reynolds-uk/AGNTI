@@ -90,7 +90,7 @@ test("with every step done the order is today's", () => {
     "A backup has been made",
     "A phone can get notices",
     "A passkey is added",
-    "A worker is connected",
+    "Something can run jobs",
   ]);
 });
 

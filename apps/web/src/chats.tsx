@@ -118,7 +118,7 @@ export function ChatsSheet({ open, current, onClose, onOpen, onDeleted }: {
           {failure === null && chats !== null && chatGroups(chats).map((group, g) => (
             <section key={`${g}:${group.label}`} aria-label={group.label} className="flex flex-col gap-2">
               <h3 className="text-sm font-medium text-text-secondary">{group.label}</h3>
-              <ul className="list-group overflow-hidden rounded-card border border-border bg-surface">
+              <ul className="list-group">
                 {group.chats.map((chat) => (
                   <li key={chat.id} className={cx("list-row flex items-stretch", chat.id === current && "row-selected bg-surface-selected")}>
                     <button type="button" onClick={() => void pick(chat.id)} disabled={!online || opening !== null}

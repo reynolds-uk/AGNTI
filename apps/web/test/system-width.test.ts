@@ -44,7 +44,7 @@ test("the gallery's Page title uses the same System title table as the screen", 
   assert.match(system, /import\s*\{[^}]*\bSYSTEM_SECTION_TITLES\b[^}]*\}\s*from\s*"\.\/system-hub-model\.ts"/);
   assert.match(entries, /import\s*\{[^}]*\bSYSTEM_SECTION_TITLES\b[^}]*\}\s*from\s*"\.\.\/system-hub-model\.ts"/);
   assert.match(system, /const pageTitle = SYSTEM_SECTION_TITLES\[section\]/);
-  assert.match(system, /<Page title=\{pageTitle\}>/);
+  assert.match(system, /<Page title=\{pageTitle\} over=/);
   assert.match(system, /document\.title = SYSTEM_SECTION_TITLES\[section\]/);
   assert.match(entries, /const pageTitle = SYSTEM_SECTION_TITLES\[state\.section \?\? "overview"\]/);
   assert.match(entries, /<Page title=\{pageTitle\}>/);

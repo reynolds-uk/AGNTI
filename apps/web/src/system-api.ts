@@ -101,6 +101,7 @@ export async function getSystem(fetchFn: FetchLike = fetch): Promise<SystemReply
   const status = data.status;
   const settings = data.settings.map((setting) => ({
     name: setting.name,
+    ...(typeof setting.label === "string" ? { label: setting.label } : {}),
     group: setting.group,
     what: setting.what,
     type: setting.type,
@@ -153,6 +154,7 @@ export async function getSystem(fetchFn: FetchLike = fetch): Promise<SystemReply
 function cleanSetting(setting: Setting): Setting {
   return {
     name: setting.name,
+    ...(typeof setting.label === "string" ? { label: setting.label } : {}),
     group: setting.group,
     what: setting.what,
     type: setting.type,

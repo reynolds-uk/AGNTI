@@ -55,6 +55,8 @@ const KINDS = ADDABLE_KINDS.map((item) => ({ value: item.record, label: item.lab
 /** The very foot of the page: the last words then stand over the composer, not under it. */
 const toEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
 const isAsked = (s: Said) => s.asked === true;
+/** A question up to this long is set as a headline. */
+const SHORT_QUESTION = 160;
 /** How often an answer that is written without this screen is read again, and how long after a failed read. */
 const FOLLOW_MS = 1_200;
 const FOLLOW_AGAIN_MS = 4_000;
@@ -591,7 +593,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
   );
 
   const turnList = (items: Said[]) => (
-    <ol className="flex flex-col gap-3" aria-label="What you said">
+    <ol className="flex flex-col gap-12" aria-label="What you said">
       {items.map((s) => {
         const asked = isAsked(s);
         const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
@@ -600,16 +602,19 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
         const numbered = s.answer && !plain ? sources.answers.get(s.key) : undefined;
         return (
           <li key={s.key} className="flex min-w-0 flex-col">
-            <div className="flex w-full flex-col items-end">
+            <div className="flex w-full flex-col items-start">
               {s.files !== undefined && (
                 <QuestionFiles files={s.files} held={chatStore.held.get(s.key)} chatId={conversationId} turnId={s.turnId} onOpen={setOpened} />
               )}
-              <div className={cx("max-w-form whitespace-pre-wrap break-words rounded-card bg-surface-selected px-4 py-2 text-md text-text",
-                s.state === "undone" && "text-text-tertiary line-through", s.state === "sending" && "text-text-secondary")}>
+              {/* A question heads its answer. A kept note is the owner's own, so it is on the marker's yellow. */}
+              <div className={cx("max-w-full whitespace-pre-wrap break-words",
+                asked ? (s.text.length <= SHORT_QUESTION ? "asked text-balance" : "text-md font-semibold")
+                  : "rounded-card bg-mark px-4 py-3 text-md font-medium text-mark-text",
+                s.state === "undone" && "bg-surface-selected text-text-tertiary line-through")}>
                 {s.text}
               </div>
               {!asked && (
-                <div className="text-md mt-1 flex min-h-6 w-fit flex-wrap items-center justify-end gap-2 text-text-tertiary lg:text-sm">
+                <div className="text-md mt-1 flex min-h-6 w-fit flex-wrap items-center gap-2 text-text-tertiary lg:text-sm">
                   {s.state === "sending" && <span>Keeping…</span>}
                   {s.state === "kept" && <><Tag>{KIND_LABEL[s.kind]}</Tag><span>Kept</span></>}
                   {s.state === "undone" && <span>Taken back</span>}
@@ -631,9 +636,9 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
             </div>
             {s.answer && (
               <div className="chat-answer">
-                <div className="mt-2 w-full min-w-0">
+                <div className="mt-4 w-full min-w-0">
                   {(s.answer.by || s.answer.unseen) && (
-                    <p className="mb-1 break-words text-sm text-text-tertiary">
+                    <p className="mb-2 break-words text-sm text-text-tertiary">
                       {s.answer.by ? writtenBy(s.answer.by) : LOCAL_AI_NAME}{s.answer.unseen && ". Not shown what came before"}
                     </p>
                   )}
@@ -652,6 +657,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
                     about={s.text}
                     links
                     numbers={!plain}
+                    by={s.answer.by?.name ?? "the local AI"}
                   />
                   {s.files !== undefined && s.answer.error !== null && !s.answer.writing && (
                     <div className="mt-2"><Button look="quiet" onClick={() => backInBox(s)}>{PUT_BACK_LABEL}</Button></div>
@@ -687,10 +693,10 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
 
   const conversation = (
     <>
-      <div className="chat-bar -mx-gutter mb-3 flex items-center justify-end gap-2 bg-canvas px-gutter py-1 lg:mx-0 lg:px-0">
+      <div className="chat-bar -mx-gutter mb-5 flex items-center justify-end gap-2 bg-canvas px-gutter py-1 lg:mx-0 lg:px-0">
         {status !== null && status.on !== "unknown" && (
           <button type="button" onClick={() => setChoosing(true)} disabled={!online} aria-haspopup="dialog"
-            className="btn -ml-3 mr-auto inline-flex min-h-tap min-w-0 items-center gap-1 rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:text-text-disabled focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
+            className="btn -ml-3 mr-auto inline-flex min-h-tap min-w-0 items-center gap-1 rounded-control px-3 text-lg text-text transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:active:bg-surface-selected disabled:text-text-disabled focus-visible:-outline-offset-2">
             <span className="sr-only">Who answers: </span>
             <span className="truncate">{status.on === true ? status.ai?.name ?? LOCAL_AI_NAME : "Choose an AI"}</span>
             <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
@@ -750,7 +756,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
           {blind !== null && <p className="text-md break-words text-text-secondary">{blindLine(blind)}</p>}
           {!noModel && blind === null && (suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
             <>
-              <p className="text-sm font-medium break-words text-text-secondary">{suggestionSurface.line}</p>
+              <h2 className="statement max-w-form">{suggestionSurface.line}</h2>
               <ListGroup label={suggestionSurface.line}>
                 {suggestionSurface.suggestions.map((suggestion, index) => (
                   <ListRow key={`${index}:${suggestion.about}`}
@@ -829,7 +835,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
 
   if (desk) {
     return (
-      <Page title="Chat" bottom="composer" wide>
+      <Page title="Chat" bottom="composer" wide quiet>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row lg:items-stretch lg:gap-6">
           {column}
           {sourcesOpen && (
@@ -843,7 +849,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
   }
 
   return (
-    <Page title="Chat" bottom="composer">
+    <Page title="Chat" bottom="composer" quiet>
       {column}
       {chosen}
     </Page>

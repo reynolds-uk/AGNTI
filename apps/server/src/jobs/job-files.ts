@@ -89,5 +89,5 @@ export const WEB_SENT_LINE = "Sent your question to search the web. Nothing from
 /** The step kept on a job when it is sent: what left this machine and under which rules. */
 export function sentLine(ids: number[]): string {
   const what = ids.length === 1 ? "1 item" : `${ids.length} items`;
-  return `Sent to the workshop: ${what}, no web, no tools, may spend £0.00`;
+  return `Sent to the job runner: ${what}, no web, no tools, may spend £0.00`;
 }

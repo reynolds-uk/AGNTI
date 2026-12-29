@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Today is the first tab and the screen the app opens on by default. On a phone the morning brief is at the top, then what needs you. On a wide screen they sit side by side, with the brief on the right. If one part cannot load, the other still shows. Amounts are written as `£64.00`, times as `14:00` on a 24-hour clock, and dates as `the 19th` or `15th December`.
+Today is the first tab and the screen the app opens on by default. It opens with one sentence that says how things stand, such as **Two things need you today.**, **One thing is ready to read.** or **Nothing needs you.** What needs you comes next, each on yellow, with jobs that finished since you last looked in outline beside it. The morning brief is at the end. If one part cannot load, the others still show. On a wide screen **The week ahead** shows seven days with the promises that fall on each. **Ask, or keep a note** at the foot opens Chat, ready to type. Amounts are written as `£64.00`, times as `14:00` on a 24-hour clock, and dates as `the 19th` or `15th December`.
 
 ## The morning brief
 
@@ -20,13 +20,13 @@ On Today, a brief section that repeats a group shown below is left out of the br
 
 ## What needs you
 
-The rest of the screen has up to six groups, in this order, each with its count and only drawn when it has a line:
+The rest of the screen has up to six groups, in this order, only drawn when it has a line. The first three are what the opening sentence counts:
 
-- **Needs your yes**: approvals waiting for your answer, soonest to expire first. Each shows the job's title, the amount as a figure, such as `£64.00`, and `By 14:00`.
+- **Needs your yes**: approvals waiting for your answer, soonest to expire first. Each shows the job's title and what it asks for, such as `Asks for £64.00. By 14:00.`
 - **Stuck**: jobs that have run for more than 90 minutes, longest first, with `Running for 2 hours`.
-- **Due**: promises due today or overdue, earliest due day first. An overdue promise shows an **Overdue** tag; the detail says `Due today` or `Due ...`.
+- **Due**: promises due today or overdue, earliest due day first. The detail says `Due today` or `Due ...`, after **Overdue.** when it is late.
 - **Factory**: one row, with count 1. With one factory it says `3 tasks need you` (or `1 task needs you`) when tasks will not run again by themselves, or `The factory has run out of work` with `Since 11:00` (or the full date and time the status gives) when it is idle. With two or more factories it names the one that needs you, has stopped or needs a look (such as `<name> needs you` with `1 task failed`), or says `2 factories need a look` with the first one's line. Needing you wins over idle. Choosing it opens `/factory` on that factory. It shows only when the factory status can be read and one of those applies; it is left out when no factory is set up, when it is working with nothing needing you, when the status cannot be read, or when Today has no other lines. It sits after **Due** and before **Coming up**; when **Coming up** is not drawn it sits before **No date**, and when neither is drawn it sits after the last group.
-- **Coming up**: promises due in the next seven days, earliest first, with `Due ...`.
+- **Coming up**: promises due in the next seven days, earliest first, with `Due ...`. On a wide screen the week ahead shows these instead.
 - **No date**: promises with no due day, each with `No due day`. This group starts folded, with **Show** and **Hide**.
 
 A promise's due day is worked out from the day it was saved, not the day Today is opened. The server takes at most ten current, non-confidential promises, newest saved first, and sorts them by due day; Today groups them.

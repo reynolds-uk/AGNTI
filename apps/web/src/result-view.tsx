@@ -44,9 +44,9 @@ import type { ResultAnswerSource, ResultRestart, ResultTone, ResultViewJob } fro
 import { recordChanged } from "./record-changed.ts";
 
 const TONE_CLASS: Record<ResultTone, string> = {
-  ok: "border-ok bg-ok-bg text-ok",
-  danger: "border-danger bg-danger-bg text-danger",
-  neutral: "border-border-strong bg-surface-selected text-text-secondary",
+  ok: "border-ok-dot",
+  danger: "border-danger",
+  neutral: "border-border-strong",
 };
 
 const BADGE_STATUS = {
@@ -228,9 +228,9 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
   return (
     <section aria-label="Result" className="flex flex-col gap-4">
       <p role="status" className="sr-only">{keepStatus}</p>
-      <div className={cx("flex flex-col gap-2 rounded-card border p-4", TONE_CLASS[view.tone])}>
+      <div className={cx("flex flex-col gap-2 border-t-4 pt-3", TONE_CLASS[view.tone])}>
         <span className="w-fit"><StatusPill status={BADGE_STATUS[view.badge]} /></span>
-        <p className="break-words text-md font-medium">{view.leadLine}</p>
+        <p className="break-words text-lg text-text">{view.leadLine}</p>
       </div>
       {view.emptyResult ? (
         <p className="break-words text-md text-text-secondary">{view.emptyLine}</p>
@@ -248,7 +248,7 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
           <AnswerText text={view.resultText} sources={sources} />
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="-ml-4 flex flex-wrap items-center lg:-ml-3">
         {!view.emptyResult && <CopyButton text={view.unpassed ? `${RESULT_UNPASSED_COPY}\n\n${view.resultText}` : view.resultText} sources={sources} used={used} />}
         {view.canKeep && offerKeep && (
           <Button look="quiet" waiting={keeping} disabled={!online} why={keepingWhy}
@@ -262,7 +262,7 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
         <WrongButton kind="job" about={view.title} />
       </div>
       {view.keptItemId !== null && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="-ml-4 flex flex-wrap items-center lg:-ml-3">
           <p className="min-w-0 break-words text-md text-text-secondary">{RESULT_KEPT_WORD}.</p>
           <Button look="quiet" label="Open the kept answer" onClick={() => openItem(view.keptItemId as number)}>
             {RESULT_OPEN_KEPT_LABEL}
@@ -270,14 +270,14 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
         </div>
       )}
       {keepError !== null && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="-ml-4 flex flex-wrap items-center lg:-ml-3">
           <p role="alert" className="min-w-0 break-words text-md text-danger">{keepError}</p>
           <Button look="quiet" disabled={!online} why={online ? undefined : RESULT_OFFLINE_WHY}
             onClick={() => { void keep(); }}>{RESULT_KEEP_RETRY_LABEL}</Button>
         </div>
       )}
       {kept !== null && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="-ml-4 flex flex-wrap items-center lg:-ml-3">
           {undone ? (
             <p className="min-w-0 break-words text-md text-text-secondary">{RESULT_UNDONE_LINE}</p>
           ) : (
@@ -294,7 +294,7 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
         </div>
       )}
       {view.restart !== null && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="-ml-4 flex flex-wrap items-center lg:-ml-3">
           <Button look={view.status === "passed" ? "secondary" : "primary"} onClick={() => { if (view.restart !== null) onStartAgain(view.restart); }}>
             {view.status === "passed" ? RESULT_ASK_AGAIN_LABEL : RESULT_START_AGAIN_LABEL}
           </Button>

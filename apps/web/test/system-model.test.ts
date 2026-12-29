@@ -146,6 +146,11 @@ test("getSystem reads /api/system with credentials and returns the clean reply",
   assert.equal(calls[0].init.body, undefined);
 });
 
+test("a setting keeps the plain name the server gives it, so a screen need not show the file's own word", async () => {
+  const { fetchFn } = replyFetch(replyOf({ settings: [{ ...setting(), label: "Answer time limit" }] }));
+  assert.equal((await getSystem(fetchFn)).settings[0].label, "Answer time limit");
+});
+
 test("getSystem drops extra fields from the reply and each setting", async () => {
   const statusWithExtra = { ...status(), extra: "ignored" };
   const settingWithExtra = { ...setting(), extra: "ignored" };
@@ -443,7 +448,7 @@ test("the summary names one problem and caps a longer list at three with the res
   assert.equal(four.needsLook, 5);
   assert.equal(
     four.sentence,
-    "Five things need a look: the record has a problem; the chat model is not reachable; the workshop is not reachable; and 2 more.",
+    "Five things need a look: the record has a problem; the chat model is not reachable; the job runner cannot be reached; and 2 more.",
   );
 });
 
@@ -473,7 +478,7 @@ test("the checklist has all six set-up steps with a next step and a docs link", 
     "A chat model answers",
     "A backup has been made",
     "A phone can get notices",
-    "A worker is connected",
+    "Something can run jobs",
   ]);
   assert.deepEqual(items.map((item) => item.state), [
     "unknown", "done", "done", "done", "done", "done",
@@ -503,7 +508,7 @@ test("the checklist shows not-done steps and a half-done machine counts three do
   assert.equal(notices?.docsHref, "/run/configuration/");
   const worker = half.find((item) => item.key === "worker");
   assert.equal(worker?.state, "todo");
-  assert.equal(worker?.nextStep, "Start the Workshop helper and check that it answers.");
+  assert.equal(worker?.nextStep, "Start the job runner and check that it answers.");
 });
 
 test("the checklist's passkey line reads the first-day reply, or stays unknown when it did not come", () => {
@@ -577,7 +582,7 @@ test("settings are grouped in the fixed group order with plain group names", () 
   const view = systemView(replyOf({ settings }), new Date());
   assert.deepEqual(view.groups.map((group) => group.group), SYSTEM_GROUPS.map((entry) => entry.group));
   assert.deepEqual(view.groups.map((group) => group.title), [
-    "Record", "Chat", "Jobs", "Workshop", "Phone notices", "Sign-in", "Limits", "Other",
+    "Record", "Chat", "Jobs", "Job runner", "Phone notices", "Sign-in", "Limits", "Other",
   ]);
   assert.deepEqual(view.groups[0].settings.map((entry) => entry.name), ["AGNTI_PORT"]);
 });

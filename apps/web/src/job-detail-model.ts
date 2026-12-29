@@ -345,7 +345,7 @@ function verdictSentence(j: JobDetailInput, status: string, workshopSetUp: boole
       return lastStep !== "" ? lastStep : "Work is under way.";
     }
     case "queued":
-      return queuedWorkshopLine(status, workshopSetUp) ?? "It starts when a workshop is free.";
+      return queuedWorkshopLine(status, workshopSetUp) ?? "It starts when the job runner is free.";
     case "stopping":
       return "It is finishing the step it is on.";
     default:

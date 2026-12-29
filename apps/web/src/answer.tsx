@@ -8,6 +8,7 @@ import { AnswerText } from "./answer-text.tsx";
 import { answerAnnouncement, answerSurface } from "./answer-state.ts";
 import { answerPlainText } from "./copy-model.ts";
 import { useCopyButton } from "./copy.ts";
+import { shortDay } from "./dates.ts";
 import { WrongButton } from "./feedback-button.tsx";
 import { openItem } from "./item-reader.tsx";
 
@@ -42,6 +43,7 @@ function sourceInfo(s: AnswerSource): SourceInfo {
 interface ShownSource {
   n: number;
   id: number;
+  words: string;
   info: SourceInfo;
 }
 
@@ -62,6 +64,28 @@ function SourceItem({ item }: { item: ShownSource }) {
     <li ref={host}>
       <SourceChip source={item.info} number={item.n} />
     </li>
+  );
+}
+
+/** In Chat: what the yellow means, and the notes themselves, one to a line. */
+function NoteList({ items, by }: { items: ShownSource[]; by: string }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="mt-6 border-t-2 border-text pt-3">
+      <p className="text-sm text-text-secondary">Marked words rest on your notes. The rest is {by}.</p>
+      <ul aria-label="Sources" className="list-group mt-1">
+        {items.map((item) => (
+          <li key={item.n} className="list-row">
+            <button type="button" onClick={() => openItem(item.id)}
+              className="flex min-h-tap w-full items-baseline gap-3 px-4 py-2.5 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+              <span className="w-4 shrink-0 font-mono tabular text-sm font-bold">{item.n}</span>
+              <span className="line-clamp-2 min-w-0 flex-1 break-words text-md">{item.words}</span>
+              <span className="shrink-0 text-sm text-text-tertiary">{shortDay(item.info.at)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -88,7 +112,7 @@ export function CopyButton({ text, sources, used }: { text: string; sources: Ans
   );
 }
 
-export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about, links = false, numbers = true }: {
+export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about, links = false, numbers = true, by = "the AI" }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
@@ -100,6 +124,8 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
   about?: string;
   links?: boolean;
   numbers?: boolean;
+  /** Who wrote it, as it is said in the middle of a sentence. */
+  by?: string;
 }): JSX.Element {
   const online = useOnline();
   const latest = useRef(onCite);
@@ -109,7 +135,7 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
   const shownSources = sources
     .filter((s) => usedSet.has(s.n))
     .sort((a, b) => a.n - b.n);
-  const shown: ShownSource[] = shownSources.map((s) => ({ n: s.n, id: s.id, info: sourceInfo(s) }));
+  const shown: ShownSource[] = shownSources.map((s) => ({ n: s.n, id: s.id, words: s.text, info: sourceInfo(s) }));
   const surface = answerSurface({ online, text, sources, used, writing, error });
   const visibleSources = writing && usedSet.size === 0 ? sources : shownSources;
   const done = surface.kind === "one" || surface.kind === "many"
@@ -132,7 +158,7 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
           {onStop && <Button look="quiet" onClick={onStop}>Stop</Button>}
         </div>
       )}
-      {done && shown.length > 0 && <SourceList items={shown} />}
+      {done && shown.length > 0 && (links ? <NoteList items={shown} by={by} /> : <SourceList items={shown} />)}
       {done && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <CopyButton text={text} sources={sources} used={used} />

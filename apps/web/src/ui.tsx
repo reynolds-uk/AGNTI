@@ -22,14 +22,19 @@ export function useDesk(): boolean {
 
 // ---------------------------------------------------------------- B0 / page
 
-export function Page({ title, line, wide, children, bottom }: {
+export function Page({ title, line, over, wide, children, bottom, quiet }: {
   title: string; line?: ReactNode; wide?: boolean; children: ReactNode; bottom?: "composer";
+  /** A line above the title, such as the day. */
+  over?: ReactNode;
+  /** The title is read out and not drawn: what is on the page says enough. */
+  quiet?: boolean;
 }) {
   return (
-    <main className={cx("page mx-auto w-full px-gutter pt-6 lg:pt-10", wide ? "max-w-content" : "max-w-reading",
+    <main className={cx("page mx-auto w-full px-gutter lg:mx-0", quiet ? "pt-0 lg:pt-4" : "pt-2 lg:pt-10", wide ? "max-w-content" : "max-w-page",
       bottom === "composer" ? "page-composer flex min-h-[calc(100dvh-var(--spacing-top-bar))] flex-col" : "page-tabbar")}>
-      <h1 className={cx("text-xl", line ? "mb-1" : "mb-6")}>{title}</h1>
-      {line && <p className="text-sm mb-6 text-text-secondary">{line}</p>}
+      {over && <div className="mb-3 text-md font-medium text-text-tertiary">{over}</div>}
+      <h1 className={quiet ? "sr-only" : cx("statement max-w-reading text-balance break-words", line ? "mb-3" : "mb-8")}>{title}</h1>
+      {line && <div className="mb-8 text-md text-text-secondary">{line}</div>}
       {children}
     </main>
   );
@@ -37,9 +42,9 @@ export function Page({ title, line, wide, children, bottom }: {
 
 export function SectionHeader({ title, count }: { title: string; count?: number }) {
   return (
-    <h2 className="text-sm mb-3 flex items-center gap-2 font-medium text-text-secondary">
+    <h2 className="mb-1 flex items-baseline gap-2 text-md font-semibold text-text">
       {title}
-      {count !== undefined && <span className="font-mono tabular text-text-tertiary">{count}</span>}
+      {count !== undefined && <span className="font-mono tabular font-normal text-text-tertiary">{count}</span>}
     </h2>
   );
 }
@@ -80,8 +85,8 @@ export function Button({ children, onClick, type = "button", disabled, waiting, 
       style={width ? { width } : undefined}
       className={cx(
         "btn relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap",
-        "h-tap rounded-control px-4 text-md font-medium transition-colors duration-fast ease-out",
-        "lg:h-9 lg:px-3 lg:text-sm lg:font-medium",
+        "h-tap rounded-pill px-5 text-md font-medium transition-colors duration-fast ease-out",
+        "lg:h-10 lg:px-4 lg:text-sm",
         "disabled:cursor-not-allowed disabled:text-text-disabled aria-disabled:cursor-not-allowed aria-disabled:text-text-disabled",
         waiting && "cursor-progress overflow-hidden",
         wide && "w-full",
@@ -118,15 +123,15 @@ export function IconButton({ icon: Icon, label, onClick, pressed, disabled, look
         disabled={off && !why} aria-disabled={off && why ? true : undefined}
         onClick={off ? undefined : onClick}
         className={cx(
-          "btn relative inline-flex size-tap shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out lg:size-9",
+          "btn relative inline-flex size-tap shrink-0 items-center justify-center rounded-pill transition-colors duration-fast ease-out lg:size-10",
           look === "primary"
             ? "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected disabled:text-text-disabled aria-disabled:bg-surface-selected aria-disabled:text-text-disabled"
-            : "text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:text-text-disabled aria-disabled:text-text-disabled",
+            : "text-text enabled:hover:bg-surface-hover enabled:active:bg-surface-selected disabled:text-text-disabled aria-disabled:text-text-disabled",
           pressed && "bg-surface-selected text-text",
           "disabled:cursor-not-allowed aria-disabled:cursor-not-allowed",
           tone,
         )}>
-        <Icon aria-hidden className="size-5 lg:size-4" strokeWidth={1.75} />
+        <Icon aria-hidden className="size-5" strokeWidth={2} />
       </button>
       <span aria-hidden
         className={cx("pointer-events-none tooltip absolute whitespace-nowrap bg-surface-raised shadow-menu text-xs text-text rounded-control px-2 py-1 z-(--z-toast) opacity-0",
@@ -174,12 +179,12 @@ export function Field({ label, hint, error, code, ...input }: {
 export function Card({ children, onClick, current, className, label }: {
   children: ReactNode; onClick?: () => void; current?: boolean; className?: string; label?: string;
 }) {
-  const look = "block w-full rounded-card border border-border bg-surface p-4 text-left lg:p-5";
+  const look = "block w-full border-t-2 border-text pb-2 pt-3 text-left";
   if (!onClick) return <section aria-label={label} className={cx(look, className)}>{children}</section>;
   return (
     <button type="button" onClick={onClick} aria-current={current || undefined}
-      className={cx(look, "transition-colors duration-fast ease-out hover:border-border-strong active:bg-surface-hover",
-        current && "border-border-strong", className)}>
+      className={cx(look, "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected",
+        current && "bg-surface-hover", className)}>
       {children}
     </button>
   );
@@ -188,7 +193,7 @@ export function Card({ children, onClick, current, className, label }: {
 // ---------------------------------------------------------------- B6 list row
 
 export function ListGroup({ children, label }: { children: ReactNode; label?: string }) {
-  return <ul aria-label={label} className="list-group overflow-hidden rounded-card border border-border bg-surface">{children}</ul>;
+  return <ul aria-label={label} className="list-group">{children}</ul>;
 }
 
 export function ListRow({ title, line, leading, trailing, onClick, selected }: {
@@ -281,9 +286,9 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
   };
   return (
     <div role="radiogroup" aria-label={label} onKeyDown={move}
-      className="segmented relative grid rounded-control p-0.5"
+      className="segmented relative grid rounded-pill p-0.5"
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      <span aria-hidden className={cx("segmented-thumb absolute inset-y-0.5 left-0.5 rounded-inner transition-transform duration-base ease-out", at < 0 && "opacity-0")}
+      <span aria-hidden className={cx("segmented-thumb absolute inset-y-0.5 left-0.5 rounded-pill transition-transform duration-base ease-out", at < 0 && "opacity-0")}
         style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${Math.max(0, at) * 100}%)` }} />
       {options.map((o, i) => {
         const on = i === at;
@@ -293,11 +298,11 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
             aria-label={Icon ? o.label : undefined} title={Icon ? o.label : undefined}
             tabIndex={i === tabAt ? 0 : -1} onClick={() => send(allowNone && on ? null : o.value)}
             onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
-            className={cx("relative inline-flex items-center justify-center gap-1 rounded-inner px-3 font-medium",
-              "transition-colors duration-fast ease-out hover:text-text focus-visible:-outline-offset-2",
+            className={cx("relative inline-flex items-center justify-center gap-1 rounded-pill px-3 font-medium",
+              "transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
               "before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']",
-              small ? "h-8 text-xs" : "h-10 text-sm lg:h-8",
-              on ? "text-text" : "text-text-secondary")}>
+              small ? "h-9 text-sm" : "h-10 text-sm",
+              on ? "text-action-text" : "text-text-secondary hover:text-text")}>
             {Icon ? <Icon aria-hidden className="size-4" strokeWidth={on ? 2 : 1.75} /> : o.label}
           </button>
         );
@@ -326,7 +331,7 @@ export function useShowSkeleton(loading: boolean): boolean {
 
 export function SkeletonRows({ rows = 3, label = "Loading" }: { rows?: number; label?: string }) {
   return (
-    <div aria-busy="true" className="list-group overflow-hidden rounded-card border border-border bg-surface">
+    <div aria-busy="true" className="list-group">
       <span className="sr-only">{label}</span>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="list-row flex min-h-14 flex-col justify-center gap-2 px-4 py-3">
@@ -340,7 +345,7 @@ export function SkeletonRows({ rows = 3, label = "Loading" }: { rows?: number; l
 
 export function SkeletonCard() {
   return (
-    <div aria-hidden className="rounded-card border border-border bg-surface p-4 lg:p-5">
+    <div aria-hidden className="border-t-2 border-border pb-2 pt-3">
       <span className="skeleton mb-3 block h-5 w-24 rounded-pill" />
       <span className="skeleton mb-2 block h-3 w-3/4 rounded-inner" />
       <span className="skeleton block h-3 w-1/2 rounded-inner" />
@@ -354,16 +359,12 @@ export function Empty({ icon: Icon, title, children, action }: {
   icon?: LucideIcon; title: string; children?: ReactNode; action?: ReactNode;
 }) {
   return (
-    <section className="rounded-card border border-border bg-surface px-6 py-12 text-center">
-      <div className="mx-auto max-w-form">
-        {Icon && (
-          <span className="mx-auto mb-4 flex size-10 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
-            <Icon aria-hidden className="size-5" strokeWidth={1.75} />
-          </span>
-        )}
-        <h2 className="text-lg">{title}</h2>
+    <section className="border-t-2 border-text pt-5">
+      <div className="max-w-form">
+        {Icon && <Icon aria-hidden className="mb-3 size-6 text-text" strokeWidth={2} />}
+        <h2 className="text-xl">{title}</h2>
         {children && <div className="mt-2 text-md text-text-secondary">{children}</div>}
-        {action && <div className="mt-6 flex justify-center">{action}</div>}
+        {action && <div className="mt-5 flex">{action}</div>}
       </div>
     </section>
   );
@@ -371,14 +372,12 @@ export function Empty({ icon: Icon, title, children, action }: {
 
 export function ErrorState({ title, reason, onRetry }: { title: string; reason: string; onRetry?: () => void }) {
   return (
-    <section role="alert" className="rounded-card border border-border bg-surface px-6 py-12 text-center">
-      <div className="mx-auto max-w-form">
-        <span className="mx-auto mb-4 flex size-10 items-center justify-center rounded-pill bg-danger-bg text-danger">
-          <CircleAlert aria-hidden className="size-5" strokeWidth={1.75} />
-        </span>
-        <h2 className="text-lg">{title}</h2>
+    <section role="alert" className="border-t-2 border-danger pt-5">
+      <div className="max-w-form">
+        <CircleAlert aria-hidden className="mb-3 size-6 text-danger" strokeWidth={2} />
+        <h2 className="text-xl">{title}</h2>
         <p className="mt-2 text-md text-text-secondary">{reason}</p>
-        {onRetry && <div className="mt-6 flex justify-center"><Button look="secondary" onClick={onRetry}>Try again</Button></div>}
+        {onRetry && <div className="mt-5 flex"><Button look="secondary" onClick={onRetry}>Try again</Button></div>}
       </div>
     </section>
   );

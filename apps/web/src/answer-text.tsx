@@ -7,6 +7,8 @@ import { answerShape, lineRuns } from "./answer-shape.ts";
 import type { Block, Run } from "./answer-shape.ts";
 import { citeRuns, groupParts } from "./cite-split.ts";
 import type { Part } from "./cite-split.ts";
+import { markParts } from "./mark-parts.ts";
+import type { Marked } from "./mark-parts.ts";
 import { addressShown } from "./link-words.ts";
 import { useCopyButton } from "./copy.ts";
 import { shortDay } from "./dates.ts";
@@ -78,6 +80,11 @@ function Line({ text, writing, sources, onCite, links, numbers }: LineProps & { 
     }
   };
 
+  // In Chat, what rests on a note of the owner's is marked. In a job's report the numbers are pages of the web.
+  const draw = (part: Marked, key: string) => {
+    const words = renderPart(part, key);
+    return part.mark && words !== null ? <mark key={key} className="marked">{words}</mark> : words;
+  };
   const renderPart = (part: Part, key: string) => {
     if ("text" in part) return <Words key={key} run={part} links={links} />;
     const source = byNumber.get(part.cite);
@@ -92,7 +99,7 @@ function Line({ text, writing, sources, onCite, links, numbers }: LineProps & { 
           {...(date === "" ? { "aria-label": `Source ${part.cite}: ${kind}, ${source.source.title}` } : {})}
           onClickCapture={(e) => { e.preventDefault(); e.stopPropagation(); onCite?.(part.cite); openItem(source.id); }}
           onFocus={() => show(id)} onClick={() => show(id)}
-          className="relative -my-4 inline-flex min-h-tap items-center justify-center align-super rounded-inner font-mono text-xs leading-none text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:inset-y-0 before:content-['']">
+          className="relative -my-4 ml-1 inline-flex min-h-tap items-center justify-center align-super rounded-inner font-mono tabular text-xs font-bold leading-none text-link transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:inset-y-0 before:content-['']">
           {part.cite}
         </button>
         <div id={id} popover="auto" className="source-pop">
@@ -105,11 +112,11 @@ function Line({ text, writing, sources, onCite, links, numbers }: LineProps & { 
   const runs = lineRuns(text, writing);
   return (
     <>
-      {groupParts(numbers ? citeRuns(runs, highest) : runs).map((run, i) => {
-        if (!Array.isArray(run)) return renderPart(run, `${i}`);
+      {groupParts(!numbers ? runs : links ? markParts(citeRuns(runs, highest)) : citeRuns(runs, highest)).map((run, i) => {
+        if (!Array.isArray(run)) return draw(run, `${i}`);
         return (
           <span key={i} className="whitespace-nowrap">
-            {run.map((part, j) => renderPart(part, `${i}-${j}`))}
+            {run.map((part, j) => draw(part, `${i}-${j}`))}
           </span>
         );
       })}
@@ -160,7 +167,7 @@ function Blocks({ blocks, writing, ...line }: LineProps & { blocks: Block[]; wri
       }
       case "quote":
         return (
-          <blockquote key={i} className="flex min-w-0 flex-col gap-3 border-l-2 border-border-strong pl-3 text-text-secondary">
+          <blockquote key={i} className="flex min-w-0 flex-col gap-3 pl-5 text-text-secondary">
             <Blocks blocks={block.blocks} writing={open} {...line} />
           </blockquote>
         );
@@ -231,7 +238,7 @@ export const AnswerText = memo(function AnswerText({ text, sources, onCite, writ
   numbers?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 max-w-reading flex-col gap-3 text-md">
+    <div className={cx("flex min-w-0 max-w-reading flex-col", links ? "answer-words gap-4" : "gap-3 text-md")}>
       <Blocks blocks={answerShape(text)} writing={writing} sources={sources} onCite={onCite} links={links} numbers={numbers} />
     </div>
   );

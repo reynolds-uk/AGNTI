@@ -115,16 +115,16 @@ function AppsReading({ view, stale }: { view: SystemAppsView; stale?: string }) 
         <p className="break-words text-sm text-text-tertiary">{stale}</p>
       )}
       <p className="break-words text-md text-text-secondary">{SYSTEM_APPS_LEAD}</p>
-      <ul className="overflow-hidden rounded-card border border-border bg-surface">
-        <li className="border-t border-border px-4 py-3 first:border-t-0">
+      <ul className="min-w-0">
+        <li className="border-t border-border py-3 first:border-t-0">
           <span className="block text-sm text-text-secondary">{SYSTEM_APPS_STATE_TITLE}</span>
           <span className="block break-words text-md text-text">{view.stateLine}</span>
         </li>
-        <li className="border-t border-border px-4 py-3 first:border-t-0">
+        <li className="border-t border-border py-3 first:border-t-0">
           <span className="block text-sm text-text-secondary">{SYSTEM_APPS_OFFERS_TITLE}</span>
           <span className="block break-words text-md text-text">{view.offersWords}</span>
         </li>
-        <li className="border-t border-border px-4 py-3 first:border-t-0">
+        <li className="border-t border-border py-3 first:border-t-0">
           <span className="block text-sm text-text-secondary">{SYSTEM_APPS_READS_TITLE}</span>
           <span className="block break-words text-md text-text">{view.readsTodayWords}</span>
           <span className="block break-words text-sm text-text-tertiary">{view.lastReadWords}</span>
@@ -132,8 +132,8 @@ function AppsReading({ view, stale }: { view: SystemAppsView; stale?: string }) 
       </ul>
       <section className="flex min-w-0 flex-col">
         <SectionHeader title={SYSTEM_APPS_ADDRESS_TITLE} />
-        <div className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface px-4 py-3">
-          <div className="flex min-w-0 items-start gap-2">
+        <div className="flex min-w-0 flex-col gap-2 rounded-card bg-field py-2 pl-4 pr-2">
+          <div className="flex min-w-0 items-center gap-2">
             <code className="min-w-0 flex-1 break-all font-mono text-sm text-text">{address}</code>
             <AppsAddressCopy text={address} />
           </div>

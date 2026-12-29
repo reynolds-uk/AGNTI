@@ -130,8 +130,8 @@ export function ChatComposer({
         setFocused(false);
         setKindMenuOpen(false);
       });
-    }} className={cx("composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface focus-within:border-accent has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-accent",
-      files.over && "border-accent bg-surface-hover", composerIsOpen ? "p-3" : "p-2")}>
+    }} className={cx("composer sticky z-20 mt-auto rounded-sheet bg-field has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-text",
+      files.over && "bg-surface-selected outline-2 outline-text", composerIsOpen ? "p-2.5" : "p-1.5")}>
       {children}
       {surface.kind === "offline" && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
       {/* The send button keeps its place as the box opens and grows, so a thumb on its way to it does not miss. */}
@@ -146,7 +146,7 @@ export function ChatComposer({
             e.preventDefault();
             onFiles(pasted);
           }} enterKeyHint={desk ? "send" : "enter"}
-          className="block max-h-40 min-h-tap min-w-0 flex-1 resize-none bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:outline-none" />
+          className="block max-h-40 min-h-tap min-w-0 flex-1 resize-none bg-transparent py-2.5 text-md text-text placeholder:text-text-tertiary focus-visible:outline-none" />
         <div className="ml-1 flex min-h-tap shrink-0 items-center gap-2">
           {actions}
         </div>
@@ -268,8 +268,8 @@ export function SendButton({ label, why, offline }: { label: "Ask" | "Keep"; why
       <button type="submit" aria-label={label} title={label} aria-describedby={off ? id : undefined}
         aria-disabled={off ? true : undefined}
         onClick={off ? (e) => e.preventDefault() : undefined} onMouseDown={(e) => e.preventDefault()}
-        className={cx("btn relative flex size-11 shrink-0 items-center justify-center rounded-control transition-colors duration-fast ease-out focus-visible:-outline-offset-2 lg:size-9",
-          off ? "cursor-not-allowed bg-surface-selected text-text-disabled"
+        className={cx("btn relative flex size-11 shrink-0 items-center justify-center rounded-pill transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
+          off ? "cursor-not-allowed bg-border text-text-disabled"
             : "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed")}>
         {offline ? <CloudOff aria-hidden className="size-5" strokeWidth={2} /> : <ArrowUp aria-hidden className="size-5" strokeWidth={2} />}
       </button>

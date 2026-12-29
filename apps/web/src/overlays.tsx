@@ -126,8 +126,8 @@ export function Sheet({ open, title, onClose, children, footer }: {
   }, [open, desk]);
 
   const head = (
-    <div className="flex h-top-bar shrink-0 items-center justify-between pl-4 pr-1">
-      <h2 className="text-lg truncate">{title}</h2>
+    <div className="flex min-h-top-bar shrink-0 items-start justify-between gap-2 pl-4 pr-1 pt-1">
+      <h2 className="text-lg line-clamp-3 min-w-0 self-center break-words">{title}</h2>
       <IconButton icon={X} label="Close" onClick={onClose} />
     </div>
   );

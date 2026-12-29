@@ -7,7 +7,7 @@ import type { FrameConnection } from "./frame-model.ts";
 export function NotFoundScreen({ onToday }: { onToday: () => void }) {
   return (
     <Page title={NOT_FOUND_TITLE}>
-      <div className="rounded-card border border-border bg-surface p-6">
+      <div>
         <p className="break-words text-md text-text-secondary">{NOT_FOUND_BODY}</p>
         <div className="mt-4">
           <Button onClick={onToday}>{NOT_FOUND_ACTION_LABEL}</Button>

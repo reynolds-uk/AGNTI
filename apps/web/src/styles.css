@@ -18,6 +18,13 @@
   /* A heading is focused by the page, to start a reader there. It cannot be pressed, so it needs no ring. */
   :is(h1, h2, h3)[tabindex="-1"]:focus-visible { outline: none; }
   .font-mono { font-variant-numeric: tabular-nums; }
+  /* Figures stand in the same face as the words. The mono face is for code. */
+  .tabular { font-family: var(--face-sans); font-variant-numeric: tabular-nums; }
+  .asked { font-size: 28px; line-height: 32px; font-weight: 700; letter-spacing: -0.03em; }
+  .answer-words { font-size: 17px; line-height: 27px; }
+  @media (min-width: 64rem) { .asked { font-size: 36px; line-height: 40px; letter-spacing: -0.035em; } .answer-words { font-size: 18px; line-height: 29px; } }
+  .statement { font-size: var(--fs-statement); line-height: 1; font-weight: 700; letter-spacing: -0.045em; }
+  mark { background: none; color: inherit; }
   input[type='search']::-webkit-search-cancel-button { appearance: none; }
 }
 
@@ -46,19 +53,29 @@
   }
 
   /* B6: dividers inset by the row's left padding; the selected row's accent bar. */
+  /* A list has no box. Its rows reach a little past the column, so that their words stand in line with everything else. */
+  .list-group { margin-inline: -16px; }
   .list-group > .list-row { position: relative; }
-  .list-group > .list-row + .list-row::after { content: ''; position: absolute; z-index: 1; top: 0; left: 16px; right: 0; height: 1px; background: var(--border); pointer-events: none; }
-  .row-selected::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+  .list-group > .list-row + .list-row::after { content: ''; position: absolute; z-index: 1; top: 0; left: 16px; right: 16px; height: 1px; background: var(--border); pointer-events: none; }
+  .list-group > .list-row > :is(button, a) { border-radius: var(--radius-control); }
+
+  /* What is the owner's: a promise, a kept note, and the words of an answer that rest on one. */
+  .marked { background: var(--mark-line); color: var(--text); padding-block: 0.12em; }
+
+  /* On the marker's yellow the page is light, whichever theme is on: ink words, ink buttons. */
+  .on-mark { --text: #111111; --text-secondary: #3D3608; --text-tertiary: #3D3608; --text-disabled: #6B6014; --action: #111111; --action-hover: #2E2E2E; --action-pressed: #2E2E2E; --action-text: #FFFFFF; --surface: transparent; --surface-hover: #F2C81C; --surface-selected: #F2C81C; --border: #111111; --border-control: #111111; --accent: #111111; --attention: #111111; --focus: #111111; }
+
+  /* Where you are: the marker's own line under the word. */
+  .nav-here { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat; padding-bottom: 5px; }
+  @media (min-width: 80rem) { .xl\:nav-here { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat; padding-bottom: 4px; } }
 
   /* B13: the running dot breathes; still when motion is reduced. */
   .pulse { animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.4; } }
 
   /* B14: the track and thumb differ by theme. */
-  .segmented { background: var(--surface-selected); }
-  .segmented-thumb { background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 0 0 1px var(--border); }
-  [data-theme='dark'] .segmented { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
-  [data-theme='dark'] .segmented-thumb { background: var(--surface-selected); box-shadow: none; }
+  .segmented { background: var(--field); }
+  .segmented-thumb { background: var(--action); }
 
   /* B14: below 360 px the four segments become one quiet button that opens a menu. */
   .kind-compact { display: none; }
@@ -90,6 +107,9 @@
     transition-timing-function: var(--ease-out);
   }
   html[data-typing] .composer { bottom: 8px; }
+  /* Today's way into Chat stands in the same place, and what scrolls under it does not show below it. */
+  .ask-bar { position: sticky; z-index: 20; bottom: calc(var(--tab-bar) + env(safe-area-inset-bottom)); padding-block: 8px; background: var(--canvas); }
+  @media (min-width: 64rem) { .ask-bar { bottom: 0; padding-bottom: 24px; } }
   @media (min-width: 64rem) { .composer { bottom: 24px; } }
   @media (prefers-reduced-motion: reduce) { .composer { transition: none; } }
 
@@ -137,8 +157,6 @@
   .search-filter-row { scrollbar-width: none; -ms-overflow-style: none; }
   .search-filter-row::-webkit-scrollbar { display: none; }
 
-  /* B19: the approval card's edge. */
-  .approval { border-color: color-mix(in srgb, var(--attention) 40%, var(--border)); }
 
   /* B2 icon-button tooltip — only on devices that can hover. */
   @media (hover: hover) {

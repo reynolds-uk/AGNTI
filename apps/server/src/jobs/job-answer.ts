@@ -16,8 +16,8 @@ import type { JobStore } from "./jobs.ts";
 /** The most characters the record keeps in one item. */
 export const MAX_ANSWER_CHARS = 20_000;
 
-export const ANSWER_EMPTY = "the workshop sent no answer to keep";
-export const ANSWER_OVERSPENT = "the workshop says the job spent more than it was allowed";
+export const ANSWER_EMPTY = "the job runner sent no answer to keep";
+export const ANSWER_OVERSPENT = "the job runner says the job spent more than it was allowed";
 export const ANSWER_TOO_LONG = "the answer is longer than the record keeps (20,000 characters)";
 
 /** Control characters other than tab, newline and return; an answer is plain text. */

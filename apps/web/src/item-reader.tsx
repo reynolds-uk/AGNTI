@@ -89,7 +89,7 @@ function CopyButton({ text }: { text: string }) {
 
 function RefButton({ label, view }: { label: string; view: { id: number; kindWords: string; text: string } }) {
   return (
-    <section aria-label={label} className="rounded-card border border-border bg-surface p-3">
+    <section aria-label={label} className="border-t border-border pt-3">
       <p className="text-sm font-medium text-text-secondary">{label}</p>
       <button type="button" onClick={() => openItem(view.id)}
         className="mt-1 flex min-h-tap w-full items-start gap-2 rounded-control text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
@@ -347,7 +347,7 @@ function LoadedItem({ view, stale, online, now, onCorrected, onChecked }: {
       {view.retracted && (
         <p className="text-md text-text-secondary">This item was taken back. It stays in the record but is left out of search.</p>
       )}
-      <p className="whitespace-pre-wrap break-words text-md text-text">{view.text}</p>
+      <p className={cx("whitespace-pre-wrap break-words text-text", view.text.length <= 240 ? "text-xl" : "text-md")}>{view.text}</p>
       {view.project && <ProjectRow project={view.project} />}
       {view.supersededBy && <RefButton label={ITEM_READER_REPLACED_BY_LABEL} view={view.supersededBy} />}
       {view.supersedes && <RefButton label={ITEM_READER_REPLACES_LABEL} view={view.supersedes} />}
@@ -361,7 +361,7 @@ function LoadedItem({ view, stale, online, now, onCorrected, onChecked }: {
       )}
       <section aria-label={ITEM_READER_SOURCE_TITLE}>
         <SectionHeader title={ITEM_READER_SOURCE_TITLE} />
-        <div className="rounded-card border border-border bg-surface p-4">
+        <div>
           <p className="break-words text-md font-medium text-text">{view.source.title || "Source not named"}</p>
           <p className="mt-1 text-sm text-text-secondary">
             {[view.source.kindWords, view.source.originWords, view.source.dateLine].filter(Boolean).join(" · ")}
@@ -377,7 +377,7 @@ function LoadedItem({ view, stale, online, now, onCorrected, onChecked }: {
         </div>
       </section>
       {itemHasHistory(view) && <EarlierVersions key={view.id} view={view} online={online} now={now} />}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="-ml-4 flex flex-wrap items-center lg:-ml-3">
         <CopyButton text={view.copyText} />
         {offer.offered && (
           <Button look="quiet" onClick={() => setCorrecting(true)}>

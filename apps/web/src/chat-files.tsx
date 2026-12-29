@@ -59,7 +59,7 @@ export function AddFiles({ onAdd, disabled }: { onAdd: (files: File[]) => void; 
     <>
       <button type="button" aria-label={ADD_FILES_LABEL} title={ADD_FILES_LABEL} disabled={disabled}
         onClick={() => input.current?.click()} onMouseDown={(e) => e.preventDefault()}
-        className="btn relative flex size-11 shrink-0 items-center justify-center rounded-control text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:cursor-not-allowed disabled:text-text-disabled focus-visible:-outline-offset-2">
+        className="btn relative flex size-11 shrink-0 items-center justify-center rounded-pill text-text transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:cursor-not-allowed disabled:text-text-disabled focus-visible:-outline-offset-2">
         <Paperclip aria-hidden className="size-5" strokeWidth={1.75} />
       </button>
       <input ref={input} type="file" multiple hidden tabIndex={-1} aria-label={ADD_FILES_LABEL}
@@ -110,7 +110,7 @@ export function AddedFiles({ added, onRemove }: { added: readonly AddedFile[]; o
       {added.map((a) => {
         const src = a.file === null ? null : pictureSrc(a.file);
         return (
-          <li key={a.id} className="flex min-w-0 items-center gap-2 rounded-control border border-border bg-surface pl-1 lg:max-w-60">
+          <li key={a.id} className="flex min-w-0 items-center gap-2 rounded-control bg-surface pl-1 lg:max-w-60">
             {src !== null ? <img src={src} alt="" className="size-9 shrink-0 rounded-inner object-cover" />
               : a.file === null ? <span aria-hidden className="skeleton size-9 shrink-0 rounded-inner" />
                 : <span className="flex size-9 shrink-0 items-center justify-center rounded-inner bg-surface-selected text-text-secondary"><FileText aria-hidden className="size-4" strokeWidth={1.75} /></span>}
@@ -134,7 +134,7 @@ export function QuestionFiles({ files, held, chatId, turnId, onOpen }: {
   onOpen: (file: OpenedFile) => void;
 }) {
   return (
-    <ul aria-label="Files with this question" className="mb-2 flex max-w-form flex-wrap justify-end gap-2">
+    <ul aria-label="Files with this question" className="mb-2 flex max-w-form flex-wrap gap-2">
       {files.map((f, i) => {
         const here = held?.[i];
         const address = turnId === undefined ? null : fileAddress(chatId, turnId, f.n);

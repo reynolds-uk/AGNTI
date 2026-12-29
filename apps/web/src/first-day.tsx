@@ -101,7 +101,7 @@ export function FirstDaySection({ start, onStart }: { start: FirstDay; onStart?:
   const hide = <Button look="quiet" onClick={start.hide}>{FIRST_DAY_HIDE_LABEL}</Button>;
   if (start.state === "done") {
     return (
-      <section aria-label={FIRST_DAY_TITLE} className="flex max-w-reading flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface py-2 pl-4 pr-2">
+      <section aria-label={FIRST_DAY_TITLE} className="flex max-w-reading flex-wrap items-center justify-between gap-3 border-t border-border py-2">
         <p role="status" className="min-w-0 flex-1 break-words text-md text-text-secondary">{FIRST_DAY_DONE_LINE}</p>
         {hide}
       </section>

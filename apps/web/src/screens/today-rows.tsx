@@ -1,5 +1,5 @@
 // Today's rows: each promise group or activity row the Today screen draws.
-import { Check, ChevronRight } from "lucide-react";
+import { ArrowUp, Check, ChevronRight } from "lucide-react";
 import type { ActivityRow } from "../activity-model.ts";
 import type { Brief } from "../brief-model.ts";
 import { BRIEF_STALE_NOTE, briefView } from "../brief-model.ts";
@@ -7,6 +7,9 @@ import { PROMISE_OFFLINE_WHY, PROMISE_WORKING_WHY, promiseDoneLabel } from "../p
 import type { TodayGroup, TodayLine } from "../today-model.ts";
 import { TODAY_GROUP_HIDE, TODAY_GROUP_SHOW } from "../today-model.ts";
 import type { TodayFactoryRow } from "../today-factory-model.ts";
+import type { ToRead, WeekDay } from "../today-needs-model.ts";
+import { WEEK_TITLE } from "../today-needs-model.ts";
+import { CHAT_COMPOSER_HINT } from "../chat-composer-model.ts";
 import { Card, SectionHeader, Tag, cx } from "../ui.tsx";
 
 export function ActivityRowView({ row, isNew, onOpen }: { row: ActivityRow; isNew?: boolean; onOpen?: () => void }) {
@@ -170,5 +173,90 @@ export function CachedBriefCard({ brief, now, groupTitles }: { brief: Brief; now
       )}
       {view.stale && <p className="text-md mt-4 text-text-tertiary">{BRIEF_STALE_NOTE}</p>}
     </Card>
+  );
+}
+
+const BLOCK = "flex min-h-tap min-w-0 flex-1 flex-col gap-1 p-4 text-left lg:p-5";
+const OVERDUE = "Overdue.";
+/** Under what needs the owner: when a promise is due, or how much a job asks for and by when. */
+function needDetail(line: TodayLine): string {
+  if (line.figure) return [`Asks for ${line.figure}`, line.detail].filter(Boolean).join(". ") + ".";
+  return [line.overdue ? OVERDUE : null, line.detail ?? null].filter(Boolean).join(" ");
+}
+const BLOCK_TITLE = "line-clamp-3 break-words text-lg lg:text-xl";
+
+/** One thing that needs the owner. A promise is theirs, so it is on the marker's yellow; what AGNTI asks or made is outlined. */
+export function NeedBlock({ line, onOpen, onDone, busy, offline }: {
+  line: TodayLine; onOpen: () => void; onDone?: () => void; busy?: boolean; offline?: boolean;
+}) {
+  const promise = line.promiseId !== undefined;
+  const off = Boolean(offline || busy);
+  const why = offline ? PROMISE_OFFLINE_WHY : busy ? PROMISE_WORKING_WHY : undefined;
+  return (
+    <li className={cx("flex min-w-0 items-stretch overflow-hidden rounded-card", "bg-mark text-mark-text")}>
+      <button type="button" onClick={onOpen}
+        className={cx("min-h-tap", BLOCK, "transition-colors duration-fast ease-out focus-visible:-outline-offset-4", "hover:bg-mark-pressed active:bg-mark-pressed")}>
+        <span className={BLOCK_TITLE}>{line.title}</span>
+        <span className="break-words text-md">{needDetail(line)}</span>
+      </button>
+      {promise && (
+        <button type="button" aria-label={promiseDoneLabel(line.title)} title={off ? why : "Done"}
+          disabled={off && !why} aria-disabled={off && why ? true : undefined} onClick={off ? undefined : onDone}
+          className="flex min-h-tap w-14 shrink-0 items-center justify-center transition-colors duration-fast ease-out hover:bg-mark-pressed active:bg-mark-pressed focus-visible:-outline-offset-4 aria-disabled:cursor-not-allowed">
+          <span className="flex size-8 items-center justify-center rounded-pill border-2 border-mark-text">
+            <Check aria-hidden className="size-4" strokeWidth={2.5} />
+          </span>
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** Something AGNTI finished that has not been looked at. */
+export function ReadBlock({ item, onOpen }: { item: ToRead; onOpen: () => void }) {
+  return (
+    <li className="flex min-w-0 overflow-hidden rounded-card border-2 border-text">
+      <button type="button" onClick={onOpen}
+        className={cx("min-h-tap", BLOCK, "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-4")}>
+        <span className={BLOCK_TITLE}>{item.title}</span>
+        <span className="break-words text-md text-text-secondary">{item.detail}</span>
+      </button>
+    </li>
+  );
+}
+
+/** Seven days side by side, on a desk. */
+export function WeekStrip({ days, onOpen }: { days: readonly WeekDay[]; onOpen: (id: number) => void }) {
+  return (
+    <section aria-label={WEEK_TITLE}>
+      <ol className="grid grid-cols-7 gap-3">
+        {days.map((d) => (
+          <li key={d.key} className={cx("flex min-w-0 flex-col gap-1 border-t-2 pt-3", d.today ? "border-text" : "border-border")}>
+            <span className={cx("text-sm", d.today ? "font-bold text-text" : "font-medium text-text-tertiary")}>{d.day}</span>
+            {d.items.map((item) => (
+              <button key={item.id} type="button" onClick={() => onOpen(item.id)}
+                className={cx("min-h-tap rounded-card text-left text-sm font-medium transition-colors duration-fast ease-out focus-visible:-outline-offset-2",
+                  d.today ? "bg-mark px-2 py-2 text-mark-text hover:bg-mark-pressed active:bg-mark-pressed" : "-mx-2 px-2 py-1 hover:bg-surface-hover active:bg-surface-selected")}>
+                <span className="line-clamp-3 break-words">{item.title}</span>
+              </button>
+            ))}
+            {d.more > 0 && <span className="text-sm text-text-tertiary">and {d.more} more</span>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The way into Chat from Today: it stands where Chat's own box stands. */
+export function AskBar({ onAsk }: { onAsk: () => void }) {
+  return (
+    <div className="ask-bar mt-auto">
+      <button type="button" onClick={onAsk}
+        className="flex min-h-tap w-full items-center justify-between gap-3 rounded-pill bg-field py-1.5 pl-6 pr-2 text-left text-md text-text-tertiary transition-colors duration-fast ease-out hover:bg-surface-selected active:bg-surface-selected">
+        {CHAT_COMPOSER_HINT}
+        <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-pill bg-action text-action-text"><ArrowUp className="size-5" strokeWidth={2.25} /></span>
+      </button>
+    </div>
   );
 }

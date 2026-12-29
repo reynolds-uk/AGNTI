@@ -285,15 +285,15 @@ function SettingItem({ view, preview, previewHow, marked: target }: {
         "min-w-0 border-t border-border first:border-t-0 transition-colors duration-slow ease-out",
         marked && "bg-surface-selected",
       )}>
-      <div className="flex min-w-0 flex-col gap-1 px-4 py-3" onKeyDown={onKeyDown}>
+      <div className="flex min-w-0 flex-col gap-1 py-4" onKeyDown={onKeyDown}>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="break-words text-md text-text">{heading.title}</p>
-          {heading.variableName !== null && (
-            <p className="break-all font-mono text-sm text-text-secondary">{heading.variableName}</p>
-          )}
+          <p className="break-words text-md font-medium text-text">{heading.title}</p>
         </div>
         <p className="break-words text-md text-text-secondary">{current.what}</p>
         <p className="min-w-0 break-words text-md text-text">{settingValueWordsWithTime(current)}</p>
+        {heading.variableName !== null && (
+          <p className="break-all font-mono text-xs text-text-tertiary">{heading.variableName}</p>
+        )}
         {lines.note !== null && (
           <p className="break-words text-sm text-text-tertiary">{lines.note}</p>
         )}
@@ -402,9 +402,9 @@ function SettingGroupCard({ group, previewEdit, targetName }: {
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <section className="min-w-0 rounded-card border border-border bg-surface">
+    <section className="min-w-0">
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-        <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between gap-3 rounded-card px-4 py-3 text-md font-medium text-text transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+        <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between gap-3 rounded-control py-3 text-md font-semibold text-text transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
           <span className="min-w-0 break-words">{group.title}</span>
           <span className="flex shrink-0 items-center gap-2 text-sm font-normal text-text-tertiary">
             <span className="font-mono tabular">{group.settings.length}</span>

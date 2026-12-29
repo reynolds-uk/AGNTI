@@ -1,6 +1,7 @@
 // What needs you, laid out by what it asks of you: the brief, then groups for approvals, stuck jobs and promises, then what changed while you were away.
-import { Fragment, useEffect, useRef, useState } from "react";
-import { CloudOff, Sun } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CloudOff } from "lucide-react";
+import { needsYou, todayStatement, toRead, weekAhead } from "../today-needs-model.ts";
 import { api } from "../api.ts";
 import { openAddress, pushAddress } from "../address.ts";
 import { FirstDaySection, useFirstDay } from "../first-day.tsx";
@@ -28,7 +29,6 @@ import { isOfflineFailure, staleWords } from "../last-good-model.ts";
 import type { LastGoodEntry } from "../last-good-model.ts";
 import {
   TODAY_BAD_DATA_REASON,
-  TODAY_EMPTY_ACTION,
   TODAY_RETRY_LABEL,
   todayAnnouncement,
   todayGroups,
@@ -39,12 +39,12 @@ import type { TodayLine } from "../today-model.ts";
 import { calendarDayKey } from "../promise-actions-model.ts";
 import { itemAddress } from "../item-reader-model.ts";
 import type { FirstDayAbilities, FirstDayFacts } from "../first-day-model.ts";
-import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, useOnline } from "../ui.tsx";
-import { ActivityRowView, CachedBriefCard, FactoryRowView, PromiseGroupHeader, TodayRow } from "./today-rows.tsx";
+import { Page, Button, Empty, ErrorState, ListGroup, SectionHeader, SkeletonRows, useDesk, useOnline } from "../ui.tsx";
+import { ActivityRowView, AskBar, CachedBriefCard, FactoryRowView, NeedBlock, PromiseGroupHeader, ReadBlock, TodayRow, WeekStrip } from "./today-rows.tsx";
 import { ActivitySheet, LaterSheet, PromiseActionsSheet } from "./today-sheets.tsx";
 import { PromiseNoticeBar, usePromiseActions } from "./Today-parts.tsx";
 import { longDay } from "../dates.ts";
-import { useLive, useLiveUpdated } from "../live.ts";
+import { useLive } from "../live.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
 
 const openPath = openAddress;
@@ -128,6 +128,7 @@ export function Today({
   firstDayFacts: givenFacts,
   now: givenNow,
   onStart,
+  onAsk,
   refreshKey = 0,
 }: {
   /** For the gallery: what the start knows, or null when it is over. */
@@ -135,6 +136,8 @@ export function Today({
   now?: Date;
   /** Opens the shell's own sheet for one of the first steps. */
   onStart?: (go: StartGo) => void;
+  /** Opens Chat with its box ready. */
+  onAsk?: () => void;
   /** Changes when something was kept or brought in, so Today is read again. */
   refreshKey?: number;
 } = {}) {
@@ -156,6 +159,7 @@ export function Today({
   const [lastGood, setLastGood] = useState<LastGoodEntry | null>(() => readLastGood("today"));
   const [offlineFailure, setOfflineFailure] = useState(false);
   const online = useOnline();
+  const desk = useDesk();
   const factory = useLive<TodayFactoryLoaded>({
     online,
     errorFallback: "The factory status could not be loaded.",
@@ -224,7 +228,6 @@ export function Today({
     ? { entry: lastGood, data: cachedToday }
     : null;
   const canAct = online && !offlineNow;
-  const updated = useLiveUpdated(live.lastReadAt);
   const load = () => live.reload();
   const refreshActionParts = () => {
     getBrief()
@@ -330,7 +333,6 @@ export function Today({
   const groups = surface.kind === "one" || surface.kind === "many"
     ? todayGroups(surface.lines)
     : [];
-  const activitySection = surface.kind === "offline" ? null : activityGroup(effectiveActivity);
   const fresh = new Set<string>(live.newKeys);
   const groupTitles = groups.map((group) => group.title);
   const showStart = start.state !== "hidden"
@@ -359,93 +361,90 @@ export function Today({
       </ListGroup>
     </section>
   );
-  const factoryAt = groups.findIndex((group) => group.id === "coming-up" || group.id === "no-date");
+  const known = surface.kind === "one" || surface.kind === "many" || surface.kind === "empty";
+  const fresher = toRead(effectiveActivity);
+  const { now: needs, later } = needsYou(groups);
+  const count = needs.reduce((n, group) => n + group.lines.length, 0);
+  const untouched = start.state !== "hidden" && start.untouched;
+  const activitySection = surface.kind === "offline" ? null : activityGroup(known ? fresher.rest : effectiveActivity);
+  const week = !desk || effectiveData === null || !known ? [] : weekAhead(effectiveData.today.commitments
+    .filter((c) => !hiddenPromises.has(c.id)).map((c) => ({ id: c.id, text: c.text, due: dueOverrides[c.id] ?? c.due ?? null })), now);
+  const weekShown = week.some((d) => d.items.length > 0);
+  const openPromise = (id: number) => {
+    const line = lines?.find((l) => l.promiseId === id);
+    if (line !== undefined) setPromiseMenu(line);
+  };
 
   return (
-    <Page title="Today" line={(
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span>{longDay(now)}</span>
-        {updated !== null && <span className="text-text-tertiary">{updated}</span>}
-      </span>
-    )} wide>
+    <Page title={todayStatement(known && !untouched ? count : null, fresher.read.length)} over={longDay(now)} wide bottom="composer">
       <p role="status" className="sr-only">{todayAnnouncement(surface)}</p>
       {staleLineText !== null && (
-        <p role="status" className="mb-4 break-words text-md lg:text-sm text-text-secondary">{staleLineText}</p>
+        <p role="status" className="mb-4 break-words text-md text-text-secondary">{staleLineText}</p>
       )}
+      <PromiseNoticeBar promiseNotice={promiseNotice} promiseUndoBusy={promiseUndoBusy}
+        canAct={canAct} undoPromise={undoPromise} />
       {surface.kind === "offline" ? (
         <Empty icon={CloudOff} title={surface.title}
           action={<Button look="secondary" disabled why={surface.why}>{TODAY_RETRY_LABEL}</Button>}>
           {surface.body}
         </Empty>
       ) : (
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
-          {surface.brief.kind !== "none" && !(showStart && briefEmpty) && (
-            <div className="lg:order-2 lg:w-full lg:max-w-form lg:shrink-0">
-              {surface.brief.kind === "loading" && shownLoading && <SkeletonRows label={surface.brief.label} />}
-              {surface.brief.kind === "error" && (
-                <ErrorState title={surface.brief.title} reason={surface.brief.reason}
-                  onRetry={() => void load()} />
-              )}
-              {surface.brief.kind === "ready" && (
-                stale !== null
-                  ? <CachedBriefCard brief={surface.brief.brief} now={now} groupTitles={groupTitles} />
-                  : <BriefCard brief={surface.brief.brief} now={now} loading={false} error={null}
-                    onRetry={() => void load()} groupTitles={groupTitles} hideEmpty />
+        <div className="flex flex-col gap-10 pb-8 lg:gap-12">
+          {surface.kind === "loading" && shownLoading && <SkeletonRows label={surface.label} />}
+          {surface.kind === "error" && (
+            <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
+          )}
+          {known && count + fresher.read.length > 0 && (
+            <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
+              {needs.map((group) => (
+                <ul key={group.id} aria-label={group.title} className="contents">
+                  {group.lines.map((line) => (
+                    <NeedBlock key={line.key} line={line} offline={!canAct}
+                      busy={line.promiseId !== undefined && promiseBusy === line.promiseId}
+                      onOpen={() => { if (line.promiseId !== undefined) setPromiseMenu(line); else openLine(line); }}
+                      onDone={() => { void markDone(line); }} />
+                  ))}
+                </ul>
+              ))}
+              {fresher.read.length > 0 && (
+                <ul aria-label="Ready to read" className="contents">
+                  {fresher.read.map((item) => <ReadBlock key={item.key} item={item} onOpen={() => openPath(item.opens)} />)}
+                </ul>
               )}
             </div>
           )}
-          <div className="min-w-0 flex-1 lg:order-1">
-            <PromiseNoticeBar promiseNotice={promiseNotice} promiseUndoBusy={promiseUndoBusy}
-              canAct={canAct} undoPromise={undoPromise} />
-            {surface.kind === "loading" && shownLoading && <SkeletonRows label={surface.label} />}
-            {surface.kind === "error" && (
-              <ErrorState title={surface.title} reason={surface.reason} onRetry={() => void load()} />
-            )}
-            {surface.kind === "empty" && start.state === "hidden" && (
-              <Empty icon={Sun} title={surface.title}
-                action={<Button look="secondary" onClick={() => openPath("/work")}>{TODAY_EMPTY_ACTION}</Button>}>
-                {surface.body}
-              </Empty>
-            )}
-            {(surface.kind === "one" || surface.kind === "many") && (
-              <div className="flex flex-col gap-6">
-                {groups.map((group, index) => {
-                  const open = !group.folded || openGroups.has(group.id);
-                  return (
-                    <Fragment key={group.id}>
-                      {factorySection !== null && index === (factoryAt === -1 ? groups.length : factoryAt) && factorySection}
-                      <section aria-label={group.title}>
-                        {group.folded ? (
-                          <PromiseGroupHeader group={group} open={open} onToggle={() => toggleGroup(group.id)} />
-                        ) : (
-                          <SectionHeader title={group.title} count={group.lines.length} />
-                        )}
-                        {open && (
-                          <ListGroup label={group.title}>
-                            {group.lines.map((line) => (
-                              <TodayRow key={line.key} line={line} isNew={fresh.has(line.key)}
-                                busy={line.promiseId !== undefined && promiseBusy === line.promiseId}
-                                offline={!canAct}
-                                onOpen={() => {
-                                  if (line.promiseId !== undefined) setPromiseMenu(line);
-                                  else openLine(line);
-                                }}
-                                onDone={() => { void markDone(line); }} />
-                            ))}
-                          </ListGroup>
-                        )}
-                      </section>
-                    </Fragment>
-                  );
-                })}
-                {factorySection !== null && factoryAt === -1 && factorySection}
-              </div>
-            )}
-            {showStart && (
-              <div className={surface.kind === "empty" ? undefined : "mt-8"}><FirstDaySection start={start} onStart={onStart} /></div>
-            )}
+          {weekShown && <WeekStrip days={week} onOpen={openPromise} />}
+          {showStart && <FirstDaySection start={start} onStart={onStart} />}
+          <div className="grid gap-10 lg:grid-cols-2 lg:gap-x-12">
+            {later.filter((group) => !(weekShown && group.id === "coming-up")).map((group) => {
+              const open = !group.folded || openGroups.has(group.id);
+              return (
+                <section key={group.id} aria-label={group.title} className="min-w-0">
+                  {group.folded ? (
+                    <PromiseGroupHeader group={group} open={open} onToggle={() => toggleGroup(group.id)} />
+                  ) : (
+                    <SectionHeader title={group.title} />
+                  )}
+                  {open && (
+                    <ListGroup label={group.title}>
+                      {group.lines.map((line) => (
+                        <TodayRow key={line.key} line={line} isNew={fresh.has(line.key)}
+                          busy={line.promiseId !== undefined && promiseBusy === line.promiseId}
+                          offline={!canAct}
+                          onOpen={() => {
+                            if (line.promiseId !== undefined) setPromiseMenu(line);
+                            else openLine(line);
+                          }}
+                          onDone={() => { void markDone(line); }} />
+                      ))}
+                    </ListGroup>
+                  )}
+                </section>
+              );
+            })}
+            {factorySection}
             {activitySection !== null && (
-              <section aria-label={activitySection.title} className="mt-6">
+              <section aria-label={activitySection.title} className="min-w-0">
                 <SectionHeader title={activitySection.title} />
                 <ListGroup label={activitySection.title}>
                   {activitySection.rows.map((row) => (
@@ -455,15 +454,30 @@ export function Today({
                   ))}
                 </ListGroup>
                 {activitySection.more > 0 && (
-                  <div className="mt-2 flex justify-end">
+                  <div className="-ml-5 mt-1 lg:-ml-4">
                     <Button look="quiet" onClick={() => setActivityOpen(true)}>{ACTIVITY_SHOW_ALL}</Button>
                   </div>
                 )}
               </section>
             )}
+            {surface.brief.kind !== "none" && !(showStart && briefEmpty) && (
+              <div className="min-w-0">
+                {surface.brief.kind === "error" && (
+                  <ErrorState title={surface.brief.title} reason={surface.brief.reason}
+                    onRetry={() => void load()} />
+                )}
+                {surface.brief.kind === "ready" && (
+                  stale !== null
+                    ? <CachedBriefCard brief={surface.brief.brief} now={now} groupTitles={groupTitles} />
+                    : <BriefCard brief={surface.brief.brief} now={now} loading={false} error={null}
+                      onRetry={() => void load()} groupTitles={groupTitles} hideEmpty plain={known} />
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
+      {onAsk !== undefined && <AskBar onAsk={onAsk} />}
       <ActivitySheet open={activityOpen} onClose={() => setActivityOpen(false)}
         activity={effectiveActivity} fresh={fresh} onOpen={openPath} />
       <PromiseActionsSheet line={promiseMenu} canAct={canAct} laterBusy={laterBusy}

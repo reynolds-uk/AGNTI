@@ -143,12 +143,12 @@ test("a promise row wraps its title, has one round tick control and no chevron o
   assert.match(today, /openGroups/);
 });
 
-test("the navigation badge sits on the icon's corner on phone and desk", () => {
+test("the navigation badge stands beside the tab's own word on phone and desk", () => {
   const app = source("frame-nav.tsx");
   const tabs = app.slice(app.indexOf("export function FrameTabs"), app.indexOf("export function FrameSideNav"));
   const side = app.slice(app.indexOf("export function FrameSideNav"));
   for (const part of [tabs, side]) {
-    assert.match(part, /<span className="relative inline-flex shrink-0">[\s\S]*?<Icon\b[\s\S]*?NavBadge[\s\S]*?<\/span>/);
+    assert.match(part, /\{item\.label\}<\/span>\s*\{item\.badge !== null && <NavBadge badge=\{item\.badge\} \/>\}/);
     assert.doesNotMatch(part, /xl:static/);
     assert.doesNotMatch(part, /absolute right-2 top-1/);
   }

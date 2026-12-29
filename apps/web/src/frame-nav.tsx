@@ -22,7 +22,7 @@ function NavBadge({ badge, className }: { badge: string; className?: string }) {
   return (
     <span aria-hidden
       className={cx(
-        "pointer-events-none inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-attention-bg px-1 font-mono tabular text-xs text-attention",
+        "pointer-events-none inline-flex h-5 min-w-5 items-center justify-center rounded-pill bg-action px-1 font-mono tabular text-xs text-action-text",
         className,
       )}>
       {badge}
@@ -40,24 +40,19 @@ export function FrameTabs({ items, onGo, typing = false, inline = false }: {
   return (
     <nav aria-label="Main" className={cx(
       inline
-        ? "relative order-last border-t border-border bg-canvas"
-        : "tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-border bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg backdrop-saturate-[1.8] lg:hidden",
+        ? "relative order-last bg-canvas"
+        : "tab-bar fixed inset-x-0 bottom-0 z-10 bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden",
       "transition-transform duration-base ease-out", !inline && typing && "translate-y-full")}>
-      <ul className="mx-auto flex h-tab-bar max-w-reading gap-2 px-2">
+      <ul className="mx-auto flex h-tab-bar max-w-reading px-2">
         {items.map((item) => {
-          const Icon = tabIcon(item.tab);
           return (
             <li key={item.tab} className="min-w-0 flex-1">
               <button type="button" onClick={() => onGo(item.tab)} aria-current={item.ariaCurrent ?? undefined}
                 aria-label={item.ariaLabel}
-                className={cx("relative flex h-full min-h-tap w-full flex-col items-center justify-center gap-1 rounded-control text-xs transition-colors duration-fast ease-out active:bg-surface-selected",
-                  item.current ? "text-text" : "text-text-tertiary active:text-text-secondary")}>
-                {item.current && <span aria-hidden className="absolute top-0 h-0.5 w-4 rounded-pill bg-accent" />}
-                <span className="relative inline-flex shrink-0">
-                  <Icon aria-hidden className="size-5" strokeWidth={item.current ? 2 : 1.75} />
-                  {item.badge !== null && <NavBadge badge={item.badge} className="absolute -right-1 -top-1" />}
-                </span>
-                <span>{item.label}</span>
+                className={cx("relative flex h-full min-h-tap w-full items-center justify-center gap-1 rounded-control text-md transition-colors duration-fast ease-out active:bg-surface-selected",
+                  item.current ? "font-bold text-text" : "font-medium text-text-tertiary active:text-text-secondary")}>
+                <span className={item.current ? "nav-here" : undefined}>{item.label}</span>
+                {item.badge !== null && <NavBadge badge={item.badge} />}
               </button>
             </li>
           );
@@ -75,29 +70,29 @@ export function FrameSideNav({ items, onGo, quiet = [], onQuiet }: {
   onQuiet?: (id: FrameDestination["id"]) => void;
 }) {
   return (
-    <nav aria-label="Main">
-      <ul className="flex flex-col gap-2 px-2">
+    <nav aria-label="Main" className="mt-4">
+      <ul className="flex flex-col px-2 xl:px-5">
         {items.map((item) => {
           const Icon = tabIcon(item.tab);
           return (
             <li key={item.tab}>
               <button type="button" onClick={() => onGo(item.tab)} aria-current={item.ariaCurrent ?? undefined}
                 aria-label={item.ariaLabel} title={`${item.label} (${item.shortcutHint})`}
-                className={cx("btn relative flex h-9 min-h-tap w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out lg:min-h-0",
+                className={cx("btn relative flex h-11 w-full items-center gap-2 rounded-control px-3 text-md transition-colors duration-fast ease-out",
                   "justify-center xl:justify-start",
-                  item.current ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
-                <span className="relative inline-flex shrink-0">
-                  <Icon aria-hidden className="size-4" strokeWidth={item.current ? 2 : 1.75} />
-                  {item.badge !== null && <NavBadge badge={item.badge} className="absolute -right-1 -top-1" />}
+                  item.current ? "font-bold text-text" : "font-medium text-text-tertiary hover:text-text active:bg-surface-selected")}>
+                <span className="relative inline-flex shrink-0 xl:hidden">
+                  <Icon aria-hidden className="size-5" strokeWidth={item.current ? 2.25 : 1.75} />
                 </span>
-                <span className="sr-only min-w-0 break-words xl:not-sr-only">{item.label}</span>
+                <span className={cx("sr-only min-w-0 break-words xl:not-sr-only", item.current && "xl:nav-here")}>{item.label}</span>
+                {item.badge !== null && <NavBadge badge={item.badge} />}
               </button>
             </li>
           );
         })}
       </ul>
       {quiet.length > 0 && (
-        <ul aria-label="More" className="mt-2 flex flex-col gap-2 border-t border-border px-2 pt-2">
+        <ul aria-label="More" className="mt-6 flex flex-col px-2 xl:px-5">
           {quiet.map((item) => {
             const Icon = QUIET_ICONS[item.id] ?? Settings;
             const badge = item.badge ?? null;
@@ -106,14 +101,14 @@ export function FrameSideNav({ items, onGo, quiet = [], onQuiet }: {
                 <button type="button" onClick={() => onQuiet?.(item.id)} title={item.label}
                   aria-current={item.current ? "page" : undefined}
                   aria-label={item.ariaLabel ?? item.label}
-                  className={cx("btn relative flex h-9 min-h-tap w-full items-center gap-2 rounded-control px-3 text-sm font-medium transition-colors duration-fast ease-out lg:min-h-0",
+                  className={cx("btn relative flex h-11 w-full items-center gap-2 rounded-control px-3 text-md transition-colors duration-fast ease-out",
                     "justify-center xl:justify-start",
-                    item.current ? "bg-surface-selected text-text" : "text-text-secondary hover:bg-surface-hover hover:text-text active:bg-surface-selected")}>
-                  <span className="relative inline-flex shrink-0">
-                    <Icon aria-hidden className="size-4 shrink-0" strokeWidth={item.current ? 2 : 1.75} />
-                    {badge !== null && <NavBadge badge={badge} className="absolute -right-1 -top-1" />}
+                    item.current ? "font-bold text-text" : "font-medium text-text-tertiary hover:text-text active:bg-surface-selected")}>
+                  <span className="relative inline-flex shrink-0 xl:hidden">
+                    <Icon aria-hidden className="size-5 shrink-0" strokeWidth={item.current ? 2.25 : 1.75} />
                   </span>
-                  <span className="sr-only min-w-0 break-words xl:not-sr-only">{item.label}</span>
+                  <span className={cx("sr-only min-w-0 break-words xl:not-sr-only", item.current && "xl:nav-here")}>{item.label}</span>
+                  {badge !== null && <NavBadge badge={badge} />}
                 </button>
               </li>
             );

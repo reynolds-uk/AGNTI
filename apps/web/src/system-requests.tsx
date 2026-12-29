@@ -45,8 +45,8 @@ export function SystemRequests({ refreshKey }: { refreshKey?: number | null }) {
   return (
     <section className="flex flex-col">
       <SectionHeader title={SYSTEM_REQUESTS_TITLE} />
-      <ul className="overflow-hidden rounded-card border border-border bg-surface">
-        <li className="flex items-start gap-3 px-4 py-3">
+      <ul className="min-w-0">
+        <li className="flex items-start gap-3 py-3">
           <span aria-hidden
             className={cx("mt-2 size-2 shrink-0 rounded-pill", TONE_DOT[view.tone])} />
           <span className="sr-only">{TONE_WORDS[view.tone]}</span>

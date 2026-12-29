@@ -343,7 +343,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
   };
 
   const topLine = (withRename: boolean) => (
-    <div className="-ml-2 mb-4 flex items-center justify-between">
+    <div className="-ml-4 -mt-2 flex items-center justify-between">
       <Button look="quiet" icon={ChevronLeft} onClick={onBack} label={PROJECT_PAGE_BACK_ARIA_LABEL}>
         {PROJECT_PAGE_BACK_LABEL}
       </Button>
@@ -390,8 +390,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
       ? projectPageAnnouncement(state)
       : PROJECT_PAGE_LOADING_LABEL;
     return (
-      <Page title="Project">
-        {topLine(false)}
+      <Page title="Project" over={topLine(false)}>
         <p role="status" className="sr-only">{announcement}</p>
         {shownLoading && <SkeletonRows rows={4} label={loadingLabel} />}
       </Page>
@@ -400,8 +399,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
 
   if (state.kind === "offline") {
     return (
-      <Page title="Project">
-        {topLine(false)}
+      <Page title="Project" over={topLine(false)}>
         <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
         <ListGroup label="Project">
           <ListRow title={state.title} line={state.body}
@@ -413,8 +411,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
 
   if (state.kind === "error") {
     return (
-      <Page title="Project">
-        {topLine(false)}
+      <Page title="Project" over={topLine(false)}>
         <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
         <ErrorState title={state.title} reason={state.reason}
           onRetry={() => setAttempt((n) => n + 1)} />
@@ -457,8 +454,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
   return (
     // On a desk an open job stands beside the page, not under it.
     <div className="lg:flex [&>main]:min-w-0">
-    <Page title={state.header.name} line={`${state.header.lifeWords} · ${state.header.lastChangedLine}`}>
-      {topLine(true)}
+    <Page title={state.header.name} line={[state.header.countsLine, state.header.lastChangedLine].map((line) => line.replace(/\.$/, "")).join(". ") + "."} over={topLine(true)}>
       <p role="status" className="sr-only">{projectPageAnnouncement(state)}</p>
       {renamedNotice !== "" && (
         <p role="status" className="sr-only">{renamedNotice}</p>
@@ -467,7 +463,6 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
         <p role="status" className="mb-4 text-md lg:text-sm text-text-secondary">{staleLineText}</p>
       )}
       {actions(state.project)}
-      <p className="mb-6 text-md text-text-secondary">{state.header.countsLine}</p>
       {holdsSample(replyForView) && (
         <SampleNotice why={canAct ? undefined : PROJECT_PAGE_OFFLINE_WHY}
           onTakenOut={() => {
@@ -484,7 +479,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
         </ListGroup>
       )}
       {(state.kind === "one" || state.kind === "many") && (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-10">
           {state.groups.map((group) => (
             <section key={group.key} aria-label={group.title}>
               <SectionHeader title={group.title} count={group.count} />

@@ -149,7 +149,7 @@ test("the suggestions surface moves through loading, empty, one, many, error and
   assert.equal(one.kind, "one");
   if (one.kind !== "one") throw new Error("expected one");
   assert.equal(one.line, CHAT_SUGGESTIONS_LINE);
-  assert.equal(one.line, "Ask about your record");
+  assert.equal(one.line, "Ask about your notes");
   assert.equal(one.suggestions.length, 1);
 
   const many = chatSuggestionsSurface(input({

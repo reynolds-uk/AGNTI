@@ -32,7 +32,7 @@ function FileBlock({ file }: { file: ReviewFile }) {
   const panelId = useId();
 
   return (
-    <li className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
+    <li className="min-w-0 border-t border-border first:border-t-0">
       <button
         type="button"
         aria-expanded={open}
@@ -187,7 +187,7 @@ export function ChangeReview({
         <p className="break-words text-md text-text-secondary">{changeSummary(diff)}</p>
       </header>
       {changeText && (
-        <p className="break-words rounded-card border border-border bg-surface px-4 py-3 text-sm text-text-secondary">
+        <p className="break-words rounded-card bg-field px-4 py-3 text-sm text-text-secondary">
           {changeText}
         </p>
       )}

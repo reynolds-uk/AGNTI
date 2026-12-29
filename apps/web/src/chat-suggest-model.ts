@@ -9,7 +9,7 @@ export interface ChatSuggestion {
   about: string;
 }
 
-export const CHAT_SUGGESTIONS_LINE = "Ask about your record";
+export const CHAT_SUGGESTIONS_LINE = "Ask about your notes";
 export const CHAT_SUGGESTIONS_MAX = 4;
 export const CHAT_SUGGESTIONS_LOADING_LABEL = "Loading questions about your record";
 export const CHAT_SUGGESTIONS_ERROR_LINE = "Couldn't load questions from your record.";

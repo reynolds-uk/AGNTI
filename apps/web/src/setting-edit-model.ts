@@ -6,7 +6,7 @@ export const SYSTEM_GROUPS: readonly { group: SettingGroup; title: string }[] = 
   { group: "record", title: "Record" },
   { group: "chat", title: "Chat" },
   { group: "jobs", title: "Jobs" },
-  { group: "workshop", title: "Workshop" },
+  { group: "workshop", title: "Job runner" },
   { group: "notices", title: "Phone notices" },
   { group: "sign-in", title: "Sign-in" },
   { group: "limits", title: "Limits" },

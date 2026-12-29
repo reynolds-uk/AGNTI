@@ -177,7 +177,7 @@ test("applyChoice sets the light theme", () => {
   theme.applyChoice("light");
   assert.equal(doc.documentElement.getAttribute("data-theme"), "light");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "light");
-  assert.equal(doc.meta.getAttribute("content"), "#FAFAFA");
+  assert.equal(doc.meta.getAttribute("content"), "#FFFFFF");
   assert.equal(storage.items.get("agnti.theme"), "light");
 });
 
@@ -186,7 +186,7 @@ test("applyChoice sets the dark theme", () => {
   theme.applyChoice("dark");
   assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "dark");
-  assert.equal(doc.meta.getAttribute("content"), "#0A0A0A");
+  assert.equal(doc.meta.getAttribute("content"), "#121212");
   assert.equal(storage.items.get("agnti.theme"), "dark");
 });
 
@@ -195,14 +195,14 @@ test("applyChoice sets the system theme from the media match", () => {
   theme.applyChoice("system");
   assert.equal(doc.documentElement.getAttribute("data-theme"), "light");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "system");
-  assert.equal(doc.meta.getAttribute("content"), "#FAFAFA");
+  assert.equal(doc.meta.getAttribute("content"), "#FFFFFF");
   assert.equal(storage.items.get("agnti.theme"), "system");
 
   media.setDark(true);
   theme.applyChoice("system");
   assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "system");
-  assert.equal(doc.meta.getAttribute("content"), "#0A0A0A");
+  assert.equal(doc.meta.getAttribute("content"), "#121212");
   assert.equal(storage.items.get("agnti.theme"), "system");
 });
 
@@ -211,7 +211,7 @@ test("applyChoice still paints when localStorage throws", () => {
   assert.doesNotThrow(() => theme.applyChoice("dark"));
   assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "dark");
-  assert.equal(doc.meta.getAttribute("content"), "#0A0A0A");
+  assert.equal(doc.meta.getAttribute("content"), "#121212");
 });
 
 test("followSystem reacts to a media change and its stop function stops it", () => {
@@ -225,7 +225,7 @@ test("followSystem reacts to a media change and its stop function stops it", () 
   media.setDark(true);
   assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "system");
-  assert.equal(doc.meta.getAttribute("content"), "#0A0A0A");
+  assert.equal(doc.meta.getAttribute("content"), "#121212");
 
   stop();
   assert.equal(media.listenerCount(), 0);
@@ -233,5 +233,5 @@ test("followSystem reacts to a media change and its stop function stops it", () 
   media.setDark(false);
   assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");
   assert.equal(doc.documentElement.getAttribute("data-theme-choice"), "system");
-  assert.equal(doc.meta.getAttribute("content"), "#0A0A0A");
+  assert.equal(doc.meta.getAttribute("content"), "#121212");
 });

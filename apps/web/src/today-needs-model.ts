@@ -1,0 +1,58 @@
+// What Today says first: how many things need the owner, which they are, and the week ahead. No React here, so it can be tested.
+import { ordinal, when } from "./dates.ts";
+import type { ActivityEvent } from "./today-api.ts";
+import type { TodayGroup } from "./today-model.ts";
+
+const WORDS = ["Nothing", "One thing", "Two things", "Three things", "Four things", "Five things", "Six things", "Seven things", "Eight things", "Nine things"];
+const NEEDS = new Set(["yes", "stuck", "due"]);
+export const READ_LIMIT = 3;
+export const WEEK_TITLE = "The week ahead";
+
+/** The groups that are things to act on now, apart from those that can wait. */
+export function needsYou(groups: readonly TodayGroup[]): { now: TodayGroup[]; later: TodayGroup[] } {
+  return { now: groups.filter((g) => NEEDS.has(g.id)), later: groups.filter((g) => !NEEDS.has(g.id)) };
+}
+
+/** The first words on Today, or its plain name while it is not known what they are. `ready` is what AGNTI finished and nobody has read. */
+export function todayStatement(count: number | null, ready = 0): string {
+  if (count === null) return "Today";
+  if (count === 0 && ready > 0) return ready === 1 ? "One thing is ready to read." : `${WORDS[ready] ?? `${ready} things`} are ready to read.`;
+  if (count === 1) return "One thing needs you today.";
+  return `${WORDS[count] ?? `${count} things`} need${count === 0 ? "s" : ""} you${count === 0 ? "" : " today"}.`;
+}
+
+export interface ToRead { key: string; title: string; detail: string; opens: string }
+
+/** Jobs that finished since the owner last looked: each is something to read. The rest of what happened is left where it was. */
+export function toRead(events: readonly ActivityEvent[]): { read: ToRead[]; rest: ActivityEvent[] } {
+  const read: ToRead[] = [];
+  const rest: ActivityEvent[] = [];
+  const newest = [...events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  for (const e of newest) {
+    const opens = typeof e.opens === "string" && e.opens.startsWith("/") ? e.opens : null;
+    if (e.kind === "job-finished" && opens !== null && read.length < READ_LIMIT && e.title.trim() !== "") {
+      read.push({ key: opens, title: e.title.trim(), detail: `Ready to read. Finished ${when(new Date(e.at))}.`, opens });
+    } else rest.push(e);
+  }
+  return { read, rest };
+}
+
+export interface WeekDay { key: string; day: string; today: boolean; items: { id: number; title: string }[]; more: number }
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const IN_A_DAY = 3;
+
+/** Seven days from today, with the promises that fall on each. One that is overdue stands on today. */
+export function weekAhead(promises: readonly { id: number; text: string; due: string | null }[], now: Date): WeekDay[] {
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  const keyOf = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const first = keyOf(now);
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    const key = keyOf(d);
+    const on = promises.filter((p) => p.due !== null && (p.due === key || (i === 0 && p.due < first)));
+    return {
+      key, day: `${DAYS[d.getDay()]} ${ordinal(d.getDate())}`, today: i === 0,
+      items: on.slice(0, IN_A_DAY).map((p) => ({ id: p.id, title: p.text })), more: Math.max(0, on.length - IN_A_DAY),
+    };
+  });
+}

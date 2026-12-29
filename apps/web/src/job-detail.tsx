@@ -67,18 +67,18 @@ function workerWords(job: JobDetailInput): string | undefined {
 }
 
 const VERDICT_TONE: Record<VerdictTone, { card: string; heading: string }> = {
-  ok: { card: "border-ok bg-ok-bg", heading: "text-ok" },
-  danger: { card: "border-danger bg-danger-bg", heading: "text-danger" },
-  attention: { card: "border-attention bg-attention-bg", heading: "text-attention" },
-  accent: { card: "border-accent bg-accent-bg", heading: "text-accent" },
-  neutral: { card: "border-border-strong bg-surface-selected", heading: "text-text-secondary" },
+  ok: { card: "border-ok-dot", heading: "text-ok" },
+  danger: { card: "border-danger", heading: "text-danger" },
+  attention: { card: "border-attention", heading: "text-attention" },
+  accent: { card: "border-text", heading: "text-text" },
+  neutral: { card: "border-border-strong", heading: "text-text-secondary" },
 };
 
 function JobVerdictCard({ card }: { card: VerdictCard }) {
   const look = VERDICT_TONE[card.tone] ?? VERDICT_TONE.neutral;
   return (
-    <section aria-label="Verdict" className={cx("flex flex-col gap-1 rounded-card border p-4", look.card)}>
-      <h3 className={cx("text-md font-medium", look.heading)}>{card.heading}</h3>
+    <section aria-label="Verdict" className={cx("flex flex-col gap-1 border-t-4 pt-3", look.card)}>
+      <h3 className={cx("text-lg", look.heading)}>{card.heading}</h3>
       <p className="text-md text-text">{card.sentence}</p>
       {card.facts.length > 0 && (
         <p className="text-sm text-text-secondary">{card.facts.join(" · ")}</p>

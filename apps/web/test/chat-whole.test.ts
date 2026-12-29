@@ -114,12 +114,12 @@ test("a long answer keeps a readable measure and code scrolls inside its block",
 
 test("a conversation shows the question right, the answer full width and Stop in the composer", () => {
   const chat = source("screens/Chat.tsx");
-  assert.match(chat, /<div className="flex w-full flex-col items-end">/);
-  assert.match(chat, /<div className="mt-2 w-full min-w-0">/);
+  assert.match(chat, /s\.text\.length <= SHORT_QUESTION \? "asked text-balance"/);
+  assert.match(chat, /<div className="mt-4 w-full min-w-0">/);
   assert.match(chat, /const writingTurn = \[\.\.\.said\]\.reverse\(\)\.find\(\(s\) => s\.answer\?\.writing\);/);
   assert.match(chat, /<Button look="quiet" onClick=\{\(\) => stop\(writingTurn\.key\)\}>Stop<\/Button>/);
   assert.match(chat, /newestAnswer\?\.text\.length/);
-  assert.match(chat, /<Page title="Chat" bottom="composer">/);
+  assert.match(chat, /<Page title="Chat" bottom="composer" quiet>/);
   assert.doesNotMatch(chat, /onStop=/);
 });
 

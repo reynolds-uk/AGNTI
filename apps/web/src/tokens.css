@@ -1,9 +1,10 @@
 /* AGNTI design tokens. Source: the app design system (DS1), section A11.
  * The only place a colour, size, radius, shadow or duration is written down.
- * The look: "a quiet instrument". Paper-grey and ink, one blue for what is live,
- * numbers in mono, edges a single pixel sharp. Light and Dark are each designed. */
+ * The look is "Marker", chosen on the 29th of December 2026: ink on white, and one yellow. Yellow marks what is the
+ * owner's: a promise of theirs, a note they kept, the words of an answer that rest on their notes. Nothing else is
+ * yellow. Size and weight do the rest: no boxes round what a line can part. Light and Dark are each designed. */
 
-@font-face { font-family: Geist; src: url('/fonts/Geist-Variable.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: Geist; src: url('/fonts/Geist-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Geist Mono'; src: url('/fonts/GeistMono-Variable.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
 
 @theme inline {
@@ -28,6 +29,11 @@
   --color-action-pressed: var(--action-pressed);
   --color-accent: var(--accent);
   --color-accent-bg: var(--accent-bg);
+  --color-mark: var(--mark);
+  --color-mark-text: var(--mark-text);
+  --color-mark-pressed: var(--mark-pressed);
+  --color-mark-line: var(--mark-line);
+  --color-field: var(--field);
   --color-attention: var(--attention);
   --color-attention-bg: var(--attention-bg);
   --color-danger: var(--danger);
@@ -43,25 +49,28 @@
   --text-xs: 12px;  --text-xs--line-height: 16px;  --text-xs--font-weight: 500;
   --text-sm: 14px;  --text-sm--line-height: 20px;
   --text-md: 16px;  --text-md--line-height: 24px;
-  --text-lg: 18px;  --text-lg--line-height: 26px;  --text-lg--font-weight: 600; --text-lg--letter-spacing: -0.01em;
-  --text-xl: 24px;  --text-xl--line-height: 32px;  --text-xl--font-weight: 600; --text-xl--letter-spacing: -0.02em;
-  --text-2xl: 32px; --text-2xl--line-height: 40px; --text-2xl--font-weight: 600; --text-2xl--letter-spacing: -0.03em;
+  --text-lg: 20px;  --text-lg--line-height: 26px;  --text-lg--font-weight: 600; --text-lg--letter-spacing: -0.02em;
+  --text-xl: 26px;  --text-xl--line-height: 32px;  --text-xl--font-weight: 700; --text-xl--letter-spacing: -0.03em;
+  --text-2xl: 32px; --text-2xl--line-height: 40px; --text-2xl--font-weight: 700; --text-2xl--letter-spacing: -0.035em;
+  --text-3xl: var(--fs-statement); --text-3xl--line-height: 1; --text-3xl--font-weight: 700; --text-3xl--letter-spacing: -0.045em;
 
   --spacing-gutter: var(--gutter);
   --spacing-tap: 44px;
   --spacing-top-bar: 52px;
-  --spacing-tab-bar: 56px;
+  --spacing-tab-bar: 52px;
   --spacing-side-bar: 240px;
   --spacing-side-bar-rail: 64px;
   --spacing-detail-pane: 400px;
   --container-reading: 720px;
+  /* The reading column with its own margins on a desk, where the page starts beside the side bar. */
+  --container-page: 784px;
   --container-content: 1200px;
   --container-form: 400px;
 
   --radius-inner: 4px;
-  --radius-control: 6px;
-  --radius-card: 12px;
-  --radius-sheet: 16px;
+  --radius-control: 10px;
+  --radius-card: 6px;
+  --radius-sheet: 24px;
   --radius-pill: 9999px;
 
   --shadow-menu: var(--elevation-menu);
@@ -86,12 +95,13 @@
 @utility tabular { font-variant-numeric: tabular-nums; }
 
 :root, [data-theme='light'] {
-  --canvas: #FAFAFA; --surface: #FFFFFF; --surface-raised: #FFFFFF;
-  --surface-hover: #F2F2F2; --surface-selected: #EBEBEB;
-  --border: #EBEBEB; --border-strong: #D4D4D4; --border-control: #8A8A8A;
-  --text: #171717; --text-secondary: #4D4D4D; --text-tertiary: #666666; --text-disabled: #A3A3A3;
-  --action: #171717; --action-text: #FFFFFF; --action-hover: #333333; --action-pressed: #4D4D4D;
-  --accent: #005FCC; --accent-bg: #EBF3FF;
+  --canvas: #FFFFFF; --surface: #FFFFFF; --surface-raised: #FFFFFF;
+  --surface-hover: #F4F4F4; --surface-selected: #E8E8E8; --field: #F0F0F0;
+  --border: #DCDCDC; --border-strong: #B4B4B4; --border-control: #111111;
+  --text: #111111; --text-secondary: #454545; --text-tertiary: #5C5C5C; --text-disabled: #767676;
+  --action: #111111; --action-text: #FFFFFF; --action-hover: #333333; --action-pressed: #4D4D4D;
+  --accent: #111111; --accent-bg: #EDEDED;
+  --mark: #FFD93B; --mark-text: #111111; --mark-pressed: #F2C81C; --mark-line: #FFE36E;
   --attention: #AA4D00; --attention-bg: #FFF6DE;
   --danger: #D8001B; --danger-bg: #FFEEEF; --danger-text-on: #FFFFFF;
   --ok: #107D32; --ok-bg: #EBF7EE; --ok-dot: #28A948;
@@ -102,12 +112,13 @@
 }
 
 [data-theme='dark'] {
-  --canvas: #0A0A0A; --surface: #171717; --surface-raised: #1F1F1F;
-  --surface-hover: #1F1F1F; --surface-selected: #292929;
-  --border: #2E2E2E; --border-strong: #3D3D3D; --border-control: #878787;
-  --text: #EDEDED; --text-secondary: #A1A1A1; --text-tertiary: #8F8F8F; --text-disabled: #5C5C5C;
-  --action: #EDEDED; --action-text: #171717; --action-hover: #D4D4D4; --action-pressed: #BDBDBD;
-  --accent: #52A8FF; --accent-bg: #0D2136;
+  --canvas: #121212; --surface: #121212; --surface-raised: #1D1D1D;
+  --surface-hover: #1F1F1F; --surface-selected: #2E2E2E; --field: #242424;
+  --border: #333333; --border-strong: #555555; --border-control: #F2F2F2;
+  --text: #F2F2F2; --text-secondary: #BDBDBD; --text-tertiary: #A0A0A0; --text-disabled: #7A7A7A;
+  --action: #F2F2F2; --action-text: #111111; --action-hover: #D4D4D4; --action-pressed: #BDBDBD;
+  --accent: #F2F2F2; --accent-bg: #2E2E2E;
+  --mark: #FFD93B; --mark-text: #111111; --mark-pressed: #E8C22A; --mark-line: #5C4B00;
   --attention: #F2A60D; --attention-bg: #30230D;
   --danger: #FF6166; --danger-bg: #37161A; --danger-text-on: #0A0A0A;
   --ok: #62C073; --ok-bg: #0F2617; --ok-dot: #62C073;
@@ -120,18 +131,19 @@
 :root {
   --face-sans: Geist, system-ui, -apple-system, sans-serif;
   --face-mono: 'Geist Mono', ui-monospace, Menlo, monospace;
-  --gutter: 16px;
+  --gutter: 20px;
   --fs-button: 16px;
+  --fs-statement: 46px;
   --motion-fast: 120ms; --motion-base: 160ms; --motion-slow: 200ms;
   --z-bar: 10; --z-composer: 20; --z-overlay: 40; --z-sheet: 50; --z-toast: 60;
   /* Old names, kept until A6 is finished. */
-  --tab-bar: 56px; --tap: 44px; --reading-column: 720px;
-  --r-control: 6px; --r-card: 12px; --r-sheet: 16px; --r-pill: 9999px;
+  --tab-bar: 52px; --tap: 44px; --reading-column: 720px;
+  --r-control: 10px; --r-card: 6px; --r-sheet: 24px; --r-pill: 9999px;
   --link: var(--accent); --focus: var(--accent);
 }
 
 @media (min-width: 64rem) {
-  :root { --gutter: 24px; --fs-button: 14px; }
+  :root { --gutter: 32px; --fs-button: 14px; --fs-statement: 72px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

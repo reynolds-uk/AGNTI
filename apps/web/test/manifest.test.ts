@@ -48,8 +48,8 @@ test("manifest and page colours match the Light and Dark tokens", () => {
   const css = readFileSync(at("../src/tokens.css"), "utf8");
   const light = blockTokens(css, ":root, [data-theme='light']");
   const dark = blockTokens(css, "[data-theme='dark']");
-  assert.equal(light.get("canvas"), "#FAFAFA");
-  assert.equal(dark.get("canvas"), "#0A0A0A");
+  assert.equal(light.get("canvas"), "#FFFFFF");
+  assert.equal(dark.get("canvas"), "#121212");
 
   const manifest = JSON.parse(readFileSync(at("../public/manifest.webmanifest"), "utf8")) as Record<string, unknown>;
   assert.equal(manifest.background_color, light.get("canvas"));

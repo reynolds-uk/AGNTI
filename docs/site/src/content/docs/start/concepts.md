@@ -9,7 +9,7 @@ AGNTI is in development. These are the words the app uses, each in one or two se
 
 ## Record and Workshop roles
 
-The **Record** role keeps the record, serves the app and answers Chat when a model is set; the **Workshop** role is built to run jobs in a sandbox and holds the gateway, but it is not switched on yet. A role is a job, not a separate computer: one machine can hold every role, and separate machines are an option.
+The **Record** role keeps the record, serves the app and answers Chat when a model is set; the **Workshop** role, which the app calls the **job runner**, is built to run jobs in a sandbox and holds the gateway, but it is not switched on yet. A role is a job, not a separate computer: one machine can hold every role, and separate machines are an option.
 
 ## Record
 

@@ -21,11 +21,11 @@ export function SystemParts({ parts }: { parts: readonly SystemPartRow[] }) {
   if (parts.length === 0) return null;
   return (
     <section className="flex flex-col">
-      <ul className="overflow-hidden rounded-card border border-border bg-surface">
+      <ul className="min-w-0">
         {parts.map((row) => (
           <li key={row.key} className="border-t border-border first:border-t-0">
             <details>
-              <summary className="flex min-h-tap cursor-pointer list-none items-start gap-3 rounded-card px-4 py-3 transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+              <summary className="flex min-h-tap cursor-pointer list-none items-start gap-3 rounded-control py-3 transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
                 <span aria-hidden
                   className={cx("mt-2 size-2 shrink-0 rounded-pill", TONE_DOT[row.tone])} />
                 <span className="sr-only">{TONE_WORDS[row.tone]}</span>

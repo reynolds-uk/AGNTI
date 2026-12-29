@@ -14,7 +14,7 @@ import {
 } from "../src/workshop-model.ts";
 
 const NOW = new Date("2026-12-20T09:00:00.000Z");
-const TODAY = "It starts when a workshop is free.";
+const TODAY = "It starts when the job runner is free.";
 
 function job(status: JobDetailInput["status"]): JobDetailInput {
   return {

@@ -130,9 +130,9 @@ export function statusLines(status: DiagnosticsStatus, now = new Date(), home?: 
   const workshop = status.workshop;
   let workshopLine: string;
   if (!workshop?.configured) {
-    workshopLine = line("Workshop", "not set up");
+    workshopLine = line("Job runner", "not set up");
   } else if (workshop.reachable === false) {
-    workshopLine = line("Workshop", "not reachable");
+    workshopLine = line("Job runner", "not reachable");
   } else if (workshop.reachable === true) {
     const running = workshop.running;
     const value = running === null || running === undefined
@@ -140,9 +140,9 @@ export function statusLines(status: DiagnosticsStatus, now = new Date(), home?: 
       : running === 0
         ? "on, nothing running"
         : `on, ${running} running`;
-    workshopLine = line("Workshop", value);
+    workshopLine = line("Job runner", value);
   } else {
-    workshopLine = line("Workshop", "not checked");
+    workshopLine = line("Job runner", "not checked");
   }
 
   const notices = status.notices;

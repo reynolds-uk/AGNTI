@@ -341,7 +341,7 @@ test("the Workshop not set up reply reaches ready with the workshop off", async 
   assert.equal(rows.get("workshop")?.value, "not set up");
   assert.equal(rows.get("workshop")?.tone, "off");
   assert.equal(rows.get("notices")?.value, "off");
-  assert.equal(rows.get("factory")?.value, "not set up");
+  assert.equal(rows.has("factory"), false, "a factory is only listed for those who have one");
 
   const workshop = surface.view.groups.find((group) => group.group === "workshop");
   const secret = workshop?.settings.find((entry) => entry.name === "AGNTI_HELPER_TOKEN_PATH");

@@ -28,7 +28,7 @@ newest. **Finished** has them all.
 While the jobs load the Work screen shows a skeleton. If they cannot load it
 shows **Couldn't load jobs** with **Try again**. When the selected filter has
 nothing it shows **Nothing running**, **Nothing waits on you** or **Nothing
-finished yet** with **New job** as the next step. Each unfinished job card shows
+finished yet**. **New job** is at the top. Each unfinished job card shows
 a spend bar reading `£x of £y`.
 
 Under the title, Work shows one quiet line for what has been spent, today and
@@ -93,9 +93,9 @@ stays editable. **Start from nothing** is the quiet last row and opens an empty
 form. **New job** on a project's page opens the form as **Summarise a project**
 with the project's name in the blank.
 
-When no workshop is set up, the sheet says so before anything else: **Nothing is
+When no job runner is set up, the sheet says so before anything else: **Nothing is
 switched on to run jobs yet. You can write a job down here, and it will wait
-until a workshop, the part of AGNTI that runs jobs, is connected.** The app reads
+until a job runner is connected.** The app reads
 this from the same status the System screen shows. If that status cannot be read,
 the line is left out. Under **Build** it gives way to Build's own line, below.
 
@@ -140,7 +140,7 @@ once. If it is still not there, the job fails, and what it wrote is shown apart
 and not kept in your record. That a page says a thing does not make it right, and
 the answer says so: read the page before you rely on it.
 
-The workshop has to have web search switched on. When it has not, the job fails
+The job runner has to have web search switched on. When it has not, the job fails
 and says so.
 
 What you type and choose here is never kept in the browser. Closing the sheet
@@ -148,9 +148,9 @@ clears it.
 
 ### Build
 
-No worker runs a build job, with a workshop connected or not, and the sheet says
+No worker runs a build job, with a job runner connected or not, and the sheet says
 so: **Nothing can run a build job yet. AGNTI only keeps it in Work.** With no
-workshop connected the job stays queued. With one connected, the workshop turns it
+job runner connected the job stays queued. With one connected, the job runner turns it
 down and it shows as **Failed**, with nothing spent. A build job with a budget
 still asks for your yes first.
 
@@ -162,7 +162,7 @@ line under it says what the cap means, such as **Stops at £2.00.**
 
 - With a budget of 0, the job is saved as `queued`, the screen switches to
   **Running** and a toast says **Started**, or **The job is written down and
-  waiting.** when no workshop is set up to run it.
+  waiting.** when no job runner is set up to run it.
 - With a budget above 0, the job is saved as `needs-you`, the screen switches to
   **Needs you** and a toast says **Waiting for your yes**.
 
@@ -215,7 +215,7 @@ If the approval was already answered, or the record has already marked it
 expired, the answer gets `409` with `this was already answered`.
 
 On the Work screen, the **Needs you** filter lists the waiting approvals under
-**Approvals** above the jobs. Each approval card has a **Needs you** pill and
+**Approvals** above the jobs. Each approval stands on yellow, with **Needs you** and
 the time it was asked (`HH:MM`) on its top line; then the question `Spend up to
 £X.XX on <job>?`, the reason (left out when it only repeats the question), a line
 saying when it must be answered by, and the lines **Spent so far**, **Asks for**
@@ -247,8 +247,8 @@ sentence saying what is happening or why. A running job's
 sentence uses its last step when it has one, or `Work is under way.`; a waiting
 job says what it asks to spend, such as `It asks for an answer to spend £35.00.`
 or `It asks for an answer before it goes on.`; a queued job says `It starts when
-a workshop is free.`, or `It is waiting because nothing is switched on to run
-jobs yet.` when no workshop is set up, which its card on Work says too; a stopping job says `It is finishing the step it is on.`;
+the job runner is free.`, or `It is waiting because nothing is switched on to run
+jobs yet.` when no job runner is set up, which its card on Work says too; a stopping job says `It is finishing the step it is on.`;
 a passed job says `Every check passed.`; and a failed or stopped job uses its
 verdict words, starting with a capital letter.
 

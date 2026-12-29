@@ -366,7 +366,7 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, refreshKey 
               <ListGroup label={group.title}>
                 {group.lines.map((line) => (
                   <ListRow key={line.key}
-                    title={<span className="line-clamp-2 whitespace-normal break-words">{line.title}</span>}
+                    title={<span className="line-clamp-2 whitespace-normal break-words text-lg">{line.title}</span>}
                     line={line.line}
                     onClick={() => openProject(line.id)}
                     selected={selectedId === line.id}
@@ -453,10 +453,10 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, refreshKey 
                 <p className="text-md text-text-secondary">{detailState.countsLine}</p>
                 <div className="mt-4">
                   <SectionHeader title="Items" count={detailState.items.length} />
-                  <ul className="flex flex-col gap-3" aria-label="Items">
+                  <ul className="flex flex-col" aria-label="Items">
                     {detailState.items.map((item) => (
                       <li key={item.id} aria-label={item.label}
-                        className="min-w-0 rounded-card border border-border bg-surface p-4 lg:p-5">
+                        className="min-w-0 border-t border-border py-4 first:border-t-0 first:pt-1">
                         <div className="mb-1 flex flex-wrap items-center gap-2">
                           <Tag>{item.kindWords}</Tag>
                           {item.dateLine !== "" && (

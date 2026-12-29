@@ -136,16 +136,16 @@ export function systemChecklist(
   let workerStep: string;
   if (!status.workshop.configured) {
     workerState = "todo";
-    workerStep = "Connect the Workshop helper.";
+    workerStep = "Connect the job runner.";
   } else if (status.workshop.reachable === true) {
     workerState = "done";
     workerStep = "";
   } else if (status.workshop.reachable === false) {
     workerState = "todo";
-    workerStep = "Start the Workshop helper and check that it answers.";
+    workerStep = "Start the job runner and check that it answers.";
   } else {
     workerState = "unknown";
-    workerStep = "Check that the Workshop helper is answering.";
+    workerStep = "Check that the job runner is answering.";
   }
 
   const items = [
@@ -154,7 +154,7 @@ export function systemChecklist(
     setupItem("backup", "A backup has been made", backupState, backupStep, "/run/backups/", "How to make a backup"),
     setupItem("notices", "A phone can get notices", noticesState, noticesStep, "/run/configuration/", "How phone notices are set up"),
     setupItem("passkey", "A passkey is added", passkeyState, passkeyStep, "/use/sign-in/", "How Face ID and Touch ID are set up"),
-    setupItem("worker", "A worker is connected", workerState, workerStep, "/run/helper-link/", "How the Workshop helper is set up"),
+    setupItem("worker", "Something can run jobs", workerState, workerStep, "/run/helper-link/", "How the job runner is set up"),
   ];
   const open = items.filter((item) => !item.done);
   const done = items.filter((item) => item.done);

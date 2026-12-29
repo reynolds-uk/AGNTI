@@ -1,6 +1,6 @@
 // The shell (DS1 B7 to B10): a tab bar on a phone, a side bar at 1024 px and wider, a top bar on both.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Search, Plus, User } from "lucide-react";
+import { FolderPlus, Search, Plus, User } from "lucide-react";
 import { api } from "./api.ts";
 import { pushAddress, replaceAddress } from "./address.ts";
 import { SignIn } from "./screens/SignIn.tsx";
@@ -597,15 +597,16 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       <FrameTabs items={frame.nav} onGo={go} typing={typing} />
 
       {/* B8: the side bar, desk only. A 64 px rail from 1024 to 1279 px. */}
-      <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col border-r border-border bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
-        <div className="flex h-top-bar items-center px-4">
-          <span className="text-md font-semibold tracking-wider"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
+      <aside aria-label="Main" className="sticky top-0 z-10 hidden h-dvh shrink-0 flex-col bg-canvas lg:flex lg:w-side-bar-rail xl:w-side-bar">
+        <div className="flex h-top-bar items-center px-5 xl:mt-4 xl:px-8">
+          <span className="text-lg font-bold"><span className="xl:hidden" aria-hidden>A</span><span className="hidden xl:inline">AGNTI</span></span>
         </div>
         <FrameSideNav items={frame.nav} onGo={go} quiet={quietNav} onQuiet={openQuiet} />
-        <div className="mt-auto flex flex-col gap-2 p-2 pb-4">
+        <div className="mt-auto flex flex-col gap-2 p-2 pb-4 xl:px-5">
           <div className="hidden xl:block">
             <span className="relative inline-flex w-full">
-              <Button look="quiet" icon={User} onClick={openAccountControl} label={frame.header.accountLabel} wide>Account</Button>
+              <button type="button" onClick={openAccountControl} aria-label={frame.header.accountLabel}
+                className="flex h-11 w-full items-center rounded-control px-3 text-left text-md font-medium text-text-tertiary transition-colors duration-fast ease-out hover:text-text active:bg-surface-selected">Account</button>
               {frame.header.accountAttention && (
                 <span aria-hidden className="pointer-events-none absolute right-2 top-2 size-2 rounded-pill bg-attention" />
               )}
@@ -625,11 +626,11 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       <div className="min-w-0 flex-1">
         {/* B9: the top bar. */}
         <header className={cx("sticky top-0 z-10 flex items-center gap-2 pt-[env(safe-area-inset-top)] transition-[border-color] duration-fast",
-          "border-b bg-canvas/85 pl-gutter pr-2 backdrop-blur-lg backdrop-saturate-[1.8] lg:bg-canvas lg:pr-gutter lg:backdrop-blur-none",
-          scrolled || desk ? "border-border" : "border-transparent")}>
+          "border-b bg-canvas pl-gutter pr-3 lg:pr-gutter",
+          scrolled ? "border-border" : "border-transparent")}>
           <div className="flex h-top-bar min-w-0 flex-1 items-center gap-2">
-            <span className={cx("text-lg truncate lg:text-sm lg:font-medium transition-opacity duration-fast",
-              desk || scrolledTitle ? "opacity-100" : "opacity-0")}>{unknown ? NOT_FOUND_TITLE : frame.title}</span>
+            <span className={cx("text-lg truncate transition-opacity duration-fast",
+              scrolledTitle ? "opacity-100" : "opacity-0")}>{unknown ? NOT_FOUND_TITLE : frame.title}</span>
             {frame.header.updated !== null && (
               <span className="truncate text-xs text-text-tertiary">{frame.header.updated}</span>
             )}
@@ -642,12 +643,12 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
           ) : (
             <>
               {phoneAction.kind === "chat-search" && <IconButton icon={Search} label={phoneAction.label} onClick={() => openSearch()} />}
-              {phoneAction.kind === "add-project" && <IconButton icon={Plus} label={phoneAction.label} onClick={() => setAdding(true)} disabled={phoneAction.disabled} why={phoneAction.why ?? undefined} />}
+              {phoneAction.kind === "add-project" && <IconButton icon={FolderPlus} label={phoneAction.label} onClick={() => setAdding(true)} disabled={phoneAction.disabled} why={phoneAction.why ?? undefined} />}
               <IconButton icon={Plus} label={frame.header.addNote.label} onClick={() => openCapture()} />
               <button type="button" aria-label={frame.header.accountLabel} onClick={openAccountControl}
                 className="relative flex size-tap min-h-tap items-center justify-center rounded-control transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected">
-                <span className="flex size-7 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
-                  <User aria-hidden className="size-4" strokeWidth={1.75} />
+                <span className="flex size-8 items-center justify-center rounded-pill bg-action text-action-text">
+                  <User aria-hidden className="size-4" strokeWidth={2.25} />
                 </span>
                 {frame.header.accountAttention && (
                   <span aria-hidden className="pointer-events-none absolute right-1 top-1 size-2 rounded-pill bg-attention" />
@@ -670,7 +671,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
               </ScreenGuard>
             ) : (
               <>
-                {frame.content.tab === "today" && <ScreenGuard onToday={goToday}><Today onStart={openStart} refreshKey={projectRefresh} /></ScreenGuard>}
+                {frame.content.tab === "today" && <ScreenGuard onToday={goToday}><Today onStart={openStart} refreshKey={projectRefresh}
+                  onAsk={() => { moveToTab("chat", true); setChatFocus(true); }} /></ScreenGuard>}
                 {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat onStart={openStart} onWeb={openWebJob} onAis={() => openSystem("ais")} refreshKey={projectRefresh} /></ScreenGuard>}
                 {frame.content.tab === "projects" && (projectId !== null ? (
                   <ScreenGuard onToday={goToday}>

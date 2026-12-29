@@ -74,14 +74,11 @@ export function SystemHubView({ hub, header, onOpen }: {
   );
 }
 
-/** One detail page of System, with the way back above it. */
-export function SystemSectionView({ onBack, children }: { onBack: () => void; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="-ml-2">
-        <Button look="quiet" icon={ChevronLeft} onClick={onBack}>{SYSTEM_BACK_LABEL}</Button>
-      </div>
-      {children}
-    </div>
-  );
+/** The way back to System, above the title of one of its pages. */
+export function SystemBack({ onBack }: { onBack: () => void }) {
+  return <div className="-ml-4 -mt-2 flex"><Button look="quiet" icon={ChevronLeft} onClick={onBack}>{SYSTEM_BACK_LABEL}</Button></div>;
+}
+
+export function SystemSectionView({ children }: { children: ReactNode }) {
+  return <div className="flex min-w-0 flex-col gap-6">{children}</div>;
 }

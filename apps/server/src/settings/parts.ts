@@ -62,7 +62,7 @@ export const PARTS: readonly PartData[] = [
   },
   {
     role: "Private link",
-    does: "Carries jobs, checks, stops and redirects one way from the Record machine to the workshop.",
+    does: "Carries jobs, checks, stops and redirects one way from the Record machine to the job runner.",
     builtOn: "Your private network and devices carry the link over HTTP. AGNTI does not set up a VPN or private network for you.",
     adds: "The one-way helper link with its own token file; the Record machine holds the token in memory, sends it on each request and never logs it.",
   },

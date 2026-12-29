@@ -35,7 +35,7 @@ export interface RunnerInput {
   manifest: object;
   prompt: string;
   files?: RunnerFile[];
-  /** The workshop finds pages on the web for the job to read, in place of files. */
+  /** The job runner finds pages on the web for the job to read, in place of files. */
   web?: true;
   note?: string;
 }
@@ -43,7 +43,7 @@ export interface RunnerInput {
 /**
  * Thrown while a job's input is being made, to say the job must not be sent at all: for example an
  * item it was given may no longer leave the record. The job finishes as failed with these words and
- * the workshop is never called for it.
+ * the job runner is never called for it.
  */
 export class NotSent extends Error {
   constructor(message: string) {
@@ -52,7 +52,7 @@ export class NotSent extends Error {
   }
 }
 
-/** Words the workshop may have written: one plain line, never long. Kept in the record and in the server's log. */
+/** Words the job runner may have written: one plain line, never long. Kept in the record and in the server's log. */
 function plainWords(text: string, most: number): string {
   return [...text.slice(0, most * 4).replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]+/g, " ").trim()].slice(0, most).join("").trim();
 }
@@ -61,7 +61,7 @@ function messageOf(e: unknown): string {
   return plainWords(e instanceof Error ? e.message : String(e), 500);
 }
 
-/** The workshop answered and said no (the door's own 400 or 409): it was reached, and it refused. */
+/** The job runner answered and said no (the door's own 400 or 409): it was reached, and it refused. */
 function wasRejected(e: unknown): boolean {
   return typeof e === "object" && e !== null && (e as { kind?: unknown }).kind === "rejected";
 }
@@ -73,19 +73,19 @@ function wasSilent(e: unknown): boolean {
 }
 
 /** How long a running job may go without an answer before it is called failed. The caller keeps `since` between ticks.
- * The workshop has a limit of its own (`renewWithinSeconds`): a job nobody asks after for that long is ended there. */
+ * The job runner has a limit of its own (`renewWithinSeconds`): a job nobody asks after for that long is ended there. */
 export interface Patience {
   since: Map<string, number>;
   ms: number;
   now: () => number;
 }
 
-/** Longer than the workshop's own limit of 60 seconds, so that a job ended there can still say why. */
+/** Longer than the job runner's own limit of 60 seconds, so that a job ended there can still say why. */
 export const SILENT_MS = 90_000;
-export const SILENT_STEP = "The workshop is not answering. Trying again.";
-export const ANSWERS_STEP = "The workshop is answering again.";
+export const SILENT_STEP = "The job runner is not answering. Trying again.";
+export const ANSWERS_STEP = "The job runner is answering again.";
 
-/** What the workshop calls a step is its own text: one plain line, never long, or null when nothing is left of it. */
+/** What the job runner calls a step is its own text: one plain line, never long, or null when nothing is left of it. */
 function plainStep(line: string | null): string | null {
   if (typeof line !== "string") return null;
   const plain = plainWords(line, 200);
@@ -104,8 +104,8 @@ export async function tick(
 
   const failed = (id: string, e: unknown): void => {
     const reason = wasRejected(e)
-      ? `the workshop refused the job: ${messageOf(e)}`
-      : `the workshop could not be reached: ${messageOf(e)}`;
+      ? `the job runner refused the job: ${messageOf(e)}`
+      : `the job runner could not be reached: ${messageOf(e)}`;
     jobs.finish(id, "failed", reason);
     lines.push(`${id}: failed: ${reason}`);
   };
@@ -156,7 +156,7 @@ export async function tick(
       continue;
     }
 
-    // The workshop reports an empty line until a job's first step; that is no step, not a blank one.
+    // The job runner reports an empty line until a job's first step; that is no step, not a blank one.
     const step = plainStep(s.lastStep);
     if (patience?.since.delete(`status ${current.id}`) && step === null) jobs.step(current.id, ANSWERS_STEP);
     if (step !== null) {
@@ -180,17 +180,17 @@ export async function tick(
 
     if (r && (!Number.isSafeInteger(r.pence) || r.pence < 0)) {
       // A spend that cannot be read is an error, never 0; and it must not stop the tick for every other job.
-      const reason = "the workshop sent a spend that cannot be read";
+      const reason = "the job runner sent a spend that cannot be read";
       jobs.finish(current.id, "failed", reason);
       lines.push(`${current.id}: failed: ${reason}`);
     } else if (r) {
       jobs.spend(current.id, r.pence);
-      // Passed means the workshop's state and its verdict both say so, exactly. Anything else is failed.
+      // Passed means the job runner's state and its verdict both say so, exactly. Anything else is failed.
       const passed = s.state === "passed" && r.verdict === "passed";
       let status: "passed" | "failed" = passed ? "passed" : "failed";
       let verdict = plainWords(r.reasons.join("; "), 2000);
       if (!passed && (s.state === "passed" || r.verdict === "passed")) {
-        verdict = "the workshop's state and its verdict did not agree";
+        verdict = "the job runner's state and its verdict did not agree";
       }
       if (passed && jobs.keep) {
         try {
@@ -210,7 +210,7 @@ export async function tick(
     } else {
       // Passed needs a result that says so too: a state alone is not a check.
       const status = s.state === "passed" ? "failed" : s.state;
-      jobs.finish(current.id, status, s.state === "passed" ? "the workshop said passed but sent no result" : null);
+      jobs.finish(current.id, status, s.state === "passed" ? "the job runner said passed but sent no result" : null);
       lines.push(`${current.id}: ${status}`);
     }
   }

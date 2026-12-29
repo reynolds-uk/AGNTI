@@ -285,9 +285,9 @@ function statusRows(status: SystemStatus, now: Date): SystemStatusRow[] {
 
   let workshopRow: SystemStatusRow;
   if (!status.workshop.configured) {
-    workshopRow = { key: "workshop", label: "Workshop", value: "not set up", tone: "off" };
+    workshopRow = { key: "workshop", label: "Job runner", value: "not set up", tone: "off" };
   } else if (status.workshop.reachable === false) {
-    workshopRow = { key: "workshop", label: "Workshop", value: "not reachable", tone: "attention" };
+    workshopRow = { key: "workshop", label: "Job runner", value: "not reachable", tone: "attention" };
   } else if (status.workshop.reachable === true) {
     const running = status.workshop.running;
     const value = running === null
@@ -295,9 +295,9 @@ function statusRows(status: SystemStatus, now: Date): SystemStatusRow[] {
       : running === 0
         ? "on, nothing running"
         : `on, ${running} running`;
-    workshopRow = { key: "workshop", label: "Workshop", value, tone: "good" };
+    workshopRow = { key: "workshop", label: "Job runner", value, tone: "good" };
   } else {
-    workshopRow = { key: "workshop", label: "Workshop", value: "not checked", tone: "unknown" };
+    workshopRow = { key: "workshop", label: "Job runner", value: "not checked", tone: "unknown" };
   }
 
   const noticesRow: SystemStatusRow = status.notices.configured
@@ -329,7 +329,8 @@ function statusRows(status: SystemStatus, now: Date): SystemStatusRow[] {
     ? { key: "factory", label: "Factory", value: "on", tone: "good" }
     : { key: "factory", label: "Factory", value: "not set up", tone: "off" };
 
-  return [recordRow, chatRow, workshopRow, noticesRow, backupRow, versionRow, startedRow, factoryRow];
+  // Few people have a factory, so it is only listed for those who do.
+  return [recordRow, chatRow, workshopRow, noticesRow, backupRow, versionRow, startedRow, ...(status.factory.configured ? [factoryRow] : [])];
 }
 
 const COUNT_ONES = [
@@ -363,8 +364,8 @@ function rowNeedsLook(row: SystemStatusRow): string | null {
     return null;
   }
   if (row.key === "workshop") {
-    if (row.tone === "attention") return "the workshop is not reachable";
-    if (row.tone === "off") return "the workshop is not set up";
+    if (row.tone === "attention") return "the job runner cannot be reached";
+    if (row.tone === "off") return "the job runner is not set up";
     return null;
   }
   if (row.key === "notices") {
