@@ -86,7 +86,9 @@ const LOOKUP_TIMEOUT_MS = 10_000;
 /** All the searching and reading for one job. What has been read by then is what the job gets. */
 const GATHER_TIMEOUT_MS = 120_000;
 /** Pages tried for one job, whether or not they can be read. */
-const MAX_TRIED = 10;
+const MAX_TRIED = 16;
+/** Pages read at the same time. */
+const AT_ONCE = 4;
 
 /** The promise, or a rejection as soon as the signal says so. What the promise does later is nobody's concern. */
 function unlessEnded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -239,11 +241,12 @@ export class Web {
     }
     const pages: FoundPage[] = [];
     let tried = 0;
-    for (const hit of queue) {
-      if (pages.length >= want || tried >= MAX_TRIED || signal.aborted) break;
-      tried += 1;
-      const read = await this.read(hit.url, signal);
-      if (read.ok) pages.push({ ...read.page, title: read.page.title || hit.title });
+    while (tried < queue.length && pages.length < want && tried < MAX_TRIED && !signal.aborted) {
+      // Never more at once than are still wanted, so no page is read for nothing; kept in the order they were found.
+      const batch = queue.slice(tried, tried + Math.min(AT_ONCE, want - pages.length, MAX_TRIED - tried));
+      tried += batch.length;
+      const read = await Promise.all(batch.map((hit) => this.read(hit.url, signal)));
+      read.forEach((r, i) => { if (r.ok) pages.push({ ...r.page, title: r.page.title || batch[i].title }); });
     }
     return { pages, tried };
   }

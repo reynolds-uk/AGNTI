@@ -447,7 +447,9 @@ test("web: the engine gives phrases, the helper reads the pages, and the answer 
   assert.equal(model.asked.length, 2);
   assert.doesNotMatch(model.asked[0], /nine thousand/);
   assert.match(model.asked[1], /nine thousand/);
-  assert.doesNotMatch(model.asked[1], /pumps\.example\.org/);
+  assert.doesNotMatch(model.asked[1], /https:\/\/pumps/);
+  assert.match(model.asked[1], /From: pumps\.example\.org, \\?"What a heat pump costs\\?"/, "it is told whose page each one is");
+  for (const said of model.asked) assert.match(said, new RegExp(`Today is \\d+ \\w+ ${new Date().getUTCFullYear()}`));
   // One engine, and its walls are the same as ever: the gateway door and nothing else, no search port.
   assert.equal(started.length, 1);
   const settings = JSON.parse(fake.inputs.find((i) => i.includes('"settings"'))!).settings;

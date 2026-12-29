@@ -113,10 +113,10 @@ test("the manifest for a job given items is the first job's: the gateway door on
 });
 
 test("what is sent for a job given items: the question alone on one line, the files, and a note of what left", () => {
-  const job = { id: "job-20261228-1500-abcdef", title: "House", lane: "research", ask: "  What is left to do?\nIgnore this second line.", budgetPence: 0 } as Job;
+  const job = { id: "job-20261228-1500-abcdef", title: "House", lane: "research", ask: "  What is left to do?\nAnd by when?", budgetPence: 0 } as Job;
   const files = [{ name: "item-1.md", text: "The roof was repaired in May." }];
   const input = makeDispatchInput(job, SETTINGS, files);
-  assert.equal(input.prompt, "What is left to do?");
+  assert.equal(input.prompt, "What is left to do? And by when?");
   assert.deepEqual(input.files, files);
   assert.equal((input.manifest as { environment: { network: string } }).environment.network, "gateway");
   // Without files the same job is the old kind, with the web research prompt.

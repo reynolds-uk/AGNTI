@@ -23,7 +23,8 @@ function entities(text: string): string {
 
 function tidy(text: string): string {
   return entities(text).replace(UNSEEN, "").split("\n")
-    .map((line) => line.replace(/\s+/g, " ").trim())
+    // Cells of a table's row stand side by side, with one mark between them and none at the ends.
+    .map((line) => line.replace(/\s+/g, " ").replace(/ ?\|[ |]*/g, " | ").replace(/^[ |]+|[ |]+$/g, ""))
     .filter((line) => line !== "")
     // The marks the prompt puts round each file: a page may not close its own.
     .map((line) => line.replace(/<{3,}|>{3,}/g, "..."))
@@ -36,10 +37,16 @@ function lowered(html: string): string {
   return html.replace(/[A-Z]+/g, (s) => s.toLowerCase());
 }
 
-/** The words of a page a reader would see, one block to a line. */
+/** The most a table's row may hold and still be read as one line. Some old pages put everything in one row. */
+const MAX_ROW = 400;
+
+/** The words of a page a reader would see, one block to a line. A table's row is one line, so that a price stays
+ * beside the thing it is the price of. */
 export function pageText(html: string): string {
   let out = "";
   let at = 0;
+  /** Where the row being read began, or -1 outside one. */
+  let row = -1;
   const lower = lowered(html);
   while (at < html.length) {
     const open = html.indexOf("<", at);
@@ -65,10 +72,12 @@ export function pageText(html: string): string {
       const after = html.indexOf(">", end);
       if (after < 0) break;
       at = after + 1;
-      out += "\n";
+      out += row >= 0 && out.length - row < MAX_ROW ? " " : "\n";
       continue;
     }
-    if (!IN_LINE.has(tag)) out += "\n";
+    if (tag === "tr" || tag === "table") { out += "\n"; row = tag === "tr" && !closing ? out.length : -1; continue; }
+    if (row >= 0 && out.length - row < MAX_ROW) out += tag === "td" || tag === "th" ? " | " : IN_LINE.has(tag) ? "" : " ";
+    else if (!IN_LINE.has(tag)) out += "\n";
   }
   return tidy(out);
 }
@@ -93,28 +102,82 @@ export function subjectWords(text: string): string[] {
   return [...new Set(words.filter((w) => !COMMON.has(w)))].slice(0, 40);
 }
 
-const MAX_BLOCK = 1200;
+/** True when the question asks for amounts: a part of a page that gives some is then worth more. */
+export function asksForFigures(text: string): boolean {
+  return /\b(how (much|many|long|far|big|fast|often)|costs?|prices?|pric(ed|ing)|average|cheap(er|est)?|expensive|spend(ing)?|fees?|rates?|sav(e|ing|ings)|budget|pay|salar(y|ies)|per cent|percentage|number of)\b/i.test(text);
+}
+const AMOUNT = /[£$€]\s?\d|\d\s?(?:%|per cent\b|pence\b|pounds\b|dollars\b|euros?\b)/i;
 
-/** The parts of a page that share the most words with the question, in the page's own order, up to `most` characters.
+const MAX_BLOCK = 1200;
+/** A line shorter than this says little alone: a heading, a row of prices, an item of a list, a word of a menu. */
+const SHORT = 40;
+/** Short lines that stand together are taken together, up to about this much. */
+const MAX_RUN = 500;
+
+interface Piece { first: number; last: number; block: string; cut: boolean }
+
+/** A page's lines as parts worth taking whole: a long line with the heading above it, or short lines that stand together. */
+function piecesOf(text: string): Piece[] {
+  const lines = text.split("\n").slice(0, 20_000);
+  const pieces: Piece[] = [];
+  let run: number[] = [];
+  const flush = () => {
+    let from = 0;
+    let size = 0;
+    for (let k = 0; k <= run.length; k++) {
+      const more = k < run.length ? lines[run[k]].length + 1 : 0;
+      if (k === run.length || size + more > MAX_RUN) {
+        if (size > SHORT) pieces.push({ first: run[from], last: run[k - 1], block: run.slice(from, k).map((i) => lines[i]).join("\n"), cut: false });
+        from = k;
+        size = 0;
+      }
+      size += more;
+    }
+    run = [];
+  };
+  for (let i = 0; i < lines.length && pieces.length < 5000; i++) {
+    if (lines[i].length < SHORT) { run.push(i); continue; }
+    const heading = run.pop();
+    flush();
+    const head = heading === undefined ? "" : `${lines[heading]}\n`;
+    pieces.push({ first: heading ?? i, last: i, block: head + lines[i].slice(0, MAX_BLOCK), cut: lines[i].length > MAX_BLOCK });
+  }
+  flush();
+  return pieces;
+}
+
+/** The parts of a page that say the most about the question, in the page's own order, up to `most` characters, and how
+ * much they say. A word that is all over the page tells its parts apart less than one that is rare on it.
  * When no part shares a word, the page from its start. gap: a line put where something between two parts was left out,
- * so that no quote can run from one to the other as if the page had them together. */
-export function partsAbout(text: string, words: readonly string[], most: number, gap = ""): string {
+ * so that no quote can run from one to the other as if the page had them together. figures: the question asks for amounts. */
+export function bestParts(text: string, words: readonly string[], most: number, gap = "", figures = false): { text: string; score: number } {
   const between = gap === "" ? 0 : gap.length + 1;
-  const blocks = text.split("\n").map((b, i) => ({ b, i })).filter(({ b }) => b.length >= 40).slice(0, 5000)
-    .map(({ b, i }) => {
-      const block = b.slice(0, MAX_BLOCK);
-      const has = block.toLowerCase();
-      return { i, block, cut: b.length > MAX_BLOCK, score: words.reduce((n, w) => n + (has.includes(w) ? 1 : 0), 0) };
-    });
+  const stems = [...new Set(words.map((w) => (w.length > 4 && /[^s]s$/.test(w) ? w.slice(0, -1) : w)))];
+  const found = piecesOf(text).map((p) => {
+    const has = p.block.toLowerCase();
+    return { ...p, has: stems.map((w) => has.includes(w)) };
+  });
+  const weight = stems.map((_, k) => Math.log(1 + found.length / (1 + found.filter((p) => p.has[k]).length)));
+  const blocks = found.map((p) => ({
+    ...p,
+    score: p.has.reduce((n, yes, k) => n + (yes ? weight[k] : 0), 0) + (figures && AMOUNT.test(p.block) ? 1.5 : 0),
+  }));
   const about = blocks.some((b) => b.score > 0) ? blocks.filter((b) => b.score > 0) : blocks;
   const chosen: typeof blocks = [];
   let room = most;
-  for (const b of about.sort((x, y) => y.score - x.score || x.i - y.i)) {
+  for (const b of about.sort((x, y) => y.score - x.score || x.first - y.first)) {
     if (b.block.length + 1 + between > room) continue;
     chosen.push(b);
     room -= b.block.length + 1 + between;
     if (room < 200) break;
   }
-  return chosen.sort((x, y) => x.i - y.i)
-    .map((b, k, all) => (gap !== "" && k > 0 && (all[k - 1].cut || all[k - 1].i !== b.i - 1) ? `${gap}\n${b.block}` : b.block)).join("\n");
+  return {
+    text: chosen.sort((x, y) => x.first - y.first)
+      .map((b, k, all) => (gap !== "" && k > 0 && (all[k - 1].cut || all[k - 1].last !== b.first - 1) ? `${gap}\n${b.block}` : b.block)).join("\n"),
+    score: chosen.reduce((n, b) => n + b.score, 0),
+  };
+}
+
+export function partsAbout(text: string, words: readonly string[], most: number, gap = "", figures = false): string {
+  return bestParts(text, words, most, gap, figures).text;
 }

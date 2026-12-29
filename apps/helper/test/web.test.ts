@@ -171,7 +171,7 @@ test("a name that is never looked up, and pages that are never sent, end in time
       get: (url, _a, _l, s) => url.hostname.startsWith("a.") ? Promise.resolve(page(`<p>${WORDS}</p>`)) : new Promise((_r, no) => s.addEventListener("abort", () => no(new Error("ended")))),
     }, times);
     const g = await slow.gather(["x"], 3, signal());
-    assert.deepEqual([g.pages.length, g.tried], [1, 2]);
+    assert.deepEqual([g.pages.length, g.tried], [1, 3], "read side by side: one that never comes holds up no other");
   } finally { clearInterval(keep); }
 });
 

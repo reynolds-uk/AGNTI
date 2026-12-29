@@ -83,8 +83,8 @@ export function makeDispatchInput(
   const ask = job.ask ?? job.title;
   if (files !== undefined || web) {
     // The Workshop's runner writes the prompt itself, around the files; it is sent the question alone,
-    // on one line, as the first job's command sends it.
-    const question = (ask.split(/\r?\n/)[0] ?? "").trim();
+    // all of it, on one line. Only its first line was sent once, and the rest was lost without a word.
+    const question = ask.replace(/\s+/g, " ").trim();
     return { manifest, prompt: question.length > 0 ? question : job.title, ...(web ? { web: true as const } : { files }) };
   }
   const prompt =

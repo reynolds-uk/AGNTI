@@ -24,9 +24,9 @@ import type { Manifest } from "../../../packages/shared/src/manifest.ts";
 import { AcpSession } from "../../../packages/engines/src/acp/client.ts";
 import type { RunOutcome } from "../../../packages/engines/src/acp/client.ts";
 import { acpLaunchArgv } from "../../../packages/engines/src/launch.ts";
-import { answerJson, checkInputFiles, correctionPrompt, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../../../packages/engines/src/files-research.ts";
+import { answerJson, checkInputFiles, correctionPrompt, dayWords, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../../../packages/engines/src/files-research.ts";
 import type { InputFile } from "../../../packages/engines/src/files-research.ts";
-import { MAX_PAGES, PAGES_NOTE, searchPhrases, searchPhrasesPrompt, webSources } from "../../../packages/engines/src/web-research.ts";
+import { PAGES_NOTE, READ_PAGES, searchPhrases, searchPhrasesPrompt, webSources } from "../../../packages/engines/src/web-research.ts";
 import type { WebSources } from "../../../packages/engines/src/web-research.ts";
 import type { HelperConfig } from "./config.ts";
 import { checkConfig } from "./config.ts";
@@ -123,6 +123,10 @@ export function engineRunner(d: EngineRunnerDeps) {
     /** What the engine reads and the judge checks against: the supplied files, or the pages once they are read. */
     let reading: InputFile[] = f.files;
     let places: WebSources["places"] | undefined;
+    let labels: WebSources["labels"] | undefined;
+    const now = new Date();
+    /** What the engine is told beside the files: a figure in its answer may come from here too. */
+    const asked = () => [question, dayWords(now), ...(labels?.values() ?? [])].join("\n");
     const jobId = manifest.jobId;
     if (!JOB_ID.test(jobId)) throw new Refusal("bad-manifest", "jobId: 8 to 64 lower-case letters, digits and dashes");
     if (running.has(jobId)) throw new Refusal("bad-manifest", "this job is already running");
@@ -253,18 +257,19 @@ export function engineRunner(d: EngineRunnerDeps) {
         await s.start(`${jobDir}/work`);
         step("the engine started");
         if (fromWeb) {
-          const asked = await s.prompt(searchPhrasesPrompt(question), { onStep: (line) => step(line) });
+          const asked = await s.prompt(searchPhrasesPrompt(question, now), { onStep: (line) => step(line) });
           if (asked.stopReason !== "end_turn") return asked;
           const phrases = searchPhrases(asked.text, question);
           step(`searching for: ${phrases.join(" / ")}`);
-          const found = await web.gather(phrases, MAX_PAGES, reach.signal).catch((e: unknown) => { throw new WebError(message(e)); });
+          const found = await web.gather(phrases, READ_PAGES, reach.signal).catch((e: unknown) => { throw new WebError(message(e)); });
           if (reach.signal.aborted || stopRequested) throw new Error(stoppedWhy());
           const sources = webSources(found.pages, question, phrases);
           if (sources.files.length === 0) throw new WebError("the search found no page that could be read");
           reading = sources.files;
           places = sources.places;
+          labels = sources.labels;
           frozen = freeze(reading);
-          step(`read ${reading.length} of ${found.tried} pages`);
+          step(reading.length < found.pages.length ? `read ${found.pages.length} pages and chose the best ${reading.length}` : `read ${reading.length} of ${found.tried} pages`);
         }
         const write = (words: string, says: string) => {
           let writing = false;
@@ -273,9 +278,9 @@ export function engineRunner(d: EngineRunnerDeps) {
             onText: () => { if (!writing) { writing = true; step(says); } },
           });
         };
-        const first = await write(filesResearchPrompt(question, reading, new Date().toISOString(), fromWeb ? PAGES_NOTE : undefined), "writing the answer");
+        const first = await write(filesResearchPrompt(question, reading, now.toISOString(), fromWeb ? PAGES_NOTE : undefined, labels), "writing the answer");
         // One chance to put right what the check finds. The last answer given is the one judged below.
-        const found = first.stopReason === "end_turn" && !stopRequested ? judgeFilesAnswer(first.text, reading) : null;
+        const found = first.stopReason === "end_turn" && !stopRequested ? judgeFilesAnswer(first.text, reading, asked()) : null;
         if (found === null || found.verdict === "passed") return first;
         step(`the check found ${found.reasons.length === 1 ? "something" : `${found.reasons.length} things`} to put right`);
         // When asking again does not work (no budget left, an engine that ends, or one that says so in words and gives no
@@ -348,7 +353,7 @@ export function engineRunner(d: EngineRunnerDeps) {
     const known: string[] = [];
     let output = "";
     if (answer.trim().length > 0) {
-      const j = judgeFilesAnswer(answer, reading);
+      const j = judgeFilesAnswer(answer, reading, asked());
       const mask = (t: string) => maskCredentials(t, known);
       output = j.result && places ? filesAnswerText(j.result, places, mask) : mask(j.result ? filesAnswerText(j.result) : answer);
       if (j.verdict === "failed") reasons.push(...j.reasons);
