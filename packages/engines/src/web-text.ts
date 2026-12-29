@@ -40,6 +40,18 @@ function lowered(html: string): string {
 
 /** The most a table's row may hold and still be read as one line. Some old pages put everything in one row. */
 const MAX_ROW = 400;
+/** A cell that covers several columns or rows is said again in each, when it is this short: a heading or a price. */
+const MAX_SPAN_TEXT = 40;
+const MAX_SPAN_COLS = 12;
+const MAX_SPAN_ROWS = 50;
+/** The most that saying cells again may add to one page. */
+const MAX_SPAN_ADDED = 50_000;
+
+/** How many columns or rows a cell says it covers. */
+function spanOf(tag: string, name: "colspan" | "rowspan", most: number): number {
+  const n = Number(new RegExp(`\\b${name}\\s*=\\s*["']?\\s*(\\d{1,4})`, "i").exec(tag)?.[1] ?? 1);
+  return Math.max(1, Math.min(most, n));
+}
 
 /** The words of a page a reader would see, one block to a line. A table's row is one line, so that a price stays
  * beside the thing it is the price of. */
@@ -54,7 +66,42 @@ export function pageText(html: string): string {
   const say = (words: string) => { out += words; filled ||= /\S/.test(words); };
   const inRow = () => row >= 0 && out.length - row < MAX_ROW;
   // An empty cell is said to be empty: without that, the next price along would stand under the wrong heading.
-  const endCell = () => { if (cell >= 0 && !filled) out += "-"; cell = -1; };
+  // A cell over several columns or rows is said again in each, for the same reason.
+  let col = 0;
+  let cols = 1;
+  let rows = 1;
+  let again: { text: string; times: number } | null = null;
+  let added = 0;
+  const below = new Map<number, { text: string; left: number }>();
+  const more = (text: string) => { if (inRow() && added < MAX_SPAN_ADDED) { out += ` | ${text}`; added += text.length + 3; } };
+  const endCell = () => {
+    if (cell < 0) return;
+    if (!filled) out += "-";
+    if (cols > 1 || rows > 1) {
+      const words = out.length - cell > 200 ? "" : out.slice(cell).replace(/\s+/g, " ").trim();
+      const text = words === "" || words.length > MAX_SPAN_TEXT ? "-" : words;
+      if (cols > 1) again = { text, times: cols - 1 };
+      if (rows > 1) for (let k = 0; k < cols; k++) below.set(col + k, { text, left: rows - 1 });
+    }
+    col += cols;
+    cell = -1;
+  };
+  const sayAgain = () => { for (let k = 0; again !== null && k < again.times; k++) more(again.text); again = null; };
+  const fromAbove = () => {
+    for (let from = below.get(col); from !== undefined && from.left > 0; from = below.get(col)) {
+      if (col === 0) { if (inRow() && added < MAX_SPAN_ADDED) { out += from.text; added += from.text.length; } } else more(from.text);
+      from.left--;
+      col++;
+    }
+  };
+  const endRow = () => {
+    endCell();
+    // One cell across the whole row is a heading: once is enough.
+    if (again !== null && col === cols) again = null;
+    sayAgain();
+    if (row >= 0 && col > 0) fromAbove();
+    col = 0;
+  };
   const lower = lowered(html);
   while (at < html.length) {
     const open = html.indexOf("<", at);
@@ -84,10 +131,25 @@ export function pageText(html: string): string {
       say(!inRow() ? "\n" : tag === "svg" ? " (picture) " : " ");
       continue;
     }
-    if (tag === "tr" || tag === "table") { endCell(); out += "\n"; row = tag === "tr" && !closing ? out.length : -1; continue; }
+    if (tag === "tr" || tag === "table") {
+      endRow();
+      if (tag === "table") below.clear();
+      out += "\n";
+      row = tag === "tr" && !closing ? out.length : -1;
+      continue;
+    }
     if (inRow() && (tag === "td" || tag === "th")) {
       endCell();
-      if (!closing) { if (out.length > row) out += " | "; cell = out.length; filled = false; }
+      if (!closing) {
+        sayAgain();
+        fromAbove();
+        if (out.length > row) out += " | ";
+        cell = out.length;
+        filled = false;
+        const attrs = html.slice(open, Math.min(close, open + 1000));
+        cols = spanOf(attrs, "colspan", MAX_SPAN_COLS);
+        rows = spanOf(attrs, "rowspan", MAX_SPAN_ROWS);
+      }
     } else if (inRow() && tag === "img") say(` ${/\balt\s*=\s*["']([^"'<>]{1,60})["']/i.exec(html.slice(open, Math.min(close, open + 1000)))?.[1] ?? "(picture)"} `);
     else if (inRow()) out += IN_LINE.has(tag) ? "" : " ";
     else if (!IN_LINE.has(tag)) out += "\n";

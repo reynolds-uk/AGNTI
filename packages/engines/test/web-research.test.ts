@@ -176,12 +176,13 @@ test("what an answer may do with a page's figures: say them another way, or roug
     ["Open 9.30am to 5pm.", "Open 9:30 to 17:00."], ["It lasts 6\u00bd years, or two and a half.", "6.5 or 2.5 years."], ["COVID hit.", "COVID-19 hit, and support is 24/7."], ["Updated 28/12/25, after 2023,2024.", "Updated in 2025, not 2024."], ["Up 1,5 per cent.", "Up 1.5 per cent."],
     ["Fees are 15-20%.", "Fees are 15% to 20%."], ["Fees are 15 to 20 per cent.", "From 15% to 20%."], ["\u00a33 million to \u00a35 million.", "It is \u00a33-5 million."], ["\u00a38,000 to \u00a314,000.", "It is \u00a38-14k."],
     ["It is 30m long.", "It is 30 metres long."], ["Between two hundred and three hundred.", "From 200 to 300."], ["It costs \u00a310.40.", "It is over \u00a310."],
+    ["It is 13.99 USD.", "It is $13.99."], ["It is $13.99.", "It costs 13.99 dollars."], ["GBP 20 a year.", "It is \u00a320."], ["It cost 14 million pounds.", "It cost \u00a314m."], ["It weighs 30 lb.", "It weighs 30 pounds."],
     ["Thirty-five pounds.", "It costs \u00a335."], ["Nineteen ninety five was the year.", "It is 19."],
   ]) assert.equal(ok(page, claim), "", `${page} -> ${claim}`);
   for (const [page, claim] of [
     ["It costs \u00a313.99.", "It costs \u00a314."], ["It costs \u00a313.99.", "It costs about \u00a320."], ["Many users.", "It has 9 million users."], ["It raised \u00a31.5 million.", "It raised \u00a31.5 billion."],
     ["It costs $13.99.", "It costs \u00a313.99."], ["It has 20 firms.", "It has 20% of them."], ["Between twenty and thirty days.", "It takes 50 days."], ["It takes 40 days.", "It takes about 60 days."],
-    ["Founded in 1987.", "Founded in around 1950."], ["It costs \u00a310.40.", "It is under \u00a310."], ["It costs \u00a39.60.", "It is over \u00a310."], ["Only 99p.", "It costs \u00a399."], ["It costs \u00a399.", "Only 99p."],
+    ["Founded in 1987.", "Founded in around 1950."], ["It is 13.99 USD.", "It is \u00a313.99."], ["It is 20 euros.", "It costs 20 pounds."], ["It costs \u00a310.40.", "It is under \u00a310."], ["It costs \u00a39.60.", "It is over \u00a310."], ["Only 99p.", "It costs \u00a399."], ["It costs \u00a399.", "Only 99p."],
   ]) assert.match(ok(page, claim), /figure that is not in the file/, `${page} -> ${claim}`);
 });
 
@@ -212,4 +213,15 @@ test("only a mention of a source is renumbered, not a number that follows the wo
   const j = judgeFilesAnswer(JSON.stringify({ resultVersion: 1, answer: "Solar is the energy source 3 times cheaper. Source 3 agrees.", claims: [{ text: "First.", sources: [3] }],
     sources: [{ n: 3, url: "file:page-3", title: "page-3", retrievedAt: "2026-12-28T21:00:00Z", quote: "page number 3 says" }] }), files);
   assert.match(filesAnswerText(j.result!), /^Solar is the energy source 3 times cheaper\. Source 1 agrees\./);
+});
+
+test("a cell over several columns or rows is said again in each, so that a price keeps its own heading", () => {
+  const table = `<table><tr><th rowspan="2">Ending</th><th colspan=2>Price</th></tr><tr><th>First year</th><th>Renewal</th></tr>
+    <tr><td>.com</td><td>&pound;4.99</td><td>&pound;13.99</td></tr><tr><td colspan="3">UK endings</td></tr>
+    <tr><td>.uk</td><td colspan='2'>&pound;8.99</td></tr><tr><td>.org</td><td>&pound;7</td><td rowspan="2">&pound;15</td></tr><tr><td>.net</td><td>&pound;9</td></tr></table>
+    <table><tr><td>a</td><td>b</td></tr></table>`;
+  assert.deepEqual(pageText(table).split("\n").filter((l) => l !== ""), ["Ending | Price | Price", "Ending | First year | Renewal", ".com | \u00a34.99 | \u00a313.99", "UK endings",
+    ".uk | \u00a38.99 | \u00a38.99", ".org | \u00a37 | \u00a315", ".net | \u00a39 | \u00a315", "a | b"]);
+  const hostile = `<table><tr><td rowspan=9999 colspan=9999>${"x".repeat(38)}</td></tr>${"<tr><td>".repeat(120_000)}`;
+  assert.ok(pageText(hostile).length < 600_000, "a page cannot make itself many times longer");
 });

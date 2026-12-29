@@ -165,9 +165,18 @@ function plainHalves(text: string): string {
   return text.replace(/(\d?)([\u00bc\u00bd\u00be])/g, (_, before: string, half: string) => `${before || "0"}${{ "\u00bc": ".25", "\u00bd": ".5", "\u00be": ".75" }[half]}`);
 }
 
+const MONEY: Record<string, string> = { u: "$", d: "$", e: "€", g: "£", p: "£" };
+
+/** Money written with a word or a code, with its sign instead: 13.99 USD is $13.99, and never £13.99. */
+function plainMoney(text: string): string {
+  return plainHalves(text)
+    .replace(/(?<![£$€\d.,])(\d[\d,]{0,15}(?:\.\d{1,6})?(?:\s?(?:k|m|bn|thousand|million|billion))?)\s?(USD|US dollars|dollars|EUR|euros?|GBP|pounds)\b/gi, (_, n: string, w: string) => `${MONEY[w[0].toLowerCase()]}${n}`)
+    .replace(/\b(USD|EUR|GBP)\s?(?=\d)/g, (_, w: string) => MONEY[w[0].toLowerCase()]);
+}
+
 /** Every number in a text: 9,000, and also 9k, nine thousand, 99p as 0.99, and 9:30 as 9.30. */
 function numbersIn(raw: string): Figures {
-  const text = plainHalves(raw);
+  const text = plainMoney(raw);
   const all: Figures = new Map();
   const add = (value: number, sign = "") => { const s = all.get(value); if (s) s.add(sign); else all.set(value, new Set([sign])); };
   for (const m of text.matchAll(/([£$€]\s?)?(\d[\d,]*(?:\.\d+)?)(?:(\s?%|\s?per ?cent\b)|\s?(k|m|bn|thousand|million|billion)\b|(\s?p|\s?pence)\b)?/gi)) {
@@ -234,7 +243,7 @@ function strayFigures(words: string, known: readonly Figures[]): string[] {
   const stray: string[] = [];
   const note = (said: string) => { if (!stray.includes(said.trim())) stray.push(said.trim()); };
   // Round the clock is nobody's figure, and a time is one figure and not two: 9:30 is 9.30, and 17:45 is 5.45.
-  const plain = plainHalves(words).replace(MARK, " ").replace(/\b24\/7\b/g, " ")
+  const plain = plainMoney(words).replace(MARK, " ").replace(/\b24\/7\b/g, " ")
     .replace(/\b(\d{1,2}):(\d\d)(?!\d)/g, (_, h: string, m: string) => `${Number(h) > 12 ? Number(h) - 12 : Number(h)}.${m}`);
   for (const m of plain.matchAll(FIGURE)) {
     if (stray.length === 3) break;
