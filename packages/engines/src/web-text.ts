@@ -23,8 +23,9 @@ function entities(text: string): string {
 
 function tidy(text: string): string {
   return entities(text).replace(UNSEEN, "").split("\n")
-    // Cells of a table's row stand side by side, with one mark between them and none at the ends.
-    .map((line) => line.replace(/\s+/g, " ").replace(/ ?\|[ |]*/g, " | ").replace(/^[ |]+|[ |]+$/g, ""))
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    // A row of a table with nothing in any of its cells.
+    .filter((line) => !/^[-| ]+$/.test(line) || !line.includes("|"))
     .filter((line) => line !== "")
     // The marks the prompt puts round each file: a page may not close its own.
     .map((line) => line.replace(/<{3,}|>{3,}/g, "..."))
@@ -45,13 +46,20 @@ const MAX_ROW = 400;
 export function pageText(html: string): string {
   let out = "";
   let at = 0;
-  /** Where the row being read began, or -1 outside one. */
+  /** Where the row being read began, and the cell in it, or -1 outside one. */
   let row = -1;
+  let cell = -1;
+  let filled = false;
+  // Noted as it is written: to look back at the cell each time costs the whole page each time.
+  const say = (words: string) => { out += words; filled ||= /\S/.test(words); };
+  const inRow = () => row >= 0 && out.length - row < MAX_ROW;
+  // An empty cell is said to be empty: without that, the next price along would stand under the wrong heading.
+  const endCell = () => { if (cell >= 0 && !filled) out += "-"; cell = -1; };
   const lower = lowered(html);
   while (at < html.length) {
     const open = html.indexOf("<", at);
-    if (open < 0) { out += html.slice(at).replace(/\n/g, " "); break; }
-    out += html.slice(at, open).replace(/\n/g, " ");
+    if (open < 0) { say(html.slice(at).replace(/\n/g, " ")); break; }
+    say(html.slice(at, open).replace(/\n/g, " "));
     if (html.startsWith("<!--", open)) {
       const end = html.indexOf("-->", open + 4);
       if (end < 0) break;
@@ -59,7 +67,7 @@ export function pageText(html: string): string {
       continue;
     }
     const name = /^\/?([a-z][a-z0-9-]{0,30})/.exec(lower.slice(open + 1, open + 34));
-    if (name === null && !/[!?]/.test(html[open + 1] ?? "")) { out += "<"; at = open + 1; continue; }
+    if (name === null && !/[!?]/.test(html[open + 1] ?? "")) { say("<"); at = open + 1; continue; }
     const close = html.indexOf(">", open + 1);
     if (close < 0) break;
     at = close + 1;
@@ -72,11 +80,16 @@ export function pageText(html: string): string {
       const after = html.indexOf(">", end);
       if (after < 0) break;
       at = after + 1;
-      out += row >= 0 && out.length - row < MAX_ROW ? " " : "\n";
+      // A tick is often drawn: something is there, and it is not known what.
+      say(!inRow() ? "\n" : tag === "svg" ? " (picture) " : " ");
       continue;
     }
-    if (tag === "tr" || tag === "table") { out += "\n"; row = tag === "tr" && !closing ? out.length : -1; continue; }
-    if (row >= 0 && out.length - row < MAX_ROW) out += tag === "td" || tag === "th" ? " | " : IN_LINE.has(tag) ? "" : " ";
+    if (tag === "tr" || tag === "table") { endCell(); out += "\n"; row = tag === "tr" && !closing ? out.length : -1; continue; }
+    if (inRow() && (tag === "td" || tag === "th")) {
+      endCell();
+      if (!closing) { if (out.length > row) out += " | "; cell = out.length; filled = false; }
+    } else if (inRow() && tag === "img") say(` ${/\balt\s*=\s*["']([^"'<>]{1,60})["']/i.exec(html.slice(open, Math.min(close, open + 1000)))?.[1] ?? "(picture)"} `);
+    else if (inRow()) out += IN_LINE.has(tag) ? "" : " ";
     else if (!IN_LINE.has(tag)) out += "\n";
   }
   return tidy(out);
@@ -127,7 +140,8 @@ function piecesOf(text: string): Piece[] {
     for (let k = 0; k <= run.length; k++) {
       const more = k < run.length ? lines[run[k]].length + 1 : 0;
       if (k === run.length || size + more > MAX_RUN) {
-        if (size > SHORT) pieces.push({ first: run[from], last: run[k - 1], block: run.slice(from, k).map((i) => lines[i]).join("\n"), cut: false });
+        // A run too short to say anything, unless what it says is a figure.
+        if (size > SHORT || (size > 8 && /\d/.test(lines[run[k - 1]]))) pieces.push({ first: run[from], last: run[k - 1], block: run.slice(from, k).map((i) => lines[i]).join("\n"), cut: false });
         from = k;
         size = 0;
       }
@@ -149,7 +163,9 @@ function piecesOf(text: string): Piece[] {
 /** The parts of a page that say the most about the question, in the page's own order, up to `most` characters, and how
  * much they say. A word that is all over the page tells its parts apart less than one that is rare on it.
  * When no part shares a word, the page from its start. gap: a line put where something between two parts was left out,
- * so that no quote can run from one to the other as if the page had them together. figures: the question asks for amounts. */
+ * so that no quote can run from one to the other as if the page had them together. figures: the question asks for amounts.
+ * The score is for telling pages apart: how many of the question's words the parts hold between them, and whether an
+ * amount is there when one is asked for. Not how often: a long page that says a word a hundred times says no more. */
 export function bestParts(text: string, words: readonly string[], most: number, gap = "", figures = false): { text: string; score: number } {
   const between = gap === "" ? 0 : gap.length + 1;
   const stems = [...new Set(words.map((w) => (w.length > 4 && /[^s]s$/.test(w) ? w.slice(0, -1) : w)))];
@@ -171,10 +187,11 @@ export function bestParts(text: string, words: readonly string[], most: number, 
     room -= b.block.length + 1 + between;
     if (room < 200) break;
   }
+  const all = chosen.map((b) => b.block).join("\n");
   return {
     text: chosen.sort((x, y) => x.first - y.first)
-      .map((b, k, all) => (gap !== "" && k > 0 && (all[k - 1].cut || all[k - 1].last !== b.first - 1) ? `${gap}\n${b.block}` : b.block)).join("\n"),
-    score: chosen.reduce((n, b) => n + b.score, 0),
+      .map((b, k, kept) => (gap !== "" && k > 0 && (kept[k - 1].cut || kept[k - 1].last !== b.first - 1) ? `${gap}\n${b.block}` : b.block)).join("\n"),
+    score: stems.filter((_, k) => chosen.some((b) => b.has[k])).length + (figures && AMOUNT.test(all) ? 1.5 : 0),
   };
 }
 

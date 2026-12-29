@@ -127,7 +127,7 @@ export function ChatComposer({
       <div className={composerIsOpen ? undefined : "flex items-center gap-2"}>
         <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder={CHAT_COMPOSER_HINT}
           value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
-          className={cx("block max-h-40 min-h-tap bg-transparent py-2 text-md text-text placeholder:text-text-tertiary outline-none",
+          className={cx("block max-h-40 min-h-tap bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:outline-none",
             composerIsOpen ? "w-full resize-none" : "min-w-0 flex-1 resize-none")} />
         {composerIsOpen ? (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

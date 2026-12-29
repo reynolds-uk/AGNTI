@@ -107,7 +107,7 @@ test("a price stays beside what it is the price of, and a list of short lines is
   const html = `<h2>Renewal prices</h2><table><tr><th>Ending</th><th>First year</th><th>Renewal</th></tr>
     <tr><td><p>.com</p></td><td>&pound;4.99</td><td><b>&pound;13.99</b></td></tr><tr><td>.co.uk</td><td></td><td>&pound;8.99</td></tr></table>
     <p>Prices do not include VAT and were last changed in October 2026 for every customer.</p>`;
-  assert.equal(pageText(html).split("\n").slice(1, 4).join("\n"), "Ending | First year | Renewal\n.com | \u00a34.99 | \u00a313.99\n.co.uk | \u00a38.99");
+  assert.equal(pageText(html).split("\n").slice(1, 4).join("\n"), "Ending | First year | Renewal\n.com | \u00a34.99 | \u00a313.99\n.co.uk | - | \u00a38.99");
   const words = subjectWords("What does a domain name cost to renew?");
   const page = `${pageText(html)}\n${"We have been looking after our customers since the year we began.\n".repeat(80)}`;
   assert.match(partsAbout(page, words, 400, "[...]", asksForFigures("What does it cost?")), /\.com \| \u00a34\.99 \| \u00a313\.99/);
@@ -134,7 +134,8 @@ test("a figure in the answer has to come from somewhere", () => {
     resultVersion: 1, answer, claims: [{ text: claim, sources }],
     sources: sources.map((n) => ({ n, url: `file:page-${n}`, title: `page-${n}`, retrievedAt: "2026-12-28T21:00:00Z", quote: n === 1 ? "A .com costs \u00a313.99 a year" : "Moving a name is \u00a38.50" })),
   });
-  const asked = "I have 45 names. What do they cost?\n28 December 2026\n123-names.example";
+  const asked = "I have 45 names. What do they cost?\n28 December 2026";
+  const labels = new Map([["page-1", "123-names.example"], ["page-2", "deals.example, \"\u00a312.99 deals\""]]);
   for (const [claim, answer, sources, ok] of [
     ["A .com is \u00a313.99, with 20 per cent VAT on top.", "Between \u00a38.50 and \u00a313.99 a year in 2026.", [1], true],
     ["It looks after 1.2 million names.", "For your 45 names, 3 of the 4 pages help.", [1], true],
@@ -145,13 +146,13 @@ test("a figure in the answer has to come from somewhere", () => {
     ["A .com is \u00a313.99.", "The average is \u00a311.25.", [1], false],
     ["A .com is \u00a313.99.", "In 2024 it was the same.", [1], false],
   ] as const) {
-    const j = judgeFilesAnswer(say(claim, answer, [...sources]), files, asked);
+    const j = judgeFilesAnswer(say(claim, answer, [...sources]), files, { asked, labels });
     assert.equal(j.verdict, ok ? "passed" : "failed", `${claim} ${answer}: ${j.reasons.join("; ")}`);
   }
-  assert.deepEqual(judgeFilesAnswer(say("A .com is \u00a312.99.", "It is \u00a312.99."), files, asked).reasons, [
-    "a claim gives a figure that is not in the file it names: \u00a312.99", "the answer gives a figure that is in none of the files: \u00a312.99"]);
+  assert.deepEqual(judgeFilesAnswer(say("A .com is \u00a312.98.", "It is \u00a312.98."), files, { asked, labels }).reasons, [
+    "a claim gives a figure that is not in the file it names: \u00a312.98", "the answer gives a figure that is in none of the files: \u00a312.98"]);
   const t = Date.now();
-  judgeFilesAnswer(say("9".repeat(9000)), [{ name: "page-1", text: "one hundred and ".repeat(1200) }], "\u00a3 1,".repeat(5000));
+  judgeFilesAnswer(say("9".repeat(9000)), [{ name: "page-1", text: "one hundred and ".repeat(1200) }], { asked: "\u00a3 1,".repeat(5000) });
   assert.ok(Date.now() - t < 1000);
 });
 
@@ -163,4 +164,42 @@ test("sources are numbered in the order the reader meets them", () => {
   }), files);
   assert.equal(j.verdict, "passed", j.reasons.join("; "));
   assert.equal(filesAnswerText(j.result!), 'So says one [1].\n\n- First. [2]\n- Then [1]. [2, 3]\n\nSources:\n1. page-4: "page number 4 says"\n2. page-2: "page number 2 says"\n3. page-1: "page number 1 says"');
+});
+
+test("what an answer may do with a page's figures: say them another way, or roughly, and not change them", () => {
+  const ok = (page: string, claim: string) => judgeFilesAnswer(answerOf("Some words that are here").replace('"B."', JSON.stringify(claim)), [{ name: "page-1", text: `Some words that are here. ${page}` }]).reasons.join("; ");
+  for (const [page, claim] of [
+    ["It costs \u00a313.99.", "It costs about \u00a314."], ["1,234,567 names.", "It holds about 1.2 million names."], ["Only 99p.", "It costs \u00a30.99."], ["\u00a30.245 a unit.", "It is 24.5p a unit."],
+    ["Pay \u00a38-14k to fit.", "It costs \u00a38,000 to \u00a314,000."], ["Between twenty and thirty days.", "It takes 20 to 30 days."], ["A hundred and thirty people.", "There were 130 people."],
+    ["Open at 9:30 and shut at 17:45.", "It opens at 9.30am and shuts at 5.45pm."], ["The 2024/25 season.", "In 2025."], ["Half a million homes.", "It is in 500,000 homes."], ["Over 10 000 users.", "It has 10,000 users."],
+    ["\u20ac1.200 each.", "Each is \u20ac1,200."], ["\u00a31.5m raised.", "It raised \u00a31,500,000."], ["Open 24/7 since the 3rd of May 2019.", "It has been open 24/7 since 3 May 2019."], ["The price is 40 a month.", "It is \u00a340 a month."],
+    ["Open 9.30am to 5pm.", "Open 9:30 to 17:00."], ["It lasts 6\u00bd years, or two and a half.", "6.5 or 2.5 years."], ["COVID hit.", "COVID-19 hit, and support is 24/7."], ["Updated 28/12/25, after 2023,2024.", "Updated in 2025, not 2024."], ["Up 1,5 per cent.", "Up 1.5 per cent."],
+    ["Thirty-five pounds.", "It costs \u00a335."], ["Nineteen ninety five was the year.", "It is 19."],
+  ]) assert.equal(ok(page, claim), "", `${page} -> ${claim}`);
+  for (const [page, claim] of [
+    ["It costs \u00a313.99.", "It costs \u00a314."], ["It costs \u00a313.99.", "It costs about \u00a320."], ["Many users.", "It has 9 million users."], ["It raised \u00a31.5 million.", "It raised \u00a31.5 billion."],
+    ["It costs $13.99.", "It costs \u00a313.99."], ["It has 20 firms.", "It has 20% of them."], ["Between twenty and thirty days.", "It takes 50 days."], ["It takes 40 days.", "It takes about 60 days."],
+  ]) assert.match(ok(page, claim), /figure that is not in the file/, `${page} -> ${claim}`);
+});
+
+test("a mark with no source fails, and this software's own names for files never reach the reader", () => {
+  const files = [1, 2, 3].map((n) => ({ name: `page-${n}`, text: `This is what page number ${n} says about it.` }));
+  const say = (answer: string) => JSON.stringify({ resultVersion: 1, answer, claims: [{ text: "First, as source 3 says.", sources: [3] }],
+    sources: [{ n: 3, url: "file:page-3", title: "page-3", retrievedAt: "2026-12-28T21:00:00Z", quote: "page number 3 says" }] });
+  assert.deepEqual(judgeFilesAnswer(say("So says one [3], and another [2]."), files).reasons, ["the words point at [2], and no source has that number"]);
+  const places = new Map([["page-3", { title: "Three", url: "https://www.three.example.org/a" }]]);
+  assert.match(filesAnswerText(judgeFilesAnswer(say("As page-3 has it."), files).result!, places), /^As three\.example\.org has it\.\n\n- First, as source 1 says\. \[1\]/);
+});
+
+test("a short page that answers the question is kept before long ones that only mention it", () => {
+  const long = (i: number) => ({ url: `https://long${i}.example.org/`, title: "Guide", text: Array(300).fill(0).map((_, k) => (k === 150 ? "You will want a domain for your new website before you begin." : `Paragraph ${k} is all about building websites and nothing else at all.`)).join("\n") });
+  const short = { url: "https://short.example.org/", title: "Prices", text: "Renewing a .com domain costs \u00a313.99 a year with us.\nWe are based in Leeds and answer the phone every day of the week." };
+  const s = webSources([...Array(MAX_PAGES + 1).fill(0).map((_, i) => long(i)), short], "What does renewing a domain cost?", ["domain renewal cost"]);
+  assert.ok([...s.places.values()].some((p) => p.url.startsWith("https://short")));
+});
+
+test("a cell with nothing in it, or only a picture, still holds its place", () => {
+  const row = (c: string[]) => `<tr>${c.map((x) => `<td>${x}</td>`).join("")}</tr>`;
+  assert.equal(pageText(`<table>${row(["", "Basic", "Plus"])}${row(["Email", "", '<img src="x" alt="Yes">'])}${row(["Phone", "<svg><path/></svg>", "<i class=no></i>"])}${row(["", "", ""])}</table>`),
+    "- | Basic | Plus\nEmail | - | Yes\nPhone | (picture) | -");
 });

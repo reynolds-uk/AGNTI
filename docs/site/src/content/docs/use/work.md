@@ -128,14 +128,17 @@ Research reads notes you choose, or the web, and never both in one job:
 research job spends nothing, so there is no amount to fill in.
 
 With **The web** there is nothing more to choose. The job makes a few search
-phrases from your question, a private search looks for them, up to nine
-pages are read and the best six are used. Words from your question go to public search sites, so leave out
-anything private. Your notes are never part of it. The answer names each page,
-links to it and quotes it, and each quote is checked against the page, and so is
-each price, date and other figure. When one is not there, the agent is told and
-may put its answer right, once. If it is still not there, the job fails and its
-answer is not kept. That a page says it does not make the page right, and the answer says so: read the page before
-you rely on it.
+phrases from your question, a private search looks for them, up to nine pages are
+read and the best six are used. Words from your question go to public search
+sites, so leave out anything private. Your notes are never part of it.
+
+The answer names each page, links to it and quotes it. Each quote is checked
+against the page, and so is each price, share, year and larger number: it has to
+be on a page the answer names. A figure called **about** right may be rounded.
+When something is not there, the agent is told and may put its answer right,
+once. If it is still not there, the job fails, and what it wrote is shown apart
+and not kept in your record. That a page says a thing does not make it right, and
+the answer says so: read the page before you rely on it.
 
 The workshop has to have web search switched on. When it has not, the job fails
 and says so.

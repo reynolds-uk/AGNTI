@@ -137,65 +137,127 @@ export interface FilesVerdict {
 /** A source mark in the words, such as [2] or [1, 3], as the app reads them (apps/web/src/cite-split.ts). */
 const MARK = /\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]/g;
 
-/** A figure in the words: its money sign, the number, and a per cent after it. Not a digit inside a name, as in Web3. */
-const FIGURE = /(?<![\p{L}\p{N}.,])([£$€]\s?)?(\d[\d,]*(?:\.\d+)?)(?:(\s?%|\s?per ?cent\b)|\s?(k|m|bn|thousand|million|billion)\b)?/giu;
+/** A figure in the words: its money sign, the number, and what follows it: a per cent, pence, or a thousand and more.
+ * Not a digit inside a name, as in Web3 or COVID-19. */
+const FIGURE = /(?<![\p{L}\p{N}.,]|\p{L}-)(?:([£$€])\s?)?(\d[\d,]*(?:\.\d+)?)(?:(\s?%|\s?per ?cent\b)|\s?(k|m|bn|thousand|million|billion)\b|(\s?p|\s?pence)\b)?/giu;
+/** Said before a figure that is not meant to the penny. */
+const ROUGHLY = /\b(about|around|roughly|nearly|almost|approximately|some|over|under|circa|just)\s+(?:[a-z]+\s+)?[£$€]?$/i;
+const NEAR = 0.05;
 
-/** A number as one value however it is written: 1,200 and 1200, 10 and 10.00. */
-function valueOf(digits: string): string {
-  return String(Number(digits.replace(/,/g, "")));
-}
-
-const SCALE: Record<string, number> = { k: 1e3, m: 1e6, bn: 1e9, thousand: 1e3, million: 1e6, billion: 1e9 };
+const SCALE: Record<string, number> = { hundred: 100, k: 1e3, m: 1e6, bn: 1e9, thousand: 1e3, million: 1e6, billion: 1e9 };
 const SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 
-/** Every number in a text, as values: 9,000, and also 9k and nine thousand. */
-function numbersIn(text: string): Set<string> {
-  const all = new Set<string>();
-  for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)(?:\s?(k|m|bn|thousand|million|billion)\b)?/gi)) {
-    all.add(valueOf(m[1]));
-    if (m[2] !== undefined) all.add(scaled(m[1], m[2]));
-    // 9,99 is how much of the world writes 9.99.
-    if (/^\d+,\d\d$/.test(m[1])) all.add(valueOf(m[1].replace(",", ".")));
+/** A number as one value however it is written: 1,200 and 1200, 10 and 10.00. */
+function valueOf(digits: string): number {
+  return Number(digits.replace(/,/g, ""));
+}
+
+function times(value: number, by: number): number {
+  return Number((value * by).toPrecision(12));
+}
+
+/** The values in a text, each with the signs it was seen with: a money sign, % for a share, or "" for none. */
+type Figures = Map<number, Set<string>>;
+
+/** Halves and quarters as they are printed, written out. */
+function plainHalves(text: string): string {
+  return text.replace(/(\d?)([\u00bc\u00bd\u00be])/g, (_, before: string, half: string) => `${before || "0"}${{ "\u00bc": ".25", "\u00bd": ".5", "\u00be": ".75" }[half]}`);
+}
+
+/** Every number in a text: 9,000, and also 9k, nine thousand, 99p as 0.99, and 9:30 as 9.30. */
+function numbersIn(raw: string): Figures {
+  const text = plainHalves(raw);
+  const all: Figures = new Map();
+  const add = (value: number, sign = "") => { const s = all.get(value); if (s) s.add(sign); else all.set(value, new Set([sign])); };
+  for (const m of text.matchAll(/([£$€]\s?)?(\d[\d,]*(?:\.\d+)?)(?:(\s?%|\s?per ?cent\b)|\s?(k|m|bn|thousand|million|billion)\b|(\s?p|\s?pence)\b)?/gi)) {
+    const sign = m[1]?.trim() ?? (m[3] === undefined ? "" : "%");
+    const value = valueOf(m[2]);
+    if (m[4] === undefined) add(value, sign); else add(times(value, SCALE[m[4].toLowerCase()]), sign);
+    if (m[5] !== undefined) { add(value, "£"); add(times(value, 0.01), "£"); }
+    // Numbers in a row with no space between them: 2023,2024,2025.
+    if (m[2].includes(",") && !/^\d{1,3}(?:,\d{2,3})*(?:\.\d+)?$/.test(m[2])) for (const one of m[2].split(",").slice(0, 100)) if (one !== "") add(Number(one), sign);
+    // How much of the world writes 9.99 and 1,200.
+    if (/^\d+,\d\d?$/.test(m[2])) add(valueOf(m[2].replace(",", ".")), sign);
+    if (/^\d{1,3}\.\d{3}$/.test(m[2])) add(Number(m[2].replace(".", "")), sign);
   }
+  // £8-14k is eight thousand to fourteen thousand.
+  for (const m of text.matchAll(/([£$€]\s?)?(\d[\d,]{0,15}(?:\.\d{1,6})?)\s?(?:-|\u2013|to)\s?[£$€]?\d[\d,]{0,15}(?:\.\d{1,6})?\s?(k|m|bn|thousand|million|billion)\b/gi)) add(times(valueOf(m[2]), SCALE[m[3].toLowerCase()]), m[1]?.trim() ?? "");
+  for (const m of text.matchAll(/([£$€]\s?)?\b(\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,4})\b/g)) add(Number(m[2].replace(/\D/g, "")), m[1]?.trim() ?? "");
+  for (const m of text.matchAll(/\b(\d{1,2}):(\d\d)(?!\d)/g)) { add(Number(`${m[1]}.${m[2]}`)); if (Number(m[1]) > 12) add(Number(`${Number(m[1]) - 12}.${m[2]}`)); }
+  for (const m of text.matchAll(/\b((?:19|20)\d\d)\s?[/\u2013-]\s?(\d\d)\b/g)) add(Number(m[1].slice(0, 2) + m[2]));
+  for (const m of text.matchAll(/\b\d{1,2}\/\d{1,2}\/(\d\d)\b/g)) add(2000 + Number(m[1]));
+  for (const m of text.toLowerCase().matchAll(/\b([a-z]{3,8}|\d{1,6}) and a half\b/g)) { const n = SMALL.includes(m[1]) ? SMALL.indexOf(m[1]) : Number(m[1]); if (!Number.isNaN(n)) add(n + 0.5); }
+  for (const m of text.matchAll(/\b(half )?an? (hundred|thousand|million|billion)\b/gi)) add(times(SCALE[m[2].toLowerCase()], m[1] ? 0.5 : 1));
   // Numbers written as words. A run of them is one number; anything else between two words ends it.
   let whole = 0;
   let part = 0;
   let open = false;
-  const end = () => { if (open) all.add(String(whole + part)); whole = 0; part = 0; open = false; };
+  let last = "";
+  const end = () => { if (open) add(whole + part, "word"); whole = 0; part = 0; open = false; };
   for (const w of text.toLowerCase().match(/[a-z]+|[^a-z\s-]+/g) ?? []) {
     const small = SMALL.indexOf(w);
     const ten = TENS.indexOf(w);
-    if (small >= 0) { part += small; open = true; }
-    else if (ten >= 0) { part += (ten + 2) * 10; open = true; }
+    // "Twenty and thirty" are two numbers; "a hundred and thirty" is one.
+    if (last === "and" && open && whole === 0 && part < 100 && (small >= 0 || ten >= 0)) end();
+    if (small >= 0) { if (open && (SMALL.includes(last) || (TENS.includes(last) && small > 9))) end(); part += small; open = true; }
+    else if (ten >= 0) { if (open && (SMALL.includes(last) || TENS.includes(last))) end(); part += (ten + 2) * 10; open = true; }
+    else if (!open && (last === "a" || last === "an") && w.length > 2 && Object.hasOwn(SCALE, w)) { open = true; if (w === "hundred") part = 100; else whole = SCALE[w]; }
     else if (open && w === "hundred") part = (part || 1) * 100;
     else if (open && Object.hasOwn(SCALE, w) && w.length > 2) { whole += (part || 1) * SCALE[w]; part = 0; }
     else if (!(open && w === "and")) end();
+    last = w;
   }
   end();
   return all;
 }
 
-function scaled(digits: string, by: string): string {
-  return String(Number((Number(digits.replace(/,/g, "")) * SCALE[by.toLowerCase()]).toPrecision(12)));
+/** Whether a figure was seen with this sign. One seen with no sign, or written in words, may take any money sign; one
+ * seen only as dollars is not pounds, and a share has to have been a share. */
+function seen(known: readonly Figures[], value: number, sign: string): boolean {
+  return known.some((k) => {
+    const signs = k.get(value);
+    if (signs === undefined) return false;
+    return sign === "" || signs.has(sign) || signs.has("word") || (sign !== "%" && signs.has(""));
+  });
 }
 
-/** The figures in some words that `known` does not hold. A small count, such as "three of the 4 sites", is the engine's
- * own to make; a price, a share, a part of a number, a year or anything over twelve has to come from somewhere. */
-function strayFigures(words: string, known: ReadonlySet<string>): string[] {
+/** The figures in some words that `known` does not hold, three at most. A small count, such as "three of the 4 sites",
+ * is the engine's own to make; a price, a share, a part of a number, a year or anything over twelve has to come from
+ * somewhere. "About £14" may stand for £13.99. */
+function strayFigures(words: string, known: readonly Figures[]): string[] {
   const stray: string[] = [];
-  for (const m of words.replace(MARK, " ").matchAll(FIGURE)) {
-    const value = valueOf(m[2]);
-    const matters = m[1] !== undefined || m[3] !== undefined || value.includes(".") || Number(value) > 12;
-    const held = known.has(value) || (m[4] !== undefined && known.has(scaled(m[2], m[4])));
-    if (matters && !held && !stray.includes(m[0].trim())) stray.push(m[0].trim());
+  // Round the clock is nobody's figure, and a time is one figure and not two: 9:30 is 9.30, and 17:45 is 5.45.
+  const plain = plainHalves(words).replace(MARK, " ").replace(/\b24\/7\b/g, " ")
+    .replace(/\b(\d{1,2}):(\d\d)(?!\d)/g, (_, h: string, m: string) => `${Number(h) > 12 ? Number(h) - 12 : Number(h)}.${m}`);
+  for (const m of plain.matchAll(FIGURE)) {
+    const bare = valueOf(m[2]);
+    const value = m[4] === undefined ? bare : times(bare, SCALE[m[4].toLowerCase()]);
+    const sign = m[1] ?? (m[3] !== undefined ? "%" : "");
+    const matters = sign !== "" || m[5] !== undefined || !Number.isInteger(value) || value > 12;
+    if (!matters || seen(known, value, sign)) continue;
+    if (m[5] !== undefined && (seen(known, value, "£") || seen(known, times(value, 0.01), "£"))) continue;
+    if (sign === "£" && value < 1 && seen(known, times(value, 100), "£")) continue;
+    if (ROUGHLY.test(plain.slice(Math.max(0, m.index - 40), m.index))
+      && known.some((k) => [...k.keys()].some((v) => v !== 0 && Math.abs(v - value) <= NEAR * v && seen([k], v, sign)))) continue;
+    const said = m[0].trim();
+    if (!stray.includes(said)) stray.push(said);
+    if (stray.length === 3) break;
   }
   return stray;
 }
 
+/** What the engine was told beside the files, and may take a figure from. */
+export interface Told {
+  /** The question, and today's date. */
+  asked?: string;
+  /** Who each file is from, by its name: it counts for that file alone. */
+  labels?: ReadonlyMap<string, string>;
+}
+
 /** The judge for a files research job. Plain software only.
- * asked: other words the engine was given and may take a figure from: the question, today's date, who each file is from. */
-export function judgeFilesAnswer(text: string, files: InputFile[], asked = ""): FilesVerdict {
+ */
+export function judgeFilesAnswer(text: string, files: InputFile[], told: Told = {}): FilesVerdict {
   const json = answerJson(text);
   if (json === null) return { verdict: "failed", reasons: ["the answer holds no JSON"], result: null };
   let parsed: unknown;
@@ -230,14 +292,16 @@ export function judgeFilesAnswer(text: string, files: InputFile[], asked = ""): 
   const findings = checkSources(result, pages).filter((f) => !f.what.includes("has no fetched page") && !f.what.endsWith("was retrieved in the future") && !f.what.endsWith("is not cited by any claim"));
   for (const f of findings) if (f.level === "fail") reasons.push(f.what);
   // A quote shows that a page was read. That a figure is right needs more: it must be in a file its claim names.
-  const given = numbersIn(asked);
-  const held = new Map(files.map((f) => [`file:${f.name}`, numbersIn(f.text)] as const));
-  const everywhere = new Set([...given, ...[...held.values()].flatMap((v) => [...v])]);
+  const given = numbersIn(told.asked ?? "");
+  const held = new Map(files.map((f) => [`file:${f.name}`, numbersIn(`${f.text}\n${told.labels?.get(f.name) ?? ""}`)] as const));
   for (const c of result.claims) {
-    const known = new Set([...given, ...result.sources.filter((s) => c.sources.includes(s.n)).flatMap((s) => [...(held.get(s.url) ?? [])])]);
-    for (const x of strayFigures(c.text, known).slice(0, 3)) reasons.push(`a claim gives a figure that is not in the file it names: ${x}`);
+    if (reasons.length >= 10) break;
+    const known = [given, ...result.sources.filter((s) => c.sources.includes(s.n)).flatMap((s) => held.get(s.url) ?? [])];
+    for (const x of strayFigures(c.text, known)) reasons.push(`a claim gives a figure that is not in the file it names: ${x}`);
   }
-  for (const x of strayFigures(result.answer, everywhere).slice(0, 3)) reasons.push(`the answer gives a figure that is in none of the files: ${x}`);
+  for (const x of strayFigures(result.answer, [given, ...held.values()])) reasons.push(`the answer gives a figure that is in none of the files: ${x}`);
+  // A mark with no source behind it would come to point at another one once the sources are numbered for the reader.
+  for (const n of [...new Set(marks)].filter((m) => !result.sources.some((s) => s.n === m)).slice(0, 3)) reasons.push(`the words point at [${n}], and no source has that number`);
   if (reasons.length > 0) return { verdict: "failed", reasons, result };
   const warns = findings.filter((f) => f.level === "warn").map((f) => f.what);
   if (warns.length > 0) return { verdict: "needs-you", reasons: warns, result };
@@ -265,7 +329,11 @@ export function filesAnswerText(
   const order = [...new Set([...marks(result.answer), ...result.claims.flatMap((c) => [...marks(c.text), ...c.sources]), ...result.sources.map((s) => s.n)])]
     .filter((n) => result.sources.some((s) => s.n === n));
   const as = (n: number) => (order.includes(n) ? order.indexOf(n) + 1 : n);
-  const renumbered = (t: string) => t.replace(MARK, (all, list: string) => {
+  // "page-3" is this software's own name for a file, and means nothing to a reader: the site's name is put in its place.
+  const named = (t: string) => t
+    .replace(/\bpage-(\d{1,2})\b/g, (all) => { const at = places?.get(all)?.url; return at === undefined ? all : new URL(at).hostname.replace(/^www\./, ""); })
+    .replace(/\b(source) (\d{1,2})\b/gi, (all, word: string, n: string) => (order.includes(Number(n)) ? `${word} ${as(Number(n))}` : all));
+  const renumbered = (t: string) => named(t).replace(MARK, (all, list: string) => {
     const ns = list.split(",").map(Number);
     return ns.every((n) => order.includes(n)) ? `[${ns.map(as).join(", ")}]` : all;
   });

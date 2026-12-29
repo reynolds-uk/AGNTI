@@ -126,7 +126,7 @@ export function engineRunner(d: EngineRunnerDeps) {
     let labels: WebSources["labels"] | undefined;
     const now = new Date();
     /** What the engine is told beside the files: a figure in its answer may come from here too. */
-    const asked = () => [question, dayWords(now), ...(labels?.values() ?? [])].join("\n");
+    const told = () => ({ asked: `${question}\n${dayWords(now)}`, labels });
     const jobId = manifest.jobId;
     if (!JOB_ID.test(jobId)) throw new Refusal("bad-manifest", "jobId: 8 to 64 lower-case letters, digits and dashes");
     if (running.has(jobId)) throw new Refusal("bad-manifest", "this job is already running");
@@ -280,13 +280,13 @@ export function engineRunner(d: EngineRunnerDeps) {
         };
         const first = await write(filesResearchPrompt(question, reading, now.toISOString(), fromWeb ? PAGES_NOTE : undefined, labels), "writing the answer");
         // One chance to put right what the check finds. The last answer given is the one judged below.
-        const found = first.stopReason === "end_turn" && !stopRequested ? judgeFilesAnswer(first.text, reading, asked()) : null;
+        const found = first.stopReason === "end_turn" && !stopRequested ? judgeFilesAnswer(first.text, reading, told()) : null;
         if (found === null || found.verdict === "passed") return first;
         step(`the check found ${found.reasons.length === 1 ? "something" : `${found.reasons.length} things`} to put right`);
         // When asking again does not work (no budget left, an engine that ends, or one that says so in words and gives no
         // answer of the right shape), the first answer stands, with its reasons.
         const again = await write(correctionPrompt(found.reasons), "writing it again").catch(() => null);
-        return again !== null && again.stopReason === "end_turn" && judgeFilesAnswer(again.text, reading, asked()).result !== null ? again : first;
+        return again !== null && again.stopReason === "end_turn" && judgeFilesAnswer(again.text, reading, told()).result !== null ? again : first;
       })();
       let leaseTimer: ReturnType<typeof setTimeout> | undefined;
       const lease = new Promise<"lease">((r) => { leaseTimer = setTimeout(() => r("lease"), leaseS * 1000); });
@@ -353,7 +353,7 @@ export function engineRunner(d: EngineRunnerDeps) {
     const known: string[] = [];
     let output = "";
     if (answer.trim().length > 0) {
-      const j = judgeFilesAnswer(answer, reading, asked());
+      const j = judgeFilesAnswer(answer, reading, told());
       const mask = (t: string) => maskCredentials(t, known);
       output = j.result && places ? filesAnswerText(j.result, places, mask) : mask(j.result ? filesAnswerText(j.result) : answer);
       if (j.verdict === "failed") reasons.push(...j.reasons);
