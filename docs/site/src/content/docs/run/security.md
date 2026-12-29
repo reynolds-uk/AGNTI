@@ -45,7 +45,7 @@ An item marked confidential stays out of everything that leaves the record by it
 
 - The morning brief leaves it out. Today's lists leave it out; **Since you last looked** shows only **A confidential item** with no words, and it does not open.
 - Phone notices of every kind carry only fixed words, never record text, and never follow a redirect.
-- Chat leaves it out of the notes it gives the model. Chat sends only to an address on this machine (`127.0.0.1`, `localhost` or `[::1]`); a local bridge can forward requests to a hosted provider, and confidential items are still left out.
+- Chat leaves it out of the notes it gives the model. That holds for the local AI and for any AI you connect. An AI you connect is sent no other note either, unless you allow it for that AI; see [Your AIs](/run/your-ais/).
 - A whole-record export leaves it out unless `--include-confidential` is given. A pack export leaves it out unless `--confidential` is given.
 - The server's own log output never includes it.
 - A job is never given it. A research job can be given items from the record to read; a confidential item is refused when the job is made and again at the moment the job would be sent, by its number and never by its words, and then nothing is sent to the Workshop. The record has no mark for public, so the owner also says the items are public when making the job. See [Jobs](/build/jobs/#a-job-that-is-given-items).

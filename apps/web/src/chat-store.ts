@@ -11,6 +11,8 @@ export interface Reply {
   used: number[];
   writing: boolean;
   error: string | null;
+  /** Who wrote it, when it was not the local AI, and whether it could read the notes. */
+  by?: { name: string; notes: boolean };
 }
 
 export interface Said {
@@ -91,7 +93,8 @@ function isReply(value: unknown): value is Reply {
     && Array.isArray(value.used)
     && value.used.every(isNumber)
     && typeof value.writing === "boolean"
-    && (value.error === null || typeof value.error === "string");
+    && (value.error === null || typeof value.error === "string")
+    && (value.by === undefined || (isObject(value.by) && typeof value.by.name === "string" && typeof value.by.notes === "boolean"));
 }
 
 function isItem(value: unknown): value is Item {

@@ -24,6 +24,8 @@
 /* Component rules that Tailwind classes can't say neatly. Tokens only (DS1 part B). */
 @layer components {
   /* B1: pressed shows at once, eases back out. Desk buttons are drawn 36 px but hit 44 px. */
+  /* The wider area is placed from the button itself. Without this it covers the whole screen, and takes every press. */
+  .btn { position: relative; }
   .btn:active { transition-duration: 0ms; }
   @media (min-width: 64rem) {
     .btn { overflow: visible; }

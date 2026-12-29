@@ -1,0 +1,102 @@
+// The AIs screen: who does what, the plans the owner already pays for, and any AI added with a key.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronRight, CloudOff, FileSearch, Hammer, MessageSquare, Plus } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { getAis } from "./ais-api.ts";
+import type { Ai, Ais } from "./ais-api.ts";
+import {
+  AIS_ADD, AIS_ADD_LINE, AIS_DAMAGED, AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, AIS_ERROR_TITLE, AIS_KEYS, AIS_LOADING, AIS_LOCAL_ONLY, AIS_PLANS, AIS_WHO,
+  aiLine, aiUsable, chatLine,
+} from "./ais-model.ts";
+import { AiMark, AiStateWords, TextLink, Wrong } from "./ais-parts.tsx";
+import { AddSheet, AiSheet, ChooseSheet } from "./ais-sheets.tsx";
+import { SYSTEM_OFFLINE_BODY, SYSTEM_OFFLINE_TITLE } from "./system-model.ts";
+import { Empty, ErrorState, ListGroup, ListRow, SectionHeader, SkeletonRows, useOnline } from "./ui.tsx";
+import { useShownLoading } from "./use-shown-loading.ts";
+
+const FAILED = "Your AIs could not be read. Try again.";
+
+/** Reads the AIs, keeps the last good reading while it reads again, and reads again when asked. `anew` forgets it each time. */
+export function useAis(active = true, anew = false) {
+  const [ais, setAis] = useState<Ais | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(active);
+  const newest = useRef(0);
+  const reload = useCallback(async () => {
+    const mine = ++newest.current;
+    setLoading(true);
+    try {
+      const next = await getAis();
+      if (mine === newest.current) { setAis(next); setError(null); }
+    } catch (e) {
+      if (mine === newest.current) setError(e instanceof Error ? e.message : FAILED);
+    } finally { if (mine === newest.current) setLoading(false); }
+  }, []);
+  useEffect(() => { if (active) { if (anew) { setAis(null); setError(null); } void reload(); } return () => { newest.current += 1; }; }, [active, anew, reload]);
+  return { ais, error, loading, reload };
+}
+
+const CHEVRON = <ChevronRight aria-hidden className="size-4 shrink-0 text-text-tertiary" strokeWidth={1.75} />;
+const icon = (Icon: LucideIcon) => <Icon aria-hidden className="size-5 shrink-0 text-text-secondary" strokeWidth={1.75} />;
+
+export type AisOpen = { what: "choose" } | { what: "add"; company?: string } | { what: "ai"; id: string } | null;
+
+export function AisView({ ais, onChanged, first = null, stale = null }: {
+  ais: Ais; onChanged: () => void; first?: AisOpen;
+  /** Why the newest reading failed, when an older one is shown. */
+  stale?: string | null;
+}) {
+  const [open, setOpen] = useState<AisOpen>(first);
+  const row = (ai: Ai) => (
+    <ListRow key={ai.id} title={ai.name} line={aiLine(ai)} leading={<AiMark ai={ai} />} selected={open?.what === "ai" && open.id === ai.id}
+      trailing={<><AiStateWords ai={ai} answers={ai.id === ais.chat && aiUsable(ai)} />{CHEVRON}</>} onClick={() => setOpen({ what: "ai", id: ai.id })} />
+  );
+  const of = (kind: Ai["kind"]) => ais.ais.filter((a) => a.kind === kind);
+  const shown = open?.what === "ai" ? ais.ais.find((a) => a.id === open.id) ?? null : null;
+  const close = (): void => setOpen(null);
+  return (
+    <div className="flex min-w-0 flex-col gap-8">
+      {stale !== null && <Wrong words={`This may be out of date. ${stale}`} />}
+      {ais.damaged && <p role="alert" className="rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{AIS_DAMAGED}</p>}
+      <section className="flex min-w-0 flex-col">
+        <SectionHeader title={AIS_WHO} />
+        <ListGroup label={AIS_WHO}>
+          <ListRow title="Everyday chat" line={chatLine(ais)} leading={icon(MessageSquare)} trailing={CHEVRON} onClick={() => setOpen({ what: "choose" })} />
+          <ListRow title="Research" line={AIS_LOCAL_ONLY} leading={icon(FileSearch)} />
+          <ListRow title="Building software" line="Not on yet" leading={icon(Hammer)} />
+        </ListGroup>
+      </section>
+      <section className="flex min-w-0 flex-col">
+        <SectionHeader title="On your own computer" />
+        <ListGroup label="On your own computer">{of("local").map(row)}</ListGroup>
+      </section>
+      <section className="flex min-w-0 flex-col">
+        <SectionHeader title={AIS_PLANS} />
+        <ListGroup label={AIS_PLANS}>{of("tool").map(row)}</ListGroup>
+        {ais.door !== "open" && <p className="mt-2 text-sm text-text-secondary">{AIS_DOOR[ais.door]}</p>}
+      </section>
+      <section className="flex min-w-0 flex-col">
+        <SectionHeader title={AIS_KEYS} />
+        <ListGroup label={AIS_KEYS}>
+          {of("key").map(row)}
+          <ListRow title={AIS_ADD} line={AIS_ADD_LINE} leading={<span aria-hidden className="flex size-8 items-center justify-center"><Plus className="size-5" strokeWidth={1.75} /></span>}
+            trailing={CHEVRON} onClick={() => setOpen({ what: "add" })} />
+        </ListGroup>
+      </section>
+      <TextLink href={AIS_DOCS_HREF}>{AIS_DOCS_LABEL}</TextLink>
+      <ChooseSheet open={open?.what === "choose"} ais={ais} onClose={close} onChanged={onChanged} />
+      <AddSheet open={open?.what === "add"} companies={ais.companies} start={open?.what === "add" ? open.company ?? null : null} onClose={close}
+        onAdded={(id) => { onChanged(); setOpen({ what: "ai", id }); }} />
+      <AiSheet ai={shown} ais={ais} onClose={close} onChanged={onChanged} />
+    </div>
+  );
+}
+
+export function AisScreen({ first = null }: { first?: AisOpen }) {
+  const online = useOnline();
+  const { ais, error, loading, reload } = useAis(online);
+  const slow = useShownLoading(loading && ais === null);
+  if (!online && ais === null) return <Empty icon={CloudOff} title={SYSTEM_OFFLINE_TITLE}>{SYSTEM_OFFLINE_BODY}</Empty>;
+  if (ais === null) return error !== null ? <ErrorState title={AIS_ERROR_TITLE} reason={error} onRetry={() => void reload()} /> : slow ? <SkeletonRows rows={6} label={AIS_LOADING} /> : null;
+  return <AisView ais={ais} onChanged={() => void reload()} first={first} stale={error} />;
+}

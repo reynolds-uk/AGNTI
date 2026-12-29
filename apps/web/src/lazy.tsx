@@ -21,6 +21,7 @@ const loadNoticeTest = () => import("./notice-test.tsx");
 const loadPasskeySetup = () => import("./passkey-setup.tsx");
 const loadBringIn = () => import("./bring-in.tsx");
 const loadChooseNotes = () => import("./choose-notes.tsx");
+const loadChooseAi = () => import("./ais-choose.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
 type LazyState<M> =
@@ -288,6 +289,21 @@ export function ChooseNotesSheet({ open, chosen, onAdd, onTakeOut, onClose }: {
       {state.status === "error"
         ? <LoadFailed what="the notes to choose from" onRetry={retry} />
         : <Loading label="Loading the notes to choose from" rows={3} />}
+    </Sheet>
+  );
+}
+
+/** The sheet that chooses who answers Chat loads the first time it is opened. */
+export function ChooseAiSheet({ open, onClose, onChanged, onMore }: { open: boolean; onClose: () => void; onChanged: () => void; onMore?: () => void }) {
+  const { state, retry } = useLazyModule(loadChooseAi, open);
+  if (state.status === "ready") {
+    const Component = state.module.ChooseAi;
+    return <Component open={open} onClose={onClose} onChanged={onChanged} onMore={onMore} />;
+  }
+  if (!open) return null;
+  return (
+    <Sheet open title="Who answers Chat" onClose={onClose}>
+      {state.status === "error" ? <LoadFailed what="your AIs" onRetry={retry} /> : <Loading label="Loading your AIs" rows={3} />}
     </Sheet>
   );
 }

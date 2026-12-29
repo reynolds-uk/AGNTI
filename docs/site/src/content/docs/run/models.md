@@ -20,7 +20,9 @@ Chat is described on `/use/chat/` and in `docs/CHAT.md`. Jobs and engines are de
 
 ## Local models
 
-Chat sends requests only to an address on the same machine: `127.0.0.1`, `localhost` or `[::1]`. Any other address is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path (`/v1/chat/completions`). It asks for the list of models at `/v1/models` on the same address with the same key and headers, and keeps the answer for 30 seconds; any failure gives an empty list, which is kept for one second only. Chat streams the reply; the install doctor and the ten-question test ask for one whole reply. Once the model has responded, 30 seconds with no data also stops the reply.
+This part is about the local AI. To have a plan you already pay for, or any AI with a key, answer Chat, see [Your AIs](/run/your-ais/).
+
+The local AI is only ever asked at an address on the same machine: `127.0.0.1`, `localhost` or `[::1]`. Any other address in `AGNTI_MODEL_URL` is refused: the server keeps running, Chat stays off, and the Chat screen says why. The server sends requests to the chat completions path (`/v1/chat/completions`). It asks for the list of models at `/v1/models` on the same address with the same key and headers, and keeps the answer for 30 seconds; any failure gives an empty list, which is kept for one second only. Chat streams the reply; the install doctor and the ten-question test ask for one whole reply. Once the model has responded, 30 seconds with no data also stops the reply.
 
 Chat needs no key file and no money is spent when the model runs on this machine. The server can also use a local bridge to a hosted provider, with a key file and extra headers as described below; the bridge forwards each request, so what Chat sends leaves the machine and the provider may charge for it.
 
@@ -83,11 +85,11 @@ Set `AGNTI_MODEL_RULES` to the path of the rules file. At start the server reads
 
 | What to weigh | What to know today |
 |---|---|
-| Where the data goes | Chat sends only to a local address. A model that runs there keeps the data on this machine; a local bridge to a hosted provider sends it on. |
+| Where the data goes | The local AI is asked only at a local address. A model that runs there keeps the data on this machine; a local bridge to a hosted provider sends it on. What an AI you connect is sent is on [Your AIs](/run/your-ais/). |
 | Cost | A local model costs nothing to run here. A hosted provider may charge. |
 | Speed | How fast the local server or bridge answers. |
 
-A model at a remote address and the gateway are not switched on yet; a hosted model is reached only through a local bridge as described above. See [Not yet](#not-yet). The programs AGNTI borrows, and their licences, are listed on `/reference/third-party/`.
+A model at a remote address is connected under [Your AIs](/run/your-ais/). The gateway is not switched on for Chat. See [Not yet](#not-yet). The programs AGNTI borrows, and their licences, are listed on `/reference/third-party/`.
 
 ## Where this is in the code
 
@@ -105,7 +107,7 @@ A model at a remote address and the gateway are not switched on yet; a hosted mo
 
 ## Not yet
 
-- **Models at a remote address**: **Planned**. Chat sends requests only to a local address; a local bridge to a hosted provider with a key and extra headers is supported as described above. Paid routing through the gateway is covered below. Anything sent to a hosted model leaves the machine. A hosted model sees whatever Chat sends it: the question, the words chosen from your record and the source list. Do not send it records or text you would not share with that provider. Read more on `/run/gateway/`.
+- **Models at a remote address, for jobs**: **Planned**. In Chat they are connected under [Your AIs](/run/your-ais/). The local AI is asked only at a local address; a local bridge to a hosted provider with a key and extra headers is supported as described above. Paid routing through the gateway is covered below. Anything sent to a hosted model leaves the machine. A hosted model sees whatever Chat sends it: the question, the words chosen from your record and the source list. Do not send it records or text you would not share with that provider. Read more on `/run/gateway/`.
 - **The gateway**: built and tested, not switched on. It belongs to the Workshop role. When switched on, a job will reach a hosted model only through the gateway. Each job will get its own key with a budget. Before a request is forwarded, the gateway holds the worst case against that key's budget; after the reply it charges the real cost and releases the rest. When no cost can be read, it charges the whole hold. If the real cost is above the hold, the key is closed. A request that would pass the budget is refused. The gateway also checks the model, the request's size and the money, and refuses on any error.
 - **Subscription plans**: cannot be capped. Showing their use beside the money is **Planned**. A model priced at zero has only the per-request token limit; its cost does not count against the key's budget.
 - **The helper, sandbox, engine runner and running an engine**: built and tested, not switched on. The helper is built and unit-tested against a stand-in for a Mac; its privileged steps are under review and the workshop probe suite has run on one of the project's own Macs. The sandbox is built and unit-tested against a stand-in and has run on one of the project's own Macs. Running an engine is not switched on yet. When it is switched on, AGNTI will start the engine for one job inside the sandbox, as the job user, with a capped key that can do only what the job allows, and stop it when the job ends. The engine will not run as the service user or hold a provider key. The engine runner runs one job kind, research from files the owner supplied, through one engine adapter; other engines and build jobs are **Planned**. One-shot mode for an engine without ACP is **Planned**.

@@ -4,13 +4,15 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createHash } from "node:crypto";
 import type { RecordStore } from "../record/record.ts";
 import { buildContext } from "../record/context.ts";
-import { buildMessages, MAX_QUESTION } from "./prompt.ts";
+import { buildMessages, MAX_QUESTION, outsidePrompt } from "./prompt.ts";
 import { chatOffWords, chatSettings } from "./settings.ts";
 import type { ChatSettings } from "./settings.ts";
 import { Turns } from "./turns.ts";
 import { encodeEvent, ERROR_WORDS } from "./events.ts";
 import { validCitations, stripInvalid } from "./citations.ts";
 import { streamChat, ModelError } from "../model/client.ts";
+import type { Answerer, Chosen } from "../ais/answerer.ts";
+import { LOCAL_ID } from "../ais/store.ts";
 
 const CONVERSATION_ID = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -21,6 +23,26 @@ export interface ChatState {
   offReason: string;
   turns: Turns;
   busy: boolean;
+  /** The AI the owner chose for Chat. Left out, the local AI answers. */
+  pick?: () => Chosen;
+}
+
+/** The local AI, or the one the owner chose. */
+function chosenFor(chat: ChatState): Chosen {
+  if (chat.pick !== undefined) return chat.pick();
+  const settings = chat.settings;
+  if (settings === null) return { ok: false, id: LOCAL_ID, name: "", reason: chat.offReason };
+  return { ok: true, answerer: { id: LOCAL_ID, name: "", outside: false, notes: true, model: settings.model, words: null, stream: (m, s) => streamChat(settings, m, s) } };
+}
+
+const NO_NOTES = { text: "", sources: [], words: 0, budget: 0 };
+
+/** "Tuesday 29th December 2026" */
+function dayWords(now: Date): string {
+  const d = now.getDate();
+  const end = d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th";
+  const part = (o: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat("en-GB", o).format(now);
+  return `${part({ weekday: "long" })} ${d}${end} ${part({ month: "long" })} ${now.getFullYear()}`;
 }
 
 /** Reads the settings once, when the server starts. A bad setting turns chat off instead of stopping the server. */
@@ -148,13 +170,15 @@ export async function handleChat(
   const question = trimmed.slice(0, MAX_QUESTION);
 
   const chat = deps.chat;
-  const settings = chat.settings;
-  if (!settings) {
+  const chosen = chosenFor(chat);
+  if (!chosen.ok) {
     startNdjson(res);
-    writeEvent(res, { type: "error", kind: "off", message: chat.offReason });
+    writeEvent(res, { type: "error", kind: "off", message: chosen.reason });
     res.end();
     return;
   }
+  // Read once, here: a choice changed while this answer is written does not change what it was shown.
+  const by: Answerer = chosen.answerer;
 
   if (chat.busy) {
     startNdjson(res);
@@ -168,18 +192,22 @@ export async function handleChat(
   let onClose: (() => void) | undefined;
 
   try {
-    const pack = buildContext(store, question, {
-      words: settings.contextWords,
+    // An AI that may not see the notes is not shown them, and the record is not even searched for it.
+    const pack = by.notes ? buildContext(store, question, {
+      ...(chat.settings === null ? {} : { words: chat.settings.contextWords }),
       ...(projectId === undefined ? {} : { projectId }),
-    });
-    const earlier = chat.turns.get(keyOf(deps.sessionId, conversationId, projectId));
-    const messages = buildMessages(question, pack, earlier);
+    }) : NO_NOTES;
+    const turnKey = keyOf(deps.sessionId, conversationId, projectId, by);
+    const earlier = chat.turns.get(turnKey);
+    const messages = by.id === LOCAL_ID ? buildMessages(question, pack, earlier)
+      : buildMessages(question, pack, earlier, outsidePrompt(by.notes, dayWords(new Date())));
     const sources = pack.sources.map((source) => ({
       ...source,
       at: store.get(source.id)?.importedAt ?? null,
     }));
 
     startNdjson(res);
+    if (by.id !== LOCAL_ID) writeEvent(res, { type: "by", name: by.name, outside: by.outside, notes: by.notes });
     writeEvent(res, { type: "sources", sources });
 
     const control = new AbortController();
@@ -194,7 +222,7 @@ export async function handleChat(
 
     let fullAnswer = "";
     try {
-      for await (const piece of streamChat(settings, messages, control.signal)) {
+      for await (const piece of by.stream(messages, control.signal)) {
         if (control.signal.aborted || res.destroyed) break;
         fullAnswer += piece;
         writeEvent(res, { type: "delta", text: piece });
@@ -202,14 +230,17 @@ export async function handleChat(
 
       if (control.signal.aborted || res.destroyed) return;
 
-      const turnKey = keyOf(deps.sessionId, conversationId, projectId);
       chat.turns.add(turnKey, { role: "user", content: question }, deps.sessionId);
       chat.turns.add(turnKey, { role: "assistant", content: stripInvalid(fullAnswer, 0) }, deps.sessionId);
 
       writeEvent(res, { type: "done", used: validCitations(fullAnswer, sources.length) });
       res.end();
     } catch (e) {
-      if (e instanceof ModelError) {
+      if (by.words !== null && !control.signal.aborted && !res.destroyed && !res.writableEnded) {
+        console.error("the chosen AI could not answer");
+        writeEvent(res, { type: "error", kind: e instanceof ModelError ? e.kind : "refused", message: by.words(e) });
+        res.end();
+      } else if (e instanceof ModelError) {
         console.error(e.kind);
         if (!control.signal.aborted && !res.destroyed && !res.writableEnded) {
           writeEvent(res, { type: "error", kind: e.kind, message: ERROR_WORDS[e.kind] });
@@ -247,8 +278,13 @@ export async function handleChat(
  * T96-01: the project asked in is part of the key too. An earlier answer was built from one
  * project's notes, so it is never put in the prompt of a question asked inside another project
  * (or outside any): a project can only narrow what a model is shown.
+ *
+ * So are the AI that answers and whether it may see the notes. What the local AI answered was built from private notes: it is
+ * never in the prompt of a question sent to a company, and what one company answered is never sent to another. The model is
+ * part of it too: behind one connection, another model can be another company's.
  */
-function keyOf(sessionId: string, conversationId: string, projectId?: number): string {
-  const scope = projectId === undefined ? "all" : `project-${projectId}`;
+function keyOf(sessionId: string, conversationId: string, projectId: number | undefined, by: Pick<Answerer, "id" | "notes" | "model">): string {
+  const place = projectId === undefined ? "all" : `project-${projectId}`;
+  const scope = by.id === LOCAL_ID ? place : `${place}:${by.id}:${by.notes ? "notes" : "no-notes"}:${JSON.stringify(by.model)}`;
   return createHash("sha256").update(`${sessionId}:${conversationId}:${scope}`).digest("hex");
 }

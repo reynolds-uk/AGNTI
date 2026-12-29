@@ -2,7 +2,9 @@
 // Answers from a model arrive in order A3.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
-import { ChevronRight, CloudOff, RotateCw, X } from "lucide-react";
+import { ChevronDown, ChevronRight, CloudOff, RotateCw, X } from "lucide-react";
+import { ChooseAiSheet } from "../lazy.tsx";
+import { LOCAL_AI_NAME, blindLine, writtenBy } from "../ais-model.ts";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
@@ -46,12 +48,14 @@ export { KIND_LABEL };
 const KINDS = ADDABLE_KINDS.map((item) => ({ value: item.record, label: item.label }));
 const isAsked = (s: Said) => (s as Said & { asked?: boolean }).asked === true;
 
-export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
+export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 0 }: {
   showSources?: boolean;
   /** Opens the shell's own sheet for one of the ways to put something in. */
   onStart?: (go: StartGo) => void;
   /** Opens a new job that takes a question to the web. Nothing is sent until the person starts it. */
   onWeb?: (question: string) => void;
+  /** Opens the page of the owner's AIs. */
+  onAis?: () => void;
   /** Changes when something was kept or brought in, so an empty Chat asks the record again. */
   refreshKey?: number;
 } = {}) {
@@ -69,6 +73,7 @@ export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
   const [suggestTries, setSuggestTries] = useState(0);
   const [sourcesClosed, setSourcesClosed] = useState(() => !showSources && readSourcesClosed());
   const [selectedSource, setSelectedSource] = useState<number | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const sample = useSample();
   const [, redraw] = useState(0);
   const desk = useDesk();
@@ -102,7 +107,8 @@ export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
   }, [statusTries, online]);
   // A model can be named and still not be running; the system status says whether it answers its check.
   useEffect(() => {
-    if (!online || status === null || status.on !== true) {
+    // That check is of the local model. When another AI answers, it says nothing about Chat.
+    if (!online || status === null || status.on !== true || status.ai !== undefined) {
       setModelReachable(null);
       return;
     }
@@ -174,6 +180,8 @@ export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
   const recordState = suggestionSurface.kind === "empty"
     ? "empty"
     : suggestionSurface.kind === "one" || suggestionSurface.kind === "many" ? "items" : "unknown";
+  // Questions about the notes are no use to an AI that cannot see them.
+  const blind = status !== null && status.on === true && status.ai !== undefined && !status.ai.notes ? status.ai.name : null;
   const guide = chatGuide({ online, status, modelReachable, record: recordState });
   const noModel = guide.model !== null;
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
@@ -279,10 +287,12 @@ export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
     const control = new AbortController();
     chatStore.controls.set(key, control);
     const projectId = chatStore.get().project?.id;
-    updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null }));
+    updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null, by: undefined }));
     await askChat(question, conversationId, (e) => {
       if (chatStore.controls.get(key) !== control) return;
-      if (e.type === "sources") {
+      if (e.type === "by") {
+        patchAnswer(key, { by: { name: e.name, notes: e.notes } });
+      } else if (e.type === "sources") {
         patchAnswer(key, { sources: e.sources.map(toAnswerSource) });
       } else if (e.type === "delta") {
         updateAnswer(key, (a) => ({ ...a, text: a.text + e.text }));
@@ -415,6 +425,7 @@ export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
             {s.answer && (
               <div className="chat-answer">
                 <div className="mt-2 w-full min-w-0">
+                  {s.answer.by && <p className="mb-1 break-words text-sm text-text-tertiary">{writtenBy(s.answer.by)}</p>}
                   <Answer
                     text={numbered?.text ?? s.answer.text}
                     sources={numbered?.sources ?? s.answer.sources}
@@ -455,6 +466,14 @@ export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
   const conversation = (
     <>
       <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+        {status !== null && status.on !== "unknown" && (
+          <button type="button" onClick={() => setChoosing(true)} disabled={!online} aria-haspopup="dialog"
+            className="btn -ml-3 mr-auto inline-flex min-h-tap min-w-0 items-center gap-1 rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:text-text-disabled focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
+            <span className="sr-only">Who answers: </span>
+            <span className="truncate">{status.on === true ? status.ai?.name ?? LOCAL_AI_NAME : "Choose an AI"}</span>
+            <ChevronDown aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+          </button>
+        )}
         {canShowSources && sourcesClosed && (
           <Button look="quiet" onClick={reopenSources}>{CHAT_SOURCES_OPEN_LABEL}</Button>
         )}
@@ -503,7 +522,8 @@ export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
               </div>
             </div>
           )}
-          {!noModel && (suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
+          {blind !== null && <p className="text-md break-words text-text-secondary">{blindLine(blind)}</p>}
+          {!noModel && blind === null && (suggestionSurface.kind === "one" || suggestionSurface.kind === "many") && (
             <>
               <p className="text-sm font-medium break-words text-text-secondary">{suggestionSurface.line}</p>
               <ListGroup label={suggestionSurface.line}>
@@ -561,6 +581,11 @@ export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
     </>
   );
 
+  const chosen = (
+    <ChooseAiSheet open={choosing} onClose={() => setChoosing(false)} onMore={onAis}
+      onChanged={() => { chatStore.set((s) => ({ ...s, offWords: null })); setStatusTries((n) => n + 1); }} />
+  );
+
   const column = (
     <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-reading flex-1 flex-col">
       {conversation}
@@ -577,6 +602,7 @@ export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
               onClose={closeSources} panelRef={sourcesPanel} />
           )}
         </div>
+        {chosen}
       </Page>
     );
   }
@@ -584,6 +610,7 @@ export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
   return (
     <Page title="Chat" bottom="composer">
       {column}
+      {chosen}
     </Page>
   );
 }

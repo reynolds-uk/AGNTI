@@ -24,7 +24,7 @@ You can use these parts now. The full list is in [What works today](docs/site/sr
 
 - **Record.** You keep a note, a decision, a fact or a promise. Each item keeps its source and its earlier versions, and nothing is deleted.
 - **Today.** One page shows the promises that are due and what changed since you last looked.
-- **Chat.** You ask a question and the answer is written from your own record, with numbered sources. The model runs on your own machine. Chat is off until you set a model up, as described below.
+- **Chat.** You ask a question and the answer is written from your own record, with numbered sources. The model runs on your own machine, or you connect another AI under **System**, **Your AIs**, which sees your notes only if you say so. Chat is off until you set one up, as described below.
 - **Projects and search.** You keep work and personal projects apart, and you search the whole record or one project.
 - **System.** It shows the machine's status, the settings and a set-up checklist.
 - **A read-only door for other AI apps.** Another AI app can search and read your record through the Model Context Protocol. The door is off until you switch it on with a key file.

@@ -1,0 +1,57 @@
+---
+title: Your AIs
+description: Connect a plan you already pay for or any AI with a key, choose who answers Chat, and decide what each one may see.
+sidebar:
+  order: 3
+---
+
+Open **System**, then **Your AIs**. Adding an AI is a setting, never code.
+
+## Three kinds
+
+| Kind | What you do | Who bills you |
+|---|---|---|
+| Local AI | Nothing more, once a model server runs on the computer AGNTI runs on. See [Models and providers](/run/models/) | Nobody, unless you set that server up to pass questions on to a company |
+| A plan you already pay for | Put the company's own tool on that computer and sign in to it. AGNTI asks the tool; it never sees or keeps your sign-in | Your plan |
+| Any AI with a key | Choose **Add an AI with a key**, pick the company or type an address, and paste the key | The company, for each use |
+
+## Who does what
+
+**Everyday chat** can be answered by any AI you connect. Change it on this page, or press the name at the top of Chat.
+
+**Research** is done by the local AI only, and **building software** is not on yet.
+
+If the AI you chose cannot answer, Chat says why. It never asks another AI in its place.
+
+## What each one may see
+
+The local AI reads the notes that match your question. Every other AI starts with **Keep private**: it is sent what you type in Chat and nothing from your record.
+
+**It may read them** lets one AI have the notes that match each question. You are asked first, for each AI. What was sent cannot be taken back.
+
+| Always true | |
+|---|---|
+| Notes marked confidential | Never sent to any AI |
+| What another AI answered | Never sent on. Each AI and each model has its own memory of a conversation, and a separate one with and without your notes |
+| The question itself | Sent, always. Do not type what the company should not have |
+
+## Where a key is kept
+
+A key is kept in a file of its own in the `ais` folder beside your record, readable only by the user AGNTI runs as. It is not in the record, in a backup of the record, in a reply or in a log, and the app never shows it again. It is not encrypted by AGNTI; the computer's own disk encryption covers it.
+
+A key is only sent to an `https` address, or to the same computer. The address of an AI cannot be changed once it is added: take it away and add it again. A new key replaces the old one only when the AI has answered one short question with it; if no model is chosen yet, it is only checked against the company's list of models. **Take it away** deletes the key from your computer; cancel it on the company's site too.
+
+## Use a plan you already pay for
+
+This needs one more part, the AI door, on the computer AGNTI runs on. It runs as a different user from AGNTI, so the tools it starts cannot open your record. AGNTI and the door each prove that they hold the same password, and never send it. The tools it knows, what each may still do by itself, how to install and sign in to each, and how to start it are in `packages/engines/AI-TOOLS.md`.
+
+| Setting | What it is |
+|---|---|
+| `AGNTI_AI_DOOR_URL` | Its address on this computer, such as `http://127.0.0.1:4910` |
+| `AGNTI_AI_DOOR_TOKEN_PATH` | A file with its password that only AGNTI's user can read |
+
+The tests run stand-ins in place of the tools. One real tool has also been run, against a stand-in for its company's server.
+
+## When the list cannot be read
+
+The list is `ais/ais.json` in the data folder. If any part of it is damaged, or other users could read it, AGNTI leaves it alone, Chat does not answer, and the page says so. Mend the file, or move it away to start a new list, and start AGNTI again.

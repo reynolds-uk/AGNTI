@@ -61,7 +61,7 @@ test("with nothing wrong and set-up finished, the hub says so and set-up goes la
   assert.equal(hub.sentence, "Everything is working.");
   assert.deepEqual(hub.needs, []);
   assert.equal(hub.moreNeeds, 0);
-  assert.deepEqual(hub.doors.map((door) => door.key), ["settings", "health", "workers", "parts", "setup", "apps"]);
+  assert.deepEqual(hub.doors.map((door) => door.key), ["ais", "settings", "health", "workers", "parts", "setup", "apps"]);
   const byKey = Object.fromEntries(hub.doors.map((door) => [door.key, door]));
   assert.equal(byKey.health.line, "All good.");
   assert.equal(byKey.health.attention, false);
@@ -202,6 +202,7 @@ test("the settings and parts doors count what is there", () => {
 test("each part of System has its own page title, the overview stays System and Back says System", () => {
   assert.deepEqual({ ...SYSTEM_SECTION_TITLES }, {
     overview: "System",
+    ais: "Your AIs",
     setup: "Set-up checklist",
     settings: "Settings",
     health: "Status",

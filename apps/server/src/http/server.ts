@@ -86,6 +86,10 @@ import { projectPage } from "../record/project-page.ts";
 import { monthSpend } from "../record/spend.ts";
 import { createMcpMeter, mcpSettings, originAllowed, tokenMatches } from "../mcp/gate.ts";
 import { handleMcp } from "../mcp/protocol.ts";
+import { AiStore, LOCAL_ID } from "../ais/store.ts";
+import { DoorClient } from "../ais/door-client.ts";
+import { aiRoute, chooseAnswerer } from "../ais/routes.ts";
+import type { AiDeps } from "../ais/routes.ts";
 
 type PushNotice = "approval" | "job-finished" | "job-failed" | "brief" | "factory-idle" | "factory-needs-you";
 
@@ -126,6 +130,8 @@ export interface ServerOptions {
   factories?: string | null;
   /** T88-02: the three AGNTI_MCP settings, for tests. Optional: unset comes from the environment. */
   mcpEnv?: Record<string, string | undefined>;
+  /** The two settings of the AI door, for tests. Optional: unset comes from the environment. */
+  aiEnv?: Record<string, string | undefined>;
   /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
   release?: string | null;
   /** Milliseconds between checks for due schedules. Default 60000. */
@@ -257,6 +263,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     chat.settings = fresh.settings;
     chat.offReason = fresh.offReason;
   };
+  // The AIs the owner has connected. Their keys are in files of their own beside the record.
+  const aiStore = new AiStore(dataDir);
+  if (aiStore.damaged) console.error("the list of AIs cannot be read: ais/ais.json in the data folder");
+  const aiDeps: AiDeps = {
+    store: aiStore, door: new DoorClient(opts.aiEnv ?? process.env), now, log: (line) => console.log(line),
+    ownModel: () => ({ settings: chat.settings, offReason: chat.offReason }),
+  };
+  chat.pick = () => aiStore.damaged
+    ? { ok: false, id: "", name: "", reason: "The list of your AIs cannot be read, so Chat does not know which one you chose. Look under Your AIs in System." }
+    : chooseAnswerer(aiStore, aiDeps.door, chat.settings, chat.offReason);
   const modelChoices = async (): Promise<string[]> => {
     const settings = modelListSettings(process.env);
     if (settings === null) return [];
@@ -826,9 +842,18 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/chat" && method === "GET") {
-      return chat.settings
-        ? send(res, 200, { on: true, model: chat.settings.model })
-        : send(res, 200, { on: false, reason: chat.offReason });
+      const chosen = chat.pick!();
+      if (!chosen.ok) return send(res, 200, { on: false, reason: chosen.reason });
+      const { id, name, outside, notes, model } = chosen.answerer;
+      return send(res, 200, { on: true, model: model ?? name, ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }) });
+    }
+
+    if (path === "/api/ais" || path.startsWith("/api/ais/")) {
+      const answer = await aiRoute(aiDeps, method, path, async (keys) => {
+        const body = await readJson(req);
+        return onlyKeys(body, keys) ?? body;
+      });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 
     if (path === "/api/chat/suggestions" && method === "GET") {

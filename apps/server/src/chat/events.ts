@@ -1,6 +1,8 @@
 // The chat reply's lines: one JSON object per line, read by the app as it streams.
 
 export type ChatEvent =
+  /** Who is answering, sent only when it is not the local AI. */
+  | { type: "by"; name: string; outside: boolean; notes: boolean }
   | { type: "sources"; sources: unknown[] }
   | { type: "delta"; text: string }
   | { type: "done"; used: number[] }
@@ -36,6 +38,13 @@ function cleanEvent(input: unknown): ChatEvent | null {
   const type = field(obj, "type");
   if (!type.ok || typeof type.value !== "string") return null;
   switch (type.value) {
+    case "by": {
+      const name = field(obj, "name");
+      const outside = field(obj, "outside");
+      const notes = field(obj, "notes");
+      if (!name.ok || typeof name.value !== "string") return null;
+      return { type: "by", name: name.value, outside: outside.ok && outside.value === true, notes: notes.ok && notes.value === true };
+    }
     case "sources": {
       const sources = field(obj, "sources");
       if (!sources.ok || !Array.isArray(sources.value)) return null;

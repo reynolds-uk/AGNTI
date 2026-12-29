@@ -1,0 +1,102 @@
+// The words of the AIs screen: which AI answers, what each one costs, and what each may see. No React here.
+import type { Ai, Ais, AiTried } from "./ais-api.ts";
+
+export const AIS_TITLE = "Your AIs";
+export const AIS_DOOR_LINE = "Who answers, and what each one may see.";
+export const AIS_DOCS_HREF = "/run/your-ais/";
+export const AIS_DOCS_LABEL = "How this works";
+export const AIS_LOADING = "Loading your AIs";
+export const AIS_ERROR_TITLE = "Couldn't load your AIs";
+export const AIS_WHO = "Who does what";
+export const AIS_PLANS = "Plans you already pay for";
+export const AIS_KEYS = "With a key";
+export const AIS_ADD = "Add an AI with a key";
+export const AIS_ADD_LINE = "From a company, or any other address";
+export const AIS_LOCAL_ONLY = "Only the local AI does this for now";
+export const AIS_DAMAGED = "The list of your AIs can't be read, so nothing here can be changed. The guide says how to mend it.";
+export const AIS_DOOR: Record<"closed" | "not-set-up", string> = {
+  closed: "The part of AGNTI that runs these isn't answering. It starts again by itself; look back in a minute.",
+  "not-set-up": "These need one more part of AGNTI, set up once on the computer AGNTI runs on.",
+};
+
+export type AiTone = "good" | "attention" | "off";
+export function aiState(ai: Ai): { words: string; tone: AiTone } {
+  switch (ai.state) {
+    case "ready": return { words: "Ready", tone: "good" };
+    case "untried": return { words: "Not tried yet", tone: "off" };
+    case "failing": return { words: "Needs a look", tone: "attention" };
+    case "sign-in": return { words: "Not signed in", tone: "off" };
+    case "needs-model": return { words: "Choose a model", tone: "attention" };
+    case "not-installed":
+    case "off": return { words: "Not set up", tone: "off" };
+  }
+}
+
+/** Whether it can be chosen to answer now. */
+export function aiUsable(ai: Ai): boolean { return ai.state === "ready" || ai.state === "untried" || ai.state === "failing"; }
+
+/** Under an AI's name in a list. The list's own heading already says whose computer or whose plan it is. */
+export function aiLine(ai: Ai): string {
+  if (ai.kind === "local") return ai.model === null ? "Free" : `Free, ${ai.model}`;
+  if (ai.kind === "tool" && ai.billed === "use") return `${ai.by}, billed for each use`;
+  return ai.by;
+}
+
+export function notesWords(ai: Pick<Ai, "kind" | "notes">): string {
+  if (ai.kind === "local") return "reads your notes";
+  return ai.notes ? "may read your notes" : "can't see your notes";
+}
+
+/** Under "Everyday chat". */
+export function chatLine(ais: Ais): string {
+  const ai = ais.ais.find((a) => a.id === ais.chat);
+  if (!ai) return "Nobody. Choose one.";
+  return aiUsable(ai) ? `${ai.name}, ${notesWords(ai)}` : `${ai.name}, ${aiState(ai).words.toLowerCase()}`;
+}
+
+/** Beside an answer another AI wrote. */
+export const writtenBy = (by: { name: string; notes: boolean }): string => `${by.name}, ${by.notes ? "with your notes" : "without your notes"}`;
+/** On an empty Chat, when the AI that answers cannot see the notes. */
+export const blindLine = (name: string): string => `Ask ${name} anything. It can't see your notes; what you keep here still goes in your record.`;
+export const LOCAL_AI_NAME = "Local AI";
+
+export function costSentence(ai: Ai): string {
+  if (ai.billed === "free") return "Free, unless you set it up to pass questions on. AGNTI asks it on your own computer and nowhere else.";
+  if (ai.billed === "use") return ai.kind === "tool"
+    ? `Signed in with a key, so ${ai.by} bills you for each use.`
+    : `Billed for each use by ${ai.by}. Set a monthly limit on its own site if you want one.`;
+  if (ai.kind === "tool") return `Uses the plan you already pay ${ai.by} for, through the company's own tool.`;
+  return "AGNTI asks it on your own computer. Whether it passes your words on is up to what runs there.";
+}
+
+export function triedWords(tried: AiTried): string {
+  if (!tried.ok) return tried.words;
+  if (tried.ms === null) return "It answered.";
+  const s = tried.ms / 1000;
+  return `It answered in ${s < 10 ? s.toFixed(1) : String(Math.round(s))} seconds.`;
+}
+
+export const NOTES_PRIVATE = "Keep private";
+export const NOTES_SHARED = "It may read them";
+export function notesSentence(ai: Ai): string {
+  if (ai.kind === "local") return "It reads the notes that match your question. AGNTI sends them nowhere but there.";
+  return ai.notes
+    ? `When you ask something, the notes that match are sent to ${ai.name} with your question. Notes marked confidential never are.`
+    : `It sees only what you type in Chat. It is never sent a note, or an answer another AI wrote from one.`;
+}
+export const notesQuestion = (ai: Ai): string => `Let ${ai.name} read your notes?`;
+export const notesQuestionBody = (ai: Ai): string =>
+  `When you ask it something, the notes that match go to ${ai.outside ? ai.by : ai.name} with your question. Notes marked confidential are never sent. You can turn this off, but not take back what was sent.`;
+
+export const modelWords = (ai: Ai): string => ai.model ?? (ai.kind === "tool" ? "Its own choice" : "None yet");
+
+const MOST_SHOWN = 60;
+/** The models that match what was typed, with the one in use on top, and how many more there are. */
+export function matchModels(models: readonly string[], typed: string, inUse: string | null = null): { shown: string[]; more: number } {
+  const words = typed.trim().toLowerCase().split(/\s+/).filter((w) => w !== "");
+  const found = models.filter((m) => words.every((w) => m.toLowerCase().includes(w)));
+  if (inUse !== null && found.includes(inUse)) found.unshift(...found.splice(found.indexOf(inUse), 1));
+  return { shown: found.slice(0, MOST_SHOWN), more: Math.max(0, found.length - MOST_SHOWN) };
+}
+
+export function siteWords(address: string): string { try { return new URL(address).host; } catch { return address; } }

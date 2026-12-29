@@ -53,6 +53,7 @@ import { Diagnostics } from "./diagnostics.tsx";
 import { SystemParts } from "./system-parts.tsx";
 import { SystemHubView, SystemSectionView } from "./system-hub.tsx";
 import { SystemRequests } from "./system-requests.tsx";
+import { AisScreen } from "./ais.tsx";
 import { SystemApps, useSystemAppsStatus } from "./system-apps.tsx";
 import type { SystemAppsLoad } from "./system-apps.tsx";
 import {
@@ -357,6 +358,8 @@ export function SystemPage({
     heading.focus({ preventScroll: true });
   }, [shown]);
 
+  // The AIs have a reading of their own, so they never wait for the rest of System.
+  if (shown === "ais") return <SystemSectionView onBack={() => open("overview")}><AisScreen /></SystemSectionView>;
   if (state.kind === "loading") {
     return (
       <>

@@ -14,14 +14,29 @@ export interface ModelSettings {
   key?: string;
   /** Extra headers sent as given, except the headers the client sets itself. */
   headers?: Record<string, string>;
+  /**
+   * An AI the owner added, reached at this address as it stands: `/chat/completions` is put after it. Such an AI is not
+   * asked for things only a local model server knows, and small differences in its stream are allowed.
+   */
+  root?: string;
+  /** What this AI calls the most an answer may be. Only with `root`. */
+  limitWord?: "max_tokens" | "max_completion_tokens";
 }
 
 export class ModelError extends Error {
   kind: "unreachable" | "timeout" | "refused" | "bad-reply";
-  constructor(kind: ModelError["kind"], message: string) {
+  /** The HTTP status of a refusal. */
+  status: number | null;
+  /** A refusal's own words, for deciding what to do next. Never logged or shown: they may repeat a part of the key. */
+  detail: string;
+  constructor(kind: ModelError["kind"], message: string, status: number | null = null, detail = "") {
     super(message);
     this.name = "ModelError";
     this.kind = kind;
+    this.status = status;
+    this.detail = detail;
+    // Kept out of anything that prints the whole error.
+    Object.defineProperty(this, "detail", { enumerable: false });
   }
 }
 
@@ -39,10 +54,13 @@ type Opened =
 interface StreamLine {
   done: boolean;
   content: string | null;
+  /** The AI said why it stopped. Some then end the stream without the usual last line. */
+  ended?: boolean;
 }
 
-function endpoint(baseUrl: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}/v1/chat/completions`;
+function endpoint(settings: OpenSettings): string {
+  if (settings.root !== null) return `${settings.root}/chat/completions`;
+  return `${settings.baseUrl.replace(/\/+$/, "")}/v1/chat/completions`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -60,6 +78,8 @@ interface OpenSettings {
   gapMs: number;
   apiKey: string;
   headers: Array<[string, string]>;
+  root: string | null;
+  limitWord: "max_tokens" | "max_completion_tokens";
 }
 
 /** Reads the settings safely; a missing or wrong-typed value is null, never a raw throw. */
@@ -96,7 +116,10 @@ function readSettings(s: unknown): OpenSettings | null {
         headers.push([name, value]);
       }
     }
-    return { baseUrl, model, timeoutMs, maxTokens, gapMs, apiKey, headers };
+    const root = r.root === undefined ? null : r.root;
+    if (root !== null && (typeof root !== "string" || !/^https?:\/\/[^\s]+[^/\s]$/.test(root))) return null;
+    const limitWord = r.limitWord === "max_completion_tokens" ? "max_completion_tokens" : "max_tokens";
+    return { baseUrl, model, timeoutMs, maxTokens, gapMs, apiKey, headers, root, limitWord };
   } catch {
     return null;
   }
@@ -188,27 +211,29 @@ async function open(
       timeoutMessage ??= `model did not answer within ${settings.timeoutMs} ms`;
       ctrl.abort();
     }, settings.timeoutMs);
-    const res = await fetch(endpoint(settings.baseUrl), {
+    const outside = settings.root !== null;
+    const res = await fetch(endpoint(settings), {
       method: "POST",
       headers: requestHeaders(settings),
       body: JSON.stringify({
         model: settings.model,
         messages,
         stream,
-        max_tokens: settings.maxTokens,
-        reasoning_effort: "none",
+        [outside ? settings.limitWord : "max_tokens"]: settings.maxTokens,
+        ...(outside ? {} : { reasoning_effort: "none" }),
       }),
       redirect: "manual",
       signal: ctrl.signal,
     });
     if (!res.ok) {
+      const detail = outside ? await firstWords(res) : "";
       try {
         res.body?.cancel().catch(() => {});
       } catch {
         // The refused reply body could not be cancelled; the error is still plain.
       }
       stop();
-      throw new ModelError("refused", `model refused the request: HTTP ${res.status}`);
+      throw new ModelError("refused", `model refused the request: HTTP ${res.status}`, res.status, detail);
     }
     touch();
     return {
@@ -228,7 +253,30 @@ async function open(
   }
 }
 
-function readStreamLine(raw: string): StreamLine {
+/** The start of a refusal's own words, at most 4,000 characters and two seconds of waiting. */
+async function firstWords(res: Response): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let out = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 2_000); });
+  try {
+    while (out.length < 4_000) {
+      const chunk = await Promise.race([reader.read(), late]);
+      if (chunk === null || chunk.done) break;
+      out += decoder.decode(chunk.value, { stream: true });
+    }
+  } catch {
+    // What was read is enough, or there is nothing.
+  } finally {
+    clearTimeout(timer);
+    void reader.cancel().catch(() => {});
+  }
+  return out.slice(0, 4_000);
+}
+
+function readStreamLine(raw: string, outside = false): StreamLine {
   const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
   if (!line.startsWith("data:")) return { done: false, content: null };
   const payload = line.slice(5).trim();
@@ -240,18 +288,23 @@ function readStreamLine(raw: string): StreamLine {
   } catch {
     throw new ModelError("bad-reply", "model sent a stream line that is not JSON");
   }
+  // Some AIs end with a line that only counts what was used.
+  if (outside && isRecord(parsed) && !isRecord(parsed.error) && (!Array.isArray(parsed.choices) || parsed.choices.length === 0)) {
+    return { done: false, content: null };
+  }
   if (!isRecord(parsed) || !Array.isArray(parsed.choices) || parsed.choices.length === 0) {
     throw new ModelError("bad-reply", "model sent an unexpected stream line");
   }
   const choice = parsed.choices[0];
   if (!isRecord(choice)) throw new ModelError("bad-reply", "model sent an unexpected stream choice");
+  const ended = outside && typeof choice.finish_reason === "string";
   const delta = choice.delta;
-  if (delta === undefined) return { done: false, content: null };
+  if (delta === undefined || (ended && delta === null)) return { done: false, content: null, ended };
   if (!isRecord(delta)) throw new ModelError("bad-reply", "model sent an unexpected stream delta");
   const content = delta.content;
-  if (content === undefined || content === null) return { done: false, content: null };
+  if (content === undefined || content === null) return { done: false, content: null, ended };
   if (typeof content !== "string") throw new ModelError("bad-reply", "model sent non-text content");
-  return { done: false, content };
+  return { done: false, content, ended };
 }
 
 /** Streams the answer as text pieces. Ends when the model sends `[DONE]`. */
@@ -270,6 +323,8 @@ export async function* streamChat(
     const decoder = new TextDecoder();
     let buffer = "";
     let finished = false;
+    const outside = s.root !== undefined;
+    let ended = false;
     while (!finished) {
       const chunk = await reader.read();
       const timeout = timedOut();
@@ -280,12 +335,13 @@ export async function* streamChat(
         if (buffer.length > 0) {
           for (const line of buffer.split("\n")) {
             if (finished) break;
-            const parsed = readStreamLine(line);
+            const parsed = readStreamLine(line, outside);
+            if (parsed.ended) ended = true;
             if (parsed.done) finished = true;
             else if (parsed.content !== null) yield parsed.content;
           }
         }
-        if (!finished) throw new ModelError("bad-reply", "model reply ended before it was done");
+        if (!finished && !ended) throw new ModelError("bad-reply", "model reply ended before it was done");
         break;
       }
       buffer += decoder.decode(chunk.value, { stream: true });
@@ -293,7 +349,8 @@ export async function* streamChat(
       while (!finished && (nl = buffer.indexOf("\n")) >= 0) {
         const line = buffer.slice(0, nl);
         buffer = buffer.slice(nl + 1);
-        const parsed = readStreamLine(line);
+        const parsed = readStreamLine(line, outside);
+        if (parsed.ended) ended = true;
         if (parsed.done) {
           finished = true;
           break;

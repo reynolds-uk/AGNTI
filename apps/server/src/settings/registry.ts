@@ -173,6 +173,21 @@ export const SETTINGS: readonly SettingDefinition[] = [
     type: "list",
   }),
   entry({
+    name: "AGNTI_AI_DOOR_URL",
+    label: "Address for paid plans",
+    group: "chat",
+    what: "The address of the part that runs the tools of the AI plans you already pay for.",
+    type: "address",
+  }),
+  entry({
+    name: "AGNTI_AI_DOOR_TOKEN_PATH",
+    label: "Private file for paid plans",
+    group: "chat",
+    what: "The path of the private file shared with the part that runs the tools of your paid plans.",
+    type: "path",
+    secret: true,
+  }),
+  entry({
     name: "AGNTI_MODEL_TIMEOUT_MS",
     label: "Answer time limit",
     group: "chat",

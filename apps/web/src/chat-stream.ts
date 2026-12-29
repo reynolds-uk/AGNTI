@@ -14,6 +14,7 @@ export interface ChatSource {
 }
 
 export type ChatEvent =
+  | { type: "by"; name: string; notes: boolean }
   | { type: "sources"; sources: ChatSource[] }
   | { type: "delta"; text: string }
   | { type: "done"; used: number[] }
@@ -33,6 +34,8 @@ function parseEvent(line: string): ChatEvent | null {
   }
   if (!isObject(value)) return null;
   switch (value.type) {
+    case "by":
+      return typeof value.name === "string" ? { type: "by", name: value.name, notes: value.notes !== false } : null;
     case "sources":
       return Array.isArray(value.sources)
         ? { type: "sources", sources: value.sources as ChatSource[] }

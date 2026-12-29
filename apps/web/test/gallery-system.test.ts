@@ -786,7 +786,7 @@ test("the Other AI apps states open the apps page and their replies are read by 
   assert.equal(noKeyDoor?.attention, true);
 });
 
-test("the All well overview shows the sixth door with its Other AI apps line", async () => {
+test("the All well overview shows the last door with its Other AI apps line", async () => {
   const state = stateNamed("All well");
   const surface = await surfaceFor(state);
   assert.equal(surface.kind, "ready");
@@ -794,8 +794,8 @@ test("the All well overview shows the sixth door with its Other AI apps line", a
   const reply = state.replies["GET /api/mcp/status"];
   assert.ok(reply && !("wait" in reply) && !("fail" in reply) && reply.status < 400);
   const hub = systemHub(surface.view, reply.body, NOW);
-  assert.equal(hub.doors.length, 6);
-  assert.equal(hub.doors[5]?.key, "apps");
+  assert.equal(hub.doors.length, 7);
+  assert.equal(hub.doors[6]?.key, "apps");
   const apps = hub.doors.find((door) => door.key === "apps");
   assert.equal(apps?.title, "Other AI apps");
   assert.equal(apps?.line, "On · Work projects · 3 reads today");

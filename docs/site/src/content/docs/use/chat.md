@@ -57,7 +57,8 @@ What the screen shows:
 - Questions and answers stay together as one conversation, oldest first. A new question goes in the same conversation until you press **New conversation** or sign out.
 - A follow-up builds on the earlier questions and answers only when it is asked in the same place: inside the same project, or outside any project. Asked inside another project, it starts from that project's notes alone. Signing out makes the server forget the earlier turns it was holding.
 - Your question appears in the list at once. It is not kept in your record.
-- The server searches your record for notes that bear on the question and gives those notes to the model. Nothing leaves this machine.
+- With the local AI, the server searches your record for notes that bear on the question and gives those notes to the model. AGNTI sends them nowhere else.
+- With another AI you connected, the question leaves this machine. Your notes go with it only if you allowed that for this AI. The name at the top of Chat says who answers; press it to change. See [Your AIs](/run/your-ais/).
 - Before the first words arrive, the answer area shows a loading skeleton. The answer then fills in as pieces arrive. While an answer is coming, a **Stop** button sits beside **Ask** in the composer. Press **Stop** to stop the answer.
 - Sources are numbered once for the whole conversation, in the order they are first cited from the oldest answer, and the same item keeps the same number in every answer.
 - Each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it also shows the source's title, kind and day. When the answer finishes, the sources it used are listed under it as numbered chips, sorted by number, and each opens its item.
@@ -160,7 +161,7 @@ The screen has a splitter that turns an answer into plain text and citation numb
 
 ## Not yet
 
-- **Paid and remote models** — **Planned**. Chat only allows a model on this machine; any other address is refused when the setting is read. Models on other machines and paid models go through the gateway later, after review. See [Third-party software](/reference/third-party/).
+- **Paid and remote models for jobs** — **Planned**. They go through the gateway later, after review. See [Third-party software](/reference/third-party/).
 - **Choosing a model for each question** — **Planned**. Chat asks the one model set by `AGNTI_MODEL` for every question; it can be changed in System, not chosen per question.
 - **The gateway** — built, not switched on. It runs on the Workshop role.
 - **The helper** — built and unit-tested against a stand-in, not switched on. Its privileged steps are under review.

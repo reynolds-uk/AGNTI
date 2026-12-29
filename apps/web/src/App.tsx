@@ -671,7 +671,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             ) : (
               <>
                 {frame.content.tab === "today" && <ScreenGuard onToday={goToday}><Today onStart={openStart} refreshKey={projectRefresh} /></ScreenGuard>}
-                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat onStart={openStart} onWeb={openWebJob} refreshKey={projectRefresh} /></ScreenGuard>}
+                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat onStart={openStart} onWeb={openWebJob} onAis={() => openSystem("ais")} refreshKey={projectRefresh} /></ScreenGuard>}
                 {frame.content.tab === "projects" && (projectId !== null ? (
                   <ScreenGuard onToday={goToday}>
                     <ProjectPage

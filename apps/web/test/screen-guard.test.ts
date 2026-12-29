@@ -57,7 +57,7 @@ test("the boundary catches drawing errors, logs the raw error once and offers bo
     "<System />",
     "<ShareNote ",
     "<Today onStart={openStart} refreshKey={projectRefresh} />",
-    "<Chat onStart={openStart} onWeb={openWebJob} refreshKey={projectRefresh} />",
+    "<Chat onStart={openStart} onWeb={openWebJob} onAis={() => openSystem(\"ais\")} refreshKey={projectRefresh} />",
     "<Projects ",
     "<Work ",
     "<SearchPanel ",

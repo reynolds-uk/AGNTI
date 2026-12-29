@@ -26,7 +26,7 @@ It is not for:
 - **A team or an organisation.** AGNTI is run by one person and comes with no support.
 - **Anyone wanting hosted service.** It is self-hosted. You run it on machines you control.
 - **Anyone wanting a finished product today.** AGNTI is in development. The Record, Today, Chat, Projects, search and System work now. Jobs run by agents are not switched on yet.
-- **Anyone wanting a guarantee over hosted models.** A model at a remote address is **Planned** and not switched on yet. Anything sent to a hosted model, including through a local bridge you set up, leaves your machine. Subscription plans cannot be capped; showing their use beside the money is **Planned**.
+- **Anyone wanting a guarantee over hosted models.** A company's AI answers in Chat only if you connect it, and sees your notes only if you say so; see [Your AIs](/run/your-ais/). Jobs do not use one yet. Anything sent to a hosted model, including through a local bridge you set up, leaves your machine. Subscription plans cannot be capped; showing their use beside the money is **Planned**.
 - **Anyone needing desktop control.** Desktop control is not in the first version.
 
 ## Where it stands
@@ -93,7 +93,7 @@ For the repository's own documents, see [Developing](/reference/developing/), [S
 - **Built-in checks.** `packages/checks` exports only `part` and holds no checks yet. Checks that run outside the agent are **Planned**.
 - **The Guard role.** **Planned** and not switched on yet. It will pull backups, check the other two roles and send alerts. It runs no agents and no models.
 - **Engines and build jobs.** One adapter is built for research from files the owner supplied and is not switched on yet; build helpers, a build spec check and a build report exist and are unit-tested against a stand-in, but no real engine runs a build job, and other engines and running build jobs are **Planned**.
-- **Models beyond this machine.** Paid and remote models are **Planned** and not switched on yet. Chat reaches only a model address on the same machine: `AGNTI_MODEL_URL` must point at that machine. Subscription use shown beside the money is **Planned**.
+- **Jobs on models beyond this machine.** **Planned** and not switched on yet. In Chat you can connect a company's AI yourself; see [Your AIs](/run/your-ais/). Subscription use shown beside the money is **Planned**.
 - **The monthly spending ceiling.** **Planned** and not checked by the running server.
 - **Loading a pack from a screen or over the network.** **Planned**. Automatic reloading of a pack folder is **Planned**; the command on the Record machine is the only loader.
 - **Starting a job from a worker profile or sending it to a named worker.** **Planned**.

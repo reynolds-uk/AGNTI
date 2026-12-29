@@ -7,7 +7,7 @@ This page is the written part, so the code can be checked against it.
 
 You ask a question in Chat.
 AGNTI looks through your record for notes that bear on the question.
-It gives those notes, and nothing else, to a model that runs on the same machine.
+It gives those notes, and nothing else, to the local AI, a model that runs on the same machine. This page is about that AI. Any other AI you connect starts without your notes; see `docs/site/src/content/docs/run/your-ais.md`.
 The model writes an answer.
 When the notes hold the answer, the model uses them; when they do not, it answers from general knowledge and says so.
 The answer cites the notes it used as numbers, such as [1] and [3].
@@ -60,7 +60,7 @@ The answer comes back as newline-delimited JSON: one object per line, in this or
 | `done` | Last on success. The numbers the answer used |
 | `error` | Instead of `done`. A kind, and words for the screen |
 
-A model address that is not on this machine turns Chat off, and the screen says why.
+An `AGNTI_MODEL_URL` that is not on this machine turns the local AI off, and the screen says why.
 
 The kinds of error, and the words the screen shows:
 
@@ -87,6 +87,6 @@ A model that stops sending for 30 seconds is treated as a timeout, as is one tha
 
 Models on other machines, paid models, and choosing a model for each question are not in this version.
 Those go through the gateway later, after review.
-Before any model that is not on this machine is allowed, notes marked confidential will be left out of what the model sees.
+Notes marked confidential are left out of what any AI sees.
 
 <!-- checked against the code: 17th December -->

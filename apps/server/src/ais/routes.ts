@@ -1,0 +1,311 @@
+// The AIs screen's requests: what is connected, add one, change it, try it, take it away, and choose who answers in Chat.
+import type { ModelSettings } from "../model/client.ts";
+import { ModelError } from "../model/client.ts";
+import type { ChatSettings } from "../chat/settings.ts";
+import { COMPANIES } from "./adapters/companies.ts";
+import type { Company } from "./adapters/companies.ts";
+import { isHere, readAddress, siteOf } from "./address.ts";
+import { LOCAL_NAME, TOOL_PREFIX, chooseAnswerer, streamKeyed } from "./answerer.ts";
+import type { DoorClient, DoorState, DoorTool } from "./door-client.ts";
+import { LOCAL_ID, MAX_KEYED } from "./store.ts";
+import type { AiStore, Keyed, Tried } from "./store.ts";
+import { streamChat } from "../model/client.ts";
+import { failureWords } from "./words.ts";
+import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
+
+export type AiState = "ready" | "untried" | "failing" | "sign-in" | "not-installed" | "needs-model" | "off";
+
+export interface AiView {
+  id: string; kind: "local" | "tool" | "key"; name: string; by: string; outside: boolean; notes: boolean; state: AiState;
+  model: string | null; models: string[]; billed: "free" | "plan" | "use" | null; plan: string | null; note: string | null;
+  signIn: DoorTool["signIn"] | null; tried: Tried | null; company: string | null;
+}
+export interface AisReply {
+  chat: string; ais: AiView[]; door: DoorState["state"]; companies: { id: string; name: string; keyPage: string }[]; damaged: boolean;
+}
+export interface Answer { status: number; body: unknown }
+export interface AiDeps {
+  store: AiStore; door: DoorClient; ownModel: () => { settings: ChatSettings | null; offReason: string };
+  now: () => string; fetchFn?: typeof fetch; log?: (line: string) => void;
+}
+
+const MODEL = /^[^\s\u0000-\u001f\u007f][^\u0000-\u001f\u007f]{0,199}$/;
+const LIST_MS = 15_000;
+const TRY_MS = 90_000;
+const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|transcri|realtime|audio|image|sora|veo|imagen|lyria|rerank|-ocr/i;
+const bad = (error: string, status = 400): Answer => ({ status, body: { error } });
+
+function stateOf(tried: Tried | null): AiState { return tried === null ? "untried" : tried.ok ? "ready" : "failing"; }
+
+function keyedView(k: Keyed): AiView {
+  const here = isHere(k.root);
+  return {
+    id: k.id, kind: "key", name: k.name, by: siteOf(k.root), outside: !here, notes: k.notes, state: k.model === null ? "needs-model" : stateOf(k.tried),
+    model: k.model, models: [], billed: here ? null : "use", plan: null, note: null, signIn: null, tried: k.tried, company: k.company,
+  };
+}
+
+export async function aisView(d: AiDeps): Promise<AisReply> {
+  const ais = d.store.get();
+  const door = await d.door.look();
+  const { settings } = d.ownModel();
+  const list: AiView[] = [{
+    id: LOCAL_ID, kind: "local", name: LOCAL_NAME, by: "Your own computer", outside: false, notes: true, state: settings === null ? "off" : "ready",
+    model: settings?.model ?? null, models: [], billed: "free", plan: null, note: null, signIn: null, tried: null, company: null,
+  }];
+  // With the door shut, the known tools are still named, so the owner can see what is possible.
+  const tools: DoorTool[] = door.state === "open" ? door.tools : TOOLS.map((t) => ({
+    id: t.id, name: t.name, company: t.company, installed: false, signedIn: null, billed: null, plan: null, models: [], note: t.note, signIn: { how: "code" },
+  }));
+  for (const t of tools) {
+    const c = ais.tools[t.id];
+    const state: AiState = door.state !== "open" ? "off" : !t.installed ? "not-installed" : t.signedIn === false ? "sign-in" : stateOf(c?.tried ?? null);
+    list.push({
+      id: `${TOOL_PREFIX}${t.id}`, kind: "tool", name: t.name, by: t.company, outside: true, notes: c?.notes === true, state,
+      model: c?.model ?? null, models: t.models, billed: t.billed, plan: t.plan, note: t.note, signIn: t.signIn, tried: c?.tried ?? null, company: null,
+    });
+  }
+  list.push(...ais.keyed.map(keyedView));
+  // With the list damaged nobody is known to answer, so nobody is said to.
+  return { chat: d.store.damaged ? "" : ais.chat, ais: list, door: door.state, companies: COMPANIES.map(({ id, name, keyPage }) => ({ id, name, keyPage })), damaged: d.store.damaged };
+}
+
+function readKey(raw: unknown): { ok: true; key: string | null } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === "") return { ok: true, key: null };
+  if (typeof raw !== "string") return { ok: false, error: "The key must be text." };
+  const key = raw.trim();
+  if (key === "") return { ok: true, key: null };
+  if (key.length > 4_000 || /[^\u0021-\u007e]/.test(key)) return { ok: false, error: "That does not look like a key. Copy it again, whole and on one line." };
+  return { ok: true, key };
+}
+
+/** One tiny question with a key, before the key is kept. What went wrong, or null. */
+async function tryKey(ai: Keyed, key: string): Promise<string | null> {
+  try {
+    let said = "";
+    for await (const p of streamKeyed(ai, key, QUESTION, AbortSignal.timeout(TRY_MS), () => {})) said += p;
+    return said.trim() === "" ? `${ai.name} gave no answer with the new key.` : null;
+  } catch (e) { return failureWords(e, ai.name); }
+}
+
+type Listed = { kind: "models"; models: string[] } | { kind: "no-list" } | { kind: "refused"; error: string };
+
+/** Asks an AI which models it has. It costs nothing, and it shows at once whether a key is right. */
+export async function askForModels(root: string, key: string | null, company: Company | undefined, name: string, fetchFn: typeof fetch): Promise<Listed> {
+  let res: Response;
+  try {
+    res = await fetchFn(`${root}/models`, {
+      method: "GET", redirect: "manual", signal: AbortSignal.timeout(LIST_MS),
+      headers: { Accept: "application/json", ...(key === null ? {} : { Authorization: `Bearer ${key}`, ...company?.listHeaders?.(key) }) },
+    });
+  } catch { return { kind: "refused", error: failureWords(new ModelError("unreachable", ""), name) }; }
+  if (res.status === 401 || res.status === 403 || (res.status === 400 && key !== null && company !== undefined)) {
+    void res.body?.cancel().catch(() => {});
+    return { kind: "refused", error: key === null ? `${name} asks for a key.` : `${name} refused the key. Copy it again, whole.` };
+  }
+  if (!res.ok) { void res.body?.cancel().catch(() => {}); return { kind: "no-list" }; }
+  try {
+    const text = await res.text();
+    const data = (JSON.parse(text.length > 8_000_000 ? "" : text) as { data?: unknown }).data;
+    if (!Array.isArray(data)) return { kind: "no-list" };
+    const models = data.map((m: unknown) => (typeof m === "object" && m !== null ? (m as { id?: unknown }).id : null))
+      .filter((m): m is string => typeof m === "string" && MODEL.test(m) && !NOT_CHAT.test(m)).map((m) => m.replace(/^models\//, ""));
+    return models.length === 0 ? { kind: "no-list" } : { kind: "models", models: [...new Set(models)].slice(0, 1000) };
+  } catch { return { kind: "no-list" }; }
+}
+
+async function add(d: AiDeps, body: Record<string, unknown>): Promise<Answer> {
+  if (d.store.get().keyed.length >= MAX_KEYED) return bad(`There is room for ${MAX_KEYED} AIs with a key. Take one away first.`);
+  const company = COMPANIES.find((c) => c.id === body.company);
+  if (body.company !== undefined && body.company !== null && !company) return bad("no such company");
+  let root: string;
+  if (company) root = company.root;
+  else {
+    const address = readAddress(body.address);
+    if (!address.ok) return bad(address.error);
+    root = address.root;
+  }
+  const typed = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim() : "";
+  if (typed.length > 40) return bad("Keep the name to 40 characters.");
+  const name = typed || company?.name || siteOf(root);
+  const k = readKey(body.key);
+  if (!k.ok) return bad(k.error);
+  if (company && k.key === null) return bad(`Paste the key ${company.name} gave you.`);
+  const listed = await askForModels(root, k.key, company, name, d.fetchFn ?? fetch);
+  if (listed.kind === "refused") return bad(listed.error);
+  const id = d.store.newId();
+  if (k.key !== null) d.store.saveKey(id, k.key);
+  try {
+    d.store.change((s) => { s.keyed.push({
+      id, name: name.slice(0, 40), company: company?.id ?? null, root, model: null, notes: false, limitWord: "max_tokens", hasKey: k.key !== null, addedAt: d.now(), tried: null,
+    }); });
+  } catch (e) { d.store.removeKey(id); throw e; }
+  d.log?.(`an AI was added: ${id}`);
+  return { status: 201, body: { id, models: listed.kind === "models" ? listed.models : [] } };
+}
+
+async function models(d: AiDeps, ai: Keyed): Promise<Answer> {
+  const key = ai.hasKey ? d.store.readKey(ai.id) : null;
+  const listed = await askForModels(ai.root, key, COMPANIES.find((c) => c.id === ai.company), ai.name, d.fetchFn ?? fetch);
+  if (listed.kind === "refused") return bad(listed.error, 502);
+  return { status: 200, body: { models: listed.kind === "models" ? listed.models : [] } };
+}
+
+async function change(d: AiDeps, id: string, body: Record<string, unknown>): Promise<Answer> {
+  if (id === LOCAL_ID) return bad("the local AI is changed under Settings", 409);
+  const tool = id.startsWith(TOOL_PREFIX) ? await toolNamed(d, id) : null;
+  const ai = d.store.get().keyed.find((k) => k.id === id);
+  if (!tool && !ai) return bad("no such AI", 404);
+  if (body.notes !== undefined && typeof body.notes !== "boolean") return bad("notes must be true or false");
+  let model: string | null | undefined;
+  if (body.model !== undefined) {
+    if (body.model === null && tool) model = null;
+    else if (typeof body.model === "string" && MODEL.test(body.model.trim())) model = body.model.trim();
+    else return bad("That model name cannot be used.");
+  }
+  const name = body.name === undefined ? undefined : typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim() : "";
+  if (name !== undefined && (!ai || name === "" || name.length > 40)) return bad("A name is 1 to 40 characters.");
+  if (body.key !== undefined) {
+    if (!ai) return bad("this AI has no key here");
+    const k = readKey(body.key);
+    if (!k.ok) return bad(k.error);
+    if (k.key === null) return bad("Paste the new key.");
+    const listed = await askForModels(ai.root, k.key, COMPANIES.find((c) => c.id === ai.company), ai.name, d.fetchFn ?? fetch);
+    if (listed.kind === "refused") return bad(listed.error);
+    // A list of models may be open to anyone, so it does not show that a key is right. An answer does.
+    const wrong = ai.model === null ? null : await tryKey(ai, k.key);
+    if (wrong !== null) return bad(`${wrong} The old key was kept.`);
+    // It may have been taken away while the key was tried. A key is never kept for an AI that is gone.
+    if (!d.store.get().keyed.some((x) => x.id === id)) return bad("no such AI", 404);
+    d.store.saveKey(id, k.key);
+  }
+  d.store.change((s) => {
+    if (tool) {
+      const t = (s.tools[tool.id] ??= { name: tool.name, model: null, notes: false, tried: null });
+      t.name = tool.name;
+      if (typeof body.notes === "boolean") t.notes = body.notes;
+      if (model !== undefined && model !== t.model) { t.model = model; t.tried = null; }
+      return;
+    }
+    const k = s.keyed.find((x) => x.id === id);
+    if (!k) return;
+    if (typeof body.notes === "boolean") k.notes = body.notes;
+    if (name !== undefined) k.name = name;
+    if (typeof model === "string" && model !== k.model) { k.model = model; k.tried = null; }
+    if (body.key !== undefined) { k.hasKey = true; k.tried = null; }
+  });
+  return { status: 200, body: {} };
+}
+
+async function toolNamed(d: AiDeps, id: string): Promise<DoorTool | null> {
+  const door = await d.door.look();
+  return door.state === "open" ? door.tools.find((t) => `${TOOL_PREFIX}${t.id}` === id) ?? null : null;
+}
+
+const QUESTION = [
+  { role: "system" as const, content: "Answer with one word." },
+  { role: "user" as const, content: "Say the word ready." },
+];
+
+/** One tiny question, to the AI as it is set up now. None of the owner's words are in it. */
+async function tryIt(d: AiDeps, id: string): Promise<Answer> {
+  const start = performance.now();
+  const signal = AbortSignal.timeout(TRY_MS);
+  let name = LOCAL_NAME;
+  let pieces: AsyncGenerator<string>;
+  let keep: (t: Tried) => void = () => {};
+  if (id === LOCAL_ID) {
+    const { settings, offReason } = d.ownModel();
+    if (settings === null) return bad(offReason, 409);
+    pieces = streamChat(settings as ModelSettings, QUESTION, signal);
+  } else if (id.startsWith(TOOL_PREFIX)) {
+    const tool = await toolNamed(d, id);
+    if (!tool) return bad("no such AI", 404);
+    name = tool.name;
+    const model = d.store.get().tools[tool.id]?.model ?? null;
+    pieces = d.door.ask({ tool: tool.id, model, system: QUESTION[0].content, prompt: QUESTION[1].content }, signal);
+    keep = (t) => { d.store.change((s) => { const c = (s.tools[tool.id] ??= { name: tool.name, model: null, notes: false, tried: null }); if (c.model === model) c.tried = t; }); };
+  } else {
+    const ai = d.store.get().keyed.find((k) => k.id === id);
+    if (!ai) return bad("no such AI", 404);
+    if (ai.model === null) return bad("Choose a model first.", 409);
+    name = ai.name;
+    const learnt = (w: Keyed["limitWord"]): void => { d.store.change((s) => { const k = s.keyed.find((x) => x.id === id); if (k) k.limitWord = w; }); };
+    pieces = streamKeyed(ai, ai.hasKey ? d.store.readKey(id) : null, QUESTION, signal, learnt);
+    keep = (t) => { d.store.change((s) => { const k = s.keyed.find((x) => x.id === id); if (k && k.model === ai.model) k.tried = t; }); };
+  }
+  let tried: Tried;
+  try {
+    let said = "";
+    for await (const p of pieces) said += p;
+    const ms = Math.round(performance.now() - start);
+    tried = said.trim() === "" ? { at: d.now(), ok: false, ms, words: `${name} gave no answer.` } : { at: d.now(), ok: true, ms, words: "" };
+  } catch (e) {
+    tried = { at: d.now(), ok: false, ms: null, words: signal.aborted ? `${name} took too long to answer.` : failureWords(e, name) };
+  }
+  keep(tried);
+  return { status: 200, body: { tried } };
+}
+
+async function choose(d: AiDeps, body: Record<string, unknown>): Promise<Answer> {
+  const view = (await aisView(d)).ais.find((a) => a.id === body.id);
+  if (!view) return bad("no such AI", 404);
+  if (view.state === "off" && view.kind === "tool") return bad("The part of AGNTI that talks to your subscriptions is not running.", 409);
+  if (view.state === "not-installed") return bad(`${view.name} is not installed on this computer yet.`, 409);
+  if (view.state === "sign-in") return bad(`Sign in to ${view.name} first.`, 409);
+  if (view.state === "needs-model") return bad(`Choose a model for ${view.name} first.`, 409);
+  d.store.change((s) => {
+    s.chat = view.id;
+    if (view.kind === "tool") {
+      const id = view.id.slice(TOOL_PREFIX.length);
+      s.tools[id] ??= { name: view.name, model: null, notes: false, tried: null };
+    }
+  });
+  d.log?.(`Chat is now answered by ${view.id}`);
+  return { status: 200, body: {} };
+}
+
+const ALLOWED: Record<string, readonly string[]> = {
+  add: ["company", "address", "name", "key"], change: ["name", "model", "notes", "key"], choose: ["id"], none: [],
+};
+
+/** Answers a request under /api/ais, or null when it is not one. `read` gives the body, once the path is known. */
+export async function aiRoute(d: AiDeps, method: string, path: string, read: (keys: readonly string[]) => Promise<Record<string, unknown> | string>): Promise<Answer | null> {
+  const m = /^\/api\/ais(?:\/([a-z0-9:-]{1,60})(?:\/(try|models|sign-in))?)?$/.exec(path);
+  if (!m) return null;
+  const [, id, act] = m;
+  if (method === "GET" && id === undefined) return { status: 200, body: await aisView(d) };
+  if (method === "GET" && act === "models") {
+    const ai = d.store.get().keyed.find((k) => k.id === id);
+    return ai ? models(d, ai) : bad("no such AI", 404);
+  }
+  if (method === "GET") return null;
+  if (d.store.damaged) return bad("The list of your AIs cannot be read, so it is left as it is. Look at ais/ais.json in AGNTI's data folder.", 500);
+  const what = method === "POST" && id === undefined ? "add" : method === "PUT" && id === "chat" && act === undefined ? "choose"
+    : method === "PUT" && id !== undefined && act === undefined ? "change" : "none";
+  const body = await read(ALLOWED[what]);
+  if (typeof body === "string") return bad(body);
+  if (what === "add") return add(d, body);
+  if (what === "choose") return choose(d, body);
+  if (what === "change") return change(d, id, body);
+  if (method === "POST" && act === "try") return tryIt(d, id);
+  if (act === "sign-in" && id.startsWith(TOOL_PREFIX)) {
+    const tool = id.slice(TOOL_PREFIX.length);
+    if (method === "DELETE") { await d.door.stopSignIn(tool); return { status: 200, body: {} }; }
+    if (method === "POST") {
+      const code = await d.door.signIn(tool).catch(() => null);
+      return code === null ? bad("It did not give a sign-in code. Try again in a minute.", 502) : { status: 200, body: code };
+    }
+  }
+  if (method === "DELETE" && id !== undefined && act === undefined) {
+    if (!d.store.get().keyed.some((k) => k.id === id)) return bad("no such AI", 404);
+    // The key goes first: if anything fails after this, no key is left behind for an AI that is gone.
+    d.store.removeKey(id);
+    d.store.change((s) => { s.keyed = s.keyed.filter((k) => k.id !== id); if (s.chat === id) s.chat = LOCAL_ID; });
+    d.log?.(`an AI was taken away: ${id}`);
+    return { status: 200, body: {} };
+  }
+  return null;
+}
+
+export { chooseAnswerer };

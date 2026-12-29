@@ -7,8 +7,11 @@ import { START_NO_MODEL_BEFORE } from "./start-words.ts";
 import { chatRecordGuide } from "./chat-suggest-model.ts";
 import type { ChatRecordGuide } from "./chat-suggest-model.ts";
 
+/** The AI that answers, when it is not the local one. */
+export interface ChatAi { name: string; outside: boolean; notes: boolean }
+
 export type ChatStatus =
-  | { on: true; model: string }
+  | { on: true; model: string; ai?: ChatAi }
   | { on: false; reason: string }
   | { on: "unknown"; reason: string };
 
@@ -27,6 +30,11 @@ function hasOwn(value: Record<string, unknown>, key: string): boolean {
 function parseStatus(value: unknown): ChatStatus | null {
   if (!isObject(value) || !hasOwn(value, "on")) return null;
   if (value.on === true && hasOwn(value, "model") && typeof value.model === "string") {
+    const ai = hasOwn(value, "ai") ? value.ai : undefined;
+    if (isObject(ai) && typeof ai.name === "string") {
+      // Only a plain no means the notes are kept from it.
+      return { on: true, model: value.model, ai: { name: ai.name, outside: ai.outside !== false, notes: ai.notes !== false } };
+    }
     return { on: true, model: value.model };
   }
   if (value.on === false && hasOwn(value, "reason") && typeof value.reason === "string") {
