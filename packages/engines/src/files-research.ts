@@ -78,13 +78,13 @@ export function filesResearchPrompt(question: string, files: InputFile[], retrie
       "Work in this order.",
       "1. Claims. Pick the facts in the files that answer the question, one fact to a claim, 1 to 8 of them. Give names, figures and dates as the file gives them. Say who or what each fact is about by name; never write \"one provider\" or \"another site\". Every claim must name the files it rests on, by number.",
       "2. Sources. For each file you use, copy one short exact quote from it (at least four words and under 300 characters, word for word). List each file once at most, and only files a claim names.",
-      "3. The answer, written from your claims alone, in two to six short sentences of plain words. The first sentence answers the question. Then deal with every other part of the question, and with what the asker says they want to do. Do not go through the claims again one by one, and say nothing that goes against them.",
+      "3. The answer, written from your claims alone, in two to six short sentences of plain words, at most 100 words. Open with the most useful answer your claims support, such as the usual range, even when it is not exactly what was asked. Then deal with every other part of the question. If the asker wants to do something, say what to do first. Do not go through the claims again one by one, and say nothing that goes against them. Write for someone who has not seen the files: do not say \"the files\".",
     ].join("\n"),
     [
       "Write every figure as the file writes it, and do no sums of your own: give an average only when a file states it, and otherwise the range from lowest to highest.",
       "Where the files differ, say so and say who says what. A price for a first year or a special offer is not the usual price: say which it is.",
       "Where a file is about an earlier year, say which year.",
-      "If the files do not answer some part of the question, end the answer by saying which part. Do not guess.",
+      "If the files do not answer some part of the question, say which part in the last sentence, and only there. Do not guess.",
     ].join(" "),
     "Answer with JSON only, and nothing before or after it, in exactly this shape:",
     JSON.stringify({

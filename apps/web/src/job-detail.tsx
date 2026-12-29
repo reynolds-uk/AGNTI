@@ -1,7 +1,7 @@
 // Design: state and the job title come first, with the result or what needs a yes, then steps, then spend.
 // Design: progress and spend sit under named headings instead of look-alike rows with no groups.
 // Design: the Steps heading counts the rows below it, including the earlier-steps row.
-// Design: the sheet heading is the job's own title, cut when long with the whole title read to a screen reader; it says Job until the job can be read.
+// Design: the sheet heading is the job's own title, cut when long; the whole of what was asked then stands under it; it says Job until the job can be read.
 // Design: the empty steps state and the offline state are one quiet row rather than a large card with its own button.
 // Design: only one primary action shows at a time: the Stop dialog, the Redirect sheet or the detail footer, never two together.
 // Design: the spend figure sits under its Spend heading and the progress bar is labelled, so every figure says what it measures.
@@ -20,6 +20,7 @@ import {
   jobDetailSheetTitle,
   jobDetailStopLook,
   jobDetailSurface,
+  askInFull,
   jobDetailVerdictShown,
   verdictCard,
 } from "./job-detail-model.ts";
@@ -275,6 +276,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
   });
   const detail = surface.detail;
   const sheetTitle = jobDetailSheetTitle(surface);
+  const wholeAsk = askInFull(detailJob.title, detailJob.ask);
   const verdict: VerdictCard = { ...verdictCard(detailJob, now, workshopSetUp), facts: [] };
   const ended = detailJob.status === "passed" || detailJob.status === "failed" || detailJob.status === "stopped";
   const resultJob: ResultViewJob & { projectId?: number | null; projectName?: string | null } = {
@@ -371,6 +373,7 @@ export function JobDetailSheet({ job, open, onClose, onStop, onRedirect, onAnswe
             {updated !== null && (
               <span className="text-sm text-text-tertiary">{updated}</span>
             )}
+            {wholeAsk !== null && <p className="whitespace-pre-line break-words text-md text-text">{wholeAsk}</p>}
           </header>
           {jobDetailVerdictShown(approvalView.cards.length) && <JobVerdictCard card={verdict} />}
           {surface.kind === "offline" && (

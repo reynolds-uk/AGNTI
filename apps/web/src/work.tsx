@@ -44,10 +44,22 @@ function budgetWidth(share: number): string {
   return BUDGET_WIDTHS[step];
 }
 
+/** Said of a job that may not spend, in place of £0.00 of £0.00. */
+const COSTS_NOTHING = "Costs nothing";
+
 export function BudgetBar({ spent, budget, model }: { spent: number; budget: number; model?: string }) {
   // A job that may spend nothing and spent nothing has an empty bar, not a full red one.
   const share = budget > 0 ? Math.min(1, spent / budget) : spent > 0 ? 1 : 0;
   const fill = share >= 1 ? "bg-danger" : share > 0.8 ? "bg-attention" : "bg-text";
+  // Nothing to spend and nothing spent: a bar and "£0.00 of £0.00" would measure nothing.
+  if (budget === 0 && spent === 0) {
+    return (
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-md text-text-secondary">{COSTS_NOTHING}</span>
+        {model && <span className="min-w-0 truncate text-xs text-text-tertiary">{model}</span>}
+      </div>
+    );
+  }
   return (
     <div>
       <div className="h-1 overflow-hidden rounded-pill bg-surface-selected" role="meter" aria-label="Spend"

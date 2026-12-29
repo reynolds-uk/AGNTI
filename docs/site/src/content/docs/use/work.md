@@ -128,13 +128,13 @@ Research reads notes you choose, or the web, and never both in one job:
 research job spends nothing, so there is no amount to fill in.
 
 With **The web** there is nothing more to choose. The job makes a few search
-phrases from your question, a private search looks for them, and up to four pages
-are read. Words from your question go to public search sites, so leave out
+phrases from your question, a private search looks for them, up to nine
+pages are read and the best six are used. Words from your question go to public search sites, so leave out
 anything private. Your notes are never part of it. The answer names each page,
-links to it and quotes it, and each quote is checked against the page. When a
-quote is not there, the agent is told and may put its answer right, once. If it
-is still not there, the job fails and its answer is not kept. A quote that is
-there does not make the page right, and the answer says so: read the page before
+links to it and quotes it, and each quote is checked against the page, and so is
+each price, date and other figure. When one is not there, the agent is told and
+may put its answer right, once. If it is still not there, the job fails and its
+answer is not kept. That a page says it does not make the page right, and the answer says so: read the page before
 you rely on it.
 
 The workshop has to have web search switched on. When it has not, the job fails
@@ -352,7 +352,9 @@ For a job that was given notes and passed:
 A job that failed or was stopped keeps no answer. For any other finished job,
 **Keep in my record** saves the result as a note, with **Undo**.
 
-**Start again** on a failed or stopped job opens the form with the same values.
+**Start again** on a failed or stopped job opens the form with the same values. A
+job that read the web and passed has **Ask again**, which does the same: prices
+and news move on.
 For research it brings the same question and the same notes, with **These notes
 are public** off. A note that can no longer be sent says so and has to be taken
 out first.

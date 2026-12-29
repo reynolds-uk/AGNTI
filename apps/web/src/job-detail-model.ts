@@ -521,3 +521,14 @@ export function jobDetailAnnouncement(state: JobDetailSurfaceState): string {
       return "";
   }
 }
+
+/** The most characters of a title a phone's heading shows before it is cut. */
+const HEADING_CHARS = 28;
+
+/** What was asked, whole, to stand under the heading; null when the heading already says all of it. */
+export function askInFull(title: unknown, ask: unknown): string | null {
+  const name = typeof title === "string" ? title.trim() : "";
+  const words = typeof ask === "string" ? ask.trim() : "";
+  const whole = words !== "" ? words : name;
+  return whole === "" || (whole === name && whole.length <= HEADING_CHARS) ? null : whole;
+}

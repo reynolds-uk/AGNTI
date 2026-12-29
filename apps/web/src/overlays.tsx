@@ -97,8 +97,9 @@ export function Sheet({ open, title, onClose, children, footer }: {
     if (!d || desk) return;
     if (open && !d.open) {
       d.showModal();
-      // Start in the sheet's first field, not on Close: typing then Enter must never close it.
-      d.querySelector<HTMLElement>("input, textarea, select")?.focus();
+      // Start in the sheet's first field, not on Close: typing then Enter must never close it. With no field, start on
+      // the sheet itself: the browser would pick Close, and draw a ring round it for a thumb that never asked for one.
+      (d.querySelector<HTMLElement>("input, textarea, select") ?? d).focus();
     }
     if (!open && d.open) d.close();
   }, [open, desk]);
@@ -152,9 +153,9 @@ export function Sheet({ open, title, onClose, children, footer }: {
     return placeRef.current ? createPortal(panel, placeRef.current) : panel;
   }
   return (
-    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
+    <dialog ref={ref} tabIndex={-1} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}
-      className="sheet fixed inset-x-0 bottom-0 top-auto m-0 flex max-h-[90dvh] w-full max-w-none flex-col rounded-t-sheet bg-surface-raised p-0 text-text shadow-sheet open:flex not-open:hidden">
+      className="sheet outline-none fixed inset-x-0 bottom-0 top-auto m-0 flex max-h-[90dvh] w-full max-w-none flex-col rounded-t-sheet bg-surface-raised p-0 text-text shadow-sheet open:flex not-open:hidden">
       <span aria-hidden className="mx-auto mt-2 block h-1 w-9 shrink-0 rounded-pill bg-border-strong" />
       {head}
       <div className="flex-1 overflow-y-auto px-4 pb-4">{children}</div>

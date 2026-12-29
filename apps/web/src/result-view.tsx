@@ -24,6 +24,7 @@ import {
   RESULT_KEPT_WORD,
   RESULT_OFFLINE_WHY,
   RESULT_OPEN_KEPT_LABEL,
+  RESULT_ASK_AGAIN_LABEL,
   RESULT_START_AGAIN_LABEL,
   RESULT_STARTED_LINE,
   RESULT_UNDOING_LABEL,
@@ -284,8 +285,8 @@ export function ResultView({ job, now = new Date(), onStartAgain, startedAgain =
       )}
       {view.restart !== null && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button look="primary" onClick={() => { if (view.restart !== null) onStartAgain(view.restart); }}>
-            {RESULT_START_AGAIN_LABEL}
+          <Button look={view.status === "passed" ? "secondary" : "primary"} onClick={() => { if (view.restart !== null) onStartAgain(view.restart); }}>
+            {view.status === "passed" ? RESULT_ASK_AGAIN_LABEL : RESULT_START_AGAIN_LABEL}
           </Button>
           {startedAgain && <p role="status" className="min-w-0 break-words text-md text-text-secondary">{RESULT_STARTED_LINE}</p>}
         </div>

@@ -1,4 +1,4 @@
-import { duration, money, shortDay } from "./dates.ts";
+import { clock, duration, money, recentDay, shortDay } from "./dates.ts";
 import { countWords } from "./count-words.ts";
 import { capitalFirst } from "./capital-first.ts";
 import { answerBlocks } from "./cite-split.ts";
@@ -35,9 +35,10 @@ export function resultCard(
   if (job.startedAt !== null && job.endedAt !== null) {
     lines.push(`Took ${duration(Date.parse(job.endedAt) - Date.parse(job.startedAt))}`);
   }
-  lines.push(`Cost ${money(job.spentPence)} of ${money(job.budgetPence)}`);
+  lines.push(job.spentPence === 0 && job.budgetPence === 0 ? "Cost nothing" : `Cost ${money(job.spentPence)} of ${money(job.budgetPence)}`);
   if (job.endedAt !== null) {
-    lines.push(`Finished ${shortDay(new Date(job.endedAt), now)}`);
+    const ended = new Date(job.endedAt);
+    lines.push(recentDay(ended, now) === "today" ? `Finished at ${clock(ended)}` : `Finished ${shortDay(ended, now)}`);
   }
 
   const reasons = job.reasons.slice(0, 5);
@@ -186,6 +187,8 @@ export const RESULT_UNDOING_LABEL = "Taking it back";
 export const RESULT_UNDOING_WHY = "Taking the note back. Wait for it to finish.";
 export const RESULT_UNDONE_LINE = "Taken back. It is no longer a current note.";
 export const RESULT_UNDO_ERROR = "The note could not be taken back.";
+/** On a job that has passed: the same question, to be asked again when the world has moved on. */
+export const RESULT_ASK_AGAIN_LABEL = "Ask again";
 export const RESULT_START_AGAIN_LABEL = "Start again";
 export const RESULT_STARTED_LINE = "Started a new job.";
 export const RESULT_OFFLINE_WHY = "You're offline";
@@ -358,7 +361,8 @@ export function keepResultLine(projectName: unknown): string {
 
 /** The form for "Start again": the job's title, ask, lane, cap in pounds and notes, ready to edit. */
 export function resultRestart(job: ResultViewJob): ResultRestart | null {
-  if (job.status !== "failed" && job.status !== "stopped") return null;
+  // A job that read the web can be asked again when it has passed too: prices and news move on.
+  if (job.status !== "failed" && job.status !== "stopped" && !(job.status === "passed" && job.web === true)) return null;
   const title = typeof job.title === "string" ? job.title.trim() : "";
   const ask = resultText(job.ask) || title;
   const budget = typeof job.budgetPence === "number" && Number.isFinite(job.budgetPence)

@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resultCard, resultView } from "../src/result-model.ts";
+import { askInFull } from "../src/job-detail-model.ts";
 import type { ResultJob } from "../src/result-model.ts";
-import { money } from "../src/dates.ts";
+import { clock, money } from "../src/dates.ts";
 
 function job(overrides: Partial<ResultJob> = {}): ResultJob {
   return {
@@ -53,7 +54,7 @@ test("lines include lane, duration, cost and finish day", () => {
     "Build",
     "Took 4m 12s",
     "Cost £1.24 of £10.00",
-    "Finished the 16th",
+    `Finished at ${clock(new Date(job().endedAt!))}`,
   ]);
 });
 
@@ -78,4 +79,25 @@ test("a job that read the web shows each page as a link with its words, and star
   assert.equal(view.canKeep, false, "it is already kept");
   const failed = resultView({ ...job, status: "failed", result: null, answerItemId: null })!;
   assert.deepEqual(failed.restart, { title: "", ask: "What does it cost?", lane: "research", pounds: "0", reads: "web" });
+});
+
+test("a job that may spend nothing says so, and one that ended on another day gives the day", () => {
+  const free = resultCard(job({ spentPence: 0, budgetPence: 0 }), new Date(2026, 11, 20, 12));
+  assert.deepEqual(free.lines, ["Research", "Took 4m 12s", "Cost nothing", "Finished the 16th"]);
+  assert.ok(resultCard(job({ spentPence: 3, budgetPence: 0 }), now).lines.includes("Cost £0.03 of £0.00"));
+});
+
+test("a job that read the web can be asked again once it has passed; another passed job cannot", () => {
+  const passed = { title: "Domain prices", ask: "Domain prices", lane: "research" as const, status: "passed", spentPence: 0, budgetPence: 0 };
+  assert.deepEqual(resultView({ ...passed, web: true }, now)?.restart, { title: "", ask: "Domain prices", lane: "research", pounds: "0", reads: "web" });
+  assert.equal(resultView(passed, now)?.restart, null);
+});
+
+test("the whole of what was asked stands under a heading that is cut", () => {
+  const ask = "What is the average cost for domain names? I have a portfolio and I'm looking to reduce my spend";
+  assert.equal(askInFull("What is the average cost for domain names?", ask), ask);
+  assert.equal(askInFull("Boiler", "Boiler"), null);
+  assert.equal(askInFull("Boiler", "How old is it?"), "How old is it?");
+  assert.equal(askInFull(ask, null), ask);
+  assert.equal(askInFull(undefined, "  "), null);
 });
