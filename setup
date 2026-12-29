@@ -1,0 +1,16 @@
+#!/bin/sh
+# Sets AGNTI up on this computer, or brings it up to date.   ./setup      What else it does:   ./setup help
+cd "$(dirname "$0")" || exit 1
+if ! command -v node >/dev/null 2>&1; then
+  echo "AGNTI needs Node, version 22.18 or newer, and it is not on this computer."
+  echo "Get it from https://nodejs.org, open a new Terminal window, and run ./setup again."
+  exit 1
+fi
+if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)'; then
+  echo "AGNTI needs Node 22.18 or newer, and this computer has $(node --version)."
+  # Code that was just fetched and cannot run here is not left for the next start to run.
+  if [ -n "$SETUP_CAME_FROM" ] && git reset -q --keep "$SETUP_CAME_FROM"; then echo "The code is back to the version you had, and AGNTI was not touched."; fi
+  echo "Get a newer one from https://nodejs.org, open a new Terminal window, and run ./setup again."
+  exit 1
+fi
+exec node tools/setup.mjs "$@"

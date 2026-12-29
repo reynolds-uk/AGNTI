@@ -4,7 +4,7 @@ import type { GalleryState } from "./fake-fetch.ts";
 import type { AisOpen } from "../ais.tsx";
 
 const ai = (over: Partial<Ai> & Pick<Ai, "id" | "name">): Ai => ({
-  kind: "tool", by: over.name, outside: true, notes: false, state: "ready", model: null, models: [], billed: "plan", plan: null, note: null,
+  kind: "tool", by: over.name, outside: true, notes: false, state: "ready", model: null, models: [], billed: "plan", plan: null, page: null, note: null,
   signIn: { how: "command", command: "harbour login" }, tried: null, company: null, ...over,
 });
 const today = (h: number, m: number): string => { const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString(); };
@@ -13,7 +13,7 @@ export const LOCAL = ai({ id: "local", kind: "local", name: "Local AI", by: "You
 const NORTHLIGHT = ai({ id: "tool:northlight", name: "Northlight", by: "Northlight Labs", models: ["swift", "steady", "deep"], tried: { at: today(9, 41), ok: true, ms: 2140, words: "" } });
 const HARBOUR = ai({ id: "tool:harbour", name: "Harbour", by: "Harbour AI", state: "sign-in", billed: null });
 const BEACON = ai({ id: "tool:beacon", name: "Beacon", by: "Beacon", state: "sign-in", billed: null, signIn: { how: "code" } });
-const QUARRY = ai({ id: "tool:quarry", name: "Quarry Code", by: "Quarry", state: "not-installed", billed: null, note: "This plan is made for building software. A lot of everyday chat on it may be seen as the wrong use." });
+const QUARRY = ai({ id: "tool:quarry", name: "Quarry Code", by: "Quarry", state: "not-installed", billed: null, page: "https://quarry.example/docs", note: "This plan is made for building software. A lot of everyday chat on it may be seen as the wrong use." });
 const SALTMARSH = ai({ id: "key-aaaaaaaaaa", kind: "key", name: "Saltmarsh", by: "api.saltmarsh.example", billed: "use", signIn: null, model: "saltmarsh-large-2", tried: { at: today(8, 5), ok: false, ms: null, words: "Saltmarsh says you have reached its limit, or have no credit. Look at your account there." }, state: "failing" });
 const COMPANIES = [
   { id: "northlight", name: "Northlight", keyPage: "https://console.northlight.example/keys" },

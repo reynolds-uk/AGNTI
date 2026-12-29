@@ -6,7 +6,7 @@ import { readPrivate } from "./store.ts";
 
 export interface DoorTool {
   id: string; name: string; company: string; installed: boolean; signedIn: boolean | null;
-  billed: "plan" | "use" | null; plan: string | null; models: string[]; note: string | null;
+  billed: "plan" | "use" | null; plan: string | null; models: string[]; page: string | null; note: string | null;
   signIn: { how: "code" } | { how: "command"; command: string };
 }
 export type DoorState = { state: "not-set-up" } | { state: "closed" } | { state: "open"; tools: DoorTool[] };
@@ -14,6 +14,8 @@ export type DoorState = { state: "not-set-up" } | { state: "closed" } | { state:
 const LIST_MS = 20_000;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const word = (v: unknown, max: number): string | null => (typeof v === "string" && v !== "" && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v) ? v : null);
+
+const webPage = (v: unknown): string | null => { const w = word(v, 300); try { return w !== null && new URL(w).protocol === "https:" ? w : null; } catch { return null; } };
 
 function readTool(v: unknown): DoorTool | null {
   if (!isObj(v) || !isObj(v.signIn)) return null;
@@ -26,7 +28,7 @@ function readTool(v: unknown): DoorTool | null {
     id, name, company, installed: v.installed === true, signedIn: typeof v.signedIn === "boolean" ? v.signedIn : null,
     billed: v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: word(v.plan, 40),
     models: Array.isArray(v.models) ? v.models.map((m) => word(m, 100)).filter((m): m is string => m !== null).slice(0, 50) : [],
-    note: word(v.note, 300), signIn: v.signIn.how === "code" || command === null ? { how: "code" } : { how: "command", command },
+    page: webPage(v.page), note: word(v.note, 300), signIn: v.signIn.how === "code" || command === null ? { how: "code" } : { how: "command", command },
   };
 }
 

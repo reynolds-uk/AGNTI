@@ -5,6 +5,8 @@ sidebar:
   order: 6
 ---
 
+If you set AGNTI up with `./setup`, run `./setup update`: it gets the newest code, builds it and starts AGNTI again, or goes back to the version you had if it cannot be built. The rest of this page does the same by hand.
+
 These are the steps to upgrade AGNTI on the machine that runs the Record role. Run the commands from the repository root.
 
 ## 1. Back up the record
@@ -40,7 +42,7 @@ AGNTI_DATA_DIR=<data folder> npm start
 
 If the server is run by a service, restart the service instead.
 
-The record is brought up to date when the server opens it: each missing schema change is applied in order, each in its own transaction (`apps/server/src/record/record.ts`, `migrate()`). There is no separate upgrade command. If a change fails, that change is rolled back and the server does not start; changes already applied stay, and the record remains at the schema number of the last change that succeeded. The items already in the record are kept and stay searchable. `node apps/server/src/main.ts --check` only reads the record and does not apply changes; it reports an older schema as a problem.
+The record is brought up to date when the server opens it. First it copies the record as it was to `record-before-update-from-<schema>-<date>.sqlite` in the data folder, and does not start if there is no room for the copy. Then each missing schema change is applied in order, each in its own transaction (`apps/server/src/record/record.ts`, `migrate()`). There is no separate upgrade command. If a change fails, that change is rolled back and the server does not start; changes already applied stay, and the record remains at the schema number of the last change that succeeded. The items already in the record are kept and stay searchable. `node apps/server/src/main.ts --check` only reads the record and does not apply changes; it reports an older schema as a problem.
 
 ## 5. Going back to an older version
 
@@ -54,6 +56,6 @@ The record is not downgraded. Stop the server first. The restore command checks 
 node apps/server/src/record/restore-cli.ts <backup file> <data folder>
 ```
 
-The backup from step 1 holds the record as it was before the upgrade, so the older version can open it. The restore command keeps any existing record beside the restored one, as described on [Restore](/run/restore/).
+The backup from step 1, and the copy the server made in the data folder, hold the record as it was before the upgrade, so the older version can open either. The restore command keeps any existing record beside the restored one, as described on [Restore](/run/restore/).
 
 *Checked against the code on the 27th of December 2026.*

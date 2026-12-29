@@ -18,6 +18,8 @@ export type AiState = "ready" | "untried" | "failing" | "sign-in" | "not-install
 export interface AiView {
   id: string; kind: "local" | "tool" | "key"; name: string; by: string; outside: boolean; notes: boolean; state: AiState;
   model: string | null; models: string[]; billed: "free" | "plan" | "use" | null; plan: string | null; note: string | null;
+  /** Where the owner gets the company\'s tool. */
+  page: string | null;
   signIn: DoorTool["signIn"] | null; tried: Tried | null; company: string | null;
 }
 export interface AisReply {
@@ -41,7 +43,7 @@ function keyedView(k: Keyed): AiView {
   const here = isHere(k.root);
   return {
     id: k.id, kind: "key", name: k.name, by: siteOf(k.root), outside: !here, notes: k.notes, state: k.model === null ? "needs-model" : stateOf(k.tried),
-    model: k.model, models: [], billed: here ? null : "use", plan: null, note: null, signIn: null, tried: k.tried, company: k.company,
+    model: k.model, models: [], billed: here ? null : "use", plan: null, note: null, page: null, signIn: null, tried: k.tried, company: k.company,
   };
 }
 
@@ -51,18 +53,18 @@ export async function aisView(d: AiDeps): Promise<AisReply> {
   const { settings } = d.ownModel();
   const list: AiView[] = [{
     id: LOCAL_ID, kind: "local", name: LOCAL_NAME, by: "Your own computer", outside: false, notes: true, state: settings === null ? "off" : "ready",
-    model: settings?.model ?? null, models: [], billed: "free", plan: null, note: null, signIn: null, tried: null, company: null,
+    model: settings?.model ?? null, models: [], billed: "free", plan: null, note: null, page: null, signIn: null, tried: null, company: null,
   }];
   // With the door shut, the known tools are still named, so the owner can see what is possible.
   const tools: DoorTool[] = door.state === "open" ? door.tools : TOOLS.map((t) => ({
-    id: t.id, name: t.name, company: t.company, installed: false, signedIn: null, billed: null, plan: null, models: [], note: t.note, signIn: { how: "code" },
+    id: t.id, name: t.name, company: t.company, installed: false, signedIn: null, billed: null, plan: null, models: [], page: t.page, note: t.note, signIn: { how: "code" },
   }));
   for (const t of tools) {
     const c = ais.tools[t.id];
     const state: AiState = door.state !== "open" ? "off" : !t.installed ? "not-installed" : t.signedIn === false ? "sign-in" : stateOf(c?.tried ?? null);
     list.push({
       id: `${TOOL_PREFIX}${t.id}`, kind: "tool", name: t.name, by: t.company, outside: true, notes: c?.notes === true, state,
-      model: c?.model ?? null, models: t.models, billed: t.billed, plan: t.plan, note: t.note, signIn: t.signIn, tried: c?.tried ?? null, company: null,
+      model: c?.model ?? null, models: t.models, billed: t.billed, plan: t.plan, note: t.note, page: t.page, signIn: t.signIn, tried: c?.tried ?? null, company: null,
     });
   }
   list.push(...ais.keyed.map(keyedView));

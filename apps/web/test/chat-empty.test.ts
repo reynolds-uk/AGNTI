@@ -6,8 +6,6 @@ import { fileURLToPath } from "node:url";
 import {
   CHAT_NO_MODEL_LINE,
   CHAT_NO_MODEL_WHY,
-  CHAT_SYSTEM_HREF,
-  CHAT_SYSTEM_LABEL,
   chatGuide,
   chatSendWhy,
   chatSurface,
@@ -66,15 +64,13 @@ test("a record with items keeps its suggested questions and shows no empty-recor
   assert.equal(chatRecordGuide("items").kind, "items");
 });
 
-test("no chat model set shows the server's reason once with a System link", () => {
+test("no chat model set shows the server's reason once with a link to Your AIs", () => {
   const guide = chatGuide({ online: true, status: OFF, modelReachable: null, record: "items" });
   assert.ok(guide.model);
-  assert.equal(guide.model.line, "Asking a question needs a chat model first. Choose one in System.");
-  assert.equal(guide.model.before, "Asking a question needs a chat model first. Choose one in ");
-  assert.equal(guide.model.linkLabel, CHAT_SYSTEM_LABEL);
-  assert.equal(guide.model.linkLabel, "System");
-  assert.equal(guide.model.linkHref, CHAT_SYSTEM_HREF);
-  assert.equal(guide.model.linkHref, "/system");
+  assert.equal(guide.model.line, "To ask a question, first choose who answers, in Your AIs.");
+  assert.equal(guide.model.before, "To ask a question, first choose who answers, in ");
+  assert.equal(guide.model.linkLabel, "Your AIs");
+  assert.equal(guide.model.linkHref, "/system?show=ais");
   assert.equal(guide.model.after, ".");
   assert.equal(guide.model.why, guide.model.line);
   assert.equal(chatSurface({ online: true, status: OFF, said: [] }).kind, "empty");
@@ -91,7 +87,7 @@ test("a chat model that cannot be reached shows the same calm line without an er
 test("an empty record with no chat model shows both the model line and the rows", () => {
   const guide = chatGuide({ online: true, status: OFF, modelReachable: false, record: "empty" });
   assert.ok(guide.model);
-  assert.equal(guide.model.line, "Asking a question needs a chat model first. Choose one in System.");
+  assert.equal(guide.model.line, "To ask a question, first choose who answers, in Your AIs.");
   assert.equal(guide.record.kind, "empty");
   if (guide.record.kind !== "empty") throw new Error("expected empty record");
   assert.equal(guide.record.line, CHAT_EMPTY_RECORD_LINE);

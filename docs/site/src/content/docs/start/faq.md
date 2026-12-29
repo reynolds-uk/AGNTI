@@ -7,7 +7,7 @@ sidebar:
 
 ## Can I install it?
 
-Yes, on one machine, from the source. There is no packaged release yet. [Get started](/start/install/) has the steps, and [What works today](/start/what-works-today/) says which parts are switched on.
+Yes, on one machine, from the source. There is no packaged release yet. One command sets it up: see [Get started](/start/install/), and [What works today](/start/what-works-today/) says which parts are switched on.
 
 ## What does it cost?
 

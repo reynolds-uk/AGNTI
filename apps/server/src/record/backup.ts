@@ -1,6 +1,8 @@
 // A whole copy of the record, made safely while the server is running.
 import {
   chmodSync,
+  constants,
+  copyFileSync,
   existsSync,
   linkSync,
   lstatSync,
@@ -111,7 +113,13 @@ function copyToFolder(db: BackupDb, folder: string, file: string): void {
       if ((error as { code?: unknown }).code === "EEXIST") {
         throw new Error("The backup file already exists. A backup is never overwritten.");
       }
-      throw new Error("The backup could not be written to the backup folder.");
+      // Some disks and network folders cannot give one file two names. Nothing is overwritten there either.
+      try {
+        copyFileSync(staging, file, constants.COPYFILE_EXCL);
+        chmodSync(file, 0o600);
+      } catch {
+        throw new Error("The backup could not be written to the backup folder.");
+      }
     }
   } finally {
     if (scratch !== null) {

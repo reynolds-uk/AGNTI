@@ -11,6 +11,7 @@ quietNode();
 const { checkPack } = await import("../../../../packages/shared/src/pack.ts");
 const { assertOutsideRepository } = await import("../http/server.ts");
 const { RecordStore } = await import("../record/record.ts");
+const { keepBeforeChange } = await import("../record/keep-before-change.ts");
 const { exportPack } = await import("./export.ts");
 const { importPack } = await import("./import.ts");
 const { leftOutLines, readPack } = await import("./read-pack.ts");
@@ -293,6 +294,7 @@ export function runPackCli(packFolder: string, dataFolder: string): string {
     } catch {
       throw new PackRefusal("the data folder cannot be created; check the data folder path and run again");
     }
+    keepBeforeChange(join(dataDir, "record.sqlite"));
     let store: Store;
     try {
       store = new RecordStore({ path: join(dataDir, "record.sqlite") });
@@ -344,6 +346,7 @@ export function runPackExportCli(
   } catch {
     throw new Error("the data folder cannot be created; check the data folder path and run again");
   }
+  keepBeforeChange(join(dataDir, "record.sqlite"));
   let store: Store;
   try {
     store = new RecordStore({ path: join(dataDir, "record.sqlite") });

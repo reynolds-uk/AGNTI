@@ -118,7 +118,7 @@ export function FirstDaySection({ start, onStart }: { start: FirstDay; onStart?:
       ) : <SectionHeader title={title} />}
       <StartRows label={title} rows={start.rows} sample={sample} onGo={(go) => {
         if (go === "chat") openAddress("/chat");
-        else if (go === "system") openAddress(systemSectionHref("setup"));
+        else if (go === "system") openAddress(systemSectionHref("ais"));
         else onStart?.(go);
       }} />
       <div className="mt-1 flex justify-end">{hide}</div>

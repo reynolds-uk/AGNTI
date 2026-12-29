@@ -43,7 +43,13 @@ A key is only sent to an `https` address, or to the same computer. The address o
 
 ## Use a plan you already pay for
 
-This needs one more part, the AI door, on the computer AGNTI runs on. It runs as a different user from AGNTI, so the tools it starts cannot open your record. AGNTI and the door each prove that they hold the same password, and never send it. The tools it knows, what each may still do by itself, how to install and sign in to each, and how to start it are in `packages/engines/AI-TOOLS.md`.
+This needs one more part, the AI door, on the computer AGNTI runs on. On a Mac, `./setup` starts it. It is not ready for Linux yet.
+
+The door runs a company's own tool, installed and signed in by you. If you already use that tool in Terminal, there is nothing more to do. `./setup` runs the door as you, behind the Mac's own sandbox. The wall keeps the tools it starts out of your record, AGNTI's keys, and private folders such as Documents, Desktop, Downloads and `.ssh`. `./setup` tries the wall first, and leaves the door off if it does not hold.
+
+**What this wall does not do.** The tools can still read other files of yours, as they can when you run them in Terminal. Copies of your record are covered in the data folder, `~/agnti-backups` and `~/.agnti-backups`, and nowhere else. A tool set on getting out might find a way, because it runs as you. AGNTI also turns each tool's own powers off and stops one that uses them. For a stronger wall, run the door as a user of its own.
+
+AGNTI and the door each prove that they hold the same password, and never send it. The tools it knows, what each may still do by itself, how to install and sign in to each, and how to start it are in `packages/engines/AI-TOOLS.md`.
 
 | Setting | What it is |
 |---|---|

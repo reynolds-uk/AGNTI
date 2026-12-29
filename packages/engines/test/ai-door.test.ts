@@ -216,3 +216,17 @@ test("a tools file others can change is refused, and a wrong entry is left out",
     assert.deepEqual(extraTools(join(dir, "none")), { tools: [], problems: [] });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a tool put on the computer is seen at the next look, and the list says where to get it", async () => {
+  const dir = here();
+  const door = await startDoor({ token: words, tools: [{ ...TOOLS[0], status: null }], folders: [dir] });
+  const first = async () => ((await (await call(door.port, "GET", "/v1/tools")).res.json()) as { tools: { installed: boolean; page: string }[] }).tools[0];
+  try {
+    const before = await first();
+    assert.equal(before.installed, false);
+    assert.equal(before.page, TOOLS[0].page);
+    script(dir, TOOLS[0].bins[0], "exit 0");
+    assert.equal((await first()).installed, true);
+    assert.ok(TOOLS.every((t) => new URL(t.page!).protocol === "https:"));
+  } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
+});

@@ -12,7 +12,8 @@ quietNode();
 const { DatabaseSync } = await import("node:sqlite");
 const { backupTo } = await import("./backup.ts");
 const { checkRecord } = await import("./integrity.ts");
-const { RecordStore } = await import("./record.ts");
+const { MIGRATIONS } = await import("./schema.ts");
+const { storedAs, wholeCopy } = await import("./keep-before-change.ts");
 
 const USAGE =
   "usage: node apps/server/src/record/backup-cli.ts <data folder> <backup folder>";
@@ -114,18 +115,25 @@ export function backupRecord(
     throw new Error("not enough free space for a backup");
   }
 
-  const store = new RecordStore({ path: dataFile });
+  // Opened as it is. Opening it as AGNTI does would first bring an older record up to date, and a copy never changes the record.
+  const db = new DatabaseSync(dataFile);
+  db.exec("PRAGMA busy_timeout = 5000");
   let bytes = 0;
+  let version = 0;
   try {
-    bytes = backupTo(store.db, file).bytes;
+    version = storedAs(db);
+    bytes = backupTo(db, file).bytes;
   } finally {
-    store.close();
+    db.close();
   }
 
   const copy = new DatabaseSync(file, { readOnly: true });
   let checked: { ok: boolean; problems: string[] } = { ok: false, problems: [] };
   try {
-    checked = checkRecord(copy);
+    if (version > 0 && version < MIGRATIONS.length) {
+      const ok = wholeCopy(file, version);
+      checked = { ok, problems: ok ? [] : ["integrity check failed"] };
+    } else checked = checkRecord(copy);
   } finally {
     copy.close();
   }

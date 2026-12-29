@@ -49,7 +49,7 @@ test("a question is offered only when a chat model answers, else it says what is
     firstDayRows(facts, { canAsk }).find((row) => row.key === "first-question");
   assert.equal(ask(true)?.go, "chat");
   assert.equal(ask(false)?.go, "system");
-  assert.equal(ask(false)?.line, "This needs a chat model first. Choose one in System.");
+  assert.equal(ask(false)?.line, "First choose who answers.");
   assert.equal(ask(null)?.go, null, "not known yet: it is shown and cannot be pressed");
   assert.equal(ask(null)?.line, undefined);
   assert.equal(ask(false, { hasAsked: true })?.done, true, "a question once asked stays done");

@@ -7,8 +7,6 @@ import {
   CHAT_NO_MODEL_BEFORE,
   CHAT_NO_MODEL_LINE,
   CHAT_NOT_SET_UP,
-  CHAT_SYSTEM_HREF,
-  CHAT_SYSTEM_LABEL,
   chatGuide,
   chatSendWhy,
   chatSurface,
@@ -19,7 +17,7 @@ import { ERROR_WORDS } from "../../server/src/chat/events.ts";
 import { states } from "../src/gallery/chat-data.ts";
 
 const REASON = "Chat needs a model server running on this machine, with one of its models chosen. AGNTI looks for it at http://127.0.0.1:11434.";
-const REASON_LINE = "Asking a question needs a chat model first. Choose one in System.";
+const REASON_LINE = "To ask a question, first choose who answers, in Your AIs.";
 const OTHER = "AGNTI_MODEL_URL must point at this machine.";
 const ON: ChatStatus = { on: true, model: "a model" };
 
@@ -27,16 +25,14 @@ function chatSource(): string {
   return readFileSync(fileURLToPath(new URL("../src/screens/Chat.tsx", import.meta.url)), "utf8");
 }
 
-test("with no model chosen Chat says what is needed in the start's words, once, with the System link and the same send hint", () => {
+test("with no model chosen Chat says what is needed in the start's words, once, with the way to Your AIs and the same send hint", () => {
   const status: ChatStatus = { on: false, reason: REASON };
   const guide = chatGuide({ online: true, status, modelReachable: null, record: "items" });
   assert.ok(guide.model);
   assert.equal(guide.model.line, REASON_LINE);
   assert.equal(guide.model.before, START_NO_MODEL_BEFORE);
-  assert.equal(guide.model.linkLabel, CHAT_SYSTEM_LABEL);
-  assert.equal(guide.model.linkLabel, "System");
-  assert.equal(guide.model.linkHref, CHAT_SYSTEM_HREF);
-  assert.equal(guide.model.linkHref, "/system");
+  assert.equal(guide.model.linkLabel, "Your AIs");
+  assert.equal(guide.model.linkHref, "/system?show=ais");
   assert.equal(guide.model.after, ".");
   assert.equal(guide.model.why, guide.model.line);
   assert.equal(chatSendWhy(true, "hello", null, true, guide.model.why), REASON_LINE);
@@ -86,7 +82,7 @@ test("a set model that is not answering gives the app's own line once and the sa
   assert.equal(chatSendWhy(true, "hello", null, false), null);
 });
 
-test("the gallery's No chat model state draws the one line with the System link", () => {
+test("the gallery's No chat model state draws the one line with the way to Your AIs", () => {
   const state = states.find((item) => item.state === "No chat model");
   assert.ok(state);
   const reply = state.replies["GET /api/chat"];
@@ -105,8 +101,8 @@ test("the gallery's No chat model state draws the one line with the System link"
   assert.ok(guide.model);
   assert.equal(guide.model.line, REASON_LINE);
   assert.equal(guide.model.before, START_NO_MODEL_BEFORE);
-  assert.equal(guide.model.linkLabel, CHAT_SYSTEM_LABEL);
-  assert.equal(guide.model.linkHref, CHAT_SYSTEM_HREF);
+  assert.equal(guide.model.linkLabel, "Your AIs");
+  assert.equal(guide.model.linkHref, "/system?show=ais");
   assert.equal(guide.model.after, ".");
   assert.match(chatSource(), /surface\.line\s*&&\s*!guide\.model/);
 });

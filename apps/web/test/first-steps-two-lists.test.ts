@@ -17,7 +17,7 @@ test("the start counts nothing, so its count can never disagree with System's", 
 
 test("System is named only where it is needed: a question with no chat model opens its set-up page", () => {
   assert.equal(systemSectionHref("setup"), "/system?show=setup");
-  assert.match(source("first-day.tsx"), /go === "system"\) openAddress\(systemSectionHref\("setup"\)\)/);
+  assert.match(source("first-day.tsx"), /go === "system"\) openAddress\(systemSectionHref\("ais"\)\)/);
   assert.equal(firstDayRows({}, { canAsk: true, canUsePasskey: true }).some((row) => /System/.test(row.line ?? "")), false);
 });
 

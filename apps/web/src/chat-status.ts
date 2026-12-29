@@ -89,6 +89,8 @@ export const CHAT_KEEP_TOO_LONG_WHY = "Keep the message to 20,000 characters";
 export const CHAT_RETRY_LABEL = "Try again";
 export const CHAT_NO_MODEL_LINE = "No chat model is answering. Check System.";
 export const CHAT_NO_MODEL_WHY = CHAT_NO_MODEL_LINE;
+export const CHAT_AIS_LABEL = "Your AIs";
+export const CHAT_AIS_HREF = "/system?show=ais";
 export const CHAT_NO_MODEL_BEFORE = "No chat model is answering. Check ";
 export const CHAT_NO_MODEL_AFTER = ".";
 export const CHAT_SYSTEM_LABEL = "System";
@@ -122,12 +124,12 @@ export const CHAT_NOT_SET_UP = "Chat needs a model server running on this machin
 function noModelNotice(reason?: unknown): ChatModelNotice {
   const base = cleanLine(reason);
   if (base !== null && base.trim().startsWith(CHAT_NOT_SET_UP)) {
-    const line = `${START_NO_MODEL_BEFORE}${CHAT_SYSTEM_LABEL}${CHAT_NO_MODEL_AFTER}`;
+    const line = `${START_NO_MODEL_BEFORE}${CHAT_AIS_LABEL}${CHAT_NO_MODEL_AFTER}`;
     return {
       line,
       before: START_NO_MODEL_BEFORE,
-      linkLabel: CHAT_SYSTEM_LABEL,
-      linkHref: CHAT_SYSTEM_HREF,
+      linkLabel: CHAT_AIS_LABEL,
+      linkHref: CHAT_AIS_HREF,
       after: CHAT_NO_MODEL_AFTER,
       why: line,
     };

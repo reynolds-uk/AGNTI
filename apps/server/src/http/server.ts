@@ -7,6 +7,7 @@ import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, realpathSync } from "node:fs";
 import { join, resolve, extname, sep, relative } from "node:path";
 import { RecordStore } from "../record/record.ts";
+import { keepBeforeChange } from "../record/keep-before-change.ts";
 import type { Kind } from "../record/record.ts";
 import { firstDayFacts } from "./first-day.ts";
 import { CORRECT_KIND_WORDS, CORRECT_NO_UNDO, correctItem, replacesAnother } from "../record/correct-item.ts";
@@ -249,6 +250,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   assertOutsideRepository(dataDir);
   const now = opts.now ?? (() => new Date().toISOString());
   const startedAt = now();
+  const kept = keepBeforeChange(join(dataDir, "record.sqlite"));
+  if (kept !== null) console.log(`This version stores your record in a new way. It was copied first, to ${kept} in your data folder.`);
   const store = new RecordStore({ path: join(dataDir, "record.sqlite"), now });
   activateSettingsDb(store.db);
   const settingsStore = new SettingsStore(store.db, now);

@@ -7,7 +7,7 @@ export type AiSignIn = { how: "code" } | { how: "command"; command: string };
 export interface Ai {
   id: string; kind: "local" | "tool" | "key"; name: string; by: string; outside: boolean; notes: boolean; state: AiState;
   model: string | null; models: string[]; billed: "free" | "plan" | "use" | null; plan: string | null; note: string | null;
-  signIn: AiSignIn | null; tried: AiTried | null; company: string | null;
+  page: string | null; signIn: AiSignIn | null; tried: AiTried | null; company: string | null;
 }
 export interface AiCompany { id: string; name: string; keyPage: string }
 export interface Ais { chat: string; ais: Ai[]; door: "open" | "closed" | "not-set-up"; companies: AiCompany[]; damaged: boolean }
@@ -25,6 +25,8 @@ function readTried(v: unknown): AiTried | null {
   return { at: v.at, ok: v.ok, ms: typeof v.ms === "number" && Number.isFinite(v.ms) ? v.ms : null, words: orNull(v.words) ?? "" };
 }
 
+const webPage = (v: unknown): string | null => (typeof v === "string" && /^https:\/\/[^\s]+$/.test(v) ? v : null);
+
 function readAi(v: unknown): Ai | null {
   if (!isObj(v) || typeof v.id !== "string" || typeof v.name !== "string" || !STATES.has(String(v.state))) return null;
   if (v.kind !== "local" && v.kind !== "tool" && v.kind !== "key") return null;
@@ -33,7 +35,7 @@ function readAi(v: unknown): Ai | null {
     id: v.id, kind: v.kind, name: v.name, by: orNull(v.by) ?? "", outside: v.outside !== false,
     // Only a plain yes is a yes: the screen never says an AI is kept from the notes when it cannot tell.
     notes: v.notes !== false, state: v.state as AiState, model: orNull(v.model), models: strings(v.models),
-    billed: v.billed === "free" || v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: orNull(v.plan), note: orNull(v.note),
+    billed: v.billed === "free" || v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: orNull(v.plan), note: orNull(v.note), page: webPage(v.page),
     signIn: how === null ? null : how.how === "command" && typeof how.command === "string" ? { how: "command", command: how.command } : { how: "code" },
     tried: readTried(v.tried), company: orNull(v.company),
   };

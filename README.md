@@ -24,7 +24,7 @@ You can use these parts now. The full list is in [What works today](docs/site/sr
 
 - **Record.** You keep a note, a decision, a fact or a promise. Each item keeps its source and its earlier versions, and no item is ever deleted.
 - **Today.** One page shows the promises that are due and what changed since you last looked.
-- **Chat.** You ask a question and the answer is written from your own record, with numbered sources. Your conversations are kept, on every device you sign in on, until you delete them. The model runs on your own machine, or you connect another AI under **System**, **Your AIs**, which sees your notes only if you say so. Chat is off until you set one up, as described below.
+- **Chat.** You ask a question and the answer is written from your own record, with numbered sources. Your conversations are kept, on every device you sign in on, until you delete them. The model runs on your own machine, or you connect another AI under **System**, **Your AIs**, which sees your notes only if you say so. Chat is off until you choose who answers.
 - **Projects and search.** You keep work and personal projects apart, and you search the whole record or one project.
 - **System.** It shows the machine's status, the settings and a set-up checklist.
 - **A read-only door for other AI apps.** Another AI app can search and read your record through the Model Context Protocol. The door is off until you switch it on with a key file.
@@ -37,73 +37,36 @@ These parts are built and tested. Two research jobs have run on the project's ow
 
 ## Start here
 
-These steps put AGNTI on one machine. You need a Mac or a Linux machine with a terminal and a web browser.
-You also need git, npm and Node 22.18 or newer. The project's own checks run on Node 26.13.1.
-
-Get the code, install the web app's packages and build the screens. The server itself needs no packages.
-The address to clone is the one in your browser's address bar when you are on this repository's front page.
+You need a Mac or a Linux computer, [Node](https://nodejs.org) 22.18 or newer, and git. In Terminal:
 
 ```
-git clone <address of this repository> agnti
-cd agnti
-npm ci
-npm run build:web
+git clone <address of this repository> ~/agnti
+~/agnti/setup
 ```
 
-Make a private folder for your record, then start the server.
-The folder must be outside every git repository, and the server refuses to start if it is inside one.
+The address is the one in your browser's address bar when you are on this repository's front page.
+The second line builds the app, makes a private folder for your record, starts AGNTI and keeps it running, and opens it in your browser. Your sign-in code is put on the clipboard: paste it into the sign-in page and nowhere else.
 
-```
-mkdir -p ~/.agnti-data
-chmod 700 ~/.agnti-data
-AGNTI_DATA_DIR=~/.agnti-data npm start
-```
+Then choose who answers you, under **System**, **Your AIs**: a plan you already pay for (on a Mac only, for now), any AI with a key, or a model on your own computer.
 
-The server prints its address, `http://127.0.0.1:4317`, and keeps running until you press Ctrl+C. Open the address in a browser on the same machine.
-If the server says the port is already in use, type `AGNTI_PORT=4318` in front of `npm start` as well and open `http://127.0.0.1:4318`.
-Every setting is typed in front of `npm start` on the same line in this way. The server reads no settings file.
+| To | Run |
+|---|---|
+| Use AGNTI on your phone | `~/agnti/setup phone` |
+| Get the newest version | `~/agnti/setup update` |
+| Stop it and keep everything | `~/agnti/setup off` |
 
-### Sign in
+`./setup` is new: its tests use stand-ins for a Mac's own programs, and it has not yet been run on a real Mac or a real Linux computer. [Set up by hand](docs/site/src/content/docs/run/by-hand.md) has every step if it stops.
 
-The server wrote a sign-in code into the data folder when it first started. Read it in a second terminal:
-
-```
-cat ~/.agnti-data/sign-in-code.txt
-```
-
-Type the code into the **Sign-in code** field and choose **Sign in**. Anyone who has the code can open your record, so do not paste it anywhere else.
-If a step fails, the install doctor prints one `ok:` or `problem:` line for each thing it checks:
-
-```
-AGNTI_DATA_DIR=~/.agnti-data npm run doctor
-```
-
-To look at AGNTI with made-up data first, run `node tools/try-it.mjs` after the build.
+To look at AGNTI with made-up data first, run `node tools/try-it.mjs` once `npm ci` and `npm run build:web` have run.
 It makes a temporary record, prints an address and a sign-in code, and removes the record when you press Ctrl+C.
 
-### Switch Chat on
+### A model on your own computer
 
-Chat needs a model server, which is a program that runs a model on your own machine. AGNTI does not install or start one.
-Any model server will do if it listens on this machine and answers the common chat requests at `/v1/models` and `/v1/chat/completions`.
+This is free, and nothing you type leaves the computer. It needs a model server, a program that runs a model on your own machine. AGNTI does not install or start one.
+Any model server will do if it listens at `http://127.0.0.1:11434` and answers the common chat requests at `/v1/models` and `/v1/chat/completions`.
 The one AGNTI's own Chat has been run with is named in the [third-party list](docs/THIRD-PARTY.md#model-servers).
-Install one, download a model with it and leave it running. Then ask it for the names of its models:
 
-```
-curl http://127.0.0.1:11434/v1/models
-```
-
-Stop AGNTI with Ctrl+C and start it again with one of those names:
-
-```
-AGNTI_DATA_DIR=~/.agnti-data AGNTI_MODEL=<model name> npm start
-```
-
-AGNTI looks for the model server at `http://127.0.0.1:11434`. If yours listens on another port, type `AGNTI_MODEL_URL=http://127.0.0.1:<port>` on the same line.
-The lines printed at the start then include `Chat model: <model name> answering`. If they say `Chat model: not reachable (<model name>)`, the model server is not running at that address.
-
-The System screen also has a **Chat model** setting, which lists the model server's models and needs no restart.
-It accepts a model only while the model server is running at the address above. With none running, it refuses the change and says where it looked.
-You can try again as soon as the model server is running. The address cannot be changed in the app.
+Install one, download a model with it and leave it running. Then open **System**, **Settings**, **Chat model** in AGNTI and pick the model. For another address, see [Chat models](docs/site/src/content/docs/run/models.md).
 
 ## Bring your notes in
 
@@ -126,7 +89,7 @@ The docs site is not live yet, so the pages are files in this repository. Links 
 
 | Page | File |
 |---|---|
-| Install, step by step | [start/install.md](docs/site/src/content/docs/start/install.md) |
+| Install | [start/install.md](docs/site/src/content/docs/start/install.md), and [by hand, step by step](docs/site/src/content/docs/run/by-hand.md) |
 | Try it in a minute | [start/try-it.md](docs/site/src/content/docs/start/try-it.md) |
 | Your first day and key concepts | [start/first-day.md](docs/site/src/content/docs/start/first-day.md), [start/concepts.md](docs/site/src/content/docs/start/concepts.md) |
 | Chat models and every setting | [run/models.md](docs/site/src/content/docs/run/models.md), [run/configuration.md](docs/site/src/content/docs/run/configuration.md) |

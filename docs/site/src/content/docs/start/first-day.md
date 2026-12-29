@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-Here are five things to try after a clean install, using an invented garden project as the example. Sign in on the machine AGNTI runs on, at `http://127.0.0.1:4317`, as step 7 of [Get started](/start/install/) shows. Then do steps 1 and 2. Step 3 starts a job that nothing runs yet, and steps 4 and 5 need a phone and your own HTTPS proxy, so leave those until later.
+Here are five things to try after a clean install, using an invented garden project as the example. Sign in on the machine AGNTI runs on, at `http://127.0.0.1:4317`, as [Get started](/start/install/) shows. Then do steps 1 and 2. Step 3 starts a job that nothing runs yet, and steps 4 and 5 need a phone, so leave those until later.
 
 ## What Today shows first
 
@@ -14,7 +14,7 @@ A new record opens Today on **Welcome to AGNTI**, one sentence on what AGNTI is 
 1. **Keep a note** — opens the add a note sheet.
 2. **Bring in notes you already have** — opens the sheet that [brings in text or Markdown files](/use/bring-in-notes/).
 3. **Look around with the sample** — loads [a made-up garden project](/use/packs/#the-sample-pack) and opens it. Its own page takes it out again.
-4. **Ask a question** — opens **Chat** when a chat model answers. When none does, the row says **This needs a chat model first. Choose one in System.** and opens the **Set-up checklist** in **System**.
+4. **Ask a question** — opens **Chat** when a chat model answers. When none does, the row says **First choose who answers.** and opens **Your AIs** in **System**.
 5. **Set up Face ID or Touch ID** — marked **Optional**, and shown only where the device can do it.
 
 A done row shows a tick and can still be opened. **Hide** puts the whole group away on this device for good. When something of your own is in the record and you have asked a question, one line takes its place for the rest of that day: **The first steps are done. Today will show what needs you.** See [Today](/use/today/#the-start) for what ticks each row.
@@ -31,11 +31,11 @@ If it goes wrong: no kind is chosen, so the arrow button is labelled **Ask**, an
 
 ## 2. Ask a question and see its source
 
-Answers need a model server running on this machine. If you have not set one up, do step 8 of [Get started](/start/install/) first; it gives the two commands. Until then Chat says "Asking a question needs a chat model first. Choose one in System." and you can still keep notes in it.
+Answers need an AI. If you have not chosen one, open **System**, then **Your AIs**. Until then Chat says "To ask a question, first choose who answers, in Your AIs." and you can still keep notes in it.
 
 Once it is set, open **Chat** and leave no kind chosen. On a narrow screen the **Kind** menu says **No kind (ask)**, and the arrow button is labelled **Ask**. Type a question, for example: "Where are we growing tomatoes this year?" Press **Ask**.
 
-What you should see: your question appears in the list, then the answer fills in as pieces arrive. While the first words are on their way the answer area shows a loading skeleton; while an answer is coming you can press **Stop**. Each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it shows the item's kind and day. When the answer finishes, the sources it used are listed underneath, sorted by number. An answer is not kept in your record. If no model is set, the screen says what Chat needs, as above, and links to **System**.
+What you should see: your question appears in the list, then the answer fills in as pieces arrive. While the first words are on their way the answer area shows a loading skeleton; while an answer is coming you can press **Stop**. Each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it shows the item's kind and day. When the answer finishes, the sources it used are listed underneath, sorted by number. The conversation is kept until you delete it; an answer does not become an item in your record. If no model is set, the screen says what Chat needs, as above, and links to **System**.
 
 If it goes wrong: the answer area says **Couldn't get an answer** with `The model is not running.` and offers **Try again**. If nothing answers at `AGNTI_MODEL_URL`, start your local model server; if you change the address, restart the server. If the screen names a refused setting, fix the setting it names and restart.
 
@@ -53,7 +53,7 @@ If it goes wrong: **Start job** leaves the sheet open and shows the reason under
 
 ## 4. Sign in on your phone and add it to the home screen
 
-By default the server listens on the Record machine only and speaks HTTP. To open AGNTI from a phone, put it behind your own HTTPS proxy, set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, and restart the server. If the proxy does not run on the Record machine, also set `AGNTI_HOST` to an address it can reach. AGNTI does not set up HTTPS, a certificate or your machine's network and firewall settings for you; see [Configuration](/run/configuration/) and the optional settings in [Get started](/start/install/). You can also skip the phone for now and open `http://127.0.0.1:4317` in the browser on the Record machine.
+By default the server listens on the Record machine only and speaks HTTP. The quickest way to open AGNTI from a phone is `./setup phone`, as [Get started](/start/install/) shows. To do it another way, put AGNTI behind your own HTTPS proxy, set `AGNTI_ORIGINS` to that exact `https://` origin and `AGNTI_SECURE=1`, and restart the server. If the proxy does not run on the Record machine, also set `AGNTI_HOST` to an address it can reach. AGNTI does not set up HTTPS, a certificate or your machine's network and firewall settings for you; see [Configuration](/run/configuration/) and the optional settings in [Set up by hand](/run/by-hand/). You can also skip the phone for now and open `http://127.0.0.1:4317` in the browser on the Record machine.
 
 Open the HTTPS address in your phone's browser and sign in with the code from `sign-in-code.txt`; see [Signing in](/use/sign-in/).
 

@@ -23,6 +23,14 @@ export function defaultFolders(home = homedir()): string[] {
   ];
 }
 
+/** The settings a door is started with, as main.ts reads them. */
+export function doorSettings(o: { port: number; password: string; tools: string; folders: string[] }): Record<string, string> {
+  return {
+    AGNTI_AI_DOOR_PORT: String(o.port), AGNTI_AI_DOOR_TOKEN_PATH: o.password, AGNTI_AI_DOOR_TOOLS: o.tools,
+    AGNTI_AI_DOOR_FOLDERS: [...new Set(o.folders)].join(delimiter),
+  };
+}
+
 export function findProgram(tool: ToolSpec, folders: string[]): string | null {
   for (const bin of tool.bins) {
     for (const path of isAbsolute(bin) ? [bin] : folders.map((f) => join(f, bin))) {

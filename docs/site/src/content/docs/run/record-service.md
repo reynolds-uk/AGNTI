@@ -5,6 +5,8 @@ sidebar:
   order: 9
 ---
 
+`./setup` does all of this for you, on a Mac and on Linux; see [Get started](/start/install/). This page is for doing it by hand.
+
 On a Mac you can keep the Record running with a launchd user agent. It starts
 `npm start` when you sign in and starts it again if it stops. It runs as you,
 the user who owns the data folder, and never as root.

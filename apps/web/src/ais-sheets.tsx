@@ -6,7 +6,7 @@ import { addAi, aiModels, changeAi, chooseForChat, takeAwayAi, signInAi, stopSig
 import type { Ai, AiCompany, Ais } from "./ais-api.ts";
 import {
   AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, NOTES_PRIVATE, NOTES_SHARED, aiLine, aiState, aiUsable, costSentence, matchModels, modelWords,
-  notesQuestion, notesQuestionBody, notesSentence, notesWords, siteWords,
+  notesQuestion, notesQuestionBody, notesSentence, notesWords, siteWords, toolMissing,
 } from "./ais-model.ts";
 import { AiMark, ChoiceRow, Choices, CopyRow, Part, TextLink, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
@@ -162,7 +162,11 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
             <Part title="Not set up yet"><p className="text-md text-text-secondary">It needs a model server on the computer AGNTI runs on, with one model in it. The guide has the steps.</p></Part>
           )}
           {ai.state === "not-installed" && (
-            <Part title="Not set up yet"><p className="text-md text-text-secondary">{ai.by}'s own tool is not on the computer AGNTI runs on. The guide has the line that puts it there.</p></Part>
+            <Part title="Get its tool">
+              <p className="text-md text-text-secondary">{toolMissing(ai)}</p>
+              {ai.page !== null && <TextLink href={ai.page} out>{ai.by}'s own page</TextLink>}
+              <div><Button look="secondary" onClick={onChanged}>Look again</Button></div>
+            </Part>
           )}
           {ai.state === "sign-in" && ai.signIn !== null && (
             <Part title="Sign in">

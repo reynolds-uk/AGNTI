@@ -9,7 +9,7 @@ The AI door (`packages/engines/src/ai-door/`) asks a question of a company's own
 | Google AI | `agy` | `agy login`, on the computer itself | https://antigravity.google/docs |
 | OpenCode Go | `opencode` | `opencode auth login`, on the computer itself | https://opencode.ai/docs |
 
-Install a tool as its own page says, as the user the door runs as. Read that company's terms: a plan is for your own use.
+Install a tool as its own page says, as the user the door runs as: with `./setup`, that is you. Read that company's terms: a plan is for your own use.
 
 ## What each run is given
 
@@ -26,6 +26,8 @@ Install a tool as its own page says, as the user the door runs as. Read that com
 - A run is stopped by looking up what it started. A helper that hides both who started it and its environment may not be found.
 
 ## Start it
+
+On a Mac, `./setup` in AGNTI's folder starts the door for you, as you and behind the Mac's own sandbox (`tools/setup/files.mjs` has the wall). By hand:
 
 ```
 AGNTI_AI_DOOR_TOKEN_PATH=/path/to/password node packages/engines/src/ai-door/main.ts

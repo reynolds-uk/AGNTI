@@ -19,7 +19,7 @@ export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
 
 export interface DoorTool {
   id: string; name: string; company: string; installed: boolean; signedIn: boolean | null;
-  billed: "plan" | "use" | null; plan: string | null; models: string[]; note: string | null;
+  billed: "plan" | "use" | null; plan: string | null; models: string[]; page: string | null; note: string | null;
   signIn: { how: "code" } | { how: "command"; command: string };
 }
 
@@ -69,13 +69,13 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
 
   const look = async (tool: ToolSpec): Promise<DoorTool> => {
     const kept = seen.get(tool.id);
-    if (kept && Date.now() - kept.at < STATUS_KEEP_MS) return kept.tool;
+    if (kept?.tool.installed && Date.now() - kept.at < STATUS_KEEP_MS) return kept.tool;
     const program = findProgram(tool, o.folders);
     // One tool that will not start is one tool that cannot say; it does not take the others with it.
     const s = program === null ? { signedIn: false, billed: null, plan: null }
       : await signedIn(tool, program, o.folders).catch(() => ({ signedIn: null, billed: null, plan: null }));
     const found: DoorTool = {
-      id: tool.id, name: tool.name, company: tool.company, installed: program !== null, ...s, models: [...tool.models], note: tool.note,
+      id: tool.id, name: tool.name, company: tool.company, installed: program !== null, ...s, models: [...tool.models], page: tool.page, note: tool.note,
       signIn: tool.signIn.how === "code" ? { how: "code" } : { how: "command", command: tool.signIn.command },
     };
     seen.set(tool.id, { at: Date.now(), tool: found });

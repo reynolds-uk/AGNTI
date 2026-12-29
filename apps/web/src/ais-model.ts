@@ -16,8 +16,11 @@ export const AIS_LOCAL_ONLY = "Only the local AI does this for now";
 export const AIS_DAMAGED = "The list of your AIs can't be read, so nothing here can be changed. The guide says how to mend it.";
 export const AIS_DOOR: Record<"closed" | "not-set-up", string> = {
   closed: "The part of AGNTI that runs these isn't answering. It starts again by itself; look back in a minute.",
-  "not-set-up": "These need one more part of AGNTI, set up once on the computer AGNTI runs on.",
+  "not-set-up": "These need one more part of AGNTI. On a Mac, ./setup in AGNTI's folder puts it there. It is not ready for Linux yet.",
 };
+
+/** What to do when the company's own tool is not on the computer. */
+export const toolMissing = (ai: Pick<Ai, "by">): string => `AGNTI asks ${ai.by}'s own tool, and it is not on the computer AGNTI runs on. Install it there as ${ai.by}'s page says, then look again.`;
 
 export type AiTone = "good" | "attention" | "off";
 export function aiState(ai: Ai): { words: string; tone: AiTone } {
@@ -50,7 +53,7 @@ export function notesWords(ai: Pick<Ai, "kind" | "notes">): string {
 /** Under "Everyday chat". */
 export function chatLine(ais: Ais): string {
   const ai = ais.ais.find((a) => a.id === ais.chat);
-  if (!ai) return "Nobody. Choose one.";
+  if (!ai || (ai.kind === "local" && ai.state === "off")) return "Nobody yet. Choose one.";
   return aiUsable(ai) ? `${ai.name}, ${notesWords(ai)}` : `${ai.name}, ${aiState(ai).words.toLowerCase()}`;
 }
 

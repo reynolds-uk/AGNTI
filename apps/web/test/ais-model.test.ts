@@ -17,8 +17,8 @@ test("a reply that is not one is refused, and doubt about the notes is never sho
 
 test("Everyday chat says who answers and what it may see", () => {
   assert.equal(chatLine(MANY), "Northlight, can't see your notes");
-  assert.equal(chatLine({ ...MANY, chat: "gone" }), "Nobody. Choose one.");
-  assert.equal(chatLine({ ...FIRST_DAY, ais: FIRST_DAY.ais.map((a) => ({ ...a, state: "off" as const })) }), "Local AI, not set up");
+  assert.equal(chatLine({ ...MANY, chat: "gone" }), "Nobody yet. Choose one.");
+  assert.equal(chatLine({ ...FIRST_DAY, ais: FIRST_DAY.ais.map((a) => ({ ...a, state: "off" as const })) }), "Nobody yet. Choose one.");
   assert.match(notesSentence({ ...MANY.ais[1], notes: true }), /confidential never are/);
   assert.match(costSentence({ ...MANY.ais[1], billed: "use" }), /bills you for each use/);
 });

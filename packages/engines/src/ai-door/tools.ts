@@ -29,6 +29,8 @@ export interface ToolSpec {
   signIn: SignIn;
   /** Model names offered on the screen; any other may be typed. */
   models: string[];
+  /** The company's own page about the tool, where the owner gets it. */
+  page: string | null;
   /** Said on the screen when there is something the owner should know. */
   note: string | null;
 }
@@ -50,6 +52,7 @@ export const TOOLS: readonly ToolSpec[] = [
     reader: "codex",
     status: { argv: ["login", "status"], reader: "codex" },
     signIn: { how: "code", argv: ["login", "--device-auth"], hosts: ["auth.openai.com", "chatgpt.com"] },
+    page: "https://learn.chatgpt.com/docs",
     models: [],
     note: "It may look things up on the web by itself, through OpenAI.",
   },
@@ -70,6 +73,7 @@ export const TOOLS: readonly ToolSpec[] = [
     reader: "claude",
     status: { argv: ["auth", "status"], reader: "claude" },
     signIn: { how: "command", command: "claude auth login" },
+    page: "https://code.claude.com/docs",
     models: ["sonnet", "opus", "haiku"],
     note: null,
   },
@@ -89,6 +93,7 @@ export const TOOLS: readonly ToolSpec[] = [
     reader: "antigravity",
     status: null,
     signIn: { how: "command", command: "agy login" },
+    page: "https://antigravity.google/docs",
     models: [],
     note: "Its tool keeps a history of its own on your computer.",
   },
@@ -108,6 +113,7 @@ export const TOOLS: readonly ToolSpec[] = [
     reader: "opencode",
     status: null,
     signIn: { how: "command", command: "opencode auth login" },
+    page: "https://opencode.ai/docs",
     models: [],
     note: "This plan is made for building software. A lot of everyday chat on it may be seen as the wrong use. Its tool keeps a history of its own on your computer.",
   },
@@ -155,7 +161,7 @@ export function extraTools(path: string | null): { tools: ToolSpec[]; problems: 
     tools.push({
       id, name, company: line(o.company, 40) ?? name, bins: [program],
       ask: () => [...(words as string[])], systemInArgs: false, env: {}, input: "text", reader: "text", status: null,
-      signIn: { how: "command", command: line(o.signIn, 200) ?? program }, models: [], note: null,
+      signIn: { how: "command", command: line(o.signIn, 200) ?? program }, models: [], page: null, note: null,
     });
   });
   return { tools, problems };
