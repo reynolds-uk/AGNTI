@@ -54,7 +54,8 @@ export function createOptions(o: {
       rp: { id: o.rpId, name: o.rpName },
       user: { id: fromBase64url(o.userId), name: o.userName, displayName: o.userName },
       pubKeyCredParams: [{ type: "public-key", alg: -7 }],
-      authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+      // Kept by the device itself, or it could not sign in: nobody is named when it is asked for.
+      authenticatorSelection: { residentKey: "required", userVerification: "required" },
       attestation: "none",
       timeout: 60000,
     },

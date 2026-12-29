@@ -52,7 +52,7 @@ test("createOptions uses ES256, required verification and no attestation", () =>
   assert.deepEqual(Array.from(publicKey.user.id as Uint8Array), Array.from(userId));
   assert.deepEqual(publicKey.pubKeyCredParams, [{ type: "public-key", alg: -7 }]);
   assert.deepEqual(publicKey.authenticatorSelection, {
-    residentKey: "preferred",
+    residentKey: "required",
     userVerification: "required",
   });
   assert.equal(publicKey.attestation, "none");

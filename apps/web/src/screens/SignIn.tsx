@@ -8,9 +8,12 @@ import { passkeysAvailable } from "../passkey.ts";
 import { SIGN_IN_HINT_ID, SIGN_IN_TITLE, SIGN_IN_USE_CODE, SIGN_IN_WAYS, passkeyFailure, signInAnnouncement, signInButton, signInButtonDisabled, signInFailure, signInSurface } from "../sign-in-model.ts";
 import type { SignInFailure } from "../sign-in-model.ts";
 
-/** Whether Face ID or Touch ID can sign in here: one is set up, and this browser can use it. */
-async function canUsePasskey(): Promise<boolean> {
-  try { return (await api.session()).passkey === true && await passkeysAvailable(); } catch { return false; }
+/** What is known before anything is typed: signed in after all, or whether Face ID or Touch ID can sign in here. Null when AGNTI did not answer. */
+async function lookFirst(): Promise<"in" | boolean | null> {
+  try {
+    const { signedIn, passkey } = await api.session();
+    return signedIn ? "in" : passkey === true && await passkeysAvailable();
+  } catch { return null; }
 }
 
 export function SignIn({ onDone }: {
@@ -29,11 +32,25 @@ export function SignIn({ onDone }: {
   const online = useOnline();
   const state = signInSurface({ online, code, busy, failure });
 
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
     let live = true;
     const late = setTimeout(() => { if (live) setTyping(true); }, 1500);
-    void canUsePasskey().then((yes) => { clearTimeout(late); if (live) setPasskey(yes); });
-    return () => { live = false; clearTimeout(late); };
+    const look = () => {
+      void lookFirst().then((seen) => {
+        clearTimeout(late);
+        if (!live) return;
+        // Opened before the private network was up: the device is signed in, and is let through once AGNTI answers.
+        if (seen === "in") done.current("passkey");
+        else setPasskey((known) => seen ?? known ?? false);
+      });
+    };
+    const back = () => { if (!document.hidden) look(); };
+    look();
+    window.addEventListener("online", look);
+    document.addEventListener("visibilitychange", back);
+    return () => { live = false; clearTimeout(late); window.removeEventListener("online", look); document.removeEventListener("visibilitychange", back); };
   }, []);
 
   const useDevice = async () => {

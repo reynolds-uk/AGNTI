@@ -139,7 +139,7 @@ test("an empty session cookie or one of 10,000 characters signs nobody in", asyn
     ] as Array<[string, string]>) {
       const response = await fetch(`${ctx.url}/api/session`, { headers: { cookie: header } });
       assert.equal(response.status, 200, label);
-      assert.deepEqual(await response.json(), { signedIn: false }, label);
+      assert.deepEqual(await response.json(), { signedIn: false, passkey: false }, label);
       const about = await fetch(`${ctx.url}/api/about`, { headers: { cookie: header } });
       assert.equal(about.status, 401, label);
       assert.deepEqual(await about.json(), { error: "sign in first" }, label);
@@ -211,7 +211,7 @@ test("a session is refused on every protected route after sign-out while another
       const response = await fetch(`${ctx.url}${path}`, { headers: { cookie: first.cookie } });
       if (path === "/api/session") {
         assert.equal(response.status, 200, path);
-        assert.deepEqual(await response.json(), { signedIn: false }, path);
+        assert.deepEqual(await response.json(), { signedIn: false, passkey: false }, path);
       } else {
         assert.equal(response.status, 401, path);
         assert.deepEqual(await response.json(), { error: "sign in first" }, path);

@@ -13,6 +13,8 @@ export class SessionFile {
   now: () => number;
   /** What the sign-ins were made with. Those made with anything else are not taken up again. */
   madeWith: string | null;
+  /** True once a file made with another sign-in code was found, and left unused. */
+  codeChanged = false;
 
   constructor(path: string, now: () => number, madeWith: string | null = null) {
     this.path = path;
@@ -36,7 +38,7 @@ export class SessionFile {
     }
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return sessions;
     const kept = (parsed as Record<string, unknown>).madeWith;
-    if (this.madeWith !== null && kept !== undefined && kept !== this.madeWith) return sessions;
+    if (this.madeWith !== null && kept !== undefined && kept !== this.madeWith) { this.codeChanged = true; return sessions; }
     const now = this.now();
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (!HEX_KEY.test(key)) continue;
@@ -47,7 +49,8 @@ export class SessionFile {
     return sessions;
   }
 
-  save(sessions: Map<string, number>): void {
+  /** Whether it could be written. */
+  save(sessions: Map<string, number>): boolean {
     const now = this.now();
     const valid: Array<[string, number]> = [];
     for (const [key, expiry] of sessions) {
@@ -62,8 +65,10 @@ export class SessionFile {
     try {
       writeFileSync(temp, JSON.stringify(entries) + "\n", { mode: 0o600 });
       renameSync(temp, this.path);
+      return true;
     } catch {
       try { unlinkSync(temp); } catch { /* nothing to clean up */ }
+      return false;
     }
   }
 }

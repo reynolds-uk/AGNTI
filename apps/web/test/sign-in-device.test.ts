@@ -1,7 +1,7 @@
 // Face ID on the sign-in screen, the offer of it after a typed code, and the words of the device sheet.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { othersWords } from "../src/device-sheet-words.ts";
+import { othersWords, passkeyLine } from "../src/device-sheet-words.ts";
 import { signInWithPasskey } from "../src/passkey-api.ts";
 import type { PasskeyDeps } from "../src/passkey-api.ts";
 import { PASSKEY_OFFERED_KEY, offerPasskey } from "../src/passkey-offer.ts";
@@ -65,4 +65,10 @@ test("Face ID is offered once after a typed code, where it would work and none i
 
 test("signing out the others says how many there were", () => {
   assert.deepEqual([0, 1, 3].map(othersWords), ["No other device was signed in.", "The other device is signed out.", "The 3 other devices are signed out."]);
+});
+
+test("each device in the list says when it was added and last used", () => {
+  const day = (d: Date): string => d.toISOString().slice(0, 10);
+  assert.equal(passkeyLine({ addedAt: "2026-12-29T10:00:00Z", usedAt: null }, day), "Added 2026-12-29. Not used yet.");
+  assert.equal(passkeyLine({ addedAt: "2026-12-29T10:00:00Z", usedAt: "2026-12-30T10:00:00Z" }, day), "Added 2026-12-29. Last used 2026-12-30.");
 });

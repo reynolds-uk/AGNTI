@@ -308,7 +308,7 @@ test("every other /api/ route refuses a caller with no session, while health and
 
     const session = await fetch(`${s.url}/api/session`);
     assert.equal(session.status, 200);
-    assert.deepEqual(await session.json(), { signedIn: false });
+    assert.deepEqual(await session.json(), { signedIn: false, passkey: false });
 
     const wrong = await fetch(`${s.url}/api/session`, {
       method: "POST",

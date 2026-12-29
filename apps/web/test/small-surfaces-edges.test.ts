@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  PASSKEY_DEFAULT_NAME,
   PASSKEY_NAME_ERROR,
   deviceWords,
   passkeyAnnouncement,
@@ -33,7 +32,7 @@ function passkeyInput(overrides: Partial<PasskeySurfaceInput> = {}): PasskeySurf
     online: true,
     checking: false,
     available: true,
-    name: PASSKEY_DEFAULT_NAME,
+    name: "This phone",
     saving: false,
     failure: null,
     done: false,

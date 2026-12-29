@@ -114,7 +114,7 @@ An approval is a spend that needs the owner's yes. It is answered once and never
 
 ### `passkeys`
 
-A passkey is a saved Face ID the owner can use to answer an approval. A passkey is retired, never deleted. The Face ID approval routes use this table.
+A passkey is a saved Face ID or Touch ID. The owner signs in with it and answers an approval with it. A passkey is retired, never deleted. The sign-in and approval routes use this table.
 
 | Column | Meaning |
 |---|---|

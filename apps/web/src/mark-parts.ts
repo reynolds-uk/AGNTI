@@ -6,6 +6,8 @@ const visible = (p: Part): boolean => "text" in p && p.text.trim() !== "";
 /** After the stop that ends a sentence. A stop inside a number, a name's initial or "e.g." does not end one. */
 const ENDS = /(?<=(?<!\b(?:[A-Z]|e\.g|i\.e|etc|approx|No|Mr|Mrs|Dr|St))[.!?]["'\u2019\u201d)\]]*)(?=\s)/u;
 
+const CLOSING = /^[\u2060.,;:!?)\]"'\u2019\u201d]+$/u;
+
 /** The parts of a line, cut where sentences end, with those marked that a source number belongs to. */
 export function markParts(parts: readonly Part[]): Marked[] {
   const out: Marked[] = [];
@@ -24,7 +26,9 @@ export function markParts(parts: readonly Part[]): Marked[] {
     pieces.forEach((text, k) => {
       if (text === "") return;
       if (k > 0) { before = sentence; sentence = []; }
-      out.push({ ...part, text });
+      // The stop that closes a marked sentence, after its number, is marked with it.
+      const last = out.at(-1);
+      out.push(last !== undefined && "cite" in last && CLOSING.test(text) ? { ...part, text, mark: true } : { ...part, text });
       sentence.push(out.length - 1);
     });
   }

@@ -106,7 +106,7 @@ export async function signInWithPasskey(
   deps: PasskeyDeps = { fetchFn: fetch, credentials: navigator.credentials },
 ): Promise<void> {
   const ask = async <T>(path: string, body: Record<string, unknown>): Promise<T> => {
-    const res = await deps.fetchFn(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-AGNTI": "1" }, body: JSON.stringify(body) });
+    const res = await deps.fetchFn(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-AGNTI": "1" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
     const data: unknown = await res.json().catch(() => null);
     if (!res.ok) throw Object.assign(new Error((data as { error?: string } | null)?.error ?? "sign-in failed"), { status: res.status });
     return data as T;

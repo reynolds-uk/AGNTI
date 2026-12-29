@@ -37,7 +37,7 @@ When work is stopped, AGNTI first sends `session/cancel` to the engine, then the
 
 ## Guards on the Record
 
-Today the Record is the part that runs. A device signs in with the sign-in code, with a short code from a device that is signed in already (eight characters, five minutes, once), or with a passkey (Face ID, Touch ID), which is checked against its public key, this address and a fresh random number that works once. A session ends 60 days after it was last used; a changed sign-in code, or **Sign out the other devices**, ends it at once. Codes allow 5 tries a minute, passkeys 20. Somebody who is not signed in is told only whether a passkey can be used here. Saved sessions in `sessions.json` hold only the sha256 hash of each token, mode 600, at most 20. Every `/api/` route except `GET /api/health` and those under `/api/session` that sign in refuses a caller with no session, and a change also needs the app's own header and a same-origin request. Replies carry a content security policy that allows scripts and connections only from this app, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin`; a request the HTTP parser refuses gets the same headers, fixed JSON words and a closed connection.
+Today the Record is the part that runs. A device signs in with the sign-in code, with a short code from a device that is signed in already (eight characters, five minutes, once), or with a passkey (Face ID, Touch ID), which is checked against its public key, this address and a fresh random number that works once. A session ends 60 days after it was last used; **Sign out the other devices** ends it at once, and a changed sign-in code ends it, and removes every passkey, when the server starts with the new code. An answer already being written is finished. A passkey signs in until it is removed under **This device and sign out**. The same session token is kept while a device is in use, so whoever copies the cookie from a device is signed in until that device is signed out. Codes allow 5 tries a minute, passkeys 20. Somebody who is not signed in is told only whether a passkey can be used here. Saved sessions in `sessions.json` hold only the sha256 hash of each token, mode 600, at most 20. Every `/api/` route except `GET /api/health` and those under `/api/session` that sign in refuses a caller with no session, and a change also needs the app's own header and a same-origin request. Replies carry a content security policy that allows scripts and connections only from this app, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin`; a request the HTTP parser refuses gets the same headers, fixed JSON words and a closed connection.
 
 ## What confidential means
 
@@ -78,6 +78,7 @@ AGNTI is run by one person and comes with no support. You will get a reply, but 
 - `apps/gateway/README.md`
 - `apps/server/src/http/server.ts`
 - `apps/server/src/http/sessions.ts`
+- `apps/server/src/http/sign-in.ts`
 - `apps/server/src/notify/push.ts`
 - `apps/server/src/record/context.ts`
 - `apps/server/src/mcp/gate.ts`
@@ -90,4 +91,4 @@ These parts of the security design are **Planned** and not in the code today:
 - **One-shot mode** for an engine that does not speak ACP. It has no session and no live permission requests, so the sandbox and the job user would still limit what the engine can reach.
 - **The web reader** is built and not switched on. It runs in the helper, outside the sandbox, so a job that reads the web is given its question and nothing from the record. It opens public `https` addresses only, and the engine that reads the pages has no tools and no web. See [Jobs](/build/jobs/#a-job-that-reads-the-web).
 
-*Checked against the code on the 28th of December 2026.*
+*Checked against the code on the 29th of December 2026.*

@@ -579,7 +579,7 @@ test("a session cookie cut short, one character long, far too long, wrongly name
       const headers: Record<string, string> = header === undefined ? {} : { cookie: header };
       const response = await fetch(`${s.url}/api/session`, { headers });
       assert.equal(response.status, 200, label);
-      assert.deepEqual(await response.json(), { signedIn: expected }, label);
+      assert.deepEqual(await response.json(), { signedIn: expected, passkey: false }, label);
     }
   } finally {
     await s.close();

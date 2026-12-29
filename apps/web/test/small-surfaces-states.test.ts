@@ -17,10 +17,10 @@ import assert from "node:assert/strict";
 import {
   PASSKEY_CHECKING_LABEL,
   PASSKEY_CHECKING_WHY,
-  PASSKEY_DEFAULT_NAME,
   PASSKEY_DONE_ACTION,
   PASSKEY_NAME_ERROR,
   PASSKEY_NAME_LABEL,
+  passkeyDefaultName,
   PASSKEY_OFFLINE_TITLE,
   PASSKEY_OFFLINE_WHY,
   PASSKEY_RETRY_LABEL,
@@ -60,7 +60,7 @@ function passkeyInput(overrides: Partial<PasskeySurfaceInput> = {}): PasskeySurf
     online: true,
     checking: false,
     available: true,
-    name: PASSKEY_DEFAULT_NAME,
+    name: "This phone",
     saving: false,
     failure: null,
     done: false,
@@ -248,8 +248,9 @@ test("the passkey form is ready with a valid name and names the limit when it is
   assert.equal(ready.status, "Signs you in, and is asked for when you approve a spend.");
   assert.equal(passkeyAnnouncement(ready), "");
 
-  assert.equal(PASSKEY_NAME_LABEL, "Name for this phone");
-  assert.equal(PASSKEY_DEFAULT_NAME, "This phone");
+  assert.equal(PASSKEY_NAME_LABEL, "Name for this device");
+  assert.deepEqual(["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "Mozilla/5.0 (Linux; Android 15)", ""].map(passkeyDefaultName),
+    ["iPhone", "iPad", "Mac", "Android phone", "This device"]);
   assert.equal(PASSKEY_NAME_ERROR, "Enter a name from 1 to 40 characters.");
   for (const name of ["", "   ", "x".repeat(41)]) {
     const invalid = passkeySurface(passkeyInput({ name }));

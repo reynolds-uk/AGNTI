@@ -154,6 +154,10 @@ function isSessionReply(value: unknown): value is SessionReply {
   return isRecord(value) && isBoolean(value, "signedIn") && (value.passkey === undefined || typeof value.passkey === "boolean");
 }
 const isDeviceCode = (value: unknown): value is { code: string; until: string } => isRecord(value) && isText(value, "code") && isText(value, "until");
+export interface PasskeyEntry { id: string; name: string; addedAt: string; usedAt: string | null }
+const isPasskeys = (value: unknown): value is { passkeys: PasskeyEntry[] } => isRecord(value) && Array.isArray(value.passkeys)
+  && value.passkeys.every((p: unknown) => isRecord(p) && isText(p, "id") && isText(p, "name") && isText(p, "addedAt") && (p.usedAt === null || typeof p.usedAt === "string"));
+const isRemoved = (value: unknown): value is { removed: true } => isRecord(value) && value.removed === true;
 const isEnded = (value: unknown): value is { signedIn: boolean; ended: number } => isSessionReply(value) && typeof (value as { ended?: unknown }).ended === "number";
 
 function isSaveReply(value: unknown): value is { item: Item; undoUntil: string } {
@@ -400,6 +404,8 @@ export const api = {
   },
   /** A short code that signs in one more device. */
   deviceCode: async () => call<{ code: string; until: string }>("POST", "/api/session/device-code", {}, isDeviceCode),
+  passkeys: async () => call<{ passkeys: PasskeyEntry[] }>("GET", "/api/passkeys", undefined, isPasskeys),
+  removePasskey: async (id: string) => call<{ removed: true }>("DELETE", `/api/passkeys/${encodeURIComponent(id)}`, {}, isRemoved),
   signOutOthers: async () => call<{ signedIn: boolean; ended: number }>("DELETE", "/api/session", { others: true }, isEnded),
   signOut: async () => {
     try {

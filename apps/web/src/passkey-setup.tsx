@@ -5,9 +5,9 @@ import { Sheet } from "./overlays.tsx";
 import { Button, Empty, ErrorState, Field, SkeletonRows, useOnline } from "./ui.tsx";
 import { passkeysAvailable } from "./passkey.ts";
 import {
-  PASSKEY_DEFAULT_NAME,
   PASSKEY_NAME_LABEL,
   passkeyAnnouncement,
+  passkeyDefaultName,
   passkeyNameError,
   passkeySurface,
 } from "./device-words.ts";
@@ -20,7 +20,7 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
   const online = useOnline();
   const [checking, setChecking] = useState(true);
   const [available, setAvailable] = useState(false);
-  const [name, setName] = useState(PASSKEY_DEFAULT_NAME);
+  const [name, setName] = useState(() => passkeyDefaultName(typeof navigator === "undefined" ? "" : navigator.userAgent));
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [done, setDone] = useState(false);
@@ -54,7 +54,7 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
 
   useEffect(() => {
     if (!open) return;
-    setName(PASSKEY_DEFAULT_NAME);
+    setName(passkeyDefaultName(typeof navigator === "undefined" ? "" : navigator.userAgent));
     setError(null);
     setWaiting(false);
     setDone(false);

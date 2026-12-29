@@ -109,7 +109,7 @@ On first start the server writes a sign-in code to `sign-in-code.txt` in the dat
 cat ~/.agnti-data/sign-in-code.txt
 ```
 
-The file holds one line: 20 letters and digits in four groups of five, separated by hyphens. Read it without sharing it. Never paste it into a chat, document, message, issue or anyone else's terminal; anyone who has the code can sign in to your record. If it is ever seen by someone else, stop the server, delete `sign-in-code.txt`, start the server again to make a new code, and sign in again. A new code ends every sign-in made with the old one.
+The file holds one line: 20 letters and digits in four groups of five, separated by hyphens. Read it without sharing it. Never paste it into a chat, document, message, issue or anyone else's terminal; anyone who has the code can sign in to your record. If it is ever seen by someone else, stop the server, delete `sign-in-code.txt`, start the server again to make a new code, and sign in again. A new code ends every sign-in made with the old one and takes away every Face ID and Touch ID set up here.
 
 Type the code into the **Sign-in code** field on the sign-in screen and choose **Sign in**. That device then stays signed in while you use it. For the next one, a signed-in device can show a short code: see [Signing in](/use/sign-in/).
 

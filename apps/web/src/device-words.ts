@@ -21,8 +21,15 @@ export function deviceWords(userAgent: string): string {
   return "your device's sign-in";
 }
 
-export const PASSKEY_NAME_LABEL = "Name for this phone";
-export const PASSKEY_DEFAULT_NAME = "This phone";
+export const PASSKEY_NAME_LABEL = "Name for this device";
+/** What the name starts as. Several devices stand in one list, so each says what it is. */
+export function passkeyDefaultName(userAgent: string): string {
+  const agent = typeof userAgent === "string" ? userAgent : "";
+  if (/\biPad\b/i.test(agent)) return "iPad";
+  if (IPHONE_OR_IPAD.test(agent)) return "iPhone";
+  if (MAC.test(agent)) return "Mac";
+  return ANDROID.test(agent) ? "Android phone" : "This device";
+}
 export const PASSKEY_NAME_ERROR = "Enter a name from 1 to 40 characters.";
 export const PASSKEY_CHECKING_LABEL = "Checking this browser";
 export const PASSKEY_CHECKING_WHY =

@@ -67,6 +67,8 @@ function project(overrides: Partial<Project> = {}): Project {
 }
 
 function successFor(url: string, method: string): Response {
+  if (url === "/api/passkeys") return jsonResponse({ passkeys: [{ id: "BwgJ", name: "iPhone", addedAt: "2026-12-20T10:05:00.000Z", usedAt: null }] });
+  if (url === "/api/passkeys/BwgJ") return jsonResponse({ removed: true });
   if (url === "/api/session/device-code") return jsonResponse({ code: "ABCD-2345", until: "2026-12-20T10:05:00.000Z" });
   if (url === "/api/session" && method === "DELETE") return jsonResponse({ signedIn: true, ended: 1 });
   if (url === "/api/session") return jsonResponse({ signedIn: method !== "DELETE" });
@@ -89,6 +91,8 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "session", run: () => api.session() },
     { name: "signIn", run: () => api.signIn("ABCDE12345FGHIJ67890") },
     { name: "deviceCode", run: () => api.deviceCode() },
+    { name: "passkeys", run: () => api.passkeys() },
+    { name: "removePasskey", run: () => api.removePasskey("BwgJ") },
     { name: "signOutOthers", run: () => api.signOutOthers() },
     { name: "signOut", run: () => api.signOut() },
     { name: "save", run: () => api.save("The floor is oak.", "note") },
@@ -126,6 +130,8 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "GET /api/session",
     "POST /api/session",
     "POST /api/session/device-code",
+    "GET /api/passkeys",
+    "DELETE /api/passkeys/BwgJ",
     "DELETE /api/session",
     "DELETE /api/session",
     "POST /api/records",

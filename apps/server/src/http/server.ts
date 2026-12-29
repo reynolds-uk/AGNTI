@@ -156,6 +156,9 @@ export function checkOrigins(origins: string[]): string[] {
   });
 }
 
+/** The sign-in a request came with has ended since. */
+class SignedOut extends Error {}
+
 export interface Running {
   server: Server;
   url: string;
@@ -172,6 +175,7 @@ export interface Running {
 }
 
 const SESSION_COOKIE = "agnti_session";
+const NOT_SAVED = "Signed out for now, but it could not be written down, so it may come back after a restart. Check the data folder.";
 const MAX_BODY = 64 * 1024;
 // A question, the words of its files in any language, and six pictures.
 const CHAT_MAX_BODY = 10 * 1024 * 1024;
@@ -344,6 +348,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   // A new sign-in code ends every session made with the old one.
   const sessionFile = new SessionFile(join(dataDir, "sessions.json"), () => Date.now(), sha(codeHash.toString("hex")).toString("hex"));
   const sessions = sessionFile.load(); // sha256(token) hex -> expiry ms
+  // Written at once, so that it carries the mark of today's code, and nothing the code has ended can come back.
+  sessionFile.save(sessions);
+  // A code is changed when somebody else may have seen it, and they may have added a passkey of their own.
+  if (sessionFile.codeChanged) for (const p of passkeys.active()) passkeys.retire(p.credentialId);
   const codeTries = new Tries(5, () => Date.now());
   const passkeyTries = new Tries(20, () => Date.now());
   const deviceCode = new DeviceCode(() => Date.now());
@@ -482,7 +490,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}${opts.secure ? "; Secure" : ""}`;
 
   /** Signs a device in, and gives the cookie that says so. */
-  const newSession = (): string => {
+  const newSession = (req: IncomingMessage): string => {
+    // Signing in again on one device is still one device.
+    const before = sessionIdOf(req);
+    if (before !== null) sessions.delete(before);
     const token = randomBytes(32).toString("base64url");
     sessions.set(sha(token).toString("hex"), Date.now() + SESSION_MS);
     // One device too many ends the sign-in that has been left alone the longest, here and in the file.
@@ -525,7 +536,16 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     return null;
   };
 
-  const readJson = (req: IncomingMessage, maxBytes = MAX_BODY): Promise<Record<string, unknown>> => new Promise((ok, fail) => {
+  /** Requests let in because they were signed in. One whose sign-in ends while its body is still coming is let in no further. */
+  const signedInAtFirst = new WeakSet<IncomingMessage>();
+
+  const readJson = async (req: IncomingMessage, maxBytes = MAX_BODY): Promise<Record<string, unknown>> => {
+    const body = await readBody(req, maxBytes);
+    if (signedInAtFirst.has(req) && !sessionOf(req)) throw new SignedOut();
+    return body;
+  };
+
+  const readBody = (req: IncomingMessage, maxBytes: number): Promise<Record<string, unknown>> => new Promise((ok, fail) => {
     const type = String(req.headers["content-type"] ?? "").trim();
     const isJson = /^application\/json(?:\s*;|$)/i.test(type);
     let size = 0;
@@ -733,7 +753,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         const typed = body.code.replace(/[^A-Z0-9]/gi, "").toUpperCase();
         const right = typed !== "" && (timingSafeEqual(sha(typed), codeHash) || deviceCode.use(typed));
         if (!right) return send(res, 401, { error: "that code is not right" });
-        return send(res, 200, { signedIn: true }, { "Set-Cookie": newSession() });
+        return send(res, 200, { signedIn: true }, { "Set-Cookie": newSession(req) });
       }
       if (method === "DELETE") {
         const body = await readJson(req);
@@ -746,14 +766,13 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           let ended = 0;
           for (const key of [...sessions.keys()]) if (key !== mine) { sessions.delete(key); ended += 1; }
           deviceCode.forget();
-          sessionFile.save(sessions);
+          if (!sessionFile.save(sessions)) return send(res, 500, { error: NOT_SAVED });
           return send(res, 200, { signedIn: true, ended });
         }
-        const m = (req.headers.cookie ?? "").match(new RegExp(`${SESSION_COOKIE}=([A-Za-z0-9_-]+)`));
-        if (m) {
-          const key = sha(m[1]).toString("hex");
-          sessions.delete(key);
-          sessionFile.save(sessions);
+        const mine = sessionIdOf(req);
+        if (mine !== null) {
+          sessions.delete(mine);
+          if (!sessionFile.save(sessions)) return send(res, 500, { error: NOT_SAVED });
         }
         return send(res, 200, { signedIn: false }, { "Set-Cookie": `${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${opts.secure ? "; Secure" : ""}` });
       }
@@ -767,16 +786,17 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const keys = onlyKeys(body, checking ? ["credentialId", "clientDataJSON", "authenticatorData", "signature"] : []);
       if (keys) return send(res, 400, { error: keys });
       if (!passkeySignIn.offered()) return send(res, 409, { error: "No Face ID set up yet" });
-      if (!passkeyTries.take()) return send(res, 429, { error: "too many tries; wait a minute" });
+      if (!checking && !passkeyTries.take()) return send(res, 429, { error: "too many tries; wait a minute" });
       if (!checking) return send(res, 200, passkeySignIn.options());
       const wrong = passkeySignIn.check(body);
       if (wrong !== null) return send(res, 401, { error: wrong });
-      return send(res, 200, { signedIn: true }, { "Set-Cookie": newSession() });
+      return send(res, 200, { signedIn: true }, { "Set-Cookie": newSession(req) });
     }
 
     if (!sessionOf(req)) return send(res, 401, { error: "sign in first" });
     if (method !== "GET" && !sameOrigin(req)) return send(res, 403, { error: "not from this app" });
     keepSignedIn(req, res);
+    signedInAtFirst.add(req);
 
     // A short code for one more device, shown on this one.
     if (path === "/api/session/device-code" && method === "POST") {
@@ -1196,6 +1216,20 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return send(res, 200, { approvals: waiting });
     }
 
+    // The devices whose Face ID or Touch ID signs in here, and taking one away.
+    if (path === "/api/passkeys" && method === "GET") {
+      return send(res, 200, { passkeys: passkeys.active().map((p) => ({ id: p.credentialId, name: p.name, addedAt: p.createdAt, usedAt: p.lastUsedAt })) });
+    }
+    const passkeyOne = path.match(/^\/api\/passkeys\/([A-Za-z0-9_-]{1,1400})$/);
+    if (passkeyOne && method === "DELETE") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
+      if (passkeys.get(passkeyOne[1]!) === null) return send(res, 404, { error: "That one is not here any more." });
+      passkeys.retire(passkeyOne[1]!);
+      return send(res, 200, { removed: true });
+    }
+
     if (path === "/api/passkeys/options" && method === "POST") {
       const body = await readJson(req);
       const keys = onlyKeys(body, []);
@@ -1582,6 +1616,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed");
       return serveStatic(req, res, rawPath);
     } catch (e) {
+      if (e instanceof SignedOut) { if (!res.headersSent) send(res, 401, { error: "sign in first" }); return; }
       const msg = (e as Error).message ?? "error";
       const client = /JSON|too large|CHECK constraint|UNIQUE|send /.test(msg);
       if (!res.headersSent) send(res, client ? 400 : 500, { error: client ? msg : "something went wrong" });

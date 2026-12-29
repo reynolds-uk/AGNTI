@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createSign, generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PasskeyStore } from "../src/auth/passkeys.ts";
@@ -15,11 +16,11 @@ const ORIGIN = `https://${RP}`;
 const DAY = 86_400_000;
 
 type Running = Awaited<ReturnType<typeof startServer>>;
-async function withServer(run: (s: Running, dir: string, again: () => Promise<Running>) => Promise<void>, opts: { allowedOrigins?: string[] } = { allowedOrigins: [ORIGIN] }): Promise<void> {
+async function withServer(run: (s: Running, dir: string, again: (between?: () => void) => Promise<Running>) => Promise<void>, opts: { allowedOrigins?: string[] } = { allowedOrigins: [ORIGIN] }): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "agnti-signin-"));
   let s = await startServer({ dataDir: join(dir, "data"), port: 0, aiEnv: {}, ...opts });
   try {
-    await run(s, join(dir, "data"), async () => { await s.close(); s = await startServer({ dataDir: join(dir, "data"), port: 0, aiEnv: {}, ...opts }); return s; });
+    await run(s, join(dir, "data"), async (between = () => {}) => { await s.close(); between(); s = await startServer({ dataDir: join(dir, "data"), port: 0, aiEnv: {}, ...opts }); return s; });
   } finally { await s.close(); rmSync(dir, { recursive: true, force: true }); }
 }
 const post = (s: Running, path: string, body: unknown = {}, headers: Record<string, string> = {}, method = "POST") =>
@@ -103,20 +104,85 @@ test("the other devices are signed out, this one is not, and a waiting code is f
   });
 });
 
-test("a new sign-in code ends every session made with the old one", async () => {
+test("a new sign-in code ends every session and every passkey, for good, and a restart alone ends none", async () => {
   await withServer(async (s, data, again) => {
-    const mine = cookieOf(await enter(s, ownCode(data)));
+    const first = ownCode(data);
+    const mine = cookieOf(await enter(s, first));
+    device(s);
+    const signsIn = async (r: Running): Promise<boolean> => (await (await fetch(`${r.url}/api/session`)).json() as { passkey: boolean }).passkey;
     let next = await again();
-    assert.equal(await isIn(next, mine), true, "a restart alone does not");
-    writeFileSync(join(data, "sign-in-code.txt"), "NEWCO-DEFOR-THETE-ST234\n");
-    next = await again();
-    assert.equal(await isIn(next, mine), false);
+    assert.deepEqual([await isIn(next, mine), await signsIn(next)], [true, true]);
+    next = await again(() => { writeFileSync(join(data, "sign-in-code.txt"), "NEWCO-DEFOR-THETE-ST234\n"); });
+    assert.deepEqual([await isIn(next, mine), await signsIn(next)], [false, false]);
+    next = await again(() => { writeFileSync(join(data, "sign-in-code.txt"), `${first}\n`); });
+    assert.equal(await isIn(next, mine), false, "the old code back again brings no session back");
     // Sign-ins kept by an earlier version say nothing of their code, and are taken up.
-    const mark = createHash("sha256").update("a-token-from-an-earlier-version").digest("hex");
-    await next.close();
-    writeFileSync(join(data, "sessions.json"), JSON.stringify({ [mark]: Date.now() + DAY }));
-    next = await again().catch(() => again());
-    assert.equal(await isIn(next, "agnti_session=a-token-from-an-earlier-version"), true);
+    const older = ["kept", "by", "an", "earlier", "version"].join("-");
+    next = await again(() => { writeFileSync(join(data, "sessions.json"), JSON.stringify({ [createHash("sha256").update(older).digest("hex")]: Date.now() + DAY })); });
+    assert.equal(await isIn(next, `agnti_session=${older}`), true);
+  });
+});
+
+test("the devices with a passkey are listed to their owner alone, and one can be taken away", async () => {
+  await withServer(async (s, data) => {
+    const answer = device(s, "iPhone");
+    device(s, "Mac");
+    assert.equal((await fetch(`${s.url}/api/passkeys`)).status, 401);
+    const cookie = cookieOf(await enter(s, ownCode(data)));
+    const list = async () => (await (await fetch(`${s.url}/api/passkeys`, { headers: { cookie } })).json() as { passkeys: Record<string, unknown>[] }).passkeys;
+    const before = await list();
+    assert.deepEqual(before.map((p) => [p.name, p.usedAt, Object.keys(p).sort().join()]), [["iPhone", null, "addedAt,id,name,usedAt"], ["Mac", null, "addedAt,id,name,usedAt"]]);
+    assert.equal((await post(s, "/api/session/passkey", answer(await challengeFrom(s)))).status, 200);
+    assert.notEqual((await list())[0]!.usedAt, null);
+    const path = `/api/passkeys/${String(before[0]!.id)}`;
+    assert.equal((await post(s, path, {}, {}, "DELETE")).status, 401);
+    assert.equal((await fetch(`${s.url}${path}`, { method: "DELETE", headers: { cookie } })).status, 403, "not from another page");
+    assert.equal((await post(s, path, {}, { cookie }, "DELETE")).status, 200);
+    assert.deepEqual((await list()).map((p) => p.name), ["Mac"]);
+    assert.equal((await post(s, path, {}, { cookie }, "DELETE")).status, 404);
+    assert.equal((await post(s, "/api/session/passkey", answer(await challengeFrom(s)))).status, 401);
+  });
+});
+
+test("a request still coming in when its device is signed out gets no further", async () => {
+  await withServer(async (s, data) => {
+    const mine = cookieOf(await enter(s, ownCode(data)));
+    const lost = cookieOf(await enter(s, ownCode(data)));
+    for (const path of ["/api/session/device-code", "/api/passkeys/options"]) {
+      const cookie = path.endsWith("device-code") ? lost : cookieOf(await enter(s, ownCode(data)));
+      const slow = request(`${s.url}${path}`, { method: "POST", headers: { ...H, cookie } });
+      const status = new Promise<number>((ok, no) => { slow.on("response", (r) => { r.resume(); ok(r.statusCode ?? 0); }); slow.on("error", no); });
+      slow.write("{");
+      await new Promise((ok) => setTimeout(ok, 50));
+      assert.equal((await post(s, "/api/session", { others: true }, { cookie: mine }, "DELETE")).status, 200);
+      slow.end("}");
+      assert.equal(await status, 401, path);
+    }
+  });
+});
+
+test("signing in again on one device is still one device", async () => {
+  await withServer(async (s, data) => {
+    const first = cookieOf(await enter(s, ownCode(data)));
+    const second = cookieOf(await post(s, "/api/session", { code: ownCode(data) }, { cookie: first }));
+    assert.deepEqual([await isIn(s, first), await isIn(s, second)], [false, true]);
+    const done = await post(s, "/api/session", { others: true }, { cookie: second }, "DELETE");
+    assert.deepEqual(await done.json(), { signedIn: true, ended: 0 });
+  });
+});
+
+test("a sign-out that could not be written down says so", async () => {
+  await withServer(async (s, data) => {
+    const mine = cookieOf(await enter(s, ownCode(data)));
+    await enter(s, ownCode(data));
+    rmSync(join(data, "sessions.json"));
+    mkdirSync(join(data, "sessions.json", "in-the-way"), { recursive: true });
+    for (const body of [{ others: true }, {}]) {
+      const r = await post(s, "/api/session", body, { cookie: mine }, "DELETE");
+      assert.equal(r.status, 500);
+      assert.match((await r.json() as { error: string }).error, /^Signed out for now/);
+    }
+    assert.equal(await isIn(s, mine), false);
   });
 });
 
