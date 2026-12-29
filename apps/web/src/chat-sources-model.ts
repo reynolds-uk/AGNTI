@@ -2,7 +2,7 @@
 // No React here, so it can be tested on its own.
 import type { Said } from "./chat-store.ts";
 import type { AnswerSource } from "./answer.tsx";
-import { splitCitations } from "./cite-split.ts";
+import { splitCitations, withoutTrailingSpace } from "./cite-split.ts";
 import { shortDay } from "./dates.ts";
 
 export const CHAT_SOURCES_TITLE = "Sources";
@@ -81,10 +81,13 @@ function renumberedText(text: string, numbers: Map<number, number>, highest: num
     }
     const n = numbers.get(part.cite);
     if (n !== undefined) out += `[${n}]`;
-    else out = out.replace(/[ \t]+$/, "");
+    else out = withoutTrailingSpace(out);
   }
   return out;
 }
+
+/** What an answer became, kept as long as the answer itself: a long conversation is numbered again for every few words that arrive. */
+const renumbered = new WeakMap<object, { by: string; text: string }>();
 
 /** The source rows in view, oldest answer first, numbered once in the order each item is first cited. */
 export function chatSources(turns: readonly Said[] | null | undefined): ChatSourcesModel {
@@ -140,8 +143,14 @@ export function chatSources(turns: readonly Said[] | null | undefined): ChatSour
     }
 
     const highest = sources.reduce((max, source) => (source.n > max ? source.n : max), 0);
+    const by = JSON.stringify([highest, ...localToGlobal]);
+    let done = renumbered.get(answer);
+    if (done?.by !== by) {
+      done = { by, text: renumberedText(typeof answer.text === "string" ? answer.text : "", localToGlobal, highest) };
+      renumbered.set(answer, done);
+    }
     answers.set(turn.key, {
-      text: renumberedText(typeof answer.text === "string" ? answer.text : "", localToGlobal, highest),
+      text: done.text,
       sources: outSources,
       used,
     });

@@ -13,6 +13,10 @@ export interface Reply {
   error: string | null;
   /** Who wrote it, when it was not the local AI, and whether it could read the notes. */
   by?: { name: string; notes: boolean };
+  /** True when the AI that wrote it was not shown the question before it. */
+  unseen?: boolean;
+  /** The conversation whose answer was in the way, when this one was not taken. */
+  waitsOn?: string;
 }
 
 export interface Said {
@@ -25,6 +29,12 @@ export interface Said {
   answer?: Reply;
   /** True when the answer was asked while a project was chosen in Chat. */
   askedInProject?: boolean;
+  /** A question for an AI, not a note to keep. */
+  asked?: boolean;
+  /** The number AGNTI keeps the question under. Without one, it never got there. */
+  turnId?: number;
+  /** It rests on a note made confidential or taken back since, so it is not written to this device. */
+  closed?: true;
 }
 
 export interface ChatProject {
@@ -38,10 +48,13 @@ export interface ChatSnapshot {
   offWords: string | null;
   /** The project this conversation is asking inside, or null for the whole record. */
   project: ChatProject | null;
+  /** Some of this conversation is not on this device, so it is read from AGNTI even when nothing is on the screen. */
+  partial?: true;
 }
 
 const KEY = "agnti.chat.v1";
-const MAX_SAID = 50;
+// A conversation holds at most 200 questions; notes kept while talking stand among them.
+const MAX_SAID = 260;
 const CUT_OFF = "This answer was cut off when the app closed. Try again.";
 const CONVERSATION_ID = /^[A-Za-z0-9-]{1,64}$/;
 const KINDS = new Set<Kind>(["fact", "decision", "commitment", "note"]);
@@ -94,7 +107,9 @@ function isReply(value: unknown): value is Reply {
     && value.used.every(isNumber)
     && typeof value.writing === "boolean"
     && (value.error === null || typeof value.error === "string")
-    && (value.by === undefined || (isObject(value.by) && typeof value.by.name === "string" && typeof value.by.notes === "boolean"));
+    && (value.by === undefined || (isObject(value.by) && typeof value.by.name === "string" && typeof value.by.notes === "boolean"))
+    && (value.unseen === undefined || typeof value.unseen === "boolean")
+    && (value.waitsOn === undefined || typeof value.waitsOn === "string");
 }
 
 function isItem(value: unknown): value is Item {
@@ -118,7 +133,10 @@ function isSaid(value: unknown): value is Said {
     && (value.item === undefined || isItem(value.item))
     && (value.undoUntil === undefined || isNumber(value.undoUntil))
     && (value.answer === undefined || isReply(value.answer))
-    && (value.askedInProject === undefined || typeof value.askedInProject === "boolean");
+    && (value.askedInProject === undefined || typeof value.askedInProject === "boolean")
+    && (value.asked === undefined || typeof value.asked === "boolean")
+    && (value.turnId === undefined || isKey(value.turnId))
+    && (value.closed === undefined || value.closed === true);
 }
 
 export interface KeptReply {
@@ -204,7 +222,8 @@ function restore(value: unknown): ChatSnapshot | null {
     if (!isSaid(entry)) return null;
     let next: Said = entry;
     if (next.state === "sending") next = { ...next, state: "failed" };
-    if (next.answer?.writing) {
+    // An answer AGNTI knows of goes on without this device; Chat reads how it stands when it opens.
+    if (next.answer?.writing && next.turnId === undefined) {
       next = { ...next, answer: { ...next.answer, writing: false, error: CUT_OFF } };
     }
     said.push(next);
@@ -214,19 +233,20 @@ function restore(value: unknown): ChatSnapshot | null {
     conversationId: value.conversationId,
     offWords: value.offWords,
     project: projectOf(value.project),
+    ...((value as { partial?: unknown }).partial === true ? { partial: true as const } : {}),
   };
 }
 
 /** True when a turn holds a confidential item: the note it kept, or a source its answer was written from. */
 function isConfidentialTurn(turn: Said): boolean {
   const marked = (value: unknown) => isObject(value) && value.confidential === true;
-  return marked(turn.item) || (turn.answer?.sources ?? []).some(marked);
+  return turn.closed === true || marked(turn.item) || (turn.answer?.sources ?? []).some(marked);
 }
 
 /** The conversation as it may be written to the browser: a turn with a confidential item is left out whole. */
 function storable(s: ChatSnapshot): ChatSnapshot {
   return s.said.some(isConfidentialTurn)
-    ? { ...s, said: s.said.filter((turn) => !isConfidentialTurn(turn)) }
+    ? { ...s, partial: true, said: s.said.filter((turn) => !isConfidentialTurn(turn)) }
     : s;
 }
 
@@ -273,7 +293,9 @@ export function createChatStore(storage: ChatStorage | null) {
     try {
       storage.setItem(KEY, JSON.stringify(storable(capped(s))));
     } catch {
-      // Saving is best effort; a full or blocked storage must not break chat.
+      // Saving is best effort; a full or blocked storage must not break chat. The older copy goes: it may hold what must
+      // no longer be on this device, and AGNTI keeps the conversation.
+      forget();
     }
   }
 
@@ -286,7 +308,7 @@ export function createChatStore(storage: ChatStorage | null) {
     }
   }
 
-  function publish(next: ChatSnapshot) {
+  function publish(next: ChatSnapshot, keep = true) {
     snapshot = next;
     topKey = Math.max(topKey, maxKey(snapshot.said));
     for (const fn of [...subscribers]) {
@@ -296,7 +318,7 @@ export function createChatStore(storage: ChatStorage | null) {
         // A failing listener must not stop the others or the save.
       }
     }
-    save(snapshot);
+    if (keep) save(snapshot);
   }
 
   function newConversation(): void {
@@ -306,12 +328,25 @@ export function createChatStore(storage: ChatStorage | null) {
     publish({ ...fresh(), offWords: snapshot.offWords });
   }
 
+  /** Puts another conversation on the screen. An answer still being written in this one goes on without it. */
+  function show(conversationId: string, said: Said[], project: ChatProject | null): void {
+    for (const control of controls.values()) control.abort();
+    controls.clear();
+    forget();
+    publish({ said, conversationId, offWords: snapshot.offWords, project });
+  }
+
   return {
+    show,
     get(): ChatSnapshot {
       return snapshot;
     },
     set(fn: (s: ChatSnapshot) => ChatSnapshot): void {
       publish(capped(fn(snapshot)));
+    },
+    /** For words that arrive many times a second: shown at once, and written to the device with the next change. */
+    flow(fn: (s: ChatSnapshot) => ChatSnapshot): void {
+      publish(capped(fn(snapshot)), false);
     },
     clear(): void {
       newConversation();

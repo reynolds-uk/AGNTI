@@ -12,6 +12,8 @@ import { firstDayFacts } from "./first-day.ts";
 import { CORRECT_KIND_WORDS, CORRECT_NO_UNDO, correctItem, replacesAnother } from "../record/correct-item.ts";
 import { buildContext } from "../record/context.ts";
 import { handleChat, createChatState } from "../chat/route.ts";
+import { chatRoute, questionLimit } from "../chat/routes.ts";
+import { Conversations } from "../chat/conversations.ts";
 import { modelListSettings, noModelsWords } from "../chat/settings.ts";
 import { chatSuggestions } from "../chat/suggestions.ts";
 import { listModels } from "../model/list.ts";
@@ -170,7 +172,8 @@ export interface Running {
 const SESSION_COOKIE = "agnti_session";
 const SESSION_HOURS = 12;
 const MAX_BODY = 64 * 1024;
-const CHAT_MAX_BODY = 16 * 1024;
+// A question may be a pasted document of 60,000 characters, in any language.
+const CHAT_MAX_BODY = 400 * 1024;
 const KINDS = new Set(["fact", "decision", "commitment", "note"]);
 /** The most current items a project panel loads at once. */
 const PROJECT_ITEMS_LIMIT = 200;
@@ -258,6 +261,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const passkeys = new PasskeyStore(store.db, now);
   // W7: read chat settings once, when the server starts; app changes refresh them.
   const chat = createChatState(process.env);
+  chat.kept = new Conversations(store.db, now);
+  chat.kept.closeUnfinished();
   const refreshChat = (): void => {
     const fresh = createChatState(process.env);
     chat.settings = fresh.settings;
@@ -710,8 +715,6 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           const key = sha(m[1]).toString("hex");
           sessions.delete(key);
           sessionFile.save(sessions);
-          // T96-01: what Chat kept in memory for this sign-in goes with it.
-          chat.turns.forgetOwner(key);
         }
         return send(res, 200, { signedIn: false }, { "Set-Cookie": `${SESSION_COOKIE}=; Max-Age=0; Path=/` });
       }
@@ -845,7 +848,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const chosen = chat.pick!();
       if (!chosen.ok) return send(res, 200, { on: false, reason: chosen.reason });
       const { id, name, outside, notes, model } = chosen.answerer;
-      return send(res, 200, { on: true, model: model ?? name, ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }) });
+      return send(res, 200, { on: true, model: model ?? name, limit: questionLimit(id), ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }) });
     }
 
     if (path === "/api/ais" || path.startsWith("/api/ais/")) {
@@ -872,10 +875,18 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/chat" && method === "POST") {
       const body = await readJson(req, CHAT_MAX_BODY);
-      const keys = onlyKeys(body, ["question", "conversationId", "projectId"]);
+      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead"]);
       if (keys) return send(res, 400, { error: keys });
-      await handleChat({ req, store, sessionId: sessionIdOf(req)!, chat }, body, res);
+      await handleChat({ req, store, chat }, body, res);
       return;
+    }
+
+    if (path === "/api/chat/stop" || path === "/api/chats" || path.startsWith("/api/chats/")) {
+      const answer = await chatRoute({ store, chat }, method, path, url.searchParams, async (keys) => {
+        const body = await readJson(req);
+        return onlyKeys(body, keys) ?? body;
+      });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 
     if (path === "/api/feedback" && method === "POST") {
@@ -1591,6 +1602,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         factoryTick,
         briefTick,
         close: () => new Promise<void>((done) => {
+          try {
+            chat.running?.cut();
+          } catch {
+            // The start closes what could not be closed here.
+          }
           linkStopping = true;
           scheduleStopping = true;
           if (linkTimer !== undefined) {

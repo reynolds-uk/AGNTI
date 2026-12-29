@@ -23,6 +23,8 @@ export interface ModelSettings {
   limitWord?: "max_tokens" | "max_completion_tokens";
 }
 
+const MAX_LINE = 4_000_000;
+
 export class ModelError extends Error {
   kind: "unreachable" | "timeout" | "refused" | "bad-reply";
   /** The HTTP status of a refusal. */
@@ -357,6 +359,8 @@ export async function* streamChat(
         }
         if (parsed.content !== null) yield parsed.content;
       }
+      // One line holds a few words. One that never ends would be held until the memory is full.
+      if (buffer.length > MAX_LINE) throw new ModelError("bad-reply", "model sent a line without an end");
     }
   } catch (e) {
     if (e instanceof ModelError) throw e;

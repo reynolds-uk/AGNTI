@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const TAP_CLASSES = ["min-h-tap", "size-11", "h-11", "size-12", "h-12"];
-const FILES = ["screens/Chat.tsx", "screens/chat-parts.tsx", "answer.tsx", "chat-sources.tsx"];
+const FILES = ["screens/Chat.tsx", "screens/chat-parts.tsx", "answer.tsx", "answer-text.tsx", "chat-sources.tsx", "chats.tsx"];
 
 function source(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
@@ -113,6 +113,8 @@ test("raw controls on Chat, its answers and its sources carry a 44 px tap size c
         checked++;
         continue;
       }
+      // A link among the words of an answer is as tall as its line and breaks with it, as links in writing do.
+      if (file === "answer-text.tsx" && tag.includes("href={run.href}")) continue;
       const snippet = tag.replace(/\s+/g, " ").trim();
       findings.push(`${file}:${lineAt(text, start)} <${match[1]}> has no ${TAP_CLASSES.join("/")} class: ${snippet}`);
     }

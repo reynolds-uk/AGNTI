@@ -55,17 +55,17 @@ test("the user message holds the pack's text, then the question, with the same n
   rec.close();
 });
 
-test("at most the last 6 earlier turns are kept, oldest dropped first", () => {
+test("at most the last 100 earlier messages are kept, oldest dropped first", () => {
   const rec = open();
   seed(rec);
   const pack = buildContext(rec, "garden");
-  const earlier: ChatMessage[] = Array.from({ length: 10 }, (_, i) => ({
+  const earlier: ChatMessage[] = Array.from({ length: 110 }, (_, i) => ({
     role: i % 2 === 0 ? "user" : "assistant",
     content: `turn ${i}`,
   }));
 
   const messages = buildMessages("And the quote?", pack, earlier);
-  assert.equal(MAX_EARLIER, 6);
+  assert.equal(MAX_EARLIER, 100);
   assert.equal(messages.length, 1 + MAX_EARLIER + 1);
   assert.deepEqual(
     messages.slice(1, 1 + MAX_EARLIER).map((m) => m.content),
@@ -90,12 +90,12 @@ test("an empty pack gives just the question, and the system prompt is unchanged"
   rec.close();
 });
 
-test("a 5,000-character question is cut to 2,000", () => {
+test("a question over 60,000 characters is cut to 60,000", () => {
   const rec = open();
   seed(rec);
   const pack = buildContext(rec, "garden");
-  const long = "a".repeat(5000);
-  assert.equal(MAX_QUESTION, 2000);
+  const long = "a".repeat(61_000);
+  assert.equal(MAX_QUESTION, 60_000);
 
   const messages = buildMessages(long, pack, []);
   const user = messages.at(-1)!;

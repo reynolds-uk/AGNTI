@@ -180,6 +180,37 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 | `value` | The value chosen in the app. Required. |
 | `changed_at` | When the value was last changed. |
 
+### `chats`
+
+One row per conversation in Chat. Conversations stand in the record's file but are no part of what you know: they are not searched for an answer and are never a source. Unlike an item, a conversation may be deleted.
+
+| Column | Meaning |
+|---|---|
+| `id` | The conversation's name between the app and the server, 1 to 64 characters. |
+| `title` | Its first question, cut short, or the name you gave it. 1 to 120 characters. |
+| `created_at` | When it began. |
+| `last_at` | When a question was last asked in it. |
+
+### `chat_turns`
+
+One row per question in a conversation, with its answer. Deleting a conversation deletes its turns.
+
+| Column | Meaning |
+|---|---|
+| `id` | The turn's number, given by the database and never used twice. |
+| `chat_id` | The conversation it belongs to. Required. |
+| `project_id` | The project it was asked inside, if one was chosen. |
+| `asked` | The question, 1 to 100,000 characters. |
+| `answer` | The answer, up to 400,000 characters. Empty until it is finished. |
+| `state` | `writing`, `done`, `stopped` or `failed`. |
+| `problem` | Why it failed, in plain words, up to 500 characters. |
+| `ai`, `ai_name`, `ai_model` | Which AI answered, what it was called then, and its model. |
+| `ai_notes` | 1 when that AI could read your notes, else 0. |
+| `sources` | The notes it was shown: a list of each one's number in the answer and its item. The notes' words are not copied here. |
+| `earlier` | The earlier turns of the conversation it was shown, by their number. |
+| `used` | The numbers the answer cites. |
+| `asked_at`, `ended_at` | When it was asked and when the answer ended. |
+
 ## Migrations in order
 
 1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record's fixed fields being edited and let a record be superseded only once. The `records` table itself requires a passage for a `checked` record.
@@ -195,6 +226,7 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 11. Adds `given_items` to `jobs` and a trigger that stops it changing.
 12. Adds `reads_web` to `jobs`, 0 for every job already there, and a trigger that stops it changing.
 13. Adds `unpassed` to `jobs`, null for every job already there, and a trigger that stops it being rewritten once written; it may be cleared.
+14. Creates `chats` and `chat_turns`, with the `chats_by_last` and `chat_turns_by_chat` indexes. Deleting a conversation deletes its turns.
 
 ## Rules the database itself enforces
 
@@ -255,6 +287,10 @@ A setting changed in the app, kept in the record. One row per setting that diffe
 - `schedules.rule` must be 1 to 40 characters.
 - `schedules.paused` must be 0 or 1.
 - `job_steps.line` must be 1 to 300 characters.
+- `chats.title` must be 1 to 120 characters.
+- `chat_turns.asked` must be 1 to 100,000 characters and `chat_turns.answer` up to 400,000.
+- `chat_turns.state` must be `writing`, `done`, `stopped` or `failed`.
+- `chat_turns.problem` must be null or 1 to 500 characters, and `chat_turns.ai_notes` 0 or 1.
 - `settings.name` is unique and `settings.value` and `settings.changed_at` are required.
 
 Every table except `records_fts`, which is virtual, is `STRICT`.

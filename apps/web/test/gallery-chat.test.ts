@@ -48,6 +48,7 @@ const STATE_NAMES = [
   "Answer with three sources",
   "Answer in a project",
   "Long answer with list and code",
+  "Answer from another AI",
   "A long thread",
   "Answer marked unsupported",
   "No chat model",
@@ -66,6 +67,7 @@ const EXPECTED_CHAT: Record<string, ChatSurfaceState["kind"]> = {
   "Answer with three sources": "one",
   "Answer in a project": "one",
   "Long answer with list and code": "one",
+  "Answer from another AI": "one",
   "A long thread": "many",
   "Answer marked unsupported": "one",
   "No chat model": "one",
@@ -84,6 +86,7 @@ const EXPECTED_REPLIES: Record<string, string[]> = {
   "Answer with three sources": ["GET /api/chat"],
   "Answer in a project": ["GET /api/chat"],
   "Long answer with list and code": ["GET /api/chat"],
+  "Answer from another AI": ["GET /api/chat"],
   "A long thread": ["GET /api/chat"],
   "Answer marked unsupported": ["GET /api/chat"],
   "No chat model": ["GET /api/chat", "POST /api/chat"],
@@ -111,6 +114,7 @@ const EXPECTED_ANSWER: Record<string, AnswerSurfaceState["kind"]> = {
   "Answer with three sources": "many",
   "Answer in a project": "one",
   "Long answer with list and code": "one",
+  "Answer from another AI": "one",
   "A long thread": "one",
   "Answer marked unsupported": "error",
   "No chat model": "error",
@@ -245,8 +249,8 @@ function validateItem(value: unknown, label: string): void {
   validateSourceRef(item.source, label);
 }
 
-test("the chat gallery lists the fifteen named states with plain notes and reply keys", () => {
-  assert.equal(states.length, 15);
+test("the chat gallery lists the sixteen named states with plain notes and reply keys", () => {
+  assert.equal(states.length, 16);
   assert.equal(states.every((state) => state.surface === "Chat"), true);
   assert.deepEqual(states.map((state) => state.state), STATE_NAMES);
   for (const state of states) {
@@ -550,7 +554,7 @@ test("every reply holds only fields its reader knows and every field it needs", 
         assert.equal(reply.status, 200, label);
         const body = reply.body as Record<string, unknown>;
         if (body.on === true) {
-          exactKeys(body, ["on", "model"], label);
+          exactKeys(body, body.ai === undefined ? ["on", "model"] : ["on", "model", "limit", "ai"], label);
           assert.equal(typeof body.model, "string", label);
           assert.ok((body.model as string).trim().length > 0, label);
         } else {
@@ -666,7 +670,7 @@ test("made-up conversations hold valid fields, plain words and dates near the 20
         assert.ok(turn.undoUntil > CLOCK, state.state);
       }
       if (turn.answer) {
-        exactKeys(turn.answer, ANSWER_REPLY_FIELDS, state.state);
+        exactKeys(turn.answer, turn.answer.by === undefined ? ANSWER_REPLY_FIELDS : [...ANSWER_REPLY_FIELDS, "by", "unseen"], state.state);
         const answer = turn.answer;
         assert.equal(typeof answer.text, "string", state.state);
         assert.ok(Array.isArray(answer.sources), state.state);

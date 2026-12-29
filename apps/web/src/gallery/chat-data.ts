@@ -270,6 +270,16 @@ const KEPT_ITEM: Item = {
   },
 };
 
+const RICH_ANSWER = [
+  "Three things matter most, and **price** is not one of them.",
+  "## What to compare",
+  "| Heat pump | Quiet? | Price | Service each year |\n|:--|:-:|--:|--:|\n| Harbour 8 | Yes | £7,450 | £180 |\n| Meadow Compact | *Mostly* | £6,900 | £210 |\n| Old Mill Pro with a longer name | No | £8,120 | £150 |",
+  "1. **Noise.** Ask for the figure at one metre.\n\n   The number on the first page is often at three.\n2. **Size.** A survey should give:\n   - the heat each room loses\n   - the flow temperature, such as `45°C`\n3. **Who mends it.** See [the makers' list](https://pumps.example/makers) first.",
+  "> The cheapest quote is the one that leaves something out.",
+  "### A sum to try",
+  "```python\ndef yearly(kwh, price=0.27, cop=3.4):\n    return round(kwh / cop * price, 2)  # pounds in a year, before the standing charge\n```",
+].join("\n\n");
+
 /** The made-up conversation kept on the device in each state, oldest turn first. */
 export const conversations: Record<string, ChatTurn[]> = {
   "New conversation": [],
@@ -331,6 +341,24 @@ export const conversations: Record<string, ChatTurn[]> = {
         used: [1],
         writing: false,
         error: null,
+      },
+    },
+  ],
+  "Answer from another AI": [
+    {
+      key: 1,
+      text: "Which heat pump should I get?",
+      kind: "note",
+      state: "kept",
+      asked: true,
+      answer: {
+        text: RICH_ANSWER,
+        sources: [],
+        used: [],
+        writing: false,
+        error: null,
+        by: { name: "Harbour", notes: false },
+        unseen: true,
       },
     },
   ],
@@ -482,6 +510,14 @@ export const states: GalleryState[] = [
     note: "A long question that wraps, and a longer answer about the family's week with a list and a code block.",
     replies: {
       "GET /api/chat": chatOn(),
+    },
+  },
+  {
+    surface: SURFACE,
+    state: "Answer from another AI",
+    note: "An AI that cannot see the notes, asked after another one, with a heading, a table, lists, a quote, a link and code.",
+    replies: {
+      "GET /api/chat": { status: 200, body: { on: true, model: "harbour-large", limit: 60000, ai: { name: "Harbour", outside: true, notes: false } } },
     },
   },
   {

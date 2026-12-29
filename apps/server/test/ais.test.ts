@@ -80,7 +80,7 @@ async function start(aiEnv: Record<string, string> = {}) {
   };
   const ask = async (question: string, conversationId = "c1") => {
     const { text } = await call("POST", "/api/chat", { question, conversationId });
-    return text.trim().split("\n").map((l) => JSON.parse(l));
+    return text.trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.type !== "turn");
   };
   return { root, data, running, call, ask, view: async (): Promise<AisReply> => (await call("GET", "/api/ais")).body, done: async () => { await running.close(); rmSync(root, { recursive: true, force: true }); } };
 }
@@ -145,7 +145,7 @@ test("the owner's notes go to no added AI until the owner says so, and never by 
     const shown = await s.ask("Where is the spare boathouse key, by the kettle?");
     assert.match(JSON.stringify(c.seen), /purple/);
     assert.equal(shown[1].sources.length, 1);
-    assert.equal(c.seen[0].body.messages!.length, 2, "what was said without the notes is another conversation");
+    assert.equal(c.seen[0].body.messages!.length, 4, "it may read again what it said itself, without the notes");
 
     await s.call("PUT", `/api/ais/${id}`, { notes: false });
     c.seen.length = 0;

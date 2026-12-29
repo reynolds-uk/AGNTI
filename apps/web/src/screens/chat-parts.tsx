@@ -1,5 +1,6 @@
 // The pieces of the Chat screen that need nothing from it: the answer's quiet
 // actions, the send button, the composer, and the two helpers beside them.
+import { afterPress } from "../press.ts";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 import { ArrowUp, Check, ChevronDown, CloudOff, Copy } from "lucide-react";
@@ -116,10 +117,13 @@ export function ChatComposer({
 
   return (
     <form onSubmit={onSubmit} onFocus={() => setFocused(true)} onBlur={(e) => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      const form = e.currentTarget;
+      if (form.contains(e.relatedTarget as Node | null)) return;
+      afterPress((waited) => {
+        if (waited && form.contains(document.activeElement)) return;
         setFocused(false);
         setKindMenuOpen(false);
-      }
+      });
     }} className={cx("composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface focus-within:border-accent has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-accent",
       composerIsOpen ? "p-3" : "p-2")}>
       {children}

@@ -54,7 +54,7 @@ What ticks each row:
 - **Keep a note**: the record holds something you kept in the app, not taken back.
 - **Bring in notes you already have**: the record holds a note from a file, not taken back.
 - **Look around with the sample**: the sample was loaded at some time, even if it has been taken out since.
-- **Ask a question**: the conversation kept on this device holds a question. The server keeps no list of questions, and a new conversation clears this device's.
+- **Ask a question**: the conversation kept on this device holds a question. Conversations kept on the Record machine are not looked at, and a new conversation clears this device's.
 - **Set up Face ID or Touch ID**: a passkey is set up and not retired.
 
 The server answers all but the question at `GET /api/first-day`, as a yes or no each. Today asks when it opens, and again after something is kept or brought in. A reply that is missing or the wrong shape changes nothing and shows no error.

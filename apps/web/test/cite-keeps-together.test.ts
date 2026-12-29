@@ -103,12 +103,10 @@ test("a very long last word wraps inside the phone width at 320 px", () => {
     { text: `${WJ}.` },
   ]);
 
-  const answer = source("answer.tsx");
+  const answer = source("answer-text.tsx");
   assert.match(answer, /<div className="flex min-w-0 max-w-reading flex-col gap-3 text-md">/);
   assert.match(answer, /<p key=\{i\} className="whitespace-pre-wrap break-words">/);
-  assert.match(answer, /<li key=\{j\} className="whitespace-pre-wrap break-words">/);
-  assert.match(answer, /splitCitations\(text, highest\)/);
-  assert.match(answer, /groupParts\(splitCitations\(text, highest\)\)/);
+  assert.match(answer, /groupParts\(numbers \? citeRuns\(runs, highest\) : runs\)/);
   assert.match(answer, /<span key=\{i\} className="whitespace-nowrap">/);
 
   const chat = source("screens/Chat.tsx");

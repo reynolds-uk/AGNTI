@@ -22,14 +22,14 @@ The agent work underneath is done by other open-source projects.
 
 You can use these parts now. The full list is in [What works today](docs/site/src/content/docs/start/what-works-today.md).
 
-- **Record.** You keep a note, a decision, a fact or a promise. Each item keeps its source and its earlier versions, and nothing is deleted.
+- **Record.** You keep a note, a decision, a fact or a promise. Each item keeps its source and its earlier versions, and no item is ever deleted.
 - **Today.** One page shows the promises that are due and what changed since you last looked.
-- **Chat.** You ask a question and the answer is written from your own record, with numbered sources. The model runs on your own machine, or you connect another AI under **System**, **Your AIs**, which sees your notes only if you say so. Chat is off until you set one up, as described below.
+- **Chat.** You ask a question and the answer is written from your own record, with numbered sources. Your conversations are kept, on every device you sign in on, until you delete them. The model runs on your own machine, or you connect another AI under **System**, **Your AIs**, which sees your notes only if you say so. Chat is off until you set one up, as described below.
 - **Projects and search.** You keep work and personal projects apart, and you search the whole record or one project.
 - **System.** It shows the machine's status, the settings and a set-up checklist.
 - **A read-only door for other AI apps.** Another AI app can search and read your record through the Model Context Protocol. The door is off until you switch it on with a key file.
 
-These parts are built and tested. Two research jobs have run on the project's own Macs with a person watching, and the first failed its check. The tests with deliberately bad jobs have not run on a Mac, and there is no guide to set these parts up yet, so treat them as not ready for you:
+These parts are built and tested. Two research jobs have run on the project's own Macs with a person watching, and the first failed its check. The tests with deliberately bad jobs passed on a Mac on the 29th of December 2026. No job has been left to run without a person watching, and there is no guide to set these parts up yet, so treat them as not ready for you:
 
 - **Jobs run by agents inside a sandbox.** You can write a job down and set its budget. With no second machine set up to run it, it waits in the queue.
 - **The spending gate.** It caps what a job may spend on a model. Only a free local model has been used so far.

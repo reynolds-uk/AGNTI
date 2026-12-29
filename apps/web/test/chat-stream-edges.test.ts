@@ -307,7 +307,7 @@ test("askChat reports a mid-stream read failure after earlier events", async () 
     await askChat("q", "c", (e) => events.push(e));
     assert.deepEqual(events, [
       { type: "delta", text: "part" },
-      { type: "error", kind: "unreachable", message: "stream broke" },
+      { type: "error", kind: "lost", message: "stream broke" },
     ]);
   } finally {
     globalThis.fetch = realFetch;

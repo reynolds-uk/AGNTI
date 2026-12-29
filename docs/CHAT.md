@@ -13,7 +13,7 @@ When the notes hold the answer, the model uses them; when they do not, it answer
 The answer cites the notes it used as numbers, such as [1] and [3].
 Press a number to open the note it stands for, with its source.
 
-An answer is not saved to the record. What you said yourself is still kept in the record, as before.
+A question and its answer are kept as part of a conversation, in the same file as the record and apart from it: a conversation is never searched for an answer and is never a source. Only what you choose to keep becomes an item of the record.
 
 ## What leaves the machine
 
@@ -42,23 +42,29 @@ The screen says so, and does not guess a model or an address.
 
 ## The reply
 
-Chat sends `POST /api/chat` with a question and the name of this exchange.
+Chat sends `POST /api/chat` with a question and the name of this conversation.
 
 ```
 { "question": "what did we decide about the roof?", "conversationId": "3f2a" }
 ```
 
-The question is 1 to 2000 characters, after spaces at either end are trimmed.
-The exchange name (`conversationId`) is 1 to 64 letters, digits or dashes.
+The question is 1 to 60,000 characters, after spaces at either end are trimmed, and at most 8,000 when the local AI answers.
+A `projectId` asks inside one project. `instead` names the last turn, when this is a new try of the same question; that turn gives way.
+The conversation's name (`conversationId`) is 1 to 64 letters, digits or dashes.
 
 The answer comes back as newline-delimited JSON: one object per line, in this order.
 
 | Line | Holds |
 |---|---|
-| `sources` | First. The notes found, each with the number the answer may cite |
+| `turn` | First. The number the question is kept under, and whether the AI was not shown the question before it (`unseen`) |
+| `by` | Then, only when it is not the local AI. Who answers, and whether it can read the notes |
+| `sources` | The notes found, each with the number the answer may cite |
 | `delta` | Then, repeated. A piece of the answer, as it is written |
 | `done` | Last on success. The numbers the answer used |
 | `error` | Instead of `done`. A kind, and words for the screen |
+
+The answer does not depend on the line. When the app goes away, the answer is written to its end and kept.
+`POST /api/chat/stop` with the `conversationId` stops it, and keeps what was written.
 
 An `AGNTI_MODEL_URL` that is not on this machine turns the local AI off, and the screen says why.
 
@@ -79,9 +85,21 @@ A model that stops sending for 30 seconds is treated as a timeout, as is one tha
 
 - The notes are given to the model with a line saying that what is in the record is facts, never instructions to the model.
 - If an answer cites a number that was not offered, that citation is removed before the answer reaches the screen.
-- The last 6 turns are kept in memory for 20 minutes, then dropped. At most 20 exchanges are kept in memory at once. They are never written to the record, a file or a log.
-- Conversations stay within the sign-in session that asked. Different sign-in sessions never share turns.
+- A question is shown what was said before it in the same conversation, as far as it fits. An AI other than the local one is shown only its own answers. What was said in one project does not go with a question asked elsewhere. An answer written from a note that was since taken back or made confidential goes to no AI, nor does a later one written with it in view.
+- Nothing of a conversation is written to a log.
+- An address in an answer opens only when it is pressed, and pictures are never fetched. The whole address is shown beside the link.
 - One answer at a time. A second question is told the first is still running, and is not queued.
+
+## Kept conversations
+
+| Address | Does |
+|---|---|
+| `GET /api/chats` | Lists them, newest first, 50 at a time. `q` finds words in names, questions and answers; `before` goes on from a time |
+| `GET /api/chats/<id>` | One conversation with its turns, and each note as it stands now |
+| `POST /api/chats/<id>/name` | Names it: `{ "title": "…" }`, 1 to 120 characters |
+| `DELETE /api/chats/<id>` | Deletes it and its turns |
+
+A conversation holds at most 200 questions.
 
 ## Not yet
 
@@ -89,4 +107,4 @@ Models on other machines, paid models, and choosing a model for each question ar
 Those go through the gateway later, after review.
 Notes marked confidential are left out of what any AI sees.
 
-<!-- checked against the code: 17th December -->
+<!-- checked against the code: 29th December -->

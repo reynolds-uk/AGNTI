@@ -15,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Item, RecordStore } from "./record.ts";
 import { SETTINGS, settingByName } from "../settings/registry.ts";
+import { Conversations, restingOn, titleOf } from "../chat/conversations.ts";
 
 export const EXPORT_FORMAT = 1;
 
@@ -403,6 +404,8 @@ function notesLayout(
     nameKey("no-project"),
     nameKey("record.json"),
     nameKey("settings.json"),
+    nameKey("conversations.md"),
+    nameKey("conversations.json"),
   ]);
   const folderNames = new Map<number | null, string>();
   for (const project of projects) {
@@ -505,6 +508,49 @@ function writeNewOutput(folder: string, relative: string, content: string): void
   }
 }
 
+interface ExportedTurn { at: string; asked: string; answer: string; answeredBy: string; ended: string }
+interface ExportedChat { id: string; title: string; startedAt: string; turns: ExportedTurn[] }
+
+/** The conversations in Chat. A turn that rests on an item that is confidential now is left out, as the item is, with those that read it. */
+function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: ExportedChat[]; leftOut: number } {
+  const items = new Map((db.prepare("SELECT id, superseded_by, confidential FROM records").all() as Row[])
+    .map((r) => [safeNumber(r.id), { next: nullableNumber(r.superseded_by), confidential: safeNumber(r.confidential) === 1 }]));
+  const hidden = (id: number): boolean => {
+    for (let at: number | null = id, i = 0; at !== null && i < 1_000; i++) {
+      const item = items.get(at);
+      if (!item) return false;
+      if (item.confidential) return true;
+      at = item.next;
+    }
+    return false;
+  };
+  const kept = new Conversations(db);
+  const chats: ExportedChat[] = [];
+  let leftOut = 0;
+  for (const r of db.prepare("SELECT id, title, created_at FROM chats ORDER BY created_at ASC, id ASC").all() as Row[]) {
+    const all = kept.turns(safeText(r.id));
+    const out = includeConfidential ? new Set<number>() : restingOn(all, hidden);
+    leftOut += out.size;
+    const turns = all.filter((t) => !out.has(t.id));
+    if (turns.length === 0) continue;
+    const title = safeText(r.title);
+    chats.push({
+      id: safeText(r.id),
+      // A conversation is named by a question. When that question is left out, so is the name.
+      title: all.some((t) => out.has(t.id) && titleOf(t.asked) === title) ? "A conversation" : title,
+      startedAt: safeText(r.created_at),
+      turns: turns.map((t) => ({ at: t.askedAt, asked: t.asked, answer: t.answer, answeredBy: t.by.name || "Local AI", ended: t.state })),
+    });
+  }
+  return { chats, leftOut };
+}
+
+function renderChats(chats: ExportedChat[]): string {
+  const quoted = (text: string): string => text.split("\n").map((line) => (line === "" ? ">" : `> ${line}`)).join("\n");
+  return chats.map((chat) => [`# ${oneLine(chat.title)}`, `Started ${plainDate(chat.startedAt)}`,
+    ...chat.turns.flatMap((t) => [quoted(t.asked), `${t.answeredBy}, ${plainDate(t.at)}:`, t.answer === "" ? "(no answer)" : t.answer])].join("\n\n")).join("\n\n---\n\n") + "\n";
+}
+
 export function exportAll(
   store: RecordStore | DatabaseSync,
   dir: string,
@@ -527,6 +573,7 @@ export function exportAll(
   let confidentialLeftOut: number;
   let schema: number;
   let changedSettings: Array<{ name: string; value: string; changedAt: string }> = [];
+  let talk: ReturnType<typeof readChats> = { chats: [], leftOut: 0 };
   const control = dbControl(db);
   let inRead = false;
   try {
@@ -575,6 +622,11 @@ export function exportAll(
       // A record made before the settings table has no settings kept in the app.
       changedSettings = [];
     }
+    try {
+      talk = readChats(db, includeConfidential);
+    } catch {
+      // A record made before conversations were kept has none.
+    }
     if (inRead) {
       control!.exec("COMMIT");
       inRead = false;
@@ -606,7 +658,7 @@ export function exportAll(
     outputs = layout.outputs;
     subfolders = layout.folders;
   } else {
-    const used = new Set<string>([nameKey("no-project")]);
+    const used = new Set<string>([nameKey("no-project"), nameKey("conversations")]);
     outputs = [];
     for (const project of projects) {
       const stem = uniqueStem(safeFileStem(project.name), project.id, used);
@@ -632,6 +684,11 @@ export function exportAll(
       })),
     }, null, 2)}\n`,
   });
+
+  if (talk.chats.length > 0) {
+    outputs.push({ path: "conversations.md", content: renderChats(talk.chats) });
+    outputs.push({ path: "conversations.json", content: `${JSON.stringify({ format: EXPORT_FORMAT, conversations: talk.chats, turnsLeftOut: talk.leftOut }, null, 2)}\n` });
+  }
 
   let created = false;
   if (!existed) {

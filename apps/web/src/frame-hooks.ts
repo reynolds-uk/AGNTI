@@ -1,3 +1,4 @@
+import { afterPress, watchPresses } from "./press.ts";
 import { useEffect, useState } from "react";
 import { FRAME_COUNTS_REFRESH_MS, frameCounts, pageTitle } from "./frame-model.ts";
 import type { FrameTabCounts, PageTitleScreen } from "./frame-model.ts";
@@ -17,10 +18,11 @@ export function usePageTitle(screen: PageTitleScreen): void {
 export function useTyping(): boolean {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
+    watchPresses();
     const isField = (t: EventTarget | null) =>
       t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(t.type));
     const on = (e: FocusEvent) => setTyping(isField(e.target));
-    const off = () => setTyping(false);
+    const off = () => afterPress((waited) => setTyping(waited && isField(document.activeElement)));
     document.addEventListener("focusin", on);
     document.addEventListener("focusout", off);
     return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", off); };

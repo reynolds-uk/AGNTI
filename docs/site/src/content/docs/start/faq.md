@@ -19,7 +19,7 @@ Not by itself. AGNTI runs on machines you control and sends no telemetry of its 
 
 If you set `AGNTI_PUSH_URL` to an `https://` address with one topic path, the server sends fixed phone notices to that address. They carry a fixed title and line, with a link to an approval or job in Work, to the Factory, or none for the morning brief; they carry no notes, job titles or spend. See [Rules and workers](/use/settings/).
 
-For Chat, the local model client logs nothing and keeps no copy of the messages. The server keeps the most recent turns in memory only to give the next question context, not in the record, and the Chat screen keeps the conversation in this browser on this device (the last 50 entries). [Using Chat](/use/chat/) says how to clear it.
+For Chat, the local model client logs nothing and keeps no copy of the messages. Your conversations are kept on the Record machine until you delete them, and the one on the screen is also kept in this browser. They are not items of your record. [Using Chat](/use/chat/) says how to delete one.
 
 ## Can another AI app read my record?
 
@@ -64,7 +64,7 @@ Yes. Read [Developing](/reference/developing/) for what you need, the commands t
 - `apps/server/src/model/client.ts`
 - `apps/server/src/chat/settings.ts`
 - `apps/server/src/chat/route.ts`
-- `apps/server/src/chat/turns.ts`
+- `apps/server/src/chat/conversations.ts`
 - `apps/server/src/mcp/tools.ts`
 - `apps/server/src/mcp/gate.ts`
 - `apps/server/src/settings/store.ts`

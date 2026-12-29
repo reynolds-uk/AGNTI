@@ -106,18 +106,24 @@ export function validCitations(answer: string, count: number): number[] {
 export function stripInvalid(answer: string, count: number): string {
   if (typeof answer !== "string") return "";
   const limit = limitOf(count);
-  const re = new RegExp(String.raw`([ \t]*)` + CITATION_SOURCE, "g");
   return segments(answer)
     .map((segment) => {
       if (segment.code) return segment.text;
-      return segment.text.replace(re, (_match: string, space: string, list: string) => {
-        const keep = list
+      const re = new RegExp(CITATION_SOURCE, "g");
+      let out = "";
+      let from = 0;
+      for (let match = re.exec(segment.text); match !== null; match = re.exec(segment.text)) {
+        const keep = match[1]!
           .split(",")
           .map(citationNumber)
           .filter((n): n is number => n !== null && n >= 1 && n <= limit);
-        if (keep.length === 0) return "";
-        return `${space}[${keep.join(", ")}]`;
-      });
+        // The spaces before it are counted from the bracket back: a pattern would try every run of spaces in the answer.
+        let end = match.index;
+        if (keep.length === 0) while (end > from && (segment.text[end - 1] === " " || segment.text[end - 1] === "\t")) end--;
+        out += segment.text.slice(from, end) + (keep.length === 0 ? "" : `[${keep.join(", ")}]`);
+        from = match.index + match[0].length;
+      }
+      return out + segment.text.slice(from);
     })
     .join("");
 }

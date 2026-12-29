@@ -1,14 +1,16 @@
 // C3 by hand: what you say shows at once, is kept in the record, and can be taken back (DS1 B4, B12, B20).
 // Answers from a model arrive in order A3.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
-import { ChevronDown, ChevronRight, CloudOff, RotateCw, X } from "lucide-react";
-import { ChooseAiSheet } from "../lazy.tsx";
+import { ChevronDown, ChevronRight, CloudOff, History, RotateCw, SquarePen, X } from "lucide-react";
+import { ChatsSheet, ChooseAiSheet } from "../lazy.tsx";
+import { chatsApi, mergeSaid, NoSuchChat, STOPPED } from "../chats-api.ts";
+import { CHATS_TITLE } from "../chats-model.ts";
 import { LOCAL_AI_NAME, blindLine, writtenBy } from "../ais-model.ts";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
 import { askChat } from "../chat-stream.ts";
-import { chatAnnouncement, chatGuide, chatSendWhy, chatSurface, fetchChatStatus } from "../chat-status.ts";
+import { CHAT_ASK_LIMIT, chatAnnouncement, chatGuide, chatSendWhy, chatSurface, chatTooLongLine, fetchChatStatus } from "../chat-status.ts";
 import type { ChatStatus } from "../chat-status.ts";
 import {
   CHAT_WHOLE_RECORD_LABEL,
@@ -21,7 +23,7 @@ import { Answer } from "../answer.tsx";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
 import { AnswerActions, answerActionsShown, ChatComposer, SendButton, toAnswerSource } from "./chat-parts.tsx";
-import { Button, Empty, ErrorState, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
+import { Button, Empty, ErrorState, IconButton, ListGroup, ListRow, Page, SkeletonRows, Tag, cx, useDesk, useOnline } from "../ui.tsx";
 import type { ToastMessage } from "../overlays.tsx";
 import {
   chatSuggestionsSurface,
@@ -46,7 +48,19 @@ import {
 
 export { KIND_LABEL };
 const KINDS = ADDABLE_KINDS.map((item) => ({ value: item.record, label: item.label }));
-const isAsked = (s: Said) => (s as Said & { asked?: boolean }).asked === true;
+/** The very foot of the page: the last words then stand over the composer, not under it. */
+const toEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+const isAsked = (s: Said) => s.asked === true;
+/** How often an answer that is written without this screen is read again, and how long after a failed read. */
+const FOLLOW_MS = 1_200;
+const FOLLOW_AGAIN_MS = 4_000;
+/** Said under an answer that goes on in AGNTI while this device cannot reach it. */
+/** A line held open by a phone that slept can die without a word. After this long out of sight, the answer is asked for afresh. */
+const ASLEEP_MS = 10_000;
+const NOT_KEPT_HERE = "A note in this conversation was not kept. Press Retry on it first, or start a new conversation to leave it.";
+const MAYBE_LOST = "The question may not have reached AGNTI.";
+const isUnsent = (s: Said) => s.state === "failed" || (isAsked(s) && s.turnId === undefined && s.answer?.error != null);
+const OUT_OF_REACH = "Can't reach AGNTI just now. The answer goes on there, and shows here when you are back.";
 
 export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 0 }: {
   showSources?: boolean;
@@ -74,21 +88,92 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
   const [sourcesClosed, setSourcesClosed] = useState(() => !showSources && readSourcesClosed());
   const [selectedSource, setSelectedSource] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [history, setHistory] = useState(false);
+  const [outOfReach, setOutOfReach] = useState(false);
+  const [followed, setFollowed] = useState(0);
   const sample = useSample();
   const [, redraw] = useState(0);
   const desk = useDesk();
   const online = useOnline();
-  const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const sourcesPanel = useRef<HTMLElement>(null);
+
+  // The conversation as AGNTI keeps it. An answer this screen is receiving itself is left alone.
+  const follow = useCallback(async () => {
+    const { conversationId: id, said: here, partial } = chatStore.get();
+    if (chatStore.controls.size > 0 || (!here.some(isAsked) && !partial)) return;
+    try {
+      const kept = await chatsApi.open(id);
+      setOutOfReach(false);
+      if (chatStore.get().conversationId !== id || chatStore.controls.size > 0) return;
+      chatStore.set((snap) => ({ ...snap, said: mergeSaid(snap.said, kept.turns, chatStore.nextKey) }));
+    } catch (e) {
+      // Deleted on another device: it goes from this one too.
+      if (!(e instanceof NoSuchChat)) setOutOfReach(true);
+      else if (chatStore.get().conversationId === id && here.some((s) => s.turnId !== undefined)) {
+        // What was not kept or sent exists nowhere else, so it stays.
+        // A question on its way when that was found out may never have arrived.
+        const left = chatStore.get().said.map((s) => (isAsked(s) && s.turnId === undefined && s.answer?.writing
+          ? { ...s, answer: { ...s.answer, writing: false, error: MAYBE_LOST } } : s)).filter((s) => isUnsent(s) || s.state === "sending");
+        chatStore.show(crypto.randomUUID(), left, null);
+      }
+    }
+  }, []);
+  useEffect(() => {
+    if (!online) return;
+    void follow();
+    let left = 0;
+    const back = () => {
+      if (document.visibilityState !== "visible") { left = Date.now(); return; }
+      if (left > 0 && Date.now() - left >= ASLEEP_MS) {
+        for (const [key, control] of [...chatStore.controls]) {
+          chatStore.controls.delete(key);
+          control.abort();
+        }
+      }
+      void follow().finally(() => {
+        // One that AGNTI does not know of will not be answered by waiting.
+        if (chatStore.get().said.some((s) => s.answer?.writing && s.turnId === undefined && !chatStore.controls.has(s.key))) {
+          chatStore.set((snap) => ({ ...snap, said: snap.said.map((s) => (s.answer?.writing && s.turnId === undefined && !chatStore.controls.has(s.key)
+            ? { ...s, answer: { ...s.answer, writing: false, error: MAYBE_LOST } } : s)) }));
+        }
+        setFollowed((n) => n + 1);
+      });
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [online, follow]);
+  const waitsFor = said.find((s) => s.answer?.writing && s.turnId !== undefined && !chatStore.controls.has(s.key))?.turnId;
+  useEffect(() => {
+    if (waitsFor === undefined || !online) return;
+    const timer = setTimeout(() => void follow().finally(() => setFollowed((n) => n + 1)), outOfReach ? FOLLOW_AGAIN_MS : FOLLOW_MS);
+    return () => clearTimeout(timer);
+  }, [waitsFor, online, followed, outOfReach, follow]);
+
+  // The newest words stay in view, unless the reader has gone up to read something.
+  const atEnd = useRef(true);
+  useEffect(() => {
+    let last = document.documentElement.scrollTop;
+    const look = () => {
+      const page = document.documentElement;
+      // Words arriving only ever push the end away; it is going up that means somebody is reading.
+      if (page.scrollHeight - page.scrollTop - page.clientHeight < 160) atEnd.current = true;
+      else if (page.scrollTop < last) atEnd.current = false;
+      last = page.scrollTop;
+    };
+    window.addEventListener("scroll", look, { passive: true });
+    return () => window.removeEventListener("scroll", look);
+  }, []);
 
   const newest = said[said.length - 1];
   const newestAnswer = newest?.answer;
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+    atEnd.current = true;
+    toEnd();
+  }, [conversationId, said.length, newest?.key]);
+  useEffect(() => {
+    if (atEnd.current) toEnd();
   }, [
-    said.length,
-    newest?.key,
     newestAnswer?.text.length,
     newestAnswer?.writing,
     newestAnswer?.error,
@@ -176,6 +261,9 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
   const suggestionSurface = holding
     ? chatSuggestionsSurface({ online, loading: true, error: null, suggestions: null })
     : checkedSuggestions;
+  // The words are only on the screen once Chat has been checked.
+  // And a sheet that closes gives the focus back to its button at the top, which would take the page there.
+  useEffect(() => { if (atEnd.current) toEnd(); }, [surface.kind, history, choosing]);
   const retrySuggestions = () => setSuggestTries((n) => n + 1);
   const recordState = suggestionSurface.kind === "empty"
     ? "empty"
@@ -185,7 +273,9 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
   const guide = chatGuide({ online, status, modelReachable, record: recordState });
   const noModel = guide.model !== null;
   const offlineWhy = surface.kind === "offline" ? surface.why : undefined;
-  const sendWhy = chatSendWhy(online, text, kind, noModel, guide.model?.why);
+  const limit = status !== null && status.on === true ? status.limit ?? CHAT_ASK_LIMIT : CHAT_ASK_LIMIT;
+  const sendWhy = chatSendWhy(online, text, kind, noModel, guide.model?.why, limit);
+  const tooLong = kind === null && status !== null && status.on === true ? chatTooLongLine(text, limit, status.ai === undefined) : null;
   const turnsInView = surface.kind === "one" || surface.kind === "many"
     || surface.kind === "offline" || surface.kind === "error" ? surface.said : [];
   const sources = chatSources(turnsInView);
@@ -223,7 +313,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
     ...snap,
     said: snap.said.map((s) => (s.key === key && s.answer ? { ...s, answer: { ...s.answer, ...p } } : s)),
   }));
-  const updateAnswer = (key: number, fn: (a: Reply) => Reply) => chatStore.set((snap) => ({
+  const updateAnswer = (key: number, fn: (a: Reply) => Reply, change: typeof chatStore.set = chatStore.set) => change((snap) => ({
     ...snap,
     said: snap.said.map((s) => (s.key === key && s.answer ? { ...s, answer: fn(s.answer) } : s)),
   }));
@@ -287,41 +377,95 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
     const control = new AbortController();
     chatStore.controls.set(key, control);
     const projectId = chatStore.get().project?.id;
-    updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null, by: undefined }));
+    const instead = chatStore.get().said.find((s) => s.key === key)?.turnId;
+    let kept = false;
+    updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null, by: undefined, unseen: undefined, waitsOn: undefined }));
     await askChat(question, conversationId, (e) => {
       if (chatStore.controls.get(key) !== control) return;
-      if (e.type === "by") {
+      if (e.type === "turn") {
+        kept = true;
+        patch(key, { turnId: e.id });
+        if (e.unseen) patchAnswer(key, { unseen: true });
+      } else if (e.type === "by") {
         patchAnswer(key, { by: { name: e.name, notes: e.notes } });
       } else if (e.type === "sources") {
         patchAnswer(key, { sources: e.sources.map(toAnswerSource) });
       } else if (e.type === "delta") {
-        updateAnswer(key, (a) => ({ ...a, text: a.text + e.text }));
+        updateAnswer(key, (a) => ({ ...a, text: a.text + e.text }), chatStore.flow);
       } else if (e.type === "done") {
         patchAnswer(key, { used: e.used, writing: false });
       } else if (e.type === "error") {
         if (e.kind === "off") {
           chatStore.set((snap) => ({ ...snap, offWords: snap.offWords ?? e.message }));
           patch(key, { answer: undefined });
+        } else if (e.kind === "lost" && kept) {
+          // The line broke, not the answer: it is followed from here until it is done.
+          chatStore.controls.delete(key);
+          setFollowed((n) => n + 1);
         } else {
           if (isNoSuchProject(e.kind, e.message)) {
             chatStore.set((snap) => ({ ...snap, project: null }));
             setText(question);
             box.current?.focus();
           }
-          patchAnswer(key, { writing: false, error: e.message });
+          patchAnswer(key, { writing: false, error: e.message, ...(e.other !== undefined && e.other !== conversationId ? { waitsOn: e.other } : {}) });
         }
       }
-    }, control.signal, projectId);
+    }, control.signal, projectId, instead);
     if (chatStore.controls.get(key) === control) {
       chatStore.controls.delete(key);
-      patchAnswer(key, { writing: false });
+      // The end never came: AGNTI is asked how the answer stands.
+      if (kept && chatStore.get().said.find((s) => s.key === key)?.answer?.writing) setFollowed((n) => n + 1);
+      else patchAnswer(key, { writing: false });
     }
   };
 
   const stop = (key: number) => {
+    // Closing the line is not enough: AGNTI finishes an answer nobody is waiting for.
+    void chatsApi.stop(chatStore.get().conversationId).catch(() => setToast({ id: key, text: "Not stopped: AGNTI can't be reached", error: true, onRetry: () => { setToast(null); stop(key); } }));
     chatStore.controls.get(key)?.abort();
     chatStore.controls.delete(key);
-    patchAnswer(key, { writing: false });
+    updateAnswer(key, (a) => ({ ...a, writing: false, error: a.text.trim() === "" ? STOPPED : null }));
+  };
+
+  /** A question whose line broke before its number came may be there already, and answered. Only if it is not is it asked again. */
+  const retry = async (key: number, question: string) => {
+    const place = chatStore.get().conversationId;
+    const mine = () => (chatStore.get().conversationId === place ? chatStore.get().said.find((s) => s.key === key) : undefined);
+    if (mine()?.turnId === undefined) {
+      patchAnswer(key, { writing: true, error: null });
+      await follow();
+      const now = mine();
+      if (now === undefined || now.answer?.writing === false && now.answer.error === null) return;
+      // Stop was pressed meanwhile.
+      if (now.answer?.error === STOPPED) return;
+      if (now.turnId !== undefined && now.answer?.writing) return;
+    }
+    await ask(key, question);
+  };
+
+  /** Ends the answer in the other conversation, and asks this once there is room. */
+  const askInstead = async (key: number, question: string, other: string) => {
+    const place = chatStore.get().conversationId;
+    patchAnswer(key, { writing: true, error: null, waitsOn: undefined });
+    await chatsApi.stop(other).catch(() => {});
+    await new Promise((done) => setTimeout(done, 300));
+    // Meanwhile this conversation may have been left, or Stop pressed.
+    if (chatStore.get().conversationId !== place || !chatStore.get().said.find((s) => s.key === key)?.answer?.writing) return;
+    await ask(key, question);
+  };
+
+  const openChat = async (id: string) => {
+    const chat = await chatsApi.open(id);
+    const now = chatStore.get();
+    if (id !== now.conversationId) {
+      if (now.said.some((s) => s.state === "failed")) throw new Error(NOT_KEPT_HERE);
+      // Questions that never got an answer go back in the box rather than away, after what is there.
+      const unsent = now.said.filter(isUnsent).map((s) => s.text);
+      if (unsent.length > 0) setText((words) => [...(words.trim() === "" ? [] : [words]), ...unsent.filter((t) => !words.includes(t))].join("\n\n"));
+    }
+    setToast(null);
+    chatStore.show(id, mergeSaid(id === now.conversationId ? now.said : [], chat.turns, chatStore.nextKey), chat.turns.at(-1)?.project ?? null);
   };
 
   const newConversation = () => {
@@ -351,7 +495,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
     if (!words || !online) return;
     const key = chatStore.nextKey();
     // Asked words stay in the conversation without being kept; the store keeps a placeholder kind.
-    const next: Said & { asked?: boolean } = chosen
+    const next: Said = chosen
       ? { key, text: words, kind: chosen, state: "sending" }
       : { key, text: words, kind: "note", state: "kept", asked: true, askedInProject: chatStore.get().project !== null, answer: { text: "", sources: [], used: [], writing: true, error: null } };
     // Shown at once (rule 10); the server's answer follows.
@@ -364,7 +508,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
     e?.preventDefault();
     const words = text.trim();
     if (!words || !online) return;
-    if (chatSendWhy(online, text, kind, noModel, guide.model?.why) !== null) return;
+    if (sendWhy !== null) return;
     setText("");
     setKind(null);
     sendWords(words, kind);
@@ -393,7 +537,9 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
       {items.map((s) => {
         const asked = isAsked(s);
         const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
-        const numbered = s.answer ? sources.answers.get(s.key) : undefined;
+        // An AI that was shown no notes has no source numbers: what stands in brackets in its answer is its own.
+        const plain = s.answer?.by?.notes === false;
+        const numbered = s.answer && !plain ? sources.answers.get(s.key) : undefined;
         return (
           <li key={s.key} className="flex min-w-0 flex-col">
             <div className="flex w-full flex-col items-end">
@@ -425,21 +571,33 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
             {s.answer && (
               <div className="chat-answer">
                 <div className="mt-2 w-full min-w-0">
-                  {s.answer.by && <p className="mb-1 break-words text-sm text-text-tertiary">{writtenBy(s.answer.by)}</p>}
+                  {(s.answer.by || s.answer.unseen) && (
+                    <p className="mb-1 break-words text-sm text-text-tertiary">
+                      {s.answer.by ? writtenBy(s.answer.by) : LOCAL_AI_NAME}{s.answer.unseen && ". Not shown what came before"}
+                    </p>
+                  )}
                   <Answer
                     text={numbered?.text ?? s.answer.text}
                     sources={numbered?.sources ?? s.answer.sources}
                     used={numbered?.used ?? s.answer.used}
                     writing={s.answer.writing}
                     error={s.answer.error}
-                    onRetry={() => void ask(s.key, s.text)}
+                    onRetry={() => void retry(s.key, s.text)}
                     onCite={(cite) => {
                       if (!sourcesOpen) return;
                       const id = sources.rows.find((row) => row.n === cite)?.id ?? null;
                       if (id !== null) setSelectedSource(id);
                     }}
                     about={s.text}
+                    links
+                    numbers={!plain}
                   />
+                  {s.answer.waitsOn !== undefined && !s.answer.writing && online && (
+                    <div className="mt-2"><Button look="secondary" onClick={() => void askInstead(s.key, s.text, s.answer!.waitsOn!)}>Stop that one and ask this</Button></div>
+                  )}
+                  {outOfReach && online && s.answer.writing && !chatStore.controls.has(s.key) && (
+                    <p role="status" className="mt-2 break-words text-sm text-text-secondary">{OUT_OF_REACH}</p>
+                  )}
                   {answerActionsShown(online, s.answer) && (
                     <AnswerActions
                       text={numbered?.text ?? s.answer.text}
@@ -465,7 +623,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
 
   const conversation = (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+      <div className="chat-bar -mx-gutter mb-3 flex items-center justify-end gap-2 bg-canvas px-gutter py-1 lg:mx-0 lg:px-0">
         {status !== null && status.on !== "unknown" && (
           <button type="button" onClick={() => setChoosing(true)} disabled={!online} aria-haspopup="dialog"
             className="btn -ml-3 mr-auto inline-flex min-h-tap min-w-0 items-center gap-1 rounded-control px-3 text-md font-medium text-text-secondary transition-colors duration-fast ease-out enabled:hover:bg-surface-hover enabled:hover:text-text enabled:active:bg-surface-selected disabled:text-text-disabled focus-visible:-outline-offset-2 lg:min-h-9 lg:text-sm">
@@ -477,7 +635,10 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
         {canShowSources && sourcesClosed && (
           <Button look="quiet" onClick={reopenSources}>{CHAT_SOURCES_OPEN_LABEL}</Button>
         )}
-        {said.length > 0 && <Button look="quiet" onClick={newConversation}>New conversation</Button>}
+        <span className="-mr-2 flex shrink-0 items-center">
+          <IconButton icon={History} label={CHATS_TITLE} onClick={() => setHistory(true)} disabled={!online} />
+          {said.length > 0 && <IconButton icon={SquarePen} label="New conversation" onClick={newConversation} />}
+        </span>
       </div>
       <p role="status" className="sr-only">{chatAnnouncement(surface)}</p>
       {surface.kind === "loading" && shownLoading && <SkeletonRows rows={surface.rows} label={surface.label} />}
@@ -551,7 +712,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
           {guide.model.after}
         </p>
       )}
-      <div ref={end} className="h-6 shrink-0" />
+      <div className="h-6 shrink-0" />
 
       {/* B4: the composer. Sits above the tab bar on a phone, on the keyboard while typing, at the column's foot on desk. */}
       <ChatComposer
@@ -568,6 +729,7 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
         onSubmit={submit}
         actions={composerActions}
       >
+        {tooLong !== null && <p role="status" className="mb-2 break-words text-sm text-danger">{tooLong}</p>}
         {project && (
           <div className="mb-2 flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-md text-text-secondary lg:text-sm">{chatProjectLine(project.name)}</span>
@@ -581,10 +743,12 @@ export function Chat({ showSources = false, onStart, onWeb, onAis, refreshKey = 
     </>
   );
 
-  const chosen = (
+  const chosen = (<>
+    <ChatsSheet open={history} current={conversationId} onClose={() => setHistory(false)} onOpen={openChat}
+      onDeleted={(id) => { if (id === chatStore.get().conversationId) newConversation(); }} />
     <ChooseAiSheet open={choosing} onClose={() => setChoosing(false)} onMore={onAis}
       onChanged={() => { chatStore.set((s) => ({ ...s, offWords: null })); setStatusTries((n) => n + 1); }} />
-  );
+  </>);
 
   const column = (
     <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-reading flex-1 flex-col">

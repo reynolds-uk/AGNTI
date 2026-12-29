@@ -22,6 +22,7 @@ const loadPasskeySetup = () => import("./passkey-setup.tsx");
 const loadBringIn = () => import("./bring-in.tsx");
 const loadChooseNotes = () => import("./choose-notes.tsx");
 const loadChooseAi = () => import("./ais-choose.tsx");
+const loadChats = () => import("./chats.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
 type LazyState<M> =
@@ -304,6 +305,21 @@ export function ChooseAiSheet({ open, onClose, onChanged, onMore }: { open: bool
   return (
     <Sheet open title="Who answers Chat" onClose={onClose}>
       {state.status === "error" ? <LoadFailed what="your AIs" onRetry={retry} /> : <Loading label="Loading your AIs" rows={3} />}
+    </Sheet>
+  );
+}
+
+/** The kept conversations load the first time they are opened. */
+export function ChatsSheet(props: { open: boolean; current: string; onClose: () => void; onOpen: (id: string) => Promise<void>; onDeleted: (id: string) => void }) {
+  const { state, retry } = useLazyModule(loadChats, props.open);
+  if (state.status === "ready") {
+    const Component = state.module.ChatsSheet;
+    return <Component {...props} />;
+  }
+  if (!props.open) return null;
+  return (
+    <Sheet open title="Conversations" onClose={props.onClose}>
+      {state.status === "error" ? <LoadFailed what="your conversations" onRetry={retry} /> : <Loading label="Loading your conversations" rows={4} />}
     </Sheet>
   );
 }

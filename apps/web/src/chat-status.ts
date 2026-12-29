@@ -11,7 +11,7 @@ import type { ChatRecordGuide } from "./chat-suggest-model.ts";
 export interface ChatAi { name: string; outside: boolean; notes: boolean }
 
 export type ChatStatus =
-  | { on: true; model: string; ai?: ChatAi }
+  | { on: true; model: string; ai?: ChatAi; limit?: number }
   | { on: false; reason: string }
   | { on: "unknown"; reason: string };
 
@@ -31,11 +31,12 @@ function parseStatus(value: unknown): ChatStatus | null {
   if (!isObject(value) || !hasOwn(value, "on")) return null;
   if (value.on === true && hasOwn(value, "model") && typeof value.model === "string") {
     const ai = hasOwn(value, "ai") ? value.ai : undefined;
+    const longest = hasOwn(value, "limit") && typeof value.limit === "number" && Number.isSafeInteger(value.limit) && value.limit > 0 ? { limit: value.limit } : {};
     if (isObject(ai) && typeof ai.name === "string") {
       // Only a plain no means the notes are kept from it.
-      return { on: true, model: value.model, ai: { name: ai.name, outside: ai.outside !== false, notes: ai.notes !== false } };
+      return { on: true, model: value.model, ai: { name: ai.name, outside: ai.outside !== false, notes: ai.notes !== false }, ...longest };
     }
-    return { on: true, model: value.model };
+    return { on: true, model: value.model, ...longest };
   }
   if (value.on === false && hasOwn(value, "reason") && typeof value.reason === "string") {
     return { on: false, reason: value.reason };
@@ -80,9 +81,10 @@ export const CHAT_OFFLINE_BODY = "What you type stays here until you're back onl
 export const CHAT_OFFLINE_WHY = "You're offline";
 export const CHAT_BLANK_ASK_WHY = "Type a question to ask";
 export const CHAT_BLANK_KEEP_WHY = "Type something to keep";
-export const CHAT_ASK_LIMIT = 2000;
+/** What the local AI takes, used until AGNTI has said what the chosen one takes. */
+export const CHAT_ASK_LIMIT = 8000;
 export const CHAT_KEEP_LIMIT = 20000;
-export const CHAT_ASK_TOO_LONG_WHY = "Keep the question to 2,000 characters";
+export const CHAT_ASK_TOO_LONG_WHY = "Keep the question to 8,000 characters";
 export const CHAT_KEEP_TOO_LONG_WHY = "Keep the message to 20,000 characters";
 export const CHAT_RETRY_LABEL = "Try again";
 export const CHAT_NO_MODEL_LINE = "No chat model is answering. Check System.";
@@ -290,6 +292,7 @@ export function chatSendWhy(
   kind: Kind | null,
   noChatModel = false,
   noModelWhy: string = CHAT_NO_MODEL_WHY,
+  limit: number = CHAT_ASK_LIMIT,
 ): string | null {
   if (online !== true) return CHAT_OFFLINE_WHY;
   if (kind == null && noChatModel === true) return cleanLine(noModelWhy) ?? CHAT_NO_MODEL_WHY;
@@ -298,9 +301,17 @@ export function chatSendWhy(
     return kind == null ? CHAT_BLANK_ASK_WHY : CHAT_BLANK_KEEP_WHY;
   }
   if (kind == null) {
-    return words.length > CHAT_ASK_LIMIT ? CHAT_ASK_TOO_LONG_WHY : null;
+    return words.length > limit ? `Keep the question to ${limit.toLocaleString("en-GB")} characters` : null;
   }
   return [...words].length > CHAT_KEEP_LIMIT ? CHAT_KEEP_TOO_LONG_WHY : null;
+}
+
+/** The line over the composer when a question is longer than the AI that answers can take, or null. */
+export function chatTooLongLine(text: string, limit: number, localAnswers: boolean): string | null {
+  const length = text.trim().length;
+  if (length <= limit) return null;
+  const n = (x: number): string => x.toLocaleString("en-GB");
+  return `${n(length)} characters. ${localAnswers ? `The local AI takes ${n(limit)}: choose another AI, or make it shorter.` : `The most is ${n(limit)}: make it shorter.`}`;
 }
 
 /** What the live region says when the Chat surface changes state. Errors are alerts. */

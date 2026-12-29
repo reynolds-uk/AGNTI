@@ -37,7 +37,7 @@ test("a citation mark sits against its word and before punctuation with no space
 });
 
 test("a source mark is a small superscript number that opens its kind, name and date on focus or tap", () => {
-  const answer = source("answer.tsx");
+  const answer = source("answer-text.tsx");
   assert.match(answer, /align-super/);
   assert.match(answer, /aria-label=\{`Source \$\{part\.cite\}: \$\{kind\}, \$\{source\.source\.title\}, \$\{date\}`\}/);
   assert.match(answer, /onFocus=\{\(\) => show\(id\)\}/);
@@ -105,11 +105,11 @@ test("a long answer keeps a readable measure and code scrolls inside its block",
   assert.match(code.text, /Library books: Friday \[1\]/);
   assert.ok(blocks.some((block) => block.kind === "paragraph"));
 
-  const answer = source("answer.tsx");
+  const answer = source("answer-text.tsx");
   assert.match(answer, /max-w-reading/);
-  assert.match(answer, /<pre[^>]*max-w-full overflow-x-auto/);
+  assert.match(answer, /<pre[^>]*overflow-x-auto/);
   assert.match(answer, /<code[^>]*whitespace-pre/);
-  assert.match(answer, /<ul[^>]*list-disc/);
+  assert.match(answer, /"list-disc"/);
 });
 
 test("a conversation shows the question right, the answer full width and Stop in the composer", () => {
@@ -124,7 +124,7 @@ test("a conversation shows the question right, the answer full width and Stop in
 });
 
 test("the gallery draws the whole Chat screen in every state and adds A long thread", () => {
-  assert.equal(states.length, 15);
+  assert.equal(states.length, 16);
   const entry = states.find((item) => item.state === "A long thread");
   assert.ok(entry);
   assert.match(entry.note ?? "", /six exchanges/i);

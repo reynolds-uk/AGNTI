@@ -1,17 +1,17 @@
-import { Fragment, useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { JSX } from "react";
 import { CloudOff, LoaderCircle, MessageSquare } from "lucide-react";
 import { SourceChip } from "./overlays.tsx";
 import type { SourceInfo } from "./overlays.tsx";
 import { Button, Empty, ErrorState, SkeletonRows, useOnline } from "./ui.tsx";
-import { answerBlocks, groupParts, splitCitations } from "./cite-split.ts";
-import type { Part } from "./cite-split.ts";
+import { AnswerText } from "./answer-text.tsx";
 import { answerAnnouncement, answerSurface } from "./answer-state.ts";
 import { answerPlainText } from "./copy-model.ts";
 import { useCopyButton } from "./copy.ts";
-import { shortDay } from "./dates.ts";
 import { WrongButton } from "./feedback-button.tsx";
 import { openItem } from "./item-reader.tsx";
+
+export { AnswerText };
 
 export interface AnswerSource {
   n: number;
@@ -23,13 +23,6 @@ export interface AnswerSource {
   passage: string | null;
   at: string;
 }
-
-const KIND_WORD: Record<string, string> = {
-  note: "Note",
-  decision: "Decision",
-  fact: "Fact",
-  commitment: "Promise",
-};
 
 function sourceInfo(s: AnswerSource): SourceInfo {
   const kind: SourceInfo["kind"] = s.origin === "checked" ? "checked"
@@ -44,107 +37,6 @@ function sourceInfo(s: AnswerSource): SourceInfo {
     at: new Date(s.at),
     passage: s.passage,
   };
-}
-
-function SourceDetail({ source }: { source: AnswerSource }) {
-  const kind = KIND_WORD[source.kind] ?? "Source";
-  const date = shortDay(new Date(source.at));
-  return (
-    <span className="flex min-w-0 flex-col gap-1 break-words">
-      <span className="text-sm font-medium text-text">{source.source.title}</span>
-      <span className="text-sm text-text-secondary">{date === "" ? kind : <>{kind} · {date}</>}</span>
-      {source.source.locator && <span className="text-sm text-text-secondary">{source.source.locator}</span>}
-      {source.passage && (
-        <span className="text-sm mt-2 border-l-2 border-border-strong pl-3 text-text-secondary">{source.passage}</span>
-      )}
-    </span>
-  );
-}
-
-function InlineText({ text, sources, onCite }: { text: string; sources: AnswerSource[]; onCite?: (cite: number) => void }) {
-  const base = useId();
-  const byNumber = new Map(sources.map((s) => [s.n, s]));
-  const highest = sources.reduce((max, s) => (s.n > max ? s.n : max), 0);
-
-  const show = (id: string) => {
-    if (typeof document === "undefined") return;
-    const el = document.getElementById(id);
-    if (!(el instanceof HTMLElement)) return;
-    try {
-      if (!el.matches(":popover-open") && typeof el.showPopover === "function") el.showPopover();
-    } catch {
-      // A browser without the popover API simply keeps the mark as a plain number.
-    }
-  };
-
-  const renderPart = (part: Part, key: string) => {
-    if ("text" in part) return <Fragment key={key}>{part.text}</Fragment>;
-    const source = byNumber.get(part.cite);
-    if (!source) return null;
-    const kind = KIND_WORD[source.kind] ?? "Source";
-    const date = shortDay(new Date(source.at));
-    const id = `${base}-cite-${key}`;
-    return (
-      <Fragment key={key}>
-        <button type="button"
-          aria-label={`Source ${part.cite}: ${kind}, ${source.source.title}, ${date}`}
-          {...(date === "" ? { "aria-label": `Source ${part.cite}: ${kind}, ${source.source.title}` } : {})}
-          onClickCapture={(e) => { e.preventDefault(); e.stopPropagation(); onCite?.(part.cite); openItem(source.id); }}
-          onFocus={() => show(id)} onClick={() => show(id)}
-          className="relative -my-4 inline-flex min-h-tap items-center justify-center align-super rounded-inner font-mono text-xs leading-none text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2 before:absolute before:-inset-x-5 before:inset-y-0 before:content-['']">
-          {part.cite}
-        </button>
-        <div id={id} popover="auto" className="source-pop">
-          <SourceDetail source={source} />
-        </div>
-      </Fragment>
-    );
-  };
-
-  return (
-    <>
-      {groupParts(splitCitations(text, highest)).map((run, i) => {
-        if (!Array.isArray(run)) return renderPart(run, `${i}`);
-        return (
-          <span key={i} className="whitespace-nowrap">
-            {run.map((part, j) => renderPart(part, `${i}-${j}`))}
-          </span>
-        );
-      })}
-    </>
-  );
-}
-
-export function AnswerText({ text, sources, onCite }: { text: string; sources: AnswerSource[]; onCite?: (cite: number) => void }) {
-  return (
-    <div className="flex min-w-0 max-w-reading flex-col gap-3 text-md">
-      {answerBlocks(text).map((block, i) => {
-        if (block.kind === "code") {
-          return (
-            <pre key={i} className="max-w-full overflow-x-auto rounded-card border border-border bg-surface px-4 py-3 text-md lg:text-sm">
-              <code className="block whitespace-pre font-mono text-md text-text lg:text-sm">{block.text}</code>
-            </pre>
-          );
-        }
-        if (block.kind === "list") {
-          return (
-            <ul key={i} className="flex list-disc flex-col gap-1 pl-6">
-              {block.items.map((item, j) => (
-                <li key={j} className="whitespace-pre-wrap break-words">
-                  <InlineText text={item} sources={sources} onCite={onCite} />
-                </li>
-              ))}
-            </ul>
-          );
-        }
-        return (
-          <p key={i} className="whitespace-pre-wrap break-words">
-            <InlineText text={block.text} sources={sources} onCite={onCite} />
-          </p>
-        );
-      })}
-    </div>
-  );
 }
 
 interface ShownSource {
@@ -196,7 +88,7 @@ export function CopyButton({ text, sources, used }: { text: string; sources: Ans
   );
 }
 
-export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about }: {
+export function Answer({ text, sources, used, writing, error, onStop, onRetry, onCite, about, links = false, numbers = true }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
@@ -206,8 +98,13 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
   onRetry?: () => void;
   onCite?: (cite: number) => void;
   about?: string;
+  links?: boolean;
+  numbers?: boolean;
 }): JSX.Element {
   const online = useOnline();
+  const latest = useRef(onCite);
+  latest.current = onCite;
+  const cite = useCallback((n: number) => latest.current?.(n), []);
   const usedSet = new Set(used);
   const shownSources = sources
     .filter((s) => usedSet.has(s.n))
@@ -221,7 +118,7 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
   return (
     <div className="flex w-full min-w-0 flex-col items-stretch text-left">
       <p role="status" className="sr-only">{answerAnnouncement(surface)}</p>
-      {text.trim() !== "" && <AnswerText text={text} sources={visibleSources} onCite={onCite} />}
+      {text.trim() !== "" && <AnswerText text={text} sources={visibleSources} onCite={cite} writing={writing} links={links} numbers={numbers} />}
       {surface.kind === "loading" && surface.view.kind === "thinking" && (
         <div className="mt-2">
           <SkeletonRows rows={1} label={surface.label} />

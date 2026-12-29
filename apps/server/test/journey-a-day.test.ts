@@ -496,7 +496,7 @@ test("(4) a question is asked and the answer cites the right note", async () => 
   });
   assert.equal(response.status, 200);
   const raw = await response.text();
-  const events = raw.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line));
+  const events = raw.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line)).filter((e) => e.type !== "turn");
 
   assert.equal(events[0]?.type, "sources");
   const sources = events[0].sources as { id: number; kind: string; text: string; n: number }[];

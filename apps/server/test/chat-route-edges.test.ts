@@ -10,7 +10,7 @@ import { startServer } from "../src/index.ts";
 import type { Running } from "../src/index.ts";
 import { handleChat, createChatState } from "../src/chat/route.ts";
 import { ERROR_WORDS } from "../src/chat/events.ts";
-import { MAX_QUESTION } from "../src/chat/prompt.ts";
+import { LOCAL_MAX_QUESTION as MAX_QUESTION } from "../src/chat/prompt.ts";
 import { RecordStore } from "../src/record/record.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
@@ -148,7 +148,9 @@ async function readEvents(res: Response): Promise<Array<Record<string, any>>> {
   return text
     .split("\n")
     .filter((line) => line.trim().length > 0)
-    .map((line) => JSON.parse(line) as Record<string, any>);
+    .map((line) => JSON.parse(line) as Record<string, any>)
+    // The question's own number comes first; chat-conversations.test.ts looks at it.
+    .filter((event) => event.type !== "turn");
 }
 
 function captureResponse() {
@@ -207,7 +209,7 @@ test("empty input, only spaces and missing fields are refused with a plain 400",
   for (const body of bodies) {
     const { out, res } = captureResponse();
     await handleChat(
-      { req: {} as IncomingMessage, store, sessionId: "session-1", chat },
+      { req: {} as IncomingMessage, store, chat },
       body,
       res as unknown as ServerResponse,
     );
@@ -276,7 +278,7 @@ test("wrong types, missing fields, inherited fields and hostile bodies give a pl
     let threw = false;
     try {
       await handleChat(
-        { req: {} as IncomingMessage, store, sessionId: "session-1", chat },
+        { req: {} as IncomingMessage, store, chat },
         body,
         res as unknown as ServerResponse,
       );
@@ -323,7 +325,7 @@ test("a question at the limit is accepted with surrounding spaces and one past i
   });
   assert.equal(onePast.status, 400);
   const body = (await onePast.json()) as { error?: string };
-  assert.match(body.error ?? "", new RegExp(String(MAX_QUESTION)));
+  assert.match(body.error ?? "", /8,000 characters, or choose another AI/);
 });
 
 test("a signed-out caller gets 401 and a signed-in caller without the app header gets 403", async (t) => {
@@ -618,7 +620,7 @@ test("two questions at once from one person refuse the second as busy and free c
     });
     const secondEvents = await readEvents(second);
     assert.deepEqual(secondEvents, [
-      { type: "error", kind: "busy", message: ERROR_WORDS.busy },
+      { type: "error", kind: "busy", message: ERROR_WORDS.busy, other: "chat-busy" },
     ]);
 
     release();
@@ -635,11 +637,12 @@ test("two questions at once from one person refuse the second as busy and free c
   }
 });
 
-test("a caller going away mid-answer stops the stream and frees the chat without writing again", async (t) => {
+test("a caller going away mid-answer is written to no more, and the answer goes on and is kept", async (t) => {
   const model = await modelServer((_body, _req, res) => {
     res.on("error", () => {});
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     res.write(modelLine("First piece. "));
+    res.end(modelLine("And the rest.") + "data: [DONE]\n\n");
   });
   t.after(() => model.close());
   const store = new RecordStore({ path: ":memory:" });
@@ -677,7 +680,7 @@ test("a caller going away mid-answer stops the stream and frees the chat without
   });
 
   await handleChat(
-    { req: req as unknown as IncomingMessage, store, sessionId: "session-1", chat },
+    { req: req as unknown as IncomingMessage, store, chat },
     { question: "Hello?", conversationId: "chat-gone" },
     res as unknown as ServerResponse,
   );
@@ -688,7 +691,10 @@ test("a caller going away mid-answer stops the stream and frees the chat without
     assert.equal(line.endsWith("\n"), true);
     return (JSON.parse(line) as { type?: string }).type;
   });
-  assert.deepEqual(types, ["sources", "delta"]);
+  assert.deepEqual(types, ["turn", "sources", "delta"]);
+  const [turn] = chat.kept!.turns("chat-gone");
+  assert.equal(turn.state, "done");
+  assert.equal(turn.answer, "First piece. And the rest.");
 });
 
 test("a record read failure gives a plain 500 and frees the chat", async (t) => {
@@ -704,7 +710,7 @@ test("a record read failure gives a plain 500 and frees the chat", async (t) => 
   const { out, res } = captureResponse();
   await assert.doesNotReject(
     handleChat(
-      { req: {} as IncomingMessage, store, sessionId: "session-1", chat },
+      { req: {} as IncomingMessage, store, chat },
       { question: "Hello?", conversationId: "chat-broken" },
       res as unknown as ServerResponse,
     ),

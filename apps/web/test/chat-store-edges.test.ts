@@ -138,43 +138,43 @@ test("the largest allowed conversation id of 64 is restored and one more letter 
   assertFresh(createChatStore(over), tooLong);
 });
 
-test("a conversation of exactly fifty turns restores in order and a fifty-first drops the oldest", () => {
-  const fifty = Array.from({ length: 50 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` }));
-  const store50 = createChatStore(storageWith({
-    said: fifty,
-    conversationId: "fifty",
+test("a conversation of exactly 260 turns restores in order and one more drops the oldest", () => {
+  const full = Array.from({ length: 260 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` }));
+  const storeFull = createChatStore(storageWith({
+    said: full,
+    conversationId: "full",
     offWords: null,
   }));
-  assert.equal(store50.get().said.length, 50);
-  assert.deepEqual(store50.get().said.map((s) => s.key), fifty.map((s) => s.key));
-  assert.equal(store50.get().said[0].text, "turn 1");
-  assert.equal(store50.get().said[49].text, "turn 50");
+  assert.equal(storeFull.get().said.length, 260);
+  assert.deepEqual(storeFull.get().said.map((s) => s.key), full.map((s) => s.key));
+  assert.equal(storeFull.get().said[0].text, "turn 1");
+  assert.equal(storeFull.get().said[259].text, "turn 260");
 
-  const fiftyOne = Array.from({ length: 51 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` }));
-  const store51 = createChatStore(storageWith({
-    said: fiftyOne,
-    conversationId: "fifty-one",
+  const over = Array.from({ length: 261 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` }));
+  const storeOver = createChatStore(storageWith({
+    said: over,
+    conversationId: "over",
     offWords: null,
   }));
-  assert.equal(store51.get().said.length, 50);
-  assert.equal(store51.get().said[0].key, 2);
-  assert.equal(store51.get().said[0].text, "turn 2");
-  assert.equal(store51.get().said[49].key, 51);
-  assert.equal(store51.get().said[49].text, "turn 51");
+  assert.equal(storeOver.get().said.length, 260);
+  assert.equal(storeOver.get().said[0].key, 2);
+  assert.equal(storeOver.get().said[0].text, "turn 2");
+  assert.equal(storeOver.get().said[259].key, 261);
+  assert.equal(storeOver.get().said[259].text, "turn 261");
 
   const liveStorage = fakeStorage();
   const live = createChatStore(liveStorage);
-  live.set((s) => ({ ...s, said: fifty }));
-  live.set((s) => ({ ...s, said: [...s.said, said({ key: 51, text: "turn 51" })] }));
-  assert.equal(live.get().said.length, 50);
+  live.set((s) => ({ ...s, said: full }));
+  live.set((s) => ({ ...s, said: [...s.said, said({ key: 261, text: "turn 261" })] }));
+  assert.equal(live.get().said.length, 260);
   assert.equal(live.get().said[0].key, 2);
-  assert.equal(live.get().said[49].key, 51);
+  assert.equal(live.get().said[259].key, 261);
   const saved = JSON.parse(liveStorage.map.get(KEY) ?? "null");
-  assert.equal(saved.said.length, 50);
+  assert.equal(saved.said.length, 260);
   assert.equal(saved.said[0].key, 2);
 });
 
-test("five hundred kept turns are trimmed to the newest fifty when restored", () => {
+test("five hundred kept turns are trimmed to the newest 260 when restored", () => {
   const many = Array.from({ length: 500 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` }));
   const storage = storageWith({
     said: many,
@@ -184,11 +184,11 @@ test("five hundred kept turns are trimmed to the newest fifty when restored", ()
   const store = createChatStore(storage);
   assert.equal(store.get().conversationId, "many-turns");
   assert.equal(store.get().offWords, "paused");
-  assert.equal(store.get().said.length, 50);
-  assert.equal(store.get().said[0].key, 451);
-  assert.equal(store.get().said[0].text, "turn 451");
-  assert.equal(store.get().said[49].key, 500);
-  assert.equal(store.get().said[49].text, "turn 500");
+  assert.equal(store.get().said.length, 260);
+  assert.equal(store.get().said[0].key, 241);
+  assert.equal(store.get().said[0].text, "turn 241");
+  assert.equal(store.get().said[259].key, 500);
+  assert.equal(store.get().said[259].text, "turn 500");
   assert.equal(store.nextKey(), 501);
 });
 
@@ -271,16 +271,16 @@ test("a kept turn with a wrong field type starts a fresh conversation", () => {
   }
 });
 
-test("a kept entry of the wrong shape among the newest fifty starts fresh", () => {
-  const valid = Array.from({ length: 50 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` }));
+test("a kept entry of the wrong shape among the newest 260 starts fresh", () => {
+  const valid = Array.from({ length: 260 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` }));
   const wrongEntries: unknown[] = [
     null,
     "words",
     [],
     {},
-    { ...said({ key: 51, text: "new" }), answer: { text: "only half an answer" } },
-    { ...said({ key: 51, text: "new" }), item: "not an item" },
-    { ...said({ key: 51, text: "new" }), undoUntil: "later" },
+    { ...said({ key: 261, text: "new" }), answer: { text: "only half an answer" } },
+    { ...said({ key: 261, text: "new" }), item: "not an item" },
+    { ...said({ key: 261, text: "new" }), undoUntil: "later" },
   ];
   for (const bad of wrongEntries) {
     const storage = storageWith({

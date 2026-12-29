@@ -223,3 +223,15 @@ test("aborting the caller's signal ends the stream without throwing", async () =
     await fake.close();
   }
 });
+
+test("a line that never ends is given up, not held", async () => {
+  const s = await listen(async (_req, res) => {
+    res.on("error", () => {});
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    const piece = "x".repeat(1_000_000);
+    for (let i = 0; i < 50 && !res.destroyed; i++) if (!res.write(piece)) await new Promise<void>((ok) => { res.once("drain", ok); res.once("close", ok); });
+  });
+  try {
+    await assert.rejects(collect(streamChat(settings(s.url, { timeoutMs: 20_000 }), messages)), modelError("bad-reply"));
+  } finally { await s.close(); }
+});

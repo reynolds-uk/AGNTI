@@ -47,7 +47,7 @@ test("an empty question with an empty pack gives the system prompt and an empty 
 });
 
 test("a question at the limit is kept whole and one character past it is cut", () => {
-  assert.equal(MAX_QUESTION, 2000);
+  assert.equal(MAX_QUESTION, 60_000);
   const exact = "q".repeat(MAX_QUESTION);
   assert.equal(buildMessages(exact, emptyPack(), []).at(-1)!.content, exact);
 
@@ -58,8 +58,8 @@ test("a question at the limit is kept whole and one character past it is cut", (
   );
 });
 
-test("six earlier turns are kept and a seventh drops only the oldest", () => {
-  assert.equal(MAX_EARLIER, 6);
+test("a hundred earlier messages are kept and one more drops only the oldest", () => {
+  assert.equal(MAX_EARLIER, 100);
   const earlier: ChatMessage[] = Array.from({ length: MAX_EARLIER + 1 }, (_, i) => ({
     role: i % 2 === 0 ? "user" : "assistant",
     content: `turn ${i}`,

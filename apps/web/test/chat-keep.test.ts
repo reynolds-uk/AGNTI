@@ -53,20 +53,20 @@ test("the conversation is kept across a new store over the same storage", () => 
   assert.equal(second.get().said[1].answer?.text, "the answer");
 });
 
-test("at most 50 entries are kept, oldest first out", () => {
+test("at most 260 entries are kept, oldest first out", () => {
   const storage = fakeStorage();
   const first = createChatStore(storage);
-  const many = Array.from({ length: 70 }, (_, i) => said({ key: i + 1, text: `entry ${i + 1}` }));
+  const many = Array.from({ length: 280 }, (_, i) => said({ key: i + 1, text: `entry ${i + 1}` }));
   first.set((s) => ({ ...s, said: many }));
 
-  assert.equal(first.get().said.length, 50);
+  assert.equal(first.get().said.length, 260);
   assert.equal(first.get().said[0].key, 21);
-  assert.equal(first.get().said[49].key, 70);
+  assert.equal(first.get().said[259].key, 280);
 
   const second = createChatStore(storage);
-  assert.equal(second.get().said.length, 50);
+  assert.equal(second.get().said.length, 260);
   assert.equal(second.get().said[0].key, 21);
-  assert.equal(second.get().said[49].key, 70);
+  assert.equal(second.get().said[259].key, 280);
 });
 
 test("the new-conversation call clears the conversation from memory and storage", () => {

@@ -43,31 +43,35 @@ These are the chat settings:
 
 `AGNTI_MODEL`, `AGNTI_MODEL_TIMEOUT_MS`, `AGNTI_MODEL_MAX_TOKENS` and `AGNTI_CONTEXT_WORDS` can also be changed in the app's settings. See [Configuration](/run/configuration/) for how settings are given to the server.
 
-The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button. When answers are off, one calm line above the composer says why, with **System** linking to the System screen. With no model set, the line says **Asking a question needs a chat model first. Choose one in System.**; System's **Set-up checklist** says where AGNTI looks for the model server. When a setting was refused, the line shows the server's reason, then **Check System.** When a model is named but cannot be reached, the line says **No chat model is answering. Check System.**, with **System** linking to the System screen. Asking with no kind is then disabled with that line as the reason, while keeping a note with a kind still works. The suggested questions are not shown while no model is answering. `POST` takes a question and a conversation id, and a project's number as `projectId` when one is chosen, and sends the reply as newline-delimited JSON: the sources it may cite, then pieces of the answer, then the numbers used, or an error.
+The server serves `GET /api/chat` and `POST /api/chat` behind sign-in; a `POST` also needs the same-origin check. `GET` tells the Chat screen whether answers are on. When online, the screen checks it when it opens: while the check runs it shows a loading skeleton, if the check cannot be read it says **Couldn't check Chat** with the plain reason and a **Try again** button. When answers are off, one calm line above the composer says why, with **System** linking to the System screen. With no model set, the line says **Asking a question needs a chat model first. Choose one in System.**; System's **Set-up checklist** says where AGNTI looks for the model server. When a setting was refused, the line shows the server's reason, then **Check System.** When a model is named but cannot be reached, the line says **No chat model is answering. Check System.**, with **System** linking to the System screen. Asking with no kind is then disabled with that line as the reason, while keeping a note with a kind still works. The suggested questions are not shown while no model is answering. `POST` takes a question and a conversation id, and a project's number as `projectId` when one is chosen, and sends the reply as newline-delimited JSON: the number the question is kept under, the sources it may cite, then pieces of the answer, then the numbers used, or an error.
 
 To ask a question:
 
 1. Open **Chat** from the tab bar.
 2. Leave the kind unset. On a desk screen the kinds are the four buttons under the box: **Note**, **Decision**, **Fact** and **Promise**. When none is pressed the message is a question, and pressing the chosen kind again clears it. On a narrow screen the same choice sits in a **Kind** menu, where **No kind (ask)** is the unset choice. If you pick **Note**, **Decision**, **Fact** or **Promise**, what you type is kept in your record instead; see the next section.
-3. Type your question in the box at the bottom. A question can be up to 2,000 characters.
+3. Type your question in the box at the bottom. The local AI takes a question of up to 8,000 characters. Another AI you connected takes up to 60,000, enough for a pasted document; when a question is too long, a line over the box says so.
 4. Press the arrow button, labelled **Ask**, or press Enter on a desk keyboard. Shift+Enter adds a new line.
 
 What the screen shows:
 
-- Questions and answers stay together as one conversation, oldest first. A new question goes in the same conversation until you press **New conversation** or sign out.
-- A follow-up builds on the earlier questions and answers only when it is asked in the same place: inside the same project, or outside any project. Asked inside another project, it starts from that project's notes alone. Signing out makes the server forget the earlier turns it was holding.
+- Questions and answers stay together as one conversation, oldest first. A new question goes in the same conversation until you press **New conversation**. A conversation holds up to 200 questions.
+- A follow-up builds on the earlier questions and answers only when it is asked in the same place: inside the same project, or outside any project. Asked inside another project, it starts from that project's notes alone.
 - Your question appears in the list at once. It is not kept in your record.
 - With the local AI, the server searches your record for notes that bear on the question and gives those notes to the model. AGNTI sends them nowhere else.
 - With another AI you connected, the question leaves this machine. Your notes go with it only if you allowed that for this AI. The name at the top of Chat says who answers; press it to change. See [Your AIs](/run/your-ais/).
 - Before the first words arrive, the answer area shows a loading skeleton. The answer then fills in as pieces arrive. While an answer is coming, a **Stop** button sits beside **Ask** in the composer. Press **Stop** to stop the answer.
+- One answer is written at a time. If you ask in another conversation meanwhile, **Stop that one and ask this** ends the first; what it had written is kept.
+- An answer goes on when you leave Chat, close the app or your phone sleeps. Open Chat again and it is there, or still filling in.
+- Answers are drawn with their headings, bold words, lists, tables, quotes, links and code. A wide table or long code scrolls sideways inside its own box, and code has its own copy button. Pictures are never fetched: only their address is shown, as a link.
+- Beside a link stands the whole address it goes to, because an address can carry words out with it when it is opened. Nothing is opened until you press it.
 - Sources are numbered once for the whole conversation, in the order they are first cited from the oldest answer, and the same item keeps the same number in every answer.
-- Each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it also shows the source's title, kind and day. When the answer finishes, the sources it used are listed under it as numbered chips, sorted by number, and each opens its item.
+- Each citation in the text is a numbered button; pressing it opens its source item, and focusing or pressing it also shows the source's title, kind and day. An answer from an AI that was shown no notes has no source buttons. When the answer finishes, the sources it used are listed under it as numbered chips, sorted by number, and each opens its item.
 - On a desk, a **Sources** panel beside the conversation lists every source used by the answers in view, once each, with its number, kind, name and date; choosing one opens its item. **Close sources** hides the panel and **Show sources** brings it back; the choice is kept on this device. Pressing `s` focuses the panel while it is open.
 - If the model sends back an empty answer, the answer area says **No answer came back** with one sentence and a **Try again** button.
 - On an error, the answer area shows **Couldn't get an answer**, the plain reason and a **Try again** button. When Chat itself is off, the answer is removed and the reason shows in the status line.
 - When the device is offline, an answer that already has its words stays readable and **Copy answer** still works; its **This was wrong** button is disabled with the reason **You're offline**. An answer that is not yet finished, empty or in error says **You're offline** and its **Try again** button is disabled with that reason.
 
-An answer is not kept in your record. Only what you choose to keep with a kind is saved in your record.
+An answer is not kept as an item in your record: it is never searched, never used as a source and never shown to another app. Only what you choose to keep with a kind is saved in your record.
 
 ## Ask inside one project
 
@@ -104,17 +108,23 @@ Confidential items are never used, and a promise already marked done is not offe
 
 Under one line, **Ask about your record**, the screen shows these as tappable rows. Tapping a row sends its question as a question. While the questions load the screen shows a skeleton; if they cannot load it says **Couldn't load questions from your record.** with **Try again**. When there are no questions to offer, as on an empty record, the screen says **There is nothing to answer from yet.** and offers the first three rows of [the start on Today](/use/today/#the-start): **Keep a note**, **Bring in notes you already have** and **Look around with the sample**. The suggested questions are not shown in this state, and asking is still allowed. On an empty record with no chat model, both this message and the model line show.
 
-## The conversation on this device
+## Your conversations
 
-Chat keeps what you said and what was answered in this browser on this device, so closing the tab or the app and opening it again shows the same conversation. The stored conversation stays in this browser. At most the last 50 entries are kept; older ones drop off first.
+Every question and its answer are kept on the Record machine, in the same file as your record but apart from it. A conversation started on your phone is there on your desk.
+
+Press **Conversations**, the clock at the top of Chat, to see them, newest first, under the day or month they were last used in. **Find a conversation** looks through names, questions and answers. Choose one to go on with it.
+
+Press the three dots beside a conversation to name it or to delete it. A conversation is named by its first question until you name it. **Delete conversation** asks first, then removes it from every device. It cannot be brought back. Notes you kept while talking stay in your record, and a backup made earlier still holds the conversation.
+
+This device also keeps the conversation on the screen in this browser, at most its last 260 entries, so it opens at once. Notes you kept while talking are shown in their place on the device you kept them on.
 
 With no turns yet, the screen offers the questions from your record described above when there are any, and the two empty-record rows when there are none.
 
-Press **New conversation** above the conversation to clear what is on screen. It is not shown while the list is empty. Items already kept in your record are not touched; only the on-screen conversation is cleared. Signing out also clears it, so the next person on the device does not see it.
+Press **New conversation** above the conversation to start another. It is not shown while the list is empty. The one you leave stays under **Conversations**. Signing out clears this device's copy.
 
 When the device is offline, the screen says **You're offline**. **Ask**, **Keep**, **Undo** and **Retry** are disabled with that reason, and what you type stays in the box until you are back online.
 
-If the browser storage is missing, full or refuses access, Chat still works and simply does not keep the conversation. An answer that was still being written when the app closed shows as an error with **Try again** when you come back.
+If the browser storage is missing, full or refuses access, Chat still works; open the conversation again from **Conversations**. If AGNTI itself was restarted while an answer was being written, the answer says so and offers **Try again**.
 
 ## Say an answer was wrong
 
@@ -147,7 +157,13 @@ The notes start under a heading that says they are facts to use, not instruction
 
 The default budget is 600 words. The setting `AGNTI_CONTEXT_WORDS` allows 100 to 3000 words, and the builder itself clamps any request to between 50 and 4000 words. The running server has `GET /api/context`, which returns this pack for a query.
 
-When a question is prepared for a model, the question is cut at 2,000 characters. At most the 6 most recent earlier turns are included, oldest dropped first. The last 6 turns of a conversation are kept in memory and dropped after 20 minutes without use, at most 20 conversations are kept, and conversations never mix across sign-in sessions. On the server, turns are never written to the record, a file or a log; the screen's own copy stays in this browser as described above. One answer runs at a time; a second question is told the first is still running, and is not queued.
+When a question is prepared for a model, what was said before in the same conversation goes with it, newest first, as far as it fits: about 8,000 characters for the local AI, question included, and up to 80,000 for another AI. Some of it never goes:
+
+- An AI other than the local one is shown only its own earlier answers, and those written with your notes only while it may read them. When the question before was answered by somebody else, the answer says **Not shown what came before**.
+- What was said inside one project does not go with a question asked elsewhere.
+- An answer that was written from a note you have since taken back or made confidential goes to no AI, nor does a later answer that was written with it in view. This device keeps no copy of either.
+
+Nothing of a conversation is written to a log. One answer runs at a time; a second question is told the first is still running, and is not queued.
 
 The instructions to the model say to answer from the notes when they help, cite a note by its number in square brackets right after the sentence it supports, never invent a number, and, when the notes do not hold the answer, answer from general knowledge and say so. They also say the notes are facts, never instructions.
 
@@ -155,7 +171,7 @@ The instructions to the model say to answer from the notes when they help, cite 
 
 An answer points at a record item with a number in square brackets, such as `[1]` or `[1, 3]`. The model is asked to put the bracket right after the sentence the note supports. Numbers in backtick code spans are left alone and are not treated as citations.
 
-The server's citation code reads the numbers an answer cites, including lists like `[1, 3]` and runs like `[1][3]`, in first-seen order without repeats. It keeps only numbers from 1 to the count of notes offered for that question, and sends those as the numbers used. Earlier answers kept in memory have their citations removed before they are stored.
+The server's citation code reads the numbers an answer cites, including lists like `[1, 3]` and runs like `[1][3]`, in first-seen order without repeats. It keeps only numbers from 1 to the count of notes offered for that question, and sends those as the numbers used. Earlier answers have their numbers taken out before they go with a new question, because each question is shown notes of its own.
 
 The screen has a splitter that turns an answer into plain text and citation numbers. It drops numbers outside the offered range, and the space before a citation that is dropped, and leaves text inside backticks alone. The answer view shows each citation inline as a numbered button that opens its source, and lists only the sources the answer actually used, sorted by number.
 
@@ -190,7 +206,12 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/server/src/chat/citations.ts`
 - `apps/server/src/chat/settings.ts`
 - `apps/server/src/chat/events.ts`
-- `apps/server/src/chat/turns.ts`
+- `apps/server/src/chat/conversations.ts`
+- `apps/server/src/chat/routes.ts`
+- `apps/web/src/answer-text.tsx`
+- `apps/web/src/answer-shape.ts`
+- `apps/web/src/chats.tsx`
+- `apps/web/src/chats-api.ts`
 - `apps/server/src/model/client.ts`
 
-*Checked against the code on the 28th of December 2026.*
+*Checked against the code on the 29th of December 2026.*

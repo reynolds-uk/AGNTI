@@ -96,7 +96,8 @@ async function ask(
 
 async function events(res: Response): Promise<any[]> {
   const text = await res.text();
-  return text.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line));
+  // The question's own number comes first; chat-conversations.test.ts looks at it.
+  return text.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line)).filter((e) => e.type !== "turn");
 }
 
 test("asks with sources first, streamed deltas, and done with only offered citations", async () => {
@@ -185,7 +186,7 @@ test("off when no model is named or the address is outside this machine, and oth
       assert.match(badEvents[0].message, /this machine/);
       const health = await fetch(`${s.url}/api/health`);
       assert.equal(health.status, 200);
-      assert.deepEqual(await health.json(), { ok: true, schema: 13, record: "ok" });
+      assert.deepEqual(await health.json(), { ok: true, schema: 14, record: "ok" });
       await s.close();
       s = undefined;
     } finally {
@@ -252,7 +253,7 @@ test("one answer at a time: busy while writing, free after it ends", async () =>
     await firstStarted;
     const second = await ask(s.url, cookie, "second question", "chat-a");
     const secondEvents = await events(second);
-    assert.deepEqual(secondEvents, [{ type: "error", kind: "busy", message: ERROR_WORDS.busy }]);
+    assert.deepEqual(secondEvents, [{ type: "error", kind: "busy", message: ERROR_WORDS.busy, other: "chat-a" }]);
     release();
     const firstEvents = await events(first);
     assert.equal(firstEvents.at(-1).type, "done");
@@ -269,59 +270,7 @@ test("one answer at a time: busy while writing, free after it ends", async () =>
   }
 });
 
-test("a client disconnect aborts the model call and frees the chat", async () => {
-  let calls = 0;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  let started!: () => void;
-  const firstStarted = new Promise<void>((resolve) => { started = resolve; });
-  const fake = await listen(async (_req, res) => {
-    calls++;
-    res.on("error", () => {});
-    if (calls === 1) {
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      res.write(modelLine("One "));
-      started();
-      await gate;
-      if (!res.destroyed) { res.write("data: [DONE]\n\n"); res.end(); }
-    } else {
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      res.write(modelLine("After disconnect [1]."));
-      res.write("data: [DONE]\n\n");
-      res.end();
-    }
-  });
-  const restoreEnv = withEnv({ AGNTI_MODEL: "fake-model", AGNTI_MODEL_URL: fake.url });
-  const t = tmp();
-  let s: Running | undefined;
-  try {
-    s = await startServer({ dataDir: t.data, port: 0 });
-    const cookie = await signIn(s.url, t.data);
-    const control = new AbortController();
-    const first = await ask(s.url, cookie, "long question", "chat-d", { signal: control.signal });
-    const reading = first.text().catch(() => {});
-    await firstStarted;
-    control.abort();
-    await reading;
-    // The server may take a moment to run its finally block.
-    let freed = false;
-    for (let i = 0; i < 60; i++) {
-      const got = await events(await ask(s.url, cookie, "after?", "chat-d"));
-      if (got.at(-1)?.type === "done") { freed = true; break; }
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    assert.equal(freed, true, "chat is free again after the client disconnects");
-    release();
-  } finally {
-    release();
-    if (s) await s.close();
-    await fake.close();
-    restoreEnv();
-    t.done();
-  }
-});
-
-test("chat needs a session and the app header, and refuses a 20 KB body", async () => {
+test("chat needs a session and the app header, and refuses a body over 400 KB", async () => {
   const restoreEnv = withEnv({});
   const t = tmp();
   let s: Running | undefined;
@@ -332,8 +281,8 @@ test("chat needs a session and the app header, and refuses a 20 KB body", async 
     const noHeader = await ask(s.url, cookie, "hello", "chat-1", { headers: { "X-AGNTI": "" } });
     assert.equal(noHeader.status, 403);
 
-    const huge = JSON.stringify({ question: "x".repeat(21_000), conversationId: "chat-1" });
-    assert.ok(Buffer.byteLength(huge) > 20 * 1024);
+    const huge = JSON.stringify({ question: "x".repeat(410 * 1024), conversationId: "chat-1" });
+    assert.ok(Buffer.byteLength(huge) > 400 * 1024);
     const refused = await ask(s.url, cookie, "", "chat-1", { raw: huge });
     assert.equal(refused.status, 400);
     assert.match((await refused.json()).error, /too large/);

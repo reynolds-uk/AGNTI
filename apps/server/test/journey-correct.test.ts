@@ -119,7 +119,7 @@ async function ask(url: string, cookie: string, question: string, conversationId
     body: JSON.stringify({ question, conversationId }),
   });
   const text = await response.text();
-  const events = text.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line));
+  const events = text.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line)).filter((e) => e.type !== "turn");
   return { status: response.status, events };
 }
 

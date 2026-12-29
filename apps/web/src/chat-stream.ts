@@ -14,11 +14,13 @@ export interface ChatSource {
 }
 
 export type ChatEvent =
+  | { type: "turn"; id: number; unseen: boolean }
   | { type: "by"; name: string; notes: boolean }
   | { type: "sources"; sources: ChatSource[] }
   | { type: "delta"; text: string }
   | { type: "done"; used: number[] }
-  | { type: "error"; kind: string; message: string };
+  /** `other`: the conversation whose answer is in the way. */
+  | { type: "error"; kind: string; message: string; other?: string };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -34,6 +36,9 @@ function parseEvent(line: string): ChatEvent | null {
   }
   if (!isObject(value)) return null;
   switch (value.type) {
+    case "turn":
+      return typeof value.id === "number" && Number.isSafeInteger(value.id) && value.id > 0
+        ? { type: "turn", id: value.id, unseen: value.unseen === true } : null;
     case "by":
       return typeof value.name === "string" ? { type: "by", name: value.name, notes: value.notes !== false } : null;
     case "sources":
@@ -46,7 +51,7 @@ function parseEvent(line: string): ChatEvent | null {
       return Array.isArray(value.used) ? { type: "done", used: value.used as number[] } : null;
     case "error":
       return typeof value.kind === "string" && typeof value.message === "string"
-        ? { type: "error", kind: value.kind, message: value.message }
+        ? { type: "error", kind: value.kind, message: value.message, ...(typeof value.other === "string" ? { other: value.other } : {}) }
         : null;
     default:
       return null;
@@ -86,10 +91,13 @@ export async function askChat(
   onEvent: (e: ChatEvent) => void,
   signal?: AbortSignal,
   projectId?: number | null,
+  /** The turn this is a new try of. */
+  instead?: number,
 ): Promise<void> {
-  const body = projectId === undefined || projectId === null
-    ? { question, conversationId }
-    : { question, conversationId, projectId };
+  const body = {
+    question, conversationId,
+    ...(projectId === undefined || projectId === null ? {} : { projectId }), ...(instead === undefined ? {} : { instead }),
+  };
   let res: Response;
   try {
     res = await fetch("/api/chat", {
@@ -154,6 +162,7 @@ export async function askChat(
     for (const event of takeEvents(buffer + "\n").events) onEvent(event);
   } catch (err) {
     if (isAbort(err, signal)) return;
-    onEvent({ type: "error", kind: "unreachable", message: messageOf(err) });
+    // The line broke in the middle, as when a phone sleeps. The answer itself goes on.
+    onEvent({ type: "error", kind: "lost", message: messageOf(err) });
   }
 }

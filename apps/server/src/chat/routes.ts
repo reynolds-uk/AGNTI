@@ -1,0 +1,92 @@
+// The conversations kept in Chat: listed, opened, named, deleted, and an answer stopped.
+import type { RecordStore } from "../record/record.ts";
+import { keptFor, questionLimit } from "./route.ts";
+import type { ChatState } from "./route.ts";
+import { closedTurns, MAX_TITLE, mayRead, sourceNow } from "./conversations.ts";
+import type { Turn } from "./conversations.ts";
+import { LOCAL_ID } from "../ais/store.ts";
+
+export interface ChatRouteDeps { store: RecordStore; chat: ChatState }
+export interface ChatReply { status: number; body: unknown }
+type ReadBody = (keys: string[]) => Promise<Record<string, unknown> | string>;
+
+const ID = /^[A-Za-z0-9-]{1,64}$/;
+const NO_CHAT: ChatReply = { status: 404, body: { error: "no such conversation" } };
+const no = (error: string): ChatReply => ({ status: 400, body: { error } });
+
+/** One turn for the screen, with each note as it stands today. */
+function turnBody(deps: ChatRouteDeps, turn: Turn, before: Turn | undefined, closed: boolean): Record<string, unknown> {
+  const running = deps.chat.running?.turnId === turn.id ? deps.chat.running.text : null;
+  // Nobody is writing it: its end could not be saved. The app must not wait for it.
+  const lost = turn.state === "writing" && running === null;
+  const sources: Record<string, unknown>[] = [];
+  for (const { n, id } of turn.sources) {
+    const item = sourceNow(deps.store, id)?.item;
+    if (item === undefined) continue;
+    sources.push({
+      n, id, kind: item.kind, text: item.text, origin: item.origin, passage: item.passage, at: item.importedAt,
+      source: { title: item.source.title, locator: item.source.locator, kind: item.source.kind },
+    });
+  }
+  const project = turn.projectId === null ? null : deps.store.getProject(turn.projectId);
+  return {
+    id: turn.id, asked: turn.asked, answer: running ?? turn.answer, state: lost ? "failed" : turn.state, problem: lost ? "The end of this answer could not be saved." : turn.problem, at: turn.askedAt,
+    project: project ? { id: project.id, name: project.name } : null,
+    ...(turn.by.id === LOCAL_ID ? {} : { by: { name: turn.by.name, notes: turn.by.notes } }),
+    unseen: before !== undefined && !mayRead(turn.by, turn.projectId, before),
+    sources, used: turn.used,
+    // It rests on a note made confidential or taken back since, so the app keeps it off the device.
+    ...(closed ? { closed: true } : {}),
+  };
+}
+
+/** Answers a request about kept conversations, or null when the address is not one of these. */
+export async function chatRoute(deps: ChatRouteDeps, method: string, path: string, query: URLSearchParams, body: ReadBody): Promise<ChatReply | null> {
+  const { chat, store } = deps;
+  const kept = keptFor(chat, store);
+
+  if (path === "/api/chat/stop" && method === "POST") {
+    const sent = await body(["conversationId"]);
+    if (typeof sent === "string") return no(sent);
+    if (typeof sent.conversationId !== "string" || !ID.test(sent.conversationId)) return no("conversationId must be 1 to 64 letters, digits or dashes");
+    const mine = chat.running?.chatId === sent.conversationId;
+    if (mine) chat.running!.stop();
+    return { status: 200, body: { stopped: mine } };
+  }
+
+  if (path === "/api/chats" && method === "GET") {
+    const words = (query.get("q") ?? "").trim();
+    if (words.length > 200) return no("search with at most 200 characters");
+    const before = query.get("before");
+    if (before !== null && (before.length > 40 || Number.isNaN(Date.parse(before)))) return no("before must be a time");
+    return { status: 200, body: kept.list(words, before) };
+  }
+
+  const one = /^\/api\/chats\/([A-Za-z0-9-]{1,64})(\/name)?$/.exec(path);
+  if (!one) return null;
+  const id = one[1]!;
+  if (one[2] === "/name") {
+    if (method !== "POST") return null;
+    const sent = await body(["title"]);
+    if (typeof sent === "string") return no(sent);
+    const title = typeof sent.title === "string" ? sent.title.replace(/[\s\p{Cc}]+/gu, " ").trim() : "";
+    if (title === "" || [...title].length > MAX_TITLE) return no(`a name is 1 to ${MAX_TITLE} characters`);
+    return kept.rename(id, title) ? { status: 200, body: { title } } : NO_CHAT;
+  }
+  if (method === "GET") {
+    const title = kept.title(id);
+    if (title === null) return NO_CHAT;
+    const turns = kept.turns(id);
+    const closed = closedTurns(store, turns);
+    return { status: 200, body: { id, title, turns: turns.map((turn, i) => turnBody(deps, turn, turns[i - 1], closed.has(turn.id))) } };
+  }
+  if (method === "DELETE") {
+    const sent = await body([]);
+    if (typeof sent === "string") return no(sent);
+    if (chat.running?.chatId === id) chat.running.stop();
+    return kept.remove(id) ? { status: 200, body: { deleted: true } } : NO_CHAT;
+  }
+  return null;
+}
+
+export { questionLimit };

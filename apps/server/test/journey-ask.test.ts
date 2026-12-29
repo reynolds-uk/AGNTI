@@ -153,7 +153,7 @@ async function askChat(
     body: JSON.stringify({ question, conversationId }),
   });
   const text = await res.text();
-  const events = text.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line));
+  const events = text.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line)).filter((e) => e.type !== "turn");
   const answer = events.filter((event) => event.type === "delta").map((event) => event.text).join("");
   return { status: res.status, events, answer };
 }
@@ -368,7 +368,7 @@ function packItemId(dataDir: string, text: string): { id: number; title: string;
   }
 }
 
-test("the Ask journey: relevant notes within budget, sources cited, invented numbers kept out, and nothing saved", async () => {
+test("the Ask journey: relevant notes within budget, sources cited, invented numbers kept out, and no item saved", async () => {
   const dir = tmp("main");
   let fake: Awaited<ReturnType<typeof listen>> | undefined;
   let server: Running | undefined;
@@ -541,7 +541,7 @@ test("the Ask journey: relevant notes within budget, sources cited, invented num
   }
 });
 
-test("the Ask journey shows the plain error and saves nothing when the model is unreachable, too slow or nonsense", async () => {
+test("the Ask journey shows the plain error and saves no item when the model is unreachable, too slow or nonsense", async () => {
   const dir = tmp("faults");
   let restoreEnv: (() => void) | undefined;
   try {

@@ -1,0 +1,292 @@
+// The conversations kept in Chat, beside the record in the same file. A conversation is not a part of what the owner knows:
+// nothing here is searched for an answer, and an answer is never a source. The owner can delete one, and then it is gone.
+import type { DatabaseSync } from "node:sqlite";
+import type { Item, RecordStore } from "../record/record.ts";
+import type { ChatMessage } from "../model/client.ts";
+import { LOCAL_ID } from "../ais/store.ts";
+
+/** A conversation holds this many questions at most, so that it still opens at once on a phone. */
+export const MAX_TURNS = 200;
+export const MAX_TITLE = 120;
+/** An answer is ended here. No honest one is this long, and without an end one could fill the memory. */
+export const MAX_ANSWER = 200_000;
+export const CUT_BY_RESTART = "AGNTI was restarted while this answer was being written.";
+const LIST_LIMIT = 50;
+
+export type TurnState = "writing" | "done" | "stopped" | "failed";
+
+/** Who answered a turn, and what it could read. */
+export interface TurnBy { id: string; name: string; model: string | null; notes: boolean }
+
+export interface Turn {
+  id: number;
+  projectId: number | null;
+  asked: string;
+  answer: string;
+  state: TurnState;
+  problem: string | null;
+  by: TurnBy;
+  /** The notes it was shown: the number each had, and the item. */
+  sources: { n: number; id: number }[];
+  /** The earlier turns it was shown, by their number. */
+  earlier: number[];
+  used: number[];
+  askedAt: string;
+}
+
+export interface ChatLine { id: string; title: string; lastAt: string; turns: number; found: string | null }
+
+type Row = Record<string, unknown>;
+
+function parsed(text: unknown): unknown[] {
+  try {
+    const value: unknown = JSON.parse(String(text));
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+
+function toTurn(r: Row): Turn {
+  return {
+    id: Number(r.id),
+    projectId: r.project_id === null ? null : Number(r.project_id),
+    asked: String(r.asked),
+    answer: String(r.answer),
+    state: r.state as TurnState,
+    problem: r.problem === null ? null : String(r.problem),
+    by: { id: String(r.ai), name: String(r.ai_name), model: r.ai_model === null ? null : String(r.ai_model), notes: Number(r.ai_notes) === 1 },
+    sources: parsed(r.sources).filter((s): s is { n: number; id: number } => {
+      const v = s as { n?: unknown; id?: unknown } | null;
+      return typeof v === "object" && v !== null && whole(v.n) && whole(v.id);
+    }),
+    earlier: parsed(r.earlier).filter(whole),
+    used: parsed(r.used).filter(whole),
+    askedAt: String(r.asked_at),
+  };
+}
+
+/** A conversation is named by the first words of its first question, until the owner names it. */
+export function titleOf(question: string): string {
+  const line = question.replace(/\u0000/g, "").split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").replace(/\s+/g, " ").trim()).find((l) => l !== "") ?? "";
+  const letters = [...line];
+  if (letters.length === 0) return "New conversation";
+  if (letters.length <= 60) return line;
+  const cut = letters.slice(0, 60).join("");
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 30 ? cut.slice(0, space) : cut).replace(/[\s,;:.–—-]+$/, "")}…`;
+}
+
+/** The words around the first place a search was found, on one line. */
+function around(text: string, words: string): string | null {
+  const at = text.toLowerCase().indexOf(words.toLowerCase());
+  if (at === -1) return null;
+  const end = at + words.length;
+  // Cut at a space on either side, so no word is broken unless it is a very long one.
+  const before = text.slice(Math.max(0, at - 40), at);
+  const lead = at > 40 ? before.replace(/^\S*\s+/, "") : before;
+  const after = text.slice(end, end + 80);
+  const tail = end + 80 < text.length ? after.replace(/\s+\S*$/, "") : after;
+  return `${at > 40 ? "…" : ""}${`${lead}${text.slice(at, end)}${tail}`.replace(/\s+/g, " ").trim()}${end + 80 < text.length ? "…" : ""}`;
+}
+
+export class Conversations {
+  private readonly db: DatabaseSync;
+  private readonly now: () => string;
+
+  constructor(db: DatabaseSync, now: () => string = () => new Date().toISOString()) {
+    this.db = db;
+    this.now = now;
+    // What is deleted, by the owner or for a new try, is overwritten and not only let go of.
+    db.exec("PRAGMA secure_delete = ON");
+  }
+
+  /** An answer that was being written when AGNTI last stopped will not be finished. Called once, at the start. */
+  closeUnfinished(): number {
+    return Number(this.db.prepare("UPDATE chat_turns SET state = 'failed', problem = ?, ended_at = ? WHERE state = 'writing'")
+      .run(CUT_BY_RESTART, this.now()).changes);
+  }
+
+  has(id: string): boolean {
+    return this.db.prepare("SELECT 1 FROM chats WHERE id = ?").get(id) !== undefined;
+  }
+
+  title(id: string): string | null {
+    const row = this.db.prepare("SELECT title FROM chats WHERE id = ?").get(id) as Row | undefined;
+    return row === undefined ? null : String(row.title);
+  }
+
+  /** The turns of one conversation, oldest first. */
+  turns(id: string): Turn[] {
+    return (this.db.prepare("SELECT * FROM chat_turns WHERE chat_id = ? ORDER BY id ASC").all(id) as Row[]).map(toTurn);
+  }
+
+  /** How many conversations there are. */
+  count(): number {
+    return Number((this.db.prepare("SELECT COUNT(*) AS n FROM chats").get() as Row).n);
+  }
+
+  /** The newest first. With words, only those that hold them in the name, a question or an answer. */
+  list(words = "", before: string | null = null): { chats: ChatLine[]; more: boolean } {
+    const like = `%${words.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const rows = this.db.prepare(`
+      SELECT c.id, c.title, c.last_at, (SELECT COUNT(*) FROM chat_turns t WHERE t.chat_id = c.id) AS turns
+      FROM chats c
+      WHERE (?1 = '' OR c.title LIKE ?2 ESCAPE '\\' OR EXISTS (
+        SELECT 1 FROM chat_turns t WHERE t.chat_id = c.id AND (t.asked LIKE ?2 ESCAPE '\\' OR t.answer LIKE ?2 ESCAPE '\\')))
+        AND (?3 IS NULL OR c.last_at < ?3)
+      ORDER BY c.last_at DESC, c.id ASC LIMIT ${LIST_LIMIT + 1}`).all(words, like, before) as Row[];
+    const found = (id: string): string | null => {
+      const row = this.db.prepare(`SELECT asked, answer FROM chat_turns
+        WHERE chat_id = ? AND (asked LIKE ? ESCAPE '\\' OR answer LIKE ? ESCAPE '\\') ORDER BY id DESC LIMIT 1`).get(id, like, like) as Row | undefined;
+      return row === undefined ? null : around(String(row.asked), words) ?? around(String(row.answer), words);
+    };
+    return {
+      chats: rows.slice(0, LIST_LIMIT).map((r) => ({
+        id: String(r.id), title: String(r.title), lastAt: String(r.last_at), turns: Number(r.turns), found: words === "" ? null : found(String(r.id)),
+      })),
+      more: rows.length > LIST_LIMIT,
+    };
+  }
+
+  /**
+   * A question is kept before it is answered. `instead` names an earlier turn this one is a new try of: only the last turn of
+   * the same conversation, with the same words, is taken away for it. Nothing else is being written when this is called. Null when the conversation is full.
+   */
+  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = []): number | null {
+    const at = this.now();
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.prepare("INSERT INTO chats (id, title, created_at, last_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET last_at = excluded.last_at")
+        .run(chatId, titleOf(question), at, at);
+      if (instead !== null) {
+        this.db.prepare(`DELETE FROM chat_turns WHERE id = ? AND chat_id = ? AND asked = ?
+          AND id = (SELECT MAX(id) FROM chat_turns WHERE chat_id = ?)`).run(instead, chatId, question, chatId);
+      }
+      const n = Number((this.db.prepare("SELECT COUNT(*) AS n FROM chat_turns WHERE chat_id = ?").get(chatId) as Row).n);
+      if (n >= MAX_TURNS) {
+        this.db.exec("ROLLBACK");
+        return null;
+      }
+      const made = this.db.prepare(`INSERT INTO chat_turns (chat_id, project_id, asked, state, ai, ai_name, ai_model, ai_notes, sources, earlier, asked_at)
+        VALUES (?, ?, ?, 'writing', ?, ?, ?, ?, ?, ?, ?)`)
+        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify(sources.map(({ n: number, id }) => ({ n: number, id }))), JSON.stringify(earlier), at);
+      this.db.exec("COMMIT");
+      return Number(made.lastInsertRowid);
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /** How a turn ended. A turn that was deleted meanwhile stays deleted. */
+  end(turnId: number, state: Exclude<TurnState, "writing">, answer: string, used: number[] = [], problem: string | null = null): void {
+    const words = answer.replace(/\u0000/g, "");
+    const kept = words.length <= MAX_ANSWER ? words : words.slice(0, MAX_ANSWER);
+    this.db.prepare("UPDATE chat_turns SET state = ?, answer = ?, used = ?, problem = ?, ended_at = ? WHERE id = ? AND state = 'writing'")
+      .run(state, kept, JSON.stringify(used), problem === null || problem === "" ? null : problem.slice(0, 500), this.now(), turnId);
+  }
+
+  rename(id: string, title: string): boolean {
+    return this.db.prepare("UPDATE chats SET title = ? WHERE id = ?").run(title, id).changes > 0;
+  }
+
+  /** The words leave the file, and the file of late changes beside it. Copies made before, such as a backup, still hold them. */
+  remove(id: string): boolean {
+    const gone = this.db.prepare("DELETE FROM chats WHERE id = ?").run(id).changes > 0;
+    if (gone) {
+      try {
+        this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      } catch {
+        // Something else is reading the record: the late changes are cleared when it is done, or when AGNTI stops.
+      }
+    }
+    return gone;
+  }
+}
+
+/** The item as it stands today, and whether it may still be shown to an AI: a later version may have been made confidential. */
+export function sourceNow(store: RecordStore, id: number): { item: Item; open: boolean } | null {
+  const item = store.get(id);
+  if (!item) return null;
+  let last = item;
+  for (let i = 0; i < 1_000 && last.supersededBy !== null; i++) {
+    const next = store.get(last.supersededBy);
+    if (!next) break;
+    if (next.confidential) return { item, open: false };
+    last = next;
+  }
+  return { item, open: !item.confidential && item.retractedAt === null && last.retractedAt === null };
+}
+
+/**
+ * Whether an AI may be shown an earlier turn. The local AI may read what was said in the same place. Another AI is shown only
+ * its own: what the local AI answered was built from private notes, and what one company answered is not passed to another.
+ * Behind one connection another model can be another company's, so the model counts too. A place is one project, or none.
+ */
+export function mayRead(by: TurnBy, projectId: number | null, turn: Pick<Turn, "by" | "projectId">): boolean {
+  if (turn.projectId !== projectId) return false;
+  if (by.id === LOCAL_ID) return true;
+  return turn.by.id === by.id && turn.by.model === by.model && (by.notes || !turn.by.notes);
+}
+
+// Each question is shown notes of its own, so an old answer's numbers would point at the wrong ones.
+const NUMBER = / ?\[\d+(?:, ?\d+)*\]/g;
+
+/** Takes the source numbers out of an earlier answer, and leaves everything between backticks alone. */
+export function withoutNumbers(text: string): string {
+  return text.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((piece, i) => (i % 2 === 1 ? piece : piece.replace(NUMBER, ""))).join("");
+}
+
+/**
+ * The turns that rest on an item nobody may be shown any more, by their number. A turn was also shown what stood before it, so
+ * it can repeat words from a note it was never given itself: a turn that was shown a closed one is closed too.
+ */
+export function restingOn(turns: Turn[], gone: (itemId: number) => boolean): Set<number> {
+  const closed = new Set<number>();
+  for (const turn of turns) {
+    if (turn.sources.some((s) => gone(s.id)) || turn.earlier.some((id) => closed.has(id))) closed.add(turn.id);
+  }
+  return closed;
+}
+
+export function closedTurns(store: RecordStore, turns: Turn[]): Set<number> {
+  const known = new Map<number, boolean>();
+  return restingOn(turns, (id) => {
+    let gone = known.get(id);
+    if (gone === undefined) known.set(id, gone = sourceNow(store, id)?.open !== true);
+    return gone;
+  });
+}
+
+/**
+ * What was said before, for the next question: the newest turns that fit in `room` characters, in the order they were said.
+ * `without` is the turn being tried again. It is left out, yet a turn that rests on it still counts as resting on it.
+ */
+export function earlierFor(store: RecordStore, turns: Turn[], by: TurnBy, projectId: number | null, room: number, without: number | null = null): { messages: ChatMessage[]; turns: number[] } {
+  const out: ChatMessage[] = [];
+  const shown: number[] = [];
+  const closed = closedTurns(store, turns);
+  let left = room;
+  for (const turn of [...turns].reverse()) {
+    if ((turn.state !== "done" && turn.state !== "stopped") || turn.answer.trim() === "" || !mayRead(by, projectId, turn)) continue;
+    if (closed.has(turn.id) || turn.id === without) continue;
+    const answer = turn.by.notes ? withoutNumbers(turn.answer) : turn.answer;
+    const size = turn.asked.length + answer.length;
+    if (size > left) {
+      // The turn just before is what a question most often leans on, so it is cut rather than left out.
+      if (out.length > 0 || left < 400) break;
+      const half = Math.floor(left / 2);
+      const asked = turn.asked.slice(0, Math.max(half, left - answer.length));
+      out.unshift({ role: "user", content: asked }, { role: "assistant", content: answer.slice(0, left - asked.length) });
+      shown.push(turn.id);
+      break;
+    }
+    left -= size;
+    shown.push(turn.id);
+    out.unshift({ role: "user", content: turn.asked }, { role: "assistant", content: answer });
+  }
+  return { messages: out, turns: shown.reverse() };
+}

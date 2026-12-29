@@ -127,69 +127,69 @@ test("storage holding an older shape starts a fresh conversation without throwin
   }
 });
 
-test("exactly 50 turns are kept in memory and after reopening", () => {
+test("exactly 260 turns are kept in memory and after reopening", () => {
   const storage = fakeStorage();
   const first = createChatStore(storage);
-  const entries = Array.from({ length: 50 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` }));
+  const entries = Array.from({ length: 260 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` }));
   first.set((s) => ({ ...s, said: entries }));
 
-  assert.equal(first.get().said.length, 50);
+  assert.equal(first.get().said.length, 260);
   assert.equal(first.get().said[0].key, 1);
-  assert.equal(first.get().said[49].key, 50);
+  assert.equal(first.get().said[259].key, 260);
   const parsed = JSON.parse(storage.map.get(KEY) ?? "null");
-  assert.equal(parsed.said.length, 50);
+  assert.equal(parsed.said.length, 260);
 
   const second = createChatStore(storage);
-  assert.equal(second.get().said.length, 50);
+  assert.equal(second.get().said.length, 260);
   assert.equal(second.get().said[0].text, "turn 1");
-  assert.equal(second.get().said[49].text, "turn 50");
+  assert.equal(second.get().said[259].text, "turn 260");
 });
 
-test("a 51st turn drops the oldest and keeps the newest 50", () => {
+test("one turn more drops the oldest and keeps the newest 260", () => {
   const storage = fakeStorage();
   const store = createChatStore(storage);
   store.set((s) => ({
     ...s,
-    said: Array.from({ length: 50 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` })),
+    said: Array.from({ length: 260 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` })),
   }));
-  store.set((s) => ({ ...s, said: [...s.said, said({ key: 51, text: "turn 51" })] }));
+  store.set((s) => ({ ...s, said: [...s.said, said({ key: 261, text: "turn 261" })] }));
 
-  assert.equal(store.get().said.length, 50);
+  assert.equal(store.get().said.length, 260);
   assert.equal(store.get().said[0].key, 2);
-  assert.equal(store.get().said[49].key, 51);
+  assert.equal(store.get().said[259].key, 261);
   const parsed = JSON.parse(storage.map.get(KEY) ?? "null");
-  assert.equal(parsed.said.length, 50);
+  assert.equal(parsed.said.length, 260);
 
   const reopened = createChatStore(storage);
-  assert.equal(reopened.get().said.length, 50);
+  assert.equal(reopened.get().said.length, 260);
   assert.equal(reopened.get().said[0].key, 2);
-  assert.equal(reopened.get().said[49].text, "turn 51");
+  assert.equal(reopened.get().said[259].text, "turn 261");
 });
 
-test("storage already holding 51 valid turns restores only the newest 50", () => {
+test("storage already holding 261 valid turns restores only the newest 260", () => {
   const storage = fakeStorage();
   storage.map.set(KEY, JSON.stringify({
-    said: Array.from({ length: 51 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` })),
-    conversationId: "conversation-51",
+    said: Array.from({ length: 261 }, (_, i) => said({ key: i + 1, text: `turn ${i + 1}` })),
+    conversationId: "conversation-261",
     offWords: "paused",
   }));
 
   const store = createChatStore(storage);
-  assert.equal(store.get().conversationId, "conversation-51");
+  assert.equal(store.get().conversationId, "conversation-261");
   assert.equal(store.get().offWords, "paused");
-  assert.equal(store.get().said.length, 50);
+  assert.equal(store.get().said.length, 260);
   assert.equal(store.get().said[0].key, 2);
-  assert.equal(store.get().said[49].key, 51);
-  assert.equal(store.nextKey(), 52);
+  assert.equal(store.get().said[259].key, 261);
+  assert.equal(store.nextKey(), 262);
 });
 
-// Fault fixed: a malformed entry older than the kept 50 used to discard the whole conversation.
-test("a malformed turn older than the last 50 does not discard the kept conversation", () => {
+// Fault fixed: a malformed entry older than the kept 260 used to discard the whole conversation.
+test("a malformed turn older than the last 260 does not discard the kept conversation", () => {
   const storage = fakeStorage();
   storage.map.set(KEY, JSON.stringify({
     said: [
       null,
-      ...Array.from({ length: 50 }, (_, i) => said({ key: i + 2, text: `turn ${i + 2}` })),
+      ...Array.from({ length: 260 }, (_, i) => said({ key: i + 2, text: `turn ${i + 2}` })),
     ],
     conversationId: "conversation-kept",
     offWords: null,
@@ -197,9 +197,9 @@ test("a malformed turn older than the last 50 does not discard the kept conversa
 
   const store = createChatStore(storage);
   assert.equal(store.get().conversationId, "conversation-kept");
-  assert.equal(store.get().said.length, 50);
+  assert.equal(store.get().said.length, 260);
   assert.equal(store.get().said[0].key, 2);
-  assert.equal(store.get().said[49].key, 51);
+  assert.equal(store.get().said[259].key, 261);
 });
 
 test("wrong top-level and note field types in storage start a fresh conversation", () => {

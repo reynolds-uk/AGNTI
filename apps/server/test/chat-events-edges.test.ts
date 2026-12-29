@@ -6,7 +6,7 @@ import { EventEmitter } from "node:events";
 import { encodeEvent, ERROR_WORDS } from "../src/chat/events.ts";
 import type { ChatEvent } from "../src/chat/events.ts";
 import { handleChat, createChatState } from "../src/chat/route.ts";
-import { MAX_QUESTION } from "../src/chat/prompt.ts";
+import { LOCAL_MAX_QUESTION as MAX_QUESTION } from "../src/chat/prompt.ts";
 import { RecordStore } from "../src/record/record.ts";
 import { askChat } from "../../web/src/chat-stream.ts";
 import type { ChatEvent as ClientEvent } from "../../web/src/chat-stream.ts";
@@ -25,7 +25,9 @@ function parseLines(text: string): Array<Record<string, unknown>> {
   return text
     .split("\n")
     .filter((line) => line.length > 0)
-    .map((line) => JSON.parse(line) as Record<string, unknown>);
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+    // The question's own number comes first; chat-conversations.test.ts looks at it.
+    .filter((event) => event.type !== "turn");
 }
 
 async function listen(
@@ -72,7 +74,7 @@ async function startRoute(modelUrl: string) {
     } catch {
       body = {};
     }
-    await handleChat({ req, store, sessionId: "session-1", chat }, body, res);
+    await handleChat({ req, store, chat }, body, res);
   });
   return {
     store,
@@ -350,7 +352,7 @@ test("empty questions, wrong field types and missing fields are refused with a p
     for (const body of badBodies) {
       const { out, res } = captureResponse();
       await handleChat(
-        { req: {} as IncomingMessage, store, sessionId: "session-1", chat },
+        { req: {} as IncomingMessage, store, chat },
         body,
         res as unknown as ServerResponse,
       );
@@ -393,7 +395,7 @@ test("the largest allowed question streams events and one character past is refu
   });
   assert.equal(past.status, 400);
   const body = JSON.parse(past.text) as { error?: string };
-  assert.match(body.error ?? "", new RegExp(String(MAX_QUESTION)));
+  assert.match(body.error ?? "", /8,000 characters, or choose another AI/);
 });
 
 test("streamed text with quotes, newlines, emoji and record notes stays one line per event", async (t) => {
@@ -428,7 +430,7 @@ test("streamed text with quotes, newlines, emoji and record notes stays one line
   });
   assert.equal(result.status, 200);
   const lines = result.text.split("\n").filter((line) => line.length > 0);
-  const events = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+  const events = lines.map((line) => JSON.parse(line) as Record<string, unknown>).slice(1);
   const deltaText = events
     .filter((event) => event.type === "delta")
     .map((event) => String(event.text))
@@ -468,14 +470,14 @@ test("a malformed model line after text adds a plain error event after the delta
   assert.equal(events.some((event) => event.type === "done"), false);
 });
 
-test("a client going away halfway stops the stream and frees chat without writing more", async (t) => {
+test("a client going away halfway is written to no more, and the answer goes on to its end", async (t) => {
   const model = await listen(async (req, res) => {
     for await (const _ of req) {
       // Drain the request body before answering.
     }
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     res.write(modelLine("First piece. "));
-    // Leave the response open until the route aborts the model call.
+    res.end("data: [DONE]\n\n");
   });
   t.after(() => model.close());
   const store = new RecordStore({ path: ":memory:" });
@@ -515,7 +517,7 @@ test("a client going away halfway stops the stream and frees chat without writin
   });
 
   await handleChat(
-    { req: req as unknown as IncomingMessage, store, sessionId: "session-1", chat },
+    { req: req as unknown as IncomingMessage, store, chat },
     { question: "Hello?", conversationId: "chat-gone" },
     res as unknown as ServerResponse,
   );
@@ -527,7 +529,8 @@ test("a client going away halfway stops the stream and frees chat without writin
     assert.equal(line.endsWith("\n"), true);
     return (JSON.parse(line) as { type?: string }).type;
   });
-  assert.deepEqual(types, ["sources", "delta"]);
+  assert.deepEqual(types, ["turn", "sources", "delta"]);
+  assert.equal(chat.kept!.turns("chat-gone")[0].state, "done");
 });
 
 test("an empty response chunk before, between and after events is ignored", async () => {
@@ -564,7 +567,7 @@ test("an emoji split across response chunks is decoded and kept whole", async ()
   ]);
 });
 
-test("a read error after text has been sent reports the delta then an unreachable error", async () => {
+test("a read error after text has been sent reports the delta, then that the line was lost", async () => {
   const encoder = new TextEncoder();
   let pulls = 0;
   const events = await collectAsk(
@@ -585,7 +588,7 @@ test("a read error after text has been sent reports the delta then an unreachabl
   );
   assert.deepEqual(events, [
     { type: "delta", text: "part" },
-    { type: "error", kind: "unreachable", message: "stream broke" },
+    { type: "error", kind: "lost", message: "stream broke" },
   ]);
 });
 

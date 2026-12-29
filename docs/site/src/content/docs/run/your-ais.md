@@ -32,7 +32,7 @@ The local AI reads the notes that match your question. Every other AI starts wit
 | Always true | |
 |---|---|
 | Notes marked confidential | Never sent to any AI |
-| What another AI answered | Never sent on. Each AI and each model has its own memory of a conversation, and a separate one with and without your notes |
+| What was said before in a conversation | An AI is shown only its own earlier answers, never another's, and those written with your notes only while it may read them. The local AI may read the whole conversation, because nothing leaves your computer |
 | The question itself | Sent, always. Do not type what the company should not have |
 
 ## Where a key is kept

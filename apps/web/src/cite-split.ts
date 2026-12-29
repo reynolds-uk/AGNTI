@@ -1,6 +1,8 @@
 // L3-09: split an answer into text and the citation numbers the screen shows inline (B17).
 
-export type Part = { text: string } | { cite: number };
+import type { Run } from "./answer-shape.ts";
+
+export type Part = Run | { cite: number };
 
 export type AnswerBlock =
   | { kind: "paragraph"; text: string }
@@ -8,7 +10,12 @@ export type AnswerBlock =
   | { kind: "code"; text: string };
 
 const CITATION = /^\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]/;
-const TRAILING_SPACE = /[ \t]+$/;
+/** Without the spaces at the end. Counted from the end: a pattern would try every run of spaces in a long answer. */
+export function withoutTrailingSpace(text: string): string {
+  let end = text.length;
+  while (end > 0 && (text[end - 1] === " " || text[end - 1] === "\t")) end--;
+  return text.slice(0, end);
+}
 const PUNCTUATION = new Set([".", ",", ";", ":", "!", "?", ")"]);
 const CODE_FENCE = /^\s*```/;
 const BULLET = /^\s*[-*]\s+/;
@@ -35,7 +42,7 @@ function keepTogether(parts: Part[]): Part[] {
     if (previous && "cite" in previous && text !== "" && !/^[\r\n]/.test(text)) {
       text = WORD_JOINER + text;
     }
-    glued.push({ text });
+    glued.push({ ...part, text });
   }
   return glued;
 }
@@ -43,6 +50,8 @@ function keepTogether(parts: Part[]): Part[] {
 export interface SplitOptions {
   /** Keep the space before a citation as written, for copying plain text. */
   keepSpaceBefore?: boolean;
+  /** The words are one piece of a line that is already taken apart, so backticks in them mean nothing. */
+  piece?: boolean;
 }
 
 /**
@@ -67,7 +76,7 @@ export function splitCitations(answer: string, count: number, options: SplitOpti
   while (i < answer.length) {
     const ch = answer[i];
 
-    if (ch === "`") {
+    if (ch === "`" && options.piece !== true) {
       inCode = !inCode;
       text += ch;
       i += 1;
@@ -83,7 +92,7 @@ export function splitCitations(answer: string, count: number, options: SplitOpti
           .filter((n) => n >= 1 && n <= count);
 
         if (cites.length > 0) {
-          if (!keepSpaceBefore) text = text.replace(TRAILING_SPACE, "");
+          if (!keepSpaceBefore) text = withoutTrailingSpace(text);
           flush();
           for (const cite of cites) parts.push({ cite });
           i += match[0].length;
@@ -96,7 +105,7 @@ export function splitCitations(answer: string, count: number, options: SplitOpti
         }
 
         // Nothing remains of the bracket, so the space before it goes too.
-        text = text.replace(TRAILING_SPACE, "");
+        text = withoutTrailingSpace(text);
         i += match[0].length;
         continue;
       }
@@ -107,7 +116,18 @@ export function splitCitations(answer: string, count: number, options: SplitOpti
   }
 
   flush();
-  return keepSpaceBefore ? parts : keepTogether(parts);
+  return keepSpaceBefore || options.piece === true ? parts : keepTogether(parts);
+}
+
+/** The same for a line whose bold words, code and links are already told apart. Code and links hold no source numbers. */
+export function citeRuns(runs: Run[], count: number): Part[] {
+  const parts: Part[] = [];
+  for (const run of runs) {
+    if (run.code || run.href !== undefined) { parts.push(run); continue; }
+    const { text, ...look } = run;
+    for (const part of splitCitations(text, count, { piece: true })) parts.push("cite" in part ? part : { ...look, ...part });
+  }
+  return keepTogether(parts);
 }
 
 /** A run of parts drawn as one group, or a single part drawn on its own. */
@@ -161,11 +181,11 @@ export function groupParts(parts: Part[]): PartRun[] {
       }
       const { taken, rest } = takePunctuation(part.text);
       if (taken !== "") {
-        group.push({ text: taken });
+        group.push({ ...part, text: taken });
         out.push(group);
         group = null;
         if (rest === "") i += 1;
-        else list[i] = { text: rest };
+        else list[i] = { ...part, text: rest };
         continue;
       }
       out.push(group);
@@ -178,8 +198,8 @@ export function groupParts(parts: Part[]): PartRun[] {
       const { prefix, word } = splitLastWord(part.text);
       const visible = word.replaceAll(WORD_JOINER, "");
       if (visible !== "" && visible.length <= MAX_GROUP_WORD) {
-        if (prefix !== "") out.push({ text: prefix });
-        group = [{ text: word }];
+        if (prefix !== "") out.push({ ...part, text: prefix });
+        group = [{ ...part, text: word }];
         i += 1;
         continue;
       }

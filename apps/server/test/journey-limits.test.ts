@@ -11,7 +11,7 @@ import { ApprovalStore } from "../src/jobs/approvals.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const LIMIT = 64 * 1024;
-const CHAT_LIMIT = 16 * 1024;
+const CHAT_LIMIT = 400 * 1024;
 const MARK = "LIMITS_RAW_12345";
 
 function tmp(label: string) {

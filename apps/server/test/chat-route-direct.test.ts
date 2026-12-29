@@ -48,7 +48,7 @@ async function startRoute(store: RecordStore, chat: ChatState) {
     } catch {
       body = {};
     }
-    await handleChat({ req, store, sessionId: "session-1", chat }, body, res);
+    await handleChat({ req, store, chat }, body, res);
   });
 }
 

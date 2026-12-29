@@ -243,7 +243,40 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'what a failed job wrote does not change');
   END;
   `,
+  // 14: Conversations in Chat. They stand beside the record and are no part of it: they are not searched for an answer, not
+  // shown to other apps and never a source. Unlike an item, a conversation may be deleted, and its turns go with it.
+  `
+  CREATE TABLE chats (
+    id          TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+    title       TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 120),
+    created_at  TEXT NOT NULL,
+    last_at     TEXT NOT NULL
+  ) STRICT;
+
+  CREATE INDEX chats_by_last ON chats (last_at);
+
+  CREATE TABLE chat_turns (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id     TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    project_id  INTEGER REFERENCES projects(id),
+    asked       TEXT NOT NULL CHECK (length(asked) BETWEEN 1 AND 100000),
+    answer      TEXT NOT NULL DEFAULT '' CHECK (length(answer) <= 400000),
+    state       TEXT NOT NULL CHECK (state IN ('writing', 'done', 'stopped', 'failed')),
+    problem     TEXT CHECK (problem IS NULL OR length(problem) BETWEEN 1 AND 500),
+    ai          TEXT NOT NULL,
+    ai_name     TEXT NOT NULL,
+    ai_model    TEXT,
+    ai_notes    INTEGER NOT NULL CHECK (ai_notes IN (0, 1)),
+    sources     TEXT NOT NULL DEFAULT '[]',
+    earlier     TEXT NOT NULL DEFAULT '[]',
+    used        TEXT NOT NULL DEFAULT '[]',
+    asked_at    TEXT NOT NULL,
+    ended_at    TEXT
+  ) STRICT;
+
+  CREATE INDEX chat_turns_by_chat ON chat_turns (chat_id, id);
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings", "chats", "chat_turns"] as const;

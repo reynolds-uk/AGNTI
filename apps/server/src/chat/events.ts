@@ -1,12 +1,14 @@
 // The chat reply's lines: one JSON object per line, read by the app as it streams.
 
 export type ChatEvent =
+  /** The number the question is kept under. `unseen`: the AI that answers was not shown the question before it. */
+  | { type: "turn"; id: number; unseen: boolean }
   /** Who is answering, sent only when it is not the local AI. */
   | { type: "by"; name: string; outside: boolean; notes: boolean }
   | { type: "sources"; sources: unknown[] }
   | { type: "delta"; text: string }
   | { type: "done"; used: number[] }
-  | { type: "error"; kind: "off" | "unreachable" | "timeout" | "refused" | "bad-reply" | "busy"; message: string };
+  | { type: "error"; kind: "off" | "unreachable" | "timeout" | "refused" | "bad-reply" | "busy"; message: string; /** The conversation whose answer is in the way. */ other?: string };
 
 type ErrorKind = Extract<ChatEvent, { type: "error" }>["kind"];
 
@@ -38,6 +40,12 @@ function cleanEvent(input: unknown): ChatEvent | null {
   const type = field(obj, "type");
   if (!type.ok || typeof type.value !== "string") return null;
   switch (type.value) {
+    case "turn": {
+      const id = field(obj, "id");
+      const unseen = field(obj, "unseen");
+      if (!id.ok || typeof id.value !== "number" || !Number.isSafeInteger(id.value)) return null;
+      return { type: "turn", id: id.value, unseen: unseen.ok && unseen.value === true };
+    }
     case "by": {
       const name = field(obj, "name");
       const outside = field(obj, "outside");
@@ -74,7 +82,8 @@ function cleanEvent(input: unknown): ChatEvent | null {
       if (!kind.ok || !message.ok) return null;
       if (typeof kind.value !== "string" || !Object.hasOwn(ERROR_WORDS, kind.value)) return null;
       if (typeof message.value !== "string") return null;
-      return { type: "error", kind: kind.value as ErrorKind, message: message.value };
+      const other = field(obj, "other");
+      return { type: "error", kind: kind.value as ErrorKind, message: message.value, ...(other.ok && typeof other.value === "string" ? { other: other.value } : {}) };
     }
     default:
       return null;

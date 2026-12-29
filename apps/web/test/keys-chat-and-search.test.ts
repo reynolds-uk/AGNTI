@@ -9,6 +9,8 @@ const FILES = [
   "screens/Chat.tsx",
   "screens/chat-parts.tsx",
   "answer.tsx",
+  "answer-text.tsx",
+  "chats.tsx",
   "chat-sources.tsx",
   "screens/Search.tsx",
   "item-reader.tsx",

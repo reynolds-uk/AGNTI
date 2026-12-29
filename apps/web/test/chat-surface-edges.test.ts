@@ -344,9 +344,11 @@ test("a message of only spaces is blank for both asking and keeping", () => {
   }
 });
 
-// Fault: Send stayed allowed past the server's 2,000-character question limit; it now gives a plain reason at 2,001.
-test("a question at 2,000 characters can be sent and one more cannot", () => {
-  assert.equal(CHAT_ASK_LIMIT, 2000);
+// Fault: Send stayed allowed past the server's question limit; it now gives a plain reason one character past it.
+test("a question at 8,000 characters can be sent and one more cannot", () => {
+  assert.equal(CHAT_ASK_LIMIT, 8000);
+  assert.equal(chatSendWhy(true, "a".repeat(8_001), null, false, undefined, 60_000), null, "another AI takes more");
+  assert.equal(chatSendWhy(true, "a".repeat(60_001), null, false, undefined, 60_000), "Keep the question to 60,000 characters");
   assert.equal(chatSendWhy(true, "a".repeat(CHAT_ASK_LIMIT), null), null);
   assert.equal(chatSendWhy(true, "a".repeat(CHAT_ASK_LIMIT + 1), null), CHAT_ASK_TOO_LONG_WHY);
   assert.equal(chatSendWhy(true, `  ${"a".repeat(CHAT_ASK_LIMIT)}  `, null), null);
