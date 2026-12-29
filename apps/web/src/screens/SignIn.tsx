@@ -1,18 +1,55 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { CloudOff, KeyRound } from "lucide-react";
+import { CloudOff } from "lucide-react";
 import { api } from "../api.ts";
-import { Field, Ring, cx, useOnline } from "../ui.tsx";
-import { SIGN_IN_HINT_ID, signInAnnouncement, signInButton, signInButtonDisabled, signInFailure, signInSurface } from "../sign-in-model.ts";
+import { Button, Field, Ring, cx, useOnline } from "../ui.tsx";
+import { deviceWords } from "../device-words.ts";
+import { passkeysAvailable } from "../passkey.ts";
+import { SIGN_IN_HINT_ID, SIGN_IN_TITLE, SIGN_IN_USE_CODE, SIGN_IN_WAYS, passkeyFailure, signInAnnouncement, signInButton, signInButtonDisabled, signInFailure, signInSurface } from "../sign-in-model.ts";
 import type { SignInFailure } from "../sign-in-model.ts";
 
-export function SignIn({ onDone }: { onDone: () => void }) {
+/** Whether Face ID or Touch ID can sign in here: one is set up, and this browser can use it. */
+async function canUsePasskey(): Promise<boolean> {
+  try { return (await api.session()).passkey === true && await passkeysAvailable(); } catch { return false; }
+}
+
+export function SignIn({ onDone }: {
+  /** How it was done, so that Face ID is offered only to somebody who had to type. */
+  onDone: (how: "code" | "passkey") => void;
+}) {
+  // Null until it is known. The code field is not shown first and then taken away from somebody who is typing.
+  const [passkey, setPasskey] = useState<boolean | null>(null);
+  const [typing, setTyping] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [passkeyWrong, setPasskeyWrong] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [failure, setFailure] = useState<SignInFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const online = useOnline();
   const state = signInSurface({ online, code, busy, failure });
+
+  useEffect(() => {
+    let live = true;
+    const late = setTimeout(() => { if (live) setTyping(true); }, 1500);
+    void canUsePasskey().then((yes) => { clearTimeout(late); if (live) setPasskey(yes); });
+    return () => { live = false; clearTimeout(late); };
+  }, []);
+
+  const useDevice = async () => {
+    if (asking) return;
+    setAsking(true);
+    setPasskeyWrong(null);
+    try {
+      const { signInWithPasskey } = await import("../passkey-api.ts");
+      await signInWithPasskey();
+      onDone("passkey");
+    } catch (err) {
+      setPasskeyWrong(passkeyFailure(err));
+    } finally {
+      setAsking(false);
+    }
+  };
 
   const focusField = () => {
     formRef.current?.querySelector<HTMLInputElement>("input")?.focus();
@@ -25,7 +62,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
     setFailure(null);
     try {
       await api.signIn(code.trim());
-      onDone();
+      onDone("code");
     } catch (err) {
       const next = signInFailure(err);
       if (next.clearCode) setCode("");
@@ -45,14 +82,20 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   const button = signInButton(state);
 
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-form flex-col px-gutter pb-16 pt-16 lg:justify-center lg:pb-0 lg:pt-0">
-      <span aria-hidden className="mb-4 flex size-10 items-center justify-center rounded-pill bg-surface-selected text-text-secondary">
-        <KeyRound className="size-5" strokeWidth={1.75} />
-      </span>
-      <h1 className="text-2xl">AGNTI</h1>
-      <p className="mt-1 mb-8 text-md text-text-secondary">Type the sign-in code from your data folder.</p>
+    <main className="mx-auto flex min-h-full w-full max-w-form flex-col px-gutter pb-16 pt-8 lg:justify-center lg:pb-16 lg:pt-0">
+      <p className="mb-10 text-lg font-bold">AGNTI</p>
+      <h1 className="statement mb-8">{SIGN_IN_TITLE}</h1>
+      {passkey === true && (
+        <div className="flex flex-col gap-3">
+          <Button wide onClick={() => { void useDevice(); }} waiting={asking} disabled={!online} why={online ? undefined : state.kind === "offline" ? state.why : undefined}>
+            Use {deviceWords(navigator.userAgent)}
+          </Button>
+          <p role="alert" className={passkeyWrong === null ? "sr-only" : "text-md text-danger"}>{passkeyWrong ?? ""}</p>
+          {!typing && <Button look="quiet" wide onClick={() => { setTyping(true); requestAnimationFrame(focusField); }}>{SIGN_IN_USE_CODE}</Button>}
+        </div>
+      )}
       <p role="status" className="sr-only">{signInAnnouncement(state)}</p>
-      <form ref={formRef} onSubmit={submit} className="flex flex-col gap-6" noValidate>
+      {(passkey === false || typing) && <form ref={formRef} onSubmit={submit} className={cx("flex flex-col gap-6", passkey === true && "mt-6")} noValidate>
         {state.kind === "offline" && (
           <p className="flex items-start gap-2 rounded-control border border-border bg-surface-selected px-3 py-2 text-md text-text-secondary">
             <CloudOff aria-hidden className="mt-1 size-5 shrink-0" strokeWidth={1.75} />
@@ -60,8 +103,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
           </p>
         )}
         <Field label="Sign-in code" code value={code} onChange={(e) => { setCode(e.target.value); setFailure(null); }}
-          autoComplete="one-time-code" autoCapitalize="characters" inputMode="text" enterKeyHint="go" spellCheck={false}
-          hint={<>It is in the file <span className="font-mono">sign-in-code.txt</span>.</>} error={error} />
+          autoComplete="one-time-code" autoCapitalize="characters" inputMode="text" enterKeyHint="go" spellCheck={false} error={error} />
         {error && <p role="alert" className="sr-only">{error}</p>}
         <div className="flex flex-col gap-2">
           <button
@@ -72,7 +114,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
             onClick={button.disabled ? (e) => e.preventDefault() : undefined}
             className={cx(
               "btn relative inline-flex w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap",
-              "h-tap rounded-control px-4 text-md font-medium transition-colors duration-fast ease-out",
+              "h-tap rounded-pill px-4 text-md font-medium transition-colors duration-fast ease-out",
               "lg:h-9 lg:px-3 lg:text-sm lg:font-medium",
               "bg-action text-action-text enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:bg-surface-selected",
               "disabled:cursor-not-allowed disabled:text-text-disabled aria-disabled:cursor-not-allowed aria-disabled:text-text-disabled",
@@ -83,7 +125,11 @@ export function SignIn({ onDone }: { onDone: () => void }) {
           </button>
           {button.hint && <p id={SIGN_IN_HINT_ID} className="text-md text-text-secondary">{button.hint}</p>}
         </div>
-      </form>
+        <div className="flex flex-col gap-2 border-t border-border pt-4 text-md text-text-secondary">
+          <h2 className="text-md font-semibold text-text">Where to find a code</h2>
+          {SIGN_IN_WAYS.map((way) => <p key={way}>{way}</p>)}
+        </div>
+      </form>}
     </main>
   );
 }

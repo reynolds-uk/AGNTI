@@ -5,6 +5,23 @@ export const TOO_MANY_LINE = "Too many tries. Wait a minute, then try again.";
 export const UNREACHABLE_LINE = "Can't reach your AGNTI. Check you're on your private network.";
 export const OTHER_LINE = "Sign-in didn't work. Try again.";
 
+export const PASSKEY_FAILED_LINE = "That didn't work. Try again, or type a code.";
+export const SIGN_IN_TITLE = "Sign in";
+export const SIGN_IN_USE_CODE = "Type a code instead";
+/** Where a code is to be had: the quick way first. */
+export const SIGN_IN_WAYS = [
+  "On a device that is signed in: open Account, then Sign in another device.",
+  "Or on the computer AGNTI runs on: the file sign-in-code.txt in its data folder.",
+] as const;
+
+/** What to say when Face ID did not sign in, or null when the owner put it away himself. */
+export function passkeyFailure(error: unknown): string | null {
+  if (error instanceof Error && error.message === "cancelled") return null;
+  const status = (error as { status?: unknown } | null)?.status;
+  if (status === 429) return tooManyWords(null);
+  return typeof status === "number" || error instanceof DOMException ? PASSKEY_FAILED_LINE : UNREACHABLE_LINE;
+}
+
 export const SIGN_IN_BUTTON_LABEL = "Sign in";
 export const SIGN_IN_HINT_ID = "sign-in-hint";
 export const SIGN_IN_LOADING_LABEL = "Signing in";

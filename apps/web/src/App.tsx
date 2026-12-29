@@ -4,6 +4,7 @@ import { FolderPlus, Search, Plus, User } from "lucide-react";
 import { api } from "./api.ts";
 import { pushAddress, replaceAddress } from "./address.ts";
 import { SignIn } from "./screens/SignIn.tsx";
+import { offerPasskey } from "./passkey-offer.ts";
 import { Today } from "./screens/Today.tsx";
 import { Chat } from "./screens/Chat.tsx";
 import { Projects } from "./screens/Projects.tsx";
@@ -561,7 +562,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   usePageTitle(screen);
   if (frame.kind === "gallery") return <Gallery />;
   if (frame.kind === "loading") return <ShellLoading label={frame.label} />;
-  if (frame.kind === "sign-in") return <SignIn onDone={() => setSignedIn(true)} />;
+  if (frame.kind === "sign-in") return <SignIn onDone={(how) => { setSignedIn(true); if (how === "code") void offerPasskey().then((yes) => { if (yes) setPasskeySetup(true); }); }} />;
 
   const phoneAction = frame.header.phoneAction;
   const deskAction = frame.header.deskAction;

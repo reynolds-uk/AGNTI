@@ -18,7 +18,7 @@ import { SessionFile, MAX_SESSIONS } from "../src/http/sessions.ts";
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-const SESSION_MS = 12 * HOUR_MS;
+const SESSION_MS = 60 * 24 * HOUR_MS;
 const MAX_BODY = 64 * 1024;
 
 function tmp(label: string) {
@@ -587,7 +587,7 @@ test("a session cookie cut short, one character long, far too long, wrongly name
   }
 });
 
-test("repeated use keeps a session signed in without extending its 12-hour expiry, and one millisecond after expiry it is refused", async () => {
+test("a device in use stays signed in: its sixty days are pushed on once a day, with the cookie, and left alone it is refused", async () => {
   const t = tmp("repeated-use");
   const started = Date.parse("2026-12-24T09:00:00.000Z");
   try {
@@ -601,14 +601,24 @@ test("repeated use keeps a session signed in without extending its 12-hour expir
         const { cookie } = await signIn(s.url, t.data);
         for (let i = 0; i < 3; i++) assert.equal(await signedIn(s.url, cookie), true);
 
-        clock.set(started + 6 * HOUR_MS);
-        for (let i = 0; i < 3; i++) assert.equal(await signedIn(s.url, cookie), true);
+        const asked = () => fetch(`${s.url}/api/jobs`, { headers: { cookie } });
+        clock.set(started + 23 * HOUR_MS);
+        const soon = await asked();
+        assert.equal(soon.headers.get("set-cookie"), null, "nothing is written while the day is young");
+        await soon.text();
 
-        clock.set(started + SESSION_MS - 1);
-        assert.equal(await signedIn(s.url, cookie), true, "still signed in one millisecond before expiry");
+        clock.set(started + 24 * HOUR_MS);
+        const next = await asked();
+        assert.equal(next.status, 200);
+        assert.equal((next.headers.get("set-cookie") ?? "").split(";")[0], cookie, "the same sign-in, kept longer");
+        assert.match(next.headers.get("set-cookie") ?? "", /HttpOnly; SameSite=Strict; Path=\/; Max-Age=5184000/);
+        await next.text();
 
         clock.set(started + SESSION_MS + 1);
-        assert.equal(await signedIn(s.url, cookie), false, "signed out one millisecond after expiry");
+        assert.equal(await signedIn(s.url, cookie), true, "past the first sixty days, because it was used");
+
+        clock.set(started + SESSION_MS + 1 + SESSION_MS);
+        assert.equal(await signedIn(s.url, cookie), false, "signed out once it was left alone for sixty days");
         const refused = await fetch(`${s.url}/api/jobs`, { headers: { cookie } });
         assert.equal(refused.status, 401);
         assert.deepEqual(await refused.json(), { error: "sign in first" });
@@ -621,8 +631,7 @@ test("repeated use keeps a session signed in without extending its 12-hour expir
   }
 });
 
-// Flagged: sessionIdOf in apps/server/src/http/server.ts accepts a session at its exact 12-hour limit because it checks exp < Date.now(), while SessionFile.load and save drop an entry at expiry <= now, so a device stays signed in at the limit instead of being signed out.
-test.skip("a session at its exact 12-hour limit is signed out", async () => {
+test("a session at its exact sixty-day limit is signed out", async () => {
   const t = tmp("exact-expiry");
   const started = Date.parse("2026-12-24T09:00:00.000Z");
   try {

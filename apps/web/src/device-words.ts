@@ -126,8 +126,8 @@ export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState 
   const name = typeof raw.name === "string" ? raw.name : "";
   const words = deviceWords(userAgent);
   const titled = passkeyTitle(words);
-  const title = `${titled} for approvals`;
-  const status = `Approving a spend will ask for ${words} on this phone.`;
+  const title = titled;
+  const status = `Signs you in, and is asked for when you approve a spend.`;
   const action = `Set up ${words}`;
   const setup = `Set up ${words}`;
   const nameError = passkeyNameError(name);
@@ -189,7 +189,7 @@ export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState 
     return {
       kind: "done",
       title,
-      status: `${titled} is set up. Approving a spend on this phone will ask for it.`,
+      status: `${titled} is set up. It signs you in, and is asked for when you approve a spend.`,
       action: PASSKEY_DONE_ACTION,
       words,
       titled,
@@ -199,7 +199,7 @@ export function passkeySurface(input: PasskeySurfaceInput): PasskeySurfaceState 
     return {
       kind: "empty",
       title: `Can't use ${words}`,
-      body: `This browser can't use ${words}, so approvals here go through without it.`,
+      body: `This browser can't use ${words}. The sign-in code works here, and approvals go through without it.`,
       action: PASSKEY_UNAVAILABLE_ACTION,
       why: `This browser cannot use ${words}.`,
       words,

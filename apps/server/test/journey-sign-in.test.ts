@@ -8,7 +8,7 @@ import { startServer } from "../src/index.ts";
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-const SESSION_MS = 12 * HOUR_MS;
+const SESSION_MS = 60 * 24 * HOUR_MS;
 
 function tmp(label: string) {
   const root = mkdtempSync(join(tmpdir(), `agnti-journey-sign-in-${label}-`));
@@ -157,7 +157,7 @@ test("a wrong code is refused and counted; the per-minute limit refuses the next
   }
 });
 
-test("a session ends once its 12-hour limit passes and using it does not extend it", async () => {
+test("a session left alone ends after sixty days", async () => {
   const dir = tmp("expiry");
   try {
     await withClock(Date.parse("2026-12-23T09:00:00.000Z"), async (clock) => {
@@ -188,8 +188,7 @@ test("a session ends once its 12-hour limit passes and using it does not extend 
   }
 });
 
-// Fault found, not fixed here: sessionIdOf in apps/server/src/http/server.ts accepts a session at its exact expiry (exp < Date.now()) even though SessionFile.load in sessions.ts drops it at expiry <= now.
-test.skip("a session is signed out at its exact 12-hour time limit", async () => {
+test("a session is signed out at its exact sixty-day time limit", async () => {
   const dir = tmp("expiry-exact");
   try {
     await withClock(Date.parse("2026-12-23T09:00:00.000Z"), async (clock) => {

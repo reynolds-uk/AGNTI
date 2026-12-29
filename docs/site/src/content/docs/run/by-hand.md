@@ -109,9 +109,9 @@ On first start the server writes a sign-in code to `sign-in-code.txt` in the dat
 cat ~/.agnti-data/sign-in-code.txt
 ```
 
-The file holds one line: 20 letters and digits in four groups of five, separated by hyphens. Read it without sharing it. Never paste it into a chat, document, message, issue or anyone else's terminal; anyone who has the code can sign in to your record. If it is ever seen by someone else, stop the server, delete `sign-in-code.txt` and `sessions.json`, start the server again to make a new code, and sign in again.
+The file holds one line: 20 letters and digits in four groups of five, separated by hyphens. Read it without sharing it. Never paste it into a chat, document, message, issue or anyone else's terminal; anyone who has the code can sign in to your record. If it is ever seen by someone else, stop the server, delete `sign-in-code.txt`, start the server again to make a new code, and sign in again. A new code ends every sign-in made with the old one.
 
-Type the code into the **Sign-in code** field on the sign-in screen and choose **Sign in**. Your session lasts 12 hours on that device.
+Type the code into the **Sign-in code** field on the sign-in screen and choose **Sign in**. That device then stays signed in while you use it. For the next one, a signed-in device can show a short code: see [Signing in](/use/sign-in/).
 
 What you should see: after a correct code you land on **Today**, the sign-in screen closes, and the tab bar shows **Today**, **Chat**, **Projects** and **Work**.
 If it goes wrong: a wrong code shows `That code isn't right. Check it and try again.`, and a 6th try in the same minute shows `Too many tries. Wait a minute, then try again.` Check the code with `cat ~/.agnti-data/sign-in-code.txt` again and type it carefully; wait a minute before trying again after five tries. If you changed the file, restart the server, because it reads the code once at start.

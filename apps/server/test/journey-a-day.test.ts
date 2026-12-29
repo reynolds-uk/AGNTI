@@ -338,7 +338,7 @@ test("(1) at 07:00 a first sign-in on an empty record opens Today on the welcome
 
   const session = await get<{ signedIn: boolean }>("/api/session");
   assert.equal(session.status, 200);
-  assert.deepEqual(session.body, { signedIn: true });
+  assert.deepEqual(session.body, { signedIn: true, passkey: false });
 
   const today = await get<Today>("/api/today");
   assert.equal(today.status, 200);

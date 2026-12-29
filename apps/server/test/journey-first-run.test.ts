@@ -131,7 +131,7 @@ test("a brand-new record answers every screen GET with 200 and a well-formed bod
   await withFreshRecord("all", async ({ server, cookie }) => {
     const session = await getJson<{ signedIn: boolean }>(server.url, "/api/session", cookie);
     assert.equal(session.status, 200);
-    assert.deepEqual(session.body, { signedIn: true });
+    assert.deepEqual(session.body, { signedIn: true, passkey: false });
 
     for (const route of SCREEN_GETS) {
       const { status, body } = await getJson<unknown>(server.url, route.path, cookie);
@@ -457,6 +457,6 @@ test("signed out, the session call says not signed in so the sign-in screen open
   await withFreshRecord("signed-out-session", async ({ server }) => {
     const session = await getJson<{ signedIn: boolean }>(server.url, "/api/session");
     assert.equal(session.status, 200);
-    assert.deepEqual(session.body, { signedIn: false });
+    assert.deepEqual(session.body, { signedIn: false, passkey: false });
   });
 });

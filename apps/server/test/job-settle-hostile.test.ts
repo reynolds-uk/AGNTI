@@ -38,7 +38,7 @@ async function twoJobs(state: "running" | "passed" | "failed", lastStep: string 
 test("a state of passed with no result is not a pass", async () => {
   const t = await twoJobs("passed", null, null);
   const job = t.jobs.get(t.first)!;
-  assert.deepEqual([job.status, job.verdict], ["failed", "the workshop said passed but sent no result"]);
+  assert.deepEqual([job.status, job.verdict], ["failed", "the job runner said passed but sent no result"]);
   assert.equal(answerOf(t.record, t.first), null);
   t.record.close();
 });
@@ -47,7 +47,7 @@ test("a spend that cannot be read fails that job alone, and the next one is sent
   for (const pence of [-1, 0.5, 1e300, 2 ** 63, Number.NaN]) {
     const t = await twoJobs("passed", null, { verdict: "passed", reasons: [], pence, output: "words" });
     const job = t.jobs.get(t.first)!;
-    assert.deepEqual([job.status, job.verdict, job.spentPence], ["failed", "the workshop sent a spend that cannot be read", 0], String(pence));
+    assert.deepEqual([job.status, job.verdict, job.spentPence], ["failed", "the job runner sent a spend that cannot be read", 0], String(pence));
     assert.equal(answerOf(t.record, t.first), null);
     assert.equal(t.jobs.get(t.second)!.status, "running", String(pence));
     t.record.close();
@@ -70,7 +70,7 @@ test("a step is one plain line, whatever the workshop sends", async () => {
   assert.deepEqual((await odd.go()).length, 1);
   odd.record.close();
   const empty = await twoJobs("running", "\u0000\u0000", null);
-  assert.equal(empty.jobs.get(empty.first)!.lastStep, "Sent to the workshop: 1 item, no web, no tools, may spend £0.00");
+  assert.equal(empty.jobs.get(empty.first)!.lastStep, "Sent to the job runner: 1 item, no web, no tools, may spend £0.00");
   empty.record.close();
   const long = await twoJobs("running", "x".repeat(100_000), null);
   assert.equal(long.jobs.get(long.first)!.lastStep!.length, 200);

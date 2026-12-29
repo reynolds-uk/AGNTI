@@ -143,23 +143,23 @@ test("the passkey sheet words follow the device in the title, button and status 
   for (const state of [iphone, mac, other]) {
     assert.equal(state.kind, "ready");
   }
-  assert.equal(iphone.kind === "ready" && iphone.title, "Face ID for approvals");
+  assert.equal(iphone.kind === "ready" && iphone.title, "Face ID");
   assert.equal(iphone.kind === "ready" && iphone.action, "Set up Face ID");
   assert.equal(
     iphone.kind === "ready" && iphone.status,
-    "Approving a spend will ask for Face ID on this phone.",
+    "Signs you in, and is asked for when you approve a spend.",
   );
-  assert.equal(mac.kind === "ready" && mac.title, "Touch ID for approvals");
+  assert.equal(mac.kind === "ready" && mac.title, "Touch ID");
   assert.equal(mac.kind === "ready" && mac.action, "Set up Touch ID");
   assert.equal(
     mac.kind === "ready" && mac.status,
-    "Approving a spend will ask for Touch ID on this phone.",
+    "Signs you in, and is asked for when you approve a spend.",
   );
-  assert.equal(other.kind === "ready" && other.title, "Your device's sign-in for approvals");
+  assert.equal(other.kind === "ready" && other.title, "Your device's sign-in");
   assert.equal(other.kind === "ready" && other.action, "Set up your device's sign-in");
   assert.equal(
     other.kind === "ready" && other.status,
-    "Approving a spend will ask for your device's sign-in on this phone.",
+    "Signs you in, and is asked for when you approve a spend.",
   );
 });
 
@@ -196,7 +196,7 @@ test("a browser that cannot use the passkey is the empty state with one sentence
   assert.equal(state.title, "Can't use Face ID");
   assert.equal(
     state.body,
-    "This browser can't use Face ID, so approvals here go through without it.",
+    "This browser can't use Face ID. The sign-in code works here, and approvals go through without it.",
   );
   assert.equal(state.action, PASSKEY_UNAVAILABLE_ACTION);
   assert.equal(state.action, "Close");
@@ -243,9 +243,9 @@ test("the passkey form is ready with a valid name and names the limit when it is
   if (ready.kind !== "ready") throw new Error("expected ready");
   assert.equal(ready.nameError, null);
   assert.equal(ready.canSubmit, true);
-  assert.equal(ready.title, "Face ID for approvals");
+  assert.equal(ready.title, "Face ID");
   assert.equal(ready.action, "Set up Face ID");
-  assert.equal(ready.status, "Approving a spend will ask for Face ID on this phone.");
+  assert.equal(ready.status, "Signs you in, and is asked for when you approve a spend.");
   assert.equal(passkeyAnnouncement(ready), "");
 
   assert.equal(PASSKEY_NAME_LABEL, "Name for this phone");
@@ -267,12 +267,12 @@ test("a saved passkey is the done state with its status sentence", () => {
   const state = passkeySurface(passkeyInput({ done: true }));
   assert.equal(state.kind, "done");
   if (state.kind !== "done") throw new Error("expected done");
-  assert.equal(state.title, "Face ID for approvals");
+  assert.equal(state.title, "Face ID");
   assert.equal(state.action, PASSKEY_DONE_ACTION);
   assert.equal(state.action, "Done");
   assert.equal(
     state.status,
-    "Face ID is set up. Approving a spend on this phone will ask for it.",
+    "Face ID is set up. It signs you in, and is asked for when you approve a spend.",
   );
   assert.equal(passkeyAnnouncement(state), state.status);
   assert.doesNotMatch(state.status, /!/);

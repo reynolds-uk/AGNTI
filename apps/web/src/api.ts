@@ -148,9 +148,13 @@ function isProject(value: unknown): value is Project {
     && isText(value, "life") && LIVES.has(value.life as string);
 }
 
-function isSessionReply(value: unknown): value is { signedIn: boolean } {
-  return isRecord(value) && isBoolean(value, "signedIn");
+/** `passkey`: whether Face ID or Touch ID can sign in here. An older server does not say. */
+export interface SessionReply { signedIn: boolean; passkey?: boolean }
+function isSessionReply(value: unknown): value is SessionReply {
+  return isRecord(value) && isBoolean(value, "signedIn") && (value.passkey === undefined || typeof value.passkey === "boolean");
 }
+const isDeviceCode = (value: unknown): value is { code: string; until: string } => isRecord(value) && isText(value, "code") && isText(value, "until");
+const isEnded = (value: unknown): value is { signedIn: boolean; ended: number } => isSessionReply(value) && typeof (value as { ended?: unknown }).ended === "number";
 
 function isSaveReply(value: unknown): value is { item: Item; undoUntil: string } {
   return isRecord(value) && own(value, "item") && isItem(value.item) && isText(value, "undoUntil");
@@ -389,11 +393,14 @@ async function request<T>(
 }
 
 export const api = {
-  session: async () => call<{ signedIn: boolean }>("GET", "/api/session", undefined, isSessionReply),
+  session: async () => call<SessionReply>("GET", "/api/session", undefined, isSessionReply),
   signIn: async (code: string) => {
     if (typeof code !== "string") throw new Error("code must be text");
     return call<{ signedIn: boolean }>("POST", "/api/session", { code }, isSessionReply);
   },
+  /** A short code that signs in one more device. */
+  deviceCode: async () => call<{ code: string; until: string }>("POST", "/api/session/device-code", {}, isDeviceCode),
+  signOutOthers: async () => call<{ signedIn: boolean; ended: number }>("DELETE", "/api/session", { others: true }, isEnded),
   signOut: async () => {
     try {
       return await call<{ signedIn: boolean }>("DELETE", "/api/session", undefined, isSessionReply);

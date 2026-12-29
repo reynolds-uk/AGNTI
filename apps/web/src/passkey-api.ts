@@ -101,6 +101,22 @@ export async function addPasskey(
   return created.credentialId;
 }
 
+/** Signs in with a passkey already added, on this device or another of the owner's. A refusal carries its status, as a refused code does. */
+export async function signInWithPasskey(
+  deps: PasskeyDeps = { fetchFn: fetch, credentials: navigator.credentials },
+): Promise<void> {
+  const ask = async <T>(path: string, body: Record<string, unknown>): Promise<T> => {
+    const res = await deps.fetchFn(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-AGNTI": "1" }, body: JSON.stringify(body) });
+    const data: unknown = await res.json().catch(() => null);
+    if (!res.ok) throw Object.assign(new Error((data as { error?: string } | null)?.error ?? "sign-in failed"), { status: res.status });
+    return data as T;
+  };
+  const options = await ask<{ challenge: string; rpId: string }>("/api/session/passkey-options", {});
+  const credential = await prompt(() => deps.credentials.get(getOptions({ ...options, credentialIds: [] })));
+  const { id, ...proof } = assertionJson(credential as PublicKeyCredential);
+  await ask("/api/session/passkey", { credentialId: id, ...proof });
+}
+
 export async function approveWithPasskey(
   approvalId: string,
   answer: "approve" | "decline",

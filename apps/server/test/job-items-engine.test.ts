@@ -164,7 +164,7 @@ test("a job made from the app with two items runs on the stand-in workshop, pass
     ]);
     const lines = done.steps.map((s) => s.line);
     assert.equal(lines[0], `Given 2 items you said are public: ${roof}, ${boiler}`);
-    assert.equal(lines[1], "Sent to the workshop: 2 items, no web, no tools, may spend £0.00");
+    assert.equal(lines[1], "Sent to the job runner: 2 items, no web, no tools, may spend £0.00");
     assert.equal(lines.at(-2), "checked: passed");
     assert.equal(lines.at(-1), `Kept the checked answer in the record as item ${item.id}`);
     assert.equal(new Set(lines).size, lines.length, "no step is kept twice");
@@ -291,7 +291,7 @@ test("with the workshop unreachable the job fails in plain words and nothing is 
     const made = await t.start({ title: "Roof", lane: "research", ask: "When was the roof repaired?", budgetPence: 0, items: [roof], itemsPublic: true });
     const done = await t.finished(made.body.job!.id);
     assert.equal(done.job.status, "failed");
-    assert.equal(done.job.verdict, "the workshop could not be reached: helper is unreachable");
+    assert.equal(done.job.verdict, "the job runner could not be reached: helper is unreachable");
     assert.equal(done.answerItemId, null);
     assert.equal(t.workshop.started.length, 0);
   } finally {

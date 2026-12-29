@@ -24,10 +24,10 @@ const SAYINGS: readonly (readonly [RegExp, (m: RegExpExecArray) => string])[] = 
   [/^the engine failed: engine exited$/, () => "It stopped before it had finished."],
   [/^the engine failed: (.+)$/, (m) => `It could not go on: ${m[1]}`],
   [/^the Record side stopped renewing the lease$/, () => "The two machines lost touch for too long, so the job was ended."],
-  [/^the workshop could not be reached: helper (?:is unreachable|did not answer|connection was lost)/, () => "The machine that runs jobs could not be reached."],
-  [/^the workshop could not be reached: helper refused the request\b/, () => "The machine that runs jobs answered and refused. The key the two machines share may not match."],
-  [/^the workshop could not be reached: .*\bHTTP 404\b/, () => "The machine that runs jobs no longer knows this job. It may have been started again."],
-  [/^the workshop could not be reached\b/, () => "The machine that runs jobs gave an answer that could not be read."],
+  [/^the (?:job runner|workshop) could not be reached: helper (?:is unreachable|did not answer|connection was lost)/, () => "The machine that runs jobs could not be reached."],
+  [/^the (?:job runner|workshop) could not be reached: helper refused the request\b/, () => "The machine that runs jobs answered and refused. The key the two machines share may not match."],
+  [/^the (?:job runner|workshop) could not be reached: .*\bHTTP 404\b/, () => "The machine that runs jobs no longer knows this job. It may have been started again."],
+  [/^the (?:job runner|workshop) could not be reached\b/, () => "The machine that runs jobs gave an answer that could not be read."],
   [/^the stop was not verified(?:: (.+))?$/, (m) => `It could not be confirmed that everything the job started has stopped${m[1] === undefined ? "" : `: ${m[1]}`}`],
 ];
 

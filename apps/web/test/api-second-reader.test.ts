@@ -67,6 +67,8 @@ function project(overrides: Partial<Project> = {}): Project {
 }
 
 function successFor(url: string, method: string): Response {
+  if (url === "/api/session/device-code") return jsonResponse({ code: "ABCD-2345", until: "2026-12-20T10:05:00.000Z" });
+  if (url === "/api/session" && method === "DELETE") return jsonResponse({ signedIn: true, ended: 1 });
   if (url === "/api/session") return jsonResponse({ signedIn: method !== "DELETE" });
   if (url === "/api/records") return jsonResponse({ item: item(), undoUntil: "2026-12-20T10:05:00.000Z" }, 201);
   if (url.endsWith("/undo")) return jsonResponse({ undone: true });
@@ -86,6 +88,8 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
   return [
     { name: "session", run: () => api.session() },
     { name: "signIn", run: () => api.signIn("ABCDE12345FGHIJ67890") },
+    { name: "deviceCode", run: () => api.deviceCode() },
+    { name: "signOutOthers", run: () => api.signOutOthers() },
     { name: "signOut", run: () => api.signOut() },
     { name: "save", run: () => api.save("The floor is oak.", "note") },
     { name: "undo", run: () => api.undo(9) },
@@ -121,6 +125,8 @@ test("every exported api call goes only to a relative /api/ path on its own orig
   assert.deepEqual(calls.map((entry) => `${entry.init.method} ${entry.url}`), [
     "GET /api/session",
     "POST /api/session",
+    "POST /api/session/device-code",
+    "DELETE /api/session",
     "DELETE /api/session",
     "POST /api/records",
     "POST /api/records/9/undo",

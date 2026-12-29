@@ -11,10 +11,13 @@ export const MAX_SESSIONS = 20;
 export class SessionFile {
   path: string;
   now: () => number;
+  /** What the sign-ins were made with. Those made with anything else are not taken up again. */
+  madeWith: string | null;
 
-  constructor(path: string, now: () => number) {
+  constructor(path: string, now: () => number, madeWith: string | null = null) {
     this.path = path;
     this.now = now;
+    this.madeWith = madeWith;
   }
 
   load(): Map<string, number> {
@@ -32,6 +35,8 @@ export class SessionFile {
       return sessions;
     }
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return sessions;
+    const kept = (parsed as Record<string, unknown>).madeWith;
+    if (this.madeWith !== null && kept !== undefined && kept !== this.madeWith) return sessions;
     const now = this.now();
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (!HEX_KEY.test(key)) continue;
@@ -51,7 +56,7 @@ export class SessionFile {
       valid.push([key, expiry]);
     }
     valid.sort((a, b) => b[1] - a[1]);
-    const entries: Record<string, number> = {};
+    const entries: Record<string, number | string> = this.madeWith === null ? {} : { madeWith: this.madeWith };
     for (const [key, expiry] of valid.slice(0, MAX_SESSIONS)) entries[key] = expiry;
     const temp = join(dirname(this.path), `.${basename(this.path)}.${randomBytes(8).toString("hex")}.tmp`);
     try {

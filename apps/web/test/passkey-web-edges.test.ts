@@ -328,8 +328,8 @@ test("cancelling passkey setup shows no error and posts no registration", async 
     userAgent: IPHONE_UA,
   });
   assert.equal(ready.kind, "ready");
-  assert.equal(ready.title, "Face ID for approvals");
-  assert.equal(ready.status, "Approving a spend will ask for Face ID on this phone.");
+  assert.equal(ready.title, "Face ID");
+  assert.equal(ready.status, "Signs you in, and is asked for when you approve a spend.");
   assert.equal(ready.action, "Set up Face ID");
 });
 
@@ -429,7 +429,7 @@ test("a device with no passkey support says why and approvals use the session", 
   assert.equal(surface.title, "Can't use Face ID");
   assert.equal(
     surface.body,
-    "This browser can't use Face ID, so approvals here go through without it.",
+    "This browser can't use Face ID. The sign-in code works here, and approvals go through without it.",
   );
   assert.equal(surface.action, "Close");
   assert.equal(surface.why, "This browser cannot use Face ID.");

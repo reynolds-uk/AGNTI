@@ -17,7 +17,7 @@ These settings can be changed in the app: **Chat model** (`AGNTI_MODEL`), **Answ
 
 ## Face ID and Touch ID
 
-The set-up sheet names the device's own sign-in from the browser: **Face ID** on iPhone and iPad, **Touch ID** on a Mac, and **your device's sign-in** anywhere else. It uses that name in its title (for example **Face ID for approvals**), its set-up button (**Set up Face ID**) and its status lines (**Approving a spend will ask for Face ID on this phone.**).
+The set-up sheet names the device's own sign-in from the browser: **Face ID** on iPhone and iPad, **Touch ID** on a Mac, and **your device's sign-in** anywhere else. It uses that name in its title (for example **Face ID**), its set-up button (**Set up Face ID**) and its status lines (**Signs you in, and is asked for when you approve a spend.**).
 
 You can keep up to 10 set-ups.
 

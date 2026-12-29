@@ -90,6 +90,17 @@ export const setups: Record<string, SignInSetup> = {
     prompt: "ok",
     done: false,
   },
+  "Face ID signs in": {
+    component: "sign-in",
+    online: true,
+    code: "",
+    submits: false,
+    name: "This phone",
+    userAgent: agents.faceId,
+    available: true,
+    prompt: "ok",
+    done: false,
+  },
   Ready: {
     component: "sign-in",
     online: true,
@@ -272,6 +283,12 @@ export const states: GalleryState[] = [
     replies: {
       "POST /api/session": { status: 200, body: { signedIn: true } },
     },
+  },
+  {
+    surface: SURFACE,
+    state: "Face ID signs in",
+    note: "Face ID is set up, so it comes first and the code is one press away.",
+    replies: { "GET /api/session": { status: 200, body: { signedIn: false, passkey: true } } },
   },
   {
     surface: SURFACE,

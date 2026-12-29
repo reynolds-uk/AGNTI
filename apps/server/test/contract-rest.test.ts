@@ -383,7 +383,7 @@ test("empty record: packs, today, brief, search, about and the factory pass thro
     const web = installWebFetch(server.url, cookie);
     const now = new Date("2026-12-23T12:00:00.000Z");
     try {
-      assert.deepEqual(await api.session(), { signedIn: true });
+      assert.deepEqual(await api.session(), { signedIn: true, passkey: false });
 
       const packs = await getPacks();
       assert.deepEqual(packs, []);
@@ -1068,7 +1068,7 @@ test("signed out: every remaining web call turns a 401 into the app's signed-out
     const web = installWebFetch(server.url, null);
     let stop = () => {};
     try {
-      assert.deepEqual(await api.session(), { signedIn: false });
+      assert.deepEqual(await api.session(), { signedIn: false, passkey: false });
 
       let told = 0;
       stop = onSignedOut(() => { told += 1; });

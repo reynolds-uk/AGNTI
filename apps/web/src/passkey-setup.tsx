@@ -1,4 +1,4 @@
-// T14-08: a small sheet to set up Face ID or Touch ID for approvals.
+// T14-08: a small sheet to set up Face ID or Touch ID for signing in and for approvals.
 import { useEffect, useState } from "react";
 import { CloudOff, KeyRound } from "lucide-react";
 import { Sheet } from "./overlays.tsx";
@@ -105,7 +105,7 @@ export function PasskeySetupSheet({ open, onClose, onAdd }: {
   const canSubmit = state.kind === "ready" || state.kind === "error" ? state.canSubmit : true;
 
   return (
-    <Sheet open={open} title={`${state.titled} for approvals`} onClose={onClose}>
+    <Sheet open={open} title={state.titled} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <p role="status" className="sr-only">{passkeyAnnouncement(state)}</p>
         {state.kind === "loading" && state.phase === "checking" && (

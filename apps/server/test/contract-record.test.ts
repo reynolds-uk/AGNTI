@@ -94,7 +94,7 @@ test("records, search, projects and packs: the web app's calls agree with the se
     // The server also serves GET /api/context, but apps/web/src/api.ts has no
     // exported call for it today, so this contract covers what the app calls.
 
-    assert.deepEqual(await api.session(), { signedIn: true });
+    assert.deepEqual(await api.session(), { signedIn: true, passkey: false });
 
     // Records: POST /api/records returns { item, undoUntil }. The server also sends
     // projectId, eventDate, validFrom, validUntil, lastChecked, supersededBy and
@@ -368,7 +368,7 @@ test("signed out: every web call becomes its error or signed-out state", async (
     const web = installWebFetch(server.url, null);
     restore = web.restore;
 
-    assert.deepEqual(await api.session(), { signedIn: false });
+    assert.deepEqual(await api.session(), { signedIn: false, passkey: false });
 
     await rejectsApi(api.save("Something", "note"), 401, "sign in first");
     await rejectsApi(api.undo(1), 401, "sign in first");
@@ -411,12 +411,12 @@ test("signed out: every web call becomes its error or signed-out state", async (
 
     // Signing back in through the web call works, and the list follows.
     assert.deepEqual(await api.signIn(codeIn(t.data)), { signedIn: true });
-    assert.deepEqual(await api.session(), { signedIn: true });
+    assert.deepEqual(await api.session(), { signedIn: true, passkey: false });
     assert.deepEqual(await getPacks(), []);
     assert.deepEqual(await api.projects(), { projects: [] });
 
     assert.deepEqual(await api.signOut(), { signedIn: false });
-    assert.deepEqual(await api.session(), { signedIn: false });
+    assert.deepEqual(await api.session(), { signedIn: false, passkey: false });
     await rejectsApi(api.projects(), 401, "sign in first");
 
     const wrong = await api.signIn("WRONG-CODE").catch((error: unknown) => error);

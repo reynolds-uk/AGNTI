@@ -81,6 +81,7 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "POST", path: "/api/factory/tasks/T63-01/hold?factory=alpha", body: {} },
   { method: "POST", path: "/api/factory/tasks/T63-01/release", body: {} },
   { method: "GET", path: "/api/approvals" },
+  { method: "POST", path: "/api/session/device-code" },
   { method: "POST", path: "/api/passkeys/options" },
   { method: "POST", path: "/api/passkeys", body: {} },
   { method: "POST", path: "/api/approvals/a1/passkey-options" },
@@ -106,7 +107,7 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
 ];
 
 // Routes that are meant to answer without a session: the health check and signing in.
-const SIGN_IN_FREE = ["/api/health", "/api/session"];
+const SIGN_IN_FREE = ["/api/health", "/api/session", "/api/session/passkey-options", "/api/session/passkey"];
 
 const SERVER = fileURLToPath(new URL("../src/http/server.ts", import.meta.url));
 

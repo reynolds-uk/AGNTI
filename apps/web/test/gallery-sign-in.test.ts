@@ -55,6 +55,7 @@ interface Expected {
 
 const EXPECTED: Record<string, Expected> = {
   "No code yet": { signIn: "empty" },
+  "Face ID signs in": { signIn: "empty" },
   Ready: { signIn: "ready" },
   "Signing in": { signIn: "loading" },
   "The code expired": { signIn: "error", failure: "wrong-code" },
@@ -74,6 +75,7 @@ const EXPECTED: Record<string, Expected> = {
 
 const EXPECTED_REPLIES: Record<string, string[]> = {
   "No code yet": [],
+  "Face ID signs in": ["GET /api/session"],
   Ready: ["POST /api/session"],
   "Signing in": ["POST /api/session"],
   "The code expired": ["POST /api/session"],
@@ -333,11 +335,11 @@ test("the sign-in and passkey setup gallery lists the named states with plain no
     const keys = Object.keys(state.replies);
     assert.deepEqual(keys.sort(), [...(EXPECTED_REPLIES[state.state] ?? [])].sort(), state.state);
     for (const key of keys) {
-      assert.match(key, /^POST \/api\/(session|passkeys(?:\/options)?)$/, `${state.state}: ${key}`);
+      assert.match(key, /^(?:GET \/api\/session|POST \/api\/(session|passkeys(?:\/options)?))$/, `${state.state}: ${key}`);
     }
     const setup = setupFor(state.state);
     assert.ok(setup.component === "sign-in" || setup.component === "passkey", state.state);
-    if (state.state === "No code yet") {
+    if (state.state === "No code yet" || state.state === "Face ID signs in") {
       assert.equal(setup.code, "", state.state);
     } else {
       assert.match(setup.code, /^[A-Z0-9]{5}(?:-[A-Z0-9]{5}){3}$/, state.state);
@@ -374,7 +376,9 @@ test("every reply holds only the fields its reader knows and the fields it needs
         assert.doesNotMatch(String(reason), /!/, label);
         continue;
       }
-      if (key === "POST /api/session") {
+      if (key === "GET /api/session") {
+        assert.deepEqual(reply.body, { signedIn: false, passkey: true }, label);
+      } else if (key === "POST /api/session") {
         assert.equal(reply.status, 200, label);
         exactKeys(reply.body, ["signedIn"], label);
         assert.equal((reply.body as { signedIn: unknown }).signedIn, true, label);

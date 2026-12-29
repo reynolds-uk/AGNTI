@@ -40,7 +40,8 @@ import { expireDue } from "../jobs/expire.ts";
 import { dispatchFor, runnerJobs } from "../jobs/runner-adapter.ts";
 import { parseRules } from "../../../../packages/shared/src/model-rules.ts";
 import type { Rule } from "../../../../packages/shared/src/model-rules.ts";
-import { SessionFile } from "./sessions.ts";
+import { MAX_SESSIONS, SessionFile } from "./sessions.ts";
+import { DeviceCode, PasskeySignIn, SESSION_MS, Tries, renewed } from "./sign-in.ts";
 import { RequestCounts } from "./request-counts.ts";
 import { BRING_IN_MAX_BODY, BRING_IN_TOO_LARGE, bringInNotes, checkNotes } from "../packs/bring-in.ts";
 import { emptiedBySample, holdsSample, loadSample, packsInUse, takeOutSample } from "../packs/sample.ts";
@@ -171,7 +172,6 @@ export interface Running {
 }
 
 const SESSION_COOKIE = "agnti_session";
-const SESSION_HOURS = 12;
 const MAX_BODY = 64 * 1024;
 // A question, the words of its files in any language, and six pictures.
 const CHAT_MAX_BODY = 10 * 1024 * 1024;
@@ -341,9 +341,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const rawRelease = opts.release !== undefined ? opts.release : (process.env.AGNTI_RELEASE ?? null);
   const release = typeof rawRelease === "string" && /^[A-Za-z0-9._-]{1,40}$/.test(rawRelease) ? rawRelease : null;
   const codeHash = readSignInCode(dataDir);
-  const sessionFile = new SessionFile(join(dataDir, "sessions.json"), Date.now);
+  // A new sign-in code ends every session made with the old one.
+  const sessionFile = new SessionFile(join(dataDir, "sessions.json"), () => Date.now(), sha(codeHash.toString("hex")).toString("hex"));
   const sessions = sessionFile.load(); // sha256(token) hex -> expiry ms
-  const attempts: number[] = [];
+  const codeTries = new Tries(5, () => Date.now());
+  const passkeyTries = new Tries(20, () => Date.now());
+  const deviceCode = new DeviceCode(() => Date.now());
   const undoSeconds = opts.undoSeconds ?? 300;
   let staticRoot: string | null = null;
   if (opts.staticDir) {
@@ -469,17 +472,42 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     if (!m) return null;
     const key = sha(m[1]).toString("hex");
     const exp = sessions.get(key);
-    if (!exp || exp < Date.now()) { sessions.delete(key); return null; }
+    if (!exp || exp <= Date.now()) { sessions.delete(key); return null; }
     return key;
   };
 
   const sessionOf = (req: IncomingMessage): boolean => sessionIdOf(req) !== null;
+
+  const sessionCookie = (token: string): string =>
+    `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}${opts.secure ? "; Secure" : ""}`;
+
+  /** Signs a device in, and gives the cookie that says so. */
+  const newSession = (): string => {
+    const token = randomBytes(32).toString("base64url");
+    sessions.set(sha(token).toString("hex"), Date.now() + SESSION_MS);
+    // One device too many ends the sign-in that has been left alone the longest, here and in the file.
+    while (sessions.size > MAX_SESSIONS) sessions.delete([...sessions].reduce((a, b) => (b[1] < a[1] ? b : a))[0]);
+    sessionFile.save(sessions);
+    return sessionCookie(token);
+  };
+
+  /** A device in use stays signed in: its day is pushed on, once a day, on the disk and in the browser. */
+  const keepSignedIn = (req: IncomingMessage, res: ServerResponse): void => {
+    const key = sessionIdOf(req);
+    const next = key === null ? null : renewed(sessions.get(key)!, Date.now());
+    if (key === null || next === null) return;
+    sessions.set(key, next);
+    sessionFile.save(sessions);
+    const m = (req.headers.cookie ?? "").match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([A-Za-z0-9_-]{20,})`));
+    if (m) res.setHeader("Set-Cookie", sessionCookie(m[1]!));
+  };
 
   const origins = checkOrigins(opts.allowedOrigins ?? []);
   const allowed = new Set(origins);
   const firstOrigin = origins[0];
   const rpId = opts.rpId ?? (firstOrigin ? new URL(firstOrigin).hostname : "localhost");
   const passkeyDeps: PasskeyDeps = { challenges, passkeys, approvals, jobs, rpId, origins };
+  const passkeySignIn = new PasskeySignIn({ passkeys, rpId, origins });
 
   // A request that changes something must come from this app: same origin, and the app's own header.
   const sameOrigin = (req: IncomingMessage): boolean => {
@@ -690,41 +718,74 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/session") {
-      if (method === "GET") return send(res, 200, { signedIn: sessionOf(req) });
+      if (method === "GET") {
+        const signedIn = sessionOf(req);
+        if (signedIn) keepSignedIn(req, res);
+        return send(res, 200, { signedIn, passkey: passkeySignIn.offered() });
+      }
       if (!sameOrigin(req)) return send(res, 403, { error: "not from this app" });
       if (method === "POST") {
         const body = await readJson(req);
         const keys = onlyKeys(body, ["code"]);
         if (keys) return send(res, 400, { error: keys });
         if (typeof body.code !== "string") return send(res, 400, { error: "code must be text" });
-        const now = Date.now();
-        while (attempts.length && attempts[0] < now - 60_000) attempts.shift();
-        if (attempts.length >= 5) return send(res, 429, { error: "too many tries; wait a minute" });
-        attempts.push(now);
+        if (!codeTries.take()) return send(res, 429, { error: "too many tries; wait a minute" });
         const typed = body.code.replace(/[^A-Z0-9]/gi, "").toUpperCase();
-        if (!typed || !timingSafeEqual(sha(typed), codeHash)) return send(res, 401, { error: "that code is not right" });
-        const token = randomBytes(32).toString("base64url");
-        sessions.set(sha(token).toString("hex"), now + SESSION_HOURS * 3600_000);
-        sessionFile.save(sessions);
-        const flags = `HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${opts.secure ? "; Secure" : ""}`;
-        return send(res, 200, { signedIn: true }, { "Set-Cookie": `${SESSION_COOKIE}=${token}; ${flags}` });
+        const right = typed !== "" && (timingSafeEqual(sha(typed), codeHash) || deviceCode.use(typed));
+        if (!right) return send(res, 401, { error: "that code is not right" });
+        return send(res, 200, { signedIn: true }, { "Set-Cookie": newSession() });
       }
       if (method === "DELETE") {
         const body = await readJson(req);
-        const keys = onlyKeys(body, []);
+        const keys = onlyKeys(body, ["others"]);
         if (keys) return send(res, 400, { error: keys });
+        if (body.others !== undefined && body.others !== true) return send(res, 400, { error: "others must be true" });
+        if (body.others === true) {
+          const mine = sessionIdOf(req);
+          if (mine === null) return send(res, 401, { error: "sign in first" });
+          let ended = 0;
+          for (const key of [...sessions.keys()]) if (key !== mine) { sessions.delete(key); ended += 1; }
+          deviceCode.forget();
+          sessionFile.save(sessions);
+          return send(res, 200, { signedIn: true, ended });
+        }
         const m = (req.headers.cookie ?? "").match(new RegExp(`${SESSION_COOKIE}=([A-Za-z0-9_-]+)`));
         if (m) {
           const key = sha(m[1]).toString("hex");
           sessions.delete(key);
           sessionFile.save(sessions);
         }
-        return send(res, 200, { signedIn: false }, { "Set-Cookie": `${SESSION_COOKIE}=; Max-Age=0; Path=/` });
+        return send(res, 200, { signedIn: false }, { "Set-Cookie": `${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${opts.secure ? "; Secure" : ""}` });
       }
+    }
+
+    // Signing in with Face ID or Touch ID. Nobody is signed in yet, so the first call tells nothing but a random number.
+    if ((path === "/api/session/passkey-options" || path === "/api/session/passkey") && method === "POST") {
+      if (!sameOrigin(req)) return send(res, 403, { error: "not from this app" });
+      const checking = path === "/api/session/passkey";
+      const body = await readJson(req);
+      const keys = onlyKeys(body, checking ? ["credentialId", "clientDataJSON", "authenticatorData", "signature"] : []);
+      if (keys) return send(res, 400, { error: keys });
+      if (!passkeySignIn.offered()) return send(res, 409, { error: "No Face ID set up yet" });
+      if (!passkeyTries.take()) return send(res, 429, { error: "too many tries; wait a minute" });
+      if (!checking) return send(res, 200, passkeySignIn.options());
+      const wrong = passkeySignIn.check(body);
+      if (wrong !== null) return send(res, 401, { error: wrong });
+      return send(res, 200, { signedIn: true }, { "Set-Cookie": newSession() });
     }
 
     if (!sessionOf(req)) return send(res, 401, { error: "sign in first" });
     if (method !== "GET" && !sameOrigin(req)) return send(res, 403, { error: "not from this app" });
+    keepSignedIn(req, res);
+
+    // A short code for one more device, shown on this one.
+    if (path === "/api/session/device-code" && method === "POST") {
+      const body = await readJson(req);
+      const keys = onlyKeys(body, []);
+      if (keys) return send(res, 400, { error: keys });
+      const { code, until } = deviceCode.make();
+      return send(res, 200, { code, until: new Date(until).toISOString() });
+    }
 
     if (path === "/api/notify/test" && method === "POST") {
       const body = await readJson(req);

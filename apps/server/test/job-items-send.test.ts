@@ -157,7 +157,7 @@ test("a queued job given items is sent with its files, read from the record at t
     assert.equal(t.jobs.get(id)!.status, "running");
     assert.deepEqual(t.lines(id), [
       `Given 2 items you said are public: ${a}, ${b}`,
-      "Sent to the workshop: 2 items, no web, no tools, may spend £0.00",
+      "Sent to the job runner: 2 items, no web, no tools, may spend £0.00",
     ]);
   } finally {
     t.done();
@@ -267,10 +267,10 @@ test("a failed job's answer is not kept, whatever the workshop sent back with it
       ["failed", "failed", "source 1 quote does not appear in its page"],
       ["stopped", "failed", "stopped"],
       // The workshop's state and its verdict must both say passed, exactly.
-      ["failed", "passed", "the workshop's state and its verdict did not agree"],
-      ["passed", "Passed", "the workshop's state and its verdict did not agree"],
-      ["passed", "needs-you", "the workshop's state and its verdict did not agree"],
-      ["passed", "failed", "the workshop's state and its verdict did not agree"],
+      ["failed", "passed", "the job runner's state and its verdict did not agree"],
+      ["passed", "Passed", "the job runner's state and its verdict did not agree"],
+      ["passed", "needs-you", "the job runner's state and its verdict did not agree"],
+      ["passed", "failed", "the job runner's state and its verdict did not agree"],
     ];
     for (const [state, verdict, expected] of cases) {
       const id = t.start([a]);
@@ -278,7 +278,7 @@ test("a failed job's answer is not kept, whatever the workshop sent back with it
       const records = t.count("records");
       const sources = t.count("sources");
       t.workshop.state = state;
-      t.workshop.reply = { verdict, reasons: expected === "the workshop's state and its verdict did not agree" ? [] : [expected], pence: 0, output: "A confident answer that was not checked." };
+      t.workshop.reply = { verdict, reasons: expected === "the job runner's state and its verdict did not agree" ? [] : [expected], pence: 0, output: "A confident answer that was not checked." };
       await t.tick();
       const job = t.jobs.get(id)!;
       assert.equal(job.status, "failed", `${state}/${verdict}`);
@@ -378,12 +378,12 @@ test("a door that answers no is reported as a refusal, not as a workshop that co
     const id = t.start([a]);
     t.workshop.startError = Object.assign(new Error("helper rejected the request (HTTP 400): files: send 1 to 10 files"), { kind: "rejected" });
     await t.tick();
-    assert.equal(t.jobs.get(id)!.verdict, "the workshop refused the job: helper rejected the request (HTTP 400): files: send 1 to 10 files");
+    assert.equal(t.jobs.get(id)!.verdict, "the job runner refused the job: helper rejected the request (HTTP 400): files: send 1 to 10 files");
 
     const other = t.start([a]);
     t.workshop.startError = Object.assign(new Error("helper is unreachable"), { kind: "unreachable" });
     await t.tick();
-    assert.equal(t.jobs.get(other)!.verdict, "the workshop could not be reached: helper is unreachable");
+    assert.equal(t.jobs.get(other)!.verdict, "the job runner could not be reached: helper is unreachable");
     assert.equal(t.jobs.get(other)!.status, "failed");
     assert.equal(answerOf(t.record, other), null);
   } finally {

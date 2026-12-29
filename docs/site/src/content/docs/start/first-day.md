@@ -65,11 +65,11 @@ Once it is on your home screen, on Android you can share a page or selected text
 
 If it goes wrong: the page does not load in the phone's browser. Check the HTTPS proxy, that `AGNTI_ORIGINS` names the exact `https://` address you opened, that the server listens on an address the proxy can reach, and that the Record machine's firewall allows the connection.
 
-## 5. Set up Face ID for approvals
+## 5. Set up Face ID
 
 Face ID runs in the phone browser and uses the server's HTTPS origin. The app must be served over HTTPS with that origin listed in `AGNTI_ORIGINS`; AGNTI does not set up HTTPS, a certificate or your phone's Face ID for you. See [Configuration](/run/configuration/) and [Approvals](/use/approvals/).
 
-On your phone, open the account sheet with the account button (**Account and theme**, the person icon) in the top bar, choose **This device and sign out**, then choose the row for the device's own sign-in: **Face ID for approvals** on iPhone and iPad, **Touch ID for approvals** on a Mac, or **Your device's sign-in for approvals** anywhere else.
+On your phone, open the account sheet with the account button (**Account and theme**, the person icon) in the top bar, choose **This device and sign out**, then choose the row for the device's own sign-in: **Face ID** on iPhone and iPad, **Touch ID** on a Mac, or **Your device's sign-in** anywhere else. It signs you in from then on, and is asked for when you approve a spend.
 
 The set-up sheet has the same title and uses the same name: **Face ID** on iPhone and iPad, **Touch ID** on a Mac, and **your device's sign-in** anywhere else. Give this phone a name from 1 to 40 characters in **Name for this phone** (it starts as **This phone**), choose the set-up button (**Set up Face ID**, **Set up Touch ID** or **Set up your device's sign-in**), and follow the browser and phone prompt to save it; see [Rules and workers](/use/settings/).
 

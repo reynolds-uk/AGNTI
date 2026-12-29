@@ -173,7 +173,7 @@ test("one failing dispatch does not stop the others", async () => {
   await tick(jobs, dispatch, make, 2);
 
   assert.deepEqual(jobs.finished, [
-    { id: "q1", status: "failed", verdict: "the workshop could not be reached: no route to the workshop" },
+    { id: "q1", status: "failed", verdict: "the job runner could not be reached: no route to the workshop" },
   ]);
   assert.deepEqual(
     dispatch.started.map((s) => (s.manifest as { jobId: string }).jobId),
@@ -192,7 +192,7 @@ test("one failing dispatch does not stop the others", async () => {
   await tick(runningJobs, second, make, 2);
 
   assert.deepEqual(runningJobs.finished, [
-    { id: "r1", status: "failed", verdict: "the workshop could not be reached: status timed out" },
+    { id: "r1", status: "failed", verdict: "the job runner could not be reached: status timed out" },
   ]);
   assert.deepEqual(runningJobs.steps, [{ id: "r2", line: "Working" }]);
 });
@@ -227,7 +227,7 @@ test("a running job outlives a moment of silence, and not a long one, and a no s
   assert.deepEqual(jobs.finished, []);
   clock += 1;
   await go();
-  assert.deepEqual(jobs.finished.map((f) => [f.id, f.status, f.verdict]), [["r1", "failed", "the workshop could not be reached: helper is unreachable"]]);
+  assert.deepEqual(jobs.finished.map((f) => [f.id, f.status, f.verdict]), [["r1", "failed", "the job runner could not be reached: helper is unreachable"]]);
 
   const refused = new FakeJobs([], [{ id: "r2", status: "running" }]);
   error = silent("refused");

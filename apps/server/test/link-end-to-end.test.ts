@@ -131,7 +131,7 @@ test("a wrong token fails the job with the workshop unreachable", async () => {
 
     const job = link.jobs.get(id)!;
     assert.equal(job.status, "failed");
-    assert.match(job.verdict ?? "", /^the workshop could not be reached/);
+    assert.match(job.verdict ?? "", /^the job runner could not be reached/);
   } finally {
     await link.close();
   }

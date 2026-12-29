@@ -1,13 +1,12 @@
 // The account sheet: its rows and the small sheets each row opens.
 import type { ReactNode } from "react";
-import { Sun, Monitor, Moon, LogOut, ChevronRight } from "lucide-react";
-import { Button, ListGroup, ListRow, Segmented, SkeletonRows, ErrorState } from "./ui.tsx";
+import { Sun, Monitor, Moon, ChevronRight } from "lucide-react";
+import { ListGroup, ListRow, Segmented, SkeletonRows, ErrorState } from "./ui.tsx";
 import { Sheet } from "./overlays.tsx";
 import { ModelRules, NoticeTest, SchedulesSection, Workers, MarkedWrong } from "./lazy.tsx";
 import { accountRowsWithMarkedWrong } from "./account-rows-model.ts";
 import { aboutLine } from "./about-model.ts";
-import { deviceWords, passkeyTitle } from "./device-words.ts";
-import { FRAME_SIGN_OUT_LABEL } from "./frame-model.ts";
+import { DeviceSheet } from "./device-sheet.tsx";
 import type { AccountRowId, FrameAccountRow } from "./frame-model.ts";
 import type { ThemeChoice } from "./theme.ts";
 
@@ -83,7 +82,6 @@ export function AccountSheet({
   device,
 }: AccountSheetProps) {
   const versionLine = aboutLine(about);
-  const signOutLabel = FRAME_SIGN_OUT_LABEL;
   const openFactory = factory?.onOpen ?? (() => {});
   const sheetRows = accountRowsWithMarkedWrong(rows);
 
@@ -164,22 +162,7 @@ export function AccountSheet({
           <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
         </Sheet>
       )}
-      {row === "device" && (
-        <Sheet open title="This device and sign out" onClose={onCloseRow}>
-          <div className="flex flex-col gap-4">
-            <ListGroup label="This device">
-              <ListRow
-                title={wrapTitle(`${passkeyTitle(deviceWords(device?.userAgent ?? ""))} for approvals`)}
-                line={wrapLine("Set up the device's own sign-in so approving a spend asks for it.")}
-                onClick={() => device?.onPasskeySetup()}
-                trailing={<Trailing />} />
-            </ListGroup>
-            <Button look="secondary" icon={LogOut} onClick={() => device?.onSignOut()}
-              disabled={device?.signOutDisabled} why={device?.signOutWhy ?? undefined} wide>{signOutLabel}</Button>
-          </div>
-          <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />
-        </Sheet>
-      )}
+      {row === "device" && <DeviceSheet device={device} onClose={onCloseRow} />}
     </>
   );
 }

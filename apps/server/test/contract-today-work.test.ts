@@ -506,7 +506,7 @@ test("the API calls in api.ts agree with the server and turn errors into ApiErro
     const web = installWebFetch(server.url, cookie);
     restore = web.restore;
 
-    assert.deepEqual(await api.session(), { signedIn: true });
+    assert.deepEqual(await api.session(), { signedIn: true, passkey: false });
 
     const saved = await api.save("Call the supplier", "note");
     assert.equal(typeof saved.item.id, "number");
@@ -617,10 +617,10 @@ test("the API calls in api.ts agree with the server and turn errors into ApiErro
         error.message !== "" &&
         error.message !== "sign in first",
     );
-    assert.deepEqual(await api.session(), { signedIn: true });
+    assert.deepEqual(await api.session(), { signedIn: true, passkey: false });
 
     assert.deepEqual(await api.signOut(), { signedIn: false });
-    assert.deepEqual(await api.session(), { signedIn: false });
+    assert.deepEqual(await api.session(), { signedIn: false, passkey: false });
     await assert.rejects(
       api.jobs("running"),
       (error: unknown) => error instanceof ApiError &&
@@ -628,7 +628,7 @@ test("the API calls in api.ts agree with the server and turn errors into ApiErro
         error.message === "sign in first",
     );
     assert.deepEqual(await api.signIn(codeIn(t.data)), { signedIn: true });
-    assert.deepEqual(await api.session(), { signedIn: true });
+    assert.deepEqual(await api.session(), { signedIn: true, passkey: false });
 
     assert.ok(web.requests.every((path) => path.startsWith("/api/")));
   } finally {
@@ -649,7 +649,7 @@ test("signed out, every web call becomes an error or the signed-out session stat
     const web = installWebFetch(server.url, null);
     restore = web.restore;
 
-    assert.deepEqual(await api.session(), { signedIn: false });
+    assert.deepEqual(await api.session(), { signedIn: false, passkey: false });
     await rejectsWith(getToday(), "sign in first");
     await rejectsWith(getBrief(), "sign in first");
     await rejectsWith(listApprovals(), "sign in first");

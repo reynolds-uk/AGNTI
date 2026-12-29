@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const TAP_CLASSES = ["min-h-tap", "size-11", "h-11", "size-12", "h-12"];
-const FILES = ["change-open.tsx", "account-sheet.tsx", "bring-in.tsx"];
+const FILES = ["change-open.tsx", "account-sheet.tsx", "device-sheet.tsx", "bring-in.tsx"];
 
 function source(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
