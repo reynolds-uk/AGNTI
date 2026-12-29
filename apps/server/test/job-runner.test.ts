@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tick } from "../src/jobs/runner.ts";
+import { SILENT_STEP, tick } from "../src/jobs/runner.ts";
 import type { RunnerDispatch, RunnerJobs } from "../src/jobs/runner.ts";
 
 type QueuedJob = { id: string; title: string; lane: "research" | "build"; budgetPence: number };
@@ -195,4 +195,58 @@ test("one failing dispatch does not stop the others", async () => {
     { id: "r1", status: "failed", verdict: "the workshop could not be reached: status timed out" },
   ]);
   assert.deepEqual(runningJobs.steps, [{ id: "r2", line: "Working" }]);
+});
+
+test("a running job outlives a moment of silence, and not a long one, and a no still fails it at once", async () => {
+  const silent = (kind: string) => Object.assign(new Error("helper is unreachable"), { kind });
+  let error: Error | null = silent("unreachable");
+  let clock = 1000;
+  const d = new FakeDispatch();
+  const status = d.status.bind(d);
+  d.status = async (id: string) => { if (error !== null) throw error; return status(id); };
+  d.statuses.set("r1", { state: "running", lastStep: "Reading" });
+  const jobs = new FakeJobs([{ id: "q1", title: "Next", lane: "research", budgetPence: 0 }], [{ id: "r1", status: "running" }]);
+  const patience = { since: new Map<string, number>(), ms: 90_000, now: () => clock };
+  const go = () => tick(jobs, d, make, 1, patience);
+
+  await go();
+  clock += 60_000;
+  error = silent("timeout");
+  await go();
+  assert.deepEqual(jobs.finished, []);
+  assert.deepEqual(jobs.started, [], "the job still holds its place");
+  assert.deepEqual(jobs.steps, [{ id: "r1", line: SILENT_STEP }], "said once");
+
+  error = null;
+  await go();
+  assert.equal(patience.since.size, 0, "an answer starts the count again");
+  error = silent("unreachable");
+  await go();
+  clock += 89_999;
+  await go();
+  assert.deepEqual(jobs.finished, []);
+  clock += 1;
+  await go();
+  assert.deepEqual(jobs.finished.map((f) => [f.id, f.status, f.verdict]), [["r1", "failed", "the workshop could not be reached: helper is unreachable"]]);
+
+  const refused = new FakeJobs([], [{ id: "r2", status: "running" }]);
+  error = silent("refused");
+  await tick(refused, d, make, 1, patience);
+  assert.equal(refused.finished.length, 1);
+});
+
+test("a finished job whose result is lost on the way is asked for again, and its answer is not lost", async () => {
+  const d = new FakeDispatch();
+  d.statuses.set("r1", { state: "passed", lastStep: "Checked" });
+  d.results.set("r1", { verdict: "passed", reasons: [], pence: 0 });
+  const result = d.result.bind(d);
+  let lost = true;
+  d.result = async (id: string) => { if (lost) throw Object.assign(new Error("helper connection was lost"), { kind: "unreachable" }); return result(id); };
+  const jobs = new FakeJobs([], [{ id: "r1", status: "running" }]);
+  const patience = { since: new Map<string, number>(), ms: 90_000, now: () => 5 };
+  await tick(jobs, d, make, 1, patience);
+  assert.deepEqual(jobs.finished, []);
+  lost = false;
+  await tick(jobs, d, make, 1, patience);
+  assert.deepEqual(jobs.finished.map((f) => f.status), ["passed"]);
 });

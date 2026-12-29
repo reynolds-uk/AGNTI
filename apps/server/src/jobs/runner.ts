@@ -66,6 +66,24 @@ function wasRejected(e: unknown): boolean {
   return typeof e === "object" && e !== null && (e as { kind?: unknown }).kind === "rejected";
 }
 
+/** No answer came at all: a network that dropped for a moment, or a machine that is busy. Any answer, even a no, is not this. */
+function wasSilent(e: unknown): boolean {
+  const kind = typeof e === "object" && e !== null ? (e as { kind?: unknown }).kind : undefined;
+  return kind === "unreachable" || kind === "timeout";
+}
+
+/** How long a running job may go without an answer before it is called failed. The caller keeps `since` between ticks.
+ * The workshop has a limit of its own (`renewWithinSeconds`): a job nobody asks after for that long is ended there. */
+export interface Patience {
+  since: Map<string, number>;
+  ms: number;
+  now: () => number;
+}
+
+/** Longer than the workshop's own limit of 60 seconds, so that a job ended there can still say why. */
+export const SILENT_MS = 90_000;
+export const SILENT_STEP = "The workshop is not answering. Trying again.";
+
 /** What the workshop calls a step is its own text: one plain line, never long, or null when nothing is left of it. */
 function plainStep(line: string | null): string | null {
   if (typeof line !== "string") return null;
@@ -78,6 +96,7 @@ export async function tick(
   d: RunnerDispatch,
   make: (job: { id: string; title: string; lane: "research" | "build"; budgetPence: number }) => RunnerInput,
   maxRunning = 1,
+  patience?: Patience,
 ): Promise<string[]> {
   const lines: string[] = [];
   let active = 0;
@@ -90,7 +109,24 @@ export async function tick(
     lines.push(`${id}: failed: ${reason}`);
   };
 
-  for (const current of jobs.running()) {
+  /** True when a job that got no answer is left running, to be asked after again at the next tick. */
+  const waits = (id: string, e: unknown): boolean => {
+    if (patience === undefined || !wasSilent(e)) return false;
+    const now = patience.now();
+    const first = patience.since.get(id);
+    if (first === undefined) {
+      patience.since.set(id, now);
+      jobs.step(id, SILENT_STEP);
+      lines.push(`${id}: no answer from the workshop: ${messageOf(e)}`);
+      return true;
+    }
+    return now - first < patience.ms;
+  };
+
+  const going = jobs.running();
+  if (patience !== undefined) for (const id of patience.since.keys()) if (!going.some((j) => j.id === id)) patience.since.delete(id);
+
+  for (const current of going) {
     if (current.status === "stopping") {
       let stopped = false;
       try {
@@ -112,6 +148,7 @@ export async function tick(
     try {
       s = await d.status(current.id);
     } catch (e) {
+      if (waits(current.id, e)) { active++; continue; }
       failed(current.id, e);
       continue;
     }
@@ -124,6 +161,7 @@ export async function tick(
     }
 
     if (s.state === "running") {
+      patience?.since.delete(current.id);
       active++;
       continue;
     }
@@ -132,6 +170,7 @@ export async function tick(
     try {
       r = await d.result(current.id);
     } catch (e) {
+      if (waits(current.id, e)) { active++; continue; }
       failed(current.id, e);
       continue;
     }

@@ -1,3 +1,4 @@
+import { plainVerdict } from "./verdict-words.ts";
 import { clock, duration, money, recentDay, shortDay } from "./dates.ts";
 import { countWords } from "./count-words.ts";
 import { capitalFirst } from "./capital-first.ts";
@@ -394,7 +395,7 @@ export function resultView(job: ResultViewJob, now: Date = new Date()): ResultVi
   if (!isRecord(job)) return null;
   const status = job.status;
   if (status !== "passed" && status !== "failed" && status !== "stopped") return null;
-  const verdict = resultText(job.verdict);
+  const verdict = status === "passed" ? resultText(job.verdict) : plainVerdict(resultText(job.verdict));
   const badge: ResultView["badge"] = status === "passed" ? "Passed" : status === "failed" ? "Failed" : "Stopped";
   const verdictLine = status === "passed"
     ? RESULT_PASSED_WORD

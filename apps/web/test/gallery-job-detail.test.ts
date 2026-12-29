@@ -57,6 +57,7 @@ const STATE_NAMES = [
   "Finished with a poor verdict",
   "Stopped by the person",
   "Failed with a plain reason",
+  "Failed, with what it wrote",
   "Long titles",
   "Large amounts",
   "Error",
@@ -83,6 +84,7 @@ const EXPECTED_KINDS: Record<string, string> = {
   "Finished with a poor verdict": "many",
   "Stopped by the person": "many",
   "Failed with a plain reason": "one",
+  "Failed, with what it wrote": "many",
   "Long titles": "many",
   "Large amounts": "many",
   Error: "error",
@@ -282,7 +284,7 @@ function resultFor(read: ReadResult) {
   }, NOW);
 }
 
-test("the job detail surface lists all twenty-one made-up states", () => {
+test("the job detail surface lists all twenty-two made-up states", () => {
   assert.equal(states.every((item) => item.surface === "Job detail"), true);
   assert.deepEqual(states.map((item) => item.state), STATE_NAMES);
   for (const state of states) {
@@ -324,7 +326,7 @@ test("every reply has exactly the fields work-api reads and the result fields th
     assert.ok(topKeys.includes("job"), state.state);
     assert.ok(topKeys.includes("steps"), state.state);
     for (const key of topKeys) {
-      assert.ok(["approvals", "job", "steps", "sources", "given", "answerItemId"].includes(key), `${state.state}: ${key}`);
+      assert.ok(["approvals", "job", "steps", "sources", "given", "answerItemId", "unpassed", "web"].includes(key), `${state.state}: ${key}`);
     }
 
     const job = body.job as Record<string, unknown>;
@@ -364,7 +366,7 @@ test("every reply has exactly the fields work-api reads and the result fields th
       assert.ok((value.line as string).trim().length > 0, state.state);
     }
   }
-  assert.equal(successes, 18);
+  assert.equal(successes, 19);
 });
 
 test("every made-up date is an ISO string near the 20th of December 2026", () => {
@@ -416,7 +418,7 @@ test("every job detail state still draws one verdict card with its new shape", a
     const input = surfaceInput(read);
     const card = verdictCard(input.job, input.now);
     assert.ok(card.heading.length > 0, state.state);
-    assert.match(card.sentence, /^[A-Z][^.!?]*\.$/, state.state);
+    assert.match(card.sentence, /^[A-Z][^!?]*\.$/, state.state);
     assert.ok(["ok", "danger", "attention", "accent", "neutral"].includes(card.tone), state.state);
     assert.ok(Array.isArray(card.facts), state.state);
     assert.equal(card.facts.some((fact) => /NaN|undefined/.test(fact)), false, state.state);

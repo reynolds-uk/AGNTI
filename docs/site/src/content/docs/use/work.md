@@ -337,7 +337,7 @@ day it finished when it has an end time. When a job has no start or end time,
 the matching line is left out.
 
 Pressing a finished job's card opens the same detail sheet as any other job. The
-verdict card says how it ended, with every reason from its verdict. Under it are
+verdict card says how it ended, with its reasons in plain words, three at most and the rest counted. Under it are
 the result's words with **Copy** and **This was wrong**, then `Took ...`, its
 steps folded away, and its spending. The result shows once the job has been read
 from the record; if it can't be read, the sheet offers **Try again**.

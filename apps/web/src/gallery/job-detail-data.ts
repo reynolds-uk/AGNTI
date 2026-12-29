@@ -556,6 +556,40 @@ export const states: GalleryState[] = [
   },
   {
     surface: "Job detail",
+    state: "Failed, with what it wrote",
+    note: "A web job whose answer did not pass its check: the reason first, then its words under a warning. No address in them is a link, and nothing is kept.",
+    replies: {
+      "GET /api/jobs/job-porch-cost": {
+        status: 200,
+        body: {
+          job: {
+            id: "job-porch-cost",
+            title: "What a porch costs to tile",
+            lane: "research",
+            status: "failed",
+            model: null,
+            budgetPence: 0,
+            spentPence: 0,
+            lastStep: "Checking the answer",
+            verdict: "a claim gives a figure that is not in the file it names: \u00a385",
+            createdAt: minutesAgo(14),
+            startedAt: minutesAgo(13),
+            endedAt: minutesAgo(10),
+          },
+          web: true,
+          unpassed: "Tiling a small porch costs about \u00a3400 in materials [1].\n\nLabour adds \u00a385 a square metre [2].\n\nSources:\n1. Tile prices, https: //tiles.example/porch: \"Porch tiles from \u00a340 a square metre\"",
+          approvals: [],
+          steps: [
+            { at: minutesAgo(13), line: "Searching the web" },
+            { at: minutesAgo(12), line: "Read 6 of 9 pages" },
+            { at: minutesAgo(11), line: "Checking the answer" },
+          ],
+        },
+      },
+    },
+  },
+  {
+    surface: "Job detail",
     state: "Long titles",
     note: "A job with a long title, a long last step and long step lines that wrap to two lines.",
     replies: {

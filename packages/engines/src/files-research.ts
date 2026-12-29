@@ -174,6 +174,16 @@ function plainMoney(text: string): string {
     .replace(/\b(USD|EUR|GBP)\s?(?=\d)/g, (_, w: string) => MONEY[w[0].toLowerCase()]);
 }
 
+/** A UK telephone number, however it is spaced: 020 7946 0958 and +44 20 7946 0958 are one number. */
+const PHONE = /(?<![\d.,+£$€])(?:\+44[ \u00a0-]?(?:\(0\)[ \u00a0]?)?|\(?0)[1-9](?:[)]?[ \u00a0-]?\d){8,9}(?!\d)/g;
+
+function phoneOf(said: string): number {
+  return Number(said.replace(/^\+44[^\d(]?(?:\(0\))?/, "").replace(/\D/g, ""));
+}
+
+/** A length of time said in a larger unit: two weeks may be told as 14 days. */
+const LONGER: Record<string, { unit: string; by: number }> = { hour: { unit: "day", by: 24 }, day: { unit: "week", by: 7 }, month: { unit: "year", by: 12 } };
+
 /** Every number in a text: 9,000, and also 9k, nine thousand, 99p as 0.99, and 9:30 as 9.30. */
 function numbersIn(raw: string): Figures {
   const text = plainMoney(raw);
@@ -202,6 +212,11 @@ function numbersIn(raw: string): Figures {
   for (const m of text.matchAll(/\b\d{1,2}\/\d{1,2}\/(\d\d)\b/g)) add(2000 + Number(m[1]));
   for (const m of text.toLowerCase().matchAll(/\b([a-z]{3,8}|\d{1,6}) and a half\b/g)) { const n = SMALL.includes(m[1]) ? SMALL.indexOf(m[1]) : Number(m[1]); if (!Number.isNaN(n)) add(n + 0.5); }
   for (const m of text.matchAll(/\b(half )?an? (hundred|thousand|million|billion)\b/gi)) add(times(SCALE[m[2].toLowerCase()], m[1] ? 0.5 : 1));
+  for (const m of text.matchAll(PHONE)) add(phoneOf(m[0]), "phone");
+  for (const m of text.toLowerCase().matchAll(/\b([a-z]{1,8}|\d{1,3})[ \u00a0-](day|week|year)s?\b/g)) {
+    const n = m[1] === "a" || m[1] === "one" ? 1 : SMALL.includes(m[1]) ? SMALL.indexOf(m[1]) : Number(m[1]);
+    if (n > 0) add(n, m[2]);
+  }
   // Numbers written as words. A run of them is one number; anything else between two words ends it.
   let whole = 0;
   let part = 0;
@@ -244,7 +259,9 @@ function strayFigures(words: string, known: readonly Figures[]): string[] {
   const note = (said: string) => { if (!stray.includes(said.trim())) stray.push(said.trim()); };
   // Round the clock is nobody's figure, and a time is one figure and not two: 9:30 is 9.30, and 17:45 is 5.45.
   const plain = plainMoney(words).replace(MARK, " ").replace(/\b24\/7\b/g, " ")
-    .replace(/\b(\d{1,2}):(\d\d)(?!\d)/g, (_, h: string, m: string) => `${Number(h) > 12 ? Number(h) - 12 : Number(h)}.${m}`);
+    .replace(/\b(\d{1,2}):(\d\d)(?!\d)/g, (_, h: string, m: string) => `${Number(h) > 12 ? Number(h) - 12 : Number(h)}.${m}`)
+    // A telephone number is one figure: right as a whole, or wrong.
+    .replace(PHONE, (said) => { if (!known.some((k) => k.get(phoneOf(said))?.has("phone"))) note(said); return " "; });
   for (const m of plain.matchAll(FIGURE)) {
     if (stray.length === 3) break;
     const bare = valueOf(m[2]);
@@ -262,6 +279,8 @@ function strayFigures(words: string, known: readonly Figures[]): string[] {
     // £3-5 million and £8-14k: the first is as large as the second says.
     const by = /^\s?(?:-|\u2013|to|and)\s?[£$€]?\d[\d,.]{0,15}\s?(k|m|bn|thousand|million|billion)\b/i.exec(plain.slice(m.index + m[0].length, m.index + m[0].length + 40));
     if (by !== null && m[4] === undefined && seen(known, times(bare, SCALE[by[1].toLowerCase()]), sign)) continue;
+    const unit = LONGER[/^[ \u00a0-](hour|day|month)s?\b/i.exec(plain.slice(m.index + m[0].length, m.index + m[0].length + 10))?.[1].toLowerCase() ?? ""];
+    if (unit !== undefined && sign === "" && known.some((k) => k.get(value / unit.by)?.has(unit.unit))) continue;
     // A year is a year: five per cent of one is a century.
     const year = sign === "" && value >= 1900 && value < 2100;
     const roughly = year ? null : ROUGHLY.exec(plain.slice(Math.max(0, m.index - 40), m.index));
@@ -270,7 +289,7 @@ function strayFigures(words: string, known: readonly Figures[]): string[] {
       && (side === "over" ? v >= value : side === "under" ? v <= value : true) && seen([k], v, sign)))) continue;
     note(m[0]);
   }
-  return stray;
+  return stray.slice(0, 3);
 }
 
 /** What the engine was told beside the files, and may take a figure from. */

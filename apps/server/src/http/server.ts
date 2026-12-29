@@ -30,7 +30,7 @@ import { answerWithPasskey, approvalOptions, register, registrationOptions } fro
 import type { PasskeyDeps } from "./passkey-routes.ts";
 import { readToken } from "../jobs/link.ts";
 import type { LinkSettings } from "../jobs/link.ts";
-import { tick } from "../jobs/runner.ts";
+import { SILENT_MS, tick } from "../jobs/runner.ts";
 import { Dispatch } from "../jobs/dispatch.ts";
 import { redirectPrompt } from "../../../../packages/engines/src/redirect.ts";
 import { expireDue } from "../jobs/expire.ts";
@@ -383,6 +383,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return;
     }
     linkDispatch = dispatch;
+    const patience = { since: new Map<string, number>(), ms: SILENT_MS, now: () => performance.now() };
     const runTick = (): void => {
       if (linkStopping || linkInFlight) return;
       linkInFlight = (async () => {
@@ -413,6 +414,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
               });
             },
             link.maxRunning,
+            patience,
           );
           for (const line of lines) console.log(`link: ${line}`);
         } catch (e) {

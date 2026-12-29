@@ -19,7 +19,7 @@ test("a sentence from a machine starts with a capital, and a name in front is le
     title: "Boiler", status: "failed", lastStep: null, spentPence: 0, budgetPence: 0, startedAt: null, endedAt: null,
     verdict: "the workshop could not be reached: helper is unreachable",
   }, new Date("2026-12-20T09:00:00.000Z"));
-  assert.equal(card.sentence, "The workshop could not be reached: helper is unreachable.");
+  assert.equal(card.sentence, "The machine that runs jobs could not be reached.");
   const refused = newJobSurface({
     online: true, starting: false, failure: "item 12 was taken back: it cannot be sent",
     form: { title: "", ask: "", lane: "research", pounds: "" },

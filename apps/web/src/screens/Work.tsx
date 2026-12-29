@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { api } from "../api.ts";
 import { Button, Card, Empty, ErrorState, Page, SectionHeader, Segmented, SkeletonCard, StatusPill, Tag, cx, useOnline } from "../ui.tsx";
 import type { Status } from "../ui.tsx";
+import { plainReasons, plainVerdict } from "../verdict-words.ts";
 import { ApprovalCard, JobCard, approvalFor } from "../work.tsx";
 import type { Job } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
@@ -77,7 +78,7 @@ function toJob(j: JobRow): Job {
     budget: j.budgetPence,
     model: j.model ?? "",
     lastStep: j.lastStep ?? undefined,
-    verdict: j.verdict ?? undefined,
+    verdict: plainVerdict(j.verdict) || undefined,
   };
 }
 
@@ -94,7 +95,7 @@ function isFinished(status: JobRow["status"]): status is ResultJob["status"] {
 
 function toResult(j: JobRow, now: Date) {
   if (!isFinished(j.status)) return null;
-  const reasons = j.verdict ? j.verdict.split("; ").filter((reason) => reason.length > 0) : [];
+  const reasons = plainReasons(j.verdict);
   return resultCard({
     title: j.title,
     lane: j.lane,

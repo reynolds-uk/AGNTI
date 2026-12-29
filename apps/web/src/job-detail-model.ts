@@ -5,6 +5,7 @@ import { STEPS_EMPTY_ACTION, STEPS_EMPTY_BODY, STEPS_EMPTY_TITLE, stepLines } fr
 import type { Step, StepLine } from "./job-steps-model.ts";
 import type { GivenNote } from "./job-notes-model.ts";
 import type { ResultSource } from "./result-model.ts";
+import { plainReasons, plainVerdict } from "./verdict-words.ts";
 import { queuedWorkshopLine } from "./workshop-model.ts";
 
 export interface JobApproval {
@@ -169,7 +170,7 @@ export function jobDetail(j: JobDetailInput, now: Date, options: JobDetailOption
   const lines = [nowLine, timeLine, spendLine].filter((line): line is string => line !== null);
   const ended = status === "passed" || status === "failed" || status === "stopped";
   const resultLines = ended
-    ? text(j.verdict).split("; ").map((line) => line.trim()).filter((line) => line.length > 0)
+    ? plainReasons(text(j.verdict))
     : [];
 
   const share = budgetPence <= 0 ? 0 : spentPence / budgetPence;
@@ -325,7 +326,7 @@ function verdictTone(status: string): VerdictTone {
 }
 
 function verdictSentence(j: JobDetailInput, status: string, workshopSetUp: boolean | null): string {
-  const verdict = cleanSentence(j.verdict);
+  const verdict = cleanSentence(plainVerdict(text(j.verdict)));
   switch (status) {
     case "passed":
       return "Every check passed.";

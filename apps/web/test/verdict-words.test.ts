@@ -1,0 +1,48 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { judgeFilesAnswer } from "../../../packages/engines/src/files-research.ts";
+import { plainReasons, plainVerdict } from "../src/verdict-words.ts";
+
+const files = [{ name: "page-1", text: "A small porch takes four square metres of tiles, at \u00a340 a square metre." }];
+const good = { resultVersion: 1, answer: "Tiles are \u00a340 a square metre [1].", claims: [{ text: "Tiles are \u00a340 a square metre.", sources: [1] }],
+  sources: [{ n: 1, url: "file:page-1", title: "Tiles", retrievedAt: "2026-12-29T01:00:00Z", quote: "at \u00a340 a square metre" }] };
+
+/** Words that belong to the machine, and mean nothing on a phone. */
+const MACHINE = /\b(claim|JSON|file|engine|lease|quote does|cited|resultVersion|schema|Record side)\b|\$/i;
+
+test("every reason the check of an answer can give is said in a reader's words", () => {
+  const wrong: [string, object | string][] = [
+    ["a figure in a claim", { ...good, claims: [{ text: "Tiles are \u00a385 a square metre.", sources: [1] }] }],
+    ["a figure in the answer", { ...good, answer: "It costs \u00a385 [1]." }],
+    ["a quote that is not there", { ...good, sources: [{ ...good.sources[0], quote: "the tiles are free of charge" }] }],
+    ["a quote too short", { ...good, sources: [{ ...good.sources[0], quote: "a" }] }],
+    ["a file it was not given", { ...good, sources: [{ ...good.sources[0], url: "file:page-9" }] }],
+    ["a mark with no source", { ...good, answer: "Tiles are \u00a340 a square metre [7]." }],
+    ["a claim that rests on no source of its number", { ...good, claims: [{ text: "Tiles cost money.", sources: [1, 4] }] }],
+    ["a claim with no source", { ...good, claims: [...good.claims, { text: "Porches are pleasant.", sources: [] }] }],
+    ["two sources of one number", { ...good, sources: [good.sources[0], good.sources[0]] }],
+    ["not JSON", "I could not do it."],
+    ["broken JSON", '{"resultVersion": 1,,}'],
+    ["the wrong shape", { verdict: "passed" }],
+  ];
+  assert.equal(judgeFilesAnswer(JSON.stringify(good), files).verdict, "passed");
+  for (const [what, answer] of wrong) {
+    const judged = judgeFilesAnswer(typeof answer === "string" ? answer : JSON.stringify(answer), files);
+    assert.ok(judged.reasons.length > 0, what);
+    const said = plainVerdict(judged.reasons.join("; "));
+    assert.notEqual(said, "", what);
+    assert.doesNotMatch(said, MACHINE, `${what}: ${said}`);
+  }
+});
+
+test("reasons are said once each, three at most, and one not known is shown as it is", () => {
+  assert.equal(plainVerdict("a claim gives a figure that is not in the file it names: \u00a385; the job ran past its time limit"),
+    "It gives \u00a385, and the source it names for that does not say so. It ran out of time.");
+  assert.deepEqual(plainReasons("$: verdict is not allowed; $.answer: is required"), ["Its answer did not come back in a form that can be checked."]);
+  assert.equal(plainVerdict("one; two; three; four"), "One. Two. Three. There is one more reason.");
+  assert.equal(plainVerdict("one; two; three; four; five"), "One. Two. Three. There are 2 more reasons.");
+  assert.equal(plainVerdict("Not approved"), "Not approved.");
+  assert.equal(plainVerdict("the workshop refused the job: the queue is full"), "The workshop refused the job: the queue is full.");
+  assert.equal(plainVerdict(null), "");
+  assert.equal(plainVerdict(""), "");
+});

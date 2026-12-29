@@ -176,13 +176,15 @@ test("what an answer may do with a page's figures: say them another way, or roug
     ["Open 9.30am to 5pm.", "Open 9:30 to 17:00."], ["It lasts 6\u00bd years, or two and a half.", "6.5 or 2.5 years."], ["COVID hit.", "COVID-19 hit, and support is 24/7."], ["Updated 28/12/25, after 2023,2024.", "Updated in 2025, not 2024."], ["Up 1,5 per cent.", "Up 1.5 per cent."],
     ["Fees are 15-20%.", "Fees are 15% to 20%."], ["Fees are 15 to 20 per cent.", "From 15% to 20%."], ["\u00a33 million to \u00a35 million.", "It is \u00a33-5 million."], ["\u00a38,000 to \u00a314,000.", "It is \u00a38-14k."],
     ["It is 30m long.", "It is 30 metres long."], ["Between two hundred and three hundred.", "From 200 to 300."], ["It costs \u00a310.40.", "It is over \u00a310."],
+    ["Refunds within two weeks.", "Refunds within 14 days."], ["The contract is two years.", "It is a 24-month contract."], ["Back in 2 days.", "Back within 48 hours."], ["A year's cover.", "It covers a year."],
+    ["Call 020 7946 0958.", "Call +44 20 7946 0958."], ["Call 0800 1234567.", "Call 0800 123 4567."], ["Call +44 (0)20 7946 0958.", "Call (020) 7946 0958."],
     ["It is 13.99 USD.", "It is $13.99."], ["It is $13.99.", "It costs 13.99 dollars."], ["GBP 20 a year.", "It is \u00a320."], ["It cost 14 million pounds.", "It cost \u00a314m."], ["It weighs 30 lb.", "It weighs 30 pounds."],
     ["Thirty-five pounds.", "It costs \u00a335."], ["Nineteen ninety five was the year.", "It is 19."],
   ]) assert.equal(ok(page, claim), "", `${page} -> ${claim}`);
   for (const [page, claim] of [
     ["It costs \u00a313.99.", "It costs \u00a314."], ["It costs \u00a313.99.", "It costs about \u00a320."], ["Many users.", "It has 9 million users."], ["It raised \u00a31.5 million.", "It raised \u00a31.5 billion."],
     ["It costs $13.99.", "It costs \u00a313.99."], ["It has 20 firms.", "It has 20% of them."], ["Between twenty and thirty days.", "It takes 50 days."], ["It takes 40 days.", "It takes about 60 days."],
-    ["Founded in 1987.", "Founded in around 1950."], ["It is 13.99 USD.", "It is \u00a313.99."], ["It is 20 euros.", "It costs 20 pounds."], ["It costs \u00a310.40.", "It is under \u00a310."], ["It costs \u00a39.60.", "It is over \u00a310."], ["Only 99p.", "It costs \u00a399."], ["It costs \u00a399.", "Only 99p."],
+    ["Founded in 1987.", "Founded in around 1950."], ["Refunds within three weeks.", "Refunds within 14 days."], ["There are two years left.", "There are 24 people."], ["Call 020 7946 0958.", "Call 020 7946 0959."], ["It is 13.99 USD.", "It is \u00a313.99."], ["It is 20 euros.", "It costs 20 pounds."], ["It costs \u00a310.40.", "It is under \u00a310."], ["It costs \u00a39.60.", "It is over \u00a310."], ["Only 99p.", "It costs \u00a399."], ["It costs \u00a399.", "Only 99p."],
   ]) assert.match(ok(page, claim), /figure that is not in the file/, `${page} -> ${claim}`);
 });
 
