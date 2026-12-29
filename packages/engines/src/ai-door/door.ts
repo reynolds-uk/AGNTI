@@ -1,0 +1,213 @@
+// The AI door: a small server on this computer only, that lets AGNTI ask a company's own tool a question.
+// It runs as a different user from the record, so a tool it starts cannot open the record. It keeps no question
+// and no answer, and logs neither.
+import { createServer } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { tmpdir } from "node:os";
+import { Family, ask, findProgram, readSignInCode, signedIn, toolEnv } from "./run.ts";
+import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "./proof.ts";
+import type { SignInCode } from "./run.ts";
+import type { ToolSpec } from "./tools.ts";
+
+const MAX_BODY = 400 * 1024;
+const MAX_ASKS = 2;
+const SIGN_IN_MS = 15 * 60_000;
+const STATUS_KEEP_MS = 20_000;
+export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
+
+export interface DoorTool {
+  id: string; name: string; company: string; installed: boolean; signedIn: boolean | null;
+  billed: "plan" | "use" | null; plan: string | null; models: string[]; note: string | null;
+  signIn: { how: "code" } | { how: "command"; command: string };
+}
+
+export interface DoorOptions { token: string; tools: readonly ToolSpec[]; folders: string[]; port?: number; log?: (line: string) => void }
+
+/** A challenge is good for one call, soon after it was given. */
+const CHALLENGE_MS = 30_000;
+const MAX_CHALLENGES = 200;
+
+async function readText(req: IncomingMessage): Promise<string | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY) return null;
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function readBody(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text || "{}");
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch { return null; }
+}
+
+export function startDoor(o: DoorOptions): Promise<{ server: Server; port: number; close: () => Promise<void> }> {
+  if (o.token.length < MIN_PASSWORD) throw new Error("the door's password is too short");
+  const challenges = new Map<string, number>();
+  const fresh = (c: string): boolean => {
+    const at = challenges.get(c);
+    challenges.delete(c);
+    return at !== undefined && Date.now() - at < CHALLENGE_MS;
+  };
+  const log = o.log ?? (() => {});
+  const seen = new Map<string, { at: number; tool: DoorTool }>();
+  const running = new Set<AbortController>();
+  // Known from the moment it is started, so that it can always be stopped.
+  let signing: { id: string; family: Family; shown: Promise<SignInCode | null> } | null = null;
+  const byId = (id: unknown): ToolSpec | undefined => o.tools.find((t) => t.id === id);
+  const send = (res: ServerResponse, status: number, body: unknown): void => {
+    if (res.headersSent) return;
+    res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    res.end(JSON.stringify(body));
+  };
+
+  const look = async (tool: ToolSpec): Promise<DoorTool> => {
+    const kept = seen.get(tool.id);
+    if (kept && Date.now() - kept.at < STATUS_KEEP_MS) return kept.tool;
+    const program = findProgram(tool, o.folders);
+    // One tool that will not start is one tool that cannot say; it does not take the others with it.
+    const s = program === null ? { signedIn: false, billed: null, plan: null }
+      : await signedIn(tool, program, o.folders).catch(() => ({ signedIn: null, billed: null, plan: null }));
+    const found: DoorTool = {
+      id: tool.id, name: tool.name, company: tool.company, installed: program !== null, ...s, models: [...tool.models], note: tool.note,
+      signIn: tool.signIn.how === "code" ? { how: "code" } : { how: "command", command: tool.signIn.command },
+    };
+    seen.set(tool.id, { at: Date.now(), tool: found });
+    return found;
+  };
+
+  const askRoute = async (body: Record<string, unknown> | null, res: ServerResponse): Promise<void> => {
+    if (body === null) { send(res, 400, { error: "the question could not be read" }); return; }
+    const tool = byId(body.tool);
+    if (!tool) { send(res, 404, { error: "no such tool" }); return; }
+    const model = body.model === null || body.model === undefined ? null : body.model;
+    if (model !== null && (typeof model !== "string" || !MODEL_NAME.test(model))) { send(res, 400, { error: "that model name cannot be used" }); return; }
+    if (typeof body.system !== "string" || typeof body.prompt !== "string" || body.prompt.trim() === "" || body.system.length > 8_000) {
+      send(res, 400, { error: "a question is needed" });
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    const line = (value: unknown): void => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(value)}\n`); };
+    const program = findProgram(tool, o.folders);
+    if (program === null) { line({ error: "not-installed" }); res.end(); return; }
+    if (running.size >= MAX_ASKS) { line({ error: "busy" }); res.end(); return; }
+    const control = new AbortController();
+    running.add(control);
+    const gone = (): void => { if (!res.writableEnded) control.abort(); };
+    res.on("close", gone);
+    try {
+      const result = await ask({
+        tool, program, folders: o.folders, model, system: body.system, prompt: body.prompt,
+        onPiece: (text) => line({ piece: text }), signal: control.signal,
+      });
+      if (result.ok) line({ done: true });
+      else {
+        // A tool that has just said it is signed out is asked again at once, not after the kept answer goes stale.
+        if (result.why === "signed-out") seen.delete(tool.id);
+        line({ error: result.why });
+      }
+      log(`asked ${tool.id}: ${result.ok ? "answered" : result.why}`);
+      res.end();
+    } finally {
+      running.delete(control);
+      res.off("close", gone);
+    }
+  };
+
+  const endSigning = (): void => { const s = signing; signing = null; s?.family.stop(); };
+
+  const beginSigning = (tool: ToolSpec, program: string, argv: string[], hosts: string[]): NonNullable<typeof signing> => {
+    const tmp = tmpdir();
+    const child: ChildProcess = spawn(program, argv, { cwd: tmp, env: toolEnv(tool, o.folders, tmp), stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const family = new Family(child);
+    const shown = new Promise<SignInCode | null>((resolve) => {
+      let output = "";
+      const wait = setTimeout(() => over(null), 20_000);
+      const limit = setTimeout(() => over(null), SIGN_IN_MS);
+      let told = false;
+      const tell = (code: SignInCode | null): void => { if (told) return; told = true; clearTimeout(wait); resolve(code); };
+      function over(code: SignInCode | null): void {
+        clearTimeout(limit);
+        family.stop();
+        tell(code);
+        if (signing?.family === family) signing = null;
+        seen.delete(tool.id);
+      }
+      const hear = (chunk: Buffer): void => {
+        if (told || output.length > 20_000) return;
+        output += chunk.toString("utf8");
+        const code = readSignInCode(output, hosts);
+        if (code !== null) tell(code);
+      };
+      child.stdout!.on("data", hear);
+      child.stderr!.on("data", hear);
+      child.on("error", () => over(null));
+      child.on("exit", () => over(null));
+    });
+    return { id: tool.id, family, shown };
+  };
+
+  const signInRoute = async (tool: ToolSpec, res: ServerResponse): Promise<void> => {
+    const how = tool.signIn;
+    if (how.how !== "code") { send(res, 409, { error: "this one is signed in on the computer itself", command: how.command }); return; }
+    const program = findProgram(tool, o.folders);
+    if (program === null) { send(res, 409, { error: "it is not installed" }); return; }
+    if (signing?.id !== tool.id) { endSigning(); signing = beginSigning(tool, program, how.argv, how.hosts); }
+    const code = await signing.shown;
+    send(res, code === null ? 502 : 200, code ?? { error: "it did not give a sign-in code" });
+  };
+
+  const server = createServer((req, res) => {
+    void (async () => {
+      const host = (req.headers.host ?? "").replace(/:\d+$/, "");
+      // A web page can never use the door: it answers only to this computer's own names, and never to a browser.
+      if ((host !== "127.0.0.1" && host !== "localhost") || req.headers.origin !== undefined) { send(res, 403, { error: "not allowed" }); return; }
+      const path = (req.url ?? "").split("?")[0];
+      const hello = /^\/v1\/hello\/([^/]+)$/.exec(path);
+      if (req.method === "GET" && hello && isNonce(hello[1])) {
+        // The oldest go first, so that asking for many keeps no memory.
+        while (challenges.size >= MAX_CHALLENGES) challenges.delete(challenges.keys().next().value!);
+        const challenge = newNonce();
+        challenges.set(challenge, Date.now());
+        send(res, 200, { challenge, proof: doorProof(o.token, hello[1], challenge) });
+        return;
+      }
+      const challenge = req.headers["x-agnti-challenge"];
+      const text = await readText(req);
+      if (!isNonce(challenge) || !fresh(challenge) || text === null || !same(callProof(o.token, challenge, req.method ?? "", path, text), req.headers["x-agnti-proof"])) {
+        send(res, 401, { error: "not allowed" });
+        return;
+      }
+      if (req.method === "GET" && path === "/v1/tools") { send(res, 200, { tools: await Promise.all(o.tools.map(look)) }); return; }
+      if (req.method === "POST" && path === "/v1/ask") { await askRoute(readBody(text), res); return; }
+      const sign = /^\/v1\/tools\/([a-z0-9-]{1,32})\/sign-in$/.exec(path);
+      const tool = sign ? byId(sign[1]) : undefined;
+      if (sign && !tool) { send(res, 404, { error: "no such tool" }); return; }
+      if (tool && req.method === "POST") { await signInRoute(tool, res); return; }
+      if (tool && req.method === "DELETE") { if (signing?.id === tool.id) endSigning(); send(res, 200, {}); return; }
+      send(res, 404, { error: "not found" });
+    })().catch(() => { log("a request failed"); if (!res.headersSent) send(res, 500, { error: "something went wrong" }); else res.end(); });
+  });
+  server.requestTimeout = 30_000;
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(o.port ?? 0, "127.0.0.1", () => {
+      const at = server.address();
+      resolve({
+        server, port: typeof at === "object" && at !== null ? at.port : 0,
+        close: () => new Promise((done) => {
+          endSigning();
+          for (const c of running) c.abort();
+          server.close(() => done());
+          server.closeAllConnections();
+        }),
+      });
+    });
+  });
+}

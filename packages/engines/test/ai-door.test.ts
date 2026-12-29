@@ -1,0 +1,199 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startDoor } from "../src/ai-door/door.ts";
+import { failureOf, lineReader, readStatus } from "../src/ai-door/readers.ts";
+import type { ReaderName } from "../src/ai-door/readers.ts";
+import { ask, noFileMarks, readSignInCode, toolEnv } from "../src/ai-door/run.ts";
+import { TOOLS, extraTools } from "../src/ai-door/tools.ts";
+import type { ToolSpec } from "../src/ai-door/tools.ts";
+import { callProof, doorProof, newNonce } from "../src/ai-door/proof.ts";
+
+const here = (): string => mkdtempSync(join(tmpdir(), "agnti-door-"));
+const heard = (name: ReaderName, lines: unknown[]) => { const read = lineReader(name); return lines.flatMap((l) => read(typeof l === "string" ? l : JSON.stringify(l))); };
+
+test("each tool's lines: the pieces, the end, a failure, and reaching for a tool", () => {
+  assert.deepEqual(heard("codex", ["not json", { type: "thread.started" }, { type: "item.completed", item: { type: "agent_message", text: "Hi" } }, { type: "turn.completed" }]), [{ kind: "piece", text: "Hi" }, { kind: "done" }]);
+  assert.deepEqual(heard("codex", [{ type: "turn.failed", error: { message: "limit" } }]), [{ kind: "failed", words: "limit" }]);
+  for (const type of ["command_execution", "file_change", "mcp_tool_call", "something_new"]) {
+    assert.deepEqual(heard("codex", [{ type: "item.started", item: { type } }]), [{ kind: "reached", tool: type }], type);
+  }
+  const delta = (text: string) => ({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
+  assert.deepEqual(heard("claude", [delta("Hi "), delta("there"), { type: "result", subtype: "success", is_error: false, result: "Hi there" }]), [{ kind: "piece", text: "Hi " }, { kind: "piece", text: "there" }, { kind: "done" }]);
+  assert.equal(heard("claude", [{ type: "stream_event", event: { type: "content_block_start", content_block: { type: "tool_use", name: "Bash" } } }])[0].kind, "reached");
+  assert.equal(heard("claude", [{ type: "result", subtype: "success", is_error: true, result: "Not logged in" }])[0].kind, "failed");
+  assert.deepEqual(heard("antigravity", [{ event: "init" }, { event: "step_update", step_type: "agent_response", text_delta: "Hi" }, { event: "result", status: "success", response: "Hi" }]), [{ kind: "piece", text: "Hi" }, { kind: "done" }]);
+  assert.equal(heard("antigravity", [{ event: "step_update", step_type: "tool", tool_name: "run_command" }])[0].kind, "reached");
+  assert.equal(heard("opencode", [{ type: "tool_use", part: { tool: "bash" } }])[0].kind, "reached");
+  assert.deepEqual(heard("text", ["\u001b[31mred\u001b[0m"]), [{ kind: "piece", text: "red\n" }]);
+});
+
+test("whether a tool is signed in, with no name or address carried along", () => {
+  assert.deepEqual(readStatus("codex", "Logged in using ChatGPT\n", true), { signedIn: true, billed: "plan", plan: null });
+  assert.deepEqual(readStatus("codex", "Logged in using an API key - sk-***", true), { signedIn: true, billed: "use", plan: null });
+  assert.equal(readStatus("codex", "Not logged in", false).signedIn, false);
+  assert.equal(readStatus("codex", "segmentation fault", false).signedIn, null);
+  const claude = readStatus("claude", JSON.stringify({ loggedIn: true, authMethod: "claude.ai", email: "someone", subscriptionType: "max" }), true);
+  assert.deepEqual(claude, { signedIn: true, billed: "plan", plan: "max" });
+  assert.equal(readStatus("claude", "{ broken", true).signedIn, null);
+});
+
+test("what went wrong is told from the words, which stay behind", () => {
+  assert.equal(failureOf("Error: Not logged in. Please run login"), "signed-out");
+  assert.equal(failureOf("You've hit your usage limit"), "limit");
+  assert.equal(failureOf("The model gpt-x does not exist"), "model");
+  assert.equal(failureOf("boom"), "failed");
+});
+
+test("a sign-in code is shown only with an address of the company's own", () => {
+  const text = (url: string) => `\u001b[1mOpen\u001b[0m ${url}\n  ABCD-12345\n`;
+  assert.deepEqual(readSignInCode(text("https://auth.example.com/device"), ["auth.example.com"]), { url: "https://auth.example.com/device", code: "ABCD-12345" });
+  for (const url of ["https://auth.example.com.evil.example/device", "https://auth.example.com@evil.example/", "http://auth.example.com/device", "https://auth.example.com:8443/device"]) {
+    assert.equal(readSignInCode(text(url), ["auth.example.com"]), null, url);
+  }
+});
+
+test("a tool is given no key from the door's own environment", () => {
+  const env = toolEnv(TOOLS[1], ["/bin"], "/tmp/x", { HOME: "/h", USER: "u", ANTHROPIC_API_KEY: "a", OPENAI_API_KEY: "b", AGNTI_AI_DOOR_TOKEN_PATH: "c", NODE_OPTIONS: "d" });
+  assert.deepEqual(Object.keys(env).filter((k) => /KEY|TOKEN|NODE_OPTIONS/.test(k)), []);
+  assert.equal(env.HOME, "/h");
+});
+
+test("the question and the system words that hold it are never in a known tool's command", () => {
+  for (const tool of TOOLS) {
+    const words = tool.ask({ model: "m", system: "SYSTEM" });
+    assert.equal(words.some((w) => w.includes("PROMPT")), false);
+    assert.equal(words.includes("SYSTEM"), tool.systemInArgs, tool.id);
+  }
+});
+
+const script = (dir: string, name: string, body: string): ToolSpec => {
+  const path = join(dir, name);
+  writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  return { ...TOOLS[0], id: name, bins: [path], ask: () => [], reader: "codex", status: null };
+};
+const run = (dir: string, tool: ToolSpec, over: Partial<Parameters<typeof ask>[0]> = {}) => {
+  const got: string[] = [];
+  return ask({ tool, program: tool.bins[0], folders: ["/usr/bin", "/bin"], model: null, system: "S", prompt: "P", onPiece: (t) => got.push(t), ...over }).then((r) => ({ r, text: got.join("") }));
+};
+
+test("a run is stopped with everything it started: when told to, when it goes quiet, when it reaches for a tool", async () => {
+  const dir = here();
+  try {
+    // Each starts a second program that would write a file a moment later, if it were left alive.
+    const late = (n: string) => `(sleep 1; touch ${dir}/late-${n}) &\n`;
+    const reached = await run(dir, script(dir, "reaches", `${late("a")}echo '{"type":"item.started","item":{"type":"command_execution"}}'; sleep 20`));
+    assert.deepEqual(reached.r, { ok: false, why: "used-a-tool" });
+    const quiet = await run(dir, script(dir, "quiet", `${late("b")}sleep 20`), { quietMs: 200 });
+    assert.deepEqual(quiet.r, { ok: false, why: "timeout" });
+    const control = new AbortController();
+    setTimeout(() => control.abort(), 200);
+    const told = await run(dir, script(dir, "told", `${late("c")}sleep 20`), { signal: control.signal });
+    assert.deepEqual(told.r, { ok: false, why: "stopped" });
+    await new Promise((ok) => setTimeout(ok, 1500));
+    assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith("late-")), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a run works in an empty folder that is gone afterwards, and says nothing when nothing came", async () => {
+  const dir = here();
+  try {
+    const { r } = await run(dir, script(dir, "where", `pwd > ${dir}/pwd; ls -A | wc -l > ${dir}/count; cat > ${dir}/given; echo '{"type":"turn.completed"}'`));
+    assert.deepEqual(r, { ok: false, why: "empty" });
+    assert.equal(readFileSync(join(dir, "count"), "utf8").trim(), "0");
+    assert.equal(existsSync(readFileSync(join(dir, "pwd"), "utf8").trim()), false);
+    assert.equal(readFileSync(join(dir, "given"), "utf8"), "S\n\nP");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const words = "made-up-words-that-open-the-door-in-tests";
+/** One call, made as AGNTI makes it. */
+async function call(port: number, method: string, path: string, body = "", over: { secret?: string; headers?: Record<string, string>; challenge?: string } = {}) {
+  const at = `http://127.0.0.1:${port}`;
+  const asked = newNonce();
+  const hello = await (await fetch(`${at}/v1/hello/${asked}`)).json() as { challenge: string; proof: string };
+  assert.equal(hello.proof, doorProof(words, asked, hello.challenge));
+  const challenge = over.challenge ?? hello.challenge;
+  const headers = { "X-AGNTI-Challenge": challenge, "X-AGNTI-Proof": callProof(over.secret ?? words, challenge, method, path, body), ...over.headers };
+  return { challenge, res: await fetch(`${at}${path}`, { method, headers, ...(body === "" ? {} : { body }) }) };
+}
+
+test("the door answers nobody who does not hold its password, no call twice, and no web page at all", async () => {
+  const door = await startDoor({ token: words, tools: [], folders: [] });
+  try {
+    const good = await call(door.port, "GET", "/v1/tools");
+    assert.equal(good.res.status, 200);
+    assert.equal((await call(door.port, "GET", "/v1/tools", "", { challenge: good.challenge })).res.status, 401, "a call heard once cannot be made again");
+    assert.equal((await call(door.port, "GET", "/v1/tools", "", { secret: "y".repeat(40) })).res.status, 401);
+    assert.equal((await fetch(`http://127.0.0.1:${door.port}/v1/tools`)).status, 401);
+    assert.equal((await call(door.port, "GET", "/v1/tools", "", { headers: { Origin: "https://a.example" } })).res.status, 403);
+    assert.equal((await call(door.port, "POST", "/v1/ask", JSON.stringify({ tool: "/bin/sh", prompt: "x", system: "" }))).res.status, 404);
+    assert.throws(() => startDoor({ token: "short", tools: [], folders: [] }));
+  } finally { await door.close(); }
+});
+
+test("a file named after an @ is not opened by a tool, and an email address is left whole", () => {
+  for (const text of ["see @/etc/passwd", "@~/x", "(@../x)", '@"/a b"', "me@/etc/passwd", "@name"]) assert.match(noFileMarks(text), /@\u2060/, text);
+  assert.equal(noFileMarks("write to me@example.com"), "write to me@example.com");
+  assert.equal(TOOLS.find((t) => t.bins[0] === "claude")!.env.CLAUDE_CODE_DISABLE_ATTACHMENTS, "1");
+});
+
+test("a helper that leaves its group is stopped too, and one that holds the pipe keeps nobody waiting", async () => {
+  const dir = here();
+  try {
+    writeFileSync(join(dir, "away.mjs"), `import { spawn } from "node:child_process"; const c = spawn("sh", ["-c", "echo $$ > ${dir}/pid; sleep 30"], { detached: true, stdio: ["ignore", "inherit", "inherit"] }); c.unref();`);
+    const tool = script(dir, "leaves", `"${process.execPath}" ${dir}/away.mjs\nsleep 2\necho '{"type":"item.started","item":{"type":"command_execution"}}'; sleep 30`);
+    assert.deepEqual((await run(dir, tool)).r, { ok: false, why: "used-a-tool" });
+    const pid = Number(readFileSync(join(dir, "pid"), "utf8"));
+    const alive = (): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    for (let i = 0; i < 50 && alive(); i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.equal(alive(), false);
+    const holds = script(dir, "holds", `sleep 5 &\necho '{"type":"item.completed","item":{"type":"agent_message","text":"Hi"}}'`);
+    assert.deepEqual(await run(dir, holds), { r: { ok: true }, text: "Hi" });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a tool that cannot be started is one failed question, and the door goes on", async () => {
+  const dir = here();
+  const bad: ToolSpec = { ...TOOLS[0], id: "bad", bins: [dir] };
+  try {
+    const { r } = await run(dir, bad, { program: "a\0b" });
+    assert.deepEqual(r, { ok: false, why: "failed" });
+    assert.deepEqual((await run(dir, bad, { program: join(dir, "none") })).r.ok, false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a sign-in that is asked for twice runs once, and is stopped with the door", async () => {
+  const dir = here();
+  const tool = { ...script(dir, "signs", `echo x >> ${dir}/started; echo $$ > ${dir}/pid; sleep 1; echo "https://auth.example.com/device ABCD-12345"; sleep 30`), signIn: { how: "code" as const, argv: [], hosts: ["auth.example.com"] } };
+  const door = await startDoor({ token: words, tools: [tool], folders: ["/usr/bin", "/bin"] });
+  try {
+    const both = await Promise.all([1, 2].map(() => call(door.port, "POST", "/v1/tools/signs/sign-in")));
+    for (const { res } of both) assert.deepEqual(await res.json(), { url: "https://auth.example.com/device", code: "ABCD-12345" });
+    assert.equal(readFileSync(join(dir, "started"), "utf8"), "x\n");
+  } finally {
+    await door.close();
+    const pid = Number(readFileSync(join(dir, "pid"), "utf8"));
+    let gone = false;
+    for (let i = 0; i < 50 && !gone; i++) { try { process.kill(pid, 0); await new Promise((ok) => setTimeout(ok, 100)); } catch { gone = true; } }
+    assert.equal(gone, true);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a tools file others can change is refused, and a wrong entry is left out", () => {
+  const dir = here();
+  try {
+    const file = join(dir, "tools.json");
+    const good = { id: "my-ai", name: "My AI", program: "/opt/my-ai", words: ["ask"] };
+    writeFileSync(file, JSON.stringify([good, { ...good, id: "claude" }, { ...good, id: "rel", program: "my-ai" }, 7]), { mode: 0o600 });
+    const read = extraTools(file);
+    assert.deepEqual(read.tools.map((t) => [t.id, t.bins, t.ask({ model: null, system: "" })]), [["my-ai", ["/opt/my-ai"], ["ask"]]]);
+    assert.equal(read.problems.length, 3);
+    chmodSync(file, 0o666);
+    assert.equal(extraTools(file).tools.length, 0);
+    assert.deepEqual(extraTools(join(dir, "none")), { tools: [], problems: [] });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

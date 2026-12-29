@@ -1,0 +1,174 @@
+// Reading what each tool prints while it answers. A reader is given one line at a time and says what it means:
+// a piece of the answer, the end, a refusal, or that the tool tried to use a tool of its own, which stops the run.
+
+export type ReaderName = "codex" | "claude" | "antigravity" | "opencode" | "text";
+export type StatusReader = "codex" | "claude";
+
+export type Heard =
+  | { kind: "piece"; text: string }
+  /** The whole answer so far, from a tool that repeats it. */
+  | { kind: "whole"; text: string }
+  | { kind: "done" }
+  | { kind: "failed"; words: string }
+  | { kind: "reached"; tool: string };
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+function parse(line: string): Obj | null {
+  const text = line.trim();
+  if (!text.startsWith("{")) return null;
+  try { return obj(JSON.parse(text)); } catch { return null; }
+}
+
+/** What a tool may do by itself while answering: think, plan and look on the web through its own company. */
+const QUIET_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "web_search", "error"]);
+
+export type LineReader = (line: string) => Heard[];
+
+function codex(): LineReader {
+  let any = false;
+  return (line) => {
+    const e = parse(line);
+    if (!e) return [];
+    const type = str(e.type);
+    if (type === "turn.completed") return [{ kind: "done" }];
+    if (type === "turn.failed") return [{ kind: "failed", words: str(obj(e.error).message) }];
+    // A lone error line may be a retry that goes on to succeed; the end of the turn says which.
+    if (!type.startsWith("item.")) return [];
+    const item = obj(e.item);
+    const what = str(item.type);
+    if (!QUIET_ITEMS.has(what)) return [{ kind: "reached", tool: what || "unknown" }];
+    if (type !== "item.completed" || what !== "agent_message" || str(item.text) === "") return [];
+    const text = (any ? "\n\n" : "") + str(item.text);
+    any = true;
+    return [{ kind: "piece", text }];
+  };
+}
+
+function claude(): LineReader {
+  let streamed = false;
+  return (line) => {
+    const e = parse(line);
+    if (!e) return [];
+    const type = str(e.type);
+    if (type === "stream_event") {
+      const inner = obj(e.event);
+      const block = obj(inner.content_block);
+      if (str(inner.type) === "content_block_start" && str(block.type).endsWith("tool_use")) {
+        return [{ kind: "reached", tool: str(block.name) || "unknown" }];
+      }
+      const delta = obj(inner.delta);
+      if (str(inner.type) === "content_block_delta" && str(delta.type) === "text_delta" && str(delta.text) !== "") {
+        streamed = true;
+        return [{ kind: "piece", text: str(delta.text) }];
+      }
+      return [];
+    }
+    if (type === "assistant") {
+      const content = obj(e.message).content;
+      for (const part of Array.isArray(content) ? content.map(obj) : []) {
+        if (str(part.type).endsWith("tool_use")) return [{ kind: "reached", tool: str(part.name) || "unknown" }];
+      }
+      return [];
+    }
+    if (type !== "result") return [];
+    if (e.is_error === true || str(e.subtype) !== "success") return [{ kind: "failed", words: str(e.result) || str(e.subtype) }];
+    return streamed || str(e.result) === "" ? [{ kind: "done" }] : [{ kind: "piece", text: str(e.result) }, { kind: "done" }];
+  };
+}
+
+function antigravity(): LineReader {
+  let streamed = false;
+  return (line) => {
+    const e = parse(line);
+    if (!e) return [];
+    const event = str(e.event);
+    const p = Object.keys(obj(e.payload)).length > 0 ? obj(e.payload) : Object.keys(obj(e[event])).length > 0 ? obj(e[event]) : e;
+    if (event === "step_update") {
+      const step = str(p.step_type);
+      if (step === "tool") return [{ kind: "reached", tool: str(p.tool_name) || "unknown" }];
+      if (step !== "agent_response" || str(p.text_delta) === "") return [];
+      streamed = true;
+      return [{ kind: "piece", text: str(p.text_delta) }];
+    }
+    if (event !== "result") return [];
+    if (str(p.error) !== "") return [{ kind: "failed", words: str(p.error) }];
+    if (/^(error|fail|cancel)/i.test(str(p.status))) return [{ kind: "failed", words: str(p.status) }];
+    return streamed || str(p.response) === "" ? [{ kind: "done" }] : [{ kind: "piece", text: str(p.response) }, { kind: "done" }];
+  };
+}
+
+function opencode(): LineReader {
+  let any = false;
+  return (line) => {
+    const e = parse(line);
+    if (!e) return [];
+    const type = str(e.type);
+    if (type === "error") {
+      const err = obj(e.error);
+      return [{ kind: "failed", words: str(obj(err.data).message) || str(err.message) || str(err.name) }];
+    }
+    if (type === "tool_use" || type === "tool") return [{ kind: "reached", tool: str(obj(e.part).tool) || "unknown" }];
+    if (type !== "text") return [];
+    const words = str(obj(e.part).text);
+    if (words === "") return [];
+    const text = (any ? "\n\n" : "") + words;
+    any = true;
+    return [{ kind: "piece", text }];
+  };
+}
+
+/** Terminal colours and control characters, which are not words. */
+export function plain(text: string): string {
+  return text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/\u001b[@-Z\\-_]/g, "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+}
+
+export function lineReader(name: ReaderName): LineReader {
+  switch (name) {
+    case "codex": return codex();
+    case "claude": return claude();
+    case "antigravity": return antigravity();
+    case "opencode": return opencode();
+    case "text": return (line) => [{ kind: "piece", text: `${plain(line)}\n` }];
+  }
+}
+
+export interface SignedIn {
+  signedIn: boolean | null;
+  /** "plan": a subscription. "use": a key that is billed for each use. null: not said. */
+  billed: "plan" | "use" | null;
+  plan: string | null;
+}
+
+const UNKNOWN: SignedIn = { signedIn: null, billed: null, plan: null };
+
+/** Whether the tool says it is signed in. Names, addresses and anything else it prints are dropped here. */
+export function readStatus(name: StatusReader, output: string, ok: boolean): SignedIn {
+  const text = plain(output);
+  if (name === "codex") {
+    if (/not logged in/i.test(text)) return { signedIn: false, billed: null, plan: null };
+    if (!ok || !/logged in/i.test(text)) return UNKNOWN;
+    return { signedIn: true, billed: /api key/i.test(text) ? "use" : "plan", plan: null };
+  }
+  const from = text.indexOf("{");
+  if (from < 0) return UNKNOWN;
+  let e: Obj;
+  try { e = obj(JSON.parse(text.slice(from, text.lastIndexOf("}") + 1))); } catch { return UNKNOWN; }
+  if (e.loggedIn === false) return { signedIn: false, billed: null, plan: null };
+  if (e.loggedIn !== true) return UNKNOWN;
+  const plan = str(e.subscriptionType);
+  return { signedIn: true, billed: plan !== "" ? "plan" : /key|console/i.test(str(e.authMethod)) ? "use" : null, plan: /^[a-z0-9_ -]{1,24}$/i.test(plan) ? plan : null };
+}
+
+export type AskFailure = "signed-out" | "limit" | "model" | "used-a-tool" | "timeout" | "failed" | "empty" | "not-installed" | "busy";
+
+/** What went wrong, from the tool's own words. The words themselves stay here: they may hold an address or a name. */
+export function failureOf(words: string): AskFailure {
+  const w = words.toLowerCase();
+  if (/not (logged|signed) in|log ?in|sign ?in|authentication|unauthori[sz]ed|\b401\b|expired|oauth/.test(w)) return "signed-out";
+  if (/usage limit|rate.?limit|\b429\b|quota|limit reached|hit your limit|too many requests|credit balance/.test(w)) return "limit";
+  if (/model/.test(w) && /not (found|supported|available|exist)|unknown|invalid|does not exist|no access/.test(w)) return "model";
+  return "failed";
+}

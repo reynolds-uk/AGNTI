@@ -1,0 +1,162 @@
+// The AI tools the door knows: each is a company's own program, run unmodified and signed in by the owner.
+// This file is a list. A tool that prints plain text needs no code here: it can be named in the door's own
+// tools file on the computer (see `extraTools`). A program to run can never be named over the network.
+import { readFileSync, statSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import type { ReaderName, StatusReader } from "./readers.ts";
+
+export type SignIn =
+  /** The tool prints an address and a short code; the app may show them. */
+  | { how: "code"; argv: string[]; hosts: string[] }
+  /** The owner runs the tool's own command on the computer itself. */
+  | { how: "command"; command: string };
+
+export interface ToolSpec {
+  id: string;
+  name: string;
+  company: string;
+  /** Program names looked for in the door's folders, or one absolute path. */
+  bins: string[];
+  /** The words after the program's name. `model` is null for the tool's own choice. */
+  ask: (o: { model: string | null; system: string }) => string[];
+  /** Whether the instructions go in the words above; otherwise they go at the top of what is written to the tool. */
+  systemInArgs: boolean;
+  env: Record<string, string>;
+  /** How the question is written to the program's input. It is never in the words of a command. */
+  input: "text" | "json-event";
+  reader: ReaderName;
+  status: { argv: string[]; reader: StatusReader } | null;
+  signIn: SignIn;
+  /** Model names offered on the screen; any other may be typed. */
+  models: string[];
+  /** Said on the screen when there is something the owner should know. */
+  note: string | null;
+}
+
+export const TOOLS: readonly ToolSpec[] = [
+  {
+    id: "chatgpt",
+    name: "ChatGPT",
+    company: "OpenAI",
+    bins: ["codex"],
+    ask: ({ model }) => [
+      "exec", "--json", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+      "--skip-git-repo-check", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false",
+      ...(model === null ? [] : ["--model", model]), "-",
+    ],
+    systemInArgs: false,
+    env: {},
+    input: "text",
+    reader: "codex",
+    status: { argv: ["login", "status"], reader: "codex" },
+    signIn: { how: "code", argv: ["login", "--device-auth"], hosts: ["auth.openai.com", "chatgpt.com"] },
+    models: [],
+    note: "It may look things up on the web by itself, through OpenAI.",
+  },
+  {
+    id: "claude",
+    name: "Claude",
+    company: "Anthropic",
+    bins: ["claude"],
+    ask: ({ model, system }) => [
+      "-p", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+      "--output-format", "stream-json", "--include-partial-messages", "--verbose",
+      ...(model === null ? [] : ["--model", model]), "--system-prompt", system, "--tools", "",
+    ],
+    systemInArgs: true,
+    // Without the first, this tool opens any file named after an @ in the question and sends it along.
+    env: { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1", DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1", DISABLE_AUTOUPDATER: "1" },
+    input: "text",
+    reader: "claude",
+    status: { argv: ["auth", "status"], reader: "claude" },
+    signIn: { how: "command", command: "claude auth login" },
+    models: ["sonnet", "opus", "haiku"],
+    note: null,
+  },
+  {
+    id: "google",
+    name: "Google AI",
+    company: "Google",
+    bins: ["agy"],
+    ask: ({ model }) => [
+      "-p", "--sandbox", "--mode", "plan", "--disable-slash-commands",
+      "--input-format", "stream-json", "--output-format", "stream-json",
+      ...(model === null ? [] : ["--model", model]),
+    ],
+    systemInArgs: false,
+    env: {},
+    input: "json-event",
+    reader: "antigravity",
+    status: null,
+    signIn: { how: "command", command: "agy login" },
+    models: [],
+    note: "Its tool keeps a history of its own on your computer.",
+  },
+  {
+    id: "opencode",
+    name: "OpenCode Go",
+    company: "OpenCode",
+    bins: ["opencode"],
+    ask: ({ model }) => ["run", "--format", "json", ...(model === null ? [] : ["--model", model])],
+    systemInArgs: false,
+    // Every tool of its own is refused, and nothing is shared or updated.
+    env: {
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { "*": "deny" }, share: "disabled", autoupdate: false }),
+      OPENCODE_DISABLE_AUTOUPDATE: "1",
+    },
+    input: "text",
+    reader: "opencode",
+    status: null,
+    signIn: { how: "command", command: "opencode auth login" },
+    models: [],
+    note: "This plan is made for building software. A lot of everyday chat on it may be seen as the wrong use. Its tool keeps a history of its own on your computer.",
+  },
+];
+
+const ID = /^[a-z][a-z0-9-]{0,31}$/;
+const MAX_FILE = 64 * 1024;
+
+const line = (value: unknown, max: number): string | null =>
+  typeof value === "string" && value.trim() !== "" && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
+
+/**
+ * Tools the owner adds in a file on the computer: `[{ "id", "name", "company", "program", "words", "signIn" }]`.
+ * The program is an absolute path; it is given the question as text and answers in text. A wrong entry is left out
+ * and named in `problems`; a file others can write to is refused whole.
+ */
+export function extraTools(path: string | null): { tools: ToolSpec[]; problems: string[] } {
+  if (path === null) return { tools: [], problems: [] };
+  let data: unknown;
+  try {
+    const info = statSync(path);
+    if ((info.mode & 0o022) !== 0) return { tools: [], problems: ["the tools file can be changed by others; make it writable by its owner only"] };
+    if (info.size > MAX_FILE) return { tools: [], problems: ["the tools file is too large"] };
+    data = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    if ((e as { code?: string }).code === "ENOENT") return { tools: [], problems: [] };
+    return { tools: [], problems: ["the tools file cannot be read"] };
+  }
+  if (!Array.isArray(data)) return { tools: [], problems: ["the tools file must hold a list"] };
+  const tools: ToolSpec[] = [];
+  const problems: string[] = [];
+  const taken = new Set(TOOLS.map((t) => t.id));
+  data.slice(0, 20).forEach((raw: unknown, i) => {
+    const o = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+    const id = typeof o.id === "string" && ID.test(o.id) && !taken.has(o.id) ? o.id : null;
+    const name = line(o.name, 40);
+    const program = line(o.program, 500);
+    const words = o.words === undefined ? [] : o.words;
+    const good = Array.isArray(words) && words.length <= 40 && words.every((w) => typeof w === "string" && w.length <= 500 && !w.includes("\0"));
+    if (id === null || name === null || program === null || !isAbsolute(program) || !good) {
+      problems.push(`entry ${i + 1} of the tools file is not usable`);
+      return;
+    }
+    taken.add(id);
+    tools.push({
+      id, name, company: line(o.company, 40) ?? name, bins: [program],
+      ask: () => [...(words as string[])], systemInArgs: false, env: {}, input: "text", reader: "text", status: null,
+      signIn: { how: "command", command: line(o.signIn, 200) ?? program }, models: [], note: null,
+    });
+  });
+  return { tools, problems };
+}
