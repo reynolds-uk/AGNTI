@@ -188,12 +188,12 @@ export function startHelperApi(o: {
         )
         .then((result) => {
           // Stopped by the owner: the stop's result stands, but what the job's key spent is the runner's to say.
-          if (job.state === "stopped" && job.result) {
+          if (job.state === "stopped" && job.result && !result.reasons.some((r) => r.startsWith("the stop was not verified"))) {
             job.result.pence = result.pence;
             if (result.usage) job.result.usage = result.usage;
             return;
           }
-          if (job.state !== "running") return;
+          if (job.state !== "running" && job.state !== "stopped") return;
           job.result = { ...result, output: result.output.slice(0, MAX_OUTPUT) };
           job.state = result.verdict === "passed" ? "passed" : "failed";
           job.endedAt = now();

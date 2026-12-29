@@ -150,11 +150,35 @@ export function engineRunner(d: EngineRunnerDeps) {
 
     // 2. The checks every job gets (R1.2, R1.4). Any failure refuses the job.
     checkSandboxRuntime(c, sys);
-    await checkFirewall(c, sys);
-    const user = d.pool.lease(jobId);
-    if (!user) throw new Refusal("no-free-job-user", "every job user is busy or held");
+    // From here on the job is listed, before anything is waited for: a stop asked for during the checks has to find it. One
+    // that found nothing would be told that the job had stopped, and the job would go on.
+    let stopRequested = false;
+    let onCancel: () => void = () => {};
+    let renewedAt = clock();
+    /** Resolves when the job is over: null when its stop was verified, else what was left. */
+    let finished: (left: string | null) => void = () => {};
+    const done = new Promise<string | null>((r) => { finished = r; });
+    running.set(jobId, {
+      cancel: () => { stopRequested = true; onCancel(); },
+      renew: () => { renewedAt = clock(); },
+      done,
+    });
+    let user: string | null = null;
     let uid: number;
-    try { uid = await checkJobUser(c, sys, user); } catch (e) { d.pool.release(user, true); throw e; }
+    try {
+      await checkFirewall(c, sys);
+      user = d.pool.lease(jobId);
+      if (!user) throw new Refusal("no-free-job-user", "every job user is busy or held");
+      uid = await checkJobUser(c, sys, user);
+      if (stopRequested) throw new Error("stopped");
+    } catch (e) {
+      // Nothing has been made, minted or started, so there is nothing to stop.
+      if (user) d.pool.release(user, true);
+      running.delete(jobId);
+      finished(null);
+      if (stopRequested) return { verdict: "failed", reasons: ["stopped"], output: "", pence: 0 };
+      throw e;
+    }
 
     const jobDir = `${c.workRoot}/${jobId}`;
     const steps: string[] = [];
@@ -170,11 +194,9 @@ export function engineRunner(d: EngineRunnerDeps) {
     let childClosed = false;
     let session: AcpSession | null = null;
     let stderr = "";
-    let stopRequested = false;
     let wake: (why: "stopped" | "lapsed") => void = () => {};
     const ownerStop = new Promise<"stopped" | "lapsed">((r) => { wake = r; });
     // J7: the Record side renews the lease each time it asks after the job; with none for renewWithinSeconds, it ends.
-    let renewedAt = clock();
     let lapsed = false;
     const watchdog = setInterval(() => {
       if (clock() - renewedAt > d.engine.renewWithinSeconds * 1000) {
@@ -184,14 +206,7 @@ export function engineRunner(d: EngineRunnerDeps) {
         wake("lapsed");
       }
     }, d.watchdogMs ?? 1000);
-    /** Resolves when the job is over: null when its stop was verified, else what was left. */
-    let finished: (left: string | null) => void = () => {};
-    const done = new Promise<string | null>((r) => { finished = r; });
-    running.set(jobId, {
-      cancel: () => { stopRequested = true; session?.cancel(); wake("stopped"); },
-      renew: () => { renewedAt = clock(); },
-      done,
-    });
+    onCancel = () => { session?.cancel(); wake("stopped"); };
     const stoppedWhy = () => (lapsed ? "the Record side stopped renewing the lease" : "stopped");
     // J10: the checks' inputs, frozen before the job starts; the judge uses this copy, never anything the job made.
     const freeze = (list: InputFile[]) => list.map((x) => `${x.name} sha256 ${createHash("sha256").update(x.text).digest("hex")}`);

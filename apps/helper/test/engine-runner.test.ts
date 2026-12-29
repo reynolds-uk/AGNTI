@@ -110,7 +110,7 @@ const job = (over: Record<string, unknown> = {}) =>
   }) as any;
 
 /** The engine program as the runner sees it: root-owned, its hash read through the fake machine. */
-interface Opts { binOwner?: number; binSha?: string; clock?: () => number; renewWithinSeconds?: number; web?: { gather: Web["gather"] }; caps?: Partial<{ maxKeyPence: number; maxKeySeconds: number; mintModels: string[] }> }
+interface Opts { before?: () => Promise<void>; binOwner?: number; binSha?: string; clock?: () => number; renewWithinSeconds?: number; web?: { gather: Web["gather"] }; caps?: Partial<{ maxKeyPence: number; maxKeySeconds: number; mintModels: string[] }> }
 
 function setup(over: Partial<FakeState> = {}, o: Opts = {}) {
   const helper = config({ doors: { gatewayPort: gwPort, searchPort: 8888 } });
@@ -147,7 +147,8 @@ function setup(over: Partial<FakeState> = {}, o: Opts = {}) {
     started.push({ cmd, args, child });
     return child;
   };
-  const sys = { ...fake.sys, sha256: (p: string) => (p === engine.engine.bin ? (o.binSha ?? engineSha) : fake.sys.sha256(p)) };
+  const sys = { ...fake.sys, sha256: (p: string) => (p === engine.engine.bin ? (o.binSha ?? engineSha) : fake.sys.sha256(p)),
+    run: (async (...a: Parameters<typeof fake.sys.run>) => { await o.before?.(); return fake.sys.run(...a); }) as typeof fake.sys.run };
   const runner = engineRunner({
     config: helper,
     engine: { ...engine, renewWithinSeconds: o.renewWithinSeconds ?? engine.renewWithinSeconds, ...(o.web ? { web: true } : {}) },
@@ -525,4 +526,24 @@ test("web: words that are no answer come back with no address a screen could mak
   assert.equal(r.verdict, "failed");
   assert.match(r.output, /^I could not finish/);
   assert.doesNotMatch(r.output, /https:\/\//);
+});
+
+test("a stop asked for during the first checks finds the job: nothing is made or started, and its user is free", async () => {
+  let checking: () => void = () => {};
+  const begun = new Promise<void>((r) => { checking = r; });
+  let go: () => void = () => {};
+  const held = new Promise<void>((r) => { go = r; });
+  const { runner, started, pool, minted } = setup({}, { before: () => { checking(); return held; } });
+  const job1 = runner.start(job({ jobId: "research-early" }), "What does it say?", () => {}, files);
+  await begun;
+  await assert.rejects(runner.start(job({ jobId: "research-early" }), "What does it say?", () => {}, files), /already running/);
+  let stopped = false;
+  const stop = runner.stop("research-early").then(() => { stopped = true; });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(stopped, false, "not called stopped while it is still going");
+  go();
+  await stop;
+  assert.deepEqual(await job1, { verdict: "failed", reasons: ["stopped"], output: "", pence: 0 });
+  assert.deepEqual([started.length, minted.length], [0, 0]);
+  assert.notEqual(pool.lease("research-after"), null);
 });
