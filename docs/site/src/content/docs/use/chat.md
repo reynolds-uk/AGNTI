@@ -78,9 +78,13 @@ To go back to the whole record, choose the clear control beside the project line
 
 When a project is chosen, what you keep from Chat is saved in that project: the confirmation line says **Kept in <project name>** and **Undo** works as before. If the project is gone when you press **Keep**, the words stay in the box, the server's words `no such project` are shown, and the project line is cleared, so nothing is lost.
 
+## Take a question to the web
+
+Chat answers from your record and nothing else. When the answer is not there, press **Look on the web** under what it said. **New job** opens with the same question, set to read **The web**. Nothing has been sent yet: change the words if you like, leave out anything private, and press **Start job**. The answer arrives in **Work**, with its pages linked and quoted, and is kept in your record, so Chat can find it from then on. See [Using Work](/use/work/).
+
 ## Copy an answer
 
-Under each finished answer sit two quiet icon buttons: **Copy answer**, a copy icon that copies the answer as plain text, and **This was wrong**, a flag icon that opens the note form. Copying writes the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
+Under each finished answer sit two quiet icon buttons and **Look on the web**: **Copy answer**, a copy icon that copies the answer as plain text, and **This was wrong**, a flag icon that opens the note form. Copying writes the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
 
 After a copy the copy icon becomes a tick, its label becomes **Copied** for 2 seconds, and the live region says `Copied.` If the browser refuses, the icon stays the copy icon, its label becomes **Could not copy** for 4 seconds, and the live region says `Could not copy.` Nothing else changes. The icon keeps the same size and place in both cases, so nothing on the answer moves. There is no copy button while an answer is arriving, when it is empty or when it shows an error. On a desk with a mouse the icons are drawn in the quieter tertiary colour until the pointer is over that answer or something in the answer has focus; on a touch screen they stay in the secondary colour.
 

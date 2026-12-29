@@ -39,7 +39,7 @@ import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
 import type { PaletteAction } from "./palette-model.ts";
 import { searchStore } from "./search-model.ts";
-import { projectSummaryForm } from "./job-starters.ts";
+import { projectSummaryForm, webQuestionForm } from "./job-starters.ts";
 import { NewJobSheet } from "./new-job.tsx";
 import type { NewJobBody } from "./new-job-model.ts";
 import { CaptureSheet } from "./capture.tsx";
@@ -164,6 +164,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [adding, setAdding] = useState(false);
   const [chatFocus, setChatFocus] = useState(false);
   const [newJobFor, setNewJobFor] = useState<string | null>(null);
+  const [newJobAsk, setNewJobAsk] = useState<string | null>(null);
   const [net, setNet] = useState(() => initialOnline(typeof navigator === "undefined" || navigator.onLine !== false));
   const scrollByTab = useRef<Record<Tab, number>>({ today: 0, chat: 0, projects: 0, work: 0 });
   const restoreScroll = useRef<number | null>(null);
@@ -202,6 +203,11 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (go === "capture") openCapture();
     else if (go === "bring-in") openBringIn();
     else setPasskeySetup(true);
+  };
+  const openWebJob = (question: string) => {
+    setNewJobAsk(question);
+    setNewJob(true);
+    frontPanel("New job");
   };
   const openSearch = (project: { id: number; name: string } | null = null) => {
     setSearchProject(project);
@@ -317,7 +323,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     };
   }, [tab, chatFocus]);
   // A new job opened from a project page starts from the project summary starter, filled with its name.
-  useEffect(() => { if (!newJob) setNewJobFor(null); }, [newJob]);
+  useEffect(() => { if (!newJob) { setNewJobFor(null); setNewJobAsk(null); } }, [newJob]);
   const moveToTab = (next: Tab, push: boolean) => {
     const current = view.current;
     if (current.share === null) scrollByTab.current[current.tab] = window.scrollY;
@@ -665,7 +671,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             ) : (
               <>
                 {frame.content.tab === "today" && <ScreenGuard onToday={goToday}><Today onStart={openStart} refreshKey={projectRefresh} /></ScreenGuard>}
-                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat onStart={openStart} refreshKey={projectRefresh} /></ScreenGuard>}
+                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat onStart={openStart} onWeb={openWebJob} refreshKey={projectRefresh} /></ScreenGuard>}
                 {frame.content.tab === "projects" && (projectId !== null ? (
                   <ScreenGuard onToday={goToday}>
                     <ProjectPage
@@ -757,7 +763,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <NewJobSheet open={newJob} onClose={() => setNewJob(false)} onStart={startNewJob}
-              initial={newJobFor === null ? undefined : { step: "edit", form: projectSummaryForm(newJobFor) }} />
+              initial={newJobAsk !== null ? { step: "edit", form: webQuestionForm(newJobAsk) }
+                : newJobFor === null ? undefined : { step: "edit", form: projectSummaryForm(newJobFor) }} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <CaptureSheet open={captureOpen} project={captureProject} onClose={closeCapture}

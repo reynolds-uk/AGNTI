@@ -46,10 +46,12 @@ export { KIND_LABEL };
 const KINDS = ADDABLE_KINDS.map((item) => ({ value: item.record, label: item.label }));
 const isAsked = (s: Said) => (s as Said & { asked?: boolean }).asked === true;
 
-export function Chat({ showSources = false, onStart, refreshKey = 0 }: {
+export function Chat({ showSources = false, onStart, onWeb, refreshKey = 0 }: {
   showSources?: boolean;
   /** Opens the shell's own sheet for one of the ways to put something in. */
   onStart?: (go: StartGo) => void;
+  /** Opens a new job that takes a question to the web. Nothing is sent until the person starts it. */
+  onWeb?: (question: string) => void;
   /** Changes when something was kept or brought in, so an empty Chat asks the record again. */
   refreshKey?: number;
 } = {}) {
@@ -433,6 +435,7 @@ export function Chat({ showSources = false, onStart, refreshKey = 0 }: {
                       sources={numbered?.sources ?? s.answer.sources}
                       used={numbered?.used ?? s.answer.used}
                       about={s.text}
+                      onWeb={onWeb && online ? () => onWeb(s.text) : undefined}
                     />
                   )}
                   {chatWholeRecordOfferShown({ askedInProject: s.askedInProject === true, answer: s.answer }) && (

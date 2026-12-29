@@ -1,6 +1,7 @@
 // The starters the New job sheet opens on: plain data for a few good places to begin.
 // Research reads the notes the person chooses, or the web, and spends nothing, so every research starter has a cap of 0.
 import { money } from "./dates.ts";
+import { MAX_QUESTION } from "./new-job-model.ts";
 import type { NewJobForm } from "./new-job-model.ts";
 
 /** The blank in a starter's ask that the person fills in. */
@@ -126,6 +127,12 @@ export function projectSummaryForm(projectName: string): NewJobForm {
   const starter = JOB_STARTERS.find((item) => item.id === "summarise-project") ?? JOB_STARTERS[0];
   const form = starterForm(starter);
   return { ...form, ask: form.ask.replace(STARTER_BLANK, () => projectName) };
+}
+
+/** The form for a question from Chat that the record did not settle: the same words, to be looked up on the web. */
+export function webQuestionForm(question: string): NewJobForm {
+  const ask = [...question.replace(/\s+/g, " ").trim()].slice(0, MAX_QUESTION).join("").trim();
+  return { title: "", ask, lane: "research", pounds: "0", reads: "web" };
 }
 
 export const STARTERS_LINE = "Pick a starter to fill in the form. You can change anything before you start.";

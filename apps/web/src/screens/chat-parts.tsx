@@ -16,7 +16,7 @@ import { WrongButton } from "../feedback-button.tsx";
 import { KIND_LABEL } from "../kinds.ts";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
-import { cx, Segmented } from "../ui.tsx";
+import { Button, cx, Segmented } from "../ui.tsx";
 
 export function ChatComposer({
   box,
@@ -120,14 +120,14 @@ export function ChatComposer({
         setFocused(false);
         setKindMenuOpen(false);
       }
-    }} className={cx("composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface focus-within:border-accent",
+    }} className={cx("composer sticky z-20 mt-auto rounded-card border border-border-strong bg-surface focus-within:border-accent has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-accent",
       composerIsOpen ? "p-3" : "p-2")}>
       {children}
       {surface.kind === "offline" && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
       <div className={composerIsOpen ? undefined : "flex items-center gap-2"}>
         <textarea ref={box} rows={1} aria-label="Ask, or pick a kind to keep something" placeholder={CHAT_COMPOSER_HINT}
           value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyDown} enterKeyHint={desk ? "send" : "enter"}
-          className={cx("block max-h-40 min-h-tap bg-transparent py-2 text-md text-text placeholder:text-text-tertiary focus-visible:-outline-offset-2",
+          className={cx("block max-h-40 min-h-tap bg-transparent py-2 text-md text-text placeholder:text-text-tertiary outline-none",
             composerIsOpen ? "w-full resize-none" : "min-w-0 flex-1 resize-none")} />
         {composerIsOpen ? (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -198,16 +198,21 @@ export function AnswerCopyButton({ text, sources, used }: { text: string; source
   );
 }
 
-export function AnswerActions({ text, sources, used, about }: {
+/** Under an answer from the record: the same question, as a job that reads the web. */
+export const LOOK_ON_WEB_LABEL = "Look on the web";
+
+export function AnswerActions({ text, sources, used, about, onWeb }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
   about: string;
+  onWeb?: () => void;
 }) {
   return (
     <div className="answer-actions -ml-3.5 mt-2 flex flex-wrap items-center gap-2">
       <AnswerCopyButton text={text} sources={sources} used={used} />
       {about && <WrongButton kind="answer" about={about.slice(0, 120)} quiet />}
+      {onWeb && <Button look="quiet" onClick={onWeb}>{LOOK_ON_WEB_LABEL}</Button>}
     </div>
   );
 }
