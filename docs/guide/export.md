@@ -1,0 +1,16 @@
+# Take everything out
+
+```
+cd ~/agnti
+AGNTI_DATA_DIR=~/.agnti-data node apps/server/src/record/export-all-cli.ts --to ~/my-notes
+```
+
+You get a folder with:
+
+- one Markdown page for each project;
+- `record.json`, with every note and every field;
+- your conversations, with the files and pictures you added.
+
+Add `--as notes` for one Markdown file for each note, which opens in Obsidian. Confidential notes are left out unless you add `--include-confidential`.
+
+Nothing in AGNTI is changed or deleted.

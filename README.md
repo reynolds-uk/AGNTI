@@ -7,7 +7,7 @@ It runs on your own computers, and everything it knows is kept there in one file
 
 Building software from Chat is [being built now](#what-works-today).
 
-[Website](https://agnti.ai) · [Install](#install) · [How it works](#how-it-works) · [What works today](#what-works-today) · [Documentation](#documentation)
+[Website](https://agnti.ai) · [Documentation](docs/guide/README.md) · [Install](docs/guide/install.md) · [What works today](#what-works-today)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/projects-dark.webp">
@@ -29,6 +29,20 @@ Building software from Chat is [being built now](#what-works-today).
 </picture>
 
 *In an answer, the marked words come from your own notes, and each number opens the note. The rest is the AI's.*
+
+## What it works with
+
+AGNTI is a layer over other people's models and open-source agents. You can change any of them and keep your notes.
+
+| | |
+|---|---|
+| **Plans you pay for** | ChatGPT, Claude, Google AI, OpenCode Go |
+| **AIs with a key** | OpenAI, Anthropic, Google, Mistral, OpenRouter, and any other in the common format |
+| **On your own computer** | [Ollama](https://ollama.com), and other model servers like it |
+| **Agents** | [Codex](https://github.com/openai/codex) and [OpenCode](https://github.com/anomalyco/opencode) in use. [Goose](https://github.com/aaif-goose/goose) built and not switched on |
+| **Files and other apps** | Markdown in and out, and any AI app that speaks the [Model Context Protocol](https://modelcontextprotocol.io) |
+
+[What it works with](docs/guide/works-with.md) says what each one does, and how far it has been tested.
 
 ## How it compares with the ChatGPT or Claude app
 
@@ -68,7 +82,7 @@ Then, in the app:
 | Get the newest version | `~/agnti/setup update` |
 | Stop it and keep everything | `~/agnti/setup off` |
 
-To look first with made-up data, run `npm ci`, `npm run build:web` and `node tools/try-it.mjs` in the folder. If `setup` stops, [every step is written down](docs/site/src/content/docs/run/by-hand.md).
+To look first with made-up data, run `npm ci`, `npm run build:web` and `node tools/try-it.mjs` in the folder. If `setup` stops, [When something is wrong](docs/guide/trouble.md) says what to do, and [every step is written down](docs/site/src/content/docs/run/by-hand.md).
 
 ## Where it runs
 
@@ -124,19 +138,19 @@ AGNTI is in development.
 - `setup` is new. Its tests use stand-ins for a Mac's own programs, and it has not yet been run on a clean computer.
 - Jobs that run by themselves in a sandbox are built and tested, and are not switched on. Two have run, with a person watching.
 
-[What works today](docs/site/src/content/docs/start/what-works-today.md) has the full list, one task at a time.
+[What works today](docs/guide/what-works.md) has the full list.
 
 ## Documentation
 
+The [guide](docs/guide/README.md) is short and in plain words. The same pages are on [agnti.ai/docs](https://agnti.ai/docs).
+
 | If you want to | Read |
 |---|---|
-| Get going | [Install](docs/site/src/content/docs/start/install.md), [Your first day](docs/site/src/content/docs/start/first-day.md) |
-| Connect your AIs | [Your AIs](docs/site/src/content/docs/run/your-ais.md), [A model on your own computer](docs/site/src/content/docs/run/models.md) |
-| Bring in a folder of notes | [Notes from a folder](docs/site/src/content/docs/run/notes-folder-import.md) |
-| Keep it safe | [Backups](docs/site/src/content/docs/run/backups.md), [Security](docs/SECURITY.md) |
-| Understand it or change it | [How it fits together](docs/site/src/content/docs/start/how-it-fits.md), [Developing](docs/DEVELOPING.md) |
-
-The pages are written for a site that is not live yet, so links inside them may not open from GitHub.
+| Get going | [Install](docs/guide/install.md), [Your first day](docs/guide/first-day.md), [On your phone](docs/guide/phone.md) |
+| Connect your AIs | [Connect an AI](docs/guide/connect.md), [What each AI may see](docs/guide/privacy.md), [Your monthly limit](docs/guide/limit.md) |
+| Put it to work | [Standing jobs](docs/guide/standing-jobs.md), [Bring in what you have](docs/guide/bring-in.md) |
+| Keep it safe | [Backups](docs/guide/backups.md), [Security](docs/guide/security.md) |
+| Change it | [Developing](docs/DEVELOPING.md), [Technical reference](docs/guide/reference.md) |
 
 ## Taking part
 

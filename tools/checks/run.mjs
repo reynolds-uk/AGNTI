@@ -91,6 +91,7 @@ const VENDOR_ALLOWED = [
   /(^|\/)adapters\//,
   /^\.github\//,
   /^docs\/THIRD-PARTY\.md$/,
+  /^docs\/guide\//, // so do the pages the website shows
   /^README\.md$/, // the front page says which AIs a person can use, by name
   /^NOTICE$/,
   /^tools\/checks\//,

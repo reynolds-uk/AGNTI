@@ -1,0 +1,61 @@
+# AGNTI documentation
+
+AGNTI is an AI chief of staff you run yourself. It keeps track of every venture, client and project you have on the go, tells you what needs you, and answers from your own notes with any AI you choose. It runs on your own computers, and it is free and open source.
+
+New here? Read [Install](install.md), then [Your first day](first-day.md).
+
+## The four screens
+
+| Screen | What it is for |
+|---|---|
+| **Today** | What needs you, what is ready to read, and the week ahead |
+| **Chat** | Ask any AI you connected, or keep a note |
+| **Projects** | Where each one stands: what is going on, what is stuck and what comes next |
+| **Work** | Standing jobs, and what has been spent |
+
+## Three things to know
+
+- **Your notes are in one file on your computer.** Change to another AI and they stay where they are.
+- **An AI from a company sees none of your notes until you allow it.** You allow one at a time.
+- **In an answer, words that come from your notes are marked.** The rest is the AI's.
+
+## Contents
+
+### Start here
+
+- [Introduction](README.md)
+- [Install](install.md)
+- [Your first day](first-day.md)
+- [On your phone](phone.md)
+- [What works today](what-works.md)
+
+### Using AGNTI
+
+- [Today](today.md)
+- [Chat](chat.md)
+- [Projects](projects.md)
+- [Notes, decisions and promises](notes.md)
+- [Bring in what you have](bring-in.md)
+- [Standing jobs](standing-jobs.md)
+
+### Your AIs
+
+- [Connect an AI](connect.md)
+- [What it works with](works-with.md)
+- [What each AI may see](privacy.md)
+- [Your monthly limit](limit.md)
+- [Let another app read your notes](other-apps.md)
+
+### Running it
+
+- [One computer or several](where-it-runs.md)
+- [Update, stop and settings](updates.md)
+- [Backups](backups.md)
+- [Take everything out](export.md)
+- [Security](security.md)
+- [When something is wrong](trouble.md)
+
+### About
+
+- [Questions](questions.md)
+- [Technical reference](reference.md)

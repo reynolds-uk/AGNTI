@@ -1,0 +1,29 @@
+# Bring in what you have
+
+Open **Projects** and press **Bring in notes**. You see what comes in before anything is kept.
+
+## From another AI
+
+The AI you use now may know a lot about your work.
+
+1. Choose **Another AI** and press **Copy the question**.
+2. Paste it into that AI. The question asks it to write down what you told it, one part for each project, and to leave out guesses, passwords and account numbers.
+3. Paste its whole answer back, and press **See what comes in**.
+4. Press **Bring in**. Each project it wrote about becomes a project here. One you already have by that name is added to.
+
+An AI can remember wrongly. Read the notes through and correct what is not right. AGNTI sends nothing to the other AI: you copy and paste both ways yourself.
+
+## From files
+
+Choose text or Markdown files, up to 200 at a time. Notes exported from Obsidian and many other apps are Markdown.
+
+- Each paragraph, bullet point and table row becomes a note.
+- Headings are kept with the notes under them.
+- Code and pictures are left out, and the sheet says how many lines that was.
+- Bringing the same file in twice adds nothing twice.
+
+Your files are not changed.
+
+## A whole folder
+
+For a large folder of Markdown, a command on the computer does the same. See the [technical reference](reference.md).

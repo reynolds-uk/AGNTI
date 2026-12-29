@@ -1,0 +1,38 @@
+# Connect an AI
+
+Open **System**, then **Your AIs**. There are three kinds, and you can have as many as you like.
+
+## A plan you already pay for
+
+This costs nothing more. AGNTI runs the company's own program, unchanged, on your Mac, and you sign in with the company yourself. AGNTI never sees your password.
+
+| Plan | The company's program | How you sign in |
+|---|---|---|
+| ChatGPT | [Codex](https://learn.chatgpt.com/docs) | In AGNTI, with a code |
+| Claude | [Claude Code](https://code.claude.com/docs) | `claude auth login` in Terminal |
+| Google AI | [Antigravity](https://antigravity.google/docs) | `agy login` in Terminal |
+| OpenCode Go | [OpenCode](https://opencode.ai/docs) | `opencode auth login` in Terminal |
+
+1. Install the program as its own page says, on the computer AGNTI runs on. If you already use it there, AGNTI finds it.
+2. Sign in to it.
+3. In **Your AIs**, press **Try it**, then **Use it for Chat**.
+
+An OpenCode Go plan also needs a model. Choose one from the plan's list.
+
+This works on a Mac for now.
+
+## An AI with a key
+
+Press **Add an AI with a key** and choose OpenAI, Anthropic, Google, Mistral or OpenRouter. For any other company, choose **Another AI** and give its address: most offer the same kind.
+
+1. Paste the key. It is kept in a file only you can read, and never shown again.
+2. Choose a model.
+3. Say what it costs, so that AGNTI can stop at your [monthly limit](limit.md). OpenRouter fills this in.
+
+The company bills you for each use.
+
+## An AI on your own computer
+
+Free for each question, and nothing leaves the computer. Install [Ollama](https://ollama.com), fetch a model with it, and choose that model in AGNTI under **System**, **Settings**. Other model servers that offer the same kind of address work too.
+
+A small model answers simple questions about your notes. It is weaker than the companies' models.

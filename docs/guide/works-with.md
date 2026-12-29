@@ -1,0 +1,44 @@
+# What it works with
+
+AGNTI is a layer over other people's work. It keeps your notes, the rules and the budget. The models and the agents are replaceable, and most of what you see below is a name in a list you can add to.
+
+## Models and plans
+
+| | Which |
+|---|---|
+| **Plans you pay for** | ChatGPT, Claude, Google AI, OpenCode Go |
+| **Companies, with a key** | OpenAI, Anthropic, Google, Mistral |
+| **Many companies, with one key** | OpenRouter |
+| **Anything else with a key** | Any address that speaks the common chat format (`/chat/completions`) |
+| **On your own computer** | Ollama, or any model server with the same kind of address |
+
+[Connect an AI](connect.md) has the steps for each.
+
+## Agents
+
+An agent is a program that lets a model do things: run commands, change files, look something up. AGNTI runs other people's agents and keeps them inside limits.
+
+| Agent | What it does in AGNTI | State |
+|---|---|---|
+| [Codex](https://github.com/openai/codex) | Answers in Chat and does standing jobs on a ChatGPT plan, and looks at the web | In use |
+| [OpenCode](https://github.com/anomalyco/opencode) | Answers in Chat on an OpenCode Go plan, and writes code | In use for Chat. Code is being built |
+| [Claude Code](https://code.claude.com/docs) | Answers in Chat on a Claude plan | Tested with a stand-in |
+| [Antigravity](https://antigravity.google/docs) | Answers in Chat on a Google AI plan | Tested with a stand-in |
+| [Goose](https://github.com/aaif-goose/goose) | Research jobs on a second computer, inside a sandbox | Has run twice, with a person watching. Not switched on |
+
+You can add an agent of your own without code: any program that reads a question and prints an answer. The [technical reference](reference.md) says how.
+
+## Open standards
+
+| | Used for |
+|---|---|
+| [Model Context Protocol](https://modelcontextprotocol.io) | Letting other AI apps read your notes, if you switch it on |
+| [Agent Client Protocol](https://agentclientprotocol.com) | Talking to an agent such as Goose |
+| Markdown and [SQLite](https://sqlite.org) | Your notes, in and out |
+| Passkeys | Signing in with Face ID or Touch ID |
+
+## What it is built with
+
+[Node](https://nodejs.org) and its built-in SQLite, with no other packages in the server. [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com), [Vite](https://vite.dev), [Lucide](https://lucide.dev) and [Geist](https://github.com/vercel/geist-font) in the app. [sandbox-runtime](https://github.com/anthropics/sandbox-runtime) and [SearXNG](https://github.com/searxng/searxng) for jobs on a second computer. [Tailscale](https://tailscale.com) carries your phone's connection.
+
+The [third-party list](../THIRD-PARTY.md) has every one, with its version and licence. AGNTI is independent and is not endorsed by any of them.
