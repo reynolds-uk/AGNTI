@@ -82,14 +82,14 @@ export function triedWords(tried: AiTried): string {
 export const NOTES_PRIVATE = "Keep private";
 export const NOTES_SHARED = "It may read them";
 export function notesSentence(ai: Ai): string {
-  if (ai.kind === "local") return "It reads the notes that match your question. AGNTI sends them nowhere but there.";
+  if (ai.kind === "local") return "It is told where your projects stand, and reads the notes that match your question. AGNTI sends them nowhere but there.";
   return ai.notes
-    ? `When you ask something, the notes that match are sent to ${ai.name} with your question. Notes marked confidential never are.`
+    ? `When you ask something, where your projects stand and the notes that bear on it are sent to ${ai.name} with your question. Notes marked confidential never are.`
     : `It sees only what you type in Chat. It is never sent a note, or an answer another AI wrote from one.`;
 }
 export const notesQuestion = (ai: Ai): string => `Let ${ai.name} read your notes?`;
 export const notesQuestionBody = (ai: Ai): string =>
-  `When you ask it something, the notes that match go to ${ai.outside ? ai.by : ai.name} with your question. Notes marked confidential are never sent. You can turn this off, but not take back what was sent.`;
+  `It is then told where your projects stand, what you did lately and the notes that bear on your question: up to 6,000 words go to ${ai.outside ? ai.by : ai.name} each time. Notes marked confidential are never sent. You can turn this off, but not take back what was sent.`;
 
 export const modelWords = (ai: Ai): string => ai.model ?? (ai.kind === "tool" ? "Its own choice" : "None yet");
 

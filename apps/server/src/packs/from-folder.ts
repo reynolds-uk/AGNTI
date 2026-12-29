@@ -63,6 +63,8 @@ export interface FoundItem {
   line: number;
   kind: string;
   text: string;
+  /** The headings it stands under, or null at the top of a file. */
+  heading: string | null;
 }
 
 function safeNoteText(value: unknown): string {
@@ -394,8 +396,8 @@ const LEFT_OUT_WHY = {
     many: "because they are not bullet points or numbered lines",
   },
   paragraphs: {
-    one: "because it is a heading, or part of a table, code or a picture",
-    many: "because they are headings, tables, code or pictures",
+    one: "because it is part of code or a picture, or a link's address",
+    many: "because they are code, pictures or the addresses of links",
   },
   written: {
     one: 'because it does not start with "- "',
@@ -427,7 +429,8 @@ export function findListItems(text: string, kind = "note"): FoundItem[] {
 }
 
 const QUOTE = /^ {0,3}(?:>[ \t]?)+/;
-const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+const HEADING_WORDS = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/;
+const MAX_HEADING = 200;
 const LINK_ADDRESS = /^ {0,3}\[[^\]]+\]:[ \t]*<?[a-z][a-z0-9+.-]*:\/\//i;
 /** A one-line paragraph longer than this, with a rule straight under it, is a paragraph and not a title. */
 const TITLE_CHARS = 100;
@@ -440,6 +443,39 @@ function unquoted(line: string): string {
 /** The row of dashes under a table's first row. */
 function isTableRule(line: string): boolean {
   return line.includes("|") && line.includes("-") && /^[ \t|:-]+$/.test(line);
+}
+
+/** The cells of one row of a table. A bar inside code, or one written \\|, is a part of its cell. */
+function tableCells(line: string): string[] {
+  const inner = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  return (inner.match(/(?:`[^`]*`|\\.|[^|])+|(?<=\||^)(?=\||$)/g) ?? []).map((cell) => plainInline(cell.replace(/\\\|/g, "|")).trim());
+}
+
+/** A row in words: its first cell, then each of the others under the name of its column. */
+function rowWords(columns: string[] | null, cells: string[]): string {
+  return cells.map((cell, i) => {
+    if (cell === "") return "";
+    const name = i === 0 ? "" : columns?.[i] ?? "";
+    return `${name === "" ? "" : `${name}: `}${cell}`.replace(/[.;,]$/, "");
+  }).filter((words) => words !== "").join(". ");
+}
+
+/** The headings over an item, the widest first. The one title over a whole file says nothing about a part of it. */
+function headingPath(headings: string[]): string | null {
+  const named = headings.filter((h) => h !== "");
+  const path = (named.length > 1 && headings[0] !== "" ? named.slice(1) : named).join(" › ");
+  return path === "" ? null : clipName(path, MAX_HEADING);
+}
+
+/** Where an item was found, as it is kept with it: the file, the headings it stands under, and the line. */
+export function passageOf(file: string, item: { line: number; heading?: string | null }): string {
+  return `${file.replace(/ › /g, " > ")}${item.heading ? ` › ${item.heading}` : ""}:${item.line}`;
+}
+
+/** The file's name out of a place, without its headings and its line. Null when it is no such place. */
+export function fileOfPassage(passage: string): string | null {
+  const place = /^(.*?)(?: › .*)?:\d+$/s.exec(passage);
+  return place === null || place[1] === "" ? null : place[1];
 }
 
 /** A line that holds pictures and nothing else, whether or not they are links. */
@@ -462,8 +498,8 @@ function paragraphText(lines: string[]): string {
  * lines inside a code block. Lines with no words in them, code fences and front matter are not counted.
  *
  * With `paragraphs`, each paragraph is an item too, its wrapped lines joined, and so are the words of a
- * quoted block. Headings, tables, code, pictures on their own and link addresses are still left out.
- * The list items are the same either way, so a file read both ways gives the same words for them.
+ * quoted block and each row of a table, with the names of its columns. A task keeps whether it is done.
+ * Code, pictures on their own and link addresses are still left out. Every item knows the headings it stands under.
  */
 export function scanNote(text: string, kind = "note", { paragraphs = false }: { paragraphs?: boolean } = {}): ScannedNote {
   const source = safeNoteText(text).replace(/^\uFEFF/, "");
@@ -476,25 +512,34 @@ export function scanNote(text: string, kind = "note", { paragraphs = false }: { 
   let fence: { char: string; length: number } | null = null;
   let prose: { line: number; parts: string[] } | null = null;
   let inTable = false;
+  let columns: string[] | null = null;
   let inQuote = false;
+  const headings: string[] = [];
+  const add = (line: number, words: string): void => { items.push({ line, kind: itemKind, text: words, heading: headingPath(headings) }); };
+  /** A title stands over what follows it, until one of its own size or larger. */
+  const under = (level: number, words: string): void => {
+    headings.length = Math.min(headings.length, level - 1);
+    while (headings.length < level - 1) headings.push("");
+    headings.push(plainInline(words).replace(/[ \t]+#+[ \t]*$/, "").trim());
+  };
 
   const flush = () => {
     if (prose !== null) {
       const words = paragraphText(prose.parts);
-      if (hasWords(words)) items.push({ line: prose.line, kind: itemKind, text: words });
+      if (hasWords(words)) add(prose.line, words);
       else leftOut += prose.parts.length;
       prose = null;
     }
     if (current === null) return;
     const joined = current.parts.join(" ").trim();
-    if (joined !== "") items.push({ line: current.line, kind: itemKind, text: joined });
+    if (joined !== "") add(current.line, joined);
     current = null;
   };
 
-  /** At an underline: one short line straight above it was a title, so it is left out. True when it was. */
-  const dropTitle = (longest: number): boolean => {
+  /** At an underline: one short line straight above it was a title. True when it was. */
+  const dropTitle = (longest: number, level: number): boolean => {
     if (prose === null || prose.parts.length !== 1 || prose.parts[0].length > longest) return false;
-    leftOut += 1;
+    under(level, prose.parts[0]);
     prose = null;
     return true;
   };
@@ -513,17 +558,30 @@ export function scanNote(text: string, kind = "note", { paragraphs = false }: { 
       return;
     }
     if (!hasWords(line)) {
-      if (!/^ {0,3}=+[ \t]*$/.test(line) || !dropTitle(Infinity)) flush();
+      if (!/^ {0,3}=+[ \t]*$/.test(line) || !dropTitle(Infinity, 1)) flush();
       return;
     }
     if (line.includes("|") && (inTable || /^[ \t]*\|/.test(line) || isTableRule(unquoted(lines[at + 1] ?? "")))) {
       flush();
+      const cells = tableCells(line);
+      if (!inTable && isTableRule(unquoted(lines[at + 1] ?? ""))) columns = cells;
+      else {
+        const row = rowWords(columns, cells);
+        if (hasWords(row)) add(at + 1, row);
+        else leftOut += 1;
+      }
       inTable = true;
-      leftOut += 1;
       return;
     }
     inTable = false;
-    if (HEADING.test(line) || isPictures(line) || LINK_ADDRESS.test(line)) {
+    columns = null;
+    const title = HEADING_WORDS.exec(line);
+    if (title) {
+      flush();
+      under(title[1].length, title[2]);
+      return;
+    }
+    if (isPictures(line) || LINK_ADDRESS.test(line)) {
       flush();
       leftOut += 1;
       return;
@@ -554,7 +612,7 @@ export function scanNote(text: string, kind = "note", { paragraphs = false }: { 
     }
 
     if (/^[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line)) {
-      if (!/^ {0,3}-+[ \t]*$/.test(line) || !dropTitle(TITLE_CHARS)) flush();
+      if (!/^ {0,3}-+[ \t]*$/.test(line) || !dropTitle(TITLE_CHARS, 2)) flush();
       continue;
     }
 
@@ -563,7 +621,7 @@ export function scanNote(text: string, kind = "note", { paragraphs = false }: { 
       flush();
       let first = item[1].trim();
       const box = /^\[[^\]]\]\s*(.*)$/.exec(first);
-      if (box) first = box[1].trim();
+      if (box) first = `${paragraphs && hasWords(box[1]) ? (/^\[ \]/.test(first) ? "To do: " : /^\[x\]/i.test(first) ? "Done: " : "") : ""}${box[1].trim()}`;
       current = {
         line: i + 1,
         parts: first === "" ? [] : [plainInline(first)],
@@ -584,6 +642,8 @@ export function scanNote(text: string, kind = "note", { paragraphs = false }: { 
     }
     flush();
     if (hasWords(line)) leftOut += 1;
+    const title = HEADING_WORDS.exec(line);
+    if (title) under(title[1].length, title[2]);
   }
   flush();
   return { items, leftOut };

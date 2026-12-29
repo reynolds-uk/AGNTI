@@ -79,11 +79,9 @@ export interface SearchResult {
 // the item's passage so a pack name with a slash is not cut short; fall back to
 // the first slash.
 function pathFromPassage(passage: unknown): string | null {
-  if (typeof passage !== "string") return null;
-  const at = passage.lastIndexOf(":");
-  if (at <= 0) return null;
-  if (!/^[0-9]+$/.test(passage.slice(at + 1))) return null;
-  return passage.slice(0, at);
+  // The headings an item stands under follow the file's name.
+  const place = typeof passage === "string" ? /^(.*?)(?: › .*)?:\d+$/s.exec(passage) : null;
+  return place === null || place[1] === "" ? null : place[1]!;
 }
 
 /** Where a row says an item came from. A pack's item names its file: the pack's own name can be a whole sentence. */

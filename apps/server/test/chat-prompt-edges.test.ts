@@ -218,13 +218,13 @@ test("no notes gives just the question even when the pack has empty text", () =>
 });
 
 // Fault: a 500-note pack grew the prompt without bound and never said how many notes were left out.
-test("500 notes stay inside the size limit and say how many were left out", () => {
-  const lines = Array.from({ length: 500 }, (_, i) => `note ${i + 1} with a little text`);
+test("700 notes stay inside the size limit and say how many were left out", () => {
+  const lines = Array.from({ length: 700 }, (_, i) => `note ${i + 1} with a little text`);
   const pack = packWith(lines);
   const user = buildMessages("Which note?", pack, []).at(-1)!;
   const shown = (user.content.match(/^\[\d+\]/gm) ?? []).length;
   assert.equal(shown, MAX_NOTES);
-  const omitted = 500 - shown;
+  const omitted = 700 - shown;
   assert.ok(user.content.includes(`(${omitted} notes left out.)`));
   assert.ok(user.content.length <= MAX_NOTES_CHARS + 100);
 });

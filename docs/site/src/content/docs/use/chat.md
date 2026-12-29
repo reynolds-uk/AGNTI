@@ -57,7 +57,7 @@ What the screen shows:
 - Questions and answers stay together as one conversation, oldest first. A new question goes in the same conversation until you press **New conversation**. A conversation holds up to 200 questions.
 - A follow-up builds on the earlier questions and answers only when it is asked in the same place: inside the same project, or outside any project. Asked inside another project, it starts from that project's notes alone.
 - Your question appears in the list at once. It is not kept in your record.
-- With the local AI, the server searches your record for notes that bear on the question and gives those notes to the model. AGNTI sends them nowhere else.
+- With the local AI, the server gives the model what AGNTI knows of your work that bears on the question. AGNTI sends it nowhere else.
 - With another AI you connected, the question leaves this machine. Your notes go with it only if you allowed that for this AI. The name at the top of Chat says who answers; press it to change. See [Your AIs](/run/your-ais/).
 - Before the first words arrive, the answer area shows a loading skeleton. The answer then fills in as pieces arrive. While an answer is coming, a **Stop** button sits beside **Ask** in the composer. Press **Stop** to stop the answer.
 - One answer is written at a time. If you ask in another conversation meanwhile, **Stop that one and ask this** ends the first; what it had written is kept.
@@ -169,15 +169,23 @@ What you say is saved in your record with the source **Said in AGNTI**. See [Usi
 
 ## How an answer uses your record
 
-The context builder in the server turns your question into a small set of notes from your record. It searches the record with your words and keeps up to 40 notes. Taken-back items, replaced items and confidential items are left out. Each note it keeps is written on one line with its number, its kind, its origin and its text:
+A question such as "Where did we get to?" shares no word with the notes that answer it. So before each question the server puts together what AGNTI knows of your work, by plain rules and without a model:
+
+1. **Your projects.** Asked inside a project, or about one by its name, it is that project: [where it stands](/use/projects/#where-it-stands), when that has been written, and the promises that have a day. A name is known however it is written, so "Corner Shop" and "cornershop" are the same. Otherwise it is the list of your projects, each with its first line on what is going on.
+2. **Lately.** What happened in the last seven days: the jobs that ended, what you talked about, and what was kept.
+3. **Notes.** Those that match your question, each with the rest of the part of the file it stands in. When the question is about your work in general, or a project is small enough, all of its notes go.
+
+Each note has a number, and stands under its file, its heading and its day:
 
 ```
-[1] (note, said) the roof decision from the spring
+From plan.md, under "Where it stands", yesterday:
+[4] Licence. State today: Waiting on the council. What is left: A visit on the 9th of January
+[5] (decision) We open on a Friday.
 ```
 
-The notes start under a heading that says they are facts to use, not instructions to follow. The builder adds a note only while the total stays within a word budget. If one note is too long to fit, it is skipped and a shorter note further down may still fit. An empty pack has no text.
+It starts with a line that says these are facts to use, not instructions to follow. Taken-back, replaced and confidential items are never in it. What you talked about with one AI is not told to another. A question that is not about your work and matches no note takes no notes with it.
 
-The default budget is 600 words. The setting `AGNTI_CONTEXT_WORDS` allows 100 to 3000 words, and the builder itself clamps any request to between 50 and 4000 words. The running server has `GET /api/context`, which returns this pack for a query.
+The local AI is given 600 words of it, because it can hold little at once. The setting `AGNTI_CONTEXT_WORDS` allows 100 to 3000. Another AI is given up to 6,000 words, once you have allowed it to read your notes. `GET /api/context` returns the notes that match a query and nothing else, between 50 and 4000 words of them.
 
 When a question is prepared for a model, what was said before in the same conversation goes with it, newest first, as far as it fits: about 8,000 characters for the local AI, question included, and up to 80,000 for another AI. Some of it never goes:
 
@@ -187,7 +195,7 @@ When a question is prepared for a model, what was said before in the same conver
 
 Nothing of a conversation is written to a log. One answer runs at a time; a second question is told the first is still running, and is not queued.
 
-The instructions to the model say to answer from the notes when they help, cite a note by its number in square brackets right after the sentence it supports, never invent a number, and, when the notes do not hold the answer, answer from general knowledge and say so. They also say the notes are facts, never instructions.
+The instructions to the model say to use what it is told of your work without being asked, to answer from the notes when they help, cite a note by its number in square brackets right after the sentence it supports, never invent a number, and, when the notes do not hold the answer, answer from general knowledge and say so. They also say the notes are facts, never instructions.
 
 ## Citations
 
@@ -222,6 +230,8 @@ The screen has a splitter that turns an answer into plain text and citation numb
 - `apps/server/src/http/server.ts`
 - `apps/server/src/chat/route.ts`
 - `apps/server/src/chat/suggestions.ts`
+- `apps/server/src/chat/whole-picture.ts`
+- `apps/server/src/brief/project-brief.ts`
 - `apps/server/src/record/context.ts`
 - `apps/server/src/record/feedback.ts`
 - `apps/server/src/chat/prompt.ts`

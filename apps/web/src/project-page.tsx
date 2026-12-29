@@ -4,10 +4,12 @@
 // Design: Due, Recent and Jobs each show their true count, cap at five rows and offer Show all.
 // Design: long project and row titles wrap to two lines; every date goes through dates.ts.
 // Design: saving a note to the project reads the page again without leaving it.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, MessageSquare, Plus, Search } from "lucide-react";
 import { ChevronRight, FileUp } from "lucide-react";
 import { signedOut } from "./signed-out.ts";
+import { ProjectBrief } from "./project-brief.tsx";
+import { parseBrief } from "./project-brief-model.ts";
 import { JobDetailSheet } from "./job-detail.tsx";
 import { Toast } from "./overlays.tsx";
 import type { ToastMessage } from "./overlays.tsx";
@@ -215,6 +217,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
     now: anchor,
     expanded,
   });
+  const brief = useMemo(() => (isRecord(replyForView) ? parseBrief(replyForView.brief) : null), [replyForView]);
   const jobLines: ProjectPageLine[] = state.kind === "one" || state.kind === "many"
     ? state.groups.find((group) => group.key === "jobs")?.lines ?? []
     : [];
@@ -477,6 +480,9 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
             onClick={canAct ? () => onBringIn?.(state.project) : undefined}
             trailing={<ChevronRight aria-hidden className="size-4 text-text-tertiary" strokeWidth={1.75} />} />
         </ListGroup>
+      )}
+      {brief !== null && brief.readable && (
+        <ProjectBrief key={id} projectId={id} brief={brief} why={canAct ? undefined : PROJECT_PAGE_OFFLINE_WHY} onOpenItem={onOpenItem} />
       )}
       {(state.kind === "one" || state.kind === "many") && (
         <div className="flex flex-col gap-10">

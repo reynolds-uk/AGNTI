@@ -97,7 +97,22 @@ sheet with this project already chosen.
 The sample project's page also has a card that says everything in it is made up,
 with **Take it out**; see [The sample pack](/use/packs/#the-sample-pack).
 
-Otherwise the page has up to three groups, each with its true count and at most
+## Where it stands
+
+At the top of a project's page AGNTI can say where it stands: what the project is for, what is going on **now**, what is **stuck**, what comes **next** and what was **decided**. Two things that do not agree, such as a new note that goes against a decision, stand first on yellow with a button to each note.
+
+Press **Write it** the first time. The page says before you do who writes it and where the notes go for that: the AI you chose for Chat, when it [may read your notes](/run/your-ais/), and the local AI when it may not. It takes a minute or two and goes on if you leave the page. Later, the line under it says when it was written, by whom, from how many notes and questions, and how much is new since. **Bring up to date** has it written again.
+
+- **Each line rests on something.** It opens the note it came from. A line the AI wrote that names no note or conversation it was shown is thrown away, so a line can be missing, but none is there without a source. An AI can still read a note wrongly: open the note when it matters.
+- **What it reads.** The project's notes and what was said in Chat inside the project, the newest first: up to 20,000 words for an AI on a plan or a key, and up to 1,800 for the local one. Never a confidential item, and never what was said to another AI.
+- **When a note changes.** A line goes as soon as a note it names is replaced. All of it goes when anything the AI read for it is taken back, made confidential or deleted with its conversation, because an AI can repeat a note and name another. Have it written again then.
+- **By itself.** Once you have had it written, it is written again at most once a day, by the same AI, and only when something is new. An AI that is paid for by use, or that does not say how it is paid for, is never asked by itself.
+
+What it says goes with every question you ask in that project, whichever AI answers and may read your notes.
+
+## The rest of the page
+
+The page has up to three groups, each with its true count and at most
 five rows at first:
 
 - **Due**: the project's promises with a due day that are not marked done, earliest first. A row shows
@@ -182,6 +197,8 @@ with `sign in first` and saves nothing.
 | `GET /api/projects` | The projects in name order, each with its `id`, `name`, `life`, `counts` of current items by kind and `total`. The project the sample left empty is not among them. |
 | `GET /api/projects/:id` | One project's page: the project with its counts, its promises with a due day that are not marked done, earliest first, the five newest current items, its running and waiting jobs, and `lastChanged`. `sample` is `true` while the project holds the sample. |
 | `GET /api/projects/:id/items` | One project with its counts and up to 200 of its current items, newest first, each with its source. |
+| `GET /api/projects/:id/brief` | Where the project stands: its `lines`, each with its `part` and the items it rests on, who wrote it and when, how much is new since, and who would write it now. The same is in `brief` on the project's page. |
+| `POST /api/projects/:id/brief` | Has it written, and answers `202` at once. It is refused with 409 while another project's is being written, when no AI can write it and when there is nothing to read. |
 | `POST /api/projects` | Makes a project from a name and `work` or `personal`, and returns `201` with its `id`. |
 | `PUT /api/projects/:id` | Renames a project from `{ "name": … }`, 1 to 80 characters. It returns `200` with its `id` and `name`; the same name again is not an error. A name another project has is refused with 409 and `A project with that name already exists.`, and an unknown project is refused with 404 and `no such project`. |
 | `GET /api/search?q=&project=` | Searches items across all projects when `project` is absent; with a project number, searches only that project. |
@@ -239,6 +256,7 @@ These parts are **Planned** and not switched on in the screens:
 ## Where this is in the code
 
 - The Projects screen, its add form, the discard dialog and the Packs section: `apps/web/src/screens/Projects.tsx`
+- Where a project stands: `apps/web/src/project-brief.tsx`, `apps/server/src/brief/keeper.ts` and `apps/server/src/brief/project-brief.ts`
 - A project's own page: `apps/web/src/project-page.tsx` and `apps/web/src/project-page-model.ts`
 - The Rename a project sheet and its rules: `apps/web/src/project-rename.tsx` and `apps/web/src/project-rename-model.ts`
 - The projects addresses, the old `?project=` link and opening Search from a project: `apps/web/src/App.tsx`, `apps/web/src/project-page-model.ts`, `apps/web/src/route-model.ts` and `apps/web/src/screens/Search.tsx`
@@ -257,4 +275,4 @@ These parts are **Planned** and not switched on in the screens:
 
 See also [Concepts](/start/concepts/), [Using the record](/use/record/) and [Using Work](/use/work/).
 
-*Checked against the code on the 28th of December 2026.*
+*Checked against the code on the 29th of December 2026.*

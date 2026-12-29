@@ -7,7 +7,7 @@ import { countWords } from "./count-words.ts";
 
 export { BRING_IN_TITLE } from "./start-words.ts";
 export const BRING_IN_LINE =
-  "Choose text or Markdown files. Each paragraph, bullet point or numbered line becomes a note that names the file it came from.";
+  "Choose text or Markdown files. Each paragraph, bullet point and table row becomes a note that names its file and heading.";
 export const BRING_IN_NEXT_LINE = "You will see what comes in before anything is kept.";
 export const BRING_IN_DROP_LINE = "You can also drop files here.";
 export const BRING_IN_CHOOSE_LABEL = "Choose files";
@@ -146,9 +146,9 @@ export function leftOutWords(reports: readonly BringInFile[]): string | null {
   const lines = reports.reduce((sum, file) => sum + file.leftOut, 0);
   if (lines === 0) return null;
   return notesIn(reports) === 0 && reports.every((file) => file.tooLong === 0 && file.already === 0 && file.why !== "same")
-    ? "There are only headings, tables, code or pictures here, and those do not become notes."
-    : `${lines === 1 ? "The line left out is a heading, or part of a table, code or a picture"
-      : "The lines left out are headings, tables, code or pictures"}. Your files stay as they are.`;
+    ? "There are only headings, code or pictures here, and those do not become notes."
+    : `${lines === 1 ? "The line left out is part of code or a picture"
+      : "The lines left out are code or pictures"}. Your files stay as they are.`;
 }
 
 export function bringInLabel(notes: number): string {

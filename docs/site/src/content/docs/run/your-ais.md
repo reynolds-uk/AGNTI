@@ -27,9 +27,9 @@ If the AI you chose cannot answer, Chat says why, in the company's own words whe
 
 ## What each one may see
 
-The local AI reads the notes that match your question. Every other AI starts with **Keep private**: it is sent what you type in Chat and nothing from your record.
+The local AI is told where your projects stand and reads the notes that match your question. Every other AI starts with **Keep private**: it is sent what you type in Chat and nothing from your record.
 
-**It may read them** lets one AI have the notes that match each question. You are asked first, for each AI. What was sent cannot be taken back.
+**It may read them** lets one AI have what AGNTI knows of your work that bears on each question: where your projects stand, what you did lately and notes, up to 6,000 words. It may also [write where a project stands](/use/projects/#where-it-stands), from that project's notes. You are asked first, for each AI. What was sent cannot be taken back.
 
 | Always true | |
 |---|---|

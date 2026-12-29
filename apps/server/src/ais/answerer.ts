@@ -89,3 +89,14 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, local: ChatSett
     stream: (m, s) => streamKeyed(ai, key, m, s, (w) => { store.change((x) => { const k = x.keyed.find((y) => y.id === id); if (k) k.limitWord = w; }); }),
   } };
 }
+
+/** Whether asking this AI adds to no bill: the local one, or a company's tool that is signed in to a plan and says so, or asks only the plan's own models. */
+export async function costsNothingMore(door: DoorClient, id: string): Promise<boolean> {
+  if (id === LOCAL_ID) return true;
+  if (!id.startsWith(TOOL_PREFIX)) return false;
+  const name = id.slice(TOOL_PREFIX.length);
+  const state = await door.look();
+  const tool = state.state === "open" ? state.tools.find((t) => t.id === name) : undefined;
+  if (tool === undefined || tool.signedIn === false || tool.billed === "use") return false;
+  return tool.billed === "plan" || TOOLS.find((t) => t.id === name)?.planOnly !== undefined;
+}

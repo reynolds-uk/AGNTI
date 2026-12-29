@@ -12,7 +12,9 @@ import type { Kind } from "../record/record.ts";
 import { firstDayFacts } from "./first-day.ts";
 import { CORRECT_KIND_WORDS, CORRECT_NO_UNDO, correctItem, replacesAnother } from "../record/correct-item.ts";
 import { buildContext } from "../record/context.ts";
-import { handleChat, createChatState } from "../chat/route.ts";
+import { handleChat, createChatState, chosenFor, keptFor, localAnswerer } from "../chat/route.ts";
+import { BriefKeeper } from "../brief/keeper.ts";
+import { costsNothingMore } from "../ais/answerer.ts";
 import { chatRoute, questionLimit, wordsLimit } from "../chat/routes.ts";
 import { Conversations } from "../chat/conversations.ts";
 import { modelListSettings, noModelsWords } from "../chat/settings.ts";
@@ -268,7 +270,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const passkeys = new PasskeyStore(store.db, now);
   // W7: read chat settings once, when the server starts; app changes refresh them.
   const chat = createChatState(process.env);
-  chat.kept = new Conversations(store.db, now);
+  chat.kept = new Conversations(store, now);
   chat.kept.closeUnfinished();
   const refreshChat = (): void => {
     const fresh = createChatState(process.env);
@@ -282,6 +284,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     store: aiStore, door: new DoorClient(opts.aiEnv ?? process.env), now, log: (line) => console.log(line),
     ownModel: () => ({ settings: chat.settings, offReason: chat.offReason }),
   };
+  const keeper = new BriefKeeper({ store, kept: () => keptFor(chat, store), chosen: () => chosenFor(chat), fallback: () => localAnswerer(chat), now: () => new Date(now()), onPlan: (id) => costsNothingMore(aiDeps.door, id) });
   chat.pick = () => aiStore.damaged
     ? { ok: false, id: "", name: "", reason: "The list of your AIs cannot be read, so Chat does not know which one you chose. Look under Your AIs in System." }
     : chooseAnswerer(aiStore, aiDeps.door, chat.settings, chat.offReason);
@@ -370,6 +373,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let scheduleTimer: ReturnType<typeof setInterval> | undefined;
   let factoryTimer: ReturnType<typeof setInterval> | undefined;
   let briefTimer: ReturnType<typeof setInterval> | undefined;
+  let keeperTimer: ReturnType<typeof setInterval> | undefined;
   // T81-01: the day the morning brief's notice was last dealt with; set when the server starts.
   let briefNoticeDay: string | null = null;
   // T70-01: the status file of the first factory, whichever setting names it; null when there is none.
@@ -1426,7 +1430,22 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       }
       const page = projectPage(store, project.id, new Date(now()));
       if (!page) return send(res, 404, { error: "no such project" });
-      return send(res, 200, holdsSample(store.db, project.id) ? { ...page, sample: true } : page);
+      const brief = keeper.view(project.id);
+      return send(res, 200, { ...page, brief, ...(holdsSample(store.db, project.id) ? { sample: true } : {}) });
+    }
+
+    // Where a project stands, written again by an AI from its notes and conversations.
+    const projectBrief = path.match(/^\/api\/projects\/(\d+)\/brief$/);
+    if (projectBrief && (method === "POST" || method === "GET")) {
+      const id = Number(projectBrief[1]);
+      if (method === "POST") {
+        const body = await readJson(req);
+        const keys = onlyKeys(body, []);
+        if (keys) return send(res, 400, { error: keys });
+        const started = keeper.start(id);
+        if (!started.ok) return send(res, started.status, { error: started.error });
+      } else if (!store.getProject(id)) return send(res, 404, { error: "no such project" });
+      return send(res, method === "POST" ? 202 : 200, keeper.view(id));
     }
 
     // T88-02: whether other AI apps may read the record, for the owner's System screen.
@@ -1697,6 +1716,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return true;
       };
       if (pushSend) briefTimer = setInterval(briefTick, 60_000);
+      keeperTimer = setInterval(() => { void keeper.daily().catch(() => { /* tried again in an hour */ }); }, 60 * 60_000);
+      keeperTimer.unref();
       if (opts.link) startLink(opts.link);
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : opts.port;
@@ -1729,6 +1750,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             clearInterval(factoryTimer);
             factoryTimer = undefined;
           }
+          clearInterval(keeperTimer);
+          keeper.stop();
           if (briefTimer !== undefined) {
             clearInterval(briefTimer);
             briefTimer = undefined;
@@ -1738,8 +1761,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             server.close(() => { store.close(); done(); });
             server.closeAllConnections();
           };
-          if (linkInFlight) void linkInFlight.then(finish, finish);
-          else finish();
+          void Promise.all([linkInFlight, keeper.settled()]).then(finish, finish);
         }),
       });
     });

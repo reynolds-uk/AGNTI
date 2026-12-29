@@ -54,7 +54,7 @@ test("the check says what would come in and saves nothing", async (t) => {
   assert.equal(reply.status, 200);
   assert.deepEqual(reply.body, {
     files: [
-      { name: "kitchen.md", notes: 4, leftOut: 1, tooLong: 0, already: 0, why: null },
+      { name: "kitchen.md", notes: 4, leftOut: 0, tooLong: 0, already: 0, why: null },
       { name: "photo.jpg", notes: 0, leftOut: 0, tooLong: 0, already: 0, why: "kind" },
       { name: "diary.txt", notes: 2, leftOut: 0, tooLong: 0, already: 0, why: null },
     ],
@@ -70,10 +70,10 @@ test("each note keeps its words by the folder's own rules, its file's name and i
   const items = server.store.listProjectItems(reply.body.projectId!).reverse();
   assert.deepEqual(items.map((item) => item.text), scanNote(KITCHEN, "note", { paragraphs: true }).items.map((item) => item.text));
   assert.deepEqual(items.map((item) => [item.kind, item.source.kind, item.source.title, item.passage]), [
-    ["note", "file", "kitchen.md", "kitchen.md:3"],
-    ["note", "file", "kitchen.md", "kitchen.md:5"],
-    ["note", "file", "kitchen.md", "kitchen.md:6"],
-    ["note", "file", "kitchen.md", "kitchen.md:7"],
+    ["note", "file", "kitchen.md", "kitchen.md › Kitchen:3"],
+    ["note", "file", "kitchen.md", "kitchen.md › Kitchen:5"],
+    ["note", "file", "kitchen.md", "kitchen.md › Kitchen:6"],
+    ["note", "file", "kitchen.md", "kitchen.md › Kitchen:7"],
   ]);
   assert.equal(items[0].id, reply.body.firstId);
   assert.equal(server.store.getProject(reply.body.projectId!)?.life, "personal");
@@ -141,7 +141,7 @@ test("the check and the save agree on a whole page of prose, and a paragraph too
   const { post } = await start(t);
   const files = [{ name: "page.md", text: `# House\n\nOne\nthought.\n\n${"long ".repeat(4_001)}\n\n| a | b |\n|---|---|\n| c | d |\n\n- A bullet\n` }];
   const check = await post("/api/bring-in/check", { files });
-  assert.deepEqual(check.body.files, [{ name: "page.md", notes: 2, leftOut: 3, tooLong: 1, already: 0, why: null }]);
+  assert.deepEqual(check.body.files, [{ name: "page.md", notes: 3, leftOut: 0, tooLong: 1, already: 0, why: null }]);
   assert.deepEqual((await post("/api/bring-in", into(files))).body.files, check.body.files);
 });
 
@@ -286,4 +286,26 @@ test("both routes need sign-in, this app's own page and its header", async (t) =
     assert.equal((await post(path, body, { "X-AGNTI": "" })).status, 403);
   }
   assert.equal(rows("records"), 0);
+});
+
+test("a task that was ticked since takes the place of the open one, and a row with no words in it stops nothing", async (t) => {
+  const { server, post } = await start(t);
+  const of = (text: string) => post("/api/bring-in", into([{ name: "list.md", text }]));
+  await of("- [ ] Buy cups\n- [ ] Buy plates\n");
+  const reply = await of("- [x] Buy cups\n- [ ] Buy plates\n- [-] Buy bowls\n\n| a | b |\n|---|---|\n| [^1] | |\n");
+  assert.deepEqual([reply.body.notes, reply.body.files[0].already, reply.body.files[0].leftOut], [2, 1, 1]);
+  assert.deepEqual(server.store.listProjectItems(reply.body.projectId!).map((i) => i.text).sort(), ["Buy bowls", "Done: Buy cups", "To do: Buy plates"]);
+});
+
+test("a task opened again is open again, and the same words twice in one file stay two notes", async (t) => {
+  const { server, post } = await start(t);
+  const of = async (text: string) => (await post("/api/bring-in", into([{ name: "list.md", text }]))).body.projectId!;
+  const texts = (id: number) => server.store.listProjectItems(id).map((i) => i.text).sort();
+  const id = await of("- [ ] Pay staff\n");
+  await of("- [x] Pay staff\n");
+  assert.deepEqual(texts(id), ["Done: Pay staff"]);
+  await of("- [ ] Pay staff\n");
+  assert.deepEqual(texts(id), ["To do: Pay staff"]);
+  const two = (await post("/api/bring-in", into([{ name: "week.md", text: "This week\n- [ ] Pay staff\n\nLast week\n- [x] Pay staff\n" }], { projectName: "Two weeks" }))).body.projectId!;
+  assert.deepEqual(texts(two), ["Done: Pay staff", "Last week", "This week", "To do: Pay staff"]);
 });

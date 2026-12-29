@@ -273,7 +273,7 @@ test("a 2 MB front matter block is parsed and an oversized note holding it is le
   assert.equal(cleanNoteText(text), "- Keep\n");
   assert.deepEqual(tagsFromNote(text), ["garden"]);
   assert.deepEqual(findListItems(text), [
-    { line: 5, kind: "note", text: "Keep" },
+    { line: 5, kind: "note", text: "Keep", heading: null },
   ]);
 
   const unclosed = `---\n${title}`;

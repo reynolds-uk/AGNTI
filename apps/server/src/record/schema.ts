@@ -289,7 +289,24 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (turn_id, n)
   ) STRICT;
   `,
+  // 16: where each project stands, as an AI last read it from the owner's notes and conversations. It is a reading and not a
+  // record: each line names what it rests on, there is one for a project, and the next one takes its place.
+  `
+  CREATE TABLE project_briefs (
+    project_id  INTEGER PRIMARY KEY REFERENCES projects(id),
+    lines       TEXT NOT NULL CHECK (length(lines) BETWEEN 2 AND 200000),
+    ai          TEXT NOT NULL,
+    ai_name     TEXT NOT NULL,
+    ai_model    TEXT,
+    upto_item   INTEGER NOT NULL,
+    upto_turn   INTEGER NOT NULL,
+    read_items  INTEGER NOT NULL,
+    read_turns  INTEGER NOT NULL,
+    seen        TEXT NOT NULL CHECK (length(seen) BETWEEN 2 AND 400000),
+    made_at     TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
 
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
-export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings", "chats", "chat_turns", "chat_files"] as const;
+export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings", "chats", "chat_turns", "chat_files", "project_briefs"] as const;

@@ -15,11 +15,11 @@ sidebar:
 
 ## What becomes a note
 
-Each paragraph becomes one note, with its wrapped lines joined. An empty line ends a paragraph. Each bullet point or numbered line becomes one note too, and a line indented under it continues it. A task box is dropped, links and emphasis read as their words, and a quoted block reads as its words. A line straight under a bullet point that is not indented is a note of its own.
+Each paragraph becomes one note, with its wrapped lines joined. An empty line ends a paragraph. Each bullet point or numbered line becomes one note too, and a line indented under it continues it. Each row of a table becomes one note, with its first cell and then each other cell after the name of its column, such as `Licence. State today: Waiting on the council`. A task starts with `To do:` or `Done:`, and one that was ticked since you last brought the file in takes the place of the open one. Links and emphasis read as their words, and a quoted block reads as its words. A line straight under a bullet point that is not indented is a note of its own.
 
-Headings, tables, code and pictures on their own do not become notes. Their lines are counted as left out. A heading is not kept with the notes under it. Text files are read the same way as Markdown. Your files are not changed.
+A heading is kept with each note under it, and a note can be found by the words in its heading. Code, pictures on their own and the addresses of links do not become notes, and their lines are counted as left out. Text files are read the same way as Markdown. Your files are not changed.
 
-Each note keeps the file's name as its source, and the line it came from. A file's name is only a label: anything before its last slash is dropped, and it is never opened as a file on the server.
+Each note keeps the file's name as its source, the headings it stands under and the line it came from. A file's name is only a label: anything before its last slash is dropped, and it is never opened as a file on the server.
 
 Bringing the same file in twice adds nothing twice, even under another name. If a file has changed, or was first brought in when only lists were read, only the notes that are new come in; notes no longer in the file stay in the record.
 
@@ -59,4 +59,4 @@ A request with any other field is refused. Too much in one request is refused wi
 - `apps/server/src/packs/bring-in.ts` checks and saves; it reads the words with `apps/server/src/packs/from-folder.ts`, the reader [a folder of notes](/run/notes-folder-import/) uses.
 - `packages/shared/src/bring-in.ts` holds the limits and the rule for file names, for both.
 
-*Checked against the code on the 28th of December 2026.*
+*Checked against the code on the 29th of December 2026.*

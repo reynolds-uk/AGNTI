@@ -2,7 +2,10 @@
 // one answer runs at a time, and nothing about a chat is logged.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { RecordStore } from "../record/record.ts";
-import { buildContext } from "../record/context.ts";
+import { dayWords } from "../brief/keeper.ts";
+import type { BriefKeeper } from "../brief/keeper.ts";
+import { OUTSIDE_WORDS_OF_NOTES, wholePicture } from "./whole-picture.ts";
+import type { Picture } from "./whole-picture.ts";
 import { buildMessages, LOCAL_MAX_QUESTION, MAX_QUESTION, outsidePrompt } from "./prompt.ts";
 import { chatOffWords, chatSettings } from "./settings.ts";
 import type { ChatSettings } from "./settings.ts";
@@ -27,27 +30,25 @@ export interface ChatState {
   busy: boolean;
   /** The answer being written now. It goes on when the app is closed, and ends when it is stopped. */
   running?: { chatId: string; turnId: number; text: string; stop: () => void; /** AGNTI is stopping: what is there is kept. */ cut: () => void };
+  /** Writes where each project stands. */
+  keeper?: BriefKeeper;
   /** The AI the owner chose for Chat. Left out, the local AI answers. */
   pick?: () => Chosen;
 }
 
 /** The local AI, or the one the owner chose. */
-function chosenFor(chat: ChatState): Chosen {
-  if (chat.pick !== undefined) return chat.pick();
-  const settings = chat.settings;
+export function localAnswerer(chat: ChatState): Chosen {
+  const { settings } = chat;
   if (settings === null) return { ok: false, id: LOCAL_ID, name: "", reason: chat.offReason };
   return { ok: true, answerer: { id: LOCAL_ID, name: "", outside: false, notes: true, model: settings.model, pictures: true, words: null, stream: (m, s) => streamChat(settings, m, s) } };
 }
 
-const NO_NOTES = { text: "", sources: [], words: 0, budget: 0 };
-
-/** "Tuesday 29th December 2026" */
-function dayWords(now: Date): string {
-  const d = now.getDate();
-  const end = d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th";
-  const part = (o: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat("en-GB", o).format(now);
-  return `${part({ weekday: "long" })} ${d}${end} ${part({ month: "long" })} ${now.getFullYear()}`;
+export function chosenFor(chat: ChatState): Chosen {
+  if (chat.pick !== undefined) return chat.pick();
+  return localAnswerer(chat);
 }
+
+const NO_NOTES: Picture = { text: "", sources: [], words: 0, budget: 0, rests: [] };
 
 /** Reads the settings once, when the server starts. A bad setting turns chat off instead of stopping the server. */
 export function createChatState(env: Record<string, string | undefined> = process.env): ChatState {
@@ -84,7 +85,7 @@ export function questionLimit(id: string): number {
 }
 
 export function keptFor(chat: ChatState, store: RecordStore): Conversations {
-  return chat.kept ??= new Conversations(store.db);
+  return chat.kept ??= new Conversations(store);
 }
 
 /** The most words a question and its files can hold together, for the AI that answers. */
@@ -226,15 +227,16 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
   const written = (): string => (by.notes ? stripInvalid(answer, offered) : answer);
   try {
     kept = keptFor(chat, store);
-    // An AI that may not see the notes is not shown them, and the record is not even searched for it.
-    const pack = by.notes ? buildContext(store, question, {
-      ...(chat.settings === null ? {} : { words: chat.settings.contextWords }),
-      ...(projectId === undefined ? {} : { projectId }),
-    }) : NO_NOTES;
     const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes };
     const place = projectId ?? null;
     const turns = kept.turns(conversationId);
     const local = by.id === LOCAL_ID;
+    // An AI that may not see the notes is not shown them, and the record is not even searched for it.
+    const pack = by.notes ? wholePicture(store, {
+      question, projectId: place, who, now: new Date(), chatId: conversationId,
+      words: local ? chat.settings?.contextWords ?? 600 : OUTSIDE_WORDS_OF_NOTES,
+      before: turns.filter((t) => t.id !== instead && mayRead(who, place, t)).map((t) => t.asked),
+    }) : NO_NOTES;
     const held = question.length + wordsIn(files);
     const from = kept;
     const earlier = earlierFor(store, turns, who, place, local ? Math.max(0, LOCAL_ROOM - held) : OUTSIDE_ROOM, instead, {
@@ -247,7 +249,7 @@ export async function handleChat(deps: ChatDeps, body: unknown, res: ServerRespo
     const sources = pack.sources.map((source) => ({ ...source, at: store.get(source.id)?.importedAt ?? null }));
 
     offered = sources.length;
-    turnId = kept.ask(conversationId, question, who, place, pack.sources.map((s) => ({ n: s.n, id: s.id })), instead, earlier.turns, files);
+    turnId = kept.ask(conversationId, question, who, place, pack.sources.map((s) => ({ n: s.n, id: s.id })), instead, earlier.turns, files, pack.rests);
     if (turnId === null) return jsonError(res, 409, FULL);
 
     const control = new AbortController();

@@ -100,8 +100,7 @@ function modelLine(text: string): string {
 
 interface PackLine {
   n: number;
-  kind: string;
-  origin: string;
+  what: string;
   text: string;
 }
 
@@ -117,7 +116,7 @@ interface ModelRequest {
   lines: PackLine[];
 }
 
-const PACK_LINE = /^\[(\d+)\] \(([a-z]+), ([a-z]+)\) (.*)$/;
+const PACK_LINE = /^\[(\d+)\] (?:\(((?:decision|fact|promise|checked|inferred)[^)]*)\) )?(.*)$/;
 
 function readPack(user: string): { packText: string; lines: PackLine[] } {
   const marker = "\n\nQuestion: ";
@@ -129,9 +128,8 @@ function readPack(user: string): { packText: string; lines: PackLine[] } {
     const match = PACK_LINE.exec(line);
     if (match) lines.push({
       n: Number(match[1]),
-      kind: match[2],
-      origin: match[3],
-      text: match[4],
+      what: match[2] ?? "",
+      text: match[3],
     });
   }
   return { packText, lines };
@@ -448,8 +446,8 @@ test("the Ask journey: relevant notes within budget, sources cited, invented num
       assert.equal(request.lines.length, eventSources.length, `question ${i + 1} sends exactly the offered notes`);
       for (let j = 0; j < eventSources.length; j++) {
         assert.equal(request.lines[j].n, eventSources[j].n);
-        assert.equal(request.lines[j].kind, eventSources[j].kind);
-        assert.equal(request.lines[j].origin, eventSources[j].origin);
+        const { kind, origin } = eventSources[j];
+        assert.equal(request.lines[j].what, [kind === "note" ? "" : kind === "commitment" ? "promise" : kind, origin === "said" ? "" : origin].filter(Boolean).join(", "));
         assert.equal(request.lines[j].text, eventSources[j].text);
       }
     }
@@ -461,7 +459,7 @@ test("the Ask journey: relevant notes within budget, sources cited, invented num
     );
     assert.ok(greenhouse.lines.every((line) => /greenhouse|tomatoes/.test(line.text)));
     for (const other of ["boiler", "orchard", "lighthouse", "kitchen", "studio", "cellar", "cedar"]) {
-      assert.equal(greenhouse.packText.includes(other), false, `greenhouse question does not send ${other}`);
+      assert.equal(greenhouse.packText.split("\nLATELY")[0]!.includes(other), false, `greenhouse question does not send ${other}`);
     }
     await assertAnswerAndSources(server.url, cookie, results[0], "The record holds this answer [1, 2, 3, 4].");
 
@@ -482,7 +480,7 @@ test("the Ask journey: relevant notes within budget, sources cited, invented num
     );
     assert.ok(boiler.lines.every((line) => line.text.includes("boiler")));
     for (const other of ["greenhouse", "orchard", "lighthouse", "kitchen", "studio", "cellar", "cedar"]) {
-      assert.equal(boiler.packText.includes(other), false, `boiler question does not send ${other}`);
+      assert.equal(boiler.packText.split("\nLATELY")[0]!.includes(other), false, `boiler question does not send ${other}`);
     }
 
     // An invented citation [99] is never used or offered as a source, and the screen drops it.

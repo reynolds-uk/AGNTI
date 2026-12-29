@@ -1,3 +1,5 @@
+import type { DoorClient } from "../src/ais/door-client.ts";
+import { costsNothingMore } from "../src/ais/answerer.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -342,4 +344,15 @@ test("a stranger on the door's port is told nothing, and no address but the comp
     assert.equal((await s.call("POST", `/api/ais/tool:${TOOLS[0].id}/sign-in`)).status, 502);
     assert.equal(heard.every((h) => h.startsWith("/v1/hello/") && !h.includes(words)), true);
   } finally { await s.done(); stranger.closeAllConnections(); stranger.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("only the local AI and a plan are asked without a press", async () => {
+  const door = (tools: object[]) => ({ look: async () => ({ state: "open", tools }) }) as unknown as DoorClient;
+  const tool = (id: string, billed: string | null, signedIn: boolean | null = true) => ({ id, billed, signedIn });
+  assert.equal(await costsNothingMore(door([]), "local"), true);
+  assert.equal(await costsNothingMore(door([]), "key-aaaaaaaaaa"), false);
+  const own = TOOLS.find((t) => t.planOnly !== undefined)!.id;
+  const all = door([tool("a", "plan"), tool("b", "use"), tool("c", null), tool(own, null)]);
+  assert.deepEqual(await Promise.all(["a", "b", "c", own, "gone"].map((t) => costsNothingMore(all, `tool:${t}`))), [true, false, false, true, false]);
+  assert.equal(await costsNothingMore(door([tool(own, null, false)]), `tool:${own}`), false);
 });

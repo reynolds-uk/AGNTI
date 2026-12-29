@@ -103,7 +103,7 @@ test("a question tried again brings its files along, and one with other words do
   const m = await model();
   const a = await app(m.url);
   try {
-    const kept = new Conversations(a.running.store.db);
+    const kept = new Conversations(a.running.store);
     const by: TurnBy = { id: "local", name: "Local AI", model: "small", notes: true };
     const failed = kept.ask("one", "Read it", by, null, [], null, [], [{ name: "a.txt", type: "text", words: "Herons" }])!;
     kept.end(failed, "failed", "", [], "It stopped.");
@@ -173,7 +173,7 @@ test("earlier files go to an AI only as far as there is room, and never to anoth
   const dir = mkdtempSync(join(tmpdir(), "agnti-files-"));
   const store = new RecordStore({ path: join(dir, "r.sqlite") });
   try {
-    const kept = new Conversations(store.db);
+    const kept = new Conversations(store);
     const one: TurnBy = { id: "key-one", name: "One", model: "a", notes: false };
     const say = (asked: string, files: Parameters<Conversations["ask"]>[7]) => kept.end(kept.ask("c", asked, one, null, [], null, [], files)!, "done", "Yes.");
     say("first", [{ name: "old.txt", type: "text", words: "o".repeat(60) }]);

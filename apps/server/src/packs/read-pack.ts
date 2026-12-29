@@ -8,7 +8,7 @@ import { resolve, sep } from "node:path";
 import { hasWords, leftOutLine, scanNote } from "./from-folder.ts";
 import type { ReadAs } from "./from-folder.ts";
 
-export interface ReadItem { file: string; line: number; kind: string; text: string }
+export interface ReadItem { file: string; line: number; kind: string; text: string; /** The headings it stands under, in notes from another tool. */ heading?: string }
 export interface ReadPack {
   name: string;
   project: string | null;
@@ -278,7 +278,7 @@ export function readPack(dir: string): ReadPack {
     if (manifest.readAs !== null) {
       const note = scanNote(text, entry.kind, { paragraphs: manifest.readAs === "paragraphs" });
       const items = note.items.map((item) => ({
-        file: entry.path, line: item.line, kind: item.kind, text: item.text,
+        file: entry.path, line: item.line, kind: item.kind, text: item.text, ...(item.heading === null ? {} : { heading: item.heading }),
       }));
       files.push({ path: entry.path, fingerprint, items, leftOut: note.leftOut });
     } else {

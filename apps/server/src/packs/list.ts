@@ -1,4 +1,5 @@
 // Lists the Project Packs the record holds, by name, counts and latest import.
+import { fileOfPassage } from "./from-folder.ts";
 import type { RecordStore } from "../record/record.ts";
 
 export interface PackSummary {
@@ -66,12 +67,7 @@ function countValue(value: unknown): number {
 }
 
 function pathFromPassage(passage: unknown): string | null {
-  if (typeof passage !== "string") return null;
-  const at = passage.lastIndexOf(":");
-  if (at <= 0) return null;
-  const line = passage.slice(at + 1);
-  if (!/^[0-9]+$/.test(line)) return null;
-  return passage.slice(0, at);
+  return typeof passage === "string" ? fileOfPassage(passage) : null;
 }
 
 // A source title is `<pack name>/<file path>`. The file path recorded on its items says where

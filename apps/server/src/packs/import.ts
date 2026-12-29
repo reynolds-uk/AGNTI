@@ -1,4 +1,5 @@
 // Imports a Project Pack into the record, keeping where each item came from.
+import { passageOf } from "./from-folder.ts";
 import { createHash } from "node:crypto";
 import { RecordStore } from "../record/record.ts";
 import type { Kind, Life } from "../record/record.ts";
@@ -254,7 +255,7 @@ export function importPack(
           text: item.text,
           origin: "said",
           sourceId,
-          passage: `${file.path}:${item.line}`,
+          passage: passageOf(file.path, item),
           ...(projectId === undefined ? {} : { projectId }),
           confidential: safe.confidential,
         });

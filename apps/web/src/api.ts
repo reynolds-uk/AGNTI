@@ -1,5 +1,7 @@
 // Talks to apps/server. Every change carries the app's own header, so the server knows it came from here.
 
+import { parseBrief } from "./project-brief-model.ts";
+import type { BriefView } from "./project-brief-model.ts";
 import { onSignedOut, signedOut } from "./signed-out.ts";
 import { chatStore } from "./chat-store.ts";
 import { clearLastGood } from "./last-good.ts";
@@ -396,7 +398,11 @@ async function request<T>(
   return payload as T;
 }
 
+const isBrief = (value: unknown): value is BriefView => parseBrief(value) !== null;
+
 export const api = {
+  brief: async (id: number) => parseBrief(await call("GET", `/api/projects/${id}/brief`, undefined, isBrief))!,
+  writeBrief: async (id: number) => parseBrief(await call("POST", `/api/projects/${id}/brief`, {}, isBrief))!,
   session: async () => call<SessionReply>("GET", "/api/session", undefined, isSessionReply),
   signIn: async (code: string) => {
     if (typeof code !== "string") throw new Error("code must be text");

@@ -7,7 +7,7 @@ import type { BringInFile, BringInWhy } from "../../../../packages/shared/src/br
 import { projectName } from "../http/input-limits.ts";
 import { withoutNull } from "../record/record.ts";
 import type { Life, RecordStore } from "../record/record.ts";
-import { scanNote } from "./from-folder.ts";
+import { passageOf, scanNote } from "./from-folder.ts";
 
 /** Room for the words at their limit, written as JSON. */
 export const BRING_IN_MAX_BODY = 12 * 1024 * 1024;
@@ -29,7 +29,7 @@ interface ReadFile {
   label: string;
   /** The words as sent, whose fingerprint marks the source. */
   text: string;
-  notes: { line: number; text: string }[];
+  notes: { line: number; text: string; heading: string | null }[];
   report: BringInFile;
 }
 
@@ -85,9 +85,20 @@ function wordsFrom(db: DatabaseSync, label: string, hash: string): Set<string> {
   `).all(label, hash, sha(hash)) as Row[];
   if (sources.length === 0) return new Set();
   const rows = db.prepare(
-    `SELECT text FROM records WHERE retracted_at IS NULL AND source_id IN (${sources.map(() => "?").join(", ")})`,
+    // A task that was ticked and is open again is new: what took its place says otherwise.
+    `SELECT text FROM records WHERE retracted_at IS NULL AND (superseded_by IS NULL OR (text NOT LIKE 'To do: %' AND text NOT LIKE 'Done: %')) AND source_id IN (${sources.map(() => "?").join(", ")})`,
   ).all(...sources.map((row) => Number(row.id))) as Row[];
   return new Set(rows.map((row) => String(row.text)));
+}
+
+/** The task that is in the project from the same file with the other mark, or null. */
+function taskBefore(db: DatabaseSync, text: string, file: ReadFile, projectId: number, sourceId: number): number | null {
+  const task = /^(To do|Done): /.exec(text);
+  if (!task) return null;
+  const other = `${task[1] === "Done" ? "To do" : "Done"}: ${text.slice(task[0].length)}`;
+  const row = db.prepare(`SELECT r.id FROM records r JOIN sources s ON s.id = r.source_id
+    WHERE r.text = ? AND r.project_id = ? AND r.retracted_at IS NULL AND r.superseded_by IS NULL AND s.title = ? AND s.id <> ? ORDER BY r.id DESC LIMIT 1`).get(other, projectId, file.label, sourceId) as Row | undefined;
+  return row === undefined ? null : Number(row.id);
 }
 
 function readFiles(db: DatabaseSync, value: unknown): ReadFile[] {
@@ -113,8 +124,9 @@ function readFiles(db: DatabaseSync, value: unknown): ReadFile[] {
       const words = item.text.trim();
       if (words === "") continue;
       if (words.length > BRING_IN_LIMITS.noteCharacters) report.tooLong++;
-      else if (before.has(words)) report.already++;
-      else notes.push({ line: item.line, text: words });
+      // A task brought in by an earlier version was kept without the word that says whether it is done.
+      else if (before.has(words) || before.has(words.replace(/^(?:To do|Done): /, ""))) report.already++;
+      else notes.push({ line: item.line, text: words, heading: item.heading });
     }
     // Added after the file is read: the same words twice in one file are two notes, as they were written.
     for (const key of keys) brought.set(key, [...(brought.get(key) ?? []), ...notes.map((item) => item.text)]);
@@ -180,15 +192,13 @@ export function bringInNotes(store: RecordStore, body: Record<string, unknown>):
       projectId ??= store.addProject(project.name, project.life);
       const sourceId = store.addSource({ kind: "file", title: file.label, content: file.text });
       for (const note of file.notes) {
-        const item = store.save({
-          kind: "note",
-          text: note.text,
-          origin: "said",
-          sourceId,
-          passage: `${file.label}:${note.line}`,
-          projectId,
-          confidential: body.confidential,
-        });
+        const words = {
+          kind: "note" as const, text: note.text, origin: "said" as const, sourceId, passage: passageOf(file.label, note), projectId, confidential: body.confidential,
+        };
+        // A task that was ticked, or opened again, takes the place of what it was. Both would stand side by side otherwise.
+        const was = taskBefore(db, note.text, file, projectId, sourceId);
+        const item = store.save({ ...words, confidential: body.confidential || (was !== null && store.get(was)?.confidential === true) });
+        if (was !== null) db.prepare("UPDATE records SET superseded_by = ?, valid_until = ? WHERE id = ?").run(item.id, item.validFrom, was);
         firstId ??= item.id;
       }
     }

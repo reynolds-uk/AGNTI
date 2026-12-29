@@ -161,7 +161,7 @@ test("an answer cut off by a restart says so, and a new try takes its place", as
   try {
     const s = await a.start();
     await s.ask("Same words");
-    const kept = new Conversations(s.running.store.db);
+    const kept = new Conversations(s.running.store);
     const id = kept.ask("one", "Next words", LOCAL, null, [], null)!;
     await s.stop();
     const again = await a.start();
@@ -286,11 +286,11 @@ test("an answer without an end is ended, one cut off by a restart keeps its word
     assert.deepEqual([cut.state, cut.answer], ["failed", "The first half."]);
     assert.match(cut.problem, /restarted/);
 
-    new Conversations(again.running.store.db).ask("three", "Lost", LOCAL, null, [], null);
+    new Conversations(again.running.store).ask("three", "Lost", LOCAL, null, [], null);
     const lost = (await again.call("GET", "/api/chats/three")).body.turns[0];
     assert.equal(lost.state, "failed");
     assert.match(lost.problem, /could not be saved/);
-    const kept = new Conversations(again.running.store.db);
+    const kept = new Conversations(again.running.store);
     const stuck = kept.ask("four", "Stuck", LOCAL, null, [], null)!;
     kept.ask("four", "Stuck", LOCAL, null, [], stuck);
     assert.equal(kept.turns("four").length, 1, "a new try takes the place of one whose end was never saved");
@@ -311,7 +311,7 @@ test("who may read an earlier turn", () => {
 
 test("what goes with a question is the newest that fits, in the order it was said", () => {
   const store = new RecordStore({ path: ":memory:", now: clock() });
-  const kept = new Conversations(store.db, clock());
+  const kept = new Conversations(store, clock());
   const add = (asked: string, answer: string, state: "done" | "failed" | "stopped" = "done") => kept.end(kept.ask("c", asked, OTHER, null, [], null)!, state, answer);
   add("a".repeat(100), "A".repeat(100));
   add("b".repeat(100), "B".repeat(100));
@@ -330,7 +330,7 @@ test("what goes with a question is the newest that fits, in the order it was sai
 
 test("a conversation has an end, and a full one takes nothing more", () => {
   const store = new RecordStore({ path: ":memory:", now: clock() });
-  const kept = new Conversations(store.db, clock());
+  const kept = new Conversations(store, clock());
   for (let i = 0; i < MAX_TURNS; i++) kept.end(kept.ask("c", `q${i}`, LOCAL, null, [], null)!, "done", "a");
   assert.equal(kept.ask("c", "one more", LOCAL, null, [], null), null);
   assert.equal(kept.turns("c").length, MAX_TURNS);
@@ -339,7 +339,7 @@ test("a conversation has an end, and a full one takes nothing more", () => {
 
 test("more conversations than one page holds are reached with the time of the last", () => {
   const store = new RecordStore({ path: ":memory:", now: clock() });
-  const kept = new Conversations(store.db, clock());
+  const kept = new Conversations(store, clock());
   for (let i = 0; i < 120; i++) kept.ask(`c${i}`, `q${i}`, LOCAL, null, [], null);
   const seen: string[] = [];
   let before: string | null = null;
@@ -357,7 +357,7 @@ test("more conversations than one page holds are reached with the time of the la
 
 test("conversations are taken out with the record, without a turn that rests on a confidential item", () => {
   const store = new RecordStore({ path: ":memory:", now: clock() });
-  const kept = new Conversations(store.db, clock());
+  const kept = new Conversations(store, clock());
   const sourceId = store.addSource({ kind: "conversation", title: "Said" });
   const open = store.save({ kind: "note", text: "Open", origin: "said", sourceId });
   const closed = store.save({ kind: "note", text: "Closed", origin: "said", sourceId });

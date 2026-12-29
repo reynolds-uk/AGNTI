@@ -175,6 +175,7 @@ function expectedRows(version: number): Record<string, number> {
     chats: 0,
     chat_turns: 0,
     chat_files: 0,
+    project_briefs: 0,
     settings: 0,
   };
 }

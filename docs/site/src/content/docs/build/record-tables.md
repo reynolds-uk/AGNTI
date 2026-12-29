@@ -223,6 +223,20 @@ One row per picture or file that went with a question. Deleting the conversation
 | `words` | The words of a file. Null for a picture. |
 | `picture` | The picture, as the app made it smaller. Null for a file of words. |
 
+### `project_briefs`
+
+Where each project stands, as an AI last read it. One row for a project; the next one takes its place. It is a reading and no part of the record.
+
+| Column | Meaning |
+|---|---|
+| `project_id` | The project. |
+| `lines` | The lines, each with its part, its words, and the items and turns it rests on. A line goes when an item it rests on is replaced. |
+| `ai`, `ai_name`, `ai_model` | Which AI wrote it. |
+| `upto_item`, `upto_turn` | The newest item and turn there were then, to count what is new since. |
+| `read_items`, `read_turns` | How many it was given to read. |
+| `seen` | The items and turns it was given to read. When one of them is closed, nothing of the brief is shown and its lines are taken out. |
+| `made_at` | When it was written. |
+
 ## Migrations in order
 
 1. Creates `projects`, `sources` and `records`, the `records_current` index, the `records_fts` search table and its insert trigger, and the triggers that stop records and sources being deleted, stop a saved record's fixed fields being edited and let a record be superseded only once. The `records` table itself requires a passage for a `checked` record.
@@ -240,6 +254,7 @@ One row per picture or file that went with a question. Deleting the conversation
 13. Adds `unpassed` to `jobs`, null for every job already there, and a trigger that stops it being rewritten once written; it may be cleared.
 14. Creates `chats` and `chat_turns`, with the `chats_by_last` and `chat_turns_by_chat` indexes. Deleting a conversation deletes its turns.
 15. Creates `chat_files`. Deleting a turn deletes its files.
+16. Creates `project_briefs`.
 
 ## Rules the database itself enforces
 
@@ -318,4 +333,4 @@ Every table except `records_fts`, which is virtual, is `STRICT`.
 - `apps/server/src/jobs/schedules.ts`
 - `apps/server/src/jobs/steps.ts`
 
-*Checked against the code on the 28th of December 2026.*
+*Checked against the code on the 29th of December 2026.*

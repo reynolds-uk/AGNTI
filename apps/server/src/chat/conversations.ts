@@ -1,5 +1,6 @@
 // The conversations kept in Chat, beside the record in the same file. A conversation is not a part of what the owner knows:
 // nothing here is searched for an answer, and an answer is never a source. The owner can delete one, and then it is gone.
+import { clearClosedLines, behindTurn, turnAgain } from "../brief/project-brief.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { Item, RecordStore } from "../record/record.ts";
 import type { ChatMessage } from "../model/client.ts";
@@ -30,6 +31,8 @@ export interface Turn {
   by: TurnBy;
   /** The notes it was shown: the number each had, and the item. */
   sources: { n: number; id: number }[];
+  /** Items behind the words of a project's brief it was shown, by their number alone. */
+  rests: number[];
   /** The earlier turns it was shown, by their number. */
   earlier: number[];
   used: number[];
@@ -66,6 +69,7 @@ function toTurn(r: Row): Turn {
       const v = s as { n?: unknown; id?: unknown } | null;
       return typeof v === "object" && v !== null && whole(v.n) && whole(v.id);
     }),
+    rests: parsed(r.sources).filter(whole),
     earlier: parsed(r.earlier).filter(whole),
     used: parsed(r.used).filter(whole),
     askedAt: String(r.asked_at),
@@ -100,8 +104,12 @@ function around(text: string, words: string): string | null {
 export class Conversations {
   private readonly db: DatabaseSync;
   private readonly now: () => string;
+  private readonly store: RecordStore | null;
 
-  constructor(db: DatabaseSync, now: () => string = () => new Date().toISOString()) {
+  /** Given a database alone, as for an export, it can read and not delete: what a brief took from a conversation must go with it. */
+  constructor(from: RecordStore | DatabaseSync, now: () => string = () => new Date().toISOString()) {
+    this.store = "db" in from ? from : null;
+    const db = "db" in from ? from.db : from;
     this.db = db;
     this.now = now;
     // What is deleted, by the owner or for a new try, is overwritten and not only let go of.
@@ -178,15 +186,17 @@ export class Conversations {
    * A question is kept before it is answered. `instead` names an earlier turn this one is a new try of: only the last turn of
    * the same conversation, with the same words, is taken away for it. Nothing else is being written when this is called. Null when the conversation is full.
    */
-  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = [], files: readonly TurnFile[] = []): number | null {
+  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = [], files: readonly TurnFile[] = [], rests: readonly number[] = []): number | null {
     const at = this.now();
     this.db.exec("BEGIN IMMEDIATE");
     try {
       this.db.prepare("INSERT INTO chats (id, title, created_at, last_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET last_at = excluded.last_at")
         .run(chatId, titleOf(question), at, at);
+      let again = false;
+      const behind = instead === null ? [] : behindTurn(this.db, instead);
       if (instead !== null) {
-        this.db.prepare(`DELETE FROM chat_turns WHERE id = ? AND chat_id = ? AND asked = ?
-          AND id = (SELECT MAX(id) FROM chat_turns WHERE chat_id = ?)`).run(instead, chatId, question, chatId);
+        again = this.db.prepare(`DELETE FROM chat_turns WHERE id = ? AND chat_id = ? AND asked = ?
+          AND id = (SELECT MAX(id) FROM chat_turns WHERE chat_id = ?)`).run(instead, chatId, question, chatId).changes > 0;
       }
       const n = Number((this.db.prepare("SELECT COUNT(*) AS n FROM chat_turns WHERE chat_id = ?").get(chatId) as Row).n);
       if (n >= MAX_TURNS) {
@@ -195,8 +205,9 @@ export class Conversations {
       }
       const made = this.db.prepare(`INSERT INTO chat_turns (chat_id, project_id, asked, state, ai, ai_name, ai_model, ai_notes, sources, earlier, asked_at)
         VALUES (?, ?, ?, 'writing', ?, ?, ?, ?, ?, ?, ?)`)
-        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify(sources.map(({ n: number, id }) => ({ n: number, id }))), JSON.stringify(earlier), at);
+        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify([...sources.map(({ n: number, id }) => ({ n: number, id })), ...rests]), JSON.stringify(earlier), at);
       const turnId = Number(made.lastInsertRowid);
+      if (again && instead !== null) turnAgain(this.db, instead, turnId, behind);
       const put = this.db.prepare("INSERT INTO chat_files (turn_id, n, name, type, words, picture) VALUES (?, ?, ?, ?, ?, ?)");
       files.forEach((f, i) => put.run(turnId, i + 1, f.name, f.type, f.type === "text" ? f.words : null, f.type === "text" ? null : f.picture));
       this.db.exec("COMMIT");
@@ -221,8 +232,11 @@ export class Conversations {
 
   /** The words leave the file, and the file of late changes beside it. Copies made before, such as a backup, still hold them. */
   remove(id: string): boolean {
+    if (this.store === null) throw new Error("a conversation is deleted with the whole record open");
     const gone = this.db.prepare("DELETE FROM chats WHERE id = ?").run(id).changes > 0;
     if (gone) {
+      // What a project's brief took from it goes with it.
+      clearClosedLines(this.store);
       try {
         this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
       } catch {
@@ -270,10 +284,10 @@ export function withoutNumbers(text: string): string {
  * The turns that rest on an item nobody may be shown any more, by their number. A turn was also shown what stood before it, so
  * it can repeat words from a note it was never given itself: a turn that was shown a closed one is closed too.
  */
-export function restingOn(turns: Turn[], gone: (itemId: number) => boolean): Set<number> {
+export function restingOn(turns: (Pick<Turn, "id" | "sources" | "earlier"> & { rests?: number[] })[], gone: (itemId: number) => boolean): Set<number> {
   const closed = new Set<number>();
   for (const turn of turns) {
-    if (turn.sources.some((s) => gone(s.id)) || turn.earlier.some((id) => closed.has(id))) closed.add(turn.id);
+    if (turn.sources.some((s) => gone(s.id)) || turn.rests?.some(gone) || turn.earlier.some((id) => closed.has(id))) closed.add(turn.id);
   }
   return closed;
 }
