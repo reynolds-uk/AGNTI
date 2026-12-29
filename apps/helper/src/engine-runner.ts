@@ -24,7 +24,7 @@ import type { Manifest } from "../../../packages/shared/src/manifest.ts";
 import { AcpSession } from "../../../packages/engines/src/acp/client.ts";
 import type { RunOutcome } from "../../../packages/engines/src/acp/client.ts";
 import { acpLaunchArgv } from "../../../packages/engines/src/launch.ts";
-import { checkInputFiles, correctionPrompt, dayWords, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../../../packages/engines/src/files-research.ts";
+import { checkInputFiles, correctionPrompt, dayWords, filesAnswerText, filesResearchPrompt, judgeFilesAnswer, noLinks } from "../../../packages/engines/src/files-research.ts";
 import type { InputFile } from "../../../packages/engines/src/files-research.ts";
 import { PAGES_NOTE, READ_PAGES, searchPhrases, searchPhrasesPrompt, webSources } from "../../../packages/engines/src/web-research.ts";
 import type { WebSources } from "../../../packages/engines/src/web-research.ts";
@@ -344,7 +344,7 @@ export function engineRunner(d: EngineRunnerDeps) {
     }
 
     // 8. The verdict: plain software only.
-    if (!stop.verified) reasons.push(`the stop was not verified: ${stop.left.slice(0, 5).join("; ") || "no report"}`);
+    if (!stop.verified) reasons.push(`the stop was not verified: ${stop.left.slice(0, 5).join(", ") || "no report"}`);
     // What the key spent comes from agnti-priv's stop, which read it back from the gateway as it closed the key.
     const use = stop.key && stop.key.closed ? stop.key : null;
     const hadKey = minted || stop.key !== undefined;
@@ -357,7 +357,7 @@ export function engineRunner(d: EngineRunnerDeps) {
       const mask = (t: string) => maskCredentials(t, known);
       // Words that are no answer of the right shape may be shown beside the reason they failed. No address in them is a page
       // this software read, so none may come out as a link, as a source made up by a page would.
-      output = j.result && places ? filesAnswerText(j.result, places, mask) : mask(j.result ? filesAnswerText(j.result) : answer.replace(/:\/\//g, ": //"));
+      output = j.result && places ? filesAnswerText(j.result, places, mask) : mask(j.result ? filesAnswerText(j.result) : noLinks(answer));
       if (j.verdict === "failed") reasons.push(...j.reasons);
       if (j.verdict === "needs-you") reasons.push(...j.reasons.map((r) => `needs you: ${r}`));
     } else if (reasons.length === 0) {
@@ -367,7 +367,9 @@ export function engineRunner(d: EngineRunnerDeps) {
     step(verdict === "passed" ? "checked: passed" : "checked: failed");
     return {
       verdict,
-      reasons: reasons.map((r) => maskCredentials(r, known)),
+      // Each reason is one reason, and holds none of the job's own words: they may be a note's, and a reason is kept with the job.
+      reasons: reasons.map((r) => maskCredentials(r, known).replace(/;\s/g, ", ")
+        .replace(/^((?:needs you: )?claim (?:has no sources|cites number \d+ with no source)): .*$/s, "$1").replace(/^(the answer is not valid JSON): .*$/s, "$1")),
       output: output.slice(0, MAX_OUTPUT),
       pence: use ? use.spent : hadKey ? manifest.budget.limitMinor : 0,
       usage: { requests: use?.requests ?? 0, overshoots: use?.overshoots ?? 0, known: use !== null || !hadKey },

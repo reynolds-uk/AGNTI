@@ -167,18 +167,21 @@ function plainHalves(text: string): string {
 
 const MONEY: Record<string, string> = { u: "$", d: "$", e: "€", g: "£", p: "£" };
 
-/** Money written with a word or a code, with its sign instead: 13.99 USD is $13.99, and never £13.99. */
+/** Money written with a word or a code, with its sign instead: 13.99 USD is $13.99, and never £13.99. Read from the left,
+ * so that in "USD 13.99 GBP 11.99" each number keeps the code in front of it. */
 function plainMoney(text: string): string {
-  return plainHalves(text)
-    .replace(/(?<![£$€\d.,])(\d[\d,]{0,15}(?:\.\d{1,6})?(?:\s?(?:k|m|bn|thousand|million|billion))?)\s?(USD|US dollars|dollars|EUR|euros?|GBP|pounds)\b/gi, (_, n: string, w: string) => `${MONEY[w[0].toLowerCase()]}${n}`)
-    .replace(/\b(USD|EUR|GBP)\s?(?=\d)/g, (_, w: string) => MONEY[w[0].toLowerCase()]);
+  return plainHalves(text).replace(
+    /\b(USD|EUR|GBP)\s?(\d[\d,]{0,15}(?:\.\d{1,6})?)|(?<![£$€\d.,])(\d[\d,]{0,15}(?:\.\d{1,6})?(?:\s?(?:k|m|bn|thousand|million|billion))?)\s?(USD|US dollars|dollars|EUR|euros?|GBP|pounds)\b/gi,
+    (all, code: string | undefined, after: string, before: string, word: string) => (code !== undefined
+      ? (code === code.toUpperCase() ? `${MONEY[code[0].toLowerCase()]}${after}` : all)
+      : `${MONEY[word[0].toLowerCase()]}${before}`));
 }
 
 /** A UK telephone number, however it is spaced: 020 7946 0958 and +44 20 7946 0958 are one number. */
-const PHONE = /(?<![\d.,+£$€])(?:\+44[ \u00a0-]?(?:\(0\)[ \u00a0]?)?|\(?0)[1-9](?:[)]?[ \u00a0-]?\d){8,9}(?!\d)/g;
+const PHONE = /(?<![\d.,+£$€])(?:(?:\+|00)44[ \u00a0-]?(?:\(0\)[ \u00a0]?)?|\(?0)[1-9](?:[)]?[ \u00a0-]?\d){8,9}(?!\d)/g;
 
 function phoneOf(said: string): number {
-  return Number(said.replace(/^\+44[^\d(]?(?:\(0\))?/, "").replace(/\D/g, ""));
+  return Number(said.replace(/^(?:\+|00)44[^\d(]?(?:\(0\))?/, "").replace(/\D/g, ""));
 }
 
 /** A length of time said in a larger unit: two weeks may be told as 14 days. */
@@ -192,8 +195,9 @@ function numbersIn(raw: string): Figures {
   for (const m of text.matchAll(/([£$€]\s?)?(\d[\d,]*(?:\.\d+)?)(?:(\s?%|\s?per ?cent\b)|\s?(k|m|bn|thousand|million|billion)\b|(\s?p|\s?pence)\b)?/gi)) {
     const sign = m[1]?.trim() ?? (m[3] === undefined ? "" : "%");
     const value = valueOf(m[2]);
-    // "30m" with no money sign may be metres.
-    if (m[4] === undefined || (m[4].toLowerCase() === "m" && sign === "")) add(value, m[5] === undefined ? sign : "p");
+    // "30m" with no money sign may be metres, and is then nothing else.
+    if (m[4] === undefined) add(value, m[5] === undefined ? sign : "p");
+    else if (m[4].toLowerCase() === "m" && sign === "") add(value, "m");
     if (m[4] !== undefined) add(times(value, SCALE[m[4].toLowerCase()]), sign);
     if (m[5] !== undefined) { add(value, "p"); add(times(value, 0.01), "£"); }
     // Numbers in a row with no space between them: 2023,2024,2025.
@@ -204,6 +208,7 @@ function numbersIn(raw: string): Figures {
   }
   // £8-14k is eight thousand to fourteen thousand.
   for (const m of text.matchAll(/([£$€]\s?)?(\d[\d,]{0,15}(?:\.\d{1,6})?)\s?(?:-|\u2013|to)\s?[£$€]?\d[\d,]{0,15}(?:\.\d{1,6})?\s?(k|m|bn|thousand|million|billion)\b/gi)) add(times(valueOf(m[2]), SCALE[m[3].toLowerCase()]), m[1]?.trim() ?? "");
+  for (const m of text.matchAll(/(\d[\d,]{0,15}(?:\.\d{1,6})?)\s?(?:metre|meter)s?\b/gi)) add(valueOf(m[1]), "m");
   // 15 to 20 per cent is two shares.
   for (const m of text.matchAll(/(\d{1,9}(?:\.\d{1,6})?)\s?(?:-|\u2013|to|and|or)\s?\d{1,9}(?:\.\d{1,6})?(?:\s?%|\s?per ?cent\b)/gi)) add(Number(m[1]), "%");
   for (const m of text.matchAll(/([£$€]\s?)?\b(\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,4})\b/g)) add(Number(m[2].replace(/\D/g, "")), m[1]?.trim() ?? "");
@@ -247,6 +252,7 @@ function seen(known: readonly Figures[], value: number, sign: string): boolean {
   return known.some((k) => {
     const signs = k.get(value);
     if (signs === undefined) return false;
+    if (signs.size === 1 && signs.has("m")) return false;
     return sign === "" || signs.has(sign) || signs.has("word") || (sign !== "%" && signs.has(""));
   });
 }
@@ -274,15 +280,15 @@ function strayFigures(words: string, known: readonly Figures[]): string[] {
       if (!seen(known, value, "p") && !seen(known, times(value, 0.01), "£")) note(m[0]);
       continue;
     }
-    if (seen(known, value, sign)) continue;
-    if (m[4]?.toLowerCase() === "m" && sign === "" && seen(known, bare, "")) continue;
+    const metres = sign === "" && (m[4]?.toLowerCase() === "m" || /^\s?(?:metre|meter)s?\b/i.test(plain.slice(m.index + m[0].length, m.index + m[0].length + 8)));
+    if (seen(known, value, sign) || (metres && known.some((k) => k.get(bare)?.has("m")))) continue;
     // £3-5 million and £8-14k: the first is as large as the second says.
     const by = /^\s?(?:-|\u2013|to|and)\s?[£$€]?\d[\d,.]{0,15}\s?(k|m|bn|thousand|million|billion)\b/i.exec(plain.slice(m.index + m[0].length, m.index + m[0].length + 40));
     if (by !== null && m[4] === undefined && seen(known, times(bare, SCALE[by[1].toLowerCase()]), sign)) continue;
     const unit = LONGER[/^[ \u00a0-](hour|day|month)s?\b/i.exec(plain.slice(m.index + m[0].length, m.index + m[0].length + 10))?.[1].toLowerCase() ?? ""];
     if (unit !== undefined && sign === "" && known.some((k) => k.get(value / unit.by)?.has(unit.unit))) continue;
     // A year is a year: five per cent of one is a century.
-    const year = sign === "" && value >= 1900 && value < 2100;
+    const year = sign === "" && /^\d{4}$/.test(m[2]) && value >= 1900 && value < 2100;
     const roughly = year ? null : ROUGHLY.exec(plain.slice(Math.max(0, m.index - 40), m.index));
     const side = roughly?.[1].toLowerCase();
     if (roughly && known.some((k) => [...k.keys()].some((v) => v !== 0 && Math.abs(v - value) <= NEAR * v
@@ -362,6 +368,16 @@ export function correctionPrompt(reasons: readonly string[]): string {
   ].join("\n\n");
 }
 
+/** Words with no address left in them that a screen could make a link of. The characters that the record takes out are
+ * taken out first, or taking them out there would make the address whole again. */
+export function noLinks(text: string): string {
+  return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/:\/\//g, ": //");
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 /** The result as the owner reads it: the answer, each claim with its numbers, each source with its quote.
  * places: for files that came from the web, the page each one is.
  * mask: done to every word but a page's address. An address is long and looks like a secret, and a masked one leads
@@ -382,14 +398,18 @@ export function filesAnswerText(
     const ns = list.split(",").map(Number);
     return ns.every((n) => order.includes(n)) ? `[${ns.map(as).join(", ")}]` : all;
   });
-  const lines = [mask(renumbered(result.answer.trim())), ""];
-  for (const c of result.claims) lines.push(`- ${mask(renumbered(c.text.trim()))} [${[...new Set(c.sources)].map(as).sort((a, b) => a - b).join(", ")}]`);
+  // From the web, only the addresses this software read may be links. One in the engine's words, or beside a file it was
+  // never given, is broken: a page may have put it there.
+  const words = (t: string) => (places === undefined ? t : noLinks(t));
+  const lines = [mask(words(renumbered(result.answer.trim()))), ""];
+  for (const c of result.claims) lines.push(`- ${mask(words(renumbered(c.text.trim())))} [${[...new Set(c.sources)].map(as).sort((a, b) => a - b).join(", ")}]`);
   lines.push("", "Sources:");
   for (const s of result.sources.map((x) => ({ ...x, n: as(x.n) })).sort((a, b) => a.n - b.n)) {
     const place = places?.get(s.url.slice(5));
     // From the web, a quote is one line: with a line of its own inside it, it could write another source into the list.
     lines.push(place
-      ? `${s.n}. ${mask(place.title)}, ${place.url}: "${mask(s.quote.replace(/\s+/g, " ").trim())}"`
+      ? `${s.n}. ${mask(place.title)}, ${place.url}: "${mask(oneLine(noLinks(s.quote)))}"`
+      : places !== undefined ? `${s.n}. ${mask(oneLine(noLinks(s.url.slice(5))))}: "${mask(oneLine(noLinks(s.quote)))}"`
       : `${s.n}. ${mask(s.url.slice(5))}: "${mask(s.quote.trim())}"`);
   }
   return lines.join("\n");

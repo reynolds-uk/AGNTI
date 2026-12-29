@@ -46,3 +46,17 @@ test("reasons are said once each, three at most, and one not known is shown as i
   assert.equal(plainVerdict(null), "");
   assert.equal(plainVerdict(""), "");
 });
+
+test("a stop that was not verified, and money, are always said in full, and first", () => {
+  const all = "$: x; source 1 quote does not appear in its page; source 2 quote does not appear in its page; the stop was not verified: process: 812 node, gateway key: not closed; what the job spent could not be read back; the job went over its budget; the engine gave no answer";
+  assert.equal(plainVerdict(all), "It could not be confirmed that everything the job started has stopped: process: 812 node, gateway key: not closed. What the job spent could not be read back. The job went over its budget. There are 4 more reasons.");
+});
+
+test("a machine that could not be reached, one that refused, and one that forgot the job are told apart", () => {
+  const said = (detail: string) => plainVerdict(`the workshop could not be reached: ${detail}`);
+  assert.equal(said("helper is unreachable"), "The machine that runs jobs could not be reached.");
+  assert.equal(said("helper did not answer within 10000 ms"), "The machine that runs jobs could not be reached.");
+  assert.match(said("helper refused the request: HTTP 401"), /answered and refused/);
+  assert.match(said("helper replied with unexpected HTTP 404"), /no longer knows this job/);
+  assert.match(said("helper sent a status that is not JSON"), /could not be read/);
+});

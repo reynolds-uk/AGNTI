@@ -128,8 +128,8 @@ The Work screen and a job's detail sheet answer a waiting approval in place with
 The runner has a `tick` that can be called at any time. It takes the job store side, a dispatch to the Workshop, a function that builds each job's manifest and prompt, and a limit on how many jobs may run at once (1 by default). The job store side reports the jobs it is working on in `running()` (`running` and `stopping` only) and the queued jobs in `listQueued()` (oldest first). One tick does this, in order:
 
 1. **Look at every job reported as `running` or `stopping`.**
-   - If the job is `stopping`, ask the Workshop to stop it. On success, finish it as `stopped` with no verdict. On failure, finish it as `failed` with `the stop was not verified: <message>`. A stop is given up to 60 seconds to answer, because the helper answers only once its verified stop has run.
-   - Otherwise ask for its status. If no answer comes at all, the job keeps running, its step says so, and it is asked after again; after 90 seconds of silence it is finished as `failed` with that reason. An answer that is a no fails it at once.
+   - If the job is `stopping`, ask the Workshop to stop it. On success, finish it as `stopped` with no verdict. If no answer comes, ask again at the next tick, as for a status below. On failure, finish it as `failed` with `the stop was not verified: <message>`. A stop is given up to 60 seconds to answer, because the helper answers only once its verified stop has run.
+   - Otherwise ask for its status. If no answer comes at all, the job keeps running, its step says so, and it is asked after again; after 90 seconds of silence it is finished as `failed` with that reason. A result and a stop each have 90 seconds of their own. An answer that is a no fails it at once.
    - If the status carries a `lastStep` with words in it, save it on the job. The helper reports an empty line until a job's first step; that is no step. In the running server a line the same as the job's last step is kept once, not again at every tick.
    - If it is still `running`, count it as active and move on.
    - Ask for its result. Silence is treated in the same way.

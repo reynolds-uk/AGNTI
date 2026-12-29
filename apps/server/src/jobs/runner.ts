@@ -83,6 +83,7 @@ export interface Patience {
 /** Longer than the workshop's own limit of 60 seconds, so that a job ended there can still say why. */
 export const SILENT_MS = 90_000;
 export const SILENT_STEP = "The workshop is not answering. Trying again.";
+export const ANSWERS_STEP = "The workshop is answering again.";
 
 /** What the workshop calls a step is its own text: one plain line, never long, or null when nothing is left of it. */
 function plainStep(line: string | null): string | null {
@@ -110,12 +111,13 @@ export async function tick(
   };
 
   /** True when a job that got no answer is left running, to be asked after again at the next tick. */
-  const waits = (id: string, e: unknown): boolean => {
+  // Each thing asked has a count of its own: a job that answers after a long silence still has the whole time for its result.
+  const waits = (id: string, asked: "status" | "result" | "stop", e: unknown): boolean => {
     if (patience === undefined || !wasSilent(e)) return false;
     const now = patience.now();
-    const first = patience.since.get(id);
+    const first = patience.since.get(`${asked} ${id}`);
     if (first === undefined) {
-      patience.since.set(id, now);
+      patience.since.set(`${asked} ${id}`, now);
       jobs.step(id, SILENT_STEP);
       lines.push(`${id}: no answer from the workshop: ${messageOf(e)}`);
       return true;
@@ -124,7 +126,7 @@ export async function tick(
   };
 
   const going = jobs.running();
-  if (patience !== undefined) for (const id of patience.since.keys()) if (!going.some((j) => j.id === id)) patience.since.delete(id);
+  if (patience !== undefined) for (const key of patience.since.keys()) if (!going.some((j) => j.id === key.slice(key.indexOf(" ") + 1))) patience.since.delete(key);
 
   for (const current of going) {
     if (current.status === "stopping") {
@@ -133,6 +135,7 @@ export async function tick(
         await d.stop(current.id);
         stopped = true;
       } catch (e) {
+        if (waits(current.id, "stop", e)) { active++; continue; }
         const reason = `the stop was not verified: ${messageOf(e)}`;
         jobs.finish(current.id, "failed", reason);
         lines.push(`${current.id}: failed: ${reason}`);
@@ -148,20 +151,20 @@ export async function tick(
     try {
       s = await d.status(current.id);
     } catch (e) {
-      if (waits(current.id, e)) { active++; continue; }
+      if (waits(current.id, "status", e)) { active++; continue; }
       failed(current.id, e);
       continue;
     }
 
     // The workshop reports an empty line until a job's first step; that is no step, not a blank one.
     const step = plainStep(s.lastStep);
+    if (patience?.since.delete(`status ${current.id}`) && step === null) jobs.step(current.id, ANSWERS_STEP);
     if (step !== null) {
       jobs.step(current.id, step);
       lines.push(`${current.id}: step: ${step}`);
     }
 
     if (s.state === "running") {
-      patience?.since.delete(current.id);
       active++;
       continue;
     }
@@ -170,7 +173,7 @@ export async function tick(
     try {
       r = await d.result(current.id);
     } catch (e) {
-      if (waits(current.id, e)) { active++; continue; }
+      if (waits(current.id, "result", e)) { active++; continue; }
       failed(current.id, e);
       continue;
     }

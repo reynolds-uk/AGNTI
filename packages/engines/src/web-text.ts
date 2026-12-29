@@ -44,12 +44,16 @@ const MAX_ROW = 400;
 const MAX_SPAN_TEXT = 40;
 const MAX_SPAN_COLS = 12;
 const MAX_SPAN_ROWS = 50;
+/** Cells past this column are not carried down: each row has to look at every one that is. */
+const MAX_SPAN_COL = 60;
 /** The most that saying cells again may add to one page. */
 const MAX_SPAN_ADDED = 50_000;
 
 /** How many columns or rows a cell says it covers. */
-function spanOf(tag: string, name: "colspan" | "rowspan", most: number): number {
-  const n = Number(new RegExp(`\\b${name}\\s*=\\s*["']?\\s*(\\d{1,4})`, "i").exec(tag)?.[1] ?? 1);
+const COLSPAN = /\scolspan\s{0,5}=\s{0,5}["']?\s{0,5}(\d{1,4})/i;
+const ROWSPAN = /\srowspan\s{0,5}=\s{0,5}["']?\s{0,5}(\d{1,4})/i;
+function spanOf(tag: string, span: RegExp, most: number): number {
+  const n = Number(span.exec(tag)?.[1] ?? 1);
   return Math.max(1, Math.min(most, n));
 }
 
@@ -63,7 +67,9 @@ export function pageText(html: string): string {
   let cell = -1;
   let filled = false;
   // Noted as it is written: to look back at the cell each time costs the whole page each time.
-  const say = (words: string) => { out += words; filled ||= /\S/.test(words); };
+  // The same for its words: they are gathered beside the page, and no more of them than a cell said again may hold.
+  let words = "";
+  const say = (said: string) => { out += said; filled ||= /\S/.test(said); if (words.length < 200) words += said.slice(0, 200); };
   const inRow = () => row >= 0 && out.length - row < MAX_ROW;
   // An empty cell is said to be empty: without that, the next price along would stand under the wrong heading.
   // A cell over several columns or rows is said again in each, for the same reason.
@@ -78,10 +84,10 @@ export function pageText(html: string): string {
     if (cell < 0) return;
     if (!filled) out += "-";
     if (cols > 1 || rows > 1) {
-      const words = out.length - cell > 200 ? "" : out.slice(cell).replace(/\s+/g, " ").trim();
-      const text = words === "" || words.length > MAX_SPAN_TEXT ? "-" : words;
+      const short = words.length >= 200 ? "" : words.replace(/\s+/g, " ").trim();
+      const text = short === "" || short.length > MAX_SPAN_TEXT ? "-" : short;
       if (cols > 1) again = { text, times: cols - 1 };
-      if (rows > 1) for (let k = 0; k < cols; k++) below.set(col + k, { text, left: rows - 1 });
+      if (rows > 1) for (let k = 0; k < cols && col + k < MAX_SPAN_COL; k++) below.set(col + k, { text, left: rows - 1 });
     }
     col += cols;
     cell = -1;
@@ -99,7 +105,11 @@ export function pageText(html: string): string {
     // One cell across the whole row is a heading: once is enough.
     if (again !== null && col === cols) again = null;
     sayAgain();
-    if (row >= 0 && col > 0) fromAbove();
+    if (row >= 0) {
+      if (col > 0) fromAbove();
+      // A row that stopped short of a cell above it has still used up one of that cell's rows.
+      for (const [at, from] of below) if (from.left === 0 || (at >= col && --from.left === 0)) below.delete(at);
+    }
     col = 0;
   };
   const lower = lowered(html);
@@ -146,12 +156,13 @@ export function pageText(html: string): string {
         if (out.length > row) out += " | ";
         cell = out.length;
         filled = false;
+        words = "";
         const attrs = html.slice(open, Math.min(close, open + 1000));
-        cols = spanOf(attrs, "colspan", MAX_SPAN_COLS);
-        rows = spanOf(attrs, "rowspan", MAX_SPAN_ROWS);
+        cols = spanOf(attrs, COLSPAN, MAX_SPAN_COLS);
+        rows = spanOf(attrs, ROWSPAN, MAX_SPAN_ROWS);
       }
     } else if (inRow() && tag === "img") say(` ${/\balt\s*=\s*["']([^"'<>]{1,60})["']/i.exec(html.slice(open, Math.min(close, open + 1000)))?.[1] ?? "(picture)"} `);
-    else if (inRow()) out += IN_LINE.has(tag) ? "" : " ";
+    else if (inRow()) { if (!IN_LINE.has(tag)) { out += " "; if (words.length < 200) words += " "; } }
     else if (!IN_LINE.has(tag)) out += "\n";
   }
   return tidy(out);

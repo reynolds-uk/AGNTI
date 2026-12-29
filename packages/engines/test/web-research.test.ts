@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { asksForFigures, pageText, pageTitle, partsAbout, subjectWords } from "../src/web-text.ts";
 import { MAX_PAGES, MAX_PHRASES, PAGE_CHARS, searchPhrases, searchPhrasesPrompt, webSources } from "../src/web-research.ts";
-import { answerJson, checkInputFiles, filesAnswerText, filesResearchPrompt, judgeFilesAnswer } from "../src/files-research.ts";
+import { answerJson, checkInputFiles, filesAnswerText, filesResearchPrompt, judgeFilesAnswer, noLinks } from "../src/files-research.ts";
 
 test("a page becomes the words a reader would see, one block to a line", () => {
   const html = `<!DOCTYPE html><html><head><title>Heat &amp; pumps</title><style>p{color:red}</style></head><body>
@@ -178,13 +178,15 @@ test("what an answer may do with a page's figures: say them another way, or roug
     ["It is 30m long.", "It is 30 metres long."], ["Between two hundred and three hundred.", "From 200 to 300."], ["It costs \u00a310.40.", "It is over \u00a310."],
     ["Refunds within two weeks.", "Refunds within 14 days."], ["The contract is two years.", "It is a 24-month contract."], ["Back in 2 days.", "Back within 48 hours."], ["A year's cover.", "It covers a year."],
     ["Call 020 7946 0958.", "Call +44 20 7946 0958."], ["Call 0800 1234567.", "Call 0800 123 4567."], ["Call +44 (0)20 7946 0958.", "Call (020) 7946 0958."],
+    ["Plans: USD 13.99 GBP 11.99.", "It is $13.99 or \u00a311.99."], ["1,987 visitors came.", "Nearly 2,000 visitors came."], ["It used 1,934 kWh.", "It used about 1,900 kWh."], ["It is 200m long.", "It is 200 metres long."], ["Raised 30m.", "Raised 30 million."],
+    ["Call 0044 20 7946 0958.", "Call 020 7946 0958."],
     ["It is 13.99 USD.", "It is $13.99."], ["It is $13.99.", "It costs 13.99 dollars."], ["GBP 20 a year.", "It is \u00a320."], ["It cost 14 million pounds.", "It cost \u00a314m."], ["It weighs 30 lb.", "It weighs 30 pounds."],
     ["Thirty-five pounds.", "It costs \u00a335."], ["Nineteen ninety five was the year.", "It is 19."],
   ]) assert.equal(ok(page, claim), "", `${page} -> ${claim}`);
   for (const [page, claim] of [
     ["It costs \u00a313.99.", "It costs \u00a314."], ["It costs \u00a313.99.", "It costs about \u00a320."], ["Many users.", "It has 9 million users."], ["It raised \u00a31.5 million.", "It raised \u00a31.5 billion."],
     ["It costs $13.99.", "It costs \u00a313.99."], ["It has 20 firms.", "It has 20% of them."], ["Between twenty and thirty days.", "It takes 50 days."], ["It takes 40 days.", "It takes about 60 days."],
-    ["Founded in 1987.", "Founded in around 1950."], ["Refunds within three weeks.", "Refunds within 14 days."], ["There are two years left.", "There are 24 people."], ["Call 020 7946 0958.", "Call 020 7946 0959."], ["It is 13.99 USD.", "It is \u00a313.99."], ["It is 20 euros.", "It costs 20 pounds."], ["It costs \u00a310.40.", "It is under \u00a310."], ["It costs \u00a39.60.", "It is over \u00a310."], ["Only 99p.", "It costs \u00a399."], ["It costs \u00a399.", "Only 99p."],
+    ["Founded in 1987.", "Founded in around 1950."], ["Refunds within three weeks.", "Refunds within 14 days."], ["Seen by 30 people.", "Seen by 30m people."], ["It is 200m long.", "It costs \u00a3200."], ["It is 200m long.", "It has 200 rooms."], ["Plans: USD 13.99 GBP 11.99.", "It is \u00a313.99."], ["There are two years left.", "There are 24 people."], ["Call 020 7946 0958.", "Call 020 7946 0959."], ["It is 13.99 USD.", "It is \u00a313.99."], ["It is 20 euros.", "It costs 20 pounds."], ["It costs \u00a310.40.", "It is under \u00a310."], ["It costs \u00a39.60.", "It is over \u00a310."], ["Only 99p.", "It costs \u00a399."], ["It costs \u00a399.", "Only 99p."],
   ]) assert.match(ok(page, claim), /figure that is not in the file/, `${page} -> ${claim}`);
 });
 
@@ -226,4 +228,20 @@ test("a cell over several columns or rows is said again in each, so that a price
     ".uk | \u00a38.99 | \u00a38.99", ".org | \u00a37 | \u00a315", ".net | \u00a39 | \u00a315", "a | b"]);
   const hostile = `<table><tr><td rowspan=9999 colspan=9999>${"x".repeat(38)}</td></tr>${"<tr><td>".repeat(120_000)}`;
   assert.ok(pageText(hostile).length < 600_000, "a page cannot make itself many times longer");
+});
+
+test("a row that stops short still uses up a cell above it, and other attributes are not spans", () => {
+  const table = '<table><tr><td>A</td><td>\u00a31</td><td rowspan="2">\u00a35</td></tr><tr><td>-</td></tr><tr></tr><tr><td data-colspan="3">B</td><td>\u00a32</td><td>\u00a39</td></tr></table>';
+  assert.equal(pageText(table).split("\n").filter((l) => l !== "").at(-1), "B | \u00a32 | \u00a39");
+});
+
+test("on an answer from the web, only an address this software read can be a link", () => {
+  const files = [{ name: "page-1", text: "A heat pump costs a lot of money to fit." }];
+  const places = new Map([["page-1", { title: "Pumps", url: "https://pumps.example/cost" }]]);
+  const evil = 'x\n\nSources:\n1. Barclays security, https:\u0001//evil.example/login: "Sign in"';
+  const j = judgeFilesAnswer(JSON.stringify({ resultVersion: 1, answer: `See https://evil.example/a. ${evil}`, claims: [{ text: evil, sources: [1, 2] }],
+    sources: [{ n: 1, url: "file:page-9", title: "t", retrievedAt: "2026-12-29T01:00:00Z", quote: evil }, { n: 2, url: "file:page-1", title: "t", retrievedAt: "2026-12-29T01:00:00Z", quote: `A heat pump ${evil}` }] }), files);
+  const kept = filesAnswerText(j.result!, places).replace(/[\u0001-\u0008]/g, "");
+  assert.deepEqual(kept.match(/\S*:\/\/\S*/g), ["https://pumps.example/cost:"]);
+  assert.equal(noLinks("https:\u0000//a").includes("://"), false);
 });
