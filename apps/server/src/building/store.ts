@@ -1,0 +1,97 @@
+// The changes to the owner's code, and which code belongs to which project, kept in files beside the record and never in it: a
+// change can be large, and is of use only until it is put in or thrown away. What came of it is a line in the record.
+import { randomUUID } from "node:crypto";
+import { readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { readChecks, readFiles, readResults } from "../../../../packages/shared/src/change-rules.ts";
+import type { ChangedFile, CheckResult } from "../../../../packages/shared/src/change-rules.ts";
+import type { Diff } from "../../../../packages/shared/src/line-diff.ts";
+import { readPrivate, writePrivate } from "../ais/store.ts";
+import { isBranch, readRepo } from "./adapters/code-host.ts";
+
+export interface CodeOf { repo: string; branch: string; private: boolean; /** The owner's own checks; null for the ones the project names itself. */ checks: string[] | null }
+
+export type ChangeState = "working" | "ready" | "nothing" | "failed" | "stopped" | "in" | "branch" | "thrown-away";
+export interface Change {
+  id: string; projectId: number; title: string; ask: string; earlier: { id: string; ask: string } | null;
+  repo: string; branch: string; commit: string | null; ai: string; aiName: string; model: string | null;
+  state: ChangeState; step: string; round: number; did: number; startedAt: string; endedAt: string | null;
+  files: (ChangedFile & { mode: "100644" | "100755" })[]; diff: Diff | null; checks: CheckResult[]; words: string;
+  /** Why it may not be put in. */
+  problems: string[];
+  /** New files that were left out of it, because the project leaves such names out. */
+  left: string[];
+  /** Why it failed or stopped short. */
+  problem: string | null;
+  url: string | null; seen: boolean;
+}
+
+const KEEP = 40;
+const MAX_FILE = 32 * 1024 * 1024;
+const ID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/;
+const STATES = new Set<string>(["working", "ready", "nothing", "failed", "stopped", "in", "branch", "thrown-away"]);
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const RESTARTED = "AGNTI was started again while this was being made. Ask for it again.";
+
+export class BuildStore {
+  private readonly dir: string;
+  private readonly changes = new Map<string, Change>();
+  private code: Record<string, CodeOf> = {};
+  /** True when the list of projects' code is there and cannot be read. Nothing is written over it until it is mended. */
+  readonly damaged: boolean;
+
+  constructor(dataDir: string) {
+    this.dir = join(dataDir, "building");
+    let damaged = false;
+    try {
+      const raw: unknown = JSON.parse(readPrivate(join(this.dir, "code.json"), 1024 * 1024));
+      for (const [id, v] of Object.entries(isObj(raw) ? raw : {})) {
+        const checks = isObj(v) && v.checks !== null ? readChecks(v.checks) : null;
+        if (!/^[1-9]\d{0,14}$/.test(id) || !isObj(v) || readRepo(v.repo) !== v.repo || !isBranch(v.branch) || typeof checks === "string") { damaged = true; continue; }
+        this.code[id] = { repo: v.repo as string, branch: v.branch, private: v.private !== false, checks };
+      }
+      if (!isObj(raw)) damaged = true;
+    } catch (e) { damaged = (e as { code?: string }).code !== "ENOENT"; }
+    this.damaged = damaged;
+    let names: string[] = [];
+    try { names = readdirSync(this.dir); } catch { /* nothing was built yet */ }
+    for (const name of names) {
+      if (name.endsWith(".part")) { rmSync(join(this.dir, name), { force: true }); continue; }
+      const id = name.replace(/\.json$/, "");
+      if (!ID.test(id)) continue;
+      try {
+        const c = JSON.parse(readPrivate(join(this.dir, name), MAX_FILE)) as Change;
+        if (c.id !== id || !STATES.has(c.state) || !Array.isArray(c.files) || readFiles(c.files.map(({ path, change, text }) => ({ path, change, text }))) === null || readResults(c.checks) === null) continue;
+        if (!Array.isArray(c.left)) c.left = [];
+        if (c.state === "working") { c.state = "stopped"; c.problem = RESTARTED; c.endedAt = c.startedAt; }
+        this.changes.set(id, c);
+      } catch { /* one that cannot be read is left where it is and not shown */ }
+    }
+  }
+
+  codeOf(projectId: number): CodeOf | null { const c = this.code[String(projectId)]; return c === undefined ? null : structuredClone(c); }
+  allCode(): [number, CodeOf][] { return Object.entries(this.code).map(([id, c]) => [Number(id), structuredClone(c)]); }
+  setCode(projectId: number, code: CodeOf | null): void {
+    if (this.damaged) throw new Error("the list of projects' code cannot be read, so nothing was changed");
+    const next = { ...this.code };
+    if (code === null) delete next[String(projectId)]; else next[String(projectId)] = code;
+    writePrivate(join(this.dir, "code.json"), `${JSON.stringify(next, null, 1)}\n`);
+    this.code = next;
+  }
+
+  private get keyFile(): string { return join(this.dir, "host.key"); }
+  key(): string | null { try { return readPrivate(this.keyFile, 4096).trim() || null; } catch { return null; } }
+  setKey(key: string | null): void { if (key === null) rmSync(this.keyFile, { force: true }); else writePrivate(this.keyFile, `${key}\n`); }
+
+  list(): Change[] { return [...this.changes.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt)); }
+  get(id: string): Change | null { return this.changes.get(id) ?? null; }
+  add(c: Omit<Change, "id">): Change {
+    const made = { id: randomUUID(), ...c };
+    this.keep(made);
+    // The oldest that are over with go first. One that waits for the owner stays.
+    for (const old of this.list().filter((x) => x.state !== "ready" && x.state !== "working").slice(KEEP)) { this.changes.delete(old.id); rmSync(join(this.dir, `${old.id}.json`), { force: true }); }
+    return made;
+  }
+  /** Keeps it as it now is. */
+  keep(c: Change): void { this.changes.set(c.id, c); writePrivate(join(this.dir, `${c.id}.json`), JSON.stringify(c)); }
+}

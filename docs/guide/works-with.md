@@ -20,9 +20,9 @@ An agent is a program that lets a model do things: run commands, change files, l
 
 | Agent | What it does in AGNTI | State |
 |---|---|---|
-| [Codex](https://github.com/openai/codex) | Answers in Chat and does standing jobs on a ChatGPT plan, and looks at the web | In use |
-| [OpenCode](https://github.com/anomalyco/opencode) | Answers in Chat on an OpenCode Go plan, and writes code | In use for Chat. Code is being built |
-| [Claude Code](https://code.claude.com/docs) | Answers in Chat on a Claude plan | Tested with a stand-in |
+| [Codex](https://github.com/openai/codex) | Answers in Chat and does standing jobs on a ChatGPT plan, looks at the web, and [builds software](building.md) | In use for Chat. Building is new |
+| [OpenCode](https://github.com/anomalyco/opencode) | Answers in Chat on an OpenCode Go plan, and [builds software](building.md) | In use for Chat. Building is new |
+| [Claude Code](https://code.claude.com/docs) | Answers in Chat on a Claude plan, and [builds software](building.md) | Tested with a stand-in |
 | [Antigravity](https://antigravity.google/docs) | Answers in Chat on a Google AI plan | Tested with a stand-in |
 | [Goose](https://github.com/aaif-goose/goose) | Research jobs on a second computer, inside a sandbox | Has run twice, with a person watching. Not switched on |
 
@@ -35,6 +35,7 @@ You can add an agent of your own without code: any program that reads a question
 | [Model Context Protocol](https://modelcontextprotocol.io) | Letting other AI apps read your notes, if you switch it on |
 | [Agent Client Protocol](https://agentclientprotocol.com) | Talking to an agent such as Goose |
 | Markdown and [SQLite](https://sqlite.org) | Your notes, in and out |
+| Git, through GitHub | The code of your projects, when you have something built |
 | Passkeys | Signing in with Face ID or Touch ID |
 
 ## What it is built with

@@ -254,7 +254,7 @@ test("a change the server says is too large gives its note and cut files say why
   );
   assert.equal(changeNote(diff({ cut: false, files: [file()] })), null);
   const entries = changeFiles(change);
-  assert.equal(entries[0].note, "Too long to show whole.");
+  assert.equal(entries[0].note, "Too long to show whole. This is the first part.");
   assert.equal(entries[1].note, null);
 });
 

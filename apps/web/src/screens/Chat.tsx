@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { ChevronDown, ChevronRight, CloudOff, History, RotateCw, SquarePen, X } from "lucide-react";
-import { ChatsSheet, ChooseAiSheet } from "../lazy.tsx";
+import { BuildFromChat, ChatsSheet, ChooseAiSheet } from "../lazy.tsx";
 import { chatsApi, mergeSaid, NoSuchChat, STOPPED } from "../chats-api.ts";
 import { CHATS_TITLE } from "../chats-model.ts";
 import { LOCAL_AI_NAME, blindLine, writtenBy } from "../ais-model.ts";
@@ -99,12 +99,20 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const [sourcesClosed, setSourcesClosed] = useState(() => !showSources && readSourcesClosed());
   const [selectedSource, setSelectedSource] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [canBuild, setCanBuild] = useState(false);
+  const [building, setBuilding] = useState<string | null>(null);
   const [history, setHistory] = useState(false);
   const [outOfReach, setOutOfReach] = useState(false);
   const [followed, setFollowed] = useState(0);
   /** Who each question with files was first sent to, by its key. */
   const sentTo = useRef(new Map<number, string>());
   const sample = useSample();
+  // Building is offered here once a project has its code in AGNTI. Until then it begins on Work.
+  useEffect(() => {
+    let live = true;
+    void api.building().then((v) => { if (live) setCanBuild(v.code.length > 0); }).catch(() => { /* Then it is not offered. */ });
+    return () => { live = false; };
+  }, []);
   const [, redraw] = useState(0);
   const desk = useDesk();
   const online = useOnline();
@@ -683,6 +691,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
                       used={numbered?.used ?? s.answer.used}
                       about={s.text}
                       onWeb={onWeb && online && s.files === undefined ? () => onWeb(s.text) : undefined}
+                      onBuild={canBuild && online && s.files === undefined ? () => setBuilding(s.text) : undefined}
                     />
                   )}
                   {chatWholeRecordOfferShown({ askedInProject: s.askedInProject === true && s.files === undefined, answer: s.answer }) && (
@@ -808,6 +817,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
         actions={composerActions}
         files={{ count: added.length, line: filesGoLine(added.length, status), over }}
         onFiles={addFiles}
+        onBuild={canBuild && online ? () => setBuilding(text.trim()) : undefined}
       >
         {over && <p role="status" className="mb-2 text-md font-medium text-text">{DROP_LINE}</p>}
         {faults.length > 0 && <div role="alert" className="mb-2 flex flex-col gap-1 text-sm text-danger">{faults.map((f, i) => <p key={i} className="break-words">{f}</p>)}</div>}
@@ -831,6 +841,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     <FileSheet file={opened} onClose={() => setOpened(null)} />
     <ChatsSheet open={history} current={conversationId} onClose={() => setHistory(false)} onOpen={openChat}
       onDeleted={(id) => { if (id === chatStore.get().conversationId) newConversation(); }} />
+    <BuildFromChat open={building !== null} start={building ?? ""} projectId={project?.id ?? null} onClose={() => setBuilding(null)} />
     <ChooseAiSheet open={choosing} onClose={() => setChoosing(false)} onMore={onAis}
       onChanged={() => { chatStore.set((s) => ({ ...s, offWords: null })); setStatusTries((n) => n + 1); }} />
   </>);

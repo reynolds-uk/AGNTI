@@ -3,11 +3,14 @@
 //   AGNTI_AI_DOOR_PORT         default 4910
 //   AGNTI_AI_DOOR_TOOLS        optional: a file naming further tools
 //   AGNTI_AI_DOOR_FOLDERS      optional: folders to look for programs in, first match wins
-import { lstatSync, readFileSync } from "node:fs";
-import { delimiter, isAbsolute } from "node:path";
+//   AGNTI_AI_DOOR_WALL         optional: a file with the wall to put round each tool, for the Mac's own sandbox
+//   AGNTI_AI_DOOR_CLOSED       optional: folders that nothing it starts may open
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { delimiter, dirname, isAbsolute } from "node:path";
 import { startDoor } from "./door.ts";
 import { clearLeftovers, defaultFolders } from "./run.ts";
 import { TOOLS, extraTools } from "./tools.ts";
+import { macWalls } from "./walls.ts";
 
 function fail(words: string): never { console.error(words); process.exit(1); }
 
@@ -21,14 +24,22 @@ try {
 } catch { fail("The door's password file cannot be read."); }
 const port = Number(process.env.AGNTI_AI_DOOR_PORT ?? "4910");
 if (!Number.isInteger(port) || port < 1 || port > 65_535) fail("AGNTI_AI_DOOR_PORT must be a port number.");
-const folders = (process.env.AGNTI_AI_DOOR_FOLDERS ?? "").split(delimiter).filter((f) => isAbsolute(f));
+const listed = (process.env.AGNTI_AI_DOOR_FOLDERS ?? "").split(delimiter).filter((f) => isAbsolute(f));
+const folders = listed.length > 0 ? listed : defaultFolders();
+const wall = process.env.AGNTI_AI_DOOR_WALL ?? "";
+if (wall !== "" && !isAbsolute(wall)) fail("AGNTI_AI_DOOR_WALL must be the full name of a file.");
+const closed = [path, ...(process.env.AGNTI_AI_DOOR_CLOSED ?? "").split(delimiter).filter((f) => isAbsolute(f))];
 const extra = extraTools(process.env.AGNTI_AI_DOOR_TOOLS ?? null);
 for (const words of extra.problems) console.error(words);
 const stamp = (): string => new Date().toISOString();
 clearLeftovers();
+const built = macWalls({ closed, programs: [...folders, dirname(dirname(realpathSync(process.execPath)))] });
 const door = await startDoor({
-  token, port, tools: [...TOOLS, ...extra.tools], folders: folders.length > 0 ? folders : defaultFolders(),
+  token, port, tools: [...TOOLS, ...extra.tools], folders,
+  wall: wall === "" ? [] : ["/usr/bin/sandbox-exec", "-f", wall],
+  walls: built.walls, wallsNot: built.why,
   log: (line) => console.log(`${stamp()} ${line}`),
 }).catch(() => fail(`The door could not open on port ${port}. Something else may be using it.`));
 console.log(`${stamp()} the AI door is open on 127.0.0.1:${door.port}`);
+console.log(`${stamp()} ${built.why === null ? "projects can be built here" : `nothing can be built here: ${built.why}`}`);
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => { void door.close().then(() => process.exit(0)); });

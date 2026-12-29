@@ -4,6 +4,8 @@ import { parseAcross } from "./across-model.ts";
 import type { AcrossView } from "./across-model.ts";
 import { parseStanding } from "./standing-model.ts";
 import type { StandingBody, StandingView } from "./standing-model.ts";
+import { parseBuilding, parseChange } from "./building-model.ts";
+import type { BuildingView, WholeChange } from "./building-model.ts";
 import { parseBrief } from "./project-brief-model.ts";
 import type { BriefView } from "./project-brief-model.ts";
 import { onSignedOut, signedOut } from "./signed-out.ts";
@@ -406,8 +408,19 @@ const isBrief = (value: unknown): value is BriefView => parseBrief(value) !== nu
 const isAcross = (value: unknown): value is Record<string, unknown> => parseAcross(value) !== null;
 
 const isStanding = (value: unknown): value is Record<string, unknown> => parseStanding(value) !== null;
+const isBuilding = (value: unknown): value is Record<string, unknown> => parseBuilding(value) !== null;
+const isChange = (value: unknown): value is Record<string, unknown> => parseChange(value) !== null;
 
 export const api = {
+  // Changes to a project's code: asked for here, made by an AI on a copy, and put in by the owner only.
+  building: async (): Promise<BuildingView> => parseBuilding(await call("GET", "/api/building", undefined, isBuilding))!,
+  buildingAsk: async (body: { ask: string; projectId: number; ai: string; from: string | null }): Promise<BuildingView> => parseBuilding(await call("POST", "/api/building", body, isBuilding))!,
+  buildingKey: async (key: string): Promise<BuildingView> => parseBuilding(await call("PUT", "/api/building/key", { key }, isBuilding))!,
+  buildingKeyAway: async (): Promise<BuildingView> => parseBuilding(await call("DELETE", "/api/building/key", {}, isBuilding))!,
+  buildingCode: async (projectId: number, body: { repo: string; branch: string | null; checks: string[] | null }): Promise<BuildingView> => parseBuilding(await call("PUT", `/api/building/code/${projectId}`, body, isBuilding))!,
+  buildingCodeAway: async (projectId: number): Promise<BuildingView> => parseBuilding(await call("DELETE", `/api/building/code/${projectId}`, {}, isBuilding))!,
+  buildingOne: async (id: string): Promise<WholeChange> => parseChange(await call("GET", `/api/building/${encodeURIComponent(id)}`, undefined, isChange))!,
+  buildingDo: async (id: string, what: "stop" | "put-in" | "branch" | "throw-away"): Promise<WholeChange> => parseChange(await call("POST", `/api/building/${encodeURIComponent(id)}/${what}`, {}, isChange))!,
   // Standing jobs: something asked for once and done again and again.
   standing: async (): Promise<StandingView> => parseStanding(await call("GET", "/api/standing", undefined, isStanding))!,
   standingAdd: async (body: StandingBody): Promise<StandingView> => parseStanding(await call("POST", "/api/standing", body, isStanding))!,

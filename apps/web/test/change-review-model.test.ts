@@ -117,7 +117,7 @@ test("a binary or cut file says why its lines are not shown", () => {
     }),
   );
   assert.equal(files[0].note, "Binary file, not shown.");
-  assert.equal(files[1].note, "Too long to show whole.");
+  assert.equal(files[1].note, "Too long to show whole. This is the first part.");
   assert.equal(files[2].note, null);
 });
 

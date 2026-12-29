@@ -12,7 +12,7 @@ The command checks the copy before it says that it worked. **System** shows when
 
 Keep a copy on another disk or computer as well. The [technical reference](reference.md) has a nightly job for a Mac and for Linux.
 
-A backup is not encrypted by AGNTI, and does not hold your AIs' keys.
+A backup is not encrypted by AGNTI, and does not hold your AIs' keys, the key to GitHub, or changes to your software that still wait for you.
 
 ## Restore
 

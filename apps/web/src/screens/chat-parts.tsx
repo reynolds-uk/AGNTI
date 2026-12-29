@@ -36,6 +36,7 @@ export function ChatComposer({
   actions,
   files,
   onFiles,
+  onBuild,
 }: {
   box: RefObject<HTMLTextAreaElement | null>;
   children: ReactNode;
@@ -53,6 +54,8 @@ export function ChatComposer({
   /** What stands in place of the kinds while files are in the box: a question takes files, a note does not. */
   files: { count: number; line: string; over: boolean };
   onFiles: (files: File[]) => void;
+  /** Has the words made into a change to a project's code. Only where a project has its code here. */
+  onBuild?: () => void;
 }) {
   const [focused, setFocused] = useState(false);
   const [kindMenuOpen, setKindMenuOpen] = useState(false);
@@ -188,6 +191,7 @@ export function ChatComposer({
                 </div>
               )}
             </div>
+            {onBuild && kind === null && <Button look="quiet" onClick={onBuild}>{BUILD_THIS_LABEL}</Button>}
           </div>
       )}
       <Toast toast={toast} onGone={onToastGone} above="composer" />
@@ -216,18 +220,22 @@ export function AnswerCopyButton({ text, sources, used }: { text: string; source
 /** Under an answer from the record: the same question, as a job that reads the web. */
 export const LOOK_ON_WEB_LABEL = "Look on the web";
 
-export function AnswerActions({ text, sources, used, about, onWeb }: {
+export const BUILD_THIS_LABEL = "Build this";
+
+export function AnswerActions({ text, sources, used, about, onWeb, onBuild }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
   about: string;
   onWeb?: () => void;
+  onBuild?: () => void;
 }) {
   return (
     <div className="answer-actions -ml-3.5 mt-2 flex flex-wrap items-center gap-2">
       <AnswerCopyButton text={text} sources={sources} used={used} />
       {about && <WrongButton kind="answer" about={about.slice(0, 120)} quiet />}
       {onWeb && <Button look="quiet" onClick={onWeb}>{LOOK_ON_WEB_LABEL}</Button>}
+      {onBuild && <Button look="quiet" onClick={onBuild}>{BUILD_THIS_LABEL}</Button>}
     </div>
   );
 }

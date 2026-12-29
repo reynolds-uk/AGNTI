@@ -10,7 +10,7 @@ export type Heard =
   | { kind: "whole"; text: string }
   | { kind: "done" }
   | { kind: "failed"; words: string }
-  | { kind: "reached"; tool: string };
+  | { kind: "reached"; tool: string; /** It was not allowed to. */ refused?: true };
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
@@ -110,7 +110,7 @@ function opencode(): LineReader {
       const err = obj(e.error);
       return [{ kind: "failed", words: str(obj(err.data).message) || str(err.message) || str(err.name) }];
     }
-    if (type === "tool_use" || type === "tool") return [{ kind: "reached", tool: str(obj(e.part).tool) || "unknown" }];
+    if (type === "tool_use" || type === "tool") return [{ kind: "reached", tool: str(obj(e.part).tool) || "unknown", ...(str(obj(obj(e.part).state).status) === "error" ? { refused: true as const } : {}) }];
     if (type !== "text") return [];
     const words = str(obj(e.part).text);
     if (words === "") return [];

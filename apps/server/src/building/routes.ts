@@ -1,0 +1,179 @@
+// The requests about building: which code belongs to a project, the key to it, a new change, and what to do with one.
+import type { RecordStore } from "../record/record.ts";
+import { titleOf } from "../chat/conversations.ts";
+import { TOOL_PREFIX, howPaid } from "../ais/answerer.ts";
+import type { DoorState, DoorTool } from "../ais/door-client.ts";
+import type { DoorClient } from "../ais/door-client.ts";
+import type { AiStore } from "../ais/store.ts";
+import { LOCAL_ID } from "../ais/store.ts";
+import { readChecks } from "../../../../packages/shared/src/change-rules.ts";
+import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
+import { HOST, HostError, hostWords, isBranch, readRepo } from "./adapters/code-host.ts";
+import type { CodeHost } from "./adapters/code-host.ts";
+import { isSound } from "./runner.ts";
+import type { BuildRunner } from "./runner.ts";
+import type { BuildStore, Change, ChangeState } from "./store.ts";
+
+export interface BuildingDeps { store: RecordStore; builds: BuildStore; runner: BuildRunner; host: CodeHost; ais: AiStore; door: DoorClient; now: () => string }
+export interface BuildingReply { status: number; body: unknown }
+const no = (error: string, status = 400): BuildingReply => ({ status, body: { error } });
+const MAX_ASK = 8_000;
+const BUSY = "Another change is being made. Try again when it is done.";
+
+function nameOf(ask: string): string {
+  const first = /^[^\n]{8,69}?[.?!](?=\s|$)/.exec(ask)?.[0];
+  return titleOf(first ?? ask).replace(/\.$/, "");
+}
+
+interface Builder { id: string; name: string; company: string; model: string | null; /** Why it cannot, in words, or null. */ why: string | null }
+/** The AIs that can build, with those that cannot yet and why. */
+function builders(d: BuildingDeps, door: DoorState): Builder[] {
+  if (door.state !== "open") return [];
+  const chosen = d.ais.get().tools;
+  const why = (t: DoorTool): string | null => {
+    if (!t.builds) return `It cannot build on this computer yet${t.buildsNot === null ? "" : `: ${t.buildsNot}`}.`;
+    if (t.signedIn === false) return "It is signed out. Sign in under Your AIs.";
+    if (t.needsModel && (chosen[t.id]?.model ?? null) === null) return "Choose a model for it under Your AIs.";
+    return t.billed === "use" ? "It is signed in with a key, so AGNTI cannot see or stop what it costs." : null;
+  };
+  return door.tools.filter((t) => t.installed && TOOLS.some((x) => x.id === t.id && x.build !== undefined))
+    .map((t) => ({ id: `${TOOL_PREFIX}${t.id}`, name: t.name, company: t.company, model: chosen[t.id]?.model ?? null, why: why(t) }));
+}
+
+const projectOf = (d: BuildingDeps, id: number): { id: number; name: string } | null => { const p = d.store.getProject(id); return p ? { id: p.id, name: p.name } : null; };
+
+function short(d: BuildingDeps, c: Change): Record<string, unknown> {
+  return {
+    id: c.id, title: c.title, project: projectOf(d, c.projectId), repo: c.repo, state: c.state, step: c.step, round: c.round, did: c.did, aiName: c.aiName, startedAt: c.startedAt, endedAt: c.endedAt,
+    problem: c.problem, sound: c.state === "ready" ? isSound(c) : null, files: c.files.length, seen: c.seen,
+  };
+}
+function whole(d: BuildingDeps, c: Change): Record<string, unknown> {
+  return { ...short(d, c), ask: c.ask, earlier: c.earlier === null ? null : { id: c.earlier.id, ask: c.earlier.ask, there: d.builds.get(c.earlier.id) !== null }, branch: c.branch, checks: c.checks, words: c.words, problems: c.problems, left: c.left, diff: c.diff, url: c.url };
+}
+
+async function list(d: BuildingDeps, more: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  const door = await d.door.look();
+  return {
+    changes: d.builds.list().filter((c) => c.state !== "thrown-away").map((c) => short(d, c)), ais: builders(d, door), chat: d.ais.get().chat, tools: door.state, running: d.runner.running,
+    code: d.builds.allCode().flatMap(([id, c]) => { const p = projectOf(d, id); return p === null ? [] : [{ project: p, ...c }]; }),
+    host: { name: HOST.name, hasKey: d.builds.key() !== null, keyPage: HOST.keyPage, steps: HOST.keySteps }, ...more,
+  };
+}
+
+/** A line in the record about what came of it, so that every AI the owner asks later knows. */
+function note(d: BuildingDeps, c: Change, words: string): void {
+  if (d.store.getProject(c.projectId) === null) return;
+  const said = c.words.replace(/\s+/g, " ").trim();
+  d.store.save({ kind: "note", text: `${words}: ${c.title}.${said === "" ? "" : ` ${c.aiName} said: ${said}`}`.slice(0, 5_000), origin: "said", projectId: c.projectId, sourceId: d.store.addSource({ kind: "job", title: `A change to ${c.repo}`, locator: c.url ?? undefined }) });
+}
+
+/** Answers a request about building, or null when the address is not one of these. */
+export async function buildingRoute(d: BuildingDeps, method: string, path: string, body: (keys: string[]) => Promise<Record<string, unknown> | string>): Promise<BuildingReply | null> {
+  if (path === "/api/building" && method === "GET") return { status: 200, body: await list(d) };
+
+  if (path === "/api/building/key" && (method === "PUT" || method === "DELETE")) {
+    const b = await body(method === "PUT" ? ["key"] : []);
+    if (typeof b === "string") return no(b);
+    if (method === "DELETE") { d.builds.setKey(null); return { status: 200, body: await list(d) }; }
+    const key = typeof b.key === "string" ? b.key.trim() : "";
+    if (!HOST.keyShape.test(key)) return no(`That is not a key from ${HOST.name}. One begins with ${HOST.keyStart}.`);
+    d.builds.setKey(key);
+    return { status: 200, body: await list(d) };
+  }
+
+  const code = /^\/api\/building\/code\/([1-9]\d{0,14})$/.exec(path);
+  if (code && (method === "PUT" || method === "DELETE")) {
+    const id = Number(code[1]);
+    const b = await body(method === "PUT" ? ["repo", "branch", "checks"] : []);
+    if (typeof b === "string") return no(b);
+    if (!d.store.getProject(id)) return no("no such project", 404);
+    if (d.builds.damaged) return no("The list of your projects' code cannot be read, so nothing was changed.", 409);
+    if (method === "DELETE") { d.builds.setCode(id, null); return { status: 200, body: await list(d) }; }
+    const repo = readRepo(b.repo);
+    if (repo === null) return no(`Give the address of the project on ${HOST.name}, such as ${HOST.site.slice(8)}/you/shop.`);
+    if (b.branch !== undefined && b.branch !== null && !isBranch(b.branch)) return no("That is not the name of a branch.");
+    const checks = b.checks === undefined || b.checks === null ? null : readChecks(b.checks);
+    if (typeof checks === "string") return no(checks);
+    try {
+      const seen = await d.host.look(repo);
+      const branch = isBranch(b.branch) ? b.branch : seen.branch;
+      await d.host.head(seen.repo, branch);
+      if (!seen.canWrite) return no(hostWords(new HostError("may-not"), seen.repo), 409);
+      d.builds.setCode(id, { repo: seen.repo, branch, private: seen.private, checks });
+    } catch (e) { return no(hostWords(e, repo), 409); }
+    return { status: 200, body: await list(d) };
+  }
+
+  if (path === "/api/building" && method === "POST") {
+    const b = await body(["ask", "projectId", "ai", "from"]);
+    if (typeof b === "string") return no(b);
+    const ask = typeof b.ask === "string" ? b.ask.replace(/\u0000/g, "").trim() : "";
+    if (ask === "" || ask.length > MAX_ASK) return no(`Say what should change, in 1 to ${MAX_ASK.toLocaleString("en-GB")} characters.`);
+    const from = b.from === undefined || b.from === null ? null : typeof b.from === "string" ? d.builds.get(b.from) : null;
+    if (b.from !== undefined && b.from !== null && (from === null || from.files.length === 0 || (from.state !== "ready" && from.state !== "branch"))) return no("That change is no longer there to go on from.", 404);
+    const projectId = from?.projectId ?? b.projectId;
+    if (typeof projectId !== "number" || !Number.isSafeInteger(projectId) || !d.store.getProject(projectId)) return no("Choose a project.", 404);
+    const its = d.builds.codeOf(projectId);
+    if (its === null || (from !== null && its.repo !== from.repo)) return no("Say first where this project's code is.", 409);
+    if (d.runner.running !== null) return no(BUSY, 409);
+    if (d.builds.key() === null) return no(hostWords(new HostError("no-key"), its.repo), 409);
+    const ai = builders(d, await d.door.look()).find((x) => x.id === b.ai);
+    if (ai === undefined || ai.id === LOCAL_ID) return no("Choose an AI for it.");
+    if (ai.why !== null) return no(ai.why, 409);
+    const paid = await howPaid(d.door, ai.id);
+    if (paid !== "nothing more") return no(paid === "away" ? "The part of AGNTI that talks to your subscriptions is not running." : `${ai.name} is not signed in to a plan of yours.`, 409);
+    const change = d.builds.add({
+      projectId, title: nameOf(ask), ask, earlier: from === null ? null : { id: from.id, ask: [from.earlier?.ask, from.ask].filter((x) => x !== undefined).join("\n\nThen: ").slice(-15_000) },
+      repo: its.repo, branch: its.branch, commit: null, ai: ai.id, aiName: ai.name, model: ai.model, state: "working", step: "unpack", round: 0, did: 0, startedAt: d.now(), endedAt: null,
+      files: [], diff: null, checks: [], words: "", problems: [], left: [], problem: null, url: null, seen: false,
+    });
+    if (!d.runner.start(change, ai.id.slice(TOOL_PREFIX.length))) { d.builds.keep({ ...change, state: "stopped", problem: BUSY }); return no(BUSY, 409); }
+    return { status: 201, body: await list(d, { made: change.id }) };
+  }
+
+  const one = /^\/api\/building\/([0-9a-f-]{36})(?:\/(stop|put-in|branch|throw-away))?$/.exec(path);
+  if (!one) return null;
+  const c = d.builds.get(one[1]!);
+  if (c === null) return no("That change is no longer here.", 404);
+  if (one[2] === undefined) {
+    if (method !== "GET") return null;
+    if (c.state !== "working" && !c.seen) { c.seen = true; d.builds.keep(c); }
+    return { status: 200, body: { change: whole(d, c) } };
+  }
+  if (method !== "POST") return null;
+  const b = await body([]);
+  if (typeof b === "string") return no(b);
+  if (one[2] === "stop") { d.runner.halt(c.id); if (d.runner.running === c.id) await d.runner.settled(); return { status: 200, body: { change: whole(d, c) } }; }
+  if (one[2] === "throw-away") {
+    if (c.state === "working") return no("Stop it first.", 409);
+    const done: ChangeState = c.state === "in" ? "in" : "thrown-away";
+    d.builds.keep({ ...c, state: done, files: done === "in" ? c.files : [], diff: done === "in" ? c.diff : null, seen: true });
+    return { status: 200, body: { change: whole(d, d.builds.get(c.id)!) } };
+  }
+  // Pressing twice puts it in once: what is asked for is taken off the list before anything is sent.
+  if (c.state !== "ready" || busy.has(c.id)) return no(c.state === "ready" ? "It is being put in now." : "It is not waiting to be put in.", 409);
+  if (c.problems.length > 0) return no("It may not be put in as it is. Ask for a change to it first.", 409);
+  busy.add(c.id);
+  try {
+    const as = one[2] === "branch" ? { newBranch: `agnti/${c.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "change"}-${c.id.slice(0, 6)}` } : null;
+    const put = await d.host.put({ repo: c.repo, branch: c.branch, commit: c.commit!, title: c.title, words: `Asked for in AGNTI, made by ${c.aiName}.`, files: c.files }, as);
+    c.state = as === null ? "in" : "branch";
+    c.url = put.url;
+    c.seen = true;
+    d.builds.keep(c);
+    // The ones it went on from are in it, and have nothing more to wait for.
+    for (let up = c.earlier === null ? null : d.builds.get(c.earlier.id); up !== null; up = up.earlier === null ? null : d.builds.get(up.earlier.id)) {
+      if (up.state === "ready") d.builds.keep({ ...up, state: "thrown-away", files: [], diff: null, seen: true });
+    }
+    note(d, c, as === null ? `Put into the code of ${c.repo}` : `Put on a branch of ${c.repo}`);
+    return { status: 200, body: { change: whole(d, c) } };
+  } catch (e) { return no(hostWords(e, c.repo), 409); } finally { busy.delete(c.id); }
+}
+const busy = new Set<string>();
+
+/** What is new since the owner looked, for Today. */
+export function buildingNews(builds: BuildStore): { at: string; failed: boolean; title: string; projectId: number; opens: string }[] {
+  return builds.list().filter((c) => !c.seen && c.endedAt !== null && (c.state === "ready" || c.state === "nothing" || c.state === "failed"))
+    .map((c) => ({ at: c.endedAt!, failed: c.state === "failed", title: c.title, projectId: c.projectId, opens: `/build/${c.id}` }));
+}

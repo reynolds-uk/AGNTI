@@ -27,7 +27,7 @@ function PathText({ text }: { text: string }) {
   ));
 }
 
-function FileBlock({ file }: { file: ReviewFile }) {
+export function FileBlock({ file }: { file: ReviewFile }) {
   const [open, setOpen] = useState(file.open);
   const panelId = useId();
 
@@ -66,10 +66,8 @@ function FileBlock({ file }: { file: ReviewFile }) {
       </button>
       {open && (
         <div id={panelId} className="border-t border-border">
-          {file.note ? (
-            <p className="break-words px-4 py-3 text-sm text-text-secondary">{file.note}</p>
-          ) : (
-            file.hunks.map((hunk, hunkIndex) => (
+          {file.note && <p className="break-words px-4 py-3 text-sm text-text-secondary">{file.note}</p>}
+          {file.hunks.map((hunk, hunkIndex) => (
               <div key={`${hunk.where}:${hunkIndex}`} className="border-t border-border first:border-t-0">
                 <p
                   title={hunk.inside ? `${hunk.where} ${hunk.inside}` : hunk.where}
@@ -107,8 +105,7 @@ function FileBlock({ file }: { file: ReviewFile }) {
                   ))}
                 </ol>
               </div>
-            ))
-          )}
+            ))}
         </div>
       )}
     </li>

@@ -26,10 +26,11 @@ export function defaultFolders(home = homedir()): string[] {
 }
 
 /** The settings a door is started with, as main.ts reads them. */
-export function doorSettings(o: { port: number; password: string; tools: string; folders: string[] }): Record<string, string> {
+export function doorSettings(o: { port: number; password: string; tools: string; folders: string[]; wall?: string; closed?: string[] }): Record<string, string> {
   return {
     AGNTI_AI_DOOR_PORT: String(o.port), AGNTI_AI_DOOR_TOKEN_PATH: o.password, AGNTI_AI_DOOR_TOOLS: o.tools,
     AGNTI_AI_DOOR_FOLDERS: [...new Set(o.folders)].join(delimiter),
+    ...(o.wall === undefined ? {} : { AGNTI_AI_DOOR_WALL: o.wall }), ...(o.closed === undefined ? {} : { AGNTI_AI_DOOR_CLOSED: o.closed.join(delimiter) }),
   };
 }
 
@@ -180,7 +181,7 @@ export function clearLeftovers(root = tmpdir()): number {
   let names: string[] = [];
   try { names = readdirSync(root); } catch { return 0; }
   for (const name of names) {
-    const door = Number(/^agnti-ask-(\d+)-/.exec(name)?.[1] ?? 0);
+    const door = Number(/^agnti-(?:ask|build)-(\d+)-/.exec(name)?.[1] ?? 0);
     if (door === 0 || door === process.pid) continue;
     try { process.kill(door, 0); continue; } catch (e) { if ((e as { code?: string }).code !== "ESRCH") continue; }
     const folder = join(root, name);
@@ -214,6 +215,10 @@ export interface AskOptions {
   totalMs?: number;
   quietMs?: number;
   env?: Record<string, string | undefined>;
+  /** Words put before the program: the system's own wall round it. */
+  wall?: string[];
+  /** For a change to a project: the folder it works in, and one round that for its temporary files. Its own tools are then expected. */
+  build?: { root: string; project: string; onTool: (name: string) => void };
 }
 
 export type AskResult = { ok: true } | { ok: false; why: AskFailure | "stopped"; /** The tool's own words. */ said?: string };
@@ -231,16 +236,20 @@ export function toolInput(tool: ToolSpec, system: string, prompt: string, pictur
 export function ask(o: AskOptions): Promise<AskResult> {
   return new Promise((resolve) => {
     if (o.signal?.aborted) { resolve({ ok: false, why: "stopped" }); return; }
-    const folder = mkdtempSync(join(tmpdir(), `agnti-ask-${process.pid}-`));
-    const tidy = (): void => { try { rmSync(folder, { recursive: true, force: true }); } catch { /* the system clears its own temporary folder */ } };
+    const folder = o.build?.root ?? mkdtempSync(join(tmpdir(), `agnti-ask-${process.pid}-`));
+    // A project's folder belongs to whoever made it.
+    const tidy = (): void => { if (o.build === undefined) try { rmSync(folder, { recursive: true, force: true }); } catch { /* the system clears its own temporary folder */ } };
     let child: ChildProcess;
     try {
       const pictures = o.pictures ?? [];
       // The folder is empty but for these, and goes away with them.
       const named = o.tool.pictures === null ? [] : pictures.map((p, i) => join(folder, `picture-${i + 1}.${ENDING[p.type]}`));
       if (o.tool.pictures === "files") named.forEach((path, i) => writeFileSync(path, Buffer.from(pictures[i]!.data, "base64"), { mode: 0o600 }));
-      child = spawn(o.program, o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web === true }), {
-        cwd: folder, env: toolEnv(o.tool, o.folders, folder, o.env), stdio: ["pipe", "pipe", "pipe"], detached: true,
+      if (o.build !== undefined && o.tool.build === undefined) throw new Error("it does not build");
+      const words = o.build === undefined ? o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web === true }) : o.tool.build!.words({ model: o.model, system: o.system });
+      const [program, ...argv] = [...(o.wall ?? []), o.program, ...words];
+      child = spawn(program!, argv, {
+        cwd: o.build?.project ?? folder, env: { ...toolEnv(o.tool, o.folders, folder, o.env), ...(o.build === undefined ? {} : o.tool.build!.env) }, stdio: ["pipe", "pipe", "pipe"], detached: true,
       });
     } catch {
       // Refused before it began, for example while the tool is being updated.
@@ -281,7 +290,10 @@ export function ask(o: AskOptions): Promise<AskResult> {
           chars += text.length;
           if (text !== "") o.onPiece(text);
           if (chars >= MAX_ANSWER) { finished = true; settle({ ok: true }); return; }
-        } else if (h.kind === "reached") { settle({ ok: false, why: "used-a-tool" }); return; }
+        } else if (h.kind === "reached") {
+          if (o.build === undefined || (o.tool.build!.never.includes(h.tool) && h.refused !== true)) { settle({ ok: false, why: "used-a-tool" }); return; }
+          o.build.onTool(h.tool);
+        }
         else if (h.kind === "failed") { settle(failure(h.words)); return; }
         else if (h.kind === "done") { finished = true; settle(chars > 0 ? { ok: true } : { ok: false, why: "empty" }); return; }
       }
@@ -333,11 +345,12 @@ export function ask(o: AskOptions): Promise<AskResult> {
 }
 
 /** Runs one of the tool's own short commands and gives what it printed. */
-export function shortRun(tool: ToolSpec, program: string, argv: string[], folders: string[], ms = 15_000): Promise<{ ok: boolean; output: string }> {
+export function shortRun(tool: ToolSpec, program: string, argv: string[], folders: string[], ms = 15_000, wall: string[] = []): Promise<{ ok: boolean; output: string }> {
   return new Promise((resolve) => {
     const tmp = tmpdir();
     let child: ChildProcess;
-    try { child = spawn(program, argv, { cwd: tmp, env: toolEnv(tool, folders, tmp), stdio: ["ignore", "pipe", "pipe"], detached: true }); } catch { resolve({ ok: false, output: "" }); return; }
+    const [first, ...rest] = [...wall, program, ...argv];
+    try { child = spawn(first!, rest, { cwd: tmp, env: toolEnv(tool, folders, tmp), stdio: ["ignore", "pipe", "pipe"], detached: true }); } catch { resolve({ ok: false, output: "" }); return; }
     const family = new Family(child);
     let output = "";
     const add = (chunk: Buffer): void => { if (output.length < 100_000) output += chunk.toString("utf8"); };
@@ -352,16 +365,16 @@ export function shortRun(tool: ToolSpec, program: string, argv: string[], folder
   });
 }
 
-export async function signedIn(tool: ToolSpec, program: string, folders: string[]): Promise<SignedIn> {
+export async function signedIn(tool: ToolSpec, program: string, folders: string[], wall: string[] = []): Promise<SignedIn> {
   if (tool.status === null) return { signedIn: null, billed: null, plan: null };
-  const { ok, output } = await shortRun(tool, program, tool.status.argv, folders);
+  const { ok, output } = await shortRun(tool, program, tool.status.argv, folders, 15_000, wall);
   return readStatus(tool.status.reader, output, ok);
 }
 
 /** The models of the owner's plan, as the tool lists them. There are none while nobody is signed in to it. */
-export async function planModels(tool: ToolSpec, program: string, folders: string[]): Promise<string[]> {
+export async function planModels(tool: ToolSpec, program: string, folders: string[], wall: string[] = []): Promise<string[]> {
   if (tool.planOnly === undefined) return [];
-  const { ok, output } = await shortRun(tool, program, tool.planOnly.list, folders, 9_000);
+  const { ok, output } = await shortRun(tool, program, tool.planOnly.list, folders, 9_000, wall);
   const { models } = tool.planOnly;
   return ok ? [...new Set(plain(output.replace(/\r?\n/g, " ")).split(/\s+/).filter((m) => m.startsWith(models) && /^[\w./:-]{1,100}$/.test(m)))].slice(0, 50) : [];
 }

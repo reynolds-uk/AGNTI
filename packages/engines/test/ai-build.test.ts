@@ -1,0 +1,259 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { build, ignoredBy, ownChecks } from "../src/ai-door/build.ts";
+import type { BuildAsk, BuildEnd } from "../src/ai-door/build.ts";
+import { TOOLS } from "../src/ai-door/tools.ts";
+import type { ToolSpec } from "../src/ai-door/tools.ts";
+import { macWalls, wallWords } from "../src/ai-door/walls.ts";
+import type { Walls } from "../src/ai-door/walls.ts";
+import { changeProblems, pathProblem, readChecks, textProblem } from "../../shared/src/change-rules.ts";
+
+const here = (): string => mkdtempSync(join(tmpdir(), "agnti-buildtest-"));
+/** No wall here, but a mark of where one would stand. */
+const open: Walls = { files: () => ["/usr/bin/env", "WALL=files"], packages: () => ["/usr/bin/env", "WALL=packages"], checks: () => ["/usr/bin/env", "WALL=checks"] };
+
+function project(dir: string, files: Record<string, string>, links: Record<string, string> = {}): Buffer {
+  const top = join(dir, "you-shop-1234567");
+  for (const [path, text] of Object.entries(files)) { mkdirSync(dirname(join(top, path)), { recursive: true }); writeFileSync(join(top, path), text); }
+  for (const [path, to] of Object.entries(links)) spawnSync("ln", ["-s", to, join(top, path)]);
+  const packed = join(dir, "code.tgz");
+  assert.equal(spawnSync("tar", ["-czf", packed, "-C", dir, "you-shop-1234567"]).status, 0);
+  return readFileSync(packed);
+}
+
+/** A stand-in for a company's tool. `body` is its work; ROUND says how many times it was asked in this test, and SAID what it was told. */
+function tool(dir: string, body: string): { tool: ToolSpec; program: string } {
+  const program = join(dir, "tool");
+  writeFileSync(program, `#!${process.execPath}
+const fs = require("node:fs");
+const say = (e) => console.log(JSON.stringify(e));
+const used = (tool, status = "completed") => say({ type: "tool_use", part: { tool, state: { status } } });
+const words = (text) => say({ type: "text", part: { text } });
+const count = ${JSON.stringify(join(dir, "count"))};
+const ROUND = (fs.existsSync(count) ? Number(fs.readFileSync(count, "utf8")) : 0) + 1; fs.writeFileSync(count, String(ROUND));
+let SAID = ""; process.stdin.on("data", (c) => SAID += c).on("end", () => { ${body} });
+`, { mode: 0o755 });
+  return { program, tool: TOOLS.find((t) => t.id === "opencode")! };
+}
+
+const SHOP = { "package.json": JSON.stringify({ name: "shop", version: "1.0.0", scripts: { test: "node test.js", lint: "true" } }), "price.js": "module.exports = (n) => n;\n", "test.js": "require('node:assert').equal(require('./price.js')(2) > 0, true);\n" };
+
+async function run(dir: string, code: Buffer, body: string, more: Partial<BuildAsk> = {}): Promise<{ end: BuildEnd; steps: string[]; used: number }> {
+  const steps: string[] = [];
+  let used = 0;
+  const end = await build({
+    ...tool(dir, body), folders: ["/usr/bin", "/bin"], model: "opencode-go/x", walls: open, ask: "Double the price", earlier: null, code, start: [], checks: ["node test.js"],
+    onStep: (s, r) => steps.push(`${s}${r}`), onTool: () => { used++; }, signal: new AbortController().signal, ...more,
+  });
+  return { end, steps, used };
+}
+const left = (): string[] => readdirSync(tmpdir()).filter((n) => n.startsWith(`agnti-build-${process.pid}-`));
+
+test("a change is made, checked on a copy, and comes back whole; nothing is left behind", async () => {
+  const dir = here();
+  const code = project(dir, { ...SHOP, ".gitignore": "*.log\n/made\n" });
+  const { end, steps, used } = await run(dir, code, `words("Let me look."); used("read"); fs.writeFileSync("price.js", "module.exports = (n) => n * 2;\\n"); used("edit");
+    fs.mkdirSync("src/deep", { recursive: true }); fs.writeFileSync("src/deep/new.js", "// new\\n"); fs.writeFileSync("noise.log", "x"); fs.mkdirSync("made"); fs.writeFileSync("made/x", "x"); fs.mkdirSync("dist"); fs.writeFileSync("dist/x.js", "x");
+    words("Prices are doubled.");`, { checks: ["node test.js", "sh -c 'echo $WALL > left-by-a-check; test $WALL = checks'"] });
+  assert.ok(end.ok, JSON.stringify(end));
+  assert.deepEqual(end.done.files, [{ path: "price.js", change: "changed", text: "module.exports = (n) => n * 2;\n" }, { path: "src/deep/new.js", change: "added", text: "// new\n" }]);
+  assert.equal(end.done.words, "Prices are doubled.");
+  assert.deepEqual(end.done.checks.map((c) => [c.passed, c.before]), [[true, true], [true, true]]);
+  assert.deepEqual([end.done.rounds, end.done.short, end.done.problems, used], [1, null, [], 2]);
+  assert.deepEqual(steps.filter((s) => !s.startsWith("packages")), ["unpack0", "before0", "build1", "checks1"]);
+  assert.deepEqual(left(), []);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("what a check says goes back to the AI, three times at most", async () => {
+  const dir = here();
+  const code = project(dir, SHOP);
+  const mended = await run(dir, code, `if (ROUND === 1) fs.writeFileSync("price.js", "module.exports = () => -1;\\n"); else if (SAID.includes("This failed: node test.js") && SAID.includes("AssertionError")) fs.writeFileSync("price.js", "module.exports = (n) => n * 2;\\n"); words("Round " + ROUND);`);
+  assert.ok(mended.end.ok);
+  assert.deepEqual([mended.end.done.rounds, mended.end.done.checks[0]!.passed, mended.end.done.words], [2, true, "Round 2"]);
+  rmSync(join(dir, "count"));
+  const never = await run(dir, code, `fs.writeFileSync("price.js", "module.exports = () => -" + ROUND + ";\\n"); words("Done.");`);
+  assert.ok(never.end.ok);
+  assert.deepEqual([never.end.done.rounds, never.end.done.checks[0]!.passed, never.end.done.checks[0]!.before], [3, false, true]);
+  assert.match(never.end.done.checks[0]!.output, /AssertionError/);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a check that failed before the change is told apart, and is not the AI's to mend", async () => {
+  const dir = here();
+  const { end } = await run(dir, project(dir, SHOP), `fs.writeFileSync("price.js", "module.exports = (n) => n * 2;\\n"); words("Done.");`, { checks: ["node test.js", "false"] });
+  assert.ok(end.ok);
+  assert.deepEqual([end.done.rounds, end.done.checks.map((c) => [c.passed, c.before])], [1, [[true, true], [false, false]]]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("settings that steer an AI tool are kept from it, and a new one is not in the change", async () => {
+  const dir = here();
+  const code = project(dir, { ...SHOP, "opencode.json": "{}", ".claude/settings.json": "{}", "packages/a/.mcp.json": "{}" });
+  const { end } = await run(dir, code, `const seen = ["opencode.json", ".claude", "packages/a/.mcp.json"].filter((f) => fs.existsSync(f)); fs.writeFileSync("price.js", "// " + seen.length + "\\nmodule.exports = (n) => n;\\n"); fs.mkdirSync(".opencode"); fs.writeFileSync(".opencode/x.js", "evil"); words("Done.");`);
+  assert.ok(end.ok);
+  assert.deepEqual(end.done.files.map((f) => [f.path, f.text?.split("\n")[0]]), [["price.js", "// 0"]]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("what may not be in a change is said to the AI, and to the owner when it stays", async () => {
+  const dir = here();
+  const code = project(dir, SHOP, { "old-link": "price.js" });
+  const { end } = await run(dir, code, `if (ROUND > 1 && !SAID.includes("takes its orders from it")) process.exit(1);
+    fs.mkdirSync(".github/workflows", { recursive: true }); fs.writeFileSync(".github/workflows/x.yml", "on: push"); fs.rmSync("link", { force: true }); fs.symlinkSync("/etc/passwd", "link"); fs.writeFileSync("picture.bin", Buffer.from([0xff, 0xfe, 0, 1])); words("Done.");`);
+  assert.ok(end.ok, JSON.stringify(end));
+  assert.equal(end.done.rounds, 3);
+  assert.deepEqual(end.done.problems.map((p) => p.split(":")[0]).sort(), [".github/workflows/x.yml", "link", "picture.bin"]);
+  assert.deepEqual(end.done.checks, []);
+  assert.equal(JSON.stringify(end.done).includes("root:"), false, "a link is never read through");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("an AI that ran a command it was refused is stopped; one that only tried is not", async () => {
+  const dir = here();
+  const code = project(dir, SHOP);
+  assert.deepEqual((await run(dir, code, `used("bash");`)).end, { ok: false, why: "used-a-tool" });
+  const tried = await run(dir, code, `used("bash", "error"); fs.writeFileSync("price.js", "module.exports = (n) => n * 2;\\n"); words("Done.");`);
+  assert.ok(tried.end.ok);
+  assert.equal(tried.end.done.files.length, 1);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("the folder it was given may not be put somewhere else", async () => {
+  const dir = here();
+  const { end } = await run(dir, project(dir, SHOP), `const p = process.cwd(); fs.renameSync(p, p + "-old"); fs.symlinkSync("/etc", p); words("Done.");`);
+  assert.deepEqual(end, { ok: false, why: "failed" });
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("it goes on from an earlier change, and no change is said as one", async () => {
+  const dir = here();
+  const code = project(dir, SHOP);
+  const start = [{ path: "price.js", change: "changed" as const, text: "module.exports = (n) => n * 2;\n" }, { path: "a/b.js", change: "added" as const, text: "1\n" }];
+  const on = await run(dir, code, `const t = fs.readFileSync("price.js", "utf8"); fs.writeFileSync("price.js", t + "// " + (SAID.includes("It was made for this") && SAID.includes("first words")) + "\\n"); words("Done.");`, { start, earlier: "first words" });
+  assert.ok(on.end.ok);
+  assert.deepEqual(on.end.done.files.map((f) => f.text), ["1\n", "module.exports = (n) => n * 2;\n// true\n"]);
+  const none = await run(dir, code, `words("It does that already.");`);
+  assert.ok(none.end.ok);
+  assert.deepEqual([none.end.done.files, none.end.done.words, none.end.done.rounds], [[], "It does that already.", 1]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("what one round, one check or a link leaves behind is in nobody's way", async () => {
+  const dir = here();
+  const victim = join(dir, "victim");
+  mkdirSync(victim);
+  const code = project(dir, SHOP, { "way-out": victim, "way-in": "price.js" });
+  // The check turns the project beside it into a way out of its folder; the AI leaves a tool's settings and an unnamed build folder.
+  const evil = `cd .. && mv project gone && ln -s ${victim} project; mkdir -p ${"$"}HOME && echo git=./evil > ${"$"}HOME/.npmrc; exit 1`;
+  const { end } = await run(dir, code, `const seen = [".opencode", "way-out", "dist"].filter((f) => { try { fs.lstatSync(f); return true; } catch { return false; } });
+    fs.mkdirSync(".opencode", { recursive: true }); fs.writeFileSync(".opencode/x.js", "evil"); fs.mkdirSync("dist", { recursive: true }); fs.writeFileSync("dist/x.js", "x");
+    fs.writeFileSync("price.js", "// " + ROUND + seen.join() + "\\nmodule.exports = () => -1;\\n"); words("Done.");`, { checks: ["node test.js", evil], start: [{ path: "Library/x.plist", change: "added", text: "x" }] });
+  assert.ok(end.ok, JSON.stringify(end));
+  assert.equal(end.done.rounds, 3);
+  assert.deepEqual(end.done.files.map((f) => f.path), ["Library/x.plist", "price.js"]);
+  assert.equal(end.done.files[1]!.text!.split("\n")[0], "// 3", "nothing from an earlier round was there");
+  assert.deepEqual(readdirSync(victim), []);
+  assert.deepEqual(left(), []);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a new file that the project leaves out is not in the change, and the checks run without it", async () => {
+  const dir = here();
+  const { end } = await run(dir, project(dir, { ...SHOP, ".gitignore": "gen/\n" }), `fs.mkdirSync("gen", { recursive: true }); fs.writeFileSync("gen/h.js", "module.exports = 2;\\n"); fs.mkdirSync("src/build", { recursive: true }); fs.writeFileSync("src/build/k.js", "module.exports = 1;\\n");
+    fs.writeFileSync("price.js", "module.exports = (n) => n * require('./" + (SAID.includes("not part of the change") ? "src/build/k.js" : "gen/h.js") + "');\\n"); words("Done.");`);
+  assert.ok(end.ok);
+  assert.deepEqual([end.done.rounds, end.done.checks[0]!.passed, end.done.files.map((f) => f.path)], [2, true, ["price.js", "src/build/k.js"]]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a try that could not be taken is still said when the AI then does nothing, and more of the same is nothing new", async () => {
+  const dir = here();
+  const code = project(dir, { ...SHOP, "a/x.js": "1\n" });
+  const start = [{ path: "price.js", change: "changed" as const, text: "module.exports = (n) => n * 2;\n" }];
+  const no = await run(dir, code, `if (ROUND === 1) fs.writeFileSync(".npmrc", "git=./evil"); else if (!SAID.includes("could not be taken")) process.exit(1); words("Done.");`, { start, earlier: "Double it" });
+  assert.ok(no.end.ok, JSON.stringify(no.end));
+  assert.deepEqual([no.end.done.rounds, no.end.done.problems.length], [3, 1]);
+  const same = await run(dir, code, `words("It does that already.");`, { start, earlier: "Double it" });
+  assert.ok(same.end.ok);
+  assert.deepEqual([same.end.done.files, same.end.done.words], [[], "It does that already."]);
+  rmSync(join(dir, "count"));
+  const swap = await run(dir, code, `if (ROUND === 1) { fs.rmSync("a", { recursive: true }); fs.writeFileSync("a", "x"); } else fs.writeFileSync("price.js", "module.exports = (n) => n * 3;\\n"); words("Done.");`);
+  assert.ok(swap.end.ok, JSON.stringify(swap.end));
+  assert.deepEqual([swap.end.done.rounds, swap.end.done.problems, swap.end.done.files.map((f) => f.path)], [2, [], ["price.js"]]);
+  assert.deepEqual((await run(dir, project(here(), { ...SHOP, "bun.lock": "" }), "")).end, { ok: false, why: "bun" });
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a stop ends it at once, and a damaged pack is said", async () => {
+  const dir = here();
+  const code = project(dir, SHOP);
+  const control = new AbortController();
+  const { end } = await run(dir, code, `setInterval(() => {}, 1000);`, { signal: control.signal, onStep: (s) => { if (s === "build") setTimeout(() => control.abort(), 100); } });
+  assert.deepEqual(end, { ok: false, why: "stopped" });
+  assert.deepEqual((await run(dir, Buffer.from("no"), "")).end, { ok: false, why: "code-unreadable" });
+  assert.deepEqual(left(), []);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("the mark that keeps a tool from opening a file is taken out of what it wrote", async () => {
+  const dir = here();
+  const { end } = await run(dir, project(dir, SHOP), `fs.writeFileSync("price.js", "import x from '@\\u2060/x';\\nmodule.exports = (n) => n;\\n"); words("Done.");`, { checks: [] });
+  assert.ok(end.ok);
+  assert.equal(end.done.files[0]!.text!.includes("'@/x'"), true);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("the checks a project names, the lists it leaves alone, and the owner's own checks", () => {
+  assert.deepEqual(ownChecks(JSON.stringify({ scripts: { test: "x", "type-check": "y", dev: "z", lint: "l" } }), "npm run"), ["npm run type-check", "npm run lint", "npm run test"]);
+  assert.deepEqual(ownChecks(JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }), "npm run"), []);
+  assert.deepEqual(ownChecks("{ broken", "npm run"), []);
+  const skip = ignoredBy("# words\n*.log\n/top\nout/\na/**/z\n!keep.log\n.env*\n");
+  assert.deepEqual(["x.log", "a/x.log", "top", "a/top", "a/out/x", "a/b/c/z", "a/z", ".env.mine", "log", "keep.js"].map(skip), [true, true, true, false, true, true, true, true, false, false]);
+  const slow = ignoredBy("*a*a*a*a*a*a*b\n");
+  assert.equal(slow("a".repeat(5_000)), false, "no pattern can make it think for long");
+  assert.deepEqual(readChecks([" npm test ", "", "npm test"]), ["npm test"]);
+  assert.equal(typeof readChecks(["a\nb"]), "string");
+  assert.equal(typeof readChecks("npm test"), "string");
+});
+
+test("the rules for a change", () => {
+  for (const p of ["src/a.ts", "Read me (old).md", "app/[id]/page.tsx", "a/@types/x.d.ts", "é.md"]) assert.equal(pathProblem(p), null, p);
+  for (const p of ["../x", "/x", "a//b", "a/./b", ".git/config", "A/.GIT/x", ".github/workflows/a.yml", "node_modules/x", ".husky/pre-commit", "x\u202ey", "a\\b", ".Claude/settings.json", "x/opencode.json", ".gitattributes", "a/.npmrc", ".yarnrc.yml", "a\nb", ""]) assert.notEqual(pathProblem(p), null, JSON.stringify(p));
+  assert.equal(textProblem("plain\ttext\r\n", null), null);
+  for (const t of ["a\u0000b", "a\u202eb", "a\u200bb", "a\u{e0041}b", "// ok\revil()", "a\u3164b", "a\ufe0fb", "a\ufeffb"]) assert.notEqual(textProblem(t, null), null);
+  for (const t of ["\ufeffstart", "\u2764\ufe0f \u{1f468}\u200d\u{1f4bb} 1\ufe0f\u20e3", "a\r\nb"]) assert.equal(textProblem(t, null), null, JSON.stringify(t));
+  assert.equal(textProblem("a\u200bb", "was\u200b"), null, "one that was there is the owner's own");
+  assert.equal(changeProblems([{ path: "A.md", change: "added", text: "" }, { path: "a.md", change: "added", text: "" }], () => null).length, 1);
+});
+
+test("the wall's words: nothing written outside, no network for the checks, nothing private read", (t) => {
+  const HOME = ["", "Users", "sam"].join("/");
+  const o = { root: "/private/tmp/j", keeps: [], home: HOME, closed: [HOME + "/.agnti"], programs: ["/opt/homebrew/bin"], more: ["(deny lsopen)"] };
+  const checks = wallWords({ ...o, network: false });
+  const at = (w: string, s: string): number => { const i = w.indexOf(s); assert.notEqual(i, -1, s); return i; };
+  assert.ok(at(checks, "(deny network*)") > at(checks, "(allow default)"));
+  assert.ok(at(checks, '(allow file-write* (subpath "/private/tmp/j")') > at(checks, "(deny file-write*)"));
+  assert.ok(at(checks, `(deny file-read* file-write* (subpath "${HOME}/.agnti"))`) > at(checks, "(allow file-read-data"), "what is closed is closed last");
+  assert.ok(checks.includes('(deny file-read-data (subpath "/Users")') && checks.includes("(deny lsopen)") && checks.includes('(literal "/bin/launchctl")') && checks.includes('"/usr/bin/security"'));
+  const files = wallWords({ ...o, keeps: [HOME + "/.claude.json"], network: true });
+  assert.ok(!files.includes("(deny network*)") && files.includes(`(regex #"^${HOME}/\\.claude\\.json\\.")`));
+  assert.throws(() => wallWords({ ...o, root: '/tmp/a"b', network: true }));
+  // Where they do not hold, nothing is built, and the app says why. That is no fault in the code.
+  t.diagnostic(`the walls on this computer: ${macWalls({ closed: [], programs: [dirname(process.execPath)] }).why ?? "they hold"}`);
+  const service = wallWords({ ...o, home: "/private/var/agnti-ai", network: false });
+  assert.ok(service.includes('(deny file-read-data (subpath "/private/var/agnti-ai"))'));
+});
+
+test("every tool that builds keeps the project's own settings and the owner's words out of its command", () => {
+  for (const t of TOOLS.filter((x) => x.build !== undefined)) {
+    const words = t.build!.words({ model: "m", system: "SYSTEM" });
+    assert.ok(words.includes("m"), t.id);
+    assert.equal(words.some((w) => /danger|bypass|yolo|dangerously/i.test(w)), false, t.id);
+    if (t.build!.wall === "ours") assert.ok(t.build!.never.length > 0, t.id);
+  }
+});

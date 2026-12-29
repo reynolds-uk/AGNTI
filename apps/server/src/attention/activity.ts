@@ -62,6 +62,8 @@ export function activitySince(
   since: unknown,
   nowIso: string,
   lastBackup: string | null = null,
+  /** Changes to code that the owner has not looked at, however old: they are kept outside the record. */
+  changes: readonly { at: string; failed: boolean; title: string; projectId: number; opens: string }[] = [],
 ): ActivityEvent[] {
   const cutoffIso = sinceOrDay(since, nowIso);
   const cutoffMs = Date.parse(cutoffIso);
@@ -156,6 +158,11 @@ export function activitySince(
       project: projectOf(row),
       opens: failed ? "/work" : `/chat/${String(row.chat_id)}`,
     });
+  }
+
+  for (const c of changes) {
+    const project = db.prepare("SELECT name AS project_name FROM projects WHERE id = ?").get(c.projectId) as Row | undefined;
+    events.push({ at: c.at, atMs: ms(c.at), order: order++, kind: c.failed ? "job-stopped" : "job-finished", title: shortTitle(c.title), project: project === undefined ? null : projectOf(project), opens: c.opens });
   }
 
   const approvalRows = db.prepare(`

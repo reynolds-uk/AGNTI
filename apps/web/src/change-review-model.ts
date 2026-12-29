@@ -112,7 +112,7 @@ function countsSpoken(file: DiffFile): string {
 
 function fileNote(file: DiffFile): string | null {
   if (file.binary) return "Binary file, not shown.";
-  if (file.cut) return "Too long to show whole.";
+  if (file.cut) return "Too long to show whole. This is the first part.";
   return null;
 }
 

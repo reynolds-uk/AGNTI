@@ -56,6 +56,7 @@ import { factoryEntryLine } from "./factory-model.ts";
 
 import {
   BringInSheet,
+  ChangePage,
   Gallery,
   ItemReader,
   Palette,
@@ -68,6 +69,7 @@ import {
 import { readChatLink, FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
 import { settingHref, systemSectionHref } from "./system-hub-model.ts";
 import type { SystemDoorKey } from "./system-hub-model.ts";
+import { readBuildLink } from "./building-model.ts";
 import { parseWorkFocus, workJobAddress } from "./work-focus-model.ts";
 import type { WorkFocus } from "./work-focus-model.ts";
 import { ScreenGuard } from "./screen-guard.tsx";
@@ -164,6 +166,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [workVersion, setWorkVersion] = useState(0);
   const [adding, setAdding] = useState(false);
   const [chatFocus, setChatFocus] = useState(false);
+  const [buildOpen, setBuildOpen] = useState<string | null>(() => readBuildLink(window.location.pathname));
   const [chatOpen, setChatOpen] = useState<string | null>(() => readChatLink(window.location.pathname));
   const [newJobFor, setNewJobFor] = useState<string | null>(null);
   const [newJobAsk, setNewJobAsk] = useState<string | null>(null);
@@ -272,6 +275,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       setProjectId(nextProject);
       setTab(nextTab);
       setChatOpen(readChatLink(window.location.pathname));
+      setBuildOpen(readBuildLink(window.location.pathname));
       setShare(nextShare);
       setUnknown(nextProject === null && nextRoute.kind === "not-found");
       setItemId(nextItemId);
@@ -337,6 +341,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setUnknown(false);
     setItemId(null);
     setWorkFocus(null);
+    setBuildOpen(null);
     setSystemOpen(false);
     setAccountRow(null);
     setSearching(false);
@@ -706,7 +711,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                   <ScreenGuard onToday={goToday}><Projects adding={adding} onAdding={setAdding} onOpenProject={openProject} onStart={openStart} refreshKey={projectRefresh}
                     onAskAll={() => { chatStore.set((snap) => ({ ...snap, project: null })); setChatFocus(true); moveToTab("chat", true); }} /></ScreenGuard>
                 ))}
-                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}><Work key={workVersion} focus={workFocus} /></ScreenGuard>}
+                {frame.content.tab === "work" && <ScreenGuard onToday={goToday}>{buildOpen !== null ? <ChangePage id={buildOpen} /> : <Work key={workVersion} focus={workFocus} />}</ScreenGuard>}
               </>
             )}
           </div>

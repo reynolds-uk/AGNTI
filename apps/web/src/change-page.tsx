@@ -1,0 +1,141 @@
+// One change to a project's code, on a page of its own: what is different in plain words, whether the checks pass, what to do
+// with it, and the lines themselves for whoever reads them.
+// Design: the order is the order of the questions. What did it do, does it work, what do you want, and only then the code.
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronLeft } from "lucide-react";
+import { api } from "./api.ts";
+import { openAddress } from "./address.ts";
+import { FileBlock } from "./change-review.tsx";
+import { changeFiles, changeSummary } from "./change-review-model.ts";
+import { Dialog } from "./overlays.tsx";
+import { Button, ErrorState, Page, SectionHeader, SkeletonRows, cx, useOnline, useShowSkeleton } from "./ui.tsx";
+import { NewChangeSheet, failWords } from "./building.tsx";
+import { TextLink } from "./ais-parts.tsx";
+import * as M from "./building-model.ts";
+import type { BuildingView, ChangeCheck, WholeChange } from "./building-model.ts";
+
+function CheckRow({ check }: { check: ChangeCheck }) {
+  const [open, setOpen] = useState(false);
+  const line = (
+    <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className="break-words font-mono text-sm text-text">{check.name}</span>
+      <span className={cx("text-sm", M.broke(check) ? "text-danger" : "text-text-secondary")}>{M.checkWords(check)}</span>
+    </span>
+  );
+  if (check.passed || check.output === "") return <li className="list-row flex min-h-tap items-center px-4 py-3">{line}</li>;
+  return (
+    <li className="list-row">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        className="flex min-h-tap w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
+        {line}
+        <ChevronDown aria-hidden className={cx("size-4 shrink-0 text-text-tertiary", open && "rotate-180")} strokeWidth={1.75} />
+      </button>
+      {open && <pre className="whitespace-pre-wrap break-words border-t border-border px-4 py-3 font-mono text-xs text-text-secondary">{check.output}</pre>}
+    </li>
+  );
+}
+
+type Asking = "put-in" | "throw-away" | null;
+
+export function ChangePage({ id }: { id: string }) {
+  const online = useOnline();
+  const [change, setChange] = useState<WholeChange | null>(null);
+  const [view, setView] = useState<BuildingView | null>(null);
+  const [lost, setLost] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [asking, setAsking] = useState<Asking>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const look = (): void => { void api.buildingOne(id).then((c) => { if (live.current) { setChange(c); setLost(null); } }).catch((e: unknown) => { if (live.current) setLost(failWords(e, "The change could not be read.")); }); };
+  useEffect(() => { setChange(null); setFailed(null); if (online) look(); }, [id, online]);
+  const working = change?.state === "working";
+  useEffect(() => {
+    if (!working || !online) return;
+    const timer = setInterval(() => { if (!document.hidden) look(); }, 2_000);
+    return () => clearInterval(timer);
+  }, [working, online, id]);
+  const skeleton = useShowSkeleton(change === null && lost === null);
+  const over = <div className="-ml-4 -mt-2 flex"><Button look="quiet" icon={ChevronLeft} onClick={() => openAddress("/work")}>Work</Button></div>;
+  if (change === null) return (
+    <Page title="A change" over={over}>
+      {lost !== null ? <ErrorState title="The change could not be read" reason={lost} onRetry={look} /> : skeleton && <SkeletonRows rows={4} label="Loading the change" />}
+    </Page>
+  );
+  const act = async (what: "stop" | "put-in" | "branch" | "throw-away"): Promise<void> => {
+    if (busy !== null) return;
+    setBusy(what);
+    setFailed(null);
+    try { const c = await api.buildingDo(id, what); setChange(c); if (what === "throw-away") openAddress("/work"); } catch (e) { setFailed(failWords(e, "That did not work. Try again.")); } finally { setBusy(null); }
+  };
+  const goOn = (): void => { setFailed(null); void api.building().then((v) => { setView(v); setMore(true); }).catch((e: unknown) => setFailed(failWords(e, "It could not be opened. Try again."))); };
+  const verdict = M.checksWords(change.checks);
+  const ready = change.state === "ready";
+  const place = `the ${change.branch} branch of ${change.repo}`;
+  const files = change.diff === null ? [] : changeFiles(change.diff);
+  const why = online ? undefined : "You are offline";
+  return (
+    <div className="lg:flex [&>main]:min-w-0">
+      <Page title={change.title} over={over} line={`${change.project === null ? change.repo : `${change.project.name}. ${change.repo}`}. By ${change.aiName}.`}>
+        <div className="flex max-w-reading flex-col gap-10">
+          {working && (
+            <div className="flex flex-col items-start gap-4">
+              <p role="status" className="text-lg text-text">{M.stepWords(change)}.{change.step === "build" && change.did > 0 && <span className="text-text-secondary"> {change.did === 1 ? "One step" : `${change.did} steps`} so far.</span>}</p>
+              <p className="text-md text-text-secondary">You can close this. It goes on by itself, and Today says when it is ready.</p>
+              <Button look="secondary" waiting={busy === "stop"} onClick={() => { void act("stop"); }}>Stop</Button>
+            </div>
+          )}
+          {!working && (change.words !== "" || change.problem !== null) && (
+            <div className="flex flex-col gap-3">
+              {change.problem !== null && <p role="alert" className="whitespace-pre-wrap break-words text-md text-danger">{change.problem}</p>}
+              {change.words !== "" && <p className="whitespace-pre-wrap break-words text-md text-text">{change.words}</p>}
+            </div>
+          )}
+          {change.state === "nothing" && change.words === "" && <p className="text-lg text-text">{change.aiName} changed nothing and did not say why.</p>}
+          {change.state === "stopped" && change.problem === null && <p className="text-lg text-text">You stopped it, and nothing was kept.</p>}
+          {(change.state === "in" || change.state === "branch") && (
+            <div className="flex flex-col items-start"><p role="status" className="break-words text-lg text-text">{change.state === "in" ? `It is in ${place}.` : `It is on a branch of its own in ${change.repo}, and ${change.branch} is as it was.`}</p>{change.url !== null && <TextLink out href={change.url}>Look at it there</TextLink>}</div>
+          )}
+          {ready && (
+            <div className="flex flex-col gap-4">
+              {change.problems.length > 0 ? (
+                <div role="alert" className="flex flex-col gap-1 text-md text-danger"><p>It may not be put in as it is:</p><ul className="list-disc pl-5">{change.problems.map((p) => <li key={p} className="whitespace-pre-wrap break-words">{p}</li>)}</ul></div>
+              ) : <p className={cx("text-md font-medium", verdict.bad ? "text-danger" : "text-text")}>{verdict.words}</p>}
+              <div className="flex flex-wrap gap-2">
+                {verdict.bad && <Button disabled={!online} why={why} onClick={goOn}>Ask for a change</Button>}
+                {change.problems.length === 0 && <Button look={verdict.bad ? "secondary" : "primary"} waiting={busy === "put-in"} disabled={!online} why={why} onClick={() => setAsking("put-in")}>Put it in</Button>}
+                {!verdict.bad && <Button look="secondary" disabled={!online} why={why} onClick={goOn}>Ask for a change</Button>}
+                {change.problems.length === 0 && <Button look="quiet" waiting={busy === "branch"} disabled={!online} why={why} onClick={() => { void act("branch"); }}>Put it on a branch</Button>}
+                <Button look="danger-quiet" waiting={busy === "throw-away"} disabled={!online} why={why} onClick={() => setAsking("throw-away")}>Throw it away</Button>
+              </div>
+            </div>
+          )}
+          {failed !== null && <p role="alert" className="break-words text-md text-danger">{failed}</p>}
+          {change.checks.length > 0 && (
+            <section aria-label="Checks"><SectionHeader title="Checks" count={change.checks.length} /><ul className="border-t border-border">{change.checks.map((k) => <CheckRow key={k.name} check={k} />)}</ul></section>
+          )}
+          {files.length > 0 && change.diff !== null && (
+            <section aria-label="The code" className="flex flex-col gap-3">
+              <SectionHeader title="The code" />
+              <p className="text-md text-text-secondary">{changeSummary(change.diff)}</p>
+              {change.left.length > 0 && <p className="break-words text-sm text-text-secondary">Not in it, because the project leaves such names out: {change.left.join(", ")}</p>}
+              <ul aria-label="Files" className="flex flex-col gap-3">{files.map((f, i) => <FileBlock key={`${f.folder}/${f.name}:${i}`} file={f} />)}</ul>
+            </section>
+          )}
+          <section aria-label="What you asked for" className="flex flex-col gap-3">
+            <SectionHeader title="What you asked for" />
+            {change.earlier !== null && <p className="whitespace-pre-wrap break-words text-md text-text-secondary">{change.earlier.ask}</p>}
+            <p className="whitespace-pre-wrap break-words text-md text-text">{change.ask}</p>
+          </section>
+        </div>
+      </Page>
+      {view !== null && more && <NewChangeSheet open view={view} from={change} onClose={() => setMore(false)} onView={setView} onMade={(made) => { setMore(false); openAddress(`/build/${made}`); }} />}
+      <Dialog open={asking === "put-in"} title="Put this change in?" action="Put it in" cancel="Not yet"
+        body={`It goes into ${place} now. If your site publishes itself from there, this makes it live.${verdict.bad ? ` ${verdict.words}` : ""}${change.diff?.cut === true ? " A part of it is too long to show on this page, so look at it on a branch first if you want to read it all." : ""}`}
+        onAction={() => { setAsking(null); void act("put-in"); }} onCancel={() => setAsking(null)} />
+      <Dialog open={asking === "throw-away"} title="Throw this change away?" body="Your code stays as it is. The change can't be brought back." action="Throw it away" cancel="Keep it" danger
+        onAction={() => { setAsking(null); void act("throw-away"); }} onCancel={() => setAsking(null)} />
+    </div>
+  );
+}

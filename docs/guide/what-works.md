@@ -2,20 +2,42 @@
 
 This page is exact. When something changes, it changes too.
 
+- **Works:** built, tested and in use.
+- **Being proved:** built and tested with stand-ins. It has not yet been used enough for real to say that it works.
+- **Planned:** not built. The version is the one it is planned for.
+
+## Version 0.1, the first release
+
+Out on the 3rd of January.
+
 | | State |
 |---|---|
 | Notes, decisions, facts and promises, with search and every earlier version | Works |
 | Chat with any AI you connect, with sources, pictures and files | Works |
-| Every project on one page, and where each stands | Works |
+| Every project on one page | Works |
 | Today, with what is due and what is ready to read | Works |
-| Bringing notes in from files or from another AI | Works |
-| Standing jobs from your notes | Works |
-| Standing jobs from the web, through ChatGPT | Works with a stand-in. Not yet tried on a real account |
-| A monthly limit for AIs you pay by use | Works with a stand-in. Not yet tried on a real account |
+| Bringing notes in from files | Works |
+| Taking everything out | Works |
 | Letting another AI app read your notes | Works. Off until you switch it on |
-| Building software from Chat | Being built. The way it works has been proved on one Mac, outside the app |
-| Jobs on a second computer | Built and tested, and not switched on. Two have run, with a person watching |
-| Calendar and email, for reading only | After the first release |
+| Where each project stands, written by an AI you choose | Being proved |
+| Bringing in what another AI knows about you | Being proved |
+| Standing jobs from your notes | Being proved |
+| Standing jobs from the web, through ChatGPT | Being proved |
+| A monthly limit for AIs you pay by use | Being proved |
+| [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app |
+| Set-up on a clean Mac | Being proved |
+
+## What comes next
+
+| Version | What it brings | State |
+|---|---|---|
+| **0.2** | Your calendar, for reading only | Planned |
+| | Building with ChatGPT after `setup` | Planned |
+| **0.3** | Your email, for reading only | Planned |
+| | Jobs on a second computer | Built, and not switched on. Two have run, with a person watching |
+| **1.0** | Everything above, after weeks of real use | |
+
+What is in a version can change until it is out. A thing that isn't good enough waits for the next one.
 
 ## Which AIs have been used for real
 
@@ -29,5 +51,5 @@ This page is exact. When something changes, it changes too.
 ## Where it runs
 
 - **Mac:** everything above. `setup` is new and has not yet been run on a clean Mac.
-- **Linux:** everything except plans you pay for. `setup` has been tested with stand-ins for the system's own programs.
+- **Linux:** everything except plans you pay for, and so no building. `setup` has been tested with stand-ins for the system's own programs.
 - **Windows:** not yet.

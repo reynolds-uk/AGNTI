@@ -36,6 +36,20 @@ export interface ToolSpec {
    * how the models of the plan begin, and the words that list them. Nothing is asked of any other model.
    */
   planOnly?: { models: string; list: string[] };
+  /** How it is asked to change the files of a project. A tool without this does not build. */
+  build?: {
+    words: (o: { model: string | null; system: string }) => string[];
+    env: Record<string, string>;
+    /**
+     * Who keeps it in the project. "own": it puts the system's wall round each command it runs, with no way to the internet, and
+     * that wall cannot stand inside another. "ours": it runs no commands at all, and AGNTI puts a wall round the whole of it.
+     */
+    wall: "own" | "ours";
+    /** Its own names for running a command. One that ran all the same stops the work. */
+    never: string[];
+    /** What it keeps in the home folder, and must be able to change there. */
+    keeps: string[];
+  };
   /** Model names offered on the screen; any other may be typed. */
   models: string[];
   /** The company's own page about the tool, where the owner gets it. */
@@ -58,6 +72,14 @@ export const TOOLS: readonly ToolSpec[] = [
       ...(web === true ? ["-c", "web_search=\"live\""] : []),
       ...(model === null ? [] : ["--model", model]), "-",
     ],
+    build: {
+      words: ({ model }) => [
+        "exec", "--json", "--sandbox", "workspace-write", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
+        // Left alone, its commands could also write in the folder that every program on the computer shares.
+        "-c", "sandbox_workspace_write.exclude_slash_tmp=true", "-c", "approval_policy=\"never\"", ...(model === null ? [] : ["--model", model]), "-",
+      ],
+      env: {}, wall: "own", never: [], keeps: [".codex"],
+    },
     systemInArgs: false,
     env: {},
     pictures: "files",
@@ -79,6 +101,14 @@ export const TOOLS: readonly ToolSpec[] = [
       "--output-format", "stream-json", "--include-partial-messages", "--verbose",
       ...(model === null ? [] : ["--model", model]), "--system-prompt", system, "--tools", "",
     ],
+    build: {
+      // Its files only: none of its own ways to run a command, and none of the project's settings for it.
+      words: ({ model, system }) => [
+        "-p", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
+        "--permission-mode", "acceptEdits", ...(model === null ? [] : ["--model", model]), "--append-system-prompt", system, "--tools", "Read,Edit,Write,Glob,Grep",
+      ],
+      env: {}, wall: "ours", never: ["Bash"], keeps: [".claude", ".claude.json", ".local/share/claude", ".local/state/claude", ".cache/claude", "Library/Keychains"],
+    },
     systemInArgs: true,
     // Without the first, this tool opens any file named after an @ in the question and sends it along.
     env: { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1", DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1", DISABLE_AUTOUPDATER: "1" },
@@ -123,6 +153,15 @@ export const TOOLS: readonly ToolSpec[] = [
     env: {
       OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { "*": "deny" }, share: "disabled", autoupdate: false }),
       OPENCODE_DISABLE_AUTOUPDATE: "1",
+    },
+    build: {
+      words: ({ model }) => ["run", "--format", "json", ...(model === null ? [] : ["--model", model])],
+      env: {
+        OPENCODE_CONFIG_CONTENT: JSON.stringify({
+          permission: { "*": "allow", bash: "deny", shell: "deny", external_directory: "deny", webfetch: "deny", websearch: "deny", task: "deny", question: "deny" }, share: "disabled", autoupdate: false,
+        }),
+      },
+      wall: "ours", never: ["bash", "shell"], keeps: [".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".config/opencode"],
     },
     pictures: null,
     input: "text",

@@ -1,6 +1,7 @@
 // The app's address rule: every known address names the screen it opens, and anything else is not found.
 import type { Tab } from "./frame-model.ts";
 import { parseWorkFocus } from "./work-focus-model.ts";
+import { readBuildLink } from "./building-model.ts";
 import { readProjectPageId, readProjectPageLink } from "./project-page-model.ts";
 
 export type Route =
@@ -51,6 +52,7 @@ export function routeFromAddress(address: unknown): Route {
     return { kind: "tab", tab: TAB_ROUTES[address], path: address };
   }
   if (readChatLink(address) !== null) return { kind: "tab", tab: "chat", path: address };
+  if (readBuildLink(address) !== null) return { kind: "tab", tab: "work", path: address };
   if (parseWorkFocus(address) !== null) {
     return { kind: "tab", tab: "work", path: address };
   }

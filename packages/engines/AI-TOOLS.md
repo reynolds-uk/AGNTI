@@ -25,9 +25,21 @@ Install a tool as its own page says, as the user the door runs as: with `./setup
 - The switches differ from one company to another, and a tool runs with the rights of the door's user. Run the door as a user that cannot open AGNTI's data folder and has nothing private of its own.
 - A run is stopped by looking up what it started. A helper that hides both who started it and its environment may not be found.
 
+## Changing a project's code
+
+`POST /v1/build` has a tool change a project (`build.ts`). It is given the code packed, the owner's words and the checks. It gives back whole files and how each check went, and puts nothing anywhere.
+
+- **Codex** puts the system's sandbox round each command it runs, with no network and nothing written outside the folder it is given. That sandbox cannot stand inside another one, so Codex does not build where the door puts a wall round every tool, as `./setup` has it.
+- **Claude Code and OpenCode** are given their file tools and no way to run a command, inside a wall of ours (`walls.ts`). One that ran a command all the same is stopped.
+- **Checks** run in `/bin/sh` on a copy, inside a wall with no network. Packages are fetched with `--ignore-scripts`, without the project's own choice of a program for git, yarn or pnpm to run, in a wall that leaves the home folder unread. Nothing uses a copy twice.
+- Files that steer a tool (`.claude`, `.codex`, `opencode.json` and the like) are taken out of the copy first.
+- Without the Mac's sandbox nothing is built.
+
+**What this does not do:** a check can ask the system's own services for things that its wall does not know about. A tool's own program reaches the internet, because it must reach its company. The commands Codex runs can read what the door's user can read, its sign-in and the door's password file among it, and what they read goes to the company as part of the work. Give the door a user with nothing private of its own.
+
 ## Start it
 
-On a Mac, `./setup` in AGNTI's folder starts the door for you, as you and behind the Mac's own sandbox (`tools/setup/files.mjs` has the wall). By hand:
+On a Mac, `./setup` in AGNTI's folder starts the door for you, as you. The door puts the Mac's own sandbox round each tool (`tools/setup/files.mjs` has the wall). By hand:
 
 ```
 AGNTI_AI_DOOR_TOKEN_PATH=/path/to/password node packages/engines/src/ai-door/main.ts
@@ -39,6 +51,8 @@ AGNTI_AI_DOOR_TOKEN_PATH=/path/to/password node packages/engines/src/ai-door/mai
 | `AGNTI_AI_DOOR_PORT` | The port on `127.0.0.1` | `4910` |
 | `AGNTI_AI_DOOR_FOLDERS` | Folders to look for the tools in, separated by `:` | The usual places |
 | `AGNTI_AI_DOOR_TOOLS` | A file that names further tools | None |
+| `AGNTI_AI_DOOR_WALL` | A file with the wall to put round each tool | None |
+| `AGNTI_AI_DOOR_CLOSED` | Folders that nothing built or checked may open, separated by `:` | None |
 
 The AGNTI server needs its own copy of the password, in a file only its user can read, and two settings: `AGNTI_AI_DOOR_URL` and `AGNTI_AI_DOOR_TOKEN_PATH`.
 

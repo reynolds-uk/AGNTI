@@ -215,7 +215,7 @@ test("the too large reply carries a cut diff with the whole-change and file note
   assert.equal(result.tooLarge, true);
   assert.equal(result.diff.cut, true);
   assert.ok(changeNote(result.diff));
-  assert.equal(changeFiles(result.diff)[0]?.note, "Too long to show whole.");
+  assert.equal(changeFiles(result.diff)[0]?.note, "Too long to show whole. This is the first part.");
 });
 
 test("the missing, not set up and unreachable replies reach their named states", async () => {

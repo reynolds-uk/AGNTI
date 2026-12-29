@@ -155,7 +155,7 @@ function wallHolds(node) {
   const copies = [join(HOME, "agnti-backups"), join(HOME, ".agnti-backups")];
   const nodeReal = realpathSync(node);
   write(WALL, toolWall({
-    home: HOME, closed: [...new Set([DATA, ...copies, ...PRIVATE_FOLDERS.map((f) => join(HOME, f))].flatMap(real))], kept: [...new Set([AIS, APP, node, nodeReal, dirname(NOTES)])], more: known,
+    home: HOME, closed: [...new Set([DATA, join(AIS, "password"), ...copies, ...PRIVATE_FOLDERS.map((f) => join(HOME, f))].flatMap(real))], kept: [...new Set([AIS, APP, node, nodeReal, dirname(NOTES)])], more: known,
   }));
   if (!inWall("/usr/bin/true").ok) return "The wall round the companies' AI tools could not be put up on this Mac";
   if (inWall("/bin/ls", DATA).ok) return "The wall round the companies' AI tools does not hold on this Mac";
@@ -183,11 +183,13 @@ async function aiTools(m, node) {
     const { defaultFolders, doorSettings } = await import("../packages/engines/src/ai-door/run.ts");
     const mine = (process.env.PATH ?? "").split(delimiter).filter((f) => isAbsolute(f) && !f.startsWith(`${APP}/`) && !f.includes("node_modules") && !f.includes("_multishells"));
     const problem = await m.start(DOOR, {
-      args: ["/usr/bin/sandbox-exec", "-f", WALL, node, join(APP, "packages/engines/src/ai-door/main.ts")],
+      // It puts this wall round each tool itself. It does not stand inside it: a wall cannot be put up inside another, and the
+      // checks of a project it changes need a closer one, with no network.
+      args: [node, join(APP, "packages/engines/src/ai-door/main.ts")],
       folder: AIS, log: join(AIS, "ais.log"),
       env: {
         HOME, USER: process.env.USER || process.env.LOGNAME || "", PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-        ...doorSettings({ port, password: token, tools: join(AIS, "tools.json"), folders: [...defaultFolders(HOME), ...mine] }),
+        ...doorSettings({ port, password: token, tools: join(AIS, "tools.json"), folders: [...defaultFolders(HOME), ...mine], wall: WALL, closed: [DATA] }),
       },
     });
     if (problem !== null) return await off(`The part that runs the companies' AI tools did not start (${problem})`);

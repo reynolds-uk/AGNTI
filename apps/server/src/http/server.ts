@@ -18,6 +18,10 @@ import { BriefKeeper } from "../brief/keeper.ts";
 import { StandingStore } from "../standing/store.ts";
 import { StandingRunner } from "../standing/runner.ts";
 import { standingRoute } from "../standing/routes.ts";
+import { BuildStore } from "../building/store.ts";
+import { BuildRunner } from "../building/runner.ts";
+import { buildingNews, buildingRoute } from "../building/routes.ts";
+import { CodeHost } from "../building/adapters/code-host.ts";
 import { costsNothingMore, howPaid } from "../ais/answerer.ts";
 import { chatRoute, questionLimit, wordsLimit } from "../chat/routes.ts";
 import { Conversations } from "../chat/conversations.ts";
@@ -141,6 +145,8 @@ export interface ServerOptions {
   factories?: string | null;
   /** T88-02: the three AGNTI_MCP settings, for tests. Optional: unset comes from the environment. */
   mcpEnv?: Record<string, string | undefined>;
+  /** Where the code host answers, for tests. Optional: unset is its real address. */
+  codeHostApi?: string;
   /** The two settings of the AI door, for tests. Optional: unset comes from the environment. */
   aiEnv?: Record<string, string | undefined>;
   /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
@@ -305,6 +311,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     store, chat, jobs: standingJobs, named: namedAi, paid: (id) => howPaid(aiDeps.door, id),
     tell: (went, job) => notify(went === "ready" ? "job-finished" : "job-failed", `/chat/${job.chatId}`),
   });
+  const builds = new BuildStore(dataDir);
+  if (builds.damaged) console.error("the list of projects' code cannot be read: building/code.json in the data folder");
+  const codeHost = new CodeHost(() => builds.key(), { api: opts.codeHostApi });
+  const builder = new BuildRunner({ builds, host: codeHost, door: aiDeps.door, now, tell: (went, c) => notify(went === "ready" ? "job-finished" : "job-failed", `/build/${c.id}`) });
   chat.pick = () => aiStore.damaged
     ? { ok: false, id: "", name: "", reason: "The list of your AIs cannot be read, so Chat does not know which one you chose. Look under Your AIs in System." }
     : chooseAnswerer(aiStore, aiDeps.door, meter, chat.settings, chat.offReason);
@@ -1011,6 +1021,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
     }
 
+    if (path === "/api/building" || path.startsWith("/api/building/")) {
+      const answer = await buildingRoute({ store, builds, runner: builder, host: codeHost, ais: aiStore, door: aiDeps.door, now }, method, path, async (keys) => {
+        const body = await readJson(req);
+        return onlyKeys(body, keys) ?? body;
+      });
+      return answer === null ? send(res, 404, { error: "not found" }) : send(res, answer.status, answer.body);
+    }
+
     if (path === "/api/feedback" && method === "POST") {
       const body = await readJson(req);
       const keys = onlyKeys(body, ["kind", "about", "note"]);
@@ -1097,7 +1115,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/activity" && method === "GET") {
       // The server does not yet record when a backup was made, so no backup time is known here.
-      return send(res, 200, { events: activitySince(store.db, url.searchParams.get("since"), now(), null) });
+      return send(res, 200, { events: activitySince(store.db, url.searchParams.get("since"), now(), null, buildingNews(builds)) });
     }
 
     if (path === "/api/brief" && method === "GET") {
@@ -1781,6 +1799,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         close: () => new Promise<void>((done) => {
           try {
             standing.stop();
+            builder.stop();
             chat.running?.cut();
             chat.standing?.cut();
           } catch {
@@ -1816,7 +1835,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             server.close(() => { store.close(); done(); });
             server.closeAllConnections();
           };
-          void Promise.all([linkInFlight, keeper.settled(), standing.settled()]).then(finish, finish);
+          void Promise.all([linkInFlight, keeper.settled(), standing.settled(), builder.settled()]).then(finish, finish);
         }),
       });
     });

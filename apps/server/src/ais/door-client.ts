@@ -2,18 +2,24 @@
 import { isAbsolute } from "node:path";
 import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "../../../../packages/engines/src/ai-door/proof.ts";
 import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
+import type { ChangedFile } from "../../../../packages/shared/src/change-rules.ts";
 import { readPrivate } from "./store.ts";
 
 export interface DoorTool {
   id: string; name: string; company: string; installed: boolean; signedIn: boolean | null;
   billed: "plan" | "use" | null; plan: string | null; models: string[]; needsModel: boolean; page: string | null; note: string | null;
+  /** Whether it can change the code of a project on this computer, and if not, why. */
+  builds: boolean; buildsNot: string | null;
   signIn: { how: "code" } | { how: "command"; command: string };
 }
+export type BuildEvent = { kind: "step"; step: string; round: number } | { kind: "did" } | { kind: "done"; result: unknown };
 export type DoorState = { state: "not-set-up" } | { state: "closed" } | { state: "open"; tools: DoorTool[] };
 
 const LIST_MS = 20_000;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const word = (v: unknown, max: number): string | null => (typeof v === "string" && v !== "" && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v) ? v : null);
+
+const textOf = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() !== "" ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "").slice(-max) : null);
 
 const webPage = (v: unknown): string | null => { const w = word(v, 300); try { return w !== null && new URL(w).protocol === "https:" ? w : null; } catch { return null; } };
 
@@ -28,7 +34,7 @@ function readTool(v: unknown): DoorTool | null {
     id, name, company, installed: v.installed === true, signedIn: typeof v.signedIn === "boolean" ? v.signedIn : null,
     billed: v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: word(v.plan, 40),
     models: Array.isArray(v.models) ? v.models.map((m) => word(m, 100)).filter((m): m is string => m !== null).slice(0, 50) : [],
-    needsModel: v.needsModel === true, page: webPage(v.page), note: word(v.note, 300), signIn: v.signIn.how === "code" || command === null ? { how: "code" } : { how: "command", command },
+    needsModel: v.needsModel === true, page: webPage(v.page), note: word(v.note, 300), builds: v.builds === true, buildsNot: word(v.buildsNot, 200), signIn: v.signIn.how === "code" || command === null ? { how: "code" } : { how: "command", command },
   };
 }
 
@@ -90,8 +96,9 @@ export class DoorClient {
     } catch { return { state: "closed" }; }
   }
 
-  async *ask(o: { tool: string; model: string | null; system: string; prompt: string; pictures?: { type: string; data: string }[]; web?: boolean }, signal: AbortSignal): AsyncGenerator<string> {
-    const res = await this.call("/v1/ask", "POST", o, signal);
+  /** The lines the door writes while it works, each one read. */
+  private async *lines(path: string, body: unknown, signal: AbortSignal): AsyncGenerator<Record<string, unknown>> {
+    const res = await this.call(path, "POST", body, signal);
     if (!res.ok || !res.body) { void res.body?.cancel().catch(() => {}); throw new DoorError(res.status === 401 ? "closed" : "failed"); }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -107,13 +114,28 @@ export class DoorClient {
           let e: unknown;
           try { e = JSON.parse(line); } catch { throw new DoorError("failed"); }
           if (!isObj(e)) throw new DoorError("failed");
-          if (typeof e.error === "string") throw new DoorError(e.error, word(e.said, 200));
-          if (e.done === true) return;
-          if (typeof e.piece === "string") yield e.piece;
+          if (typeof e.error === "string") throw new DoorError(e.error, path === "/v1/build" ? textOf(e.said, 2_000) : word(e.said, 200));
+          yield e;
         }
         if (done) throw new DoorError("failed");
       }
     } finally { void reader.cancel().catch(() => {}); }
+  }
+
+  async *ask(o: { tool: string; model: string | null; system: string; prompt: string; pictures?: { type: string; data: string }[]; web?: boolean }, signal: AbortSignal): AsyncGenerator<string> {
+    for await (const e of this.lines("/v1/ask", o, signal)) {
+      if (e.done === true) return;
+      if (typeof e.piece === "string") yield e.piece;
+    }
+  }
+
+  /** Has the code changed. The last thing it gives is the result, unread: whoever asked reads it with care. */
+  async *build(o: { tool: string; model: string | null; ask: string; earlier: string | null; code: string; start: ChangedFile[]; checks: string[] | null }, signal: AbortSignal): AsyncGenerator<BuildEvent> {
+    for await (const e of this.lines("/v1/build", o, signal)) {
+      if (isObj(e.done)) { yield { kind: "done", result: e.done }; return; }
+      if (typeof e.step === "string") yield { kind: "step", step: e.step.slice(0, 20), round: typeof e.round === "number" ? e.round : 0 };
+      else if (e.did === true) yield { kind: "did" };
+    }
   }
 
   async signIn(tool: string): Promise<{ url: string; code: string } | null> {

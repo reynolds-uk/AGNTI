@@ -11,6 +11,7 @@ import type { Job } from "../work.tsx";
 import { NewJobSheet } from "../new-job.tsx";
 import { SchedulesSection } from "../schedules.tsx";
 import { StandingSection } from "../standing.tsx";
+import { BuildingSection } from "../building.tsx";
 import type { NewJobBody } from "../new-job-model.ts";
 import { answerApproval, listApprovals, redirectJob, startJob, stopJob } from "../work-api.ts";
 import type { Approval as ServerApproval, ApprovalAnswer } from "../work-api.ts";
@@ -408,6 +409,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
           <p role="status" className="mb-4 break-words text-md lg:text-sm text-text-secondary">{staleLineText}</p>
         )}
         <StandingSection beside={beside} online={canAct} now={now} />
+        <BuildingSection beside={beside} online={canAct} />
         {other && <>
         <div className="mt-16"><SectionHeader title={WORK_OTHER_TITLE} /></div>
         <div className="mb-8 mt-3 flex flex-col gap-6 lg:flex-row-reverse lg:items-center lg:justify-between">

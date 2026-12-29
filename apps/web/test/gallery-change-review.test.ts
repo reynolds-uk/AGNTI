@@ -85,7 +85,7 @@ test("the made-up changes carry the folds, notes and labels the screen draws", (
 
   const large = stateNamed("Too large to show whole");
   assert.notEqual(changeNote(large.diff), null);
-  assert.equal(changeFiles(large.diff)[0]?.note, "Too long to show whole.");
+  assert.equal(changeFiles(large.diff)[0]?.note, "Too long to show whole. This is the first part.");
 
   const empty = stateNamed("Nothing to show");
   assert.equal(changeSummary(empty.diff), "Nothing to show.");

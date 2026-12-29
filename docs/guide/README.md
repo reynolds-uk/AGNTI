@@ -11,7 +11,7 @@ New here? Read [Install](install.md), then [Your first day](first-day.md).
 | **Today** | What needs you, what is ready to read, and the week ahead |
 | **Chat** | Ask any AI you connected, or keep a note |
 | **Projects** | Where each one stands: what is going on, what is stuck and what comes next |
-| **Work** | Standing jobs, and what has been spent |
+| **Work** | Standing jobs, changes to your software, and what has been spent |
 
 ## Three things to know
 
@@ -37,6 +37,7 @@ New here? Read [Install](install.md), then [Your first day](first-day.md).
 - [Notes, decisions and promises](notes.md)
 - [Bring in what you have](bring-in.md)
 - [Standing jobs](standing-jobs.md)
+- [Build software](building.md)
 
 ### Your AIs
 

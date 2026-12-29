@@ -23,6 +23,8 @@ const loadBringIn = () => import("./bring-in.tsx");
 const loadChooseNotes = () => import("./choose-notes.tsx");
 const loadChooseAi = () => import("./ais-choose.tsx");
 const loadChats = () => import("./chats.tsx");
+const loadChangePage = () => import("./change-page.tsx");
+const loadBuilding = () => import("./building.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
 type LazyState<M> =
@@ -320,6 +322,31 @@ export function ChatsSheet(props: { open: boolean; current: string; onClose: () 
   return (
     <Sheet open title="Conversations" onClose={props.onClose}>
       {state.status === "error" ? <LoadFailed what="your conversations" onRetry={retry} /> : <Loading label="Loading your conversations" rows={4} />}
+    </Sheet>
+  );
+}
+
+/** One change to a project's code. */
+export function ChangePage({ id }: { id: string }) {
+  const { state, retry } = useLazyModule(loadChangePage, true);
+  if (state.status === "ready") {
+    const Component = state.module.ChangePage;
+    return <Component id={id} />;
+  }
+  return <Page title="A change">{state.status === "error" ? <LoadFailed what="the change" onRetry={retry} /> : <Loading label="Loading the change" rows={4} />}</Page>;
+}
+
+/** Asking for a change to a project's code, from Chat. */
+export function BuildFromChat(props: { open: boolean; start: string; projectId: number | null; onClose: () => void }) {
+  const { state, retry } = useLazyModule(loadBuilding, props.open);
+  if (state.status === "ready") {
+    const Component = state.module.BuildFromChat;
+    return <Component {...props} />;
+  }
+  if (!props.open) return null;
+  return (
+    <Sheet open title="New change" onClose={props.onClose}>
+      {state.status === "error" ? <LoadFailed what="building" onRetry={retry} /> : <Loading label="Loading" rows={4} />}
     </Sheet>
   );
 }

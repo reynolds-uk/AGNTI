@@ -8,7 +8,8 @@
 | **Who can open the app** | Someone with your sign-in code, or your face or finger on a device you signed in |
 | **From outside** | AGNTI listens on the computer itself. Your phone comes in over your private network |
 | **An AI's answer** | Is only ever shown as text. It can't press a button or change a note |
-| **Company programs** | Run in an empty folder with their own tools switched off, and are stopped if they use one. On a Mac they are also behind the system's sandbox, which keeps them out of your notes |
+| **Company programs** | Answer in an empty folder with their own tools switched off, and are stopped if they use one. On a Mac they are also behind the system's sandbox, which keeps them out of your notes |
+| **Software they build** | Is made on a copy, checked with no network, and shown to you line by line. Only you can put it in |
 | **Keys** | Each in a file only you can read. Never shown, logged or backed up |
 
 ## What does not
