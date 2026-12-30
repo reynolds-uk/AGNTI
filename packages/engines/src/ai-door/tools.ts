@@ -94,7 +94,7 @@ const closerWall = (programs: string[]): string[] => [
 ];
 
 /** What it could reach beside the question by itself: the owner's connected apps, plugins from a list elsewhere, and commands set to run on their own. */
-const ALONE = ["-c", "features.apps=false", "-c", "features.plugins=false", "-c", "features.host_skills_read=false", "-c", "features.remote_plugin=false", "-c", "features.hooks=false", "-c", "features.multi_agent=false"];
+const ALONE = ["-c", "features.apps=false", "-c", "features.remote_plugin=false", "-c", "features.hooks=false", "-c", "features.multi_agent=false"];
 
 /** Its question on its input, no session kept, and none of the owner's own extensions, which could reach anywhere. */
 const GOOSE = ["run", "--instructions", "-", "--no-session", "--no-profile", "--output-format", "stream-json", "--provider", "ollama"];
@@ -111,7 +111,7 @@ export const TOOLS: readonly ToolSpec[] = [
     web: true,
     ask: ({ model, pictures, web }) => [
       "exec", ...pictures.map((p) => `--image=${p}`), "--json", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules",
-      "--skip-git-repo-check", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "features.view_image=false", "-c", "features.image_generation=false", ...ALONE, "-c", "approval_policy=\"never\"",
+      "--skip-git-repo-check", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", ...ALONE, "-c", "approval_policy=\"never\"",
       // Left alone, it looks things up in its company's own store of pages, with words of its own making, so that is off.
       "-c", `web_search="${web === true ? "live" : "disabled"}"`,
       ...(model === null ? [] : ["--model", model]), "-",

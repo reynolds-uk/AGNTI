@@ -514,3 +514,10 @@ test("the list shows a tool that was signed in at once, and asks it again behind
     assert.equal(await list(), true);
   } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("ChatGPT's program is given only the switches that a real one took: one it does not know, and it answers nothing", () => {
+  // Seen on the 30th of December 2026: one switch too many, and every question was refused. Add one here only after a real program took it.
+  const chatgpt = TOOLS.find((t) => t.id === "chatgpt")!, taken = new Set(["shell_tool", "unified_exec", "apps", "remote_plugin", "hooks", "multi_agent"]);
+  const all = [chatgpt.ask({ model: null, system: "", pictures: [], web: true }), chatgpt.ask({ model: null, system: "", pictures: [] }), chatgpt.build!.words({ model: null } as never)].flat();
+  for (const w of all) { const name = /^features\.([a-z_]+)=/.exec(w)?.[1]; if (name !== undefined) assert.ok(taken.has(name), name); }
+});
