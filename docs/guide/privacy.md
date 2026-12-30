@@ -34,7 +34,7 @@ An answer that you [keep as a note](notes.md#keep-an-answer) is a note from then
 
 ## When you have software built
 
-The AI you chose for it is sent the code of that one project and your words. It is sent none of your notes. See [Build software](building.md).
+The AI you chose for it is sent the code of that one project and your words. It is sent none of your notes. With Goose, that AI is a model on your own computer, and the code goes nowhere. See [Build software](building.md).
 
 ## What a company does with it
 
@@ -42,7 +42,7 @@ That is between you and the company, under the terms of your plan or key. Some f
 
 ## What AGNTI itself sends
 
-Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to the service that brings your notices if you turned them on, to GitHub and the places your project's packages come from if you have software built, to the addresses of the calendars you added, and to the servers of the mailboxes you connected.
+Nothing. There is no usage data and no account with us. It connects to the AIs you chose, to the service that brings your notices if you turned them on, to GitHub and the places your project's packages come from if you have software built, to the addresses of the calendars you added, and to the servers of the mailboxes you connected. Once a day it fetches the list of facts about AI plans from routes.sh: it asks for one file, the same for everyone, and says nothing of you. `AGNTI_PLAN_FACTS=off` in the settings file turns that off. When you install a program or fetch a model, it comes from the address that is shown.
 
 [A notice](phone.md#notices) is carried by the maker of the phone or the browser: Apple for an iPhone, Google for Chrome. It is encrypted on your computer, and only your device can open it. The maker learns that a notice was sent, when, and from which internet connection, and not what it says. Inside is one of a few fixed titles, such as "A job finished", and which page to open. There is never a word of a note, a project or a job.
 

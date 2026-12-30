@@ -5,6 +5,7 @@ import { replaceAddress } from "./address.ts";
 import { partIsGone } from "./newer.ts";
 import { Sheet } from "./overlays.tsx";
 import { BRING_IN_TITLE } from "./start-words.ts";
+import { START_TITLE } from "./start-model.ts";
 import { TWO_WEEKS } from "./calendar-model.ts";
 import { WAITING_TITLE } from "./mail-model.ts";
 import { ITEM_READER_TITLE, itemAddress } from "./item-reader-model.ts";
@@ -30,6 +31,7 @@ const loadChangePage = () => import("./change-page.tsx");
 const loadCompare = () => import("./compare.tsx");
 const loadCalendarPage = () => import("./calendar-page.tsx");
 const loadMailPage = () => import("./mail-page.tsx");
+const loadStart = () => import("./start.tsx");
 const loadBuilding = () => import("./building.tsx");
 const loadMarkedWrong = () => import("./marked-wrong.tsx");
 
@@ -353,6 +355,16 @@ export function ComparePage({ id }: { id: string }) {
     return <Component id={id} />;
   }
   return <Page title="Compare AIs">{state.status === "error" ? <LoadFailed what="the comparison" onRetry={retry} /> : <Loading label="Loading the comparison" rows={4} />}</Page>;
+}
+
+/** The first set-up, a page of its own. */
+export function StartPage({ onLeave }: { onLeave: (to: string) => void }) {
+  const { state, retry } = useLazyModule(loadStart, true);
+  if (state.status === "ready") {
+    const Component = state.module.StartPage;
+    return <Component onLeave={onLeave} />;
+  }
+  return <Page title={START_TITLE}>{state.status === "error" ? <LoadFailed what="the set-up" onRetry={retry} /> : <Loading label="Loading the set-up" rows={5} />}</Page>;
 }
 
 /** The next two weeks. */

@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { install } from "../src/ai-door/install.ts";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startDoor } from "../src/ai-door/door.ts";
 import { failureOf, lineReader, readStatus, saidBy } from "../src/ai-door/readers.ts";
 import type { ReaderName } from "../src/ai-door/readers.ts";
-import { ask, noFileMarks, readSignInCode, shortRun, toolEnv, toolInput, workingIn, clearLeftovers } from "../src/ai-door/run.ts";
+import { ask, noFileMarks, readSignInCode, readSignInPage, shortRun, toolEnv, toolInput, workingIn, clearLeftovers } from "../src/ai-door/run.ts";
 import { TOOLS, extraTools } from "../src/ai-door/tools.ts";
 import type { ToolSpec } from "../src/ai-door/tools.ts";
 import { callProof, doorProof, newNonce } from "../src/ai-door/proof.ts";
@@ -372,4 +373,101 @@ test("what each tool says it took is read, and one that takes too much is stoppe
     const late = script(dir, "late", `echo '{"type":"item.completed","item":{"type":"agent_message","text":"Made."}}'; echo '{"type":"turn.completed","usage":{"input_tokens":5000}}'`);
     assert.deepEqual(await run(dir, late, { most: 1000 }), { r: { ok: true }, text: "Made." });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the company's page is shown once its whole address is there, and never one of somebody else's", () => {
+  const hosts = ["claude.com"];
+  assert.equal(readSignInPage("visit: https://claude.com/cai/oauth?code=true&state=ab", hosts), null);
+  assert.equal(readSignInPage("visit: https://claude.com/cai/oauth?code=true&state=abc\nPaste code here if prompted > ", hosts), "https://claude.com/cai/oauth?code=true&state=abc");
+  assert.equal(readSignInPage("\u001b]8;;https://claude.com/a?x=1\u001b\\https://claude.com/a?x=1\u001b]8;;\u001b\\ \n", hosts), "https://claude.com/a?x=1");
+  assert.equal(readSignInPage("https://claude.com.evil.example/a \nhttps://claude.com@evil.example/ \nhttp://claude.com/a \n", hosts), null);
+});
+
+const pasting = (dir: string, id: string, then: string): ToolSpec => ({
+  ...script(dir, id, `echo "Opening browser to sign in"; echo "If it did not open, visit: https://login.example.com/go?state=1"; printf "Paste code here if prompted > "; read code; ${then}`),
+  signIn: { how: "paste", argv: [], hosts: ["login.example.com"], env: { NO_BROWSER: "1" }, command: `${id} login` },
+});
+
+test("a code from the company's page is handed to the tool that waits for it, once", async () => {
+  const dir = here();
+  const tool = pasting(dir, "pastes", `echo "$NO_BROWSER $code" > ${dir}/got; test "$code" = "good#state-1" || { echo "Invalid code. Ask for a new one."; exit 1; }; echo "Login successful"`);
+  const door = await startDoor({ token: words, tools: [tool], folders: ["/usr/bin", "/bin"] });
+  const at = "/v1/tools/pastes/sign-in";
+  try {
+    assert.equal((await call(door.port, "PUT", at, JSON.stringify({ code: "good#state-1" }))).res.status, 409, "nothing waits for it yet");
+    const page = { url: "https://login.example.com/go?state=1", code: null };
+    assert.deepEqual(await (await call(door.port, "POST", at)).res.json(), page);
+    for (const code of ["", "two words", "a\nb", 7]) assert.equal((await call(door.port, "PUT", at, JSON.stringify({ code }))).res.status, 400);
+    const wrong = await call(door.port, "PUT", at, JSON.stringify({ code: "stale-code" }));
+    assert.equal(wrong.res.status, 502);
+    assert.deepEqual(await wrong.res.json(), { error: "it did not take the code", said: "Invalid code. Ask for a new one." });
+    assert.equal((await call(door.port, "PUT", at, JSON.stringify({ code: "good#state-1" }))).res.status, 409, "that sign-in is spent");
+    assert.deepEqual(await (await call(door.port, "POST", at)).res.json(), page);
+    assert.equal((await call(door.port, "PUT", at, JSON.stringify({ code: " good#state-1 " }))).res.status, 200);
+    assert.equal(readFileSync(join(dir, "got"), "utf8"), "1 good#state-1\n");
+  } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the key of a plan goes to its own tool and nowhere else, and one that opens nothing is not kept", async () => {
+  const dir = here(), keys = join(dir, "keys");
+  const keyed: ToolSpec = {
+    ...script(dir, "keyed", `[ "$1" = models ] && { case "$PLAN_KEY" in good-*) echo go/one;; *) echo free/one;; esac; exit 0; }; cat > /dev/null; echo "with $PLAN_KEY"`),
+    reader: "text", ask: () => ["ask"], planOnly: { models: "go/", list: ["models"] }, signIn: { how: "key", env: "PLAN_KEY", page: "https://keys.example.com", command: "keyed login", first: "Turn it off." },
+  };
+  const other: ToolSpec = { ...script(dir, "other", "cat > /dev/null; echo \"has ${PLAN_KEY:-none}\""), reader: "text", ask: () => [] };
+  const said: string[] = [];
+  const door = await startDoor({ token: words, tools: [keyed, other], folders: ["/usr/bin", "/bin"], keys, log: (l) => said.push(l) });
+  const at = "/v1/tools/keyed/sign-in";
+  const asks = async (tool: string, model: string | null) => (await call(door.port, "POST", "/v1/ask", JSON.stringify({ tool, model, system: "s", prompt: "p" }))).res.text();
+  const seen = async () => ((await (await call(door.port, "GET", "/v1/tools")).res.json()) as { tools: { signedIn: boolean; signsOut: boolean; signIn: unknown }[] }).tools[0]!;
+  try {
+    assert.deepEqual((await seen()).signIn, { how: "key", page: "https://keys.example.com", command: "keyed login", first: "Turn it off." });
+    assert.equal((await call(door.port, "PUT", at, JSON.stringify({ key: "short" }))).res.status, 400);
+    assert.equal((await call(door.port, "PUT", at, JSON.stringify({ key: "wrong-key-000" }))).res.status, 502);
+    assert.equal(existsSync(join(keys, "keyed")), false);
+    assert.equal((await call(door.port, "PUT", at, JSON.stringify({ key: "good-key-111" }))).res.status, 200);
+    assert.equal(statSync(join(keys, "keyed")).mode & 0o777, 0o600);
+    assert.equal(statSync(keys).mode & 0o777, 0o700);
+    assert.deepEqual([(await seen()).signedIn, (await seen()).signsOut], [true, true]);
+    assert.match(await asks("keyed", "go/one"), /with good-key-111/);
+    assert.match(await asks("other", null), /has none/);
+    assert.equal((await call(door.port, "PUT", at, JSON.stringify({ key: "wrong-key-222" }))).res.status, 502);
+    assert.match(readFileSync(join(keys, "keyed"), "utf8"), /good-key-111/, "the one that worked is kept");
+    assert.equal((await call(door.port, "POST", "/v1/tools/keyed/sign-out")).res.status, 200);
+    assert.equal(existsSync(join(keys, "keyed")), false);
+    assert.doesNotMatch(said.join("\n"), /good-key|wrong-key/);
+  } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a tool is put on the computer by its company's installer, fetched whole before it is run", async () => {
+  const dir = here(), bin = join(dir, "bin");
+  mkdirSync(bin);
+  const from = (text: string) => (_: string, to: string) => { writeFileSync(join(dir, "page"), text); return ["/bin/cp", join(dir, "page"), to]; };
+  const tool: ToolSpec = { ...TOOLS[0]!, id: "new", bins: ["new"], install: { from: "https://get.example.com/i.sh", with: ["/bin/sh"], env: { QUIETLY: "1" } } };
+  const never = new AbortController().signal;
+  try {
+    assert.equal(await install(tool, [bin, "/usr/bin", "/bin"], never, from(`printf '#!/bin/sh\\n' > ${bin}/new; chmod +x ${bin}/new; echo "$QUIETLY" > ${dir}/env`)), null);
+    assert.equal(readFileSync(join(dir, "env"), "utf8"), "1\n");
+    rmSync(join(bin, "new"));
+    assert.match(await install(tool, [bin, "/usr/bin", "/bin"], never, from("echo No room on the disk; exit 1")) ?? "", /not there\. It said: No room on the disk/);
+    assert.match(await install(tool, [bin, "/usr/bin", "/bin"], never, () => ["/bin/false"]) ?? "", /could not be fetched/);
+    assert.match(await install(tool, [bin, "/usr/bin", "/bin"], never, () => ["/bin/true"]) ?? "", /could not be fetched/, "nothing is not an installer");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the app sees that an installer is running, and then what came of it", async () => {
+  const dir = here();
+  let finish: (wrong: string | null) => void = () => {};
+  let runs = 0;
+  const tool: ToolSpec = { ...TOOLS[0]!, id: "new", bins: ["new"], status: null };
+  const door = await startDoor({ token: words, tools: [tool], folders: [dir], installs: () => { runs += 1; return new Promise((ok) => { finish = ok; }); } });
+  const first = async () => ((await (await call(door.port, "GET", "/v1/tools")).res.json()) as { tools: { installed: boolean; installing: boolean; installWrong: string | null; installer: string }[] }).tools[0]!;
+  try {
+    assert.equal((await first()).installer, TOOLS[0]!.install!.from);
+    for (const _ of [1, 2]) assert.equal((await call(door.port, "POST", "/v1/tools/new/install")).res.status, 202);
+    assert.deepEqual([(await first()).installing, runs], [true, 1]);
+    finish("it went wrong");
+    await new Promise((ok) => setTimeout(ok, 20));
+    assert.deepEqual([(await first()).installing, (await first()).installWrong], [false, "it went wrong"]);
+  } finally { await door.close(); rmSync(dir, { recursive: true, force: true }); }
 });

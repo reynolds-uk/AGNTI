@@ -111,6 +111,7 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, l
     const known = TOOLS.find((t) => t.id === tool), kept = ais.tools[tool] ?? (other === null || known === undefined ? undefined : { name: known.name, model: other, notes: false, tried: null }), choice = kept === undefined || other === null ? kept : { ...kept, model: other };
     if (choice === undefined) return { ok: false, id, name: tool, reason: "The AI chosen for Chat is no longer here. Pick another under Your AIs." };
     const name = choice.name;
+    if (known?.here !== undefined) return { ok: false, id, name, reason: `${name} builds software, and answers no questions. Pick another under Your AIs.` };
     return { ok: true, answerer: {
       id, name, outside: true, notes: choice.notes, model: choice.model, pictures: (TOOLS.find((t) => t.id === tool)?.pictures ?? null) !== null, web: TOOLS.find((t) => t.id === tool)?.web === true, ...(isLoose(tool) ? { loose: true as const } : {}), words: (e) => failureWords(e, name),
       async *stream(m, s, web, took) {
@@ -172,5 +173,5 @@ export async function howPaid(door: DoorClient, id: string, store?: AiStore): Pr
   if (tool === undefined) return "away";
   if (tool.signedIn === false) return "signed out";
   if (tool.billed === "use") return "by use";
-  return tool.billed === "plan" || TOOLS.find((t) => t.id === name)?.planOnly !== undefined ? "nothing more" : "cannot tell";
+  return tool.billed === "plan" || TOOLS.some((t) => t.id === name && (t.planOnly ?? t.here) !== undefined) ? "nothing more" : "cannot tell";
 }

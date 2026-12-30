@@ -24,6 +24,7 @@ The server has **no dependencies**: Node and its built-in SQLite. The web app (`
 | Geist Mono (font) | 1.10.0, variable woff2, SHA-256 `a3046bc7…b6f84c6e` | SIL OFL 1.1 | https://github.com/vercel/geist-font | Numbers, money, times and code | `apps/web/public/fonts` |
 | Astro | 7.5.2 | MIT | https://astro.build | Built the old documents area into static pages | `docs/site` only, with a lockfile of its own |
 | Starlight (`@astrojs/starlight`) | 0.43.3 | MIT | https://starlight.astro.build | The old documents area's layout and search | `docs/site` only |
+| Facts about AI plans | Routes, the copy of the 30th of December 2026; newer ones are fetched once a day | CC BY 4.0; some of its second-hand prices came from projects under MIT, each named beside the price | https://routes.sh | Prices, allowances and rules of the plans, and which models end when. A part of the registry, not changed | `apps/server/src/ais/adapters/plan-facts.json` |
 | React | 19.3.1 | MIT | https://react.dev | The app's screens | `apps/web` |
 | React DOM | 19.3.1 | MIT | https://react.dev | Puts the screens in the page | `apps/web` |
 | Lucide icons (`lucide-react`) | 1.80.0 | ISC | https://lucide.dev | Icons | `apps/web` |

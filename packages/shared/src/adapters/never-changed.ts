@@ -9,4 +9,4 @@ export const NEVER_NAMES = new Set([
   "jenkinsfile", "azure-pipelines.yml", "azure-pipelines.yaml", "bitbucket-pipelines.yml", "appveyor.yml", ".appveyor.yml", "cloudbuild.yaml",
 ]);
 /** What an AI tool reads its own settings from, and would run programs out of. It is kept away from the tool, and out of a change. */
-export const TOOL_PARTS = new Set([".claude", ".codex", ".opencode", ".agents", ".gemini", ".cursor", ".cursorrules", ".mcp.json", "opencode.json", "opencode.jsonc"]);
+export const TOOL_PARTS = new Set([".claude", ".codex", ".opencode", ".agents", ".gemini", ".cursor", ".cursorrules", ".mcp.json", "opencode.json", "opencode.jsonc", ".goose", ".goosehints", `.goosehints.${"local"}`]);

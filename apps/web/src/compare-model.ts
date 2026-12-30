@@ -43,7 +43,7 @@ export const entrantKey = (e: Entrant): string => `${e.ai}|${e.model ?? ""}`;
 /** Those that can be asked now. */
 export const canCompare = (ais: Ais): Ai[] => ais.ais.filter(aiUsable);
 /** Those that can be added: also one that only waits for a model, because a model is chosen here. */
-export const canAdd = (ais: Ais): Ai[] => ais.ais.filter((a) => aiUsable(a) || (a.kind === "tool" && a.state === "needs-model" && a.models.length > 0));
+export const canAdd = (ais: Ais): Ai[] => ais.ais.filter((a) => aiUsable(a) || (a.kind === "tool" && a.only === undefined && a.state === "needs-model" && a.models.length > 0));
 /** Another model costs nothing more only on a plan, or on the owner's own computer. */
 export const otherModels = (ai: Ai): boolean => ai.kind !== "local" && ai.billed !== "use" && (ai.kind === "key" || ai.models.length > 1 || ai.state === "needs-model");
 /** The first three that are ready begin chosen. */

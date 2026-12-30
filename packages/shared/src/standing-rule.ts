@@ -1,5 +1,5 @@
-// When a standing job runs: every day, on weekdays, once a week or once a month, at a time on this computer's own clock.
-export const EVERY = ["day", "weekday", "week", "month"] as const;
+// When a job runs by itself: once, the next time it is that late, or every day, on weekdays, once a week or once a month, at a time on this computer's own clock.
+export const EVERY = ["once", "day", "weekday", "week", "month"] as const;
 export interface StandingRule {
   every: (typeof EVERY)[number];
   /** 0 is Sunday for a week; 1 to 28 for a month, so that every month has it. Null for the others. */
@@ -23,7 +23,7 @@ export function nextTime(rule: StandingRule, after: Date): Date {
   for (let i = 0; i <= 32; i++) {
     const at = new Date(after.getFullYear(), after.getMonth(), after.getDate() + i, rule.hour, rule.minute);
     const weekday = at.getDay();
-    const fits = rule.every === "day" || (rule.every === "weekday" ? weekday > 0 && weekday < 6 : rule.every === "week" ? weekday === rule.day : at.getDate() === rule.day);
+    const fits = rule.every === "day" || rule.every === "once" || (rule.every === "weekday" ? weekday > 0 && weekday < 6 : rule.every === "week" ? weekday === rule.day : at.getDate() === rule.day);
     if (fits && at.getTime() > after.getTime()) return at;
   }
   throw new Error("a rule that never comes round");
@@ -35,6 +35,7 @@ const ordinal = (n: number): string => `${n}${n % 10 === 1 && n !== 11 ? "st" : 
 /** "Every Monday at 07:00", "On the 1st of each month at 08:30" */
 export function ruleWords(r: StandingRule): string {
   const time = `${String(r.hour).padStart(2, "0")}:${String(r.minute).padStart(2, "0")}`;
+  if (r.every === "once") return `Once, at ${time}`;
   const when = r.every === "day" ? "Every day" : r.every === "weekday" ? "Every weekday" : r.every === "week" ? `Every ${WEEK[r.day ?? 0]}` : `On the ${ordinal(r.day ?? 1)} of each month`;
   return `${when} at ${time}`;
 }

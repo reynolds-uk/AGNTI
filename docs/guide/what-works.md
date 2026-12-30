@@ -31,6 +31,11 @@ Out on the 3rd of January.
 | [Your mail](mail.md), for reading only: who waits for an answer, and **Draft an answer** | Being proved. Tested with a mail server made for it, not with a real mailbox yet. Two real AIs drafted four answers well in the same test, and did not follow an order hidden in a mail |
 | A monthly limit for AIs you pay by use | Being proved |
 | [Plans with a key](connect.md#a-plan-that-comes-with-a-key): what each gives and allows | Being proved. Their rules were read on their own pages. None has been used with a real account yet |
+| [Setting AGNTI up](first-day.md) in the app: choosing an AI, installing its program, signing in, naming your ventures | Being proved. Tested with stand-ins for the companies' programs, not yet with a real sign-in, except ChatGPT's |
+| [Fetching a model](connect.md#an-ai-on-your-own-computer) for the computer itself | Being proved. Tested with a stand-in |
+| [Goose](connect.md#goose-for-building-with-a-model-of-your-own), building with a model on the computer | Being proved. Tested with a stand-in; its wall has not been tried on a real Mac yet |
+| [Facts about each plan](connect.md#a-plan-you-already-pay-for), kept up to date from Routes | Being proved |
+| [Something done once](standing-jobs.md), at a time you set | Being proved. Tested with stand-ins |
 | [Proof](proof.md): an AI passes a test before it works by itself | Being proved. Tested with stand-ins |
 | [A share for each day](proof.md#use), so that a plan is never worn out without you knowing | Being proved. Tested with stand-ins |
 | [Comparing AIs](proof.md#compare) without seeing their names | Being proved. Tested with stand-ins |

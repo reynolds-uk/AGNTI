@@ -1,10 +1,10 @@
 # Your first day
 
-Four steps. After them, AGNTI knows your projects.
+The first time you open AGNTI, it takes you through this: who answers you, what it may read, and what you are running. It takes a few minutes, and you can leave it at any point. Here is each step in more detail, and where to find it later.
 
 ## 1. Choose who answers
 
-Open **System**, then **Your AIs**. Open one and press **Use it for Chat**. On a phone, **System** is behind the round button at the top right. If you pay for ChatGPT, Claude, Google AI or OpenCode Go, use that plan: it costs nothing more. [Connect an AI](connect.md) has each way.
+AGNTI lists the plans it can use, and signs you in to the one you have. Later, you find them under **System**, **Your AIs**. On a phone, **System** is behind the round button at the top right. If you pay for ChatGPT, Claude, Google AI or OpenCode Go, use that plan: it costs nothing more. [Connect an AI](connect.md) has each way.
 
 ## 2. Say what it may read
 

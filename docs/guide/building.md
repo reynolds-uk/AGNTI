@@ -6,7 +6,7 @@ Say what should change in one of your own products. An AI makes the change on a 
 
 You need three things, and AGNTI asks for the last two when they are missing:
 
-1. An AI from a plan you pay for: Claude, OpenCode Go or ChatGPT. [Connect an AI](connect.md) says how.
+1. An AI that builds: Claude, OpenCode Go or ChatGPT from a plan you pay for, or [Goose](connect.md#goose-for-building-with-a-model-of-your-own) with a model on your own computer. [Connect an AI](connect.md) says how.
 2. The project's address on GitHub. There has to be some code in it already.
 3. A key to GitHub. The sheet links to the page where you make one, and says what to choose there. Give it only the projects AGNTI may work on, and only **Contents: Read and write**.
 

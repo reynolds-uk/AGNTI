@@ -21,6 +21,7 @@ import "./quiet-node.ts";
 //   AGNTI_RELEASE                release name shown in the account sheet, up to 40 letters, digits, dots, dashes or underscores (default: the first line of the VERSION file beside package.json)
 //   AGNTI_MODEL_KEY_PATH         absolute path to the chat model key file, read once at start (optional)
 //   AGNTI_MODEL_HEADERS          extra headers sent to the chat model, Name: value pairs separated by semicolons (optional)
+import { FACTS_FROM } from "./ais/adapters/plan-facts.ts";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accessSync, constants, existsSync, mkdirSync, statSync, statfsSync } from "node:fs";
@@ -351,6 +352,7 @@ async function run(): Promise<void> {
         allowedOrigins: (process.env.AGNTI_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
         rpId: process.env.AGNTI_RP_ID?.trim() || undefined,
         link,
+        factsFrom: process.env.AGNTI_PLAN_FACTS === "off" ? undefined : FACTS_FROM,
         rulesFile: process.env.AGNTI_MODEL_RULES ?? null,
         workersDir: process.env.AGNTI_WORKERS ?? null,
         factoryFile: (process.env.AGNTI_FACTORY_FILE ?? "").trim() || null,

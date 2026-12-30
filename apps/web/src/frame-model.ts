@@ -1,6 +1,7 @@
 // T40-19: what the app's frame shows, for any set of inputs: the shell around every screen.
 import { onlineLine } from "./online-model.ts";
 import type { OnlinePhase } from "./online-model.ts";
+import { START_TITLE } from "./start-model.ts";
 import type { ShareState } from "./share-model.ts";
 import { factoryEntryLine } from "./factory-model.ts";
 import type { FactoryReply } from "./factory-model.ts";
@@ -377,7 +378,8 @@ export type PageTitleScreen =
   | "gallery"
   | "sign-in"
   | "not-found"
-  | "share";
+  | "share"
+  | "start";
 
 function screenLabel(screen: unknown): string | null {
   if (typeof screen !== "string") return null;
@@ -393,6 +395,7 @@ function screenLabel(screen: unknown): string | null {
   if (screen === "sign-in") return SIGN_IN_BUTTON_LABEL;
   if (screen === "not-found") return FRAME_NOT_FOUND_LABEL;
   if (screen === "share") return FRAME_SHARE_LABEL;
+  if (screen === "start") return START_TITLE;
   return null;
 }
 

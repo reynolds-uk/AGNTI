@@ -9,6 +9,7 @@ import { getSystem } from "./system-api.ts";
 import { passkeysAvailable } from "./passkey.ts";
 import { useSample } from "./sample.tsx";
 import { StartRows } from "./start-rows.tsx";
+import { START_PATH, START_TITLE } from "./start-model.ts";
 import { systemSectionHref } from "./system-hub-model.ts";
 import { Button, SectionHeader, useOnline } from "./ui.tsx";
 import {
@@ -123,6 +124,7 @@ export function FirstDaySection({ start, onStart }: { start: FirstDay; onStart?:
         <>
           <h2 className="text-lg">{title}</h2>
           <p className="mb-4 mt-1 break-words text-md text-text-secondary">{FIRST_DAY_LINE}</p>
+          <div className="mb-4"><Button look="primary" onClick={() => openAddress(START_PATH)}>{START_TITLE}</Button></div>
         </>
       ) : <SectionHeader title={title} />}
       <StartRows label={title} rows={start.rows} sample={sample} onGo={(go) => {

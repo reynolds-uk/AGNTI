@@ -72,6 +72,7 @@ import {
   Palette,
   PasskeySetupSheet,
   ShellLoading,
+  StartPage,
   System,
   closeItem,
   useAccountAttention,
@@ -79,6 +80,9 @@ import {
 import { isCalendarLink, isMailLink, linkWithin, readChatLink, FACTORY_PATH, NOT_FOUND_TITLE, routeFromPath, routeTab } from "./route-model.ts";
 import { settingHref, systemSectionHref } from "./system-hub-model.ts";
 import type { SystemDoorKey } from "./system-hub-model.ts";
+import { START_PATH, startSeen } from "./start-model.ts";
+import { getFirstDay } from "./first-day-api.ts";
+import { firstDayUntouched } from "./first-day-model.ts";
 import { readBuildLink } from "./building-model.ts";
 import { COMPARE_PATH, readCompareLink } from "./compare-model.ts";
 import { parseWorkFocus, workJobAddress } from "./work-focus-model.ts";
@@ -161,6 +165,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [systemOpen, setSystemOpen] = useState(() => routeFromPath(path).kind === "system");
   const [unknown, setUnknown] = useState(() =>
     readProjectHere(path) === null && routeFromPath(path).kind === "not-found");
+  const [starting, setStarting] = useState(() => routeFromPath(path).kind === "start");
   const [passkeySetup, setPasskeySetup] = useState(false);
   const [beingBuilt, setBeingBuilt] = useState(() => routeFromPath(path).kind === "factory");
   const [factoryFrom, setFactoryFrom] = useState<string | null>(null);
@@ -294,6 +299,17 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => { unanswered.current = true; setSignedIn(false); }); }, []);
   // Ended on another device. The page is read anew, unless something was typed: then it stays, and the words with it.
   useEffect(() => onSignedOut(() => setSignedIn(false)), []);
+  // A new owner is met by the set-up, once on a device, and only where AGNTI was opened at its front door and holds nothing yet.
+  useEffect(() => {
+    if (signedIn !== true || startSeen() || !["/", "/today"].includes(window.location.pathname)) return;
+    let live = true;
+    void Promise.all([getFirstDay(), api.projects().then((r) => r.projects.length, () => 1)]).then(([facts, projects]) => {
+      if (!live || facts === null || projects > 0 || !firstDayUntouched(facts) || !["/", "/today"].includes(window.location.pathname)) return;
+      replaceAddress(START_PATH);
+      setStarting(true);
+    });
+    return () => { live = false; };
+  }, [signedIn]);
   useEffect(() => followSystem(), []);
   useEffect(() => watchMenus(), []);
   // Fetched before the press, which an iPhone wants to come right before Face ID.
@@ -371,6 +387,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       setItemId(nextItemId);
       setWorkFocus(parseWorkFocus(`${window.location.pathname}${window.location.search}`));
       setSystemOpen(nextRoute.kind === "system");
+      setStarting(nextRoute.kind === "start");
       const nextBeingBuilt = nextRoute.kind === "factory";
       setBeingBuilt(nextBeingBuilt);
       if (!nextBeingBuilt) setFactoryFrom(null);
@@ -661,6 +678,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       ? "sign-in"
       : frame.kind === "loading"
         ? tab
+        : starting
+          ? "start"
         : unknown
           ? "not-found"
           : systemOpen
@@ -684,6 +703,16 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       )}
       <SignIn onDone={(how) => { unanswered.current = false; setSignedIn(true); if (how === "code") void offerPasskey().then((yes) => { if (yes) setPasskeySetup(true); }); }} />
     </>
+  );
+
+  if (starting) return (
+    <ScreenGuard onToday={() => { setStarting(false); goToday(); }}>
+      <StartPage onLeave={(to) => {
+        setStarting(false);
+        setProjectRefresh((n) => n + 1);
+        if (to === "/chat") { replaceAddress("/today"); askAnew(); } else if (to !== "") { replaceAddress("/today"); if (to !== "/today") openAddress(to); else moveToTab("today", false); }
+      }} />
+    </ScreenGuard>
   );
 
   const phoneAction = frame.header.phoneAction;

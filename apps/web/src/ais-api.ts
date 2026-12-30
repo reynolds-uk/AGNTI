@@ -10,7 +10,7 @@ export type AiState = "ready" | "untried" | "failing" | "sign-in" | "not-install
 /** Dollars for a million tokens, sent and written. */
 export interface AiPrice { in: number; out: number }
 export interface AiTried { at: string; ok: boolean; ms: number | null; words: string }
-export type AiSignIn = { how: "code" } | { how: "command"; command: string };
+export type AiSignIn = { how: "code" } | { how: "paste"; command: string } | { how: "key"; page: string; command: string; first: string } | { how: "command"; command: string };
 export interface Ai {
   id: string; kind: "local" | "tool" | "key"; name: string; by: string; outside: boolean; notes: boolean; state: AiState;
   model: string | null; models: string[]; needsModel?: boolean; billed: "free" | "plan" | "use" | null; plan: string | null; note: string | null;
@@ -19,8 +19,20 @@ export interface Ai {
   price?: AiPrice | null;
   /** What it showed before it may work by itself. */
   proof?: AiProof;
+  /** What its company says of the plan it runs on. */
+  facts?: AiFacts;
+  /** When its maker ends the chosen model, and what it names instead. */
+  ends?: { on: string; instead: string[]; page: string | null };
+  /** For a company's tool: whether it can be signed out here, the installer AGNTI can run, whether it runs now, and what went wrong. */
+  /** All it does: it answers no questions. */
+  only?: "building";
+  signsOut?: boolean; installer?: string | null; installing?: boolean; installWrong?: string | null;
 }
-export interface AiPlan { costs: string; gives: string; models: string; key: string; rules: string[]; not: string | null; page: string | null; read: string }
+/** What a plan's own rules say of one thing. */
+export interface AiRule { is: "yes" | "no" | "limited" | "not-said"; words: string; page: string | null }
+/** What a company says of its plan, where, and the day it was read. */
+export interface AiFacts { costs: string; gives: string; resets: string | null; atLimit: string | null; data: string | null; alone: AiRule; business: AiRule; page: string | null; read: string; changed?: boolean }
+export interface AiPlan extends AiFacts { models: string; key: string; rules: string[]; not: string | null }
 export interface AiCompany { id: string; name: string; keyPage: string; note?: string; plan?: AiPlan }
 export interface AiProof {
   state: "none" | "testing" | "proven" | "failed" | "allowed"; at: string | null; did: number; of: number;
@@ -54,9 +66,14 @@ export function readProof(v: unknown): AiProof | null {
     tests: (Array.isArray(v.tests) ? v.tests : []).flatMap((t) => (isObj(t) && typeof t.shows === "string" ? [{ shows: t.shows, must: t.must === true, ok: t.ok === true, said: orNull(t.said) ?? "" }] : [])),
   };
 }
+const RULES = new Set<unknown>(["yes", "no", "limited"]);
+const readRule = (v: unknown): AiRule => (isObj(v) ? { is: RULES.has(v.is) ? v.is as AiRule["is"] : "not-said", words: orNull(v.words) ?? "", page: webPage(v.page) } : { is: "not-said", words: "", page: null });
+const readFacts = (v: Record<string, unknown>): AiFacts => ({
+  costs: orNull(v.costs) ?? "", gives: orNull(v.gives) ?? "", resets: orNull(v.resets), atLimit: orNull(v.atLimit), data: orNull(v.data), alone: readRule(v.alone), business: readRule(v.business), page: webPage(v.page), read: orNull(v.read) ?? "", ...(v.changed === true ? { changed: true } : {}),
+});
 function readPlan(v: unknown): AiPlan | null {
-  if (!isObj(v) || typeof v.costs !== "string" || typeof v.gives !== "string") return null;
-  return { costs: v.costs, gives: v.gives, models: orNull(v.models) ?? "", key: orNull(v.key) ?? "", rules: strings(v.rules), not: orNull(v.not), page: webPage(v.page), read: orNull(v.read) ?? "" };
+  if (!isObj(v) || typeof v.key !== "string") return null;
+  return { ...readFacts(v), models: orNull(v.models) ?? "", key: orNull(v.key) ?? "", rules: strings(v.rules), not: orNull(v.not) };
 }
 function readCompany(c: unknown): AiCompany[] {
   if (!isObj(c) || typeof c.id !== "string" || typeof c.name !== "string" || webPage(c.keyPage) === null) return [];
@@ -66,17 +83,26 @@ function readCompany(c: unknown): AiCompany[] {
   return [{ id: c.id, name: c.name, keyPage: String(c.keyPage), ...(typeof c.note === "string" ? { note: c.note } : {}), ...(plan === null ? {} : { plan }) }];
 }
 
+function readSignIn(v: unknown): AiSignIn | null {
+  if (!isObj(v)) return null;
+  if (typeof v.command !== "string" || v.how === "code") return { how: "code" };
+  if (v.how === "paste") return { how: "paste", command: v.command };
+  const page = webPage(v.page);
+  return v.how === "key" && page !== null ? { how: "key", page, command: v.command, first: orNull(v.first) ?? "" } : { how: "command", command: v.command };
+}
+
 function readAi(v: unknown): Ai | null {
   if (!isObj(v) || typeof v.id !== "string" || typeof v.name !== "string" || !STATES.has(String(v.state))) return null;
   if (v.kind !== "local" && v.kind !== "tool" && v.kind !== "key") return null;
-  const how = isObj(v.signIn) ? v.signIn : null, proof = readProof(v.proof);
+  const proof = readProof(v.proof);
   return {
     id: v.id, kind: v.kind, name: v.name, by: orNull(v.by) ?? "", outside: v.outside !== false,
     // Only a plain yes is a yes: the screen never says an AI is kept from the notes when it cannot tell.
-    notes: v.notes !== false, state: v.state as AiState, model: orNull(v.model), models: strings(v.models), ...(v.needsModel === true ? { needsModel: true } : {}),
+    notes: v.notes !== false, state: v.state as AiState, model: orNull(v.model), models: strings(v.models), ...(v.needsModel === true ? { needsModel: true } : {}), ...(v.only === "building" ? { only: "building" as const } : {}),
     billed: v.billed === "free" || v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: orNull(v.plan), note: orNull(v.note), page: webPage(v.page),
-    signIn: how === null ? null : how.how === "command" && typeof how.command === "string" ? { how: "command", command: how.command } : { how: "code" },
+    signIn: readSignIn(v.signIn), ...(v.kind === "tool" ? { signsOut: v.signsOut === true, installer: webPage(v.installer), installing: v.installing === true, installWrong: orNull(v.installWrong) } : {}),
     tried: readTried(v.tried), company: orNull(v.company), ...("price" in v ? { price: readPrice(v.price) } : {}), ...(proof === null ? {} : { proof }),
+    ...(isObj(v.facts) ? { facts: readFacts(v.facts) } : {}), ...(isObj(v.ends) && typeof v.ends.on === "string" ? { ends: { on: v.ends.on, instead: strings(v.ends.instead), page: webPage(v.ends.page) } } : {}),
   };
 }
 
@@ -129,11 +155,33 @@ export async function tryAi(id: string): Promise<AiTried> {
   if (tried === null) throw new Error(AIS_UNREADABLE);
   return tried;
 }
-export async function signInAi(id: string): Promise<{ url: string; code: string }> {
+/** The company's page, and the code to put in there. Without a code, the page gives one to bring back. */
+export async function signInAi(id: string): Promise<{ url: string; code: string | null }> {
   const data = await call("POST", `${at(id)}/sign-in`);
-  if (!isObj(data) || typeof data.url !== "string" || !data.url.startsWith("https://") || typeof data.code !== "string") throw new Error(AIS_UNREADABLE);
-  return { url: data.url, code: data.code };
+  if (!isObj(data) || webPage(data.url) === null || (data.code !== null && typeof data.code !== "string")) throw new Error(AIS_UNREADABLE);
+  return { url: String(data.url), code: data.code };
 }
+/** The code from the company's page, or the key of a plan. */
+export async function bringSignIn(id: string, what: { code: string } | { key: string; agreed: boolean }): Promise<void> { await call("PUT", `${at(id)}/sign-in`, what); }
+export async function signOutAi(id: string): Promise<void> { await call("POST", `${at(id)}/sign-out`); }
+/** The AI on the owner's own computer: what its model server has, and what could be fetched. */
+export interface LocalAi {
+  running: boolean; program: string; page: string | null; models: string[]; offers: { model: string; words: string; size: number }[];
+  fetching: { model: string; done: number } | null; wrong: string | null;
+}
+export async function localAi(): Promise<LocalAi> {
+  const v = await call("GET", "/api/ais/local/models");
+  if (!isObj(v) || typeof v.running !== "boolean" || !Array.isArray(v.models)) throw new Error(AIS_UNREADABLE);
+  return {
+    running: v.running, program: orNull(v.program) ?? "", page: webPage(v.page), models: strings(v.models), wrong: orNull(v.wrong),
+    offers: (Array.isArray(v.offers) ? v.offers : []).flatMap((o) => (isObj(o) && typeof o.model === "string" && typeof o.size === "number" ? [{ model: o.model, words: orNull(o.words) ?? "", size: o.size }] : [])),
+    fetching: isObj(v.fetching) && typeof v.fetching.model === "string" ? { model: v.fetching.model, done: count(v.fetching.done) } : null,
+  };
+}
+export async function fetchModel(model: string): Promise<void> { await call("POST", "/api/ais/local/fetch", { model }); }
+export async function stopFetching(): Promise<void> { await call("DELETE", "/api/ais/local/fetch"); }
+/** Starts the company's own installer. The list of AIs says how it goes. */
+export async function installAi(id: string): Promise<void> { await call("POST", `${at(id)}/install`); }
 export async function stopSignIn(id: string): Promise<void> { await call("DELETE", `${at(id)}/sign-in`).catch(() => {}); }
 
 function proofIn(data: unknown): AiProof { const proof = isObj(data) ? readProof(data.proof) : null; if (proof === null) throw new Error(AIS_UNREADABLE); return proof; }

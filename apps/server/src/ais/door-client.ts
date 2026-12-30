@@ -7,12 +7,13 @@ import { readTook } from "../../../../packages/shared/src/ai-use.ts";
 import type { Took } from "../../../../packages/shared/src/ai-use.ts";
 import { readPrivate } from "./store.ts";
 
+export type DoorSignIn = { how: "none" } | { how: "code" } | { how: "paste"; command: string } | { how: "key"; page: string; command: string; first: string } | { how: "command"; command: string };
 export interface DoorTool {
   id: string; name: string; company: string; installed: boolean; signedIn: boolean | null;
   billed: "plan" | "use" | null; plan: string | null; models: string[]; needsModel: boolean; page: string | null; note: string | null;
   /** Whether it can change the code of a project on this computer, and if not, why. */
-  builds: boolean; buildsNot: string | null;
-  signIn: { how: "code" } | { how: "command"; command: string };
+  builds: boolean; buildsNot: string | null; here: boolean;
+  signIn: DoorSignIn; signsOut: boolean; installer: string | null; installing: boolean; installWrong: string | null;
 }
 export type BuildEvent = { kind: "took"; took: Took } | { kind: "step"; step: string; round: number } | { kind: "did" } | { kind: "done"; result: unknown };
 export type DoorState = { state: "not-set-up" } | { state: "closed" } | { state: "open"; tools: DoorTool[] };
@@ -26,18 +27,27 @@ const textOf = (v: unknown, max: number): string | null => (typeof v === "string
 
 const webPage = (v: unknown): string | null => { const w = word(v, 300); try { return w !== null && new URL(w).protocol === "https:" ? w : null; } catch { return null; } };
 
+/** How it is signed in. The page for a key is the one in the list of tools here, whatever the door said. */
+function readSignIn(id: string, v: Record<string, unknown>): DoorSignIn {
+  const command = word(v.command, 300), known = TOOLS.find((t) => t.id === id)?.signIn;
+  if (v.how === "none") return { how: "none" };
+  if (v.how === "code" || command === null) return { how: "code" };
+  if (v.how === "paste") return { how: "paste", command };
+  return v.how === "key" && known?.how === "key" ? { how: "key", page: known.page, command, first: known.first } : { how: "command", command };
+}
+
 function readTool(v: unknown): DoorTool | null {
   if (!isObj(v) || !isObj(v.signIn)) return null;
   const id = word(v.id, 32);
   const name = word(v.name, 40);
   const company = word(v.company, 40);
   if (id === null || !/^[a-z][a-z0-9-]*$/.test(id) || name === null || company === null) return null;
-  const command = word(v.signIn.command, 300);
   return {
     id, name, company, installed: v.installed === true, signedIn: typeof v.signedIn === "boolean" ? v.signedIn : null,
     billed: v.billed === "plan" || v.billed === "use" ? v.billed : null, plan: word(v.plan, 40),
     models: Array.isArray(v.models) ? v.models.map((m) => word(m, 100)).filter((m): m is string => m !== null).slice(0, 50) : [],
-    needsModel: v.needsModel === true, page: webPage(v.page), note: word(v.note, 300), builds: v.builds === true, buildsNot: word(v.buildsNot, 200), signIn: v.signIn.how === "code" || command === null ? { how: "code" } : { how: "command", command },
+    needsModel: v.needsModel === true, page: webPage(v.page), note: word(v.note, 300), builds: v.builds === true, here: v.here === true, buildsNot: word(v.buildsNot, 200), signIn: readSignIn(id, v.signIn),
+    signsOut: v.signsOut === true, installer: webPage(v.installer), installing: v.installing === true, installWrong: word(v.installWrong, 400),
   };
 }
 
@@ -150,16 +160,31 @@ export class DoorClient {
     try { const res = await this.call("/v1/build/pause", "POST", {}, AbortSignal.timeout(5_000)); void res.body?.cancel().catch(() => {}); return res.ok; } catch { return false; }
   }
 
-  async signIn(tool: string): Promise<{ url: string; code: string } | null> {
+  /** The company's page, and the code to put in there, or null where the page gives one to bring back. */
+  async signIn(tool: string): Promise<{ url: string; code: string | null } | null> {
     const res = await this.call(`/v1/tools/${encodeURIComponent(tool)}/sign-in`, "POST", undefined, AbortSignal.timeout(25_000));
     const body: unknown = await res.json().catch(() => null);
-    if (!res.ok || !isObj(body) || typeof body.url !== "string" || typeof body.code !== "string") return null;
+    if (!res.ok || !isObj(body) || typeof body.url !== "string") return null;
     // Checked here too, so that no address but the company's own is ever put in front of the owner.
     const how = TOOLS.find((t) => t.id === tool)?.signIn;
     let host: string;
     try { const u = new URL(body.url); host = u.protocol === "https:" && u.username === "" && u.port === "" ? u.hostname : ""; } catch { return null; }
-    return how?.how === "code" && how.hosts.includes(host) && /^[A-Z0-9-]{8,12}$/.test(body.code) ? { url: body.url, code: body.code } : null;
+    if ((how?.how !== "code" && how?.how !== "paste") || !how.hosts.includes(host)) return null;
+    if (how.how === "paste") return { url: body.url, code: null };
+    return typeof body.code === "string" && /^[A-Z0-9-]{8,12}$/.test(body.code) ? { url: body.url, code: body.code } : null;
   }
+
+  /** Something the owner pressed for that ends in yes or no. The door's own word says which no, and `said` is the tool's. */
+  private async press(path: string, method: string, body: unknown, ms: number): Promise<{ ok: true } | { ok: false; status: number; error: string; said: string | null }> {
+    const res = await this.call(path, method, body, AbortSignal.timeout(ms));
+    const v: unknown = await res.json().catch(() => null);
+    return res.ok ? { ok: true } : { ok: false, status: res.status, error: isObj(v) ? word(v.error, 200) ?? "" : "", said: isObj(v) ? word(v.said, 300) : null };
+  }
+  /** Brings back the code from the company's page, or the key of a plan. */
+  bringBack(tool: string, what: { code: string } | { key: string }) { return this.press(`/v1/tools/${encodeURIComponent(tool)}/sign-in`, "PUT", what, 60_000); }
+  signOut(tool: string) { return this.press(`/v1/tools/${encodeURIComponent(tool)}/sign-out`, "POST", {}, 25_000); }
+  /** Starts the company's installer. How it goes is seen in the list of tools. */
+  install(tool: string) { return this.press(`/v1/tools/${encodeURIComponent(tool)}/install`, "POST", {}, 10_000); }
 
   async stopSignIn(tool: string): Promise<void> {
     await this.call(`/v1/tools/${encodeURIComponent(tool)}/sign-in`, "DELETE", undefined, AbortSignal.timeout(5_000)).catch(() => {});

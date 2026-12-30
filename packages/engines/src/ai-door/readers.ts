@@ -4,8 +4,8 @@
 import { readTook } from "../../../shared/src/ai-use.ts";
 import type { Took } from "../../../shared/src/ai-use.ts";
 
-export type ReaderName = "codex" | "claude" | "antigravity" | "opencode" | "text";
-export type StatusReader = "codex" | "claude" | "opencode";
+export type ReaderName = "codex" | "claude" | "antigravity" | "opencode" | "goose" | "text";
+export type StatusReader = "codex" | "claude" | "opencode" | "antigravity";
 
 export type Heard =
   | { kind: "piece"; text: string }
@@ -143,6 +143,30 @@ function opencode(): LineReader {
   };
 }
 
+function goose(): LineReader {
+  let last = "", any = false;
+  return (line) => {
+    const e = parse(line);
+    if (!e) return [];
+    const type = str(e.type);
+    if (type === "error") return [{ kind: "failed", words: str(e.error) || str(e.message) }];
+    if (type === "complete") return [{ kind: "done" }];
+    const m = obj(e.message);
+    if (type !== "message" || str(m.role) !== "assistant") return [];
+    const out: Heard[] = [];
+    // The pieces of one message come under one name; the next message begins on a line of its own.
+    const id = str(m.id), begins = any && id !== last;
+    for (const part of Array.isArray(m.content) ? m.content.map(obj) : []) {
+      if (str(part.type) === "toolRequest") out.push({ kind: "reached", tool: str(obj(obj(part.toolCall).value).name) || "unknown" });
+      else if (str(part.type) === "text" && str(part.text) !== "") {
+        out.push({ kind: "piece", text: `${begins && !out.some((o) => o.kind === "piece") ? "\n\n" : ""}${str(part.text)}` });
+        any = true; last = id;
+      }
+    }
+    return out;
+  };
+}
+
 /** Terminal colours and control characters, which are not words. */
 export function plain(text: string): string {
   return text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/\u001b[@-Z\\-_]/g, "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
@@ -154,6 +178,7 @@ export function lineReader(name: ReaderName): LineReader {
     case "claude": return claude();
     case "antigravity": return antigravity();
     case "opencode": return opencode();
+    case "goose": return goose();
     case "text": return (line) => [{ kind: "piece", text: `${plain(line)}\n` }];
   }
 }
@@ -175,6 +200,8 @@ export function readStatus(name: StatusReader, output: string, ok: boolean): Sig
     if (!ok || !/logged in/i.test(text)) return UNKNOWN;
     return { signedIn: true, billed: /api key/i.test(text) ? "use" : "plan", plan: null };
   }
+  // This one says it with how it ends. A version from before it could be asked says something else, and that is no answer.
+  if (name === "antigravity") return ok ? { signedIn: true, billed: null, plan: null } : /not (signed|logged) in/i.test(text) ? { signedIn: false, billed: null, plan: null } : UNKNOWN;
   // It names those signed in, of any company. Only that there are none is a plain answer.
   if (name === "opencode") return ok && /\bno (authenticated|credentials|integrations)|\b0 (credentials|integrations)/i.test(text) ? { signedIn: false, billed: null, plan: null } : UNKNOWN;
   const from = text.indexOf("{");

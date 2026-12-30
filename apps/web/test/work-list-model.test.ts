@@ -9,7 +9,7 @@ const item = (more: Partial<WorkItem> = {}): WorkItem => ({ key: "change:a", kin
 
 test("work is divided by how it stands, in the order it matters, and empty groups are left out", () => {
   const g = groups([item({ state: "done" }), item({ state: "repeat" }), item({ state: "next" }), item(), item({ state: "stopped" }), item({ state: "you" })]);
-  assert.deepEqual([g.going.map((x) => x.title), g.standing.map((x) => [x.title, x.items.length])], [["For you", "Working", "Next"], [["On repeat", 1], ["Finished", 2]]]);
+  assert.deepEqual([g.going.map((x) => x.title), g.standing.map((x) => [x.title, x.items.length])], [["For you", "Working", "Next"], [["Set for later", 1], ["Finished", 2]]]);
   assert.equal(countWords([item(), item(), item({ state: "you" })], false), "2 working, 1 for you.");
   assert.equal(countWords([item({ state: "repeat" })], false), "Nothing is being done now.");
   assert.equal(countWords([item({ state: "paused" })], true), "Everything is paused. 1 paused.");

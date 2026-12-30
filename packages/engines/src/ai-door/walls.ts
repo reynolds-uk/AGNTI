@@ -17,6 +17,10 @@ export interface Walls {
   packages: (root: string, project: string) => string[];
   /** Words put before a program that may write in `root` only and reach no network. */
   checks: (root: string) => string[];
+  /** Words put before a tool that works with a model on this computer: it writes in `root` and in `keeps`, and reaches that model server and nothing else. */
+  alone?: (root: string, keeps: string[], port: number) => string[];
+  /** Why there is no such wall here. */
+  aloneNot?: string;
 }
 
 const SANDBOX = "/usr/bin/sandbox-exec";
@@ -35,14 +39,14 @@ export const realNames = (paths: string[]): string[] => [...new Set(paths.flatMa
 const beside = (p: string): string => `(regex #"^${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.")`;
 const under = (paths: string[]): string => paths.map((p) => `(subpath ${quoted(p)})`).join(" ");
 
-export interface WallWords { root: string; /** What it keeps at home, in full. */ keeps: string[]; home: string; /** AGNTI's own data and the password between its parts. */ closed: string[]; /** Folders that hold the programs. */ programs: string[]; network: boolean; /** Whether it may read the home folder of a user that is nobody's. */ atHome?: boolean; more?: string[] }
+export interface WallWords { root: string; /** What it keeps at home, in full. */ keeps: string[]; home: string; /** AGNTI's own data and the password between its parts. */ closed: string[]; /** Folders that hold the programs. */ programs: string[]; network: boolean; /** The one port of this computer that may be reached without a network. */ port?: number; /** Whether it may read the home folder of a user that is nobody's. */ atHome?: boolean; more?: string[] }
 
 export function wallWords(o: WallWords): string {
   // Where the home folder is a person's, nothing in it is read but the project, the programs and what the tool keeps there.
   const personal = o.home.startsWith("/Users/");
   return [
     "(version 1)", "(allow default)",
-    ...(o.network ? [] : ["(deny network*)"]),
+    ...(o.network ? [] : ["(deny network*)"]), ...(o.port === undefined ? [] : [`(allow network-outbound (remote ip "localhost:${o.port}"))`]),
     "(deny file-write*)",
     `(allow file-write* ${under([o.root, ...o.keeps])} ${o.keeps.map(beside).join(" ")} (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))`,
     "(deny file-read-data (subpath \"/Users\") (subpath \"/Volumes\"))",
@@ -66,8 +70,9 @@ export function macWalls(o: { closed: string[]; programs: string[]; answers: num
   const home = realNames([homedir()]).at(-1)!;
   // A program in a folder called bin is often a name for one beside it, in lib.
   const [closed, programs] = [realNames(o.closed), realNames(o.programs.filter((p) => p !== home && !home.startsWith(`${p.replace(/\/$/, "")}/`)).flatMap((p) => (p.endsWith("/bin") ? [p, p.replace(/bin$/, "lib")] : [p])))];
-  const make = (root: string, keeps: string[], network: boolean, atHome = false): string[] => [SANDBOX, "-p", wallWords({ root, keeps, home, closed, programs, network, atHome, more })];
+  const make = (root: string, keeps: string[], network: boolean, atHome = false, port?: number): string[] => [SANDBOX, "-p", wallWords({ root, keeps, home, closed, programs, network, atHome, more, port })];
   const walls: Walls = { files: (root, keeps) => make(root, realNames(keeps.map((k) => join(home, k))), true, true), packages: (root, project) => make(root, [project], true), checks: (root) => make(root, [], false) };
+  const alone: NonNullable<Walls["alone"]> = (root, keeps, port) => make(root, realNames(keeps.map((k) => join(home, k))), false, false, port);
   // Something that is known to answer, so that a computer without the internet does not pass for a wall.
   const knock = ["-z", "-w", "2", "127.0.0.1", String(o.answers)];
   if (!quietly("/usr/bin/nc", knock)) return no("the walls could not be tried");
@@ -89,7 +94,14 @@ export function macWalls(o: { closed: string[]; programs: string[]; answers: num
         ?? (name === "checks" ? holds("lets the network be reached", !runs(words!, "/usr/bin/nc", ...knock)) : null);
       if (why !== null) return no(why);
     }
-    return { walls, why: null };
+    // This one is tried by itself: where it cannot be put up, only the tool that needs it goes without.
+    const [, , words] = alone(inside, [], 1), shut = alone(inside, [], o.answers)[2]!;
+    writeFileSync(outside, "mine");
+    const aloneNot = !runs(words!, "/bin/sh", "-c", 'echo x > "$0/a"', inside) ? "the wall that keeps it on this computer could not be put up"
+      : runs(words!, "/bin/sh", "-c", 'echo x >> "$0"', outside) || closed.some((c) => runs(words!, "/bin/ls", "-l", c)) ? "the wall that keeps it on this computer does not hold"
+      : runs(words!, "/usr/bin/nc", ...knock) || runs(words!, "/usr/bin/nc", "-z", "-w", "2", "1.1.1.1", "443") ? "the wall that keeps it on this computer lets the network be reached"
+      : !runs(shut, "/usr/bin/nc", ...knock) ? "the wall that keeps it on this computer lets no model be asked" : null;
+    return { walls: { ...walls, ...(aloneNot === null ? { alone } : { aloneNot }) }, why: null };
   } catch { return no("the walls could not be tried"); } finally { rmSync(place, { recursive: true, force: true }); }
 }
 

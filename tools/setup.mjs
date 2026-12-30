@@ -166,7 +166,7 @@ function wallHolds(node) {
   const copies = [join(HOME, "agnti-backups"), join(HOME, ".agnti-backups")];
   const nodeReal = realpathSync(node);
   write(WALL, toolWall({
-    home: HOME, closed: [...new Set([DATA, join(AIS, "password"), ...copies, ...PRIVATE_FOLDERS.map((f) => join(HOME, f))].flatMap(real))], kept: [...new Set([AIS, APP, node, nodeReal, dirname(NOTES)])], more: known,
+    home: HOME, closed: [...new Set([DATA, join(AIS, "password"), join(AIS, "keys"), ...copies, ...PRIVATE_FOLDERS.map((f) => join(HOME, f))].flatMap(real))], kept: [...new Set([AIS, APP, node, nodeReal, dirname(NOTES)])], more: known,
   }));
   if (!inWall("/usr/bin/true").ok) return "The wall round the companies' AI tools could not be put up on this Mac";
   if (inWall("/bin/ls", DATA).ok) return "The wall round the companies' AI tools does not hold on this Mac";

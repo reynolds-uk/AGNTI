@@ -50,7 +50,7 @@ import { answerSource } from "../chat/keep.ts";
 import { Conversations } from "../chat/conversations.ts";
 import { modelListSettings, noModelsWords } from "../chat/settings.ts";
 import { chatSuggestions } from "../chat/suggestions.ts";
-import { listModels } from "../model/list.ts";
+import { clearModelListCache, listModels } from "../model/list.ts";
 import { JobStore } from "../jobs/jobs.ts";
 import type { JobFilter } from "../jobs/jobs.ts";
 import { ApprovalStore } from "../jobs/approvals.ts";
@@ -136,6 +136,8 @@ import { createMcpMeter, mcpSettings, originAllowed, tokenMatches } from "../mcp
 import { handleMcp } from "../mcp/protocol.ts";
 import { AiStore, LOCAL_ID } from "../ais/store.ts";
 import { DoorClient } from "../ais/door-client.ts";
+import { PlanFactBook } from "../ais/adapters/plan-facts.ts";
+import { LocalModels } from "../ais/adapters/local-models.ts";
 import { aiRoute, chooseAnswerer } from "../ais/routes.ts";
 import type { AiDeps } from "../ais/routes.ts";
 import { zoneHere } from "../../../../packages/shared/src/day.ts";
@@ -187,6 +189,8 @@ export interface ServerOptions {
   noticeNet?: Net;
   /** How a mail server is looked up and reached, for tests. Optional: unset is the real network. */
   mailNet?: MailNet;
+  /** Where newer facts about the companies' plans are looked for once a day. Without it, nowhere. */
+  factsFrom?: string;
   /** The two settings of the AI door, for tests. Optional: unset comes from the environment. */
   aiEnv?: Record<string, string | undefined>;
   /** Release name shown in the account sheet. Optional: unset or a wrong form leaves it unknown. */
@@ -348,9 +352,17 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   if (meter.damaged) console.error("what was spent cannot be read: ais/spent.json in the data folder");
   const use = new UseBook(dataDir, () => new Date(now()));
   const proof = new ProofBook(dataDir, () => new Date(now()), (by, byItself) => use.counted(by, byItself ? "jobs" : "you"));
+  const facts = new PlanFactBook(dataDir, () => new Date(now()));
+  // Keys go by the company whose plan they are of.
+  proof.rules = (id) => facts.forbids(aiStore.get().keyed.find((k) => k.id === id)?.company ?? id);
   const aiDeps: AiDeps = {
-    store: aiStore, meter, door: new DoorClient(opts.aiEnv ?? process.env), now, proof, named: (id) => namedAi(id), log: (line) => console.log(line),
+    facts, store: aiStore, meter, door: new DoorClient(opts.aiEnv ?? process.env), now, proof, named: (id) => namedAi(id), log: (line) => console.log(line),
     ownModel: () => ({ settings: chat.settings, offReason: chat.offReason }),
+    onThis: new LocalModels({
+      chosen: () => chat.settings?.model ?? null,
+      server: () => modelListSettings(process.env),
+      choose: (model) => { clearModelListCache(); settingsStore.set("AGNTI_MODEL", model); console.log("setting changed: AGNTI_MODEL"); refreshChat(); },
+    }),
   };
   const calendars = new CalendarStore(dataDir);
   if (calendars.damaged) console.error("the list of calendars cannot be read: calendars/calendars.json in the data folder");
@@ -491,6 +503,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   let nightlyTimer: ReturnType<typeof setInterval> | undefined;
   let standingTimer: ReturnType<typeof setInterval> | undefined;
   let calendarTimer: ReturnType<typeof setInterval> | undefined;
+  let factsTimer: ReturnType<typeof setInterval> | undefined;
   let mailTimer: ReturnType<typeof setInterval> | undefined;
   // T81-01: the day the morning brief's notice was last dealt with; set when the server starts.
   let briefNoticeDay: string | null = null;
@@ -1992,6 +2005,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       calendarReader.tick();
       calendarTimer = setInterval(safely("The calendars could not be looked at", () => calendarReader.tick()), opts.scheduleEveryMs ?? 60_000);
       calendarTimer.unref();
+      if (opts.factsFrom !== undefined) {
+        const look = (): void => { void facts.refresh(fetch, opts.factsFrom).then((newer) => { if (newer) console.log(`newer facts about the companies' plans: ${facts.built}`); }); };
+        look();
+        factsTimer = setInterval(look, 60 * 60_000);
+        factsTimer.unref();
+      }
       mailReader.tick();
       mailTimer = setInterval(safely("The mailboxes could not be looked at", () => mailReader.tick()), opts.scheduleEveryMs ?? 60_000);
       mailTimer.unref();
@@ -2039,6 +2058,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           clearInterval(nightlyTimer);
           clearInterval(standingTimer);
           clearInterval(calendarTimer);
+          clearInterval(factsTimer);
           clearInterval(mailTimer);
           keeper.stop();
           if (briefTimer !== undefined) {

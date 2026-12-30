@@ -224,7 +224,7 @@ export interface AskOptions {
   /** Words put before the program: the system's own wall round it. */
   wall?: string[];
   /** For a change to a project: the folder it works in, and one round that for its temporary files. Its own tools are then expected. */
-  build?: { root: string; project: string; closer?: string[]; onTool: (name: string) => void };
+  build?: { root: string; project: string; closer?: string[]; /** What this one build needs beside what every build of the tool does. */ env?: Record<string, string>; onTool: (name: string) => void };
 }
 
 export type AskResult = { ok: true } | { ok: false; why: AskFailure | "stopped"; /** The tool's own words. */ said?: string };
@@ -255,7 +255,7 @@ export function ask(o: AskOptions): Promise<AskResult> {
       const words = o.build === undefined ? o.tool.ask({ model: o.model, system: o.system, pictures: named, web: o.web ?? false }) : o.tool.build!.words({ model: o.model, system: o.system, closer: o.build.closer });
       const [program, ...argv] = [...(o.wall ?? []), o.program, ...words];
       child = spawn(program!, argv, {
-        cwd: o.build?.project ?? folder, env: { ...toolEnv(o.tool, o.folders, folder, o.env), ...(o.build === undefined ? {} : o.tool.build!.env) }, stdio: ["pipe", "pipe", "pipe"], detached: true,
+        cwd: o.build?.project ?? folder, env: { ...toolEnv(o.tool, o.folders, folder, o.env), ...(o.build === undefined ? {} : { ...o.tool.build!.env, ...o.build.env }) }, stdio: ["pipe", "pipe", "pipe"], detached: true,
       });
     } catch {
       // Refused before it began, for example while the tool is being updated.
@@ -402,6 +402,32 @@ export async function planModels(tool: ToolSpec, program: string, folders: strin
   const { ok, output } = await shortRun(tool, program, tool.planOnly.list, folders, { ...o, ms: 9_000 });
   const { models } = tool.planOnly;
   return ok ? [...new Set(plain(output.replace(/\r?\n/g, " ")).split(/\s+/).filter((m) => m.startsWith(models) && /^[\w./:-]{1,100}$/.test(m)))].slice(0, 50) : [];
+}
+
+/** Links as a terminal hides them behind other words, which would run into the words after them. */
+const HIDDEN_LINK = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
+
+/** The company's own address in what a tool printed, once the whole of it is there. */
+export function readSignInPage(output: string, hosts: string[]): string | null {
+  for (const m of plain(output.replace(HIDDEN_LINK, "")).matchAll(/https:\/\/[^\s"'<>]+(?=\s)/g)) {
+    try {
+      const u = new URL(m[0]);
+      if (hosts.includes(u.hostname) && u.username === "" && u.port === "" && u.href.length <= 4_000) return u.href;
+    } catch { /* not an address */ }
+  }
+  return null;
+}
+/** What a company's page gives to be pasted back: one word, with none of the marks that a shell or a terminal reads. */
+export const PASTED = /^[A-Za-z0-9._~#%&=?/:+-]{4,2000}$/;
+
+/** The models of the server on this computer, without those that answer from a company's, and those that can't answer. */
+export async function modelsHere(port: number, signal?: AbortSignal): Promise<string[]> {
+  const late = AbortSignal.timeout(2_000);
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/v1/models`, { redirect: "error", signal: signal === undefined ? late : AbortSignal.any([signal, late]) });
+    const v = await res.json() as { data?: { id?: unknown }[] };
+    return res.ok && Array.isArray(v.data) ? v.data.flatMap((m) => (typeof m.id === "string" && /^[\w./:-]{1,100}$/.test(m.id) && !/(?:^|[:/_-])cloud$/i.test(m.id) && !/embed|rerank/i.test(m.id) ? [m.id] : [])).slice(0, 50) : [];
+  } catch { return []; }
 }
 
 export interface SignInCode { url: string; code: string }

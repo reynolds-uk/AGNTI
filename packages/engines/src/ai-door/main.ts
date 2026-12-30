@@ -9,6 +9,7 @@ import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute } from "node:path";
 import { startDoor } from "./door.ts";
 import { clearLeftovers, defaultFolders } from "./run.ts";
+import { keysFolder } from "./keys.ts";
 import { TOOLS, extraTools } from "./tools.ts";
 import { answering, closerPrograms, macWalls } from "./walls.ts";
 
@@ -28,7 +29,9 @@ const listed = (process.env.AGNTI_AI_DOOR_FOLDERS ?? "").split(delimiter).filter
 const folders = listed.length > 0 ? listed : defaultFolders();
 const wall = process.env.AGNTI_AI_DOOR_WALL ?? "";
 if (wall !== "" && !isAbsolute(wall)) fail("AGNTI_AI_DOOR_WALL must be the full name of a file.");
-const closed = [path, ...(process.env.AGNTI_AI_DOOR_CLOSED ?? "").split(delimiter).filter((f) => isAbsolute(f))];
+const keys = keysFolder();
+// No tool, and nothing that a tool or a project starts, may open the password or a key.
+const closed = [path, keys, ...(process.env.AGNTI_AI_DOOR_CLOSED ?? "").split(delimiter).filter((f) => isAbsolute(f))];
 const extra = extraTools(process.env.AGNTI_AI_DOOR_TOOLS ?? null);
 for (const words of extra.problems) console.error(words);
 const stamp = (): string => new Date().toISOString();
@@ -41,6 +44,7 @@ const door = await startDoor({
   token, port, tools: [...TOOLS, ...extra.tools], folders,
   wall: wall === "" ? [] : ["/usr/bin/sandbox-exec", "-f", wall],
   walls: built.walls, wallsNot: built.why, programs: closerPrograms(node), closed: [path, ...closed],
+  keys,
   log: (line) => console.log(`${stamp()} ${line}`),
 }).catch(() => fail(`The door could not open on port ${port}. Something else may be using it.`));
 console.log(`${stamp()} the AI door is open on 127.0.0.1:${door.port}`);

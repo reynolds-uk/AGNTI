@@ -4,7 +4,7 @@ import { whenWords } from "./standing-model.ts";
 
 export type GroupId = "you" | "working" | "next" | "paused" | "repeat" | "over";
 export interface Group { id: GroupId; title: string; items: WorkItem[] }
-const TITLES: Record<GroupId, string> = { you: "For you", working: "Working", next: "Next", paused: "Paused", repeat: "On repeat", over: "Finished" };
+const TITLES: Record<GroupId, string> = { you: "For you", working: "Working", next: "Next", paused: "Paused", repeat: "Set for later", over: "Finished" };
 const groupOf = (s: WorkState): GroupId => (s === "done" || s === "failed" || s === "stopped" ? "over" : s);
 
 /** What is going on, and what stands by. On a wide screen they stand beside each other. Groups with nothing in them are left out. */
@@ -72,7 +72,7 @@ export function elapsed(seconds: number): string {
 
 /** Who and when, in one quiet line under what it says. */
 export function metaWords(i: WorkItem, now: Date): string {
-  const when = i.at === null ? null : i.state === "repeat" ? (i.can.includes("go") ? null : `next ${whenWords(i.at, now)}`) : whenWords(i.at, now);
+  const when = i.at === null ? null : i.state === "repeat" ? (i.can.includes("go") ? null : `${i.line.startsWith("Once") ? "" : "next "}${whenWords(i.at, now)}`) : whenWords(i.at, now);
   return [i.project?.name, i.by, when].filter((x) => x !== undefined && x !== null && x !== "").join(", ").replace(/^./, (c) => c.toUpperCase());
 }
 

@@ -42,7 +42,7 @@ export const noWebWords = (name: string): string => `${name} cannot look at the 
 /** What a job's AI is told beside the usual. */
 export function told(job: StandingJob): string {
   return [
-    `This is a standing job. The owner set it up and is not there to answer a question. ${ruleWords(job.rule)} it is asked again, so write for someone who reads it each time.`,
+    job.rule.every === "once" ? "The owner asked for this ahead of time, to be done once and read later, and is not there to answer a question." : `This is a standing job. The owner set it up and is not there to answer a question. ${ruleWords(job.rule)} it is asked again, so write for someone who reads it each time.`,
     ...(job.web ? ["Look things up on the web as it is today. After each thing you found, give the page as a Markdown link. Say when you could not find something."] : []),
     "Start with what is new or needs a decision.",
   ].join(" ");
@@ -143,12 +143,12 @@ export class StandingRunner {
     const { jobs, chat, store } = this.d;
     const { ok, came } = jobs.take(job);
     if (!ok) return;
-    if (byItself && jobs.unread(job.id) >= UNREAD_MOST) { jobs.ran(job.id, null, UNREAD_WORDS, null, came); return; }
+    if (byItself && jobs.unread(job.id) >= UNREAD_MOST) { jobs.ran(job.id, null, UNREAD_WORDS, null, came, !byItself); return; }
     const fit = await this.fit(job.ai, job.web);
     if (this.ending || jobs.get(job.id) === null) return;
-    if (this.halted) { jobs.ran(job.id, null, this.stoppedWords(job.id), this.later === job.id && byItself ? 0 : null, came); return; }
+    if (this.halted) { jobs.ran(job.id, null, this.stoppedWords(job.id), this.later === job.id && byItself ? 0 : null, came, !byItself); return; }
     if (!fit.ok) {
-      jobs.ran(job.id, null, fit.error, fit.away ? AWAY_MS : null, came);
+      jobs.ran(job.id, null, fit.error, fit.away ? AWAY_MS : null, came, !byItself);
       // Trying again every few minutes says so once.
       if (job.problem !== fit.error) this.d.tell("failed", job);
       return;
@@ -157,7 +157,7 @@ export class StandingRunner {
     // Not tested when it would not be asked anyway.
     const may = left?.ok === false ? left : byItself ? this.d.proof?.may(fit.by) : undefined;
     // It waits, which is no failure and nothing to call the owner for.
-    if (may?.ok === false) { jobs.ran(job.id, null, may.words, may.waitMs, came); return; }
+    if (may?.ok === false) { jobs.ran(job.id, null, may.words, may.waitMs, came, !byItself); return; }
     const plain: Answerer = job.web ? { ...fit.by, notes: false } : fit.by;
     const by = this.d.use?.counted(plain, byItself ? "jobs" : "you", job.id) ?? plain;
     const once = (conversationId: string): ReturnType<typeof answerTurn> => answerTurn(chat, store, by, {
@@ -173,7 +173,7 @@ export class StandingRunner {
     if (this.ending) return;
     const problem = end.state === "done" ? null : end.state === "stopped" ? this.stoppedWords(job.id) : end.problem ?? "It did not work.";
     // A plan that was at its limit may answer an hour later. That is tried once, and then its next time is waited for.
-    jobs.ran(job.id, end.turnId, problem, end.state === "stopped" && this.later === job.id && byItself ? 0 : end.state === "failed" && job.problem === null ? AGAIN_MS : null, came);
+    jobs.ran(job.id, end.turnId, problem, end.state === "stopped" && this.later === job.id && byItself ? 0 : end.state === "failed" && job.problem === null ? AGAIN_MS : null, came, !byItself);
     if (end.state !== "stopped") this.d.tell(problem === null ? "ready" : "failed", { ...job, chatId });
   }
 }

@@ -10,7 +10,7 @@ Everything AGNTI does for you is in one list, whatever started it: a change to y
 | **Working** | Being done now, with what is happening and how long it has been going |
 | **Next** | Waiting its turn, in the order it will be done |
 | **Paused** | Resting, with what was done so far kept |
-| **On repeat** | Your [standing jobs](standing-jobs.md), the next one first |
+| **Set for later** | What you asked for [at a set time](standing-jobs.md), once or on repeat, the next one first |
 | **Finished** | What is over. **Put away** takes a row out of the list |
 
 The number beside **Work** says how many wait for you. What is being done now also stands at the side of every page on a computer, and as a dot beside **Work** on a phone. When something is ready while you are on another page, AGNTI says so there.

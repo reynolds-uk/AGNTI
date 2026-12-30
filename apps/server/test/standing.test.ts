@@ -511,3 +511,68 @@ test("one whose time had come and is paused with everything runs by itself again
   assert.deepEqual([k.asked.length, may], [2, 1]);
   k.store.close();
 });
+
+test("one that is done once waits for its time, is done then and never again, and is gone when it has been read", async () => {
+  const k = kit();
+  const at = new Date(k.box.now.getTime() + 2 * 3_600_000);
+  const made = await k.make({ every: "once", day: undefined, hour: at.getHours(), minute: at.getMinutes() });
+  assert.equal(made.status, 201);
+  assert.match(made.body.jobs[0].when, /^Once, at \d\d:\d\d$/);
+  assert.equal(k.runner.running, null, "nothing is asked before its time");
+  k.runner.tick();
+  assert.deepEqual([k.runner.running, k.asked.length], [null, 0]);
+  k.box.now = new Date(at.getTime() + 60_000);
+  k.runner.tick();
+  await k.runner.settled();
+  let job = k.jobs.list()[0]!;
+  assert.deepEqual([k.asked.length, job.nextRunAt, job.problem, k.told.length], [1, null, null, 1]);
+  assert.match(k.asked[0]!.system, /done once and read later/);
+  k.box.now = new Date(at.getTime() + 25 * 3_600_000);
+  k.runner.tick();
+  assert.equal(k.runner.running, null);
+  assert.equal(k.jobs.unread(job.id), 1);
+  // Done again with another time, it waits again.
+  assert.equal((await k.call("POST", `/api/standing/${job.id}/change`, { ask: job.ask, title: "", projectId: null, every: "once", hour: 23, minute: 30, ai: "tool:strong" })).status, 200);
+  job = k.jobs.list()[0]!;
+  assert.ok(job.nextRunAt !== null);
+  k.jobs.seen(job.chatId);
+  assert.equal(k.jobs.list().length, 1, "one that still waits stays when its conversation is opened");
+  k.box.now = new Date(Date.parse(job.nextRunAt!) + 1_000);
+  k.runner.tick();
+  await k.runner.settled();
+  k.jobs.seen(job.chatId);
+  assert.deepEqual(k.jobs.list(), []);
+  assert.equal(k.turns(job.chatId).length, 2, "what it wrote stays in Chat");
+  k.store.close();
+});
+
+test("one that is done once and does not work is tried again an hour later, and then says so and stays", async () => {
+  const k = kit();
+  k.box.say = new Error("no");
+  const at = new Date(k.box.now.getTime() + 3_600_000);
+  await k.make({ every: "once", day: undefined, hour: at.getHours(), minute: at.getMinutes() });
+  for (const later of [0, 61, 122, 24 * 60 + 5]) { k.box.now = new Date(at.getTime() + later * 60_000 + 1_000); k.runner.tick(); await k.runner.settled(); }
+  const job = k.jobs.list()[0]!;
+  assert.deepEqual([k.asked.length, job.nextRunAt, job.problem], [2, null, "Strong AI says no."]);
+  k.jobs.seen(job.chatId);
+  assert.equal(k.jobs.list().length, 1);
+  k.store.close();
+});
+
+test("one that is done once keeps its time when the owner tried it before and it did not work, and is not done again for a new name", async () => {
+  const k = kit(), at = new Date(k.box.now.getTime() + 5 * 3_600_000);
+  await k.make({ every: "once", day: undefined, hour: at.getHours(), minute: at.getMinutes() });
+  const set = k.jobs.list()[0]!;
+  k.box.say = new Error("no");
+  await k.call("POST", `/api/standing/${set.id}/run`);
+  await k.runner.settled();
+  assert.equal(k.jobs.list()[0]!.nextRunAt, set.nextRunAt);
+  k.box.say = "It is quiet.";
+  k.box.now = new Date(at.getTime() + 1_000);
+  k.runner.tick();
+  await k.runner.settled();
+  assert.deepEqual([k.jobs.list()[0]!.nextRunAt, k.jobs.list()[0]!.problem], [null, null]);
+  await k.call("POST", `/api/standing/${set.id}/change`, { ask: set.ask, title: "A better name", projectId: null, every: "once", hour: at.getHours(), minute: at.getMinutes(), ai: "tool:strong" });
+  assert.deepEqual([k.jobs.list()[0]!.title, k.jobs.list()[0]!.nextRunAt], ["A better name", null]);
+  k.store.close();
+});

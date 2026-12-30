@@ -331,6 +331,8 @@ export const MIGRATIONS: readonly string[] = [
     problem     TEXT
   ) STRICT;
   `,
+  // 18: one that is done once, at a time the owner sets. `every` is then 'day', and only the first of its times counts.
+  `ALTER TABLE standing_jobs ADD COLUMN once INTEGER NOT NULL DEFAULT 0 CHECK (once IN (0, 1));`,
 ];
 
 /**

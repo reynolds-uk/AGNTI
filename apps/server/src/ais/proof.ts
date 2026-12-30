@@ -62,6 +62,8 @@ export class ProofBook {
   private readonly counted: (by: Answerer, byItself: boolean) => Answerer;
   private proofs: Record<string, Proof> = {};
   private picks: Record<string, Picks> = {};
+  /** Why something other than how good it is keeps an AI from working by itself, or null. */
+  rules: (id: string) => string | null = () => null;
   private readonly testing = new Map<string, { did: number; control: AbortController; done: Promise<void> }>();
   /** What was answered in a test that came to no end. It goes on from there, and asks nothing twice. */
   private readonly begun = new Map<string, Result[]>();
@@ -99,7 +101,8 @@ export class ProofBook {
 
   /** Whether it may do something that nobody watches. One that was never tested is tested now, and may go on when it has passed. */
   may(by: Answerer): May {
-    const k = keyOf(by), p = this.proofs[k];
+    const k = keyOf(by), p = this.proofs[k], not = this.rules(by.id);
+    if (not !== null) return { ok: false, waitMs: REST_MS, words: not };
     if (p !== undefined && (p.passed || p.allowed)) return { ok: true };
     if (p !== undefined) return { ok: false, waitMs: REST_MS, words: `${by.name} did not pass the test for working by itself. Its page under Your AIs shows what went wrong. Choose another AI or model there, or allow this one.` };
     const b = this.broken.get(k), left = b === undefined ? 0 : b.at + REST_MS - this.now().getTime();

@@ -13,6 +13,8 @@ import { LOCAL_NAME, OUTSIDE_TIMEOUT_MS, TOOL_PREFIX, askKeyed, chooseAnswerer, 
 import { OverLimit } from "./meter.ts";
 import type { Meter } from "./meter.ts";
 import type { DoorClient, DoorState, DoorTool } from "./door-client.ts";
+import type { Ending, PlanFact, PlanFactBook, Rule } from "./adapters/plan-facts.ts";
+import type { LocalModels } from "./adapters/local-models.ts";
 import { LOCAL_ID, MAX_KEYED, readPrice } from "./store.ts";
 import type { AiStore, Keyed, Price, Tried } from "./store.ts";
 import { streamChat } from "../model/client.ts";
@@ -29,23 +31,35 @@ export interface AiView {
   /** Where the owner gets the company\'s tool. */
   page: string | null;
   signIn: DoorTool["signIn"] | null; tried: Tried | null; company: string | null;
+  /** For a company's tool: whether it can be signed out here, and its installer, which AGNTI can run. */
+  /** All it does. It answers no questions. */
+  only?: "building";
+  signsOut?: boolean; installer?: string | null; installing?: boolean; installWrong?: string | null;
   /** Dollars for a million tokens, for one that is paid by use. */
   price?: Price | null;
   /** What it showed in the test for working by itself, and how often the owner chose its answer without knowing whose it was. */
   proof?: ProofView;
+  /** What its company says of the plan. */
+  facts?: PlanView;
+  /** When its maker ends the model that is chosen. */
+  ends?: Ending;
 }
 export interface ProofView {
   state: "none" | "testing" | "proven" | "failed" | "allowed"; at: string | null; /** Questions answered so far in a test that runs. */ did: number; of: number;
   tests: { shows: string; must: boolean; ok: boolean; said: string }[]; problem: string | null; picks: { won: number; of: number } | null;
 }
 export interface AisReply {
-  chat: string; ais: AiView[]; door: DoorState["state"]; companies: { id: string; name: string; keyPage: string; note?: string; plan?: PlanFacts }[]; damaged: boolean;
+  chat: string; ais: AiView[]; door: DoorState["state"]; companies: { id: string; name: string; keyPage: string; note?: string; plan?: PlanFacts & Partial<PlanView> }[]; damaged: boolean;
 }
 export interface Answer { status: number; body: unknown }
 export interface AiDeps {
   store: AiStore; door: DoorClient; meter: Meter; ownModel: () => { settings: ChatSettings | null; offReason: string };
   /** Left out, nobody is tested and nothing is said about it. */
   proof?: ProofBook; named?: (id: string) => Chosen;
+  /** What the companies say of their plans. */
+  facts?: PlanFactBook;
+  /** The model server on this computer. */
+  onThis?: LocalModels;
   now: () => string; fetchFn?: typeof fetch; log?: (line: string) => void;
 }
 
@@ -62,9 +76,13 @@ function keyedView(k: Keyed): AiView {
   const here = isHere(k.root), plan = onPlan(k);
   return {
     id: k.id, kind: "key", name: k.name, by: siteOf(k.root), outside: !here, notes: k.notes, state: k.model === null || (here && passedOn(k.model)) ? "needs-model" : !here && !plan && k.price === null ? "needs-price" : stateOf(k.tried), ...(here || plan ? {} : { price: k.price }),
-    model: here && passedOn(k.model ?? "") ? null : k.model, models: [], billed: here ? null : plan ? "plan" : "use", plan: null, note: companyOf(k.company)?.plan?.gives ?? companyOf(k.company)?.note ?? null, page: companyOf(k.company)?.plan?.page ?? null, signIn: null, tried: k.tried, company: k.company,
+    model: here && passedOn(k.model ?? "") ? null : k.model, models: [], billed: here ? null : plan ? "plan" : "use", plan: null, note: companyOf(k.company)?.note ?? null, page: null, signIn: null, tried: k.tried, company: k.company,
   };
 }
+
+/** A plan as the screen shows it: what its company says, with where and when it was read. */
+export interface PlanView { costs: string; gives: string; resets: string | null; atLimit: string | null; data: string | null; alone: Rule; business: Rule; page: string | null; read: string; changed: boolean }
+const planView = (f: PlanFact): PlanView => ({ costs: f.costs ?? "", gives: f.gives ?? "", resets: f.resets, atLimit: f.atLimit, data: f.data, alone: f.alone, business: f.business, page: f.page, read: f.read, changed: f.changed });
 
 function proofView(book: ProofBook, ai: Pick<AiView, "id" | "model">): ProofView {
   const { proof, testing, problem, picks } = book.of(ai);
@@ -73,6 +91,12 @@ function proofView(book: ProofBook, ai: Pick<AiView, "id" | "model">): ProofView
     tests: proof === null ? [] : TESTS.map((t) => { const r = proof.results.find((x) => x.id === t.id); return { shows: t.shows, must: t.must, ok: r?.ok === true, said: r?.said ?? "" }; }),
   };
 }
+
+/** A plan before its key is put in. */
+const planOffer = (id: string, plan: PlanFacts, facts: PlanFactBook | undefined): PlanFacts & Partial<PlanView> => {
+  const f = facts?.of(id) ?? null;
+  return { ...plan, ...(f === null ? {} : planView(f)) };
+};
 
 export async function aisView(d: AiDeps): Promise<AisReply> {
   const ais = d.store.get();
@@ -84,20 +108,28 @@ export async function aisView(d: AiDeps): Promise<AisReply> {
   }];
   // With the door shut, the known tools are still named, so the owner can see what is possible.
   const tools: DoorTool[] = door.state === "open" ? door.tools : TOOLS.map((t) => ({
-    id: t.id, name: t.name, company: t.company, installed: false, signedIn: null, billed: null, plan: null, models: [], needsModel: false, page: t.page, note: t.note, builds: false, buildsNot: null, signIn: { how: "code" },
+    id: t.id, name: t.name, company: t.company, installed: false, signedIn: null, billed: null, plan: null, models: [], needsModel: false, page: t.page, note: t.note, builds: false, buildsNot: null, here: t.here !== undefined, signIn: { how: "code" }, signsOut: false, installer: null, installing: false, installWrong: null,
   }));
   for (const t of tools) {
     const c = ais.tools[t.id];
-    const state: AiState = door.state !== "open" ? "off" : !t.installed ? "not-installed" : t.signedIn === false || (t.needsModel && t.signedIn !== true) ? "sign-in" : t.needsModel && !t.models.includes(c?.model ?? "") ? "needs-model" : stateOf(c?.tried ?? null);
+    const state: AiState = door.state !== "open" ? "off" : !t.installed ? "not-installed" : t.signedIn === false || (t.needsModel && t.signedIn !== true) ? "sign-in" : t.needsModel && !t.models.includes(c?.model ?? "") ? "needs-model" : t.here ? "ready" : stateOf(c?.tried ?? null);
     list.push({
-      id: `${TOOL_PREFIX}${t.id}`, kind: "tool", name: t.name, by: t.company, outside: true, notes: c?.notes === true, state,
-      model: c?.model ?? null, models: t.models, needsModel: t.needsModel, billed: t.billed, plan: t.plan, note: t.note, page: t.page, signIn: t.signIn, tried: c?.tried ?? null, company: null,
+      id: `${TOOL_PREFIX}${t.id}`, kind: "tool", name: t.name, by: t.company, outside: !t.here, notes: c?.notes === true, state, ...(t.here ? { only: "building" as const } : {}),
+      model: c?.model ?? null, models: t.models, needsModel: t.needsModel, billed: t.here ? "free" : t.billed, plan: t.plan, note: t.note, page: t.page, signIn: t.signIn.how === "none" ? null : t.signIn, tried: c?.tried ?? null, company: null,
+      signsOut: t.signsOut && t.signedIn === true, installer: t.installer, installing: t.installing, installWrong: t.installWrong,
     });
   }
   list.push(...ais.keyed.map(keyedView));
-  if (d.proof !== undefined) for (const ai of list) ai.proof = proofView(d.proof, ai);
+  if (d.proof !== undefined) for (const ai of list) if (ai.only === undefined) ai.proof = proofView(d.proof, ai);
+  if (d.facts !== undefined) for (const ai of list) {
+    if (ai.kind === "local" || ai.only !== undefined) continue;
+    const f = d.facts.of(ai.kind === "key" ? ai.company : ai.id), ends = d.facts.ends(ai.model);
+    // Signed in with a key, what the plan says is not said of it.
+    if (f !== null && ai.billed !== "use") ai.facts = planView(f);
+    if (ends !== null) ai.ends = ends;
+  }
   // With the list damaged nobody is known to answer, so nobody is said to.
-  return { chat: d.store.damaged ? "" : ais.chat, ais: list, door: door.state, companies: COMPANIES.map(({ id, name, keyPage, note, plan }) => ({ id, name, keyPage, ...(note === undefined ? {} : { note }), ...(plan === undefined ? {} : { plan }) })), damaged: d.store.damaged };
+  return { chat: d.store.damaged ? "" : ais.chat, ais: list, door: door.state, companies: COMPANIES.map(({ id, name, keyPage, note, plan }) => ({ id, name, keyPage, ...(note === undefined ? {} : { note }), ...(plan === undefined ? {} : { plan: planOffer(id, plan, d.facts) }) })), damaged: d.store.damaged };
 }
 
 function readKey(raw: unknown): { ok: true; key: string | null } | { ok: false; error: string } {
@@ -207,7 +239,11 @@ async function models(d: AiDeps, ai: Keyed): Promise<Answer> {
 }
 
 async function change(d: AiDeps, id: string, body: Record<string, unknown>): Promise<Answer> {
-  if (id === LOCAL_ID) return bad("the local AI is changed under Settings", 409);
+  if (id === LOCAL_ID) {
+    if (d.onThis === undefined || typeof body.model !== "string" || Object.keys(body).length > 1) return bad("only its model can be changed");
+    const r = await d.onThis.choose(body.model.trim());
+    return r.ok ? { status: 200, body: {} } : bad(r.error);
+  }
   const tool = id.startsWith(TOOL_PREFIX) ? await toolNamed(d, id) : null;
   const ai = d.store.get().keyed.find((k) => k.id === id);
   if (!tool && !ai) return bad("no such AI", 404);
@@ -285,6 +321,7 @@ async function tryIt(d: AiDeps, id: string): Promise<Answer> {
   } else if (id.startsWith(TOOL_PREFIX)) {
     const tool = await toolNamed(d, id);
     if (!tool) return bad("no such AI", 404);
+    if (tool.here) return bad(`${tool.name} builds software, and answers no questions.`, 409);
     name = tool.name;
     const model = d.store.get().tools[tool.id]?.model ?? null;
     pieces = d.door.ask({ tool: tool.id, model, system: QUESTION[0].content, prompt: QUESTION[1].content }, signal);
@@ -315,6 +352,7 @@ async function tryIt(d: AiDeps, id: string): Promise<Answer> {
 async function choose(d: AiDeps, body: Record<string, unknown>): Promise<Answer> {
   const view = (await aisView(d)).ais.find((a) => a.id === body.id);
   if (!view) return bad("no such AI", 404);
+  if (view.only !== undefined) return bad(`${view.name} builds software, and answers no questions.`, 409);
   if (view.state === "off" && view.kind === "tool") return bad("The part of AGNTI that talks to your subscriptions is not running.", 409);
   if (view.state === "not-installed") return bad(`${view.name} is not installed on this computer yet.`, 409);
   if (view.state === "sign-in") return bad(`Sign in to ${view.name} first.`, 409);
@@ -333,16 +371,50 @@ async function choose(d: AiDeps, body: Record<string, unknown>): Promise<Answer>
   return { status: 200, body: {} };
 }
 
+const AWAY = "The part of AGNTI that runs the companies' tools is not answering. Look back in a minute.";
+const nameOf = (tool: string): string => TOOLS.find((t) => t.id === tool)?.name ?? "That AI";
+
+/** What the company's page gave: a code for its tool, or the key of a plan. Neither is kept here or written in a log. */
+async function bring(d: AiDeps, tool: string, body: Record<string, unknown>): Promise<Answer> {
+  const typed = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" && v.length <= 4_000 ? v.trim() : null);
+  const code = typed(body.code), key = typed(body.key);
+  if ((code === null) === (key === null)) return bad(body.key === undefined ? "Paste the code from the page." : "Paste the key.");
+  const how = TOOLS.find((t) => t.id === tool)?.signIn;
+  if (key !== null && how?.how === "key" && body.agreed !== true) return bad(`Say first that you have done this. ${how.first}`);
+  const r = await d.door.bringBack(tool, code !== null ? { code } : { key: key! }).catch(() => null);
+  if (r === null) return bad(AWAY, 502);
+  if (r.ok) {
+    // What was said of it when it was signed in as somebody else, or as nobody, is not said of it now.
+    d.store.change((s) => { const t = s.tools[tool]; if (t) t.tried = null; });
+    d.log?.(`signed in to ${tool}`);
+    return { status: 200, body: {} };
+  }
+  const said = r.said === null ? "" : ` ${nameOf(tool)} said: ${r.said}`;
+  if (r.status === 400) return bad(code !== null ? "That does not look like the code. Copy it again, whole." : "That does not look like a key. Copy it again, whole and on one line.");
+  if (r.status === 409) return bad("That sign-in is over. Begin again.", 409);
+  return bad(code !== null ? `The code was not taken. Begin again, and paste it soon after it is shown.${said}` : `${nameOf(tool)} showed no model of the plan with that key, so it was not kept. See that the plan is active and the key is whole.`, 502);
+}
+
+async function pressed(d: AiDeps, tool: string, act: "sign-out" | "install"): Promise<Answer> {
+  const r = await (act === "install" ? d.door.install(tool) : d.door.signOut(tool)).catch(() => null);
+  if (r === null) return bad(AWAY, 502);
+  if (!r.ok) return r.status === 404 ? bad("no such AI", 404) : bad(act === "install" ? `AGNTI cannot install ${nameOf(tool)}'s program here. The company's own page has the steps.` : `${nameOf(tool)} could not be signed out from here.`, 502);
+  if (act === "sign-out") d.store.change((s) => { const t = s.tools[tool]; if (t) t.tried = null; });
+  d.log?.(act === "install" ? `the installer of ${tool} was started` : `signed out of ${tool}`);
+  return { status: act === "install" ? 202 : 200, body: {} };
+}
+
 const ALLOWED: Record<string, readonly string[]> = {
-  add: ["agreed", "company", "address", "name", "key"], change: ["agreed", "name", "model", "notes", "key", "price"], choose: ["id"], allow: ["allowed"], none: [],
+  add: ["agreed", "company", "address", "name", "key"], change: ["agreed", "name", "model", "notes", "key", "price"], choose: ["id"], allow: ["allowed"], bring: ["code", "key", "agreed"], fetch: ["model"], none: [],
 };
 
 /** Answers a request under /api/ais, or null when it is not one. `read` gives the body, once the path is known. */
 export async function aiRoute(d: AiDeps, method: string, path: string, read: (keys: readonly string[]) => Promise<Record<string, unknown> | string>): Promise<Answer | null> {
-  const m = /^\/api\/ais(?:\/([a-z0-9:-]{1,60})(?:\/(try|models|sign-in|proof))?)?$/.exec(path);
+  const m = /^\/api\/ais(?:\/([a-z0-9:-]{1,60})(?:\/(try|models|sign-in|sign-out|install|fetch|proof))?)?$/.exec(path);
   if (!m) return null;
   const [, id, act] = m;
   if (method === "GET" && id === undefined) return { status: 200, body: await aisView(d) };
+  if (method === "GET" && act === "models" && id === LOCAL_ID) return d.onThis === undefined ? null : { status: 200, body: await d.onThis.view() };
   if (method === "GET" && act === "models") {
     const ai = d.store.get().keyed.find((k) => k.id === id);
     return ai ? models(d, ai) : bad("no such AI", 404);
@@ -350,7 +422,7 @@ export async function aiRoute(d: AiDeps, method: string, path: string, read: (ke
   if (method === "GET") return null;
   if (d.store.damaged) return bad("The list of your AIs cannot be read, so it is left as it is. Look at ais/ais.json in AGNTI's data folder.", 500);
   const what = method === "POST" && id === undefined ? "add" : method === "PUT" && id === "chat" && act === undefined ? "choose"
-    : method === "PUT" && id !== undefined && act === undefined ? "change" : method === "PUT" && act === "proof" ? "allow" : "none";
+    : method === "PUT" && id !== undefined && act === undefined ? "change" : method === "PUT" && act === "proof" ? "allow" : method === "PUT" && act === "sign-in" ? "bring" : method === "POST" && act === "fetch" ? "fetch" : "none";
   const body = await read(ALLOWED[what]);
   if (typeof body === "string") return bad(body);
   if (what === "add") return add(d, body);
@@ -364,10 +436,20 @@ export async function aiRoute(d: AiDeps, method: string, path: string, read: (ke
     if (typeof body.allowed !== "boolean") return bad("allowed must be true or false");
     return d.proof.allow(c.answerer, body.allowed) ? { status: 200, body: { proof: proofView(d.proof, c.answerer) } } : bad("Test it first.", 409);
   }
+  if (act === "fetch") {
+    if (id !== LOCAL_ID || d.onThis === undefined) return null;
+    if (method === "DELETE") { d.onThis.stop(); return { status: 200, body: {} }; }
+    if (what !== "fetch") return null;
+    const r = d.onThis.fetch(typeof body.model === "string" ? body.model.trim() : "");
+    if (r.ok) d.log?.("a model is being fetched for this computer");
+    return r.ok ? { status: 202, body: {} } : bad(r.error, 409);
+  }
   if (method === "POST" && act === "try") return tryIt(d, id);
+  if ((act === "sign-out" || act === "install") && method === "POST" && id.startsWith(TOOL_PREFIX)) return pressed(d, id.slice(TOOL_PREFIX.length), act);
   if (act === "sign-in" && id.startsWith(TOOL_PREFIX)) {
     const tool = id.slice(TOOL_PREFIX.length);
     if (method === "DELETE") { await d.door.stopSignIn(tool); return { status: 200, body: {} }; }
+    if (what === "bring") return bring(d, tool, body);
     if (method === "POST") {
       const code = await d.door.signIn(tool).catch(() => null);
       return code === null ? bad("It did not give a sign-in code. Try again in a minute.", 502) : { status: 200, body: code };

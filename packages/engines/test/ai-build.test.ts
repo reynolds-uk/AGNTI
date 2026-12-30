@@ -2,10 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { build, ignoredBy, ownChecks, typesCheck } from "../src/ai-door/build.ts";
 import type { BuildAsk, BuildEnd } from "../src/ai-door/build.ts";
+import { forModel } from "../src/ai-door/model-gate.ts";
 import { TOOLS } from "../src/ai-door/tools.ts";
 import type { ToolSpec } from "../src/ai-door/tools.ts";
 import { answering, closerPrograms, macWalls, tryCloser, wallWords } from "../src/ai-door/walls.ts";
@@ -365,4 +367,56 @@ test("every tool that builds keeps the project's own settings and the owner's wo
     assert.equal(words.some((w) => /danger|bypass|yolo|dangerously/i.test(w)), false, t.id);
     if (t.build!.wall === "ours") assert.ok(t.build!.never.length > 0, t.id);
   }
+});
+
+test("one that builds with a model on this computer is kept there: a home of its own, and nothing but questions to that one model", async () => {
+  const got: string[] = [];
+  const model = createServer((req, res) => { let b = ""; req.on("data", (c) => { b += c; }).on("end", () => { got.push(`${req.method} ${req.url} ${b}`.trim()); res.end('{"said":"yes"}'); }); });
+  await new Promise<void>((ok) => { model.listen(0, "127.0.0.1", ok); });
+  const listed = TOOLS.find((t) => t.here !== undefined)!, port = (model.address() as { port: number }).port;
+  const goose: ToolSpec = { ...listed, here: { ...listed.here!, port } };
+  const dir = here(), program = join(dir, "tool");
+  writeFileSync(program, `#!${process.execPath}
+const say = (e) => console.log(JSON.stringify(e)), fs = require("node:fs"), host = process.env.OLLAMA_HOST;
+let said = ""; process.stdin.on("data", (c) => said += c).on("end", async () => {
+  const ask = async (method, path, body) => { try { return (await fetch(host + path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })).status; } catch { return 0; } };
+  const went = [await ask("POST", "/v1/chat/completions", { model: "a-model:4b", messages: [] }), await ask("GET", "/api/tags"), await ask("POST", "/v1/chat/completions", { model: "big:cloud" }), await ask("POST", "/api/chat", { model: "a-model:4b", name: "big:cloud" }),
+    await ask("POST", "/api/pull", { model: "a-model:4b" }), await ask("DELETE", "/api/delete", { model: "a-model:4b" }), await ask("POST", "/api/chat?x=1", { model: "a-model:4b" })];
+  fs.writeFileSync("price.js", "// " + [process.env.WALL, process.env.GOOSE_PROVIDER, went.join(), fs.readdirSync(process.env.HOME).length, process.env.XDG_CONFIG_HOME.startsWith(process.env.HOME), process.env.GOOSE_PATH_ROOT.startsWith(process.env.HOME), process.argv.slice(2).join(" ")].join(" | ") + "\\nmodule.exports = (n) => n * 2;\\n");
+  console.log("starting session");
+  say({ type: "message", message: { id: "a", role: "assistant", content: [{ type: "text", text: "Let me look." }, { type: "toolRequest", id: "1", toolCall: { status: "success", value: { name: "developer__text_editor", arguments: {} } } }] } });
+  say({ type: "message", message: { id: null, role: "user", content: [{ type: "toolResponse", id: "1", toolResult: { status: "success", value: [] } }] } });
+  say({ type: "message", message: { id: "b", role: "assistant", content: [{ type: "text", text: "The price is" }] } });
+  say({ type: "message", message: { id: "b", role: "assistant", content: [{ type: "text", text: " doubled." }] } });
+  say({ type: "complete", total_tokens: 12 });
+});
+`, { mode: 0o755 });
+  const asked: [string[], number][] = [];
+  const walls: Walls = { ...open, alone: (_root, keeps, at) => { asked.push([keeps, at]); return ["/usr/bin/env", "WALL=alone"]; } };
+  try {
+    const end = await build({ tool: goose, program, folders: ["/usr/bin", "/bin"], model: "a-model:4b", walls, ask: "Double the price", earlier: null, code: project(dir, SHOP), start: [], checks: ["node test.js"], onStep: () => {}, onTool: () => {}, signal: new AbortController().signal });
+    assert.ok(end.ok, JSON.stringify(end));
+    assert.equal(end.done.words, "The price is doubled.");
+    assert.deepEqual(asked[0]![0], [], "nothing of the owner's own folders");
+    assert.notEqual(asked[0]![1], port, "the wall opens the gate's port, and not the model server's");
+    const text = end.done.files.find((f) => f.path === "price.js")!.text!;
+    assert.match(text, /^\/\/ alone \| ollama \| 200,200,403,403,403,403,403 \| 0 \| true \| true \| run .*--no-profile .*--provider ollama --with-builtin developer --model a-model:4b/);
+    assert.deepEqual(got, ['POST /v1/chat/completions {"model":"a-model:4b","messages":[]}', "GET /api/tags"]);
+    assert.deepEqual(end.done.checks.map((c) => c.passed), [true]);
+    await assert.rejects(fetch(`http://127.0.0.1:${asked[0]![1]}/api/tags`), "the gate is gone with the build");
+  } finally { model.close(); }
+});
+
+test("a question can't name another model in another spelling, and holds only what is known", () => {
+  const through = (v: unknown): string | null => forModel(Buffer.from(typeof v === "string" ? v : JSON.stringify(v)), "mine:4b");
+  assert.equal(through({ model: "mine:4b", Model: "big:cloud" }), null);
+  assert.equal(through({ MODEL: "mine:4b", NAME: "big:cloud" }), null);
+  assert.equal(through('{"model":"big:cloud","model":"mine:4b","from":"x","stream":true}'), '{"model":"mine:4b","stream":true}');
+  for (const bad of ["", "[]", "null", { messages: [] }]) assert.equal(through(bad), null);
+});
+
+test("the words of that wall let one port of this computer be reached, and nothing else", () => {
+  const words = wallWords({ root: "/w", keeps: [], home: "/h", closed: [], programs: [], network: false, port: 11434 });
+  assert.match(words, /\(deny network\*\)\n\(allow network-outbound \(remote ip "localhost:11434"\)\)/);
+  assert.doesNotMatch(wallWords({ root: "/w", keeps: [], home: "/h", closed: [], programs: [], network: false }), /allow network/);
 });

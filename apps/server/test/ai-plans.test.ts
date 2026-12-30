@@ -24,14 +24,14 @@ function kit(list: unknown = { data: [{ id: "zai/glm-5.3" }, { id: "somebody/dea
   return { store, d, asked, call };
 }
 
-test("the companies stand in the order of the alphabet, and every plan says what it gives, its rules and the day it was read", () => {
+test("the companies stand in the order of the alphabet, and every plan says whether and how it may be used", () => {
   const names = COMPANIES.map((c) => c.name);
   assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, "en")));
   assert.equal(new Set(COMPANIES.map((c) => c.id)).size, COMPANIES.length);
   assert.equal(PLANS.length, 6);
   for (const c of PLANS) {
     const p = c.plan!;
-    assert.ok(p.costs !== "" && p.gives !== "" && p.models !== "" && /^\d{4}-\d{2}-\d{2}$/.test(p.read) && p.page.startsWith("https://"), c.id);
+    assert.ok(p.models !== "", c.id);
     // One that may be used from here has an address and says how its key can't cost more; one that may not has neither.
     assert.equal(p.not === undefined, c.root !== "" && p.key !== "", c.id);
   }

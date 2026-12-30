@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readAis } from "../src/ais-api.ts";
-import { aiUsable, chatLine, costSentence, matchModels, notesSentence, offersSignIn, triedWords } from "../src/ais-model.ts";
+import { aiUsable, aloneWords, chatLine, costSentence, endsWords, factLines, matchModels, notesSentence, offersSignIn, triedWords } from "../src/ais-model.ts";
 import { FIRST_DAY, LOCAL, MANY, states } from "../src/gallery/ais-data.ts";
 import { fetchChatStatus } from "../src/chat-status.ts";
 import { takeEvents } from "../src/chat-stream.ts";
@@ -60,4 +60,18 @@ test("a tool that cannot say whether it is signed in shows how to, until it has 
   for (const state of ["untried", "failing", "sign-in"] as const) assert.equal(offersSignIn({ state, signIn: command }), true, state);
   for (const state of ["ready", "not-installed", "off", "needs-model"] as const) assert.equal(offersSignIn({ state, signIn: command }), false, state);
   assert.deepEqual([offersSignIn({ state: "sign-in", signIn: code }), offersSignIn({ state: "untried", signIn: code }), offersSignIn({ state: "sign-in", signIn: null })], [true, false, false]);
+});
+
+test("what a plan's rules say is said as far as it goes, and silence is never a yes", () => {
+  const rule = (is: "yes" | "no" | "limited" | "not-said", words = "") => ({ is, words, page: null });
+  assert.equal(aloneWords("Harbour", rule("not-said")), "Harbour does not say. That is for you to judge before you give it a standing job.");
+  assert.equal(aloneWords("Harbour", rule("no", "Someone must be there.")), "Not allowed, so AGNTI gives it nothing to do by itself. Someone must be there.");
+  const facts = MANY.ais.find((a) => a.facts !== undefined)!.facts!;
+  assert.deepEqual(factLines("Harbour", { ...facts, gives: "", data: null }).map(([n]) => n), ["Price", "When it starts again", "When it is used up", "Work with nobody there", "Work for a business"]);
+});
+
+test("a model that ends says when, and what its maker names instead", () => {
+  const now = new Date(2026, 11, 30);
+  assert.match(endsWords("steady", { on: "2027-01-23", instead: ["northlight/deep"], page: null }, now), /^steady ends on .*23rd.* Its maker names deep instead\.$/);
+  assert.match(endsWords("steady", { on: "2026-10-23", instead: [], page: null }, now), /^steady ended on .* Choose another model\.$/);
 });

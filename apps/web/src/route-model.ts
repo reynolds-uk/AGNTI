@@ -5,11 +5,13 @@ import { readBuildLink } from "./building-model.ts";
 import { readCompareLink } from "./compare-model.ts";
 import { CALENDAR_PATH } from "./calendar-model.ts";
 import { MAIL_PATH } from "./mail-model.ts";
+import { START_PATH } from "./start-model.ts";
 import { readProjectPageId, readProjectPageLink } from "./project-page-model.ts";
 
 export type Route =
   | { kind: "tab"; tab: Tab; path: string }
   | { kind: "share"; path: string }
+  | { kind: "start"; path: string }
   | { kind: "system"; path: string }
   | { kind: "gallery"; path: string }
   | { kind: "factory"; path: string }
@@ -68,6 +70,7 @@ export function routeFromAddress(address: unknown): Route {
     return { kind: "tab", tab: "work", path: address };
   }
   if (address === SHARE_PATH || address === `${SHARE_PATH}/`) return { kind: "share", path: address };
+  if (address === START_PATH || address === `${START_PATH}/`) return { kind: "start", path: address };
   if (address === SYSTEM_PATH || address === `${SYSTEM_PATH}/`) return { kind: "system", path: address };
   if (address === GALLERY_PATH || address === `${GALLERY_PATH}/`) return { kind: "gallery", path: address };
   if (address === FACTORY_PATH) return { kind: "factory", path: address };

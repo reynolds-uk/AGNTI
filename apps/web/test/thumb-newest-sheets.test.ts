@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const TAP_CLASSES = ["min-h-tap", "size-11", "h-11", "size-12", "h-12"];
-const FILES = ["record-out.tsx", "change-open.tsx", "account-sheet.tsx", "device-sheet.tsx", "project-brief.tsx", "bring-in.tsx", "across.tsx", "standing.tsx", "chat-web.tsx", "building.tsx", "change-page.tsx", "calendar-day.tsx", "chat-picked.tsx", "event-sheet.tsx", "calendar-page.tsx", "calendar-project.tsx", "calendars.tsx", "mail-waiting.tsx", "mail-page.tsx", "mailboxes.tsx", "more-menu.tsx", "work-rows.tsx", "now-panel.tsx", "today-work.tsx", "chat-second.tsx", "ask-again.tsx", "phone-notices.tsx", "notices-offer.tsx", "ai-use.tsx", "compare.tsx"];
+const FILES = ["record-out.tsx", "change-open.tsx", "account-sheet.tsx", "device-sheet.tsx", "project-brief.tsx", "bring-in.tsx", "across.tsx", "standing.tsx", "chat-web.tsx", "building.tsx", "change-page.tsx", "calendar-day.tsx", "chat-picked.tsx", "event-sheet.tsx", "calendar-page.tsx", "calendar-project.tsx", "calendars.tsx", "mail-waiting.tsx", "mail-page.tsx", "mailboxes.tsx", "more-menu.tsx", "work-rows.tsx", "now-panel.tsx", "today-work.tsx", "chat-second.tsx", "ask-again.tsx", "phone-notices.tsx", "notices-offer.tsx", "ai-use.tsx", "compare.tsx", "ais-connect.tsx", "start.tsx"];
 
 function source(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");

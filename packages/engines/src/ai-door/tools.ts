@@ -6,8 +6,14 @@ import { isAbsolute } from "node:path";
 import type { ReaderName, StatusReader } from "./readers.ts";
 
 export type SignIn =
+  /** It uses models on this computer, so there is nobody to sign in to. */
+  | { how: "none" }
   /** The tool prints an address and a short code; the app may show them. */
   | { how: "code"; argv: string[]; hosts: string[] }
+  /** The tool prints an address, and waits for the code that the company's page gives there. `command` does the same in Terminal. */
+  | { how: "paste"; argv: string[]; hosts: string[]; env?: Record<string, string>; command: string }
+  /** The owner makes a key for the plan on the company's page. The door keeps it, and gives it to this tool alone under this name. */
+  | { how: "key"; env: string; page: string; command: string; /** What the owner has to see to first, so that nothing beyond the plan is charged. */ first: string }
   /** The owner runs the tool's own command on the computer itself. */
   | { how: "command"; command: string };
 
@@ -31,11 +37,21 @@ export interface ToolSpec {
   reader: ReaderName;
   status: { argv: string[]; reader: StatusReader } | null;
   signIn: SignIn;
+  /** The words that sign it out, for every program on the computer that uses it. */
+  signOut?: string[];
+  /** The company's own installer: where it is, and what reads it. The door runs this one address and no other. */
+  install?: { from: string; with: string[]; env?: Record<string, string> };
   /**
    * For a tool that turns to free models, whose makers may keep what is asked, when nobody is signed in or no model is named:
    * how the models of the plan begin, and the words that list them. Nothing is asked of any other model.
    */
   planOnly?: { models: string; list: string[] };
+  /**
+   * For one with no company behind it: it works with the models that the model server at this port of this computer has, named as
+   * that server's own list names them, and with no other. It builds, and is not asked anything else. While it builds it lives in
+   * a home folder of its own, which is empty and goes with the build, and reaches the model only through model-gate.ts.
+   */
+  here?: { port: number; env: (home: string, port: number) => Record<string, string> };
   /** How it is asked to change the files of a project. A tool without this does not build. */
   build?: {
     words: (o: { model: string | null; system: string; /** Folders of programs its commands may read, where its wall is the closer one below. */ closer?: string[] }) => string[];
@@ -50,8 +66,9 @@ export interface ToolSpec {
     /**
      * Who keeps it in the project. "own": it puts the system's wall round each command it runs, with no way to the internet, and
      * that wall cannot stand inside another. "ours": it runs no commands at all, and AGNTI puts a wall round the whole of it.
+     * "alone": it does run commands, and AGNTI's wall round the whole of it lets nothing out but to the model server here.
      */
-    wall: "own" | "ours";
+    wall: "own" | "ours" | "alone";
     /** Its own names for running a command. One that ran all the same stops the work. */
     never: string[];
     /** What it keeps in the home folder, and must be able to change there. */
@@ -78,6 +95,12 @@ const closerWall = (programs: string[]): string[] => [
 
 /** What it could reach beside the question by itself: the owner's connected apps, plugins from a list elsewhere, and commands set to run on their own. */
 const ALONE = ["-c", "features.apps=false", "-c", "features.remote_plugin=false", "-c", "features.hooks=false", "-c", "features.multi_agent=false"];
+
+/** Its question on its input, no session kept, and none of the owner's own extensions, which could reach anywhere. */
+const GOOSE = ["run", "--instructions", "-", "--no-session", "--no-profile", "--output-format", "stream-json", "--provider", "ollama"];
+
+/** Whether it is asked nothing until one of the models it lists is chosen. */
+export const listsModels = (t: ToolSpec): boolean => t.planOnly !== undefined || t.here !== undefined;
 
 export const TOOLS: readonly ToolSpec[] = [
   {
@@ -111,6 +134,8 @@ export const TOOLS: readonly ToolSpec[] = [
     reader: "codex",
     status: { argv: ["login", "status"], reader: "codex" },
     signIn: { how: "code", argv: ["login", "--device-auth"], hosts: ["auth.openai.com", "chatgpt.com"] },
+    signOut: ["logout"],
+    install: { from: "https://chatgpt.com/codex/install.sh", with: ["/bin/sh"] },
     page: "https://learn.chatgpt.com/docs",
     models: [],
     note: null,
@@ -140,7 +165,10 @@ export const TOOLS: readonly ToolSpec[] = [
     input: "text",
     reader: "claude",
     status: { argv: ["auth", "status"], reader: "claude" },
-    signIn: { how: "command", command: "claude auth login" },
+    // Told that there is no browser here, it gives the address whose page shows a code, for whichever device the owner holds.
+    signIn: { how: "paste", argv: ["auth", "login", "--claudeai"], hosts: ["claude.com", "claude.ai"], env: { NO_BROWSER: "1" }, command: "claude auth login" },
+    signOut: ["auth", "logout"],
+    install: { from: "https://claude.ai/install.sh", with: ["/bin/bash"] },
     page: "https://code.claude.com/docs",
     models: ["sonnet", "opus", "haiku"],
     note: null,
@@ -160,8 +188,10 @@ export const TOOLS: readonly ToolSpec[] = [
     pictures: null,
     input: "json-event",
     reader: "antigravity",
-    status: null,
-    signIn: { how: "command", command: "agy login" },
+    status: { argv: ["login", "--status"], reader: "antigravity" },
+    signIn: { how: "paste", argv: ["login", "--no-browser"], hosts: ["accounts.google.com", "antigravity.google"], command: "agy login" },
+    signOut: ["logout"],
+    install: { from: "https://antigravity.google/cli/install.sh", with: ["/bin/bash"] },
     page: "https://antigravity.google/docs",
     models: [],
     note: "Its tool keeps a history of its own on your computer.",
@@ -193,10 +223,42 @@ export const TOOLS: readonly ToolSpec[] = [
     reader: "opencode",
     status: { argv: ["auth", "list"], reader: "opencode" },
     planOnly: { models: "opencode-go/", list: ["models"] },
-    signIn: { how: "command", command: "opencode auth login" },
+    signIn: { how: "key", env: "OPENCODE_API_KEY", page: "https://opencode.ai/auth", command: "opencode auth login", first: "Turn “Use balance” off at OpenCode. With it on, what goes beyond the plan is taken from your balance, and a Teams plan begins with it on." },
+    install: { from: "https://opencode.ai/install", with: ["/bin/bash", "-s", "--", "--no-modify-path"] },
     page: "https://opencode.ai/docs",
     models: [],
     note: "This plan is made for building software. A lot of everyday chat on it may be seen as the wrong use. Its tool keeps a history of its own on your computer.",
+  },
+  {
+    id: "goose",
+    name: "Goose",
+    company: "Agentic AI Foundation",
+    bins: ["goose"],
+    here: { port: 11434, env: (home, port) => ({
+      OLLAMA_HOST: `http://127.0.0.1:${port}`, HOME: home, GOOSE_PATH_ROOT: `${home}/goose`, XDG_CONFIG_HOME: `${home}/.config`, XDG_DATA_HOME: `${home}/.local/share`, XDG_STATE_HOME: `${home}/.local/state`, XDG_CACHE_HOME: `${home}/.cache`,
+    }) },
+    ask: ({ model }) => [...GOOSE, "--model", model ?? ""],
+    build: {
+      words: ({ model }) => [...GOOSE, "--with-builtin", "developer", "--model", model ?? ""],
+      env: {}, wall: "alone", never: [], keeps: [],
+    },
+    systemInArgs: false,
+    env: {
+      GOOSE_PROVIDER: "ollama", GOOSE_MODE: "auto", GOOSE_MAX_TURNS: "80", GOOSE_DISABLE_KEYRING: "1", GOOSE_TELEMETRY_OFF: "1",
+      // Without a number the model server may keep less in mind than the first file it opens.
+      GOOSE_INPUT_LIMIT: "32768",
+      // The word, and not 1: Goose reads that as a number, and goes on giving each session a name with another question.
+      GOOSE_DISABLE_SESSION_NAMING: "true",
+    },
+    pictures: null,
+    input: "text",
+    reader: "goose",
+    status: null,
+    signIn: { how: "none" },
+    install: { from: "https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh", with: ["/bin/bash"], env: { CONFIGURE: "false" } },
+    page: "https://goose-docs.ai",
+    models: [],
+    note: "A small model gets less right than the companies' own, so look closely at what it changed.",
   },
 ];
 

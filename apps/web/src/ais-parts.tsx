@@ -1,7 +1,7 @@
 // The small pieces the AIs screen, its sheets and Chat share: an AI's mark, its state, one choice in a list, and what was tried.
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
-import { Check, CircleAlert, Cpu, ExternalLink } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, Cpu, ExternalLink } from "lucide-react";
 import type { Ai, AiTried } from "./ais-api.ts";
 import { aiState, triedWords } from "./ais-model.ts";
 import type { AiTone } from "./ais-model.ts";
@@ -108,6 +108,18 @@ export function CopyRow({ text, label }: { text: string; label: string }) {
   );
 }
 
+/** What only some want to read or do, behind a line that says what it is. */
+export function More({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group text-md text-text-secondary lg:text-sm">
+      <summary className="flex min-h-tap cursor-pointer list-none items-center gap-1 rounded-control text-text transition-colors duration-fast ease-out hover:text-text-secondary [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden className="size-4 shrink-0 transition-transform duration-fast ease-out group-open:rotate-90" strokeWidth={1.75} />{title}
+      </summary>
+      <div className="pb-2 pl-5">{children}</div>
+    </details>
+  );
+}
+
 /** A part of a sheet, with its name over it. */
 export function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -128,4 +140,14 @@ export function useWork() {
     try { await work(); return true; } catch (e) { setWrong(e instanceof Error && e.message !== "" ? e.message : "That did not work. Try again."); return false; } finally { setDoing(null); }
   };
   return { doing, wrong, setWrong, run };
+}
+
+/** The owner says that something was seen to, which AGNTI can't see for itself. */
+export function DoneThis({ words, on, onChange }: { words: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-tap cursor-pointer items-start gap-3 text-md text-text">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-1 size-5 shrink-0 accent-accent" />
+      <span className="min-w-0 break-words">I have done this: {words}</span>
+    </label>
+  );
 }

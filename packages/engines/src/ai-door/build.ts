@@ -1,6 +1,8 @@
 // Changes a project's code with an AI from a plan. The code is unpacked in a folder of its own that goes away afterwards; the AI
 // changes files there; the project's own checks run on a copy, with no network; and what they say goes back to the AI, a few
 // times at most. What comes out is the changed files, whole, and how each check went. Nothing is put anywhere from here.
+import { openModelGate } from "./model-gate.ts";
+import type { ModelGate } from "./model-gate.ts";
 import { execFile, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -272,6 +274,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
   /** What a pause gives back. */
   let sofar: { files: ChangedFile[]; problems: string[]; left: string[]; rounds: number } = { files: o.start, problems: [], left: [], rounds: 0 };
   const paths = [...new Set([dirname(process.execPath), ...o.folders])];
+  let gate: ModelGate | null = null;
   const envIn = (place: string): Record<string, string> => ({ ...toolEnv({ ...o.tool, env: {} }, paths, place, o.env), HOME: join(place, "home"), CI: "1", ...(existsSync(join(project, "pnpm-lock.yaml")) ? PNPM : {}) });
   let count = 0;
   /** A new folder with a home of its own, for one program and what it starts. */
@@ -399,8 +402,9 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
       return { files, problems: [...problems, ...changeProblems(files, before, base.keys())], left };
     };
 
-    const system = buildSystem({ checks, commands: spec.wall === "own" });
+    const system = buildSystem({ checks, commands: spec.wall !== "ours" });
     const task = `${o.begun !== true || start.length === 0 ? "" : "This was begun before and paused. What was done so far is in the files already. Look at it, and go on from there.\n\n"}${o.earlier === null ? "" : `An earlier change is in the files already. It was made for this:\n<<<\n${o.earlier}\n>>>\n\nGo on from it. `}What is asked now:\n<<<\n${o.ask.trim()}\n>>>`;
+    if (spec.wall === "alone") gate = await openModelGate(o.tool.here!.port, o.model ?? "");
     let again = "";
     let left = o.limits?.most ?? CHANGE_MOST * QUESTION;
     let done: BuildDone | null = null;
@@ -408,14 +412,15 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
       o.onStep("build", round);
       let words = "";
       const place = room("work"), own = join(place, "project");
+      if (gate !== null) mkdirSync(join(place, "home"), { recursive: true });
       await copy(project, own);
       const given = lstatSync(own);
       const r = await ask({
         tool: o.tool, program: o.program, folders: [...new Set([...o.folders, dirname(process.execPath)])], model: o.model, system, prompt: `${task}${again}`, signal, env: o.env,
-        wall: spec.wall === "own" ? [] : o.walls.files(place, spec.keeps),
+        wall: spec.wall === "own" ? [] : gate !== null ? o.walls.alone!(place, spec.keeps, gate.port) : o.walls.files(place, spec.keeps),
         totalMs: o.limits?.round ?? ROUND_MS, quietMs: QUIET_MS, most: left, onTook: (t) => { left -= worth(t); o.onTook?.(t); }, onPiece: (t) => { words += t; },
         // What it says before it reaches for something is it thinking aloud. Its last words are the answer.
-        build: { root: place, project: own, closer: o.closer, onTool: () => { words = ""; o.onTool(); } },
+        build: { root: place, project: own, closer: o.closer, env: gate === null ? {} : o.tool.here!.env(join(place, "home"), gate.port), onTool: () => { words = ""; o.onTool(); } },
       });
       // The plan ended, or it took too long, before there was anything to look at. What is done is not thrown away for that.
       const cut = !r.ok && done === null && !o.signal.aborted && ["limit", "timeout", "too-much"].includes(r.why);
@@ -481,6 +486,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
     if (e instanceof Stop) return { ok: false, why: e.why, ...(e.said === undefined ? {} : { said: e.said.slice(-1_500) }) };
     return { ok: false, why: o.signal.aborted ? "stopped" : "failed" };
   } finally {
+    (gate as ModelGate | null)?.close();
     // Only ever from inside the wall: something that still runs could turn a folder into a way out while it is being emptied. What
     // is left after two tries is cleared when the door starts again.
     await clear(root).catch(() => {});

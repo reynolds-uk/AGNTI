@@ -25,12 +25,14 @@ const text = (v: unknown): string | null => (v === null ? null : String(v));
 function toJob(r: Row): StandingJob {
   return {
     id: Number(r.id), title: String(r.title), ask: String(r.ask), projectId: r.project_id === null ? null : Number(r.project_id), web: Number(r.web) === 1,
-    rule: { every: r.every as StandingRule["every"], day: r.day === null ? null : Number(r.day), hour: Number(r.hour), minute: Number(r.minute) },
+    rule: { every: Number(r.once) === 1 ? "once" : r.every as StandingRule["every"], day: r.day === null ? null : Number(r.day), hour: Number(r.hour), minute: Number(r.minute) },
     ai: String(r.ai), aiName: String(r.ai_name), chatId: String(r.chat_id), nextRunAt: text(r.next_run_at), paused: Number(r.paused) === 1,
     createdAt: String(r.created_at), lastTurn: r.last_turn === null ? null : Number(r.last_turn), lastAt: text(r.last_at), problem: r.problem === BEGUN ? null : text(r.problem),
   };
 }
 
+/** How a rule stands in the table. */
+const kept = (r: StandingRule): [every: string, once: number] => (r.every === "once" ? ["day", 1] : [r.every, 0]);
 const newChat = (): string => `standing-${randomUUID()}`;
 
 export class StandingStore {
@@ -56,8 +58,10 @@ export class StandingStore {
   }
 
   add(j: Pick<StandingJob, "title" | "ask" | "projectId" | "web" | "rule" | "ai" | "aiName">): StandingJob {
-    const id = Number(this.db.prepare(`INSERT INTO standing_jobs (title, ask, project_id, web, every, day, hour, minute, ai, ai_name, chat_id, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(j.title, j.ask, j.projectId, j.web ? 1 : 0, j.rule.every, j.rule.day, j.rule.hour, j.rule.minute, j.ai, j.aiName, newChat(), this.now().toISOString()).lastInsertRowid);
+    const id = Number(this.db.prepare(`INSERT INTO standing_jobs (title, ask, project_id, web, every, day, hour, minute, ai, ai_name, chat_id, created_at, once, next_run_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(j.title, j.ask, j.projectId, j.web ? 1 : 0, kept(j.rule)[0], j.rule.day, j.rule.hour, j.rule.minute, j.ai, j.aiName, newChat(), this.now().toISOString(), kept(j.rule)[1],
+        // One that is done once has nothing to show before its time.
+        j.rule.every === "once" ? nextTime(j.rule, this.now()).toISOString() : null).lastInsertRowid);
     return this.get(id)!;
   }
 
@@ -105,15 +109,17 @@ export class StandingStore {
   }
 
   /** How it went, and after how long it is tried again when that is sooner than its next time. A time that was missed while the computer was off is made up once, not once for each. */
-  ran(id: number, turn: number | null, problem: string | null, againMs: number | null = null, came = 0): void {
+  ran(id: number, turn: number | null, problem: string | null, againMs: number | null = null, came = 0, byHand = false): void {
     const job = this.get(id);
     if (job === null) return;
+    // What is done once keeps the time that was set, when the owner tried it before and it did not work or was stopped.
+    const waits = byHand && problem !== null && job.rule.every === "once" && job.nextRunAt !== null && Date.parse(job.nextRunAt) > this.now().getTime();
     const started = job.nextRunAt !== null || problem === null;
     // A clock that was put back while it was asked does not bring the same time round again.
     const next = nextTime(job.rule, new Date(Math.max(this.now().getTime(), came))).getTime();
     const at = againMs === null ? next : Math.min(next, this.now().getTime() + againMs);
     this.db.prepare("UPDATE standing_jobs SET last_turn = COALESCE(?, last_turn), last_at = ?, problem = ?, next_run_at = ? WHERE id = ?")
-      .run(turn, this.now().toISOString(), problem === null ? null : problem.slice(0, 500), started ? new Date(at).toISOString() : null, id);
+      .run(turn, this.now().toISOString(), problem === null ? null : problem.slice(0, 500), waits ? job.nextRunAt : started && (job.rule.every !== "once" || againMs !== null) ? new Date(at).toISOString() : null, id);
   }
 
   /** The owner changed what it does or when. A new time counts from now. One that never worked still waits for that. */
@@ -121,9 +127,12 @@ export class StandingStore {
     const job = this.get(id);
     if (job === null) return;
     const same = (["every", "day", "hour", "minute"] as const).every((k) => job.rule[k] === j.rule[k]);
-    const next = job.nextRunAt === null ? null : same ? job.nextRunAt : nextTime(j.rule, this.now()).toISOString();
-    this.db.prepare("UPDATE standing_jobs SET title = ?, ask = ?, project_id = ?, every = ?, day = ?, hour = ?, minute = ?, ai = ?, ai_name = ?, next_run_at = ? WHERE id = ?")
-      .run(j.title, j.ask, j.projectId, j.rule.every, j.rule.day, j.rule.hour, j.rule.minute, j.ai, j.aiName, next, id);
+    const once = j.rule.every === "once" || job.rule.every === "once";
+    // One that is done is not done again because its name was changed.
+    const over = same && job.nextRunAt === null && job.lastAt !== null && job.problem === null && j.ask === job.ask && j.projectId === job.projectId && j.ai === job.ai;
+    const next = job.nextRunAt === null && (!once || over) ? null : same && job.nextRunAt !== null ? job.nextRunAt : nextTime(j.rule, this.now()).toISOString();
+    this.db.prepare("UPDATE standing_jobs SET title = ?, ask = ?, project_id = ?, every = ?, day = ?, hour = ?, minute = ?, ai = ?, ai_name = ?, next_run_at = ?, once = ? WHERE id = ?")
+      .run(j.title, j.ask, j.projectId, kept(j.rule)[0], j.rule.day, j.rule.hour, j.rule.minute, j.ai, j.aiName, next, kept(j.rule)[1], id);
   }
 
   pause(id: number, paused: boolean): void {
@@ -142,6 +151,8 @@ export class StandingStore {
   /** Its conversation was opened, so what it wrote last has been read. */
   seen(chatId: string): void {
     this.db.prepare("UPDATE standing_jobs SET seen_turn = last_turn WHERE chat_id = ?").run(chatId);
+    // What is done once is over when it has been read. Its answer stays in Chat.
+    this.db.prepare("UPDATE standing_jobs SET ended_at = ? WHERE chat_id = ? AND once = 1 AND ended_at IS NULL AND next_run_at IS NULL AND problem IS NULL AND last_turn IS NOT NULL").run(this.now().toISOString(), chatId);
   }
 
   /** How many of its answers were written since its conversation was last opened. */

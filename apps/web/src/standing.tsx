@@ -108,7 +108,7 @@ export function NewSheet({ open, start, view: read, again = null, edit = null, l
           <p className="mb-2 text-sm font-medium text-text">Where it looks</p>
           {edit !== null ? <p className="text-md text-text">{form.web ? "The web" : "Your notes"}</p> : <Segmented label="Where it looks" value={form.web ? "web" : "notes"} onChange={(v) => set({ web: v === "web" })}
             options={[{ value: "notes", label: "My notes" }, { value: "web", label: "The web" }]} />}
-          <p role="status" className={cx("mt-2 text-sm", none === null ? "text-text-secondary" : "text-danger")}>{none !== null ? <AisWords words={none} /> : [other, M.readsWords(view.ais, ai, form.web)].filter((w) => w !== null).join(" ")}</p>
+          <p role="status" className={cx("mt-2 text-sm", none === null ? "text-text-secondary" : "text-danger")}>{none !== null ? <AisWords words={none} /> : [other, M.readsWords(view.ais, ai, form.web, form.every === "once")].filter((w) => w !== null).join(" ")}</p>
         </div>
         <div className="flex flex-col gap-3">
           <div className="flex gap-3">
@@ -124,7 +124,7 @@ export function NewSheet({ open, start, view: read, again = null, edit = null, l
             options={[{ value: "", label: form.web ? "None" : "All of them" }, ...projects.map((p) => ({ value: String(p.id), label: p.name }))]}
             onChange={(v) => set({ projectId: v === "" ? null : Number(v) })} />
         )}
-        {edit === null && <p className="text-sm text-text-secondary">{counts ?? M.onceWords(view.jobs)}</p>}
+        {edit === null && <p className="text-sm text-text-secondary">{M.onceAt(form, new Date()) ?? counts ?? M.onceWords(view.jobs)}</p>}
       </form>}
     </Sheet>
   );

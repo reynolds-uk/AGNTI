@@ -80,6 +80,7 @@ The key file holds only the key, is owned by the service user and has mode 600. 
 
 | Setting | Label | Type | Default | Required | What it does |
 |---|---|---|---|---|---|
+| `AGNTI_PLAN_FACTS` | Newer plan facts | text | none | No | Set to off to stop fetching newer facts about AI plans once a day. |
 | `AGNTI_WORKERS` | Worker profiles folder | folder path | none | No | Folder of worker profiles, one JSON file each. |
 
 ## Factory status

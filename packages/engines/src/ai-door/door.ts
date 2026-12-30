@@ -6,10 +6,14 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { tmpdir } from "node:os";
-import { Family, ask, findProgram, planModels, readSignInCode, signedIn, toolEnv } from "./run.ts";
+import { Family, PASTED, ask, findProgram, modelsHere, planModels, readSignInCode, readSignInPage, shortRun, signedIn, toolEnv } from "./run.ts";
+import { KEY, PlanKeys } from "./keys.ts";
+import { install } from "./install.ts";
+import { plain, saidBy } from "./readers.ts";
 import type { DoorPicture } from "./run.ts";
 import { MIN_PASSWORD, callProof, doorProof, isNonce, newNonce, same } from "./proof.ts";
 import type { SignInCode } from "./run.ts";
+import { listsModels } from "./tools.ts";
 import type { ToolSpec } from "./tools.ts";
 import { build } from "./build.ts";
 import { tryCloser } from "./walls.ts";
@@ -26,6 +30,8 @@ const MAX_PICTURES = 6;
 const PICTURES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_ASKS = 2;
 const SIGN_IN_MS = 15 * 60_000;
+/** How long a tool has to take the pasted code. */
+const TAKE_MS = 45_000;
 const STATUS_KEEP_MS = 20_000;
 export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
 
@@ -34,8 +40,15 @@ export interface DoorTool {
   billed: "plan" | "use" | null; plan: string | null; models: string[]; needsModel: boolean; page: string | null; note: string | null;
   /** Whether it can change the code of a project here, and if not, why. */
   builds: boolean; buildsNot: string | null;
-  signIn: { how: "code" } | { how: "command"; command: string };
+  /** It uses models on this computer, and only builds. */
+  here: boolean;
+  signIn: DoorSignIn;
+  /** Whether it can be signed out from here. */
+  signsOut: boolean;
+  /** Where its company's installer is, when the door can run it; whether that is going on; and what went wrong last time. */
+  installer: string | null; installing: boolean; installWrong: string | null;
 }
+export type DoorSignIn = { how: "none" } | { how: "code" } | { how: "paste"; command: string } | { how: "key"; page: string; command: string; first: string } | { how: "command"; command: string };
 
 export interface DoorOptions {
   token: string; tools: readonly ToolSpec[]; folders: string[]; port?: number; log?: (line: string) => void;
@@ -47,7 +60,16 @@ export interface DoorOptions {
   wallsNot?: string | null;
   /** Folders of programs that a tool's commands may read, and files and folders that they may not. */
   programs?: string[]; closed?: string[];
+  /** Where the keys of plans are kept. Without it none is taken. */
+  keys?: string;
+  /** Stands in for the company's installer in a test. */
+  installs?: typeof install;
 }
+
+/** A sign-in that is going on. `ended` says how the tool ended, and its last words. */
+interface Signing { id: string; family: Family; child: ChildProcess; shown: Promise<SignInShown | null>; ended: Promise<{ ok: boolean; said: string | null }>; pasted: boolean }
+/** What the owner is shown: the page, and the code to put in there, or null where the page gives one to bring back. */
+type SignInShown = { url: string; code: string | null };
 
 /** A challenge is good for one call, soon after it was given. */
 const CHALLENGE_MS = 30_000;
@@ -90,6 +112,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
   // A tool with a wall of its own cannot stand inside another one, so where every tool must, it does not build.
   const cannotBuild = (tool: ToolSpec): string | null => (tool.build === undefined ? "it does not build"
     : o.walls === undefined || o.walls === null ? o.wallsNot ?? "there is no wall to keep it in"
+    : tool.build.wall === "alone" && o.walls.alone === undefined ? o.walls.aloneNot ?? "there is no wall that keeps it on this computer"
     : tool.build.wall === "own" && wall.length > 0 ? (closer.get(tool.id) ?? { why: "its own wall has not been tried yet" }).why : null);
   /** Where the door runs as a person, whether the closer wall of a tool held when it was tried, for the program as it is now. */
   const closer = new Map<string, { of: string; why: string | null }>();
@@ -114,8 +137,12 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     log(`${tool.id}'s own wall: ${why ?? "it holds"}`);
   };
   // Known from the moment it is started, so that it can always be stopped.
-  let signing: { id: string; family: Family; shown: Promise<SignInCode | null> } | null = null;
-  const byId = (id: unknown): ToolSpec | undefined => o.tools.find((t) => t.id === id);
+  let signing: Signing | null = null;
+  const keys = o.keys === undefined ? null : new PlanKeys(o.keys);
+  const installing = new Map<string, AbortController>();
+  const installWrong = new Map<string, string>();
+  /** A tool as it is started: with its key, where it is signed in with one. */
+  const byId = (id: unknown): ToolSpec | undefined => { const t = o.tools.find((x) => x.id === id); return t === undefined ? undefined : keys?.given(t) ?? t; };
   const send = (res: ServerResponse, status: number, body: unknown): void => {
     if (res.headersSent) return;
     res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -129,25 +156,37 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     // One tool that will not start is one tool that cannot say; it does not take the others with it.
     const s = program === null ? { signedIn: false, billed: null, plan: null }
       : await signedIn(tool, program, o.folders, { wall, signal: ending.signal }).catch(() => ({ signedIn: null, billed: null, plan: null }));
-    const offered = program === null || tool.planOnly === undefined || s.signedIn === false ? [] : await planModels(tool, program, o.folders, { wall, signal: ending.signal }).catch(() => []);
-    if (tool.planOnly !== undefined && offered.length > 0) s.signedIn = true;
+    const offered = program === null || !listsModels(tool) || s.signedIn === false ? [] : tool.here !== undefined ? await modelsHere(tool.here.port, ending.signal) : await planModels(tool, program, o.folders, { wall, signal: ending.signal }).catch(() => []);
+    if (tool.here !== undefined ? program !== null : tool.planOnly !== undefined && offered.length > 0) s.signedIn = true;
     // The list does not wait for this. Until it is known, the tool does not build.
     if (program !== null && s.signedIn !== false) void tried(tool, program).catch(() => {});
     const found: DoorTool = {
-      id: tool.id, name: tool.name, company: tool.company, installed: program !== null, ...s, models: tool.planOnly === undefined ? [...tool.models] : offered, needsModel: tool.planOnly !== undefined, page: tool.page, note: tool.note, builds: cannotBuild(tool) === null, buildsNot: cannotBuild(tool),
-      signIn: tool.signIn.how === "code" ? { how: "code" } : { how: "command", command: tool.signIn.command },
+      id: tool.id, name: tool.name, company: tool.company, installed: program !== null, ...s, models: listsModels(tool) ? offered : [...tool.models], needsModel: listsModels(tool), here: tool.here !== undefined, page: tool.page, note: tool.note, builds: cannotBuild(tool) === null, buildsNot: cannotBuild(tool),
+      signIn: signInOf(tool), signsOut: tool.signOut !== undefined || (keys?.read(tool) ?? null) !== null,
+      installer: null, installing: false, installWrong: null,
     };
     seen.set(tool.id, { at: Date.now(), tool: found });
     return found;
   };
 
+  const signInOf = (tool: ToolSpec): DoorSignIn => {
+    const how = tool.signIn;
+    if (how.how === "code" || how.how === "none") return { how: how.how };
+    if (how.how === "paste") return { how: "paste", command: how.command };
+    return how.how === "key" && keys !== null ? { how: "key", page: how.page, command: how.command, first: how.first } : { how: "command", command: how.command };
+  };
+
   /** Whether it can build is known a little later than the rest. */
-  const asItIs = (t: DoorTool): DoorTool => { const spec = byId(t.id)!; return { ...t, builds: cannotBuild(spec) === null, buildsNot: cannotBuild(spec) }; };
+  const asItIs = (t: DoorTool): DoorTool => {
+    const spec = byId(t.id)!;
+    return { ...t, builds: cannotBuild(spec) === null, buildsNot: cannotBuild(spec), installer: spec.install?.from ?? null, installing: installing.has(t.id), installWrong: t.installed ? null : installWrong.get(t.id) ?? null };
+  };
 
   const askRoute = async (body: Record<string, unknown> | null, res: ServerResponse): Promise<void> => {
     if (body === null) { send(res, 400, { error: "the question could not be read" }); return; }
     const tool = byId(body.tool);
     if (!tool) { send(res, 404, { error: "no such tool" }); return; }
+    if (tool.here !== undefined) { send(res, 409, { error: "it only builds" }); return; }
     const model = body.model === null || body.model === undefined ? null : body.model;
     if (model !== null && (typeof model !== "string" || !MODEL_NAME.test(model))) { send(res, 400, { error: "that model name cannot be used" }); return; }
     if (typeof body.system !== "string" || typeof body.prompt !== "string" || body.prompt.trim() === "" || body.system.length > 8_000) {
@@ -176,7 +215,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     // Looking on the web can take minutes without a word, and a line that is silent for so long is given up at the other end.
     const alive = setInterval(() => line({ alive: true }), ALIVE_MS);
     try {
-      if (tool.planOnly !== undefined) {
+      if (listsModels(tool)) {
         // Asked without a sign-in, or without a model of the plan, this tool would hand the question to a free model.
         if ((await look(tool)).signedIn !== true) seen.delete(tool.id);
         const now = await look(tool);
@@ -228,7 +267,7 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
     try {
       const program = findProgram(tool, o.folders);
       if (program === null) { line({ error: "not-installed" }); return; }
-      if (tool.planOnly !== undefined) {
+      if (listsModels(tool)) {
         const now = await look(tool);
         const why = now.signedIn !== true ? "signed-out" : model === null || !now.models.includes(model) ? "needs-model" : null;
         if (why !== null) { seen.delete(tool.id); line({ error: why }); return; }
@@ -255,46 +294,122 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
 
   const endSigning = (): void => { const s = signing; signing = null; s?.family.stop(); };
 
-  const beginSigning = (tool: ToolSpec, program: string, argv: string[], hosts: string[]): NonNullable<typeof signing> => {
+  const beginSigning = (tool: ToolSpec, program: string, how: Extract<ToolSpec["signIn"], { how: "code" | "paste" }>): Signing => {
     const tmp = tmpdir();
-    const [first, ...rest] = [...wall, program, ...argv];
-    const child: ChildProcess = spawn(first!, rest, { cwd: tmp, env: toolEnv(tool, o.folders, tmp), stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const [first, ...rest] = [...wall, program, ...how.argv];
+    const child: ChildProcess = spawn(first!, rest, { cwd: tmp, env: { ...toolEnv(tool, o.folders, tmp), ...(how.how === "paste" ? how.env : {}) }, stdio: [how.how === "paste" ? "pipe" : "ignore", "pipe", "pipe"], detached: true });
+    child.stdin?.on("error", () => { /* it ended before it read the code; its end says so */ });
     const family = new Family(child);
-    const shown = new Promise<SignInCode | null>((resolve) => {
-      let output = "";
-      const wait = setTimeout(() => over(null), 20_000);
-      const limit = setTimeout(() => over(null), SIGN_IN_MS);
+    let output = "";
+    let finish: (e: { ok: boolean; said: string | null }) => void = () => {};
+    const ended = new Promise<{ ok: boolean; said: string | null }>((resolve) => { finish = resolve; });
+    const shown = new Promise<SignInShown | null>((resolve) => {
+      const wait = setTimeout(() => over(false), 20_000);
+      const limit = setTimeout(() => over(false), SIGN_IN_MS);
       let told = false;
-      const tell = (code: SignInCode | null): void => { if (told) return; told = true; clearTimeout(wait); resolve(code); };
-      function over(code: SignInCode | null): void {
+      const tell = (code: SignInShown | null): void => { if (told) return; told = true; clearTimeout(wait); resolve(code); };
+      function over(ok: boolean): void {
         clearTimeout(limit);
         family.stop();
-        tell(code);
+        tell(null);
         if (signing?.family === family) signing = null;
         seen.delete(tool.id);
+        // Its last line, without the question it was waiting at and without the address, which holds this sign-in.
+        const last = plain(output).split("\n").map((l) => l.replace(/^.*prompted\s*>?\s*/i, "").trim()).filter((l) => l !== "" && !l.includes("https://")).at(-1);
+        finish({ ok, said: ok || last === undefined ? null : saidBy(last) });
       }
       const hear = (chunk: Buffer): void => {
-        if (told || output.length > 20_000) return;
+        if (output.length > 40_000) return;
         output += chunk.toString("utf8");
-        const code = readSignInCode(output, hosts);
-        if (code !== null) tell(code);
+        if (told) return;
+        if (how.how === "code") { const code: SignInCode | null = readSignInCode(output, how.hosts); if (code !== null) tell(code); return; }
+        const url = readSignInPage(output, how.hosts);
+        if (url !== null) tell({ url, code: null });
       };
       child.stdout!.on("data", hear);
       child.stderr!.on("data", hear);
-      child.on("error", () => over(null));
-      child.on("exit", () => over(null));
+      child.on("error", () => over(false));
+      // What it printed last may still be on its way.
+      child.on("exit", (code) => { setTimeout(() => over(code === 0), 200).unref(); });
     });
-    return { id: tool.id, family, shown };
+    return { id: tool.id, family, child, shown, ended, pasted: false };
   };
 
   const signInRoute = async (tool: ToolSpec, res: ServerResponse): Promise<void> => {
     const how = tool.signIn;
-    if (how.how !== "code") { send(res, 409, { error: "this one is signed in on the computer itself", command: how.command }); return; }
+    if (how.how !== "code" && how.how !== "paste") { send(res, 409, { error: "this one is signed in another way" }); return; }
     const program = findProgram(tool, o.folders);
     if (program === null) { send(res, 409, { error: "it is not installed" }); return; }
-    if (signing?.id !== tool.id) { endSigning(); signing = beginSigning(tool, program, how.argv, how.hosts); }
+    // One that was already given a code is spent, whatever came of it.
+    if (signing?.id !== tool.id || signing.pasted) { endSigning(); signing = beginSigning(tool, program, how); }
     const code = await signing.shown;
     send(res, code === null ? 502 : 200, code ?? { error: "it did not give a sign-in code" });
+  };
+
+  /** Brings back what the company's page gave: a code for the tool that waits for it, or the key of a plan. */
+  const broughtRoute = async (tool: ToolSpec, body: Record<string, unknown> | null, res: ServerResponse): Promise<void> => {
+    if (tool.signIn.how === "key" && keys !== null) {
+      const key = typeof body?.key === "string" ? body.key.trim() : "";
+      if (!KEY.test(key)) { send(res, 400, { error: "that is not a key" }); return; }
+      const program = findProgram(tool, o.folders);
+      if (program === null) { send(res, 409, { error: "it is not installed" }); return; }
+      const before = keys.read(tool);
+      keys.save(tool, key);
+      seen.delete(tool.id);
+      // With a key it lists the models of the plan. Whether the key is right, only an answer shows, and that is asked for next.
+      const listed = tool.planOnly === undefined ? [""] : await planModels(byId(tool.id)!, program, o.folders, { wall, signal: ending.signal }).catch(() => []);
+      if (listed.length === 0) {
+        if (before === null) keys.remove(tool); else keys.save(tool, before);
+        seen.delete(tool.id);
+        send(res, 502, { error: "it named no model of the plan with that key" });
+        return;
+      }
+      log(`${tool.id}: a key was put in`);
+      send(res, 200, {});
+      return;
+    }
+    const code = typeof body?.code === "string" ? body.code.trim() : "";
+    if (tool.signIn.how !== "paste" || !PASTED.test(code)) { send(res, 400, { error: "that is not a code" }); return; }
+    const now = signing;
+    if (now?.id !== tool.id || now.pasted) { send(res, 409, { error: "that sign-in is over" }); return; }
+    now.pasted = true;
+    now.child.stdin?.write(`${code}\n`);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const end = await Promise.race([now.ended, new Promise<null>((late) => { timer = setTimeout(() => late(null), TAKE_MS); })]);
+    clearTimeout(timer);
+    if (signing === now) endSigning();
+    seen.delete(tool.id);
+    log(`${tool.id}: ${end?.ok === true ? "signed in" : "the sign-in did not go through"}`);
+    if (end?.ok === true) send(res, 200, {});
+    else send(res, 502, { error: "it did not take the code", ...(end === null || end.said === null ? {} : { said: end.said }) });
+  };
+
+  const signOutRoute = async (tool: ToolSpec, res: ServerResponse): Promise<void> => {
+    if (signing?.id === tool.id) endSigning();
+    const kept = keys?.read(tool) ?? null;
+    if (kept !== null) keys!.remove(tool);
+    const program = findProgram(tool, o.folders);
+    const ran = tool.signOut === undefined ? { ok: kept !== null } : program === null ? { ok: false } : await shortRun(tool, program, tool.signOut, o.folders, { wall, signal: ending.signal });
+    seen.delete(tool.id);
+    log(`${tool.id}: ${ran.ok ? "signed out" : "could not be signed out"}`);
+    send(res, ran.ok ? 200 : 502, ran.ok ? {} : { error: "it could not be signed out" });
+  };
+
+  const installRoute = (tool: ToolSpec, res: ServerResponse): void => {
+    if (tool.install === undefined) { send(res, 409, { error: "it has no installer that AGNTI can run" }); return; }
+    if (findProgram(tool, o.folders) === null && !installing.has(tool.id)) {
+      const control = new AbortController();
+      installing.set(tool.id, control);
+      installWrong.delete(tool.id);
+      log(`${tool.id}: its installer was started`);
+      void (o.installs ?? install)(tool, o.folders, AbortSignal.any([control.signal, ending.signal]), undefined, wall).catch(() => "its installer could not be started").then((wrong) => {
+        installing.delete(tool.id);
+        seen.delete(tool.id);
+        if (wrong !== null) installWrong.set(tool.id, wrong);
+        log(`${tool.id}: ${wrong ?? "installed"}`);
+      });
+    }
+    send(res, 202, {});
   };
 
   const server = createServer((req, res) => {
@@ -321,16 +436,19 @@ export function startDoor(o: DoorOptions): Promise<{ server: Server; port: numbe
         send(res, 401, { error: "not allowed" });
         return;
       }
-      if (req.method === "GET" && path === "/v1/tools") { send(res, 200, { tools: (await Promise.all(o.tools.map(look))).map(asItIs) }); return; }
+      if (req.method === "GET" && path === "/v1/tools") { send(res, 200, { tools: (await Promise.all(o.tools.map((t) => look(byId(t.id)!)))).map(asItIs) }); return; }
       const one = req.method === "GET" && path.startsWith("/v1/tools/") ? byId(path.slice("/v1/tools/".length)) : undefined;
       if (one !== undefined) { send(res, 200, { tools: [asItIs(await look(one))] }); return; }
       if (req.method === "POST" && path === "/v1/ask") { await askRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build") { await buildRoute(readBody(text), res); return; }
       if (req.method === "POST" && path === "/v1/build/pause") { const was = resting !== null; resting?.abort(); send(res, 200, { pausing: was }); return; }
+      const press = /^\/v1\/tools\/([a-z0-9-]{1,32})\/(sign-out|install)$/.exec(path), pressed = press ? byId(press[1]) : undefined;
+      if (pressed && req.method === "POST") { if (press![2] === "install") installRoute(pressed, res); else await signOutRoute(pressed, res); return; }
       const sign = /^\/v1\/tools\/([a-z0-9-]{1,32})\/sign-in$/.exec(path);
       const tool = sign ? byId(sign[1]) : undefined;
       if (sign && !tool) { send(res, 404, { error: "no such tool" }); return; }
       if (tool && req.method === "POST") { await signInRoute(tool, res); return; }
+      if (tool && req.method === "PUT") { await broughtRoute(tool, readBody(text), res); return; }
       if (tool && req.method === "DELETE") { if (signing?.id === tool.id) endSigning(); send(res, 200, {}); return; }
       send(res, 404, { error: "not found" });
     })().catch(() => { log("a request failed"); if (!res.headersSent) send(res, 500, { error: "something went wrong" }); else res.end(); });

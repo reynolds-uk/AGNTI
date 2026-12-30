@@ -115,6 +115,7 @@ export async function standingRoute(d: StandingRouteDeps, method: string, path: 
       d.jobs.began(job.id, keptFor(d.chat, d.store).begin(job.chatId, job.title, first.id), first.askedAt);
       return { status: 201, body: list(d, { made: job.id }) };
     }
+    if (rule.every === "once") return { status: 201, body: list(d, { made: job.id }) };
     // It is run at once, so that the owner sees what it gives before it ever runs by itself.
     const started = d.runner.ask(job.id);
     return { status: 201, body: list(d, { made: job.id, started }) };

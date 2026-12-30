@@ -41,7 +41,7 @@ AGNTI is a layer over other people's models and open-source agents. You can chan
 | **Plans you pay for** | ChatGPT, Claude, Google AI, OpenCode Go |
 | **AIs with a key** | OpenAI, Anthropic, Google, Mistral, OpenRouter, and any other in the common format |
 | **On your own computer** | [Ollama](https://ollama.com), and other model servers like it |
-| **Agents** | [Codex](https://github.com/openai/codex) and [OpenCode](https://github.com/anomalyco/opencode) in use. [Goose](https://github.com/aaif-goose/goose) built and not switched on |
+| **Agents** | [Codex](https://github.com/openai/codex) and [OpenCode](https://github.com/anomalyco/opencode) in use. [Claude Code](https://code.claude.com/docs) and [Goose](https://github.com/aaif-goose/goose), with a model of your own, tested with stand-ins |
 | **Files and other apps** | Markdown in and out, and any AI app that speaks the [Model Context Protocol](https://modelcontextprotocol.io) |
 
 [What it works with](docs/guide/works-with.md) says what each one does, and how far it has been tested.

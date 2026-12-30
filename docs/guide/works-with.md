@@ -25,7 +25,7 @@ An agent is a program that lets a model do things: run commands, change files, l
 | [OpenCode](https://github.com/anomalyco/opencode) | Answers in Chat on an OpenCode Go plan, and [builds software](building.md) | In use for Chat. Building is new |
 | [Claude Code](https://code.claude.com/docs) | Answers in Chat on a Claude plan, and [builds software](building.md) | Tested with a stand-in |
 | [Antigravity](https://antigravity.google/docs) | Answers in Chat on a Google AI plan | Tested with a stand-in |
-| [Goose](https://github.com/aaif-goose/goose) | Research jobs on a second computer, inside a sandbox | Has run twice, with a person watching. Not switched on |
+| [Goose](https://github.com/aaif-goose/goose) | [Builds software](building.md) with a model on your own computer. Also research jobs on a second computer, inside a sandbox | Building is tested with a stand-in. The second computer has run two jobs with a person watching, and is not switched on |
 
 On a Mac you can add a program of your own without code: any that reads a question and prints an answer. The [technical reference](reference.md) says how.
 
@@ -48,6 +48,10 @@ For reading only.
 | Git, through GitHub | The code of your projects, when you have something built |
 | iCalendar and IMAP | Reading your calendar and your mail |
 | Passkeys | Signing in with Face ID or Touch ID |
+
+## Where its facts come from
+
+What a plan costs, gives and allows, and which models end when, comes from [Routes](https://routes.sh), an open list under CC BY 4.0. It tells AGNTI what companies say. Whether an AI is good enough is for [AGNTI's own test](proof.md) to show.
 
 ## What it is built with
 

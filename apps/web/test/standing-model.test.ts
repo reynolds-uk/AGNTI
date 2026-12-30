@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EMPTY_FORM, STARTERS, able, aiFor, bodyOf, howWords, noneWords, onceWords, parseStanding, readsWords, rowWords, stateWords } from "../src/standing-model.ts";
+import { EMPTY_FORM, STARTERS, able, aiFor, bodyOf, howWords, noneWords, onceAt, onceWords, parseStanding, readsWords, rowWords, stateWords } from "../src/standing-model.ts";
 import type { StandingAi, StandingJob } from "../src/standing-model.ts";
 import { readChatLink, routeFromAddress } from "../src/route-model.ts";
 
@@ -58,4 +58,14 @@ test("what the server says is read with care, and a conversation has an address"
   assert.equal(readChatLink("/chat/../x"), null);
   assert.deepEqual(routeFromAddress("/chat/standing-1a"), { kind: "tab", tab: "chat", path: "/chat/standing-1a" });
   assert.equal(routeFromAddress("/chat/").kind, "not-found");
+});
+
+test("something that is done once says which day that is, and afterwards that it is done", () => {
+  const now = new Date(2026, 11, 30, 21, 0), form = { ...EMPTY_FORM, ask: "Read it all.", every: "once" as const };
+  assert.match(onceAt({ ...form, time: "22:00" }, now)!, /^It is done today at 22:00,/);
+  assert.match(onceAt({ ...form, time: "05:00" }, now)!, /^It is done tomorrow at 05:00,/);
+  assert.equal(onceAt({ ...form, every: "day" }, now), null);
+  const job = parseStanding({ jobs: [{ id: 1, title: "Night", rule: { every: "once", day: null, hour: 22, minute: 0 }, nextRunAt: new Date(2026, 11, 30, 22).toISOString() }], ais: [] })!.jobs[0]!;
+  assert.equal(stateWords(job, now).words, "It is done today at 22:00.");
+  assert.match(stateWords({ ...job, nextRunAt: null, lastAt: now.toISOString() }, now).words, /^Done\./);
 });

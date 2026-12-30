@@ -62,6 +62,8 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
       trailing={<><AiStateWords ai={ai} answers={ai.id === ais.chat && aiUsable(ai)} />{CHEVRON}</>} onClick={() => setOpen({ what: "ai", id: ai.id })} />
   );
   const of = (kind: Ai["kind"]) => ais.ais.filter((a) => a.kind === kind);
+  // One that builds with a model here is nobody's plan.
+  const tools = (here: boolean) => of("tool").filter((a) => (a.only !== undefined) === here);
   const shown = open?.what === "ai" ? ais.ais.find((a) => a.id === open.id) ?? null : null;
   const close = (): void => setOpen(null);
   return (
@@ -80,11 +82,11 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
       </section>
       <section className="flex min-w-0 flex-col">
         <SectionHeader title="On your own computer" />
-        <ListGroup label="On your own computer">{of("local").map(row)}</ListGroup>
+        <ListGroup label="On your own computer">{[...of("local"), ...tools(true)].map(row)}</ListGroup>
       </section>
       <section className="flex min-w-0 flex-col">
         <SectionHeader title={AIS_PLANS} />
-        <ListGroup label={AIS_PLANS}>{of("tool").map(row)}</ListGroup>
+        <ListGroup label={AIS_PLANS}>{tools(false).map(row)}</ListGroup>
         {ais.door !== "open" && <p className="mt-2 text-sm text-text-secondary">{AIS_DOOR[ais.door]}</p>}
       </section>
       </div>
@@ -104,7 +106,7 @@ export function AisView({ ais, onChanged, first = null, stale = null }: {
       <ChooseSheet open={open?.what === "choose"} ais={ais} onClose={close} onChanged={onChanged} />
       <AddSheet open={open?.what === "add"} companies={ais.companies} start={open?.what === "add" ? open.company ?? null : null} onClose={close}
         onAdded={(id) => { onChanged(); setOpen({ what: "ai", id }); }} />
-      <AiSheet ai={shown} ais={ais} onClose={close} onChanged={onChanged} />
+      <AiSheet ai={shown} ais={ais} onClose={close} onChanged={onChanged} onOpen={(id) => setOpen({ what: "ai", id })} />
     </div>
   );
 }

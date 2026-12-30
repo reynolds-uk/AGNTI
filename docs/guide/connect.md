@@ -6,20 +6,25 @@ Open **System**, then **Your AIs**. There are four kinds, and you can have as ma
 
 This costs nothing more. AGNTI runs the company's own program, unchanged, on your Mac, and you sign in with the company yourself. AGNTI never sees your password.
 
-| Plan | The company's program | How you sign in |
+| Plan | The company's program | How you sign in, in AGNTI |
 |---|---|---|
-| ChatGPT | [Codex](https://learn.chatgpt.com/docs) | In AGNTI, with a code |
-| Claude | [Claude Code](https://code.claude.com/docs) | `claude auth login` in Terminal |
-| Google AI | [Antigravity](https://antigravity.google/docs) | `agy login` in Terminal |
-| OpenCode Go | [OpenCode](https://opencode.ai/docs) | `opencode auth login` in Terminal |
+| ChatGPT | [Codex](https://learn.chatgpt.com/docs) | AGNTI shows a code. You type it on OpenAI's page |
+| Claude | [Claude Code](https://code.claude.com/docs) | Anthropic's page shows a code. You paste it in AGNTI |
+| Google AI | [Antigravity](https://antigravity.google/docs) | Google's page shows a code. You paste it in AGNTI |
+| OpenCode Go | [OpenCode](https://opencode.ai/docs) | You make a key on OpenCode's page, and paste it in AGNTI. Turn **Use balance** off there first |
 
-1. Install the program as its own page says, on the computer AGNTI runs on. If you already use it there, AGNTI finds it.
-2. Sign in to it.
-3. In **Your AIs**, press **Try it**, then **Use it for Chat**.
+1. In **Your AIs**, open the one you have.
+2. If its program is not on the computer AGNTI runs on, press **Install it**. AGNTI runs the company's own installer, and shows its address first. If you already use the program there, AGNTI finds it.
+3. Press **Sign in**, and follow the steps.
+4. Press **Use it for Chat**.
+
+You can do all of it from your phone. Each page also has the line for Terminal, if you would rather do it there, and a way to **sign out**.
 
 An OpenCode Go plan also needs a model. Choose one from the plan's list. That plan is made for building software, and a lot of everyday chat on it may be seen as the wrong use. The programs of Google AI and OpenCode Go keep a history of their own on your computer.
 
 Read the company's terms before you do this. A plan is for your own use, and a company can decide that it does not allow a program such as AGNTI. An AI with a key is the safer way.
+
+**What the plan gives, and its rules** is on each AI's page: the price, what happens when it is used up, and whether it may work with nobody there or for a business. Where a company does not say, AGNTI tells you that it does not. These facts come from [Routes](https://routes.sh), an open list that gives the company's page and the day it was read. Once a day AGNTI looks for newer prices, dates and rules there. Words and links come only with AGNTI itself, so a changed list can't lead you anywhere; the page then says that something has changed. When the maker of your model says that it ends, its page says when.
 
 This works on a Mac for now.
 
@@ -32,7 +37,7 @@ Some companies sell many models for a fixed price a month. AGNTI knows these pla
 | Alibaba Token Plan | No | Its rules keep it for coding tools that a person sits at |
 | NanoGPT Pro | Yes | Personal use only. Set the key to "Subscription only" |
 | Ollama Pro or Max | Yes | Buy no extra credits |
-| Synthetic | Yes | Turn off use beyond the plan, if your account lets you |
+| Synthetic | Yes | Every plan allows use beyond it at an extra price. Synthetic does not say whether that can be turned off |
 | Vercel Token Pass | Yes | Turn on "Restrict to Token Pass only" when you make the key. Business use needs its Pro plan as well |
 | Z.ai GLM Coding Plan | No | Its rules keep it for the coding tools on its own list |
 
@@ -40,7 +45,7 @@ A key that is made the ordinary way can go on from your credit when the plan is 
 
 Kilo Pass is different: it gives you credit in dollars. AGNTI treats Kilo as an AI that is paid by use, so your [monthly limit](limit.md) counts it.
 
-These were read on the companies' own pages on the 30th of December 2026. Companies change them; their page wins.
+What each costs, gives and allows stands in AGNTI, with the day it was read. Companies change these things; their page wins.
 
 ## An AI with a key, paid by use
 
@@ -54,6 +59,22 @@ Press **Add an AI with a key** and choose OpenAI, Anthropic, Google, Mistral, Ki
 
 ## An AI on your own computer
 
-Free for each question, and nothing leaves the computer. AGNTI leaves out models that Ollama passes on to a company, whose names end in "cloud". It goes by the name, so don't rename such a model, and don't put a program here that passes your questions on to a company: AGNTI would take it for an AI on your computer, which may read everything that isn't confidential. Install [Ollama](https://ollama.com), fetch a model with it, and choose that model in AGNTI under **System**, **Settings**, **Chat model**. Other model servers that offer the same kind of address work too.
+Free for each question, and nothing leaves the computer. AGNTI leaves out models that Ollama passes on to a company, whose names end in "cloud". It goes by the name, so don't rename such a model, and don't put a program here that passes your questions on to a company: AGNTI would take it for an AI on your computer, which may read everything that isn't confidential.
+
+1. Install [Ollama](https://ollama.com) on the computer AGNTI runs on, and open it once.
+2. In **Your AIs**, open **Local AI**. AGNTI suggests models that fit the computer's memory, and says how large each is.
+3. Press one. AGNTI fetches it, shows how far it is, and uses it when it is there. You can leave meanwhile.
+
+Other model servers that offer the same kind of address work too. Their models are listed there, and are fetched with the server's own program.
 
 A small model answers simple questions about your notes. It is weaker than the companies' models.
+
+## Goose, for building with a model of your own
+
+[Goose](https://github.com/aaif-goose/goose) is a free, open program that [builds software](building.md). With it, a change to your code is made by a model on your own computer: it costs nothing, and the code goes to no company.
+
+1. In **Your AIs**, open **Goose**, and press **Install it**.
+2. Choose one of the models your **Local AI** has.
+3. Choose Goose when you ask for a change.
+
+It works behind a wall that lets it reach the copy of the project and the one model you chose, and nothing else. It does not use the settings of a Goose you may have already. A small model gets less right than the companies' own, so look closely at what it changed. Goose answers no questions in Chat.

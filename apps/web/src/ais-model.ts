@@ -1,5 +1,5 @@
 // The words of the AIs screen: which AI answers, what each one costs, and what each may see. No React here.
-import type { Ai, AiCompany, AiPlan, AiPrice, AiProof, Ais, AiTried } from "./ais-api.ts";
+import type { Ai, AiCompany, AiFacts, AiPrice, AiProof, AiRule, Ais, AiTried } from "./ais-api.ts";
 import { theDay } from "./dates.ts";
 import { guide } from "./guide.ts";
 
@@ -21,8 +21,17 @@ export const AIS_DOOR: Record<"closed" | "not-set-up", string> = {
   "not-set-up": "These need one more part of AGNTI. On a Mac, ./setup in AGNTI's folder puts it there. It is not ready for Linux yet.",
 };
 
-/** What to do when the company's own tool is not on the computer. */
-export const toolMissing = (ai: Pick<Ai, "by">): string => `AGNTI asks ${ai.by}'s own tool, and it is not on the computer AGNTI runs on. Install it there as ${ai.by}'s page says, then look again.`;
+/** What to do when the company's own program is not on the computer. */
+export function toolMissing(ai: Pick<Ai, "by" | "name" | "installer" | "only">): string {
+  if (ai.only !== undefined) return `It is not on the computer AGNTI runs on. ${ai.installer ? `AGNTI can put it there with its makers' own installer, from ${siteWords(ai.installer)}. It goes in your home folder there.` : "Install it there as its own page says, then look again."}`;
+  const why = `AGNTI asks ${ai.name} through ${ai.by}'s own program, and it is not on the computer AGNTI runs on.`;
+  return ai.installer ? `${why} AGNTI can put it there with ${ai.by}'s own installer, from ${siteWords(ai.installer)}. It goes in your home folder there.` : `${why} Install it there as ${ai.by}'s page says, then look again.`;
+}
+export const BUILDS_WITH = "It builds with one of the models your Local AI has. Fetch one there first, then choose it here.";
+export const BUILDS_WHERE = "Choose it for a change on Work. It does not answer in Chat.";
+export const signOutBody = (ai: Pick<Ai, "by" | "name" | "signIn">): string => (ai.signIn?.how === "key"
+  ? `Its key is taken off your computer. The key still works at ${ai.by} until you cancel it there.`
+  : `${ai.by}'s program is signed out for everything that uses it on the computer AGNTI runs on. You can sign in again at any time.`);
 
 export type AiTone = "good" | "attention" | "off";
 export function aiState(ai: Ai): { words: string; tone: AiTone } {
@@ -39,10 +48,11 @@ export function aiState(ai: Ai): { words: string; tone: AiTone } {
 }
 
 /** Whether it can be chosen to answer now. */
-export function aiUsable(ai: Ai): boolean { return ai.state === "ready" || ai.state === "untried" || ai.state === "failing"; }
+export function aiUsable(ai: Ai): boolean { return ai.only === undefined && (ai.state === "ready" || ai.state === "untried" || ai.state === "failing"); }
 
 /** Under an AI's name in a list. The list's own heading already says whose computer or whose plan it is. */
 export function aiLine(ai: Ai): string {
+  if (ai.only !== undefined) return ai.model === null ? "Builds software. Free" : `Builds software. Free, ${ai.model}`;
   if (ai.kind === "local") return ai.model === null ? "Free" : `Free, ${ai.model}`;
   if (ai.kind === "key" && ai.billed === "plan") return ai.model === null ? "On your plan" : `On your plan, ${ai.model}`;
   if (ai.kind === "tool" && ai.billed === "use") return `${ai.by}, billed for each use`;
@@ -69,6 +79,7 @@ export const blindLine = (name: string): string => `Ask ${name} anything. It can
 export const LOCAL_AI_NAME = "Local AI";
 
 export function costSentence(ai: Ai): string {
+  if (ai.only !== undefined) return "A free, open program that builds software with a model on your own computer. The code goes to no company.";
   if (ai.billed === "free") return "Free, unless you set it up to pass questions on. AGNTI asks it on your own computer and nowhere else.";
   if (ai.billed === "plan" && ai.kind === "key") return "Uses the plan you pay for by the month.";
   if (ai.billed === "use") return ai.kind === "tool"
@@ -84,7 +95,34 @@ export function companiesBy(all: readonly AiCompany[]): { title: string; all: Ai
   const plans = all.filter((c) => c.plan !== undefined), use = all.filter((c) => c.plan === undefined);
   return [...(plans.length > 0 ? [{ title: "Plans, paid by the month", all: plans, other: false }] : []), { title: "Paid by use", all: use, other: true }];
 }
-export function planRead(plan: AiPlan): string {
+const sentence = (said: string, more: string): string => (more === "" ? said : `${said} ${more}`);
+/** Whether the plan's own rules let it work with nobody there. */
+export function aloneWords(name: string, r: AiRule): string {
+  switch (r.is) {
+    case "yes": return sentence("Allowed.", r.words);
+    case "no": return sentence("Not allowed, so AGNTI gives it nothing to do by itself.", r.words);
+    case "limited": return sentence("Allowed within limits.", r.words);
+    case "not-said": return sentence(`${name} does not say.`, r.words !== "" ? r.words : "That is for you to judge before you give it a standing job.");
+  }
+}
+export function businessWords(name: string, r: AiRule): string {
+  switch (r.is) {
+    case "yes": return sentence("Allowed.", r.words);
+    case "no": return sentence("Not allowed.", r.words);
+    case "limited": return sentence("Allowed within limits.", r.words);
+    case "not-said": return sentence(`${name} does not say.`, r.words);
+  }
+}
+/** The facts of a plan, each under its name. What nobody said is left out. */
+export function factLines(name: string, f: AiFacts): [string, string][] {
+  return ([["Price", f.costs], ["What it gives", f.gives], ["When it starts again", f.resets ?? ""], ["When it is used up", f.atLimit ?? ""], ["Work with nobody there", aloneWords(name, f.alone)], ["Work for a business", businessWords(name, f.business)], ["What happens to your words", f.data ?? ""]] as [string, string][]).filter(([, w]) => w !== "");
+}
+/** A model that ends, or has ended. */
+export function endsWords(model: string, ends: NonNullable<Ai["ends"]>, today = new Date()): string {
+  const d = new Date(`${ends.on}T12:00:00`), over = d.getTime() < today.getTime();
+  return `${model} ${over ? "ended" : "ends"} on ${theDay(d)}.${ends.instead.length === 0 ? " Choose another model." : ` Its maker names ${ends.instead.map((m) => m.split("/").at(-1)).join(" or ")} instead.`}`;
+}
+export function planRead(plan: Pick<AiFacts, "read">): string {
   const d = new Date(`${plan.read}T12:00:00`);
   return `${Number.isNaN(d.getTime()) ? "Read" : `Read on ${theDay(d)}`} on the company's own pages, which may have changed.`;
 }
@@ -155,6 +193,6 @@ export function siteWords(address: string): string { try { return new URL(addres
  * Whether its page has the step to sign in. A tool that cannot say whether it is signed in has it until it has answered:
  * otherwise "Sign in under Your AIs" would lead to a page without a way to do so.
  */
-export function offersSignIn(ai: Pick<Ai, "state" | "signIn">): boolean {
-  return ai.signIn !== null && (ai.state === "sign-in" || (ai.signIn.how === "command" && (ai.state === "untried" || ai.state === "failing")));
+export function offersSignIn(ai: Pick<Ai, "state" | "signIn" | "signsOut">): boolean {
+  return ai.signIn !== null && (ai.state === "sign-in" || (ai.signIn.how !== "code" && ai.signsOut !== true && (ai.state === "untried" || ai.state === "failing")));
 }

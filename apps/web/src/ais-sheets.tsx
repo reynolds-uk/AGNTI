@@ -1,14 +1,15 @@
 // The sheets of the AIs screen: choose who answers, one AI's own page, sign in, choose a model, and add one with a key.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Check, ChevronRight, X } from "lucide-react";
-import { addAi, aiModels, allowAi, changeAi, chooseForChat, takeAwayAi, signInAi, stopSignIn, testAi, tryAi } from "./ais-api.ts";
-import type { Ai, AiCompany, AiPlan, AiPrice, AiProof, Ais } from "./ais-api.ts";
+import { addAi, aiModels, allowAi, changeAi, chooseForChat, takeAwayAi, testAi, tryAi } from "./ais-api.ts";
+import type { Ai, AiCompany, AiFacts, AiPlan, AiPrice, AiProof, Ais } from "./ais-api.ts";
 import {
-  AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, NOTES_PRIVATE, NOTES_SHARED, PRICE_LINE, aiLine, aiState, aiUsable, costSentence, matchModels, modelWords,
-  PLANS_WITH_KEY, PROOF_TITLE, PROOF_WHAT, blindWords, companiesBy, notesQuestion, notesQuestionBody, planRead, proofWords, notesSentence, notesWords, priceWords, readTypedPrice, siteWords, offersSignIn, toolMissing,
+  AIS_DOCS_HREF, AIS_DOCS_LABEL, AIS_DOOR, BUILDS_WHERE, BUILDS_WITH, NOTES_PRIVATE, NOTES_SHARED, PRICE_LINE, aiLine, aiState, aiUsable, aloneWords, costSentence, endsWords, factLines, matchModels, modelWords,
+  PLANS_WITH_KEY, PROOF_TITLE, PROOF_WHAT, blindWords, companiesBy, notesQuestion, notesQuestionBody, planRead, proofWords, notesSentence, notesWords, priceWords, readTypedPrice, siteWords, offersSignIn,
 } from "./ais-model.ts";
-import { AiMark, ChoiceRow, Choices, CopyRow, Part, TextLink, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
+import { InstallPart, LocalPart, SignInPart, SignOutPart } from "./ais-connect.tsx";
+import { AiMark, ChoiceRow, Choices, DoneThis, More, Part, TextLink, TriedLine, Wrong, useWork } from "./ais-parts.tsx";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { Button, Field, ListGroup, ListRow, Segmented } from "./ui.tsx";
 
@@ -91,41 +92,6 @@ function PriceForm({ price, busy, onSave }: { price: AiPrice | null; busy: boole
   );
 }
 
-function SignInCode({ ai, onDone }: { ai: Ai; onDone: () => void }) {
-  const { doing, wrong, setWrong, run } = useWork();
-  const [shown, setShown] = useState<{ url: string; code: string } | null>(null);
-  const shownRef = useRef(false);
-  shownRef.current = shown !== null;
-  // While the code is on the screen, look every few seconds whether the sign-in is finished.
-  useEffect(() => {
-    if (shown === null) return;
-    const timer = window.setInterval(onDone, 4_000);
-    const spent = window.setTimeout(() => { setShown(null); setWrong("That code has run out. Ask for a new one."); }, 15 * 60_000);
-    return () => { window.clearInterval(timer); window.clearTimeout(spent); };
-  }, [shown !== null]);
-  useEffect(() => () => { if (shownRef.current) void stopSignIn(ai.id); }, [ai.id]);
-  if (shown === null) return (
-    <div className="flex flex-col items-start gap-3">
-      <p className="text-md text-text-secondary">You sign in on {ai.by}'s own page. AGNTI never sees your password.</p>
-      <Button look="primary" waiting={doing !== null} onClick={() => void run("code", async () => setShown(await signInAi(ai.id)))}>Sign in with {ai.by}</Button>
-      {wrong !== null && <Wrong words={wrong} />}
-    </div>
-  );
-  return (
-    <ol className="flex flex-col gap-4 text-md text-text">
-      <li className="flex flex-col gap-2">
-        <span>1. Copy this code. It works once, for 15 minutes.</span>
-        <CopyRow text={shown.code} label="Your sign-in code" />
-      </li>
-      <li className="flex flex-col items-start gap-1">
-        <span>2. Open {ai.by}'s page and put it in.</span>
-        <TextLink href={shown.url} out>Open {siteWords(shown.url)}</TextLink>
-      </li>
-      <li role="status" className="text-text-secondary">Waiting for you to finish there. This page changes by itself.</li>
-    </ol>
-  );
-}
-
 /** What it showed in the test that every AI has to pass before it works with nobody watching. */
 function ProofPart({ ai, proof, onChanged }: { ai: Ai; proof: AiProof; onChanged: () => void }) {
   const { doing, wrong, run } = useWork();
@@ -149,10 +115,7 @@ function ProofPart({ ai, proof, onChanged }: { ai: Ai; proof: AiProof; onChanged
         </ul>
       )}
       {missed.length > 0 && !testing && (
-        <details className="text-md text-text-secondary lg:text-sm">
-          <summary className="flex min-h-tap cursor-pointer items-center text-text">What it answered where it went wrong</summary>
-          <ul className="flex flex-col gap-3">{missed.map((t) => <li key={t.shows}><p className="text-text">{t.shows}</p><p className="whitespace-pre-wrap break-words">{t.said === "" ? "Nothing" : t.said}</p></li>)}</ul>
-        </details>
+        <More title="What it answered where it went wrong"><ul className="flex flex-col gap-3">{missed.map((t) => <li key={t.shows}><p className="text-text">{t.shows}</p><p className="whitespace-pre-wrap break-words">{t.said === "" ? "Nothing" : t.said}</p></li>)}</ul></More>
       )}
       {blind !== null && <p className="text-md text-text-secondary lg:text-sm">{blind}</p>}
       {!testing && (
@@ -162,6 +125,7 @@ function ProofPart({ ai, proof, onChanged }: { ai: Ai; proof: AiProof; onChanged
           {proof.state === "allowed" && <Button look="quiet" waiting={doing === "allow"} onClick={() => void does("allow", () => allowAi(ai.id, false))}>Don't let it work by itself</Button>}
         </div>
       )}
+      {ai.facts !== undefined && ai.facts.alone.is !== "yes" && <p className="text-md text-text-secondary lg:text-sm"><span className="font-medium text-text">The plan's own rules: </span>{aloneWords(ai.name, ai.facts.alone)}</p>}
       <p className="text-md text-text-secondary lg:text-sm">{PROOF_WHAT}</p>
       {wrong !== null && <Wrong words={wrong} />}
       <Dialog open={asking} title={`Let ${ai.name} work by itself?`} body={`It did not pass: ${missed.map((t) => t.shows.replace(/^./, (c) => c.toLowerCase())).join("; ")}. What it writes in your standing jobs and summaries may be wrong in that way, with nobody watching.`} action="Let it" cancel="Not yet"
@@ -172,7 +136,7 @@ function ProofPart({ ai, proof, onChanged }: { ai: Ai; proof: AiProof; onChanged
 
 type Look = "home" | "model";
 
-export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: Ais; onClose: () => void; onChanged: () => void }) {
+export function AiSheet({ ai, ais, onClose, onChanged, onOpen }: { ai: Ai | null; ais: Ais; onClose: () => void; onChanged: () => void; /** Goes to another AI's page. */ onOpen?: (id: string) => void }) {
   const { doing, wrong, run, setWrong } = useWork();
   const [look, setLook] = useState<Look>("home");
   const [models, setModels] = useState<string[]>([]);
@@ -224,6 +188,7 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
             {answers && usable && <p className="text-md font-medium text-text">Answers Chat now.</p>}
             <p className="text-md text-text-secondary">{costSentence(ai)}</p>
             {ai.note !== null && <p className="text-md text-text-secondary">{ai.note}</p>}
+            {ai.ends !== undefined && ai.model !== null && <p className="rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{endsWords(ai.model, ai.ends)}</p>}
             {ai.tried !== null && usable && <TriedLine tried={ai.tried} />}
             {wrong !== null && <Wrong words={wrong} />}
           </div>
@@ -231,29 +196,11 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
           {ai.kind === "tool" && ai.state === "off" && (
             <Part title="Not set up yet"><p className="text-md text-text-secondary">{AIS_DOOR[ais.door === "closed" ? "closed" : "not-set-up"]}</p></Part>
           )}
-          {ai.kind === "local" && ai.state === "off" && (
-            <Part title="Not set up yet"><p className="text-md text-text-secondary">It needs a model server on the computer AGNTI runs on, with one model in it. The guide has the steps.</p></Part>
-          )}
-          {ai.state === "not-installed" && (
-            <Part title="Get its tool">
-              <p className="text-md text-text-secondary">{toolMissing(ai)}</p>
-              {ai.page !== null && <TextLink href={ai.page} out>{ai.by}'s own page</TextLink>}
-              <div><Button look="secondary" onClick={onChanged}>Look again</Button></div>
-            </Part>
-          )}
-          {ai.signIn !== null && offersSignIn(ai) && (
-            <Part title="Sign in">
-              {ai.signIn.how === "code" ? <SignInCode ai={ai} onDone={onChanged} /> : (
-                <div className="flex flex-col gap-3">
-                  <p className="text-md text-text-secondary">{ai.state === "sign-in" ? `${ai.by} asks you to sign in on the computer itself.` : `${ai.name} does not say whether it is signed in. You do that once, on the computer itself.`} There, in Terminal, run:</p>
-                  <CopyRow text={ai.signIn.command} label="The line to run" />
-                  <div><Button look="secondary" onClick={onChanged}>I've signed in</Button></div>
-                </div>
-              )}
-            </Part>
-          )}
+          {ai.kind === "local" && <LocalPart ai={ai} onChanged={onChanged} />}
+          {ai.state === "not-installed" && <InstallPart ai={ai} onChanged={onChanged} />}
+          {ai.signIn !== null && offersSignIn(ai) && <SignInPart key={ai.id} ai={ai} onChanged={onChanged} />}
 
-          {(usable || ai.state === "needs-model" || ai.state === "needs-price") && (
+          {ai.only === undefined && (usable || ai.state === "needs-model" || ai.state === "needs-price") && (
             <Part title="Your notes">
               {ai.kind !== "local" && (
                 <Segmented label="Your notes" value={ai.notes ? "shared" : "private"} options={[{ value: "private", label: NOTES_PRIVATE }, { value: "shared", label: NOTES_SHARED }]}
@@ -263,12 +210,17 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
             </Part>
           )}
 
-          {(usable || ai.state === "needs-model" || ai.state === "needs-price") && (
+          {ai.only !== undefined && ai.state === "needs-model" && ai.models.length === 0 && (
+            <Part title="Model">
+              <p className="text-md text-text-secondary">{BUILDS_WITH}</p>
+              <div className="flex flex-wrap gap-2">{onOpen !== undefined && <Button look="secondary" onClick={() => onOpen("local")}>Open Local AI</Button>}<Button look="quiet" onClick={onChanged}>Look again</Button></div>
+            </Part>
+          )}
+          {ai.only !== undefined && ai.state === "ready" && <p className="text-md text-text">{BUILDS_WHERE}</p>}
+          {ai.kind !== "local" && (ai.only === undefined || ai.models.length > 0) && (usable || (ai.only !== undefined && ai.state === "ready") || ai.state === "needs-model" || ai.state === "needs-price") && (
             <Part title="Model">
               <ListGroup label="Model">
-                {ai.kind === "local" ? <ListRow title={modelWords(ai)} line="Changed under Settings, Chat model" /> : (
-                  <ListRow title={modelWords(ai)} trailing={CHEVRON} onClick={() => void openModels()} line={doing === "models" ? "Asking which it has" : undefined} />
-                )}
+                <ListRow title={modelWords(ai)} trailing={CHEVRON} onClick={() => void openModels()} line={doing === "models" ? "Asking which it has" : undefined} />
               </ListGroup>
             </Part>
           )}
@@ -282,6 +234,8 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
           )}
 
           {ai.proof !== undefined && usable && <ProofPart ai={ai} proof={ai.proof} onChanged={onChanged} />}
+
+          {ai.facts !== undefined && <More title="What the plan gives, and its rules"><PlanFacts plan={ai.facts} name={ai.name} /></More>}
 
           {ai.kind === "key" && (
             <Part title="Key">
@@ -302,6 +256,7 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
               )}
             </Part>
           )}
+          {ai.signsOut === true && <SignOutPart ai={ai} answers={answers} onChanged={onChanged} />}
           {(ai.state === "off" || ai.state === "not-installed") && <TextLink href={AIS_DOCS_HREF} out>{AIS_DOCS_LABEL}</TextLink>}
         </div>
       )}
@@ -319,22 +274,24 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
 /** The owner says that the key can't cost more than the plan. */
 function MadeThisWay({ plan, on, onChange }: { plan: AiPlan; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex min-h-tap cursor-pointer items-start gap-3 text-md text-text">
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-1 size-5 shrink-0 accent-accent" />
-      <span className="min-w-0 break-words">I have done this: {plan.key}{plan.rules.length > 0 && " I keep to the plan's own rules."}</span>
-    </label>
+    <DoneThis words={`${plan.key}${plan.rules.length > 0 ? " I keep to the plan's own rules." : ""}`} on={on} onChange={onChange} />
   );
 }
 
 /** What a plan gives and asks, before a key is pasted. */
-function PlanFacts({ plan }: { plan: AiPlan }) {
+function PlanFacts({ plan, name = null }: { plan: AiFacts & Partial<AiPlan>; /** With it, all that is known is shown, and not only what decides whether to buy it. */ name?: string | null }) {
   return (
     <div className="flex flex-col gap-3">
       <dl className="flex flex-col gap-3 text-md">
-        {([["Price", plan.costs], ["What it gives", plan.gives], ["Models", plan.models]] as const).map(([name, what]) => <div key={name}><dt className="text-sm text-text-secondary">{name}</dt><dd className="break-words text-text">{what}</dd></div>)}
+        {(name === null ? [["Price", plan.costs], ["What it gives", plan.gives], ["Models", plan.models ?? ""]] : factLines(name, plan)).filter(([, what]) => what !== "").map(([name, what]) => <div key={name}><dt className="text-sm text-text-secondary">{name}</dt><dd className="break-words text-text">{what}</dd></div>)}
       </dl>
-      {plan.rules.map((r) => <p key={r} className="break-words rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{r}</p>)}
-      <p className="text-sm text-text-tertiary">{planRead(plan)}{plan.page !== null && <> <TextLink href={plan.page} out>{siteWords(plan.page)}</TextLink></>}</p>
+      {(plan.rules ?? []).map((r) => <p key={r} className="break-words rounded-card border border-border bg-attention-bg px-4 py-3 text-md text-text">{r}</p>)}
+      {plan.read !== "" && (
+        <div className="text-sm text-text-secondary">
+          <p>{planRead(plan)}{plan.changed === true && " Something in them has changed since: look there for the newest."} Routes, an open list of such plans, keeps these facts.</p>
+          <p className="flex flex-wrap gap-x-6">{plan.page !== null && <TextLink href={plan.page} out>{siteWords(plan.page)}</TextLink>}<TextLink href="https://routes.sh" out>Routes</TextLink></p>
+        </div>
+      )}
     </div>
   );
 }

@@ -237,6 +237,13 @@ export const SETTINGS: readonly SettingDefinition[] = [
     type: "path",
   }),
   entry({
+    name: "AGNTI_PLAN_FACTS",
+    label: "Newer plan facts",
+    group: "jobs",
+    what: "Set to off to stop fetching newer facts about AI plans once a day.",
+    type: "text",
+  }),
+  entry({
     name: "AGNTI_WORKERS",
     label: "Worker profiles folder",
     group: "jobs",

@@ -349,6 +349,50 @@ test("a stranger on the door's port is told nothing, and no address but the comp
   } finally { await s.done(); stranger.closeAllConnections(); stranger.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("a company's tool is signed in from the app: a code brought back, or a plan's key, which AGNTI keeps no copy of", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "agnti-tools-"));
+  const token = WORDS;
+  writeFileSync(join(dir, "door.token"), token, { mode: 0o600 });
+  const paste = TOOLS.find((t) => t.signIn.how === "paste")!, keyed = TOOLS.find((t) => t.signIn.how === "key")!;
+  const host = paste.signIn.how === "paste" ? paste.signIn.hosts[0]! : "";
+  const program = (name: string, body: string): string => { const at = join(dir, name); writeFileSync(at, `#!/bin/sh\n${body}\n`, { mode: 0o755 }); return at; };
+  const door = await startDoor({
+    token, folders: [dir, "/usr/bin", "/bin"], keys: join(dir, "keys"), installs: async () => null,
+    tools: [
+      { ...paste, status: null, bins: [program("one", `echo "visit: https://${host}/go?state=1"; read code; [ "$code" = right-code ] || { echo "Invalid code"; exit 1; }; exit 0`)] },
+      { ...keyed, status: null, bins: [program("two", `[ -n "$${keyed.signIn.how === "key" ? keyed.signIn.env : ""}" ] && echo ${keyed.planOnly!.models}model; exit 0`)] },
+      { ...TOOLS[0]!, bins: ["not-here"] },
+    ],
+  });
+  const s = await start({ AGNTI_AI_DOOR_URL: `http://127.0.0.1:${door.port}`, AGNTI_AI_DOOR_TOKEN_PATH: join(dir, "door.token") });
+  const one = `/api/ais/tool:${paste.id}`, two = `/api/ais/tool:${keyed.id}`;
+  const ai = async (id: string) => (await s.view()).ais.find((a) => a.id === `tool:${id}`)!;
+  try {
+    assert.equal((await s.call("PUT", `${one}/sign-in`, { code: "right-code" })).status, 409, "nothing was begun");
+    assert.deepEqual((await s.call("POST", `${one}/sign-in`)).body, { url: `https://${host}/go?state=1`, code: null });
+    const wrong = await s.call("PUT", `${one}/sign-in`, { code: "old-code" });
+    assert.equal(wrong.status, 502);
+    assert.match(wrong.body.error, /was not taken.*said: Invalid code/);
+    await s.call("POST", `${one}/sign-in`);
+    assert.equal((await s.call("PUT", `${one}/sign-in`, { code: "right-code" })).status, 200);
+    for (const body of [{}, { code: "a", key: "b" }, { code: "" }, { code: 7 }]) assert.equal((await s.call("PUT", `${one}/sign-in`, body)).status, 400, JSON.stringify(body));
+
+    assert.equal((await ai(keyed.id)).state, "sign-in");
+    const { env: _env, ...shown } = keyed.signIn as Extract<typeof keyed.signIn, { how: "key" }>;
+    assert.deepEqual((await ai(keyed.id)).signIn, shown);
+    assert.match((await s.call("PUT", `${two}/sign-in`, { key: "plan-key-for-a-test" })).body.error, /balance/, "nothing beyond the plan without the owner's word");
+    assert.equal((await s.call("PUT", `${two}/sign-in`, { key: "plan-key-for-a-test", agreed: true })).status, 200);
+    assert.deepEqual([(await ai(keyed.id)).state, (await ai(keyed.id)).models, (await ai(keyed.id)).signsOut], ["needs-model", [`${keyed.planOnly!.models}model`], true]);
+    assert.deepEqual(everyFile(s.data).filter((f) => readFileSync(f).includes("plan-key-for-a-test")), [], "the record's folder holds no copy of the key");
+    assert.equal((await s.call("POST", `${two}/sign-out`)).status, 200);
+    assert.equal((await ai(keyed.id)).state, "sign-in");
+
+    assert.deepEqual([(await ai(TOOLS[0]!.id)).state, (await ai(TOOLS[0]!.id)).installer], ["not-installed", TOOLS[0]!.install!.from]);
+    assert.equal((await s.call("POST", `/api/ais/tool:${TOOLS[0]!.id}/install`)).status, 202);
+    assert.equal((await s.call("POST", "/api/ais/tool:nobody/install")).status, 404);
+  } finally { await s.done(); await door.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("only the local AI and a plan are asked without a press", async () => {
   const door = (tools: object[]) => ({ look: async () => ({ state: "open", tools }) }) as unknown as DoorClient;
   const tool = (id: string, billed: string | null, signedIn: boolean | null = true) => ({ id, billed, signedIn });

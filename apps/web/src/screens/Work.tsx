@@ -304,7 +304,7 @@ export function Work({ focus = null, now = new Date(), onAsk }: { focus?: WorkFo
 
   const news = [
     { label: "Ask for something now", line: "It is answered in Chat, and goes on when you leave", icon: MessageSquare, onPress: () => (onAsk ?? (() => openAddress("/chat")))() },
-    { label: "Something on repeat", line: "Done again at the time you set", icon: Repeat, onPress: () => beginStanding({}) },
+    { label: "Something for later", line: "Once or on repeat, at the time you set", icon: CalendarClock, onPress: () => beginStanding({}) },
     { label: "A change to your code", line: "Made on a copy, checked, and put in by you", icon: Hammer, onPress: beginChange },
     { label: "Compare AIs", line: "The same work for several, and you choose", icon: Columns3, onPress: () => openAddress(COMPARE_PATH) },
     ...(other ? [{ label: "A job on another computer", line: "Research from files or the web", icon: Monitor, onPress: openNewJob }] : []),
@@ -436,7 +436,7 @@ export function Work({ focus = null, now = new Date(), onAsk }: { focus?: WorkFo
 /** Before there is any work: what there could be, each a press away. */
 function Nothing({ onStanding, onChange, disabled }: { onStanding: (form: Partial<StandingForm>) => void; onChange: () => void; disabled: boolean }) {
   const ways = [
-    ...STARTERS.map((s) => ({ key: s.ask, icon: Repeat, title: s.ask.trim().replace(/:$/, ""), line: s.line, press: () => onStanding({ ...s.form, ask: s.ask }) })),
+    ...STARTERS.map((s) => ({ key: s.ask, icon: s.form.every === "once" ? CalendarClock : Repeat, title: s.ask.trim().replace(/:$/, ""), line: s.line, press: () => onStanding({ ...s.form, ask: s.ask }) })),
     { key: "change", icon: Code, title: "Change one of your own products", line: "Say it in a sentence. An AI makes it on a copy, your checks run, and you put it in", press: onChange },
   ];
   return (
