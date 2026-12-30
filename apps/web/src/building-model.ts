@@ -3,12 +3,12 @@ import type { DiffFile, ParsedDiff } from "./change-review-model.ts";
 
 export type ChangeState = "working" | "ready" | "nothing" | "failed" | "stopped" | "in" | "branch" | "thrown-away";
 export interface ChangeRow {
-  id: string; title: string; project: { id: number; name: string } | null; repo: string; state: ChangeState; step: string; round: number; did: number; aiName: string;
+  id: string; title: string; project: { id: number; name: string } | null; repo: string; state: ChangeState; step: string; round: number; did: number; /** How long it has been at it. */ seconds: number; aiName: string;
   startedAt: string; endedAt: string | null; problem: string | null; sound: boolean | null; files: number; seen: boolean;
 }
 export interface ChangeCheck { name: string; passed: boolean; before: boolean | null; timedOut: boolean; output: string }
 export interface WholeChange extends ChangeRow {
-  ask: string; earlier: { id: string; ask: string; there: boolean } | null; branch: string; checks: ChangeCheck[]; words: string; problems: string[]; left: string[]; diff: ParsedDiff | null; url: string | null;
+  ask: string; earlier: { id: string; ask: string; there: boolean } | null; branch: string; checks: ChangeCheck[]; words: string; problems: string[]; left: string[]; diff: ParsedDiff | null; url: string | null; /** The code has moved on since, so it can't go straight in. */ behind: boolean;
 }
 export interface Builder { id: string; name: string; company: string; model: string | null; why: string | null }
 export interface ProjectCode { project: { id: number; name: string }; repo: string; branch: string; private: boolean; checks: string[] | null }
@@ -31,7 +31,7 @@ function row(v: unknown): ChangeRow | null {
   const id = text(v.id), title = text(v.title);
   if (id === null || title === null || !STATES.includes(String(v.state))) return null;
   return {
-    id, title, project: named(v.project), repo: text(v.repo) ?? "", state: v.state as ChangeState, step: text(v.step) ?? "", round: whole(v.round), did: whole(v.did), aiName: text(v.aiName) ?? "The AI",
+    id, title, project: named(v.project), repo: text(v.repo) ?? "", state: v.state as ChangeState, step: text(v.step) ?? "", round: whole(v.round), did: whole(v.did), seconds: whole(v.seconds), aiName: text(v.aiName) ?? "The AI",
     startedAt: text(v.startedAt) ?? "", endedAt: text(v.endedAt), problem: text(v.problem), sound: typeof v.sound === "boolean" ? v.sound : null, files: whole(v.files), seen: v.seen === true,
   };
 }
@@ -61,7 +61,7 @@ export function parseChange(v: unknown): WholeChange | null {
   if (r === null) return null;
   const earlier = isObj(c.earlier) && text(c.earlier.id) ? { id: String(c.earlier.id), ask: text(c.earlier.ask) ?? "", there: c.earlier.there === true } : null;
   const checks = (Array.isArray(c.checks) ? c.checks : []).flatMap((k) => (isObj(k) && text(k.name) ? [{ name: String(k.name), passed: k.passed === true, before: typeof k.before === "boolean" ? k.before : null, timedOut: k.timedOut === true, output: text(k.output) ?? "" }] : []));
-  return { ...r, ask: text(c.ask) ?? "", earlier, branch: text(c.branch) ?? "main", checks, words: text(c.words) ?? "", problems: strings(c.problems), left: strings(c.left), diff: readDiff(c.diff), url: web(c.url) };
+  return { ...r, ask: text(c.ask) ?? "", earlier, branch: text(c.branch) ?? "main", checks, words: text(c.words) ?? "", problems: strings(c.problems), left: strings(c.left), diff: readDiff(c.diff), url: web(c.url), behind: c.behind === true };
 }
 
 export const readBuildLink = (address: string): string | null => /^\/build\/([0-9a-f-]{36})$/.exec(address)?.[1] ?? null;
@@ -83,6 +83,15 @@ export function stepWords(c: Pick<ChangeRow, "step" | "round" | "aiName" | "did"
   }
 }
 
+/** Said beside the step, and new each time it is looked at, so that a long wait does not look like a dead one. */
+export function sinceWords(seconds: number): string {
+  const m = Math.floor(seconds / 60), s = seconds % 60;
+  return m === 0 ? `${s} seconds so far.` : `${m} min ${s} s so far.`;
+}
+
+/** What to ask when it is asked for again from the start: everything that was asked, in order. */
+export const askAgain = (c: Pick<WholeChange, "ask" | "earlier">, whole: boolean): string => (whole && c.earlier !== null && c.earlier.ask !== "" ? `${c.earlier.ask}\n\nThen: ${c.ask}` : c.ask);
+
 export function rowWords(c: ChangeRow): { words: string; bad: boolean } {
   switch (c.state) {
     case "working": return { words: `${stepWords(c)}.`, bad: false };
@@ -101,16 +110,30 @@ export const broke = (k: ChangeCheck): boolean => !k.passed && k.before !== fals
 
 /** One sentence on the checks, which is what a person who does not read code goes by. */
 export function checksWords(checks: readonly ChangeCheck[]): { words: string; bad: boolean } {
-  if (checks.length === 0) return { words: "No checks ran on this change, so nothing has tried it out.", bad: true };
+  if (checks.length === 0) return { words: "This project has no checks that AGNTI can run, so nothing has tried this change out.", bad: true };
   const broken = checks.filter(broke).length, old = checks.filter((k) => !k.passed && k.before === false).length;
   if (broken > 0) return { words: broken === 1 ? "One of your checks fails with this change." : `${broken} of your checks fail with this change.`, bad: true };
   if (old === checks.length) return { words: `${old === 1 ? "Your check fails" : "All of your checks fail"} with this change, and failed before it too, so nothing has tried it out.`, bad: true };
   if (old > 0) return { words: `${old === 1 ? "One of your checks fails" : `${old} of your checks fail`}, and failed before this change too.`, bad: false };
-  return { words: checks.length === 1 ? "Your check passes." : checks.length === 2 ? "Both of your checks pass." : `All ${checks.length} of your checks pass.`, bad: false };
+  // Types and style are read off the code. A pass there is no word on whether it works.
+  const readOnly = checks.every((k) => ["Types", "Style"].includes(checkTitle(k.name) ?? ""));
+  if (checks.length === 1) return { words: `Your check passes.${readOnly ? " It reads the code and does not try it out." : ""}`, bad: false };
+  return { words: `${checks.length === 2 ? "Both" : `All ${checks.length}`} of your checks pass.${readOnly ? " They read the code and do not try it out." : ""}`, bad: false };
+}
+
+/** What to do when no check could say anything. It is still the owner's to decide. */
+export const UNTRIED = "You can still put it in. To try it yourself first, put it on a branch: whoever hosts your site may make a trial copy from that.";
+export const untried = (checks: readonly ChangeCheck[]): boolean => !checks.some((k) => k.passed) && !checks.some(broke);
+
+/** What a check looks at, for whoever does not know its command. */
+export function checkTitle(name: string): string | null {
+  if (/\b(typecheck|type-check|check-types|tsc)\b/.test(name)) return "Types";
+  return / lint$/.test(name) ? "Style" : / test$/.test(name) ? "Tests" : null;
 }
 
 export function checkWords(k: ChangeCheck): string {
   if (k.passed) return "Passes";
+  if (k.timedOut && k.before === false) return "It never ended on the code as it was, so it was not run again. If it is one that keeps watching the files, name another under Your code, on Work";
   return `${k.timedOut ? "Did not end in time" : "Fails"}${k.before === false ? ", as it did before" : ""}`;
 }
 

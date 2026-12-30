@@ -47,7 +47,7 @@ export function FactoryRowView({ row, onOpen }: { row: TodayFactoryRow; onOpen: 
           "transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
         )}>
         <span className="min-w-0 flex-1">
-          <span className="block line-clamp-2 break-words text-md text-text">{row.title}</span>
+          <span className="line-clamp-2 break-words text-md text-text">{row.title}</span>
           {row.detail && (
             <span className="mt-0.5 block break-words text-sm text-text-secondary">{row.detail}</span>
           )}
@@ -80,7 +80,7 @@ export function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
   const body = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block line-clamp-2 break-words text-md text-text">{line.title}</span>
+        <span className="line-clamp-2 break-words text-md text-text">{line.title}</span>
         {(line.detail || line.overdue || isNew) && detail}
       </span>
       {line.figure && (
@@ -126,14 +126,16 @@ export function TodayRow({ line, isNew, onOpen, onDone, busy, offline }: {
   );
 }
 
-export function PromiseGroupHeader({ group, open, onToggle }: {
+export function PromiseGroupHeader({ group, more, open, onToggle }: {
   group: TodayGroup;
+  /** How many there are beside the ones it lists. */
+  more: number;
   open: boolean;
   onToggle: () => void;
 }) {
   return (
     <div className="flex min-h-tap items-center justify-between gap-2 [&>h2]:mb-0">
-      <SectionHeader title={group.title} count={group.lines.length} />
+      <SectionHeader title={group.title} count={group.lines.length + more} />
       <button type="button" aria-expanded={open} onClick={onToggle}
         className={cx("btn -mr-3 h-11 shrink-0 rounded-pill px-3 text-md font-medium text-text-secondary lg:h-10 lg:text-sm",
           "transition-colors duration-fast ease-out",

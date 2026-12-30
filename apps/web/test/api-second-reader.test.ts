@@ -586,11 +586,11 @@ test("a reply that never arrives or never finishes stops at the time limit for e
         const promise = entry.run();
         const rejection = assert.rejects(promise, (error: unknown) => {
           assert.ok(error instanceof Error, entry.name);
-          assert.equal(error.message, method === "GET" || entry.name === "save" || entry.name === "takeOut" ? TIMED_OUT : TIMED_OUT_CHANGE, entry.name);
+          assert.equal(error.message, method === "GET" || ["save", "standingAdd", "takeOut"].includes(entry.name) ? TIMED_OUT : TIMED_OUT_CHANGE, entry.name);
           assert.equal(error instanceof ApiError, false, entry.name);
           return true;
         });
-        t.mock.timers.tick(entry.name === "takeOut" ? TAKE_OUT_TIMEOUT_MS : ["checkNotes", "bringIn", "buildingDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
+        t.mock.timers.tick(entry.name === "takeOut" ? TAKE_OUT_TIMEOUT_MS : ["checkNotes", "bringIn", "buildingDo"].includes(entry.name) ? BRING_IN_TIMEOUT_MS : ["buildingKey", "buildingCode", "calendarAdd", "calendarRead", "mailboxAdd", "mailboxChange", "mailboxRead"].includes(entry.name) ? CALENDAR_TIMEOUT_MS : API_TIMEOUT_MS);
         await rejection;
         assert.equal(calls, before + 1, entry.name);
       }

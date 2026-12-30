@@ -8,6 +8,7 @@ import { material, saveBrief } from "../src/brief/project-brief.ts";
 import type { TurnBy } from "../src/chat/conversations.ts";
 import type { TurnFile } from "../src/chat/files.ts";
 import { StandingStore } from "../src/standing/store.ts";
+import { SavedOnce } from "../src/record/saved-once.ts";
 import { StandingRunner } from "../src/standing/runner.ts";
 import { standingRoute } from "../src/standing/routes.ts";
 import { activitySince } from "../src/attention/activity.ts";
@@ -176,4 +177,27 @@ test("in the job's own conversation a second AI is not told what repeats the ans
   await answerTurn(k.chat, k.store, other.answerer, { question: ASK, conversationId: chatId, place: p, instead: null, files: [], lane: "running", also: copy.id }, () => {});
   assert.match(k.asked.at(-1)!, /changed in May/);
   assert.doesNotMatch(k.asked.at(-1)!, /KEPT-FIRST|KEPT-SECOND|BRIEF-OF-FIRST|Quayside/);
+});
+
+// Fault: the answer to "Start it" was lost on the way, the owner pressed it again, and the same job then ran twice every week.
+test("the same press sent again, after its answer was lost, makes no second job", async () => {
+  const k = kit();
+  const saved = new SavedOnce();
+  const press = (id: string, hour = 7) => standingRoute({ store: k.store, chat: k.chat, jobs: k.jobs, runner: k.runner, ais: { get: () => ({ chat: "tool:strong", keyed: [], tools: { strong: { model: null, notes: true } } }) } as unknown as AiStore, named: k.named,
+    once: { find: (b) => saved.find(id, b), keep: (b, job) => saved.keep(id, b, job) } }, "POST", "/api/standing", async () => ({ ask: ASK, web: true, every: "week", day: 1, hour, minute: 0, ai: "tool:strong" }));
+  const first = await press("press-number-1");
+  await k.runner.settled();
+  const again = await press("press-number-1");
+  assert.deepEqual([first!.status, again!.status, (again!.body as { made: number }).made, k.jobs.list().length], [201, 200, (first!.body as { made: number }).made, 1]);
+  await press("press-number-2");
+  await k.runner.settled();
+  assert.equal(k.jobs.list().length, 2, "a new press is a new job");
+  k.jobs.end((first!.body as { made: number }).made);
+  await press("press-number-1");
+  await k.runner.settled();
+  assert.equal(k.jobs.list().length, 2, "one that was ended since is made anew");
+  await Promise.all([press("press-number-3", 9), press("press-number-3", 9)]);
+  await k.runner.settled();
+  assert.equal(k.jobs.list().length, 3, "both at once are one");
+  k.store.close();
 });

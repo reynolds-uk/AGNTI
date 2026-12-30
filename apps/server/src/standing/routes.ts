@@ -16,7 +16,9 @@ import { MOST_STANDING } from "./store.ts";
 import type { StandingJob, StandingStore } from "./store.ts";
 import type { StandingRunner } from "./runner.ts";
 
-export interface StandingRouteDeps { store: RecordStore; jobs: StandingStore; runner: StandingRunner; ais: AiStore; named: (id: string) => Chosen; chat: ChatState }
+export interface StandingRouteDeps { store: RecordStore; jobs: StandingStore; runner: StandingRunner; ais: AiStore; named: (id: string) => Chosen; chat: ChatState;
+  /** The job that this very press made before, when the answer to it was lost on the way. */
+  once?: { find: (body: unknown) => number | null; keep: (body: unknown, job: number) => void } }
 export interface StandingReply { status: number; body: unknown }
 const no = (error: string, status = 400): StandingReply => ({ status, body: { error } });
 const BUSY = "Another standing job is running. Try again when it is done.";
@@ -61,6 +63,8 @@ export async function standingRoute(d: StandingRouteDeps, method: string, path: 
   if (path === "/api/standing" && method === "POST") {
     const b = await body(["ask", "title", "projectId", "web", "every", "day", "hour", "minute", "ai", "from"]);
     if (typeof b === "string") return no(b);
+    const before = d.once?.find(b) ?? null;
+    if (before !== null && d.jobs.get(before) !== null) return { status: 200, body: list(d, { made: before }) };
     const ask = typeof b.ask === "string" ? b.ask.replace(/\u0000/g, "").trim() : "";
     if (ask === "" || ask.length > LOCAL_MAX_QUESTION) return no(`Say what it should do, in 1 to ${LOCAL_MAX_QUESTION.toLocaleString("en-GB")} characters.`);
     const title = typeof b.title === "string" ? b.title.replace(/[\s\p{Cc}]+/gu, " ").trim() : "";
@@ -79,7 +83,11 @@ export async function standingRoute(d: StandingRouteDeps, method: string, path: 
     if (d.jobs.list().length >= MOST_STANDING) return no(`There can be ${MOST_STANDING} standing jobs. End one first.`, 409);
     const fit = await d.runner.fit(b.ai, web);
     if (!fit.ok) return no(fit.away ? `${fit.error} Try again in a moment.` : fit.error, 409);
+    // The same press may have come again while the AI was looked at, and been quicker.
+    const since = d.once?.find(b) ?? null;
+    if (since !== null && d.jobs.get(since) !== null) return { status: 200, body: list(d, { made: since }) };
     const job = d.jobs.add({ title: title === "" ? nameOf(ask) : title, ask, projectId, web, rule, ai: b.ai, aiName: fit.by.name === "" ? LOCAL_NAME : fit.by.name });
+    d.once?.keep(b, job.id);
     const first = from === null ? null : firstOfJob(d, from, { ask, web, projectId, ai: b.ai });
     if (first !== null) {
       // The owner has read what it gives, and asking for it again now would only say that nothing changed.

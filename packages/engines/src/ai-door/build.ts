@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
-import { MAX_OPEN, brokenBy, changeProblems, pathProblem, steersATool, tail } from "../../../shared/src/change-rules.ts";
+import { MAX_CHANGED_FILES, MAX_OPEN, brokenBy, changeProblems, pathProblem, steersATool, tail } from "../../../shared/src/change-rules.ts";
 import type { ChangedFile, CheckResult } from "../../../shared/src/change-rules.ts";
 import { Family, ask, toolEnv } from "./run.ts";
 import type { ToolSpec } from "./tools.ts";
@@ -190,6 +190,8 @@ function run(wall: string[], command: string[], o: { cwd: string; env: Record<st
 
 /** What says which packages a project needs. */
 const LISTS = ["package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock"];
+/** A project may name an exact version of pnpm. pnpm would fetch that one each time, also for a check, which has no network. The one that is here does. */
+const PNPM = Object.fromEntries(["npm", "pnpm"].flatMap((p) => ["manage_package_manager_versions", "verify_deps_before_run"].map((n) => [`${p}_config_${n}`, "false"])));
 type Manager = { name: string; first: string[]; again: string[]; run: string };
 /** Packages are fetched without running anything that comes with them. */
 function manager(project: string): Manager | null {
@@ -199,21 +201,32 @@ function manager(project: string): Manager | null {
   // A newer Yarn runs programs that are kept in the project itself, whatever it is told.
   if (has("yarn.lock") && (/^__metadata:/m.test(readPlain(join(project, "yarn.lock"))?.toString("utf8") ?? "") || has(".yarnrc.yml"))) throw new Stop("new-yarn");
   if (has("yarn.lock")) return { name: "yarn", first: ["install", "--frozen-lockfile", "--ignore-scripts"], again: ["install", "--ignore-scripts"], run: "yarn run" };
-  // Bun runs a program that the project's own settings name, whatever it is told about scripts.
-  if (has("bun.lock") || has("bun.lockb")) throw new Stop("bun");
   // The project may name a program of its own to be used for git. It is not.
   const quiet = ["--ignore-scripts", "--no-audit", "--no-fund", "--git=git"];
-  if (has("package-lock.json") || has("npm-shrinkwrap.json")) return { name: "npm", first: ["ci", ...quiet], again: ["install", ...quiet], run: "npm run" };
+  const npm = has("package-lock.json") || has("npm-shrinkwrap.json");
+  // Bun runs a program that the project's own settings name, whatever it is told about scripts. A project that keeps npm's list
+  // as well does not need it.
+  if (!npm && (has("bun.lock") || has("bun.lockb"))) throw new Stop("bun");
+  if (npm) return { name: "npm", first: ["ci", ...quiet], again: ["install", ...quiet], run: "npm run" };
   return { name: "npm", first: ["install", "--package-lock=false", ...quiet], again: ["install", "--package-lock=false", ...quiet], run: "npm run" };
 }
 
+const partOf = (packageJson: string, part: string): Record<string, unknown> => { try { const v = (JSON.parse(packageJson) as Record<string, unknown>)[part]; return typeof v === "object" && v !== null ? v as Record<string, unknown> : {}; } catch { return {}; } };
+const needs = (packageJson: string, name: string): boolean => ["dependencies", "devDependencies"].some((p) => Object.hasOwn(partOf(packageJson, p), name));
+
 /** The checks a project names itself: types, style, tests. */
 export function ownChecks(packageJson: string, runWords: string): string[] {
-  let scripts: Record<string, unknown> = {};
-  try { const p = JSON.parse(packageJson) as { scripts?: unknown }; if (typeof p.scripts === "object" && p.scripts !== null) scripts = p.scripts as Record<string, unknown>; } catch { return []; }
+  const scripts = partOf(packageJson, "scripts");
   const real = (n: string): boolean => typeof scripts[n] === "string" && !/no test specified/.test(String(scripts[n]));
   const types = ["typecheck", "type-check", "check-types", "tsc"].find(real);
   return [types, ...["lint", "test"].filter(real)].filter((n): n is string => n !== undefined).map((n) => `${runWords} ${n}`);
+}
+
+/** Many projects have TypeScript and name no check of it. Then its own program is one, which `npx` finds in the project. */
+export function typesCheck(packageJson: string, tsconfig: string | null): string | null {
+  if (tsconfig === null || !needs(packageJson, "typescript") || ["typecheck", "type-check", "check-types", "tsc"].some((n) => Object.hasOwn(partOf(packageJson, "scripts"), n))) return null;
+  // One that only points to others looks at nothing by itself.
+  return /"references"\s*:/.test(tsconfig) ? "npx tsc -b --noEmit" : "npx tsc --noEmit";
 }
 
 /** The tool's own instructions. None of the rules rests on its keeping them. */
@@ -247,7 +260,7 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
   const project = join(root, "project"), originals = join(root, "as-it-was");
   const stopped = (): void => { if (o.signal.aborted) throw new Stop("stopped"); };
   const paths = [...new Set([dirname(process.execPath), ...o.folders])];
-  const envIn = (place: string): Record<string, string> => ({ ...toolEnv({ ...o.tool, env: {} }, paths, place, o.env), HOME: join(place, "home"), CI: "1" });
+  const envIn = (place: string): Record<string, string> => ({ ...toolEnv({ ...o.tool, env: {} }, paths, place, o.env), HOME: join(place, "home"), CI: "1", ...(existsSync(join(project, "pnpm-lock.yaml")) ? PNPM : {}) });
   let count = 0;
   /** A new folder with a home of its own, for one program and what it starts. */
   const room = (name: string): string => { const place = join(root, `${name}-${++count}`); mkdirSync(join(place, "home"), { recursive: true }); return place; };
@@ -272,7 +285,13 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
     const wasBytes = (path: string): Buffer | null => { const b = base.has(path) ? readPlain(join(originals, path)) : null; return b !== null && hashOf(b) === base.get(path)!.hash ? b : null; };
     const before = (path: string): string | null => wasBytes(path)?.toString("utf8") ?? null;
     const packages = manager(project);
-    const checks = o.checks ?? (packages === null ? [] : ownChecks(readPlain(join(project, "package.json"))?.toString("utf8") ?? "", packages.run));
+    const textIn = (f: string): string | null => readPlain(join(project, f))?.toString("utf8") ?? null;
+    const list = textIn("package.json") ?? "";
+    const checks = o.checks ?? (packages === null ? [] : ownChecks(list, packages.run));
+    const types = o.checks !== null || packages === null ? null : typesCheck(list, textIn("tsconfig.json"));
+    if (types !== null) checks.unshift(types);
+    // Next.js writes this file by itself, and most projects leave it out of their code. Without it a check of types fails on every picture.
+    const nextTypes = needs(list, "next") && !existsSync(join(project, "next-env.d.ts")) ? '/// <reference types="next" />\n/// <reference types="next/image-types/global" />\n' : null;
 
     const fetchPackages = async (words: string[]): Promise<Ran> => {
       const at = paths.map((f) => join(f, packages!.name)).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
@@ -301,11 +320,14 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
       if (!got.ok) throw new Stop("packages", got.output);
     }
 
-    const check = async (): Promise<Ran[]> => {
+    const check = async (last: Ran[] = []): Promise<Ran[]> => {
       const out: Ran[] = [];
-      for (const c of checks) {
+      for (const [i, c] of checks.entries()) {
+        // One that watches the files never ends. It would only hold everything up again.
+        if (last[i]?.timedOut === true) { out.push(last[i]); continue; }
         const place = room("check"), own = join(place, "project");
         await copy(project, own);
+        if (nextTypes !== null && !existsSync(join(own, "next-env.d.ts"))) put(own, "next-env.d.ts", nextTypes);
         out.push(await run(o.walls.checks(place), ["/bin/sh", "-c", c], { cwd: own, env: envIn(place), root: place, signal: o.signal, ms: o.limits?.check ?? CHECK_MS }));
         await clear(place);
         stopped();
@@ -314,6 +336,8 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
     };
     if (checks.length > 0) o.onStep("before", 0);
     const first = await check();
+    // The project never named this one, so where it does not pass on the code as it is, it has nothing to say.
+    if (types !== null && !first[0]!.ok) { checks.shift(); first.shift(); }
 
     /** The files of the change so far, as they stand in the project's folder. */
     let current: ChangedFile[] = [];
@@ -409,10 +433,11 @@ export async function build(o: BuildAsk): Promise<BuildEnd> {
         }
         if (now.files.length > 0 && now.problems.length === 0 && checks.length > 0) {
           o.onStep("checks", round);
-          results = (await check()).map((c, i) => ({ name: checks[i]!, passed: c.ok, before: first[i]!.ok, timedOut: c.timedOut, output: c.output }));
+          results = (await check(first)).map((c, i) => ({ name: checks[i]!, passed: c.ok, before: first[i]!.ok, timedOut: c.timedOut, output: c.output }));
         }
       }
-      done = { files: now.files, checks: results, words: words.trim().slice(0, 4_000), rounds: round, short: null, problems: now.problems, left: now.left.slice(0, 20) };
+      // More than may be in a change is not one, and what is wrong says how many.
+      done = { files: now.files.length > MAX_CHANGED_FILES ? [] : now.files, checks: results, words: words.trim().slice(0, 4_000), rounds: round, short: null, problems: now.problems, left: now.left.slice(0, 20) };
       const broken = results.filter(brokenBy);
       if (now.problems.length === 0 && (now.files.length === 0 || broken.length === 0)) break;
       again = `\n\n${refused.length > 0 ? "Your last try could not be taken, and none of it is in the files. Make the change again without what is named here." : "You have made a change already, and it is in the files. It is not right yet. Put it right, and keep to what was asked."}\n\n${[

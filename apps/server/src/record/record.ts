@@ -3,7 +3,7 @@
 import { DatabaseSync } from "node:sqlite";
 import type { StatementSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { MIGRATIONS } from "./schema.ts";
+import { LOOKUPS, MIGRATIONS } from "./schema.ts";
 
 export type Kind = "fact" | "decision" | "commitment" | "note";
 export type Origin = "said" | "inferred" | "checked";
@@ -70,6 +70,8 @@ export interface SearchOptions {
   projectId?: number;
   /** Only these projects, and nothing that is in none. */
   projectIds?: readonly number[];
+  /** Only items of these kinds. */
+  kinds?: readonly Kind[];
   /**
    * For somebody who may not know what else is in the record. The ranking of the full-text index weighs a word by how many
    * notes hold it, hidden ones too, so here it is by how many of the words a note has, and then the newest.
@@ -104,7 +106,7 @@ export interface ProjectItemOptions {
 }
 
 /** The most projects one list call returns. */
-export const PROJECTS_LIMIT = 200;
+export const PROJECTS_LIMIT = 2_000;
 
 export interface RecordOptions {
   /** A file path, or ":memory:" for tests. */
@@ -116,6 +118,7 @@ export interface RecordOptions {
 type Row = Record<string, unknown>;
 
 const KINDS = new Set<string>(["fact", "decision", "commitment", "note"]);
+export const isKind = (value: string): value is Kind => KINDS.has(value);
 const ORIGINS = new Set<string>(["said", "inferred", "checked"]);
 const SOURCE_KINDS = new Set<string>(["conversation", "file", "web", "pack", "job", "person"]);
 
@@ -244,6 +247,8 @@ export class RecordStore {
         this.db.exec(`PRAGMA user_version = ${v + 1}`);
       });
     }
+    // A disk that is full, or may only be read, leaves the record slower and no less right.
+    try { this.inTransaction(() => this.db.exec(LOOKUPS)); } catch { /* The next start tries again. */ }
   }
 
   /** All of it or none. Inside one that is open already, it is part of that one. */
@@ -567,6 +572,10 @@ export class RecordStore {
       where.push(`r.project_id IN (${ids.map(() => "?").join(", ")})`);
       args.push(...ids);
     }
+    if (o.kinds !== undefined) {
+      where.push(`r.kind IN (${o.kinds.map(() => "?").join(", ")})`);
+      args.push(...o.kinds);
+    }
     const filter = where.length ? ` AND ${where.join(" AND ")}` : "";
 
     const hits: Hit[] = [];
@@ -583,7 +592,9 @@ export class RecordStore {
     // pattern at the first null, which made a query of nulls match everything), and a phrase too
     // long to be a real question skips the exact pass, whose pattern the database would refuse.
     const cleaned = typeof query === "string" ? query.replace(/\u0000/g, "") : "";
-    const phrase = cleaned.trim();
+    const typed = cleaned.trim();
+    // Words in quotes are wanted as they stand, side by side.
+    const phrase = /^["“”]([^"“”]+)["“”]$/.exec(typed)?.[1]!.trim() || typed;
     if ((phrase.length >= 2 || TELLS_ALONE.test(phrase)) && phrase.length <= MAX_EXACT_PHRASE) {
       // Find ids first: ordering on the table scan avoids joining sources and
       // loading every row just to keep the newest few. NOT INDEXED stops the
@@ -594,6 +605,7 @@ export class RecordStore {
          ORDER BY r.imported_at DESC, r.id DESC LIMIT ?`,
       ).all(`%${escapeLike(phrase)}%`, ...args, limit) as Row[];
       take(this.itemsInOrder(rows.map((r) => Number(r.id))), "exact");
+      if (phrase !== typed && hits.length > 0) return hits;
     }
 
     // The match stands in the query that ranks: beside a list of ids from another query, bm25() gives 0 for every one.

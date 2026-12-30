@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { RecordStore } from "../src/index.ts";
-import { MIGRATIONS, TABLES } from "../src/record/schema.ts";
+import { LOOKUPS, MIGRATIONS, TABLES } from "../src/record/schema.ts";
 import { checkRecord } from "../src/record/integrity.ts";
 import { recordHealth } from "../src/record/health.ts";
 
@@ -193,6 +193,7 @@ test("every older schema number reaches the same shape one step at a time or all
       for (let v = version; v < MIGRATIONS.length; v += 1) {
         stepOnce(stepped, v);
       }
+      stepped.exec(LOOKUPS); // No step: every start sees to them.
 
       assert.equal(store.schemaVersion(), Number(one(stepped, "PRAGMA user_version")!.user_version));
       assert.deepEqual(schemaDump(store.db), schemaDump(stepped));

@@ -7,6 +7,7 @@ import type { Hit, Kind } from "./api.ts";
 export const SEARCH_ERROR_TITLE = "Couldn't search your record";
 export const SEARCH_EMPTY_TITLE = "Nothing found";
 export const SEARCH_EMPTY_BODY = "Try fewer words, or ask in Chat.";
+export const SEARCH_ONE_LETTER_BODY = "Type at least two letters.";
 export const SEARCH_LOADING_LABEL = "Searching your record";
 export const SEARCH_OFFLINE_TITLE = "You're offline";
 export const SEARCH_OFFLINE_BODY =
@@ -39,19 +40,22 @@ export interface TextPart {
   match: boolean;
 }
 
+/** Small letters without accents, so that "cafe" is found in "Café". */
+function plainLetters(words: string): string {
+  return words.toLowerCase().normalize("NFD").replace(/[\u0300-\u0331]/g, "");
+}
+
 /** Splits words into plain and matching parts for the query's words. */
 export function markWords(text: string, query: string): TextPart[] {
   const source = typeof text === "string" ? text : "";
   if (source === "") return [];
   const entered = typeof query === "string" ? query : "";
-  // "İ" in small letters is two characters, and the second would cut the word in two.
-  const small = (words: string): string => words.toLowerCase().replace(/[\u0300-\u0331]/g, "");
-  const terms = [...new Set(small(entered).match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 16);
+  const terms = [...new Set(plainLetters(entered).match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 16);
   if (terms.length === 0) return [{ text: source, match: false }];
   const parts: TextPart[] = [];
   let at = 0;
   for (const word of source.matchAll(/[\p{L}\p{N}]+/gu)) {
-    const token = small(word[0]);
+    const token = plainLetters(word[0]);
     if (!terms.some((term) => token.startsWith(term))) continue;
     const start = word.index ?? 0;
     if (start > at) parts.push({ text: source.slice(at, start), match: false });
@@ -60,6 +64,16 @@ export function markWords(text: string, query: string): TextPart[] {
   }
   if (at < source.length) parts.push({ text: source.slice(at), match: false });
   return parts.length > 0 ? parts : [{ text: source, match: false }];
+}
+
+/** A row has room for two lines: what it shows of a long text begins a little before the first word that was looked for. */
+function shownPart(text: string, query: string): string {
+  const parts = markWords(text, query);
+  const first = parts.findIndex((part) => part.match);
+  const at = first === 1 ? parts[0]!.text.length : 0;
+  const space = text.indexOf(" ", at - 40);
+  const from = at <= 60 ? 0 : space === -1 || space >= at ? at : space + 1;
+  return `${from === 0 ? "" : "…"}${text.slice(from, from + 300)}`;
 }
 
 export interface SearchResult {
@@ -125,7 +139,7 @@ export function resultView(hit: Hit, now: Date = new Date(), query = ""): Search
   const rawDate = item.importedAt;
   const at = typeof rawDate === "string" ? new Date(rawDate) : new Date(NaN);
   const validDate = !Number.isNaN(at.getTime());
-  const text = typeof item.text === "string" ? item.text : "";
+  const text = shownPart(typeof item.text === "string" ? item.text : "", query);
   const sourceTitle = sourceWords(item.source);
   const kindLabel = resultKindWords(item);
   const dateWords = validDate ? recentDay(at, now) : "";
@@ -178,7 +192,8 @@ export function matchingProjects(
   projects: readonly SearchProjectInput[] = [],
   chosenProjects: readonly number[] = [],
 ): SearchProjectResult[] {
-  const needle = typeof query === "string" ? query.trim().toLowerCase() : "";
+  const plain = (words: string): string => plainLetters(words).replace(/[‘’]/g, "'");
+  const needle = typeof query === "string" ? plain(query.trim()) : "";
   if ([...needle].length < 2) return [];
   const chosen = new Set(Array.isArray(chosenProjects) ? chosenProjects : []);
   const out: SearchProjectResult[] = [];
@@ -187,7 +202,7 @@ export function matchingProjects(
     if (!project || typeof project.id !== "number" || !Number.isSafeInteger(project.id) || project.id < 1) continue;
     if (chosen.has(project.id) || seen.has(project.id)) continue;
     const name = typeof project.name === "string" ? project.name.trim() : "";
-    if (name === "" || !name.toLowerCase().includes(needle)) continue;
+    if (name === "" || !plain(name).includes(needle)) continue;
     seen.add(project.id);
     const lifeWords = projectLifeWords(project.life);
     out.push({
@@ -230,6 +245,8 @@ export function searchGroups(results: readonly SearchResult[]): SearchGroup[] {
 export interface LastSearch {
   query: string;
   hits: Hit[];
+  /** Others were found than these. */
+  more?: boolean;
 }
 
 export interface SearchState {
@@ -237,6 +254,9 @@ export interface SearchState {
   hits: Hit[] | null;
   loading: boolean;
   error: string | null;
+  /** The words that were last asked for. The box may hold others by now. */
+  asked?: string;
+  more?: boolean;
 }
 
 export const SEARCH_QUERY_MAX = 200;
@@ -244,7 +264,7 @@ export const SEARCH_QUERY_MAX = 200;
 export type SearchAction =
   | { type: "query"; value: string }
   | { type: "start" }
-  | { type: "found"; hits: Hit[] }
+  | { type: "found"; hits: Hit[]; more?: boolean }
   | { type: "failed"; error: string };
 
 export function initialSearchState(last: LastSearch | null = null): SearchState {
@@ -253,6 +273,7 @@ export function initialSearchState(last: LastSearch | null = null): SearchState 
     hits: last?.hits ?? null,
     loading: false,
     error: null,
+    ...(last ? { asked: last.query, more: last.more === true } : {}),
   };
 }
 
@@ -263,9 +284,9 @@ export function searchReducer(state: SearchState, action: SearchAction): SearchS
       return { ...state, query: [...action.value].slice(0, SEARCH_QUERY_MAX).join("") };
     }
     case "start":
-      return { ...state, loading: true, error: null };
+      return { ...state, loading: true, error: null, asked: state.query.trim() };
     case "found":
-      return { ...state, hits: action.hits, loading: false, error: null };
+      return { ...state, hits: action.hits, more: action.more === true, loading: false, error: null };
     case "failed":
       return { ...state, loading: false, error: action.error };
     default:
@@ -296,9 +317,10 @@ export function searchView(
   if (state.loading) return { kind: "loading" };
   if (state.error !== null) return { kind: "error", title: SEARCH_ERROR_TITLE, reason: state.error };
   if (state.hits === null) return { kind: "idle" };
-  const found = matchingProjects(state.query, projects, chosenProjects);
+  const asked = state.asked ?? state.query;
+  const found = matchingProjects(asked, projects, chosenProjects);
   if (state.hits.length === 0) {
-    if (found.length === 0) return { kind: "empty", title: SEARCH_EMPTY_TITLE, body: SEARCH_EMPTY_BODY };
+    if (found.length === 0) return { kind: "empty", title: SEARCH_EMPTY_TITLE, body: /^\p{ASCII}$/u.test(asked) ? SEARCH_ONE_LETTER_BODY : SEARCH_EMPTY_BODY };
     return {
       kind: "found",
       count: foundWords(0, total ?? 0),
@@ -307,10 +329,10 @@ export function searchView(
       projects: found,
     };
   }
-  const results = state.hits.map((hit) => resultView(hit, now, state.query));
+  const results = state.hits.map((hit) => resultView(hit, now, asked));
   return {
     kind: "found",
-    count: foundWords(results.length, total ?? results.length),
+    count: `${state.more === true ? "The first " : ""}${foundWords(results.length, total ?? results.length)}`,
     results,
     groups: searchGroups(results),
     projects: found,
@@ -473,12 +495,12 @@ export function createSearchStore(storage: SearchStorage | null) {
           clear();
           return null;
         }
-        return { query: parsed.query, hits: parsed.hits };
+        return { query: parsed.query, hits: parsed.hits, ...(parsed.more === true ? { more: true } : {}) };
       } catch {
         return null;
       }
     },
-    save(query: string, hits: Hit[]): void {
+    save(query: string, hits: Hit[], more = false): void {
       if (!storage) return;
       try {
         const open = hits.filter((hit) => !isConfidentialHit(hit));
@@ -487,7 +509,7 @@ export function createSearchStore(storage: SearchStorage | null) {
           clear();
           return;
         }
-        storage.setItem(KEY, JSON.stringify({ query, hits: open }));
+        storage.setItem(KEY, JSON.stringify({ query, hits: open, ...(more ? { more } : {}) }));
       } catch {
         // A full or blocked session store must not break search.
       }

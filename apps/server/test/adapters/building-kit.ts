@@ -21,7 +21,8 @@ export async function codeHost(files: Record<string, string>) {
   const trees = new Map<string, Record<string, string>>();
   const blobs = new Map<string, string>();
   const refs = new Map<string, string>();
-  const box = { canWrite: true, /** Files that are there and are left out of the packed code. */ unpacked: [] as string[], seen: [] as string[], keys: new Set<string>(), /** The next time a branch is written, it is done and the answer is lost. */ lose: false };
+  let waiting: (() => void) | null = null;
+  const box = { canWrite: true, /** The next change of the main branch is heard of late: it is taken in when the one after it comes. */ late: false, /** No new branch may be made. */ noBranches: false, /** What the key may do, which the place does not say when it is asked about the project. */ keyWrites: true, /** The key has run out. */ keyEnded: false, /** The main branch takes nothing directly. */ closed: false, /** It has another name now. */ renamed: false, /** There is no code in it. */ empty: false, /** Files that are there and are left out of the packed code. */ unpacked: [] as string[], seen: [] as string[], keys: new Set<string>(), /** The next time a branch is written, it is done and the answer is lost. */ lose: false };
   const commit = (tree: Record<string, string>, parent: string | null, message: string): string => { const id = sha([tree, parent, message]); commits.set(id, { tree, parent, message }); trees.set(sha(tree), tree); return id; };
   refs.set("main", commit(files, null, "first"));
   const server = createServer((req, res) => {
@@ -41,11 +42,14 @@ export async function codeHost(files: Record<string, string>) {
         res.end(data);
         return;
       }
-      if (req.headers.authorization !== `Bearer ${KEY}`) { say(401, { message: "Bad credentials" }); return; }
+      if (req.headers.authorization !== `Bearer ${KEY}` || box.keyEnded) { say(401, { message: "Bad credentials" }); return; }
       box.seen.push(`${req.method} ${url}`);
       if (!url.startsWith(`/repos/${REPO}`)) { say(404, {}); return; }
       const at = url.slice(`/repos/${REPO}`.length);
       const one = /^\/git\/(ref\/heads|refs\/heads|commits)\/(.+)$/.exec(at);
+      if (box.renamed) { say(301, { message: "Moved Permanently" }); return; }
+      if (!box.keyWrites && req.method !== "GET") { say(403, { message: "Resource not accessible by personal access token" }); return; }
+      if (box.empty && at !== "") { say(409, { message: "Git Repository is empty." }); return; }
       if (at === "") say(200, { full_name: REPO, default_branch: "main", private: true, permissions: { push: box.canWrite } });
       else if (at.startsWith("/tarball/")) { res.writeHead(302, { Location: `http://${req.headers.host}/packed/${at.slice(9)}` }); res.end(); }
       else if (one?.[1] === "ref/heads") { const id = refs.get(one[2]!); if (id === undefined) say(404, {}); else say(200, { object: { sha: id } }); }
@@ -63,8 +67,8 @@ export async function codeHost(files: Record<string, string>) {
         let c: string | null = to;
         while (c !== null && c !== from) c = commits.get(c)?.parent ?? null;
         say(200, { status: c === null ? "diverged" : from === to ? "identical" : "ahead" });
-      } else if (at === "/git/refs") { const name = body.ref.slice("refs/heads/".length); if (refs.has(name)) say(422, {}); else { refs.set(name, body.sha); say(201, {}); } }
-      else if (one?.[1] === "refs/heads" && req.method === "PATCH") { if (body.force === true || commits.get(body.sha)!.parent !== refs.get(one[2]!)) say(422, {}); else { refs.set(one[2]!, body.sha); say(200, {}); } }
+      } else if (at === "/git/refs") { const name = body.ref.slice("refs/heads/".length); if (box.noBranches || refs.has(name) || !commits.has(body.sha)) say(422, {}); else { refs.set(name, body.sha); say(201, {}); } }
+      else if (one?.[1] === "refs/heads" && req.method === "PATCH") { if (box.late) { box.late = false; waiting = () => refs.set(one[2]!, body.sha); res.destroy(); return; } waiting?.(); waiting = null; if (box.closed || body.force === true || commits.get(body.sha)!.parent !== refs.get(one[2]!)) say(422, {}); else { refs.set(one[2]!, body.sha); say(200, {}); } }
       else say(404, {});
     });
   });

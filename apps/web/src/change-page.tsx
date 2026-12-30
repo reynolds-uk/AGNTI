@@ -16,9 +16,11 @@ import type { BuildingView, ChangeCheck, WholeChange } from "./building-model.ts
 
 function CheckRow({ check }: { check: ChangeCheck }) {
   const [open, setOpen] = useState(false);
+  const title = M.checkTitle(check.name);
   const line = (
     <span className="flex min-w-0 flex-1 flex-col gap-1">
-      <span className="break-words font-mono text-sm text-text">{check.name}</span>
+      {title !== null && <span className="text-md text-text">{title}</span>}
+      <span className={cx("break-words font-mono text-sm", title === null ? "text-text" : "text-text-secondary")}>{check.name}</span>
       <span className={cx("text-sm", M.broke(check) ? "text-danger" : "text-text-secondary")}>{M.checkWords(check)}</span>
     </span>
   );
@@ -42,7 +44,7 @@ export function ChangePage({ id }: { id: string }) {
   const [change, setChange] = useState<WholeChange | null>(null);
   const [view, setView] = useState<BuildingView | null>(null);
   const [lost, setLost] = useState<string | null>(null);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState<"on" | "again" | null>(null);
   const [asking, setAsking] = useState<Asking>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -69,9 +71,11 @@ export function ChangePage({ id }: { id: string }) {
     if (busy !== null) return;
     setBusy(what);
     setFailed(null);
-    try { const c = await api.buildingDo(id, what); setChange(c); if (what === "throw-away") openAddress("/work"); } catch (e) { setFailed(failWords(e, "That did not work. Try again.")); } finally { setBusy(null); }
+    try { const c = await api.buildingDo(id, what); setChange(c); if (what === "throw-away") openAddress("/work"); } catch (e) { setFailed(failWords(e, "That did not work. Try again.")); look(); } finally { setBusy(null); }
   };
-  const goOn = (): void => { setFailed(null); void api.building().then((v) => { setView(v); setMore(true); }).catch((e: unknown) => setFailed(failWords(e, "It could not be opened. Try again."))); };
+  const goOn = (how: "on" | "again"): void => { setFailed(null); void api.building().then((v) => { setView(v); setMore(how); }).catch((e: unknown) => setFailed(failWords(e, "It could not be opened. Try again."))); };
+  /** One that goes on from another starts there again, but not when the code has moved on: then all of it is made anew. */
+  const back = more === "on" ? change : change.earlier?.there === true && !change.behind ? { id: change.earlier.id, project: change.project } : null;
   const verdict = M.checksWords(change.checks);
   const ready = change.state === "ready";
   const place = `the ${change.branch} branch of ${change.repo}`;
@@ -85,6 +89,7 @@ export function ChangePage({ id }: { id: string }) {
             <div className="flex flex-col items-start gap-4">
               <p role="status" className="text-lg text-text">{M.stepWords(change)}.{change.step === "build" && change.did > 0 && <span className="text-text-secondary"> {change.did === 1 ? "One step" : `${change.did} steps`} so far.</span>}</p>
               <p className="text-md text-text-secondary">You can close this. It goes on by itself, and Today says when it is ready.</p>
+              <p className="text-md text-text-secondary">{M.sinceWords(change.seconds)}</p>
               <Button look="secondary" waiting={busy === "stop"} onClick={() => { void act("stop"); }}>Stop</Button>
             </div>
           )}
@@ -96,19 +101,22 @@ export function ChangePage({ id }: { id: string }) {
           )}
           {change.state === "nothing" && change.words === "" && <p className="text-lg text-text">{change.aiName} changed nothing and did not say why.</p>}
           {change.state === "stopped" && change.problem === null && <p className="text-lg text-text">You stopped it, and nothing was kept.</p>}
+          {(change.state === "failed" || change.state === "stopped") && <div className="flex"><Button disabled={!online} why={why} onClick={() => goOn("again")}>Ask again</Button></div>}
           {(change.state === "in" || change.state === "branch") && (
-            <div className="flex flex-col items-start"><p role="status" className="break-words text-lg text-text">{change.state === "in" ? `It is in ${place}.` : `It is on a branch of its own in ${change.repo}, and ${change.branch} is as it was.`}</p>{change.url !== null && <TextLink out href={change.url}>Look at it there</TextLink>}</div>
+            <div className="flex flex-col items-start"><p role="status" className="break-words text-lg text-text">{change.state === "in" ? `It is in ${place}.` : `It is on a branch of its own in ${change.repo}, a copy beside your main code. Nothing changed in ${change.branch}.`}</p>{change.state === "branch" && <p className="mt-2 text-md text-text-secondary">To let it into your main code, look at it there, press Create pull request, and then Merge pull request.</p>}{change.url !== null && <TextLink out href={change.url}>Look at it there</TextLink>}</div>
           )}
           {ready && (
             <div className="flex flex-col gap-4">
               {change.problems.length > 0 ? (
                 <div role="alert" className="flex flex-col gap-1 text-md text-danger"><p>It may not be put in as it is:</p><ul className="list-disc pl-5">{change.problems.map((p) => <li key={p} className="whitespace-pre-wrap break-words">{p}</li>)}</ul></div>
-              ) : <p className={cx("text-md font-medium", verdict.bad ? "text-danger" : "text-text")}>{verdict.words}</p>}
+              ) : <p className={cx("text-md font-medium", verdict.bad ? "text-danger" : "text-text")}>{verdict.words}{M.untried(change.checks) && <span className="mt-2 block font-normal text-text-secondary">{M.UNTRIED}</span>}</p>}
+              {change.behind && failed === null && <p className="text-md text-text">The code has changed there since this was made, so it can't go straight in.</p>}
               <div className="flex flex-wrap gap-2">
-                {verdict.bad && <Button disabled={!online} why={why} onClick={goOn}>Ask for a change</Button>}
-                {change.problems.length === 0 && <Button look={verdict.bad ? "secondary" : "primary"} waiting={busy === "put-in"} disabled={!online} why={why} onClick={() => setAsking("put-in")}>Put it in</Button>}
-                {!verdict.bad && <Button look="secondary" disabled={!online} why={why} onClick={goOn}>Ask for a change</Button>}
-                {change.problems.length === 0 && <Button look="quiet" waiting={busy === "branch"} disabled={!online} why={why} onClick={() => { void act("branch"); }}>Put it on a branch</Button>}
+                {change.behind && <Button disabled={!online} why={why} onClick={() => goOn("again")}>Ask again on the newest code</Button>}
+                {verdict.bad && !change.behind && <Button disabled={!online} why={why} onClick={() => goOn("on")}>Ask for a change</Button>}
+                {change.problems.length === 0 && !change.behind && <Button look={verdict.bad ? "secondary" : "primary"} waiting={busy === "put-in"} disabled={!online} why={why} onClick={() => setAsking("put-in")}>Put it in</Button>}
+                {!verdict.bad && !change.behind && <Button look="secondary" disabled={!online} why={why} onClick={() => goOn("on")}>Ask for a change</Button>}
+                {change.problems.length === 0 && <Button look={change.behind ? "secondary" : "quiet"} waiting={busy === "branch"} disabled={!online} why={why} onClick={() => { void act("branch"); }}>Put it on a branch</Button>}
                 <Button look="danger-quiet" waiting={busy === "throw-away"} disabled={!online} why={why} onClick={() => setAsking("throw-away")}>Throw it away</Button>
               </div>
             </div>
@@ -132,9 +140,9 @@ export function ChangePage({ id }: { id: string }) {
           </section>
         </div>
       </Page>
-      {view !== null && more && <NewChangeSheet open view={view} from={change} onClose={() => setMore(false)} onView={setView} onMade={(made) => { setMore(false); openAddress(`/build/${made}`); }} />}
+      {view !== null && more !== null && <NewChangeSheet open view={view} from={back} projectId={change.project?.id ?? null} start={more === "again" ? M.askAgain(change, back === null) : ""} onClose={() => setMore(null)} onView={setView} onMade={(made) => { setMore(null); openAddress(`/build/${made}`); }} />}
       <Dialog open={asking === "put-in"} title="Put this change in?" action="Put it in" cancel="Not yet"
-        body={`It goes into ${place} now. If your site publishes itself from there, this makes it live.${verdict.bad ? ` ${verdict.words}` : ""}${change.diff?.cut === true ? " A part of it is too long to show on this page, so look at it on a branch first if you want to read it all." : ""}`}
+        body={`It goes into your main code, ${place}, now. If your site publishes itself from there, this makes it live.${verdict.bad ? ` ${verdict.words}` : ""}${change.diff?.cut === true ? " A part of it is too long to show on this page, so look at it on a branch first if you want to read it all." : ""}`}
         onAction={() => { setAsking(null); void act("put-in"); }} onCancel={() => setAsking(null)} />
       <Dialog open={asking === "throw-away"} title="Throw this change away?" body="Your code stays as it is. The change can't be brought back." action="Throw it away" cancel="Keep it" danger
         onAction={() => { setAsking(null); void act("throw-away"); }} onCancel={() => setAsking(null)} />

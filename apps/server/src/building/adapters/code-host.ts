@@ -24,17 +24,21 @@ const SHA = /^[0-9a-f]{40}$/;
 const MAX_CODE = 60 * 1024 * 1024;
 
 export class HostError extends Error {
-  readonly why: "no-key" | "key" | "not-found" | "may-not" | "moved" | "hidden" | "limit" | "too-large" | "away" | "failed";
+  readonly why: "no-key" | "key" | "not-found" | "may-not" | "moved" | "hidden" | "renamed" | "empty" | "protected" | "no-branch" | "limit" | "too-large" | "away" | "failed";
   constructor(why: HostError["why"]) { super(`the code host said: ${why}`); this.why = why; }
 }
 
 export function hostWords(e: unknown, repo: string): string {
   switch (e instanceof HostError ? e.why : "failed") {
     case "no-key": return "AGNTI has no key for GitHub yet. Put one in first.";
-    case "key": return "GitHub refused the key. It may have run out. Make a new one and put it in.";
+    case "key": return "GitHub refused the key. It may have run out. Make a new one. The box for it is under New change, and under Your code on Work.";
     case "not-found": return `GitHub shows no ${repo} to this key. Check the name, and that the key may see it.`;
-    case "may-not": return `The key may read ${repo} but not change it. Give it Contents: Read and write.`;
-    case "moved": return "The code has changed on GitHub since this change was made. Put it in as a branch, or ask again and it starts from the newest code.";
+    case "may-not": return `The key may read ${repo} but not change it. On GitHub, open the key's own page and set Contents to Read and write. The key stays the same.`;
+    case "moved": return "The code has changed on GitHub since this change was made. Nothing was put in. Ask again, and it starts from the newest code. Or put it on a branch.";
+    case "protected": return "On GitHub, this branch takes no changes directly, so nothing was put in. Put it on a branch, and let it in from there.";
+    case "no-branch": return `GitHub takes no new branch in ${repo}, so nothing was put in. The project's own rules on GitHub may say which branches may be made.`;
+    case "renamed": return `${repo} has another name on GitHub now. Open it there and copy its new address. For a project that has its code here already, the address is on Work, under Your code.`;
+    case "empty": return `${repo} has no code in it on GitHub yet, so there is nothing to change. Put a first version there.`;
     case "hidden": return "One of these files is on GitHub already but left out of the code it hands over, so AGNTI could not show what would be written over. Nothing was put in.";
     case "limit": return "GitHub says there were too many requests. Try again in an hour.";
     case "too-large": return `${repo} is too large to work on from here.`;
@@ -64,17 +68,23 @@ export class CodeHost {
   private readonly key: () => string | null;
   private readonly api: string;
   private readonly fetchFn: typeof fetch;
+  /** The key that was refused last. A key that has run out is as good as none, and the owner is asked for another. */
+  private refused: string | null = null;
   constructor(key: () => string | null, o: { api?: string; fetchFn?: typeof fetch } = {}) { this.key = key; this.api = o.api ?? HOST.api; this.fetchFn = o.fetchFn ?? fetch; }
 
-  private async call(method: string, path: string, body?: unknown, signal: AbortSignal = AbortSignal.timeout(30_000)): Promise<Response> {
-    const key = this.key();
+  get hasKey(): boolean { const key = this.key(); return key !== null && key !== this.refused; }
+
+  private async call(method: string, path: string, body?: unknown, signal: AbortSignal = AbortSignal.timeout(30_000), key = this.key()): Promise<Response> {
     if (key === null) throw new HostError("no-key");
     try {
-      return await this.fetchFn(`${this.api}${path}`, {
+      const res = await this.fetchFn(`${this.api}${path}`, {
         method, signal, redirect: "manual",
         headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${key}`, "User-Agent": "AGNTI", "X-GitHub-Api-Version": "2022-11-28", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
+      // A new one that is only tried says nothing about the one that is kept.
+      if (key === this.key()) { if (res.status === 401) this.refused = key; else if (this.refused === key) this.refused = null; }
+      return res;
     } catch { throw new HostError("away"); }
   }
 
@@ -83,10 +93,12 @@ export class CodeHost {
     if (res.status >= 200 && res.status < 300) return obj(await res.json().catch(() => null));
     void res.body?.cancel().catch(() => {});
     if (res.status === 401) throw new HostError("key");
-    if (res.status === 429 || (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0")) throw new HostError("limit");
+    if (res.status === 429 || (res.status === 403 && (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after")))) throw new HostError("limit");
     if (res.status === 403) throw new HostError("may-not");
-    // A project that was given another name answers with where it is now.
-    if (res.status === 404 || res.status === 301) throw new HostError("not-found");
+    if (res.status === 404) throw new HostError("not-found");
+    // A project that was given another name answers with where it is now. The owner says whether that is the one.
+    if (res.status === 301 || res.status === 307 || res.status === 308) throw new HostError("renamed");
+    if (res.status === 409 && method === "GET") throw new HostError("empty");
     if (res.status === 409 || res.status === 422) throw new HostError("moved");
     throw new HostError(res.status >= 500 ? "away" : "failed");
   }
@@ -97,6 +109,22 @@ export class CodeHost {
     const name = readRepo(r.full_name) ?? repo;
     if (!isBranch(r.default_branch)) throw new HostError("failed");
     return { repo: name, branch: r.default_branch, private: r.private !== false, canWrite: obj(r.permissions).push === true };
+  }
+
+  /** Whether this is a key at all. One that could not be tried is taken as it is. */
+  async keyWorks(key: string): Promise<boolean> { try { const res = await this.call("GET", "/rate_limit", undefined, undefined, key); void res.body?.cancel().catch(() => {}); return res.status !== 401; } catch { return true; } }
+
+  /**
+   * Whether the key may change this project. What `look` is told is what the owner may do, and not the key. So the place is asked
+   * for a branch at a commit that cannot be there: it says no to the key, or no to the commit, and nothing is ever made.
+   */
+  async mayWrite(repo: string): Promise<void> {
+    try { await this.json("POST", `/repos/${repo}/git/refs`, { ref: "refs/heads/agnti/may-it-write", sha: "0".repeat(40) }); } catch (e) {
+      const why = e instanceof HostError ? e.why : "failed";
+      // It was seen a moment ago, so a key that finds nothing now is one that may not write.
+      if (why === "not-found") throw new HostError("may-not");
+      if (["may-not", "key", "renamed", "limit", "away"].includes(why)) throw e;
+    }
   }
 
   async head(repo: string, branch: string): Promise<string> {
@@ -110,7 +138,7 @@ export class CodeHost {
     const res = await this.call("GET", `/repos/${repo}/tarball/${commit}`);
     void res.body?.cancel().catch(() => {});
     const to = res.headers.get("location");
-    if (res.status !== 302 || to === null) throw new HostError(res.status === 404 ? "not-found" : "failed");
+    if (res.status !== 302 || to === null) throw new HostError(res.status === 401 ? "key" : res.status === 404 ? "not-found" : "failed");
     const url = new URL(to);
     // The address it hands over is good for a few minutes and needs no key, so none is sent.
     const own = new URL(this.api);
@@ -159,7 +187,13 @@ export class CodeHost {
     try {
       if (as === null) await this.json("PATCH", `/repos/${c.repo}/git/refs/heads/${c.branch}`, { sha, force: false });
       else await this.json("POST", `/repos/${c.repo}/git/refs`, { ref: `refs/heads/${as.newBranch}`, sha });
-    } catch (e) { if (await this.landed(c, to).catch(() => null) === null) throw e; }
+    } catch (e) {
+      if (await this.landed(c, to).catch(() => null) !== null) return this.placed(c, to);
+      // All of it was written, and the last step refused. Where the branch is as it was, nobody was quicker: the branch itself is closed.
+      const refused = e instanceof HostError && (e.why === "moved" || e.why === "may-not");
+      if (as !== null) throw e instanceof HostError && e.why === "moved" ? new HostError("no-branch") : e;
+      throw refused && await this.head(c.repo, c.branch).catch(() => null) === c.commit ? new HostError("protected") : e;
+    }
     return this.placed(c, to);
   }
 

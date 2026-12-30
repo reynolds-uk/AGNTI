@@ -333,5 +333,15 @@ export const MIGRATIONS: readonly string[] = [
   `,
 ];
 
+/**
+ * Ways to look things up quickly, which only a big record needs. They change nothing of what is kept, so they are no step
+ * in the shape of the record: a version from before them opens it as it always did.
+ */
+export const LOOKUPS = `
+  CREATE INDEX IF NOT EXISTS records_by_project ON records (project_id, id);
+  CREATE INDEX IF NOT EXISTS records_by_source ON records (source_id);
+  CREATE INDEX IF NOT EXISTS chat_turns_by_project ON chat_turns (project_id, id);
+`;
+
 /** Tables this order adds, counted against the build plan's budget of sixteen. */
 export const TABLES = ["projects", "sources", "records", "records_fts", "jobs", "approvals", "passkeys", "feedback", "schedules", "job_steps", "settings", "chats", "chat_turns", "chat_files", "project_briefs", "standing_jobs"] as const;

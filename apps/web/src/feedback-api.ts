@@ -162,7 +162,7 @@ export async function sendFeedback(
         "error" in data &&
         typeof (data as { error: unknown }).error === "string"
       ) {
-        words = (data as { error: string }).error;
+        words = plainReason((data as { error: string }).error);
       }
     } catch {
       // A reply that is not JSON leaves us with the fallback words.

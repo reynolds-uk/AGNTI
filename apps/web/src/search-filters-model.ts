@@ -184,6 +184,17 @@ export function filterRow(
   };
 }
 
+/** The count line when not every result is here: how many are shown, and never how many there are. */
+export function partCount(
+  shown: number,
+  more: boolean,
+  selection: SearchFilterSelection,
+  projects: readonly Pick<Project, "id" | "name">[] = [],
+): string {
+  const words = foundWords(shown, shown, narrowingWords(selection, projects));
+  return more ? `The first ${words}. Add a word to find fewer.` : words;
+}
+
 /** Choosing one project replaces any earlier choice. */
 export function chooseProjectFilter(selection: SearchFilterSelection, id: number): SearchFilterSelection {
   const valid = typeof id === "number" && Number.isSafeInteger(id) && id > 0;
@@ -256,16 +267,6 @@ export function narrowedWords(
   if (projectWords.length === 0) return `Narrowed to ${kindWords.join(" and ")}`;
   if (kindWords.length === 0) return `Narrowed to ${projectWords.join(" and ")}`;
   return `Narrowed to ${kindWords.join(" and ")} in ${projectWords.join(" and ")}`;
-}
-
-/** The search address for words and an optional project, matching what the server accepts. */
-export function searchAddress(query: string, projectId?: number | null): string {
-  const words = typeof query === "string" ? query : "";
-  const base = `/api/search?q=${encodeURIComponent(words)}`;
-  if (typeof projectId === "number" && Number.isSafeInteger(projectId) && projectId > 0) {
-    return `${base}&project=${projectId}`;
-  }
-  return base;
 }
 
 export const RECENT_SEARCH_MAX = 5;

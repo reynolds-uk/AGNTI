@@ -112,7 +112,7 @@ export function Ring() {
 
 export function IconButton({ icon: Icon, label, onClick, pressed, disabled, look = "quiet", tone, side = "below", why }: {
   icon: LucideIcon; label: string; onClick?: () => void; pressed?: boolean; disabled?: boolean;
-  look?: "quiet" | "primary"; tone?: string; side?: "below" | "right";
+  look?: "quiet" | "primary"; tone?: string; side?: "below" | "right" | "end";
   /** Why it is disabled: shown as a tooltip, and keeps it in the tab order. */
   why?: string;
 }) {
@@ -135,7 +135,7 @@ export function IconButton({ icon: Icon, label, onClick, pressed, disabled, look
       </button>
       <span aria-hidden
         className={cx("pointer-events-none tooltip absolute whitespace-nowrap bg-surface-raised shadow-menu text-xs text-text rounded-control px-2 py-1 z-(--z-toast) opacity-0",
-          side === "right" ? "left-full top-1/2 ml-2 -translate-y-1/2" : label === "Close" ? "-bottom-8 right-0" : "-bottom-8 left-1/2 -translate-x-1/2")}>
+          side === "right" ? "left-full top-1/2 ml-2 -translate-y-1/2" : side === "end" || label === "Close" ? "-bottom-8 right-0" : "-bottom-8 left-1/2 -translate-x-1/2")}>
         {off && why ? why : label}
       </span>
     </span>
@@ -204,7 +204,7 @@ export function ListRow({ title, line, leading, trailing, onClick, selected }: {
       {leading && <span className="flex shrink-0 items-center text-text-secondary">{leading}</span>}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-md text-text">{title}</span>
-        {line && <span className="text-sm line-clamp-2 block text-text-secondary">{line}</span>}
+        {line && <span className="text-sm line-clamp-2 text-text-secondary">{line}</span>}
       </span>
       {trailing && <span className="flex shrink-0 items-center gap-2">{trailing}</span>}
     </>

@@ -223,7 +223,7 @@ function SettingItem({ view, preview, previewHow, marked: target }: {
         if (!disabled) setEdit(changeSettingEdit(edit, event.target.value));
       }}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && edit.kind === "editing") {
+        if (event.key === "Enter") {
           event.preventDefault();
           save();
         }
@@ -273,7 +273,7 @@ function SettingItem({ view, preview, previewHow, marked: target }: {
   const savingMode = edit.kind === "saving" ? edit.mode ?? "save" : null;
   const waitingSave = savingMode === "save";
   const waitingDefault = savingMode === "default";
-  const saveBlocked = edit.kind === "checking" || edit.kind === "refused"
+  const saveBlocked = edit.kind === "checking"
     ? edit.reason
     : saving && !waitingSave
       ? SETTING_BUSY_WHY

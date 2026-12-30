@@ -68,6 +68,8 @@ export function activitySince(
 ): ActivityEvent[] {
   const cutoffIso = sinceOrDay(since, nowIso);
   const cutoffMs = Date.parse(cutoffIso);
+  // Two days wide of it, for a time that was written in another zone: the exact test is made below, on the few that are left.
+  const from = new Date(Math.max(cutoffMs, 172_800_000) - 172_800_000).toISOString().slice(0, 10);
   const events: (ActivityEvent & { atMs: number; order: number })[] = [];
   let order = 0;
 
@@ -77,8 +79,8 @@ export function activitySince(
     FROM records r
     LEFT JOIN projects p ON p.id = r.project_id
     LEFT JOIN sources s ON s.id = r.source_id
-    WHERE r.imported_at IS NOT NULL
-  `).all() as Row[];
+    WHERE r.imported_at >= ?
+  `).all(from) as Row[];
   for (const row of recordRows) {
     const atMs = ms(row.imported_at);
     if (!Number.isFinite(atMs) || atMs < cutoffMs) continue;
@@ -99,8 +101,8 @@ export function activitySince(
     SELECT s.title AS title, s.kind AS kind, s.imported_at AS imported_at,
            EXISTS (SELECT 1 FROM records r WHERE r.source_id = s.id AND r.confidential = 1) AS confidential
     FROM sources s
-    WHERE s.imported_at IS NOT NULL AND s.kind IN ('pack', 'file', 'web')
-  `).all() as Row[];
+    WHERE s.imported_at >= ? AND s.kind IN ('pack', 'file', 'web')
+  `).all(from) as Row[];
   for (const row of sourceRows) {
     const atMs = ms(row.imported_at);
     if (!Number.isFinite(atMs) || atMs < cutoffMs) continue;

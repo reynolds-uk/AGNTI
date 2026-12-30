@@ -128,7 +128,7 @@ export function ChatsSheet({ open, current, onClose, onOpen, onDeleted }: {
                       <span className="line-clamp-2 break-words text-sm text-text-secondary">{chatLineWords(chat)}</span>
                     </button>
                     <span className="flex items-center pr-1">
-                      <IconButton icon={Ellipsis} label="Name or delete" onClick={() => { setProblem(null); setEditing(chat); }} disabled={!online} />
+                      <IconButton icon={Ellipsis} label="Name or delete" side="end" onClick={() => { setProblem(null); setEditing(chat); }} disabled={!online} />
                     </span>
                   </li>
                 ))}

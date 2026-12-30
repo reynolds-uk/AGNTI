@@ -12,10 +12,9 @@ import { ChevronDown, MessageSquare, Search, X } from "lucide-react";
 import { api } from "../api.ts";
 import { pushAddress } from "../address.ts";
 import { projectPageAddress } from "../project-page-model.ts";
-import type { Hit, Project } from "../api.ts";
+import type { Project } from "../api.ts";
 import { openItem } from "../item-reader.tsx";
 import { Sheet } from "../overlays.tsx";
-import { signedOut } from "../signed-out.ts";
 import {
   Button,
   ErrorState,
@@ -46,40 +45,13 @@ import {
   chooseProjectFilter,
   clearProjectFilter,
   filterRow,
-  projectIdsIn,
+  narrowingWords,
+  partCount,
   recentSearchStore,
-  searchAddress,
   toggleKindFilter,
 } from "../search-filters-model.ts";
 import type { SearchFilterSelection } from "../search-filters-model.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
-import { plainReason, statusReason } from "../went-wrong.ts";
-
-async function searchInProject(query: string, projectId: number): Promise<{ hits: Hit[] }> {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    throw new Error("You're offline. Try again when you're back online.");
-  }
-  const res = await fetch(searchAddress(query, projectId), {
-    method: "GET",
-    credentials: "same-origin",
-    headers: { "X-AGNTI": "1" },
-  });
-  let data: unknown = null;
-  try { data = await res.json(); } catch { data = null; }
-  if (res.status === 401) signedOut();
-  if (!res.ok) {
-    const reason = data && typeof data === "object" && "error" in data
-      && typeof (data as { error?: unknown }).error === "string"
-      && (data as { error: string }).error.trim() !== ""
-      ? plainReason((data as { error: string }).error)
-      : statusReason(res.status);
-    throw new Error(reason);
-  }
-  if (!data || typeof data !== "object" || !Array.isArray((data as { hits?: unknown }).hits)) {
-    throw new Error("The answer from AGNTI could not be read. Try again.");
-  }
-  return { hits: (data as { hits: Hit[] }).hits };
-}
 
 function wrapTitle(text: string) {
   return <span className="line-clamp-2 whitespace-normal break-words">{text}</span>;
@@ -101,7 +73,8 @@ function Marked({ parts }: { parts: TextPart[] }) {
 
 function FilterChip({ label, count, pressed, onSelect }: {
   label: string;
-  count: number;
+  /** Null when only a part of the results is here, so that nobody can say how many there are. */
+  count: number | null;
   pressed: boolean;
   onSelect: () => void;
 }) {
@@ -116,7 +89,7 @@ function FilterChip({ label, count, pressed, onSelect }: {
         "disabled:cursor-not-allowed disabled:border-border disabled:text-text-disabled",
       )}>
       <span className="min-w-0 truncate">{label}</span>
-      <span className="shrink-0 font-mono tabular text-xs text-text-tertiary">{count}</span>
+      {count !== null && <span className="shrink-0 font-mono tabular text-xs text-text-tertiary">{count}</span>}
     </button>
   );
 }
@@ -132,7 +105,7 @@ function ResultRow({ result, firstRef, onOpen }: {
     <li className="list-row">
       <button ref={firstRef} type="button" aria-label={result.label} onClick={() => onOpen(result.id)}
         className="flex min-h-tap w-full flex-col px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
-        <span className="block line-clamp-2 whitespace-normal break-words text-md text-text">
+        <span className="line-clamp-2 whitespace-normal break-words text-md text-text">
           <Marked parts={result.textParts} />
         </span>
         {(hasSource || hasDate) && (
@@ -159,19 +132,25 @@ function ResultRow({ result, firstRef, onOpen }: {
 
 type KnownProject = { id: number; name: string; life?: Project["life"] };
 
-export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
+export function SearchPanel({ open, onClose, project = null, ask = null, onOpenProject }: {
   open: boolean;
   onClose: () => void;
   project?: { id: number; name: string } | null;
+  /** Words to look for at once, from the command box. */
+  ask?: string | null;
   onOpenProject?: (id: number) => void;
 }) {
-  const [state, dispatch] = useReducer(searchReducer, null, () => initialSearchState(searchStore.read()));
+  const [state, dispatch] = useReducer(searchReducer, null, () => initialSearchState(project || ask !== null ? null : searchStore.read()));
   const [filters, setFilters] = useState<SearchFilterSelection>(() =>
     project ? chooseProjectFilter(NO_FILTERS, project.id) : NO_FILTERS);
   const [recent, setRecent] = useState<string[]>(() => recentSearchStore.read());
   const [knownProjects, setKnownProjects] = useState<KnownProject[]>(() =>
     project ? [{ id: project.id, name: project.name }] : []);
   const [projectOpen, setProjectOpen] = useState(false);
+  /** The server narrowed what is here. */
+  const [narrowed, setNarrowed] = useState(project !== null);
+  /** Counts the searches, so that an answer that comes late never takes the place of a newer one. */
+  const turn = useRef(0);
   const desk = useDesk();
   const searchInput = useRef<HTMLInputElement>(null);
   const projectMenu = useRef<HTMLDivElement>(null);
@@ -199,10 +178,16 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
   const hasResults = surface.kind === "one" || surface.kind === "many";
   const blank = state.query.trim() === "";
   const showRecent = blank && online && !state.loading;
-  const showFilters = !blank && (baseHits.length > 0 || filters.projects.length > 0)
+  const part = narrowed || state.more === true;
+  const showFilters = !blank && (baseHits.length > 0 || filters.projects.length > 0 || filters.kinds.length > 0)
     && surface.kind !== "loading" && surface.kind !== "error" && surface.kind !== "offline";
   const row = filterRow(baseHits, knownProjects, filters);
-  const projectKey = projectIdsIn(baseHits).join(",");
+  const projectOptions = part
+    ? knownProjects.map(({ id, name }) => ({ id, name, count: null }))
+    : row.project.options;
+  const projectVisible = row.project.visible || (part && projectOptions.length > 1);
+  const searched = state.hits !== null;
+  const narrowing = narrowingWords(filters, knownProjects);
 
   useEffect(() => {
     if (open) setRecent(recentSearchStore.read());
@@ -243,16 +228,15 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
 
   useEffect(() => {
     if (!projectOpen || !desk) return;
-    if (row.project.options.length === 0) return;
-    const chosenAt = row.project.options.findIndex((option) => option.id === row.project.selectedId);
+    if (projectOptions.length === 0) return;
+    const chosenAt = projectOptions.findIndex((option) => option.id === row.project.selectedId);
     projectItems.current[Math.max(0, chosenAt)]?.focus();
     // Focus the chosen project once when the menu opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectOpen, desk]);
 
   useEffect(() => {
-    const ids = projectKey === "" ? [] : projectKey.split(",").map(Number);
-    if (ids.length <= 1) return;
+    if (!searched) return;
     let cancelled = false;
     api.projects().then((reply) => {
       if (!cancelled) setKnownProjects(reply.projects);
@@ -262,26 +246,38 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
     return () => {
       cancelled = true;
     };
-  }, [projectKey]);
+  }, [searched]);
 
-  const runSearch = async (raw: string) => {
-    if (!online || state.loading) return;
+  const runSearch = async (raw: string, narrow = filters) => {
+    if (!online) return;
     const query = raw.trim();
     if (!query) return;
     setProjectOpen(false);
     dispatch({ type: "query", value: raw });
     dispatch({ type: "start" });
+    const mine = ++turn.current;
     const projectId = scopedProject.current;
     try {
-      const { hits } = projectId !== null
-        ? await searchInProject(query, projectId)
-        : await api.search(query);
-      dispatch({ type: "found", hits });
-      searchStore.save(query, hits);
+      let found = await api.search(query, projectId);
+      if (mine !== turn.current) return;
+      if (projectId === null) searchStore.save(query, found.hits, found.more);
+      // Not all of them came, so the chosen kinds and project are looked for in the whole record.
+      const again = found.more === true && (narrow.kinds.length > 0 || narrow.projects.length > 0);
+      if (again) found = await api.search(query, narrow.projects[0] ?? null, narrow.kinds);
+      if (mine !== turn.current) return;
+      setNarrowed(again || projectId !== null);
+      dispatch({ type: "found", hits: found.hits, more: found.more });
       setRecent(recentSearchStore.add(query));
     } catch (err) {
-      dispatch({ type: "failed", error: (err as Error).message });
+      if (mine === turn.current) dispatch({ type: "failed", error: (err as Error).message });
     }
+  };
+
+  useEffect(() => { if (ask !== null) void runSearch(ask); }, []);
+
+  const narrowTo = (next: SearchFilterSelection) => {
+    setFilters(next);
+    if (part) void runSearch(state.asked ?? state.query, next);
   };
 
   const find = (e?: FormEvent) => {
@@ -325,7 +321,7 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
 
   const projectMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = projectItems.current;
-    const count = row.project.options.length;
+    const count = projectOptions.length;
     if (count === 0) return;
     const current = items.findIndex((el) => el === document.activeElement);
     if (e.key === "Escape") {
@@ -352,20 +348,17 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
     if (scopedProject.current !== null && scopedProject.current !== id) {
       scopedProject.current = null;
     }
-    setFilters(chooseProjectFilter(filters, id));
     setProjectOpen(false);
+    narrowTo(chooseProjectFilter(filters, id));
   };
 
   const clearProject = () => {
     setProjectOpen(false);
-    setFilters(clearProjectFilter(filters));
-    if (scopedProject.current !== null) {
-      scopedProject.current = null;
-      if (state.query.trim() !== "" && online && !state.loading) void runSearch(state.query);
-    }
+    scopedProject.current = null;
+    narrowTo(clearProjectFilter(filters));
   };
 
-  const projectFilter = row.project.visible ? (
+  const projectFilter = projectVisible ? (
     <div key="project" role="group" aria-label="Filter by project" className="shrink-0">
       <div className={cx(
         "inline-flex items-stretch rounded-pill border transition-colors duration-fast ease-out",
@@ -395,8 +388,8 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
   const filterControls = [
     ...(projectFilter && row.project.selected ? [projectFilter] : []),
     ...row.kinds.map((chip) => (
-      <FilterChip key={chip.kind} label={chip.label} count={chip.count} pressed={chip.selected}
-        onSelect={() => setFilters(toggleKindFilter(filters, chip.kind))} />
+      <FilterChip key={chip.kind} label={chip.label} count={part ? null : chip.count} pressed={chip.selected}
+        onSelect={() => narrowTo(toggleKindFilter(filters, chip.kind))} />
     )),
     ...(projectFilter && !row.project.selected ? [projectFilter] : []),
   ];
@@ -411,7 +404,7 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
             onChange={(e) => dispatch({ type: "query", value: e.target.value })} enterKeyHint="search" autoFocus
             className={cx(fieldBase, "h-tap border-border-control pl-9 lg:h-9")} />
         </div>
-        <Button type="submit" look="primary" disabled={why !== undefined} why={why} waiting={state.loading}>Find</Button>
+        <Button type="submit" look="primary" disabled={why !== undefined} why={why} waiting={state.loading && state.query.trim() === state.asked}>Find</Button>
       </form>
       {showFilters && (
         <div ref={projectMenu} className="relative mb-4">
@@ -419,10 +412,10 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
             className="search-filter-row -mx-4 flex flex-nowrap items-center gap-2 overflow-x-auto px-4">
             {filterControls}
           </div>
-          {desk && projectOpen && row.project.visible && (
+          {desk && projectOpen && projectVisible && (
             <div role="menu" aria-label="Filter by project" onKeyDown={projectMenuKeyDown}
-              className="absolute right-4 top-full z-30 mt-2 flex max-w-80 min-w-48 flex-col gap-1 rounded-card bg-surface-raised p-1 shadow-menu">
-              {row.project.options.map((option, index) => (
+              className="absolute right-4 top-full z-30 mt-2 flex max-h-96 max-w-80 min-w-48 flex-col gap-1 overflow-y-auto rounded-card bg-surface-raised p-1 shadow-menu">
+              {projectOptions.map((option, index) => (
                 <button key={option.id} type="button" role="menuitemradio"
                   aria-checked={option.id === row.project.selectedId} tabIndex={-1}
                   ref={(el) => { projectItems.current[index] = el; }}
@@ -471,7 +464,8 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
           )}
           {surface.kind === "empty" && (
             <ListGroup label="Search results">
-              <ListRow title={wrapTitle(surface.title)} line={bodyWords(surface.body)}
+              <ListRow title={wrapTitle(surface.title)}
+                line={bodyWords(narrowing === "" ? surface.body : `Not in ${narrowing}. Take a filter off, or try other words.`)}
                 trailing={<Button look="secondary" icon={MessageSquare} onClick={askInChat}>Ask in Chat</Button>} />
             </ListGroup>
           )}
@@ -497,7 +491,7 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
                 </section>
               )}
               {surface.results.length > 0 && (
-                <p className="mb-4 min-w-0 max-w-full truncate text-md text-text-secondary">{row.count}</p>
+                <p className="mb-4 min-w-0 max-w-full break-words text-md text-text-secondary">{part ? partCount(surface.results.length, state.more === true, filters, knownProjects) : row.count}</p>
               )}
               <div className="flex flex-col gap-6">
                 {surface.groups.map((group, groupIndex) => (
@@ -520,9 +514,9 @@ export function SearchPanel({ open, onClose, project = null, onOpenProject }: {
       {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}
     </Sheet>
     {!desk && (
-      <Sheet open={projectOpen && row.project.visible} title="Project" onClose={() => setProjectOpen(false)}>
+      <Sheet open={projectOpen && projectVisible} title="Project" onClose={() => setProjectOpen(false)}>
         <ListGroup label="Filter by project">
-          {row.project.options.map((option) => (
+          {projectOptions.map((option) => (
             <ListRow key={option.id} title={option.name} selected={option.id === row.project.selectedId}
               trailing={<span className="font-mono tabular text-xs text-text-tertiary">{option.count}</span>}
               onClick={() => chooseProject(option.id)} />

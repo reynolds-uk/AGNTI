@@ -81,11 +81,52 @@ test("a change made on code that has moved on is not put in, and can go on a bra
     const no = await k.call("POST", `/api/building/${id}/put-in`, {});
     assert.deepEqual([no.status, /has changed/.test(no.body.error)], [409, true]);
     assert.equal(k.host.files("main")["price.js"], SHOP["price.js"]);
+    assert.equal((await k.call("GET", `/api/building/${id}`)).body.change.behind, true);
     const yes = await k.call("POST", `/api/building/${id}/branch`, {});
     assert.deepEqual([yes.status, yes.body.change.state], [200, "branch"]);
     const branch = k.host.branches().find((b) => b.startsWith("agnti/double-every-price-"))!;
     assert.equal(k.host.files(branch)["price.js"], "module.exports = (n) => n * 2;\n");
     assert.equal(k.host.files("main")["price.js"], SHOP["price.js"]);
+  } finally { await k.close(); }
+});
+
+test("a branch that takes nothing directly is said to be closed, and not to have moved on", async () => {
+  const k = await kit();
+  try {
+    await k.ready();
+    const id = await k.ask();
+    await k.over(id);
+    k.host.box.closed = true;
+    const no = await k.call("POST", `/api/building/${id}/put-in`, {});
+    assert.deepEqual([no.status, /takes no changes directly/.test(no.body.error)], [409, true], no.body.error);
+    assert.deepEqual(k.host.files("main"), SHOP);
+    assert.equal((await k.call("GET", `/api/building/${id}`)).body.change.behind, false);
+    assert.equal((await k.call("POST", `/api/building/${id}/branch`, {})).body.change.state, "branch");
+  } finally { await k.close(); }
+});
+
+test("a key that has run out is asked for again, one that may only read is found out before the work, and so is a new name", async () => {
+  const k = await kit();
+  try {
+    await k.ready();
+    const hasKey = async (): Promise<boolean> => (await k.call("GET", "/api/building")).body.host.hasKey;
+    const id = await k.ask();
+    await k.over(id);
+    k.host.box.keyEnded = true;
+    assert.match((await k.call("POST", `/api/building/${id}/put-in`, {})).body.error, /run out/);
+    assert.equal(await hasKey(), false);
+    assert.equal((await k.call("PUT", "/api/building/key", { key: KEY.replaceAll("A1", "C3") })).status, 409);
+    assert.equal(await hasKey(), false, "a wrong new one does not bring the old one back");
+    k.host.box.keyEnded = false;
+    assert.equal((await k.call("PUT", "/api/building/key", { key: KEY })).body.host.hasKey, true);
+    for (const [set, words] of [[{ keyWrites: false }, /not change it/], [{ keyWrites: true, renamed: true }, /another name/]] as const) {
+      Object.assign(k.host.box, set);
+      const c = await k.over(await k.ask());
+      assert.deepEqual([c.state, words.test(c.problem), c.did], ["failed", true, 0], c.problem);
+    }
+    k.host.box.renamed = false;
+    assert.deepEqual(k.host.branches(), ["main"], "nothing is made by asking whether the key may write");
+    assert.equal((await k.call("POST", `/api/building/${id}/put-in`, {})).body.change.state, "in", "the change waited");
   } finally { await k.close(); }
 });
 
@@ -128,6 +169,37 @@ test("an answer that is lost on the way does not make AGNTI put the same thing i
     assert.deepEqual(await place.landed(at, tried!), placed);
     assert.equal(await place.landed(at, { sha: "0".repeat(40), branch: "main" }), null);
     assert.equal(await place.landed(at, { ...tried!, branch: "agnti/never-made" }), null);
+  } finally { await k.close(); }
+});
+
+test("a change that arrives late, while it is tried again, is found and not put in twice", async () => {
+  const k = await kit();
+  try {
+    await k.ready();
+    const id = await k.ask();
+    await k.over(id);
+    k.host.box.late = true;
+    const lost = await k.call("POST", `/api/building/${id}/put-in`);
+    assert.equal(lost.status, 409);
+    assert.deepEqual(k.host.files("main"), SHOP, "it is still under way");
+    const again = await k.call("POST", `/api/building/${id}/put-in`);
+    assert.deepEqual([again.status, again.body.change?.state], [200, "in"], JSON.stringify(again.body));
+    assert.notDeepEqual(k.host.files("main"), SHOP);
+  } finally { await k.close(); }
+});
+
+test("a project that takes no new branch is said to, and its main code can still be changed", async () => {
+  const k = await kit();
+  try {
+    await k.ready();
+    const id = await k.ask();
+    await k.over(id);
+    k.host.box.noBranches = true;
+    const branch = await k.call("POST", `/api/building/${id}/branch`);
+    assert.equal(branch.status, 409);
+    assert.match(branch.body.error, /takes no new branch/);
+    assert.equal((await k.call("GET", `/api/building/${id}`)).body.change.behind, false);
+    assert.equal((await k.call("POST", `/api/building/${id}/put-in`)).status, 200);
   } finally { await k.close(); }
 });
 
@@ -175,11 +247,19 @@ test("nothing starts before there is a key, a place, an AI on a plan with a mode
     await want(ask, 409, /where this project's code is/);
     assert.match((await k.call("PUT", `/api/building/code/${k.project}`, { repo: REPO })).body.error, /no key/);
     assert.equal((await k.call("PUT", "/api/building/key", { key: "hello" })).status, 400);
+    assert.match((await k.call("PUT", "/api/building/key", { key: KEY.replaceAll("A1b2", "Zz9z") })).body.error, /does not know that key/);
+    assert.equal((await k.call("GET", "/api/building")).body.host.hasKey, false, "a key that is refused is not kept");
     await k.call("PUT", "/api/building/key", { key: KEY });
     assert.match((await k.call("PUT", `/api/building/code/${k.project}`, { repo: "sam/other" })).body.error, /shows no sam\/other/);
     k.host.box.canWrite = false;
     assert.match((await k.call("PUT", `/api/building/code/${k.project}`, { repo: REPO })).body.error, /not change it/);
     k.host.box.canWrite = true;
+    k.host.box.keyWrites = false;
+    assert.match((await k.call("PUT", `/api/building/code/${k.project}`, { repo: REPO })).body.error, /Contents to Read and write/, "the place says what the owner may do, and not what the key may");
+    k.host.box.keyWrites = true;
+    k.host.box.empty = true;
+    assert.match((await k.call("PUT", `/api/building/code/${k.project}`, { repo: REPO })).body.error, /no code in it/);
+    k.host.box.empty = false;
     assert.equal((await k.call("PUT", `/api/building/code/${k.project}`, { repo: REPO, branch: "nowhere" })).status, 409);
     const set = await k.call("PUT", `/api/building/code/${k.project}`, { repo: REPO });
     assert.deepEqual([set.body.code[0].repo, set.body.code[0].branch, set.body.code[0].private, set.body.host.hasKey], [REPO, "main", true, true]);

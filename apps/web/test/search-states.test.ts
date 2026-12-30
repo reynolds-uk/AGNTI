@@ -14,7 +14,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import {
   SEARCH_BLANK_WHY,
   SEARCH_EMPTY_BODY,
@@ -203,4 +203,41 @@ test("the live region announces loading, found counts, empty and offline, leavin
     searchAnnouncement(searchSurface({ online: true, state: failed, now: NOW })),
     "",
   );
+});
+
+// Fault: "block" beside "line-clamp" wins over it in the style sheet, so a note of 20,000 characters was drawn whole in a list.
+test("nothing that is cut to a few lines is also a block, which would undo the cut", () => {
+  const src = new URL("../src/", import.meta.url);
+  for (const name of readdirSync(src, { recursive: true }) as string[]) {
+    if (!name.endsWith(".tsx")) continue;
+    for (const line of readFileSync(new URL(name, src), "utf8").split("\n")) {
+      for (const [classes] of line.matchAll(/["'`][^"'`]*\bline-clamp-\d[^"'`]*["'`]/g)) assert.doesNotMatch(classes, /(?<![\w-])(?:block|flex)(?![\w-])/, name);
+    }
+  }
+});
+
+// Fault: while one search ran, Enter on other words did nothing, and the older answer then stood under the newer words.
+test("a newer search can start while one runs, and only the newest answer is shown", () => {
+  const source = readFileSync(new URL("../src/screens/Search.tsx", import.meta.url), "utf8");
+  const run = source.slice(source.indexOf("const runSearch"), source.indexOf("const find ="));
+  assert.doesNotMatch(run, /state\.loading/);
+  assert.equal(run.match(/await api\.search\(/g)?.length, 2);
+  assert.match(run, /if \(mine !== turn\.current\) return;\n\s*setNarrowed/);
+  assert.match(run, /if \(mine === turn\.current\) dispatch\(\{ type: "failed"/);
+  // The search of one project is never kept as if it were of the whole record.
+  assert.match(run, /if \(projectId === null\) searchStore\.save/);
+});
+
+// Fault: an Arabic note began at the left with its full stop at the wrong end, and the words of a long row's button made a desk's panel scroll sideways.
+test("each text runs the way it was written, and the last button of a row names itself inside the row", () => {
+  const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  const rule = /:is\(([^{]*)\) \{ unicode-bidi: plaintext; \}/.exec(styles)?.[1] ?? "";
+  for (const part of ["h1", "p", "li", "td", "textarea", "input", ".break-words", "[class*='line-clamp-']"]) assert.ok(rule.includes(part), part);
+  assert.match(readFileSync(new URL("../src/chats.tsx", import.meta.url), "utf8"), /label="Name or delete" side="end"/);
+});
+
+// Fault: under a note, the box of "This was wrong" stood against the edge of the screen, outside the column.
+test("what This was wrong opens stands in the column", () => {
+  const source = readFileSync(new URL("../src/feedback-button.tsx", import.meta.url), "utf8");
+  assert.match(source, /kind !== "answer" && !showTrigger && "basis-full pl-4 lg:pl-3"/);
 });

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { build, ignoredBy, ownChecks } from "../src/ai-door/build.ts";
+import { build, ignoredBy, ownChecks, typesCheck } from "../src/ai-door/build.ts";
 import type { BuildAsk, BuildEnd } from "../src/ai-door/build.ts";
 import { TOOLS } from "../src/ai-door/tools.ts";
 import type { ToolSpec } from "../src/ai-door/tools.ts";
@@ -202,6 +202,51 @@ test("a list of exact versions that is behind is no reason to stop, and is not c
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("a project that keeps npm's list beside Bun's is built with npm, and only pnpm is told to stay the one it is", async () => {
+  const dir = here();
+  writeFileSync(join(dir, "npm.sh"), `shift; echo "$1 $npm_config_manage_package_manager_versions" >> ${dir}/said; exit 0\n`);
+  // A pretend pnpm, so that this does not rest on one being here.
+  writeFileSync(join(dir, "pnpm"), "#!/bin/sh\n", { mode: 0o755 });
+  const on = { folders: [dir, "/usr/bin", "/bin"], walls: { ...open, packages: () => ["/bin/sh", join(dir, "npm.sh")] } };
+  for (const [lists, checked] of [[{ "bun.lockb": "x", "package-lock.json": "{}\n" }, ""], [{ "pnpm-lock.yaml": "x\n" }, "false"]] as const) {
+    const { end } = await run(dir, project(here(), { ...SHOP, ...lists }), `fs.writeFileSync("price.js", "module.exports = (n) => n * 2;\\n"); words("Done.");`, { ...on, checks: [`test "$npm_config_manage_package_manager_versions" = "${checked}"`] });
+    assert.ok(end.ok, JSON.stringify(end));
+    assert.equal(end.done.checks[0]!.passed, true);
+  }
+  assert.equal(readFileSync(join(dir, "said"), "utf8"), "ci \ninstall false\n");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("the check of types that AGNTI adds counts only where it passes on the code as it is, and Next.js's own file is there for it", async () => {
+  const dir = here();
+  // Stands in for fetching the packages: it puts a pretend TypeScript where npx looks.
+  writeFileSync(join(dir, "npm.sh"), `mkdir -p node_modules/.bin; printf '#!/bin/sh\ngrep -q image-types next-env.d.ts && ! grep -q wrong price.js\n' > node_modules/.bin/tsc; chmod +x node_modules/.bin/tsc\n`);
+  const next = { "price.js": "ok\n", "tsconfig.json": "{}", "package.json": JSON.stringify({ dependencies: { next: "15" }, devDependencies: { typescript: "5" } }) };
+  const more = { checks: null, walls: { ...open, packages: () => ["/bin/sh", join(dir, "npm.sh")] } };
+  const good = await run(dir, project(here(), next), `fs.writeFileSync("price.js", ROUND === 1 ? "wrong\\n" : "right\\n"); words("Done.");`, more);
+  assert.ok(good.end.ok, JSON.stringify(good.end));
+  assert.deepEqual([good.end.done.checks.map((c) => [c.name, c.passed, c.before]), good.end.done.rounds, good.end.done.files.map((f) => f.path)], [[["npx tsc --noEmit", true, true]], 2, ["price.js"]]);
+  const bad = await run(dir, project(here(), { ...next, "price.js": "wrong\n" }), `fs.writeFileSync("price.js", "still wrong\\n"); words("Done.");`, more);
+  assert.ok(bad.end.ok, JSON.stringify(bad.end));
+  assert.deepEqual([bad.end.done.checks, bad.end.done.rounds], [[], 1]);
+  // One that the change brings itself is tried as it is.
+  const own = await run(dir, project(here(), next), `fs.writeFileSync("next-env.d.ts", "broken\\n"); words("Done.");`, more);
+  assert.ok(own.end.ok, JSON.stringify(own.end));
+  assert.equal(own.end.done.checks[0]!.passed, false);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a check that never ended is not run a second time, and a change to too many files says how many", async () => {
+  const dir = here();
+  const { end } = await run(dir, project(dir, SHOP), `fs.writeFileSync("price.js", "module.exports = (n) => n * 2;\\n"); words("Done.");`, { checks: [`echo x >> ${dir}/ran; sleep 600`], limits: { check: 500 } });
+  assert.ok(end.ok, JSON.stringify(end));
+  assert.deepEqual([end.done.checks.map((c) => [c.passed, c.before, c.timedOut]), readFileSync(join(dir, "ran"), "utf8")], [[[false, false, true]], "x\n"]);
+  const many = await run(dir, project(here(), SHOP), `for (let i = 0; i < 500; i++) fs.writeFileSync("n" + i + ".js", "x"); words("Done.");`, { checks: [] });
+  assert.ok(many.end.ok);
+  assert.deepEqual([many.end.done.files, many.end.done.problems[0]], [[], "It changes 500 files, and 100 is the most."]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("a stop ends it at once, and a damaged pack is said", async () => {
   const dir = here();
   const code = project(dir, SHOP);
@@ -225,6 +270,8 @@ test("the checks a project names, the lists it leaves alone, and the owner's own
   assert.deepEqual(ownChecks(JSON.stringify({ scripts: { test: "x", "type-check": "y", dev: "z", lint: "l" } }), "npm run"), ["npm run type-check", "npm run lint", "npm run test"]);
   assert.deepEqual(ownChecks(JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }), "npm run"), []);
   assert.deepEqual(ownChecks("{ broken", "npm run"), []);
+  const ts = JSON.stringify({ devDependencies: { typescript: "^5" }, scripts: { lint: "l" } });
+  assert.deepEqual([typesCheck(ts, "{}"), typesCheck(ts, '{ "files": [], "references": [] }'), typesCheck(ts, null), typesCheck("{}", "{}"), typesCheck(ts.replace("lint", "typecheck"), "{}")], ["npx tsc --noEmit", "npx tsc -b --noEmit", null, null, null]);
   const skip = ignoredBy("# words\n*.log\n/top\nout/\na/**/z\n!keep.log\n.env*\n");
   assert.deepEqual(["x.log", "a/x.log", "top", "a/top", "a/out/x", "a/b/c/z", "a/z", ".env.mine", "log", "keep.js"].map(skip), [true, true, true, false, true, true, true, true, false, false]);
   const again = ignoredBy("*.gen.ts\n!src/api.gen.ts\nbuild/\n");

@@ -117,7 +117,7 @@ import {
 import { buildStatus } from "../settings/status.ts";
 import { buildParts } from "../settings/parts.ts";
 import { diagnosticsSummary } from "../settings/diagnostics.ts";
-import { projectName, recordText, searchQuery, contextWords, projectFilter, hasWords } from "./input-limits.ts";
+import { projectName, recordText, searchQuery, contextWords, projectFilter, kindsFilter, SEARCH_SHOWN, hasWords } from "./input-limits.ts";
 import { projectPage } from "../record/project-page.ts";
 import { monthSpend } from "../record/spend.ts";
 import { reservedThisMonth } from "../jobs/start.ts";
@@ -1122,7 +1122,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/standing" || path.startsWith("/api/standing/")) {
-      const answer = await standingRoute({ store, jobs: standingJobs, runner: standing, ais: aiStore, named: namedAi, chat }, method, path, async (keys) => {
+      const saveId = req.headers["x-agnti-save"];
+      const once = { find: (body: unknown) => savedOnce.find(saveId, body), keep: (body: unknown, job: number) => savedOnce.keep(saveId, body, job) };
+      const answer = await standingRoute({ store, jobs: standingJobs, runner: standing, ais: aiStore, named: namedAi, chat, once }, method, path, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
@@ -1168,7 +1170,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         return send(res, 400, { error: "note must be words" });
       }
       try {
-        const saved = feedback.add({ kind, about: body.about, note: body.note });
+        // Sent again after a lost answer, or marked twice in the same words: one is enough.
+        const saved = feedback.open().find((f) => f.kind === kind && f.about === (body.about ?? null) && f.note === (body.note ?? null)) ?? feedback.add({ kind, about: body.about, note: body.note });
         console.log(`feedback: ${feedback.countOpen()} open`);
         return send(res, 201, { id: saved.id });
       } catch (e) {
@@ -1656,7 +1659,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (project.value !== undefined && !store.getProject(project.value)) {
         return send(res, 404, { error: "no such project" });
       }
-      return send(res, 200, { hits: store.search(q.value, { projectId: project.value }) });
+      const kinds = kindsFilter(url.searchParams.get("kinds"));
+      if (!kinds.ok) return send(res, 400, { error: kinds.error });
+      // One more than is shown, so that the owner is told when there are others.
+      const hits = store.search(q.value, { projectId: project.value, kinds: kinds.value, limit: SEARCH_SHOWN + 1 });
+      return send(res, 200, { hits: hits.slice(0, SEARCH_SHOWN), ...(hits.length > SEARCH_SHOWN ? { more: true } : {}) });
     }
 
     if (path === "/api/context" && method === "GET") {

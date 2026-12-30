@@ -98,7 +98,7 @@ export function JobCard({ job, waitingLine, onOpen, onStop, onRedirect, current,
         </div>
         {onOpen ? (
           <button type="button" onClick={onOpen}
-            className="mt-2 min-h-tap block w-full min-w-0 line-clamp-2 break-words text-left text-lg text-text decoration-2 underline-offset-4 hover:underline active:text-text-secondary after:absolute after:inset-0 after:content-['']">
+            className="mt-2 min-h-tap w-full min-w-0 line-clamp-2 break-words text-left text-lg text-text decoration-2 underline-offset-4 hover:underline active:text-text-secondary after:absolute after:inset-0 after:content-['']">
             {job.title}
           </button>
         ) : (

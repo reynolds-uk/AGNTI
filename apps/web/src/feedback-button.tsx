@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CloudOff } from "lucide-react";
-import { Button, ErrorState, Field, useOnline } from "./ui.tsx";
+import { Button, cx, ErrorState, Field, useOnline } from "./ui.tsx";
 import { sendFeedback } from "./feedback-api.ts";
 import {
   FEEDBACK_BUTTON_LABEL,
@@ -82,7 +82,8 @@ export function WrongButton({ kind, about, onLeave }: {
           : undefined;
 
   return (
-    <div ref={host} className="flex flex-col gap-3">
+    // Under a note and a result it stands in a row of quiet buttons, which begins left of the column. What opens stands in the column.
+    <div ref={host} className={cx("flex flex-col gap-3", kind !== "answer" && !showTrigger && "basis-full pl-4 lg:pl-3")}>
       <p role="status" className="sr-only">{feedbackAnnouncement(state)}</p>
       {showTrigger && (
         <div>

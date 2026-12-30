@@ -160,14 +160,23 @@ export function attentionWithPromiseActions(db: DatabaseSync, nowIso: string) {
   return { ...base, commitments: currentCommitments(db, actions, nowIso) };
 }
 
+/** How many promises are open in all: Today shows a few of them, and says how many more there are. */
+function openPromises(db: DatabaseSync): number {
+  const done = [...activePromiseActions(db)].filter(([, state]) => state.done).map(([id]) => id);
+  const r = db.prepare(`SELECT count(*) AS n FROM records WHERE kind = 'commitment' AND superseded_by IS NULL AND retracted_at IS NULL
+    AND confidential = 0 AND id NOT IN (SELECT value FROM json_each(?))`).get(JSON.stringify(done)) as Row;
+  return Number(r.n);
+}
+
 export function promiseTodayBody(
   db: DatabaseSync,
   now: Date,
 ): PromiseActionResult {
   try {
     const nowIso = now.toISOString();
+    const told = attentionWithPromiseActions(db, nowIso), more = openPromises(db) - told.commitments.length;
     // The zone goes with it, because the phone may be somewhere else: what is due is due on this computer's day.
-    return { status: 200, body: { ...attentionWithPromiseActions(db, nowIso), zone: zoneHere() } };
+    return { status: 200, body: { ...told, ...(more > 0 ? { more } : {}), zone: zoneHere() } };
   } catch {
     return { status: 500, body: { error: "the record cannot be read" } };
   }

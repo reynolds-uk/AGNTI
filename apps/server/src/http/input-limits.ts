@@ -1,4 +1,5 @@
-import { withoutNull } from "../record/record.ts";
+import { isKind, withoutNull } from "../record/record.ts";
+import type { Kind } from "../record/record.ts";
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -57,6 +58,16 @@ export function contextWords(v: string | null): Checked<number> {
   const n = Number(v);
   if (n < 50 || n > 2000) return { ok: false, error };
   return { ok: true, value: n };
+}
+
+/** How many notes a search shows. */
+export const SEARCH_SHOWN = 20;
+
+export function kindsFilter(v: string | null): Checked<Kind[] | undefined> {
+  if (v === null || v === '') return { ok: true, value: undefined };
+  const kinds = v.split(',');
+  if (!kinds.every(isKind)) return { ok: false, error: 'kinds must be fact, decision, commitment or note' };
+  return { ok: true, value: kinds };
 }
 
 export function projectFilter(v: string | null): Checked<number | undefined> {

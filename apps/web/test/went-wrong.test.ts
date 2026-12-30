@@ -3,7 +3,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { isOfflineFailure } from "../src/last-good-model.ts";
-import { NOT_REACHED, lostLine, plainReason, statusReason } from "../src/went-wrong.ts";
+import { NOT_REACHED, lostLine, plainReason, statusReason, withLimit } from "../src/went-wrong.ts";
+
+test("text runs the way it was written, and code from left to right whatever is in it", () => {
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  const text = css.indexOf("{ unicode-bidi: plaintext; }"), code = css.indexOf(":is(pre, code, .font-mono), :is(pre, code, .font-mono) :is(*, .truncate, .break-words) { direction: ltr; unicode-bidi: isolate; }");
+  assert.ok(text > 0 && code > text, "the rule for code comes last, so it wins");
+  assert.match(readFileSync(new URL("../src/change-review.tsx", import.meta.url), "utf8"), /py-1 font-mono text-sm/);
+});
 
 test("every status gives a sentence with a way on and without the number", () => {
   for (const status of [400, 401, 403, 404, 409, 413, 418, 429, 500, 502, 503, 504]) {
@@ -35,4 +42,16 @@ test("no sentence in the app is made with a status number in it", () => {
   for (const file of readdirSync(src).filter((f) => /\.tsx?$/.test(f) && f !== "passkey-api.ts")) {
     assert.doesNotMatch(readFileSync(new URL(file, src), "utf8"), /`[^`\n]*\$\{(?:res\.|response\.)?status\}[^`\n]*`/, file);
   }
+});
+
+// Fault: a project, a note or System that AGNTI never answered showed its grey lines for ever, and a button stayed busy.
+test("a call that sets no limit of its own gets one, and one that has its own keeps it", () => {
+  assert.ok(withLimit("/api/projects/1")?.signal instanceof AbortSignal);
+  const init = withLimit("/api/records", { method: "POST", body: "{}" });
+  assert.deepEqual([init?.method, init?.body, init?.signal?.aborted], ["POST", "{}", false]);
+  const own = { signal: new AbortController().signal };
+  assert.equal(withLimit("/api/chat", own), own);
+  assert.equal(withLimit("/api/chat", { method: "POST" })?.signal, undefined, "an answer is written for as long as it takes");
+  assert.match(readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8"), /original\.call\(window, input, withLimit\(input, init\)\)/);
+  assert.equal((lostLine(new DOMException("The operation timed out.", "TimeoutError")) as Error).message, NOT_REACHED);
 });

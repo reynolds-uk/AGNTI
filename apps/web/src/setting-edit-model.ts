@@ -350,15 +350,15 @@ export const typeSettingEdit = changeSettingEdit;
 export const updateSettingEdit = changeSettingEdit;
 export const editSettingValue = changeSettingEdit;
 
-/** True only when the draft is ready to send and the setting is editable. */
+/** True only when the draft is ready to send and the setting is editable. What was refused can be sent again: the line may be back. */
 export function canSaveSettingEdit(state: SettingEditState): boolean {
-  return state.kind === "editing" && state.setting.editable &&
+  return (state.kind === "editing" || state.kind === "refused") && state.setting.editable &&
     checkSettingValue(state.setting, state.value).ok;
 }
 
 /** The saving state with the checked value, or null when nothing may be sent. */
 export function settingSaveStart(state: SettingEditState): SettingEditState | null {
-  if (!canSaveSettingEdit(state) || state.kind !== "editing") return null;
+  if (!canSaveSettingEdit(state) || (state.kind !== "editing" && state.kind !== "refused")) return null;
   const checked = checkSettingValue(state.setting, state.value);
   if (!checked.ok) return null;
   return {

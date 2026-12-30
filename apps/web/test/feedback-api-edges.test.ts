@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -149,4 +150,11 @@ test("sends the same request body on two identical calls", async () => {
     calls.map((call) => sentBody(call.init)),
     [body, body],
   );
+});
+
+// Fault: a note for a project and "This was wrong" showed the server's own short words, "something went wrong", and no way on.
+test("a refusal is said with a way on, for what was wrong and for a note in a project", async () => {
+  const refuse = async () => new Response(JSON.stringify({ error: "something went wrong" }), { status: 500 });
+  await assert.rejects(sendFeedback({ kind: "screen", note: "x" }, refuse), { message: "Something went wrong in AGNTI. Try again in a moment." });
+  assert.match(readFileSync(new URL("../src/capture.tsx", import.meta.url), "utf8"), /reason\.trim\(\) !== ""\) return plainReason\(reason\);/);
 });

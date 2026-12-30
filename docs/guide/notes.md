@@ -35,4 +35,4 @@ Turn on **Confidential** when you save a note with **+**, and it is left out of 
 
 ## Find it
 
-Press **Search**, on a phone the magnifying glass at the top of Chat. Plain words work: exact matches come first. Narrow it by kind or project.
+Press **Search**, on a phone the magnifying glass at the top of Chat. Plain words work: exact matches come first, and words in quotes are found side by side. The first 20 results show, and it says when there are more. Narrow it by kind or project.

@@ -72,6 +72,7 @@ import { ADDABLE_KINDS } from "./kinds.ts";
 import { recordChanged } from "./record-changed.ts";
 import { SAVE_ID_HEADER, saveIds } from "./save-id.ts";
 import { heldWords, holdWords } from "./typed-words.ts";
+import { plainReason } from "./went-wrong.ts";
 
 const HELD_CLOSED = "note-confidential";
 
@@ -89,7 +90,7 @@ async function responseReason(res: Response): Promise<string> {
   try { data = await res.json(); } catch { data = null; }
   if (typeof data === "object" && data !== null && !Array.isArray(data)) {
     const reason = (data as { error?: unknown }).error;
-    if (typeof reason === "string" && reason.trim() !== "") return reason;
+    if (typeof reason === "string" && reason.trim() !== "") return plainReason(reason);
   }
   return CAPTURE_ERROR_REASON;
 }

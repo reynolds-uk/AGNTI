@@ -9,7 +9,7 @@ import { LOCAL_ID } from "../ais/store.ts";
 import { readChecks } from "../../../../packages/shared/src/change-rules.ts";
 import { TOOLS } from "../../../../packages/engines/src/ai-door/tools.ts";
 import { HOST, HostError, hostWords, isBranch, readRepo } from "./adapters/code-host.ts";
-import type { CodeHost } from "./adapters/code-host.ts";
+import type { CodeHost, Placed } from "./adapters/code-host.ts";
 import { isSound } from "./runner.ts";
 import type { BuildRunner } from "./runner.ts";
 import type { BuildStore, Change, ChangeState } from "./store.ts";
@@ -44,12 +44,14 @@ const projectOf = (d: BuildingDeps, id: number): { id: number; name: string } | 
 
 function short(d: BuildingDeps, c: Change): Record<string, unknown> {
   return {
-    id: c.id, title: c.title, project: projectOf(d, c.projectId), repo: c.repo, state: c.state, step: c.step, round: c.round, did: c.did, aiName: c.aiName, startedAt: c.startedAt, endedAt: c.endedAt,
+    id: c.id, title: c.title, project: projectOf(d, c.projectId), repo: c.repo, state: c.state, step: c.step, round: c.round, did: c.did, seconds: c.state === "working" ? Math.max(0, Math.floor((Date.parse(d.now()) - Date.parse(c.startedAt)) / 1000)) : 0, aiName: c.aiName, startedAt: c.startedAt, endedAt: c.endedAt,
     problem: c.problem, sound: c.state === "ready" ? isSound(c) : null, files: c.files.length, seen: c.seen,
   };
 }
+/** Whether another change can go on from this one. */
+const goesOn = (c: Change | null): c is Change => c !== null && c.files.length > 0 && (c.state === "ready" || c.state === "branch");
 function whole(d: BuildingDeps, c: Change): Record<string, unknown> {
-  return { ...short(d, c), ask: c.ask, earlier: c.earlier === null ? null : { id: c.earlier.id, ask: c.earlier.ask, there: d.builds.get(c.earlier.id) !== null }, branch: c.branch, checks: c.checks, words: c.words, problems: c.problems, left: c.left, diff: c.diff, url: c.url };
+  return { ...short(d, c), ask: c.ask, earlier: c.earlier === null ? null : { id: c.earlier.id, ask: c.earlier.ask, there: goesOn(d.builds.get(c.earlier.id)) }, branch: c.branch, checks: c.checks, words: c.words, problems: c.problems, left: c.left, diff: c.diff, url: c.url, behind: c.behind === true };
 }
 
 async function list(d: BuildingDeps, more: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
@@ -57,7 +59,7 @@ async function list(d: BuildingDeps, more: Record<string, unknown> = {}): Promis
   return {
     changes: d.builds.list().filter((c) => c.state !== "thrown-away").map((c) => short(d, c)), ais: builders(d, door), chat: d.ais.get().chat, tools: door.state, running: d.runner.running,
     code: d.builds.allCode().flatMap(([id, c]) => { const p = projectOf(d, id); return p === null ? [] : [{ project: p, ...c }]; }),
-    host: { name: HOST.name, hasKey: d.builds.key() !== null, keyPage: HOST.keyPage, steps: HOST.keySteps }, ...more,
+    host: { name: HOST.name, hasKey: d.host.hasKey, keyPage: HOST.keyPage, steps: HOST.keySteps }, ...more,
   };
 }
 
@@ -78,6 +80,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     if (method === "DELETE") { d.builds.setKey(null); return { status: 200, body: await list(d) }; }
     const key = typeof b.key === "string" ? b.key.trim() : "";
     if (!HOST.keyShape.test(key)) return no(`That is not a key from ${HOST.name}. One begins with ${HOST.keyStart}.`);
+    if (!await d.host.keyWorks(key)) return no(`${HOST.name} does not know that key. Copy it again, or make a new one.`, 409);
     d.builds.setKey(key);
     return { status: 200, body: await list(d) };
   }
@@ -100,6 +103,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
       const branch = isBranch(b.branch) ? b.branch : seen.branch;
       await d.host.head(seen.repo, branch);
       if (!seen.canWrite) return no(hostWords(new HostError("may-not"), seen.repo), 409);
+      await d.host.mayWrite(seen.repo);
       d.builds.setCode(id, { repo: seen.repo, branch, private: seen.private, checks });
     } catch (e) { return no(hostWords(e, repo), 409); }
     return { status: 200, body: await list(d) };
@@ -111,7 +115,7 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     const ask = typeof b.ask === "string" ? b.ask.replace(/\u0000/g, "").trim() : "";
     if (ask === "" || ask.length > MAX_ASK) return no(`Say what should change, in 1 to ${MAX_ASK.toLocaleString("en-GB")} characters.`);
     const from = b.from === undefined || b.from === null ? null : typeof b.from === "string" ? d.builds.get(b.from) : null;
-    if (b.from !== undefined && b.from !== null && (from === null || from.files.length === 0 || (from.state !== "ready" && from.state !== "branch"))) return no("That change is no longer there to go on from.", 404);
+    if (b.from !== undefined && b.from !== null && !goesOn(from)) return no("That change is no longer there to go on from.", 404);
     const projectId = from?.projectId ?? b.projectId;
     if (typeof projectId !== "number" || !Number.isSafeInteger(projectId) || !d.store.getProject(projectId)) return no("Choose a project.", 404);
     const its = d.builds.codeOf(projectId);
@@ -159,10 +163,22 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
   try {
     let as = one[2] === "branch" ? { newBranch: `agnti/${c.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "change"}-${c.id.slice(0, 6)}` } : null;
     // An earlier press may have worked without AGNTI hearing of it. Then there is nothing left to put in.
-    const before = c.tried !== undefined && (c.tried.branch === c.branch || as !== null) ? await d.host.landed(c, c.tried) : null;
-    if (before !== null) as = c.tried!.branch === c.branch ? null : { newBranch: c.tried!.branch };
-    const put = before ?? await d.host.put({ repo: c.repo, branch: c.branch, commit: c.commit!, title: c.title, words: `Asked for in AGNTI, made by ${c.aiName}.`, files: c.files }, as, (tried) => { c.tried = tried; d.builds.keep(c); });
+    const arrived = async (): Promise<Placed | null> => {
+      for (const t of [c.tried ?? []].flat()) if (t.branch === c.branch || as !== null) {
+        const there = await d.host.landed(c, t);
+        if (there !== null) { as = t.branch === c.branch ? null : { newBranch: t.branch }; return there; }
+      }
+      return null;
+    };
+    const change = { repo: c.repo, branch: c.branch, commit: c.commit!, title: c.title, words: `Asked for in AGNTI, made by ${c.aiName}.`, files: c.files };
+    const put = await arrived() ?? await d.host.put(change, as, (t) => { c.tried = [...[c.tried ?? []].flat(), t]; d.builds.keep(c); }).catch(async (e: unknown) => {
+      // The one before may have got there just now, and be what is in the way.
+      const late = await arrived().catch(() => null);
+      if (late === null) throw e;
+      return late;
+    });
     delete c.tried;
+    delete c.behind;
     c.state = as === null ? "in" : "branch";
     c.url = put.url;
     c.seen = true;
@@ -173,7 +189,10 @@ export async function buildingRoute(d: BuildingDeps, method: string, path: strin
     }
     note(d, c, as === null ? `Put into the code of ${c.repo}` : `Put on a branch of ${c.repo}`);
     return { status: 200, body: { change: whole(d, c) } };
-  } catch (e) { return no(hostWords(e, c.repo), 409); } finally { busy.delete(c.id); }
+  } catch (e) {
+    if (e instanceof HostError && e.why === "moved") { c.behind = true; d.builds.keep(c); }
+    return no(hostWords(e, c.repo), 409);
+  } finally { busy.delete(c.id); }
 }
 const busy = new Set<string>();
 

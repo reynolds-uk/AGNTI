@@ -29,7 +29,7 @@ test("a result row uses the phone layout at every width", () => {
   assert.match(row, /className="flex min-h-tap w-full flex-col px-4 py-3 text-left/);
   assert.match(
     row,
-    /<span className="block line-clamp-2 whitespace-normal break-words text-md text-text">/,
+    /<span className="line-clamp-2 whitespace-normal break-words text-md text-text">/,
   );
   assert.match(row, /<span className="mt-0\.5 flex flex-wrap items-baseline gap-x-1">/);
   assert.match(row, /line-clamp-2 min-w-0 whitespace-normal break-words text-md text-text-secondary/);

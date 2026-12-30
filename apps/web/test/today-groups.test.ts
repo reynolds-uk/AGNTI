@@ -7,7 +7,7 @@ import {
   TODAY_GROUP_NO_DATE,
   TODAY_GROUP_STUCK,
   TODAY_GROUP_YES,
-  todayGroups,
+  morePromisesWords, todayGroups,
   todayLines,
 } from "../src/today-model.ts";
 import type { TodayInput } from "../src/today-model.ts";
@@ -219,4 +219,9 @@ test("an empty brief offers no Try again, and counts include lines beyond the fi
   assert.equal(many.lines, 7);
   assert.equal(many.view.sections[0]?.lines.length, 5);
   assert.equal(many.view.sections[0]?.more, 2);
+});
+
+test("promises that Today does not list are counted in words", () => {
+  assert.equal(morePromisesWords(10, 1240), "The newest 10 are here. The other 1,240 are in their projects, and Search finds them.");
+  assert.equal(morePromisesWords(1, 1), "The newest one is here. The other one is in its project, and Search finds it.");
 });

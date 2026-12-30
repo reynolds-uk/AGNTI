@@ -13,10 +13,10 @@ import {
   kindChips,
   narrowedWords,
   narrowingWords,
+  partCount,
   projectChips,
   projectControl,
   projectIdsIn,
-  searchAddress,
   toggleKindFilter,
   toggleProjectFilter,
 } from "../src/search-filters-model.ts";
@@ -242,11 +242,6 @@ test("kind and project filters combine and count the full words", () => {
     ]),
     "Narrowed to decisions in Kitchen refit",
   );
-  assert.equal(
-    searchAddress("roof quote", 7),
-    "/api/search?q=roof%20quote&project=7",
-  );
-  assert.equal(searchAddress("roof quote"), "/api/search?q=roof%20quote");
 });
 
 test("recent searches keep the last five, newest first and without repeats", () => {
@@ -314,9 +309,16 @@ test("the search sheet has quiet filter chips, one project control, recent searc
   assert.match(source, /RECENT_SEARCH_LABEL/);
   assert.match(source, /recentSearchStore\.clear\(\)/);
   assert.match(source, /search-filter-row[^"]*overflow-x-auto|overflow-x-auto[^"]*search-filter-row/);
-  assert.match(source, /row\.project\.options\.map/);
+  assert.match(source, /projectOptions\.map/);
   assert.match(source, /clearProject/);
   assert.equal((source.match(/look="primary"/g) ?? []).length, 1);
   assert.match(source, /h-tap/);
   assert.doesNotMatch(source, /style=\{\{/);
+});
+
+// Fault: a common word in a big record said "20 results", and a kind with none among those 20 could not be pressed.
+test("when more was found than is shown, the count says so and gives no whole number", () => {
+  assert.equal(partCount(20, true, NO_FILTERS), "The first 20 results. Add a word to find fewer.");
+  assert.equal(partCount(20, true, { kinds: ["commitment"], projects: [] }), "The first 20 results in promises. Add a word to find fewer.");
+  assert.equal(partCount(1, false, { kinds: [], projects: [4] }, [{ id: 4, name: "Garden" }]), "1 result in Garden");
 });

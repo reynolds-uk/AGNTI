@@ -46,7 +46,7 @@ function KeyPart({ host, value, onChange }: { host: BuildingView["host"]; value:
 
 /** Asks for a change, or for more on one that is there. Also opened from Chat, with what was typed. */
 export function NewChangeSheet({ open, view, start = "", projectId = null, from = null, onClose, onView, onMade }: {
-  open: boolean; view: BuildingView; start?: string; projectId?: number | null; from?: WholeChange | null; onClose: () => void; onView: (v: BuildingView) => void; onMade: (id: string) => void;
+  open: boolean; view: BuildingView; start?: string; projectId?: number | null; from?: Pick<WholeChange, "id" | "project"> | null; onClose: () => void; onView: (v: BuildingView) => void; onMade: (id: string) => void;
 }) {
   const [ask, setAsk] = useState("");
   const [project, setProject] = useState("");
@@ -86,7 +86,11 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
       holdWords(place, "");
       onView(made);
       onMade(made.made ?? "");
-    } catch (e) { setFailed(failWords(e, "It could not be started. Try again.")); } finally { setWaiting(false); }
+    } catch (e) {
+      setFailed(failWords(e, "It could not be started. Try again."));
+      // A key that was refused has to be asked for again, here.
+      void api.building().then(onView).catch(() => { /* What went wrong is said already. */ });
+    } finally { setWaiting(false); }
   };
   return (
     <Sheet open={open} title={from === null ? M.BUILDING_NEW : "Ask for a change to it"} onClose={onClose}
@@ -121,6 +125,7 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
 /** Where each project's code is, its checks, and the key. */
 function CodeSheet({ open, view, onClose, onView }: { open: boolean; view: BuildingView; onClose: () => void; onView: (v: BuildingView) => void }) {
   const [one, setOne] = useState<ProjectCode | null>(null);
+  const [repo, setRepo] = useState("");
   const [branch, setBranch] = useState("");
   const [checks, setChecks] = useState("");
   const [key, setKey] = useState("");
@@ -128,7 +133,7 @@ function CodeSheet({ open, view, onClose, onView }: { open: boolean; view: Build
   const [failed, setFailed] = useState<string | null>(null);
   const checksId = useId();
   useEffect(() => { if (open) { setOne(null); setKey(""); setFailed(null); } }, [open]);
-  const pick = (c: ProjectCode): void => { setOne(c); setBranch(c.branch); setChecks(M.checksToText(c.checks)); setFailed(null); };
+  const pick = (c: ProjectCode): void => { setOne(c); setRepo(c.repo); setBranch(c.branch); setChecks(M.checksToText(c.checks)); setFailed(null); };
   const act = async (what: string, call: () => Promise<BuildingView>): Promise<void> => {
     if (busy !== null) return;
     setBusy(what);
@@ -137,7 +142,7 @@ function CodeSheet({ open, view, onClose, onView }: { open: boolean; view: Build
   };
   return (
     <Sheet open={open} title={one === null ? M.BUILDING_CODE : one.project.name} onClose={() => { if (one === null) onClose(); else setOne(null); }}
-      footer={one === null ? undefined : <Button wide waiting={busy === "save"} onClick={() => { void act("save", () => api.buildingCode(one.project.id, { repo: one.repo, branch: branch.trim(), checks: M.textToChecks(checks) })); }}>Save</Button>}>
+      footer={one === null ? undefined : <Button wide waiting={busy === "save"} onClick={() => { void act("save", () => api.buildingCode(one.project.id, { repo: repo.trim(), branch: branch.trim(), checks: M.textToChecks(checks) })); }}>Save</Button>}>
       {one === null ? (
         <div className="flex flex-col gap-8">
           {view.code.length === 0 ? <p className="text-md text-text-secondary">No project has its code here yet. You are asked for it when you ask for the first change.</p> : (
@@ -161,7 +166,7 @@ function CodeSheet({ open, view, onClose, onView }: { open: boolean; view: Build
         </div>
       ) : (
         <div className="flex flex-col gap-6">
-          <p className="break-words text-md text-text">{one.repo}</p>
+          <Field label={`Its address on ${view.host.name}`} value={repo} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setRepo(e.target.value)} />
           <Field label="Branch" value={branch} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setBranch(e.target.value)} hint="Changes start from it, and are put into it." />
           <div className="flex flex-col">
             <label htmlFor={checksId} className="mb-2 text-sm font-medium text-text">Checks, one on a line</label>

@@ -120,7 +120,7 @@ function FinishedJobCard({ row, now, onOpen, current }: { row: JobRow; now: Date
       className="relative">
       <StatusPill status={BADGE_STATUS[card.badge]} />
       <button type="button" onClick={onOpen}
-        className="mt-2 block min-h-tap w-full line-clamp-2 break-words text-left text-lg text-text decoration-2 underline-offset-4 hover:underline active:text-text-secondary after:absolute after:inset-0 after:content-['']">
+        className="mt-2 min-h-tap w-full line-clamp-2 break-words text-left text-lg text-text decoration-2 underline-offset-4 hover:underline active:text-text-secondary after:absolute after:inset-0 after:content-['']">
         {card.title}
       </button>
       {card.reasons.length > 0 && row.status !== "stopped" && <p className="mt-1 line-clamp-2 break-words text-md text-text">{card.reasons[0]}</p>}

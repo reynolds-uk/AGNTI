@@ -275,6 +275,11 @@ function groupIdFor(entry: AnyRecord): unknown {
   return bucket === "coming-up" || bucket === "no-date" ? bucket : group;
 }
 
+/** Said under the promises without a day when there are more of them than Today lists. */
+export function morePromisesWords(shown: number, more: number): string {
+  return `The newest ${shown === 1 ? "one is" : `${shown} are`} here. The other ${more === 1 ? "one is" : `${more.toLocaleString("en-GB")} are`} in ${more === 1 ? "its project" : "their projects"}, and Search finds ${more === 1 ? "it" : "them"}.`;
+}
+
 /** The named groups in their fixed order, leaving out any group with nothing in it. */
 export function todayGroups(lines: TodayLine[]): TodayGroup[] {
   const raw = Array.isArray(lines) ? lines : [];

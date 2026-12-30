@@ -9,6 +9,7 @@ import {
   initialSearchState,
   kindWords,
   markWords,
+  matchingProjects,
   resultView,
   searchGroups,
   searchReducer,
@@ -271,4 +272,54 @@ test("missing, broken and throwing storage never breaks search", () => {
   assert.equal(store.read(), null);
   assert.doesNotThrow(() => store.save("roof", [hit()]));
   assert.doesNotThrow(() => store.clear());
+});
+
+// Fault: a note of 20,000 characters was drawn whole, and once cut to two lines its row did not show why it was found.
+test("a row of a long note begins near the word that was looked for", () => {
+  const long = `${"nothing of note here. ".repeat(500)}Then the glazier came. ${"and so on. ".repeat(500)}`;
+  const view = resultView(hit({ text: long }), new Date("2026-12-20T12:00:00.000Z"), "glazier");
+  assert.ok(view.text.startsWith("…"), view.text.slice(0, 40));
+  assert.ok(view.text.indexOf("glazier") < 60);
+  assert.ok(view.text.length <= 301);
+  assert.ok(view.textParts.some((part) => part.match && part.text === "glazier"));
+  assert.equal(resultView(hit({ text: "A short one about the glazier." }), undefined, "glazier").text, "A short one about the glazier.");
+  assert.equal(resultView(hit({ text: "w".repeat(500) }), undefined, "wwww").text, "w".repeat(300));
+});
+
+// Fault: an unaccented or straight-quoted name found the notes and never the project of that name.
+test("a project is found without its accents and with a plain apostrophe", () => {
+  const projects = [{ id: 1, name: "O’Brien & Zoë’s café" }];
+  for (const words of ["cafe", "O'Brien", "zoe’s", "CAFÉ"]) assert.equal(matchingProjects(words, projects).length, 1, words);
+  assert.ok(markWords("the café", "cafe").some((part) => part.match && part.text === "café"));
+});
+
+// Fault: the results of the last search were marked with the words typed since, as if they had been asked for.
+test("what is found belongs to the words that were asked, not to those typed since", () => {
+  let state = searchReducer(initialSearchState(), { type: "query", value: " roof " });
+  state = searchReducer(state, { type: "start" });
+  state = searchReducer(state, { type: "query", value: "budget" });
+  state = searchReducer(state, { type: "found", hits: [hit()], more: true });
+  const view = searchView(state);
+  assert.equal(view.kind, "found");
+  if (view.kind !== "found") return;
+  assert.deepEqual(view.results[0]!.textParts.filter((part) => part.match).map((part) => part.text), ["roof"]);
+  assert.equal(view.count, "The first 1 result");
+  assert.equal(searchReducer(state, { type: "found", hits: [hit()] }).more, false);
+});
+
+test("that there was more is kept with the last search", () => {
+  const store = createSearchStore(fakeStorage());
+  store.save("roof", [hit()], true);
+  assert.equal(store.read()?.more, true);
+  assert.equal(initialSearchState(store.read()).more, true);
+  store.save("roof", [hit()]);
+  assert.equal(store.read()?.more, undefined);
+});
+
+// Fault: one letter said "Try fewer words".
+test("one letter that finds nothing asks for two", () => {
+  let state = searchReducer(initialSearchState(), { type: "query", value: "r" });
+  state = searchReducer(searchReducer(state, { type: "start" }), { type: "found", hits: [] });
+  const view = searchView(state);
+  assert.equal(view.kind === "empty" && view.body, "Type at least two letters.");
 });

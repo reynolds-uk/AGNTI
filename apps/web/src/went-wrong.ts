@@ -56,3 +56,9 @@ export function statusReason(status: number): string {
 export function lostLine(cause: unknown): unknown {
   return typeof cause === "object" && cause !== null && (cause as { name?: unknown }).name === "AbortError" ? cause : new Error(NOT_REACHED);
 }
+
+/** A call without a limit of its own is given up after a while, so that nothing waits for ever on a line that went quiet. An AI that is tried may take minutes, and an answer as long as it is written. */
+export function withLimit(input: unknown, init?: RequestInit): RequestInit | undefined {
+  if (init?.signal || (input === "/api/chat" && init?.method === "POST") || typeof AbortSignal.timeout !== "function") return init;
+  return { ...init, signal: AbortSignal.timeout(typeof input === "string" && input.startsWith("/api/ais") ? 190_000 : 20_000) };
+}

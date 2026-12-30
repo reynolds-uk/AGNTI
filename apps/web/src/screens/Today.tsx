@@ -35,6 +35,7 @@ import type { LastGoodEntry } from "../last-good-model.ts";
 import {
   TODAY_BAD_DATA_REASON,
   TODAY_RETRY_LABEL,
+  morePromisesWords,
   todayAnnouncement,
   todayGroups,
   todayLines,
@@ -400,6 +401,7 @@ export function Today({
   const inWeek = new Set(weekShown ? dated.filter((p) => p.due !== null && p.due <= lastDay).map((p) => p.id) : []);
   const below = later.map((group) => (group.id !== "coming-up" || !weekShown ? group : { ...group, lines: group.lines.filter((l) => l.promiseId === undefined || !inWeek.has(l.promiseId)) }))
     .filter((group) => group.id !== "coming-up" || group.lines.length > 0);
+  const more = (stale?.data ?? live.data)?.today.more ?? 0;
   const openPromise = (id: number) => {
     const line = lines?.find((l) => l.promiseId === id);
     if (line !== undefined) setPromiseMenu(line);
@@ -455,7 +457,7 @@ export function Today({
               return (
                 <section key={group.id} aria-label={group.title} className="min-w-0">
                   {group.folded ? (
-                    <PromiseGroupHeader group={group} open={open} onToggle={() => toggleGroup(group.id)} />
+                    <PromiseGroupHeader group={group} more={more} open={open} onToggle={() => toggleGroup(group.id)} />
                   ) : (
                     <SectionHeader title={group.title} />
                   )}
@@ -473,6 +475,7 @@ export function Today({
                       ))}
                     </ListGroup>
                   )}
+                  {open && group.folded === true && more > 0 && <p className="mt-3 text-sm text-text-secondary">{morePromisesWords(group.lines.length, more)}</p>}
                 </section>
               );
             })}

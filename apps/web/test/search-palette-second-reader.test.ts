@@ -29,7 +29,6 @@ import {
   filterRow,
   narrowedWords,
   narrowingWords,
-  searchAddress,
   toggleKindFilter,
   toggleProjectFilter,
 } from "../src/search-filters-model.ts";
@@ -266,30 +265,6 @@ test("the search surface and its announcement cover every online state", () => {
 
   assert.equal(searchFindReason({ ...initialSearchState(), query: " \n\t\u00A0 " }, true), SEARCH_BLANK_WHY);
   assert.equal(searchFindReason({ ...initialSearchState(), query: "roof" }, true), null);
-});
-
-test("searchAddress encodes the query and refuses every project id that is not a positive whole number", () => {
-  const base = "/api/search?q=";
-  for (const query of [
-    "../x/../../admin?x=1&project=2#frag",
-    "100% done",
-    "' OR 1=1 --",
-    "<script>alert(1)</script>",
-    "café 🏠",
-  ]) {
-    assert.equal(searchAddress(query, 7), `${base}${encodeURIComponent(query)}&project=7`);
-    assert.equal(searchAddress(query), `${base}${encodeURIComponent(query)}`);
-  }
-  const long = "a b/..%?&#".repeat(200);
-  assert.equal(searchAddress(long, 7), `${base}${encodeURIComponent(long)}&project=7`);
-
-  for (const id of [
-    0, -1, 1.5, NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1,
-    "7", "7/../x", "../2", "7%2F2", null, undefined,
-  ]) {
-    assert.equal(searchAddress("roof", id as unknown as number), `${base}roof`, String(id));
-  }
-  assert.equal(searchAddress(null as unknown as string, 7), `${base}&project=7`);
 });
 
 test("recent searches keep only the typed query, in order without repeats or non-text entries", () => {

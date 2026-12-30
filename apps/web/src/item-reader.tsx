@@ -248,7 +248,7 @@ function EarlierVersions({ view, online, now }: {
                     className={cx("relative flex min-h-tap w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2",
                       row.current && "row-selected bg-surface-selected")}>
                     <span className="min-w-0 flex-1">
-                      <span className="block line-clamp-3 whitespace-normal break-words text-md text-text">
+                      <span className="line-clamp-3 whitespace-normal break-words text-md text-text">
                         {row.text}
                       </span>
                       {(row.showKind || row.untilLine !== null || row.projectLine !== null || row.current || row.confidential) && (

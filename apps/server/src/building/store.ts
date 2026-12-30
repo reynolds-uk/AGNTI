@@ -25,8 +25,10 @@ export interface Change {
   /** Why it failed or stopped short. */
   problem: string | null;
   url: string | null; seen: boolean;
-  /** What was last tried to be put in, when it is not known whether it got there. */
-  tried?: Tried;
+  /** All that was tried to be put in, when it is not known whether it got there. One of them may still arrive. */
+  tried?: Tried[];
+  /** The code was changed there since, so it can go on a branch and no longer straight in. */
+  behind?: boolean;
 }
 
 const KEEP = 40;

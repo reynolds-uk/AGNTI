@@ -18,7 +18,6 @@ import {
   chooseProjectFilter,
   clearProjectFilter,
   projectControl,
-  searchAddress,
 } from "../src/search-filters-model.ts";
 
 function source(name: string): string {
@@ -114,22 +113,24 @@ test("a project's page has a quiet Find in this project action that opens Search
   const search = source("screens/Search.tsx");
   assert.match(search, /project\?: \{ id: number; name: string \} \| null;/);
   assert.match(search, /chooseProjectFilter\(NO_FILTERS, project\.id\)/);
-  assert.match(search, /searchAddress\(query, projectId\)/);
+  assert.match(search, /api\.search\(query, projectId\)/);
   assert.match(search, /searchInput\.current\?\.focus\(\)/);
   assert.match(search, /ref=\{searchInput\} type="search"/);
-  assert.match(search, /const clearProject = \(\) => \{[\s\S]*?setFilters\(clearProjectFilter\(filters\)\)[\s\S]*?void runSearch\(state\.query\)/);
+  assert.match(search, /const clearProject = \(\) => \{[\s\S]*?narrowTo\(clearProjectFilter\(filters\)\)/);
 
   const app = source("App.tsx");
   assert.match(app, /const \[searchProject, setSearchProject\] = useState<\{ id: number; name: string \} \| null>\(null\);/);
-  assert.match(app, /const openSearch = \(project: \{ id: number; name: string \} \| null = null\) => \{[\s\S]*?setSearchProject\(project\);[\s\S]*?setSearching\(true\);/);
-  assert.match(app, /<SearchPanel key=\{`\$\{searchVersion\}:\$\{searchProject\?\.id \?\? "all"\}`\} open=\{searching\} project=\{searchProject\} onClose=\{\(\) => setSearching\(false\)\} onOpenProject=\{openProject\} \/>/);
+  assert.match(app, /const openSearch = \(project: \{ id: number; name: string \} \| null = null, ask: string \| null = null\) => \{[\s\S]*?setSearchProject\(project\);[\s\S]*?setSearching\(true\);/);
+  assert.match(app, /<SearchPanel key=\{`\$\{searchVersion\}:\$\{searchProject\?\.id \?\? "all"\}`\} open=\{searching\} project=\{searchProject\} ask=\{searchAsk\} onClose=\{\(\) => setSearching\(false\)\} onOpenProject=\{openProject\} \/>/);
+  // Fault: the command box searched behind the page. While it was slow nothing showed, and its late answer took the place of a newer one.
+  assert.doesNotMatch(app, /api\.search\(/);
+  assert.match(search, /if \(ask !== null\) void runSearch\(ask\);/);
   assert.doesNotMatch(app, /const openSearch =[\s\S]{0,200}moveToTab/);
 });
 
 test("the first search from a project carries the project number and clearing the chip widens it", () => {
   const selection = chooseProjectFilter(NO_FILTERS, 7);
   assert.deepEqual(selection, { kinds: [], projects: [7] });
-  assert.equal(searchAddress("roof", 7), "/api/search?q=roof&project=7");
 
   const projects = [{ id: 7, name: "Garden room" }];
   const selected = projectControl([], projects, selection);

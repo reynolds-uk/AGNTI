@@ -302,6 +302,10 @@ test("a refused save keeps the old setting and carries the server's plain words"
   assert.equal(settingEditReason(refused), refused.reason);
   assert.equal(settingEditAnnouncement(refused), "");
 
+  // Fault: "Try again in a moment" stood beside a Save that could not be pressed until the same number was typed anew.
+  assert.equal(canSaveSettingEdit(refused), true);
+  assert.deepEqual(settingSaveStart(refused), saving);
+
   const blank = refusedSettingEdit(saving, "   ");
   assert.equal(blank.kind, "refused");
   if (blank.kind === "refused") assert.equal(blank.reason, SETTING_SAVE_REFUSED_REASON);

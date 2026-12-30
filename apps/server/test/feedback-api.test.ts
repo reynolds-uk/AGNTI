@@ -118,3 +118,22 @@ test("feedback without the app header is refused", async () => {
     t.done();
   }
 });
+
+// Fault: the answer was lost on the way, "Try again" sent it once more, and the same words stood twice under Marked wrong.
+test("the same words sent again are one note, until that one is settled", async () => {
+  const t = tmp();
+  const s = await startServer({ dataDir: t.data, port: 0 });
+  try {
+    const cookie = await signIn(s.url, t.data);
+    const post = async (path: string, body: unknown) => await (await fetch(`${s.url}${path}`, { method: "POST", headers: { ...H, cookie }, body: JSON.stringify(body) })).json() as { id: number };
+    const words = { kind: "screen", about: "Item 7", note: "The day is wrong" };
+    const first = await post("/api/feedback", words);
+    assert.equal((await post("/api/feedback", words)).id, first.id);
+    assert.notEqual((await post("/api/feedback", { ...words, note: "The name is wrong" })).id, first.id);
+    await post(`/api/feedback/${first.id}/close`, {});
+    assert.notEqual((await post("/api/feedback", words)).id, first.id);
+  } finally {
+    await s.close();
+    t.done();
+  }
+});

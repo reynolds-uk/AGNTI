@@ -41,7 +41,6 @@ import type { AccountRowId, FrameAccountRow, FrameDestination, PageTitleScreen, 
 import { actionFor, isTypingTarget, matchShortcut } from "./keys.ts";
 import { ShortcutsSheet } from "./shortcuts-sheet.tsx";
 import type { PaletteAction } from "./palette-model.ts";
-import { searchStore } from "./search-model.ts";
 import { projectSummaryForm, webQuestionForm } from "./job-starters.ts";
 import { NewJobSheet } from "./new-job.tsx";
 import type { NewJobBody } from "./new-job-model.ts";
@@ -89,7 +88,7 @@ import { watchMenus } from "./menu-beside.ts";
 import { chatStore } from "./chat-store.ts";
 import { onSignedOut } from "./signed-out.ts";
 import { wordsHeld } from "./typed-words.ts";
-import { lostLine } from "./went-wrong.ts";
+import { lostLine, withLimit } from "./went-wrong.ts";
 
 export type { Tab } from "./frame-model.ts";
 export { routeFromPath };
@@ -172,6 +171,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [keeping, setKeeping] = useState<CaptureAnswer | null>(null);
   const [bringIn, setBringIn] = useState<{ projectId: number | null } | null>(null);
   const [projectRefresh, setProjectRefresh] = useState(0);
+  /** Words from the command box, for the sheet to look for. Each time is a new sheet. */
+  const [searchAsk, setSearchAsk] = useState<string | null>(null);
   const [searchVersion, setSearchVersion] = useState(0);
   const [workVersion, setWorkVersion] = useState(0);
   const [adding, setAdding] = useState(false);
@@ -260,8 +261,10 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     setNewJob(true);
     frontPanel("New job");
   };
-  const openSearch = (project: { id: number; name: string } | null = null) => {
+  const openSearch = (project: { id: number; name: string } | null = null, ask: string | null = null) => {
     setSearchProject(project);
+    setSearchAsk(ask);
+    if (ask !== null) setSearchVersion((n) => n + 1);
     setSearching(true);
     frontPanel("Find in your record");
   };
@@ -292,7 +295,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     };
     const watched: typeof fetch = async (input, init) => {
       try {
-        const response = await original.call(window, input, init);
+        const response = await original.call(window, input, withLimit(input, init));
         report(true);
         return response;
       } catch (error) {
@@ -532,22 +535,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
       return;
     }
     if (action.type === "search") {
-      if (action.query.trim() === "") { openSearch(); return; }
-      if (!net) { openSearch(); return; }
-      const query = action.query;
-      void api.search(query)
-        .then(({ hits }) => {
-          searchStore.save(query, hits);
-          setSearchVersion((n) => n + 1);
-          openSearch();
-        })
-        .catch((error) => {
-          setToast({
-            id: Date.now(),
-            text: `Couldn't search your record: ${error instanceof Error && error.message ? error.message : "the search did not run."}`,
-            error: true,
-          });
-        });
+      openSearch(null, action.query.trim() === "" ? null : action.query);
     }
   };
   const startNewJob = async (body: NewJobBody) => {
@@ -798,7 +786,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
             )}
           </div>
           <ScreenGuard onToday={goToday}>
-            <SearchPanel key={`${searchVersion}:${searchProject?.id ?? "all"}`} open={searching} project={searchProject} onClose={() => setSearching(false)} onOpenProject={openProject} />
+            <SearchPanel key={`${searchVersion}:${searchProject?.id ?? "all"}`} open={searching} project={searchProject} ask={searchAsk} onClose={() => setSearching(false)} onOpenProject={openProject} />
           </ScreenGuard>
         </div>
       </div>

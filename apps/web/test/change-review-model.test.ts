@@ -308,3 +308,9 @@ test("the note field grows from one row to three and the count starts at 400", (
   assert.equal(reviewNoteRows("a\nb\nc\nd"), 3);
   assert.equal(reviewNoteCount("x".repeat(420)), "420 of 500 characters");
 });
+
+test("a list that a package program wrote stays folded, and says what it is", () => {
+  const [list, own] = changeFiles({ files: [file({ path: "web/package-lock.json", cut: true }), file({ path: "package.json" })], added: 2, removed: 0, cut: true });
+  assert.deepEqual([list!.open, own!.open], [false, true]);
+  assert.match(list!.note!, /A program wrote this list\. Too long to show whole/);
+});

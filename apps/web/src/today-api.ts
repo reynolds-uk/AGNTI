@@ -45,6 +45,8 @@ export type Today = {
   running: TodayJob[];
   stuck: TodayStuck[];
   commitments: TodayCommitment[];
+  /** How many promises are open beside these. */
+  more?: number;
   /** The time zone of the computer that AGNTI runs on. */
   zone?: string;
 };

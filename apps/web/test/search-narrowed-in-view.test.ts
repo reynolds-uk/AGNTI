@@ -115,11 +115,11 @@ test("a desk row is the same DOM order as a phone row so Tab reaches the chosen 
   assert.doesNotMatch(search, /\border-(?:first|last|none)\b/);
 });
 
-test("the count line is cut with an ellipsis instead of widening the sheet", () => {
+test("the count line wraps instead of widening the sheet", () => {
   const search = source("screens/Search.tsx");
-  const count = /<p className="([^"]*)">\{row\.count\}<\/p>/.exec(search);
+  const count = /<p className="([^"]*)">\{part \? partCount\([^}]*\) : row\.count\}<\/p>/.exec(search);
   assert.ok(count, "expected the count line to show row.count");
   const tokens = count[1]!.split(/\s+/);
-  assert.ok(tokens.includes("truncate"), "count line must truncate with an ellipsis");
+  assert.ok(tokens.includes("break-words") && !tokens.includes("truncate"), "count line must be read whole");
   assert.ok(tokens.includes("min-w-0") || tokens.includes("max-w-full"), "count line must not push the sheet wider");
 });

@@ -80,6 +80,7 @@ test("GET calls carry the app header, same-origin credentials and encoded addres
   await withFetch(fetchFn, async () => {
     await api.session();
     await api.search(query);
+    await api.search("roof", 7, ["decision", "note"]);
     await api.jobs("needs-you");
     await api.job(id);
     await api.projects();
@@ -88,6 +89,7 @@ test("GET calls carry the app header, same-origin credentials and encoded addres
   assert.deepEqual(calls.map((call) => call.url), [
     "/api/session",
     `/api/search?q=${encodeURIComponent(query)}`,
+    "/api/search?q=roof&project=7&kinds=decision,note",
     "/api/jobs?filter=needs-you",
     `/api/jobs/${encodeURIComponent(id)}`,
     "/api/projects",

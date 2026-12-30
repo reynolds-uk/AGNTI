@@ -7,10 +7,12 @@ Say what should change in one of your own products. An AI makes the change on a 
 You need three things, and AGNTI asks for the last two when they are missing:
 
 1. An AI from a plan you pay for: Claude, OpenCode Go or ChatGPT. [Connect an AI](connect.md) says how.
-2. The project's address on GitHub.
+2. The project's address on GitHub. There has to be some code in it already.
 3. A key to GitHub. The sheet links to the page where you make one, and says what to choose there. Give it only the projects AGNTI may work on, and only **Contents: Read and write**.
 
-The key is kept in a file on your own computer that only you can read. It is sent to GitHub and nowhere else.
+The key is kept in a file on your own computer that only you can read. It is sent to GitHub and nowhere else. AGNTI tries it before any work begins, so you find out at once when it has run out or may only read.
+
+For the first one, choose a small change to words or a colour, in a project that uses npm and has a check or two.
 
 ## Ask for a change
 
@@ -34,20 +36,37 @@ Then choose:
 |---|---|
 | **Put it in** | It goes into your main code (the main *branch*), as one change (a *commit*). If your site publishes itself from there, it goes live |
 | **Ask for a change** | The AI goes on from this change |
-| **Put it on a branch** | It goes into a copy of its own beside your main code, for somebody to look at first |
+| **Put it on a branch** | It goes into a copy of its own beside your main code, for you or somebody else to look at first. To let it in, open it on GitHub and press **Create pull request**, then **Merge pull request** |
 | **Throw it away** | It is gone, and your code was never touched |
 
-If somebody changed the code in the meantime, AGNTI doesn't put yours over it. It says so, and you can use a branch or ask again.
+If somebody changed the code in the meantime, AGNTI doesn't put yours over it. It says so, and you can use a branch, or press **Ask again on the newest code**.
+
+Some projects on GitHub take nothing into their main code directly. Then only the branch works, and the page says so.
+
+**Is your site published by a service that follows your code?** Then **Put it in** publishes it. Many of them also build a preview of every new branch, and some count that against your plan. AGNTI's branches all begin with `agnti/`, so you can leave them out there.
 
 When a change is put in, a note about it goes into the project, so any AI you ask later knows.
 
 ## The checks
 
-AGNTI runs the ones your project names itself: types, style and tests, from `package.json`. To choose your own, press **Your code** on Work, pick the project and write one command on a line.
+AGNTI runs the ones your project names itself: types, style and tests, from `package.json`. A project with TypeScript that names no check of its types gets TypeScript's own, where that passes on your code as it is. To choose your own, press **Your code** on Work, pick the project and write one command on a line.
 
 What the checks say goes back to the AI, which gets three tries.
 
-**Checks run without the internet**, and without a network at all. A test that starts a small server on your own computer fails there. Leave such a test out of the list.
+**Checks run without the internet**, and without a network at all. A test that starts a small server on your own computer fails there. Leave such a test out of the list. A test that needs one of your secrets fails too, because AGNTI has none of them.
+
+A check gets ten minutes. One that never ends, because it keeps watching the files, is not run a second time. Name one that ends.
+
+Where no check can run, the page says that nothing has tried the change out. You can still put it in.
+
+## When something is in the way
+
+| The page says | What to do |
+|---|---|
+| The key was refused | Make a new one. Its box is under **New change**, and under **Your code** on Work |
+| The key may read but not change | On GitHub, open the key and set **Contents** to **Read and write** |
+| The project has another name | Press **Your code** on Work, pick the project and change its address |
+| It stopped or failed | Press **Ask again**. What you asked for is still there |
 
 ## What keeps it safe
 
@@ -63,6 +82,7 @@ What the checks say goes back to the AI, which gets three tries.
 
 - Building works on a Mac only.
 - AGNTI builds behind walls, and tries them on your Mac first. If one doesn't hold, nothing is built, and the sheet says why. ChatGPT brings a wall of its own, which has not been tried on a real Mac yet.
-- A project that fetches its packages with Bun, or with Yarn 2 or later, can't be built.
+- A project that fetches its packages with Bun alone, or with Yarn 2 or later, can't be built.
+- When the app is in a folder of its own and there is no `package.json` at the top, its packages are not fetched, so its checks can't run.
 - Your code must be on GitHub, and a change is text: no pictures and no renamed files.
-- It has been tried with stand-ins. No real project has been changed with it yet.
+- It has been tried with stand-ins, on more than twenty made-up projects that are like real ones. No real project has been changed with it yet.

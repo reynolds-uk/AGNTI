@@ -200,7 +200,9 @@ function isUndoReply(value: unknown): value is { undone: boolean } {
   return isRecord(value) && isBoolean(value, "undone");
 }
 
-function isSearchReply(value: unknown): value is { hits: Hit[] } {
+/** `more`: whether others were found than these. */
+interface SearchReply { hits: Hit[]; more?: boolean }
+function isSearchReply(value: unknown): value is SearchReply {
   if (!isRecord(value) || !own(value, "hits") || !Array.isArray(value.hits)) return false;
   try {
     return value.hits.every(isHit);
@@ -508,9 +510,9 @@ export const api = {
   // Changes to a project's code: asked for here, made by an AI on a copy, and put in by the owner only.
   building: async (): Promise<BuildingView> => parseBuilding(await call("GET", "/api/building", undefined, isBuilding))!,
   buildingAsk: async (body: { ask: string; projectId: number; ai: string; from: string | null }): Promise<BuildingView> => parseBuilding(await call("POST", "/api/building", body, isBuilding))!,
-  buildingKey: async (key: string): Promise<BuildingView> => parseBuilding(await call("PUT", "/api/building/key", { key }, isBuilding))!,
+  buildingKey: async (key: string): Promise<BuildingView> => parseBuilding(await call("PUT", "/api/building/key", { key }, isBuilding, CALENDAR_TIMEOUT_MS))!,
   buildingKeyAway: async (): Promise<BuildingView> => parseBuilding(await call("DELETE", "/api/building/key", {}, isBuilding))!,
-  buildingCode: async (projectId: number, body: { repo: string; branch: string | null; checks: string[] | null }): Promise<BuildingView> => parseBuilding(await call("PUT", `/api/building/code/${projectId}`, body, isBuilding))!,
+  buildingCode: async (projectId: number, body: { repo: string; branch: string | null; checks: string[] | null }): Promise<BuildingView> => parseBuilding(await call("PUT", `/api/building/code/${projectId}`, body, isBuilding, CALENDAR_TIMEOUT_MS))!,
   buildingCodeAway: async (projectId: number): Promise<BuildingView> => parseBuilding(await call("DELETE", `/api/building/code/${projectId}`, {}, isBuilding))!,
   buildingOne: async (id: string): Promise<WholeChange> => parseChange(await call("GET", `/api/building/${encodeURIComponent(id)}`, undefined, isChange))!,
   buildingDo: async (id: string, what: "stop" | "put-in" | "branch" | "throw-away"): Promise<WholeChange> => parseChange(await call("POST", `/api/building/${encodeURIComponent(id)}/${what}`, {}, isChange, BRING_IN_TIMEOUT_MS))!,
@@ -540,7 +542,11 @@ export const api = {
   notices: async (): Promise<NoticesView> => parseNotices(await call("GET", "/api/notify", undefined, isNotices))!,
   noticesOn: async (body: { endpoint: string; p256dh: string; auth: string; name: string }): Promise<NoticesView> => parseNotices(await call("PUT", "/api/notify", body, isNotices))!,
   noticesOff: async (): Promise<NoticesView> => parseNotices(await call("DELETE", "/api/notify", {}, isNotices))!,
-  standingAdd: async (body: StandingBody): Promise<StandingView> => parseStanding(await call("POST", "/api/standing", body, isStanding))!,
+  standingAdd: async (body: StandingBody): Promise<StandingView> => {
+    const reply = await call("POST", "/api/standing", body, isStanding, API_TIMEOUT_MS, saveIds.of(body));
+    saveIds.done(body);
+    return parseStanding(reply)!;
+  },
   /** What a standing job can take from an answer in Chat, with the jobs there are. */
   standingFrom: async (chatId: string, turnId: number): Promise<{ view: StandingView; from: FromAnswer }> => {
     const got = await call("GET", `/api/standing/from/${encodeURIComponent(chatId)}/${turnId}`, undefined, (v): v is Record<string, unknown> => isStanding(v) && readFrom(v.from) !== null);
@@ -588,7 +594,8 @@ export const api = {
     return reply;
   },
   undo: async (id: number) => call<{ undone: boolean }>("POST", `/api/records/${pathPart(id)}/undo`, undefined, isUndoReply),
-  search: async (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${pathPart(q)}`, undefined, isSearchReply),
+  search: async (q: string, project: number | null = null, kinds: readonly Kind[] = []) => call<SearchReply>("GET",
+    `/api/search?q=${pathPart(q)}${project === null ? "" : `&project=${project}`}${kinds.length === 0 ? "" : `&kinds=${kinds.join(",")}`}`, undefined, isSearchReply),
   // GET /api/jobs also sends projectId and ask on each job; the Work screen does not read them.
   jobs: async (filter: Filter) => call<{ jobs: JobRow[] }>("GET", `/api/jobs?filter=${pathPart(filter)}`, undefined, isJobsReply),
   // GET /api/jobs/:id answers with the job, its approvals and its steps; api.job only reads job.

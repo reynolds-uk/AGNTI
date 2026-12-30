@@ -15,10 +15,10 @@ import type { BuildStore, Change } from "./store.ts";
 export interface BuildDeps { builds: BuildStore; host: CodeHost; door: DoorClient; now: () => string; tell: (went: "ready" | "failed", change: Change) => void }
 
 const WORDS: Record<string, (said: string | null) => string> = {
-  packages: (s) => `The packages this project needs could not be fetched.${s === null ? "" : `\n\n${s}`}`,
-  "no-package-program": (s) => `This project fetches its packages with ${s ?? "a program"}, which is not on the computer AGNTI runs on.`,
-  "new-yarn": () => "This project fetches its packages with a newer Yarn (version 2 or later), which AGNTI cannot do safely yet.",
-  bun: () => "This project fetches its packages with Bun, which AGNTI cannot do safely yet.",
+  packages: (s) => `The packages this project needs could not be fetched, so nothing was changed. It may be the connection: ask again in a few minutes. If it says the same again, somebody who knows the project has to look at it.${s === null ? "" : ` This is what was said:\n\n${s}`}`,
+  "no-package-program": (s) => `This project fetches its packages with ${s ?? "a program"}, which is not on the computer AGNTI runs on. ${s === "pnpm" || s === "yarn" ? `Open Terminal there, type npm install -g ${s} and press Return. Then ask again.` : "Put it there, and ask again."}`,
+  "new-yarn": () => "This project fetches its packages with a newer Yarn (version 2 or later), which AGNTI cannot do safely yet. Nothing was changed. Try another of your projects.",
+  bun: () => "This project fetches its packages with Bun, which AGNTI cannot do safely yet. Nothing was changed. Try another of your projects.",
   "code-unreadable": () => "The project's code could not be unpacked, or is too large.",
   "too-many-files": () => "This project has too many files to work on from here.",
   "no-room": () => "There is not enough room on the disk to work on this project.",
@@ -86,6 +86,8 @@ export class BuildRunner {
       const from = c.earlier === null ? null : builds.get(c.earlier.id);
       // Going on from an earlier change starts at the code that one was made on.
       c.commit = from?.commit ?? await host.head(c.repo, c.branch);
+      // A key that may only read is found out now, and not after the work.
+      await host.mayWrite(c.repo);
       const code = await host.code(c.repo, c.commit);
       if (signal.aborted) throw new DoorError("stopped");
       const start = (from?.files ?? []).map(({ path, change, text }) => ({ path, change, text }));

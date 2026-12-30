@@ -57,6 +57,8 @@ export interface ReviewFile {
 const REMOVED = "removed";
 const OPEN_FILE_LIMIT = 3;
 const OPEN_LINE_LIMIT = 80;
+/** Lists that a package program writes. Nobody reads them, and on a phone they push the rest away. */
+const WRITTEN_LISTS = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock"]);
 
 function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
@@ -112,6 +114,7 @@ function countsSpoken(file: DiffFile): string {
 
 function fileNote(file: DiffFile): string | null {
   if (file.binary) return "Binary file, not shown.";
+  if (WRITTEN_LISTS.has(splitPath(file.path).name)) return `The exact versions of the packages. A program wrote this list.${file.cut ? " Too long to show whole. This is the first part." : ""}`;
   if (file.cut) return "Too long to show whole. This is the first part.";
   return null;
 }
@@ -162,7 +165,7 @@ export function changeFiles(diff: ParsedDiff): ReviewFile[] {
       counts: `+${file.added} -${file.removed}`,
       countsSpoken: countsSpoken(file),
       note: fileNote(file),
-      open: diff.files.length <= OPEN_FILE_LIMIT && lineCount(file) <= OPEN_LINE_LIMIT,
+      open: !WRITTEN_LISTS.has(name) && diff.files.length <= OPEN_FILE_LIMIT && lineCount(file) <= OPEN_LINE_LIMIT,
       hunks: file.hunks.map((hunk, index) => reviewHunk(hunk, file.change, index + 1)),
     };
   });

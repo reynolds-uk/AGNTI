@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { builderFor, checksWords, noBuilderWords, parseBuilding, parseChange, readBuildLink, rowWords, stepWords, textToChecks } from "../src/building-model.ts";
+import { askAgain, builderFor, checkTitle, checkWords, checksWords, noBuilderWords, parseBuilding, parseChange, readBuildLink, rowWords, sinceWords, stepWords, textToChecks, untried } from "../src/building-model.ts";
 import type { Builder, ChangeCheck, ChangeRow } from "../src/building-model.ts";
 import { routeFromPath } from "../src/route-model.ts";
 
@@ -15,6 +15,11 @@ test("the checks are said in one sentence that a person who reads no code can go
   assert.equal(checksWords([check(false, false)]).bad, true, "nothing has tried it out when no check could pass");
   assert.equal(checksWords([check(false, null)]).bad, true, "one that could not be tried before counts as broken");
   assert.equal(checksWords([]).bad, true);
+  assert.equal(checksWords([{ ...check(true, true), name: "npx tsc --noEmit" }]).words, "Your check passes. It reads the code and does not try it out.");
+  assert.equal(checksWords([{ ...check(true, true), name: "npm run lint" }, check(true, true)]).words, "Both of your checks pass.");
+  assert.deepEqual([untried([]), untried([check(false, false)]), untried([check(true, true)]), untried([check(false, true)])], [true, true, false, false]);
+  assert.match(checkWords({ ...check(false, false), timedOut: true }), /never ended .* not run again/);
+  assert.deepEqual(["npx tsc -b --noEmit", "pnpm run type-check", "npm run lint", "yarn run test", "npm test", "node checks.js"].map(checkTitle), ["Types", "Types", "Style", "Tests", "Tests", null]);
 });
 
 test("a change is read whole, or its code is not shown at all", () => {
@@ -38,6 +43,9 @@ test("who builds, and why nobody can", () => {
 test("the words while it works, its address, and the checks as typed", () => {
   const row = { state: "working", step: "build", round: 2, did: 3, aiName: "Strong AI", problem: null, sound: null } as ChangeRow;
   assert.equal(stepWords(row), "Strong AI is putting right what the checks found, try 2 of 3");
+  assert.deepEqual([sinceWords(9), sinceWords(125)], ["9 seconds so far.", "2 min 5 s so far."]);
+  const asked = { ask: "Now blue", earlier: { id: ID, ask: "A button", there: false } };
+  assert.deepEqual([askAgain(asked, true), askAgain(asked, false), askAgain({ ...asked, earlier: null }, true)], ["A button\n\nThen: Now blue", "Now blue", "Now blue"]);
   assert.equal(rowWords({ ...row, state: "failed", problem: "No.\nlong" }).words, "No.");
   assert.deepEqual([readBuildLink(`/build/${ID}`), readBuildLink("/build/x"), readBuildLink("/build")], [ID, null, null]);
   assert.equal(routeFromPath(`/build/${ID}`).kind, "tab");

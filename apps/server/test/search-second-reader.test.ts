@@ -585,3 +585,25 @@ test("control characters, lone surrogates and a 200 character query never crash 
     assert.equal(Array.isArray(record.search(q)), true, JSON.stringify(q));
   }
 });
+
+// Fault: a common word in a big record answered twenty notes without a word that there were more, and a kind could only be
+// looked for among those twenty. Words in quotes put notes with the phrase no higher than the rest.
+test("a search says when there are more, finds a kind in the whole record, and takes quoted words as they stand", async () => {
+  await withServer("more", async ({ call }) => {
+    const save = (kind: string, text: string) => call("/api/records", { method: "POST", body: JSON.stringify({ kind, text }) });
+    await save("commitment", "Pay for the roof budget by Friday");
+    for (let i = 0; i < 21; i++) await save("note", `The budget for the roof, page ${i}`);
+    type Reply = { hits: Hit[]; more?: boolean; error?: string };
+    const all = (await call<Reply>("/api/search?q=roof")).body;
+    assert.equal(all.hits.length, 20);
+    assert.equal(all.more, true);
+    assert.ok(all.hits.every((hit) => hit.item.kind === "note"));
+    const promises = (await call<Reply>("/api/search?q=roof&kinds=commitment")).body;
+    assert.deepEqual(promises.hits.map((hit) => hit.item.text), ["Pay for the roof budget by Friday"]);
+    assert.equal(promises.more, undefined);
+    assert.equal((await call<Reply>("/api/search?q=roof&kinds=commitment,note")).body.more, true);
+    assert.equal((await call<Reply>("/api/search?q=roof&kinds=fact,x")).status, 400);
+    for (const q of ['"roof budget"', "“roof budget”"]) assert.equal((await call<Reply>(`/api/search?q=${encodeURIComponent(q)}`)).body.hits.length, 1, q);
+    assert.equal((await call<Reply>(`/api/search?q=${encodeURIComponent('"budget roof"')}`)).body.hits.length, 20);
+  });
+});
