@@ -61,12 +61,11 @@ test("with nothing wrong and set-up finished, the hub says so and set-up goes la
   assert.equal(hub.sentence, "Everything is working.");
   assert.deepEqual(hub.needs, []);
   assert.equal(hub.moreNeeds, 0);
-  assert.deepEqual(hub.doors.map((door) => door.key), ["ais", "calendars", "mail", "settings", "health", "workers", "parts", "setup", "apps"]);
+  assert.deepEqual(hub.doors.map((door) => door.key), ["ais", "calendars", "mail", "settings", "health", "parts", "setup", "apps"], "no door to workers that are not there");
   const byKey = Object.fromEntries(hub.doors.map((door) => [door.key, door]));
   assert.equal(byKey.health.line, "All good.");
   assert.equal(byKey.health.attention, false);
   assert.equal(byKey.setup.line, "All 2 steps done.");
-  assert.equal(byKey.workers.line, "None connected.");
   assert.equal(byKey.setup.href, "/system?show=setup");
   assert.equal(byKey.apps.title, "Other AI apps");
   assert.equal(byKey.apps.line, "Cannot be read");
@@ -185,7 +184,7 @@ test("a long list of needs is cut short and says how many more there are", () =>
   assert.equal(systemMoreNeedsWords(2), "And 2 more, under Status.");
 });
 
-test("the settings and parts doors count what is there", () => {
+test("the settings door counts what is there, and the parts door says what is behind it", () => {
   const setting = (editable: boolean) => ({ editable }) as SettingRow;
   const part = (state: PartRow["state"]) => ({ state }) as PartRow;
   const hub = systemHub(view({
@@ -196,7 +195,7 @@ test("the settings and parts doors count what is there", () => {
     parts: [part("on"), part("on"), part("not set up")],
   }));
   assert.equal(hub.doors.find((door) => door.key === "settings")?.line, "3 settings, 2 you can change here.");
-  assert.equal(hub.doors.find((door) => door.key === "parts")?.line, "2 of 3 switched on.");
+  assert.equal(hub.doors.find((door) => door.key === "parts")?.line, "What runs, and where.");
 });
 
 test("each part of System has its own page title, the overview stays System and Back says System", () => {

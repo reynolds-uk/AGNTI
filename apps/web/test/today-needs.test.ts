@@ -25,7 +25,7 @@ test("a finished job is something to read, newest first and only so many, and no
   assert.deepEqual(read.map((r) => r.title), ["Job 4", "Job 3", "Job 2"]);
   assert.equal(read.length, READ_LIMIT);
   assert.equal(read.length + rest.length, all.length);
-  assert.match(read[0]!.detail, /^Ready to read\. Finished .+\.$/);
+  assert.match(read[0]!.detail, /^Ready to read\. Finished .+ at \d\d:\d\d\.$/);
 });
 
 test("the week ahead holds seven days, over the end of a year, with what is late on today", () => {

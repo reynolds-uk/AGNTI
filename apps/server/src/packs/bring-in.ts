@@ -2,7 +2,7 @@
 // as a file. The Markdown is read by the same rules as a folder of notes (from-folder.ts), with its paragraphs as well as its lists.
 import type { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { BRING_IN_LIMITS, fileLabel, isNotesFile } from "../../../../packages/shared/src/bring-in.ts";
+import { BRING_IN_LIMITS, fileLabel, isNotesFile, kindOf } from "../../../../packages/shared/src/bring-in.ts";
 import type { BringInFile, BringInWhy } from "../../../../packages/shared/src/bring-in.ts";
 import { projectName } from "../http/input-limits.ts";
 import { withoutNull } from "../record/record.ts";
@@ -69,10 +69,13 @@ function wordsFrom(db: DatabaseSync, label: string, hash: string): Set<string> {
   if (sources.length === 0) return new Set();
   const rows = db.prepare(
     // A task that was ticked and is open again is new: what took its place says otherwise.
-    `SELECT text FROM records WHERE retracted_at IS NULL AND (superseded_by IS NULL OR (text NOT LIKE 'To do: %' AND text NOT LIKE 'Done: %')) AND source_id IN (${sources.map(() => "?").join(", ")})`,
+    `SELECT text, kind FROM records WHERE retracted_at IS NULL AND (superseded_by IS NULL OR (kind <> 'commitment' AND text NOT LIKE 'To do: %' AND text NOT LIKE 'Done: %')) AND source_id IN (${sources.map(() => "?").join(", ")})`,
   ).all(...sources.map((row) => Number(row.id))) as Row[];
-  return new Set(rows.map((row) => String(row.text)));
+  return new Set(rows.map((row) => (row.kind === "commitment" ? promised(String(row.text)) : String(row.text))));
 }
+
+/** A promise among the words that are there already. It was kept without "To do", and the line that says it is done is a new one. */
+const promised = (text: string): string => `To do: ${text.replace(/^To do: /, "")}`;
 
 /** The task that is in the project from the same file with the other mark, or null. */
 function taskBefore(db: DatabaseSync, text: string, file: ReadFile, projectId: number, sourceId: number): number | null {
@@ -80,11 +83,11 @@ function taskBefore(db: DatabaseSync, text: string, file: ReadFile, projectId: n
   if (!task) return null;
   const other = `${task[1] === "Done" ? "To do" : "Done"}: ${text.slice(task[0].length)}`;
   const row = db.prepare(`SELECT r.id FROM records r JOIN sources s ON s.id = r.source_id
-    WHERE r.text = ? AND r.project_id = ? AND r.retracted_at IS NULL AND r.superseded_by IS NULL AND s.title = ? AND s.id <> ? ORDER BY r.id DESC LIMIT 1`).get(other, projectId, file.label, sourceId) as Row | undefined;
+    WHERE (r.text = ? OR (r.kind = 'commitment' AND 'To do: ' || r.text = ?)) AND r.project_id = ? AND r.retracted_at IS NULL AND r.superseded_by IS NULL AND s.title = ? AND s.id <> ? ORDER BY r.id DESC LIMIT 1`).get(other, other, projectId, file.label, sourceId) as Row | undefined;
   return row === undefined ? null : Number(row.id);
 }
 
-function readFiles(db: DatabaseSync, value: unknown): ReadFile[] {
+function readFiles(db: DatabaseSync, value: unknown, now: Date): ReadFile[] {
   // What this request brings in already, under each file name and under each file's own words.
   const brought = new Map<string, string[]>();
   let total = 0;
@@ -109,13 +112,15 @@ function readFiles(db: DatabaseSync, value: unknown): ReadFile[] {
       if (words === "") continue;
       if (words.length > BRING_IN_LIMITS.noteCharacters) report.tooLong++;
       // A task brought in by an earlier version was kept without the word that says whether it is done.
-      else if (before.has(words) || before.has(words.replace(/^(?:To do|Done): /, ""))) report.already++;
+      else if (before.has(words) || before.has(words.replace(/^(?:To do|Done): /, "")) || (!words.startsWith("Done: ") && before.has(promised(words)))) report.already++;
       else notes.push({ line: item.line, text: words, heading: item.heading });
     }
     // Added after the file is read: the same words twice in one file are two notes, as they were written.
     for (const key of keys) brought.set(key, [...(brought.get(key) ?? []), ...notes.map((item) => item.text)]);
     if (notes.length === 0 && report.already > 0 && report.tooLong === 0) return whole("same");
     report.notes = notes.length;
+    const promises = notes.filter((item) => kindOf(item, now) === "commitment").length;
+    if (promises > 0) report.promises = promises;
     total += notes.length;
     if (total > BRING_IN_LIMITS.notes) {
       throw new Refused(413, `Those files hold more than ${count(BRING_IN_LIMITS.notes)} notes, which is the most that comes in at a time. Choose fewer files.`);
@@ -132,7 +137,7 @@ const reports = (files: ReadFile[]) => ({
 /** What would come in, file by file. Nothing is saved. */
 export function checkNotes(store: RecordStore, body: Record<string, unknown>): Reply {
   try {
-    return { status: 200, body: reports(readFiles(store.db, body.files)) };
+    return { status: 200, body: reports(readFiles(store.db, body.files, new Date())) };
   } catch (error) {
     if (error instanceof Refused) return { status: error.status, body: { error: error.message } };
     throw error;
@@ -167,7 +172,8 @@ export function bringInNotes(store: RecordStore, body: Record<string, unknown>):
     db.exec("BEGIN IMMEDIATE");
     open = true;
     const project = chosenProject(store, body);
-    const files = readFiles(db, body.files);
+    const now = new Date();
+    const files = readFiles(db, body.files, now);
     const read = reports(files);
     let projectId = project.id;
     let firstId: number | null = null;
@@ -176,8 +182,9 @@ export function bringInNotes(store: RecordStore, body: Record<string, unknown>):
       projectId ??= store.addProject(project.name, project.life);
       const sourceId = store.addSource({ kind: "file", title: file.label, content: file.text });
       for (const note of file.notes) {
+        const kind = kindOf(note, now);
         const words = {
-          kind: "note" as const, text: note.text, origin: "said" as const, sourceId, passage: passageOf(file.label, note), projectId, confidential: body.confidential,
+          kind, text: kind === "commitment" ? note.text.replace(/^To do: /, "") : note.text, origin: "said" as const, sourceId, passage: passageOf(file.label, note), projectId, confidential: body.confidential,
         };
         // A task that was ticked, or opened again, takes the place of what it was. Both would stand side by side otherwise.
         const was = taskBefore(db, note.text, file, projectId, sourceId);

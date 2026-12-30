@@ -4,7 +4,7 @@ Four steps. The third is the one that makes the difference.
 
 ## 1. Choose who answers
 
-Open **System**, then **Your AIs**, and pick one. If you pay for ChatGPT, Claude, Google AI or OpenCode Go, use that plan: it costs nothing more. [Connect an AI](connect.md) has each way.
+Open **System**, then **Your AIs**, and pick one. On a phone, **System** is behind the round button at the top right. If you pay for ChatGPT, Claude, Google AI or OpenCode Go, use that plan: it costs nothing more. [Connect an AI](connect.md) has each way.
 
 ## 2. Say what it may read
 
@@ -26,5 +26,6 @@ On **Projects**, press **Read them all**. The AI you chose reads each project an
 ## Then
 
 - Put it [on your phone](phone.md).
+- Connect [your calendar](calendar.md) and [your mail](mail.md), so that Today knows your day and who waits for an answer.
 - Set a [standing job](standing-jobs.md), such as a summary every Monday.
 - Set up a [nightly backup](backups.md).

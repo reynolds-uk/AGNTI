@@ -46,7 +46,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   const [confidential, setConfidential] = useState(false);
   const [over, setOver] = useState(false);
   const [all, setAll] = useState(false);
-  const [from, setFrom] = useState<"files" | "ai">("files");
+  const [from, setFrom] = useState<"files" | "ai">("ai");
   const [answer, setAnswer] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   /** The projects another AI wrote about, in the order of the files made from them, when there are several. */
@@ -99,7 +99,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
       if (mine !== ticket.current) return;
       setProjects(known);
       setPlace((before) => ({
-        ...M.firstPlace(projectId, M.suggestedName(checked.reports), known),
+        ...M.firstPlace(projectId, M.suggestedName(checked.reports, checked.files), known),
         life: before.life,
       }));
       setChosen(checked);
@@ -120,7 +120,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
   useEffect(() => {
     if (!open) return;
     reset();
-    setFrom("files");
+    setFrom(files ? "files" : "ai");
     setAnswer("");
     setMineName(null);
     if (projectId !== null) void api.projects().then((r) => setMineName(r.projects.find((p) => p.id === projectId)?.name ?? null)).catch(() => { /* It is asked about in general. */ });
@@ -136,7 +136,9 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
       if (!carriesFiles(event)) return;
       event.preventDefault();
       setOver(false);
-      if (navigator.onLine) void readRef.current(Array.from(event.dataTransfer?.files ?? []));
+      if (!navigator.onLine) return;
+      setFrom("files");
+      void readRef.current(Array.from(event.dataTransfer?.files ?? []));
     };
     window.addEventListener("dragover", drag);
     window.addEventListener("dragleave", drag);
@@ -260,6 +262,13 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
 
   return (
     <Sheet open={open} title={M.BRING_IN_TITLE} onClose={onClose} footer={footer}>
+      {/* First, and out of sight: a sheet starts in its first field, and here the keyboard would come up over the question that is to be copied. */}
+      <input ref={input} type="file" multiple accept={M.BRING_IN_ACCEPT} hidden tabIndex={-1} aria-label={M.BRING_IN_CHOOSE_LABEL}
+        onChange={(event) => {
+          const list: PickedFile[] = Array.from(event.target.files ?? []);
+          event.target.value = "";
+          void read(list);
+        }} />
       <p role="status" className="sr-only">
         {busy === "reading" ? M.BRING_IN_READING_LABEL
           : saved !== null ? `${M.savedWords(saved.notes, saved.projectName)} ${M.savedLine(saved.notes, saved.confidential)}`
@@ -269,7 +278,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
         {!online && <p role="status" className="break-words text-md text-text-secondary">{M.BRING_IN_OFFLINE_LINE}</p>}
         {start && (
           <Segmented label="Where the notes are" value={from} onChange={(v) => { setFrom(v); setCopied(null); }}
-            options={[{ value: "files", label: M.FILES_TAB }, { value: "ai", label: M.OTHER_AI_TAB }]} />
+            options={[{ value: "ai", label: M.OTHER_AI_TAB }, { value: "files", label: M.FILES_TAB }]} />
         )}
         {start && from === "ai" && (
           <div className="flex flex-col gap-6">
@@ -339,6 +348,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
                 <Button look="quiet" onClick={() => setAll(true)}>{`Show all ${reports.length} ${parts === null ? "files" : "projects"}`}</Button>
               </div>
             )}
+            {M.promisesWords(reports) !== null && <p className="break-words text-md text-text-secondary">{M.promisesWords(reports)}</p>}
             {leftOut !== null && <p className="break-words text-sm text-text-secondary">{leftOut}</p>}
           </section>
         )}
@@ -386,13 +396,6 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
           </p>
         )}
       </div>
-      {/* Last, and out of sight: the sheet's first field takes the focus when it opens, and this is not one to land on. */}
-      <input ref={input} type="file" multiple accept={M.BRING_IN_ACCEPT} hidden tabIndex={-1} aria-label={M.BRING_IN_CHOOSE_LABEL}
-        onChange={(event) => {
-          const list: PickedFile[] = Array.from(event.target.files ?? []);
-          event.target.value = "";
-          void read(list);
-        }} />
     </Sheet>
   );
 }

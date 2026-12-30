@@ -22,7 +22,7 @@ const source = (name: string) =>
 
 const EMPTY_VIEW: SystemView = {
   rows: [],
-  workers: [],
+  workers: [{ key: "a", name: "Desk machine", kinds: [], kindsWords: "", value: "reachable", tone: "good", checkedAt: null }],
   groups: [],
   summary: { needsLook: 0, items: [], sentence: "" },
   checklist: [],

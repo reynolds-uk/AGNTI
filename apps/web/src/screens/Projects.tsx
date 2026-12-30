@@ -203,7 +203,7 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, onAskAll, r
         setPacksError(cause instanceof Error ? cause.message : "The packs could not be loaded.");
       });
   }, []);
-  useEffect(() => { void loadPacks(); }, [loadPacks, online]);
+  useEffect(() => { void loadPacks(); }, [loadPacks, online, refreshKey]);
 
   useEffect(() => {
     if (!online || (!projectsFailure && !packsFailure)) return;
@@ -385,7 +385,7 @@ export function Projects({ adding, onAdding, onOpenProject, onStart, onAskAll, r
         </div>
       )}
       {/* Packs come from a command, so an empty list of them has nothing to say here. */}
-      {projectsState.kind !== "offline" && packsState.kind !== "empty" && (
+      {projectsState.kind !== "offline" && projectsState.kind !== "error" && packsState.kind !== "empty" && (
         <section className="mt-8" aria-label="Packs">
           <SectionHeader title="Packs" count={packsCount} />
           <p role="status" className="sr-only">{packsAnnouncement(packsState)}</p>

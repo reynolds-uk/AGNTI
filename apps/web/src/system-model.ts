@@ -94,6 +94,7 @@ export type {
   SettingEdit,
 } from "./system-settings-model.ts";
 
+import { guide } from "./guide.ts";
 import { systemChecklist } from "./system-checklist-model.ts";
 import type { FirstDayFacts } from "./first-day-model.ts";
 import type { SetupItem } from "./system-checklist-model.ts";
@@ -140,7 +141,7 @@ export const SYSTEM_OFFLINE_WHY = "You're offline";
 export const SYSTEM_REFRESH_LABEL = "Refresh";
 export const SYSTEM_EMPTY_SEARCH = "No settings match that search.";
 export const SYSTEM_NO_WORKERS = "No worker connected. Jobs cannot run yet.";
-export const SYSTEM_WORKERS_DOCS_HREF = "/run/workers/";
+export const SYSTEM_WORKERS_DOCS_HREF = guide("where-it-runs");
 export const SYSTEM_WORKERS_DOCS_LABEL = "How workers are set up";
 export const SYSTEM_WORKERS_TITLE = "Workers";
 export const SYSTEM_WORKER_UNNAMED = "Unnamed worker";
@@ -247,7 +248,7 @@ function workersView(workers: readonly SystemWorker[], now: Date): SystemWorkerV
   });
 }
 
-function statusRows(status: SystemStatus, now: Date): SystemStatusRow[] {
+function statusRows(status: SystemStatus, now: Date, answers: string | null): SystemStatusRow[] {
   const recordRow: SystemStatusRow = status.record === "ok"
     ? { key: "record", label: "Record", value: "sound", tone: "good" }
     : {
@@ -262,7 +263,9 @@ function statusRows(status: SystemStatus, now: Date): SystemStatusRow[] {
 
   const chatName = status.chatModel.name === null ? null : status.chatModel.name.trim();
   let chatRow: SystemStatusRow;
-  if (chatName === null || chatName === "") {
+  if (answers !== null) {
+    chatRow = { key: "chat-model", label: "Chat", value: `${answers} answers`, tone: "good" };
+  } else if (chatName === null || chatName === "") {
     chatRow = { key: "chat-model", label: "Chat model", value: "not set", tone: "off" };
   } else if (status.chatModel.reachable === true) {
     chatRow = { key: "chat-model", label: "Chat model", value: `${chatName} answering`, tone: "good" };
@@ -425,7 +428,7 @@ function settingView(setting: Setting): SettingView {
 }
 
 /** The status rows and grouped settings the System screen shows for a good reply. */
-export function systemView(reply: SystemReply, now: Date, firstDayFacts: FirstDayFacts | null = null): SystemView {
+export function systemView(reply: SystemReply, now: Date, firstDayFacts: FirstDayFacts | null = null, answers: string | null = null): SystemView {
   const groups: SystemSettingGroup[] = [];
   for (const entry of SYSTEM_GROUPS) {
     const settings = reply.settings
@@ -435,12 +438,12 @@ export function systemView(reply: SystemReply, now: Date, firstDayFacts: FirstDa
       groups.push({ group: entry.group, title: entry.title, settings });
     }
   }
-  const rows = statusRows(reply.status, now);
+  const rows = statusRows(reply.status, now, answers);
   return {
     rows,
     workers: workersView(reply.status.workers, now),
     summary: systemSummary(rows),
-    checklist: systemChecklist(reply.status, firstDayFacts, reply.settings),
+    checklist: systemChecklist(reply.status, firstDayFacts, reply.settings, answers),
     groups,
     parts: partsView(reply.parts),
   };
@@ -453,6 +456,8 @@ export interface SystemSurfaceInput {
   reply: SystemReply | null;
   now: Date;
   firstDayFacts?: FirstDayFacts | null;
+  /** The AI that answers Chat, when it is not the local one. */
+  answers?: string | null;
 }
 
 export type SystemSurfaceState =
@@ -481,7 +486,7 @@ export function systemSurface(input: SystemSurfaceInput): SystemSurfaceState {
   if (!isSystemReply(input.reply)) {
     return { kind: "error", title: SYSTEM_ERROR_TITLE, reason: SYSTEM_ERROR_REASON };
   }
-  return { kind: "ready", view: systemView(input.reply, input.now, input.firstDayFacts ?? null) };
+  return { kind: "ready", view: systemView(input.reply, input.now, input.firstDayFacts ?? null, input.answers ?? null) };
 }
 
 /** What the live region says when the System screen changes state. */

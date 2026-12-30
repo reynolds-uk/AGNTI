@@ -8,7 +8,7 @@ import { openAddress } from "./address.ts";
 import { FileBlock } from "./change-review.tsx";
 import { changeFiles, changeSummary } from "./change-review-model.ts";
 import { Dialog } from "./overlays.tsx";
-import { Button, ErrorState, Page, SectionHeader, SkeletonRows, cx, useOnline, useShowSkeleton } from "./ui.tsx";
+import { Button, ErrorState, ListGroup, Page, SectionHeader, SkeletonRows, cx, useOnline, useShowSkeleton } from "./ui.tsx";
 import { NewChangeSheet, failWords } from "./building.tsx";
 import { TextLink } from "./ais-parts.tsx";
 import * as M from "./building-model.ts";
@@ -113,7 +113,7 @@ export function ChangePage({ id }: { id: string }) {
           )}
           {failed !== null && <p role="alert" className="break-words text-md text-danger">{failed}</p>}
           {change.checks.length > 0 && (
-            <section aria-label="Checks"><SectionHeader title="Checks" count={change.checks.length} /><ul className="border-t border-border">{change.checks.map((k) => <CheckRow key={k.name} check={k} />)}</ul></section>
+            <section aria-label="Checks"><SectionHeader title="Checks" count={change.checks.length} /><ListGroup label="Checks">{change.checks.map((k) => <CheckRow key={k.name} check={k} />)}</ListGroup></section>
           )}
           {files.length > 0 && change.diff !== null && (
             <section aria-label="The code" className="flex flex-col gap-3">

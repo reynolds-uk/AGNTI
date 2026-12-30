@@ -9,7 +9,7 @@ import type { Project } from "./api.ts";
 import { openAddress } from "./address.ts";
 import { Dialog, Sheet } from "./overlays.tsx";
 import { frontPanel } from "./panel-room.ts";
-import { Button, Field, SectionHeader, Segmented, SkeletonRows, cx, fieldBase, useDesk, useShowSkeleton } from "./ui.tsx";
+import { Button, Field, ListGroup, SectionHeader, Segmented, SkeletonRows, cx, fieldBase, useDesk, useShowSkeleton } from "./ui.tsx";
 import * as M from "./standing-model.ts";
 import type { StandingForm, StandingJob, StandingView } from "./standing-model.ts";
 
@@ -110,7 +110,7 @@ function OneSheet({ job, now, busy, failed, onClose, onDo, onEnd }: { job: Stand
         <div className="flex flex-col gap-6">
           <p role="status" className={cx("break-words text-md", state.bad ? "text-danger" : "text-text")}>{state.words}</p>
           <dl className="flex flex-col gap-4 text-md">
-            <div><dt className="text-sm text-text-tertiary">What it does</dt><dd className="whitespace-pre-wrap break-words text-text">{job.ask}</dd></div>
+            {job.ask.trim() !== job.title && <div><dt className="text-sm text-text-tertiary">What it does</dt><dd className="whitespace-pre-wrap break-words text-text">{job.ask}</dd></div>}
             <div><dt className="text-sm text-text-tertiary">When</dt><dd className="text-text">{job.when}</dd></div>
             <div><dt className="text-sm text-text-tertiary">How</dt><dd className="text-text">{job.aiName}, from {job.web ? "the web and none of your notes" : "your notes"}</dd></div>
             {job.project !== null && <div><dt className="text-sm text-text-tertiary">Project</dt><dd className="break-words text-text">{job.project.name}</dd></div>}
@@ -173,11 +173,12 @@ export function StandingSection({ beside = null, online = true, now = new Date()
         <Button icon={Plus} onClick={() => begin({})} disabled={!online || view === null} why={why}>{M.STANDING_NEW}</Button>
       </div>
       {skeleton && <SkeletonRows rows={2} label="Loading the standing jobs" />}
+      {!online && view === null && <p className="text-md text-text-secondary">{M.STANDING_OFFLINE}</p>}
       {lost !== null && view === null && <div className="flex flex-col items-start gap-3"><p role="alert" className="break-words text-md text-danger">{lost}</p><Button look="secondary" onClick={look}>Try again</Button></div>}
       {view !== null && view.jobs.length === 0 && (
         <div className="flex flex-col gap-4">
-          <p className="max-w-reading text-lg text-text">{M.STANDING_OFFER}</p>
-          <ul aria-label="Things to ask for" className="border-t border-border">
+          <p className="max-w-reading text-md text-text-secondary">{M.STANDING_OFFER}</p>
+          <ListGroup label="Things to ask for">
             {M.STARTERS.map((s) => (
               <li key={s.ask} className="list-row">
                 <button type="button" onClick={() => begin({ ...s.form, ask: s.ask })} disabled={!online}
@@ -187,11 +188,11 @@ export function StandingSection({ beside = null, online = true, now = new Date()
                 </button>
               </li>
             ))}
-          </ul>
+          </ListGroup>
         </div>
       )}
       {view !== null && view.jobs.length > 0 && (
-        <ul aria-label={M.STANDING_TITLE} className="border-t border-border">
+        <ListGroup label={M.STANDING_TITLE}>
           {view.jobs.map((j) => {
             const state = M.stateWords(j, now);
             return (
@@ -208,7 +209,7 @@ export function StandingSection({ beside = null, online = true, now = new Date()
               </li>
             );
           })}
-        </ul>
+        </ListGroup>
       )}
       {desk && beside ? createPortal(sheets, beside) : sheets}
       <Dialog open={ending && job !== null} title="End this standing job?" body={M.STANDING_END_BODY} action="End it" cancel="Keep it" danger

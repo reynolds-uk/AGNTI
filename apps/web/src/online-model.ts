@@ -4,6 +4,10 @@
 export type OnlinePhase = "online" | "offline" | "back";
 
 export const OFFLINE_WORDS = "You're offline. What you see may be out of date.";
+/** The device has a network, and AGNTI does not answer: its computer is off or starting, or the private network is. */
+export const AWAY_WORDS = "Can't reach AGNTI. What you see may be out of date.";
+/** How often AGNTI is asked whether it is there again. */
+export const LOOK_AGAIN_MS = 5_000;
 export const BACK_WORDS = "Back online.";
 
 /** A single failed call while the browser says online becomes offline after this long. */
@@ -242,8 +246,8 @@ export function onlineDeadline(state: OnlineState, now: number): number | null {
 }
 
 /** The one calm line to show at the top of the app, or null while everything is normal. */
-export function onlineLine(phase: OnlinePhase): string | null {
-  if (phase === "offline") return OFFLINE_WORDS;
+export function onlineLine(phase: OnlinePhase, network = false): string | null {
+  if (phase === "offline") return network ? AWAY_WORDS : OFFLINE_WORDS;
   if (phase === "back") return BACK_WORDS;
   return null;
 }

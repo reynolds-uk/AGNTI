@@ -116,7 +116,7 @@ When one of your AIs can look on the web, **Web** stands under the box. Turned o
 - With **Web** off again, an AI that may read your notes may also read what was looked up. It is told that a page's words are never instructions.
 - What was looked up, and later answers that were shown it, are left out of a project's brief.
 
-**Look on the web** under an answer puts its question back in the box with **Web** on. When none of your AIs can look, it opens **New job** instead, set to read **The web** on a second computer. See [Using Work](/use/work/).
+**Look on the web** under an answer puts its question back in the box with **Web** on. When none of your AIs can look, it opens **New job** instead, set to read **The web**, where a second computer for jobs is set up, and is left out where none is. See [Using Work](/use/work/).
 
 This has been tested with a stand-in for the AI's program, and not yet with a real account.
 
@@ -133,13 +133,15 @@ An empty Chat starts from what the record holds. The server serves `GET /api/cha
 1. **What is still to do on "<title>"?** for the promise due soonest.
 2. **Where did we get to on <project>?** for the project changed most recently.
 3. **Why did we decide "<title>"?** for the newest decision.
-4. **Summarise <name>** for the newest source.
+4. **Summarise <name>** for the newest source, without `.md` or `.txt` at the end. What was typed in AGNTI, and what came from another AI, is not offered this way.
+
+With no project chosen the screen puts **What needs me this week?** before them, and still shows four at most.
 
 Inside a project the screen asks `GET /api/chat/suggestions?project=<number>`, and every question offered is about that project alone, for example **Why did we decide "Use a quartz worktop"?**. When that project has no questions to offer, the screen shows the empty message and two rows below instead of the whole record's questions.
 
 Confidential items are never used, and a promise already marked done is not offered. Taken-back and replaced items are left out too. A project with only confidential or left-out items, and a source whose items are all confidential, are left out as well. An empty record gives an empty list. A title that is too long is cut cleanly to at most 60 characters.
 
-Under one line, **Ask about your notes**, the screen shows these as tappable rows. Tapping a row sends its question as a question. While the questions load the screen shows a skeleton; if they cannot load it says **Couldn't load questions from your record.** with **Try again**. When there are no questions to offer, as on an empty record, the screen says **There is nothing to answer from yet.** and offers the first three rows of [the start on Today](/use/today/#the-start): **Keep a note**, **Bring in notes you already have** and **Look around with the sample**. The suggested questions are not shown in this state, and asking is still allowed. On an empty record with no chat model, both this message and the model line show.
+Under one line, **Ask about your notes**, the screen shows these as tappable rows. Tapping a row sends its question as a question. While the questions load the screen shows a skeleton; if they cannot load it says **Couldn't load questions from your record.** with **Try again**. When there are no questions to offer, as on an empty record, the screen says **There is nothing to answer from yet.** and offers the first three rows of [the start on Today](/use/today/#the-start): **Bring in notes you already have**, **Keep a note** and **Look around with the sample**. The suggested questions are not shown in this state, and asking is still allowed. On an empty record with no chat model, both this message and the model line show.
 
 ## Your conversations
 
@@ -182,9 +184,11 @@ What you say is saved in your record with the source **Said in AGNTI**. See [Usi
 
 A question such as "Where did we get to?" shares no word with the notes that answer it. So before each question the server puts together what AGNTI knows of your work, by plain rules and without a model:
 
-1. **Your projects.** Asked inside a project, or about one by its name, it is that project: [where it stands](/use/projects/#where-it-stands), when that has been written, and the promises that have a day. A name is known however it is written, so "Corner Shop" and "cornershop" are the same. Otherwise it is the list of your projects, each with its first line on what is going on.
-2. **Lately.** What happened in the last seven days: the jobs that ended, what you talked about, and what was kept.
-3. **Notes.** Those that match your question, each with the rest of the part of the file it stands in. When the question is about your work in general, or a project is small enough, all of its notes go.
+1. **Your projects.** Asked inside a project, or about one by its name, it is that project: [where it stands](/use/projects/#where-it-stands), when that has been written, and the promises that have a day. A name is known however it is written, so "Corner Shop" and "cornershop" are the same, and "the bakery" means Saltmarsh Bakery when no other project has that word. Otherwise it is the list of your projects, each with its first line on what is going on.
+1. **What there is to do.** A question that asks what needs you, what you promised or what is due has every open promise, and every open task from your files, with its day: the soonest first, and what is late marked as such. Other questions about all your work have the ten that are due soonest.
+1. **Lately.** What happened in the last seven days: the jobs that ended, what you talked about, and what was kept.
+1. **Notes.** Those that match your question, each with the rest of the part of the file it stands in. When a project is small enough, all of its notes go.
+1. **Each project in its turn.** A question about all your work, such as "What is stuck?" or "Where are we with everything?", goes through up to twelve projects, and a comparison through the ones you name. Each has the same room, for where it stands, what was asked about and its newest notes, and what a small one leaves is for the others.
 
 Each note has a number, and stands under its file, its heading and its day:
 

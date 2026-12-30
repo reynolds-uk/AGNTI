@@ -38,7 +38,7 @@ test("with phone notices off the button is switched off and says why, in its rea
   }
   assert.match(NOTICE_TEST_OFF_WHY, /Phone notices are off/);
   assert.match(NOTICE_TEST_OFF_LINE, /^Phone notices are off\./);
-  assert.match(NOTICE_TEST_OFF_LINE, /set in System's settings/);
+  assert.match(NOTICE_TEST_OFF_LINE, /a line in the settings file/);
 });
 
 test("offline wins over off, and a notice being sent finishes first", () => {

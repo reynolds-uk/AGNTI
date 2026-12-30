@@ -500,8 +500,8 @@ test("the first day nothing-done state is empty and shows Start here with no ste
   assert.equal(surface.kind, "empty");
   if (surface.kind !== "empty") throw new Error("expected empty");
   assert.deepEqual(surface.startHereRows.map((row) => row.title), [
-    "Keep a note",
     "Bring in notes you already have",
+    "Keep a note",
     "Look around with the sample",
     "Ask a question",
     "Set up Face ID or Touch ID",

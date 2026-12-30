@@ -46,13 +46,16 @@ export function AcrossHead({ across, onAskAll, why }: { across: Across; onAskAll
   const none = all.every((s) => s.madeAt === null);
   const words = acrossWords(all);
   const canRead = view.writer !== null && toRead(all) > 0;
+  // Until they were read once, that is the thing to do here.
+  const first = none && canRead && !busy;
   if (all.length < 2 && !canRead && !busy) return null;
   return (
     <section aria-label="All your projects" className="flex flex-col items-start gap-3">
       {words !== "" ? <p className="text-lg font-medium text-text">{words}</p> : none && !busy && <p className="text-md text-text-secondary">{ACROSS_OFFER}</p>}
       <div className="flex flex-wrap gap-2">
-        {all.length > 1 && onAskAll && <Button icon={MessageSquare} onClick={onAskAll} disabled={why !== undefined} why={why}>{ACROSS_ASK}</Button>}
-        {!busy && canRead && <Button look="secondary" waiting={asking} onClick={readAll} disabled={why !== undefined} why={why}>{none ? ACROSS_WRITE : ACROSS_AGAIN}</Button>}
+        {first && <Button waiting={asking} onClick={readAll} disabled={why !== undefined} why={why}>{ACROSS_WRITE}</Button>}
+        {all.length > 1 && onAskAll && <Button look={first ? "secondary" : "primary"} icon={MessageSquare} onClick={onAskAll} disabled={why !== undefined} why={why}>{ACROSS_ASK}</Button>}
+        {!first && !busy && canRead && <Button look="secondary" waiting={asking} onClick={readAll} disabled={why !== undefined} why={why}>{ACROSS_AGAIN}</Button>}
       </div>
       <p role="status" className="text-sm text-text-secondary">{busy ? leftWords(view.left) : readerWords(view)}</p>
       {failed !== null && <p role="alert" className="text-md text-danger break-words">{failed}</p>}

@@ -86,3 +86,15 @@ test("stripInvalid with no citations returns the answer", () => {
   const answer = "Plain answer, no sources.";
   assert.equal(stripInvalid(answer, 3), answer);
 });
+
+test("marks written another way are read, and written the way that was asked", () => {
+  for (const mark of ["[1-3]", "[1–3]", "[1; 2; 3]", "[1, 2 and 3]", "[1 & 2, 3]"]) {
+    assert.equal(stripInvalid(`Rent is up ${mark}.`, 3), "Rent is up [1, 2, 3].", mark);
+    assert.deepEqual(validCitations(`Rent is up ${mark}.`, 3), [1, 2, 3], mark);
+  }
+  assert.equal(stripInvalid("Rent is up 【2】.", 3), "Rent is up [2].");
+});
+
+test("years and other things in brackets are not taken for sources", () => {
+  for (const words of ["The lease [2019-2020] ended.", "Pick [3-1].", "Take [1-40]."]) assert.equal(stripInvalid(words, 5), words);
+});

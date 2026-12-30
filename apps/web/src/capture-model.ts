@@ -44,7 +44,7 @@ export const CAPTURE_TEXT_LABEL = "Note";
 export const CAPTURE_PROJECT_LABEL = "Project";
 export const CAPTURE_CONFIDENTIAL_LABEL = "Confidential";
 export const CAPTURE_CONFIDENTIAL_LINE =
-  "Never sent to a model. Left out of search and of exports unless you ask for it.";
+  "When this is on, no AI ever sees it. It is left out of search too, and of exports unless you ask for it.";
 export const CAPTURE_CONFIDENTIAL_SAVED_LINE = "Saved as confidential";
 export const CAPTURE_CONFIDENTIAL_OPEN_LABEL = "Open it";
 export const CAPTURE_CONFIDENTIAL_DRAFT_LINE = "The draft keeps the words, not this switch.";
@@ -63,6 +63,8 @@ export const CAPTURE_EMPTY_TITLE = "Nothing to save yet";
 export const CAPTURE_EMPTY_BODY = "Type what to keep.";
 export const CAPTURE_TEXT_EMPTY = "Type what to keep.";
 export const CAPTURE_TEXT_TOO_LONG = "Keep the note under 20,000 characters.";
+/** Under the field until there is a day. It is no mistake yet, so it is not in red. */
+export const CAPTURE_DUE_HINT = "Choose a day, or say it in the note, such as by Friday.";
 export const CAPTURE_DUE_MISSING = "Choose a due day for the promise.";
 export const CAPTURE_CHECK_TITLE = "Check the note";
 
@@ -170,6 +172,11 @@ export function parseCaptureDue(value: unknown): ParsedCaptureDue | null {
   return { key: `${match[1]}-${match[2]}-${match[3]}`, date };
 }
 
+/** The day of a promise: the one that was picked, or else the one its own words name, as in "call her today". */
+export function captureDueDay(draft: Pick<CaptureDraft, "text" | "due">, now: Date = new Date()): string {
+  return draft.due.trim() !== "" ? draft.due : dueDate(draft.text, now) ?? "";
+}
+
 /** The due words shown under the field, through dates.ts: "Due the 5th" or "Due 5th November". */
 export function captureDueLine(due: unknown, now: Date = new Date()): string | null {
   const parsed = parseCaptureDue(due);
@@ -221,7 +228,7 @@ export function checkCapture(
     errors.text = CAPTURE_TEXT_TOO_LONG;
   }
 
-  if (safe.kind === "promise" && parseCaptureDue(safe.due) === null) {
+  if (safe.kind === "promise" && parseCaptureDue(captureDueDay(safe, now)) === null) {
     errors.due = CAPTURE_DUE_MISSING;
   }
 
@@ -368,7 +375,7 @@ export function captureSurface(input: CaptureSurfaceInput): CaptureSurfaceState 
     kind: "ready",
     title: CAPTURE_TITLE,
     body: checked.body,
-    dueLine: draft.kind === "promise" ? captureDueLine(draft.due, now) : null,
+    dueLine: draft.kind === "promise" ? captureDueLine(captureDueDay(draft, now), now) : null,
     draft,
   };
 }

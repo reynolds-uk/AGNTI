@@ -141,7 +141,7 @@ function AppsReading({ view, stale }: { view: SystemAppsView; stale?: string }) 
       </section>
       <div className="flex min-w-0 flex-col gap-1">
         <p className="break-words text-sm text-text-secondary">{SYSTEM_APPS_CONFIG_LINE}</p>
-        <a href={SYSTEM_APPS_DOCS_HREF}
+        <a href={SYSTEM_APPS_DOCS_HREF} target="_blank" rel="noreferrer"
           className="inline-flex min-h-tap items-center self-start text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
           {SYSTEM_APPS_DOCS_LABEL}
         </a>

@@ -227,6 +227,8 @@ export interface FrameInput {
   signedIn: boolean | null;
   tab: Tab;
   phase: OnlinePhase;
+  /** Whether the device itself has a network, so that AGNTI is what cannot be reached. */
+  network?: boolean;
   toast: FrameToastMessage | null;
   share: ShareState | null;
   galleryAddress: string;
@@ -565,7 +567,7 @@ export function frameModel(input: FrameInput): FrameView {
     },
     connection: {
       phase,
-      line: onlineLine(phase),
+      line: onlineLine(phase, readField(input, "network") === true),
       tone: phase === "offline" ? "offline" : phase === "back" ? "ok" : null,
       live: "polite",
     },

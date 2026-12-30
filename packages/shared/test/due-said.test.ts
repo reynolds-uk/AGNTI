@@ -173,3 +173,15 @@ test("today is the day on this computer, and in a named place the day there", ()
   assert.equal(dueDate("today", at, "Europe/London"), "2027-01-15");
   assert.equal(dueDate("today", at, "America/New_York"), "2027-01-14");
 });
+
+test("before a day means the day before it, and never one that has gone", () => {
+  all("2026-12-29", [
+    ["Tell the printer we are leaving before the 12th of January", "2027-01-11"],
+    ["Pay it before Friday", "2026-12-31"],
+    ["before the 5th", "2027-01-04"],
+    ["Send it before the 29th", null],
+    ["before we open", null],
+    ["Finish before the end of the month", "2026-12-31"],
+    ["Ask before tomorrow", "2026-12-30"],
+  ]);
+});

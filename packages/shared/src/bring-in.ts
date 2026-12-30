@@ -1,4 +1,6 @@
 // Bringing notes in from the screen: the limits and the file names, read by the screen and by the server alike.
+import { dayKey } from "./day.ts";
+import { dueDate } from "./due.ts";
 
 export const BRING_IN_LIMITS = {
   files: 200,
@@ -22,6 +24,23 @@ export interface BringInFile {
   /** Notes the record already has from this file. */
   already: number;
   why: BringInWhy | null;
+  /** How many of the notes are promises with a day that is still to come. Left out when there are none. */
+  promises?: number;
+}
+
+/**
+ * What a line becomes. An open task or a line under "promised" is a promise when it names a day that is still to come, so that it
+ * comes back on Today; one from an old file is not, or Today would fill up with what is long over. A line under "Decisions" is a decision.
+ */
+export function kindOf(item: { text: string; heading: string | null }, now: Date): "note" | "decision" | "commitment" {
+  if (/^Done: /.test(item.text)) return "note";
+  const heading = item.heading?.split(" › ").at(-1) ?? "";
+  if (/^To do: /.test(item.text) || /^(?:to[ -]?do|tasks?|promise[ds]?|actions?|next steps?)\b/i.test(heading)) {
+    const due = dueDate(item.text, now);
+    return due !== null && due >= dayKey(now) ? "commitment" : "note";
+  }
+  // Nothing but the word itself: "Decisions to make" and "Decided against" say the opposite.
+  return /^(?:(?:key|our|my|main) )?decisions?(?: (?:made|taken|so far))?(?: ?\(with [^()]*\))? ?:?$|^(?:what (?:we|i) )?decided ?:?$/i.test(heading) ? "decision" : "note";
 }
 
 const LABEL_CHARACTERS = 200;

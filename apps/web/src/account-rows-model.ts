@@ -46,6 +46,13 @@ export interface FrameAccountRow {
 /** The Account sheet in one place: every row in reading order with what it is. */
 export const FRAME_ACCOUNT_ROWS: readonly FrameAccountRow[] = [
   {
+    id: "system",
+    title: "System",
+    line: "Your AIs, calendars and mail, and how it is doing.",
+    deskOnly: false,
+    needsInstall: false,
+  },
+  {
     id: "appearance",
     title: "Appearance",
     line: "Light, dark or the system theme, and the running version.",
@@ -81,13 +88,6 @@ export const FRAME_ACCOUNT_ROWS: readonly FrameAccountRow[] = [
     needsInstall: false,
   },
   {
-    id: "system",
-    title: "System",
-    line: "Status and settings for the Record machine.",
-    deskOnly: false,
-    needsInstall: false,
-  },
-  {
     id: "install",
     title: "Put AGNTI on your home screen",
     line: "Open it like an app and get phone notices.",
@@ -110,7 +110,9 @@ export const FRAME_ACCOUNT_ROWS: readonly FrameAccountRow[] = [
   },
 ];
 
-/** The Marked wrong row, shown after Workers: what was said was wrong, until settled. */
+const FOR_JOBS: ReadonlySet<AccountRowId> = new Set(["schedules", "model-rules", "workers"]);
+
+/** The Marked wrong row, shown after Workers, or after Notices where there are none: what was said was wrong, until settled. */
 export const MARKED_WRONG_ROW: FrameAccountRow = {
   id: "marked-wrong",
   title: "Marked wrong",
@@ -123,7 +125,7 @@ export const MARKED_WRONG_ROW: FrameAccountRow = {
 export function accountRowsWithMarkedWrong(rows: readonly FrameAccountRow[]): FrameAccountRow[] {
   const out = rows.map((row) => ({ ...row }));
   if (out.some((row) => row.id === "marked-wrong")) return out;
-  const after = out.findIndex((row) => row.id === "workers");
+  const after = Math.max(out.findIndex((row) => row.id === "workers"), out.findIndex((row) => row.id === "notices"));
   if (after === -1) return out;
   out.splice(after + 1, 0, { ...MARKED_WRONG_ROW });
   return out;
@@ -145,10 +147,12 @@ function attentionRow(words: string): FrameAccountRow {
 export function accountSheetRows(input: unknown = {}): FrameAccountRow[] {
   const desk = readField(input, "desk") === true;
   const install = readField(input, "install") === true;
+  // What is about jobs on another computer has a place here only where there is one.
+  const jobs = readField(input, "jobs") !== false;
   const attention = readField(input, "attention");
   const words = typeof attention === "string" ? attention.trim() : "";
   const rows = FRAME_ACCOUNT_ROWS
-    .filter((row) => (!row.deskOnly || desk) && (!row.needsInstall || install))
+    .filter((row) => (!row.deskOnly || desk) && (!row.needsInstall || install) && (jobs || !FOR_JOBS.has(row.id)))
     .map((row) => ({ ...row }));
   return words === "" ? rows : [attentionRow(words), ...rows];
 }

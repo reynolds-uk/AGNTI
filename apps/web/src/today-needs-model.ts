@@ -1,5 +1,5 @@
 // What Today says first: how many things need the owner, which they are, and the week ahead. No React here, so it can be tested.
-import { ordinal, when } from "./dates.ts";
+import { clock, ordinal, recentDay } from "./dates.ts";
 import type { ActivityEvent } from "./today-api.ts";
 import type { TodayGroup } from "./today-model.ts";
 
@@ -24,14 +24,14 @@ export function todayStatement(count: number | null, ready = 0): string {
 export interface ToRead { key: string; title: string; detail: string; opens: string }
 
 /** Jobs that finished since the owner last looked: each is something to read. The rest of what happened is left where it was. */
-export function toRead(events: readonly ActivityEvent[]): { read: ToRead[]; rest: ActivityEvent[] } {
+export function toRead(events: readonly ActivityEvent[], now: Date = new Date()): { read: ToRead[]; rest: ActivityEvent[] } {
   const read: ToRead[] = [];
   const rest: ActivityEvent[] = [];
   const newest = [...events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   for (const e of newest) {
     const opens = typeof e.opens === "string" && e.opens.startsWith("/") ? e.opens : null;
     if (e.kind === "job-finished" && opens !== null && read.length < READ_LIMIT && e.title.trim() !== "") {
-      read.push({ key: opens, title: e.title.trim(), detail: `Ready to read. Finished ${when(new Date(e.at))}.`, opens });
+      read.push({ key: opens, title: e.title.trim(), detail: `Ready to read. Finished ${recentDay(new Date(e.at), now)} at ${clock(new Date(e.at))}.`, opens });
     } else rest.push(e);
   }
   return { read, rest };

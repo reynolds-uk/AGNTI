@@ -1,4 +1,6 @@
-/** A bracketed citation: digits, optionally comma-separated, with flexible spacing inside. */
+import { MARK_SOURCE, markNumbers } from "../../../../packages/shared/src/source-marks.ts";
+
+/** A citation written as it was asked for: digits, optionally comma-separated, with flexible spacing inside. */
 const CITATION_SOURCE = String.raw`\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]`;
 
 type Segment = { text: string; code: boolean };
@@ -99,24 +101,27 @@ export function validCitations(answer: string, count: number): number[] {
   if (typeof answer !== "string") return [];
   const limit = limitOf(count);
   if (limit === 0) return [];
-  return citedNumbers(answer).filter((n) => n >= 1 && n <= limit);
+  const out = new Set<number>();
+  for (const segment of segments(answer)) {
+    if (segment.code) continue;
+    for (const [mark] of segment.text.matchAll(new RegExp(MARK_SOURCE, "g"))) for (const n of markNumbers(mark, limit) ?? []) out.add(n);
+  }
+  return [...out];
 }
 
-/** The answer with any citation to a number outside 1..count removed (and the space before it), so no made-up number reaches the screen. */
+/** The answer with any citation to a number outside 1..count removed (and the space before it), so no made-up number reaches the screen. The rest are written as [1, 3]. */
 export function stripInvalid(answer: string, count: number): string {
   if (typeof answer !== "string") return "";
   const limit = limitOf(count);
   return segments(answer)
     .map((segment) => {
       if (segment.code) return segment.text;
-      const re = new RegExp(CITATION_SOURCE, "g");
+      const re = new RegExp(MARK_SOURCE, "g");
       let out = "";
       let from = 0;
       for (let match = re.exec(segment.text); match !== null; match = re.exec(segment.text)) {
-        const keep = match[1]!
-          .split(",")
-          .map(citationNumber)
-          .filter((n): n is number => n !== null && n >= 1 && n <= limit);
+        const keep = markNumbers(match[0], limit);
+        if (keep === null) continue;
         // The spaces before it are counted from the bracket back: a pattern would try every run of spaces in the answer.
         let end = match.index;
         if (keep.length === 0) while (end > from && (segment.text[end - 1] === " " || segment.text[end - 1] === "\t")) end--;

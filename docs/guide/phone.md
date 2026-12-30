@@ -21,4 +21,6 @@ Open the account menu on another device and sign the others out. Then press **Re
 
 ## Notices
 
-AGNTI can send a notice to your phone when a job is done or something waits for your yes. A notice only ever says that there is something to see. It never says what. You set it up under **System**, **Settings**.
+AGNTI can send a notice to your phone when a job is done or something waits for your yes. A notice only ever says that there is something to see. It never says what.
+
+Notices need a service with an app for your phone that shows what is sent to a private address, by an `https` post. Add a line with that address to `~/.agnti-data/settings.env`, such as `AGNTI_PUSH_URL=https://notices.example/a-long-secret-word`, and run `~/agnti/setup`. Which notices you get, and quiet hours, are under **System**, **Settings**.

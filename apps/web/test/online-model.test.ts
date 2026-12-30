@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  AWAY_WORDS,
   BACK_FOR_MS,
   BACK_WORDS,
   FAILURE_BURST_MS,
@@ -25,6 +26,9 @@ test("the lines match the words the app shows", () => {
   assert.equal(onlineLine("online"), null);
   assert.equal(onlineLine("offline"), OFFLINE_WORDS);
   assert.equal(onlineLine("back"), BACK_WORDS);
+  assert.equal(AWAY_WORDS, "Can't reach AGNTI. What you see may be out of date.");
+  assert.equal(onlineLine("offline", true), AWAY_WORDS, "a device with a network is not the one that is offline");
+  assert.equal(onlineLine("online", true), null);
 });
 
 test("the app starts online when the browser says online, and stays online", () => {

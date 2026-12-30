@@ -41,10 +41,10 @@ While the brief or the lines load, the screen shows a skeleton. If the lines can
 
 A new record opens Today on **Welcome to AGNTI**, one sentence on what AGNTI is for, and the few things worth doing first. Once any of them is done, the welcome makes way for the heading **Start here**. The rows, in order, are:
 
-1. **Keep a note** — opens the add a note sheet.
-2. **Bring in notes you already have** — opens the sheet that [brings in text or Markdown files](/use/bring-in-notes/).
+1. **Bring in notes you already have** — opens the sheet that [brings in what another AI knows, or text and Markdown files](/use/bring-in-notes/).
+2. **Keep a note** — opens the add a note sheet.
 3. **Look around with the sample** — loads [a made-up garden project](/use/packs/#the-sample-pack) and opens it. Its own page takes it out again.
-4. **Ask a question** — opens **Chat** when a chat model answers. When none does, the row says **This needs a chat model first. Choose one in System.** and opens the **Set-up checklist** in **System**.
+4. **Ask a question** — opens **Chat** when an AI answers there. When none does, the row says **First choose who answers.** and opens **Your AIs** in **System**.
 5. **Set up Face ID or Touch ID** — marked **Optional**, and shown only where the device can do it.
 
 The start sits under what needs you, and has no count. While it is showing on a record with nothing else on Today, it takes the place of **Nothing needs you**. It is not drawn until the server has said once what is done, so no row is shown open and then ticked.
@@ -54,7 +54,7 @@ What ticks each row:
 - **Keep a note**: the record holds something you kept in the app, not taken back.
 - **Bring in notes you already have**: the record holds a note from a file, not taken back.
 - **Look around with the sample**: the sample was loaded at some time, even if it has been taken out since.
-- **Ask a question**: the conversation kept on this device holds a question. Conversations kept on the Record machine are not looked at, and a new conversation clears this device's.
+- **Ask a question**: the conversation on this device holds a question, or a conversation is kept on the Record machine, so a question asked on the phone is not asked for again on a desk.
 - **Set up Face ID or Touch ID**: a passkey is set up and not retired.
 
 The server answers all but the question at `GET /api/first-day`, as a yes or no each. Today asks when it opens, and again after something is kept or brought in. A reply that is missing or the wrong shape changes nothing and shows no error.
@@ -75,6 +75,6 @@ Today, Work and an open job detail sheet read again by themselves: at once when 
 
 ## Schedules and model rules
 
-Schedules are at the bottom of the Work screen, under the jobs, and also open from the account sheet. Model rules are in the account sheet (see [Rules and workers](/use/settings/)).
+Schedules are at the bottom of the Work screen, under the jobs, and also open from the account sheet. Model rules are in the account sheet too. Both are there only where a second computer for jobs is set up (see [Rules and workers](/use/settings/)).
 
 *Checked against the code on the 28th of December 2026.*

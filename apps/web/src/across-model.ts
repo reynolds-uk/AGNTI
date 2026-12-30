@@ -59,6 +59,7 @@ export function acrossWords(all: StandView[]): string {
   const stuck = all.filter((s) => !needsYou(s) && s.stuck !== null).length;
   const of = `of your ${count(all.length)} projects`;
   if (need > 0) return `${first(count(need))} ${of} ${need === 1 ? "needs" : "need"} you${stuck === 0 ? "" : `, and ${count(stuck)} ${stuck === 1 ? "is" : "are"} stuck`}.`;
+  if (stuck === all.length) return `${stuck === 2 ? "Both" : `All ${count(stuck)}`} of your projects are stuck. None needs you today.`;
   if (stuck > 0) return `${first(count(stuck))} ${of} ${stuck === 1 ? "is" : "are"} stuck. None needs you today.`;
   return all.some((s) => s.madeAt !== null) ? "None of your projects needs you today." : "";
 }

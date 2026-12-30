@@ -65,6 +65,8 @@ test("the notes start from the project they were opened in, one of the same name
   assert.equal(M.suggestedName([report("Kitchen.md", 3), report("x.jpg", 0, { why: "kind" })]), "Kitchen");
   assert.equal(M.suggestedName([report("a.md", 3), report("b.md", 1)]), "My notes");
   assert.equal(M.suggestedName([report(".md", 3)]), "My notes");
+  assert.equal(M.suggestedName([report("wall.md", 3)], [{ name: "wall.md", text: "# Garden wall\n\n## Bricks\n\nAbout 400." }]), "Garden wall");
+  assert.equal(M.suggestedName([report("wall.md", 3)], [{ name: "wall.md", text: "# One\n\nx\n\n# Two\n\ny" }]), "wall", "several titles name parts of it, not the whole");
   assert.equal(M.firstPlace(9, "Kitchen", projects).projectId, 9);
   assert.equal(M.firstPlace(null, "Kitchen", projects).projectId, 4);
   assert.deepEqual(M.firstPlace(null, "Garden", projects), { projectId: null, name: "Garden", life: "work" });

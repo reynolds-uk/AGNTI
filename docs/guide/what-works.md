@@ -19,11 +19,13 @@ Out on the 3rd of January.
 | Bringing notes in from files | Works |
 | Taking everything out | Works |
 | Letting another AI app read your notes | Works. Off until you switch it on |
-| Where each project stands, written by an AI you choose | Being proved |
-| Bringing in what another AI knows about you | Being proved |
+| Where each project stands, written by an AI you choose | Being proved. Two real AIs wrote twelve of them from made-up projects, in a test outside the app |
+| Bringing in what another AI knows about you | Being proved. Two real AIs' answers were read rightly, in the same test |
 | Standing jobs from your notes | Being proved |
 | Looking something up on the web from Chat, through ChatGPT | Being proved. Tested with a stand-in, not yet with a real account |
 | Standing jobs from the web, through ChatGPT | Being proved |
+| [Your calendar](calendar.md), for reading only | Being proved. Tested with files made for it, not with a real calendar yet |
+| [Your mail](mail.md), for reading only: who waits for an answer | Being proved. Tested with a mail server made for it, not with a real mailbox yet |
 | A monthly limit for AIs you pay by use | Being proved |
 | [Building software](building.md), on a Mac | Being proved. Two real AIs built this way in a test outside the app |
 | Set-up on a clean Mac | Being proved |
@@ -32,9 +34,7 @@ Out on the 3rd of January.
 
 | Version | What it brings | State |
 |---|---|---|
-| **0.2** | [Your calendar](calendar.md), for reading only | Being proved: tested with files made for it, not with a real calendar yet |
-| **0.3** | [Your mail](mail.md), for reading only | Being proved: tested with a mail server made for it, not with a real mailbox yet |
-| | Jobs on a second computer | Built, and not switched on. Two have run, with a person watching |
+| **0.2** | Jobs on a second computer | Built, and not switched on. Two have run, with a person watching |
 | **1.0** | Everything above, after weeks of real use | |
 
 What is in a version can change until it is out. A thing that isn't good enough waits for the next one.

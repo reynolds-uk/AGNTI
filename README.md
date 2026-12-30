@@ -15,6 +15,7 @@ It runs on your own computers, and everything it knows is kept there in one file
 ## What you can do with it
 
 - **See every project on one page.** An AI you choose reads each project and says what is going on, what is stuck and what comes next. It also says when two of your notes do not agree.
+- **See your day and who is waiting.** Today has your meetings and the mails that wait for an answer from you. AGNTI only reads them.
 - **Ask any AI about your work.** Use a ChatGPT, Claude, Google AI or OpenCode Go plan you already pay for, an AI with a key, or one on your own computer. When you change to another AI, you don't start again.
 - **Have work done while you are away.** Set a standing job, such as "every Monday at seven, tell me what changed at these three competitors". What it writes waits for you on Today.
 - **Build software.** Say what should change in one of your own products. An AI makes the change on a copy, your own checks run on it, and you put it in or throw it away.
@@ -124,9 +125,8 @@ AGNTI is in development. The first release, 0.1, is out on the 3rd of January.
 | Version | What it brings |
 |---|---|
 | **0.1** | Notes with search and every earlier version. Chat with any AI you connect. Every project on one page. Today. Bringing notes in and taking them out. Letting another AI app read your notes |
-| **0.1, still being proved in real use** | Where each project stands, written by an AI. Bringing in what another AI knows about you. Standing jobs, a monthly limit for AIs you pay by use, building software, and `setup` on a clean Mac |
-| **0.2** | [Your calendar](docs/guide/calendar.md), for reading only. Built, and tested with files made for it, not with a real calendar yet |
-| **0.3** | [Your mail](docs/guide/mail.md), for reading only: who waits for an answer. Built, and tested with a mail server made for it, not with a real mailbox yet. Jobs on a second computer |
+| **0.1, still being proved in real use** | Where each project stands, written by an AI. Bringing in what another AI knows about you. [Your calendar](docs/guide/calendar.md) and [your mail](docs/guide/mail.md), for reading only. Standing jobs, a monthly limit for AIs you pay by use, building software, and `setup` on a clean Mac |
+| **0.2** | Jobs on a second computer |
 
 [What works today](docs/guide/what-works.md) has the state of each part.
 
@@ -134,6 +134,7 @@ AGNTI is in development. The first release, 0.1, is out on the 3rd of January.
 
 - Using a plan you pay for works on a Mac only, for now.
 - ChatGPT and OpenCode Go have been used with real accounts. Claude and Google AI have been tested against stand-ins only, and so has looking at the web through ChatGPT.
+- Your calendar and your mail have been tested with a calendar and a mail server made for it, and not with real ones yet.
 - Building software is new. Two real AIs built this way in a test, and no real project has been changed with it yet.
 - `setup` is new. Its tests use stand-ins for a Mac's own programs, and it has not yet been run on a clean computer.
 - Jobs that run by themselves in a sandbox are built and tested, and are not switched on. Two have run, with a person watching.

@@ -45,10 +45,10 @@ test("the section's fixed words say what this is and where it is switched on and
   assert.equal(SYSTEM_APPS_TITLE, "Other AI apps");
   assert.equal(
     SYSTEM_APPS_LEAD,
-    "Another AI app can read your record here. It cannot change anything, and confidential items are never offered.",
+    "Another AI app can read your notes here. It cannot change anything, and is never offered a confidential one.",
   );
-  assert.equal(SYSTEM_APPS_CONFIG_LINE, "Other AI apps are switched on and off in the configuration file on the Record machine.");
-  assert.equal(SYSTEM_APPS_DOCS_HREF, "/run/configuration/");
+  assert.equal(SYSTEM_APPS_CONFIG_LINE, "This is switched on and off in the settings file on the computer AGNTI runs on.");
+  assert.equal(SYSTEM_APPS_DOCS_HREF, "https://agnti.ai/docs/other-apps");
   assert.equal(SYSTEM_APPS_DOCS_LABEL, "How other AI apps are set up");
   assert.equal(SYSTEM_APPS_STATE_TITLE, "State");
   assert.equal(SYSTEM_APPS_OFFERS_TITLE, "What is offered");

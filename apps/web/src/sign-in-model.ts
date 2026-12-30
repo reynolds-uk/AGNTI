@@ -10,6 +10,7 @@ export const SIGN_IN_TITLE = "Sign in";
 export const SIGN_IN_USE_CODE = "Type a code instead";
 /** Where a code is to be had: the quick way first. */
 export const SIGN_IN_WAYS = [
+  "Just installed: it is on the clipboard of the computer AGNTI runs on. Paste it above.",
   "On a device that is signed in: open Account, then Sign in another device.",
   "Or on the computer AGNTI runs on: the file sign-in-code.txt in its data folder.",
 ] as const;

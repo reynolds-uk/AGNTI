@@ -16,6 +16,11 @@ export const CHAT_SUGGESTIONS_ERROR_LINE = "Couldn't load questions from your re
 export const CHAT_SUGGESTIONS_RETRY_LABEL = "Try again";
 export const CHAT_EMPTY_RECORD_LINE = "There is nothing to answer from yet.";
 
+/** Offered first about everything: it needs no name, and it is what most people come for. */
+export const CHAT_FIRST_QUESTION: ChatSuggestion = { text: "What needs me this week?", about: "Everything" };
+export const withFirstQuestion = (from: readonly ChatSuggestion[]): ChatSuggestion[] =>
+  (from.length === 0 ? [] : [CHAT_FIRST_QUESTION, ...from].slice(0, CHAT_SUGGESTIONS_MAX));
+
 /** The start's own rows, so Chat offers the same three ways to put something in. */
 export type ChatRecordRow = FirstDayRow;
 

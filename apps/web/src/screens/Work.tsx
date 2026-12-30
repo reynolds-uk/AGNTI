@@ -379,7 +379,7 @@ export function Work({ focus = null, now = new Date() }: { focus?: WorkFocus | n
   };
 
   // The jobs of a second computer have a place here only where there is one, or where some were kept.
-  const other = workshopSetUp !== false || (jobs ?? []).length > 0 || (approvals ?? []).length > 0;
+  const other = workshopSetUp === true || surface.kind === "error" || (jobs ?? []).length > 0 || (approvals ?? []).length > 0;
   const waiting = approvals ?? [];
   const base = jobs === null ? null : counts(jobs);
   const total = base === null || jobs === null ? null : { ...base, "needs-you": needsYouCount(jobs, waiting) };

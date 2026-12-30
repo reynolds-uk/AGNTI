@@ -32,6 +32,7 @@ export function parseStanding(v: unknown): StandingView | null {
 export const STANDING_TITLE = "Standing jobs";
 export const STANDING_NEW = "New standing job";
 export const STANDING_OFFER = "You ask for something once, and AGNTI does it again at the time you set. What it writes waits for you on Today.";
+export const STANDING_OFFLINE = "They go on without this device, and show here when you are back online.";
 /** Said before it is made. Only one runs at a time, and one that never worked does not run by itself. */
 export const onceWords = (jobs: readonly StandingJob[]): string => `${jobs.some((j) => j.running) ? "Another one is running, so press Run it now on this one when that is done." : "It runs once now, so you can see what it gives."} When it has worked once, it runs by itself.`;
 export const STANDING_END_BODY = "It will not run again. What it wrote stays in Chat.";
@@ -45,10 +46,10 @@ export const HOW_OFTEN: { value: StandingRule["every"]; label: string }[] = [
 export interface StandingForm { ask: string; web: boolean; every: StandingRule["every"]; weekday: string; date: string; time: string; projectId: number | null; ai: string }
 export const EMPTY_FORM: StandingForm = { ask: "", web: false, every: "week", weekday: "1", date: "1", time: "07:00", projectId: null, ai: "" };
 
-/** Ways to begin. The first two need nothing filled in. */
+/** Ways to begin. The first two need nothing filled in, and name nothing a note would hold: then the AI is told of all of them. */
 export const STARTERS: { ask: string; line: string; form: Partial<StandingForm> }[] = [
-  { ask: "What needs me this week, across everything I run?", line: "Every Monday at 07:00, from your notes", form: { every: "week", weekday: "1", time: "07:00" } },
-  { ask: "What did I decide this week, and what did I leave open?", line: "Every Friday at 16:00, from your notes", form: { every: "week", weekday: "5", time: "16:00" } },
+  { ask: "What needs me this week, in all my projects?", line: "Every Monday at 07:00, from your notes", form: { every: "week", weekday: "1", time: "07:00" } },
+  { ask: "What are my latest decisions, and what is outstanding?", line: "Every Friday at 16:00, from your notes", form: { every: "week", weekday: "5", time: "16:00" } },
   { ask: "What changed at these companies? Look at their news, prices and job adverts: ", line: "Every Monday at 07:00, from the web", form: { every: "week", weekday: "1", time: "07:00", web: true } },
 ];
 

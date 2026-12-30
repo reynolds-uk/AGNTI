@@ -17,7 +17,7 @@ const YEAR = "(?:(?:,?\\s+|\\s+(?:in|of)\\s+)(?:(?<year>(?:19|20|21)\\d\\d)(?![\
 const re = (pattern: string, flags = "iy"): RegExp => new RegExp(pattern, flags);
 
 /** Where a day may begin. */
-const KEY = /\b(?:by|on|due|this|next|today|tonight|tomorrow|end)\b/gi;
+const KEY = /\b(?:by|before|on|due|this|next|today|tonight|tomorrow|end)\b/gi;
 const WEEKDAY_AT = re(`\\s+(?<which>(?:this|next)\\s+)?(?<name>${WEEKDAY})\\.?(?:\\s+(?:morning|afternoon|evening|night)\\b)?,?`);
 const DAY_FIRST = re(`\\s*\\b(?:the\\s+)?(?<day>\\d{1,2})${ORD}?(?:\\s+of)?\\s+(?!may\\s+(?:be|have|need|not|i|we|you|he|she|it|they)\\b)(?<month>${MONTH})${YEAR}`);
 const MONTH_FIRST = re(`\\s*\\b(?<month>${MONTH})\\s+(?:the\\s+)?(?<day>\\d{1,2})${ORD}?\\b(?![:.]\\d|\\s*[ap]m\\b)${YEAR}`);
@@ -168,6 +168,13 @@ function lastDay(text: string, at: number, base: Ymd): Read {
 function readAt(text: string, at: number, key: string, base: Ymd): Read {
   if (key === "today" || key === "tonight" || key === "tomorrow") return relative(text, at, key, base);
   if (key === "end") return lastDay(text, at, base);
+  // "Before the 12th": the 11th is the last day that will do.
+  if (key === "before") {
+    const day = weekday(text, at, "by", base) ?? date(text, at, base, false);
+    if (day === null || day === "unclear") return day;
+    const last = addDays(day, -1);
+    return last.year < base.year || (last.year === base.year && isBefore(last, base)) ? "unclear" : last;
+  }
   const named = weekday(text, at, key, base);
   return named !== null || key === "this" || key === "next" ? named : date(text, at, base, false);
 }

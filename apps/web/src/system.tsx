@@ -90,7 +90,8 @@ function StatusRows({ view, changedKeys }: {
   return (
     <section className="flex flex-col">
       <ul className="min-w-0">
-        {view.rows.map((row) => (
+        {/* Jobs on a second computer are said here only where there is one. */}
+        {view.rows.filter((row) => row.key !== "workshop" || row.tone !== "off").map((row) => (
           <li key={row.key}
             className="flex items-start gap-3 border-t border-border py-3 first:border-t-0">
             <span aria-hidden
@@ -191,7 +192,7 @@ function SetupChecklist({ items }: { items: readonly SetupItem[] }) {
               {!item.done && (
                 <span className="block break-words text-sm text-text-secondary">{item.nextStep}</span>
               )}
-              <a href={item.docsHref}
+              <a href={item.docsHref} target="_blank" rel="noreferrer"
                 className="mt-1 inline-flex min-h-tap items-center text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
                 {item.docsLabel}
               </a>
@@ -224,7 +225,7 @@ function RecordOutBlock() {
           <RecordOutCopy text={RECORD_OUT_COMMAND} />
         </div>
         <p className="break-words text-sm text-text-secondary">{RECORD_OUT_CONFIDENTIAL}</p>
-        <a href={RECORD_OUT_DOCS_HREF}
+        <a href={RECORD_OUT_DOCS_HREF} target="_blank" rel="noreferrer"
           className="inline-flex min-h-tap items-center self-start text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
           {RECORD_OUT_DOCS_LABEL}
         </a>
@@ -240,7 +241,7 @@ function WorkersBlock({ workers }: { workers: readonly SystemWorkerView[] }) {
       {workers.length === 0 ? (
         <div>
           <p className="text-md text-text-secondary">{SYSTEM_NO_WORKERS}</p>
-          <a href={SYSTEM_WORKERS_DOCS_HREF}
+          <a href={SYSTEM_WORKERS_DOCS_HREF} target="_blank" rel="noreferrer"
             className="mt-1 inline-flex min-h-tap items-center text-sm font-medium text-link underline underline-offset-2 transition-colors duration-fast ease-out hover:text-text active:text-text-secondary focus-visible:-outline-offset-2">
             {SYSTEM_WORKERS_DOCS_LABEL}
           </a>
@@ -316,7 +317,7 @@ function ReadyContent({ view, section, onOpen, onRefresh, previewEdit, lastCheck
 }
 
 export function SystemPage({
-  reply, loading, error, onRetry, previewEdit, lastCheckedAt = null, changedKeys = [], section, onOpen, settingName, firstDayFacts = null,
+  reply, loading, error, onRetry, previewEdit, lastCheckedAt = null, changedKeys = [], section, onOpen, settingName, firstDayFacts = null, answers = null,
 }: {
   reply: SystemReply | null;
   loading: boolean;
@@ -331,6 +332,7 @@ export function SystemPage({
   /** The setting named in the address, to open Settings on. */
   settingName?: string | null;
   firstDayFacts?: FirstDayFacts | null;
+  answers?: string | null;
 }) {
   const [ownSection, setOwnSection] = useState<SystemSection>("overview");
   const shown = section ?? ownSection;
@@ -338,7 +340,7 @@ export function SystemPage({
   const online = useOnline();
   const shownLoading = useShownLoading(loading);
   const apps = useSystemAppsStatus(lastCheckedAt);
-  const state = systemSurface({ online, reply, loading: loading || shownLoading, error, now: new Date(), firstDayFacts });
+  const state = systemSurface({ online, reply, loading: loading || shownLoading, error, now: new Date(), firstDayFacts, answers });
   const live = <p role="status" className="sr-only">{systemAnnouncement(state)}</p>;
   const previousSection = useRef<SystemSection | null>(null);
   useEffect(() => {
@@ -412,7 +414,7 @@ export function SystemPage({
 }
 
 export function System() {
-  const { reply, loading, error, lastCheckedAt, changedKeys, firstDayFacts, reload } = useSystem();
+  const { reply, loading, error, lastCheckedAt, changedKeys, firstDayFacts, answers, reload } = useSystem();
   const [section, setSection] = useState<SystemSection>(() => systemSection(window.location.search));
   const [settingName, setSettingName] = useState<string | null>(() => settingFromAddress(window.location.search));
   useEffect(() => {
@@ -439,7 +441,7 @@ export function System() {
   return (
     <Page title={pageTitle} over={section === "overview" ? undefined : <SystemBack onBack={() => open("overview")} />}>
       <SystemPage reply={reply} loading={loading} error={error} section={section} onOpen={open}
-        settingName={settingName} firstDayFacts={firstDayFacts}
+        settingName={settingName} firstDayFacts={firstDayFacts} answers={answers}
         onRetry={() => { void reload(); }} lastCheckedAt={lastCheckedAt} changedKeys={changedKeys} />
     </Page>
   );

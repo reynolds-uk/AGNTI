@@ -1,9 +1,10 @@
 // The words of the AIs screen: which AI answers, what each one costs, and what each may see. No React here.
 import type { Ai, AiPrice, Ais, AiTried } from "./ais-api.ts";
+import { guide } from "./guide.ts";
 
 export const AIS_TITLE = "Your AIs";
 export const AIS_DOOR_LINE = "Who answers, and what each one may see.";
-export const AIS_DOCS_HREF = "/run/your-ais/";
+export const AIS_DOCS_HREF = guide("connect");
 export const AIS_DOCS_LABEL = "How this works";
 export const AIS_LOADING = "Loading your AIs";
 export const AIS_ERROR_TITLE = "Couldn't load your AIs";
@@ -12,7 +13,7 @@ export const AIS_PLANS = "Plans you already pay for";
 export const AIS_KEYS = "With a key";
 export const AIS_ADD = "Add an AI with a key";
 export const AIS_ADD_LINE = "From a company, or any other address";
-export const AIS_LOCAL_ONLY = "Only the local AI does this for now";
+export const AIS_BUILDS = "You choose one for each change, on Work";
 export const AIS_DAMAGED = "The list of your AIs can't be read, so nothing here can be changed. The guide says how to mend it.";
 export const AIS_DOOR: Record<"closed" | "not-set-up", string> = {
   closed: "The part of AGNTI that runs these isn't answering. It starts again by itself; look back in a minute.",

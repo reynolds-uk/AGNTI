@@ -103,6 +103,9 @@ test("the draft starts as a note on the chosen project and checks each kind plai
 
   const missing = checkCapture(draft({ kind: "promise" }));
   assert.deepEqual(missing, { ok: false, errors: { due: CAPTURE_DUE_MISSING } });
+  // Fault: "Call her today" was refused until the same day was picked again below it.
+  const said = checkCapture(draft({ kind: "promise", text: "Call the glazier today" }), NOW);
+  assert.equal(said.ok && said.body.text, "Call the glazier today", "words that name their day need no other");
   for (const bad of ["", "2026-02-30", "31-12-2026", "tomorrow", "2026-13-01"]) {
     assert.equal(parseCaptureDue(bad), null, bad);
   }

@@ -208,9 +208,9 @@ export function BuildingSection({ beside = null, online = true }: { beside?: HTM
       </div>
       {skeleton && <SkeletonRows rows={1} label="Loading the changes" />}
       {lost !== null && view === null && <div className="flex flex-col items-start gap-3"><p role="alert" className="break-words text-md text-danger">{lost}</p><Button look="secondary" onClick={look}>Try again</Button></div>}
-      {view !== null && view.changes.length === 0 && <p className="max-w-reading text-lg text-text">{M.BUILDING_OFFER}</p>}
+      {view !== null && view.changes.length === 0 && <p className="max-w-reading text-md text-text-secondary">{M.BUILDING_OFFER}</p>}
       {view !== null && view.changes.length > 0 && (
-        <ul aria-label={M.BUILDING_TITLE} className="border-t border-border">
+        <ListGroup label={M.BUILDING_TITLE}>
           {view.changes.map((c) => {
             const state = M.rowWords(c);
             return (
@@ -227,7 +227,7 @@ export function BuildingSection({ beside = null, online = true }: { beside?: HTM
               </li>
             );
           })}
-        </ul>
+        </ListGroup>
       )}
       {desk && beside ? createPortal(sheets, beside) : sheets}
     </section>

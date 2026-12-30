@@ -27,12 +27,12 @@ const FACTORY_READY: FactoryReply = {
 };
 
 const REQUIRED_ACCOUNT_TITLES = [
+  "System",
   "Appearance",
   "Notices",
   "Schedules",
   "Model rules",
   "Workers",
-  "System",
   "Put AGNTI on your home screen",
   "Shortcuts",
   "This device and sign out",
@@ -192,7 +192,7 @@ test("only shortcuts is desk only and only the home screen row waits for its con
   }
   assert.deepEqual(
     accountSheetRows({ desk: false, install: false }).map((row) => row.id),
-    ["appearance", "notices", "schedules", "model-rules", "workers", "system", "device"],
+    ["system", "appearance", "notices", "schedules", "model-rules", "workers", "device"],
   );
   assert.deepEqual(
     accountSheetRows({ desk: true, install: true }).map((row) => row.id),
@@ -201,10 +201,15 @@ test("only shortcuts is desk only and only the home screen row waits for its con
   assert.deepEqual(
     accountSheetRows({ desk: false, install: true }).map((row) => row.title),
     [
-      "Appearance", "Notices", "Schedules", "Model rules", "Workers", "System",
+      "System", "Appearance", "Notices", "Schedules", "Model rules", "Workers",
       "Put AGNTI on your home screen", "This device and sign out",
     ],
   );
+});
+
+test("what is about jobs has a row only where a second computer runs them", () => {
+  assert.deepEqual(accountSheetRows({ jobs: false }).map((row) => row.id), ["system", "appearance", "notices", "device"]);
+  assert.deepEqual(accountSheetRows({ jobs: true }), accountSheetRows({}));
 });
 
 test("wrong shapes and missing conditions give the same safe Account rows and never throw", () => {
@@ -212,7 +217,7 @@ test("wrong shapes and missing conditions give the same safe Account rows and ne
   for (const shape of shapes) {
     assert.deepEqual(
       accountSheetRows(shape).map((row) => row.id),
-      ["appearance", "notices", "schedules", "model-rules", "workers", "system", "device"],
+      ["system", "appearance", "notices", "schedules", "model-rules", "workers", "device"],
     );
   }
   const throwing = {
@@ -221,11 +226,11 @@ test("wrong shapes and missing conditions give the same safe Account rows and ne
   };
   assert.deepEqual(
     accountSheetRows(throwing).map((row) => row.id),
-    ["appearance", "notices", "schedules", "model-rules", "workers", "system", "device"],
+    ["system", "appearance", "notices", "schedules", "model-rules", "workers", "device"],
   );
   // Rows handed to a screen are copies, so one screen cannot change the shared list.
   const first = accountSheetRows({ desk: true, install: true });
   first[0].title = "Changed elsewhere";
-  assert.equal(FRAME_ACCOUNT_ROWS[0].title, "Appearance");
-  assert.equal(accountSheetRows({ desk: true, install: true })[0].title, "Appearance");
+  assert.equal(FRAME_ACCOUNT_ROWS[0].title, "System");
+  assert.equal(accountSheetRows({ desk: true, install: true })[0].title, "System");
 });

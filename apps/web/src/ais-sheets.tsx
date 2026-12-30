@@ -24,7 +24,8 @@ export function ChooseSheet({ open, ais, onClose, onChanged, onMore }: {
     // Sent even when the list says it is chosen already: the list may be a moment old, and this decides where words go.
     if (await run(ai.id, () => chooseForChat(ai.id))) { onChanged(); onClose(); }
   };
-  const ready = ais.ais.filter((a) => aiUsable(a) || a.id === ais.chat);
+  // An AI that is not set up is no choice, though Chat falls to the local one until somebody chooses.
+  const ready = ais.ais.filter((a) => aiUsable(a) || (a.id === ais.chat && a.state !== "off"));
   return (
     <Sheet open={open} title="Who answers Chat" onClose={onClose} footer={onMore && <Button look="secondary" wide onClick={onMore}>Your AIs</Button>}>
       <div className="flex flex-col gap-4">
@@ -248,7 +249,7 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
               )}
             </Part>
           )}
-          {(ai.state === "off" || ai.state === "not-installed") && <TextLink href={AIS_DOCS_HREF}>{AIS_DOCS_LABEL}</TextLink>}
+          {(ai.state === "off" || ai.state === "not-installed") && <TextLink href={AIS_DOCS_HREF} out>{AIS_DOCS_LABEL}</TextLink>}
         </div>
       )}
     </Sheet>

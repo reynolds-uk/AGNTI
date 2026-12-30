@@ -383,7 +383,7 @@ export function Today({
     </section>
   );
   const known = surface.kind === "one" || surface.kind === "many" || surface.kind === "empty";
-  const fresher = toRead(effectiveActivity);
+  const fresher = toRead(effectiveActivity, now);
   const { now: needs, later } = needsYou(groups);
   const count = needs.reduce((n, group) => n + group.lines.length, 0);
   const untouched = start.state !== "hidden" && start.untouched;

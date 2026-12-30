@@ -28,6 +28,15 @@ An agent is a program that lets a model do things: run commands, change files, l
 
 You can add an agent of your own without code: any program that reads a question and prints an answer. The [technical reference](reference.md) says how.
 
+## Your calendar and mail
+
+For reading only.
+
+| | Which |
+|---|---|
+| [**Calendars**](calendar.md) | Google, Outlook, Apple, and any other with a private address |
+| [**Mailboxes**](mail.md) | Gmail, iCloud, Yahoo, and any other that lets a program in with an app password. Not Outlook or Microsoft 365, which don't |
+
 ## Open standards
 
 | | Used for |
@@ -36,6 +45,7 @@ You can add an agent of your own without code: any program that reads a question
 | [Agent Client Protocol](https://agentclientprotocol.com) | Talking to an agent such as Goose |
 | Markdown and [SQLite](https://sqlite.org) | Your notes, in and out |
 | Git, through GitHub | The code of your projects, when you have something built |
+| iCalendar and IMAP | Reading your calendar and your mail |
 | Passkeys | Signing in with Face ID or Touch ID |
 
 ## What it is built with

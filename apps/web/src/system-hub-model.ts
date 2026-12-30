@@ -192,7 +192,6 @@ export function systemHub(view: SystemView, appsReply: unknown = null, now: Date
     setupLine = `${done} of ${steps.length} done. Next: ${words}.`;
   } else setupLine = `${done} of ${steps.length} done.`;
 
-  const partsOn = view.parts.filter((part) => part.state === "on").length;
   const settingsLine = systemSettingsLine(view);
   const workersLine = systemWorkersLine(view.workers);
 
@@ -216,8 +215,8 @@ export function systemHub(view: SystemView, appsReply: unknown = null, now: Date
     door("mail", MAIL_DOOR_LINE, false),
     door("settings", settingsLine, false),
     door("health", statusNeeds === 0 ? "All good." : thingsWords(statusNeeds), statusNeeds > 0),
-    door("workers", workersLine, lost.length > 0),
-    door("parts", `${partsOn} of ${view.parts.length} switched on.`, false),
+    ...(view.workers.length === 0 ? [] : [door("workers", workersLine, lost.length > 0)]),
+    door("parts", "What runs, and where.", false),
   ];
   // Unfinished set-up is the next thing to do, so it leads; finished, it goes last.
   if (setupDone || steps.length === 0) doors.push(setupDoor);

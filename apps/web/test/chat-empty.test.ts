@@ -35,7 +35,7 @@ test("an empty record says there is nothing to answer from yet and offers the st
   assert.equal(guide.record.line, "There is nothing to answer from yet.");
   assert.deepEqual(guide.record.rows, putInRows());
   assert.deepEqual(guide.record.rows.map((row) => row.title),
-    ["Keep a note", "Bring in notes you already have", "Look around with the sample"]);
+    ["Bring in notes you already have", "Keep a note", "Look around with the sample"]);
 
   const suggestions = chatSuggestionsSurface({
     online: true,

@@ -366,7 +366,7 @@ test("(1) at 07:00 a first sign-in on an empty record opens Today on the welcome
   assert.deepEqual(packs.body.packs, []);
 
   const startHere = firstDayRows({});
-  assert.equal(startHere[0]?.title, "Keep a note");
+  assert.equal(startHere[0]?.title, "Bring in notes you already have");
   assert.equal(startHere.some((row) => row.done), false);
   const lines = todayLines({
     approvals: today.body.approvals,
@@ -389,7 +389,7 @@ test("(1) at 07:00 a first sign-in on an empty record opens Today on the welcome
   assert.equal(surface.kind, "empty");
   if (surface.kind === "empty") {
     assert.equal(surface.title, TODAY_EMPTY_TITLE);
-    assert.equal(surface.startHereRows[0]?.title, "Keep a note");
+    assert.equal(surface.startHereRows[0]?.title, "Bring in notes you already have");
     assert.equal(surface.brief.kind, "ready");
   }
 });

@@ -123,8 +123,8 @@ export function firstDayUntouched(facts: FirstDayFacts): boolean {
 /** The three ways to put something in, in the order a person would want them. */
 export function putInRows(facts: FirstDayFacts = {}): FirstDayRow[] {
   return [
-    { key: "first-note", title: START_NOTE_TITLE, line: START_NOTE_LINE, go: "capture", done: isYes(facts, "hasAddedNotes") },
     { key: "bring-in", title: START_BRING_IN_TITLE, line: START_BRING_IN_LINE, go: "bring-in", done: isYes(facts, "hasBroughtNotes") },
+    { key: "first-note", title: START_NOTE_TITLE, line: START_NOTE_LINE, go: "capture", done: isYes(facts, "hasAddedNotes") },
     { key: "sample", title: SAMPLE_TITLE, line: SAMPLE_LINE, go: "sample", done: isYes(facts, "hasSample") },
   ];
 }

@@ -32,7 +32,7 @@ test("a done step has no second line, keeps its docs link and says done once", (
     assert.equal(item.state, "done", item.key);
     assert.equal(item.stateWords, "Done", item.key);
     assert.equal(item.nextStep, "", item.key);
-    assert.match(item.docsHref, /^\/[a-z-]+\/[a-z-]+\/$/, item.key);
+    assert.match(item.docsHref, /^https:\/\/agnti\.ai\/docs\/[a-z-]+$/, item.key);
     assert.ok(item.docsLabel.trim().length > 0, item.key);
     const doneWords = `${item.title} ${item.stateWords} ${item.nextStep}`.match(/\bdone\b/gi) ?? [];
     assert.equal(doneWords.length, 1, item.key);
@@ -50,7 +50,7 @@ test("with one step open it comes first and the done steps keep today's order", 
     "notices", "record", "chat", "backup", "passkey", "worker",
   ]);
   assert.equal(items[0].state, "todo");
-  assert.equal(items[0].nextStep, "Set where phone notices are sent.");
+  assert.equal(items[0].nextStep, "Say where they are sent. The guide has the line to add.");
   assert.deepEqual(items.slice(1).map((item) => item.state), ["done", "done", "done", "done", "done"]);
 });
 
@@ -64,7 +64,7 @@ test("with two steps open they come first in today's order and done steps follow
   ]);
   assert.deepEqual(items.slice(0, 2).map((item) => item.state), ["todo", "todo"]);
   assert.equal(items[0].nextStep, "Start the model server on this machine and check that it answers. AGNTI looks for it at the Chat model address in Settings.");
-  assert.equal(items[1].nextStep, "Make a backup of the record.");
+  assert.equal(items[1].nextStep, "Make a backup of your notes.");
   assert.deepEqual(items.slice(2).map((item) => item.state), ["done", "done", "done", "done"]);
 });
 
@@ -76,7 +76,7 @@ test("with an unknown step it counts as not done and keeps its line", () => {
     "notices", "passkey", "record", "chat", "backup", "worker",
   ]);
   assert.equal(items[1].state, "unknown");
-  assert.equal(items[1].nextStep, "Add a passkey in Account.");
+  assert.equal(items[1].nextStep, "Set it up in Account, under This device.");
 });
 
 test("with every step done the order is today's", () => {
@@ -85,12 +85,12 @@ test("with every step done the order is today's", () => {
     "record", "chat", "backup", "notices", "passkey", "worker",
   ]);
   assert.deepEqual(items.map((item) => item.title), [
-    "The record is sound",
-    "A chat model answers",
+    "Your notes are in order",
+    "An AI answers in Chat",
     "A backup has been made",
-    "A phone can get notices",
-    "A passkey is added",
-    "Something can run jobs",
+    "Your phone can get notices",
+    "Face ID or Touch ID signs you in",
+    "Jobs can run on another computer",
   ]);
 });
 
@@ -115,11 +115,12 @@ function address(overrides: Partial<Setting> = {}): Setting {
   };
 }
 
-test("with no model named the chat step asks for a model server and says where AGNTI looks", () => {
+test("with no model named the chat step asks who answers, and with one that is silent it says where AGNTI looks", () => {
   const step = (settings?: Setting[]) => systemChecklist(status({
-    chatModel: { name: null, reachable: null },
+    chatModel: { name: "local-model", reachable: false },
   }), DONE_FACTS, settings)[0];
-  const need = "Start a model server on this machine, then choose its model in Settings.";
+  assert.equal(systemChecklist(status({ chatModel: { name: null, reachable: null } }), DONE_FACTS, [address()])[0].nextStep, "Choose who answers, under Your AIs.");
+  const need = "Start the model server on this machine and check that it answers.";
   assert.equal(step([address()]).key, "chat");
   assert.equal(step([address()]).nextStep, `${need} AGNTI looks for it at http://127.0.0.1:11434.`);
   assert.equal(

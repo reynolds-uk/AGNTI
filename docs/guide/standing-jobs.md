@@ -4,8 +4,8 @@ You ask for something once, and AGNTI does it again at the time you set. You fin
 
 Some to begin with:
 
-- "What needs me this week, across everything I run?" every Monday at 07:00
-- "What did I decide this week, and what did I leave open?" every Friday at 16:00
+- "What needs me this week, in all my projects?" every Monday at 07:00
+- "What are my latest decisions, and what is outstanding?" every Friday at 16:00
 - "What changed at these companies? Look at their news, prices and job adverts: ..." every Monday
 
 ## Make one

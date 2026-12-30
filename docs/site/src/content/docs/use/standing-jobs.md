@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-A standing job is something you ask for once and AGNTI does again and again. "Every Monday at seven, tell me what changed at these three competitors" is one. So is "Every Friday, what did I decide this week, and what did I leave open?" You find them at the top of **Work**.
+A standing job is something you ask for once and AGNTI does again and again. "Every Monday at seven, tell me what changed at these three competitors" is one. So is "Every Friday, what are my latest decisions, and what is outstanding?" You find them at the top of **Work**.
 
 ## Make one
 

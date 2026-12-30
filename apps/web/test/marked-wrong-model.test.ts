@@ -241,8 +241,9 @@ test("the account row sits after Workers and keeps the sheet's exact line", () =
   const rows = accountRowsWithMarkedWrong(accountSheetRows({ desk: false, install: false }));
   assert.deepEqual(
     rows.map((row) => row.id),
-    ["appearance", "notices", "schedules", "model-rules", "workers", "marked-wrong", "system", "device"],
+    ["system", "appearance", "notices", "schedules", "model-rules", "workers", "marked-wrong", "device"],
   );
+  assert.deepEqual(accountRowsWithMarkedWrong(accountSheetRows({ jobs: false })).map((row) => row.id), ["system", "appearance", "notices", "marked-wrong", "device"], "and after Notices where there are none");
   const sheet = source("account-sheet.tsx");
   assert.match(sheet, /row === "marked-wrong"/);
   assert.match(sheet, /accountRowsWithMarkedWrong\(rows\)/);

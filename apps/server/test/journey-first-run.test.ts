@@ -191,12 +191,12 @@ test("Today opens empty: today, brief, approvals, jobs and packs all pass throug
     assert.equal(facts.status, 200);
     const startHere = firstDayRows(facts.body, { canAsk: false });
     assert.deepEqual(startHere.map((row) => row.title), [
-      "Keep a note",
       "Bring in notes you already have",
+      "Keep a note",
       "Look around with the sample",
       "Ask a question",
     ]);
-    assert.equal(startHere[0]?.go, "capture");
+    assert.equal(startHere[0]?.go, "bring-in");
     assert.deepEqual(startHere.map((row) => row.done), [false, false, false, false]);
     assert.equal(startHere[3]?.go, "system");
     assert.equal(firstDayFinished(facts.body), false);

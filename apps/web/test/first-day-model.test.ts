@@ -25,8 +25,8 @@ test("the welcome says in one plain sentence what AGNTI is for", () => {
 test("the steps come in the order a person would want them, each with what it does", () => {
   const rows = firstDayRows({}, ALL);
   assert.deepEqual(rows.map((row) => [row.key, row.title, row.go]), [
-    ["first-note", "Keep a note", "capture"],
     ["bring-in", "Bring in notes you already have", "bring-in"],
+    ["first-note", "Keep a note", "capture"],
     ["sample", "Look around with the sample", "sample"],
     ["first-question", "Ask a question", "chat"],
     ["passkey", "Set up Face ID or Touch ID", "passkey"],
@@ -66,7 +66,7 @@ test("Face ID is optional, and only offered where the device can do it or it is 
 });
 
 test("each fact ticks its own step and no other", () => {
-  const facts = ["hasAddedNotes", "hasBroughtNotes", "hasSample", "hasAsked", "hasPasskey"] as const;
+  const facts = ["hasBroughtNotes", "hasAddedNotes", "hasSample", "hasAsked", "hasPasskey"] as const;
   facts.forEach((fact, index) => {
     const done = firstDayRows({ [fact]: true }, ALL).map((row) => row.done);
     assert.deepEqual(done, facts.map((_, at) => at === index), fact);

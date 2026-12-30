@@ -61,7 +61,7 @@ test("the confidential words are plain and say exactly what it means", () => {
   assert.equal(CAPTURE_CONFIDENTIAL_LABEL, "Confidential");
   assert.equal(
     CAPTURE_CONFIDENTIAL_LINE,
-    "Never sent to a model. Left out of search and of exports unless you ask for it.",
+    "When this is on, no AI ever sees it. It is left out of search too, and of exports unless you ask for it.",
   );
   assert.equal(CAPTURE_CONFIDENTIAL_SAVED_LINE, "Saved as confidential");
   assert.equal(CAPTURE_CONFIDENTIAL_OPEN_LABEL, "Open it");

@@ -10,6 +10,7 @@ import type { TurnBy } from "./conversations.ts";
 import { briefFor } from "../brief/project-brief.ts";
 import type { BriefLine, ProjectBrief } from "../brief/project-brief.ts";
 import { activePromiseActions } from "../record/promise-actions.ts";
+import { dayKey } from "../../../../packages/shared/src/day.ts";
 import { dueDate } from "../../../../packages/shared/src/due.ts";
 import { asksOfTime, calendarLines } from "../calendar/told.ts";
 import type { Told } from "../calendar/told.ts";
@@ -39,8 +40,19 @@ const PROGRESS = new Set([
   "recently", "latest", "last", "next", "first", "new", "news", "stand", "stands", "standing", "status", "progress", "update", "updates", "updated", "catch", "bring", "speed",
   "far", "left", "outstanding", "stuck", "blocked", "blocking", "changed", "change", "changes", "work", "working", "worked", "start", "started", "finish", "finished",
   "project", "projects", "priority", "priorities", "focus", "attention", "need", "needs", "summary", "summarise", "summarize", "overview", "point", "time", "day", "days", "currently", "matters", "matter", "important",
+  "every", "everybody", "everything", "everyone", "somebody", "someone", "anybody", "anyone", "else", "people", "compare", "list", "still", "soon", "coming", "due", "overdue", "late", "deadline", "deadlines", "commitment", "commitments", "anything", "plan", "holding", "chase", "chasing", "shape", "worst",
+  "january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december",
+  "promise", "promised", "promises", "forget", "forgot", "forgotten", "waiting", "wait", "answered", "business", "businesses", "venture", "ventures", "urgent",
   "wrong", "problem", "problems", "issue", "issues", "give", "show", "help", "look", "looking", "think", "thinking", "good", "better", "best", "way",
 ]);
+
+/** What a question that names nothing can still ask for: what there is to do and by when, what does not move, and what was decided. */
+const ASKS_DUE = /\b(?:promis(?:e[ds]?|ing)|commitments?|plan|today|ow(?:e|es|ed)|(?:over)?due|late|deadlines?|forg[eo]t\w*|remind|urgent|to-?dos?|do|first|next|needs?|priorit\w*|focus)\b/i;
+const ASKS_STUCK = /\b(?:stuck|block\w*|wait\w*|held|holding|chas(?:e|ing)|worst|answered|repl(?:y|ied))\b/i;
+const ASKS_DECIDED = /\bdeci(?:de|ded|sions?)\b/i;
+/** How a note says that something does not move. */
+const STUCK_WORDS = "waiting stuck blocked answered broken";
+const ALL_THE_WORK = /\b(?:projects|businesses|ventures|everything|(?:which|each|every) (?:project|business|venture))\b/i;
 
 export interface PictureItem {
   id: number; projectId: number | null; kind: ContextSource["kind"]; text: string; origin: ContextSource["origin"]; passage: string | null;
@@ -95,6 +107,13 @@ export function projectsNamed(projects: { id: number; name: string }[], text: st
   }).map((p) => p.id);
 }
 
+/** The projects meant by a part of their name: "the bakery" for Saltmarsh Bakery, when no other has the word. */
+function projectsMeant(projects: { id: number; name: string }[], question: string): number[] {
+  const all = projects.map((p) => ({ id: p.id, words: p.name.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !PROGRESS.has(w.toLowerCase()) && !isFramingWord(w.toLowerCase())) }));
+  return all.filter(({ id, words }) => words.some((w) => !all.some((o) => o.id !== id && o.words.some((x) => x.toLowerCase() === w.toLowerCase())) &&
+    (new RegExp(`\\b(?:the|my|our) ${w}\\b`, "iu").test(question) || (/^\p{Lu}/u.test(w) && new RegExp(`\\S \\W*${w}\\b`, "u").test(question))))).map((p) => p.id);
+}
+
 const end = (d: number): string => (d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th");
 const startOfDay = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
@@ -114,7 +133,7 @@ function headingOf(item: PictureItem): string {
   return / › (.*):\d+$/s.exec(item.passage ?? "")?.[1] ?? "";
 }
 const lineOf = (item: PictureItem): number => Number(/:(\d+)$/.exec(item.passage ?? "")?.[1] ?? 0);
-const sectionKey = (item: PictureItem): string => `${item.sourceId}\n${headingOf(item)}`;
+const sectionKey = (item: PictureItem): string => `${item.projectId}\n${item.sourceId}\n${headingOf(item)}`;
 
 /** What is being written, with its sources numbered in the order they first stand in it, and the words that are left. */
 class Sheet {
@@ -122,6 +141,9 @@ class Sheet {
   readonly sources: ContextSource[] = [];
   private readonly numbers = new Map<number, number>();
   private readonly shown = new Set<number>();
+  /** The title over the last item, which is not said again over the next. */
+  private title = "";
+  private under = "";
   words = 0;
   private characters = 0;
   room: number;
@@ -175,8 +197,13 @@ class Sheet {
     return this.put(`${prefix}${text}${few.map((i) => ` [${this.number(i)}]`).join("")}`, Infinity);
   }
 
-  /** Items by the file and the heading they stand under, each said once. */
-  sections(items: PictureItem[], now: Date, room = this.room): void {
+  /** Something there is to do, said whole, so that it is not said again below. */
+  toDo(prefix: string, item: PictureItem, room = this.room): void {
+    if (!this.shown.has(item.id) && this.resting(prefix, oneLine(item.text), [item], room)) this.shown.add(item.id);
+  }
+
+  /** Items by the file and the heading they stand under, each said once, and in which project where that is not said already. */
+  sections(items: PictureItem[], now: Date, room = this.room, inProject: (id: number) => string = () => ""): void {
     const groups = new Map<string, PictureItem[]>();
     for (const item of items) if (!this.shown.has(item.id)) groups.set(sectionKey(item), [...(groups.get(sectionKey(item)) ?? []), item]);
     for (const group of groups.values()) {
@@ -184,25 +211,37 @@ class Sheet {
       const first = group[0]!;
       const heading = headingOf(first);
       const named = first.source.kind === "file" || first.source.kind === "pack" ? `From ${first.source.title}${heading === "" ? "" : `, under "${heading}"`}` : "Said by the owner";
-      const title = `${named}, ${dayOf(first.at, now)}:`;
+      const project = first.projectId === null ? "" : inProject(first.projectId);
+      const title = `${named}${project === "" ? "" : `, in ${project}`}, ${dayOf(first.at, now)}:`;
       // A title with nothing under it says nothing.
       const smallest = Math.min(...group.map((i) => i.words)) + 1;
-      if (this.words + countWords(title) + smallest > room || !this.put(title, room)) continue;
+      if (this.words + countWords(title) + smallest > room) continue;
+      if (title !== this.title || this.lines.at(-1) !== this.under) { if (!this.put(title, room)) continue; }
       for (const item of group) this.item(item, room);
+      this.title = title;
+      this.under = this.lines.at(-1)!;
     }
   }
 }
 
 const TITLES: Record<BriefLine["part"], string> = { goal: "What it is for: ", now: "Now: ", decided: "Decided: ", stuck: "Stuck: ", next: "Next: ", clash: "Two things that do not agree: " };
 
-function aboutProject(sheet: Sheet, store: RecordStore, project: { id: number; name: string }, brief: ProjectBrief | null, items: (ids: number[]) => PictureItem[], now: Date, room: number): void {
-  sheet.put(`ABOUT ${project.name}${brief === null ? "" : `, as AGNTI read it ${dayOf(brief.madeAt, now)}`}`, room);
-  for (const line of brief?.lines ?? []) sheet.resting(`- ${TITLES[line.part]}`, line.text, items(line.items), room);
+/** The open promises, and what is to do in the files, each with its day: the soonest first, then the newest without one. */
+function toDoIn(store: RecordStore, projects: number[] | null): { item: PictureItem; day: string | null }[] {
   const actions = activePromiseActions(store.db);
-  const due = openItems(store, [project.id], 1_000, "commitment").filter((i) => actions.get(i.id)?.done !== true && Number.isFinite(Date.parse(i.at)))
-    .map((i) => ({ i, day: actions.get(i.id)?.due ?? dueDate(i.text, new Date(i.at)) })).filter((d) => d.day !== null).sort((a, b) => a.day!.localeCompare(b.day!));
-  for (const { i, day } of due.slice(0, 10)) sheet.resting(`- Due ${dayOf(`${day}T12:00:00`, now)}: `, oneLine(i.text), [i], room);
+  const all = [...openItems(store, projects, 1_000, "commitment").filter((i) => actions.get(i.id)?.done !== true), ...openItems(store, projects, 5_000, "note").filter((i) => i.text.startsWith("To do: "))]
+    .filter((i) => Number.isFinite(Date.parse(i.at))).map((item) => ({ item, day: actions.get(item.id)?.due ?? dueDate(item.text, new Date(item.at)) }));
+  return [...all.filter((d) => d.day !== null).sort((a, b) => a.day!.localeCompare(b.day!)), ...all.filter((d) => d.day === null)];
 }
+
+/** Where a project stands, what was asked about first. */
+function aboutProject(sheet: Sheet, name: string, brief: ProjectBrief | null, items: (ids: number[]) => PictureItem[], now: Date, room: number, first: BriefLine["part"] | null): void {
+  sheet.put(`ABOUT ${name}${brief === null ? "" : `, as AGNTI read it ${dayOf(brief.madeAt, now)}`}`, room);
+  for (const line of [...(brief?.lines ?? [])].sort((a, b) => Number(b.part === first) - Number(a.part === first))) sheet.resting(`- ${TITLES[line.part]}`, line.text, items(line.items), room);
+}
+
+/** The newest file first, and each file from its top, where it says what matters most. */
+const newestFirst = (items: PictureItem[]): PictureItem[] => [...items.reduce((m, i) => m.set(i.sourceId, [i, ...(m.get(i.sourceId) ?? [])]), new Map<number, PictureItem[]>()).values()].flat();
 
 /** What happened in the last days, day by day: work that ended, what was talked about, and what was kept. */
 function lately(sheet: Sheet, store: RecordStore, o: PictureOptions, scope: number[] | null, items: PictureItem[], room: number): void {
@@ -314,7 +353,8 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
   sheet.put(PICTURE_HEADER);
   const empty = sheet.words;
   const projects = store.listProjectSummaries();
-  const named = projectsNamed(projects, o.question);
+  const whole = projectsNamed(projects, o.question), meant = projectsMeant(projects.filter((p) => !whole.includes(p.id)), o.question);
+  const named = [...whole, ...meant];
   let recent: number[] = [];
   for (const q of [...(o.before ?? [])].reverse().slice(0, 10)) {
     if (o.projectId !== null || named.length > 0 || recent.length > 0) break;
@@ -327,8 +367,13 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
   const byId = (ids: number[]): PictureItem[] => { const got = new Map(itemsById(store, ids).map((i) => [i.id, i])); return ids.flatMap((id) => got.get(id) ?? []); };
   const subject = questionWords(o.question).filter((w) => !isFramingWord(w) && !PROGRESS.has(w) && !projects.some((p) => view.includes(p.id) && plain(p.name).split(" ").includes(w)));
   const found: PictureItem[] = [];
-  if (subject.length > 0) {
-    const hits = (scope ?? [undefined]).flatMap((id) => rankItems(store, subject.join(" "), id === undefined ? {} : { projectId: id }).slice(0, 200).map((hit) => hit.id));
+  const due = subject.length === 0 && ASKS_DUE.test(o.question), stuck = ASKS_STUCK.test(o.question), decided = ASKS_DECIDED.test(o.question);
+  // A question that names nothing is about all the work, and so is one that says so.
+  const across = scope === null && projects.length > 0 && (subject.length === 0 || ALL_THE_WORK.test(o.question));
+  const look = stuck ? [...subject, STUCK_WORDS] : subject;
+  if (look.length > 0) {
+    // A part of a name can be meant otherwise, so then the search leaves nothing out.
+    const hits = (meant.length > 0 || scope === null ? [undefined] : scope).flatMap((id) => rankItems(store, look.join(" "), id === undefined ? {} : { projectId: id }).slice(0, 200).map((hit) => hit.id));
     found.push(...byId([...new Set(hits)]));
   }
 
@@ -339,31 +384,58 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
 
   // The projects themselves. What was found is worth more to a question that names something, so then this takes less.
   const share = Math.min(budget, sheet.words - empty + Math.round(budget * (found.length > 0 ? 0.4 : 0.6)));
+  let listed: typeof projects = [];
   if (scope === null && projects.length > 0) {
     const last = new Map((store.db.prepare(`SELECT r.project_id AS id, MAX(r.imported_at) AS at FROM records r WHERE ${OPEN} AND r.project_id IS NOT NULL GROUP BY r.project_id`).all() as Row[]).map((r) => [Number(r.id), String(r.at)]));
     sheet.put("THE OWNER'S PROJECTS", share);
-    for (const p of [...projects].sort((a, b) => (last.get(b.id) ?? "").localeCompare(last.get(a.id) ?? "")).slice(0, MAX_PROJECTS)) {
-      const now = briefOf(p.id)?.lines.find((l) => l.part === "now");
+    listed = [...projects].sort((a, b) => (last.get(b.id) ?? "").localeCompare(last.get(a.id) ?? "")).slice(0, MAX_PROJECTS);
+    for (const p of listed) {
+      const now = across ? undefined : briefOf(p.id)?.lines.find((l) => l.part === "now");
       const changed = last.get(p.id);
       sheet.resting(`- ${p.name}${p.life === "personal" ? " (personal)" : ""}${changed === undefined ? ", nothing kept yet" : `, last changed ${dayOf(changed, o.now)}`}`, now === undefined ? "." : `. ${now.text}`, byId(now?.items ?? []), share);
     }
   }
-  for (const id of view) {
-    const project = projects.find((p) => p.id === id) ?? store.getProject(id);
-    if (project) aboutProject(sheet, store, project, briefOf(id), byId, o.now, share);
+  const first = stuck ? "stuck" : decided ? "decided" : null;
+  const nameOf = (id: number): string => (projects.find((p) => p.id === id) ?? store.getProject(id))?.name ?? "";
+  const one = view.length === 1 ? view[0]! : null;
+  if (one !== null) aboutProject(sheet, nameOf(one), briefOf(one), byId, o.now, share, first);
+  // What there is to do is known without a search. A question that asks for it has all of it, and before anything else.
+  if (due || across || scope !== null) {
+    const toDo = toDoIn(store, scope).filter((d) => due || d.day !== null).slice(0, due ? undefined : 10);
+    const room = Math.min(budget, due ? sheet.words + Math.round(budget * 0.5) : Math.max(share, sheet.words + Math.round(budget * 0.1)));
+    if (toDo.length > 0 && one === null) sheet.put("WHAT THERE IS TO DO", room);
+    for (const { item, day } of toDo) {
+      const when = day === null ? "Open" : `${day < dayKey(o.now) ? "Was due" : "Due"} ${dayOf(`${day}T12:00:00`, o.now)}`;
+      sheet.toDo(`- ${when}${one !== null || item.projectId === null ? "" : `, ${nameOf(item.projectId)}`}: `, item, room);
+    }
   }
   // With little room, the notes that match come before the news.
-  const notesFirst = found.length > 0 && budget < ROOMY;
-  if (!notesFirst) lately(sheet, store, o, scope, items, Math.max(share, sheet.words + Math.round(budget * 0.1)));
+  const inTurn = across || view.length > 1;
+  const notesFirst = !inTurn && found.length > 0 && budget < ROOMY;
+  if (!notesFirst) lately(sheet, store, o, scope, items, Math.min(budget, Math.max(inTurn ? 0 : share, sheet.words + Math.round(budget * 0.1))));
 
   const notes = (list: PictureItem[]): void => {
-    if (list.some((i) => !sheet.has(i.id))) { sheet.put("NOTES"); sheet.sections(list, o.now); }
+    if (list.some((i) => !sheet.has(i.id))) { sheet.put("NOTES"); sheet.sections(list, o.now, budget, scope === null || meant.length > 0 ? nameOf : undefined); }
   };
   const all = items.reduce((sum, i) => sum + i.words + 2, 0);
   // A question about something else, such as the capital of France, is no reason to show anybody the notes. And a small AI
   // does better with the few notes that match than with all of them.
   const ofWork = view.length > 0 || subject.length === 0;
-  if (ofWork && (found.length === 0 || budget >= ROOMY) && all * 1.2 <= budget - sheet.words) notes(items);
+  if (inTurn) {
+    // Each project in its turn, so that none fills the room alone. The smallest go first, and what they leave is for the others.
+    const each = (across ? listed.map((p) => p.id) : view).map((id) => ({ id, own: openItems(store, [id], 5_000) }));
+    each.sort((a, b) => a.own.length - b.own.length);
+    for (const [n, { id, own }] of each.entries()) {
+      const room = sheet.words + Math.floor((budget - sheet.words) / (each.length - n));
+      aboutProject(sheet, nameOf(id), briefOf(id), byId, o.now, room, first);
+      const asked = decided ? own.filter((i) => i.kind === "decision" || /decision/i.test(headingOf(i))) : [];
+      const newest = newestFirst(own), under = new Map<string, number>();
+      // The first few under each heading, before one long list takes it all.
+      const tops = newest.filter((i) => { const k = sectionKey(i), n = under.get(k) ?? 0; under.set(k, n + 1); return n < 5; });
+      for (const list of [found.filter((i) => i.projectId === id), asked, tops, newest]) sheet.sections(list, o.now, room);
+    }
+    notes(items.filter((i) => i.projectId === null));
+  } else if (ofWork && (found.length === 0 || budget >= ROOMY) && all * 1.2 <= budget - sheet.words) notes(items);
   else {
     // What was found, each with the part of the file it stands in; then the newest, while there is room.
     const section = new Map<string, PictureItem[]>();
@@ -374,8 +446,7 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
       const small = around.reduce((sum, i) => sum + i.words, 0) <= Math.min(SECTION_WORDS, budget / 3);
       wanted.push(...(rank < 12 && small && headingOf(item) !== "" ? around : [item]));
     }
-    // The newest file first, and each file from its top, where it says what matters most.
-    const newest = found.length > 0 || !ofWork ? [] : [...items.reduce((m, i) => m.set(i.sourceId, [i, ...(m.get(i.sourceId) ?? [])]), new Map<number, PictureItem[]>()).values()].flat();
+    const newest = found.length > 0 || !ofWork ? [] : newestFirst(items);
     notes([...new Set([...wanted, ...newest])]);
   }
 

@@ -46,3 +46,15 @@ test("a short block that holds the answer is taken out of longer talk, and a sma
   assert.equal(bareAnswer(code), code);
   assert.equal(bareAnswer(talk("run till")), talk("run till"));
 });
+
+// Shapes written for this test, not answers of a real AI.
+test("projects are found wherever the AI put their names", () => {
+  const two = [{ title: "Cafe", text: "### Decisions\n- a" }, { title: "Boats", text: "### Facts\n- b" }];
+  assert.deepEqual(partsOf("## Cafe\n### Decisions\n- a\n## Boats\n### Facts\n- b"), two);
+  assert.deepEqual(partsOf("# What I know about your work\n\n## 1. Cafe\n### Decisions\n- a\n## Project: Boats\n### Facts\n- b"), two);
+  assert.deepEqual(partsOf("# Decisions\n- a\n# Facts\n- b"), [{ title: "", text: "# Decisions\n- a\n# Facts\n- b" }], "the headings asked for are no projects");
+});
+
+test("a code block for each project is read as one answer", () => {
+  assert.deepEqual(partsOf("Here:\n\n```markdown\n# Cafe\n- One that is long.\n```\n\nAnd the other:\n\n```markdown\n# Boats\n- Another that is long.\n```\nDone."), [{ title: "Cafe", text: "- One that is long." }, { title: "Boats", text: "- Another that is long." }]);
+});

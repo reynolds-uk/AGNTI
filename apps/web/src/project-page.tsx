@@ -372,11 +372,11 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
         disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
         {PROJECT_PAGE_ADD_NOTE_LABEL}
       </Button>
-      <Button look="quiet" icon={Plus} label={PROJECT_PAGE_NEW_JOB_ARIA_LABEL}
-        onClick={() => onNewJob?.(project.name)}
+      {onNewJob && <Button look="quiet" icon={Plus} label={PROJECT_PAGE_NEW_JOB_ARIA_LABEL}
+        onClick={() => onNewJob(project.name)}
         disabled={!canAct} why={!canAct ? PROJECT_PAGE_OFFLINE_WHY : undefined}>
         {PROJECT_PAGE_NEW_JOB_LABEL}
-      </Button>
+      </Button>}
       <div className="ml-auto">
         <IconButton icon={Search} label={PROJECT_PAGE_FIND_ARIA_LABEL}
           onClick={() => onFind?.(project)}

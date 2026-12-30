@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { openAddress } from "./address.ts";
 import { getFirstDay } from "./first-day-api.ts";
 import { chatGuide, fetchChatStatus } from "./chat-status.ts";
+import { chatsApi } from "./chats-api.ts";
 import { getSystem } from "./system-api.ts";
 import { passkeysAvailable } from "./passkey.ts";
 import { useSample } from "./sample.tsx";
@@ -57,10 +58,11 @@ export function useFirstDay({ now, refreshKey = 0, given, hasCalendar }: {
   const [reply, setReply] = useState<FirstDayFacts | null>(null);
   const [ready, setReady] = useState(given !== undefined);
   const [able, setAble] = useState<FirstDayAbilities>({});
+  const [askedThere, setAskedThere] = useState(false);
   const [kept, setKept] = useState<string | null>(() => readFirstDayKept());
   const request = useRef(0);
   const asked = deviceAskedQuestion();
-  const facts: FirstDayFacts = { ...given, ...reply, ...(asked ? { hasAsked: true } : {}), ...(hasCalendar === undefined ? {} : { hasCalendar }) };
+  const facts: FirstDayFacts = { ...given, ...reply, ...(asked || askedThere ? { hasAsked: true } : {}), ...(hasCalendar === undefined ? {} : { hasCalendar }) };
   const state = given === null ? "hidden" : firstDayWelcome(facts, kept, now);
   const rows = firstDayRows(facts, { ...able, ...given });
 
@@ -80,6 +82,8 @@ export function useFirstDay({ now, refreshKey = 0, given, hasCalendar }: {
     if (!showing || !online || given !== undefined) return;
     let live = true;
     void modelAnswers().then((canAsk) => { if (live) setAble((before) => ({ ...before, canAsk })); });
+    // A question asked on the phone is not asked for again on the desk.
+    if (!asked) void chatsApi.list().then((l) => { if (live && l.chats.length > 0) setAskedThere(true); }).catch(() => { /* the step stays open */ });
     void passkeysAvailable().then((canUsePasskey) => { if (live) setAble((before) => ({ ...before, canUsePasskey })); });
     return () => { live = false; };
   }, [showing, online, given]);

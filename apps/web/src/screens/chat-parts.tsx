@@ -140,7 +140,7 @@ export function ChatComposer({
     }} className={cx("composer sticky z-20 mt-auto rounded-sheet bg-field has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-text",
       files.over && "bg-surface-selected outline-2 outline-text", composerIsOpen ? "p-2.5" : "p-1.5")}>
       {children}
-      {surface.kind === "offline" && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
+      {surface.kind === "offline" && surface.said.length > 0 && <p className="mb-2 text-md break-words text-text-secondary">{surface.body}</p>}
       {/* The send button keeps its place as the box opens and grows, so a thumb on its way to it does not miss. */}
       <div className="flex min-w-0 items-end gap-1">
         <AddFiles onAdd={onFiles} disabled={surface.kind === "offline"} />

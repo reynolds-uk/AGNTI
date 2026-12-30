@@ -1,6 +1,7 @@
-// The six set-up steps read from what the system status already holds.
+// The set-up steps read from what the system status already holds.
 import type { Setting, SystemStatus } from "./system-reply-check.ts";
 import type { FirstDayFacts } from "./first-day-model.ts";
+import { guide } from "./guide.ts";
 
 export type SetupKey = "record" | "chat" | "backup" | "notices" | "passkey" | "worker";
 export type SetupState = "done" | "todo" | "unknown";
@@ -78,16 +79,17 @@ export function modelServerAddress(settings: readonly Setting[] | null | undefin
   }
 }
 
-/** The six set-up steps read from what the status already holds. */
+/** The set-up steps read from what the status already holds. `answers` is the AI that answers Chat, when it is not the local one. */
 export function systemChecklist(
   status: SystemStatus,
   firstDayFacts?: FirstDayFacts | null,
   settings?: readonly Setting[] | null,
+  answers: string | null = null,
 ): SetupItem[] {
   const recordState: SetupState = status.record === "ok" ? "done" : "todo";
   const recordStep = recordState === "done"
     ? ""
-    : "Open the record and fix the problem it reports.";
+    : "Look at the problem under Status.";
 
   const chatName = status.chatModel.name === null ? "" : status.chatModel.name.trim();
   const address = modelServerAddress(settings);
@@ -96,9 +98,12 @@ export function systemChecklist(
     : `AGNTI looks for it at ${address}.`;
   let chatState: SetupState;
   let chatStep: string;
-  if (chatName === "") {
+  if (answers !== null) {
+    chatState = "done";
+    chatStep = "";
+  } else if (chatName === "") {
     chatState = "todo";
-    chatStep = `Start a model server on this machine, then choose its model in Settings. ${looks}`;
+    chatStep = "Choose who answers, under Your AIs.";
   } else if (status.chatModel.reachable === true) {
     chatState = "done";
     chatStep = "";
@@ -114,47 +119,45 @@ export function systemChecklist(
   let backupStep: string;
   if (status.lastBackup === null) {
     backupState = "todo";
-    backupStep = "Make a backup of the record.";
+    backupStep = "Make a backup of your notes.";
   } else if (readableDate(status.lastBackup)) {
     backupState = "done";
     backupStep = "";
   } else {
     backupState = "unknown";
-    backupStep = "Make a backup of the record.";
+    backupStep = "Make a backup of your notes.";
   }
 
   const noticesState: SetupState = status.notices.configured ? "done" : "todo";
   const noticesStep = noticesState === "done"
     ? ""
-    : "Set where phone notices are sent.";
+    : "Say where they are sent. The guide has the line to add.";
 
   const passkeyKnown = passkeyFact(firstDayFacts);
   const passkeyState: SetupState = passkeyKnown === true ? "done" : passkeyKnown === false ? "todo" : "unknown";
-  const passkeyStep = passkeyState === "done" ? "" : "Add a passkey in Account.";
+  const passkeyStep = passkeyState === "done" ? "" : "Set it up in Account, under This device.";
 
   let workerState: SetupState;
   let workerStep: string;
-  if (!status.workshop.configured) {
-    workerState = "todo";
-    workerStep = "Connect the job runner.";
-  } else if (status.workshop.reachable === true) {
+  if (status.workshop.reachable === true) {
     workerState = "done";
     workerStep = "";
   } else if (status.workshop.reachable === false) {
     workerState = "todo";
-    workerStep = "Start the job runner and check that it answers.";
+    workerStep = "Start the part that runs jobs, and check that it answers.";
   } else {
     workerState = "unknown";
-    workerStep = "Check that the job runner is answering.";
+    workerStep = "Check that the part that runs jobs is answering.";
   }
 
   const items = [
-    setupItem("record", "The record is sound", recordState, recordStep, "/use/record/", "Read about the record"),
-    setupItem("chat", "A chat model answers", chatState, chatStep, "/use/chat/", "Read about chat"),
-    setupItem("backup", "A backup has been made", backupState, backupStep, "/run/backups/", "How to make a backup"),
-    setupItem("notices", "A phone can get notices", noticesState, noticesStep, "/run/configuration/", "How phone notices are set up"),
-    setupItem("passkey", "A passkey is added", passkeyState, passkeyStep, "/use/sign-in/", "How Face ID and Touch ID are set up"),
-    setupItem("worker", "Something can run jobs", workerState, workerStep, "/run/helper-link/", "How the job runner is set up"),
+    setupItem("record", "Your notes are in order", recordState, recordStep, guide("notes"), "Read about notes"),
+    setupItem("chat", "An AI answers in Chat", chatState, chatStep, guide("connect"), "How to connect an AI"),
+    setupItem("backup", "A backup has been made", backupState, backupStep, guide("backups"), "How to make a backup"),
+    setupItem("notices", "Your phone can get notices", noticesState, noticesStep, guide("phone"), "How phone notices are set up"),
+    setupItem("passkey", "Face ID or Touch ID signs you in", passkeyState, passkeyStep, guide("phone"), "How it is set up"),
+    // Only for an owner who has a second computer for jobs: nobody else needs it.
+    ...(status.workshop.configured ? [setupItem("worker", "Jobs can run on another computer", workerState, workerStep, guide("where-it-runs"), "Read about several computers")] : []),
   ];
   const open = items.filter((item) => !item.done);
   const done = items.filter((item) => item.done);

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { RecordStore } from "../src/record/record.ts";
 import { closedTurns, Conversations } from "../src/chat/conversations.ts";
 import { BriefKeeper, NOTHING_KEPT, NOTHING_TRACED } from "../src/brief/keeper.ts";
@@ -384,4 +385,36 @@ test("a question that another AI answers again takes the brief with it", async (
   k.kept.end(again, "done", "I cannot say.");
   assert.doesNotMatch(wholePicture(k.store, { question: "Where does Harbour Cafe stand?", projectId: k.id, who: strong, words: 6_000, now: new Date(k.clock.at) }).text, /SECRET/);
   k.store.close();
+});
+
+// Shapes written for this test, not answers of a real AI.
+test("a brief is read in the other shapes an AI may give it", () => {
+  const from = new Map([1, 2, 3, 4].map((n) => [n, { item: n }]));
+  const read = (words: string): string[] => readLines(words, from).map((l) => `${l.part}: ${l.text} ${l.items.join()}`);
+  assert.deepEqual(read("1. GOAL: Open. [1]\n2. NOW: Van off. [2]"), ["goal: Open. 1", "now: Van off. 2"]);
+  assert.deepEqual(read("## NOW\n- Van is off. [2]\n- Rent up. [3]\n\n## NEXT\n\n- Ring. [4]"), ["now: Van is off. 2", "now: Rent up. 3", "next: Ring. 4"]);
+  assert.deepEqual(read("| Kind | Line | Numbers |\n|---|---|---|\n| NOW | Van off | [2] |"), ["now: Van off 2"]);
+  assert.deepEqual(read("NOW: The van is off the road\nand may be three weeks. [2]"), ["now: The van is off the road and may be three weeks. 2"]);
+  for (const marks of ["[1-3]", "[1; 2; 3]", "[1, 2 and 3]", "[1], [2], [3]", "【1】【2】【3】"]) assert.deepEqual(read(`NOW: Van off ${marks}.`), ["now: Van off. 1,2,3"], marks);
+  assert.deepEqual(read("NOW: Van off. [2-9]"), [], "a number nobody gave is not guessed at");
+});
+
+test("talk round a brief does not become a line of it", () => {
+  const from = new Map([1, 2].map((n) => [n, { item: n }]));
+  const read = (words: string): string[] => readLines(words, from).map((l) => l.text);
+  assert.deepEqual(read("NOW: Van off. [1]\nNote that I left out what [2] says.\n\n- I also saw [2]."), ["Van off."]);
+  assert.deepEqual(read("## NOW\n- Van off. [1]\n\nI left out [2].\n\n## Notes\n- Something of mine. [2]"), ["Van off."]);
+});
+
+test("every line that real AIs wrote for made-up projects is read, with what it rests on", () => {
+  const dir = new URL("./fixtures/real-briefs/", import.meta.url);
+  const from = new Map(Array.from({ length: 200 }, (_, i) => [i + 1, { item: i + 1 }] as const));
+  const files = readdirSync(dir);
+  assert.ok(files.length >= 6);
+  for (const file of files) {
+    const written = readFileSync(new URL(file, dir), "utf8").split("\n").filter((l) => l.trim() !== "");
+    const read = readLines(written.join("\n"), from);
+    assert.equal(read.length, written.length, file);
+    assert.ok(read.every((l) => l.items.length > 0 && !/[[\]]/.test(l.text)), file);
+  }
 });

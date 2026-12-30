@@ -23,6 +23,7 @@ import type { ShareState } from "./share-model.ts";
 import { InstallHintSheet, useInstallHint } from "./install-hint.tsx";
 import type { InstallHintControl } from "./install-hint.tsx";
 import {
+  LOOK_AGAIN_MS,
   initialOnline,
   onBrowserOffline,
   onBrowserOnline,
@@ -47,7 +48,7 @@ import { CaptureSheet } from "./capture.tsx";
 import { CAPTURE_TITLE } from "./capture-model.ts";
 import type { CaptureProject } from "./capture-model.ts";
 import { startJob } from "./work-api.ts";
-import { workshopSetUpNow } from "./workshop-hook.ts";
+import { useWorkshopSetUp, workshopSetUpNow } from "./workshop-hook.ts";
 import { startedToastLine } from "./workshop-model.ts";
 import { BeingBuiltSheet, useFactory } from "./factory.tsx";
 import { setActiveFactory } from "./factory-api.ts";
@@ -192,6 +193,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const aboutSkeleton = useShowSkeleton((account || accountRow === "appearance") && about.loading && about.reply === null && about.error === null);
   const statusAttention = useAccountAttention(signedIn === true && !systemOpen);
   const counts = useFrameCounts(signedIn === true);
+  // Only where a second computer runs jobs is one offered. Everybody else would write a job that nothing ever starts.
+  const runsJobs = useWorkshopSetUp(signedIn === true) === true;
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
   const openCapture = (project: CaptureProject | null = null) => {
     setBringIn(null);
@@ -213,7 +216,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     else if (go === "bring-in") openBringIn();
     else setPasskeySetup(true);
   };
-  const openWebJob = (question: string) => {
+  const openWebJob = !runsJobs ? undefined : (question: string) => {
     setNewJobAsk(question);
     setNewJob(true);
     frontPanel("New job");
@@ -264,6 +267,17 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     }, Math.max(0, deadline - Date.now()));
     return () => window.clearTimeout(timer);
   }, [net]);
+  // The screens stop reading while AGNTI is away, so somebody has to ask whether it is back: a computer that starts again takes a minute.
+  const away = phase === "offline" && net.browserOnline;
+  const wasAway = useRef(false);
+  useEffect(() => {
+    // Back again: what stands on the screen is read anew, and not only when its own turn comes.
+    if (!away && wasAway.current) setProjectRefresh((n) => n + 1);
+    wasAway.current = away;
+    if (!away) return;
+    const timer = window.setInterval(() => { if (!document.hidden) void api.session().catch(() => { /* not yet */ }); }, LOOK_AGAIN_MS);
+    return () => window.clearInterval(timer);
+  }, [away]);
   useEffect(() => { view.current = { tab, share, itemId }; }, [tab, share, itemId]);
   useEffect(() => {
     const back = () => {
@@ -547,6 +561,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     signedIn,
     tab,
     phase,
+    network: net.browserOnline,
     toast,
     share,
     galleryAddress: path,
@@ -589,6 +604,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const accountRowsForView = accountSheetRows({
     desk,
     install: installHint.state.visible,
+    jobs: runsJobs,
     attention: frame.header.accountAttentionWords,
   });
   const openQuiet = (id: FrameDestination["id"]) => {
@@ -704,7 +720,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                         setChatFocus(true);
                         moveToTab("chat", true);
                       }}
-                      onNewJob={(name) => {
+                      onNewJob={!runsJobs ? undefined : (name) => {
                         setNewJobFor(name);
                         setNewJob(true);
                         frontPanel("New job");

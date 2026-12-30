@@ -143,6 +143,12 @@ export function fileWords(file: BringInFile): string | null {
   return parts.join(", ");
 }
 
+/** Said when some of it comes back by itself. */
+export function promisesWords(reports: readonly BringInFile[]): string | null {
+  const n = reports.reduce((sum, file) => sum + (file.promises ?? 0), 0);
+  return n === 0 ? null : n === 1 ? "One is a promise with a day, and comes back on Today." : `${n} are promises with a day, and come back on Today.`;
+}
+
 /** Said once under the list: why lines stay behind, and that the files are not changed. */
 export function leftOutWords(reports: readonly BringInFile[]): string | null {
   const lines = reports.reduce((sum, file) => sum + file.leftOut, 0);
@@ -172,10 +178,12 @@ export function savedLine(notes: number, confidential: boolean): string {
 export const titleIn = (fileName: string): string => (fileName === `${NO_NAME}.md` ? "" : fileName.replace(/, from another AI\.md$/, ""));
 
 /** A name to start from: the file's own when there is one file, and a plain one when there are more. */
-export function suggestedName(reports: readonly BringInFile[]): string {
+export function suggestedName(reports: readonly BringInFile[], files: readonly { name: string; text: string }[] = []): string {
   const from = reports.filter((file) => file.notes > 0);
   if (from.length !== 1) return SEVERAL_NAME;
-  const name = titleIn(from[0]!.name).replace(/\.[^.]+$/, "").trim();
+  // A file with one title over everything says better than its name what it is about.
+  const titles = files.find((file) => file.name === from[0]!.name)?.text.match(/^# +.+$/gm) ?? [];
+  const name = (titles.length === 1 ? titles[0]!.replace(/^# +/, "") : titleIn(from[0]!.name).replace(/\.[^.]+$/, "")).trim();
   return name === "" ? SEVERAL_NAME : Array.from(name).slice(0, NAME_CHARACTERS).join("");
 }
 
@@ -241,7 +249,7 @@ ${parts}
 ## To do and promised (with the day it is due)
 ## Facts (people, amounts, names)
 
-Put one thing on each line as a bullet point, in a full sentence that makes sense on its own. Write dates in full. Leave out passwords, keys and account numbers. Put everything in one Markdown code block, so that I can copy it.`;
+Put one thing on each line as a bullet point, in a full sentence that makes sense on its own, as if I had written it ("I", not "you"). Write dates in full. Leave out passwords, keys and account numbers. Put everything in one Markdown code block, so that I can copy it.`;
 }
 
 /** A heading or a point of a list. */
@@ -250,22 +258,67 @@ const SET_OUT = /^[ \t]*(?:#{1,6}|[-*+]|\d{1,9}[.)])[ \t]+\S/m;
 /** The answer without what stands round it: the words before a code block, and the block's own marks. */
 export function bareAnswer(text: string): string {
   const clean = text.replace(/\r\n?/g, "\n").trim();
-  const block = /(?:^|\n)(`{3,}|~{3,})[^\n]*\n([\s\S]*)\n\1[ \t]*(?=\n|$)/.exec(clean);
-  if (block === null) return clean;
+  const lines = clean.split("\n");
+  const last = new Map<string, number>();
+  lines.forEach((line, at) => { const end = line.trimEnd(); if (/^(?:`{3,}|~{3,})$/.test(end)) last.set(end, at); });
+  let mark = "";
+  // The first block that is closed, up to the last line that can close it.
+  const first = lines.findIndex((line, at) => { mark = /^(?:`{3,}|~{3,})/.exec(line)?.[0] ?? ""; return mark !== "" && (last.get(mark) ?? -1) > at; });
+  if (first === -1) return clean;
+  const end = last.get(mark)!;
+  const block = lines.slice(first + 1, end).join("\n");
   // Only when the block is most of it, or all that is set out as notes: an answer can hold a small block of its own.
-  const around = clean.slice(0, block.index) + clean.slice(block.index + block[0].length);
-  return block[2]!.length > clean.length / 2 || (SET_OUT.test(block[2]!) && !SET_OUT.test(around)) ? block[2]!.trim() : clean;
+  const around = [...lines.slice(0, first), ...lines.slice(end + 1)].join("\n");
+  return block.length > clean.length / 2 || (SET_OUT.test(block) && !SET_OUT.test(around)) ? oneBlock(block).trim() : clean;
+}
+
+/** Several blocks, such as one for each project, as one: what stands between the end of a block and the next is left out. */
+function oneBlock(text: string): string {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let next = -1;
+  let between = false;
+  // From the end, so that each mark knows the one after it.
+  const opens = (line: string): boolean => /^(?:`{3,}|~{3,})(?:markdown|md)[ \t]*$/i.test(line);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!;
+    if (/^(?:`{3,}|~{3,})[ \t]*$/.test(line) && next !== -1 && opens(lines[next]!)) { between = false; next = i; continue; }
+    if (/^(?:`{3,}|~{3,})/.test(line)) { next = i; if (opens(line)) { between = true; out.push(""); continue; } }
+    if (!between) out.push(line);
+  }
+  return between ? text : out.reverse().join("\n");
+}
+
+/** The headings that were asked for inside each project. */
+const ASKED_FOR = /^(?:what it is for|where it stands|decisions?|to do|promised|facts?)\b/i;
+const headingIn = (line: string): { level: number; words: string } | null => {
+  const m = /^(#{1,6})\s+(\S.*)$/.exec(line.slice(0, 1_000).trimEnd());
+  let end = m?.[2]!.length ?? 0;
+  while (end > 0 && m![2]![end - 1] === "#") end--;
+  const words = m?.[2]!.slice(0, end).replace(/[*_`]/g, "").replace(/^\d{1,3}[.)]\s+/, "").replace(/^(?:project|venture|client)\s*:\s*/i, "").trim() ?? "";
+  return m && words !== "" ? { level: m[1]!.length, words } : null;
+};
+
+/** How deep the names of the projects stand: just above the headings that were asked for, wherever the AI put those. */
+function nameLevel(lines: readonly string[]): number {
+  const all = lines.flatMap((l) => headingIn(l) ?? []);
+  const asked = all.reduce((least, h) => (ASKED_FOR.test(h.words) ? Math.min(least, h.level) : least), Infinity);
+  return asked === Infinity ? 1 : all.reduce((most, h) => (h.level < asked ? Math.max(most, h.level) : most), 1);
 }
 
 export interface Part { title: string; text: string }
 
-/** The answer cut into projects at its top headings. One part, with no name, when it has fewer than two. */
+/** The answer cut into projects at the headings that name them. One part, with no name, when it has fewer than two. */
 export function partsOf(answer: string): Part[] {
   const lines = bareAnswer(answer).split("\n");
   const parts: Part[] = [];
   let before = "";
+  const level = nameLevel(lines);
   for (const line of lines) {
-    const title = /^#\s+(.+?)\s*#*$/.exec(line)?.[1]?.replace(/[*_`]/g, "").trim();
+    const heading = headingIn(line);
+    // A heading over all the projects, such as "What I know", names none of them.
+    if (heading !== null && heading.level < level) continue;
+    const title = heading?.level === level && !ASKED_FOR.test(heading.words) ? heading.words : null;
     if (title) {
       const same = parts.find((p) => p.title.toLowerCase() === title.toLowerCase());
       // The one being written to stands last.

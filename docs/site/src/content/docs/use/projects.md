@@ -37,8 +37,9 @@ stuck, then the one you touched last. One sentence over the list counts them.
 
 **Read them all** has the AI you chose read every project that has something new,
 one after another, and it goes on if you leave the page. Before you press it, the
-page says how many it would read, who reads them and where their notes go. Later
-the button is called **Bring up to date**. If the AI cannot answer for one project,
+page says how many it would read, who reads them and where their notes go. Until
+they were read once it is the main button here. Later it is called **Bring up to
+date**. If the AI cannot answer for one project,
 or you choose another AI meanwhile, the rest are left as they are.
 
 **Ask about all of them** opens Chat on everything you keep, with no project chosen.
@@ -88,6 +89,7 @@ accessible names:
   again and its list and counts show it without leaving the page.
 - **Job** (accessible name **New job for this project**) opens the **New job**
   sheet on the **Summarise a project** starter, filled with the project's name.
+  It is there only where a second computer for jobs is set up.
 - **Find** (accessible name **Find in this project**), the icon at the right
   end of the row, opens Search with this project's chip already chosen and the
   search box focused. The first search is narrowed to the project; clearing the

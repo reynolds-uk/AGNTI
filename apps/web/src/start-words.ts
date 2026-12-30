@@ -6,7 +6,7 @@ export const BRING_IN_TITLE = "Bring in notes";
 export const START_NOTE_TITLE = "Keep a note";
 export const START_NOTE_LINE = "A fact, a decision or a promise.";
 export const START_BRING_IN_TITLE = "Bring in notes you already have";
-export const START_BRING_IN_LINE = "Text or Markdown files.";
+export const START_BRING_IN_LINE = "From the AI you use now, or from files.";
 export const START_ASK_TITLE = "Ask a question";
 export const START_ASK_LINE = "Answered from your own notes.";
 /** The one line said when no AI answers yet. It ends with the way to the page that chooses one. */

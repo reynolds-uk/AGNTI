@@ -32,6 +32,7 @@ import {
   CAPTURE_CONFIDENTIAL_LINE,
   CAPTURE_CONFIDENTIAL_OPEN_LABEL,
   CAPTURE_DRAFT_HINT,
+  CAPTURE_DUE_HINT,
   CAPTURE_DUE_LABEL,
   CAPTURE_ERROR_REASON,
   CAPTURE_KIND_LABEL,
@@ -46,6 +47,7 @@ import {
   CAPTURE_TITLE,
   CAPTURE_UNDO_MS,
   captureAnnouncement,
+  captureDueDay,
   captureDueLine,
   captureProjects,
   captureRequestBody,
@@ -182,11 +184,11 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
   const desk = useDesk();
   const checked = checkCapture(draft);
   const state = captureSurface({ online, draft, saving: waiting, failure, saved });
-  const dueLine = draft.kind === "promise" ? captureDueLine(draft.due) : null;
+  const dueLine = draft.kind === "promise" ? captureDueLine(captureDueDay(draft)) : null;
   const textError = draft.text.trim() !== "" && !checked.ok && checked.errors.text
     ? checked.errors.text
     : undefined;
-  const dueError = draft.kind === "promise" && !checked.ok ? checked.errors.due : undefined;
+  const dueError = draft.kind === "promise" && draft.due.trim() !== "" && !checked.ok ? checked.errors.due : undefined;
   const why = !online
     ? state.kind === "offline" ? state.why : CAPTURE_OFFLINE_WHY
     : waiting
@@ -428,10 +430,10 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
             <Field
               label={CAPTURE_DUE_LABEL}
               type="date"
-              value={draft.due}
+              value={captureDueDay(draft)}
               disabled={waiting}
               error={dueError}
-              hint={dueLine ?? CAPTURE_DRAFT_HINT}
+              hint={dueLine ?? CAPTURE_DUE_HINT}
               onChange={(event) => edit({ due: event.target.value })} />
           )}
           <div className="flex flex-col">

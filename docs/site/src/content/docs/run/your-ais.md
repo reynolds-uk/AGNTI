@@ -19,7 +19,7 @@ Open **System**, then **Your AIs**. Adding an AI is a setting, never code.
 
 **Everyday chat** can be answered by any AI you connect. Change it on this page, or press the name at the top of Chat.
 
-**Research** is done by the local AI only, and **building software** is not on yet.
+**Research** is done by the local AI only, and you choose who does **building software** for each change, on Work.
 
 If the AI you chose cannot answer, Chat says why, in the company's own words when there are any. It never asks another AI in its place.
 

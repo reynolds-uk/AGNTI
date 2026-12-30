@@ -4,7 +4,7 @@ import { firstDayFinished, firstDayRows, putInRows } from "../src/first-day-mode
 import type { FirstDayFacts } from "../src/first-day-model.ts";
 
 const ABLE = { canAsk: true, canUsePasskey: true };
-const FACTS = ["hasAddedNotes", "hasBroughtNotes", "hasSample", "hasAsked", "hasPasskey"] as const;
+const FACTS = ["hasBroughtNotes", "hasAddedNotes", "hasSample", "hasAsked", "hasPasskey"] as const;
 const OPEN = firstDayRows({}, ABLE);
 const every = (value: unknown) => Object.fromEntries(FACTS.map((fact) => [fact, value])) as unknown as FirstDayFacts;
 

@@ -1,6 +1,7 @@
 // L3-09: split an answer into text and the citation numbers the screen shows inline (B17).
 
 import type { Run } from "./answer-shape.ts";
+import { MARK_SOURCE, markNumbers } from "../../../packages/shared/src/source-marks.ts";
 
 export type Part = Run | { cite: number };
 
@@ -9,7 +10,7 @@ export type AnswerBlock =
   | { kind: "list"; items: string[] }
   | { kind: "code"; text: string };
 
-const CITATION = /^\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]/;
+const CITATION = new RegExp(`^${MARK_SOURCE}`);
 /** Without the spaces at the end. Counted from the end: a pattern would try every run of spaces in a long answer. */
 export function withoutTrailingSpace(text: string): string {
   let end = text.length;
@@ -83,13 +84,10 @@ export function splitCitations(answer: string, count: number, options: SplitOpti
       continue;
     }
 
-    if (!inCode && ch === "[") {
+    if (!inCode && (ch === "[" || ch === "【")) {
       const match = CITATION.exec(answer.slice(i));
-      if (match) {
-        const cites = match[1]
-          .split(",")
-          .map((n) => Number(n.trim()))
-          .filter((n) => n >= 1 && n <= count);
+      const cites = match === null ? null : markNumbers(match[0], count);
+      if (match && cites !== null) {
 
         if (cites.length > 0) {
           if (!keepSpaceBefore) text = withoutTrailingSpace(text);

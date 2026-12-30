@@ -285,7 +285,7 @@ test("with no workers set the view is empty and the words name the next step", (
   const view = systemView(replyOf(), new Date());
   assert.deepEqual(view.workers, []);
   assert.equal(SYSTEM_NO_WORKERS, "No worker connected. Jobs cannot run yet.");
-  assert.equal(SYSTEM_WORKERS_DOCS_HREF, "/run/workers/");
+  assert.equal(SYSTEM_WORKERS_DOCS_HREF, "https://agnti.ai/docs/where-it-runs");
 });
 
 test("getSystem without a fetch function uses the global fetch each time", async () => {
@@ -473,12 +473,12 @@ test("the checklist has all six set-up steps with a next step and a docs link", 
     "passkey", "record", "chat", "backup", "notices", "worker",
   ]);
   assert.deepEqual(items.map((item) => item.title), [
-    "A passkey is added",
-    "The record is sound",
-    "A chat model answers",
+    "Face ID or Touch ID signs you in",
+    "Your notes are in order",
+    "An AI answers in Chat",
     "A backup has been made",
-    "A phone can get notices",
-    "Something can run jobs",
+    "Your phone can get notices",
+    "Jobs can run on another computer",
   ]);
   assert.deepEqual(items.map((item) => item.state), [
     "unknown", "done", "done", "done", "done", "done",
@@ -488,9 +488,17 @@ test("the checklist has all six set-up steps with a next step and a docs link", 
     if (item.done) assert.equal(item.nextStep, "", item.key);
     else assert.ok(item.nextStep.trim().length > 0, item.key);
     assert.equal(item.done, item.state === "done", item.key);
-    assert.match(item.docsHref, /^\/[a-z-]+\/[a-z-]+\/$/, item.key);
+    assert.match(item.docsHref, /^https:\/\/agnti\.ai\/docs\/[a-z-]+$/, item.key);
     assert.ok(item.docsLabel.trim().length > 0, item.key);
   }
+});
+
+// Fault: with a company's AI answering, System still told the owner to start a model server.
+test("an AI that answers Chat ends the step and is named under Status, whatever the local one does", () => {
+  const none = status({ chatModel: { name: null, reachable: null } });
+  assert.equal(systemChecklist(none).find((item) => item.key === "chat")?.nextStep, "Choose who answers, under Your AIs.");
+  assert.equal(systemChecklist(none, null, null, "Harbour").find((item) => item.key === "chat")?.state, "done");
+  assert.equal(rowNamed(systemView(replyOf({ status: none }), new Date(), null, "Harbour"), "chat-model").value, "Harbour answers");
 });
 
 test("the checklist shows not-done steps and a half-done machine counts three done", () => {
@@ -504,11 +512,11 @@ test("the checklist shows not-done steps and a half-done machine counts three do
   assert.equal(half.filter((item) => item.state === "unknown").length, 1);
   const notices = half.find((item) => item.key === "notices");
   assert.equal(notices?.stateWords, "Not done");
-  assert.equal(notices?.nextStep, "Set where phone notices are sent.");
-  assert.equal(notices?.docsHref, "/run/configuration/");
+  assert.equal(notices?.nextStep, "Say where they are sent. The guide has the line to add.");
+  assert.equal(notices?.docsHref, "https://agnti.ai/docs/phone");
   const worker = half.find((item) => item.key === "worker");
   assert.equal(worker?.state, "todo");
-  assert.equal(worker?.nextStep, "Start the job runner and check that it answers.");
+  assert.equal(worker?.nextStep, "Start the part that runs jobs, and check that it answers.");
 });
 
 test("the checklist's passkey line reads the first-day reply, or stays unknown when it did not come", () => {
@@ -523,14 +531,14 @@ test("the checklist's passkey line reads the first-day reply, or stays unknown w
   const passkeyTodo = notDone.find((item) => item.key === "passkey");
   assert.equal(passkeyTodo?.state, "todo");
   assert.equal(passkeyTodo?.stateWords, "Not done");
-  assert.equal(passkeyTodo?.nextStep, "Add a passkey in Account.");
+  assert.equal(passkeyTodo?.nextStep, "Set it up in Account, under This device.");
   assert.equal(passkeyTodo?.done, false);
 
   for (const missing of [undefined, null, {}, { hasAddedNotes: true }, { hasPasskey: null }, { hasPasskey: "yes" }]) {
     const unknown = systemChecklist(status(), missing as never).find((item) => item.key === "passkey");
     assert.equal(unknown?.state, "unknown", JSON.stringify(missing));
     assert.equal(unknown?.stateWords, "Not known");
-    assert.equal(unknown?.nextStep, "Add a passkey in Account.");
+    assert.equal(unknown?.nextStep, "Set it up in Account, under This device.");
   }
 
   const view = systemView(replyOf(), new Date(2026, 11, 24, 10, 0), { hasAddedNotes: false, hasPasskey: true });
@@ -549,7 +557,7 @@ test("the checklist handles record, chat and workshop problems and unknown answe
   assert.equal(byKey.get("record")?.state, "todo");
   assert.equal(byKey.get("chat")?.state, "todo");
   assert.equal(byKey.get("backup")?.state, "unknown");
-  assert.equal(byKey.get("worker")?.state, "todo");
+  assert.equal(byKey.has("worker"), false, "nobody is asked for a second computer");
 
   const checking = systemChecklist(status({
     chatModel: { name: "local-model", reachable: null },

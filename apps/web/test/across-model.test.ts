@@ -19,6 +19,8 @@ test("the sentence over the list counts what needs the owner and what is stuck",
   assert.equal(acrossWords([s(1, { due: 2 }), s(2, { clash: "x" }), s(3, { stuck: "x" })]), "Two of your three projects need you, and one is stuck.");
   assert.equal(acrossWords([s(1, { due: 1, stuck: "x" }), s(2)]), "One of your two projects needs you.");
   assert.equal(acrossWords([s(1, { stuck: "x" }), s(2, { stuck: "x" }), ...Array.from({ length: 10 }, (_, i) => s(i + 3))]), "Two of your 12 projects are stuck. None needs you today.");
+  assert.equal(acrossWords([s(1, { stuck: "x" }), s(2, { stuck: "x" })]), "Both of your projects are stuck. None needs you today.");
+  assert.equal(acrossWords([1, 2, 3, 4].map((i) => s(i, { stuck: "x" }))), "All four of your projects are stuck. None needs you today.");
   assert.equal(acrossWords([s(1, { madeAt: "x" }), s(2)]), "None of your projects needs you today.");
   assert.equal(acrossWords([s(1), s(2)]), "");
   assert.equal(acrossWords([s(1, { due: 1 })]), "");

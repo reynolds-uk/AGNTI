@@ -23,13 +23,13 @@ function firstCodeBlock(section: string): string {
 }
 
 test("the block says plainly what the command does and leaves the running to the person", () => {
-  assert.equal(RECORD_OUT_TITLE, "Your record is yours to take");
+  assert.equal(RECORD_OUT_TITLE, "Your notes are yours to take");
   assert.match(RECORD_OUT_LEAD, /plain files, or as notes\./);
-  assert.match(RECORD_OUT_LEAD, /machine that holds the record\./);
+  assert.match(RECORD_OUT_LEAD, /on the computer it runs on\./);
   assert.equal(RECORD_OUT_LEAD.split(/[.!?](?:\s|$)/).filter((part) => part.trim() !== "").length, 2);
-  assert.match(RECORD_OUT_CONFIDENTIAL, /Confidential items are left out/);
+  assert.match(RECORD_OUT_CONFIDENTIAL, /Confidential notes are left out/);
   assert.match(RECORD_OUT_CONFIDENTIAL, /--include-confidential/);
-  assert.equal(RECORD_OUT_DOCS_HREF, "/run/export/");
+  assert.equal(RECORD_OUT_DOCS_HREF, "https://agnti.ai/docs/export");
   assert.ok(RECORD_OUT_DOCS_LABEL.trim().length > 0);
 });
 
@@ -49,7 +49,7 @@ test("the command shown keeps the export command's own usage and confidential wo
     RECORD_OUT_COMMAND.endsWith(usage[1].slice("usage: ".length)),
     "the block's command must end with the CLI's own usage",
   );
-  assert.match(RECORD_OUT_CONFIDENTIAL, /unless the command asks for them/);
+  assert.match(RECORD_OUT_CONFIDENTIAL, /left out, unless/);
 });
 
 test("the block makes no request to the server", () => {

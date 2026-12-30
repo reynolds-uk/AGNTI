@@ -1,18 +1,19 @@
 // T88-04: the words and rules for System's "Other AI apps" section and its overview door.
 import { clock, recentDay } from "./dates.ts";
 import { countWords } from "./count-words.ts";
+import { guide } from "./guide.ts";
 
 export const SYSTEM_APPS_TITLE = "Other AI apps";
 export const SYSTEM_APPS_LEAD =
-  "Another AI app can read your record here. It cannot change anything, and confidential items are never offered.";
+  "Another AI app can read your notes here. It cannot change anything, and is never offered a confidential one.";
 export const SYSTEM_APPS_STATE_TITLE = "State";
 export const SYSTEM_APPS_OFFERS_TITLE = "What is offered";
 export const SYSTEM_APPS_ADDRESS_TITLE = "Address for the app";
 export const SYSTEM_APPS_READS_TITLE = "Reads today";
 export const SYSTEM_APPS_LAST_READ_TITLE = "Last read";
 export const SYSTEM_APPS_CONFIG_LINE =
-  "Other AI apps are switched on and off in the configuration file on the Record machine.";
-export const SYSTEM_APPS_DOCS_HREF = "/run/configuration/";
+  "This is switched on and off in the settings file on the computer AGNTI runs on.";
+export const SYSTEM_APPS_DOCS_HREF = guide("other-apps");
 export const SYSTEM_APPS_DOCS_LABEL = "How other AI apps are set up";
 
 export const SYSTEM_APPS_LOADING_LABEL = "Loading other AI apps";

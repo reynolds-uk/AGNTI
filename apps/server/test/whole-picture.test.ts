@@ -68,7 +68,8 @@ test("each source has one number, and each number in it is a source", () => {
   assert.deepEqual(p.sources.map((s) => s.n), p.sources.map((_, i) => i + 1));
   assert.equal(new Set(p.sources.map((s) => s.id)).size, p.sources.length);
   for (const m of p.text.matchAll(/^\[(\d+)\]/gm)) assert.ok(p.sources[Number(m[1]) - 1]);
-  assert.match(p.text, /From plan\.md, under "Where it stands", yesterday:/);
+  assert.match(p.text, /ABOUT Harbour Cafe\n[\s\S]*From plan\.md, under "Where it stands", yesterday:/);
+  assert.match(ask(store, "Is the licence through?").text, /From plan\.md, under "Where it stands", in Harbour Cafe, yesterday:/);
   store.close();
 });
 

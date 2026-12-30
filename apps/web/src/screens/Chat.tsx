@@ -35,6 +35,7 @@ import type { ToastMessage } from "../overlays.tsx";
 import {
   chatSuggestionsSurface,
   fetchChatSuggestions,
+  withFirstQuestion,
 } from "../chat-suggest-model.ts";
 import type { ChatSuggestion } from "../chat-suggest-model.ts";
 import { CAPTURE_KEY, isTypingTarget, SOURCES_KEY } from "../keys.ts";
@@ -247,7 +248,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     void fetchChatSuggestions(projectForSuggestions).then((reply) => {
       if (!live) return;
       if (reply.kind === "ready") {
-        setSuggestions(reply.suggestions);
+        setSuggestions(projectForSuggestions === null ? withFirstQuestion(reply.suggestions) : reply.suggestions);
       } else {
         setSuggestions([]);
         setSuggestError(reply.reason);
@@ -856,7 +857,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
         <AddedFiles added={added} onRemove={remove} />
         {tooLong !== null && <p role="status" className="mb-2 break-words text-sm text-danger">{tooLong}</p>}
         {project && (
-          <div className="mb-2 flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2 pl-3.5">
             <span className="min-w-0 flex-1 truncate text-md text-text-secondary lg:text-sm">{chatProjectLine(project.name)}</span>
             <button type="button" aria-label={CHAT_WHOLE_RECORD_LABEL} title={CHAT_WHOLE_RECORD_LABEL}
               onClick={clearProject} className="answer-action size-11 shrink-0">

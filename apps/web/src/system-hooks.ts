@@ -1,6 +1,7 @@
 // Data hooks for the System screen: fetching and refreshing the status, apart from how it is drawn.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSystem } from "./system-api.ts";
+import { fetchChatStatus } from "./chat-status.ts";
 import { getFirstDay } from "./first-day-api.ts";
 import type { FirstDayFacts } from "./first-day-model.ts";
 import type { PaletteSetting } from "./palette-model.ts";
@@ -33,6 +34,8 @@ export interface SystemLoad {
   lastCheckedAt: number | null;
   changedKeys: string[];
   firstDayFacts: FirstDayFacts | null;
+  /** The AI that answers Chat, when it is not the local one. The status knows only of the local one. */
+  answers: string | null;
   reload: () => Promise<void>;
 }
 
@@ -74,6 +77,7 @@ export function useSystem(): SystemLoad {
   const [lastCheckedAt, setLastCheckedAt] = useState<number | null>(null);
   const [changedKeys, setChangedKeys] = useState<string[]>([]);
   const [firstDayFacts, setFirstDayFacts] = useState<FirstDayFacts | null>(null);
+  const [answers, setAnswers] = useState<string | null>(null);
   const pulse = useRef<PulseState>(initialPulse(true, pageVisible()));
   const previousRows = useRef<SystemView["rows"] | null>(null);
   const mounted = useRef(true);
@@ -118,9 +122,10 @@ export function useSystem(): SystemLoad {
       setChangedKeys([]);
     }
     try {
-      const next = await getSystem();
+      const [next, chat] = await Promise.all([getSystem(), fetchChatStatus()]);
       if (!mounted.current) return;
       const now = Date.now();
+      if (chat.on !== "unknown") setAnswers(chat.on ? chat.ai?.name ?? null : null);
       const rows = systemView(next, new Date(now)).rows;
       const changed = changedRows(previousRows.current, rows);
       previousRows.current = rows;
@@ -174,7 +179,7 @@ export function useSystem(): SystemLoad {
     await read(true, true);
   }, [read]);
 
-  return { reply, loading, error, lastCheckedAt, changedKeys, firstDayFacts, reload };
+  return { reply, loading, error, lastCheckedAt, changedKeys, firstDayFacts, answers, reload };
 }
 
 /** Whether the status has a known problem, read at most once a minute and never blocking a screen. */

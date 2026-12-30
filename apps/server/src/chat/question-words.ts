@@ -60,6 +60,9 @@ export function questionWords(question: string): string[] {
 
 const isWord = (s: string) => s.length >= 2 && /^[\p{L}\p{N}]+$/u.test(s);
 
+/** The past of what is asked about most in a business, where it is no ending: "who has to pay" finds "is not paid yet". */
+const PASTS = [["pay", "paid"], ["buy", "bought"], ["sell", "sold"], ["send", "sent"], ["spend", "spent"], ["build", "built"]];
+
 function singularOf(word: string): string {
   if (word.length <= 3) return word;
   if (word.endsWith("ies") && word.length > 4) return `${word.slice(0, -3)}y`;
@@ -224,6 +227,7 @@ export function wordForms(input: string): string[] {
   const singular = singularOf(word);
   add(singular);
   addBase(singular);
+  for (const pair of PASTS) if (pair.includes(word)) pair.forEach(add);
   for (const candidate of new Set([word, singular])) {
     collectInflections(candidate, addBase);
     collectDerivedRoots(candidate, addBase);

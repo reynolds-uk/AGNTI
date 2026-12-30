@@ -9,6 +9,7 @@ import {
   CHAT_SUGGESTIONS_RETRY_LABEL,
   chatRecordGuide,
   chatSuggestionsSurface,
+  withFirstQuestion,
   fetchChatSuggestions,
   parseChatSuggestions,
 } from "../src/chat-suggest-model.ts";
@@ -138,7 +139,7 @@ test("the suggestions surface moves through loading, empty, one, many, error and
   if (none.kind !== "empty") throw new Error("expected empty");
   assert.equal(none.line, CHAT_EMPTY_RECORD_LINE);
   assert.equal(none.line, "There is nothing to answer from yet.");
-  assert.deepEqual(none.rows.map((row) => row.go), ["capture", "bring-in", "sample"]);
+  assert.deepEqual(none.rows.map((row) => row.go), ["bring-in", "capture", "sample"]);
   assert.equal(chatRecordGuide("items").kind, "items");
   assert.equal(chatRecordGuide("unknown").kind, "unknown");
   assert.equal(chatRecordGuide("bogus").kind, "unknown");
@@ -223,4 +224,10 @@ test("the gallery's two empty chat states feed the screen model", async () => {
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("the question most people come for is offered first, and never makes the list longer", () => {
+  const from = [1, 2, 3, 4].map((n) => ({ text: `Q${n}`, about: String(n) }));
+  assert.deepEqual(withFirstQuestion(from).map((q) => q.text), ["What needs me this week?", "Q1", "Q2", "Q3"]);
+  assert.deepEqual(withFirstQuestion([]), [], "an empty record still offers the ways to put something in");
 });

@@ -220,7 +220,8 @@ function isAddProjectReply(value: unknown): value is { id: number } {
 function isBringInFile(value: unknown): value is BringInFile {
   return isRecord(value) && isText(value, "name") && isFiniteNumber(value, "notes")
     && isFiniteNumber(value, "leftOut") && isFiniteNumber(value, "tooLong")
-    && isFiniteNumber(value, "already") && isNullableText(value, "why");
+    && isFiniteNumber(value, "already") && isNullableText(value, "why")
+    && (value.promises === undefined || isFiniteNumber(value, "promises"));
 }
 
 function isCheckNotesReply(value: unknown): value is { files: BringInFile[]; notes: number } & AnyRecord {

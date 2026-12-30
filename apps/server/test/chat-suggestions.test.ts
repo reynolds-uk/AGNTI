@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../src/index.ts";
 import type { Running } from "../src/index.ts";
-import { suggestionTitle } from "../src/chat/suggestions.ts";
+import { chatSuggestions, suggestionTitle } from "../src/chat/suggestions.ts";
+import { RecordStore } from "../src/record/record.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const BASE = "2026-12-24T08:00:00.000Z";
@@ -268,4 +269,19 @@ test("titles are cut cleanly at 60 characters without breaking a character", asy
     assert.equal(suggestions[0]?.about, "word word word word word word word word word word word…");
     assert.equal([...suggestionTitle("😀".repeat(70))].length, 60);
   });
+});
+
+// Fault: an empty Chat offered "Summarise Said in AGNTI" and "Summarise wall.md".
+test("a source is asked about by a name a person would use, or not at all", () => {
+  const day = { now: Date.parse("2026-12-24T08:00:00.000Z") };
+  const store = new RecordStore({ path: ":memory:", now: () => new Date(day.now += 1_000).toISOString() });
+  try {
+    const last = (title: string): string | undefined => {
+      store.save({ text: `Something from ${title}.`, kind: "note", origin: "said", sourceId: store.addSource({ kind: "file", title }) });
+      return chatSuggestions(store).map((q) => q.text).find((t) => t.startsWith("Summarise"));
+    };
+    assert.equal(last("Garden wall.md"), "Summarise Garden wall");
+    assert.equal(last("Harbour Cafe, from another AI.md"), undefined);
+    assert.equal(last("Said in AGNTI"), undefined);
+  } finally { store.close(); }
 });

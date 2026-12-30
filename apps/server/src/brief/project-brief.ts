@@ -5,6 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { RecordStore } from "../record/record.ts";
 import type { ChatMessage } from "../model/client.ts";
 import { countWords } from "../record/context.ts";
+import { MARK_SOURCE, markNumbers } from "../../../../packages/shared/src/source-marks.ts";
 import { calendarsIn, mayRead, restingOn, sourceNow } from "../chat/conversations.ts";
 import type { TurnBy } from "../chat/conversations.ts";
 
@@ -153,7 +154,7 @@ const SYSTEM = [
   "NEXT: what comes next, the first thing first (up to 6)",
   "CLASH: two things in the material that cannot both be true, or a new one that goes against an earlier decision (up to 4)",
   "End every line with the numbers it rests on, like this: NOW: The shop opens on the 5th of January. [3][7]",
-  "Say only what the material says. What is newer wins over what is older, and an idea is not a decision. Leave a kind of line out when there is nothing for it.",
+  "Say only what the material says. What is newer wins over what is older, and an idea is not a decision. Leave a kind of line out when there is nothing for it, and never write that something is not known.",
   "Use plain words and full sentences of at most 25 words. Write a date as the 5th of January.",
 ].join("\n");
 
@@ -215,18 +216,58 @@ export function material(name: string, today: string, last: BriefLine[], items: 
   return { messages: [{ role: "system", content: SYSTEM }, { role: "user", content: parts.join("\n\n") }], from, items: kept.length, turns: said.length, uptoItem: upto.item, uptoTurn: upto.turn, carried: before.length > 0 };
 }
 
+const LABEL = "(GOAL|NOW|DECIDED|STUCK|NEXT|CLASH)";
+const LABELLED = new RegExp(String.raw`^${LABEL}[\s*_]*:[\s*_]*(.*)$`, "i");
+/** Without a colon, only in capitals: "Next - ..." can be the start of a sentence. */
+const DASHED = new RegExp(String.raw`^${LABEL}[\s*_]+[–—-]\s+(.+)$`);
+const ALONE = new RegExp(String.raw`^${LABEL}[\s*_]*$`, "i");
+const POINT = /^(?:[-*+•]|\d{1,3}[.)])\s+/;
+
+/**
+ * What the AI wrote, cut into its lines with the kind of each. Asked for "NOW: ... [3]" on every line, it may also number them,
+ * make a table, write the kind once as a heading with points under it, or break a line in two.
+ */
+function cutLines(written: string): { part: BriefPart; words: string }[] {
+  const out: { part: BriefPart; words: string }[] = [];
+  let part: BriefPart | null = null;
+  /** The kind stood alone on its line, and whether anything came under it yet. */
+  let heading = false, first = false;
+  for (const line of written.replace(/\u0000/g, "").split("\n")) {
+    const raw = line.slice(0, 4_000).replace(/\s+/g, " ").trim();
+    if (raw === "") { if (!heading) part = null; continue; }
+    const cells = raw.startsWith("|") ? raw.split("|").map((c) => c.trim()).filter((c) => c !== "") : null;
+    const bare = (cells === null ? raw : `${cells[0] ?? ""}: ${cells.slice(1).join(" ")}`).replace(/^[\s>#]+/, "").replace(POINT, "").replace(/^[\s*_>#-]+/, "");
+    const m = LABELLED.exec(bare) ?? DASHED.exec(bare) ?? ALONE.exec(bare);
+    if (m) {
+      part = m[1]!.toLowerCase() as BriefPart;
+      heading = first = (m[2] ?? "").trim() === "";
+      if (!heading) out.push({ part, words: m[2]! });
+      continue;
+    }
+    // Another heading, or a kind of line that was not asked for, ends the one above it.
+    if (raw.startsWith("#") || /^[A-Z]{3,}[\s*_]*:/.test(bare)) { part = null; heading = false; }
+    if (part === null) continue;
+    const last = out.at(-1);
+    if (POINT.test(raw) || first) { out.push({ part, words: bare }); first = false; }
+    // A line that was broken in two has its numbers at the end of the second half.
+    else if (last?.part === part && last.words.length < MAX_LINE && !new RegExp(MARK_SOURCE).test(last.words)) last.words += ` ${bare}`;
+  }
+  return out;
+}
+
 /** The lines out of what the AI wrote. One that names no number it was given is left out. */
 export function readLines(written: string, from: Material["from"]): BriefLine[] {
   const out: BriefLine[] = [];
   const seen = new Set<string>();
-  for (const line of written.split("\n")) {
-    const raw = line.slice(0, 4_000).replace(/[ \t]+/g, " ");
-    const m = /^[\s*>#-]*(GOAL|NOW|DECIDED|STUCK|NEXT|CLASH)[\s*]*:[\s*]*(.+)$/i.exec(raw.replace(/\u0000/g, ""));
-    if (!m) continue;
-    const part = m[1]!.toLowerCase() as BriefPart;
-    const on = [...m[2]!.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap((x) => x[1]!.split(",").map(Number));
+  for (const { part, words } of cutLines(written)) {
+    const on: number[] = [];
+    const text = words.replace(new RegExp(String.raw`\s*${MARK_SOURCE}(?:\s*,(?=\s*[\[【]\s*\d))?`, "g"), (all) => {
+      const numbers = markNumbers(all.trim().replace(/\s*,$/, ""), from.size);
+      if (numbers === null) return all;
+      on.push(...numbers);
+      return "";
+    }).replace(/\*\*/g, "").replace(/\s+/g, " ").replace(/\s+([.,;])/g, "$1").trim();
     const places = [...new Set(on)].map((n) => from.get(n)).filter((p) => p !== undefined);
-    const text = m[2]!.replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, "").replace(/\*\*/g, "").replace(/\s+/g, " ").replace(/\s+([.,;])/g, "$1").trim();
     if (text === "" || text.length > MAX_LINE || places.length === 0 || seen.has(`${part} ${text}`)) continue;
     if (out.filter((l) => l.part === part).length >= MOST[part]) continue;
     seen.add(`${part} ${text}`);
