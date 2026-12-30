@@ -129,7 +129,7 @@ test("the calls carry the app's header, and a conversation that is gone is told 
     reply = new Response(JSON.stringify({ error: "no such conversation" }), { status: 404 });
     await assert.rejects(chatsApi.open("x"), NoSuchChat);
     reply = new Response("broken", { status: 500 });
-    await assert.rejects(chatsApi.remove("x"), (e: Error) => !(e instanceof NoSuchChat) && /500/.test(e.message));
+    await assert.rejects(chatsApi.remove("x"), (e: Error) => !(e instanceof NoSuchChat) && /^Something went wrong in AGNTI\. Try again/.test(e.message));
     reply = new Response("{}");
     await assert.rejects(chatsApi.open("x"), /could not be read/);
   } finally { globalThis.fetch = real; }

@@ -159,7 +159,7 @@ test('a non-OK reply without error words uses the status fallback', async () => 
   const { fetchFn } = fakeFetch(500, { oops: true });
 
   await assert.rejects(listApprovals(fetchFn), {
-    message: 'Something went wrong (500).',
+    message: 'Something went wrong in AGNTI. Try again in a moment.',
   });
 });
 
@@ -200,12 +200,12 @@ test('a reply of the wrong shape throws the unreadable message', async () => {
       { title: 'Draft', lane: 'writing', ask: 'x', budgetPence: 250 },
       wrongJob.fetchFn,
     ),
-    { message: 'The reply could not be read.' },
+    { message: 'The answer from AGNTI could not be read. Try again.' },
   );
 
   const wrongList = fakeFetch(200, { approvals: 'none' });
   await assert.rejects(listApprovals(wrongList.fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 
   const wrongRow = fakeFetch(200, {
@@ -222,12 +222,12 @@ test('a reply of the wrong shape throws the unreadable message', async () => {
     ],
   });
   await assert.rejects(listApprovals(wrongRow.fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 
   const badJson: FetchLike = async () =>
     new Response('not json', { status: 200 });
   await assert.rejects(listApprovals(badJson), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });

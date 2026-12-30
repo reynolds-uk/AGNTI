@@ -392,3 +392,22 @@ test("names and numbers", () => {
   assert.equal(titleOf("🙂".repeat(80)), `${"🙂".repeat(60)}…`);
   assert.equal(withoutNumbers("Yes [1]. `a[1]`\n```\nb[2]\n``` no [2, 3]"), "Yes. `a[1]`\n```\nb[2]\n``` no");
 });
+
+test("an answer that is kept as a note is the AI's in the record, and confidential when what it rests on was taken back", async () => {
+  const m = await model(says("Cedar [1]."));
+  const a = await app(m.url);
+  try {
+    const s = await a.start();
+    const note = (await s.call("POST", "/api/records", { kind: "decision", text: "The roof is cedar." })).body.item;
+    const [{ id: turnId }] = await s.ask("What wood is the roof?");
+    const from = { conversationId: "one", turnId };
+    const kept = await s.call("POST", "/api/records", { text: "Cedar.", from });
+    assert.equal(kept.status, 201);
+    assert.deepEqual([kept.body.item.origin, kept.body.item.source.title, kept.body.item.source.locator, kept.body.item.confidential], ["inferred", "Local AI, in “What wood is the roof?”", "/chat/one", false]);
+    assert.equal((await s.call("POST", "/api/records", { text: "My own." })).body.item.origin, "said");
+    await s.call("POST", `/api/records/${note.id}/undo`, {});
+    // The app may not know yet that the note is gone.
+    assert.equal((await s.call("POST", "/api/records", { text: "Cedar, then.", from, confidential: false })).body.item.confidential, true);
+    for (const [bad, status] of [[{ ...from, turnId: 999 }, 409], [{ ...from, name: "Me" }, 400], ["one", 400]] as const) assert.equal((await s.call("POST", "/api/records", { text: "x", from: bad })).status, status);
+  } finally { await a.done(); m.close(); }
+});

@@ -603,10 +603,10 @@ test("an offline send rejects with its own plain error and the surface stays off
   });
   try {
     const offlineFetch = async (): Promise<Response> => {
-      throw new Error("The Record machine did not answer.");
+      throw new Error("AGNTI did not answer. Try again.");
     };
     await assert.rejects(sendFeedback({ kind: "job", about: "job-9" }, offlineFetch), {
-      message: "The Record machine did not answer.",
+      message: "AGNTI did not answer. Try again.",
     });
     assert.equal(signedOutCalls, 0);
 

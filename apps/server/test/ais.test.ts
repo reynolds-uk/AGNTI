@@ -138,7 +138,7 @@ test("the owner's notes go to no added AI until the owner says so, and never by 
 
     c.seen.length = 0;
     const events = await s.ask("Where is the spare boathouse key, by the kettle?");
-    assert.deepEqual(events[0], { type: "by", name: "Test AI", outside: false, notes: false });
+    assert.deepEqual(events[0], { type: "by", id: events[0].id, name: "Test AI", outside: false, notes: false });
     assert.deepEqual(events[1], { type: "sources", sources: [] });
     assert.equal(events.filter((e) => e.type === "delta").map((e) => e.text).join(""), "Hello there.");
     assert.equal(events.at(-1).type, "done");
@@ -261,7 +261,7 @@ test("a company's own tool answers in Chat, by its input and never by its comman
     assert.equal((await s.call("POST", "/api/ais/tool:first/try")).body.tried.ok, true);
     assert.equal((await s.call("PUT", "/api/ais/chat", { id: "tool:first" })).status, 200);
     const events = await s.ask("Where is the spare boathouse key, by the kettle?");
-    assert.deepEqual(events[0], { type: "by", name: "FIRST", outside: true, notes: false });
+    assert.deepEqual(events[0], { type: "by", id: "tool:first", name: "FIRST", outside: true, notes: false });
     assert.equal(events.filter((e) => e.type === "delta").map((e) => e.text).join(""), "Said by the tool.");
     const given = readFileSync(join(dir, "first.given"), "utf8");
     assert.match(given, /boathouse key, by the kettle/);

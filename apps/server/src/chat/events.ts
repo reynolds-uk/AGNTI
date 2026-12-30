@@ -1,10 +1,12 @@
 // The chat reply's lines: one JSON object per line, read by the app as it streams.
 
+import type { Told } from "./second.ts";
+
 export type ChatEvent =
   /** The number the question is kept under. `unseen`: the AI that answers was not shown the question before it. */
-  | { type: "turn"; id: number; unseen: boolean }
+  | { type: "turn"; id: number; unseen: boolean; /** What it was told of the owner's days and mail. */ told?: Told[]; /** For a second opinion: what the first AI was told of and this one was not. */ less?: Told[] }
   /** Who is answering, sent only when it is not the local AI. */
-  | { type: "by"; name: string; outside: boolean; notes: boolean; /** It looks on the web. */ web?: true }
+  | { type: "by"; id?: string; name: string; outside: boolean; notes: boolean; /** It looks on the web. */ web?: true }
   | { type: "sources"; sources: unknown[] }
   | { type: "delta"; text: string }
   | { type: "done"; used: number[] }
@@ -34,6 +36,13 @@ function field(obj: Record<string, unknown>, key: string): { ok: true; value: un
   }
 }
 
+const TOLD = new Set<unknown>(["notes", "calendar", "mail"]);
+function toldIn(obj: Record<string, unknown>, key: "told" | "less"): Partial<Record<typeof key, Told[]>> {
+  const v = field(obj, key);
+  const kinds = v.ok && Array.isArray(v.value) ? v.value.filter((k): k is Told => TOLD.has(k)) : [];
+  return kinds.length === 0 ? {} : { [key]: kinds };
+}
+
 function cleanEvent(input: unknown): ChatEvent | null {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
   const obj = input as Record<string, unknown>;
@@ -44,15 +53,16 @@ function cleanEvent(input: unknown): ChatEvent | null {
       const id = field(obj, "id");
       const unseen = field(obj, "unseen");
       if (!id.ok || typeof id.value !== "number" || !Number.isSafeInteger(id.value)) return null;
-      return { type: "turn", id: id.value, unseen: unseen.ok && unseen.value === true };
+      return { type: "turn", id: id.value, unseen: unseen.ok && unseen.value === true, ...toldIn(obj, "told"), ...toldIn(obj, "less") };
     }
     case "by": {
+      const id = field(obj, "id");
       const name = field(obj, "name");
       const outside = field(obj, "outside");
       const notes = field(obj, "notes");
       const web = field(obj, "web");
       if (!name.ok || typeof name.value !== "string") return null;
-      return { type: "by", name: name.value, outside: outside.ok && outside.value === true, notes: notes.ok && notes.value === true, ...(web.ok && web.value === true ? { web: true } : {}) };
+      return { type: "by", ...(id.ok && typeof id.value === "string" ? { id: id.value } : {}), name: name.value, outside: outside.ok && outside.value === true, notes: notes.ok && notes.value === true, ...(web.ok && web.value === true ? { web: true } : {}) };
     }
     case "sources": {
       const sources = field(obj, "sources");

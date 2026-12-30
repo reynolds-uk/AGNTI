@@ -58,7 +58,7 @@ test("App opens the factory at /factory through the address helper and closes ba
   assert.match(app, /const nextBeingBuilt = nextRoute\.kind === "factory";/);
   assert.match(app, /setBeingBuilt\(nextBeingBuilt\)/);
   // Signed out shows the sign-in screen before the app frame that holds the sheet.
-  const signIn = app.indexOf('if (frame.kind === "sign-in") return <SignIn');
+  const signIn = app.indexOf('if (frame.kind === "sign-in") return (');
   const sheet = app.indexOf("<BeingBuiltSheet ");
   assert.ok(signIn >= 0 && sheet > signIn);
 });

@@ -45,9 +45,11 @@ The server allows 5 tries in any minute that are wrong or use a short code from 
 
 ## When the server asks you to sign in again
 
-When the app is opened before the private network is up, it cannot tell whether this device is signed in, and shows the sign-in screen. It asks again when the network or the page comes back, and lets a signed-in device straight through.
+When the app is opened before the private network is up, it cannot tell whether this device is signed in, and shows the sign-in screen. It asks again every few seconds, and when the network or the page comes back, and lets a signed-in device straight through.
 
 When the server asks you to sign in again, the app goes to the sign-in screen. Where Face ID or Touch ID is set up and this browser can use it, **Use Face ID** comes first, with **Type a code instead** under it. Otherwise it has one **Sign-in code** field, one **Sign in** button, and **Where to find a code**. While a try is in flight the button waits, and the screen announces `Signing in` to screen readers. After a correct code the app returns to the app on the same address.
+
+When something was typed and not kept yet, the sign-in screen says **You were signed out. What you typed is kept here, and is there when you sign in.** This is so for a note, a question in Chat, a correction, a standing job and a change to code. The words are in the memory of the open page alone, never on the device, and are gone when the page is closed or when you press **Sign out** yourself.
 
 ## What the sign-in screen says when it fails
 
@@ -80,6 +82,7 @@ When the browser cannot use the device's sign-in, the sheet shows **Can't use Fa
 - `apps/server/src/auth/challenges.ts`
 - `apps/server/src/auth/cbor.ts`
 - `apps/web/src/signed-out.ts`
+- `apps/web/src/typed-words.ts`
 - `apps/web/src/screens/SignIn.tsx`
 - `apps/web/src/sign-in-model.ts`
 - `apps/web/src/App.tsx`

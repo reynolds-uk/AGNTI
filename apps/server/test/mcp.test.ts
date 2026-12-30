@@ -315,7 +315,7 @@ test("the four tools give what is on offer, and by default that is Work only", a
     const one = await call(url, "read_item", { id: ids.roof });
     assert.deepEqual(one.body.result.structuredContent.item, {
       id: ids.roof, kind: "decision", text: "Accept the roof quote from the joinery firm.",
-      project: "Building firm", projectId: work, savedOn: "2026-12-24", source: "Site visit notes", aboutDay: null,
+      project: "Building firm", projectId: work, savedOn: "2026-12-24", writtenBy: "Said by the owner", source: "Said by the owner", aboutDay: null,
     });
     assert.match(one.body.result.content[0].text, /Accept the roof quote/);
 

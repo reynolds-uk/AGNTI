@@ -341,7 +341,7 @@ test("repeated calls give the same answer and never change the input", () => {
 
 // Fault: an empty or non-string error reason came back blank or not text; it now falls back to a plain sentence.
 test("every error path gives a plain non-empty reason and leaves the live region to alerts", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const explicit = workSurface(input({
     error: reason,
     loading: true,
@@ -363,7 +363,7 @@ test("every error path gives a plain non-empty reason and leaves the live region
     if (state.kind !== "error") throw new Error("expected error");
     assert.equal(state.title, WORK_ERROR_TITLE);
     assert.equal(state.reason, WORK_ERROR_REASON);
-    assert.equal(WORK_ERROR_REASON, "The Record machine did not answer.");
+    assert.equal(WORK_ERROR_REASON, "AGNTI did not answer. Try again.");
     assert.match(state.reason, /^[A-Z][^!?]*\.$/);
   }
 
@@ -564,7 +564,7 @@ test("the surface moves from every state to every other state", () => {
   const makers: Record<WorkSurfaceState["kind"], WorkSurfaceInput> = {
     offline: input({ online: false }),
     loading: input({ loading: true }),
-    error: input({ error: "The Record machine did not answer." }),
+    error: input({ error: "AGNTI did not answer. Try again." }),
     empty: input({ jobs: [], approvals: [] }),
     one: input({ jobs: [running("r1")] }),
     many: input({

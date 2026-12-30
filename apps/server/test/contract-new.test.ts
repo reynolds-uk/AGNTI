@@ -57,6 +57,7 @@ import {
   noticeTestSurface,
   parseNoticeTestReply,
 } from "../../web/src/notice-test-model.ts";
+import { plainReason } from "../../web/src/went-wrong.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const NOW = "2026-12-25T09:00:00.000Z";
@@ -141,7 +142,8 @@ async function rejectsApi(
   await assert.rejects(promise, (error: unknown) => {
     assert.ok(error instanceof ApiError, "expected an ApiError");
     assert.equal(error.status, status);
-    assert.equal(error.message, message);
+    // The server's own words when they say enough, and a whole sentence for its short refusals.
+    assert.equal(error.message, plainReason(message));
     return true;
   });
 }
@@ -149,7 +151,8 @@ async function rejectsApi(
 async function rejectsWith(promise: Promise<unknown>, message: string): Promise<void> {
   await assert.rejects(promise, (error: unknown) => {
     assert.ok(error instanceof Error, "expected an Error");
-    assert.equal(error.message, message);
+    // The server's own words when they say enough, and a whole sentence for its short refusals.
+    assert.equal(error.message, plainReason(message));
     return true;
   });
 }

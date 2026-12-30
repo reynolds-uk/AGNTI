@@ -2,7 +2,7 @@
   "name": "agnti",
   "version": "0.1.0",
   "private": true,
-  "description": "The layer you own, over AI you rent.",
+  "description": "An AI chief of staff you run yourself.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

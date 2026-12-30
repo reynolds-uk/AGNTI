@@ -170,7 +170,7 @@ test("marks are asked for with one encoded route and malformed or unreadable rep
   const notJson: FetchLike = async () => new Response("plain words", { status: 200 });
   assert.deepEqual(await getFactoryMarks(notJson), {
     kind: "failed",
-    reason: "The reply could not be read.",
+    reason: "The answer from AGNTI could not be read. Try again.",
   });
 });
 
@@ -194,7 +194,7 @@ test("a malformed marks list is refused, never thrown, and a 401 signs out", asy
     assert.equal(parseFactoryMarks(value), null, JSON.stringify(value).slice(0, 100));
     assert.deepEqual(
       await getFactoryMarks(reply(value)),
-      { kind: "failed", reason: "The reply could not be read." },
+      { kind: "failed", reason: "The answer from AGNTI could not be read. Try again." },
       JSON.stringify(value).slice(0, 100),
     );
   }

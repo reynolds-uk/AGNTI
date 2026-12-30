@@ -45,7 +45,7 @@ import {
 import type { FetchLike } from "../src/system-api.ts";
 import { onSignedOut } from "../src/signed-out.ts";
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 
 type Call = { url: string; init: RequestInit };
 
@@ -460,7 +460,7 @@ test("putSetting turns 400, 403 and 404 refusals into the server's plain words",
   }
   const plain: FetchLike = async () => new Response("not json", { status: 500 });
   await assert.rejects(putSetting("AGNTI_CONTEXT_WORDS", "1200", plain), {
-    message: "The Record machine answered with status 500.",
+    message: "Something went wrong in AGNTI. Try again in a moment.",
   });
 });
 

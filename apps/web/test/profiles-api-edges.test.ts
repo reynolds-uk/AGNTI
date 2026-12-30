@@ -83,7 +83,7 @@ test('rejects a missing profiles field with the unreadable reply error', async (
   const fetchFn = recordingFetch([], () => jsonResponse({ errors: [] }));
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });
 
@@ -91,7 +91,7 @@ test('rejects a missing errors field with the unreadable reply error', async () 
   const fetchFn = recordingFetch([], () => jsonResponse({ profiles: [] }));
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });
 
@@ -99,7 +99,7 @@ test('rejects an array as the top-level JSON value', async () => {
   const fetchFn = recordingFetch([], () => jsonResponse([]));
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });
 
@@ -107,7 +107,7 @@ test('rejects null as the top-level JSON value', async () => {
   const fetchFn = recordingFetch([], () => jsonResponse(null));
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });
 
@@ -115,7 +115,7 @@ test('rejects a number where the top-level object is expected', async () => {
   const fetchFn = recordingFetch([], () => jsonResponse(7));
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });
 
@@ -123,7 +123,7 @@ test('rejects a string where the profiles array is expected', async () => {
   const fetchFn = recordingFetch([], () => jsonResponse({ profiles: 'none', errors: [] }));
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });
 
@@ -131,7 +131,7 @@ test('rejects an object where the errors array is expected', async () => {
   const fetchFn = recordingFetch([], () => jsonResponse({ profiles: [], errors: {} }));
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });
 
@@ -139,7 +139,7 @@ test('rejects an errors array containing a non-string value', async () => {
   const fetchFn = recordingFetch([], () => jsonResponse({ profiles: [], errors: ['ok', 5] }));
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });
 
@@ -148,7 +148,7 @@ test('rejects a non-JSON body on a successful response with the unreadable reply
     new Response('not json', { status: 200, headers: { 'Content-Type': 'text/plain' } });
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });
 
@@ -156,7 +156,7 @@ test('rejects an empty body on a successful response with the unreadable reply e
   const fetchFn: FetchLike = async () => new Response(null, { status: 204 });
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });
 
@@ -182,7 +182,7 @@ test('uses the status fallback when a failure error field is an empty string', a
   const fetchFn = recordingFetch([], () => jsonResponse({ error: '' }, 503));
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'Something went wrong (503).',
+    message: 'AGNTI is not answering just now. Its computer may be starting. Try again in a minute.',
   });
 });
 
@@ -191,7 +191,7 @@ test('uses the status fallback when a failure body is not JSON', async () => {
     new Response('gateway down', { status: 502, headers: { 'Content-Type': 'text/plain' } });
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'Something went wrong (502).',
+    message: 'AGNTI is not answering just now. Its computer may be starting. Try again in a minute.',
   });
 });
 
@@ -199,7 +199,7 @@ test('uses the status fallback when a failure body is an array', async () => {
   const fetchFn = recordingFetch([], () => jsonResponse(['bad'], 400));
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'Something went wrong (400).',
+    message: 'Something went wrong in AGNTI. Try again in a moment.',
   });
 });
 

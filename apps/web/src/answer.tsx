@@ -3,7 +3,7 @@ import type { JSX } from "react";
 import { CloudOff, LoaderCircle, MessageSquare } from "lucide-react";
 import { SourceChip } from "./overlays.tsx";
 import type { SourceInfo } from "./overlays.tsx";
-import { Button, Empty, ErrorState, SkeletonRows, useOnline } from "./ui.tsx";
+import { Button, cx, Empty, ErrorState, SkeletonRows, useOnline } from "./ui.tsx";
 import { AnswerText } from "./answer-text.tsx";
 import { answerAnnouncement, answerSurface } from "./answer-state.ts";
 import { answerPlainText } from "./copy-model.ts";
@@ -13,6 +13,7 @@ import { LookingLine, WebPages } from "./chat-web.tsx";
 import { LOOKING_LINE } from "./chat-web-model.ts";
 import { WrongButton } from "./feedback-button.tsx";
 import { openItem } from "./item-reader.tsx";
+import { isAnswerPlace } from "../../../packages/shared/src/answer-place.ts";
 
 export { AnswerText };
 
@@ -34,7 +35,7 @@ function sourceInfo(s: AnswerSource): SourceInfo {
     : "said";
   return {
     title: s.source.title,
-    locator: s.source.locator,
+    locator: isAnswerPlace(s.source.locator) ? null : s.source.locator,
     kind,
     origin: s.origin,
     at: new Date(s.at),
@@ -72,6 +73,8 @@ function SourceItem({ item }: { item: ShownSource }) {
 /** In Chat: what the yellow means, and the notes themselves, one to a line. */
 function NoteList({ items, by }: { items: ShownSource[]; by: string }) {
   if (items.length === 0) return null;
+  // Room for two figures, for all of them alike, so that the notes stand in one line.
+  const many = items.some((item) => item.n > 9);
   return (
     <div className="mt-6 border-t-2 border-text pt-3">
       <p className="text-sm text-text-secondary">Marked words rest on your notes. The rest is {by}.</p>
@@ -80,7 +83,7 @@ function NoteList({ items, by }: { items: ShownSource[]; by: string }) {
           <li key={item.n} className="list-row">
             <button type="button" onClick={() => openItem(item.id)}
               className="flex min-h-tap w-full items-baseline gap-3 px-4 py-2.5 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-selected focus-visible:-outline-offset-2">
-              <span className="w-4 shrink-0 font-mono tabular text-sm font-bold">{item.n}</span>
+              <span className={cx("shrink-0 whitespace-nowrap font-mono tabular text-sm font-bold", many ? "w-5" : "w-4")}>{item.n}</span>
               <span className="line-clamp-2 min-w-0 flex-1 break-words text-md">{item.words}</span>
               <span className="shrink-0 text-sm text-text-tertiary">{shortDay(item.info.at)}</span>
             </button>
@@ -195,7 +198,7 @@ export function Answer({ text, sources, used, writing, error, onStop, onRetry, o
             </p>
           ) : (
             <Empty icon={CloudOff} title={surface.title}
-              action={onRetry ? <Button look="secondary" disabled why={surface.why}>Try again</Button> : undefined}>
+              action={onRetry && !writing ? <Button look="secondary" disabled why={surface.why}>Try again</Button> : undefined}>
               {surface.body}
             </Empty>
           )}

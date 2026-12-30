@@ -121,6 +121,7 @@ import {
   stopJob,
 } from "../../web/src/work-api.ts";
 import { onSignedOut } from "../../web/src/signed-out.ts";
+import { plainReason } from "../../web/src/went-wrong.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 const ORIGIN = "https://record.example.test";
@@ -171,7 +172,8 @@ function installWebFetch(base: string, initialCookie: string | null) {
 async function rejectsWith(promise: Promise<unknown>, message: string): Promise<void> {
   await assert.rejects(promise, (error: unknown) => {
     assert.ok(error instanceof Error, "expected an Error");
-    assert.equal(error.message, message);
+    // The server's own words when they say enough, and a whole sentence for its short refusals.
+    assert.equal(error.message, plainReason(message));
     return true;
   });
 }
@@ -180,7 +182,8 @@ async function rejectsApi(promise: Promise<unknown>, status: number, message: st
   await assert.rejects(promise, (error: unknown) => {
     assert.ok(error instanceof ApiError, "expected an ApiError");
     assert.equal(error.status, status);
-    assert.equal(error.message, message);
+    // The server's own words when they say enough, and a whole sentence for its short refusals.
+    assert.equal(error.message, plainReason(message));
     return true;
   });
 }
@@ -1111,7 +1114,9 @@ test("signed out: every remaining web call turns a 401 into the app's signed-out
         if (call.status !== undefined) {
           await rejectsApi(call.run(), call.status, call.message);
         } else {
-          await rejectsWith(call.run(), call.message);
+          // The calls for Face ID keep the server's words as they are: signing in says them in its own way.
+          if (/passkey/i.test(call.name)) await assert.rejects(call.run(), { message: call.message });
+          else await rejectsWith(call.run(), call.message);
         }
         assert.equal(told, before + 1, `${call.name} tells the app it is signed out`);
       }
@@ -1119,7 +1124,7 @@ test("signed out: every remaining web call turns a 401 into the app's signed-out
       const wrong = await api.signIn("WRONG-CODE").catch((error: unknown) => error);
       assert.ok(wrong instanceof ApiError);
       assert.equal(wrong.status, 401);
-      assert.notEqual(wrong.message, "sign in first");
+      assert.notEqual(wrong.message, plainReason("sign in first"));
       assert.equal(told, calls.length, "a wrong sign-in code is not the signed-out path");
 
       assert.ok(web.requests.every((path) => path.startsWith("/api/")));

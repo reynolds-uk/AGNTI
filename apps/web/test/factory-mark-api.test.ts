@@ -4,7 +4,7 @@ import { putFactoryMark } from "../src/factory-api.ts";
 import type { FetchLike } from "../src/factory-api.ts";
 import { onSignedOut } from "../src/signed-out.ts";
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 const AT = "2031-03-04T05:06:07.000Z";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -73,7 +73,7 @@ test("putFactoryMark gives not set up, not found, offline and failed states", as
   );
   assert.deepEqual(
     await putFactoryMark("roof-survey", "looks-right", "", reply({}, 503)),
-    { kind: "failed", reason: "Something went wrong (503)." },
+    { kind: "failed", reason: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." },
   );
 });
 

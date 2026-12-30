@@ -31,7 +31,7 @@ function rawFetch(status: number, text: string): FetchLike {
 }
 
 const body = { title: 't', lane: 'l', ask: 'a', budgetPence: 1 };
-const unreadable = { message: 'The reply could not be read.' };
+const unreadable = { message: 'The answer from AGNTI could not be read. Try again.' };
 
 test('startJob accepts an empty approvalId and an empty job record', async () => {
   const { fetchFn } = fakeFetch(200, { job: {}, approvalId: '' });
@@ -122,20 +122,20 @@ test('listApprovals gives the same answer when called twice', async () => {
 test('server error with an empty error string falls back to the status message', async () => {
   const { fetchFn } = fakeFetch(500, { error: '' });
   await assert.rejects(listApprovals(fetchFn), {
-    message: 'Something went wrong (500).',
+    message: 'Something went wrong in AGNTI. Try again in a moment.',
   });
 });
 
 test('server error with a number error falls back to the status message', async () => {
   const { fetchFn } = fakeFetch(503, { error: 42 });
   await assert.rejects(listApprovals(fetchFn), {
-    message: 'Something went wrong (503).',
+    message: 'AGNTI is not answering just now. Its computer may be starting. Try again in a minute.',
   });
 });
 
 test('server error with a non-JSON reply falls back to the status message', async () => {
   await assert.rejects(listApprovals(rawFetch(502, 'upstream failed')), {
-    message: 'Something went wrong (502).',
+    message: 'AGNTI is not answering just now. Its computer may be starting. Try again in a minute.',
   });
 });
 

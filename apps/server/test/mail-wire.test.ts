@@ -225,10 +225,45 @@ test("a crowd of strangers takes nobody's place that the owner has written to, a
   await withServer({ folders: { INBOX: folder([ANN, ...crowd(300, true)]), Sent: WROTE_ANN } }, async (s) => { const { read } = await go(netTo(s)); assert.deepEqual([read.mails.length, read.left.people.length], [11, 0]); });
 });
 
-test("somebody is known by the whole address, also when many are asked about at once or the server can't do that", async () => {
-  const inbox = folder([{ from: "mum@family.example", id: "a" }, { from: "ann@glass.example", id: "b" }, { from: "nn@glass.example", id: "c" }, { from: "new@else.example", id: "d" }]);
-  const sent = folder([...Array.from({ length: 60 }, (_, i) => ({ from: "sam@field.example", to: "joann@glass.example", id: `o${i}`, at: "2026-01-20T08:00:00Z" })), { from: "sam@field.example", to: "bigmum@family.example", id: "x", at: "2026-01-20T08:00:00Z" }, { from: "sam@field.example", to: "x@y.example, Ann <ann@glass.example>", id: "y", at: "2026-01-21T08:00:00Z" }], { says: ["\\Sent"] });
-  const is = { "mum@family.example": false, "ann@glass.example": true, "nn@glass.example": false, "new@else.example": false };
-  await withServer({ folders: { INBOX: inbox, Sent: sent } }, async (s) => { assert.deepEqual((await go(netTo(s))).read.wrote, is); assert.ok(s.heard.some((l) => /SEARCH OR TO "/.test(l))); assert.deepEqual(s.wrong, []); });
-  await withServer({ folders: { INBOX: inbox, Sent: sent }, odd: ({ rest, tag, say }) => { if (!rest.startsWith("OR")) return false; say(`${tag} BAD no such search\r\n`); return true; } }, async (s) => { assert.deepEqual((await go(netTo(s))).read.wrote, is); });
+test("whom the owner wrote to is read once from the sent mail, by whole addresses, and a crowd can't use up the asking", async () => {
+  const people = Array.from({ length: 1_200 }, (_, i) => ({ from: "sam@field.example", to: `person${i}@bigmail.example`, id: `o${i}`, at: "2026-06-20T08:00:00Z" }));
+  const sent = folder([...people, { from: "sam@field.example", to: "ann@glass.example", id: "s1", at: "2026-01-20T08:00:00Z" }, { from: "sam@field.example", to: "x@y.example", cc: "Bob <bob@wood.example>", id: "s2", at: "2026-01-20T08:00:00Z" }, { from: "sam@field.example", to: "old@friend.example", id: "s3", at: "2020-01-20T08:00:00Z" }], { says: ["\\Sent"] });
+  // Each of these is a part of an address the owner did write to.
+  const parts = Array.from({ length: 120 }, (_, i) => ({ from: `Eve <${i % 10}@bigmail.exam${"ple".slice(0, i % 4)}${i}>`, about: `Hi ${i}`, id: `p${i}`, at: "2026-12-28T09:00:00Z", uid: 5_000 + i }));
+  await withServer({ folders: { INBOX: folder([ANN, { ...ANN, from: "bob@wood.example", id: "b", uid: 6 }, { ...ANN, from: "nn@glass.example", id: "n", uid: 7 }, { ...ANN, from: "old@friend.example", id: "f", uid: 8 }, ...crowd(400), ...parts]), Sent: sent } }, async (s) => {
+    const { read, more } = await go(netTo(s));
+    assert.deepEqual(read.mails.slice(0, 2).map((m) => m.from.address).sort(), ["ann@glass.example", "bob@wood.example"]);
+    assert.deepEqual([read.book.done, more, read.mails.length], [true, false, 252]);
+    assert.ok(Object.entries(read.wrote).every(([a, yes]) => yes === /^(?:ann|bob)@/.test(a)));
+    assert.doesNotMatch(JSON.stringify(read.book), /@|bigmail/, "only marks are kept");
+    s.heard.length = 0;
+    await go(netTo(s), read);
+    assert.equal(s.heard.filter((l) => /TO CC\)|SEARCH.*TO /.test(l)).length, 0, "once, and not again");
+    assert.deepEqual(s.wrong, []);
+  });
+});
+
+test("a mail that was left out comes back once its sender is known, and strangers give up their place", async () => {
+  const inbox = folder([{ ...ANN, from: "new@friend.example" }, ...crowd(500)]), sent = folder([], { says: ["\\Sent"] });
+  await withServer({ folders: { INBOX: inbox, Sent: sent } }, async (s) => {
+    const first = (await go(netTo(s))).read, here = (r: typeof first) => r.mails.some((m) => m.from.address === "new@friend.example");
+    assert.deepEqual([here(first), first.mails.length], [false, 250]);
+    sent.mails.push(...folder([{ uid: 9, from: "sam@field.example", to: "new@friend.example", id: "z", at: "2026-12-29T08:00:00Z" }]).mails);
+    const second = await go(netTo(s), first);
+    assert.equal(second.more, true, "it is worth another look soon");
+    const third = await go(netTo(s), second.read);
+    assert.deepEqual([here(third.read), third.read.mails[0]!.from.address, third.read.mails.length, third.more], [true, "new@friend.example", 251, false]);
+  });
+});
+
+test("a server that is busy is asked for the sent mail again later, and nobody is called a stranger meanwhile", async () => {
+  for (const refuses of [(c: string, rest: string) => c === "UID SEARCH" && rest.includes("-2023"), (c: string, rest: string) => c === "UID FETCH" && rest.includes("TO CC)")]) {
+    let busy = true;
+    await withServer({ folders: { INBOX: folder([ANN]), Sent: WROTE_ANN }, odd: ({ command, rest, tag, say }) => { if (!busy || !refuses(command, rest)) return false; say(`${tag} NO [UNAVAILABLE] Try later\r\n`); return true; } }, async (s) => {
+      const first = await go(netTo(s));
+      assert.deepEqual([first.read.book.done, first.read.wrote, first.read.mails.length, first.more], [false, {}, 1, false], "and it is not asked every minute");
+      busy = false;
+      assert.deepEqual((await go(netTo(s), first.read)).read.wrote, { "ann@glass.example": true });
+    });
+  }
 });

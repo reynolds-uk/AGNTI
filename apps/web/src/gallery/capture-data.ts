@@ -26,8 +26,6 @@ interface GalleryProject {
 // Made-up dates sit near the 20th of December 2026.
 const LOADED_AT = new Date("2026-12-20T10:00:00.000Z");
 const PROMISE_DUE = "2026-12-23";
-const LONG_PROJECT_NAME =
-  "Repaint the front room, hall, stairs and landing before the family visit";
 const TOO_LONG_TEXT =
   "Write down the measurements for the kitchen worktop and the hall tiles before the joiner arrives. "
     .repeat(300);
@@ -90,16 +88,6 @@ export const drafts: Record<string, CaptureDraft> = {
   }),
   "Note past the limit": draft({ text: TOO_LONG_TEXT }),
   Saving: draft({ text: "The tile shop has two boxes of the grey tiles in stock for £48." }),
-  "Saved with Undo": draft({ text: "Book the scaffold for Thursday morning." }),
-  "Saved to your record": draft({
-    text: "Collect the spare tiles from the timber yard for £36.",
-    projectId: null,
-  }),
-  "Long project name": draft({
-    text: "Order the masking tape and the dust sheets for Monday.",
-    projectId: 9,
-    projectName: LONG_PROJECT_NAME,
-  }),
   Refused: draft({ text: "The customer would like the work finished before Easter." }),
   Offline: draft({ text: "Order the worktop from the timber yard." }),
 };
@@ -137,10 +125,6 @@ function savedReply(state: string, id: number): Reply {
   };
 }
 
-function undoneReply(): Reply {
-  return { status: 200, body: { undone: true } };
-}
-
 export const states: GalleryState[] = [
   {
     surface: "Add a note",
@@ -154,6 +138,7 @@ export const states: GalleryState[] = [
   {
     surface: "Add a note",
     state: "Typing a decision",
+    lead: true,
     note: "A decision chosen and its note typed, with no due day to fill in.",
     replies: {
       "GET /api/projects": PROJECTS_REPLY,
@@ -197,37 +182,6 @@ export const states: GalleryState[] = [
     replies: {
       "GET /api/projects": PROJECTS_REPLY,
       "POST /api/records": { wait: true },
-    },
-  },
-  {
-    surface: "Add a note",
-    state: "Saved with Undo",
-    lead: true,
-    note: "The note is saved, with a quiet Saved to Kitchen refit line and Undo for ten seconds.",
-    replies: {
-      "GET /api/projects": PROJECTS_REPLY,
-      "POST /api/records": savedReply("Saved with Undo", 43),
-      "POST /api/records/43/undo": undoneReply(),
-    },
-  },
-  {
-    surface: "Add a note",
-    state: "Saved to your record",
-    note: "The note is saved with no project chosen, so the line says Saved to your record with Undo.",
-    replies: {
-      "GET /api/projects": PROJECTS_REPLY,
-      "POST /api/records": savedReply("Saved to your record", 44),
-      "POST /api/records/44/undo": undoneReply(),
-    },
-  },
-  {
-    surface: "Add a note",
-    state: "Long project name",
-    note: "The note is saved to a project whose long name wraps beside Undo.",
-    replies: {
-      "GET /api/projects": PROJECTS_REPLY,
-      "POST /api/records": savedReply("Long project name", 45),
-      "POST /api/records/45/undo": undoneReply(),
     },
   },
   {

@@ -180,7 +180,7 @@ test("askChat reports an unreachable error when fetch rejects", async () => {
     const events: ChatEvent[] = [];
     await askChat("q", "c", (e) => events.push(e));
     assert.deepEqual(events, [
-      { type: "error", kind: "unreachable", message: "offline" },
+      { type: "error", kind: "unreachable", message: "Can't reach AGNTI. Check you're on your private network and try again." },
     ]);
   } finally {
     globalThis.fetch = realFetch;
@@ -236,14 +236,14 @@ test("askChat uses the JSON error field of a refused reply", async () => {
   }
 });
 
-test("askChat falls back to the raw text for a refused reply", async () => {
+test("askChat never shows the page of something that stands in between", async () => {
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response("plain failure", { status: 500 });
+  globalThis.fetch = async () => new Response("<html><h1>500</h1></html>", { status: 500 });
   try {
     const events: ChatEvent[] = [];
     await askChat("q", "c", (e) => events.push(e));
     assert.deepEqual(events, [
-      { type: "error", kind: "refused", message: "plain failure" },
+      { type: "error", kind: "refused", message: "Something went wrong in AGNTI. Try again in a moment." },
     ]);
   } finally {
     globalThis.fetch = realFetch;
@@ -257,7 +257,7 @@ test("askChat uses the status message when a refused reply has an empty body", a
     const events: ChatEvent[] = [];
     await askChat("q", "c", (e) => events.push(e));
     assert.deepEqual(events, [
-      { type: "error", kind: "refused", message: "error 503" },
+      { type: "error", kind: "refused", message: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." },
     ]);
   } finally {
     globalThis.fetch = realFetch;
@@ -274,7 +274,7 @@ test("askChat reports an unreadable reply when an ok response has no body", asyn
       {
         type: "error",
         kind: "unreachable",
-        message: "The reply could not be read.",
+        message: "The answer from AGNTI could not be read. Try again.",
       },
     ]);
   } finally {
@@ -307,7 +307,7 @@ test("askChat reports a mid-stream read failure after earlier events", async () 
     await askChat("q", "c", (e) => events.push(e));
     assert.deepEqual(events, [
       { type: "delta", text: "part" },
-      { type: "error", kind: "lost", message: "stream broke" },
+      { type: "error", kind: "lost", message: "Can't reach AGNTI. Check you're on your private network and try again." },
     ]);
   } finally {
     globalThis.fetch = realFetch;

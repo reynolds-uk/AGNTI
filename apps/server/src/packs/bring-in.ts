@@ -77,14 +77,29 @@ function wordsFrom(db: DatabaseSync, label: string, hash: string): Set<string> {
 /** A promise among the words that are there already. It was kept without "To do", and the line that says it is done is a new one. */
 const promised = (text: string): string => `To do: ${text.replace(/^To do: /, "")}`;
 
-/** The task that is in the project from the same file with the other mark, or null. */
-function taskBefore(db: DatabaseSync, text: string, file: ReadFile, projectId: number, sourceId: number): number | null {
-  const task = /^(To do|Done): /.exec(text);
-  if (!task) return null;
-  const other = `${task[1] === "Done" ? "To do" : "Done"}: ${text.slice(task[0].length)}`;
-  const row = db.prepare(`SELECT r.id FROM records r JOIN sources s ON s.id = r.source_id
-    WHERE (r.text = ? OR (r.kind = 'commitment' AND 'To do: ' || r.text = ?)) AND r.project_id = ? AND r.retracted_at IS NULL AND r.superseded_by IS NULL AND s.title = ? AND s.id <> ? ORDER BY r.id DESC LIMIT 1`).get(other, other, projectId, file.label, sourceId) as Row | undefined;
-  return row === undefined ? null : Number(row.id);
+const TASK = /^(To do|Done): /;
+const taskKey = (label: string, text: string): string => `${label}\n${text}`;
+
+/** The open tasks a project has from files of these names, by the file and the words, the newest last. */
+function tasksIn(db: DatabaseSync, projectId: number, labels: string[]): Map<string, number[]> {
+  const tasks = new Map<string, number[]>();
+  const rows = db.prepare(`SELECT r.id, r.kind, r.text, s.title FROM records r JOIN sources s ON s.id = r.source_id
+    WHERE r.project_id = ? AND r.retracted_at IS NULL AND r.superseded_by IS NULL AND s.title IN (SELECT value FROM json_each(?))
+      AND (r.kind = 'commitment' OR r.text LIKE 'To do: %' OR r.text LIKE 'Done: %') ORDER BY r.id`).all(projectId, JSON.stringify(labels)) as Row[];
+  for (const r of rows) addTask(tasks, String(r.title), r.kind === "commitment" ? promised(String(r.text)) : String(r.text), Number(r.id));
+  return tasks;
+}
+
+function addTask(tasks: Map<string, number[]>, label: string, text: string, id: number): void {
+  if (!TASK.test(text)) return;
+  const key = taskKey(label, text), ids = tasks.get(key);
+  if (ids === undefined) tasks.set(key, [id]); else ids.push(id);
+}
+
+/** Takes out the task that was there from the same file with the other mark, or null. */
+function taskBefore(tasks: Map<string, number[]>, label: string, text: string): number | null {
+  const task = TASK.exec(text);
+  return task === null ? null : tasks.get(taskKey(label, `${task[1] === "Done" ? "To do" : "Done"}: ${text.slice(task[0].length)}`))?.pop() ?? null;
 }
 
 function readFiles(db: DatabaseSync, value: unknown, now: Date): ReadFile[] {
@@ -177,9 +192,13 @@ export function bringInNotes(store: RecordStore, body: Record<string, unknown>):
     const read = reports(files);
     let projectId = project.id;
     let firstId: number | null = null;
+    let tasks: Map<string, number[]> | null = null;
+    const replaced = db.prepare("UPDATE records SET superseded_by = ?, valid_until = ? WHERE id = ?");
     for (const file of files) {
       if (file.notes.length === 0) continue;
       projectId ??= store.addProject(project.name, project.life);
+      tasks ??= tasksIn(db, projectId, files.map((f) => f.label));
+      const added: { text: string; id: number }[] = [];
       const sourceId = store.addSource({ kind: "file", title: file.label, content: file.text });
       for (const note of file.notes) {
         const kind = kindOf(note, now);
@@ -187,11 +206,14 @@ export function bringInNotes(store: RecordStore, body: Record<string, unknown>):
           kind, text: kind === "commitment" ? note.text.replace(/^To do: /, "") : note.text, origin: "said" as const, sourceId, passage: passageOf(file.label, note), projectId, confidential: body.confidential,
         };
         // A task that was ticked, or opened again, takes the place of what it was. Both would stand side by side otherwise.
-        const was = taskBefore(db, note.text, file, projectId, sourceId);
+        const was = taskBefore(tasks, file.label, note.text);
         const item = store.save({ ...words, confidential: body.confidential || (was !== null && store.get(was)?.confidential === true) });
-        if (was !== null) db.prepare("UPDATE records SET superseded_by = ?, valid_until = ? WHERE id = ?").run(item.id, item.validFrom, was);
+        if (was !== null) replaced.run(item.id, item.validFrom, was);
         firstId ??= item.id;
+        added.push({ text: note.text, id: item.id });
       }
+      // Two lines of one file stand side by side; only another file of the same name can replace them.
+      for (const { text, id } of added) addTask(tasks, file.label, text, id);
     }
     db.exec("COMMIT");
     return {

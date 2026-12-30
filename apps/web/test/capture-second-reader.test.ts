@@ -382,31 +382,6 @@ test("confidentiality never puts the note words on the saved line, announcement 
   assert.deepEqual(loadCaptureDraft(storage), base);
   assert.equal("confidential" in loadCaptureDraft(storage), false);
 
-  const saved = captureSurface({
-    online: true,
-    draft: base,
-    saved: { id: 44, projectName: KITCHEN.name, undo: true, confidential: true },
-    now: NOW,
-  });
-  assert.equal(saved.kind, "saved");
-  if (saved.kind === "saved") {
-    assert.equal(saved.line, CAPTURE_CONFIDENTIAL_SAVED_LINE);
-    assert.equal(saved.line, "Saved as confidential");
-    assert.equal(saved.undo, true);
-  }
-  assert.equal(JSON.stringify(saved).includes(words), false);
-  assert.equal(captureAnnouncement(saved), CAPTURE_CONFIDENTIAL_SAVED_LINE);
-  assert.equal(captureAnnouncement(saved).includes(words), false);
-
-  const plain = captureSurface({
-    online: true,
-    draft: base,
-    saved: { id: 45, projectName: `  ${KITCHEN.name}  `, undo: true },
-    now: NOW,
-  });
-  assert.equal(plain.kind, "saved");
-  if (plain.kind === "saved") assert.equal(plain.line, "Saved to Kitchen refit");
-
   assert.equal(savedToLine(KITCHEN.name, true), "Saved as confidential");
   assert.equal(savedToLine("", true), "Saved as confidential");
   assert.equal(savedToLine(null, true), "Saved as confidential");
@@ -734,7 +709,7 @@ test("the text box grows from three rows to twelve for long text", () => {
   }
 });
 
-test("the sheet states follow offline, saving, saved, refused, empty, check and ready for any input", () => {
+test("the sheet states follow offline, saving, refused, empty, check and ready for any input", () => {
   const filled = draft({ kind: "promise", text: "Ring the joiner", due: "2026-12-31" });
 
   assert.equal(captureSurface(null as never).kind, "offline");
@@ -743,7 +718,6 @@ test("the sheet states follow offline, saving, saved, refused, empty, check and 
     online: false,
     draft: { ...filled, text: 42, kind: "bad", projectId: "3", due: 42 } as never,
     saving: true,
-    saved: { id: 1, projectName: KITCHEN.name, undo: true },
     failure: "No",
     now: NOW,
   });
@@ -759,7 +733,6 @@ test("the sheet states follow offline, saving, saved, refused, empty, check and 
     online: true,
     draft: filled,
     saving: true,
-    saved: { id: 1, projectName: KITCHEN.name, undo: true },
     failure: "No",
     now: NOW,
   });
@@ -769,35 +742,6 @@ test("the sheet states follow offline, saving, saved, refused, empty, check and 
     why: CAPTURE_SAVING_WHY,
     draft: filled,
   });
-
-  const saved = captureSurface({
-    online: true,
-    draft: filled,
-    saved: { id: 9, projectName: KITCHEN.name, undo: "yes" as never },
-    failure: "No",
-    now: NOW,
-  });
-  assert.deepEqual(saved, {
-    kind: "saved",
-    line: "Saved to Kitchen refit",
-    undo: false,
-    projectName: KITCHEN.name,
-  });
-  const savedBadName = captureSurface({
-    online: true,
-    draft: filled,
-    saved: { id: 9, projectName: 42, undo: true } as never,
-    now: NOW,
-  });
-  assert.equal(savedBadName.kind, "saved");
-  if (savedBadName.kind === "saved") assert.equal(savedBadName.line, "Saved to your record");
-  const savedArray = captureSurface({
-    online: true,
-    draft: filled,
-    saved: [] as never,
-    now: NOW,
-  });
-  assert.equal(savedArray.kind, "ready");
 
   for (const failure of ["", "   ", "  Try later.  ", 500, {}, false]) {
     const refused = captureSurface({ online: true, draft: filled, failure: failure as never, now: NOW });
@@ -874,14 +818,12 @@ test("the sheet states follow offline, saving, saved, refused, empty, check and 
   const announcements = [
     [captureSurface({ online: false, draft: filled, now: NOW }), "You're offline."],
     [saving, CAPTURE_SAVING_LABEL],
-    [saved, "Saved to Kitchen refit"],
     [captureSurface({ online: true, draft: filled, failure: "No", now: NOW }), ""],
     [missingDue, ""],
     [empty, ""],
     [ready, ""],
     [{ kind: "loading", label: "", why: "", draft: filled }, CAPTURE_SAVING_LABEL],
     [{ kind: "loading", label: 42, why: "", draft: filled }, CAPTURE_SAVING_LABEL],
-    [{ kind: "saved", line: 42, undo: true, projectName: "" }, ""],
     [{ kind: "unknown" }, ""],
     [null as never, ""],
     [[] as never, ""],
@@ -909,8 +851,8 @@ test("the Add a note sheet turns a typed note into one guarded request", () => {
   assert.match(capture, /onSubmit=\{\(event\) => \{ event\.preventDefault\(\); void save\(\); \}\}/);
   assert.match(capture, /if \(!online \|\| waiting\) return;\s*if \(checkCapture\(draft\)\.ok\) void save\(\);/);
   assert.match(capture, /if \(canSave\) void save\(\);/);
-  assert.match(capture, /headers: \{ "X-AGNTI": "1", "Content-Type": "application\/json" \}/);
-  assert.match(capture, /body: JSON\.stringify\(captureRequestBody\(body\)\)/);
+  assert.match(capture, /headers: \{ "X-AGNTI": "1", "Content-Type": "application\/json", \[SAVE_ID_HEADER\]: saveIds\.of\(sent\) \}/);
+  assert.match(capture, /const sent = captureRequestBody\(body\);[\s\S]*?body: JSON\.stringify\(sent\)/);
   assert.equal((capture.match(/fetch\("\/api\/records"/g) ?? []).length, 1);
   assert.doesNotMatch(capture, /dangerouslySetInnerHTML|innerHTML/);
 });
@@ -937,6 +879,6 @@ test("the keyboard shortcut and the button always run the same save", () => {
 // Fault: pressing the Add a note key again over a project's open sheet changed its project, which turned Confidential off.
 test("only opening the sheet or saving a note turns Confidential off", () => {
   const capture = source("capture.tsx");
-  assert.match(capture, /if \(!open\) return;\s*setConfidential\(false\);\s*\}, \[open\]\);/);
-  assert.equal((capture.match(/setConfidential\(false\)/g) ?? []).length, 2);
+  assert.match(capture, /if \(!open\) return;\s*setConfidential\(keepOnDevice && heldWords\(HELD_CLOSED\) !== ""\);\s*\}, \[open\]\);/);
+  assert.equal((capture.match(/setConfidential\(false\)/g) ?? []).length, 1);
 });

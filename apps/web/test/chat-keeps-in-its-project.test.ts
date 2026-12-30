@@ -78,7 +78,7 @@ test("a missing project is refused with the server's words and Keep puts the wor
 
   const chat = source("screens/Chat.tsx");
   assert.match(chat, /if \(isNoSuchProject\("refused", message\)\) \{[\s\S]*?project: null[\s\S]*?setText\(words\)[\s\S]*?box\.current\?\.focus\(\);[\s\S]*?\}/);
-  assert.match(chat, /text: `Not kept: \$\{message\}`/);
+  assert.match(chat, /text: `Not kept\. \$\{plainReason\(message\)\}`/);
 });
 
 test("the whole-record offer shows only under a finished answer given in a project with no sources", () => {
@@ -100,7 +100,7 @@ test("the whole-record offer shows only under a finished answer given in a proje
 
   const chat = source("screens/Chat.tsx");
   assert.match(chat, /askedInProject: chatStore\.get\(\)\.project !== null/);
-  assert.match(chat, /chatWholeRecordOfferShown\(\{ askedInProject: s\.askedInProject === true && s\.files === undefined && s\.web === undefined, answer: s\.answer \}\)/);
+  assert.match(chat, /chatWholeRecordOfferShown\(\{ askedInProject: s\.askedInProject === true && s\.files === undefined && s\.web === undefined && all\.length === 1, answer \}\)/);
   assert.match(chat, /<Button look="quiet" onClick=\{\(\) => askWholeRecord\(s\.text\)\}>\{CHAT_WHOLE_RECORD_LABEL\}<\/Button>/);
   assert.match(chat, /const askWholeRecord = \(question: string\) => \{[\s\S]*?project: null[\s\S]*?setText\(question\)[\s\S]*?box\.current\?\.focus\(\);[\s\S]*?\};/);
   const handler = /const askWholeRecord = \(question: string\) => \{([\s\S]*?)\};/.exec(chat)?.[1] ?? "";

@@ -16,7 +16,16 @@ Some to begin with:
 4. Choose when: every day, every weekday, one day a week or one date a month.
 5. Press **Start it**.
 
-It runs once straight away, so you see what it gives. If another job is running just then, press **Run it now** when that is done. It runs by itself only after a run that worked.
+It runs once straight away, so you see what it gives, unless you made it [from an answer](#from-an-answer-in-chat) that counts as its first. If another job is running just then, press **Run it now** when that is done. It runs by itself only after a run that worked.
+
+## From an answer in Chat
+
+When an answer was useful, press **More** under it, and **Ask this again regularly**. The question, its project, the AI and where it looks are filled in. The time is Mondays at 07:00, unless your question says another, such as "every morning" or "this month". Change what you like, and press **Start it**.
+
+- **The answer you have counts as its first** if the same AI wrote it and it had nothing the job won't have. The job is then not run at once. It runs at its time, and says what changed since that answer. A copy of the answer begins the job's own conversation, and stays if you delete the first one.
+- **If the answer had more to go on**, such as a file or what was said before it, the form says so. The job then runs once straight away.
+- **A question that leans on the one before it**, such as "and the price of a flat white?", makes no sense by itself. If it was your second question, the first is put before it. If not, you are asked to say what it is about. AGNTI judges this by plain rules for English, so read the words before you start it.
+- **If you have the job already**, it opens, and no second one is made.
 
 ## Read what it wrote
 

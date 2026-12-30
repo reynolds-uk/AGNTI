@@ -10,7 +10,7 @@ function source(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
 }
 
-test("both answer actions are present with their accessible names and titles", () => {
+test("the answer actions are present with their accessible names and titles", () => {
   assert.equal(COPY_ANSWER_LABEL, "Copy answer");
   assert.equal(FEEDBACK_BUTTON_LABEL, "This was wrong");
 
@@ -19,31 +19,28 @@ test("both answer actions are present with their accessible names and titles", (
   assert.match(chat, /title=\{label\}/);
   assert.match(chat, /COPY_ANSWER_LABEL/);
   assert.match(chat, /className="answer-action size-11 shrink-0"/);
-  assert.match(chat, /<WrongButton kind="answer" about=\{about\.slice\(0, 120\)\} quiet \/>/);
+  assert.match(chat, /aria-label=\{KEEP_ANSWER_LABEL\} title=\{KEEP_ANSWER_LABEL\}/);
+  assert.match(chat, /label: FEEDBACK_BUTTON_LABEL, icon: Flag/);
+  assert.match(chat, /<MoreMenu items=\{more\} \/>/);
 
-  const feedback = source("feedback-button.tsx");
-  assert.match(feedback, /quiet\?: boolean/);
-  assert.match(feedback, /aria-label=\{FEEDBACK_BUTTON_LABEL\}/);
-  assert.match(feedback, /title=\{outerWhy \?\? FEEDBACK_BUTTON_LABEL\}/);
-  assert.match(feedback, /<Flag aria-hidden className="size-4 shrink-0"/);
-  assert.match(feedback, /className="answer-action size-11 shrink-0"/);
+  const more = source("more-menu.tsx");
+  assert.match(more, /aria-label=\{label\} title=\{label\} popoverTarget=\{id\} className="answer-action size-11 shrink-0"/);
 });
 
-test("the quiet prop is used only under a Chat answer, not by the job screens", () => {
+test("only under a Chat answer is the feedback note opened from somewhere else, not on the job screens", () => {
   const chat = source("screens/chat-parts.tsx");
-  assert.match(chat, /<WrongButton kind="answer" about=\{about\.slice\(0, 120\)\} quiet \/>/);
+  assert.match(chat, /<WrongButton kind="answer" about=\{about\.slice\(0, 120\)\} onLeave=\{\(\) => setWrong\(false\)\} \/>/);
 
   const result = source("result-view.tsx");
   assert.match(result, /<WrongButton kind="job" about=\{view\.title\} \/>/);
-  assert.doesNotMatch(result, /<WrongButton[^>]*quiet/);
-  assert.doesNotMatch(result, /<CopyButton[^>]*quiet/);
+  assert.doesNotMatch(result, /<WrongButton[^>]*onLeave/);
 
   const item = source("item-reader.tsx");
   assert.match(item, /<WrongButton kind="screen" about=\{`Item \$\{view\.id\}`\} \/>/);
-  assert.doesNotMatch(item, /<WrongButton[^>]*quiet/);
+  assert.doesNotMatch(item, /<WrongButton[^>]*onLeave/);
 
   const answer = source("answer.tsx");
-  assert.doesNotMatch(answer, /<WrongButton[^>]*quiet/);
+  assert.doesNotMatch(answer, /<WrongButton[^>]*onLeave/);
 });
 
 test("the quiet icons are secondary, 44 px, and tertiary on a desk pointer device until the answer is hovered or focused", () => {

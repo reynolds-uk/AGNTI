@@ -33,11 +33,16 @@ export interface Mark { name: string; validity: number; high: number }
 
 /** How the last tries went. It is written after each, so it is small and has a file of its own. */
 export interface How { triedAt: string | null; readAt: string | null; problem: string | null; fails: number; /** The password was refused, and is not said again. */ refused: boolean; /** Words of mails still to be fetched. */ more: boolean }
+/** A mail that was left out: its number, and the mark of who sent it. */
+export type Left = [uid: number, sender: string];
+/** Marks of the addresses the owner wrote to, down to which number the sent mail was read for them, and whether that is all. */
+export interface Book { marks: string[]; low: number; done: boolean }
 /** What was read. */
 export interface Read { inbox: Mark | null; sent: Mark | null; /** No folder with sent mail was found. */ noSent: boolean; mails: Mail[]; sents: Sent[]; /** Whether the owner ever wrote to an address, as the mailbox said. */ wrote: Record<string, boolean>;
-  /** Mails there was no room for, by their numbers: those of people, and the others. They are fetched when there is. */ left: { people: number[]; others: number[] } }
+  /** Mails there was no room for, by their numbers: those of people, and the others. They are fetched when there is. */ left: { people: Left[]; others: number[] };
+  /** Whom the owner wrote to. */ book: Book }
 export const NEW_HOW: How = { triedAt: null, readAt: null, problem: null, fails: 0, refused: false, more: false };
-export const NEW_READ: Read = { inbox: null, sent: null, noSent: false, mails: [], sents: [], wrote: {}, left: { people: [], others: [] } };
+export const NEW_READ: Read = { inbox: null, sent: null, noSent: false, mails: [], sents: [], wrote: {}, left: { people: [], others: [] }, book: { marks: [], low: 0, done: false } };
 
 /** A short name for one mail that is the same in two mailboxes, and that a stranger can't give to somebody else's mail. */
 export const keyOf = (...parts: string[]): string => createHash("sha256").update(JSON.stringify(parts)).digest("base64url").slice(0, 22);
@@ -74,7 +79,9 @@ function readRead(v: unknown): Read {
   if (mails.includes(null) || sents.includes(null)) return structuredClone(NEW_READ);
   const wrote = Object.fromEntries(Object.entries(isObj(v.wrote) ? v.wrote : {}).filter((e): e is [string, boolean] => typeof e[1] === "boolean"));
   const left = isObj(v.left) ? v.left : {}, numbers = (x: unknown): number[] => (Array.isArray(x) ? x.map(whole).filter((n) => n > 0) : []);
-  return { inbox: readMark(v.inbox), sent: readMark(v.sent), noSent: v.noSent === true, mails: mails as Mail[], sents: sents as Sent[], wrote, left: { people: numbers(left.people), others: numbers(left.others) } };
+  const people = (Array.isArray(left.people) ? left.people : []).flatMap((x: unknown): Left[] => (Array.isArray(x) && whole(x[0]) > 0 && typeof x[1] === "string" ? [[x[0] as number, x[1]]] : whole(x) > 0 ? [[whole(x), ""]] : []));
+  const book = isObj(v.book) ? v.book : {};
+  return { inbox: readMark(v.inbox), sent: readMark(v.sent), noSent: v.noSent === true, mails: mails as Mail[], sents: sents as Sent[], wrote, left: { people, others: numbers(left.others) }, book: { marks: texts(book.marks), low: whole(book.low), done: book.done === true } };
 }
 
 export class MailStore {

@@ -301,8 +301,8 @@ test("what was said with a calendar in it is closed to an AI that may no longer 
   const [turn] = keptFor(k.chat, k.store).turns("p");
   saveBrief(k.store, k.cafe, { id: "tool:strong", name: "Strong AI", model: "big" }, [{ part: "now", text: "The council comes today.", items: [], turns: [turn!.id] }], { messages: [], from: new Map([[1, { turn: turn!.id }]]), items: 0, turns: 1, uptoItem: 0, uptoTurn: turn!.id } as unknown as Parameters<typeof saveBrief>[4], k.now.toISOString());
   const who = { id: "tool:strong", name: "", model: "big", notes: true };
-  assert.equal(briefFor(k.store, k.cafe, { ...who, calendars: [k.work.id] })!.lines.length, 1);
-  assert.equal(briefFor(k.store, k.cafe, { ...who, calendars: [] }), null);
+  assert.equal(briefFor(k.store, k.cafe, { ...who, calendars: [k.work.id] }, { items: new Set(), turns: new Set() })!.lines.length, 1);
+  assert.equal(briefFor(k.store, k.cafe, { ...who, calendars: [] }, { items: new Set(), turns: new Set() }), null);
   k.close();
 });
 

@@ -50,7 +50,8 @@ export function webWhy(look: WebLook): string | null {
 export const forThisLabel = (name: string): string => `Use ${name} this time`;
 
 /** Under the question, from the moment it is sent. */
-export const webBy = (name: string, inProject: boolean): string => `${name}, on the web, without your notes${inProject ? " or this project's name" : ""}`;
+export const webHow = (inProject: boolean): string => `on the web, without your notes${inProject ? " or this project's name" : ""}`;
+export const webBy = (name: string, inProject: boolean): string => `${name}, ${webHow(inProject)}`;
 
 /** Who a question for the web goes to when it is tried again: who answers in Chat now, or who it went to before. Null when neither can. */
 export function webAgain(status: ChatStatus | null, before: Pick<WebAi, "id" | "name">): Pick<WebAi, "id" | "name"> | null {

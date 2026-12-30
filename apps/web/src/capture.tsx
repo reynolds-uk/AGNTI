@@ -3,14 +3,14 @@
 // Design: kind is Note, Decision, Fact or Promise; Promise adds its due day, shown as words through dates.ts.
 // Design: the project is the last one used on this device and can be changed; the last saved project is kept.
 // Design: offline says plainly that a note cannot be saved now and keeps the text and draft.
-// Design: after saving, one quiet line says Saved to <project> with Undo for ten seconds.
+// Design: after saving, the sheet closes and the frame says Saved to <project>, with Undo.
 // Design: a draft stays on the device and comes back after closing the sheet by mistake.
+// Design: an answer from Chat opens it with the answer's words. They are not written to the device: they are still in Chat.
 // Design: a project's page opens the sheet with its project chosen; a draft being written keeps its own project.
 import { useEffect, useId, useLayoutEffect, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { CloudOff } from "lucide-react";
 import { api } from "./api.ts";
-import { openItem } from "./item-reader.tsx";
 import { signedOut } from "./signed-out.ts";
 import { Sheet } from "./overlays.tsx";
 import {
@@ -26,15 +26,17 @@ import {
   useOnline,
 } from "./ui.tsx";
 import {
+  CAPTURE_ANSWER_TITLE,
   CAPTURE_CANCEL_LABEL,
+  CAPTURE_CLOSED_LINE,
   CAPTURE_CONFIDENTIAL_DRAFT_LINE,
   CAPTURE_CONFIDENTIAL_LABEL,
   CAPTURE_CONFIDENTIAL_LINE,
-  CAPTURE_CONFIDENTIAL_OPEN_LABEL,
   CAPTURE_DRAFT_HINT,
   CAPTURE_DUE_HINT,
   CAPTURE_DUE_LABEL,
   CAPTURE_ERROR_REASON,
+  CAPTURE_NO_ANSWER,
   CAPTURE_KIND_LABEL,
   CAPTURE_LOADING_PROJECTS_LABEL,
   CAPTURE_OFFLINE_WHY,
@@ -45,8 +47,8 @@ import {
   CAPTURE_SAVING_WHY,
   CAPTURE_TEXT_LABEL,
   CAPTURE_TITLE,
-  CAPTURE_UNDO_MS,
   captureAnnouncement,
+  captureAnswerLines,
   captureDueDay,
   captureDueLine,
   captureProjects,
@@ -63,9 +65,13 @@ import {
   saveCaptureDraft,
   saveLastProject,
 } from "./capture-model.ts";
-import type { CaptureBody, CaptureDraft, CaptureKind, CaptureProject, CaptureSaved } from "./capture-model.ts";
+import type { CaptureAnswer, CaptureBody, CaptureDraft, CaptureKind, CaptureProject, CaptureSaved } from "./capture-model.ts";
 import { ADDABLE_KINDS } from "./kinds.ts";
 import { recordChanged } from "./record-changed.ts";
+import { SAVE_ID_HEADER, saveIds } from "./save-id.ts";
+import { heldWords, holdWords } from "./typed-words.ts";
+
+const HELD_CLOSED = "note-confidential";
 
 function firstDraft(seed?: CaptureDraft, project: CaptureProject | null = null): CaptureDraft {
   if (seed !== undefined) return normalizeCaptureDraft(seed);
@@ -86,36 +92,39 @@ async function responseReason(res: Response): Promise<string> {
   return CAPTURE_ERROR_REASON;
 }
 
-async function saveWithProject(body: CaptureBody): Promise<{ item: { id: number }; undoUntil: string }> {
+async function saveWithProject(body: CaptureBody): Promise<{ item: { id: number; confidential: boolean }; undoUntil: string }> {
+  const sent = captureRequestBody(body);
   let res: Response;
   try {
     res = await fetch("/api/records", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
-      body: JSON.stringify(captureRequestBody(body)),
+      headers: { "X-AGNTI": "1", "Content-Type": "application/json", [SAVE_ID_HEADER]: saveIds.of(sent) },
+      body: JSON.stringify(sent),
     });
   } catch {
-    throw new Error(CAPTURE_ERROR_REASON);
+    throw new Error(CAPTURE_NO_ANSWER);
   }
   if (res.status === 401) signedOut();
   if (!res.ok) throw new Error(await responseReason(res));
   recordChanged();
   let data: unknown;
-  try { data = await res.json(); } catch { throw new Error(CAPTURE_ERROR_REASON); }
+  try { data = await res.json(); } catch { throw new Error(CAPTURE_NO_ANSWER); }
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    throw new Error(CAPTURE_ERROR_REASON);
+    throw new Error(CAPTURE_NO_ANSWER);
   }
   const record = data as { item?: unknown; undoUntil?: unknown };
   if (typeof record.item !== "object" || record.item === null || Array.isArray(record.item)
     || typeof (record.item as { id?: unknown }).id !== "number"
     || typeof record.undoUntil !== "string") {
-    throw new Error(CAPTURE_ERROR_REASON);
+    throw new Error(CAPTURE_NO_ANSWER);
   }
-  return { item: { id: (record.item as { id: number }).id }, undoUntil: record.undoUntil };
+  saveIds.done(sent);
+  return { item: { id: (record.item as { id: number }).id, confidential: (record.item as { confidential?: unknown }).confidential === true }, undoUntil: record.undoUntil };
 }
 
-export async function saveCaptureBody(current: { body: CaptureBody }): Promise<{ item: { id: number }; undoUntil: string }> {
+export async function saveCaptureBody(current: { body: CaptureBody }): Promise<{ item: { id: number; confidential?: boolean }; undoUntil: string }> {
+  if (current.body.from !== undefined) return saveWithProject(current.body);
   if (current.body.projectId === null) {
     const reply = await api.save(current.body.text, current.body.kind, current.body.confidential === true);
     return reply;
@@ -124,10 +133,11 @@ export async function saveCaptureBody(current: { body: CaptureBody }): Promise<{
 }
 
 /** One quiet confidential choice with its plain explanation, under the project choice on Add a note and Share to AGNTI. */
-export function ConfidentialSwitch({ checked, onChange, disabled = false }: {
+export function ConfidentialSwitch({ checked, onChange, disabled = false, line = CAPTURE_CONFIDENTIAL_LINE }: {
   checked: boolean;
   onChange: (next: boolean) => void;
   disabled?: boolean;
+  line?: string;
 }) {
   const hintId = useId();
   return (
@@ -150,32 +160,31 @@ export function ConfidentialSwitch({ checked, onChange, disabled = false }: {
             { value: "on", label: "On" },
           ]} />
       </fieldset>
-      <p id={hintId} className="break-words text-sm text-text-secondary">{CAPTURE_CONFIDENTIAL_LINE}</p>
+      <p id={hintId} className="break-words text-sm text-text-secondary">{line}</p>
     </div>
   );
 }
 
-export function CaptureSheet({ open, onClose, initialDraft, project = null, onSaved, onUndone }: {
+export function CaptureSheet({ open, onClose, initialDraft, project = null, answer, onSaved }: {
   open: boolean;
   onClose: () => void;
   /** Gallery-only starting draft; when set, the device draft is neither read nor written. */
   initialDraft?: CaptureDraft;
   /** The project chosen when the sheet opens, such as from that project's own page. */
   project?: CaptureProject | null;
+  /** An answer to keep. A sheet that takes answers is given null between two of them, and never reads or writes the device's draft. */
+  answer?: CaptureAnswer | null;
+  /** Called as the sheet closes. Whoever opened it says that the note was kept, and offers Undo. */
   onSaved?: (saved: CaptureSaved) => void;
-  onUndone?: () => void;
 }) {
-  const keepOnDevice = initialDraft === undefined;
-  const [draft, setDraft] = useState<CaptureDraft>(() => firstDraft(initialDraft, project));
+  const keepOnDevice = initialDraft === undefined && answer === undefined;
+  const [draft, setDraft] = useState<CaptureDraft>(() => (answer === undefined ? firstDraft(initialDraft, project) : emptyCaptureDraft()));
   const [projects, setProjects] = useState<CaptureProject[] | null>(null);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const [saved, setSaved] = useState<CaptureSaved | null>(null);
-  const [undoing, setUndoing] = useState(false);
-  const [undoError, setUndoError] = useState<string | null>(null);
-  const [confidential, setConfidential] = useState(false);
+  const [confidential, setConfidential] = useState(() => keepOnDevice && heldWords(HELD_CLOSED) !== "");
   const textId = useId();
   const textBelow = `${textId}-below`;
   const projectId = useId();
@@ -183,7 +192,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
   // Side by side at a desk panel's foot, two full-width buttons pushed Save out of the panel.
   const desk = useDesk();
   const checked = checkCapture(draft);
-  const state = captureSurface({ online, draft, saving: waiting, failure, saved });
+  const state = captureSurface({ online, draft, saving: waiting, failure });
   const dueLine = draft.kind === "promise" ? captureDueLine(captureDueDay(draft)) : null;
   const textError = draft.text.trim() !== "" && !checked.ok && checked.errors.text
     ? checked.errors.text
@@ -200,24 +209,27 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
   const options = captureProjects(projects, draft);
 
   useEffect(() => {
-    if (initialDraft !== undefined) return;
+    if (!keepOnDevice) return;
     saveCaptureDraft(draft);
-  }, [draft, initialDraft]);
+  }, [draft, keepOnDevice]);
 
   // Off each time the sheet opens, and only then: a new project given to an open sheet never turns it off.
+  // A sheet that a sign-out took away is the same sheet when it comes back: a note that was to be confidential still is.
   useEffect(() => {
     if (!open) return;
-    setConfidential(false);
+    setConfidential(keepOnDevice && heldWords(HELD_CLOSED) !== "");
   }, [open]);
+  useEffect(() => {
+    if (open && keepOnDevice) holdWords(HELD_CLOSED, confidential && draft.text.trim() !== "" ? "yes" : "");
+  }, [open, keepOnDevice, confidential, draft.text]);
 
   useEffect(() => {
     if (!open) return;
     if (initialDraft === undefined) {
-      setDraft(firstDraft(undefined, project));
+      if (answer) setDraft({ ...emptyCaptureDraft(answer.project), text: answer.words });
+      else setDraft(firstDraft(undefined, project));
       setFailure(null);
       setWaiting(false);
-      setSaved(null);
-      setUndoError(null);
     }
     let live = true;
     setProjectsLoading(true);
@@ -235,22 +247,15 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
         if (live) setProjectsLoading(false);
       });
     return () => { live = false; };
-  }, [open, initialDraft, project]);
-
-  useEffect(() => {
-    if (saved === null) return;
-    const timer = window.setTimeout(() => setSaved(null), CAPTURE_UNDO_MS);
-    return () => window.clearTimeout(timer);
-  }, [saved]);
+  }, [open, initialDraft, project, answer]);
 
   const edit = (patch: Partial<CaptureDraft>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
     setFailure(null);
-    setUndoError(null);
   };
 
   const close = () => {
-    if (keepOnDevice) saveCaptureDraft(draft);
+    if (keepOnDevice) { saveCaptureDraft(draft); holdWords(HELD_CLOSED, ""); }
     onClose();
   };
 
@@ -260,7 +265,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
     if (!current.ok) return;
     setWaiting(true);
     setFailure(null);
-    setUndoError(null);
+    if (answer) current.body.from = { conversationId: answer.conversationId, turnId: answer.turnId };
     try {
       const reply = await saveCaptureBody(current);
       const savedProject = draft.projectId !== null && draft.projectName.trim() !== ""
@@ -274,31 +279,15 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
       const result: CaptureSaved = {
         id: reply.item.id,
         projectName: savedProject?.name ?? "",
-        undo: true,
-        confidential: confidential === true,
+        confidential: confidential === true || reply.item.confidential === true,
       };
       setConfidential(false);
-      setSaved(result);
       onSaved?.(result);
+      onClose();
     } catch (error) {
       setFailure(errorText(error, CAPTURE_ERROR_REASON));
     } finally {
       setWaiting(false);
-    }
-  };
-
-  const undo = async () => {
-    if (!saved || undoing) return;
-    setUndoing(true);
-    setUndoError(null);
-    try {
-      await api.undo(saved.id);
-      setSaved(null);
-      onUndone?.();
-    } catch (error) {
-      setUndoError(errorText(error, "The note could not be taken back."));
-    } finally {
-      setUndoing(false);
     }
   };
 
@@ -327,7 +316,7 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
   return (
     <Sheet
       open={open}
-      title={CAPTURE_TITLE}
+      title={answer ? CAPTURE_ANSWER_TITLE : CAPTURE_TITLE}
       onClose={close}
       footer={(
         <>
@@ -362,37 +351,6 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
               line={state.body} />
           </ListGroup>
         )}
-        {state.kind === "saved" && (
-          <div className="flex min-h-tap flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2">
-            <span role="status" className="min-w-0 break-words text-md text-text-secondary">{state.line}</span>
-            <div className="flex shrink-0 items-center gap-1">
-              {saved?.confidential === true && (
-                <Button
-                  look="quiet"
-                  onClick={() => {
-                    if (!saved) return;
-                    const id = saved.id;
-                    close();
-                    openItem(id);
-                  }}>
-                  {CAPTURE_CONFIDENTIAL_OPEN_LABEL}
-                </Button>
-              )}
-              {state.undo && (
-                <Button
-                  look="quiet"
-                  waiting={undoing}
-                  disabled={undoing}
-                  onClick={() => { void undo(); }}>
-                  Undo
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-        {undoError !== null && (
-          <p role="alert" className="break-words text-md text-danger lg:text-sm">Not taken back: {undoError}</p>
-        )}
         {state.kind === "error" && <ErrorState title={state.title} reason={state.reason} />}
         <form onSubmit={(event) => { event.preventDefault(); void save(); }} onKeyDown={key}
           className="flex flex-col gap-4">
@@ -413,8 +371,9 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
                 textError ? "border-danger hover:border-danger" : "border-border-control",
               )} />
             <p id={textBelow} className={cx("mt-1 break-words text-sm", textError ? "text-danger" : "text-text-secondary")}>
-              {textError ?? CAPTURE_DRAFT_HINT}
+              {textError ?? (answer ? captureAnswerLines(answer)[0] : CAPTURE_DRAFT_HINT)}
             </p>
+            {answer && captureAnswerLines(answer).slice(1).map((line) => <p key={line} className="mt-2 break-words text-sm text-text-secondary">{line}</p>)}
           </div>
           <div className="flex flex-col">
             <span aria-hidden className="mb-2 text-sm font-medium text-text">{CAPTURE_KIND_LABEL}</span>
@@ -464,9 +423,10 @@ export function CaptureSheet({ open, onClose, initialDraft, project = null, onSa
           </div>
           <div className="flex flex-col gap-2">
             <ConfidentialSwitch
-              checked={confidential}
+              checked={confidential || answer?.closed === true}
               onChange={setConfidential}
-              disabled={waiting} />
+              disabled={waiting || answer?.closed === true}
+              line={answer?.closed ? CAPTURE_CLOSED_LINE : undefined} />
             {keepOnDevice && confidential && (
               <p className="break-words text-sm text-text-secondary">{CAPTURE_CONFIDENTIAL_DRAFT_LINE}</p>
             )}

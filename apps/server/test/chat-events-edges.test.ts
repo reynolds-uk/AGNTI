@@ -588,7 +588,7 @@ test("a read error after text has been sent reports the delta, then that the lin
   );
   assert.deepEqual(events, [
     { type: "delta", text: "part" },
-    { type: "error", kind: "lost", message: "stream broke" },
+    { type: "error", kind: "lost", message: "Can't reach AGNTI. Check you're on your private network and try again." },
   ]);
 });
 

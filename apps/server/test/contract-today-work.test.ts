@@ -13,6 +13,7 @@ import { getBrief, getToday, markPromiseDone, movePromiseDue } from "../../web/s
 import type { ApprovalAnswer } from "../../web/src/work-api.ts";
 import { answerApproval, getJob, listApprovals, redirectJob, startJob, stopJob } from "../../web/src/work-api.ts";
 import type { Filter } from "../../web/src/work-model.ts";
+import { plainReason } from "../../web/src/went-wrong.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 // Built at run time so no secret-looking value sits in the file.
@@ -64,7 +65,8 @@ function installWebFetch(base: string, initialCookie: string | null) {
 async function rejectsWith(promise: Promise<unknown>, message: string): Promise<void> {
   await assert.rejects(promise, (error: unknown) => {
     assert.ok(error instanceof Error, "expected an Error");
-    assert.equal(error.message, message);
+    // The server's own words when they say enough, and a whole sentence for its short refusals.
+    assert.equal(error.message, plainReason(message));
     return true;
   });
 }
@@ -536,13 +538,13 @@ test("the API calls in api.ts agree with the server and turn errors into ApiErro
       api.undo(late.item.id),
       (error: unknown) => error instanceof ApiError &&
         error.status === 409 &&
-        error.message === "too late to undo; supersede it instead",
+        error.message === plainReason("too late to undo; supersede it instead"),
     );
     await assert.rejects(
       api.undo(999999),
       (error: unknown) => error instanceof ApiError &&
         error.status === 404 &&
-        error.message === "no such record",
+        error.message === plainReason("no such record"),
     );
     await assert.rejects(
       api.save("", "note"),
@@ -608,7 +610,7 @@ test("the API calls in api.ts agree with the server and turn errors into ApiErro
       api.job("no-such-job"),
       (error: unknown) => error instanceof ApiError &&
         error.status === 404 &&
-        error.message === "no such job",
+        error.message === plainReason("no such job"),
     );
 
     await assert.rejects(
@@ -616,7 +618,7 @@ test("the API calls in api.ts agree with the server and turn errors into ApiErro
       (error: unknown) => error instanceof ApiError &&
         error.status === 401 &&
         error.message !== "" &&
-        error.message !== "sign in first",
+        error.message !== plainReason("sign in first"),
     );
     assert.deepEqual(await api.session(), { signedIn: true, passkey: false });
 
@@ -626,7 +628,7 @@ test("the API calls in api.ts agree with the server and turn errors into ApiErro
       api.jobs("running"),
       (error: unknown) => error instanceof ApiError &&
         error.status === 401 &&
-        error.message === "sign in first",
+        error.message === plainReason("sign in first"),
     );
     assert.deepEqual(await api.signIn(codeIn(t.data)), { signedIn: true });
     assert.deepEqual(await api.session(), { signedIn: true, passkey: false });
@@ -666,14 +668,14 @@ test("signed out, every web call becomes an error or the signed-out session stat
       api.jobs("running"),
       (error: unknown) => error instanceof ApiError &&
         error.status === 401 &&
-        error.message === "sign in first",
+        error.message === plainReason("sign in first"),
     );
     await assert.rejects(
       api.signIn("WRONG-CODE"),
       (error: unknown) => error instanceof ApiError &&
         error.status === 401 &&
         error.message !== "" &&
-        error.message !== "sign in first",
+        error.message !== plainReason("sign in first"),
     );
   } finally {
     if (restore) restore();

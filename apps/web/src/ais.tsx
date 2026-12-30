@@ -33,6 +33,13 @@ export function useAis(active = true, anew = false) {
     } finally { if (mine === newest.current) setLoading(false); }
   }, []);
   useEffect(() => { if (active) { if (anew) { setAis(null); setError(null); } void reload(); } return () => { newest.current += 1; }; }, [active, anew, reload]);
+  // It may have been changed on another device meanwhile, and it says who may read the notes.
+  useEffect(() => {
+    if (!active) return;
+    const back = (): void => { if (!document.hidden) void reload(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [active, reload]);
   return { ais, error, loading, reload };
 }
 

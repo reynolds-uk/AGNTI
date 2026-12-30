@@ -274,7 +274,7 @@ test("replaceItem shows the server's refusal words and reports sign-in loss", as
     () => replaceItem(12, { text: "Use birch cladding.", kind: "decision" }, refused),
     (error: unknown) => error instanceof ApiError
       && error.status === 409
-      && error.message === "this item has already been replaced",
+      && error.message === "This was corrected already, perhaps on another device. Close it and open the newer one.",
   );
   await assert.rejects(() => replaceItem(0, { text: "Use birch cladding." }, refused));
 });

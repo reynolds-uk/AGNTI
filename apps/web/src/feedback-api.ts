@@ -1,6 +1,7 @@
 // Sends the app's "this was wrong" feedback to the server.
 
 import { signedOut } from "./signed-out.ts";
+import { plainReason } from "./went-wrong.ts";
 
 export type FeedbackKind = "answer" | "job" | "screen";
 
@@ -20,7 +21,7 @@ export interface OpenFeedback {
 
 type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -34,7 +35,7 @@ async function serverWords(response: Response, fallback: string): Promise<string
     data = null;
   }
   if (isRecord(data) && typeof data.error === "string" && data.error.length > 0) {
-    return data.error;
+    return plainReason(data.error);
   }
   return fallback;
 }

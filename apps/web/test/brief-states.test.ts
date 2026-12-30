@@ -62,7 +62,7 @@ test("before the brief arrives it is loading with its skeleton label", () => {
 });
 
 test("a failed load is the error state with the plain reason, even while loading", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const state = briefSurface(input({ error: reason, loading: true }));
 
   assert.equal(state.kind, "error");
@@ -155,7 +155,7 @@ test("a stale brief puts its age on the same line as its writing time", () => {
 test("offline wins over every other state and says so with the disabled button's reason", () => {
   const cases: Partial<BriefSurfaceInput>[] = [
     { loading: true },
-    { error: "The Record machine did not answer." },
+    { error: "AGNTI did not answer. Try again." },
     { brief: null },
     { brief: brief({ sections: [] }) },
     { brief: brief() },
@@ -185,7 +185,7 @@ test("loading moves to each other state and back", () => {
   assert.equal(loading.kind, "loading");
 
   const cases: Array<[string, Partial<BriefSurfaceInput>, string]> = [
-    ["error", { loading: false, error: "The Record machine did not answer." }, "error"],
+    ["error", { loading: false, error: "AGNTI did not answer. Try again." }, "error"],
     ["empty", { loading: false, brief: brief({ sections: [] }) }, "empty"],
     ["one", { loading: false, brief: brief() }, "one"],
     [

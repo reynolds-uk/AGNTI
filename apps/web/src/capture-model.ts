@@ -4,7 +4,10 @@ import { dueDate } from "../../../packages/shared/src/due.ts";
 import { dayMonth, shortDay } from "./dates.ts";
 import { ADDABLE_KINDS, recordKind } from "./kinds.ts";
 import type { AddableKind } from "./kinds.ts";
+import { toldWords } from "./chat-second-model.ts";
+import type { Told } from "./chat-second-model.ts";
 import { onSignedOut } from "./signed-out.ts";
+import { heldWords, holdWords } from "./typed-words.ts";
 
 export type CaptureKind = AddableKind;
 
@@ -29,6 +32,22 @@ export interface CaptureBody {
   projectName: string;
   /** Only present when the note is marked confidential as it is saved. */
   confidential?: boolean;
+  /** The answer it was kept from. AGNTI reads there who wrote it. */
+  from?: { conversationId: string; turnId: number };
+}
+
+/** An answer in Chat on its way to a note. */
+export interface CaptureAnswer {
+  conversationId: string;
+  turnId: number;
+  words: string;
+  /** Who wrote it, as it is said at the start of a sentence. */
+  by: string;
+  project: CaptureProject | null;
+  /** It rests on a note made confidential or taken back since. */
+  closed: boolean;
+  /** What it was told of the owner's days and mail. */
+  told: readonly Told[];
 }
 
 export interface CaptureDraftErrors {
@@ -37,6 +56,7 @@ export interface CaptureDraftErrors {
 }
 
 export const CAPTURE_TITLE = "Add a note";
+export const CAPTURE_ANSWER_TITLE = "Keep as a note";
 export const CAPTURE_SAVE_LABEL = "Save";
 export const CAPTURE_CANCEL_LABEL = "Cancel";
 export const CAPTURE_KIND_LABEL = "Kind";
@@ -46,7 +66,8 @@ export const CAPTURE_CONFIDENTIAL_LABEL = "Confidential";
 export const CAPTURE_CONFIDENTIAL_LINE =
   "When this is on, no AI ever sees it. It is left out of search too, and of exports unless you ask for it.";
 export const CAPTURE_CONFIDENTIAL_SAVED_LINE = "Saved as confidential";
-export const CAPTURE_CONFIDENTIAL_OPEN_LABEL = "Open it";
+/** Under the switch when it can't be turned off. */
+export const CAPTURE_CLOSED_LINE = "This answer rests on a note that is confidential now or was taken back, so it can only be kept as confidential.";
 export const CAPTURE_CONFIDENTIAL_DRAFT_LINE = "The draft keeps the words, not this switch.";
 export const CAPTURE_DUE_LABEL = "Due day";
 export const CAPTURE_NO_PROJECT_LABEL = "No project";
@@ -72,12 +93,21 @@ export const CAPTURE_SAVING_LABEL = "Saving the note";
 export const CAPTURE_SAVING_WHY = "Saving the note. Wait for it to finish.";
 export const CAPTURE_ERROR_TITLE = "Couldn't save the note";
 export const CAPTURE_ERROR_REASON = "The note could not be saved. Try again.";
+/** The line dropped, or the answer could not be read: AGNTI may have it. */
+export const CAPTURE_NO_ANSWER = "No answer came from AGNTI, so this may not be saved yet. Press Save again.";
 export const CAPTURE_OFFLINE_TITLE = "You're offline";
 export const CAPTURE_OFFLINE_BODY =
   "A note can't be saved until you're back online. What you type stays here.";
 export const CAPTURE_OFFLINE_WHY = "You're offline";
 export const CAPTURE_RETRY_LABEL = "Try again";
 export const CAPTURE_DRAFT_HINT = "Drafts stay on this device until you save.";
+/** Under the words of an answer: whose they are, and who may read them once they are a note. */
+export function captureAnswerLines(answer: Pick<CaptureAnswer, "by" | "told" | "closed">): string[] {
+  return [
+    `${answer.by} wrote this, and the note will say so. Cut it to what matters.`,
+    ...(answer.told.length === 0 || answer.closed ? [] : [`${answer.by} was told of ${toldWords(answer.told)}. As a note, any AI that may read your notes can read this, unless you make it confidential.`]),
+  ];
+}
 
 export const CAPTURE_DRAFT_KEY = "agnti.capture.draft";
 export const CAPTURE_LAST_PROJECT_KEY = "agnti.capture.project";
@@ -257,8 +287,9 @@ export function captureRequestBody(body: CaptureBody): {
   kind: Kind;
   projectId?: number;
   confidential?: boolean;
+  from?: CaptureBody["from"];
 } {
-  const out: { text: string; kind: Kind; projectId?: number; confidential?: boolean } = {
+  const out: ReturnType<typeof captureRequestBody> = {
     text: typeof body?.text === "string" ? body.text : "",
     kind: body?.kind === "fact" || body?.kind === "decision"
       || body?.kind === "commitment" || body?.kind === "note" ? body.kind : "note",
@@ -267,6 +298,7 @@ export function captureRequestBody(body: CaptureBody): {
     out.projectId = body.projectId;
   }
   if (body?.confidential === true) out.confidential = true;
+  if (body?.from !== undefined) out.from = body.from;
   return out;
 }
 
@@ -281,7 +313,6 @@ export function captureTextRows(text: unknown): number {
 export interface CaptureSaved {
   id: number;
   projectName: string;
-  undo: boolean;
   /** True when the saved item was marked confidential. */
   confidential?: boolean;
 }
@@ -291,14 +322,12 @@ export interface CaptureSurfaceInput {
   draft: CaptureDraft;
   saving?: boolean;
   failure?: string | null;
-  saved?: CaptureSaved | null;
   now?: Date;
 }
 
 export type CaptureSurfaceState =
   | { kind: "offline"; title: string; body: string; why: string; draft: CaptureDraft }
   | { kind: "loading"; label: string; why: string; draft: CaptureDraft }
-  | { kind: "saved"; line: string; undo: boolean; projectName: string }
   | { kind: "error"; title: string; reason: string; draft: CaptureDraft }
   | { kind: "empty"; title: string; body: string; why: string; draft: CaptureDraft }
   | { kind: "check"; title: string; reason: string; errors: CaptureDraftErrors; draft: CaptureDraft }
@@ -331,15 +360,6 @@ export function captureSurface(input: CaptureSurfaceInput): CaptureSurfaceState 
       label: CAPTURE_SAVING_LABEL,
       why: CAPTURE_SAVING_WHY,
       draft,
-    };
-  }
-  if (raw.saved && isRecord(raw.saved)) {
-    const projectName = textOf(raw.saved.projectName);
-    return {
-      kind: "saved",
-      line: savedToLine(projectName, raw.saved.confidential === true),
-      undo: raw.saved.undo === true,
-      projectName,
     };
   }
   if (raw.failure !== null && raw.failure !== undefined) {
@@ -386,8 +406,6 @@ export function captureAnnouncement(state: CaptureSurfaceState): string {
   switch (state.kind) {
     case "loading":
       return typeof state.label === "string" && state.label.length > 0 ? state.label : CAPTURE_SAVING_LABEL;
-    case "saved":
-      return typeof state.line === "string" ? state.line : "";
     case "offline":
       return "You're offline.";
     case "error":
@@ -419,6 +437,8 @@ function defaultStorage(): CaptureStorage | null {
   }
 }
 
+const HELD_DRAFT = "note";
+
 function isBlankDraft(draft: CaptureDraft): boolean {
   return draft.text.trim() === "" && draft.kind === "note" && draft.due.trim() === "";
 }
@@ -427,7 +447,7 @@ function isBlankDraft(draft: CaptureDraft): boolean {
 export function loadCaptureDraft(storage: CaptureStorage | null = defaultStorage()): CaptureDraft {
   try {
     if (!storage) return emptyCaptureDraft(null);
-    const raw = storage.getItem(CAPTURE_DRAFT_KEY);
+    const raw = storage.getItem(CAPTURE_DRAFT_KEY) || heldWords(HELD_DRAFT);
     if (typeof raw !== "string" || raw.trim() === "") return emptyCaptureDraft(null);
     return normalizeCaptureDraft(JSON.parse(raw));
   } catch {
@@ -438,6 +458,7 @@ export function loadCaptureDraft(storage: CaptureStorage | null = defaultStorage
 /** Keep the draft on the device; a blank draft removes the saved copy. Storage failures are ignored. */
 export function saveCaptureDraft(draft: CaptureDraft, storage: CaptureStorage | null = defaultStorage()): void {
   try {
+    holdWords(HELD_DRAFT, "");
     if (!storage) return;
     const safe = normalizeCaptureDraft(draft);
     if (isBlankDraft(safe)) storage.removeItem(CAPTURE_DRAFT_KEY);
@@ -448,6 +469,7 @@ export function saveCaptureDraft(draft: CaptureDraft, storage: CaptureStorage | 
 }
 
 export function clearCaptureDraft(storage: CaptureStorage | null = defaultStorage()): void {
+  holdWords(HELD_DRAFT, "");
   try {
     if (storage) storage.removeItem(CAPTURE_DRAFT_KEY);
   } catch {
@@ -540,7 +562,10 @@ export function captureProjects(
   return out;
 }
 
-// The words of a draft and the name of a project never stay on this device past a sign-out.
+// The words of a draft and the name of a project never stay on this device past a sign-out. The page that is open holds the draft
+// in its memory, for when the session was ended on another device in the middle of a sentence.
 onSignedOut(() => {
+  const draft = loadCaptureDraft();
   clearCaptureKept();
+  if (!isBlankDraft(draft)) holdWords(HELD_DRAFT, JSON.stringify(draft));
 });

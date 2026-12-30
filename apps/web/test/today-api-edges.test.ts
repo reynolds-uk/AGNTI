@@ -24,20 +24,20 @@ function fakeFetch(status: number, body?: unknown): { fetchFn: FetchLike; calls:
 test('an empty reply body throws the unreadable message for both calls', async () => {
   for (const call of [getToday, getBrief]) {
     const { fetchFn } = fakeFetch(200);
-    await assert.rejects(call(fetchFn), { message: 'The reply could not be read.' });
+    await assert.rejects(call(fetchFn), { message: 'The answer from AGNTI could not be read. Try again.' });
   }
 });
 
 test('a reply that is not JSON throws the unreadable message for both calls', async () => {
   for (const call of [getToday, getBrief]) {
     const fetchFn: FetchLike = async () => new Response('<html>ok</html>', { status: 200 });
-    await assert.rejects(call(fetchFn), { message: 'The reply could not be read.' });
+    await assert.rejects(call(fetchFn), { message: 'The answer from AGNTI could not be read. Try again.' });
   }
 });
 
 test('a 204 reply with no content throws the unreadable message', async () => {
   const fetchFn: FetchLike = async () => new Response(null, { status: 204 });
-  await assert.rejects(getToday(fetchFn), { message: 'The reply could not be read.' });
+  await assert.rejects(getToday(fetchFn), { message: 'The answer from AGNTI could not be read. Try again.' });
 });
 
 test('an empty object reply is returned as an empty object', async () => {
@@ -145,22 +145,22 @@ test('the same call twice gives the same answer', async () => {
 
 test('a non-401 error with an empty error text uses the status fallback', async () => {
   const { fetchFn } = fakeFetch(400, { error: '' });
-  await assert.rejects(getToday(fetchFn), { message: 'Something went wrong (400).' });
+  await assert.rejects(getToday(fetchFn), { message: 'Something went wrong in AGNTI. Try again in a moment.' });
 });
 
 test('a non-401 error with a non-string error value uses the status fallback', async () => {
   const { fetchFn } = fakeFetch(404, { error: 42 });
-  await assert.rejects(getBrief(fetchFn), { message: 'Something went wrong (404).' });
+  await assert.rejects(getBrief(fetchFn), { message: 'That is not here any more. Go back and look again.' });
 });
 
 test('a non-401 error with an array where an object is expected uses the status fallback', async () => {
   const { fetchFn } = fakeFetch(422, ['oops']);
-  await assert.rejects(getToday(fetchFn), { message: 'Something went wrong (422).' });
+  await assert.rejects(getToday(fetchFn), { message: 'Something went wrong in AGNTI. Try again in a moment.' });
 });
 
 test('a non-401 error with an unreadable body uses the status fallback', async () => {
   const fetchFn: FetchLike = async () => new Response('not json', { status: 503 });
-  await assert.rejects(getBrief(fetchFn), { message: 'Something went wrong (503).' });
+  await assert.rejects(getBrief(fetchFn), { message: 'AGNTI is not answering just now. Its computer may be starting. Try again in a minute.' });
 });
 
 test('a 401 with an unreadable body signs out and uses the status fallback', async () => {
@@ -170,7 +170,7 @@ test('a 401 with an unreadable body signs out and uses the status fallback', asy
   });
   try {
     const fetchFn: FetchLike = async () => new Response('not json', { status: 401 });
-    await assert.rejects(getToday(fetchFn), { message: 'Something went wrong (401).' });
+    await assert.rejects(getToday(fetchFn), { message: 'You\'re signed out. Sign in again to continue.' });
     assert.equal(signedOutCalled, true);
   } finally {
     off();

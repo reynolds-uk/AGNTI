@@ -19,6 +19,8 @@ export const ANSWER_EMPTY_BODY = "The model sent back an empty answer.";
 export const ANSWER_ERROR_TITLE = "Couldn't get an answer";
 export const ANSWER_OFFLINE_TITLE = "You're offline";
 export const ANSWER_OFFLINE_BODY = "Answers can't be asked for until you're back online.";
+/** The line went while it was being written: AGNTI does not stop for that. */
+export const ANSWER_OFFLINE_WRITING = "If your question got through, AGNTI goes on with the answer and shows it when you're back online.";
 export const ANSWER_OFFLINE_WHY = "You're offline";
 
 export interface AnswerSurfaceSource {
@@ -67,7 +69,7 @@ export function answerSurface(input: AnswerSurfaceInput): AnswerSurfaceState {
     return {
       kind: "offline",
       title: ANSWER_OFFLINE_TITLE,
-      body: ANSWER_OFFLINE_BODY,
+      body: input.writing ? ANSWER_OFFLINE_WRITING : ANSWER_OFFLINE_BODY,
       why: ANSWER_OFFLINE_WHY,
       view,
       sourceCount,

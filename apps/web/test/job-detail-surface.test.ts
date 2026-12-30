@@ -103,7 +103,7 @@ test("no loaded steps yet while online is the loading state with its skeleton la
 });
 
 test("a failed load is the error state with the plain reason, even while loading", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const state = jobDetailSurface(input({ error: reason, loading: true }));
 
   assert.equal(state.kind, "error");

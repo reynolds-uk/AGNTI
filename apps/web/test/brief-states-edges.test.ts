@@ -415,7 +415,7 @@ test("a brief marked confidential keeps its known text and drops unknown fields"
 
 // Fault: wrong error reason types and malformed surfaces threw or gave blank reasons.
 test("every error path gives a plain reason and never throws", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const state = briefSurface(input({ error: reason, loading: true }));
 
   assert.equal(state.kind, "error");
@@ -559,7 +559,7 @@ test("briefAnnouncement gives plain words for every state and empty for malforme
 test("offline wins over every other state and over malformed fields without throwing", () => {
   const values = [
     input({ online: false, loading: true }),
-    input({ online: false, error: "The Record machine did not answer." }),
+    input({ online: false, error: "AGNTI did not answer. Try again." }),
     input({ online: false, brief: brief() }),
     input({
       online: false,

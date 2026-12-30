@@ -221,7 +221,7 @@ test("a share while signed out is kept until sign-in with nothing sent meanwhile
   }
   const app = source("App.tsx");
   assert.match(app, /useState<ShareState \| null>\(\(\) => readShareRoute\(path\)\)/);
-  assert.match(app, /if \(frame\.kind === "sign-in"\) return <SignIn/);
+  assert.match(app, /if \(frame\.kind === "sign-in"\) return \(\s*<>[\s\S]*?<SignIn/);
   assert.match(app, /frame\.content\.kind === "share" \? \([\s\S]*?<ShareNote\s+state=\{frame\.content\.state\}/);
   const component = source("share-note.tsx");
   assert.match(component, /const submit = async \(e: FormEvent\) => \{/);

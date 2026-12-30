@@ -128,7 +128,7 @@ test("repeated calls give the same text and leave the input unchanged", () => {
   const first = answerPlainText(input);
   const second = answerPlainText(input);
   assert.equal(first, second);
-  assert.equal(first, "Yes [2]. Again [1][1].\n\nSources:\n[1] First\n[2] Second");
+  assert.equal(first, "Yes [2]. Again [1].\n\nSources:\n[1] First\n[2] Second");
   assert.deepEqual(input, snapshot);
 });
 

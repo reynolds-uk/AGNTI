@@ -128,6 +128,18 @@ export function chooseAnswerer(store: AiStore, door: DoorClient, meter: Meter, l
   } };
 }
 
+/** Every AI that could be asked now, in the order they are listed under Your AIs. */
+export function connected(ais: Ais, named: (id: string) => Chosen): Answerer[] {
+  return [LOCAL_ID, ...Object.keys(ais.tools).map((t) => `${TOOL_PREFIX}${t}`), ...ais.keyed.map((k) => k.id)].flatMap((id) => {
+    const c = named(id);
+    return c.ok ? [c.answerer.name === "" ? { ...c.answerer, name: LOCAL_NAME } : c.answerer] : [];
+  });
+}
+
+/** Whether the last try of this AI did not work. The local one is never tried. */
+export const lastFailed = (ais: Ais, id: string): boolean =>
+  (id.startsWith(TOOL_PREFIX) ? ais.tools[id.slice(TOOL_PREFIX.length)] : ais.keyed.find((k) => k.id === id))?.tried?.ok === false;
+
 /** The connected AIs that can be asked to look on the web. One whose last try did not work is not named, unless it answers in Chat. */
 export function webAis(ais: Ais): { id: string; name: string }[] {
   return TOOLS.filter((t) => t.web === true).flatMap(({ id }) => {

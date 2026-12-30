@@ -65,6 +65,7 @@ import type {
   ProjectPageGroup,
   ProjectPageLine,
 } from "./project-page-model.ts";
+import { PROJECT_PAGE_BAD_DATA_REASON } from "./project-page-words.ts";
 import type { ProjectItem } from "./projects-model.ts";
 import type { JobRow } from "./work-model.ts";
 import { BRING_IN_TITLE } from "./start-words.ts";
@@ -77,6 +78,7 @@ import { keepLastGood, readLastGood } from "./last-good.ts";
 import { isOfflineFailure, staleWords } from "./last-good-model.ts";
 import type { LastGoodEntry } from "./last-good-model.ts";
 import { useShownLoading } from "./use-shown-loading.ts";
+import { plainReason, statusReason } from "./went-wrong.ts";
 
 export interface ProjectPageProps {
   id: number;
@@ -102,9 +104,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function reasonFrom(data: unknown, status: number): string {
   if (isRecord(data) && typeof data.error === "string" && data.error.trim() !== "") {
-    return data.error;
+    return plainReason(data.error);
   }
-  return `The project could not be loaded (${status}).`;
+  return statusReason(status);
 }
 
 function itemList(data: unknown): ProjectItem[] | null {
@@ -160,6 +162,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
         if (res.status === 401) signedOut();
         if (!res.ok) throw new Error(reasonFrom(data, res.status));
         if (live) {
+          if (parseProjectPageReply(data) === null) throw new Error(PROJECT_PAGE_BAD_DATA_REASON);
           setReply(data);
           setOfflineFailure(false);
           const kept = keepLastGood("project", data, id);
@@ -263,7 +266,7 @@ export function ProjectPage({ id, onBack, onAsk, onNewJob, onAddNote, onBringIn,
       if (res.status === 401) signedOut();
       if (!res.ok) throw new Error(reasonFrom(data, res.status));
       const items = itemList(data);
-      if (items === null) throw new Error("The reply could not be read.");
+      if (items === null) throw new Error("The answer from AGNTI could not be read. Try again.");
       setAllRecent(items);
       return true;
     } catch (cause) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getRules } from '../src/rules-api.ts';
 import type { FetchLike } from '../src/rules-api.ts';
 
-const UNREADABLE = 'The reply could not be read.';
+const UNREADABLE = 'The answer from AGNTI could not be read. Try again.';
 
 function jsonReply(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -276,7 +276,7 @@ test('returns a one-character server error as-is and falls back on an empty one'
   await withFetch(
     async () => jsonReply({ error: '' }, 400),
     async () => {
-      await assert.rejects(getRules(), { message: 'Something went wrong (400).' });
+      await assert.rejects(getRules(), { message: 'Something went wrong in AGNTI. Try again in a moment.' });
     },
   );
 });

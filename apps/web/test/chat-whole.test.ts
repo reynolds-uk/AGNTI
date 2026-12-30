@@ -88,7 +88,7 @@ test("the Chat answer actions are quiet icon buttons with accessible names, and 
   assert.match(chat, /<Copy aria-hidden className="size-4/);
   assert.match(chat, /<Check aria-hidden className="size-4/);
   assert.match(chat, /copyAnnouncement\(state\)/);
-  assert.match(chat, /<WrongButton kind="answer" about=\{about\.slice\(0, 120\)\} quiet \/>/);
+  assert.match(chat, /<WrongButton kind="answer" about=\{about\.slice\(0, 120\)\} onLeave=\{\(\) => setWrong\(false\)\} \/>/);
   assert.doesNotMatch(chat, />This was wrong</);
 });
 

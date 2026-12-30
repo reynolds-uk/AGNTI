@@ -326,7 +326,7 @@ test("an offline surface wins over every other state and announces that it is of
 
 // Fault: a failure reason that was not text made the surface throw on trim; it now falls back to the plain reason or trims the text.
 test("every surface error path gives a plain reason instead of throwing", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   for (const failure of [reason, `  ${reason}  `]) {
     const state = newJobSurface(input({ failure }));
     assert.deepEqual(state, { kind: "error", title: NEW_JOB_ERROR_TITLE, reason });

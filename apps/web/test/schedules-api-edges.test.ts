@@ -9,7 +9,7 @@ import {
 import type { AddScheduleBody, FetchLike, ScheduleRow } from '../src/schedules-api.ts';
 import { onSignedOut } from '../src/signed-out.ts';
 
-const UNREADABLE = 'The reply could not be read.';
+const UNREADABLE = 'The answer from AGNTI could not be read. Try again.';
 
 type Call = { url: string; init: RequestInit };
 
@@ -180,7 +180,7 @@ test('reply fields inherited from a prototype are not treated as real fields', a
   const inheritedError = Object.create({ error: 'polluted' });
   await assert.rejects(
     listSchedules(objectFetch(() => inheritedError, 400, false)),
-    { message: 'Something went wrong (400).' },
+    { message: 'Something went wrong in AGNTI. Try again in a moment.' },
   );
 });
 
@@ -365,7 +365,7 @@ test('a failed reply without readable error words uses the plain status fallback
   ];
   for (const make of responses) {
     await assert.rejects(listSchedules(rawFetch(make)), {
-      message: 'Something went wrong (400).',
+      message: 'Something went wrong in AGNTI. Try again in a moment.',
     });
   }
 
@@ -378,7 +378,7 @@ test('a failed reply without readable error words uses the plain status fallback
       }),
   );
   await assert.rejects(listSchedules(rawError), {
-    message: 'Something went wrong (422).',
+    message: 'Something went wrong in AGNTI. Try again in a moment.',
   });
 });
 
@@ -403,7 +403,7 @@ test('a 401 signs out for every call and throws the server reason', async () => 
 
     const before = wasSignedOut;
     await assert.rejects(listSchedules(rawFetch(() => new Response('no', { status: 401 }))), {
-      message: 'Something went wrong (401).',
+      message: 'You\'re signed out. Sign in again to continue.',
     });
     assert.equal(wasSignedOut, before + 1);
   } finally {

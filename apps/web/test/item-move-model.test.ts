@@ -299,7 +299,7 @@ test("replaceItem shows the server's refusal words for a move", async () => {
     () => replaceItem(12, { text: "The shed needs a new roof.", kind: "fact", projectId: 99 }, refused),
     (error: unknown) => error instanceof ApiError
       && error.status === 404
-      && error.message === "no such project",
+      && error.message === "That project is not here any more. Choose another one.",
   );
 });
 

@@ -23,7 +23,7 @@ const UPDATED = "2026-12-18T19:30:00Z";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const NOW = new Date(Date.parse(UPDATED) + HOUR);
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 
 function task(index: number, state: FactoryTask["state"] = "waiting", title = `Task ${index}`): FactoryTask {
   return { id: `T-${index}`, title, state };
@@ -200,13 +200,13 @@ test("a failed request keeps the server's error words exactly", async () => {
 
 test("a failed request without error words names its status code", async () => {
   const empty = reply({}, 503);
-  await assert.rejects(getFactory(empty.fetchFn), { message: "Something went wrong (503)." });
+  await assert.rejects(getFactory(empty.fetchFn), { message: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." });
 
   const blank = reply({ error: "" }, 502);
-  await assert.rejects(getFactory(blank.fetchFn), { message: "Something went wrong (502)." });
+  await assert.rejects(getFactory(blank.fetchFn), { message: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." });
 
   const notJson: FetchLike = async () => new Response("<html>", { status: 500 });
-  await assert.rejects(getFactory(notJson), { message: "Something went wrong (500)." });
+  await assert.rejects(getFactory(notJson), { message: "Something went wrong in AGNTI. Try again in a moment." });
 });
 
 test("a 401 signs out once and rejects with the server's error words", async () => {
@@ -230,7 +230,7 @@ test("a 401 without error words still signs out and names the code", async () =>
   });
   try {
     const fetchFn: FetchLike = async () => new Response("no", { status: 401 });
-    await assert.rejects(getFactory(fetchFn), { message: "Something went wrong (401)." });
+    await assert.rejects(getFactory(fetchFn), { message: "You're signed out. Sign in again to continue." });
     assert.equal(signedOutCalls, 1);
   } finally {
     stop();
@@ -258,7 +258,7 @@ test("repeated fetches read the route again and return the same status", async (
 });
 
 test("a failed fetch rejects with its own error and signs nobody out", async () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const fetchFn: FetchLike = async () => {
     throw new Error(reason);
   };

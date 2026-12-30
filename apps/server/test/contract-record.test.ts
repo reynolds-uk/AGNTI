@@ -22,6 +22,7 @@ import {
   packSheet,
   packsSurface,
 } from "../../web/src/packs-model.ts";
+import { plainReason } from "../../web/src/went-wrong.ts";
 
 const H = { "Content-Type": "application/json", "X-AGNTI": "1" };
 
@@ -74,7 +75,8 @@ async function rejectsApi(
   await assert.rejects(promise, (error: unknown) => {
     assert.ok(error instanceof ApiError, "expected an ApiError");
     assert.equal(error.status, status);
-    assert.equal(error.message, message);
+    // The server's own words when they say enough, and a whole sentence for its short refusals.
+    assert.equal(error.message, plainReason(message));
     return true;
   });
 }
@@ -382,7 +384,7 @@ test("signed out: every web call becomes its error or signed-out state", async (
     stop = onSignedOut(() => { signedOutCalls += 1; });
     const packError = await getPacks().catch((error: unknown) => error);
     assert.ok(packError instanceof Error);
-    assert.equal(packError.message, "sign in first");
+    assert.equal(packError.message, plainReason("sign in first"));
     assert.equal(signedOutCalls, 1);
     const packSurface = packsSurface({
       online: true,
@@ -392,14 +394,14 @@ test("signed out: every web call becomes its error or signed-out state", async (
       now: new Date(2026, 11, 17, 12, 0, 0),
     });
     assert.equal(packSurface.kind, "error");
-    if (packSurface.kind === "error") assert.equal(packSurface.reason, "sign in first");
+    if (packSurface.kind === "error") assert.equal(packSurface.reason, plainReason("sign in first"));
 
     // A 401 from the search route also tells the app it is signed out and
     // becomes the search error state rather than an unhandled rejection.
     const searchError = await api.search("something").catch((error: unknown) => error);
     assert.ok(searchError instanceof ApiError);
     assert.equal(searchError.status, 401);
-    assert.equal(searchError.message, "sign in first");
+    assert.equal(searchError.message, plainReason("sign in first"));
     assert.equal(signedOutCalls, 2);
     const failedState = searchReducer(
       searchReducer(initialSearchState(), { type: "start" }),
@@ -407,7 +409,7 @@ test("signed out: every web call becomes its error or signed-out state", async (
     );
     const failedView = searchView(failedState, new Date(2026, 11, 17, 12, 0, 0));
     assert.equal(failedView.kind, "error");
-    if (failedView.kind === "error") assert.equal(failedView.reason, "sign in first");
+    if (failedView.kind === "error") assert.equal(failedView.reason, plainReason("sign in first"));
 
     // Signing back in through the web call works, and the list follows.
     assert.deepEqual(await api.signIn(codeIn(t.data)), { signedIn: true });
@@ -423,7 +425,7 @@ test("signed out: every web call becomes its error or signed-out state", async (
     assert.ok(wrong instanceof ApiError);
     assert.equal(wrong.status, 401);
     assert.notEqual(wrong.message, "");
-    assert.notEqual(wrong.message, "sign in first");
+    assert.notEqual(wrong.message, plainReason("sign in first"));
 
     assert.ok(web.requests.every((path) => path.startsWith("/api/")));
   } finally {

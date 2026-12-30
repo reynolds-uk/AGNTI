@@ -158,10 +158,10 @@ test("due days and long text are shown in plain words and safe shapes", () => {
   }), { text: "Kept", kind: "note", projectId: 3, projectName: "Kitchen refit", due: "" });
 });
 
-test("the sheet states follow online, saving, saved, refused, empty and ready", () => {
+test("the sheet states follow online, saving, refused, empty and ready", () => {
   const filled = draft({ kind: "promise", text: "Ring the joiner", due: "2026-12-31" });
 
-  const offline = captureSurface({ online: false, draft: filled, saving: true, saved: { id: 1, projectName: "Kitchen refit", undo: true } });
+  const offline = captureSurface({ online: false, draft: filled, saving: true });
   assert.equal(offline.kind, "offline");
   if (offline.kind === "offline") {
     assert.equal(offline.title, CAPTURE_OFFLINE_TITLE);
@@ -179,19 +179,6 @@ test("the sheet states follow online, saving, saved, refused, empty and ready", 
     draft: filled,
   });
   assert.equal(captureAnnouncement(saving), CAPTURE_SAVING_LABEL);
-
-  const saved = captureSurface({
-    online: true,
-    draft: filled,
-    saved: { id: 9, projectName: "Kitchen refit", undo: true },
-  });
-  assert.deepEqual(saved, {
-    kind: "saved",
-    line: "Saved to Kitchen refit",
-    undo: true,
-    projectName: "Kitchen refit",
-  });
-  assert.equal(captureAnnouncement(saved), "Saved to Kitchen refit");
 
   const refused = captureSurface({ online: true, draft: filled, failure: "The note could not be saved. Try again." });
   assert.equal(refused.kind, "error");

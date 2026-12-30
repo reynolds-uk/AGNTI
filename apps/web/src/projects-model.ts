@@ -33,7 +33,7 @@ export const PROJECTS_LOADING_LABEL = "Loading projects";
 export const PROJECTS_ERROR_TITLE = "Couldn't load your projects";
 export const PROJECTS_ERROR_REASON = "The projects could not be loaded.";
 export const PROJECTS_BAD_DATA_REASON =
-  "The projects reply from the Record machine could not be read.";
+  "The answer from AGNTI could not be read. Try again.";
 export const PROJECTS_EMPTY_TITLE = "No projects yet";
 export const PROJECTS_EMPTY_BODY = "A project keeps one thing you are working on apart from the rest.";
 export const PROJECTS_EMPTY_ACTION = "Add a project";
@@ -49,7 +49,7 @@ export const PROJECT_DETAIL_LOADING_LABEL = "Loading project items";
 export const PROJECT_DETAIL_ERROR_TITLE = "Couldn't load the project";
 export const PROJECT_DETAIL_ERROR_REASON = "The project's items could not be loaded.";
 export const PROJECT_DETAIL_BAD_DATA_REASON =
-  "The project reply from the Record machine could not be read.";
+  "The answer from AGNTI could not be read. Try again.";
 export const PROJECT_DETAIL_EMPTY_TITLE = "No items yet";
 export const PROJECT_DETAIL_EMPTY_BODY = "Items that belong to this project show here.";
 export const PROJECT_DETAIL_EMPTY_ACTION = "Close";

@@ -158,7 +158,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
   }
   if (!open) return null;
   return (
-    <Sheet open title={ITEM_READER_TITLE} onClose={onClose}>
+    <Sheet open title={ITEM_READER_TITLE} onClose={onClose} byAddress>
       {state.status === "error"
         ? <LoadFailed what="the item" onRetry={retry} />
         : <Loading label="Loading the item" rows={3} />}

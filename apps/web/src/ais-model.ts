@@ -60,7 +60,8 @@ export function chatLine(ais: Ais): string {
 }
 
 /** Beside an answer another AI wrote. */
-export const writtenBy = (by: { name: string; notes: boolean }): string => `${by.name}, ${by.notes ? "with your notes" : "without your notes"}`;
+export const notesHow = (notes: boolean): string => (notes ? "with your notes" : "without your notes");
+export const writtenBy = (by: { name: string; notes: boolean }): string => `${by.name}, ${notesHow(by.notes)}`;
 /** On an empty Chat, when the AI that answers cannot see the notes. */
 export const blindLine = (name: string): string => `Ask ${name} anything. It can't see your notes; what you keep here still goes in your record.`;
 export const LOCAL_AI_NAME = "Local AI";

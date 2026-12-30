@@ -9,6 +9,7 @@ import { join, resolve, extname, sep, relative } from "node:path";
 import { RecordStore } from "../record/record.ts";
 import { dbWords, fromDb } from "../record/db-words.ts";
 import { keepBeforeChange } from "../record/keep-before-change.ts";
+import { SavedOnce } from "../record/saved-once.ts";
 import type { Kind } from "../record/record.ts";
 import { firstDayFacts } from "./first-day.ts";
 import { CORRECT_KIND_WORDS, CORRECT_NO_UNDO, correctItem, replacesAnother } from "../record/correct-item.ts";
@@ -17,13 +18,13 @@ import { handleChat, createChatState, chosenFor, keptFor, localAnswerer } from "
 import { across } from "../brief/across.ts";
 import { BriefKeeper } from "../brief/keeper.ts";
 import { StandingStore } from "../standing/store.ts";
-import { StandingRunner } from "../standing/runner.ts";
+import { StandingRunner, told as standingTold } from "../standing/runner.ts";
 import { standingRoute } from "../standing/routes.ts";
 import { BuildStore } from "../building/store.ts";
 import { BuildRunner } from "../building/runner.ts";
 import { buildingNews, buildingRoute } from "../building/routes.ts";
 import { CodeHost } from "../building/adapters/code-host.ts";
-import { costsNothingMore, howPaid, webAis } from "../ais/answerer.ts";
+import { connected, costsNothingMore, howPaid, lastFailed, webAis } from "../ais/answerer.ts";
 import { CalendarStore } from "../calendar/store.ts";
 import { CalendarReader } from "../calendar/reader.ts";
 import { calendarRoute } from "../calendar/routes.ts";
@@ -35,6 +36,7 @@ import { mailRoute } from "../mail/routes.ts";
 import { mailToldTo } from "../mail/told.ts";
 import type { MailNet } from "../mail/net.ts";
 import { chatRoute, questionLimit, wordsLimit } from "../chat/routes.ts";
+import { answerSource } from "../chat/keep.ts";
 import { Conversations } from "../chat/conversations.ts";
 import { modelListSettings, noModelsWords } from "../chat/settings.ts";
 import { chatSuggestions } from "../chat/suggestions.ts";
@@ -351,6 +353,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     store, chat, jobs: standingJobs, named: namedAi, paid: (id) => howPaid(aiDeps.door, id),
     tell: (went, job) => notify(went === "ready" ? "job-finished" : "job-failed", `/chat/${job.chatId}`),
   });
+  chat.standingWords = (chatId, question) => { const job = standingJobs.inChat(chatId); return job !== null && job.ask === question ? standingTold(job) : undefined; };
   const builds = new BuildStore(dataDir);
   if (builds.damaged) console.error("the list of projects' code cannot be read: building/code.json in the data folder");
   const codeHost = new CodeHost(() => builds.key(), { api: opts.codeHostApi });
@@ -435,6 +438,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const codeTries = new Tries(5);
   const deviceCode = new DeviceCode(() => Date.now());
   const undoSeconds = opts.undoSeconds ?? 300;
+  const savedOnce = new SavedOnce();
   let staticRoot: string | null = null;
   if (opts.staticDir) {
     try {
@@ -1017,8 +1021,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       const chosen = chat.pick!();
       if (!chosen.ok) return send(res, 200, { on: false, reason: chosen.reason });
       const { id, name, outside, notes, model, pictures } = chosen.answerer;
+      const ais = connected(aiStore.get(), namedAi).filter((a) => a.id === id || !lastFailed(aiStore.get(), a.id)).map((a) => ({
+        id: a.id, name: a.name, notes: a.notes, limit: questionLimit(a.id), words: wordsLimit(a.id), pictures: a.pictures, web: a.web === true,
+      }));
       const web = webAis(aiStore.get()).map((a) => ({ ...a, limit: questionLimit(a.id) }));
-      return send(res, 200, { on: true, id, model: model ?? name, limit: questionLimit(id), words: wordsLimit(id), pictures, ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }), ...(web.length === 0 ? {} : { web }) });
+      return send(res, 200, { on: true, id, model: model ?? name, limit: questionLimit(id), words: wordsLimit(id), pictures, ...(id === LOCAL_ID ? {} : { ai: { name, outside, notes } }), ...(web.length === 0 ? {} : { web }), ais });
     }
 
     if (path === "/api/ais" || path.startsWith("/api/ais/")) {
@@ -1045,7 +1052,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
     if (path === "/api/chat" && method === "POST") {
       const body = await readJson(req, CHAT_MAX_BODY);
-      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead", "files", "to", "web"]);
+      const keys = onlyKeys(body, ["question", "conversationId", "projectId", "instead", "files", "to", "web", "also"]);
       if (keys) return send(res, 400, { error: keys });
       await handleChat({ req, store, chat }, body, res);
       return;
@@ -1065,7 +1072,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     }
 
     if (path === "/api/standing" || path.startsWith("/api/standing/")) {
-      const answer = await standingRoute({ store, jobs: standingJobs, runner: standing, ais: aiStore, named: namedAi, has: (id) => keptFor(chat, store).has(id) }, method, path, async (keys) => {
+      const answer = await standingRoute({ store, jobs: standingJobs, runner: standing, ais: aiStore, named: namedAi, chat }, method, path, async (keys) => {
         const body = await readJson(req);
         return onlyKeys(body, keys) ?? body;
       });
@@ -1621,7 +1628,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
     // C3: what the owner says is saved at once, with Undo.
     if (path === "/api/records" && method === "POST") {
       const body = await readJson(req);
-      const keys = onlyKeys(body, ["kind", "text", "projectId", "confidential"]);
+      const keys = onlyKeys(body, ["kind", "text", "projectId", "confidential", "from"]);
       if (keys) return send(res, 400, { error: keys });
       // T73-01: an item may be marked confidential as it is saved. It is a plain yes or no;
       // anything else is refused, so a slip can never save an item as open by mistake.
@@ -1646,12 +1653,26 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (projectId !== undefined && !store.getProject(projectId)) {
         return send(res, 404, { error: "no such project" });
       }
-      const item = store.save({
-        kind: kind as Kind, text: text.value, origin: "said", sourceId: conversation(), projectId,
-        confidential: body.confidential === true,
+      // The same save once more, after its reply was lost: the note is there. One that was taken back since is saved anew.
+      const saveId = req.headers["x-agnti-save"];
+      const before = savedOnce.find(saveId, body);
+      const there = before === null ? null : store.get(before);
+      const undoUntil = (item: { importedAt: string }) => new Date(Date.parse(item.importedAt) + undoSeconds * 1000).toISOString();
+      if (there && there.retractedAt === null) return send(res, 200, { item: there, undoUntil: undoUntil(there) });
+      // An answer that is kept says which AI wrote it, and is never taken for something the owner said.
+      const from = body.from === undefined ? null : answerSource(store, keptFor(chat, store), body.from);
+      if (from !== null && !from.ok) return send(res, from.status, { error: from.error });
+      // Its first try arrived openly, the reply was lost, and then it was made confidential: the open one is taken back.
+      const openId = body.confidential === true ? savedOnce.sameWords(saveId, text.value) : null;
+      const open = openId === null ? null : store.get(openId);
+      const item = store.inTransaction(() => {
+        if (open !== null && !open.confidential && open.supersededBy === null) store.retract(open.id, Number.MAX_SAFE_INTEGER);
+        return from === null
+          ? store.save({ kind: kind as Kind, text: text.value, origin: "said", sourceId: conversation(), projectId, confidential: body.confidential === true })
+          : store.save({ kind: kind as Kind, text: text.value, origin: "inferred", sourceId: store.addSource(from.source), projectId, confidential: body.confidential === true || from.closed });
       });
-      const undoUntil = new Date(Date.parse(item.importedAt) + undoSeconds * 1000).toISOString();
-      return send(res, 201, { item, undoUntil });
+      savedOnce.keep(saveId, body, item.id, text.value);
+      return send(res, 201, { item, undoUntil: undoUntil(item) });
     }
 
     // T79-01: the person has read an item against its source again and it still holds. Only

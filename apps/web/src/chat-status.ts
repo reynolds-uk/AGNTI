@@ -6,6 +6,8 @@ import type { Said } from "./chat-store.ts";
 import { START_NO_MODEL_BEFORE } from "./start-words.ts";
 import { chatRecordGuide } from "./chat-suggest-model.ts";
 import type { ChatRecordGuide } from "./chat-suggest-model.ts";
+import { readOthers } from "./chat-second-model.ts";
+import type { OtherAi } from "./chat-second-model.ts";
 import { readWebAis } from "./chat-web-model.ts";
 import type { WebAi } from "./chat-web-model.ts";
 
@@ -14,7 +16,7 @@ export interface ChatAi { name: string; outside: boolean; notes: boolean }
 
 export type ChatStatus =
   /** `words`: the most a question and its files hold together. `pictures`: false when the AI that answers can be given none. */
-  | { on: true; id?: string; model: string; ai?: ChatAi; limit?: number; words?: number; pictures?: boolean; /** Those that can look on the web, the one that answers among them when it can. */ web?: WebAi[] }
+  | { on: true; id?: string; model: string; ai?: ChatAi; limit?: number; words?: number; pictures?: boolean; /** Those that can look on the web, the one that answers among them when it can. */ web?: WebAi[]; /** All that could be asked now, the one that answers among them. */ ais?: OtherAi[] }
   | { on: false; reason: string }
   | { on: "unknown"; reason: string };
 
@@ -40,6 +42,7 @@ function parseStatus(value: unknown): ChatStatus | null {
       ...(hasOwn(value, "words") && typeof value.words === "number" && Number.isSafeInteger(value.words) && value.words > 0 ? { words: value.words } : {}),
       ...(hasOwn(value, "pictures") && typeof value.pictures === "boolean" ? { pictures: value.pictures } : {}),
       ...(hasOwn(value, "web") && readWebAis(value.web).length > 0 ? { web: readWebAis(value.web) } : {}),
+      ...(hasOwn(value, "ais") && readOthers(value.ais).length > 0 ? { ais: readOthers(value.ais) } : {}),
     };
     if (isObject(ai) && typeof ai.name === "string") {
       // Only a plain no means the notes are kept from it.

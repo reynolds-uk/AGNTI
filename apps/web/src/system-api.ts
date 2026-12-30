@@ -7,12 +7,13 @@ import { parseSystemRequests } from "./system-requests-model.ts";
 import type { SystemRequestsReply } from "./system-requests-model.ts";
 import { parseMcpStatus } from "./system-apps-model.ts";
 import type { McpStatus } from "./system-apps-model.ts";
+import { plainReason, statusReason } from "./went-wrong.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export type { Setting, SystemReply, SystemStatus } from "./system-model.ts";
 export type { McpStatus } from "./system-apps-model.ts";
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -26,9 +27,9 @@ async function serverError(res: Response): Promise<string> {
     data = null;
   }
   if (isRecord(data) && typeof data.error === "string" && data.error.length > 0) {
-    return data.error;
+    return plainReason(data.error);
   }
-  return `The Record machine answered with status ${res.status}.`;
+  return statusReason(res.status);
 }
 
 /** GET /api/system/requests reads the server's last hour; any failure or odd reply gives null. */

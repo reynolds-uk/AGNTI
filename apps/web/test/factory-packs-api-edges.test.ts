@@ -19,7 +19,7 @@ import { onSignedOut } from "../src/signed-out.ts";
 type Call = { url: string; init: RequestInit };
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 const UPDATED = "2026-12-18T19:30:00Z";
 const NOW = new Date("2026-12-18T20:30:00Z");
 const IMPORTED = "2026-12-16T12:00:00Z";
@@ -236,13 +236,13 @@ test("a factory 401 signs out once and throws the server words or the status fal
 
     await assert.rejects(
       getFactory(reply({ error: "" }, 401)),
-      { message: "Something went wrong (401)." },
+      { message: "You're signed out. Sign in again to continue." },
     );
     assert.equal(watcher.count(), 2);
 
     await assert.rejects(
       getFactory(rawReply("signed out", 401, "text/plain")),
-      { message: "Something went wrong (401)." },
+      { message: "You're signed out. Sign in again to continue." },
     );
     assert.equal(watcher.count(), 3);
   } finally {
@@ -260,15 +260,15 @@ test("a failed factory request keeps the server words or names its status code",
     );
     await assert.rejects(
       getFactory(reply({}, 503)),
-      { message: "Something went wrong (503)." },
+      { message: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." },
     );
     await assert.rejects(
       getFactory(reply({ error: "" }, 502)),
-      { message: "Something went wrong (502)." },
+      { message: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." },
     );
     await assert.rejects(
       getFactory(rawReply("<html>", 500, "text/html")),
-      { message: "Something went wrong (500)." },
+      { message: "Something went wrong in AGNTI. Try again in a moment." },
     );
     assert.equal(watcher.count(), 0);
   } finally {
@@ -278,7 +278,7 @@ test("a failed factory request keeps the server words or names its status code",
 
 test("a factory network failure rejects with the same error and signs nobody out", async () => {
   const watcher = watchSignedOut();
-  const failure = new Error("The Record machine did not answer.");
+  const failure = new Error("AGNTI did not answer. Try again.");
   const fetchFn: FetchLike = async () => {
     throw failure;
   };
@@ -562,13 +562,13 @@ test("a packs 401 signs out once and throws the server words or the status fallb
 
     await assert.rejects(
       getPacks(reply({ error: "" }, 401)),
-      { message: "Something went wrong (401)." },
+      { message: "You're signed out. Sign in again to continue." },
     );
     assert.equal(watcher.count(), 2);
 
     await assert.rejects(
       getPacks(rawReply("signed out", 401, "text/plain")),
-      { message: "Something went wrong (401)." },
+      { message: "You're signed out. Sign in again to continue." },
     );
     assert.equal(watcher.count(), 3);
   } finally {
@@ -580,12 +580,12 @@ test("a failed packs request keeps the server words or names its status code", a
   const watcher = watchSignedOut();
   const cases: Array<{ fetchFn: FetchLike; words: string }> = [
     { fetchFn: reply({ error: "Packs unavailable." }, 500), words: "Packs unavailable." },
-    { fetchFn: reply({}, 503), words: "Something went wrong (503)." },
-    { fetchFn: reply({ error: "" }, 502), words: "Something went wrong (502)." },
-    { fetchFn: reply({ error: 42 }, 404), words: "Something went wrong (404)." },
-    { fetchFn: reply(["bad"], 400), words: "Something went wrong (400)." },
-    { fetchFn: rawReply("gateway down", 502, "text/plain"), words: "Something went wrong (502)." },
-    { fetchFn: reply(null, 418), words: "Something went wrong (418)." },
+    { fetchFn: reply({}, 503), words: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." },
+    { fetchFn: reply({ error: "" }, 502), words: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." },
+    { fetchFn: reply({ error: 42 }, 404), words: "That is not here any more. Go back and look again." },
+    { fetchFn: reply(["bad"], 400), words: "Something went wrong in AGNTI. Try again in a moment." },
+    { fetchFn: rawReply("gateway down", 502, "text/plain"), words: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." },
+    { fetchFn: reply(null, 418), words: "Something went wrong in AGNTI. Try again in a moment." },
   ];
   try {
     for (const entry of cases) {

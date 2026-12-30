@@ -6,10 +6,16 @@ import { ChevronDown, ChevronRight, CloudOff, History, RotateCw, SquarePen, X } 
 import { BuildFromChat, ChatsSheet, ChooseAiSheet } from "../lazy.tsx";
 import { chatsApi, mergeSaid, NoSuchChat, STOPPED } from "../chats-api.ts";
 import { CHATS_TITLE } from "../chats-model.ts";
-import { LOCAL_AI_NAME, blindLine, writtenBy } from "../ais-model.ts";
+import { LOCAL_AI_NAME, blindLine, notesHow, writtenBy } from "../ais-model.ts";
 import { api } from "../api.ts";
 import type { Kind } from "../api.ts";
-import { askChat } from "../chat-stream.ts";
+import type { CaptureAnswer } from "../capture-model.ts";
+import { AskAgainSheet } from "../ask-again.tsx";
+import { AnotherSheet, WhoWrote } from "../chat-second.tsx";
+import { answersTo, anotherLabel, isLocal, lessLine, othersFor } from "../chat-second-model.ts";
+import type { OtherAi } from "../chat-second-model.ts";
+import { askAnother, askChat } from "../chat-stream.ts";
+import type { ChatEvent } from "../chat-stream.ts";
 import { CHAT_ASK_LIMIT, chatAnnouncement, chatGuide, chatSendWhy, chatSurface, chatTooLongLine, fetchChatStatus } from "../chat-status.ts";
 import type { ChatStatus } from "../chat-status.ts";
 import {
@@ -24,9 +30,11 @@ import type { OpenedFile } from "../chat-files.tsx";
 import { DROP_LINE, fileName, FILES_GONE, filesGoLine, filesWhy, isPicture, otherAiLine, PUT_BACK_LABEL } from "../chat-files-model.ts";
 import type { ChatFile } from "../chat-files-model.ts";
 import { WebLine } from "../chat-web.tsx";
-import { WEB_NOT_WITH_FILES, webAgain, webBy, webGone, webLook, webWhy } from "../chat-web-model.ts";
+import { WEB_NOT_WITH_FILES, webAgain, webBy, webGone, webHow, webLook, webWhy } from "../chat-web-model.ts";
 import type { WebAi } from "../chat-web-model.ts";
 import { Answer } from "../answer.tsx";
+import { noteWords } from "../note-words.ts";
+import { readChatBox, writeChatBox } from "../chat-box.ts";
 import { chatStore, keepRecord } from "../chat-store.ts";
 import type { Reply, Said } from "../chat-store.ts";
 import { AnswerActions, answerActionsShown, ChatComposer, SendButton, toAnswerSource } from "./chat-parts.tsx";
@@ -46,6 +54,7 @@ import { useSample } from "../sample.tsx";
 import { StartRows } from "../start-rows.tsx";
 import type { StartGo } from "../start-rows.tsx";
 import { useShownLoading } from "../use-shown-loading.ts";
+import { plainReason } from "../went-wrong.ts";
 import { ChatSources } from "../chat-sources.tsx";
 import {
   CHAT_SOURCES_OPEN_LABEL,
@@ -69,10 +78,12 @@ const FOLLOW_AGAIN_MS = 4_000;
 const ASLEEP_MS = 10_000;
 const NOT_KEPT_HERE = "A note in this conversation was not kept. Press Retry on it first, or start a new conversation to leave it.";
 const MAYBE_LOST = "The question may not have reached AGNTI.";
-const isUnsent = (s: Said) => s.state === "failed" || (isAsked(s) && s.turnId === undefined && s.answer?.error != null);
+/** A second opinion that was not sent is let go of: its question stands over the first answer. */
+const isUnsent = (s: Said) => s.also === undefined && (s.state === "failed" || (isAsked(s) && s.turnId === undefined && s.answer?.error != null));
+const answerPlace = (key: number) => `answer-${key}`;
 const OUT_OF_REACH = "Can't reach AGNTI just now. The answer goes on there, and shows here when you are back.";
 
-export function Chat({ open = null, onOpened, showSources = false, onStart, onWeb, onAis, refreshKey = 0 }: {
+export function Chat({ open = null, onOpened, showSources = false, onStart, onWeb, onAis, onKeep, notice = null, onNoticeGone, refreshKey = 0 }: {
   /** A conversation to open, asked for by an address. */
   open?: string | null;
   onOpened?: () => void;
@@ -83,12 +94,18 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   onWeb?: (question: string) => void;
   /** Opens the page of the owner's AIs. */
   onAis?: () => void;
+  /** Opens the shell's own sheet for a note, with an answer's words in it. */
+  onKeep?: (answer: CaptureAnswer) => void;
+  /** What the shell has to say. While Chat is open it is said over the box, not on top of it. */
+  notice?: ToastMessage | null;
+  onNoticeGone?: () => void;
   /** Changes when something was kept or brought in, so an empty Chat asks the record again. */
   refreshKey?: number;
 } = {}) {
   const { said, conversationId, offWords, project, web: webOn = false } = useSyncExternalStore(chatStore.subscribe, chatStore.get);
-  const [text, setText] = useState("");
-  const [kind, setKind] = useState<Kind | null>(null);
+  const [text, setText] = useState(() => readChatBox().text);
+  const [kind, setKind] = useState<Kind | null>(() => readChatBox().kind);
+  useEffect(() => { writeChatBox({ text, kind }); }, [text, kind]);
   const { added, faults, add, remove, clear, putBack } = useAddedFiles();
   const [opened, setOpened] = useState<OpenedFile | null>(null);
   /** The AI that looks on the web for the next question alone, when the one that answers cannot. */
@@ -108,6 +125,12 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const [canBuild, setCanBuild] = useState(false);
   const [building, setBuilding] = useState<string | null>(null);
   const [history, setHistory] = useState(false);
+  /** The question another AI is being chosen for. */
+  const [another, setAnother] = useState<Said | null>(null);
+  /** The answer whose question is made a standing job. */
+  const [again, setAgain] = useState<{ chatId: string; turnId: number } | null>(null);
+  /** The second opinion that was asked for last. It is read from its top, so the page does not run on past that. */
+  const [second, setSecond] = useState<number | null>(null);
   const [outOfReach, setOutOfReach] = useState(false);
   const [followed, setFollowed] = useState(0);
   /** Who each question with files was first sent to, by its key. */
@@ -192,14 +215,25 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     return () => window.removeEventListener("scroll", look);
   }, []);
 
-  const newest = said[said.length - 1];
+  const newest = said.find((s) => s.key === second) ?? said[said.length - 1];
+  const toNewest = () => {
+    const place = newest?.key === second && second !== null ? document.getElementById(answerPlace(second)) : null;
+    if (place === null) { toEnd(); return; }
+    const page = document.documentElement;
+    const under = document.querySelector(".chat-bar")?.getBoundingClientRect().bottom ?? 0;
+    const top = Math.min(page.scrollHeight - page.clientHeight, page.scrollTop + place.getBoundingClientRect().top - under - 16);
+    // Only ever down: a reader who went on by himself is not taken back.
+    if (top > page.scrollTop) window.scrollTo({ top });
+  };
   const newestAnswer = newest?.answer;
   useEffect(() => {
     atEnd.current = true;
-    toEnd();
+    toNewest();
   }, [conversationId, said.length, newest?.key]);
+  // The button that was pressed is gone, so the focus goes to what it asked for.
+  useEffect(() => { if (second !== null) document.getElementById(answerPlace(second))?.focus({ preventScroll: true }); }, [second]);
   useEffect(() => {
-    if (atEnd.current) toEnd();
+    if (atEnd.current) toNewest();
   }, [
     newestAnswer?.text.length,
     newestAnswer?.writing,
@@ -264,6 +298,12 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     const t = setTimeout(() => redraw((n) => n + 1), next + 50);
     return () => clearTimeout(t);
   }, [said]);
+  const noticeGone = useRef(onNoticeGone);
+  noticeGone.current = onNoticeGone;
+  // The same one on every drawing: a toast starts its time again when it is given another.
+  const toastGone = useCallback(() => { setToast(null); noticeGone.current?.(); }, []);
+  // The newest word is the one that is shown.
+  useEffect(() => { if (notice !== null) setToast(null); }, [notice]);
   const checkedSurface = chatSurface({ online, status, said, offWords });
   // Never show questions fetched for another project while the new ones load.
   const currentSuggestions = suggestFor === projectForSuggestions ? suggestions : null;
@@ -290,7 +330,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     : checkedSuggestions;
   // The words are only on the screen once Chat has been checked.
   // And a sheet that closes gives the focus back to its button at the top, which would take the page there.
-  useEffect(() => { if (atEnd.current) toEnd(); }, [surface.kind, history, choosing]);
+  useEffect(() => { if (atEnd.current) toNewest(); }, [surface.kind, history, choosing]);
   const retrySuggestions = () => setSuggestTries((n) => n + 1);
   const recordState = suggestionSurface.kind === "empty"
     ? "empty"
@@ -374,7 +414,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
       if (!(typeof navigator !== "undefined" && navigator.onLine === false)) {
         setToast({
           id: key,
-          text: `Not taken back: ${(err as Error).message}`,
+          text: `Not taken back. ${(err as Error).message}`,
           error: true,
           onRetry: () => { setToast(null); void undo(key, id); },
         });
@@ -406,7 +446,7 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
       }
       setToast({
         id: key,
-        text: `Not kept: ${message}`,
+        text: `Not kept. ${plainReason(message)}`,
         error: true,
         onRetry: () => { setToast(null); patch(key, { state: "sending" }); void send(words, k, key); },
       });
@@ -416,6 +456,11 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
   const ask = async (key: number, question: string) => {
     const projectId = chatStore.get().project?.id;
     const turn = chatStore.get().said.find((s) => s.key === key);
+    const also = turn?.also;
+    if (also !== undefined) {
+      await receive(key, question, turn, (event, signal) => askAnother(conversationId, also.first, also.to, event, signal, turn?.turnId));
+      return;
+    }
     const instead = turn?.turnId;
     const files = chatStore.held.get(key);
     const answers = status !== null && status.on === true ? status : null;
@@ -439,19 +484,24 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
       return;
     }
     if (on !== undefined) patch(key, { web: on });
+    await receive(key, question, turn, (event, signal) => askChat(question, conversationId, event, signal, projectId, instead, files ?? turn?.files?.length, on?.id ?? answers?.id, on !== undefined));
+  };
+
+  /** Shows an answer as it comes, from the moment it is asked for. */
+  const receive = async (key: number, question: string, turn: Said | undefined, from: (event: (e: ChatEvent) => void, signal: AbortSignal) => Promise<void>) => {
     chatStore.controls.get(key)?.abort();
     const control = new AbortController();
     chatStore.controls.set(key, control);
     let kept = false;
-    updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null, by: undefined, unseen: undefined, waitsOn: undefined }));
-    await askChat(question, conversationId, (e) => {
+    updateAnswer(key, (a) => ({ ...a, text: "", sources: [], used: [], writing: true, error: null, by: turn?.also === undefined ? undefined : a.by, unseen: undefined, told: undefined, less: undefined, waitsOn: undefined }));
+    await from((e) => {
       if (chatStore.controls.get(key) !== control) return;
       if (e.type === "turn") {
         kept = true;
         patch(key, { turnId: e.id });
-        if (e.unseen) patchAnswer(key, { unseen: true });
+        patchAnswer(key, { ...(e.unseen ? { unseen: true } : {}), ...(e.told === undefined ? {} : { told: e.told }), ...(e.less === undefined ? {} : { less: e.less }) });
       } else if (e.type === "by") {
-        patchAnswer(key, { by: { name: e.name, notes: e.notes } });
+        patchAnswer(key, { by: { name: e.name, notes: e.notes, ...(e.id === undefined ? {} : { id: e.id }) } });
       } else if (e.type === "sources") {
         patchAnswer(key, { sources: e.sources.map(toAnswerSource) });
       } else if (e.type === "delta") {
@@ -474,11 +524,12 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
             if (turn?.files === undefined) setText(question);
             box.current?.focus();
           }
-          if (e.kind === "changed") void fetchChatStatus().then((next) => { if (next.on === true) { sentTo.current.set(key, next.id ?? ""); setStatus(next); } });
-          patchAnswer(key, { writing: false, error: e.message, ...(e.other !== undefined && e.other !== conversationId ? { waitsOn: e.other } : {}) });
+          if (e.kind === "changed" && turn?.also !== undefined) void follow().then(() => fetchChatStatus()).then((next) => { if (next.on === true) setStatus(next); });
+          else if (e.kind === "changed") void fetchChatStatus().then((next) => { if (next.on === true) { sentTo.current.set(key, next.id ?? ""); setStatus(next); } });
+          patchAnswer(key, { writing: false, error: plainReason(e.message), ...(e.other !== undefined && e.other !== conversationId ? { waitsOn: e.other } : {}) });
         }
       }
-    }, control.signal, projectId, instead, files ?? turn?.files?.length, on?.id ?? answers?.id, on !== undefined);
+    }, control.signal);
     if (chatStore.controls.get(key) === control) {
       chatStore.controls.delete(key);
       // The end never came: AGNTI is asked how the answer stands.
@@ -601,10 +652,29 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
       : { key, text: words, kind: "note", state: "kept", asked: true, askedInProject: chatStore.get().project !== null,
         ...(files.length === 0 ? {} : { files: files.map((f, i) => ({ n: i + 1, name: fileName(f.name), picture: isPicture(f) })) }), ...(on === undefined ? {} : { web: { id: on.id, name: on.name } }), answer: { text: "", sources: [], used: [], writing: true, error: null } };
     if (files.length > 0) chatStore.held.set(key, files);
+    setSecond(null);
     // Shown at once (rule 10); the server's answer follows.
     chatStore.set((s) => ({ ...s, said: [...s.said, next] }));
     if (chosen) void send(words, chosen, key);
     else void ask(key, words);
+  };
+
+  /** The same question for another AI. Its answer stands under the ones that are there. */
+  const askAlso = (first: Said, ai: OtherAi) => {
+    setAnother(null);
+    if (!online || first.turnId === undefined) return;
+    const key = chatStore.nextKey();
+    const next: Said = {
+      key, text: first.text, kind: "note", state: "kept", asked: true, ...(first.askedInProject === undefined ? {} : { askedInProject: first.askedInProject }), ...(first.files === undefined ? {} : { files: first.files }),
+      ...(first.web === undefined ? {} : { web: { id: ai.id, name: ai.name } }), also: { first: first.turnId, to: ai.id, name: ai.name },
+      answer: { text: "", sources: [], used: [], writing: true, error: null, ...(isLocal(ai.id) ? {} : { by: { name: ai.name, notes: ai.notes && first.web === undefined, id: ai.id } }) },
+    };
+    chatStore.set((snap) => {
+      const last = answersTo(snap.said, first).at(-1)!.key;
+      return { ...snap, said: snap.said.flatMap((s) => (s.key === last ? [s, next] : [s])) };
+    });
+    setSecond(key);
+    void ask(key, first.text);
   };
 
   const submit = (e?: FormEvent) => {
@@ -638,14 +708,94 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     </>
   );
 
-  const turnList = (items: Said[]) => (
+  const answerOf = (s: Said, all: Said[], newest: boolean) => {
+    if (s.answer === undefined) return null;
+    const { answer } = s;
+    const first = all[0]!;
+    // An AI that was shown no notes has no source numbers: what stands in brackets in its answer is its own.
+    const plain = answer.by?.notes === false;
+    const numbered = plain ? undefined : sources.answers.get(s.key);
+    const name = (a: Said) => a.web?.name ?? a.also?.name ?? a.answer?.by?.name ?? LOCAL_AI_NAME;
+    const unseen = answer.unseen ? "Not shown what came before" : null;
+    const others = online && !all.some((a) => a.answer?.writing) ? othersFor(status !== null && status.on === true ? status.ais ?? [] : [], all) : [];
+    // It is asked for under the last answer that came.
+    const last = all.findLast((a) => a.answer !== undefined && a.answer.error === null && a.answer.text.trim() !== "");
+    const { turnId } = s;
+    return (
+      <div className="mt-4 w-full min-w-0">
+        {all.length > 1 ? (
+          <WhoWrote name={name(s)} line={s.web ? webHow(s.askedInProject === true) : notesHow(!plain)}
+            note={[lessLine(name(first), answer.less ?? []), unseen === null ? null : `${unseen}.`].filter((w) => w !== null).join(" ") || null} />
+        ) : (s.web || answer.by || unseen) && (
+          <p className="mb-2 break-words text-sm text-text-tertiary">
+            {s.web ? webBy(s.web.name, s.askedInProject === true) : answer.by ? writtenBy(answer.by) : LOCAL_AI_NAME}{unseen !== null && `. ${unseen}`}
+          </p>
+        )}
+        <Answer
+          text={numbered?.text ?? answer.text}
+          sources={numbered?.sources ?? answer.sources}
+          used={numbered?.used ?? answer.used}
+          writing={answer.writing}
+          error={answer.error}
+          onRetry={() => void retry(s.key, s.text)}
+          onCite={(cite) => {
+            if (!sourcesOpen) return;
+            const id = sources.rows.find((row) => row.n === cite)?.id ?? null;
+            if (id !== null) setSelectedSource(id);
+          }}
+          about={s.text}
+          links
+          numbers={!plain}
+          by={answer.by?.name ?? s.web?.name ?? "the local AI"}
+          web={s.web !== undefined}
+        />
+        {(s.files !== undefined || s.web !== undefined) && s.also === undefined && answer.error !== null && !answer.writing && (
+          <div className="mt-2"><Button look="quiet" onClick={() => backInBox(s)}>{PUT_BACK_LABEL}</Button></div>
+        )}
+        {s.also !== undefined && turnId === undefined && answer.error !== null && !answer.writing && (
+          <div className="mt-2"><Button look="quiet" onClick={() => chatStore.set((snap) => ({ ...snap, said: snap.said.filter((x) => x.key !== s.key) }))}>Leave it</Button></div>
+        )}
+        {answer.waitsOn !== undefined && !answer.writing && online && (
+          <div className="mt-2"><Button look="secondary" onClick={() => void askInstead(s.key, s.text, answer.waitsOn!)}>Stop that one and ask this</Button></div>
+        )}
+        {outOfReach && online && answer.writing && !chatStore.controls.has(s.key) && (
+          <p role="status" className="mt-2 break-words text-sm text-text-secondary">{OUT_OF_REACH}</p>
+        )}
+        {answerActionsShown(online, answer) && (
+          <AnswerActions
+            text={numbered?.text ?? answer.text}
+            sources={numbered?.sources ?? answer.sources}
+            used={numbered?.used ?? answer.used}
+            about={s.text}
+            onKeep={!onKeep || !online || turnId === undefined ? undefined : () => onKeep({
+              conversationId, turnId, words: noteWords(answer.text, plain ? 0 : answer.sources.reduce((max, x) => Math.max(max, x.n), 0)), by: isLocal(s.also?.to ?? answer.by?.id ?? "local") && !answer.by ? "The local AI" : name(s),
+              project, closed: s.closed === true, told: answer.told ?? [],
+            })}
+            another={others.length === 0 || s !== last ? undefined : { label: anotherLabel(others, first.files !== undefined), newest, onPress: () => (others.length === 1 && first.files === undefined ? askAlso(first, others[0]!) : setAnother(first)) }}
+            again={!online || turnId === undefined ? undefined : { inWords: s.web !== undefined && s === last && newest && !conversationId.startsWith("standing-"), onPress: () => setAgain({ chatId: conversationId, turnId }) }}
+            onWeb={!online || s.files !== undefined || s.web !== undefined ? undefined : webHere ? () => askTheWeb(s.text) : onWeb && (() => onWeb(s.text))}
+            onBuild={canBuild && online && s.files === undefined ? () => setBuilding(s.text) : undefined}
+          />
+        )}
+        {chatWholeRecordOfferShown({ askedInProject: s.askedInProject === true && s.files === undefined && s.web === undefined && all.length === 1, answer }) && (
+          <div className="mt-1">
+            <Button look="quiet" onClick={() => askWholeRecord(s.text)}>{CHAT_WHOLE_RECORD_LABEL}</Button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const turnList = (items: Said[]) => {
+    const heads = new Set(items.map((s) => s.turnId));
+    // A second opinion stands in the place of its question, and by itself only when that one is not on this device.
+    const questions = items.filter((s) => s.also === undefined || !heads.has(s.also.first));
+    const lastAsked = questions.findLast(isAsked)?.key;
+    return (
     <ol className="flex flex-col gap-12" aria-label="What you said">
-      {items.map((s) => {
+      {questions.map((s) => {
         const asked = isAsked(s);
         const open = s.state === "kept" && (s.undoUntil ?? 0) > Date.now();
-        // An AI that was shown no notes has no source numbers: what stands in brackets in its answer is its own.
-        const plain = s.answer?.by?.notes === false;
-        const numbered = s.answer && !plain ? sources.answers.get(s.key) : undefined;
         return (
           <li key={s.key} className="flex min-w-0 flex-col">
             <div className="flex w-full flex-col items-start">
@@ -680,64 +830,15 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
                 </div>
               )}
             </div>
-            {s.answer && (
-              <div className="chat-answer">
-                <div className="mt-4 w-full min-w-0">
-                  {(s.web || s.answer.by || s.answer.unseen) && (
-                    <p className="mb-2 break-words text-sm text-text-tertiary">
-                      {s.web ? webBy(s.web.name, s.askedInProject === true) : s.answer.by ? writtenBy(s.answer.by) : LOCAL_AI_NAME}{s.answer.unseen && ". Not shown what came before"}
-                    </p>
-                  )}
-                  <Answer
-                    text={numbered?.text ?? s.answer.text}
-                    sources={numbered?.sources ?? s.answer.sources}
-                    used={numbered?.used ?? s.answer.used}
-                    writing={s.answer.writing}
-                    error={s.answer.error}
-                    onRetry={() => void retry(s.key, s.text)}
-                    onCite={(cite) => {
-                      if (!sourcesOpen) return;
-                      const id = sources.rows.find((row) => row.n === cite)?.id ?? null;
-                      if (id !== null) setSelectedSource(id);
-                    }}
-                    about={s.text}
-                    links
-                    numbers={!plain}
-                    by={s.answer.by?.name ?? s.web?.name ?? "the local AI"}
-                    web={s.web !== undefined}
-                  />
-                  {(s.files !== undefined || s.web !== undefined) && s.answer.error !== null && !s.answer.writing && (
-                    <div className="mt-2"><Button look="quiet" onClick={() => backInBox(s)}>{PUT_BACK_LABEL}</Button></div>
-                  )}
-                  {s.answer.waitsOn !== undefined && !s.answer.writing && online && (
-                    <div className="mt-2"><Button look="secondary" onClick={() => void askInstead(s.key, s.text, s.answer!.waitsOn!)}>Stop that one and ask this</Button></div>
-                  )}
-                  {outOfReach && online && s.answer.writing && !chatStore.controls.has(s.key) && (
-                    <p role="status" className="mt-2 break-words text-sm text-text-secondary">{OUT_OF_REACH}</p>
-                  )}
-                  {answerActionsShown(online, s.answer) && (
-                    <AnswerActions
-                      text={numbered?.text ?? s.answer.text}
-                      sources={numbered?.sources ?? s.answer.sources}
-                      used={numbered?.used ?? s.answer.used}
-                      about={s.text}
-                      onWeb={!online || s.files !== undefined || s.web !== undefined ? undefined : webHere ? () => askTheWeb(s.text) : onWeb && (() => onWeb(s.text))}
-                      onBuild={canBuild && online && s.files === undefined ? () => setBuilding(s.text) : undefined}
-                    />
-                  )}
-                  {chatWholeRecordOfferShown({ askedInProject: s.askedInProject === true && s.files === undefined && s.web === undefined, answer: s.answer }) && (
-                    <div className="mt-1">
-                      <Button look="quiet" onClick={() => askWholeRecord(s.text)}>{CHAT_WHOLE_RECORD_LABEL}</Button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+            {answersTo(items, s).map((a, i, all) => a.answer && (i === 0
+              ? <div key={a.key} className="chat-answer">{answerOf(a, all, s.key === lastAsked)}</div>
+              : <section key={a.key} id={answerPlace(a.key)} tabIndex={-1} aria-label={`What ${a.also?.name} answered`} className="chat-answer mt-8">{answerOf(a, all, s.key === lastAsked)}</section>))}
           </li>
         );
       })}
     </ol>
-  );
+    );
+  };
 
   const conversation = (
     <>
@@ -842,8 +943,8 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
         kinds={KINDS}
         desk={desk}
         surface={surface}
-        toast={toast}
-        onToastGone={() => setToast(null)}
+        toast={toast ?? notice}
+        onToastGone={toastGone}
         onSubmit={submit}
         actions={composerActions}
         files={{ count: added.length, line: `${webOn && added.length > 0 ? `${WEB_NOT_WITH_FILES} ` : ""}${filesGoLine(added.length, status)}`, over }}
@@ -874,6 +975,8 @@ export function Chat({ open = null, onOpened, showSources = false, onStart, onWe
     <FileSheet file={opened} onClose={() => setOpened(null)} />
     <ChatsSheet open={history} current={conversationId} onClose={() => setHistory(false)} onOpen={openChat}
       onDeleted={(id) => { if (id === chatStore.get().conversationId) newConversation(); }} />
+    <AnotherSheet first={another} others={another === null || status === null || status.on !== true ? [] : othersFor(status.ais ?? [], answersTo(said, another))} onClose={() => setAnother(null)} onPick={(ai) => askAlso(another!, ai)} />
+    {again !== null && <AskAgainSheet key={`${again.chatId}-${again.turnId}`} chatId={again.chatId} turnId={again.turnId} onClose={() => setAgain(null)} />}
     <BuildFromChat open={building !== null} start={building ?? ""} projectId={project?.id ?? null} onClose={() => setBuilding(null)} />
     <ChooseAiSheet open={choosing} onClose={() => setChoosing(false)} onMore={onAis}
       onChanged={() => { chatStore.set((s) => ({ ...s, offWords: null })); setStatusTries((n) => n + 1); }} />

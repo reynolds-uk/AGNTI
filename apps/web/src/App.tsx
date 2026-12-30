@@ -45,8 +45,8 @@ import { projectSummaryForm, webQuestionForm } from "./job-starters.ts";
 import { NewJobSheet } from "./new-job.tsx";
 import type { NewJobBody } from "./new-job-model.ts";
 import { CaptureSheet } from "./capture.tsx";
-import { CAPTURE_TITLE } from "./capture-model.ts";
-import type { CaptureProject } from "./capture-model.ts";
+import { CAPTURE_ANSWER_TITLE, CAPTURE_TITLE, savedToLine } from "./capture-model.ts";
+import type { CaptureAnswer, CaptureProject, CaptureSaved } from "./capture-model.ts";
 import { startJob } from "./work-api.ts";
 import { useWorkshopSetUp, workshopSetUpNow } from "./workshop-hook.ts";
 import { startedToastLine } from "./workshop-model.ts";
@@ -85,6 +85,9 @@ import type { SavedNote } from "./share-note.tsx";
 import { useAbout, useFrameCounts, usePageTitle, useScrolled, useTyping } from "./frame-hooks.ts";
 import { frontPanel, usePanelRoom } from "./panel-room.ts";
 import { chatStore } from "./chat-store.ts";
+import { onSignedOut } from "./signed-out.ts";
+import { wordsHeld } from "./typed-words.ts";
+import { lostLine } from "./went-wrong.ts";
 
 export type { Tab } from "./frame-model.ts";
 export { routeFromPath };
@@ -163,6 +166,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const [newJob, setNewJob] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [captureProject, setCaptureProject] = useState<CaptureProject | null>(null);
+  /** The answer in Chat that is being made into a note. */
+  const [keeping, setKeeping] = useState<CaptureAnswer | null>(null);
   const [bringIn, setBringIn] = useState<{ projectId: number | null } | null>(null);
   const [projectRefresh, setProjectRefresh] = useState(0);
   const [searchVersion, setSearchVersion] = useState(0);
@@ -198,6 +203,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent;
   const openCapture = (project: CaptureProject | null = null) => {
     setBringIn(null);
+    setKeeping(null);
     setCaptureProject(project);
     setCaptureOpen(true);
     frontPanel(CAPTURE_TITLE);
@@ -205,7 +211,26 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   const closeCapture = () => {
     setCaptureOpen(false);
     setCaptureProject(null);
+    setKeeping(null);
     setBringIn(null);
+  };
+  const keepAnswer = (answer: CaptureAnswer) => {
+    closeCapture();
+    setKeeping(answer);
+    frontPanel(CAPTURE_ANSWER_TITLE);
+  };
+  const undoNote = async (id: number) => {
+    try {
+      await api.undo(id);
+      setProjectRefresh((n) => n + 1);
+    } catch (error) {
+      setToast({ id: Date.now(), text: `Not taken back. ${error instanceof Error ? error.message : "try again."}`, error: true, onRetry: () => { setToast(null); void undoNote(id).catch(() => {}); } });
+      throw error;
+    }
+  };
+  const noteSaved = (saved: CaptureSaved) => {
+    setProjectRefresh((n) => n + 1);
+    setToast({ id: Date.now(), text: savedToLine(saved.projectName, saved.confidential === true), onUndo: () => undoNote(saved.id) });
   };
   const openBringIn = (into: number | null = null) => {
     closeCapture();
@@ -227,7 +252,11 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     frontPanel("Find in your record");
   };
 
-  useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => setSignedIn(false)); }, []);
+  /** AGNTI was not there when the app opened, so nobody has said yet whether this device is signed in. */
+  const unanswered = useRef(false);
+  useEffect(() => { api.session().then((s) => setSignedIn(s.signedIn)).catch(() => { unanswered.current = true; setSignedIn(false); }); }, []);
+  // Ended on another device. The page is read anew, unless something was typed: then it stays, and the words with it.
+  useEffect(() => onSignedOut(() => setSignedIn(false)), []);
   useEffect(() => followSystem(), []);
   useEffect(() => {
     const up = () => setNet((s) => onBrowserOnline(s, Date.now()));
@@ -251,7 +280,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
         return response;
       } catch (error) {
         report(false);
-        throw error;
+        throw lostLine(error);
       }
     };
     window.fetch = watched;
@@ -275,7 +304,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     if (!away && wasAway.current) setProjectRefresh((n) => n + 1);
     wasAway.current = away;
     if (!away) return;
-    const timer = window.setInterval(() => { if (!document.hidden) void api.session().catch(() => { /* not yet */ }); }, LOOK_AGAIN_MS);
+    const timer = window.setInterval(() => { if (!document.hidden) void api.session().then((s) => { if (s.signedIn && unanswered.current) setSignedIn(true); }).catch(() => { /* not yet */ }); }, LOOK_AGAIN_MS);
     return () => window.clearInterval(timer);
   }, [away]);
   useEffect(() => { view.current = { tab, share, itemId }; }, [tab, share, itemId]);
@@ -572,6 +601,8 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
     factoryOpen: beingBuilt,
     systemOpen,
   });
+  // Chat says it over its box, which stands where the frame would say it.
+  const chatShown = !unknown && !systemOpen && frame.kind === "app" && frame.content.kind !== "share" && frame.content.tab === "chat";
   const screen: PageTitleScreen = frame.kind === "gallery"
     ? "gallery"
     : frame.kind === "sign-in"
@@ -592,7 +623,16 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
   usePageTitle(screen);
   if (frame.kind === "gallery") return <Gallery />;
   if (frame.kind === "loading") return <ShellLoading label={frame.label} />;
-  if (frame.kind === "sign-in") return <SignIn onDone={(how) => { setSignedIn(true); if (how === "code") void offerPasskey().then((yes) => { if (yes) setPasskeySetup(true); }); }} />;
+  if (frame.kind === "sign-in") return (
+    <>
+      {wordsHeld() && (
+        <div className="bg-surface-selected pt-[env(safe-area-inset-top)]">
+          <p role="status" className="px-gutter py-3 text-md text-text">You were signed out. What you typed is kept here, and is there when you sign in.</p>
+        </div>
+      )}
+      <SignIn onDone={(how) => { unanswered.current = false; setSignedIn(true); if (how === "code") void offerPasskey().then((yes) => { if (yes) setPasskeySetup(true); }); }} />
+    </>
+  );
 
   const phoneAction = frame.header.phoneAction;
   const deskAction = frame.header.deskAction;
@@ -705,7 +745,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
               <>
                 {frame.content.tab === "today" && <ScreenGuard onToday={goToday}>{calendarOpen ? <CalendarPage /> : mailOpen ? <MailPage /> : <Today onStart={openStart} refreshKey={projectRefresh}
                   onAsk={() => { moveToTab("chat", true); setChatFocus(true); }} />}</ScreenGuard>}
-                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat open={chatOpen} onOpened={() => { setChatOpen(null); if (readChatLink(window.location.pathname) !== null) replaceAddress("/chat"); }} onStart={openStart} onWeb={openWebJob} onAis={() => openSystem("ais")} refreshKey={projectRefresh} /></ScreenGuard>}
+                {frame.content.tab === "chat" && <ScreenGuard onToday={goToday}><Chat open={chatOpen} onOpened={() => { setChatOpen(null); if (readChatLink(window.location.pathname) !== null) replaceAddress("/chat"); }} onStart={openStart} onWeb={openWebJob} onAis={() => openSystem("ais")} onKeep={keepAnswer} notice={toast} onNoticeGone={() => setToast(null)} refreshKey={projectRefresh} /></ScreenGuard>}
                 {frame.content.tab === "projects" && (projectId !== null ? (
                   <ScreenGuard onToday={goToday}>
                     <ProjectPage
@@ -802,9 +842,10 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
                 : newJobFor === null ? undefined : { step: "edit", form: projectSummaryForm(newJobFor) }} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
-            <CaptureSheet open={captureOpen} project={captureProject} onClose={closeCapture}
-              onSaved={() => setProjectRefresh((n) => n + 1)}
-              onUndone={() => setProjectRefresh((n) => n + 1)} />
+            <CaptureSheet open={captureOpen} project={captureProject} onClose={closeCapture} onSaved={noteSaved} />
+          </ScreenGuard>
+          <ScreenGuard onToday={goToday}>
+            <CaptureSheet open={keeping !== null} answer={keeping} onClose={() => setKeeping(null)} onSaved={noteSaved} />
           </ScreenGuard>
           <ScreenGuard onToday={goToday}>
             <BringInSheet open={bringIn !== null} projectId={bringIn?.projectId ?? null} onClose={() => setBringIn(null)}
@@ -819,7 +860,7 @@ function MainApp({ path, installHint }: { path: string; installHint: InstallHint
           <div id={DESK_PANELS_ID} className="contents" />
         </>
       )}
-      <Toast toast={frame.toast.visible ? toast : null} onGone={() => setToast(null)} />
+      <Toast toast={frame.toast.visible && !chatShown ? toast : null} onGone={() => setToast(null)} />
     </div>
   );
 }

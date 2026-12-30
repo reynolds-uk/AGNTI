@@ -18,6 +18,8 @@ export interface ProjectBrief {
   /** Every item that was read for it, by itself or in an answer. */
   restsOn: number[];
 }
+/** Items and turns that this AI is not told, now or for this question. */
+export interface LeftOut { items: ReadonlySet<number>; turns: ReadonlySet<number> }
 const MOST: Record<BriefPart, number> = { goal: 1, now: 5, decided: 10, stuck: 5, next: 6, clash: 4 };
 const MAX_LINE = 400;
 
@@ -92,12 +94,13 @@ export function readBrief(store: RecordStore, projectId: number): ProjectBrief |
 
 /**
  * The brief as one AI may be told it. Its lines can repeat what was said in any conversation that was read for it, so an AI
- * that may not be shown one of those is not shown the brief either.
+ * that may not be shown one of those is not shown the brief either. Nor is one that was made with anything of `not` in view.
  */
-export function briefFor(store: RecordStore, projectId: number, who: TurnBy): ProjectBrief | null {
+export function briefFor(store: RecordStore, projectId: number, who: TurnBy, not: LeftOut): ProjectBrief | null {
   const brief = readBrief(store, projectId);
   if (brief === null) return null;
   const { turns } = seenOf((store.db.prepare("SELECT seen FROM project_briefs WHERE project_id = ?").get(projectId) as Row).seen);
+  if (brief.restsOn.some((id) => not.items.has(id)) || turns.some((id) => not.turns.has(id))) return null;
   const rows = store.db.prepare("SELECT t.project_id, t.ai, t.ai_model, t.ai_notes, t.sources FROM json_each(?) j JOIN chat_turns t ON t.id = j.value").all(JSON.stringify(turns)) as Row[];
   return rows.every((r) => mayRead(who, projectId, {
     projectId: r.project_id === null ? null : Number(r.project_id), calendars: calendarsIn(r.sources),

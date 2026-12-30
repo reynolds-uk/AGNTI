@@ -12,6 +12,10 @@ You still do, through AGNTI. What changes is who holds what they know about you:
 
 They are open source and run on your own computer too. You mostly talk to them from a chat app, and they connect to far more. AGNTI is an app of its own, built around your projects. It shows where each one stands, marks what came from your notes, and gives an outside AI nothing to read until you allow it.
 
+## And from OpenBot?
+
+[OpenBot](https://github.com/CopilotKit/OpenBot) gives you AI coworkers, and each can have a browser and files of its own. It can act on websites, which AGNTI can't, and it is made for companies as well. AGNTI is for one person who runs several things. It knows where each of them stands, what you promised and where your own notes disagree, and it keeps that in one file of yours.
+
 ## Does it work with my email and calendar?
 
 It reads your [calendar](calendar.md), and shows who waits for an answer in your [mail](mail.md). It never changes either, and never sends anything. Both are new, and have not been used with a real calendar or mailbox yet. Mail from Outlook, Hotmail or Microsoft 365 can't be read.

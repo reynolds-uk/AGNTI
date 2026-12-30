@@ -78,7 +78,7 @@ export const NOTICE_TEST_NONE_LINE = "No test notice was sent.";
 export const NOTICE_TEST_SENT_ONE = "The test notice was sent.";
 export const NOTICE_TEST_FAILED_LINE = "The test notice could not be sent.";
 export const NOTICE_TEST_REFUSED = "The test notice could not be sent.";
-export const NOTICE_TEST_UNREADABLE = "The reply could not be read.";
+export const NOTICE_TEST_UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 export const NOTICE_TEST_SIGNED_OUT = "You're signed out. Sign in again to continue.";
 
 function isCount(value: unknown): value is number {

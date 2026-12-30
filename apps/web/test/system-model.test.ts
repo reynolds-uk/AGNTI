@@ -30,7 +30,7 @@ import { getSystem } from "../src/system-api.ts";
 import type { FetchLike } from "../src/system-api.ts";
 import { onSignedOut } from "../src/signed-out.ts";
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 
 type Call = { url: string; init: RequestInit };
 
@@ -206,7 +206,7 @@ test("getSystem reports server errors and signs out on 401", async () => {
     );
     assert.equal(signedOutCalls, 1);
     const plain: FetchLike = async () => new Response("not json", { status: 503 });
-    await assert.rejects(getSystem(plain), { message: "The Record machine answered with status 503." });
+    await assert.rejects(getSystem(plain), { message: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." });
   } finally {
     off();
   }

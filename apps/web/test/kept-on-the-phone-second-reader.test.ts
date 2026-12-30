@@ -20,6 +20,7 @@ import {
   saveCaptureDraft,
   saveLastProject,
 } from "../src/capture-model.ts";
+import { forgetWords } from "../src/typed-words.ts";
 
 const savedGlobals = new Map<string, PropertyDescriptor | undefined>();
 
@@ -421,6 +422,9 @@ test("signing out clears the draft note kept on the device", async () => {
     signedOut();
 
     assert.equal(storage.items.has("agnti.capture.draft"), false);
+    // The page that is open still has it, for when the session was ended on another device. A new page has nothing.
+    assert.equal(mod.loadCaptureDraft().text, "Ring the joiner about the private worktop");
+    forgetWords();
     assert.equal(mod.loadCaptureDraft().text, "");
   } finally {
     restoreGlobals();

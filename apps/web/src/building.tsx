@@ -12,6 +12,7 @@ import { Button, Field, ListGroup, ListRow, SectionHeader, SkeletonRows, cx, fie
 import { TextLink } from "./ais-parts.tsx";
 import * as M from "./building-model.ts";
 import type { BuildingView, ProjectCode, WholeChange } from "./building-model.ts";
+import { heldWords, holdWords } from "./typed-words.ts";
 
 const LOOK_MS = 2_500;
 const REST_MS = 30_000;
@@ -58,9 +59,10 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
   const [waiting, setWaiting] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const askId = useId();
+  const place = `change:${from?.id ?? ""}`;
   useEffect(() => {
     if (!open) return;
-    setAsk(start); setRepo(""); setKey(""); setFailed(null); setEmpty(false);
+    setAsk(start || heldWords(place)); setRepo(""); setKey(""); setFailed(null); setEmpty(false);
     setProject(from?.project ? String(from.project.id) : projectId !== null ? String(projectId) : view.code.length === 1 ? String(view.code[0]!.project.id) : "");
     if (from === null) void api.projects().then((r) => setProjects(r.projects)).catch(() => { /* The ones with code are known already. */ });
     const timer = setTimeout(() => { const b = box.current; if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 60);
@@ -81,6 +83,7 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
       if (!view.host.hasKey) onView(await api.buildingKey(key.trim()));
       if (its === undefined) onView(await api.buildingCode(Number(project), { repo: repo.trim(), branch: null, checks: null }));
       const made = await api.buildingAsk({ ask: ask.trim(), projectId: Number(project), ai: by?.id ?? "", from: from?.id ?? null });
+      holdWords(place, "");
       onView(made);
       onMade(made.made ?? "");
     } catch (e) { setFailed(failWords(e, "It could not be started. Try again.")); } finally { setWaiting(false); }
@@ -96,7 +99,7 @@ export function NewChangeSheet({ open, view, start = "", projectId = null, from 
       <form className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); void build(); }}>
         <div className="flex flex-col">
           <label htmlFor={askId} className="mb-2 text-sm font-medium text-text">What should change?</label>
-          <textarea ref={box} id={askId} value={ask} maxLength={8000} onChange={(e) => { setAsk(e.target.value); setEmpty(false); setFailed(null); }}
+          <textarea ref={box} id={askId} value={ask} maxLength={8000} onChange={(e) => { setAsk(e.target.value); holdWords(place, e.target.value); setEmpty(false); setFailed(null); }}
             aria-invalid={empty || undefined} aria-describedby={empty ? `${askId}-fault` : undefined} className={cx(fieldBase, "min-h-32 py-2", empty ? "border-danger" : "border-border-control")} />
           {empty && <p id={`${askId}-fault`} role="alert" className="mt-1 text-sm text-danger">Say what should change.</p>}
         </div>

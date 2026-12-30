@@ -2,7 +2,10 @@
 // No React and no DOM here beyond fetch, so the parser can be tested on its own.
 
 import type { ChatFile } from "./chat-files-model.ts";
+import { readTold } from "./chat-second-model.ts";
+import type { Told } from "./chat-second-model.ts";
 import { signedOut } from "./signed-out.ts";
+import { NOT_REACHED, statusReason } from "./went-wrong.ts";
 
 export interface ChatSource {
   n: number;
@@ -15,8 +18,8 @@ export interface ChatSource {
 }
 
 export type ChatEvent =
-  | { type: "turn"; id: number; unseen: boolean }
-  | { type: "by"; name: string; notes: boolean }
+  | { type: "turn"; id: number; unseen: boolean; told?: Told[]; less?: Told[] }
+  | { type: "by"; id?: string; name: string; notes: boolean }
   | { type: "sources"; sources: ChatSource[] }
   | { type: "delta"; text: string }
   | { type: "done"; used: number[] }
@@ -39,9 +42,9 @@ function parseEvent(line: string): ChatEvent | null {
   switch (value.type) {
     case "turn":
       return typeof value.id === "number" && Number.isSafeInteger(value.id) && value.id > 0
-        ? { type: "turn", id: value.id, unseen: value.unseen === true } : null;
+        ? { type: "turn", id: value.id, unseen: value.unseen === true, ...(readTold(value.told).length > 0 ? { told: readTold(value.told) } : {}), ...(readTold(value.less).length > 0 ? { less: readTold(value.less) } : {}) } : null;
     case "by":
-      return typeof value.name === "string" ? { type: "by", name: value.name, notes: value.notes !== false } : null;
+      return typeof value.name === "string" ? { type: "by", ...(typeof value.id === "string" ? { id: value.id } : {}), name: value.name, notes: value.notes !== false } : null;
     case "sources":
       return Array.isArray(value.sources)
         ? { type: "sources", sources: value.sources as ChatSource[] }
@@ -76,9 +79,7 @@ export function takeEvents(buffer: string): { events: ChatEvent[]; rest: string 
   return { events, rest: buffer.slice(start) };
 }
 
-function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 
 function isAbort(err: unknown, signal?: AbortSignal): boolean {
   if (signal?.aborted) return true;
@@ -107,6 +108,15 @@ export async function askChat(
     ...(projectId === undefined || projectId === null ? {} : { projectId }), ...(instead === undefined ? {} : { instead }),
     ...(!withFiles ? {} : { files: typeof files === "number" ? files : files.map((f) => ("words" in f ? { name: f.name, words: f.words } : { name: f.name, picture: f.picture })) }),
   };
+  await send(body, onEvent, signal);
+}
+
+/** Asks another AI the question of an answer that is there. AGNTI takes the question, its project and its files from that one. */
+export function askAnother(conversationId: string, also: number, to: string, onEvent: (e: ChatEvent) => void, signal?: AbortSignal, instead?: number): Promise<void> {
+  return send({ conversationId, also, to, ...(instead === undefined ? {} : { instead }) }, onEvent, signal);
+}
+
+async function send(body: unknown, onEvent: (e: ChatEvent) => void, signal?: AbortSignal): Promise<void> {
   let res: Response;
   try {
     res = await fetch("/api/chat", {
@@ -118,7 +128,7 @@ export async function askChat(
     });
   } catch (err) {
     if (isAbort(err, signal)) return;
-    onEvent({ type: "error", kind: "unreachable", message: messageOf(err) });
+    onEvent({ type: "error", kind: "unreachable", message: NOT_REACHED });
     return;
   }
 
@@ -127,7 +137,7 @@ export async function askChat(
       signedOut();
       return;
     }
-    let message = `error ${res.status}`;
+    let message = statusReason(res.status);
     let kind = "refused";
     try {
       const text = await res.text();
@@ -135,11 +145,9 @@ export async function askChat(
         try {
           const data: unknown = JSON.parse(text);
           if (isObject(data) && data.changed === true) kind = "changed";
-          message = isObject(data) && typeof data.error === "string" && data.error
-            ? data.error
-            : text;
+          if (isObject(data) && typeof data.error === "string" && data.error) message = data.error;
         } catch {
-          message = text;
+          // A page from something that stands in between: its text is not for reading.
         }
       }
     } catch {
@@ -152,13 +160,15 @@ export async function askChat(
 
   if (!res.body) {
     if (isAbort(null, signal)) return;
-    onEvent({ type: "error", kind: "unreachable", message: "The reply could not be read." });
+    onEvent({ type: "error", kind: "unreachable", message: UNREADABLE });
     return;
   }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let heard = false;
+  const give = (event: ChatEvent) => { heard = true; onEvent(event); };
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -166,14 +176,15 @@ export async function askChat(
       buffer += decoder.decode(value, { stream: true });
       const { events, rest } = takeEvents(buffer);
       buffer = rest;
-      for (const event of events) onEvent(event);
+      for (const event of events) give(event);
     }
     buffer += decoder.decode();
     // The last line may arrive without its newline.
-    for (const event of takeEvents(buffer + "\n").events) onEvent(event);
+    for (const event of takeEvents(buffer + "\n").events) give(event);
+    if (!heard && !isAbort(null, signal)) onEvent({ type: "error", kind: "unreachable", message: UNREADABLE });
   } catch (err) {
     if (isAbort(err, signal)) return;
     // The line broke in the middle, as when a phone sleeps. The answer itself goes on.
-    onEvent({ type: "error", kind: "lost", message: messageOf(err) });
+    onEvent({ type: "error", kind: "lost", message: NOT_REACHED });
   }
 }

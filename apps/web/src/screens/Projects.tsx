@@ -42,6 +42,7 @@ import {
   projectsSurface,
 } from "../projects-model.ts";
 import type { ProjectItem, ProjectSummary } from "../projects-model.ts";
+import { plainReason, statusReason } from "../went-wrong.ts";
 
 let last: number | null = null;
 
@@ -95,13 +96,13 @@ async function fetchProject(id: number): Promise<{ project: ProjectSummary; item
     const reason = data && typeof data === "object" && "error" in data
       && typeof (data as { error?: unknown }).error === "string"
       && (data as { error: string }).error.length > 0
-      ? (data as { error: string }).error
-      : `The project could not be loaded (${res.status}).`;
+      ? plainReason((data as { error: string }).error)
+      : statusReason(res.status);
     throw new Error(reason);
   }
   if (!data || typeof data !== "object" || !("project" in data) || !("items" in data)
     || !Array.isArray((data as { items: unknown }).items)) {
-    throw new Error("The reply could not be read.");
+    throw new Error("The answer from AGNTI could not be read. Try again.");
   }
   return data as { project: ProjectSummary; items: ProjectItem[] };
 }

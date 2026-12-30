@@ -25,7 +25,8 @@ export const signedOutWords = (name: string): string => `${name} is signed out. 
 export const noNotesWords = (name: string): string => `${name} may not read your notes, so it would have nothing to go on. Allow it under Your AIs, or choose another AI for this job.`;
 export const noWebWords = (name: string): string => `${name} cannot look at the web from here. Choose another AI for this job.`;
 
-function told(job: StandingJob): string {
+/** What a job's AI is told beside the usual. */
+export function told(job: StandingJob): string {
   return [
     `This is a standing job. The owner set it up and is not there to answer a question. ${ruleWords(job.rule)} it is asked again, so write for someone who reads it each time.`,
     ...(job.web ? ["Look things up on the web as it is today. After each thing you found, give the page as a Markdown link. Say when you could not find something."] : []),

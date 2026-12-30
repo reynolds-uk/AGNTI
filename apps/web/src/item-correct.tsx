@@ -1,5 +1,5 @@
 // The correction sheet: the item's words in a text box, its kind among fact, decision and note,
-// and Save. Nothing typed is kept after the sheet closes.
+// and Save. Words of a sheet that was closed by mistake are there when it opens again; Cancel lets go of them.
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { CloudOff } from "lucide-react";
@@ -27,6 +27,7 @@ import {
   ITEM_CORRECT_OFFLINE_WHY,
   ITEM_CORRECT_PROJECTS_ERROR,
   ITEM_CORRECT_PROJECT_LABEL,
+  ITEM_CORRECT_REPLACED,
   ITEM_CORRECT_SAVE_LABEL,
   ITEM_CORRECT_SAVING_WHY,
   ITEM_CORRECT_TEXT_LABEL,
@@ -40,24 +41,45 @@ import {
 } from "./item-correct-model.ts";
 import type { CorrectDraft, CorrectKind, CorrectProjectOption } from "./item-correct-model.ts";
 import type { ItemReaderView } from "./item-reader-model.ts";
+import { heldWords, holdWords } from "./typed-words.ts";
+import { REPLACED_ALREADY } from "./went-wrong.ts";
+
+/** Once it is known that there is a newer note, the words wait for that one. */
+const placeOf = (view: ItemReaderView): string => `correct:${view.supersededBy?.id ?? view.id}`;
+
+function startDraft(view: ItemReaderView): CorrectDraft {
+  const draft = correctStartDraft(view);
+  const words = heldWords(placeOf(view));
+  return words === "" ? draft : { ...draft, text: words };
+}
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim() !== "" ? error.message : fallback;
 }
 
-export function CorrectSheet({ open, view, onClose, onCorrected }: {
+export function CorrectSheet({ open, view, onClose, onCorrected, onReplaced }: {
   open: boolean;
   view: ItemReaderView;
   onClose: () => void;
   onCorrected: (id: number) => void;
+  /** It was corrected on another device meanwhile. */
+  onReplaced?: () => void;
 }) {
-  const [draft, setDraft] = useState<CorrectDraft>(() => correctStartDraft(view));
+  const [draft, setDraft] = useState<CorrectDraft>(() => startDraft(view));
   const [failure, setFailure] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [projects, setProjects] = useState<CorrectProjectOption[] | null>(null);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const sending = useRef(false);
+  const place = placeOf(view);
+  const before = useRef(place);
+  useEffect(() => {
+    if (before.current === place) return;
+    holdWords(place, heldWords(before.current));
+    holdWords(before.current, "");
+    before.current = place;
+  }, [place]);
   const textId = useId();
   const textBelow = `${textId}-below`;
   const projectFieldId = useId();
@@ -89,7 +111,7 @@ export function CorrectSheet({ open, view, onClose, onCorrected }: {
       return;
     }
     sending.current = false;
-    setDraft(correctStartDraft(view));
+    setDraft(startDraft(view));
     setFailure(null);
     setWaiting(false);
   }, [open, view.id, view.text, view.kind, view.project?.id, view.project?.name]);
@@ -117,12 +139,19 @@ export function CorrectSheet({ open, view, onClose, onCorrected }: {
 
   const edit = (patch: Partial<Pick<CorrectDraft, "text" | "kind" | "projectId" | "projectName">>) => {
     if (sending.current) return;
+    if (patch.text !== undefined) holdWords(place, patch.text === view.text ? "" : patch.text);
     setDraft((prev) => ({ ...prev, ...patch }));
     setFailure(null);
   };
 
   const close = () => {
     if (!sending.current) onClose();
+  };
+
+  const cancel = () => {
+    if (sending.current) return;
+    holdWords(place, "");
+    onClose();
   };
 
   const save = async () => {
@@ -134,9 +163,12 @@ export function CorrectSheet({ open, view, onClose, onCorrected }: {
     setFailure(null);
     try {
       const reply = await replaceItem(view.id, current.body);
+      holdWords(place, "");
       onCorrected(reply.item.id);
     } catch (error) {
-      setFailure(errorText(error, ITEM_CORRECT_ERROR_REASON));
+      const reason = errorText(error, ITEM_CORRECT_ERROR_REASON);
+      setFailure(reason === REPLACED_ALREADY ? ITEM_CORRECT_REPLACED : reason);
+      if (reason === REPLACED_ALREADY) onReplaced?.();
     } finally {
       sending.current = false;
       setWaiting(false);
@@ -170,7 +202,7 @@ export function CorrectSheet({ open, view, onClose, onCorrected }: {
           <Button
             look="secondary"
             wide
-            onClick={close}
+            onClick={cancel}
             disabled={waiting}
             why={waiting ? ITEM_CORRECT_SAVING_WHY : undefined}>
             {ITEM_CORRECT_CANCEL_LABEL}

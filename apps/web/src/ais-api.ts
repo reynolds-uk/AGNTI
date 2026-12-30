@@ -1,5 +1,6 @@
 // The AIs screen's calls to the server, and the shape of what comes back.
 import { signedOut } from "./signed-out.ts";
+import { plainReason, statusReason } from "./went-wrong.ts";
 
 export type AiState = "ready" | "untried" | "failing" | "sign-in" | "not-installed" | "needs-model" | "needs-price" | "off";
 /** Dollars for a million tokens, sent and written. */
@@ -16,7 +17,7 @@ export interface Ai {
 export interface AiCompany { id: string; name: string; keyPage: string }
 export interface Ais { chat: string; ais: Ai[]; door: "open" | "closed" | "not-set-up"; companies: AiCompany[]; damaged: boolean }
 
-export const AIS_UNREADABLE = "The reply could not be read.";
+export const AIS_UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 export const AIS_UNREACHABLE = "Can't reach AGNTI. Check you're on your private network and try again.";
 const OFFLINE = "You're offline. Try again when you're back online.";
 const STATES = new Set<string>(["ready", "untried", "failing", "sign-in", "not-installed", "needs-model", "needs-price", "off"]);
@@ -69,7 +70,7 @@ async function call(method: string, path: string, body?: unknown): Promise<unkno
   try { data = await res.json(); } catch { if (res.ok) throw new Error(AIS_UNREADABLE); }
   if (res.ok) return data;
   if (res.status === 401) signedOut();
-  throw new Error(isObj(data) && typeof data.error === "string" && data.error.trim() !== "" ? data.error : `Something went wrong (${res.status}).`);
+  throw new Error(isObj(data) && typeof data.error === "string" && data.error.trim() !== "" ? plainReason(data.error) : statusReason(res.status));
 }
 
 const at = (id: string): string => `/api/ais/${encodeURIComponent(id).replace(/%3A/g, ":")}`;

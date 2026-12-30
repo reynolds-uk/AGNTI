@@ -6,6 +6,7 @@ import { X, FileText, MessageSquare, Globe, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button, IconButton, cx, useDesk } from "./ui.tsx";
 import { when } from "./dates.ts";
+import { useBackCloses } from "./sheet-back.ts";
 
 // ---------------------------------------------------------------- B12 toast with Undo
 
@@ -21,6 +22,7 @@ export interface ToastMessage {
 export function Toast({ toast, onGone, above }: { toast: ToastMessage | null; onGone: () => void; above?: "composer" }) {
   const [undone, setUndone] = useState(false);
   const [paused, setPaused] = useState(false);
+  const undoing = useRef(false);
   const left = useRef(0);
   const started = useRef(0);
   const words = toast ? toast.text.split(/\s+/).length : 0;
@@ -37,7 +39,12 @@ export function Toast({ toast, onGone, above }: { toast: ToastMessage | null; on
   }, [toast, paused, undone, onGone]);
 
   if (!toast) return null;
-  const undo = async () => { await toast.onUndo?.(); setUndone(true); };
+  const undo = async () => {
+    // A second press while the first is on its way would ask for it twice. When it fails, whoever showed the toast says so.
+    if (undoing.current) return;
+    undoing.current = true;
+    try { await toast.onUndo?.(); setUndone(true); } catch { /* said there */ } finally { undoing.current = false; }
+  };
 
   return (
     <div className={cx("pointer-events-none z-(--z-toast) flex justify-center px-2 lg:px-0", above === "composer" ? "absolute inset-x-0 bottom-full mb-2" : "toast-place fixed inset-x-0")}>
@@ -46,7 +53,7 @@ export function Toast({ toast, onGone, above }: { toast: ToastMessage | null; on
         onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}
         className={cx("toast pointer-events-auto relative flex w-full items-center gap-3 overflow-hidden rounded-card px-4 py-3 shadow-menu lg:w-auto lg:min-w-90 lg:max-w-120",
           toast.error ? "border border-danger bg-danger-bg text-danger" : "bg-action text-action-text")}>
-        <span className="text-sm min-w-0 flex-1 truncate">{undone ? "Taken back" : toast.text}</span>
+        <span className={cx("text-sm min-w-0 flex-1", toast.error ? "break-words" : "truncate")}>{undone ? "Taken back" : toast.text}</span>
         {!undone && toast.onUndo && !toast.error && (
           <button type="button" onClick={undo}
             className="text-sm -my-3 min-h-tap px-2 font-medium hover:underline">Undo</button>
@@ -80,9 +87,12 @@ function deskPanels(): HTMLElement | null {
 const InPanel = createContext(false);
 
 /** A sheet from the bottom on a phone; a side panel beside the list on desk. */
-export function Sheet({ open, title, onClose, children, footer }: {
+export function Sheet({ open, title, onClose, children, footer, byAddress = false }: {
   open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode;
+  /** Opened by an address of its own, so that going back closes it already. */
+  byAddress?: boolean;
 }) {
+  useBackCloses(open, onClose, byAddress);
   const desk = useDesk();
   const inPanel = useContext(InPanel);
   const ref = useRef<HTMLDialogElement>(null);
@@ -96,12 +106,22 @@ export function Sheet({ open, title, onClose, children, footer }: {
     const d = ref.current;
     if (!d || desk) return;
     if (open && !d.open) {
+      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       d.showModal();
       // Start in the sheet's first field, not on Close: typing then Enter must never close it. With no field, start on
       // the sheet itself: the browser would pick Close, and draw a ring round it for a thumb that never asked for one.
       (d.querySelector<HTMLElement>("input, textarea, select") ?? d).focus();
     }
     if (!open && d.open) d.close();
+  }, [open, desk]);
+  // The browser gives the focus back when a dialog closes, but not when it is taken off the page while it is open.
+  useEffect(() => {
+    if (desk || !open) return;
+    return () => {
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener?.isConnected && (document.activeElement === null || document.activeElement === document.body)) opener.focus({ preventScroll: true });
+    };
   }, [open, desk]);
   useEffect(() => {
     if (!desk || !open) return;
@@ -153,7 +173,7 @@ export function Sheet({ open, title, onClose, children, footer }: {
     return placeRef.current ? createPortal(panel, placeRef.current) : panel;
   }
   return (
-    <dialog ref={ref} tabIndex={-1} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
+    <dialog ref={ref} tabIndex={-1} aria-label={title} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}
       className="sheet outline-none fixed inset-x-0 bottom-0 top-auto m-0 flex max-h-[90dvh] w-full max-w-none flex-col rounded-t-sheet bg-surface-raised p-0 text-text shadow-sheet open:flex not-open:hidden">
       <span aria-hidden className="mx-auto mt-2 block h-1 w-9 shrink-0 rounded-pill bg-border-strong" />
@@ -172,6 +192,7 @@ export function Dialog({ open, title, body, action, danger, onAction, onCancel, 
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const safe = useRef<HTMLButtonElement>(null);
+  useBackCloses(open, onCancel);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -179,7 +200,7 @@ export function Dialog({ open, title, body, action, danger, onAction, onCancel, 
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} role="alertdialog" aria-label={title} onCancel={onCancel}
+    <dialog ref={ref} role="alertdialog" aria-label={title} onCancel={(e) => { if (e.target === ref.current) onCancel(); }}
       onClick={(e) => { if (e.target === ref.current) onCancel(); }}
       className="dialog m-auto w-[min(400px,calc(100%-32px))] rounded-card bg-surface-raised p-5 text-text shadow-sheet not-open:hidden">
       <h2 className="text-lg">{title}</h2>

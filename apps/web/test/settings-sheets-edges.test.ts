@@ -873,14 +873,14 @@ test("every schedule surface and form surface error path is plain", () => {
   const errorState = scheduleSurface({
     online: true,
     loading: false,
-    error: "The Record machine did not answer.",
+    error: "AGNTI did not answer. Try again.",
     schedules: null,
     now: NOW,
   });
   assert.deepEqual(errorState, {
     kind: "error",
     title: SCHEDULE_ERROR_TITLE,
-    reason: "The Record machine did not answer.",
+    reason: "AGNTI did not answer. Try again.",
   });
 
   for (const bad of ["   ", 42, {}, true]) {

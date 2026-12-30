@@ -11,6 +11,7 @@ import type { FactoriesReply } from "./factories-model.ts";
 import { checkFactoryChange, checkKeptMark } from "./factory-change-check.ts";
 import type { FactoryChangeReply, FactoryMarkReply } from "./factory-change-check.ts";
 import { checkInboxTask, isRecord, parseStatus } from "./factory-status-check.ts";
+import { plainReason, statusReason } from "./went-wrong.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export type { FactoryLoop, FactoryReply, FactoryStatus, FactoryTask, FactoryTaskState } from "./factory-model.ts";
@@ -18,7 +19,7 @@ export type { FactoryInboxReply, FactoryInboxTask } from "./factory-model.ts";
 export type { FactoriesReply, FactoryListEntry } from "./factories-model.ts";
 export type { FactoryChangeReply, FactoryMarkReply };
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 const INBOX_UNSET = "The factory inbox is not set up.";
 
 async function serverError(res: Response): Promise<string> {
@@ -29,9 +30,9 @@ async function serverError(res: Response): Promise<string> {
     data = null;
   }
   if (isRecord(data) && typeof data.error === "string" && data.error.length > 0) {
-    return data.error;
+    return plainReason(data.error);
   }
-  return `Something went wrong (${res.status}).`;
+  return statusReason(res.status);
 }
 
 async function readReply(res: Response): Promise<unknown> {

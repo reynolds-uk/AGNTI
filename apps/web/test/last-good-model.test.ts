@@ -202,10 +202,10 @@ test("the stale line puts the kept time through dates.ts in plain words", () => 
 test("offline and unreachable failures are told apart from server refusals", () => {
   assert.equal(isOfflineFailure(new Error("You're offline. Try again when you're back online.")), true);
   assert.equal(isOfflineFailure(new Error("Can't reach AGNTI. Check you're on your private network and try again.")), true);
-  assert.equal(isOfflineFailure(new Error("The Record machine took too long to answer. Try again.")), true);
+  assert.equal(isOfflineFailure(new Error("AGNTI took too long to answer. Try again.")), true);
   assert.equal(isOfflineFailure(new TypeError("Failed to fetch")), true);
   assert.equal(isOfflineFailure("NetworkError when attempting to fetch resource."), true);
-  assert.equal(isOfflineFailure(new Error("Something went wrong on the Record machine. Try again.")), false);
+  assert.equal(isOfflineFailure(new Error("Something went wrong in AGNTI. Try again in a moment.")), false);
   assert.equal(isOfflineFailure(new Error("That was too large to send.")), false);
   assert.equal(isOfflineFailure(null), false);
   assert.equal(isOfflineFailure(null, false), true);

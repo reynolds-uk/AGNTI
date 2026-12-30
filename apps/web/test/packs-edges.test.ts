@@ -14,7 +14,7 @@ import { onSignedOut } from '../src/signed-out.ts';
 const now = new Date(2026, 11, 16, 12, 0, 0);
 const today = new Date(2026, 11, 16, 12, 0, 0).toISOString();
 const yesterday = new Date(2026, 11, 15, 12, 0, 0).toISOString();
-const UNREADABLE = 'The reply could not be read.';
+const UNREADABLE = 'The answer from AGNTI could not be read. Try again.';
 
 function pack(overrides: Partial<PackSummary> = {}): PackSummary {
   return {
@@ -371,10 +371,10 @@ test('getPacks on 401 without a JSON error still signs out and uses the status f
     const emptyError: FetchLike = async () => jsonResponse({ error: '' }, 401);
 
     await assert.rejects(getPacks(plain), {
-      message: 'Something went wrong (401).',
+      message: 'You\'re signed out. Sign in again to continue.',
     });
     await assert.rejects(getPacks(emptyError), {
-      message: 'Something went wrong (401).',
+      message: 'You\'re signed out. Sign in again to continue.',
     });
     assert.equal(signedOutCalls, 2);
   } finally {
@@ -396,7 +396,7 @@ test('getPacks uses the status fallback for every unreadable error body', async 
     {
       status: 503,
       res: () => jsonResponse({}, 503),
-      words: 'Something went wrong (503).',
+      words: 'AGNTI is not answering just now. Its computer may be starting. Try again in a minute.',
     },
     {
       status: 502,
@@ -405,27 +405,27 @@ test('getPacks uses the status fallback for every unreadable error body', async 
           status: 502,
           headers: { 'Content-Type': 'text/plain' },
         }),
-      words: 'Something went wrong (502).',
+      words: 'AGNTI is not answering just now. Its computer may be starting. Try again in a minute.',
     },
     {
       status: 400,
       res: () => jsonResponse(['bad'], 400),
-      words: 'Something went wrong (400).',
+      words: 'Something went wrong in AGNTI. Try again in a moment.',
     },
     {
       status: 403,
       res: () => jsonResponse({ error: '' }, 403),
-      words: 'Something went wrong (403).',
+      words: 'Something went wrong in AGNTI. Try again in a moment.',
     },
     {
       status: 404,
       res: () => jsonResponse({ error: 42 }, 404),
-      words: 'Something went wrong (404).',
+      words: 'That is not here any more. Go back and look again.',
     },
     {
       status: 418,
       res: () => jsonResponse(null, 418),
-      words: 'Something went wrong (418).',
+      words: 'Something went wrong in AGNTI. Try again in a moment.',
     },
   ];
 

@@ -3,6 +3,8 @@
 // taken back and an item replaced by a correction are never given, and only the projects of
 // the kind the owner chose to offer are.
 
+import { closedNotes } from "../chat/keep.ts";
+import { writtenBy } from "../chat/whole-picture.ts";
 import { dayKey } from "../../../../packages/shared/src/day.ts";
 import type { Item, ProjectSummary, RecordStore } from "../record/record.ts";
 
@@ -96,6 +98,8 @@ interface OfferedItem {
   project: string | null;
   projectId: number | null;
   savedOn: string;
+  /** Whose words they are. Null for what stands in a file. */
+  writtenBy: string | null;
 }
 
 /** Words fit to hand to another program: no control characters, and not without end. */
@@ -118,8 +122,8 @@ function offeredProjects(store: RecordStore, offers: McpOffers): Map<number, Pro
 }
 
 /** The one rule: may this item be given to another program? */
-function offered(item: Item | null, projects: Map<number, ProjectSummary>, offers: McpOffers): item is Item {
-  if (!item) return false;
+function offered(item: Item | null, projects: Map<number, ProjectSummary>, offers: McpOffers, closed: ReadonlySet<number>): item is Item {
+  if (!item || closed.has(item.id)) return false;
   if (item.confidential) return false;
   if (item.retractedAt !== null) return false;
   if (item.supersededBy !== null) return false;
@@ -135,12 +139,13 @@ function view(item: Item, projects: Map<number, ProjectSummary>): OfferedItem {
     project: item.projectId === null ? null : cleanWords(projects.get(item.projectId)?.name ?? "", 200) || null,
     projectId: item.projectId,
     savedOn: dayKey(new Date(item.importedAt)),
+    writtenBy: item.source.kind === "conversation" || item.source.kind === "job" ? cleanWords(writtenBy(item), 200) : null,
   };
 }
 
 function line(item: OfferedItem): string {
   const where = item.project ? ` · ${item.project}` : "";
-  return `#${item.id} · ${item.kind}${where} · kept ${item.savedOn}\n${item.text}`;
+  return `#${item.id} · ${item.kind}${where} · kept ${item.savedOn}${item.writtenBy === null ? "" : ` · ${item.writtenBy}`}\n${item.text}`;
 }
 
 function wholeNumber(value: unknown): number | null {
@@ -178,7 +183,7 @@ export function runTool(store: RecordStore, offers: McpOffers, name: unknown, ra
     return refuse("arguments must be an object");
   }
   const args = (rawArgs ?? {}) as Record<string, unknown>;
-  const projects = offeredProjects(store, offers);
+  const projects = offeredProjects(store, offers), closed = closedNotes(store);
 
   if (name === "list_projects") {
     const extra = onlyKeys(args, []);
@@ -203,14 +208,15 @@ export function runTool(store: RecordStore, offers: McpOffers, name: unknown, ra
     if (id === null) return refuse("id must be an item's number");
     const item = store.get(id);
     // The same words whether it does not exist, is confidential, or is not on offer.
-    if (!offered(item, projects, offers)) return refuse("no such item");
+    if (!offered(item, projects, offers, closed)) return refuse("no such item");
     const shown = view(item, projects);
-    const source = cleanWords(item.source?.title ?? "", 200);
+    // The name of a conversation is what the owner asked first in it, which can be about anything, so it is never given.
+    const source = shown.writtenBy === null ? cleanWords(item.source?.title ?? "", 200) : "";
     const about = item.eventDate ? `\nAbout the day: ${String(item.eventDate).slice(0, 10)}` : "";
     return {
       kind: "result",
       text: `${line(shown)}${source ? `\nFrom: ${source}` : ""}${about}`,
-      structured: { item: { ...shown, source: source || null, aboutDay: item.eventDate ? String(item.eventDate).slice(0, 10) : null } },
+      structured: { item: { ...shown, source: source || shown.writtenBy, aboutDay: item.eventDate ? String(item.eventDate).slice(0, 10) : null } },
       isError: false,
     };
   }
@@ -229,7 +235,7 @@ export function runTool(store: RecordStore, offers: McpOffers, name: unknown, ra
     const found: Item[] = [];
     for (const id of from) found.push(...store.listProjectItems(id, { limit }));
     const items = found
-      .filter((item) => offered(item, projects, offers))
+      .filter((item) => offered(item, projects, offers, closed))
       .sort((a, b) => String(b.importedAt).localeCompare(String(a.importedAt)) || b.id - a.id)
       .slice(0, limit)
       .map((item) => view(item, projects));
@@ -252,7 +258,7 @@ export function runTool(store: RecordStore, offers: McpOffers, name: unknown, ra
   const hits = store.search(query, { projectId: project, projectIds: offers === "all" ? undefined : [...projects.keys()], limit: 200, alone: true });
   const items = hits
     .map((hit) => hit.item)
-    .filter((item) => offered(item, projects, offers))
+    .filter((item) => offered(item, projects, offers, closed))
     .filter((item) => kind === undefined || item.kind === kind)
     .slice(0, limit)
     .map((item) => view(item, projects));

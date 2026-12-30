@@ -513,7 +513,7 @@ function writeNewOutput(folder: string, relative: string, content: string | Buff
 
 /** What went with a question. A picture is written as a file of its own, and named here. */
 interface ExportedFile { name: string; words?: string; picture?: string }
-interface ExportedTurn { at: string; asked: string; files?: ExportedFile[]; answer: string; answeredBy: string; fromTheWeb?: true; ended: string }
+interface ExportedTurn { at: string; asked: string; files?: ExportedFile[]; answer: string; answeredBy: string; fromTheWeb?: true; /** The question before it, put to another AI. */ secondOpinion?: true; ended: string }
 interface ExportedChat { id: string; title: string; startedAt: string; turns: ExportedTurn[] }
 
 /** The conversations in Chat. A turn that rests on an item that is confidential now is left out, as the item is, with those that read it. */
@@ -551,7 +551,7 @@ function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: Exp
       // A conversation is named by a question. When that question is left out, so is the name.
       title: all.some((t) => out.has(t.id) && titleOf(t.asked) === title) ? "A conversation" : title,
       startedAt: safeText(r.created_at),
-      turns: turns.map((t) => ({ at: t.askedAt, asked: t.asked, ...(t.files.length > 0 ? { files: filesOf(t.id) } : {}), answer: t.answer, answeredBy: t.by.name || "Local AI", ...(t.by.web ? { fromTheWeb: true as const } : {}), ended: t.state })),
+      turns: turns.map((t) => ({ at: t.askedAt, asked: t.asked, ...(t.files.length > 0 ? { files: filesOf(t.id) } : {}), answer: t.answer, answeredBy: t.by.name || "Local AI", ...(t.by.web ? { fromTheWeb: true as const } : {}), ...(!turns.some((f) => f.id === t.also) ? {} : { secondOpinion: true as const }), ended: t.state })),
     });
   }
   return { chats, leftOut, pictures };
@@ -560,7 +560,7 @@ function readChats(db: DatabaseSync, includeConfidential: boolean): { chats: Exp
 function renderChats(chats: ExportedChat[]): string {
   const quoted = (text: string): string => text.split("\n").map((line) => (line === "" ? ">" : `> ${line}`)).join("\n");
   return chats.map((chat) => [`# ${oneLine(chat.title)}`, `Started ${plainDate(chat.startedAt)}`,
-    ...chat.turns.flatMap((t) => [quoted(t.asked), ...(t.files ?? []).map((f) => (f.picture === undefined ? `With the file: ${oneLine(f.name)} (its words are in conversations.json)` : `With the picture: ${oneLine(f.name)} (${f.picture})`)), `${t.answeredBy}${t.fromTheWeb ? ", from the web" : ""}, ${plainDate(t.at)}:`, t.answer === "" ? "(no answer)" : t.answer])].join("\n\n")).join("\n\n---\n\n") + "\n";
+    ...chat.turns.flatMap((t) => [t.secondOpinion ? "The same question, put to another AI:" : quoted(t.asked), ...(t.secondOpinion ? [] : t.files ?? []).map((f) => (f.picture === undefined ? `With the file: ${oneLine(f.name)} (its words are in conversations.json)` : `With the picture: ${oneLine(f.name)} (${f.picture})`)), `${t.answeredBy}${t.fromTheWeb ? ", from the web" : ""}, ${plainDate(t.at)}:`, t.answer === "" ? "(no answer)" : t.answer])].join("\n\n")).join("\n\n---\n\n") + "\n";
 }
 
 export function exportAll(

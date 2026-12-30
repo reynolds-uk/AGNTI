@@ -9,7 +9,7 @@ AGNTI can offer the record, read-only, to another AI app through the Model Conte
 
 ## What is never offered
 
-A confidential item, an item taken back, an older version of a corrected item, and a project that holds only confidential items are never offered. By default only Work projects are offered; `AGNTI_MCP_OFFERS` can be `work` (the default), `personal` or `all`, and items in no project are offered only under `all`.
+A confidential item, an item taken back, an older version of a corrected item, and a project that holds only confidential items are never offered. Nor is a kept answer of an AI that rests on an item closed since. An item says who wrote it when it doesn't come from a file, and the name of the conversation it came from is not given. By default only Work projects are offered; `AGNTI_MCP_OFFERS` can be `work` (the default), `personal` or `all`, and items in no project are offered only under `all`.
 
 ## Switching it on, at the Record machine
 

@@ -110,6 +110,7 @@ const ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "POST", path: "/api/mail/aaaaaaaaaaaaaaaaaaaaaa/back" },
   { method: "GET", path: "/api/standing" },
   { method: "POST", path: "/api/standing" },
+  { method: "GET", path: "/api/standing/from/chat-1/1" },
   { method: "POST", path: "/api/standing/1/run" },
   { method: "GET", path: "/api/across" },
   { method: "POST", path: "/api/across" },

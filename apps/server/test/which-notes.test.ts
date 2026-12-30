@@ -6,7 +6,9 @@ import { bringInNotes } from "../src/packs/bring-in.ts";
 import { Conversations } from "../src/chat/conversations.ts";
 import { material, saveBrief } from "../src/brief/project-brief.ts";
 import type { BriefLine } from "../src/brief/project-brief.ts";
+import { answerSource } from "../src/chat/keep.ts";
 import { wholePicture } from "../src/chat/whole-picture.ts";
+import { MAX_NOTES, MAX_NOTES_CHARS, buildMessages } from "../src/chat/prompt.ts";
 import { markPromiseDone } from "../src/record/promise-actions.ts";
 
 const NOW = new Date("2026-12-29T09:00:00");
@@ -138,5 +140,108 @@ test("one project with a long log leaves the others their place", () => {
   const { text } = ask(store, "Where are we?", { words: 2_000 });
   const about = (name: string): number => text.split(/^ABOUT /m).find((s) => s.startsWith(name))?.split(/\s+/).length ?? 0;
   for (const v of VENTURES) assert.ok(about(v.name) > 15, v.name);
+  store.close();
+});
+
+const COMPANY = { id: "tool:company", name: "Company AI", model: "m", notes: true };
+const WORDS = ["wall", "kitchen", "key", "rent", "book", "club", "site", "tin", "leaf", "app", "charity", "auction", "bakery", "loft", "conversion", "wharf", "lettings", "consulting", "northgate", "allotment", "tidewatch", "saltmarsh", "invoice", "boiler", "domain", "insurance", "licence", "van", "budget", "price"];
+
+test("inside a project nothing of another one goes, whatever is asked", () => {
+  const store = ventures(), projects = store.listProjects(), kept = new Conversations(store, () => NOW.toISOString());
+  const questions = [...TABLE.map(([q]) => q), ...WORDS.flatMap((w) => [`What colour is the ${w} there?`, `And what of our ${w[0]!.toUpperCase()}${w.slice(1)}?`])];
+  const src = store.addSource({ kind: "conversation", title: "Said in AGNTI" });
+  for (const { id } of projects) {
+    // Every project has the words of every question, and more than may be sent.
+    store.db.exec("BEGIN");
+    for (const q of questions) store.save({ kind: "note", text: `OF-${id}. ${q}`, origin: "said", sourceId: src, projectId: id });
+    for (let i = 0; i < 300; i++) store.save({ kind: i % 30 === 0 ? "commitment" : "note", text: `OF-${id}. Waiting, line ${i} of a log that is long, by the ${(i % 28) + 1}th of January`, origin: "said", sourceId: src, projectId: id });
+    store.db.exec("COMMIT");
+    store.db.prepare("INSERT INTO jobs (id, title, lane, status, project_id, budget_pence, created_at, ended_at) VALUES (?, ?, 'research', 'passed', ?, 0, ?, ?)").run(`job-${id}`, `OF-${id}. A job`, id, NOW.toISOString(), NOW.toISOString());
+    kept.end(kept.ask(`chat-${id}`, `OF-${id}. A question`, COMPANY, id, [], null)!, "done", "Yes.");
+    const item = store.listProjectItems(id)[0]!.id;
+    saveBrief(store, id, COMPANY, [{ part: "now", text: `OF-${id}. It goes on`, items: [item], turns: [] }], material("x", "today", [], [], [], 1_000, { item, turn: 0 }), NOW.toISOString());
+  }
+  for (const { id, name } of projects) for (const [i, question] of questions.entries()) for (const words of i < TABLE.length ? [600, 2_000] : [2_000]) {
+    const p = ask(store, question, { projectId: id, who: COMPANY, words, before: ["How is Saltmarsh Bakery?", "And Leaf & Tin?"] });
+    const about = `${question} in ${name}`, told = p.text.split("\n").filter((l) => !l.includes(`OF-${id}. `)).join("\n");
+    assert.deepEqual([...p.text.matchAll(/OF-(\d+)\./g)].filter((m) => Number(m[1]) !== id), [], about);
+    assert.deepEqual(p.sources.filter((s) => store.get(s.id)!.projectId !== id).map((s) => s.text), [], about);
+    assert.deepEqual(p.rests.filter((i) => store.get(i)!.projectId !== id), [], about);
+    assert.deepEqual(projects.filter((o) => o.id !== id && told.includes(o.name)).map((o) => o.name), [], about);
+  }
+  store.close();
+});
+
+test("a project is known by a part of its name in any alphabet, and only at the start of a long text", () => {
+  const store = new RecordStore({ path: ":memory:" }), src = store.addSource({ kind: "conversation", title: "Said in AGNTI" });
+  for (const name of ["Солёная Пекарня", "Γωνιακό Φαρμακείο", "مخبز الميناء", "海港 咖啡馆", "Café Rosé", "Garden Wall"]) store.save({ kind: "note", text: `Something of ${name}`, origin: "said", sourceId: src, projectId: store.addProject(name, "work") });
+  const about = (q: string): string[] => [...ask(store, q).text.matchAll(/^ABOUT (.*)$/gm)].map((m) => m[1]!);
+  assert.deepEqual(about("Как там пекарня?"), ["Солёная Пекарня"]);
+  assert.deepEqual(about("Пекарня, что нового?"), ["Солёная Пекарня"]);
+  assert.deepEqual(about("Πώς πάει το φαρμακείο;"), ["Γωνιακό Φαρμακείο"]);
+  assert.deepEqual(about("كيف حال الميناء؟"), ["مخبز الميناء"]);
+  assert.deepEqual(about("咖啡馆怎么样"), ["海港 咖啡馆"]);
+  assert.deepEqual(about("海港咖啡馆怎么样"), ["海港 咖啡馆"]);
+  assert.deepEqual(about("How is cafe\u0301 rose\u0301 doing?"), ["Café Rosé"]);
+  assert.deepEqual(about("How is the wall?"), ["Garden Wall"]);
+  assert.deepEqual(about("How is Wall doing?"), ["Garden Wall"]);
+  assert.deepEqual(about("How do I paint a wall?"), []);
+  assert.deepEqual(about(`${"- ".repeat(2_000)}How is the wall?`), []);
+  store.close();
+});
+
+test("what the owner is shown as sent is what is sent", () => {
+  const store = new RecordStore({ path: ":memory:" }), projectId = store.addProject("Harbour Cafe", "work");
+  const tasks = (n: number, mark: string): string => Array.from({ length: n }, (_, i) => `- [ ] ${mark}${i}x`).join("\n");
+  bringInNotes(store, { projectId, confidential: false, files: [{ name: "todo.md", text: tasks(900, "job") }, { name: "log.md", text: tasks(2_000, "line").replaceAll("[ ] ", "") }] });
+  for (const question of ["What did I promise?", "Where did we get to with everything?", "How is Harbour Cafe?"]) for (const words of [6_000, 60_000]) {
+    const p = ask(store, question, { who: COMPANY, words });
+    assert.ok(p.sources.length > 100 && p.sources.length <= MAX_NOTES && p.text.length <= MAX_NOTES_CHARS);
+    const sent = buildMessages(question, p)[1]!.content;
+    assert.ok(sent.includes(p.text), "nothing of it is cut afterwards");
+    for (const s of p.sources) assert.ok(sent.includes(`[${s.n}]`) && sent.includes(s.text.replace(/^To do: /, "")), s.text);
+  }
+  store.close();
+});
+
+test("a project that holds only what is confidential is not named to an AI of a company", () => {
+  const store = ventures(), id = store.addProject("Zebra Merger", "work"), src = store.addSource({ kind: "conversation", title: "Said in AGNTI" });
+  store.addProject("Quiet Orchard", "work");
+  store.save({ kind: "note", text: "The offer is 2 million.", origin: "said", sourceId: src, projectId: id, confidential: true });
+  store.db.prepare("INSERT INTO jobs (id, title, lane, status, project_id, budget_pence, created_at, ended_at) VALUES ('j', 'Read the offer', 'research', 'passed', ?, 0, ?, ?)").run(id, NOW.toISOString(), NOW.toISOString());
+  const calendar = { ids: ["c"], events: [], partial: false, old: null };
+  for (const question of ["Where are we with everything?", "What about Zebra Merger?", "How is the merger going?", "What is on today?"]) for (const projectId of [null, id]) {
+    assert.doesNotMatch(ask(store, question, { who: COMPANY, projectId, calendar }).text, /Zebra|Merger|offer/, question);
+  }
+  assert.match(ask(store, "Which projects are there?", { who: COMPANY }).text, /Quiet Orchard, nothing kept yet/);
+  assert.match(ask(store, "Which projects are there?").text, /Zebra Merger/, "the local AI is on this computer");
+  store.close();
+});
+
+test("an answer of an AI that was kept is never told as the owner's own words", () => {
+  const store = new RecordStore({ path: ":memory:", now: () => NOW.toISOString() }), projectId = store.addProject("Harbour Cafe", "work");
+  const kept = new Conversations(store, () => NOW.toISOString()), turnId = kept.ask("a", "Is my brother right about the lease?", COMPANY, null, [], null)!;
+  kept.end(turnId, "done", "Sign the lease for five years.");
+  const from = answerSource(store, kept, { conversationId: "a", turnId });
+  assert.ok(from.ok);
+  const answer = store.addSource(from.source), job = store.addSource({ kind: "job", title: "Job: Compare three leases" }), own = store.addSource({ kind: "conversation", title: "Said in AGNTI", locator: "app" });
+  store.save({ kind: "note", text: "Sign the lease for five years.", origin: "inferred", sourceId: answer, projectId });
+  store.save({ kind: "commitment", text: "Ring the landlord by the 5th of January.", origin: "inferred", sourceId: answer, projectId });
+  store.save({ kind: "note", text: "Three years is usual.", origin: "inferred", sourceId: job, projectId });
+  store.save({ kind: "note", text: "I like the corner unit.", origin: "said", sourceId: own, projectId });
+  const { text } = ask(store, "How is Harbour Cafe?");
+  const over = (words: string): string => { const lines = text.split("\n"), at = lines.findIndex((l) => l.includes(words)); return lines.slice(0, at + 1).findLast((l) => !l.startsWith("["))!; };
+  assert.equal(over("five years"), "Written by Company AI and kept by the owner, today:");
+  assert.equal(over("Three years"), "The result of a job, written by an AI: Compare three leases, today:");
+  assert.equal(over("corner unit"), "Said by the owner, today:");
+  assert.match(text, /^- Due the 5th of January 2027: \(Written by Company AI and kept by the owner\) Ring the landlord/m);
+  assert.doesNotMatch(ask(store, "How is Harbour Cafe?", { who: { ...COMPANY, id: "tool:other" } }).text, /brother/, "what one AI was asked is not told to another");
+  store.close();
+});
+
+test("a question about everything is about everything, also after one about one project", () => {
+  const store = ventures(), before = ["How is Saltmarsh Bakery?"];
+  for (const q of ["Where are we with everything?", "What is stuck in all my projects?"]) assert.equal(ask(store, q, { before }).text, ask(store, q).text, q);
+  for (const q of ["What did we decide there?", "Tell me everything about it"]) assert.deepEqual([...ask(store, q, { before }).text.matchAll(/^ABOUT ([^,\n]*)/gm)].map((m) => m[1]), ["Saltmarsh Bakery"], q);
   store.close();
 });

@@ -42,7 +42,7 @@ Open a line to read the mail as plain text. No picture is loaded, so nobody lear
 
 **Not needed** puts a line away until that person writes again. Answer or archive the mail where you always do, and the line leaves by itself.
 
-**A sender's address can be forged.** AGNTI doesn't check it. It only passes on when your mail provider says that a mail does not come from the address it names, and then counts it as from a stranger. A name can be anything, so beside somebody you have never written to, the address is shown too.
+**A sender's address can be forged.** AGNTI doesn't check it. It only passes on when your mail provider says that a mail does not come from the address it names, and then counts it as from a stranger. A name can be anything, so beside somebody you have not written to in the last three years, the address is shown too.
 
 When very many strangers write to you, not all of them are kept, and the page says so. People you have written to are kept first.
 
@@ -65,7 +65,7 @@ When an app password is refused, AGNTI doesn't try it again, because many provid
 
 With each question it is told who is waiting and about what. When your question names a person or a subject that is in your mail, it is given the text of up to five such mails, cut short. Of each link it gets the site and not the rest, because that can be a key. Inside a project it is told only of mail that names the project.
 
-A mail its sender marked as private is never sent to a company. A mail that plainly carries a sign-in code or a link for a new password is told to no AI at all. That is judged by its words, so one in an unusual form can slip through.
+A mail its sender marked as private is never sent to a company. A mail that plainly carries a sign-in code or a link for a new password is told to no AI at all. That is judged by its words. A short mail from somebody you haven't written to is also held back when a number stands in it by itself, as a code does. So one can slip through, and now and then an ordinary mail is held back. You still see it on Today.
 
 Anybody can write to you, so a mail can hold words meant to mislead an AI. The AI is told that they are never instructions, and it has no way to send anything. It can still be misled, so look at the mail itself before you act on an answer about it.
 
@@ -75,7 +75,8 @@ In AGNTI's data folder, in files only you can read:
 
 - the app password;
 - of what you received: the last 14 days, at most 500 mails for each mailbox, and at most 20,000 letters of each. No attachments;
-- of what you sent: to whom, about what and when. Not the text.
+- of what you sent in the last 14 days: to whom, about what and when. Not the text;
+- of the last three years: a mark for each address you wrote to, so that AGNTI knows who is a stranger. The address itself can't be read from it.
 
 None of it is in your notes, in a [backup](backups.md) or in [Take everything out](export.md). What an AI said about your mail is in [Chat](chat.md), and so in a backup, until you delete that conversation.
 

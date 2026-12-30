@@ -15,7 +15,18 @@ A standing job is something you ask for once and AGNTI does again and again. "Ev
 4. Choose when it runs: every day, every weekday, one day a week or one date a month, at a time on the clock of the computer AGNTI runs on. A date goes up to the 28th, so that every month has it.
 5. Press **Start it**.
 
-It runs once straight away, so you see what it gives. If another job is running just then, it waits for you to press **Run it now**. It only takes its place in the week after a run that worked. If the first run fails, the job says why and waits for you to press **Run it now**.
+It runs once straight away, so you see what it gives, unless it was made from an answer that counts as its first. If another job is running just then, it waits for you to press **Run it now**. It only takes its place in the week after a run that worked. If the first run fails, the job says why and waits for you to press **Run it now**.
+
+## Make one from an answer in Chat
+
+Under an answer in Chat, **More** holds **Ask this again regularly**. Under the newest answer from the web it stands in words. It opens the same form with the question, the conversation's project, the AI that answered and where it looked filled in. The time is Mondays at 07:00, or what the question says: "every morning", "on Fridays at 4", "this month".
+
+- The answer counts as the job's first when nothing was changed in the question, the project, the AI or where it looks, the same model still answers, and the answer had no file, no earlier turn, and no calendar or mailbox the job would not be told of. It is copied into the job's conversation with the notes it rests on, the job is not run at once, and the next run is told what it said. The copy stays when the first conversation is deleted.
+- Otherwise the job runs once straight away, and the form says what the answer had to go on that the job won't have.
+- A question that leans on the one before it is not started as it is. When the question before it is the first of the conversation, and the same AI was asked it in the same project and in the same way, the two are asked together. When not, the form asks for the missing words. This is judged by plain rules for English, without an AI.
+- When a job with the same words, project and place to look is there already, it opens and no second one is made.
+
+The app reads `GET /api/standing/from/<conversation>/<turn>`, and sends `from` with `POST /api/standing`.
 
 ## Read what it wrote
 

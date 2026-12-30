@@ -8,7 +8,7 @@ export interface StandingJob {
   ai: string; aiName: string; chatId: string | null; nextRunAt: string | null; paused: boolean; lastAt: string | null; problem: string | null; running: boolean;
 }
 export interface StandingAi { id: string; name: string; web: boolean; notes: boolean; outside: boolean }
-export interface StandingView { jobs: StandingJob[]; ais: StandingAi[]; chat: string; /** The names of those that can look at the web, connected or not. */ canWeb: string[]; made: number | null; started: boolean }
+export interface StandingView { jobs: StandingJob[]; ais: StandingAi[]; chat: string; /** The names of those that can look at the web, connected or not. */ canWeb: string[]; made: number | null; started: boolean; /** The one that was made was there already. */ had: boolean }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -26,7 +26,7 @@ export function parseStanding(v: unknown): StandingView | null {
       chatId: text(j.chatId), nextRunAt: text(j.nextRunAt), paused: j.paused === true, lastAt: text(j.lastAt), problem: text(j.problem), running: j.running === true });
   }
   const ais = (v.ais as unknown[]).flatMap((a) => (isObj(a) && text(a.id) && text(a.name) ? [{ id: String(a.id), name: String(a.name), web: a.web === true, notes: a.notes === true, outside: a.outside === true }] : []));
-  return { jobs, ais, chat: text(v.chat) ?? "", canWeb: Array.isArray(v.canWeb) ? v.canWeb.filter((n): n is string => text(n) !== null) : [], made: whole(v.made), started: v.started === true };
+  return { jobs, ais, chat: text(v.chat) ?? "", canWeb: Array.isArray(v.canWeb) ? v.canWeb.filter((n): n is string => text(n) !== null) : [], made: whole(v.made), started: v.started === true, had: v.had === true };
 }
 
 export const STANDING_TITLE = "Standing jobs";
@@ -76,20 +76,26 @@ export function readsWords(ais: readonly StandingAi[], id: string, web: boolean)
   return ai.outside ? `${ai.name} is sent what bears on it in your notes, each time. Confidential notes are left out.` : "It reads your notes on this computer, and nothing leaves it.";
 }
 
-export interface StandingBody { ask: string; web: boolean; every: string; day: number | null; hour: number; minute: number; projectId: number | null; ai: string }
+export interface StandingBody { ask: string; web: boolean; every: string; day: number | null; hour: number; minute: number; projectId: number | null; ai: string; /** The answer in Chat it is made from. */ from?: { chatId: string; turnId: number } }
+
+/** When the form says it runs, or what is missing. */
+export function ruleOf(form: StandingForm): StandingRule | string {
+  const [h, m] = form.time.split(":").map(Number);
+  return readRule({ every: form.every, day: form.every === "week" ? Number(form.weekday) : Number(form.date), hour: form.time === "" ? undefined : h, minute: m });
+}
 
 export function bodyOf(form: StandingForm, ai: string): { ok: true; body: StandingBody } | { ok: false; field: "ask" | "time" | "ai"; words: string } {
   const ask = form.ask.trim();
   if (ask === "") return { ok: false, field: "ask", words: "Say what it should do." };
   if (/:$/.test(ask)) return { ok: false, field: "ask", words: "Finish the sentence, for example with the names." };
-  const [h, m] = form.time.split(":").map(Number);
-  const rule = readRule({ every: form.every, day: form.every === "week" ? Number(form.weekday) : Number(form.date), hour: form.time === "" ? undefined : h, minute: m });
+  const rule = ruleOf(form);
   if (typeof rule === "string") return { ok: false, field: "time", words: rule };
   if (ai === "") return { ok: false, field: "ai", words: "Choose an AI for it." };
   return { ok: true, body: { ask, web: form.web, ...rule, projectId: form.projectId, ai } };
 }
 
-const at = (iso: string, now: Date): string => {
+/** "on Monday the 4th at 07:00" */
+export const whenWords = (iso: string, now: Date): string => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000);
@@ -101,19 +107,19 @@ const at = (iso: string, now: Date): string => {
 function thenWords(j: StandingJob, now: Date): string {
   if (j.nextRunAt === null) return "It does not run by itself until it has worked once. Press Run it now to try again.";
   if (j.paused) return "It is paused, and does not run until you let it.";
-  return Date.parse(j.nextRunAt) <= now.getTime() ? "AGNTI tries again as soon as it can." : `AGNTI tries again ${at(j.nextRunAt, now)}.`;
+  return Date.parse(j.nextRunAt) <= now.getTime() ? "AGNTI tries again as soon as it can." : `AGNTI tries again ${whenWords(j.nextRunAt, now)}.`;
 }
 
 /** How it stands, in one line, and whether that is bad news. */
 export function stateWords(j: StandingJob, now: Date): { words: string; bad: boolean } {
   if (j.running) return { words: `${j.aiName} is working on it now.`, bad: false };
-  if (j.problem !== null) return { words: `It did not work ${j.lastAt === null ? "" : at(j.lastAt, now)}. ${j.problem} ${thenWords(j, now)}`.replace(" .", "."), bad: true };
+  if (j.problem !== null) return { words: `It did not work ${j.lastAt === null ? "" : whenWords(j.lastAt, now)}. ${j.problem} ${thenWords(j, now)}`.replace(" .", "."), bad: true };
   if (j.paused) return { words: "Paused. It does not run until you let it.", bad: false };
   if (j.nextRunAt === null) return { words: "It has not run yet. Press Run it now to start it.", bad: false };
-  const last = `Last ran ${j.lastAt === null ? "" : at(j.lastAt, now)}.`;
+  const last = `Last ran ${j.lastAt === null ? "" : whenWords(j.lastAt, now)}.`;
   // Its time has passed while another one was running, or while the computer was off.
-  if (Date.parse(j.nextRunAt) <= now.getTime()) return { words: `${last} It was due ${at(j.nextRunAt, now)}, and runs as soon as it can.`, bad: false };
-  return { words: `${last} Next ${at(j.nextRunAt, now)}.`, bad: false };
+  if (Date.parse(j.nextRunAt) <= now.getTime()) return { words: `${last} It was due ${whenWords(j.nextRunAt, now)}, and runs as soon as it can.`, bad: false };
+  return { words: `${last} Next ${whenWords(j.nextRunAt, now)}.`, bad: false };
 }
 
 /** "Every Monday at 07:00, from the web", by the AI chosen for it */

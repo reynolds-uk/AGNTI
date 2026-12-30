@@ -318,7 +318,7 @@ export function BringInSheet({ open, onClose, projectId = null, onSaved, files }
           </Card>
         )}
         {problem?.kind === "read" && (
-          <ErrorState title={M.BRING_IN_READ_FAILED_TITLE} reason={problem.reason}
+          <ErrorState title={from === "ai" ? M.OTHER_AI_READ_FAILED_TITLE : M.BRING_IN_READ_FAILED_TITLE} reason={problem.reason}
             onRetry={online ? () => { void read(picked.current, parts); } : undefined} />
         )}
         {saved !== null && (

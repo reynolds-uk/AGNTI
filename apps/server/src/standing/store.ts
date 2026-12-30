@@ -49,10 +49,23 @@ export class StandingStore {
     return r === undefined ? null : toJob(r);
   }
 
+  /** The one that writes in this conversation, also when it was ended since. */
+  inChat(chatId: string): StandingJob | null {
+    const r = this.db.prepare("SELECT * FROM standing_jobs WHERE chat_id = ?").get(chatId) as Row | undefined;
+    return r === undefined ? null : toJob(r);
+  }
+
   add(j: Pick<StandingJob, "title" | "ask" | "projectId" | "web" | "rule" | "ai" | "aiName">): StandingJob {
     const id = Number(this.db.prepare(`INSERT INTO standing_jobs (title, ask, project_id, web, every, day, hour, minute, ai, ai_name, chat_id, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(j.title, j.ask, j.projectId, j.web ? 1 : 0, j.rule.every, j.rule.day, j.rule.hour, j.rule.minute, j.ai, j.aiName, newChat(), this.now().toISOString()).lastInsertRowid);
     return this.get(id)!;
+  }
+
+  /** Its first answer was there before it was made, and was read. So it has worked once, and waits for its time. */
+  began(id: number, turn: number, at: string): void {
+    const job = this.get(id);
+    if (job === null) return;
+    this.db.prepare("UPDATE standing_jobs SET last_turn = ?, seen_turn = ?, last_at = ?, next_run_at = ? WHERE id = ?").run(turn, turn, at, nextTime(job.rule, this.now()).toISOString(), id);
   }
 
   /** The one that has waited longest, among those whose time has come. */

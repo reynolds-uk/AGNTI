@@ -75,7 +75,7 @@ test("on when a model is named, without its address", async () => {
     assert.equal(res.status, 200);
     const text = await res.text();
     assert.equal(text.includes("127.0.0.1"), false);
-    assert.deepEqual(JSON.parse(text), { on: true, id: "local", model: "fake-model", limit: 8000, words: 8000, pictures: true });
+    assert.deepEqual(JSON.parse(text), { on: true, id: "local", model: "fake-model", limit: 8000, words: 8000, pictures: true, ais: [{ id: "local", name: "Local AI", notes: true, limit: 8000, words: 8000, pictures: true, web: false }] });
   } finally {
     if (s) await s.close();
     restoreEnv();

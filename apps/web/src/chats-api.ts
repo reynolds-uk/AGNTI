@@ -1,9 +1,13 @@
 // The conversations AGNTI keeps: the calls, and the shape of what comes back. No React here, so it can be tested on its own.
 import type { AnswerSource } from "./answer.tsx";
 import type { ChatProject, Said } from "./chat-store.ts";
+import { LOCAL_AI_NAME } from "./ais-model.ts";
 import { filesMark, readSaidFiles } from "./chat-files-model.ts";
 import type { SaidFile } from "./chat-files-model.ts";
+import { readTold } from "./chat-second-model.ts";
+import type { Told } from "./chat-second-model.ts";
 import { signedOut } from "./signed-out.ts";
+import { NOT_REACHED, plainReason, statusReason } from "./went-wrong.ts";
 
 export interface ChatLine { id: string; title: string; lastAt: string; turns: number; found: string | null }
 export interface ChatList { chats: ChatLine[]; more: boolean }
@@ -11,13 +15,19 @@ export interface KeptTurn {
   id: number; asked: string; answer: string; state: "writing" | "done" | "stopped" | "failed"; problem: string | null;
   at: string; project: ChatProject | null; by?: { name: string; notes: boolean; /** The AI that looked it up on the web. */ web?: string }; unseen: boolean; sources: AnswerSource[]; used: number[];
   files?: SaidFile[];
+  /** The AI that was asked. */
+  ai?: string;
+  /** The turn it is a second opinion on. */
+  also?: number;
+  told?: Told[];
+  less?: Told[];
   /** It rests on a note made confidential or taken back since. */
   closed?: true;
 }
 export interface KeptChat { id: string; title: string; turns: KeptTurn[] }
 
-export const CHATS_UNREADABLE = "The reply could not be read.";
-export const CHATS_UNREACHABLE = "Can't reach AGNTI. Check you're on your private network and try again.";
+export const CHATS_UNREADABLE = "The answer from AGNTI could not be read. Try again.";
+export const CHATS_UNREACHABLE = NOT_REACHED;
 export const CHATS_OFFLINE = "You're offline. Try again when you're back online.";
 /** The conversation was deleted, on this device or another. */
 export class NoSuchChat extends Error {}
@@ -58,6 +68,8 @@ function readTurn(v: unknown): KeptTurn | null {
     ...(isObj(v.by) && typeof v.by.name === "string" ? { by: { name: v.by.name, notes: v.by.notes !== false, ...(v.by.web === true && typeof v.by.id === "string" ? { web: v.by.id } : {}) } } : {}),
     unseen: v.unseen === true, sources: sources as AnswerSource[], used: Array.isArray(v.used) ? v.used.filter(whole) : [],
     ...(readSaidFiles(v.files) === undefined ? {} : { files: readSaidFiles(v.files) }),
+    ...(typeof v.ai === "string" && v.ai !== "" ? { ai: v.ai, ...(whole(v.also) ? { also: v.also } : {}) } : {}),
+    ...(readTold(v.told).length > 0 ? { told: readTold(v.told) } : {}), ...(readTold(v.less).length > 0 ? { less: readTold(v.less) } : {}),
     ...(v.closed === true ? { closed: true as const } : {}),
   };
 }
@@ -87,7 +99,7 @@ async function call(method: string, path: string, body?: unknown): Promise<unkno
   }
   if (res.ok) return data;
   if (res.status === 401) signedOut();
-  const words = isObj(data) && typeof data.error === "string" && data.error !== "" ? data.error : `Something went wrong (${res.status}).`;
+  const words = isObj(data) && typeof data.error === "string" && data.error !== "" ? plainReason(data.error) : statusReason(res.status);
   throw res.status === 404 ? new NoSuchChat(words) : new Error(words);
 }
 
@@ -116,9 +128,11 @@ export function saidOf(turn: KeptTurn, key: number): Said {
   return {
     key, text: turn.asked, kind: "note", state: "kept", asked: true, turnId: turn.id, askedInProject: turn.project !== null, ...(turn.files === undefined ? {} : { files: turn.files }), ...(turn.closed ? { closed: true as const } : {}),
     ...(turn.by?.web === undefined ? {} : { web: { id: turn.by.web, name: turn.by.name } }),
+    ...(turn.also === undefined || turn.ai === undefined ? {} : { also: { first: turn.also, to: turn.ai, name: turn.by?.name ?? LOCAL_AI_NAME } }),
     answer: {
       text: turn.answer, sources: turn.sources, used: turn.used, writing: turn.state === "writing", error,
-      ...(turn.by === undefined ? {} : { by: { name: turn.by.name, notes: turn.by.notes } }), ...(turn.unseen ? { unseen: true } : {}),
+      ...(turn.by === undefined ? {} : { by: { name: turn.by.name, notes: turn.by.notes, ...(turn.ai === undefined ? {} : { id: turn.ai }) } }), ...(turn.unseen ? { unseen: true } : {}),
+      ...(turn.told === undefined ? {} : { told: turn.told }), ...(turn.less === undefined ? {} : { less: turn.less }),
     },
   };
 }
@@ -137,7 +151,8 @@ export function mergeSaid(here: Said[], turns: KeptTurn[], nextKey: () => number
     && !(s.answer && !s.answer.writing && s.answer.error === null && s.answer.text.trim() !== "")).reverse();
   for (const turn of [...turns].reverse()) {
     if (keys.has(turn.id)) continue;
-    const same = unsent.find((s) => !places.has(s.key) && s.text === turn.asked && filesMark(s.files) === filesMark(turn.files) && (s.web !== undefined) === (turn.by?.web !== undefined));
+    const same = unsent.find((s) => !places.has(s.key) && s.text === turn.asked && filesMark(s.files) === filesMark(turn.files) && (s.web !== undefined) === (turn.by?.web !== undefined)
+      && s.also?.first === turn.also && (s.also === undefined || s.also.to === turn.ai));
     if (same) { keys.set(turn.id, same.key); places.set(same.key, turn.id); }
   }
   const after = new Map<number, Said[]>();

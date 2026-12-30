@@ -15,6 +15,7 @@
 // quietly move the day and lose the marks. A promise is changed with Done or a new due day.
 import type { Item, Kind, RecordStore } from "./record.ts";
 import { recordText } from "../http/input-limits.ts";
+import { isAnswerPlace } from "../../../../packages/shared/src/answer-place.ts";
 
 export const CORRECT_KINDS: ReadonlySet<Kind> = new Set<Kind>(["fact", "decision", "note"]);
 export const CORRECT_KIND_WORDS = "kind must be fact, decision or note";
@@ -74,13 +75,15 @@ export function correctItem(
     }
   }
   if (newText === old.text && newKind === old.kind && !moved) return { status: 409, body: { error: CORRECT_UNCHANGED } };
+  // An answer of an AI that was kept stays that AI's, also when the owner mended its words.
+  const ofAnAi = old.origin === "inferred" && isAnswerPlace(old.source.locator);
   try {
     // The source is kept with the item or not at all.
     const item = store.inTransaction(() => store.supersede(id, {
       kind: newKind,
       text: newText,
-      origin: "said",
-      sourceId: store.addSource({ kind: "conversation", title: CORRECT_SOURCE_TITLE, locator: `record:${id}:corrected` }),
+      origin: ofAnAi ? "inferred" : "said",
+      sourceId: ofAnAi ? old.source.id : store.addSource({ kind: "conversation", title: CORRECT_SOURCE_TITLE, locator: `record:${id}:corrected` }),
       eventDate: old.eventDate ?? undefined,
       confidential: old.confidential,
       // Undefined leaves the item in the project it was in (the store carries it over).

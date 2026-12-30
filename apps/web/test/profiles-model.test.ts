@@ -170,6 +170,6 @@ test('getWorkers rejects a reply of the wrong shape', async () => {
   const { fetchFn } = fakeFetch(200, { profiles: 'none', errors: [] });
 
   await assert.rejects(getWorkers(fetchFn), {
-    message: 'The reply could not be read.',
+    message: 'The answer from AGNTI could not be read. Try again.',
   });
 });

@@ -45,8 +45,8 @@ export const WORK_OFFLINE_TITLE = "You're offline";
 export const WORK_OFFLINE_BODY = "Jobs can't be reloaded until you're back online.";
 export const WORK_OFFLINE_WHY = "You're offline";
 export const WORK_RETRY_LABEL = "Try again";
-export const WORK_ERROR_REASON = "The Record machine did not answer.";
-export const WORK_BAD_DATA_REASON = "The jobs reply from the Record machine could not be read.";
+export const WORK_ERROR_REASON = "AGNTI did not answer. Try again.";
+export const WORK_BAD_DATA_REASON = "The answer from AGNTI could not be read. Try again.";
 
 export const WORK_EMPTY: Record<Filter, { title: string; body: string }> = {
   running: {

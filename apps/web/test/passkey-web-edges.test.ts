@@ -811,7 +811,7 @@ test(
     try {
       await rejectsWith(
         addPasskey("This phone", { fetchFn, credentials: standInCredentials().credentials }),
-        "Something went wrong (500).",
+        "Something went wrong in AGNTI. Try again in a moment.",
       );
     } finally {
       watch.stop();

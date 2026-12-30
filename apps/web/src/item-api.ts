@@ -21,8 +21,9 @@ export type {
   ItemSourceData,
   ReadItemData,
 } from "./item-reader-model.ts";
+import { plainReason, statusReason } from "./went-wrong.ts";
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 const KINDS = new Set(["fact", "decision", "commitment", "note"]);
 const ORIGINS = new Set(["said", "inferred", "checked"]);
 
@@ -105,9 +106,9 @@ async function serverError(res: Response): Promise<string> {
     data = null;
   }
   if (isRecord(data) && isText(data.error) && data.error.trim().length > 0) {
-    return data.error;
+    return plainReason(data.error);
   }
-  return `Something went wrong (${res.status}).`;
+  return statusReason(res.status);
 }
 
 /** GET /api/records/<id> and return the whole item, with its project and replacements. */

@@ -7,7 +7,7 @@ export const PROJECT_PAGE_LOADING_LABEL = "Loading project";
 export const PROJECT_PAGE_ERROR_TITLE = "Couldn't load this project";
 export const PROJECT_PAGE_ERROR_REASON = "The project could not be loaded.";
 export const PROJECT_PAGE_BAD_DATA_REASON =
-  "The project reply from the Record machine could not be read.";
+  "The answer from AGNTI could not be read. Try again.";
 export const PROJECT_PAGE_EMPTY_TITLE = "Nothing here yet";
 export const PROJECT_PAGE_EMPTY_BODY =
   "Items, promises due and jobs for this project show here when added.";

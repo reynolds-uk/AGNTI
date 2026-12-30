@@ -92,7 +92,7 @@ test('a 500 throws the status fallback for both calls', async () => {
   for (const call of [getToday, getBrief]) {
     const { fetchFn } = fakeFetch(500, { oops: true });
     await assert.rejects(call(fetchFn), {
-      message: 'Something went wrong (500).',
+      message: 'Something went wrong in AGNTI. Try again in a moment.',
     });
   }
 });

@@ -20,6 +20,7 @@ import { getAbout } from "../../web/src/about-api.ts";
 import { getFactory } from "../../web/src/factory-api.ts";
 import { onSignedOut } from "../../web/src/signed-out.ts";
 import type { WorkerProfile } from "../../../packages/shared/src/worker-profile.ts";
+import { plainReason } from "../../web/src/went-wrong.ts";
 
 // The days and hours below are those of London, wherever this runs.
 process.env.TZ = "Europe/London";
@@ -76,7 +77,8 @@ function installWebFetch(base: string, initialCookie: string | null) {
 async function rejectsWith(promise: Promise<unknown>, message: string): Promise<void> {
   await assert.rejects(promise, (error: unknown) => {
     assert.ok(error instanceof Error, "expected an Error");
-    assert.equal(error.message, message);
+    // The server's own words when they say enough, and a whole sentence for its short refusals.
+    assert.equal(error.message, plainReason(message));
     return true;
   });
 }

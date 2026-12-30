@@ -3,8 +3,9 @@
 import { afterPress } from "../press.ts";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from "react";
-import { ArrowUp, Check, ChevronDown, CloudOff, Copy } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, CloudOff, Copy, Flag, Globe, Hammer, MessagesSquare, NotebookPen, Repeat } from "lucide-react";
 import type { Kind } from "../api.ts";
+import { AGAIN_LABEL } from "../ask-again-model.ts";
 import type { ChatSource } from "../chat-stream.ts";
 import type { ChatSurfaceState } from "../chat-status.ts";
 import { CHAT_COMPOSER_HINT, composerOpen } from "../chat-composer-model.ts";
@@ -16,10 +17,13 @@ import type { Reply } from "../chat-store.ts";
 import { answerPlainText, COPY_ANSWER_LABEL } from "../copy-model.ts";
 import { copyAnnouncement, useCopyButton } from "../copy.ts";
 import { WrongButton } from "../feedback-button.tsx";
+import { FEEDBACK_BUTTON_LABEL } from "../feedback-model.ts";
 import { KIND_LABEL } from "../kinds.ts";
+import { MoreMenu } from "../more-menu.tsx";
+import type { MoreItem } from "../more-menu.tsx";
 import { Toast } from "../overlays.tsx";
 import type { ToastMessage } from "../overlays.tsx";
-import { Button, cx, Segmented } from "../ui.tsx";
+import { Button, cx, Segmented, useOnline } from "../ui.tsx";
 
 export function ChatComposer({
   box,
@@ -129,7 +133,10 @@ export function ChatComposer({
   const composerIsOpen = composerOpen({ focused, text, kind, files: files.count });
 
   return (
-    <form onSubmit={onSubmit} onFocus={() => setFocused(true)} onBlur={(e) => {
+    <form onSubmit={onSubmit} onFocus={(e) => {
+      // A press on Undo must not open the box: it would push Undo away from under the finger.
+      if (!e.target.closest(".toast")) setFocused(true);
+    }} onBlur={(e) => {
       const form = e.currentTarget;
       if (form.contains(e.relatedTarget as Node | null)) return;
       afterPress((waited) => {
@@ -227,21 +234,46 @@ export const LOOK_ON_WEB_LABEL = "Look on the web";
 
 export const BUILD_THIS_LABEL = "Build this";
 
-export function AnswerActions({ text, sources, used, about, onWeb, onBuild }: {
+export const KEEP_ANSWER_LABEL = "Keep as a note";
+
+/** One quiet row: copy, keep, and the rest behind More. In words stands only what the owner may want next. */
+export function AnswerActions({ text, sources, used, about, onKeep, another, again, onWeb, onBuild }: {
   text: string;
   sources: AnswerSource[];
   used: number[];
   about: string;
+  onKeep?: () => void;
+  /** Asks another AI the same. In words under the newest question, and under More for an older one. */
+  another?: { label: string; onPress: () => void; newest: boolean };
+  /** Makes a standing job of the question. In words under the newest answer from the web, which is out of date soonest, and under More for the rest. */
+  again?: { onPress: () => void; inWords: boolean };
   onWeb?: () => void;
   onBuild?: () => void;
 }) {
+  const [wrong, setWrong] = useState(false);
+  const online = useOnline();
+  const more: MoreItem[] = [
+    ...(another && !another.newest ? [{ label: another.label, icon: MessagesSquare, onPress: another.onPress }] : []),
+    ...(again && !again.inWords ? [{ label: AGAIN_LABEL, icon: Repeat, onPress: again.onPress }] : []),
+    ...(onWeb ? [{ label: LOOK_ON_WEB_LABEL, icon: Globe, onPress: onWeb }] : []),
+    ...(onBuild ? [{ label: BUILD_THIS_LABEL, icon: Hammer, onPress: onBuild }] : []),
+    ...(about && online ? [{ label: FEEDBACK_BUTTON_LABEL, icon: Flag, onPress: () => setWrong(true) }] : []),
+  ];
   return (
-    <div className="answer-actions -ml-3.5 mt-2 flex flex-wrap items-center gap-2">
-      <AnswerCopyButton text={text} sources={sources} used={used} />
-      {about && <WrongButton kind="answer" about={about.slice(0, 120)} quiet />}
-      {onWeb && <Button look="quiet" onClick={onWeb}>{LOOK_ON_WEB_LABEL}</Button>}
-      {onBuild && <Button look="quiet" onClick={onBuild}>{BUILD_THIS_LABEL}</Button>}
-    </div>
+    <>
+      <div className="answer-actions -ml-3.5 mt-2 flex flex-wrap items-center">
+        <AnswerCopyButton text={text} sources={sources} used={used} />
+        {onKeep && (
+          <button type="button" aria-label={KEEP_ANSWER_LABEL} title={KEEP_ANSWER_LABEL} onClick={onKeep} className="answer-action size-11 shrink-0">
+            <NotebookPen aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+          </button>
+        )}
+        <MoreMenu items={more} />
+        {another?.newest && <span className="ml-2 min-w-0"><Button look="secondary" onClick={another.onPress}>{another.label}</Button></span>}
+      </div>
+      {again?.inWords && <div className="-ml-5 lg:-ml-4"><Button look="quiet" icon={Repeat} onClick={again.onPress}>{AGAIN_LABEL}</Button></div>}
+      {wrong && <div className="mt-2"><WrongButton kind="answer" about={about.slice(0, 120)} onLeave={() => setWrong(false)} /></div>}
+    </>
   );
 }
 

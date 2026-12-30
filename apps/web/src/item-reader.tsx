@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { ChevronDown, ChevronRight, CloudOff } from "lucide-react";
 import { ApiError, api } from "./api.ts";
-import { pushAddress, replaceAddress } from "./address.ts";
+import { openAddress, pushAddress, replaceAddress } from "./address.ts";
 import { getItem, getItemHistory, isReadItemReply, markItemChecked } from "./item-api.ts";
 import type { CheckItemResult, ReadItemData } from "./item-api.ts";
 import { CorrectSheet } from "./item-correct.tsx";
@@ -272,12 +272,13 @@ function EarlierVersions({ view, online, now }: {
   );
 }
 
-function LoadedItem({ view, stale, online, now, onCorrected, onChecked }: {
+function LoadedItem({ view, stale, online, now, onCorrected, onReplaced, onChecked }: {
   view: ItemReaderView;
   stale: boolean;
   online: boolean;
   now: Date;
   onCorrected: (id: number) => void;
+  onReplaced: () => void;
   onChecked: (reply: CheckItemResult) => void;
 }) {
   const [correcting, setCorrecting] = useState(false);
@@ -369,6 +370,9 @@ function LoadedItem({ view, stale, online, now, onCorrected, onChecked }: {
           {view.source.locator && (
             <p className="mt-1 break-words text-sm text-text-secondary">{view.source.locator}</p>
           )}
+          {view.source.chat !== null && (
+            <div className="-ml-4 lg:-ml-3"><Button look="quiet" onClick={() => openAddress(view.source.chat!)}>Open the conversation</Button></div>
+          )}
           {view.source.passage && (
             <blockquote className="mt-3 whitespace-pre-wrap break-words border-l-2 border-border-strong pl-3 text-md text-text-secondary">
               {view.source.passage}
@@ -424,6 +428,7 @@ function LoadedItem({ view, stale, online, now, onCorrected, onChecked }: {
           open
           view={view}
           onClose={() => setCorrecting(false)}
+          onReplaced={onReplaced}
           onCorrected={(newId) => {
             setCorrecting(false);
             onCorrected(newId);
@@ -563,7 +568,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
   };
 
   return (
-    <Sheet open={open} title={sheetTitle} onClose={onClose}>
+    <Sheet open={open} title={sheetTitle} onClose={onClose} byAddress>
       <div data-panel="item" className="flex flex-col gap-3">
         <p role="status" className="sr-only">{itemReaderAnnouncement(surface)}</p>
         {staleLineText !== null && (
@@ -591,7 +596,7 @@ export function ItemReader({ open, id, itemId, onClose, now }: {
         )}
         {surface.kind === "one" && (
           <LoadedItem view={surface.view} stale={stale !== null} online={online} now={anchor}
-            onCorrected={handleCorrected} onChecked={handleChecked} />
+            onCorrected={handleCorrected} onReplaced={() => setTries((n) => n + 1)} onChecked={handleChecked} />
         )}
       </div>
       {open && <div aria-hidden className="sheet-foot -mb-4 lg:hidden" />}

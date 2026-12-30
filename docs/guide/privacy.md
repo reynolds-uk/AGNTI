@@ -26,11 +26,15 @@ Allowing an AI to read your notes doesn't show it your calendar. You switch that
 
 ## Your mail
 
-You switch it on for each mailbox in the same way, under **System**, **Your mail**. The AI is then told who waits for an answer and about what, with each question, and the text of up to five mails when a question names who wrote them or what they are about. Mails their sender marked as private are left out, and so are sign-in codes. Google AI is never told of your mail: [here is why](mail.md#who-may-see-it). Switching it off works as it does for a calendar.
+You switch it on for each mailbox in the same way, under **System**, **Your mail**. The AI is then told who waits for an answer and about what, with each question, and the text of up to five mails when a question names who wrote them or what they are about. Mails their sender marked as private are left out, and so are mails with a sign-in code or a link for a new password. That is judged by their words, so one can slip through. Google AI is never told of your mail: [here is why](mail.md#who-may-see-it). Switching it off works as it does for a calendar.
 
 ## Between one AI and another
 
 What you say to one AI isn't passed to another, also not by way of a project's summary: an AI that may not see one of the conversations a summary was made from isn't shown that summary.
+
+In Chat you can [ask a second AI](chat.md#ask-a-second-ai) the same question. It gets the question and its files, not the first AI's answer.
+
+An answer that you [keep as a note](notes.md#keep-an-answer) is a note from then on, and goes to every AI that may read your notes.
 
 ## When you have software built
 

@@ -30,7 +30,7 @@ function kit() {
   const jobs = new StandingStore(store.db, () => box.now);
   const runner = new StandingRunner({ store, chat, jobs, named, paid: async () => box.plan, tell: (went, job) => { told.push(`${went}: ${job.title}`); opened.push(job.chatId); } });
   const ais = { get: () => ({ chat: "tool:strong", keyed: [], tools: { strong: { model: null, notes: true } } }) } as unknown as AiStore;
-  const call = (method: string, path: string, body: Record<string, unknown> = {}) => standingRoute({ store, jobs, runner, ais, named, has: (id) => keptFor(chat, store).has(id) }, method, path, async (keys) => Object.keys(body).find((k) => !keys.includes(k)) ?? body) as Promise<{ status: number; body: any }>;
+  const call = (method: string, path: string, body: Record<string, unknown> = {}) => standingRoute({ store, jobs, runner, ais, named, chat }, method, path, async (keys) => Object.keys(body).find((k) => !keys.includes(k)) ?? body) as Promise<{ status: number; body: any }>;
   const make = (more: Record<string, unknown> = {}) => call("POST", "/api/standing", { ask: "What changed at the three cafes?", every: "week", day: 1, hour: 7, minute: 0, ai: "tool:strong", ...more });
   const note = (text: string, projectId: number | null = null) => store.save({ kind: "note", text, origin: "said", sourceId: src, projectId, confidential: false }).id;
   return { box, store, chat, asked, told, opened, jobs, runner, call, make, note, turns: (id: string) => keptFor(chat, store).turns(id) };

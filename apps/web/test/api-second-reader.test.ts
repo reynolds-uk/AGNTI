@@ -8,9 +8,10 @@ import { onSignedOut } from "../src/signed-out.ts";
 
 const realFetch = globalThis.fetch;
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 const OFFLINE = "You're offline. Try again when you're back online.";
-const TIMED_OUT = "The Record machine took too long to answer. Try again.";
+const TIMED_OUT = "AGNTI took too long to answer. Try again.";
+const TIMED_OUT_CHANGE = "AGNTI took too long to answer. It may have been done all the same, so look before you try again.";
 const UNREACHABLE = "Can't reach AGNTI. Check you're on your private network and try again.";
 const APP_ORIGIN = "https://app.example/";
 
@@ -76,6 +77,7 @@ function successFor(url: string, method: string): Response {
   if (url.endsWith("/away")) return jsonResponse({ away: true });
   if (url === "/api/mail/key-a") return jsonResponse({ mail: { key: "key-a", address: "ann@glass.example" } });
   if (url.startsWith("/api/mail")) return jsonResponse({ waiting: [], all: 0, mailboxes: [] });
+  if (url.startsWith("/api/standing/from/")) return jsonResponse({ jobs: [], ais: [], chat: "local", from: { chatId: "chat-1", turnId: 4, ask: "What changed?" } });
   if (url.startsWith("/api/standing")) return jsonResponse({ jobs: [], ais: [], chat: "local" });
   if (url === "/api/across") return jsonResponse({ projects: [], writing: null, left: 0, writer: null, off: "No AI." });
   if (url === "/api/projects/7/brief") return jsonResponse({ state: "none", lines: [], by: null, madeAt: null, notes: 0, talks: 0, since: 0, problem: null, writer: null, off: "No AI." });
@@ -130,6 +132,7 @@ function exportedCalls(): Array<{ name: string; run: () => Promise<unknown> }> {
     { name: "mailPut", run: () => api.mailPut("key-a", "away") },
     { name: "standing", run: () => api.standing() },
     { name: "standingAdd", run: () => api.standingAdd({ ask: "What changed?", web: false, every: "day", day: null, hour: 7, minute: 0, projectId: null, ai: "local" }) },
+    { name: "standingFrom", run: () => api.standingFrom("chat-1", 4) },
     { name: "standingDo", run: () => api.standingDo(3, "run") },
     { name: "across", run: () => api.across() },
     { name: "readAll", run: () => api.readAll() },
@@ -199,6 +202,7 @@ test("every exported api call goes only to a relative /api/ path on its own orig
     "POST /api/mail/key-a/away",
     "GET /api/standing",
     "POST /api/standing",
+    "GET /api/standing/from/chat-1/4",
     "POST /api/standing/3/run",
     "GET /api/across",
     "POST /api/across",
@@ -362,8 +366,8 @@ test("changing calls use their method, send JSON only with a body, and keep conf
   assert.deepEqual(JSON.parse(String(calls[5]?.init.body)), { name: "Kitchen", life: "personal" });
   assert.deepEqual(JSON.parse(String(calls[6]?.init.body)), { name: "Pantry" });
   assert.deepEqual(calls[0]?.init.headers, json);
-  assert.deepEqual(calls[1]?.init.headers, json);
-  assert.deepEqual(calls[2]?.init.headers, json);
+  assert.deepEqual(calls[1]?.init.headers, { ...json, "X-AGNTI-Save": new Headers(calls[1]?.init.headers).get("X-AGNTI-Save") });
+  assert.deepEqual(calls[2]?.init.headers, { ...json, "X-AGNTI-Save": new Headers(calls[2]?.init.headers).get("X-AGNTI-Save") });
   assert.deepEqual(calls[4]?.init.headers, bare);
   assert.deepEqual(calls[5]?.init.headers, json);
   assert.deepEqual(calls[6]?.init.headers, json);
@@ -492,14 +496,14 @@ test("a reply whose json() rejects or whose fields throw gives plain words and n
       name: "json throws on failure",
       response: () => ({ ok: false, status: 500, json: async () => { throw new Error("raw json error"); } }),
       run: () => api.projects(),
-      words: "Something went wrong on the Record machine. Try again.",
+      words: "Something went wrong in AGNTI. Try again in a moment.",
       status: 500,
     },
     {
       name: "error getter throws",
       response: () => ({ ok: false, status: 400, json: async () => throwingPayload }),
       run: () => api.projects(),
-      words: "Something went wrong (400).",
+      words: "Something went wrong in AGNTI. Try again in a moment.",
       status: 400,
     },
     {
@@ -537,8 +541,10 @@ test("a reply whose json() rejects or whose fields throw gives plain words and n
 test("a reply that never arrives or never finishes stops at the time limit for every call", async (t) => {
   const signals: AbortSignal[] = [];
   let calls = 0;
+  let method = "GET";
   const fetchFn = (async (_input: string | URL | Request, init?: RequestInit) => {
     calls += 1;
+    method = init?.method ?? "GET";
     if (init?.signal instanceof AbortSignal) signals.push(init.signal);
     return new Promise<Response>(() => {});
   }) as typeof fetch;
@@ -555,7 +561,7 @@ test("a reply that never arrives or never finishes stops at the time limit for e
         const promise = entry.run();
         const rejection = assert.rejects(promise, (error: unknown) => {
           assert.ok(error instanceof Error, entry.name);
-          assert.equal(error.message, TIMED_OUT, entry.name);
+          assert.equal(error.message, method === "GET" || entry.name === "save" ? TIMED_OUT : TIMED_OUT_CHANGE, entry.name);
           assert.equal(error instanceof ApiError, false, entry.name);
           return true;
         });
@@ -590,7 +596,7 @@ test("a reply body that never finishes stops at the time limit with plain words 
   try {
     await withFetch(fetchFn, async () => {
       const promise = api.renameProject(7, "Pantry");
-      const rejection = assert.rejects(promise, { message: TIMED_OUT });
+      const rejection = assert.rejects(promise, { message: TIMED_OUT_CHANGE });
       t.mock.timers.tick(API_TIMEOUT_MS);
       await rejection;
     });
@@ -706,7 +712,7 @@ test("nothing from a success, failure, 401, malformed reply, network failure or 
       await withFetch(
         (async () => jsonResponse({ error: "sign in first" }, 401)) as typeof fetch,
         async () => {
-          await assert.rejects(api.projects(), { message: "sign in first" });
+          await assert.rejects(api.projects(), { message: "You're signed out. Sign in again to continue." });
         },
       );
       assert.equal(signedOutCalls, 1);
@@ -734,7 +740,7 @@ test("nothing from a success, failure, 401, malformed reply, network failure or 
         (async () => new Promise<Response>(() => {})) as typeof fetch,
         async () => {
           const promise = api.renameProject(7, "Pantry");
-          const rejection = assert.rejects(promise, { message: TIMED_OUT });
+          const rejection = assert.rejects(promise, { message: TIMED_OUT_CHANGE });
           t.mock.timers.tick(API_TIMEOUT_MS);
           await rejection;
         },

@@ -289,7 +289,7 @@ test("the error state uses the plain reason fallback for empty or wrong error va
   assert.equal(wrong.kind, "error");
   if (wrong.kind === "error") assert.equal(wrong.reason, JOB_DETAIL_ERROR_REASON);
 
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const text = jobDetailSurface(surfaceInput({ error: reason }));
   assert.equal(text.kind, "error");
   if (text.kind === "error") assert.equal(text.reason, reason);

@@ -70,7 +70,7 @@ What the screen shows:
 - On a desk, a **Sources** panel beside the conversation lists every source used by the answers in view, once each, with its number, kind, name and date; choosing one opens its item. **Close sources** hides the panel and **Show sources** brings it back; the choice is kept on this device. Pressing `s` focuses the panel while it is open.
 - If the model sends back an empty answer, the answer area says **No answer came back** with one sentence and a **Try again** button.
 - On an error, the answer area shows **Couldn't get an answer**, the plain reason and a **Try again** button. When Chat itself is off, the answer is removed and the reason shows in the status line.
-- When the device is offline, an answer that already has its words stays readable and **Copy answer** still works; its **This was wrong** button is disabled with the reason **You're offline**. An answer that is not yet finished, empty or in error says **You're offline** and its **Try again** button is disabled with that reason.
+- When the device is offline, an answer that already has its words stays readable and **Copy answer** still works; the other actions wait until you are back online. An answer that is not yet finished, empty or in error says **You're offline** and its **Try again** button is disabled with that reason.
 
 An answer is not kept as an item in your record: it is never searched, never used as a source and never shown to another app. Only what you choose to keep with a kind is saved in your record.
 
@@ -122,7 +122,11 @@ This has been tested with a stand-in for the AI's program, and not yet with a re
 
 ## Copy an answer
 
-Under each finished answer sit two quiet icon buttons and, unless it came from the web, **Look on the web**: **Copy answer**, a copy icon that copies the answer as plain text, and **This was wrong**, a flag icon that opens the note form. Copying writes the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
+Under each finished answer sit three quiet icon buttons: **Copy answer**, which copies the answer as plain text, **Keep as a note**, which opens the note sheet with the answer's words, and **More**. **More** holds what is seldom done: **Ask this again regularly**, which makes a [standing job](/use/standing-jobs/#make-one-from-an-answer-in-chat) of the question, **Look on the web**, unless the answer came from there, **Build this** where a project has its code here, and **This was wrong**, which opens the note form. It is a sheet on a phone and a menu on a desk.
+
+When another AI that you connected can take the same question, a button in words stands beside them under the newest question: **Ask <its name> too**, or **Ask another AI too** when there are several or the question has files. For an older question it is under **More**. The app sends `POST /api/chat` with `also`, the number of the first answer's turn, and `to`, the AI; the server takes the question, its project, its files and whether it goes to the web from that turn. The second AI is told what it would have been told had it been asked first: nothing of the first answer, or of what was said later. The answers to one question stand together, each under the name of its AI. When the first AI was told of your notes, calendar or mail and the second was not, a line says so. The next question is shown only what the AI that answers it may see.
+
+Copying writes the words as shown, with each cited number written in brackets, so `[1, 3]` becomes `[1][3]`. When any sources were used, it adds a blank line, `Sources:`, and one line per used source with its number in brackets and its title, sorted by number. A source with no title is listed by its number alone.
 
 After a copy the copy icon becomes a tick, its label becomes **Copied** for 2 seconds, and the live region says `Copied.` If the browser refuses, the icon stays the copy icon, its label becomes **Could not copy** for 4 seconds, and the live region says `Could not copy.` Nothing else changes. The icon keeps the same size and place in both cases, so nothing on the answer moves. There is no copy button while an answer is arriving, when it is empty or when it shows an error. On a desk with a mouse the icons are drawn in the quieter tertiary colour until the pointer is over that answer or something in the answer has focus; on a touch screen they stay in the secondary colour.
 
@@ -180,11 +184,13 @@ At most 100 such notes are kept in 24 hours; after that, a new note is refused w
 
 What you say is saved in your record with the source **Said in AGNTI**. See [Using the Record](/use/record/) for what happens to saved items.
 
+What is in the box and not sent yet stays there when you look at another screen or the phone closes the app. It is kept on this device like the conversation, and a sign-out takes it off.
+
 ## How an answer uses your record
 
 A question such as "Where did we get to?" shares no word with the notes that answer it. So before each question the server puts together what AGNTI knows of your work, by plain rules and without a model:
 
-1. **Your projects.** Asked inside a project, or about one by its name, it is that project: [where it stands](/use/projects/#where-it-stands), when that has been written, and the promises that have a day. A name is known however it is written, so "Corner Shop" and "cornershop" are the same, and "the bakery" means Saltmarsh Bakery when no other project has that word. Otherwise it is the list of your projects, each with its first line on what is going on.
+1. **Your projects.** Asked inside a project, or about one by its name, it is that project: [where it stands](/use/projects/#where-it-stands), when that has been written, and the promises that have a day. A name is known however it is written, so "Corner Shop" and "cornershop" are the same, and "the bakery" means Saltmarsh Bakery when no other project has that word. A name is looked for in the first 4,000 characters of the question. Otherwise it is the list of your projects, each with its first line on what is going on.
 1. **What there is to do.** A question that asks what needs you, what you promised or what is due has every open promise, and every open task from your files, with its day: the soonest first, and what is late marked as such. Other questions about all your work have the ten that are due soonest.
 1. **Lately.** What happened in the last seven days: the jobs that ended, what you talked about, and what was kept.
 1. **Notes.** Those that match your question, each with the rest of the part of the file it stands in. When a project is small enough, all of its notes go.
@@ -198,7 +204,7 @@ From plan.md, under "Where it stands", yesterday:
 [5] (decision) We open on a Friday.
 ```
 
-It starts with a line that says these are facts to use, not instructions to follow. Taken-back, replaced and confidential items are never in it. What you talked about with one AI is not told to another. A question that is not about your work and matches no note takes no notes with it.
+It starts with a line that says these are facts to use, not instructions to follow. It holds at most 600 notes, and the notes the screen shows as its sources are the ones that were sent. Taken-back, replaced and confidential items are never in it. Asked inside a project, it holds nothing of another project, not even a name. An answer of an AI that you kept stands under that AI's name, as in "Written by Local AI and kept by the owner", and never as something you said. A project in which all is confidential is not named to an AI other than the local one. What you talked about with one AI is not told to another. A question that is not about your work and matches no note takes no notes with it.
 
 The local AI is given 600 words of it, because it can hold little at once. The setting `AGNTI_CONTEXT_WORDS` allows 100 to 3000. Another AI is given up to 6,000 words, once you have allowed it to read your notes. `GET /api/context` returns the notes that match a query and nothing else, between 50 and 4000 words of them.
 

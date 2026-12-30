@@ -53,6 +53,7 @@ import {
 } from "../search-filters-model.ts";
 import type { SearchFilterSelection } from "../search-filters-model.ts";
 import { useShownLoading } from "../use-shown-loading.ts";
+import { plainReason, statusReason } from "../went-wrong.ts";
 
 async function searchInProject(query: string, projectId: number): Promise<{ hits: Hit[] }> {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -70,12 +71,12 @@ async function searchInProject(query: string, projectId: number): Promise<{ hits
     const reason = data && typeof data === "object" && "error" in data
       && typeof (data as { error?: unknown }).error === "string"
       && (data as { error: string }).error.trim() !== ""
-      ? (data as { error: string }).error
-      : `The search could not run (${res.status}).`;
+      ? plainReason((data as { error: string }).error)
+      : statusReason(res.status);
     throw new Error(reason);
   }
   if (!data || typeof data !== "object" || !Array.isArray((data as { hits?: unknown }).hits)) {
-    throw new Error("The reply could not be read.");
+    throw new Error("The answer from AGNTI could not be read. Try again.");
   }
   return { hits: (data as { hits: Hit[] }).hits };
 }

@@ -21,6 +21,7 @@ export const BRING_IN_SAVING_WHY = "Bringing the notes in. Wait for it to finish
 export const BRING_IN_OFFLINE_WHY = "You're offline";
 export const BRING_IN_OFFLINE_LINE = "You're offline. Notes can't be brought in until you're back online.";
 export const BRING_IN_TOO_MUCH_TITLE = "That is too much at once";
+export const OTHER_AI_READ_FAILED_TITLE = "Couldn't read what you pasted";
 export const BRING_IN_READ_FAILED_TITLE = "Couldn't read the files";
 export const BRING_IN_SAVE_FAILED_TITLE = "Couldn't bring the notes in";
 export const BRING_IN_FAILED_REASON = "Try again in a moment.";

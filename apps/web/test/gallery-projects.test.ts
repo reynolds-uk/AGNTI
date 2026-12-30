@@ -153,7 +153,7 @@ async function readDetail(
       !data || typeof data !== "object" || !("project" in data) || !("items" in data)
       || !Array.isArray((data as { items: unknown }).items)
     ) {
-      return { project: null, items: null, error: "The reply could not be read." };
+      return { project: null, items: null, error: "The answer from AGNTI could not be read. Try again." };
     }
     const body = data as { project: ProjectSummary; items: ProjectItem[] };
     return { project: body.project, items: body.items, error: null };
@@ -486,14 +486,14 @@ test("one broken pack is refused by the packs reader and reaches the packs error
 
   const read = await readPacks(state.replies);
   assert.equal(read.packs, null);
-  assert.equal(read.error, "The reply could not be read.");
+  assert.equal(read.error, "The answer from AGNTI could not be read. Try again.");
 
   const surface = await surfaceFor(state);
   assert.equal(surface.projects.kind, "one");
   assert.equal(surface.packs.kind, "error");
   if (surface.packs.kind !== "error") throw new Error("expected packs error");
   assert.equal(surface.packs.title, PACKS_ERROR_TITLE);
-  assert.equal(surface.packs.reason, "The reply could not be read.");
+  assert.equal(surface.packs.reason, "The answer from AGNTI could not be read. Try again.");
 });
 
 test("the error replies are refused by both readers and reach the error states", async () => {

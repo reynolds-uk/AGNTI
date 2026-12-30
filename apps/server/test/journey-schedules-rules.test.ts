@@ -109,11 +109,11 @@ test("schedules: make, read back, pause, end, list ended apart, and refuse a bud
 
     await assert.rejects(
       () => pauseSchedule(made.id, true, client),
-      { message: "no such schedule" },
+      { message: "That schedule is not here any more." },
     );
     await assert.rejects(
       () => endSchedule(made.id, client),
-      { message: "no such schedule" },
+      { message: "That schedule is not here any more." },
     );
 
     await assert.rejects(

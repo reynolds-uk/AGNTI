@@ -42,6 +42,7 @@ import {
   itemReaderView,
   withCheckedReply,
 } from "../src/item-reader-model.ts";
+import { plainReason } from "../src/went-wrong.ts";
 
 type GalleryState = (typeof states)[number];
 
@@ -539,7 +540,7 @@ test("the checked states show the checked line after the reply and the server's 
   await assert.rejects(
     () => markItemChecked(idFor(refused), fetchFn(refused)),
     (error: unknown) =>
-      error instanceof ApiError && error.status === 409 && error.message === words,
+      error instanceof ApiError && error.status === 409 && error.message === plainReason(words),
   );
   const refusedSurface = checkedActionSurface({ online: true, item: {}, failure: words });
   assert.equal(refusedSurface.kind, "error");

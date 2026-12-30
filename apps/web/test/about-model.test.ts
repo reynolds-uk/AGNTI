@@ -4,7 +4,7 @@ import { aboutLine, isAboutReply } from "../src/about-model.ts";
 import { getAbout } from "../src/about-api.ts";
 import type { FetchLike } from "../src/about-api.ts";
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 
 type Call = { url: string; init: RequestInit };
 

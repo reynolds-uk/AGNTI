@@ -308,11 +308,11 @@ test("the API reads the open notes newest first and settles one with an empty ob
 
   await assert.rejects(
     closeFeedback(9, async () => jsonResponse({ error: "no such note" }, 404)),
-    { message: "no such note" },
+    { message: "That note is not here any more." },
   );
   await assert.rejects(
     getOpenFeedback(async () => jsonResponse({ open: [{ id: 1, kind: "other" }] }, 200)),
-    { message: "The reply could not be read." },
+    { message: "The answer from AGNTI could not be read. Try again." },
   );
 });
 

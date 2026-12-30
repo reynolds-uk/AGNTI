@@ -1,4 +1,5 @@
 import { signedOut } from './signed-out.ts';
+import { plainReason, statusReason } from './went-wrong.ts';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -24,7 +25,7 @@ export type AddScheduleBody = {
   rule: string;
 };
 
-const UNREADABLE = 'The reply could not be read.';
+const UNREADABLE = 'The answer from AGNTI could not be read. Try again.';
 const UNREACHABLE = 'The request could not be sent. Check your connection and try again.';
 
 const MAX_TITLE = 120;
@@ -161,13 +162,13 @@ async function serverError(res: Response): Promise<string> {
     if (isRecord(data) && hasOwn(data, 'error')) {
       const error = own(data, 'error');
       if (typeof error === 'string' && error.trim().length > 0) {
-        return error;
+        return plainReason(error);
       }
     }
   } catch {
     // A reply whose fields cannot be read uses the plain status words.
   }
-  return `Something went wrong (${res.status}).`;
+  return statusReason(res.status);
 }
 
 async function send(

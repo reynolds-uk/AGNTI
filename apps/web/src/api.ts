@@ -2,6 +2,8 @@
 
 import { parseAcross } from "./across-model.ts";
 import type { AcrossView } from "./across-model.ts";
+import { readFrom } from "./ask-again-model.ts";
+import type { FromAnswer } from "./ask-again-model.ts";
 import { parseStanding } from "./standing-model.ts";
 import type { StandingBody, StandingView } from "./standing-model.ts";
 import { parseCalendars, parseDays } from "./calendar-model.ts";
@@ -14,6 +16,7 @@ import { parseBrief } from "./project-brief-model.ts";
 import type { BriefView } from "./project-brief-model.ts";
 import { onSignedOut, signedOut } from "./signed-out.ts";
 import { chatStore } from "./chat-store.ts";
+import { leaveChatBox } from "./chat-box.ts";
 import { clearLastGood } from "./last-good.ts";
 import { clearCaptureKept } from "./capture-model.ts";
 import { recentSearchStore } from "./search-filters-model.ts";
@@ -21,9 +24,12 @@ import { searchStore } from "./search-model.ts";
 import type { Filter, JobRow } from "./work-model.ts";
 import type { BringInFile } from "../../../packages/shared/src/bring-in.ts";
 import { recordChanged } from "./record-changed.ts";
+import { SAVE_ID_HEADER, saveIds } from "./save-id.ts";
+import { forgetWords } from "./typed-words.ts";
+import { NOT_REACHED, plainReason, statusReason } from "./went-wrong.ts";
 
-// The conversation stays on this device, but never past a sign-out.
-onSignedOut(() => { chatStore.clear(); });
+// The conversation stays on this device, but never past a sign-out. What was typed and not sent waits in the page.
+onSignedOut(() => { leaveChatBox(chatStore.get().said); chatStore.clear(); });
 
 export type Kind = "fact" | "decision" | "commitment" | "note";
 
@@ -70,10 +76,11 @@ export const BRING_IN_TIMEOUT_MS = 120_000;
 /** A calendar is fetched from the other side while the app waits. The server gives up after a minute. */
 export const CALENDAR_TIMEOUT_MS = 75_000;
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 const OFFLINE = "You're offline. Try again when you're back online.";
-const TIMED_OUT = "The Record machine took too long to answer. Try again.";
-const UNREACHABLE = "Can't reach AGNTI. Check you're on your private network and try again.";
+const TIMED_OUT = "AGNTI took too long to answer. Try again.";
+/** A change that got no answer in time may have been made: a second press could make it twice. */
+const TIMED_OUT_CHANGE = "AGNTI took too long to answer. It may have been done all the same, so look before you try again.";
 
 const KINDS = new Set<string>(["fact", "decision", "commitment", "note"]);
 const ORIGINS = new Set<string>(["said", "inferred", "checked"]);
@@ -248,31 +255,21 @@ function isRenameProjectReply(value: unknown): value is { id: number; name: stri
   return isRecord(value) && isFiniteNumber(value, "id") && isText(value, "name");
 }
 
-function statusWords(status: number): string {
-  switch (status) {
-    case 401: return "You're signed out. Sign in again to continue.";
-    case 413: return "That was too large to send. Make it smaller and try again.";
-    case 429: return "Too many tries. Wait a minute, then try again.";
-    case 500: return "Something went wrong on the Record machine. Try again.";
-    default: return `Something went wrong (${status}).`;
-  }
-}
-
 function errorWords(res: Response, data: unknown, parsed: boolean): string {
   try {
     if (parsed && isRecord(data) && own(data, "error") && typeof data.error === "string") {
       const words = data.error;
       if (words.trim() !== "") {
         if (res.status === 413 && words.trim().toLowerCase() === "too large") {
-          return statusWords(res.status);
+          return statusReason(res.status);
         }
-        return words;
+        return plainReason(words);
       }
     }
   } catch {
     // A reply whose fields cannot be read uses the plain status words.
   }
-  return statusWords(res.status);
+  return statusReason(res.status);
 }
 
 function isOffline(): boolean {
@@ -331,10 +328,12 @@ async function call<T>(
   body: unknown,
   check: (value: unknown) => value is T,
   timeoutMs: number = API_TIMEOUT_MS,
+  /** The number of this save. With it, sending the same again is safe. */
+  saveId?: string,
 ): Promise<T> {
   activeCalls += 1;
   try {
-    const reply = await request(method, path, body, check, timeoutMs);
+    const reply = await request(method, path, body, check, timeoutMs, saveId);
     if (method !== "GET") recordChanged();
     return reply;
   } finally {
@@ -349,9 +348,11 @@ async function request<T>(
   body: unknown,
   check: (value: unknown) => value is T,
   timeoutMs: number,
+  saveId?: string,
 ): Promise<T> {
   if (isOffline()) throw new Error(OFFLINE);
 
+  const late = method === "GET" || saveId !== undefined ? TIMED_OUT : TIMED_OUT_CHANGE;
   const controller = new AbortController();
   let timedOut = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -359,7 +360,7 @@ async function request<T>(
     timer = setTimeout(() => {
       timedOut = true;
       controller.abort();
-      reject(new Error(TIMED_OUT));
+      reject(new Error(late));
     }, timeoutMs);
   });
 
@@ -367,7 +368,7 @@ async function request<T>(
     const response = await fetch(path, {
       method,
       credentials: "same-origin",
-      headers: body === undefined ? { "X-AGNTI": "1" } : { "X-AGNTI": "1", "Content-Type": "application/json" },
+      headers: { "X-AGNTI": "1", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(saveId === undefined ? {} : { [SAVE_ID_HEADER]: saveId }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
@@ -386,8 +387,8 @@ async function request<T>(
   try {
     result = await Promise.race([run(), timeout]);
   } catch {
-    if (timedOut) throw new Error(TIMED_OUT);
-    throw new Error(UNREACHABLE);
+    if (timedOut) throw new Error(late);
+    throw new Error(NOT_REACHED);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
@@ -455,13 +456,23 @@ export const api = {
   // Standing jobs: something asked for once and done again and again.
   standing: async (): Promise<StandingView> => parseStanding(await call("GET", "/api/standing", undefined, isStanding))!,
   standingAdd: async (body: StandingBody): Promise<StandingView> => parseStanding(await call("POST", "/api/standing", body, isStanding))!,
+  /** What a standing job can take from an answer in Chat, with the jobs there are. */
+  standingFrom: async (chatId: string, turnId: number): Promise<{ view: StandingView; from: FromAnswer }> => {
+    const got = await call("GET", `/api/standing/from/${encodeURIComponent(chatId)}/${turnId}`, undefined, (v): v is Record<string, unknown> => isStanding(v) && readFrom(v.from) !== null);
+    return { view: parseStanding(got)!, from: readFrom(got.from)! };
+  },
   standingDo: async (id: number, what: "run" | "pause" | "resume" | "end"): Promise<StandingView> => parseStanding(await call("POST", `/api/standing/${id}/${what}`, {}, isStanding))!,
   brief: async (id: number) => parseBrief(await call("GET", `/api/projects/${id}/brief`, undefined, isBrief))!,
   // Every project on one page, and the asking for each to be read by the AI the owner chose.
   across: async (): Promise<AcrossView> => parseAcross(await call("GET", "/api/across", undefined, isAcross))!,
   readAll: async (): Promise<AcrossView> => parseAcross(await call("POST", "/api/across", {}, isAcross))!,
   writeBrief: async (id: number) => parseBrief(await call("POST", `/api/projects/${id}/brief`, {}, isBrief))!,
-  session: async () => call<SessionReply>("GET", "/api/session", undefined, isSessionReply),
+  session: async () => {
+    const reply = await call<SessionReply>("GET", "/api/session", undefined, isSessionReply);
+    // Ended on another device while the app was closed, as for a phone that was lost: nothing of the owner's stays on this one.
+    if (!reply.signedIn) signedOut(false);
+    return reply;
+  },
   signIn: async (code: string) => {
     if (typeof code !== "string") throw new Error("code must be text");
     return call<{ signedIn: boolean }>("POST", "/api/session", { code }, isSessionReply);
@@ -475,20 +486,22 @@ export const api = {
     try {
       return await call<{ signedIn: boolean }>("DELETE", "/api/session", undefined, isSessionReply);
     } finally {
+      leaveChatBox([]);
       chatStore.clear();
       clearLastGood();
       searchStore.clear();
       recentSearchStore.clear();
       clearCaptureKept();
+      forgetWords();
+      saveIds.forget();
     }
   },
-  save: async (text: string, kind: Kind, confidential: boolean = false) =>
-    call<{ item: Item; undoUntil: string }>(
-      "POST",
-      "/api/records",
-      confidential ? { text, kind, confidential: true } : { text, kind },
-      isSaveReply,
-    ),
+  save: async (text: string, kind: Kind, confidential: boolean = false) => {
+    const body = confidential ? { text, kind, confidential: true } : { text, kind };
+    const reply = await call<{ item: Item; undoUntil: string }>("POST", "/api/records", body, isSaveReply, API_TIMEOUT_MS, saveIds.of(body));
+    saveIds.done(body);
+    return reply;
+  },
   undo: async (id: number) => call<{ undone: boolean }>("POST", `/api/records/${pathPart(id)}/undo`, undefined, isUndoReply),
   search: async (q: string) => call<{ hits: Hit[] }>("GET", `/api/search?q=${pathPart(q)}`, undefined, isSearchReply),
   // GET /api/jobs also sends projectId and ask on each job; the Work screen does not read them.

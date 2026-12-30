@@ -494,7 +494,7 @@ function FactorySheet({ open, reply, loading, error, onClose, onRetry, view, onC
   );
 
   return (
-    <Sheet open={open} title="Factory" onClose={onClose} footer={footer}>
+    <Sheet open={open} title="Factory" onClose={onClose} footer={footer} byAddress>
       {open && (
         <>
           {view.picker && <FactoryPicker view={view} onChoose={onChoose} />}

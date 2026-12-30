@@ -7,9 +7,9 @@ import { onSignedOut } from "../src/signed-out.ts";
 
 const realFetch = globalThis.fetch;
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 const OFFLINE_WORDS = "You're offline. Try again when you're back online.";
-const TIMEOUT_WORDS = "The Record machine took too long to answer. Try again.";
+const TIMEOUT_WORDS = "AGNTI took too long to answer. Try again.";
 const UNREACHABLE_WORDS = "Can't reach AGNTI. Check you're on your private network and try again.";
 
 type Call = { url: string; init: RequestInit };
@@ -131,7 +131,9 @@ test("POST and DELETE calls send JSON only when there is a body and encode ids",
   assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), { code: "ABCDE12345FGHIJ67890" });
   assert.deepEqual(calls[0]?.init.headers, postJson);
   assert.deepEqual(JSON.parse(String(calls[1]?.init.body)), { text: "The floor is oak.", kind: "decision" });
-  assert.deepEqual(calls[1]?.init.headers, postJson);
+  // A save carries its number, so that it can be sent again without making a second note.
+  assert.deepEqual(calls[1]?.init.headers, { ...postJson, "X-AGNTI-Save": new Headers(calls[1]?.init.headers).get("X-AGNTI-Save") });
+  assert.match(new Headers(calls[1]?.init.headers).get("X-AGNTI-Save")!, /^[0-9a-f-]{36}$/);
   assert.equal(calls[2]?.init.body, undefined);
   assert.deepEqual(calls[2]?.init.headers, { "X-AGNTI": "1" });
   assert.deepEqual(JSON.parse(String(calls[3]?.init.body)), { name: "Kitchen", life: "work" });
@@ -488,7 +490,7 @@ test("a failed reply with null, blank, non-text or non-JSON body uses plain fall
       await assert.rejects(api.projects(), (error: unknown) => {
         assert.ok(error instanceof ApiError, entry.name);
         assert.equal(error.status, 400, entry.name);
-        assert.equal(error.message, "Something went wrong (400).", entry.name);
+        assert.equal(error.message, "Something went wrong in AGNTI. Try again in a moment.", entry.name);
         return true;
       });
     });
@@ -530,7 +532,7 @@ test("a 413, a 429 and a 500 each give plain words a person can act on", async (
         () => jsonResponse({ error: "" }, 500),
         () => new Response("broken", { status: 500 }),
       ],
-      words: "Something went wrong on the Record machine. Try again.",
+      words: "Something went wrong in AGNTI. Try again in a moment.",
     },
   ];
 
@@ -588,7 +590,7 @@ test("a 401 signs out once when several calls fail together and still rejects ea
       }
       const second = results[1];
       if (second?.status === "rejected") {
-        assert.equal(second.reason.message, "sign in first");
+        assert.equal(second.reason.message, "You're signed out. Sign in again to continue.");
       }
       assert.equal(signedOutCalls, 1);
 
@@ -730,14 +732,14 @@ test("names such as toString and __proto__ are plain text and never read as keys
 
   const inheritedError = Object.create({ error: "polluted" });
   await withFetch(fake(inheritedError, 400, false), async () => {
-    await assert.rejects(api.projects(), { message: "Something went wrong (400)." });
+    await assert.rejects(api.projects(), { message: "Something went wrong in AGNTI. Try again in a moment." });
   });
 
   const raw = '{"__proto__":{"error":"polluted"},"toString":"polluted"}';
   await withFetch(
     (async () => new Response(raw, { status: 400, headers: { "Content-Type": "application/json" } })) as typeof fetch,
     async () => {
-      await assert.rejects(api.projects(), { message: "Something went wrong (400)." });
+      await assert.rejects(api.projects(), { message: "Something went wrong in AGNTI. Try again in a moment." });
     },
   );
 });

@@ -21,6 +21,7 @@ import {
   withCheckedReply,
 } from "../src/item-reader-model.ts";
 import type { ItemData, ReadItemData } from "../src/item-reader-model.ts";
+import { plainReason } from "../src/went-wrong.ts";
 
 const NOW = new Date(2026, 11, 24, 10, 0, 0);
 const SAVED = new Date(2026, 11, 23, 15, 30, 0).toISOString();
@@ -203,7 +204,8 @@ test("markItemChecked shows the server's refusal words for each refusal", async 
       () => markItemChecked(12, refused),
       (error: unknown) => error instanceof ApiError
         && error.status === status
-        && error.message === words,
+        && error.message === plainReason(words)
+        && error.message !== words,
       `${status} ${words}`,
     );
   }
@@ -211,7 +213,7 @@ test("markItemChecked shows the server's refusal words for each refusal", async 
   const unreadable: FetchLike = async () => new Response(JSON.stringify({ item: { id: 12 } }), { status: 200 });
   await assert.rejects(
     () => markItemChecked(12, unreadable),
-    (error: unknown) => error instanceof Error && error.message === "The reply could not be read.",
+    (error: unknown) => error instanceof Error && error.message === "The answer from AGNTI could not be read. Try again.",
   );
 });
 

@@ -4,6 +4,7 @@ import { keptFor, questionLimit, wordsLimit, writingIn } from "./route.ts";
 import type { ChatState } from "./route.ts";
 import { closedTurns, MAX_TITLE, notShown, sourceNow } from "./conversations.ts";
 import type { Turn } from "./conversations.ts";
+import { daysAndMail, lastAnswers, lessThan, questionOf, saidBefore } from "./second.ts";
 import { LOCAL_ID } from "../ais/store.ts";
 
 export interface ChatRouteDeps { store: RecordStore; chat: ChatState; /** A conversation was opened, so what is in it has been read. */ opened?: (id: string) => void }
@@ -15,7 +16,7 @@ const NO_CHAT: ChatReply = { status: 404, body: { error: "no such conversation" 
 const no = (error: string): ChatReply => ({ status: 400, body: { error } });
 
 /** One turn for the screen, with each note as it stands today. */
-function turnBody(deps: ChatRouteDeps, turn: Turn, before: Turn | undefined, closed: boolean): Record<string, unknown> {
+function turnBody(deps: ChatRouteDeps, turn: Turn, all: Turn[], closed: boolean): Record<string, unknown> {
   const running = [deps.chat.running, deps.chat.standing].find((r) => r?.turnId === turn.id)?.text ?? null;
   // Nobody is writing it: its end could not be saved. The app must not wait for it.
   const lost = turn.state === "writing" && running === null;
@@ -28,12 +29,16 @@ function turnBody(deps: ChatRouteDeps, turn: Turn, before: Turn | undefined, clo
       source: { title: item.source.title, locator: item.source.locator, kind: item.source.kind },
     });
   }
+  const first = all.find((t) => t.id === turn.also);
+  const told = daysAndMail(turn), less = first === undefined ? [] : lessThan(first, turn);
   const project = turn.projectId === null ? null : deps.store.getProject(turn.projectId);
   return {
     id: turn.id, asked: turn.asked, ...(turn.files.length > 0 ? { files: turn.files } : {}), answer: running ?? turn.answer, state: lost ? "failed" : turn.state, problem: lost ? "The end of this answer could not be saved." : turn.problem, at: turn.askedAt,
     project: project ? { id: project.id, name: project.name } : null,
     ...(turn.by.id === LOCAL_ID ? {} : { by: { name: turn.by.name, notes: turn.by.notes, ...(turn.by.web ? { web: true, id: turn.by.id } : {}) } }),
-    unseen: notShown(turn, before),
+    // Who was asked, also when that is the local AI or it never answered.
+    ai: turn.by.id, ...(turn.also === null ? {} : { also: turn.also }), ...(told.length > 0 ? { told } : {}), ...(less.length > 0 ? { less } : {}),
+    unseen: notShown(turn, lastAnswers(saidBefore(all, questionOf(turn)))),
     sources, used: turn.used,
     // It rests on a note made confidential or taken back since, so the app keeps it off the device.
     ...(closed ? { closed: true } : {}),
@@ -87,7 +92,7 @@ export async function chatRoute(deps: ChatRouteDeps, method: string, path: strin
     deps.opened?.(id);
     const turns = kept.turns(id);
     const closed = closedTurns(store, turns);
-    return { status: 200, body: { id, title, turns: turns.map((turn, i) => turnBody(deps, turn, turns[i - 1], closed.has(turn.id))) } };
+    return { status: 200, body: { id, title, turns: turns.map((turn) => turnBody(deps, turn, turns, closed.has(turn.id))) } };
   }
   if (method === "DELETE") {
     const sent = await body([]);

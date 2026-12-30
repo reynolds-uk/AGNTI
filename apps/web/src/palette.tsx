@@ -28,6 +28,7 @@ import type {
   PaletteState,
 } from "./palette-model.ts";
 import { paletteFactoriesLoader } from "./palette-settings-model.ts";
+import { useBackCloses } from "./sheet-back.ts";
 import { usePaletteSettings } from "./system-hooks.ts";
 
 const paletteFactories = paletteFactoriesLoader();
@@ -95,6 +96,7 @@ export function Palette({ open, onClose, onRun, initialQuery }: {
 }) {
   const [state, setState] = useState<PaletteState>(() => paletteStart(initialQuery));
   const dialogRef = useRef<HTMLDialogElement>(null);
+  useBackCloses(open, onClose);
   const openerRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);

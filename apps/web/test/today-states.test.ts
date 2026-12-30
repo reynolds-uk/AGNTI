@@ -79,7 +79,7 @@ test("no lines yet while online is loading, even before the loading flag is set"
 });
 
 test("a failed load is the error state with the plain reason, even while loading", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const state = todaySurface(input({ error: reason, loading: true, lines: null }));
 
   assert.equal(state.kind, "error");

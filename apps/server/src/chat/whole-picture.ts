@@ -5,11 +5,15 @@ import type { RecordStore } from "../record/record.ts";
 import { countWords, rankItems } from "../record/context.ts";
 import type { ContextPack, ContextSource } from "../record/context.ts";
 import { isFramingWord, questionWords } from "./question-words.ts";
+import { MAX_NOTES, MAX_NOTES_CHARS } from "./prompt.ts";
 import { mayRead } from "./conversations.ts";
 import type { TurnBy } from "./conversations.ts";
+import { closedNotes } from "./keep.ts";
+import { LOCAL_ID } from "../ais/store.ts";
 import { briefFor } from "../brief/project-brief.ts";
-import type { BriefLine, ProjectBrief } from "../brief/project-brief.ts";
+import type { BriefLine, LeftOut, ProjectBrief } from "../brief/project-brief.ts";
 import { activePromiseActions } from "../record/promise-actions.ts";
+import { answerWriter } from "../../../../packages/shared/src/answer-place.ts";
 import { dayKey } from "../../../../packages/shared/src/day.ts";
 import { dueDate } from "../../../../packages/shared/src/due.ts";
 import { asksOfTime, calendarLines } from "../calendar/told.ts";
@@ -54,9 +58,11 @@ const ASKS_DECIDED = /\bdeci(?:de|ded|sions?)\b/i;
 const STUCK_WORDS = "waiting stuck blocked answered broken";
 const ALL_THE_WORK = /\b(?:projects|businesses|ventures|everything|(?:which|each|every) (?:project|business|venture))\b/i;
 
+const ALL_OF_IT = /\beverything (?:about|on|for|with|in) (?:it|that|this|them|there)\b/i;
+
 export interface PictureItem {
   id: number; projectId: number | null; kind: ContextSource["kind"]; text: string; origin: ContextSource["origin"]; passage: string | null;
-  at: string; sourceId: number; source: ContextSource["source"]; words: number;
+  at: string; sourceId: number; source: ContextSource["source"];
 }
 
 type Row = Record<string, unknown>;
@@ -65,10 +71,9 @@ const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 const OPEN = "r.retracted_at IS NULL AND r.superseded_by IS NULL AND r.confidential = 0";
 
 function toItem(r: Row): PictureItem {
-  const text = String(r.text);
   return {
-    id: Number(r.id), projectId: r.project_id === null ? null : Number(r.project_id), kind: r.kind as PictureItem["kind"], text, origin: r.origin as PictureItem["origin"],
-    passage: r.passage === null ? null : String(r.passage), at: String(r.imported_at), sourceId: Number(r.source_id), words: countWords(text),
+    id: Number(r.id), projectId: r.project_id === null ? null : Number(r.project_id), kind: r.kind as PictureItem["kind"], text: String(r.text), origin: r.origin as PictureItem["origin"],
+    passage: r.passage === null ? null : String(r.passage), at: String(r.imported_at), sourceId: Number(r.source_id),
     source: { title: String(r.title), locator: r.locator === null ? null : String(r.locator), kind: String(r.source_kind) },
   };
 }
@@ -81,39 +86,55 @@ function itemsById(store: RecordStore, ids: number[]): PictureItem[] {
   return (store.db.prepare(`${SELECT} JOIN json_each(?) j ON j.value = r.id WHERE ${OPEN}`).all(JSON.stringify(ids)) as Row[]).map(toItem);
 }
 
-/** Open items, the newest first. A confidential, replaced or taken-back one is never among them. */
-export function openItems(store: RecordStore, projects: number[] | null, limit: number, kind: PictureItem["kind"] | null = null): PictureItem[] {
+/** Open items, the newest first: of one kind, or only those that begin with these words. A confidential, replaced or taken-back one is never among them. */
+export function openItems(store: RecordStore, projects: number[] | null, limit: number, kind: PictureItem["kind"] | null = null, begins = ""): PictureItem[] {
   const where = projects === null ? "" : ` AND r.project_id IN (${projects.map(() => "?").join(", ") || "NULL"})`;
   return (store.db.prepare(`${SELECT}
-    WHERE ${OPEN} AND (?1 IS NULL OR r.kind = ?1)${where} ORDER BY r.imported_at DESC, r.id DESC LIMIT ?`).all(kind, ...(projects ?? []), limit) as Row[]).map(toItem);
+    WHERE ${OPEN} AND (?1 IS NULL OR r.kind = ?1) AND substr(r.text, 1, length(?2)) = ?2${where} ORDER BY r.imported_at DESC, r.id DESC LIMIT ?`).all(kind, begins, ...(projects ?? []), limit) as Row[]).map(toItem);
 }
 
-const plain = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-const squeezed = (text: string): string => plain(text).replace(/ /g, "");
+const plain = (text: string): string => text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** The first words of a pasted document say what it is about, and no more of it is looked at for the name of a project. */
+const NAMED_IN = 4_000;
+/** Writing that puts no space between its words. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 
 /** The projects a piece of writing names. "Corner shop", "cornershop" and "Corner-Shop" are one name. */
 export function projectsNamed(projects: { id: number; name: string }[], text: string): number[] {
-  // The first words of a pasted document say what it is about.
-  const said = plain(text.slice(0, 4_000));
-  const words = ` ${said} `;
-  const tokens = said.split(" ");
+  const said = plain(text.slice(0, NAMED_IN));
+  const words = ` ${said} `, close = said.replace(/ /g, "");
+  // One word here may be two or three there.
+  const tokens = said.split(" "), joined = new Set(tokens.flatMap((w, i) => [w, w + (tokens[i + 1] ?? ""), w + (tokens[i + 1] ?? "") + (tokens[i + 2] ?? "")]));
   return projects.filter(({ name }) => {
-    const whole = plain(name);
+    const whole = plain(name), one = whole.replace(/ /g, "");
     if (whole.length < 3) return false;
-    if (words.includes(` ${whole} `)) return true;
-    const close = squeezed(name);
-    // One word here may be two there.
-    return close.length >= 5 && tokens.some((_, i) => tokens.slice(i, i + 1).join("") === close || tokens.slice(i, i + 2).join("") === close || tokens.slice(i, i + 3).join("") === close);
+    return words.includes(` ${whole} `) || (one.length >= 5 && joined.has(one)) || (UNSPACED.test(one) && close.includes(one));
   }).map((p) => p.id);
 }
 
-/** The projects meant by a part of their name: "the bakery" for Saltmarsh Bakery, when no other has the word. */
+/**
+ * The projects meant by a part of their name: "the bakery" for Saltmarsh Bakery, when no other has the word. "A bakery" is any
+ * bakery, so the word counts after "the", "my" or "our", or with its capital inside a sentence. Other alphabets have no such
+ * small words to go by, and there the word is enough.
+ */
 function projectsMeant(projects: { id: number; name: string }[], question: string): number[] {
-  const all = projects.map((p) => ({ id: p.id, words: p.name.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !PROGRESS.has(w.toLowerCase()) && !isFramingWord(w.toLowerCase())) }));
-  return all.filter(({ id, words }) => words.some((w) => !all.some((o) => o.id !== id && o.words.some((x) => x.toLowerCase() === w.toLowerCase())) &&
-    (new RegExp(`\\b(?:the|my|our) ${w}\\b`, "iu").test(question) || (/^\p{Lu}/u.test(w) && new RegExp(`\\S \\W*${w}\\b`, "u").test(question))))).map((p) => p.id);
+  const inWords = (text: string): string[] => text.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const names = projects.map((p) => ({ id: p.id, words: new Set(inWords(p.name).filter((w) => w.length >= (UNSPACED.test(w) ? 3 : 4) && !PROGRESS.has(w.toLowerCase()) && !isFramingWord(w.toLowerCase()))) }));
+  const times = new Map<string, number>();
+  for (const { words } of names) for (const w of new Set([...words].map((x) => x.toLowerCase()))) times.set(w, (times.get(w) ?? 0) + 1);
+  const said = question.slice(0, NAMED_IN), pointedAt = new Set<string>(), withCapital = new Set<string>(), all = new Set<string>();
+  for (const line of said.split("\n")) for (const [i, w] of inWords(line).entries()) {
+    all.add(w.toLowerCase());
+    if (i > 0 && /^\p{Lu}/u.test(w)) withCapital.add(w);
+  }
+  const inTurn = inWords(said).map((w) => w.toLowerCase());
+  for (const [i, w] of inTurn.entries()) if (i > 0 && ["the", "my", "our"].includes(inTurn[i - 1]!)) pointedAt.add(w);
+  const other = (w: string): boolean => /\p{L}/u.test(w) && !/\p{Script=Latin}/u.test(w);
+  return names.filter(({ words }) => [...words].some((w) => times.get(w.toLowerCase()) === 1 &&
+    (pointedAt.has(w.toLowerCase()) || withCapital.has(w) || (other(w) && (all.has(w.toLowerCase()) || (UNSPACED.test(w) && said.includes(w))))))).map((p) => p.id);
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const end = (d: number): string => (d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th");
 const startOfDay = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
@@ -124,8 +145,7 @@ export function dayOf(at: string, now: Date): string {
   const days = Math.round((startOfDay(now) - startOfDay(then)) / DAY);
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
-  const month = new Intl.DateTimeFormat("en-GB", { month: "long" }).format(then);
-  return `the ${then.getDate()}${end(then.getDate())} of ${month}${then.getFullYear() === now.getFullYear() ? "" : ` ${then.getFullYear()}`}`;
+  return `the ${then.getDate()}${end(then.getDate())} of ${MONTHS[then.getMonth()]}${then.getFullYear() === now.getFullYear() ? "" : ` ${then.getFullYear()}`}`;
 }
 
 /** The headings an item stands under, out of the place that is kept with it. */
@@ -134,6 +154,22 @@ function headingOf(item: PictureItem): string {
 }
 const lineOf = (item: PictureItem): number => Number(/:(\d+)$/.exec(item.passage ?? "")?.[1] ?? 0);
 const sectionKey = (item: PictureItem): string => `${item.projectId}\n${item.sourceId}\n${headingOf(item)}`;
+function groupedBy<K>(items: PictureItem[], key: (item: PictureItem) => K): Map<K, PictureItem[]> {
+  const groups = new Map<K, PictureItem[]>();
+  for (const item of items) { const k = key(item), group = groups.get(k); if (group === undefined) groups.set(k, [item]); else group.push(item); }
+  return groups;
+}
+
+/**
+ * Who wrote what stands in no file. An answer that was kept has the name of its AI first in its title; the name of the
+ * conversation after it is left out, because what was asked of one AI is not told to another.
+ */
+export function writtenBy(item: { origin: PictureItem["origin"]; source: { kind: string; title: string } }): string {
+  const { kind, title } = item.source, writer = answerWriter(title);
+  if (kind === "job") return "The result of a job, written by an AI";
+  if (item.origin !== "inferred") return "Said by the owner";
+  return writer !== null ? `Written by ${oneLine(writer)} and kept by the owner` : "Worked out by an AI, not said by the owner";
+}
 
 /** What is being written, with its sources numbered in the order they first stand in it, and the words that are left. */
 class Sheet {
@@ -151,7 +187,10 @@ class Sheet {
   /** The most characters. A short room is given a little more, because its first line is a large part of it. */
   private readonly most: number;
 
-  constructor(room: number) { this.room = room; this.most = room * CHARACTERS_A_WORD + 600; }
+  /** Inside a project, only its own notes are told, whichever way one came here. */
+  private readonly only: number | null;
+
+  constructor(room: number, only: number | null) { this.only = only; this.room = room; this.most = Math.min(room * CHARACTERS_A_WORD + 600, MAX_NOTES_CHARS); }
 
   has(id: number): boolean { return this.shown.has(id); }
 
@@ -169,23 +208,27 @@ class Sheet {
   put(line: string, room = this.room): boolean {
     const w = countWords(line);
     // Writing without spaces is one word however long it is, so the room is counted in characters too.
-    if (this.words + w > room || this.characters + line.length > this.most) return false;
+    if (this.words + w > room || this.characters + line.length + 1 > this.most) return false;
     this.words += w;
-    this.characters += line.length;
+    this.characters += line.length + 1;
     this.lines.push(line);
     return true;
   }
 
-  /** Whether these words and so many numbers have room. It is asked before a source gets its number. */
-  private fits(text: string, numbers: number, room: number): boolean {
-    return this.words + countWords(text) + numbers <= room && this.characters + text.length + numbers * 7 <= this.most;
+  /**
+   * Whether these words and the numbers of these items have room. It is asked before a source gets its number, so that what is
+   * numbered here is what is sent, and what the owner is shown as sent.
+   */
+  private fits(text: string, on: PictureItem[], room: number): boolean {
+    return on.every((i) => this.only === null || i.projectId === this.only) && this.words + countWords(text) + on.length <= room && this.characters + text.length + on.length * 7 + 1 <= this.most
+      && this.sources.length + on.filter((i) => !this.numbers.has(i.id)).length <= MAX_NOTES;
   }
 
   item(item: PictureItem, room = this.room): boolean {
     if (this.shown.has(item.id)) return true;
     const what = [item.kind === "note" ? "" : item.kind === "commitment" ? "promise" : item.kind, item.origin === "said" ? "" : item.origin].filter((w) => w !== "").join(", ");
     const words = `${what === "" ? "" : `(${what}) `}${oneLine(item.text)}`;
-    if (!this.fits(words, 1, room)) return false;
+    if (!this.fits(words, [item], room)) return false;
     this.shown.add(item.id);
     return this.put(`[${this.number(item)}] ${words}`, Infinity);
   }
@@ -193,29 +236,29 @@ class Sheet {
   /** A line of a project's brief, with the notes it rests on. */
   resting(prefix: string, text: string, on: PictureItem[], room = this.room): boolean {
     const few = on.slice(0, MOST_NUMBERS);
-    if (!this.fits(`${prefix}${text}`, few.length, room)) return false;
+    if (!this.fits(`${prefix}${text}`, few, room)) return false;
     return this.put(`${prefix}${text}${few.map((i) => ` [${this.number(i)}]`).join("")}`, Infinity);
   }
 
   /** Something there is to do, said whole, so that it is not said again below. */
   toDo(prefix: string, item: PictureItem, room = this.room): void {
-    if (!this.shown.has(item.id) && this.resting(prefix, oneLine(item.text), [item], room)) this.shown.add(item.id);
+    const whose = item.origin === "inferred" ? `(${writtenBy(item)}) ` : "";
+    if (!this.shown.has(item.id) && this.resting(`${prefix}${whose}`, oneLine(item.text), [item], room)) this.shown.add(item.id);
   }
 
   /** Items by the file and the heading they stand under, each said once, and in which project where that is not said already. */
   sections(items: PictureItem[], now: Date, room = this.room, inProject: (id: number) => string = () => ""): void {
-    const groups = new Map<string, PictureItem[]>();
-    for (const item of items) if (!this.shown.has(item.id)) groups.set(sectionKey(item), [...(groups.get(sectionKey(item)) ?? []), item]);
-    for (const group of groups.values()) {
+    for (const group of groupedBy(items.filter((i) => !this.shown.has(i.id)), sectionKey).values()) {
+      if (this.words >= room || this.sources.length >= MAX_NOTES) return;
       group.sort((a, b) => lineOf(a) - lineOf(b) || a.id - b.id);
       const first = group[0]!;
       const heading = headingOf(first);
-      const named = first.source.kind === "file" || first.source.kind === "pack" ? `From ${first.source.title}${heading === "" ? "" : `, under "${heading}"`}` : "Said by the owner";
+      const named = first.source.kind === "file" || first.source.kind === "pack" ? `From ${first.source.title}${heading === "" ? "" : `, under "${heading}"`}` : `${writtenBy(first)}${first.source.kind === "job" ? `: ${oneLine(first.source.title.replace(/^Job: /, ""))}` : ""}`;
       const project = first.projectId === null ? "" : inProject(first.projectId);
       const title = `${named}${project === "" ? "" : `, in ${project}`}, ${dayOf(first.at, now)}:`;
       // A title with nothing under it says nothing.
-      const smallest = Math.min(...group.map((i) => i.words)) + 1;
-      if (this.words + countWords(title) + smallest > room) continue;
+      const left = room - this.words - countWords(title) - 1;
+      if (left < 1 || !group.some((i) => countWords(i.text) <= left)) continue;
       if (title !== this.title || this.lines.at(-1) !== this.under) { if (!this.put(title, room)) continue; }
       for (const item of group) this.item(item, room);
       this.title = title;
@@ -224,13 +267,23 @@ class Sheet {
   }
 }
 
+/** The projects of which an AI that is not on this computer is not told, not even their names: all that is in them is confidential. */
+export function closedProjects(store: RecordStore, by: { id: string }, projects: { id: number; total: number }[]): Set<number> {
+  const empty = by.id === LOCAL_ID ? [] : projects.filter((p) => p.total === 0).map((p) => p.id);
+  if (empty.length === 0) return new Set();
+  const holds = new Set((store.db.prepare("SELECT DISTINCT project_id AS id FROM records WHERE confidential = 1 AND project_id IS NOT NULL").all() as Row[]).map((r) => Number(r.id)));
+  return new Set(empty.filter((id) => holds.has(id)));
+}
+
+const wordsOf = (items: PictureItem[]): number => items.reduce((sum, i) => sum + countWords(i.text), 0);
+
 const TITLES: Record<BriefLine["part"], string> = { goal: "What it is for: ", now: "Now: ", decided: "Decided: ", stuck: "Stuck: ", next: "Next: ", clash: "Two things that do not agree: " };
 
 /** The open promises, and what is to do in the files, each with its day: the soonest first, then the newest without one. */
-function toDoIn(store: RecordStore, projects: number[] | null): { item: PictureItem; day: string | null }[] {
+function toDoIn(store: RecordStore, projects: number[] | null, not: ReadonlySet<number>): { item: PictureItem; day: string | null }[] {
   const actions = activePromiseActions(store.db);
-  const all = [...openItems(store, projects, 1_000, "commitment").filter((i) => actions.get(i.id)?.done !== true), ...openItems(store, projects, 5_000, "note").filter((i) => i.text.startsWith("To do: "))]
-    .filter((i) => Number.isFinite(Date.parse(i.at))).map((item) => ({ item, day: actions.get(item.id)?.due ?? dueDate(item.text, new Date(item.at)) }));
+  const all = [...openItems(store, projects, 1_000, "commitment").filter((i) => actions.get(i.id)?.done !== true), ...openItems(store, projects, 5_000, "note", "To do: ")]
+    .filter((i) => !not.has(i.id) && Number.isFinite(Date.parse(i.at))).map((item) => ({ item, day: actions.get(item.id)?.due ?? dueDate(item.text, new Date(item.at)) }));
   return [...all.filter((d) => d.day !== null).sort((a, b) => a.day!.localeCompare(b.day!)), ...all.filter((d) => d.day === null)];
 }
 
@@ -241,10 +294,10 @@ function aboutProject(sheet: Sheet, name: string, brief: ProjectBrief | null, it
 }
 
 /** The newest file first, and each file from its top, where it says what matters most. */
-const newestFirst = (items: PictureItem[]): PictureItem[] => [...items.reduce((m, i) => m.set(i.sourceId, [i, ...(m.get(i.sourceId) ?? [])]), new Map<number, PictureItem[]>()).values()].flat();
+const newestFirst = (items: PictureItem[]): PictureItem[] => [...groupedBy(items, (i) => i.sourceId).values()].flatMap((own) => own.reverse());
 
 /** What happened in the last days, day by day: work that ended, what was talked about, and what was kept. */
-function lately(sheet: Sheet, store: RecordStore, o: PictureOptions, scope: number[] | null, items: PictureItem[], room: number): void {
+function lately(sheet: Sheet, store: RecordStore, o: PictureOptions, scope: number[] | null, closed: Set<number>, items: PictureItem[], room: number): void {
   const since = o.now.getTime() - LATELY_DAYS * DAY;
   const inScope = scope === null ? "" : ` AND project_id IN (${scope.map(() => "?").join(", ") || "NULL"})`;
   const said: { ms: number; words: string }[] = [];
@@ -252,8 +305,8 @@ function lately(sheet: Sheet, store: RecordStore, o: PictureOptions, scope: numb
     const ms = Date.parse(at);
     if (ms >= since && ms <= o.now.getTime() + DAY) said.push({ ms, words });
   };
-  const jobs = store.db.prepare(`SELECT title, status, ended_at FROM jobs WHERE ended_at IS NOT NULL${inScope} ORDER BY rowid DESC LIMIT 40`).all(...(scope ?? [])) as Row[];
-  for (const j of jobs) say(String(j.ended_at), `the job "${String(j.title)}" ${j.status === "passed" ? "passed its checks" : j.status === "failed" ? "failed" : `ended: ${String(j.status)}`}`);
+  const jobs = store.db.prepare(`SELECT title, status, ended_at, project_id FROM jobs WHERE ended_at IS NOT NULL${inScope} ORDER BY rowid DESC LIMIT 40`).all(...(scope ?? [])) as Row[];
+  for (const j of jobs) if (!closed.has(Number(j.project_id))) say(String(j.ended_at), `the job "${String(j.title)}" ${j.status === "passed" ? "passed its checks" : j.status === "failed" ? "failed" : `ended: ${String(j.status)}`}`);
   // A conversation is named by its first question. It is told of only to an AI that may be shown all that was said in it, and
   // only where all of it was said.
   const talks = store.db.prepare(`SELECT id, title, last_at FROM chats c WHERE id <> ? AND EXISTS (SELECT 1 FROM chat_turns WHERE chat_id = c.id${inScope}) ORDER BY last_at DESC LIMIT 40`).all(o.chatId ?? "", ...(scope ?? [])) as Row[];
@@ -331,6 +384,8 @@ export interface PictureOptions {
   words: number;
   now: Date;
   chatId?: string;
+  /** What it is not told, whatever is asked. Left out, that is what no AI outside this computer is told. */
+  without?: LeftOut;
   /** What the owner asked before in this conversation, for a project that is talked about without its name. */
   before?: string[];
   /** What this AI may be told of the owner's calendars. Left out, it is told nothing of them. */
@@ -347,24 +402,32 @@ export interface Picture extends ContextPack { rests: number[]; calendars: strin
 
 export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
   const budget = Math.max(50, Math.trunc(o.words));
-  const sheet = new Sheet(budget);
+  const sheet = new Sheet(budget, o.projectId);
   const rests = new Set<number>();
-  const briefOf = (id: number): ProjectBrief | null => { const b = briefFor(store, id, o.who); if (b !== null && b.lines.length > 0) for (const i of b.restsOn) rests.add(i); return b; };
+  const not = o.without ?? { items: o.who.id === LOCAL_ID ? new Set<number>() : closedNotes(store), turns: new Set<number>() };
+  const briefOf = (id: number): ProjectBrief | null => { const b = briefFor(store, id, o.who, not); if (b !== null && b.lines.length > 0) for (const i of b.restsOn) rests.add(i); return b; };
   sheet.put(PICTURE_HEADER);
   const empty = sheet.words;
-  const projects = store.listProjectSummaries();
-  const whole = projectsNamed(projects, o.question), meant = projectsMeant(projects.filter((p) => !whole.includes(p.id)), o.question);
+  // Inside a project there is no other: none is known by name here, none can be meant, and all that is read below keeps to `scope`.
+  const inside = o.projectId === null ? null : store.getProject(o.projectId);
+  const every = o.projectId === null ? store.listProjectSummaries() : inside === null ? [] : [inside];
+  const closed = closedProjects(store, o.who, every), projects = every.filter((p) => !closed.has(p.id));
+  const whole = o.projectId !== null ? [] : projectsNamed(projects, o.question);
+  const meant = o.projectId !== null ? [] : projectsMeant(projects.filter((p) => !whole.includes(p.id)), o.question);
   const named = [...whole, ...meant];
   let recent: number[] = [];
-  for (const q of [...(o.before ?? [])].reverse().slice(0, 10)) {
+  // A question that says "everything" or "all my projects" is not about the one that was talked of before.
+  const ofAll = ALL_THE_WORK.test(o.question) && !ALL_OF_IT.test(o.question);
+  for (const q of ofAll ? [] : [...(o.before ?? [])].reverse().slice(0, 10)) {
     if (o.projectId !== null || named.length > 0 || recent.length > 0) break;
     recent = projectsNamed(projects, q);
   }
   const view = o.projectId !== null ? [o.projectId] : [...named, ...recent].slice(0, 3);
   const scope = view.length > 0 ? view : null;
 
-  const items = openItems(store, scope, 5_000);
-  const byId = (ids: number[]): PictureItem[] => { const got = new Map(itemsById(store, ids).map((i) => [i.id, i])); return ids.flatMap((id) => got.get(id) ?? []); };
+  const open = (projects: number[] | null): PictureItem[] => openItems(store, projects, 5_000).filter((i) => !not.items.has(i.id));
+  const items = open(scope);
+  const byId = (ids: number[]): PictureItem[] => { const got = new Map(itemsById(store, ids.filter((id) => !not.items.has(id))).map((i) => [i.id, i])); return ids.flatMap((id) => got.get(id) ?? []); };
   const subject = questionWords(o.question).filter((w) => !isFramingWord(w) && !PROGRESS.has(w) && !projects.some((p) => view.includes(p.id) && plain(p.name).split(" ").includes(w)));
   const found: PictureItem[] = [];
   const due = subject.length === 0 && ASKS_DUE.test(o.question), stuck = ASKS_STUCK.test(o.question), decided = ASKS_DECIDED.test(o.question);
@@ -378,9 +441,9 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
   }
 
   // Inside a project there is only what names it. A question outside of one is told the whole of these days.
-  const inside = o.projectId === null ? null : projects.find((p) => p.id === o.projectId) ?? store.getProject(o.projectId);
-  const days = o.calendar == null || inside === undefined || !calendar(sheet, o.calendar, inside, o.now, sheet.words + Math.min(CALENDAR_WORDS, Math.round(budget * (asksOfTime(o.question) ? 0.5 : 0.2)))) ? [] : o.calendar.ids;
-  const boxes = o.mail == null || inside === undefined || !mail(sheet, o.mail, inside, o, sheet.words + Math.round(budget * (asksOfMail(o.question) ? 0.6 : 0.35))) ? [] : o.mail.ids;
+  const told = o.projectId === null || projects.length > 0;
+  const days = o.calendar == null || !told || !calendar(sheet, o.calendar, inside, o.now, sheet.words + Math.min(CALENDAR_WORDS, Math.round(budget * (asksOfTime(o.question) ? 0.5 : 0.2)))) ? [] : o.calendar.ids;
+  const boxes = o.mail == null || !told || !mail(sheet, o.mail, inside, o, sheet.words + Math.round(budget * (asksOfMail(o.question) ? 0.6 : 0.35))) ? [] : o.mail.ids;
 
   // The projects themselves. What was found is worth more to a question that names something, so then this takes less.
   const share = Math.min(budget, sheet.words - empty + Math.round(budget * (found.length > 0 ? 0.4 : 0.6)));
@@ -398,10 +461,10 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
   const first = stuck ? "stuck" : decided ? "decided" : null;
   const nameOf = (id: number): string => (projects.find((p) => p.id === id) ?? store.getProject(id))?.name ?? "";
   const one = view.length === 1 ? view[0]! : null;
-  if (one !== null) aboutProject(sheet, nameOf(one), briefOf(one), byId, o.now, share, first);
+  if (one !== null && !closed.has(one)) aboutProject(sheet, nameOf(one), briefOf(one), byId, o.now, share, first);
   // What there is to do is known without a search. A question that asks for it has all of it, and before anything else.
   if (due || across || scope !== null) {
-    const toDo = toDoIn(store, scope).filter((d) => due || d.day !== null).slice(0, due ? undefined : 10);
+    const toDo = toDoIn(store, scope, not.items).filter((d) => due || d.day !== null).slice(0, due ? undefined : 10);
     const room = Math.min(budget, due ? sheet.words + Math.round(budget * 0.5) : Math.max(share, sheet.words + Math.round(budget * 0.1)));
     if (toDo.length > 0 && one === null) sheet.put("WHAT THERE IS TO DO", room);
     for (const { item, day } of toDo) {
@@ -412,18 +475,17 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
   // With little room, the notes that match come before the news.
   const inTurn = across || view.length > 1;
   const notesFirst = !inTurn && found.length > 0 && budget < ROOMY;
-  if (!notesFirst) lately(sheet, store, o, scope, items, Math.min(budget, Math.max(inTurn ? 0 : share, sheet.words + Math.round(budget * 0.1))));
+  if (!notesFirst) lately(sheet, store, o, scope, closed, items, Math.min(budget, Math.max(inTurn ? 0 : share, sheet.words + Math.round(budget * 0.1))));
 
   const notes = (list: PictureItem[]): void => {
     if (list.some((i) => !sheet.has(i.id))) { sheet.put("NOTES"); sheet.sections(list, o.now, budget, scope === null || meant.length > 0 ? nameOf : undefined); }
   };
-  const all = items.reduce((sum, i) => sum + i.words + 2, 0);
   // A question about something else, such as the capital of France, is no reason to show anybody the notes. And a small AI
   // does better with the few notes that match than with all of them.
   const ofWork = view.length > 0 || subject.length === 0;
   if (inTurn) {
     // Each project in its turn, so that none fills the room alone. The smallest go first, and what they leave is for the others.
-    const each = (across ? listed.map((p) => p.id) : view).map((id) => ({ id, own: openItems(store, [id], 5_000) }));
+    const each = (across ? listed.map((p) => p.id) : view).map((id) => ({ id, own: open([id]) }));
     each.sort((a, b) => a.own.length - b.own.length);
     for (const [n, { id, own }] of each.entries()) {
       const room = sheet.words + Math.floor((budget - sheet.words) / (each.length - n));
@@ -435,22 +497,21 @@ export function wholePicture(store: RecordStore, o: PictureOptions): Picture {
       for (const list of [found.filter((i) => i.projectId === id), asked, tops, newest]) sheet.sections(list, o.now, room);
     }
     notes(items.filter((i) => i.projectId === null));
-  } else if (ofWork && (found.length === 0 || budget >= ROOMY) && all * 1.2 <= budget - sheet.words) notes(items);
+  } else if (ofWork && (found.length === 0 || budget >= ROOMY) && (wordsOf(items) + items.length * 2) * 1.2 <= budget - sheet.words) notes(items);
   else {
     // What was found, each with the part of the file it stands in; then the newest, while there is room.
-    const section = new Map<string, PictureItem[]>();
-    for (const i of items) section.set(sectionKey(i), [...(section.get(sectionKey(i)) ?? []), i]);
+    const section = groupedBy(items, sectionKey);
     const wanted: PictureItem[] = [];
     for (const [rank, item] of found.slice(0, 60).entries()) {
       const around = section.get(sectionKey(item)) ?? [item];
-      const small = around.reduce((sum, i) => sum + i.words, 0) <= Math.min(SECTION_WORDS, budget / 3);
+      const small = wordsOf(around) <= Math.min(SECTION_WORDS, budget / 3);
       wanted.push(...(rank < 12 && small && headingOf(item) !== "" ? around : [item]));
     }
     const newest = found.length > 0 || !ofWork ? [] : newestFirst(items);
     notes([...new Set([...wanted, ...newest])]);
   }
 
-  if (notesFirst) lately(sheet, store, o, scope, items, budget);
+  if (notesFirst) lately(sheet, store, o, scope, closed, items, budget);
 
   const nothing = sheet.words === empty;
   const { sources } = sheet;

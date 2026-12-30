@@ -17,7 +17,6 @@ import {
   captureSurface,
   checkCapture,
   parseCaptureDue,
-  savedToLine,
 } from "../src/capture-model.ts";
 import type { CaptureSurfaceState } from "../src/capture-model.ts";
 
@@ -32,9 +31,6 @@ const STATE_NAMES = [
   "Promise without a due day",
   "Note past the limit",
   "Saving",
-  "Saved with Undo",
-  "Saved to your record",
-  "Long project name",
   "Refused",
   "Offline",
 ];
@@ -46,17 +42,8 @@ const EXPECTED_KINDS: Record<string, CaptureSurfaceState["kind"]> = {
   "Promise without a due day": "check",
   "Note past the limit": "check",
   Saving: "loading",
-  "Saved with Undo": "saved",
-  "Saved to your record": "saved",
-  "Long project name": "saved",
   Refused: "error",
   Offline: "offline",
-};
-
-const EXPECTED_UNDO: Record<string, string> = {
-  "Saved with Undo": "POST /api/records/43/undo",
-  "Saved to your record": "POST /api/records/44/undo",
-  "Long project name": "POST /api/records/45/undo",
 };
 
 function stateNamed(name: string): GalleryState {
@@ -85,16 +72,6 @@ function surfaceFor(state: GalleryState): CaptureSurfaceState {
       online: true,
       draft,
       failure: (reply.body as { error: string }).error,
-      now: NOW,
-    });
-  }
-  const hasUndo = Object.keys(state.replies).some((key) => /^POST \/api\/records\/\d+\/undo$/.test(key));
-  if (hasUndo) {
-    const body = reply.body as { item: { id: number } };
-    return captureSurface({
-      online: true,
-      draft,
-      saved: { id: body.item.id, projectName: draft.projectName, undo: true },
       now: NOW,
     });
   }
@@ -154,14 +131,6 @@ test("the made-up project and note replies have the fields their readers need", 
     assert.equal(body.item.retractedAt, null, state.state);
     assert.ok(Number.isFinite(Date.parse(String(body.item.importedAt))), state.state);
     exactKeys(body.item.source, ["title", "locator", "kind"], state.state);
-  }
-  for (const [name, key] of Object.entries(EXPECTED_UNDO)) {
-    const undoReply = stateNamed(name).replies[key];
-    assert.ok(undoReply && !("fail" in undoReply) && !("wait" in undoReply), name);
-    if (undoReply && !("fail" in undoReply) && !("wait" in undoReply)) {
-      assert.equal(undoReply.status, 200, name);
-      assert.deepEqual(undoReply.body, { undone: true }, name);
-    }
   }
 });
 
@@ -234,31 +203,6 @@ test("each draft checks and reaches the state it is named for", () => {
   assert.equal(saving.kind, "loading");
   if (saving.kind === "loading") assert.equal(saving.label, CAPTURE_SAVING_LABEL);
 
-  const saved = surfaceFor(stateNamed("Saved with Undo"));
-  assert.equal(saved.kind, "saved");
-  if (saved.kind === "saved") {
-    assert.equal(saved.line, savedToLine(drafts["Saved with Undo"].projectName));
-    assert.equal(saved.undo, true);
-    assert.match(saved.line, /^Saved to Kitchen refit$/);
-  }
-
-  const savedNoProject = surfaceFor(stateNamed("Saved to your record"));
-  assert.equal(savedNoProject.kind, "saved");
-  if (savedNoProject.kind === "saved") {
-    assert.equal(drafts["Saved to your record"].projectId, null);
-    assert.equal(savedNoProject.line, "Saved to your record");
-    assert.equal(savedNoProject.projectName, "");
-    assert.equal(savedNoProject.undo, true);
-  }
-
-  const longName = surfaceFor(stateNamed("Long project name"));
-  assert.equal(longName.kind, "saved");
-  if (longName.kind === "saved") {
-    assert.ok(longName.projectName.length > 60, "the project name must be long enough to wrap");
-    assert.equal(longName.line, savedToLine(longName.projectName));
-    assert.equal(longName.undo, true);
-  }
-
   const refused = surfaceFor(stateNamed("Refused"));
   assert.equal(refused.kind, "error");
   if (refused.kind === "error") {
@@ -283,7 +227,7 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
 
   const leads = states.filter((state) => state.lead === true);
   assert.equal(leads.length, 1);
-  assert.equal(leads[0]?.state, "Saved with Undo");
+  assert.equal(leads[0]?.state, "Typing a decision");
 
   const kinds = new Set(Object.values(EXPECTED_KINDS));
   for (const kind of ["loading", "empty", "error", "offline"]) {
@@ -294,18 +238,12 @@ test("the gallery covers every kind of state, one lead, unique names, the replie
     "Typing a promise with a due day",
     "Promise without a due day",
     "Note past the limit",
-    "Saved with Undo",
-    "Saved to your record",
-    "Long project name",
   ]) {
     assert.ok(names.includes(special), special);
   }
 
   for (const state of states) {
-    const undoKey = EXPECTED_UNDO[state.state];
-    const expected = ["GET /api/projects", "POST /api/records"];
-    if (undoKey) expected.push(undoKey);
-    assert.deepEqual(Object.keys(state.replies).sort(), expected.sort(), state.state);
+    assert.deepEqual(Object.keys(state.replies).sort(), ["GET /api/projects", "POST /api/records"], state.state);
   }
 
   for (const state of states) {
@@ -332,9 +270,6 @@ test("the gallery entries draw the real capture sheet and the data stays its own
   assert.match(entries, /<CaptureSheet/);
   assert.match(entries, /initialDraft=\{drafts\[state\.state\]/);
   assert.match(entries, /<SyncOnline online=\{isOnline\(state\)\}/);
-  assert.match(entries, /"Saved to your record"/);
-  assert.match(entries, /"Long project name"/);
-  assert.equal(typeof drafts["Saved with Undo"], "object");
 
   const dataPath = fileURLToPath(new URL("../src/gallery/capture-data.ts", import.meta.url));
   const data = readFileSync(dataPath, "utf8");
@@ -342,16 +277,15 @@ test("the gallery entries draw the real capture sheet and the data stays its own
   assert.doesNotMatch(data, /from "\.\/(?!capture-data\.ts)[a-z-]+-data\.ts"/);
 });
 
-test("the sheet and frame carry the two-tap controls, draft saving and ten-second undo", () => {
+test("the sheet and frame carry the two-tap controls, draft saving, and the word that it was kept with Undo", () => {
   const sheetPath = fileURLToPath(new URL("../src/capture.tsx", import.meta.url));
   const sheet = readFileSync(sheetPath, "utf8");
   assert.match(sheet, /<Sheet\b/);
-  assert.match(sheet, /title=\{CAPTURE_TITLE\}/);
+  assert.match(sheet, /title=\{answer \? CAPTURE_ANSWER_TITLE : CAPTURE_TITLE\}/);
   assert.match(sheet, /event\.metaKey \|\| event\.ctrlKey/);
-  assert.match(sheet, /CAPTURE_UNDO_MS/);
   assert.match(sheet, /saveCaptureDraft/);
   assert.match(sheet, /api\.save\(/);
-  assert.match(sheet, /api\.undo\(/);
+  assert.match(sheet, /onSaved\?\.\(result\);\s*onClose\(\);/);
   assert.match(sheet, /look="primary"/);
 
   const appPath = fileURLToPath(new URL("../src/App.tsx", import.meta.url));
@@ -359,6 +293,7 @@ test("the sheet and frame carry the two-tap controls, draft saving and ten-secon
   assert.match(app, /from "\.\/capture\.tsx"/);
   assert.match(app, /frame\.header\.addNote\.label/);
   assert.match(app, /<ScreenGuard[^>]*>\s*<CaptureSheet\b/);
+  assert.match(app, /text: savedToLine\(saved\.projectName, saved\.confidential === true\), onUndo: \(\) => undoNote\(saved\.id\)/);
 });
 
 test("every made-up date is an ISO string near the 20th of December 2026 and the words are plain British English", () => {

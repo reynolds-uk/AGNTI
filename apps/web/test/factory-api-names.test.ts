@@ -81,13 +81,13 @@ test("getFactories refuses a reply that is not the expected shape", async () => 
   for (const body of bad.slice(0, 4)) {
     await assert.rejects(
       getFactories(async () => jsonResponse(body)),
-      { message: "The reply could not be read." },
+      { message: "The answer from AGNTI could not be read. Try again." },
       JSON.stringify(body),
     );
   }
   await assert.rejects(
     getFactories(async () => jsonResponse({ factories: "none", more: 0, problem: null })),
-    { message: "The reply could not be read." },
+    { message: "The answer from AGNTI could not be read. Try again." },
   );
 });
 

@@ -29,8 +29,8 @@ test("offline wins, then loading, then a blank search, then an error, nothing fo
   assert.equal(surface(idle).kind, "idle");
   assert.equal(surface({ ...idle, query: "typed, not searched" }).kind, "idle");
   assert.equal(surface(found({ query: "  " })).kind, "idle");
-  const failed = surface(found({ error: "The Record machine did not answer." }));
-  assert.equal(failed.kind === "error" && failed.reason, "The Record machine did not answer.");
+  const failed = surface(found({ error: "AGNTI did not answer. Try again." }));
+  assert.equal(failed.kind === "error" && failed.reason, "AGNTI did not answer. Try again.");
   const none = surface(found({ hits: [] }));
   assert.equal(none.kind === "empty" && none.body, CHOOSE_EMPTY_BODY);
   assert.match(CHOOSE_EMPTY_BODY, /Confidential notes are never listed/);

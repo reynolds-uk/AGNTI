@@ -22,6 +22,7 @@ import {
   ANSWER_OFFLINE_BODY,
   ANSWER_OFFLINE_TITLE,
   ANSWER_OFFLINE_WHY,
+  ANSWER_OFFLINE_WRITING,
   answerAnnouncement,
   answerSurface,
   usedSourceCount,
@@ -130,7 +131,8 @@ test("offline wins for every input and says so with the reason the buttons are d
     assert.equal(state.kind, "offline");
     if (state.kind !== "offline") throw new Error("expected offline");
     assert.equal(state.title, ANSWER_OFFLINE_TITLE);
-    assert.equal(state.body, ANSWER_OFFLINE_BODY);
+    // One that was being written goes on in AGNTI. Nothing else can be asked for.
+    assert.equal(state.body, item.writing ? ANSWER_OFFLINE_WRITING : ANSWER_OFFLINE_BODY);
     assert.equal(state.why, ANSWER_OFFLINE_WHY);
     assert.equal(state.title, "You're offline");
     assert.equal(state.why, "You're offline");

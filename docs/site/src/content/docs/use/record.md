@@ -57,8 +57,8 @@ Undo window applies. A research job that was given notes keeps its own checked
 answer when it passes, so its sheet says **Kept in the record.** with **Open**
 and does not offer this.
 
-The record store accepts another origin, a passage or a chosen source; the
-screens do not send these. **Planned.**
+The record store accepts another origin, a passage or a chosen source. Of these
+the screens send only the answer that a note is kept from.
 
 ## Marked wrong
 
@@ -100,23 +100,37 @@ Chat and the **Add a note** sheet can each add a **Note**, a **Decision**, a
    this switch.**
 5. Press **Save**, or press `⌘Enter` / `Ctrl+Enter`. **Cancel** closes the sheet.
 
-After it is saved, a quiet line says **Saved to <project>** (or **Saved to your
-record** when no project is chosen) with **Undo** for ten seconds. When the
-note is confidential, the line says **Saved as confidential** and offers
-**Open it** as well as **Undo**; **Open it** opens the item reader, because
-search leaves confidential items out. The record store's own Undo window is
-still five minutes after the line goes.
+When it is saved the sheet closes, and a line at the foot of the screen says
+**Saved to <project>**, **Saved to your record** when no project is chosen, or
+**Saved as confidential**, with **Undo** for a few seconds. The record store's
+own Undo window is still five minutes after the line goes.
+
+**Keep as a note** under an answer in Chat opens the same sheet with the
+answer's words, without source numbers and Markdown. They are not kept on the
+device as a draft. The app sends the conversation and the turn, and the server
+reads there who wrote it: the item's origin is `inferred`, its source is named
+after the AI and the conversation, and the source's locator is the
+conversation's address. When the answer rests on an item that was taken back or
+made confidential since, the server saves the note as confidential, whatever
+the app asked for.
 
 While you are offline the sheet says **You're offline** and **A note can't be
 saved until you're back online. What you type stays here.** What you type is
 also kept as a draft on the device, so closing the sheet by mistake and opening
-it again brings the draft back. The last project used is kept on the device
+it again brings the draft back. A sign-out takes the draft off the device; when
+the session was ended on another device, the open page still has it after you
+sign in. The last project used is kept on the device
 too. The sheet sends the chosen project when it saves, so the saved item
 belongs to it.
 
+When the reply is lost on the way, press **Save** again: each save has a number,
+and AGNTI gives back the note it has already instead of making a second one. It
+remembers the numbers for a day, until it is restarted. The back button closes
+an open sheet first, and the page behind it stays.
+
 The **Add a note** surface in the gallery shows every state with made-up data:
-empty, a typing draft, a promise with a due day and without, saving, saved with
-Undo, refused and offline.
+empty, a typing draft, a promise with a due day and without, saving, refused
+and offline.
 
 ## Days in a promise
 
@@ -288,7 +302,8 @@ The database refuses, whoever asks:
 (an existing project's number). The old item is kept and marked as replaced;
 the new one takes its place, keeps the day it is about, keeps the project it
 was in unless another is chosen, keeps whether it is confidential, and names
-the source `Corrected in AGNTI`. The earlier version stays as it was. An item
+the source `Corrected in AGNTI`. A note that was kept from an AI's answer keeps
+its own source and origin instead, so that it still says who wrote it. The earlier version stays as it was. An item
 moves only between projects of the same kind, Work or Personal: the server
 refuses any other move in plain words, and an item in no project may be filed
 in either.
@@ -328,8 +343,11 @@ corrected. The sheet says
 (`Change the words, kind or project to save.`). Offline it says **You're offline** and
 `A correction can't be saved until you're back online. What you type stays here.`;
 while saving it says **Saving the correction**. A failed save says
-**Couldn't save the correction** with the server's own reason, keeping what
-was typed and chosen. On save the reader opens the new version, and the old
+**Couldn't save the correction** with the reason, keeping what
+was typed and chosen. A sheet that was closed by mistake has the words again
+when it opens, as long as the app is open; **Cancel** lets go of them. When the
+item was corrected on another device meanwhile, the sheet says so, and the
+words wait under **Correct** of the newer one. On save the reader opens the new version, and the old
 version stays under **Earlier versions**. A version that was in another
 project says **In Kitchen then** (using that project's name), or **In no
 project then** when it had none.

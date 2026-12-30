@@ -4,10 +4,14 @@ import type { Item, Kind } from "./api.ts";
 import type { AnswerSource } from "./answer.tsx";
 import { readSaidFiles } from "./chat-files-model.ts";
 import type { ChatFile, SaidFile } from "./chat-files-model.ts";
+import { readTold } from "./chat-second-model.ts";
+import type { Told } from "./chat-second-model.ts";
 import { isWebAi } from "./chat-web-model.ts";
 import type { WebAi } from "./chat-web-model.ts";
 import { recordChanged } from "./record-changed.ts";
+import { SAVE_ID_HEADER, saveIds } from "./save-id.ts";
 import { signedOut } from "./signed-out.ts";
+import { NOT_REACHED, statusReason } from "./went-wrong.ts";
 
 export interface Reply {
   text: string;
@@ -16,7 +20,11 @@ export interface Reply {
   writing: boolean;
   error: string | null;
   /** Who wrote it, when it was not the local AI, and whether it could read the notes. */
-  by?: { name: string; notes: boolean };
+  by?: { name: string; notes: boolean; id?: string };
+  /** What it was told of the owner's days and mail. */
+  told?: Told[];
+  /** For a second opinion: what the first AI was told of and this one was not. */
+  less?: Told[];
   /** True when the AI that wrote it was not shown the question before it. */
   unseen?: boolean;
   /** The conversation whose answer was in the way, when this one was not taken. */
@@ -41,6 +49,8 @@ export interface Said {
   files?: SaidFile[];
   /** It is looked up on the web, by this AI. */
   web?: Pick<WebAi, "id" | "name">;
+  /** A second opinion: the number of the turn whose question it answers, and the AI it was put to. */
+  also?: { first: number; to: string; name: string };
   /** It rests on a note made confidential or taken back since, so it is not written to this device. */
   closed?: true;
 }
@@ -117,7 +127,9 @@ function isReply(value: unknown): value is Reply {
     && value.used.every(isNumber)
     && typeof value.writing === "boolean"
     && (value.error === null || typeof value.error === "string")
-    && (value.by === undefined || (isObject(value.by) && typeof value.by.name === "string" && typeof value.by.notes === "boolean"))
+    && (value.by === undefined || (isObject(value.by) && typeof value.by.name === "string" && typeof value.by.notes === "boolean" && (value.by.id === undefined || typeof value.by.id === "string")))
+    && (value.told === undefined || readTold(value.told).length > 0)
+    && (value.less === undefined || readTold(value.less).length > 0)
     && (value.unseen === undefined || typeof value.unseen === "boolean")
     && (value.waitsOn === undefined || typeof value.waitsOn === "string");
 }
@@ -148,6 +160,7 @@ function isSaid(value: unknown): value is Said {
     && (value.turnId === undefined || isKey(value.turnId))
     && (value.files === undefined || readSaidFiles(value.files) !== undefined)
     && (value.web === undefined || isWebAi(value.web))
+    && (value.also === undefined || (isObject(value.also) && isKey(value.also.first) && typeof value.also.to === "string" && typeof value.also.name === "string"))
     && (value.closed === undefined || value.closed === true);
 }
 
@@ -177,16 +190,17 @@ export async function keepRecord(
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     throw new Error("You're offline. Try again when you're back online.");
   }
+  const body = keepRecordBody(text, kind, projectId);
   let res: Response;
   try {
     res = await fetchFn("/api/records", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
-      body: JSON.stringify(keepRecordBody(text, kind, projectId)),
+      headers: { "X-AGNTI": "1", "Content-Type": "application/json", [SAVE_ID_HEADER]: saveIds.of(body) },
+      body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("Can't reach AGNTI. Check you're on your private network and try again.");
+    throw new Error(NOT_REACHED);
   }
   let data: unknown = null;
   let parsed = false;
@@ -200,11 +214,12 @@ export async function keepRecord(
     if (res.status === 401) signedOut();
     const message = parsed && isObject(data) && typeof data.error === "string" && data.error.trim() !== ""
       ? data.error
-      : `Something went wrong (${res.status}).`;
+      : statusReason(res.status);
     throw new Error(message);
   }
   recordChanged();
-  if (!parsed || !isKeptReply(data)) throw new Error("The reply could not be read.");
+  if (!parsed || !isKeptReply(data)) throw new Error("The answer from AGNTI could not be read. Try again.");
+  saveIds.done(body);
   return data;
 }
 

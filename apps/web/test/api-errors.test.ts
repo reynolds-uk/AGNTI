@@ -74,7 +74,7 @@ test('a reply that is not JSON throws the unreadable message', async () => {
       });
 
     await assert.rejects(entry.run(fetchFn), {
-      message: 'The reply could not be read.',
+      message: 'The answer from AGNTI could not be read. Try again.',
     });
   }
 });

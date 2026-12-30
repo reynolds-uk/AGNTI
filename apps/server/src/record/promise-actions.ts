@@ -5,6 +5,7 @@ import type { Item, RecordStore } from "./record.ts";
 import { attention, promisesShown, PROMISES_READ } from "../attention/today.ts";
 import { lastDaysJobs } from "../brief/from-record.ts";
 import { morningBrief } from "../brief/morning.ts";
+import { answerTitle, answerWriter } from "../../../../packages/shared/src/answer-place.ts";
 import { dayKey, zoneHere } from "../../../../packages/shared/src/day.ts";
 import { dueDate } from "../../../../packages/shared/src/due.ts";
 
@@ -225,6 +226,9 @@ function promiseForAction(
   return { ok: true, promise };
 }
 
+/** The AI whose words a promise is in, when it was kept from an answer. What is noted of it repeats them. */
+const writerOf = (promise: Item): string | null => (promise.origin === "inferred" ? answerWriter(promise.source.title) : null);
+
 /** Marks a promise done with a new fact. The promise itself is left untouched. */
 export function markPromiseDone(
   store: RecordStore,
@@ -233,16 +237,16 @@ export function markPromiseDone(
 ): PromiseActionResult {
   const checked = promiseForAction(store, id, "done");
   if (!checked.ok) return checked.result;
-  const promise = checked.promise;
+  const promise = checked.promise, writer = writerOf(promise);
   const sourceId = store.addSource({
     kind: "conversation",
-    title: "Today",
+    title: writer === null ? "Today" : answerTitle(writer, "Today"),
     locator: `promise:${id}:done`,
   });
   const item = store.save({
     kind: "fact",
     text: actionText("Marked done: ", promise.text),
-    origin: "said",
+    origin: writer === null ? "said" : "inferred",
     sourceId,
     confidential: promise.confidential,
   });
@@ -264,16 +268,16 @@ export function movePromiseDue(
   if (!due.ok) return { status: 400, body: { error: due.error } };
   const checked = promiseForAction(store, id, "due");
   if (!checked.ok) return checked.result;
-  const promise = checked.promise;
+  const promise = checked.promise, writer = writerOf(promise);
   const sourceId = store.addSource({
     kind: "conversation",
-    title: "Today",
+    title: writer === null ? "Today" : answerTitle(writer, "Today"),
     locator: `promise:${id}:due:${due.value}`,
   });
   const item = store.save({
     kind: "fact",
     text: actionText("Moved the due day: ", promise.text),
-    origin: "said",
+    origin: writer === null ? "said" : "inferred",
     sourceId,
     confidential: promise.confidential,
   });

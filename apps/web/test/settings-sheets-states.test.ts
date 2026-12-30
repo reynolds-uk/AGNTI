@@ -166,7 +166,7 @@ test("schedules loading is drawn before and during the request", () => {
 });
 
 test("schedules error carries the plain reason or its fallback", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   assert.deepEqual(scheduleSurface(scheduleInput({ error: reason })), {
     kind: "error",
     title: SCHEDULE_ERROR_TITLE,
@@ -313,7 +313,7 @@ test("rules loading is drawn before and during the request", () => {
 });
 
 test("rules error carries fetch failures and rules file problems", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   assert.deepEqual(rulesSurface(rulesInput({ error: reason })), {
     kind: "error",
     title: RULES_ERROR_TITLE,
@@ -421,7 +421,7 @@ test("workers loading is drawn before and during the request", () => {
 });
 
 test("workers error carries a failed load and unreadable profiles", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   assert.deepEqual(workersSurface(workersInput({ error: reason })), {
     kind: "error",
     title: WORKERS_ERROR_TITLE,

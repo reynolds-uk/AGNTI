@@ -153,6 +153,9 @@ function EditChat({ chat, online, deleting, problem, onBack, onNamed, onDelete }
   const [title, setTitle] = useState(chat.title);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  // The button that was pressed is gone with the list. Not the field: a phone would open its keyboard over Delete.
+  useEffect(() => { form.current?.querySelector("button")?.focus(); }, []);
   const clean = title.replace(/\s+/g, " ").trim();
   const wrong = nameProblem(clean);
   const free = online && !saving && !deleting;
@@ -169,7 +172,7 @@ function EditChat({ chat, online, deleting, problem, onBack, onNamed, onDelete }
     }
   };
   return (
-    <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form ref={form} className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <div className="-ml-3"><Button look="quiet" icon={ChevronLeft} onClick={onBack}>{CHATS_BACK}</Button></div>
       <Field label="Name" value={title} autoComplete="off" onChange={(e) => setTitle(e.target.value)} error={wrong ?? failure} />
       <Button type="submit" wide waiting={saving} disabled={wrong !== null || clean === chat.title || !free}>Save name</Button>

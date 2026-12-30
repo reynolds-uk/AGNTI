@@ -9,7 +9,7 @@ export const TODAY_LOADING_LABEL = "Loading Today";
 export const TODAY_ERROR_TITLE = "Couldn't load Today";
 export const TODAY_ERROR_REASON = "Today could not be loaded.";
 export const TODAY_BAD_DATA_REASON =
-  "The Today reply from the Record machine could not be read.";
+  "The answer from AGNTI could not be read. Try again.";
 export const TODAY_EMPTY_TITLE = "Nothing needs you";
 export const TODAY_EMPTY_BODY =
   "When work finishes, waits for your yes, or a promise falls due, it shows here first.";

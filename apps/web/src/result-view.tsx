@@ -42,6 +42,8 @@ import {
 } from "./result-model.ts";
 import type { ResultAnswerSource, ResultRestart, ResultTone, ResultViewJob } from "./result-model.ts";
 import { recordChanged } from "./record-changed.ts";
+import { SAVE_ID_HEADER, saveIds } from "./save-id.ts";
+import { plainReason, statusReason } from "./went-wrong.ts";
 
 const TONE_CLASS: Record<ResultTone, string> = {
   ok: "border-ok-dot",
@@ -55,7 +57,7 @@ const BADGE_STATUS = {
   Stopped: "stopped",
 } as const;
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 const UNREACHABLE = "Can't reach AGNTI. Check you're on your private network and try again.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -74,9 +76,9 @@ async function responseError(res: Response): Promise<string> {
     data = null;
   }
   if (isRecord(data) && typeof data.error === "string" && data.error.trim() !== "") {
-    return data.error;
+    return plainReason(data.error);
   }
-  return `Could not read the reply (${res.status}).`;
+  return statusReason(res.status);
 }
 
 function projectIdOf(job: ResultViewJob & { projectId?: unknown }): number | null {
@@ -108,7 +110,7 @@ async function saveResultNote(
     res = await fetch("/api/records", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "X-AGNTI": "1", "Content-Type": "application/json" },
+      headers: { "X-AGNTI": "1", "Content-Type": "application/json", [SAVE_ID_HEADER]: saveIds.of(body) },
       body: JSON.stringify(body),
     });
   } catch {
@@ -131,6 +133,7 @@ async function saveResultNote(
     || typeof data.undoUntil !== "string") {
     throw new Error(UNREADABLE);
   }
+  saveIds.done(body);
   return { id: data.item.id, undoUntil: data.undoUntil };
 }
 

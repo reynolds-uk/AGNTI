@@ -79,7 +79,7 @@ test("saving the sheet sends its chosen project", () => {
   });
 
   const capture = source("capture.tsx");
-  assert.match(capture, /body: JSON\.stringify\(captureRequestBody\(body\)\)/);
+  assert.match(capture, /const sent = captureRequestBody\(body\);[\s\S]*?body: JSON\.stringify\(sent\)/);
   assert.match(capture, /method: "POST"/);
   assert.match(capture, /\/api\/records/);
   assert.match(capture, /if \(current\.body\.projectId === null\) \{/);

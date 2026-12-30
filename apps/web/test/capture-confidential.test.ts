@@ -7,12 +7,9 @@ import {
   CAPTURE_CONFIDENTIAL_DRAFT_LINE,
   CAPTURE_CONFIDENTIAL_LABEL,
   CAPTURE_CONFIDENTIAL_LINE,
-  CAPTURE_CONFIDENTIAL_OPEN_LABEL,
   CAPTURE_CONFIDENTIAL_SAVED_LINE,
-  captureAnnouncement,
   captureRequestBody,
   captureStartDraft,
-  captureSurface,
   checkCapture,
   clearCaptureDraft,
   emptyCaptureDraft,
@@ -64,13 +61,11 @@ test("the confidential words are plain and say exactly what it means", () => {
     "When this is on, no AI ever sees it. It is left out of search too, and of exports unless you ask for it.",
   );
   assert.equal(CAPTURE_CONFIDENTIAL_SAVED_LINE, "Saved as confidential");
-  assert.equal(CAPTURE_CONFIDENTIAL_OPEN_LABEL, "Open it");
   assert.equal(CAPTURE_CONFIDENTIAL_DRAFT_LINE, "The draft keeps the words, not this switch.");
   for (const line of [
     CAPTURE_CONFIDENTIAL_LABEL,
     CAPTURE_CONFIDENTIAL_LINE,
     CAPTURE_CONFIDENTIAL_SAVED_LINE,
-    CAPTURE_CONFIDENTIAL_OPEN_LABEL,
     CAPTURE_CONFIDENTIAL_DRAFT_LINE,
   ]) {
     assert.ok(line.length > 0);
@@ -185,37 +180,18 @@ test("the device draft keeps the words only and never the confidential switch", 
   assert.equal(storage.items.has("agnti.capture.draft"), false);
 });
 
-test("saving as confidential says so, keeps Undo and offers the way back", () => {
-  const base = draft();
-  const saved = captureSurface({
-    online: true,
-    draft: base,
-    saved: { id: 9, projectName: "Kitchen refit", undo: true, confidential: true },
-  });
-  assert.equal(saved.kind, "saved");
-  if (saved.kind === "saved") {
-    assert.equal(saved.line, "Saved as confidential");
-    assert.equal(saved.line, savedToLine("Kitchen refit", true));
-    assert.equal(saved.undo, true);
-  }
-  assert.equal(captureAnnouncement(saved), "Saved as confidential");
-
-  const plain = captureSurface({
-    online: true,
-    draft: base,
-    saved: { id: 9, projectName: "Kitchen refit", undo: true },
-  });
-  assert.equal(plain.kind, "saved");
-  if (plain.kind === "saved") assert.equal(plain.line, "Saved to Kitchen refit");
+test("saving as confidential says so", () => {
+  assert.equal(savedToLine("Kitchen refit", true), "Saved as confidential");
   assert.equal(savedToLine(""), "Saved to your record");
   assert.equal(savedToLine("Kitchen refit"), "Saved to Kitchen refit");
 });
 
-test("the sheets put the switch under the project choice and the saved line opens the item reader", () => {
+test("the sheets put the switch under the project choice and the sheet closes when it is saved", () => {
   const capture = source("capture.tsx");
-  assert.match(capture, /const \[confidential, setConfidential\] = useState\(false\);/);
-  assert.match(capture, /if \(!open\) return;\s*setConfidential\(false\);/);
-  assert.match(capture, /confidential: confidential === true,[\s\S]*?setConfidential\(false\);/);
+  // Off when it opens. Only a sheet that a sign-out took away comes back as it was.
+  assert.match(capture, /if \(!open\) return;\s*setConfidential\(keepOnDevice && heldWords\(HELD_CLOSED\) !== ""\);/);
+  assert.match(capture, /saveCaptureDraft\(draft\); holdWords\(HELD_CLOSED, ""\);/);
+  assert.match(capture, /confidential: confidential === true \|\| reply\.item\.confidential === true,[\s\S]*?setConfidential\(false\);/);
   assert.doesNotMatch(capture, /role="switch"/);
   assert.match(capture, /<Segmented[\s\S]*?label=\{CAPTURE_CONFIDENTIAL_LABEL\}[\s\S]*?value=\{checked \? "on" : "off"\}[\s\S]*?options=\{\[[\s\S]*?\{ value: "off", label: "Off" \}[\s\S]*?\{ value: "on", label: "On" \}/);
   assert.match(capture, /disabled=\{disabled\}/);
@@ -223,8 +199,7 @@ test("the sheets put the switch under the project choice and the saved line open
   assert.match(capture, /CAPTURE_CONFIDENTIAL_LABEL/);
   assert.match(capture, /CAPTURE_CONFIDENTIAL_LINE/);
   assert.match(capture, /CAPTURE_CONFIDENTIAL_DRAFT_LINE/);
-  assert.match(capture, /CAPTURE_CONFIDENTIAL_OPEN_LABEL/);
-  assert.match(capture, /openItem\(id\)/);
+  assert.match(capture, /onSaved\?\.\(result\);\s*onClose\(\);/);
   assert.match(capture, /checkCapture\(draft, undefined, confidential\)/);
   assert.match(capture, /api\.save\(current\.body\.text, current\.body\.kind, current\.body\.confidential === true\)/);
   assert.ok(capture.indexOf("</select>") < capture.indexOf("<ConfidentialSwitch"),

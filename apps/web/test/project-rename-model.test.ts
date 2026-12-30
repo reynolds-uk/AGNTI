@@ -173,7 +173,7 @@ test("renaming asks PUT /api/projects/:id with the trimmed name and reads the re
     );
 
     answer = { status: 200, body: { id: 7 } };
-    await assert.rejects(() => api.renameProject(7, "Pantry"), /The reply could not be read\./);
+    await assert.rejects(() => api.renameProject(7, "Pantry"), /The answer from AGNTI could not be read\./);
   } finally {
     globalThis.fetch = original;
   }

@@ -6,7 +6,7 @@ import { MailError } from "./errors.ts";
 import { FIELDS, readBody, readHead } from "./message.ts";
 import type { Body } from "./message.ts";
 import { choose, knownBy, roomFor } from "./keep.ts";
-import { askWritten } from "./known.ts";
+import { MOST_MARKS, markOf, readOn } from "./book.ts";
 import type { MailNet } from "./net.ts";
 import { reach } from "./net.ts";
 import { quoted } from "./wire.ts";
@@ -31,7 +31,7 @@ export interface VisitOptions { box: Mailbox; password: string; was: Read; now: 
 export interface Visited { read: Read; more: boolean; failed: unknown }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const searchDay = (ms: number): string => { const d = new Date(ms); return `${d.getUTCDate()}-${MONTHS[d.getUTCMonth()]}-${d.getUTCFullYear()}`; };
+export const searchDay = (ms: number): string => { const d = new Date(ms); return `${d.getUTCDate()}-${MONTHS[d.getUTCMonth()]}-${d.getUTCFullYear()}`; };
 /** " 3-Jan-2027 09:15:00 +0100" */
 function arrived(word: Word | undefined): number | null {
   const m = typeof word === "string" ? /^\s?(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d\d:\d\d:\d\d) ([+-]\d{4})$/.exec(word) : null;
@@ -145,8 +145,8 @@ export async function visit(net: MailNet, o: VisitOptions): Promise<Visited> {
         if (got.flags.includes("\\deleted")) kept.delete(uid); else kept.get(uid)!.answered = got.flags.includes("\\answered");
       }
     }
-    const before = inbox.same ? { people: was.left.people.filter((u) => there.has(u)), others: was.left.others.filter((u) => there.has(u)) } : { people: [], others: [] };
-    const again = roomFor([...kept.values()], before, knownBy(was.wrote));
+    const before = inbox.same ? { people: was.left.people.filter(([u]) => there.has(u)), others: was.left.others.filter((u) => there.has(u)) } : { people: [], others: [] };
+    const again = roomFor([...kept.values()], before, knownBy(was.wrote), new Set(was.book.marks));
     for (const some of batches([...new Set([...[...inbox.fresh].reverse(), ...again])], HEADS_AT_ONCE)) {
       for (const [uid, got] of await fetched(wire, some, `FLAGS INTERNALDATE ${HEAD}`)) {
         await pace();
@@ -157,24 +157,26 @@ export async function visit(net: MailNet, o: VisitOptions): Promise<Visited> {
       }
     }
 
-    const { sent, sents, wrote } = await sentMail(wire, was, [...kept.values()], since, now, pace);
+    const { sent, sents, wrote, book } = await sentMail(wire, was, [...kept.values()], since, now, pace);
     const { mails, left } = choose([...kept.values()], knownBy(wrote));
     const tried = new Set(again), senders = new Set(mails.map((m) => m.from.address));
-    left.people.push(...before.people.filter((u) => !tried.has(u)));
+    left.people.push(...before.people.filter(([u]) => !tried.has(u)));
     left.others.push(...before.others.filter((u) => !tried.has(u)));
-    const read: Read = { inbox: inbox.mark, sent, noSent: sent === null, mails, sents, wrote: Object.fromEntries(Object.entries(wrote).filter(([a]) => senders.has(a))), left };
+    const read: Read = { inbox: inbox.mark, sent, noSent: sent === null, mails, sents, wrote: Object.fromEntries(Object.entries(wrote).filter(([a]) => senders.has(a))), left, book };
     let failed: unknown = null;
     try { await texts(wire, inbox.mark, mails, pace); } catch (e) { failed = e; }
     // Not waited for: all that was asked is here.
     if (failed === null) await wire.leave();
-    return { read, more: mails.some((m) => m.text === null), failed };
+    // Somebody who was left out can turn out to be known now that more of the sent mail was read.
+    const marks = new Set(book.marks), missed = left.people.some(([, sender]) => marks.has(sender)) && mails.filter((m) => wrote[m.from.address] === true).length < MOST_MAILS;
+    return { read, more: mails.some((m) => m.text === null) || (sent !== null && !book.done && book.low !== was.book.low) || missed, failed };
   } finally { wire.drop(); }
 }
 
-async function sentMail(wire: Wire, was: Read, mails: readonly Mail[], since: number, now: number, pace: () => Promise<void>): Promise<Pick<Read, "sent" | "sents" | "wrote">> {
+async function sentMail(wire: Wire, was: Read, mails: readonly Mail[], since: number, now: number, pace: () => Promise<void>): Promise<Pick<Read, "sent" | "sents" | "wrote" | "book">> {
   let box = was.sent === null ? null : await folder(wire, was.sent.name, was.sent, since);
   if (box === null) { const name = await sentFolder(wire); if (name !== null) box = await folder(wire, name, was.sent, since); }
-  if (box === null) return { sent: null, sents: [], wrote: {} };
+  if (box === null) return { sent: null, sents: [], wrote: {}, book: was.book };
   const there = new Set(box.there), sents: Sent[] = (box.same ? was.sents : []).filter((s) => there.has(s.uid) && s.at >= since);
   for (const some of batches([...box.fresh].reverse(), HEADS_AT_ONCE)) {
     for (const [uid, got] of await fetched(wire, some, `FLAGS INTERNALDATE ${HEAD}`)) {
@@ -185,14 +187,11 @@ async function sentMail(wire: Wire, was: Read, mails: readonly Mail[], since: nu
   }
   sents.sort((a, b) => b.at - a.at);
   sents.length = Math.min(sents.length, MOST_MAILS);
-  const wrote: Record<string, boolean> = {}, lately = new Set(sents.flatMap((s) => s.to)), ask: string[] = [];
-  for (const address of new Set(mails.filter((m) => m.person).sort((a, b) => b.at - a.at).map((m) => m.from.address))) {
-    if (lately.has(address)) wrote[address] = true;
-    else if (Object.hasOwn(was.wrote, address)) wrote[address] = was.wrote[address]!;
-    else ask.push(address);
-  }
-  await askWritten(wire, ask, wrote);
-  return { sent: box.mark, sents, wrote };
+  // In another folder, or one that was counted anew, it is read from the top again. Who is known stays known.
+  const book = await readOn(wire, box.same ? was.book : { ...was.book, low: 0, done: false }, now, pace);
+  const marks = new Set([...sents.flatMap((s) => s.to).map(markOf), ...book.marks].slice(0, MOST_MARKS)), wrote: Record<string, boolean> = {};
+  for (const address of new Set(mails.filter((m) => m.person).map((m) => m.from.address))) { const known = marks.has(markOf(address)); if (known || book.done) wrote[address] = known; }
+  return { sent: box.mark, sents, wrote, book: { ...book, marks: marks.size === book.marks.length ? book.marks : [...marks] } };
 }
 
 /** Fetches the words of the mails that have none yet, as many as one visit takes. */

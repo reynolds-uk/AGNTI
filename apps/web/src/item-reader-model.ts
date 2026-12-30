@@ -1,4 +1,5 @@
 // One item of the record read whole, and the states of its reader. No React here.
+import { isAnswerPlace } from "../../../packages/shared/src/answer-place.ts";
 import { dayMonth, recentDay, when } from "./dates.ts";
 import { kindWords } from "./search-model.ts";
 import type { Kind } from "./api.ts";
@@ -62,7 +63,7 @@ export const ITEM_READER_LOADING_LABEL = "Loading the item";
 export const ITEM_READER_ERROR_TITLE = "Couldn't load the item";
 export const ITEM_READER_ERROR_REASON = "The item could not be loaded.";
 export const ITEM_READER_BAD_DATA_REASON =
-  "The item reply from the Record machine could not be read.";
+  "The answer from AGNTI could not be read. Try again.";
 export const ITEM_READER_NOT_FOUND_TITLE = "Item not found";
 export const ITEM_READER_NOT_FOUND_BODY = "There is no item with that number in the record.";
 export const ITEM_READER_OFFLINE_TITLE = "You're offline";
@@ -200,6 +201,8 @@ export interface ItemSourceView {
   kind: string;
   kindWords: string;
   locator: string | null;
+  /** The address of the conversation it was kept from. */
+  chat: string | null;
   originWords: string;
   passage: string | null;
   dateLine: string | null;
@@ -270,11 +273,14 @@ function sourceView(item: ItemData, topSource: unknown, now: Date): ItemSourceVi
   const kind = textOf(raw.kind) || "conversation";
   const kindWordsForSource = SOURCE_KIND_WORDS[kind] ?? "Source";
   const locatorRaw = raw.locator;
-  const locator = typeof locatorRaw === "string" && locatorRaw.trim() !== "" ? locatorRaw.trim() : null;
+  const written = typeof locatorRaw === "string" && locatorRaw.trim() !== "" ? locatorRaw.trim() : null;
+  // An answer that was kept says where it stood with the conversation's address, which is for pressing and not for reading.
+  const chat = isAnswerPlace(written) ? written : null;
+  const locator = chat === null ? written : null;
   const passageRaw = item.passage;
   const passage = typeof passageRaw === "string" && passageRaw.trim() !== "" ? passageRaw : null;
   const origin = textOf(item.origin);
-  const originWords = ORIGIN_WORDS[origin] ?? "From the record";
+  const originWords = chat !== null && origin === "inferred" ? "An AI wrote it" : ORIGIN_WORDS[origin] ?? "From the record";
   const sourceDate = safeDate(raw.sourceDate);
   const dateLine = sourceDate ? `Source dated ${dayMonth(sourceDate)}` : null;
   const line = [title || "Source not named", kindWordsForSource, locator].filter(Boolean).join(" · ");
@@ -284,6 +290,7 @@ function sourceView(item: ItemData, topSource: unknown, now: Date): ItemSourceVi
     kind,
     kindWords: kindWordsForSource,
     locator,
+    chat,
     originWords,
     passage,
     dateLine,

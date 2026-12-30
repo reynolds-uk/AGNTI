@@ -229,18 +229,18 @@ test("getFactory on a failed request throws the server error or the status fallb
   await assert.rejects(getFactory(words.fetchFn), { message: "The factory could not be read." });
 
   const fallback = fakeFetch(503, {});
-  await assert.rejects(getFactory(fallback.fetchFn), { message: "Something went wrong (503)." });
+  await assert.rejects(getFactory(fallback.fetchFn), { message: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." });
 });
 
 test("getFactory rejects a reply it cannot read", async () => {
   const notJson: FetchLike = async () => new Response("plain text", { status: 200 });
-  await assert.rejects(getFactory(notJson), { message: "The reply could not be read." });
+  await assert.rejects(getFactory(notJson), { message: "The answer from AGNTI could not be read. Try again." });
 
   const wrongShape = fakeFetch(200, {
     on: true,
     status: { ...status(), tasks: [{ id: "T22-01", title: "Broken", state: "asleep" }] },
   });
-  await assert.rejects(getFactory(wrongShape.fetchFn), { message: "The reply could not be read." });
+  await assert.rejects(getFactory(wrongShape.fetchFn), { message: "The answer from AGNTI could not be read. Try again." });
 });
 
 test("the first line says how the factory is doing for working, idle, paused and stopped loops", () => {

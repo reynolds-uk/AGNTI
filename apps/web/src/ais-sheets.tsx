@@ -22,7 +22,9 @@ export function ChooseSheet({ open, ais, onClose, onChanged, onMore }: {
   useEffect(() => { if (open) setWrong(null); }, [open]);
   const pick = async (ai: Ai): Promise<void> => {
     // Sent even when the list says it is chosen already: the list may be a moment old, and this decides where words go.
-    if (await run(ai.id, () => chooseForChat(ai.id))) { onChanged(); onClose(); }
+    const ok = await run(ai.id, () => chooseForChat(ai.id));
+    onChanged();
+    if (ok) onClose();
   };
   // An AI that is not set up is no choice, though Chat falls to the local one until somebody chooses.
   const ready = ais.ais.filter((a) => aiUsable(a) || (a.id === ais.chat && a.state !== "off"));
@@ -139,7 +141,8 @@ export function AiSheet({ ai, ais, onClose, onChanged }: { ai: Ai | null; ais: A
   const usable = aiUsable(ai);
   const change = async (name: string, o: Parameters<typeof changeAi>[1]): Promise<boolean> => {
     const ok = await run(name, () => changeAi(ai.id, o));
-    if (ok) onChanged();
+    // Also when it failed: the answer may have been lost and not the change, and this says who may read the notes.
+    onChanged();
     return ok;
   };
   const openModels = async (): Promise<void> => {

@@ -642,6 +642,6 @@ test("the feedback note has one primary Send button and hides its trigger while 
   const primaries = source.match(/look="primary"/g) ?? [];
   assert.equal(primaries.length, 1);
   assert.match(source, /look="primary"[\s\S]*?\{FEEDBACK_SEND_LABEL\}/);
-  assert.match(source, /const showTrigger = !panelOpen && sentStatus === null;/);
+  assert.match(source, /const showTrigger = onLeave === undefined && !panelOpen && sentStatus === null;/);
   assert.match(source, /\{showTrigger && \(/);
 });

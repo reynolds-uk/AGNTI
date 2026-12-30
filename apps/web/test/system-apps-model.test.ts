@@ -217,11 +217,11 @@ test("getMcpStatus reads the route and accepts only a well-formed reply", async 
 
   await assert.rejects(
     getMcpStatus(standIn(200, reply({ offers: "some" })).fetchFn),
-    /The reply could not be read\./,
+    /The answer from AGNTI could not be read\./,
   );
   await assert.rejects(
     getMcpStatus(standIn(200, "not json").fetchFn),
-    /The reply could not be read\./,
+    /The answer from AGNTI could not be read\./,
   );
   await assert.rejects(
     getMcpStatus(standIn(500, { error: "The record is not available." }).fetchFn),

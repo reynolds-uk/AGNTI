@@ -52,7 +52,7 @@ test("code and line breaks are kept as shown", () => {
       sources: [s],
       used: [1],
     }),
-    "First line\nUse `[1]` in code.\n\nThen [1]\ninside [1][1].\n\nSources:\n[1] A note",
+    "First line\nUse `[1]` in code.\n\nThen [1]\ninside [1].\n\nSources:\n[1] A note",
   );
 });
 

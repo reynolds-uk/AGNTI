@@ -9,9 +9,6 @@ type CaptureState = (typeof states)[number];
 
 const AUTO_SAVE = new Set([
   "Saving",
-  "Saved with Undo",
-  "Saved to your record",
-  "Long project name",
   "Refused",
 ]);
 

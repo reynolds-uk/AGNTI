@@ -94,7 +94,7 @@ test("a problem reply shows the problem words and what to check", () => {
 });
 
 test("a failed request is the error state with the plain reason", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const state = factorySurface(input({ error: reason }));
 
   assert.deepEqual(state, { kind: "error", title: FACTORY_ERROR_TITLE, reason });

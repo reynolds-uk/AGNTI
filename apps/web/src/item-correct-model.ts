@@ -53,6 +53,7 @@ export const ITEM_CORRECT_ONLY_WORK_NOTE =
 export const ITEM_CORRECT_ONLY_PERSONAL_NOTE =
   "Only Personal projects are shown: an item stays in Work or in Personal.";
 export const ITEM_CORRECT_LOADING_PROJECTS_LABEL = "Loading projects";
+export const ITEM_CORRECT_REPLACED = "It was corrected already, perhaps on another device. Close this and open the newer one. Your words are there when you press Correct.";
 export const ITEM_CORRECT_PROJECTS_ERROR = "Projects could not be read.";
 export const ITEM_CORRECT_SAVE_LABEL = "Save";
 export const ITEM_CORRECT_CANCEL_LABEL = "Cancel";

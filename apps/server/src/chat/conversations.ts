@@ -41,6 +41,8 @@ export interface Turn {
   askedAt: string;
   /** What went with the question, by name. `filesOf` has what is in it. */
   files: { n: number; name: string; picture: boolean }[];
+  /** The turn this is a second opinion on: the same question, put to another AI. */
+  also: number | null;
 }
 
 export interface ChatLine { id: string; title: string; lastAt: string; turns: number; found: string | null }
@@ -58,10 +60,13 @@ function parsed(text: unknown): unknown[] {
 
 /** Stands among a turn's sources when it was looked up on the web. No note stands beside it: such a question is given none. */
 const FROM_WEB = "web";
+/** Stands there too, with the number of the turn whose question another AI was asked. */
+const ALSO = "also:";
+const IS_ALSO = `sources LIKE '%"${ALSO}%'`;
 
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 /** The calendars among what is kept with a turn: its sources by number and item, items by their number alone, calendars by name. */
-export const calendarsIn = (sources: unknown): string[] => parsed(sources).filter((v): v is string => typeof v === "string" && v !== FROM_WEB);
+export const calendarsIn = (sources: unknown): string[] => parsed(sources).filter((v): v is string => typeof v === "string" && v !== FROM_WEB && !v.startsWith(ALSO));
 
 function toTurn(r: Row): Turn {
   return {
@@ -82,6 +87,7 @@ function toTurn(r: Row): Turn {
     used: parsed(r.used).filter(whole),
     askedAt: String(r.asked_at),
     files: [],
+    also: parsed(r.sources).map((v) => (typeof v === "string" && v.startsWith(ALSO) ? Number(v.slice(ALSO.length)) : 0)).find(whole) ?? null,
   };
 }
 
@@ -139,13 +145,14 @@ export class Conversations {
     return row === undefined ? null : String(row.title);
   }
 
-  /** The turns of one conversation, oldest first. */
+  /** The turns of one conversation, oldest first. A second opinion stands after the answer it goes with, whenever it was asked for. */
   turns(id: string): Turn[] {
     const turns = (this.db.prepare("SELECT * FROM chat_turns WHERE chat_id = ? ORDER BY id ASC").all(id) as Row[]).map(toTurn);
     const byId = new Map(turns.map((t) => [t.id, t]));
     const files = this.db.prepare("SELECT f.turn_id, f.n, f.name, f.type FROM chat_files f JOIN chat_turns t ON t.id = f.turn_id WHERE t.chat_id = ? ORDER BY f.turn_id, f.n").all(id) as Row[];
     for (const f of files) byId.get(Number(f.turn_id))?.files.push({ n: Number(f.n), name: String(f.name), picture: f.type !== "text" });
-    return turns;
+    for (const t of turns) if (t.also !== null && !byId.has(t.also)) t.also = null;
+    return turns.sort((a, b) => (a.also ?? a.id) - (b.also ?? b.id) || Number(a.also !== null) - Number(b.also !== null) || a.id - b.id);
   }
 
   /** What went with a question, and what is in it. */
@@ -171,7 +178,7 @@ export class Conversations {
   list(words = "", before: string | null = null): { chats: ChatLine[]; more: boolean } {
     const like = `%${words.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const rows = this.db.prepare(`
-      SELECT c.id, c.title, c.last_at, (SELECT COUNT(*) FROM chat_turns t WHERE t.chat_id = c.id) AS turns
+      SELECT c.id, c.title, c.last_at, (SELECT COUNT(*) FROM chat_turns t WHERE t.chat_id = c.id AND NOT t.${IS_ALSO}) AS turns
       FROM chats c
       WHERE (?1 = '' OR c.title LIKE ?2 ESCAPE '\\' OR EXISTS (
         SELECT 1 FROM chat_turns t WHERE t.chat_id = c.id AND (t.asked LIKE ?2 ESCAPE '\\' OR t.answer LIKE ?2 ESCAPE '\\')))
@@ -193,8 +200,9 @@ export class Conversations {
   /**
    * A question is kept before it is answered. `instead` names an earlier turn this one is a new try of: only the last turn of
    * the same conversation, with the same words, is taken away for it. Nothing else is being written when this is called. Null when the conversation is full.
+   * `also` names the turn whose question this puts to another AI. Of these a new try takes away only one that gave no answer.
    */
-  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = [], files: readonly TurnFile[] = [], rests: readonly number[] = [], calendars: readonly string[] = []): number | null {
+  ask(chatId: string, question: string, by: TurnBy, projectId: number | null, sources: { n: number; id: number }[], instead: number | null, earlier: number[] = [], files: readonly TurnFile[] = [], rests: readonly number[] = [], calendars: readonly string[] = [], also: number | null = null): number | null {
     const at = this.now();
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -205,8 +213,10 @@ export class Conversations {
       const was = instead === null ? undefined : this.db.prepare("SELECT ai, ai_model, ai_notes FROM chat_turns WHERE id = ?").get(instead) as Row | undefined;
       const sameAi = was !== undefined && was.ai === by.id && was.ai_model === by.model && (Number(was.ai_notes) === 1) === by.notes;
       if (instead !== null) {
-        again = this.db.prepare(`DELETE FROM chat_turns WHERE id = ? AND chat_id = ? AND asked = ?
-          AND id = (SELECT MAX(id) FROM chat_turns WHERE chat_id = ?)`).run(instead, chatId, question, chatId).changes > 0;
+        again = (also === null
+          ? this.db.prepare(`DELETE FROM chat_turns WHERE id = ? AND chat_id = ? AND asked = ?
+          AND id = (SELECT MAX(id) FROM chat_turns WHERE chat_id = ? AND NOT ${IS_ALSO})`).run(instead, chatId, question, chatId)
+          : this.db.prepare("DELETE FROM chat_turns WHERE id = ? AND chat_id = ? AND sources LIKE ? AND (state = 'failed' OR trim(answer) = '')").run(instead, chatId, `%"${ALSO}${also}"%`)).changes > 0;
       }
       const n = Number((this.db.prepare("SELECT COUNT(*) AS n FROM chat_turns WHERE chat_id = ?").get(chatId) as Row).n);
       if (n >= MAX_TURNS) {
@@ -215,9 +225,11 @@ export class Conversations {
       }
       const made = this.db.prepare(`INSERT INTO chat_turns (chat_id, project_id, asked, state, ai, ai_name, ai_model, ai_notes, sources, earlier, asked_at)
         VALUES (?, ?, ?, 'writing', ?, ?, ?, ?, ?, ?, ?)`)
-        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify([...sources.map(({ n: number, id }) => ({ n: number, id })), ...rests, ...calendars, ...(by.web ? [FROM_WEB] : [])]), JSON.stringify(earlier), at);
+        .run(chatId, projectId, question, by.id, by.name, by.model, by.notes ? 1 : 0, JSON.stringify([...sources.map(({ n: number, id }) => ({ n: number, id })), ...rests, ...calendars, ...(by.web ? [FROM_WEB] : []), ...(also === null ? [] : [`${ALSO}${also}`])]), JSON.stringify(earlier), at);
       const turnId = Number(made.lastInsertRowid);
       if (again && instead !== null) turnAgain(this.db, instead, turnId, behind, sameAi);
+      // A second opinion on the old answer is one on the new: it was asked the same. It never becomes something said before it.
+      if (again && also === null) this.db.prepare("UPDATE chat_turns SET sources = replace(sources, ?, ?) WHERE chat_id = ?").run(`"${ALSO}${instead}"`, `"${ALSO}${turnId}"`, chatId);
       const put = this.db.prepare("INSERT INTO chat_files (turn_id, n, name, type, words, picture) VALUES (?, ?, ?, ?, ?, ?)");
       files.forEach((f, i) => put.run(turnId, i + 1, f.name, f.type, f.type === "text" ? f.words : null, f.type === "text" ? null : f.picture));
       this.db.exec("COMMIT");
@@ -234,6 +246,27 @@ export class Conversations {
     const kept = words.length <= MAX_ANSWER ? words : words.slice(0, MAX_ANSWER);
     this.db.prepare("UPDATE chat_turns SET state = ?, answer = ?, used = ?, problem = ?, ended_at = ? WHERE id = ? AND state = 'writing'")
       .run(state, kept, JSON.stringify(used), problem === null || problem === "" ? null : problem.slice(0, 500), this.now(), turnId);
+  }
+
+  /**
+   * Begins a conversation with an answer from another one: the first of a standing job. All that it rests on is copied with it,
+   * so that it closes with a note that is taken back. It is a turn that was shown nothing before it, so it names no other turn.
+   */
+  begin(chatId: string, title: string, turnId: number): number {
+    const at = this.now();
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const { sources } = this.db.prepare("SELECT sources FROM chat_turns WHERE id = ?").get(turnId) as Row;
+      this.db.prepare("INSERT INTO chats (id, title, created_at, last_at) VALUES (?, ?, ?, ?)").run(chatId, title, at, at);
+      const made = this.db.prepare(`INSERT INTO chat_turns (chat_id, project_id, asked, answer, state, ai, ai_name, ai_model, ai_notes, sources, used, asked_at, ended_at)
+        SELECT ?, project_id, asked, answer, state, ai, ai_name, ai_model, ai_notes, ?, used, asked_at, ended_at FROM chat_turns WHERE id = ?`)
+        .run(chatId, JSON.stringify(parsed(sources).filter((v) => typeof v !== "string" || !v.startsWith(ALSO))), turnId);
+      this.db.exec("COMMIT");
+      return Number(made.lastInsertRowid);
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
   }
 
   rename(id: string, title: string): boolean {
@@ -304,12 +337,13 @@ export function fromTheWeb(turns: Pick<Turn, "id" | "by" | "earlier">[]): Set<nu
   return out;
 }
 
-const wasSaid = (t: Pick<Turn, "state" | "answer">): boolean => (t.state === "done" || t.state === "stopped") && t.answer.trim() !== "";
+export const wasSaid = (t: Pick<Turn, "state" | "answer">): boolean => (t.state === "done" || t.state === "stopped") && t.answer.trim() !== "";
 
-/** Whether the AI that answered a turn was kept from the one before it. */
-export function notShown(turn: Pick<Turn, "by" | "projectId" | "earlier" | "calendars">, before: Turn | undefined): boolean {
-  if (before === undefined) return false;
-  return turn.by.web === true ? wasSaid(before) && !turn.earlier.includes(before.id) : !mayRead({ ...turn.by, calendars: turn.calendars }, turn.projectId, before);
+/** Whether the AI that answered a turn was kept from the question before it: `before` are the answers to that one. */
+export function notShown(turn: Pick<Turn, "by" | "projectId" | "earlier" | "calendars">, before: Turn[]): boolean {
+  if (before.length === 0) return false;
+  return turn.by.web === true ? before.some(wasSaid) && !before.some((t) => turn.earlier.includes(t.id))
+    : !before.some((t) => mayRead({ ...turn.by, calendars: turn.calendars }, turn.projectId, t));
 }
 
 // Each question is shown notes of its own, so an old answer's numbers would point at the wrong ones.

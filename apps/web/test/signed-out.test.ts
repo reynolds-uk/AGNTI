@@ -119,3 +119,22 @@ test("fetchChatStatus 401 calls the listener", async () => {
     off();
   }
 });
+
+test("the app opened after its session was ended elsewhere: the device is cleared, and the page is not opened anew", async () => {
+  const told: boolean[] = [];
+  const off = onSignedOut((anew) => { told.push(anew); });
+  const answer = (body: unknown) => useFetch(async () => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }));
+  try {
+    answer({ signedIn: true });
+    assert.equal((await api.session()).signedIn, true);
+    assert.deepEqual(told, []);
+    answer({ signedIn: false });
+    assert.equal((await api.session()).signedIn, false);
+    assert.deepEqual(told, [false]);
+    useFetch(async () => { throw new TypeError("no network"); });
+    await assert.rejects(api.session());
+    assert.deepEqual(told, [false], "nothing is taken away while AGNTI can't be reached");
+  } finally {
+    off(); restoreFetch();
+  }
+});

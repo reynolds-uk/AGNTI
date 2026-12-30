@@ -5,9 +5,11 @@ import type { RecordStore } from "../record/record.ts";
 import type { Chosen, Answerer } from "../ais/answerer.ts";
 import { ModelError } from "../model/client.ts";
 import { ERROR_WORDS } from "../chat/events.ts";
-import { closedTurns, Conversations, fromTheWeb, mayRead } from "../chat/conversations.ts";
+import { closedTurns, Conversations, fromTheWeb, mayRead, restingOn } from "../chat/conversations.ts";
 import type { TurnBy } from "../chat/conversations.ts";
-import { dayOf, openItems } from "../chat/whole-picture.ts";
+import { closedNotes } from "../chat/keep.ts";
+import { LOCAL_ID } from "../ais/store.ts";
+import { closedProjects, dayOf, openItems, writtenBy } from "../chat/whole-picture.ts";
 import { NOT_FROM_THE_WEB, briefFor, newSince, readBrief, readLines, material, saveBrief } from "./project-brief.ts";
 import type { ProjectBrief } from "./project-brief.ts";
 
@@ -145,26 +147,28 @@ export class BriefKeeper {
 
   stop(): void { this.ending = true; this.line = null; this.writing?.control.abort(); }
 
-  private gather(project: { id: number; name: string }, by: Answerer): ReturnType<typeof material> {
+  private gather(project: { id: number; name: string; total: number }, by: Answerer): ReturnType<typeof material> {
     const { store } = this.d;
     const now = this.d.now();
     const who: TurnBy = { id: by.id, name: by.name, model: by.model, notes: by.notes, calendars: this.d.calendars?.(by.outside, by.loose === true) ?? [] };
-    const items = openItems(store, [project.id], 5_000).map((i) => {
+    const hidden = by.id === LOCAL_ID ? new Set<number>() : closedNotes(store);
+    const items = openItems(store, [project.id], 5_000).filter((i) => !hidden.has(i.id)).map((i) => {
       const heading = / › (.*):\d+$/s.exec(i.passage ?? "")?.[1];
       const file = i.source.kind === "file" || i.source.kind === "pack";
-      return { id: i.id, at: dayOf(i.at, now), kind: i.kind, origin: i.origin, text: i.text, place: file ? `${i.source.title}${heading === undefined ? "" : `, "${heading}"`}` : "The owner kept" };
+      return { id: i.id, at: dayOf(i.at, now), kind: i.kind, origin: i.origin, text: i.text, place: file ? `${i.source.title}${heading === undefined ? "" : `, "${heading}"`}` : i.origin === "inferred" ? writtenBy(i) : "The owner kept" };
     });
     const rows = store.db.prepare(`SELECT DISTINCT chat_id FROM chat_turns WHERE project_id = ? AND ${NOT_FROM_THE_WEB} ORDER BY id DESC LIMIT 60`).all(project.id) as { chat_id: string }[];
     const kept = this.d.kept();
     const turns = rows.flatMap(({ chat_id }) => {
       const all = kept.turns(chat_id);
       // An answer that rests on a note that was closed since can repeat it.
-      const closed = closedTurns(store, all);
+      const closed = new Set([...closedTurns(store, all), ...restingOn(all, (id) => hidden.has(id))]);
       const web = fromTheWeb(all);
       return all.filter((t) => t.projectId === project.id && t.state === "done" && !closed.has(t.id) && !web.has(t.id) && mayRead(who, project.id, t));
     }).map((t) => ({ id: t.id, at: dayOf(t.askedAt, now), asked: t.asked, answer: t.answer.replace(/ ?\[\d+(?:, ?\d+)*\]/g, "") }));
     const top = (sql: string): number => Number((store.db.prepare(sql).get(project.id) as { n: number | null }).n ?? 0);
-    return material(project.name, dayWords(now), briefFor(store, project.id, who)?.lines ?? [], items, turns, by.outside ? OUTSIDE_READS : LOCAL_READS, {
+    const name = closedProjects(store, who, [project]).size > 0 ? "one that you are not told the name of" : project.name;
+    return material(name, dayWords(now), briefFor(store, project.id, who, { items: hidden, turns: new Set() })?.lines ?? [], items, turns, by.outside ? OUTSIDE_READS : LOCAL_READS, {
       item: top("SELECT MAX(id) AS n FROM records WHERE project_id = ?"), turn: top("SELECT MAX(id) AS n FROM chat_turns WHERE project_id = ?"),
     });
   }

@@ -95,13 +95,13 @@ test('getPacks on a failed request throws the server message or status fallback'
   const unknown: FetchLike = async () => jsonResponse({}, 503);
 
   await assert.rejects(getPacks(words), { message: 'Packs unavailable.' });
-  await assert.rejects(getPacks(unknown), { message: 'Something went wrong (503).' });
+  await assert.rejects(getPacks(unknown), { message: 'AGNTI is not answering just now. Its computer may be starting. Try again in a minute.' });
 });
 
 test('getPacks rejects a reply it cannot read', async () => {
   const notJson: FetchLike = async () => new Response('plain text', { status: 200 });
   const wrongShape: FetchLike = async () => jsonResponse({ packs: [{ name: 'Bad' }] });
 
-  await assert.rejects(getPacks(notJson), { message: 'The reply could not be read.' });
-  await assert.rejects(getPacks(wrongShape), { message: 'The reply could not be read.' });
+  await assert.rejects(getPacks(notJson), { message: 'The answer from AGNTI could not be read. Try again.' });
+  await assert.rejects(getPacks(wrongShape), { message: 'The answer from AGNTI could not be read. Try again.' });
 });

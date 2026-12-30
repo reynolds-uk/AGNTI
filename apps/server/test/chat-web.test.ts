@@ -81,7 +81,7 @@ test("a question for the web is sent with no note, no project's name and no summ
     assert.equal(k.last().web, true);
     clean(k.last().all, JSON.stringify(more));
     assert.deepEqual(r.lines.find((l) => l.type === "sources")!.sources, []);
-    assert.deepEqual(r.lines.find((l) => l.type === "by"), { type: "by", name: "Strong", outside: true, notes: false, web: true });
+    assert.deepEqual(r.lines.find((l) => l.type === "by"), { type: "by", id: "tool:strong", name: "Strong", outside: true, notes: false, web: true });
   }
   k.store.close();
 });

@@ -19,6 +19,7 @@ Out on the 3rd of January.
 | Bringing notes in from files | Works |
 | Taking everything out | Works |
 | Letting another AI app read your notes | Works. Off until you switch it on |
+| [A second opinion](chat.md#ask-a-second-ai) from another AI, and [an answer kept as a note](notes.md#keep-an-answer) | Being proved: tested with stand-ins |
 | Where each project stands, written by an AI you choose | Being proved. Two real AIs wrote twelve of them from made-up projects, in a test outside the app |
 | Bringing in what another AI knows about you | Being proved. Two real AIs' answers were read rightly, in the same test |
 | Standing jobs from your notes | Being proved |
@@ -35,6 +36,7 @@ Out on the 3rd of January.
 | Version | What it brings | State |
 |---|---|---|
 | **0.2** | Jobs on a second computer | Built, and not switched on. Two have run, with a person watching |
+| **0.2** | An AI agent you built yourself, asked from Chat | Being built |
 | **1.0** | Everything above, after weeks of real use | |
 
 What is in a version can change until it is out. A thing that isn't good enough waits for the next one.

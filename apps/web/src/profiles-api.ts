@@ -1,5 +1,6 @@
 import { signedOut } from './signed-out.ts';
 import type { WorkerProfile } from '../../../packages/shared/src/worker-profile.ts';
+import { plainReason, statusReason } from './went-wrong.ts';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -11,7 +12,7 @@ export type WorkersReply = {
 // GET /api/workers also sends `set` (false when no folder is set, true when one is);
 // this app reads only profiles and errors.
 
-const UNREADABLE = 'The reply could not be read.';
+const UNREADABLE = 'The answer from AGNTI could not be read. Try again.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -25,9 +26,9 @@ async function serverError(res: Response): Promise<string> {
     data = null;
   }
   if (isRecord(data) && typeof data.error === 'string' && data.error.length > 0) {
-    return data.error;
+    return plainReason(data.error);
   }
-  return `Something went wrong (${res.status}).`;
+  return statusReason(res.status);
 }
 
 async function send(

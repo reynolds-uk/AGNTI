@@ -67,7 +67,7 @@ test("before the status check answers the surface is loading with a sized skelet
 });
 
 test("a status check that cannot be read is the error state with its plain reason and Try again", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const state = chatSurface(input({ status: { on: "unknown", reason } }));
   assert.equal(state.kind, "error");
   if (state.kind !== "error") throw new Error("expected error");

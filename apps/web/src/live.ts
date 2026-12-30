@@ -45,7 +45,7 @@ export function useLive<T>({
   keys,
   active = true,
   online = true,
-  errorFallback = "The reply could not be read.",
+  errorFallback = "The answer from AGNTI could not be read. Try again.",
 }: UseLiveOptions<T>): UseLiveResult<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -16,7 +16,7 @@ It runs on your own computers, and everything it knows is kept there in one file
 
 - **See every project on one page.** An AI you choose reads each project and says what is going on, what is stuck and what comes next. It also says when two of your notes do not agree.
 - **See your day and who is waiting.** Today has your meetings and the mails that wait for an answer from you. AGNTI only reads them.
-- **Ask any AI about your work.** Use a ChatGPT, Claude, Google AI or OpenCode Go plan you already pay for, an AI with a key, or one on your own computer. When you change to another AI, you don't start again.
+- **Ask any AI about your work.** Use a ChatGPT, Claude, Google AI or OpenCode Go plan you already pay for, an AI with a key, or one on your own computer. When you change to another AI, you don't start again. Before a decision, ask a second one the same question.
 - **Have work done while you are away.** Set a standing job, such as "every Monday at seven, tell me what changed at these three competitors". What it writes waits for you on Today.
 - **Build software.** Say what should change in one of your own products. An AI makes the change on a copy, your own checks run on it, and you put it in or throw it away.
 - **Say a thing once.** Keep a note, a decision or a promise, and it goes with every later question. A promise comes back on the day it is due.
@@ -125,8 +125,8 @@ AGNTI is in development. The first release, 0.1, is out on the 3rd of January.
 | Version | What it brings |
 |---|---|
 | **0.1** | Notes with search and every earlier version. Chat with any AI you connect. Every project on one page. Today. Bringing notes in and taking them out. Letting another AI app read your notes |
-| **0.1, still being proved in real use** | Where each project stands, written by an AI. Bringing in what another AI knows about you. [Your calendar](docs/guide/calendar.md) and [your mail](docs/guide/mail.md), for reading only. Standing jobs, a monthly limit for AIs you pay by use, building software, and `setup` on a clean Mac |
-| **0.2** | Jobs on a second computer |
+| **0.1, still being proved in real use** | Where each project stands, written by an AI. Bringing in what another AI knows about you. A second opinion from another AI, and keeping an answer as a note. [Your calendar](docs/guide/calendar.md) and [your mail](docs/guide/mail.md), for reading only. Standing jobs, a monthly limit for AIs you pay by use, building software, and `setup` on a clean Mac |
+| **0.2** | Jobs on a second computer, and an AI agent you built yourself |
 
 [What works today](docs/guide/what-works.md) has the state of each part.
 

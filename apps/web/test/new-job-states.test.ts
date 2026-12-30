@@ -63,7 +63,7 @@ test("starting is the loading state with its plain waiting words", () => {
 });
 
 test("a failed start is the error state with the plain reason or its fallback", () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const failed = newJobSurface(input({ failure: reason }));
   assert.deepEqual(failed, { kind: "error", title: NEW_JOB_ERROR_TITLE, reason });
   assert.equal(NEW_JOB_ERROR_TITLE, "Couldn't start the job");

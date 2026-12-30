@@ -6,7 +6,7 @@ import { getAbout } from "../src/about-api.ts";
 import type { FetchLike } from "../src/about-api.ts";
 import { onSignedOut } from "../src/signed-out.ts";
 
-const UNREADABLE = "The reply could not be read.";
+const UNREADABLE = "The answer from AGNTI could not be read. Try again.";
 
 type Call = { url: string; init: RequestInit };
 
@@ -256,7 +256,7 @@ test("getAbout on a 401 with an unreadable body signs out and uses the status fa
   });
   try {
     const fetchFn = rawFetch(() => new Response("not json", { status: 401 }));
-    await assert.rejects(getAbout(fetchFn), { message: "Something went wrong (401)." });
+    await assert.rejects(getAbout(fetchFn), { message: "You're signed out. Sign in again to continue." });
     assert.equal(signedOutCalls, 1);
   } finally {
     off();
@@ -270,8 +270,8 @@ test("getAbout signs out on every repeated 401 and throws each time", async () =
   });
   try {
     const { fetchFn, calls } = reply({ error: "sign in first" }, 401);
-    await assert.rejects(getAbout(fetchFn), { message: "sign in first" });
-    await assert.rejects(getAbout(fetchFn), { message: "sign in first" });
+    await assert.rejects(getAbout(fetchFn), { message: "You're signed out. Sign in again to continue." });
+    await assert.rejects(getAbout(fetchFn), { message: "You're signed out. Sign in again to continue." });
     assert.equal(signedOutCalls, 2);
     assert.equal(calls.length, 2);
   } finally {
@@ -295,26 +295,26 @@ test("getAbout on a 500 throws the error words and does not sign out", async () 
 
 test("getAbout on a non-401 error with an empty error string uses the status fallback", async () => {
   const { fetchFn } = reply({ error: "" }, 400);
-  await assert.rejects(getAbout(fetchFn), { message: "Something went wrong (400)." });
+  await assert.rejects(getAbout(fetchFn), { message: "Something went wrong in AGNTI. Try again in a moment." });
 });
 
 test("getAbout on a non-401 error with a non-string error value uses the status fallback", async () => {
   const { fetchFn } = reply({ error: 42 }, 404);
-  await assert.rejects(getAbout(fetchFn), { message: "Something went wrong (404)." });
+  await assert.rejects(getAbout(fetchFn), { message: "That is not here any more. Go back and look again." });
 });
 
 test("getAbout on a non-401 error with an array body uses the status fallback", async () => {
   const { fetchFn } = reply(["oops"], 422);
-  await assert.rejects(getAbout(fetchFn), { message: "Something went wrong (422)." });
+  await assert.rejects(getAbout(fetchFn), { message: "Something went wrong in AGNTI. Try again in a moment." });
 });
 
 test("getAbout on a non-401 error with an unreadable body uses the status fallback", async () => {
   const fetchFn = rawFetch(() => new Response("not json", { status: 503 }));
-  await assert.rejects(getAbout(fetchFn), { message: "Something went wrong (503)." });
+  await assert.rejects(getAbout(fetchFn), { message: "AGNTI is not answering just now. Its computer may be starting. Try again in a minute." });
 });
 
 test("a failed fetch rejects with its own error and signs nobody out", async () => {
-  const reason = "The Record machine did not answer.";
+  const reason = "AGNTI did not answer. Try again.";
   const fetchFn: FetchLike = async () => {
     throw new Error(reason);
   };
